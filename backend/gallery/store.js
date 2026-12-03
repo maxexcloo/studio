@@ -3,8 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { setImmediate as yieldTurn } from "node:timers/promises";
 
-import sharp from "sharp";
-
 import { placeholderTitle, replyTitle } from "../../shared/titles.ts";
 import { recordBelongsToAccount } from "../account-ownership.ts";
 import { localOutputFile } from "../comfy/comfy.js";
@@ -37,6 +35,12 @@ import {
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
 import { logWarning } from "../runtime/crash-log.ts";
+import {
+  hasExistingOutputFile,
+  importedImageFile,
+  markFreshOutputs,
+  outputFileSize,
+} from "./files.ts";
 import { galleryFiltersTest, galleryLoraNames } from "./filters.ts";
 import { compareGalleryKeys, galleryVariety } from "./order.ts";
 import {
@@ -1410,21 +1414,6 @@ export function pageGallery({
 
 /* ------------------------------------------------------------------ Files */
 
-/** Imported image paths are derived from the provider ID, never supplied paths. */
-export function importedImageFile(item) {
-  const id = /^civitai:([1-9]\d*)$/.exec(String(item?.id || ""))?.[1];
-  return id && item.url === `/api/presets/${id}/media`
-    ? path.join(dataDir, "imported-images", `${id}.${item.type === "video" ? "mp4" : "png"}`)
-    : "";
-}
-
-/** Where an item's file is on this computer: Studio media has exactly one place. */
-export function outputFileCandidates(item) {
-  const media = mediaParams(item?.url);
-  const file = media ? mediaPath(media.filename, media.subfolder) : null;
-  return file ? [file] : [];
-}
-
 let galleryFilesDeleted = () => {};
 /** Hears every gallery item whose files are deleted, so its derived data (search vectors) goes too. */
 export function onGalleryFilesDeleted(listener) {
@@ -1472,81 +1461,6 @@ export function deleteGalleryFiles(items) {
     }
   }
   return { deleted, skipped };
-}
-
-// Every gallery page checks its outputs still exist, so a stat per item would
-// mean hundreds of blocking calls per request. Each folder's listing is read
-// once instead, and read again when the folder's modified time changes (a file
-// was added or deleted, e.g. in Finder or Explorer).
-const folderListings = new Map();
-const listingRecheckMs = 1000;
-const listingMaxAgeMs = 60_000;
-const caseInsensitiveFs = process.platform === "darwin" || process.platform === "win32";
-const listedName = (name) => (caseInsensitiveFs ? name.toLowerCase() : name);
-
-function folderListing(dir) {
-  const now = Date.now();
-  const cached = folderListings.get(dir);
-  if (cached && now - cached.statAt < listingRecheckMs) return cached.names;
-  let stat;
-  try {
-    stat = fs.statSync(dir);
-  } catch {
-    stat = null;
-  }
-  if (!stat?.isDirectory()) {
-    folderListings.set(dir, { statAt: now, readAt: now, mtimeMs: -1, names: null });
-    return null;
-  }
-  // A listing read within 2 s of the folder's last change may predate a write in
-  // the same mtime tick (FAT/exFAT round to 2 s), so it is only reused after that.
-  if (
-    cached &&
-    cached.mtimeMs === stat.mtimeMs &&
-    cached.readAt - stat.mtimeMs > 2000 &&
-    now - cached.readAt < listingMaxAgeMs
-  ) {
-    cached.statAt = now;
-    return cached.names;
-  }
-  let names = null;
-  try {
-    names = new Set(fs.readdirSync(dir).map(listedName));
-  } catch {
-    names = null;
-  }
-  if (folderListings.size > 500) folderListings.clear();
-  folderListings.set(dir, { statAt: now, readAt: now, mtimeMs: stat.mtimeMs, names });
-  return names;
-}
-
-// Outputs this server just recorded as finished. A folder listing can lag
-// behind a new file (it is re-read at most once a second, and a network or
-// synced folder's own listing can trail by more), and a page or the reference
-// picker built in that window left the new image out. These are checked on
-// the file itself for a while instead.
-const freshOutputs = new Map();
-const freshOutputMs = 10 * 60 * 1000;
-function markFreshOutputs(items) {
-  const now = Date.now();
-  for (const item of items) {
-    const key = galleryKey(item);
-    if (key) freshOutputs.set(key, now);
-  }
-  if (freshOutputs.size > 500)
-    for (const [key, at] of freshOutputs) if (now - at > freshOutputMs) freshOutputs.delete(key);
-}
-
-export function hasExistingOutputFile(item) {
-  if (!item || typeof item !== "object") return true;
-  const media = mediaParams(item.url);
-  // Anything but a media URL is ComfyUI's to serve; Studio cannot see it.
-  if (!media) return true;
-  const file = mediaPath(media.filename, media.subfolder);
-  if (!file) return false;
-  if (folderListing(path.dirname(file))?.has(listedName(path.basename(file)))) return true;
-  const freshAt = freshOutputs.get(galleryKey(item));
-  return Boolean(freshAt && Date.now() - freshAt < freshOutputMs && fs.existsSync(file));
 }
 
 /* ------------------------------------------------------- Adding and removing */
@@ -1733,16 +1647,6 @@ export function cleanupGalleryState(queue, query = {}) {
   }
   forgetGalleryItems(removed);
   putGalleryItems(updated);
-}
-
-/** A saved output's own size, read from its file (sharp for an image, ffmpeg otherwise); null when unreadable. */
-export async function outputFileSize(file, type) {
-  if (type === "image")
-    return sharp(file)
-      .metadata()
-      .catch(() => null);
-  const { probeVideo } = await import("../video-previews.ts");
-  return probeVideo(file);
 }
 
 /** An Extend that could not be joined onto its video: the run fails rather than saving it apart. */

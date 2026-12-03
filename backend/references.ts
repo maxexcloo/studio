@@ -12,12 +12,8 @@ import { comfy, comfyFile } from "./comfy/comfy.js";
 import { prepareInputImage } from "./domain/input-image-sizing.ts";
 import { imageMimes, mimeExtension, referenceInputName } from "./domain/reference-names.ts";
 import { families } from "./family-catalogue.ts";
-import {
-  addGalleryItems,
-  galleryItems,
-  hasGalleryMedia,
-  importedImageFile,
-} from "./gallery/store.js";
+import { importedImageFile } from "./gallery/files.ts";
+import { addGalleryItems, galleryItems, hasGalleryMedia } from "./gallery/store.js";
 import { galleryKey } from "./persistence/gallery-rows.ts";
 import { writeBytesFileAsync } from "./persistence/json-store.ts";
 import {
