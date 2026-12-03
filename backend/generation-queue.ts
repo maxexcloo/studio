@@ -9,7 +9,7 @@ import { moveTargets, onWorkerOffline, routeJob } from "./comfy/backends.js";
 import { comfyOn } from "./comfy/comfy.js";
 import { cancelPrompt, isTransientComfyError } from "./comfy/queue.js";
 import { forgetComfyRun } from "./comfy/traces.js";
-import { customImageBatchSize, getCustomWorkflow, workflowOnBackend } from "./custom-workflows.js";
+import { customImageBatchSize, getCustomWorkflow, workflowOnBackend } from "./custom-workflows.ts";
 import type { DomainResponse } from "./domain/admission.ts";
 import { createCloudQueueAdapter } from "./domain/cloud-adapter.ts";
 import { localFallbackInput, localFallbackProfile } from "./domain/cloud-fallback.ts";
@@ -576,7 +576,7 @@ export function createGenerationQueue({
             loras: Boolean(own.loraStack && workflowLoraBase(own)?.accepts),
           };
         }),
-        profile.backend,
+        profile.backend!,
         Boolean(input.referenceAssets?.length),
         input.loras?.some(activeLora) ?? false,
       );

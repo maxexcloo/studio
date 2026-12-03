@@ -5,7 +5,7 @@ import type { GenerationInput } from "../shared/queue.ts";
 import { snapDimension } from "../shared/resolution.ts";
 import { accountOutputSubfolder } from "./account-ownership.ts";
 import { inpaintGraph } from "./comfy/inpaint.ts";
-import { getCustomWorkflow } from "./custom-workflows.js";
+import { getCustomWorkflow } from "./custom-workflows.ts";
 import { outputFolderName } from "./domain/data-names.ts";
 import {
   type Graph,
@@ -21,11 +21,11 @@ type Composition = { prefix?: unknown; suffix?: unknown };
 type Lora = { name: string; strength?: number; enabled?: boolean };
 type LoraStack = { node: NodeId; max: number; adapter?: string; model?: string; loras?: Lora[] };
 type GenerationWorkflow = Workflow & {
-  controls?: Record<string, Mapping>;
+  controls?: Partial<Record<string, Mapping>>;
   defaults?: Record<string, unknown>;
-  promptComposition?: Composition;
-  mediaInputs?: { id: string; control?: Mapping; strength?: Mapping }[];
-  loraStack?: LoraStack;
+  promptComposition?: Composition | null;
+  mediaInputs?: { id: string; control?: Mapping | null; strength?: Mapping }[];
+  loraStack?: LoraStack | null;
 };
 type GraphInput = GenerationInput & {
   profileBackend?: string;
@@ -35,7 +35,7 @@ type GraphInput = GenerationInput & {
 };
 
 export function composeWorkflowPrompt(
-  workflow: { promptComposition?: Composition } | null | undefined,
+  workflow: { promptComposition?: Composition | null } | null | undefined,
   userPrompt: unknown = "",
 ) {
   const composition = workflow?.promptComposition;
@@ -50,7 +50,7 @@ function cloneGraph(graph: Graph): Graph {
   return JSON.parse(JSON.stringify(graph || {}));
 }
 
-function setMappedInput(graph: Graph, mapping: Mapping | undefined, value: unknown) {
+function setMappedInput(graph: Graph, mapping: Mapping | null | undefined, value: unknown) {
   if (!mapping?.node || !mapping?.input || !graph[mapping.node]) return;
   graph[mapping.node].inputs ||= {};
   graph[mapping.node].inputs[mapping.input] = value;

@@ -11,7 +11,7 @@ import {
   workerReachable,
 } from "../comfy/backends.js";
 import { comfy, noteComfyFetchError, noteComfyReachable, optionsFor } from "../comfy/comfy.js";
-import { customWorkflowsRevision } from "../custom-workflows.js";
+import { customWorkflowsRevision } from "../custom-workflows.ts";
 import { mediaDefaultProfileKeys, workDefaults } from "../domain/generation-defaults.ts";
 import { families } from "../family-catalogue.js";
 import { uncensoredLoraNames } from "../lora/info.js";

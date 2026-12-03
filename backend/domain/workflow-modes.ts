@@ -13,7 +13,7 @@ export type Workflow = {
     follows?: string;
     required?: boolean;
     min?: number;
-    control?: { node?: NodeId };
+    control?: { node?: NodeId } | null;
   }[];
 };
 

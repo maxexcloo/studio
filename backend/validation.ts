@@ -8,7 +8,7 @@ import {
 import type { GenerationInput } from "../shared/queue.ts";
 import { isResolution, snapDimension } from "../shared/resolution.ts";
 import { missingNodes, nodeRange, optionsFor } from "./comfy/comfy.js";
-import { getCustomWorkflow } from "./custom-workflows.js";
+import { getCustomWorkflow } from "./custom-workflows.ts";
 import { hasReferenceImage, resolveImageMode } from "./domain/workflow-modes.ts";
 import { optionalLoraPolicyIssue } from "./lora/catalogue.js";
 import { catalogueLoraInfo } from "./lora/info.js";
@@ -53,12 +53,12 @@ type Workflow = ReferenceProfile & {
   backend?: string;
   kind: string;
   graph?: Record<string, { class_type?: string }>;
-  controls?: { model?: { node?: string; input?: string } };
+  controls?: { model?: { node?: string | number; input?: string } };
   defaults?: Record<string, unknown>;
   capabilities?: Record<string, boolean>;
   requiredNodes?: string[];
-  loraStack?: { max?: number; adapter?: string; model?: string };
-  promptComposition?: { policy: string; version: number };
+  loraStack?: { max?: number; adapter?: string; model?: string } | null;
+  promptComposition?: { policy: string; version: number } | null;
 };
 type LoraSelection = { name?: unknown; enabled?: unknown; strength?: unknown; triggers?: unknown };
 type NodeInfo = Record<string, unknown>;

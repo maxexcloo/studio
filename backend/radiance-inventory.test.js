@@ -38,7 +38,7 @@ test.after(() => {
   fs.rmSync(scratch, { recursive: true, force: true });
 });
 
-const { customImageBatchSize, saveImportedWorkflow } = await import("./custom-workflows.js");
+const { customImageBatchSize, saveImportedWorkflow } = await import("./custom-workflows.ts");
 const { createGenerationAdmission } = await import("./domain/admission.ts");
 const { Store } = await import("./domain/store.ts");
 const { openDatabase } = await import("./persistence/runtime.ts");

@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { userWorkflowsDir } from "./custom-workflows.js";
+import { userWorkflowsDir } from "./custom-workflows.ts";
 import {
   composeWorkflowPrompt,
   customWorkflowGraph,

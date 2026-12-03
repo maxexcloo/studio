@@ -20,7 +20,7 @@ const { fakeKubernetes } = await import("./fixtures/fake-kubernetes.ts");
 const { openDatabase } = await import("./persistence/runtime.ts");
 const { RuntimeController, memoryStore } = await import("./runtime/controller.ts");
 const { KubernetesEngine } = await import("./runtime/kubernetes.ts");
-const { saveImportedWorkflow } = await import("./custom-workflows.js");
+const { saveImportedWorkflow } = await import("./custom-workflows.ts");
 const { makePendingItems } = await import("./gallery/records.js");
 const { putGalleryItems, galleryItems, pageGallery, updateGalleryJob } =
   await import("./gallery/store.js");

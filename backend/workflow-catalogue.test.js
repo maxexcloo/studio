@@ -13,7 +13,7 @@ const {
   saveWorkflowPreferences,
   validateWorkflow,
 } = await import("./workflow-catalogue.ts");
-const { userWorkflowsDir } = await import("./custom-workflows.js");
+const { userWorkflowsDir } = await import("./custom-workflows.ts");
 
 const save = { class_type: "SaveImage", inputs: { filename_prefix: "studio" } };
 

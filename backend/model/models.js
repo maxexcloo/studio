@@ -8,7 +8,7 @@ import {
   usesGrokMedia,
   workflowOnBackend,
   workflowOptionIssues,
-} from "../custom-workflows.js";
+} from "../custom-workflows.ts";
 import { mediaDefaultProfileKeys } from "../domain/generation-defaults.ts";
 import { families } from "../family-catalogue.js";
 import { workflowLoraBase } from "../lora/radiance.js";

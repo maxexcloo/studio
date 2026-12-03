@@ -55,7 +55,7 @@ import {
 import { registerComfyMediaRoutes } from "./comfy/media-routes.js";
 import { cancelPrompt } from "./comfy/queue.js";
 import { forgetComfyRun } from "./comfy/traces.js";
-import { customImageBatchSize, loadCustomWorkflows, userWorkflowsDir } from "./custom-workflows.js";
+import { customImageBatchSize, loadCustomWorkflows, userWorkflowsDir } from "./custom-workflows.ts";
 import { registerDeploymentRoutes } from "./deployment-routes.ts";
 import {
   dreamLimits,

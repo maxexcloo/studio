@@ -1,7 +1,7 @@
 /**
  * Versioned generation profiles and prompting guides, owned by Studio.
  *
- * Profiles stay where they are (`<data>/workflows/<id>.json`, read by custom-workflows.js); every
+ * Profiles stay where they are (`<data>/workflows/<id>.json`, read by custom-workflows.ts); every
  * change becomes an immutable version under `<data>/history/profiles/<id>/<n>.json`, and
  * `<data>/workflows/.studio-meta.json` records each profile's current version, origin, AI-Drafted
  * marker and who saved it.

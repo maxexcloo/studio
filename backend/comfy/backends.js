@@ -1,4 +1,4 @@
-import { getCustomWorkflow } from "../custom-workflows.js";
+import { getCustomWorkflow } from "../custom-workflows.ts";
 import { mediaDefaultProfileKeys } from "../domain/generation-defaults.ts";
 import { radianceImageNode, radianceVideoNode } from "../providers/radiance.ts";
 import { logWarning } from "../runtime/crash-log.ts";

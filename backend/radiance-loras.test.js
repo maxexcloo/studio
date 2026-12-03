@@ -7,7 +7,7 @@ import test from "node:test";
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "studio-radiance-loras-"));
 process.env.STUDIO_DATA_DIR = scratch;
 test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
-const { metadataFromJson, saveImportedWorkflow } = await import("./custom-workflows.js");
+const { metadataFromJson, saveImportedWorkflow } = await import("./custom-workflows.ts");
 const { customWorkflowGraph } = await import("./graphs.ts");
 const { loraCatalogue } = await import("./lora/info.js");
 const { prepareLoras } = await import("./mcp/controls.js");
