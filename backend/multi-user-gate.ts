@@ -84,7 +84,7 @@ const ordinaryRoutes: readonly (readonly [string, RegExp])[] = [
   ],
   ["PUT", /^\/api\/(comparisons\/[\w-]+\/(rating|vote)|taste|dream\/settings)$/],
   ["DELETE", /^\/api\/(taste|dream\/discarded)$/],
-  // Chat notes and what each chat remembers are the requester's own (mcp/project.js).
+  // Chat notes and what each chat remembers are the requester's own (mcp/project.ts).
   ["GET", /^\/api\/(chat-choices|dream\/notes)$/],
   ["POST", /^\/api\/dream\/notes$/],
   ["DELETE", /^\/api\/(chat-choices(?:\/[^/]+)?|dream\/notes\/[^/]+)$/],

@@ -170,7 +170,7 @@ import { withLoraTriggers } from "./lora/prompts.ts";
 import { registerLoraRoutes } from "./lora/routes.ts";
 import { loadLoraLibrary } from "./lora/stacks.ts";
 import { registerMcpRoutes } from "./mcp/mcp.js";
-import { registerChatChoiceRoutes } from "./mcp/project.js";
+import { registerChatChoiceRoutes } from "./mcp/project.ts";
 import { createMcpDomainRequest, resolveSignedMcpResult } from "./mcp/studio-requests.ts";
 import { ingestRecords, noteIngested, removeComfyFiles } from "./media-store.ts";
 import { startMediaWarmup } from "./media-warmup.ts";
