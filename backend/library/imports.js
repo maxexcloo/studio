@@ -4,7 +4,7 @@
  * that was still resolving when Studio stopped is marked failed on the next start (the
  * job-recovery pattern), so nothing waits forever.
  *
- * The engine resolves a link (library/sources.js), matches its files against what is installed,
+ * The engine resolves a link (library/sources.ts), matches its files against what is installed,
  * grades it (library/grade.js), writes catalogue entries for LoRAs and queues Download Missing
  * through the worker model API (library/downloads.js → model/downloads.ts → worker-models.ts).
  * Nothing downloads on its own. A checkpoint or diffusion model import drafts a profile and guide
@@ -14,7 +14,7 @@
  * files become the record's preset and resources, matched by hash first, then by name. An image
  * without metadata is described by the assistant's vision model (graded Partial). A missing file
  * gets the nearest installed stand-in (library/substitutes.js), marked and lowering the grade,
- * until an administrator accepts it or rejects it for the exact file. Offers (library/offers.js)
+ * until an administrator accepts it or rejects it for the exact file. Offers (library/offers.ts)
  * are other versions and variants that fit; one is downloaded only when chosen.
  */
 import crypto from "node:crypto";
@@ -25,7 +25,7 @@ import { runtimeDatabase } from "../persistence/runtime.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { catalogueKinds } from "./catalogue.js";
 import { gradeImport, presetGrade } from "./grade.js";
-import { publicOffers } from "./offers.js";
+import { publicOffers } from "./offers.ts";
 
 const importLimit = 500;
 const idPattern = /^imp-[a-z0-9]{6,40}$/;
@@ -300,7 +300,7 @@ const fileTitle = (name) =>
 
 /**
  * The import engine. Dependencies are injected so tests run without providers or workers:
- *   resolveCivitai(url), resolveHf(url)   library/sources.js resolvers
+ *   resolveCivitai(url), resolveHf(url)   library/sources.ts resolvers
  *   inspect(want, {verify})               {status: installed|missing|conflict, unverified?}
  *   downloads()                           model/downloads.ts downloadState()
  *   startDownload(spec)                   library/downloads.js startLibraryDownload

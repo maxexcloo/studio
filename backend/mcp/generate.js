@@ -43,7 +43,7 @@ import {
 } from "./controls.js";
 import { findCard } from "./manage.js";
 import { aboutTime, assertJobCount, mcpJson, readyIn, scopeMarkdown, setItems } from "./media.js";
-import { namedInTier, referenceCount, registerModelTool, tier } from "./models.js";
+import { namedInTier, referenceCount, registerModelTool, tier } from "./models.ts";
 import {
   accountExclusions,
   assertAvoided,
@@ -56,7 +56,7 @@ import {
   projectFit,
   projectTargets,
   withoutTasteExclusions,
-} from "./project.js";
+} from "./project.ts";
 import {
   exactPromptInstructions,
   fullBodyPerson,
@@ -65,7 +65,7 @@ import {
 } from "./prompt-checks.ts";
 import { compactGuide } from "./prompting.js";
 import { uploadResultPrefix } from "./reference-uploads.js";
-import { output, shortPrompt } from "./results.js";
+import { output, shortPrompt } from "./results.ts";
 import {
   asksForCloud,
   chooseProfile,

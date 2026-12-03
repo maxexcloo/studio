@@ -22,7 +22,7 @@ type CatalogueEntry = Record<string, unknown> & {
 
 // The commit each repository's files are fetched at, so a download is always the file its
 // `sha256` names. When a file changes upstream, the Library's update check offers it as an Update
-// (library/updates.js); moving a pin here means updating that repository's hashes and sizes too.
+// (library/updates.ts); moving a pin here means updating that repository's hashes and sizes too.
 const revisions = {
   "Bingsu/adetailer": "53cc19de382014514d9d4038601d261a7faa9b7b",
   "black-forest-labs/flux-3-image-klein-comfy": "9d36114cf7a2e03a45c28f5cc4987d20ebfdb6c1",

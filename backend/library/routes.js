@@ -59,10 +59,10 @@ import {
   startLibraryDownload,
 } from "./downloads.js";
 import { createImportEngine, importStore, publicImport, staleImport } from "./imports.js";
-import { libraryPlacement, lookupLibrary } from "./lookup.js";
-import { detectLink, resolveCivitaiModel, resolveHuggingFace } from "./sources.js";
+import { libraryPlacement, lookupLibrary } from "./lookup.ts";
+import { detectLink, resolveCivitaiModel, resolveHuggingFace } from "./sources.ts";
 import { findSubstitute } from "./substitutes.js";
-import { createUpdateChecker, dailyMs } from "./updates.js";
+import { createUpdateChecker, dailyMs } from "./updates.ts";
 
 const pictureEdge = 1280;
 const maxImageBytes = 24 * 1024 * 1024;

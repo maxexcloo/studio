@@ -1,7 +1,12 @@
 // A chat's project (domain/projects.ts): the project tool, and how generate keeps to its brief and constraints.
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
+import type { MediaItem, MediaKind } from "../../frontend/src/types.ts";
 import {
+  type Project,
+  type ProjectContent,
   briefSummary,
   fitProjectInput,
   projectNameKey,
@@ -9,23 +14,83 @@ import {
 } from "../../shared/projects.ts";
 import { resolutionSize, snapDimension } from "../../shared/resolution.ts";
 import { placeholderTitle } from "../../shared/titles.ts";
-import { recordBelongsToAccount } from "../account-ownership.ts";
+import { type AccountIdentity, recordBelongsToAccount } from "../account-ownership.ts";
 import { directRoute } from "../domain/direct-route.ts";
 import { explicitExclusions, mentionsMotif } from "../domain/dream-concepts.ts";
+import type { ModelProfile } from "../model/models.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { templateCataloguePath } from "./assistant.ts";
 import { maxJobsPerCall } from "./controls.js";
-import { mcpJson, outputIndex } from "./media.js";
+import { type McpMedia, mcpJson, outputIndex } from "./media.js";
 import { localUnlessAsked, mcpTiers, profilesForTier } from "./tiers.ts";
 
-const tierWords = {
+type Tier = (typeof mcpTiers)[number];
+type ChatChoices = Partial<Record<MediaKind, { profile_id?: string; tier?: Tier }>> & {
+  count?: number;
+  loras?: false;
+  references?: { ids: string[]; at: number };
+  setName?: string;
+};
+type StoredChoices = ChatChoices & { at: number };
+type GenerateChoices = {
+  character?: string;
+  count?: number;
+  each_profile?: unknown;
+  kind?: MediaKind;
+  loras?: unknown[];
+  profile_id?: string;
+  profile_ids?: string[];
+  prompts?: string[];
+  reference_asset_ids?: string[];
+  request?: string;
+  tier?: Tier;
+  title?: string;
+};
+type ProjectInput = Record<string, unknown> & {
+  aspect?: string;
+  resolution?: string;
+  loras?: unknown[];
+};
+type ReuseInput = Record<string, unknown> & {
+  width: number;
+  height: number;
+  resolution?: string;
+  loras: { name: string }[];
+};
+type ProjectProfile = Pick<ModelProfile, "id" | "label" | "kind" | "mediaInputs">;
+type ProjectRun = Pick<ProjectContent, "name" | "constraints">;
+type ProjectWriting = Pick<ProjectContent, "name" | "brief">;
+type ProjectToolOptions = {
+  tool<S extends z.ZodRawShape>(
+    server: McpServer,
+    name: string,
+    title: string,
+    description: string,
+    input: S,
+    action: (
+      args: z.output<z.ZodObject<S>>,
+      signal: AbortSignal,
+    ) => Promise<ReturnType<typeof mcpJson>>,
+    annotations: ToolAnnotations,
+  ): unknown;
+  server: McpServer;
+  media: McpMedia;
+  owner: string;
+  refs: string;
+  chat?: string;
+  namedInTier: (profiles: ModelProfile[], value: string) => { profile: ModelProfile };
+};
+type ProjectsResponse = { project?: Project | null; projects: Project[] };
+type Theme = { id: string; label: string };
+
+const tierWords: Readonly<Record<string, Tier | undefined>> = {
   "super fast": "turbo",
   ...Object.fromEntries(mcpTiers.map((t) => [t, t])),
 };
 const maxChats = 500;
 const keptReferencesMs = 30 * 60_000;
 
-function requestedName(title, request, subject = "set|series") {
+function requestedName(title?: string, request?: string, subject = "set|series") {
   if (!title || !request) return false;
   const name = RegExp.escape(title);
   const quoted = String.raw`(?:["“]${name}["”]|['‘]${name}['\u2019])`;
@@ -37,11 +102,11 @@ function requestedName(title, request, subject = "set|series") {
 }
 
 /** A placeholder only names the set when the person asked for that name. */
-export function descriptiveSetTitle(title, request) {
+export function descriptiveSetTitle(title?: string, request?: string) {
   return title && (!placeholderTitle(title) || requestedName(title, request)) ? title : undefined;
 }
 
-export function descriptiveResultTitle(title, request) {
+export function descriptiveResultTitle(title?: string, request?: string) {
   const subject = String.raw`(?:\w+\s+)?(?:clip|image|photo|result|variant|video)`;
   return placeholderTitle(title) && !requestedName(title, request, subject) ? "" : title;
 }
@@ -51,13 +116,22 @@ export function descriptiveResultTitle(title, request) {
  * per kind, count and set name. Read and written through the runtime store on each call, so every
  * replica sees them.
  */
-export function createChatChoices({ dataDir, now = Date.now }) {
-  const key = (owner, chat) => `${owner || ""}\n${chat}`;
-  const all = () => readRuntimeDocument(dataDir, "mcp-chat-choices") ?? {};
+export function createChatChoices({
+  dataDir,
+  now = Date.now,
+}: {
+  dataDir: string;
+  now?: () => number;
+}) {
+  const key = (owner: string | null | undefined, chat: string) => `${owner || ""}\n${chat}`;
+  const all = () =>
+    (readRuntimeDocument(dataDir, "mcp-chat-choices") as
+      | Record<string, StoredChoices>
+      | undefined) ?? {};
   return {
-    read: (owner, chat) => (chat ? all()[key(owner, chat)] || {} : {}),
+    read: (owner: string, chat?: string) => (chat ? all()[key(owner, chat)] || {} : {}),
     /** Remembers what a generate call chose; `profileId` is the one model it resolved to, if named. */
-    remember(owner, chat, input, profileId) {
+    remember(owner: string, chat: string | undefined, input: GenerateChoices, profileId?: string) {
       if (!chat) return;
       const saved = all();
       const choices = { ...saved[key(owner, chat)] };
@@ -80,7 +154,7 @@ export function createChatChoices({ dataDir, now = Date.now }) {
      * Remembers the references a generate call named (attached images arrive on their own turn
      * only), or forgets them for an empty list.
      */
-    rememberReferences(owner, chat, ids) {
+    rememberReferences(owner: string, chat: string | undefined, ids: string[]) {
       if (!chat) return;
       const saved = all();
       const choices = { ...saved[key(owner, chat)] };
@@ -90,7 +164,7 @@ export function createChatChoices({ dataDir, now = Date.now }) {
       writeRuntimeDocument(dataDir, "mcp-chat-choices", saved);
     },
     /** The account's chats with something remembered, newest first, for Settings › Taste › Chat Choices. */
-    list(account, at = now()) {
+    list(account: AccountIdentity, at = now()) {
       return Object.entries(all())
         .flatMap(([stored, { references, image, video, loras, count, setName, at: used }]) => {
           const [owner, chat] = stored.split("\n");
@@ -100,7 +174,7 @@ export function createChatChoices({ dataDir, now = Date.now }) {
             ...(image ? { image } : {}),
             ...(video ? { video } : {}),
             ...(loras === false ? { loras } : {}),
-            ...(count > 1 ? { count } : {}),
+            ...(Number(count) > 1 ? { count } : {}),
             ...(setName ? { title: setName } : {}),
             ...(kept
               ? {
@@ -118,7 +192,7 @@ export function createChatChoices({ dataDir, now = Date.now }) {
         .sort((a, b) => b.at.localeCompare(a.at));
     },
     /** Forgets what the account's chat remembered. */
-    forget(account, chat) {
+    forget(account: AccountIdentity, chat?: string) {
       const saved = all();
       for (const stored of Object.keys(saved)) {
         const [owner, named] = stored.split("\n");
@@ -134,7 +208,10 @@ export function createChatChoices({ dataDir, now = Date.now }) {
 }
 
 /** Settings › Taste › Chat Choices' list of what each chat remembers, and Clear. */
-export function registerChatChoiceRoutes(app, { dataDir }) {
+export function registerChatChoiceRoutes(
+  app: Parameters<typeof directRoute>[0],
+  { dataDir }: { dataDir: string },
+) {
   const choices = createChatChoices({ dataDir });
   directRoute(app, "GET", "/api/chat-choices", (account) => ({
     status: 200,
@@ -154,8 +231,12 @@ export function registerChatChoiceRoutes(app, { dataDir }) {
  * A generate call with the chat's earlier choices filled in where it left them out (the model is
  * generate's, as a model named in the request wins), and what it kept.
  */
-export function keptChoices(choices, input, at = Date.now()) {
-  const next = { ...input };
+export function keptChoices<T extends GenerateChoices>(
+  choices: ChatChoices,
+  input: T,
+  at = Date.now(),
+) {
+  const next: T & GenerateChoices = { ...input };
   const kept = [];
   // A follow-up ("go" after a preview) keeps the chat's recent references unless it names its own.
   const references = choices.references;
@@ -182,15 +263,22 @@ export function keptChoices(choices, input, at = Date.now()) {
     kept.push(tier);
   }
   const prompts = Array.isArray(input.prompts) ? input.prompts.length : 0;
-  if (!input.count && choices.count > 1 && prompts && prompts * choices.count <= maxJobsPerCall) {
-    next.count = choices.count;
-    kept.push(`${choices.count} each`);
+  const count = choices.count;
+  if (
+    !input.count &&
+    count !== undefined &&
+    count > 1 &&
+    prompts &&
+    prompts * count <= maxJobsPerCall
+  ) {
+    next.count = count;
+    kept.push(`${count} each`);
   }
   return { args: next, kept };
 }
 
 /** The brief as one line for generate's reply, so the chat keeps writing to it; "" without one. */
-export function briefLine({ name, brief }) {
+export function briefLine({ name, brief }: ProjectWriting) {
   const summary = [briefSummary(brief), brief.loras?.length && `LoRAs ${brief.loras.join(", ")}`]
     .filter(Boolean)
     .join("; ");
@@ -202,7 +290,7 @@ export function briefLine({ name, brief }) {
  * none, an aspect or resolution it doesn't allow gives way to its first, and numbers keep to
  * their ranges. Defaults the call leaves out are kept to them as it queues (`projectFit`).
  */
-export function projectArgs({ name, constraints }, args) {
+export function projectArgs({ name, constraints }: ProjectRun, args: ProjectInput) {
   const next = { ...args };
   const notes = [];
   if (constraints.loras === "none") {
@@ -212,8 +300,8 @@ export function projectArgs({ name, constraints }, args) {
   for (const [key, allowed] of [
     ["aspect", constraints.aspects],
     ["resolution", constraints.resolutions],
-  ]) {
-    if (!allowed.length || allowed.includes(args[key])) continue;
+  ] as const) {
+    if (!allowed.length || allowed.some((value) => value === args[key])) continue;
     if (args[key]) notes.push(`${name} allows ${allowed.join(", ")}, so it ran ${allowed[0]}.`);
     next[key] = allowed[0];
   }
@@ -231,8 +319,8 @@ export function projectArgs({ name, constraints }, args) {
  * and the resolved LoRAs to the constraints and says what changed.
  */
 export const projectFit =
-  ({ name, constraints }) =>
-  (profile, input) => {
+  ({ name, constraints }: ProjectRun) =>
+  (profile: Pick<ModelProfile, "capabilities">, input: Record<string, unknown>) => {
     const changes = fitProjectInput(constraints, profile.capabilities, input);
     return changes.length ? `${name} keeps ${changes.join(", ")}.` : "";
   };
@@ -241,7 +329,7 @@ export const projectFit =
  * Refuses prompts that name something the brief avoids, before any queues: an image model draws
  * what a prompt names, even after "no".
  */
-export function assertAvoided({ name, brief }, prompts) {
+export function assertAvoided({ name, brief }: ProjectWriting, prompts: readonly string[]) {
   const terms = brief.avoid
     .split(/[,;\n]+/)
     .map((term) => term.trim().replace(/^(?:no|without)\s+/i, ""))
@@ -263,21 +351,21 @@ export function assertAvoided({ name, brief }, prompts) {
  * run, the first ready one that takes the references (in the wanted tier first) standing in.
  * `known` is every profile the account has, ready or not, to read each listed one's kind.
  */
-export function projectTargets(
-  { name, constraints },
-  targets,
-  known,
-  { references = 0, eligible } = {},
+export function projectTargets<P extends ProjectProfile>(
+  { name, constraints }: ProjectRun,
+  targets: { profile: P; note?: string }[],
+  known: P[],
+  { references = 0, eligible }: { references?: number; eligible?: (profile: P) => boolean } = {},
 ) {
   const kind = targets[0]?.profile.kind;
   const listed = constraints.profiles
     .map((id) => known.find((profile) => profile.id === id))
-    .filter((profile) => profile?.kind === kind);
+    .filter((profile): profile is P => profile !== undefined && profile.kind === kind);
   if (!listed.length) return { targets, note: "" };
   const allowed = new Set(listed.map((profile) => profile.id));
   const kept = targets.filter(({ profile }) => allowed.has(profile.id));
   if (kept.length === targets.length) return { targets, note: "" };
-  const label = (profile) => profile.label || profile.id;
+  const label = (profile: P) => profile.label || profile.id;
   const others = targets
     .filter(({ profile }) => !allowed.has(profile.id))
     .map(({ profile }) => label(profile));
@@ -286,7 +374,7 @@ export function projectTargets(
       targets: kept,
       note: `${name} runs only on ${listed.map(label).join(", ")}, so ${others.join(", ")} didn't. `,
     };
-  const fits = (profile) =>
+  const fits = (profile: P) =>
     (profile.mediaInputs || []).length >= references && eligible?.(profile) !== false;
   const pick = listed.find(fits) || listed[0];
   return {
@@ -295,7 +383,11 @@ export function projectTargets(
   };
 }
 
-function matchesAspect(aspect, { width, height }, profile) {
+function matchesAspect(
+  aspect: string,
+  { width, height }: Pick<ReuseInput, "width" | "height">,
+  profile: Pick<ModelProfile, "constraints">,
+) {
   if (!(width > 0 && height > 0)) return false;
   if (aspect === "portrait") return height > width;
   if (aspect === "landscape") return width > height;
@@ -308,20 +400,24 @@ function matchesAspect(aspect, { width, height }, profile) {
 }
 
 /** An exact follow-up keeps its selected settings or is refused before admission. */
-export function assertProjectReuse(project, profile, input, known) {
+export function assertProjectReuse(
+  project: ProjectRun,
+  profile: ModelProfile,
+  input: ReuseInput,
+  known: ModelProfile[],
+) {
   const { name, constraints } = project;
-  const refuse = (setting) => {
+  const refuse = (setting: string) => {
     throw new Error(
       `${setting} conflicts with ${name}'s current constraints. Call generate to follow them, or change the project before reusing this result.`,
     );
   };
   const { targets } = projectTargets(project, [{ profile }], known);
   if (targets[0].profile.id !== profile.id) refuse(profile.label || profile.id);
+  const { loras } = constraints;
   if (
     input.loras.length &&
-    (constraints.loras === "none" ||
-      (constraints.loras.length &&
-        input.loras.some((lora) => !constraints.loras.includes(lora.name))))
+    (loras === "none" || (loras.length && input.loras.some((lora) => !loras.includes(lora.name))))
   )
     refuse("This LoRA stack");
   if (
@@ -332,7 +428,7 @@ export function assertProjectReuse(project, profile, input, known) {
   const { width, height } = input;
   const dimension = width >= height ? "width" : "height";
   const { step } = profile.constraints?.[dimension] ?? {};
-  const sized = (resolution) =>
+  const sized = (resolution: Parameters<typeof resolutionSize>[1]) =>
     profile.options?.resolutions?.length && input.resolution
       ? String(input.resolution).toUpperCase() === resolution
       : Math.max(width, height) ===
@@ -345,7 +441,7 @@ export function assertProjectReuse(project, profile, input, known) {
 }
 
 /** The only Taste constraint on generation submitted through MCP. */
-export async function accountExclusions(media, owner, signal) {
+export async function accountExclusions(media: McpMedia, owner: string, signal: AbortSignal) {
   const taste = await media
     .request("GET", "/api/taste", undefined, owner, { signal })
     .catch(() => null);
@@ -365,12 +461,12 @@ const exclusionLead = new Set([
   "without",
 ]);
 const danglingLink = new Set(["and", "holding", "of", "or", "with"]);
-const wordsIn = (text) => [...text.matchAll(/[\p{L}\p{N}]+/gu)];
-const contentWords = (text) =>
+const wordsIn = (text: string) => [...text.matchAll(/[\p{L}\p{N}]+/gu)];
+const contentWords = (text: string) =>
   wordsIn(text).filter(([word]) => !exclusionLead.has(word.toLowerCase())).length;
 
 /** The shortest run of up to five words in `text` that names `motif`: [start, end, its words]. */
-function motifSpan(text, motif) {
+function motifSpan(text: string, motif: string): [number, number, string] | null {
   const words = wordsIn(text);
   for (let size = 1; size <= 5; size++)
     for (let first = 0; first + size <= words.length; first++) {
@@ -379,8 +475,8 @@ function motifSpan(text, motif) {
       const end = last.index + last[0].length;
       if (mentionsMotif(text.slice(start, end), motif)) {
         // A leading "no" or article goes with it, as does a link left dangling before a break.
-        const word = (index) => words[index][0].toLowerCase();
-        const spaced = (index) =>
+        const word = (index: number) => words[index][0].toLowerCase();
+        const spaced = (index: number) =>
           /^\s+$/.test(
             text.slice(words[index - 1].index + words[index - 1][0].length, words[index].index),
           );
@@ -399,7 +495,7 @@ function motifSpan(text, motif) {
   return null;
 }
 
-const tidied = (text) =>
+const tidied = (text: string) =>
   text
     .replace(/\(\s*\)|\[\s*\]/g, "")
     .replace(/[ \t]+([,.;:!?)])/g, "$1")
@@ -416,10 +512,10 @@ const tidied = (text) =>
  * what went. A prompt that would keep fewer than two words is refused, since what would remain
  * is no longer the request. `excluded` maps each changed prompt to the words removed from it.
  */
-export function withoutTasteExclusions(exclusions, prompts) {
+export function withoutTasteExclusions(exclusions: string[], prompts: readonly string[]) {
   const motifs = explicitExclusions(exclusions);
-  const excluded = {};
-  const removed = [];
+  const excluded: Record<string, string[]> = {};
+  const removed: { index: number; named: string }[] = [];
   const cleaned = prompts.map((prompt, index) => {
     if (!prompt) return prompt;
     let next = prompt;
@@ -452,18 +548,26 @@ export function withoutTasteExclusions(exclusions, prompts) {
 }
 
 /** Registers project: a chat attaches to one so generate keeps to its brief and constraints. */
-export function registerProjectTool({ tool, server, media, owner, refs, chat, namedInTier }) {
-  const api = (method, route, body, signal) =>
+export function registerProjectTool({
+  tool,
+  server,
+  media,
+  owner,
+  refs,
+  chat,
+  namedInTier,
+}: ProjectToolOptions) {
+  const api = (method: string, route: string, body: unknown, signal: AbortSignal) =>
     media.request(method, route, body, owner, { signal });
   const projectsPath = "/api/dream/projects";
-  const readProjects = (signal) =>
+  const readProjects = (signal: AbortSignal): Promise<ProjectsResponse> =>
     api(
       "GET",
       chat ? `${projectsPath}?chat=${encodeURIComponent(chat)}` : projectsPath,
       undefined,
       signal,
     );
-  const named = (projects, value) => {
+  const named = (projects: Project[], value: string) => {
     const exact = projects.find((entry) => entry.id === value);
     if (exact) return exact;
     const key = projectNameKey(value);
@@ -478,9 +582,14 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
       );
     return matches[0];
   };
-  const projectPath = (id) => `${projectsPath}/${encodeURIComponent(id)}`;
-  const themes = async (signal) => {
-    const { themes = [] } = await api("GET", templateCataloguePath, undefined, signal);
+  const projectPath = (id: string) => `${projectsPath}/${encodeURIComponent(id)}`;
+  const themes = async (signal: AbortSignal) => {
+    const { themes = [] }: { themes?: Theme[] } = await api(
+      "GET",
+      templateCataloguePath,
+      undefined,
+      signal,
+    );
     return themes.filter(({ id }) => id !== "custom").map(({ id, label }) => ({ id, label }));
   };
   const need = () => {
@@ -488,8 +597,8 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
     return chat;
   };
   /** Profile ids from names, ids or a tier ("turbo" lists every turbo profile). */
-  const profileIds = async (values) => {
-    const all = await media.profiles("all", owner);
+  const profileIds = async (values: string[]) => {
+    const all: ModelProfile[] = await media.profiles("all", owner);
     return [
       ...new Set(
         values.flatMap((value) => {
@@ -501,14 +610,14 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
       ),
     ];
   };
-  const shown = async (project) => {
+  const shown = async (project: Project | null | undefined) => {
     if (!project) return null;
     const { id, name, brief, constraints, paused, favoured, localTaste, cards, animationTheme } =
       project;
-    const all = constraints.profiles.length
+    const all: ModelProfile[] = constraints.profiles.length
       ? await media.profiles("all", owner).catch(() => [])
       : [];
-    const label = (id) => all.find((profile) => profile.id === id)?.label || id;
+    const label = (id: string) => all.find((profile) => profile.id === id)?.label || id;
     return {
       id,
       name,
@@ -579,12 +688,15 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
         local_taste,
         animation_theme,
         cards,
-        ...brief
+        ...text
       },
       signal,
     ) => {
-      if (favourite_loras !== undefined) brief.loras = favourite_loras;
-      const attach = async (projectId) =>
+      const brief = {
+        ...text,
+        ...(favourite_loras === undefined ? {} : { loras: favourite_loras }),
+      };
+      const attach = async (projectId: string | null) =>
         (await api("POST", "/api/dream/projects/attach", { chat: need(), projectId }, signal))
           .project;
       if (action === "detach") {
@@ -620,7 +732,7 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
           return mcpJson({ project: await shown(restored) });
         }
         const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-        const { items = [], nextCursor } = await api(
+        const { items = [], nextCursor }: { items?: MediaItem[]; nextCursor?: string } = await api(
           "GET",
           `${route}/results${query}`,
           undefined,
@@ -628,7 +740,9 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
         );
         media.noteNumbers(items);
         media.adopt(owner, refs, {
-          jobs: [...new Set(items.map(({ jobId }) => jobId).filter(Boolean))],
+          jobs: [
+            ...new Set(items.map(({ jobId }) => jobId).filter((id): id is string => Boolean(id))),
+          ],
         });
         return mcpJson({
           project: selected.name,

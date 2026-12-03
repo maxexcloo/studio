@@ -53,7 +53,7 @@ import {
   setListeningPort,
 } from "./comfy/comfy.js";
 import { registerComfyMediaRoutes } from "./comfy/media-routes.ts";
-import { cancelPrompt } from "./comfy/queue.js";
+import { cancelPrompt } from "./comfy/queue.ts";
 import { forgetComfyRun } from "./comfy/traces.js";
 import { customImageBatchSize, loadCustomWorkflows, userWorkflowsDir } from "./custom-workflows.ts";
 import { registerDeploymentRoutes } from "./deployment-routes.ts";
@@ -170,7 +170,7 @@ import { withLoraTriggers } from "./lora/prompts.ts";
 import { registerLoraRoutes } from "./lora/routes.ts";
 import { loadLoraLibrary } from "./lora/stacks.ts";
 import { registerMcpRoutes } from "./mcp/mcp.js";
-import { registerChatChoiceRoutes } from "./mcp/project.js";
+import { registerChatChoiceRoutes } from "./mcp/project.ts";
 import { createMcpDomainRequest, resolveSignedMcpResult } from "./mcp/studio-requests.js";
 import { ingestRecords, noteIngested, removeComfyFiles } from "./media-store.ts";
 import { startMediaWarmup } from "./media-warmup.ts";
