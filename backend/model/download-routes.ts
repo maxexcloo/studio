@@ -1,14 +1,22 @@
 import { catalogueDownload } from "../catalogue-downloads.ts";
-import { directRoute } from "../domain/direct-route.ts";
+import { type RouteRun, directRoute } from "../domain/direct-route.ts";
 import { adminRefusal } from "../http/route-access.ts";
 import { libraryDownload } from "../library/downloads.js";
 import { dedicatedModelLibrary, modelLibraryUrl, refreshWorkerModels } from "../worker-models.ts";
 import { defaultWorkerId } from "../workers.ts";
-import { cancelDownload, discardDownload, downloadState, startDownload } from "./downloads.js";
+import type { createModelCatalogue } from "./catalogue.ts";
+import { cancelDownload, discardDownload, downloadState, startDownload } from "./downloads.ts";
 
-export function registerModelDownloadRoutes(app, { loadComfyContext }) {
+export function registerModelDownloadRoutes(
+  app: object,
+  { loadComfyContext }: Pick<ReturnType<typeof createModelCatalogue>, "loadComfyContext">,
+) {
   // Use the current Model Library inventory, or its last known files while it is unavailable.
-  const route = (method, path, run) =>
+  const route = (
+    method: string,
+    path: string,
+    run: (...args: [...Parameters<RouteRun>, reachable: boolean]) => ReturnType<RouteRun>,
+  ) =>
     directRoute(app, method, path, async (account, input) => {
       const reachable =
         Boolean(modelLibraryUrl()) &&
@@ -46,7 +54,10 @@ export function registerModelDownloadRoutes(app, { loadComfyContext }) {
         await loadComfyContext(defaultWorkerId(), { force: true }).catch(() => null);
       return { status: 200, payload: { ok: true, download, ...downloadState() } };
     } catch (error) {
-      return { status: 400, payload: { error: error.message } };
+      return {
+        status: 400,
+        payload: { error: error instanceof Error ? error.message : String(error) },
+      };
     }
   });
 
@@ -61,7 +72,10 @@ export function registerModelDownloadRoutes(app, { loadComfyContext }) {
       else cancelDownload(id);
       return { status: 200, payload: { ok: true, ...downloadState() } };
     } catch (error) {
-      return { status: 400, payload: { error: error.message } };
+      return {
+        status: 400,
+        payload: { error: error instanceof Error ? error.message : String(error) },
+      };
     }
   });
 }

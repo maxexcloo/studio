@@ -4,7 +4,7 @@
  */
 import { families } from "./family-catalogue.ts";
 import { encoderKinds, vaeKinds } from "./model/components.ts";
-import { existingCopy } from "./model/downloads.js";
+import { existingCopy } from "./model/downloads.ts";
 import { modelFiles } from "./upscale/weights.js";
 
 type DownloadPart = {
