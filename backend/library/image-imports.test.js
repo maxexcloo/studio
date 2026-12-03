@@ -7,7 +7,7 @@ import test from "node:test";
 import { createCatalogueStore } from "./catalogue.js";
 import { createImportEngine, createImportStore, publicImport } from "./imports.ts";
 import { civitaiOffers } from "./offers.ts";
-import { matchImageResource } from "./routes.js";
+import { matchImageResource } from "./routes.ts";
 import { detectLink } from "./sources.ts";
 import { findSubstitute } from "./substitutes.ts";
 

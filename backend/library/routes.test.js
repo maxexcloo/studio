@@ -14,7 +14,7 @@ import {
   libraryItems,
   matchImageResource,
   registerLibraryRoutes,
-} from "./routes.js";
+} from "./routes.ts";
 
 test("installed files join the catalogue, and catalogued files that are not installed still list", () => {
   const items = libraryItems({

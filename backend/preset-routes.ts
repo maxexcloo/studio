@@ -208,7 +208,7 @@ export function registerPresetRoutes(
       res.type("webp").send(buffer);
     }),
   );
-  // The Library's Import page (library/routes.js): a saved image without its files queued, which
+  // The Library's Import page (library/routes.ts): a saved image without its files queued, which
   // Download Missing does in one tap, and a saved image matched again.
   const importImage = async (url: string) => {
     const source = await importCivitaiImage(url, { json });

@@ -16,6 +16,7 @@ type DownloadPart = {
   label?: string;
 };
 type CatalogueEntry = Record<string, unknown> & {
+  file: string;
   sha256?: string;
   source?: Record<string, unknown> & { provider?: string };
 };

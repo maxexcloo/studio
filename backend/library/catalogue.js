@@ -154,7 +154,7 @@ const editableFields = new Set([
   "unavailableReason",
   // An administrator hid a LoRA from pickers and defaults; existing stacks still run it.
   "hidden",
-  // An administrator removed the entry (library/routes.js): it stays out of the catalogue until undone.
+  // An administrator removed the entry (library/routes.ts): it stays out of the catalogue until undone.
   "removed",
 ]);
 

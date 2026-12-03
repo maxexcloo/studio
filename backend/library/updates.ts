@@ -321,7 +321,7 @@ export function publicUpdate(item?: Update | null) {
  *   json(path)                  Civitai API; hfMetadata(repo) the repository's main revision
  *   familiesOf(baseModel)       family ids
  *   startDownload(spec)         library/downloads.ts; downloads() model/downloads.js state
- *   inspect(want, {verify})     library/routes.js inspectInstalled
+ *   inspect(want, {verify})     library/routes.ts inspectInstalled
  *   repoint(from, to)           moves profiles from the old file to the new one: their names
  *   references({folder, file})  what still uses a file: ['Profile Flux Dev', …]
  *   removeFile(want)            removes an installed file (the worker model API), checking its hash
