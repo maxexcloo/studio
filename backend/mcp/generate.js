@@ -43,7 +43,7 @@ import {
 } from "./controls.js";
 import { findCard } from "./manage.js";
 import { aboutTime, assertJobCount, mcpJson, readyIn, scopeMarkdown, setItems } from "./media.js";
-import { namedInTier, referenceCount, registerModelTool, tier } from "./models.js";
+import { namedInTier, referenceCount, registerModelTool, tier } from "./models.ts";
 import {
   accountExclusions,
   assertAvoided,
