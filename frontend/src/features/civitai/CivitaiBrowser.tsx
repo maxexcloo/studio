@@ -123,7 +123,9 @@ function Browser({
   const [views, setViews] = useCivitaiViews();
   // A model page returns to the listing it was opened from.
   const [listing, setListing] = useState(() =>
-    page.view === "model" ? civitaiSearch("models", views.models) : page,
+    page.view === "model"
+      ? civitaiSearch("models", { ...views.models, ratings: page.ratings })
+      : page,
   );
   if (page.view !== "model" && civitaiPath(page) !== civitaiPath(listing)) setListing(page);
   const search = page.view === "model" ? listing : page;
@@ -133,8 +135,7 @@ function Browser({
     setTrail((pages) => [...pages, page]);
     onPage(next);
   };
-  const followRelated = (next: CivitaiPage) =>
-    follow(next.view === "model" ? next : { ...next, ratings: search.ratings });
+  const followRelated = (next: CivitaiPage) => follow({ ...next, ratings: page.ratings });
   const back = () => {
     onPage(trail.at(-1) ?? listing);
     setTrail((pages) => pages.slice(0, -1));
@@ -165,7 +166,7 @@ function Browser({
 
   const baseModels = useQuery(civitaiEnumsQuery).data?.baseModels ?? [];
   const creator = useQuery({
-    ...civitaiModelQuery(page.view === "model" ? page.id : 0),
+    ...civitaiModelQuery(page.view === "model" ? page : undefined),
     enabled: page.view === "model",
   }).data?.model.creator;
   const shown = ["civitai", page.view === "model" ? civitaiPath(page) : civitaiListingPath(page)];
@@ -365,7 +366,7 @@ function Browser({
       onClose={onClose}
     >
       {page.view === "model" ? (
-        <CivitaiModel key={page.id} id={page.id} admin={admin} onPage={followRelated} />
+        <CivitaiModel key={page.id} page={page} admin={admin} onPage={followRelated} />
       ) : page.view === "models" ? (
         <Models page={page} onPage={follow} />
       ) : (
@@ -416,7 +417,7 @@ function Models({ page, onPage }: { page: CivitaiSearch; onPage: (page: CivitaiP
           .filter(Boolean)
           .join(" · "),
       }))}
-      onOpen={(index) => onPage({ view: "model", id: items[index].id })}
+      onOpen={(index) => onPage({ view: "model", id: items[index].id, ratings: page.ratings })}
     />
   );
 }

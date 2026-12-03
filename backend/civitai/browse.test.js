@@ -297,3 +297,36 @@ test("rating filters narrow Civitai responses within account access and keep the
   );
   assert.equal(images.payload.nextCursor, "next");
 });
+
+test("Civitai model samples keep the selected rating and the account's content limits", async () => {
+  const { get } = setup(() => ({
+    id: 4,
+    name: "Model",
+    modelVersions: [
+      {
+        id: 42,
+        images: [
+          { url: `${cdn}/pg.jpg`, nsfwLevel: 1 },
+          { url: `${cdn}/pg-13.jpg`, nsfwLevel: 2 },
+          { url: `${cdn}/x.jpg`, nsfwLevel: 8 },
+        ],
+      },
+    ],
+  }));
+  const path = "/api/civitai/models/4";
+  const summaries = async (account, rating) => {
+    const { payload } = await get(path, account, rating ? { rating } : {});
+    return [payload.model.image?.url, payload.model.versions[0].images.map(({ url }) => url)];
+  };
+  assert.deepEqual(await summaries(uncensored, "8"), [`${cdn}/x.jpg`, [`${cdn}/x.jpg`]]);
+  assert.deepEqual(await summaries(uncensored, "1"), [`${cdn}/pg.jpg`, [`${cdn}/pg.jpg`]]);
+  assert.deepEqual(await summaries(censored, ["2", "8"]), [
+    `${cdn}/pg-13.jpg`,
+    [`${cdn}/pg-13.jpg`],
+  ]);
+  assert.deepEqual(await summaries(censored, "8"), [undefined, []]);
+  assert.deepEqual(await summaries(censored), [
+    `${cdn}/pg.jpg`,
+    [`${cdn}/pg.jpg`, `${cdn}/pg-13.jpg`],
+  ]);
+});

@@ -1,6 +1,6 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { type CivitaiSearch, civitaiPath } from "../../../../shared/civitai";
+import { type CivitaiModelPage, type CivitaiSearch, civitaiPath } from "../../../../shared/civitai";
 import { api } from "../../api";
 
 /** Civitai's answers through Studio (backend/civitai/browse.ts), which caches them briefly too. */
@@ -89,9 +89,11 @@ export function civitaiListingQuery<Item extends CivitaiModelSummary | CivitaiIm
   });
 }
 
-export const civitaiModelQuery = (id: number) =>
-  queryOptions({
-    queryKey: ["civitai", `/models/${id}`],
-    queryFn: ({ signal }) => api<{ model: CivitaiModel }>(`/api/civitai/models/${id}`, { signal }),
+export const civitaiModelQuery = (page?: CivitaiModelPage) => {
+  const path = page ? civitaiPath(page) : "/models/0";
+  return queryOptions({
+    queryKey: ["civitai", path],
+    queryFn: ({ signal }) => api<{ model: CivitaiModel }>(`/api/civitai${path}`, { signal }),
     staleTime: fresh,
   });
+};
