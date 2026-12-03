@@ -1,4 +1,4 @@
-import type { GenerationInput as MediaInput, MediaItem, Profile } from "../frontend/src/types.ts";
+import type { GenerationInput as MediaInput, MediaItem } from "../frontend/src/types.ts";
 import { activeLora, profileOnBackend, runBackend } from "../shared/profiles.ts";
 import type { GenerationInput } from "../shared/queue.ts";
 import { isResolution, withResolution } from "../shared/resolution.ts";
@@ -33,7 +33,7 @@ import type { createGenerationSubmission } from "./generation-routes.ts";
 import { jobs, setTerminalJob } from "./jobs.js";
 import { workflowLoraBase } from "./lora/radiance.js";
 import { ingestRunResults, removeComfyFiles } from "./media-store.ts";
-import type { createModelCatalogue } from "./model/catalogue.js";
+import type { createModelCatalogue } from "./model/catalogue.ts";
 import { writeBytesFileAsync } from "./persistence/json-store.ts";
 import { mediaRoot, mediaSubfolder } from "./persistence/media-paths.ts";
 import { recordGenerationPrompts } from "./prompt-history.ts";
@@ -119,7 +119,7 @@ export function createGenerationQueue({
     const models = await mediaModels(false, { wait: false })
       .then((result) => result.models)
       .catch(() => ({ profiles: [] }));
-    const profile = models.profiles?.find((item: Profile) => item.id === input.profileId);
+    const profile = models.profiles?.find((item) => item.id === input.profileId);
     const capability = profile
       ? capabilityForProfile(profile)
       : input.kind === "video"
@@ -318,7 +318,9 @@ export function createGenerationQueue({
       const account = job.ownerId ? accountAccessForId(job.ownerId) : undefined;
       if (!job.providerJobId && job.ownerId && !account?.authenticated)
         throw new Error("This account can no longer upscale images.");
-      const context = job.providerJobId ? {} : await loadComfyContext(job.backend);
+      const context = job.providerJobId
+        ? { info: undefined, stats: undefined }
+        : await loadComfyContext(job.backend);
       if (isStandaloneUpscaleWorker(workerById(job.backend)))
         return runStandaloneUpscale(
           job,
@@ -584,7 +586,7 @@ export function createGenerationQueue({
     else delete input.profileBackend;
     if (isResolution(input.resolutionTier)) {
       const listed = (await mediaModels().catch(() => null))?.models?.profiles?.find(
-        (profile: Profile) => profile.id === input.profileId,
+        (profile) => profile.id === input.profileId,
       );
       const sized = profileOnBackend(listed, input.profileBackend);
       try {

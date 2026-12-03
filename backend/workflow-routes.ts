@@ -35,7 +35,7 @@ function submittedProfile(req: WorkflowRequest) {
   return raw;
 }
 
-/** The workflow list, imports and their removal. `loadComfyContext` is model/catalogue.js's. */
+/** The workflow list, imports and their removal. `loadComfyContext` is model/catalogue.ts's. */
 export function registerWorkflowRoutes(
   app: Pick<Application, "delete" | "get" | "post">,
   { loadComfyContext, profileObjectInfo }: WorkflowRouteOptions,

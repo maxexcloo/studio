@@ -404,7 +404,7 @@ export function loraStrengthSweep(info: LoraStrengthInfo) {
  * A provider-backed cloud profile (Grok): it runs at the provider, not on a worker. Access
  * profiles grant these through their Cloud Models feature rather than one by one. Studio picks one
  * by itself only as an account's default: its Images or Videos preference is Cloud, or no local
- * profile can run (model/catalogue.js withPreferredDefaults).
+ * profile can run (model/catalogue.ts withPreferredDefaults).
  */
 export const isCloudProfile = (
   profile?: { id?: unknown; family?: string; provider?: string } | null,
