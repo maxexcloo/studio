@@ -716,10 +716,10 @@ export function useMediaActions(
                 },
               ]
             : []),
-          ...(ready ? [itemAction("titleNotes", { onClick: onTitleNotes })] : []),
         ],
       ],
     }),
+    ready && itemAction("titleNotes", { onClick: onTitleNotes }),
     itemAction("delete", { onClick: onDelete }),
   ];
   return itemActionGroups(
