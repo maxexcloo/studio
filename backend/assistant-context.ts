@@ -1,16 +1,17 @@
 import { isCloudProfile, profileForRun } from "../shared/profiles.ts";
 import { type AccountIdentity, ownedQuery, recordBelongsToRequest } from "./account-ownership.ts";
 import { downscaleReferences } from "./assistant-routes.ts";
+import type { RouteAccount } from "./domain/direct-route.ts";
 import { families } from "./family-catalogue.ts";
 import { eachGalleryItem } from "./gallery/store.js";
 import { loraInfos } from "./lora/info.js";
-import { accountMayUseLoras, loraAllowed, modelsForAccount } from "./model/catalogue.js";
+import { accountMayUseLoras, loraAllowed, modelsForAccount } from "./model/catalogue.ts";
 import { livePrompting } from "./profile/store.js";
 import { bytesForReferenceAccount, captionForReferenceAccount } from "./references.ts";
 import { logWarning } from "./runtime/crash-log.ts";
 import { defaultWorkerId } from "./workers.ts";
 
-type AccountRequest = { studioAccount?: AccountIdentity };
+type AccountRequest = { studioAccount?: RouteAccount };
 type Profile = {
   id: string;
   family: string;
@@ -36,7 +37,7 @@ type LikedItem = {
 /**
  * What the prompt assistant reads for an account: its profiles, their prompting guides, its LoRAs,
  * its liked prompts and reference images. `catalogueModels` and `installedLoras` are
- * model/catalogue.js's.
+ * model/catalogue.ts's.
  */
 export function createAssistantContext({
   catalogueModels,
@@ -120,7 +121,7 @@ export function createAssistantContext({
   /**
    * The prompt guide for a result's profile or a selected editor's reference mode.
    */
-  async function target(account: AccountIdentity, profileId: string, edit = false) {
+  async function target(account: RouteAccount, profileId: string, edit = false) {
     const listed = (await profiles({ studioAccount: account })).find(
       (item) => item.id === profileId,
     );

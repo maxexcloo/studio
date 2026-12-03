@@ -26,7 +26,7 @@ import { RuntimeController } from "../runtime/controller.ts";
 import { KubernetesEngine } from "../runtime/kubernetes.ts";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-integration-runtime-");
-const { withPreferredDefaults } = await import("../model/catalogue.js");
+const { withPreferredDefaults } = await import("../model/catalogue.ts");
 const { createGuideLog, registerGenerateTools } = await import("./generate.js");
 const { presetPlacement } = await import("./gpu.js");
 const { registerMcpRoutes } = await import("./mcp.js");
@@ -457,7 +457,7 @@ async function fixture(
   });
   // Registered after MCP, as in the studio, so a rescan reaches MCP's cache invalidation.
   // The studio limits each account's catalogue to its access profile and puts its defaults on the
-  // side Studio's default model runs on (model/catalogue.js).
+  // side Studio's default model runs on (model/catalogue.ts).
   app.get("/api/models", (req, res) =>
     res.json(
       withPreferredDefaults({

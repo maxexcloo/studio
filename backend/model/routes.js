@@ -4,9 +4,9 @@ import { defaultSides } from "../domain/generation-defaults.ts";
 import { makesSound } from "../prompt-animate.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { step } from "../runtime/event-loop.ts";
-import { familyLabels, modelsForAccount, withPreferredDefaults } from "./catalogue.js";
+import { familyLabels, modelsForAccount, withPreferredDefaults } from "./catalogue.ts";
 
-/** The catalogue for the browser (/api/models) and Animate's model choice. `catalogue` is model/catalogue.js. */
+/** The catalogue for the browser (/api/models) and Animate's model choice. `catalogue` is model/catalogue.ts. */
 export function registerModelRoutes(app, { catalogue }) {
   directRoute(app, "GET", "/api/models", async (account, { query }) => {
     const req = { studioAccount: account };

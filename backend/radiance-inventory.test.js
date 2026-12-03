@@ -48,7 +48,7 @@ const { loraCatalogue, loraInfos } = await import("./lora/info.js");
 const { withLoraTriggers } = await import("./lora/prompts.js");
 const { McpMedia } = await import("./mcp/media.js");
 const { inferModels } = await import("./model/models.ts");
-const { createModelCatalogue } = await import("./model/catalogue.js");
+const { createModelCatalogue } = await import("./model/catalogue.ts");
 const { imageRequest, radianceInfo } = await import("./providers/radiance.ts");
 const { sanitizeGenerateBody } = await import("./validation.ts");
 

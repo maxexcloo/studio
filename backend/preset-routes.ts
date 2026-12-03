@@ -17,7 +17,7 @@ import {
 import { requireLocal } from "./http/route-access.ts";
 import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads.js";
 import { presetGrade } from "./library/grade.js";
-import type { createModelCatalogue } from "./model/catalogue.js";
+import type { createModelCatalogue } from "./model/catalogue.ts";
 import { getFileThumbnail } from "./thumbnails.ts";
 import { getFileVideoPoster, getFileVideoPreview, sendVideoPreview } from "./video-previews.ts";
 

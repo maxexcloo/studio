@@ -180,7 +180,7 @@ import {
   dreamCatalogue,
   modelsForAccount,
   withPreferredDefaults,
-} from "./model/catalogue.js";
+} from "./model/catalogue.ts";
 import { registerModelDownloadRoutes } from "./model/download-routes.js";
 import { buildProfile, offlineModelResult } from "./model/models.ts";
 import { registerModelRoutes } from "./model/routes.js";
@@ -382,7 +382,7 @@ const directCloud =
 // Gallery pages and model lists travel compressed to phones and tablets; this computer skips the work.
 app.use(compressJson({ skip: (req) => clientOf(req).thisComputer }));
 const store = new Store(runtimeDatabase(dataDir), (job) => dream.ceilingError(job));
-// The media catalogue across every worker, and each worker's ComfyUI context (model/catalogue.js).
+// The media catalogue across every worker, and each worker's ComfyUI context (model/catalogue.ts).
 const catalogue = createModelCatalogue({ store, runtime, directCloud });
 const {
   catalogueModels,
