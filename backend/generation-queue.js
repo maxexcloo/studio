@@ -180,7 +180,7 @@ export function createGenerationQueue({
         else restoringRuns.delete(job.id);
         return recovered;
       }
-      // Followed on its own worker, even before its prompt ID was recorded (job-recovery.js).
+      // Followed on its own worker, even before its prompt ID was recorded (job-recovery.ts).
       if (!jobs.has(job.id))
         jobs.set(job.id, {
           status: job.cancelRequested || job.stallTimeout ? "cancelling" : "running",
