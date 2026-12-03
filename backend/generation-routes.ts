@@ -35,7 +35,7 @@ import { jobs, runJob } from "./jobs.js";
 import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.ts";
 import { loraInfos } from "./lora/info.ts";
 import { withLoraTriggers } from "./lora/prompts.ts";
-import { workflowLoraBase } from "./lora/radiance.js";
+import { workflowLoraBase } from "./lora/radiance.ts";
 import { loraAllowed } from "./model/catalogue.ts";
 import { recordGenerationPrompts } from "./prompt-history.ts";
 import { RadianceClient, isRadianceNode, radianceSizeStep } from "./providers/radiance.ts";

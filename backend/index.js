@@ -167,8 +167,8 @@ import {
   uncensoredLoraNames,
 } from "./lora/info.ts";
 import { withLoraTriggers } from "./lora/prompts.ts";
-import { registerLoraRoutes } from "./lora/routes.js";
-import { loadLoraLibrary } from "./lora/stacks.js";
+import { registerLoraRoutes } from "./lora/routes.ts";
+import { loadLoraLibrary } from "./lora/stacks.ts";
 import { registerMcpRoutes } from "./mcp/mcp.js";
 import { registerChatChoiceRoutes } from "./mcp/project.js";
 import { createMcpDomainRequest, resolveSignedMcpResult } from "./mcp/studio-requests.js";
