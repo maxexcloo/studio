@@ -6,7 +6,30 @@
 import { galleryOrigin } from "../../shared/gallery-origin.ts";
 import { activeLora } from "../../shared/profiles.ts";
 
-export function galleryLoraNames(loras) {
+type Dimensions = { width?: unknown; height?: unknown };
+type Captioned = { caption?: { tags?: unknown } };
+type FilterItem = Dimensions &
+  Captioned &
+  Parameters<typeof galleryOrigin>[0] & {
+    model?: unknown;
+    settings?: FilterSettings;
+    status?: string;
+  };
+type FilterSettings = {
+  loras?: unknown;
+  modelName?: unknown;
+  profileId?: unknown;
+  workflow?: unknown;
+};
+const textFields = {
+  lora: (settings: FilterSettings) => galleryLoraNames(settings.loras),
+  model: (settings: FilterSettings, item: FilterItem) => [item.model, settings.modelName],
+  workflow: (settings: FilterSettings) => [settings.workflow, settings.profileId],
+};
+type TextFilter = keyof typeof textFields;
+type Filters = Partial<Record<TextFilter | "size" | "aspect" | "tag" | "origin", unknown>>;
+
+export function galleryLoraNames(loras: unknown): string[] {
   return (Array.isArray(loras) ? loras : [])
     .filter((lora) => lora?.name && activeLora(lora))
     .map((lora) => lora.name);
@@ -27,20 +50,20 @@ export const galleryAspects = [
   { id: "square", label: "Square" },
 ];
 
-function dimensions(item) {
+function dimensions(item: Dimensions | null | undefined) {
   const width = Number(item?.width);
   const height = Number(item?.height);
   return width > 0 && height > 0 ? { width, height } : null;
 }
 
-export function sizeBandOf(item) {
+export function sizeBandOf(item: Dimensions | null | undefined) {
   const size = dimensions(item);
   if (!size) return "";
   const longEdge = Math.max(size.width, size.height);
   return gallerySizeBands.find((band) => longEdge >= band.min && longEdge <= band.max)?.id || "";
 }
 
-export function aspectOf(item) {
+export function aspectOf(item: Dimensions | null | undefined) {
   const size = dimensions(item);
   if (!size) return "";
   const ratio = size.width / size.height;
@@ -52,42 +75,33 @@ export function aspectOf(item) {
 }
 
 /** A filter's values as a list: a string, an array of them, or nothing; blanks dropped. */
-export function filterValues(value) {
+export function filterValues(value: unknown) {
   return (Array.isArray(value) ? value : [value])
     .map((item) => String(item ?? "").trim())
     .filter(Boolean);
 }
 
 /** A test for the structured filters, or null when none is on. */
-export function galleryFiltersTest(filters = {}) {
-  const terms = Object.fromEntries(
-    ["lora", "model", "workflow"].map((key) => [
-      key,
-      filterValues(filters[key]).map((term) => term.toLowerCase()),
-    ]),
-  );
+export function galleryFiltersTest(filters: Filters = {}) {
+  const terms = (Object.keys(textFields) as TextFilter[])
+    .map((key) => ({ key, values: filterValues(filters[key]).map((term) => term.toLowerCase()) }))
+    .filter(({ values }) => values.length);
   const sizes = filterValues(filters.size);
   const aspects = filterValues(filters.aspect);
   const tags = filterValues(filters.tag);
   const origins = filterValues(filters.origin);
-  const text = Object.keys(terms).filter((key) => terms[key].length);
-  if (!text.length && !sizes.length && !aspects.length && !tags.length && !origins.length)
+  if (!terms.length && !sizes.length && !aspects.length && !tags.length && !origins.length)
     return null;
-  const fields = {
-    lora: (settings) => galleryLoraNames(settings.loras),
-    model: (settings, item) => [item.model, settings.modelName],
-    workflow: (settings) => [settings.workflow, settings.profileId],
-  };
-  return (item) => {
+  return (item: FilterItem) => {
     if (origins.length && !origins.includes(galleryOrigin(item))) return false;
     // Matching pending jobs show regardless of their unfinished settings and dimensions.
     if (item.status === "pending") return true;
     const settings = item.settings || {};
-    for (const key of text) {
-      const values = fields[key](settings, item);
+    for (const { key, values } of terms) {
+      const fields = textFields[key](settings, item);
       if (
-        !terms[key].some((term) =>
-          values.some((value) => typeof value === "string" && value.toLowerCase().includes(term)),
+        !values.some((term) =>
+          fields.some((value) => typeof value === "string" && value.toLowerCase().includes(term)),
         )
       )
         return false;
@@ -102,14 +116,14 @@ export function galleryFiltersTest(filters = {}) {
 }
 
 /** An item's caption tags, lowercase as the captioner writes them. */
-const captionTags = (item) =>
+const captionTags = (item: Captioned | null | undefined): string[] =>
   Array.isArray(item?.caption?.tags)
     ? item.caption.tags.filter((tag) => typeof tag === "string")
     : [];
 
 /** The most used caption tags among `items` with their counts, most first, then A–Z. */
-export function topCaptionTags(items, limit = 30) {
-  const counts = new Map();
+export function topCaptionTags(items: Iterable<Captioned>, limit = 30) {
+  const counts = new Map<string, number>();
   for (const item of items)
     for (const tag of new Set(captionTags(item))) counts.set(tag, (counts.get(tag) || 0) + 1);
   return [...counts]

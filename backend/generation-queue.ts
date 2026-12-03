@@ -27,7 +27,7 @@ import { type OwnedJob, type Store, queuePriority } from "./domain/store.ts";
 import { createUpscaleQueueAdapter } from "./domain/upscale-adapter.ts";
 import { acceptedWork, workloadQueue } from "./domain/workload-queue.ts";
 import { withPngText } from "./gallery/png-text.ts";
-import { storedWritingRecord } from "./gallery/records.js";
+import { storedWritingRecord } from "./gallery/records.ts";
 import { galleryItem, galleryItems, replaceGalleryJob, updateGalleryJob } from "./gallery/store.js";
 import type { createGenerationSubmission } from "./generation-routes.ts";
 import { jobs, setTerminalJob } from "./jobs.js";

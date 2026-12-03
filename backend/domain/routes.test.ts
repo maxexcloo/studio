@@ -12,7 +12,7 @@ import type {
   QueueStatus,
   UnfinishedJob,
 } from "../../shared/queue.ts";
-import { failedQueueItem } from "../gallery/records.js";
+import { failedQueueItem } from "../gallery/records.ts";
 import { openDatabase } from "../persistence/runtime.ts";
 import { createGenerationAdmission } from "./admission.ts";
 import { GenerationQueue, type JobObservation } from "./queue.ts";

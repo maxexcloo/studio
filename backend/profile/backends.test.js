@@ -28,7 +28,7 @@ const { mergeWorkerModels, moveTargets, noteWorkerProfiles, noteWorkerReachable,
   await import("../comfy/backends.js");
 const { readEditableProfile, saveEditableProfile, validateProfileText } =
   await import("./editor.js");
-const { generationSettings } = await import("../gallery/records.js");
+const { generationSettings } = await import("../gallery/records.ts");
 const { timingKey } = await import("../domain/generation-timing.ts");
 const { generationEstimate, recordGeneration } = await import("../domain/timings.ts");
 const { loadWorkflowPreferences, saveWorkflowPreferences } =
