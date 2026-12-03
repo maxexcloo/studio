@@ -41,7 +41,7 @@ import { maxGenerationImages } from "./controls.ts";
 import { registerGenerateTools } from "./generate.ts";
 import { createGuideLog } from "./generation-results.ts";
 import { controlInstructions, registerGpuTools } from "./gpu.ts";
-import { registerManageTools } from "./manage.js";
+import { registerManageTools } from "./manage.ts";
 import { McpMedia } from "./media.ts";
 import { createChatChoices, registerProjectTool } from "./project.ts";
 import { publicResultPage, resultPage, uploadPage } from "./public-pages.ts";

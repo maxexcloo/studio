@@ -7,28 +7,64 @@
  */
 import { z } from "zod";
 
+import type { Dream } from "../../frontend/src/features/dream/queries.ts";
+import type { MediaItem, ReferenceAsset } from "../../frontend/src/types.ts";
+import type { Preferences } from "../../shared/account-preferences.ts";
 import {
+  type Character,
+  type ResultContext,
   maxCardDescription,
   maxCardName,
   maxCharacterImages,
   maxContextNotes,
 } from "../../shared/characters.ts";
 import {
+  type ChatNote,
   dreamPairVerdicts,
   dreamPassReasons,
   dreamSeriesLength,
   dreamSet,
 } from "../../shared/dream.ts";
 import { loadPresetInput, presetParts } from "../../shared/generation-presets.ts";
-import { maxDismissReason } from "../../shared/inbox.ts";
+import { type Accepted, type Inbox, maxDismissReason } from "../../shared/inbox.ts";
 import { resultDisplayTitle, resultMetadataLimits } from "../../shared/result-metadata.ts";
-import { imageChangeActions, reportPromptRequest } from "../../shared/suggestions.ts";
+import {
+  type Change,
+  type Suggestions,
+  imageChangeActions,
+  reportPromptRequest,
+} from "../../shared/suggestions.ts";
+import type { Store } from "../domain/store.ts";
 import { videoEditKinds } from "../video-previews.ts";
 import { clip } from "./controls.ts";
 import { outputIndex } from "./job-tracking.ts";
 import { mcpJson } from "./media-replies.ts";
 import { registerQueueTool } from "./queue.ts";
 import { uploadResultPrefix } from "./reference-uploads.js";
+import type { registerResultTools } from "./results.ts";
+
+type ResultTools = Parameters<typeof registerResultTools>[0];
+type ManageTools = Pick<ResultTools, "tool" | "server" | "media" | "resolveOutput"> & {
+  owner: string;
+  refs: string;
+  chat: string;
+  resolve(value: string): Promise<string>;
+  referenceAsset(value: string, signal: AbortSignal): Promise<string>;
+};
+type Preset = ReturnType<Store["presets"]>[number];
+type GalleryItem = MediaItem & { dream?: { cardContext?: ResultContext } };
+type GalleryItems = { items?: GalleryItem[] };
+type InboxResponse = Inbox<GalleryItem> & Partial<Pick<Accepted<GalleryItem>, "accepted">>;
+type Card = Pick<Character, "id" | "name" | "description"> & {
+  references?: Pick<ReferenceAsset, "id">[];
+};
+type PreferencesResponse = { preferences: Preferences; grants: Record<string, boolean> };
+type Lineage = {
+  result?: string;
+  set?: { id: string; title: string };
+  relationship?: "derived" | "version";
+  source?: { ref?: string; title: string; link: string };
+};
 
 const maxResults = 50;
 const maxListed = 25;
@@ -45,10 +81,13 @@ const chatPreferences = [
   "tasteAreas",
   "tileCaptions",
   "uncensoredModels",
-];
+] as const satisfies readonly (keyof Preferences)[];
 
 /** The person named by `value`: its id, or its name in any case. */
-export const findCard = (cards, value) => {
+export const findCard = <Card extends Pick<Character, "id" | "name">>(
+  cards: readonly Card[],
+  value: string,
+) => {
   const wanted = value.trim();
   return (
     cards.find((card) => card.id === wanted) ||
@@ -72,9 +111,13 @@ export function registerManageTools({
   resolve,
   resolveOutput,
   referenceAsset,
-}) {
-  const api = (method, route, body, signal) =>
-    media.request(method, route, body, owner, { signal });
+}: ManageTools) {
+  const api = <Response extends object = Record<string, unknown>>(
+    method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
+    route: string,
+    body: unknown,
+    signal: AbortSignal,
+  ): Promise<Response> => media.request(method, route, body, owner, { signal });
 
   tool(
     server,
@@ -106,12 +149,12 @@ export function registerManageTools({
       }
       if (action !== "list" && !id) throw new Error("Pass an ID from presets list.");
       if (action === "update" || action === "delete") {
-        const route = `${base}/${encodeURIComponent(id)}`;
+        const route = `${base}/${encodeURIComponent(id!)}`;
         if (action === "delete") return mcpJson(await api("DELETE", route, {}, signal));
         if (title === undefined && input === undefined) throw new Error("Pass title or input.");
         return mcpJson(await api("PATCH", route, { title, input }, signal));
       }
-      const { presets } = await api("GET", base, undefined, signal);
+      const { presets } = await api<{ presets: Preset[] }>("GET", base, undefined, signal);
       if (action === "list")
         return mcpJson({ presets: presets.map(({ input: _input, ...info }) => info) });
       const preset = presets.find((preset) => preset.id === id);
@@ -123,15 +166,16 @@ export function registerManageTools({
   );
 
   /** A ref or job id this owner holds, as its job id. */
-  const owned = async (value) => {
+  const owned = async (value: string) => {
     const id = await resolve(value);
     media.own(owner, id);
     return id;
   };
   /** The account's jobs, as the route listed them, join this conversation's refs. */
-  const handles = (ids) => {
-    media.adopt(owner, refs, { jobs: ids.filter(Boolean) });
-    return Object.fromEntries(ids.filter(Boolean).map((id) => [id, media.refOf(id)]));
+  const handles = (ids: (string | undefined)[]) => {
+    const jobs = ids.filter((id): id is string => Boolean(id));
+    media.adopt(owner, refs, { jobs });
+    return Object.fromEntries(jobs.map((id) => [id, media.refOf(id)]));
   };
 
   tool(
@@ -186,7 +230,12 @@ export function registerManageTools({
         throw new Error("issue is for fix_prompt or dislike.");
       if (action === "clear_failed") {
         if (results) throw new Error("clear_failed takes no results.");
-        const { cleared = 0 } = await api("POST", "/api/gallery/errors/clear", {}, signal);
+        const { cleared = 0 } = await api<{ cleared?: number }>(
+          "POST",
+          "/api/gallery/errors/clear",
+          {},
+          signal,
+        );
         return mcpJson({ cleared });
       }
       if (!results) throw new Error(`Pass results: the refs or job_ids to ${action}.`);
@@ -196,9 +245,11 @@ export function registerManageTools({
           results
             .filter((value) => !value.startsWith(uploadResultPrefix))
             .map(async (value) => {
-              const found = media.setOutputs(owner, refs, value) || [
-                await resolveOutput(value, signal),
-              ];
+              const found: Awaited<ReturnType<ResultTools["resolveOutput"]>>[] = media.setOutputs(
+                owner,
+                refs,
+                value,
+              ) || [await resolveOutput(value, signal)];
               if (!found.length) throw new Error(`No available gallery output for "${value}".`);
               for (const { jobId } of found) media.own(owner, jobId);
               return found.map(({ jobId, index }) => ({
@@ -210,9 +261,9 @@ export function registerManageTools({
         )
       ).flat();
       const ids = [...new Set(picks.map((pick) => pick.jobId))];
-      const found = await Promise.all([
+      const found: (GalleryItem[] | GalleryItem)[] = await Promise.all([
         ...ids.map(async (id) => {
-          const { items = [] } = await api(
+          const { items = [] } = await api<GalleryItems>(
             "GET",
             `/api/gallery/jobs/${encodeURIComponent(id)}`,
             undefined,
@@ -222,7 +273,8 @@ export function registerManageTools({
           const available = items.filter(
             (item) => item.url && (action !== "export" || item.status === "done"),
           );
-          const matches = (item, index) => index === undefined || outputIndex(item) === index;
+          const matches = (item: GalleryItem, index?: number) =>
+            index === undefined || outputIndex(item) === index;
           const missing = wanted.find(
             ({ index }) => !available.some((item) => matches(item, index)),
           );
@@ -243,7 +295,7 @@ export function registerManageTools({
         const [item] = items;
         if (items.length !== 1 || item.status !== "done")
           throw new Error("Choose one finished result by its number.");
-        const { suggestions, resultMenus, reason } = await api(
+        const { suggestions, resultMenus, reason } = await api<Suggestions<Change>>(
           "POST",
           "/api/suggestions",
           {
@@ -270,7 +322,7 @@ export function registerManageTools({
           const found = await api("POST", "/api/suggestions/inspect", source, signal);
           return mcpJson({ ...found, result: changed[0] });
         }
-        const { suggestions, reason } = await api(
+        const { suggestions, reason } = await api<Suggestions<Change>>(
           "POST",
           "/api/suggestions",
           {
@@ -278,7 +330,7 @@ export function registerManageTools({
             surface: "change",
             ...(template_id
               ? { templateId: template_id, actions: mode ? [mode] : imageChangeActions }
-              : { request: reportPromptRequest(issue), actions: ["recreate"] }),
+              : { request: reportPromptRequest(issue!), actions: ["recreate"] }),
           },
           signal,
         );
@@ -301,7 +353,7 @@ export function registerManageTools({
         return mcpJson({ prompt: proposal.prompt, result: changed[0] });
       }
       if (action === "export") {
-        const { href } = await api(
+        const { href } = await api<{ href: string }>(
           "POST",
           "/api/gallery/export",
           { ids: items.map(({ id }) => id) },
@@ -322,7 +374,7 @@ export function registerManageTools({
           throw new Error("Choose one finished result by its number.");
         const [item] = items;
         if (chooseUpscale) {
-          const { upscaleActive } = await api(
+          const { upscaleActive } = await api<{ upscaleActive: boolean }>(
             "POST",
             "/api/upscale/toggle",
             { galleryItemId: item.id, active: action === "show_upscale" },
@@ -332,7 +384,7 @@ export function registerManageTools({
         }
         if (videoEdit) {
           if (item.type !== "video") throw new Error("Choose a video to edit.");
-          const { jobId } = await api(
+          const { jobId } = await api<{ jobId: string }>(
             "POST",
             "/api/gallery/video-edit",
             { galleryItemId: item.id, kind: action },
@@ -343,7 +395,10 @@ export function registerManageTools({
         }
         if (action === "save_frame") {
           if (item.type !== "video") throw new Error("Choose a video to save a frame.");
-          const { asset, itemId } = await api(
+          const { asset, itemId } = await api<{
+            asset: Pick<ReferenceAsset, "id">;
+            itemId: string;
+          }>(
             "POST",
             "/api/gallery/frame",
             {
@@ -372,7 +427,7 @@ export function registerManageTools({
           );
           return mcpJson({ reviewed, result: changed[0] });
         }
-        const { jobIds } = await api(
+        const { jobIds } = await api<{ jobIds: string[] }>(
           "POST",
           "/api/result-sets/more",
           {
@@ -392,8 +447,13 @@ export function registerManageTools({
         const path = `/api/gallery/items/${encodeURIComponent(items[0].id)}`;
         const { item } =
           title === undefined && notes === undefined
-            ? await api("GET", path, undefined, signal)
-            : await api("PATCH", `${path}/metadata`, { title, notes }, signal);
+            ? await api<{ item: GalleryItem }>("GET", path, undefined, signal)
+            : await api<{ item: GalleryItem }>(
+                "PATCH",
+                `${path}/metadata`,
+                { title, notes },
+                signal,
+              );
         const { resultSet } = item;
         const context = resultSet?.context || item.dream?.cardContext;
         return mcpJson({
@@ -414,17 +474,23 @@ export function registerManageTools({
       if (action === "lineage") {
         if (items.length !== 1 || items[0].status !== "done")
           throw new Error("Choose one finished result by its number.");
-        const read = async (id) =>
-          (await api("GET", `/api/gallery/items/${encodeURIComponent(id)}`, undefined, signal))
-            .item;
+        const read = async (id: string) =>
+          (
+            await api<{ item: GalleryItem }>(
+              "GET",
+              `/api/gallery/items/${encodeURIComponent(id)}`,
+              undefined,
+              signal,
+            )
+          ).item;
         const item = await read(items[0].id);
-        const lineage = { result: changed[0] };
+        const lineage: Lineage = { result: changed[0] };
         if (item.resultSet?.id)
           lineage.set = { id: item.resultSet.id, title: item.resultSet.title };
         if (item.parentItemId && item.parentItemId !== item.id) {
           lineage.relationship = item.derived ? "derived" : "version";
           const source = await read(item.parentItemId).catch((error) => {
-            if (error.status !== 404) throw error;
+            if ((error as { status?: number })?.status !== 404) throw error;
           });
           if (!source) return mcpJson({ ...lineage, source_unavailable: true });
           const title = resultDisplayTitle(source);
@@ -443,7 +509,12 @@ export function registerManageTools({
         return mcpJson(lineage);
       }
       if (action === "delete") {
-        const { removed = [] } = await api("POST", "/api/gallery/delete", { ids: urls }, signal);
+        const { removed = [] } = await api<{ removed?: string[] }>(
+          "POST",
+          "/api/gallery/delete",
+          { ids: urls },
+          signal,
+        );
         const deleted = new Set(removed);
         return mcpJson({
           deleted: removed.length,
@@ -452,18 +523,19 @@ export function registerManageTools({
       }
       if (issue && (items.length !== 1 || items[0].status !== "done" || items[0].type !== "image"))
         throw new Error("Choose one finished image to report.");
+      const rating = action === "like" ? "liked" : action === "dislike" ? "disliked" : null;
       await api(
         "POST",
         "/api/gallery/favorite",
         {
           ids: urls,
-          rating: { like: "liked", dislike: "disliked" }[action] ?? null,
+          rating,
           ...(issue && { issue }),
         },
         signal,
       );
       return mcpJson({
-        [{ like: "liked", dislike: "disliked" }[action] ?? "cleared"]: urls.length,
+        [rating ?? "cleared"]: urls.length,
         results: changed,
       });
     },
@@ -480,16 +552,16 @@ export function registerManageTools({
     pageUrl: (id) => media.pageUrl(owner, id),
   });
 
-  const dreamItem = (item, named) => {
+  const dreamItem = (item: GalleryItem, named: ReturnType<typeof handles>) => {
     const set = dreamSet(item);
+    const ref = item.jobId ? named[item.jobId] : undefined;
+    const prompt = item.prompt || item.dream?.prompt;
     return {
       item_id: item.id,
-      ...(named[item.jobId] ? { ref: named[item.jobId] } : {}),
+      ...(ref ? { ref } : {}),
       type: item.type,
       ...(item.rating ? { rating: item.rating } : {}),
-      ...(item.prompt || item.dream?.prompt
-        ? { prompt: clip(item.prompt || item.dream.prompt, 120) }
-        : {}),
+      ...(prompt ? { prompt: clip(prompt, 120) } : {}),
       ...(item.dream?.pair
         ? {
             pair_id: item.dream.pair.id,
@@ -502,8 +574,8 @@ export function registerManageTools({
       ...(item.jobId ? { link: media.url(owner, item.jobId, item.index || 0) } : {}),
     };
   };
-  const dreamItems = (items) => {
-    const group = (item) => {
+  const dreamItems = (items: GalleryItem[]) => {
+    const group = (item: GalleryItem) => {
       const pair = item.dream?.pair?.id;
       const set = dreamSet(item);
       return pair ? `pair:${pair}` : set ? `set:${set.id}` : undefined;
@@ -514,7 +586,7 @@ export function registerManageTools({
     const named = handles([...new Set(shown.map((item) => item.jobId))]);
     return shown.map((item) => dreamItem(item, named));
   };
-  const showInbox = ({ proposals = [], accepted }) => ({
+  const showInbox = ({ proposals = [], accepted }: InboxResponse) => ({
     proposals: proposals.map(({ id, kind, title, why, projectId, change, evidence, drafts }) => ({
       id,
       kind,
@@ -527,7 +599,7 @@ export function registerManageTools({
     })),
     ...(accepted ? { accepted } : {}),
   });
-  const proposalActions = {
+  const proposalActions: Partial<Record<string, "accept" | "dismiss" | "undo">> = {
     accept_proposal: "accept",
     dismiss_proposal: "dismiss",
     undo_proposal: "undo",
@@ -600,9 +672,12 @@ export function registerManageTools({
       signal,
     ) => {
       const inbox = "/api/dream/inbox";
-      if (action === "inbox") return mcpJson(showInbox(await api("GET", inbox, undefined, signal)));
+      if (action === "inbox")
+        return mcpJson(showInbox(await api<InboxResponse>("GET", inbox, undefined, signal)));
       if (action === "clear_inbox")
-        return mcpJson(showInbox(await api("POST", `${inbox}/clear`, { reason }, signal)));
+        return mcpJson(
+          showInbox(await api<InboxResponse>("POST", `${inbox}/clear`, { reason }, signal)),
+        );
       const operation = proposalActions[action];
       if (operation) {
         if (!proposal_id) throw new Error(`Pass proposal_id from dream inbox to ${action}.`);
@@ -610,7 +685,7 @@ export function registerManageTools({
           operation === "accept" ? { change } : operation === "dismiss" ? { reason } : {};
         return mcpJson(
           showInbox(
-            await api(
+            await api<InboxResponse>(
               "POST",
               `${inbox}/${encodeURIComponent(proposal_id)}/${operation}`,
               body,
@@ -619,7 +694,7 @@ export function registerManageTools({
           ),
         );
       }
-      const show = (dream) => ({
+      const show = (dream: Dream) => ({
         status: dream.status,
         ...(dream.reason ? { reason: dream.reason } : {}),
         settings: dream.settings,
@@ -629,20 +704,25 @@ export function registerManageTools({
         items: dreamItems(dream.unseen || []),
       });
       if (action === "status")
-        return mcpJson(show(await api("GET", "/api/dream", undefined, signal)));
+        return mcpJson(show(await api<Dream>("GET", "/api/dream", undefined, signal)));
       if (action === "discarded") {
-        const { items = [] } = await api("GET", "/api/dream/discarded?limit=25", undefined, signal);
+        const { items = [] } = await api<GalleryItems>(
+          "GET",
+          "/api/dream/discarded?limit=25",
+          undefined,
+          signal,
+        );
         return mcpJson({ items: dreamItems(items) });
       }
       if (action === "settings") {
         if (!settings || !Object.keys(settings).length)
           throw new Error("Pass settings: the Dream settings to change.");
-        return mcpJson(show(await api("PUT", "/api/dream/settings", settings, signal)));
+        return mcpJson(show(await api<Dream>("PUT", "/api/dream/settings", settings, signal)));
       }
       if (action === "answer") {
         if (!pair_id || !answer)
           throw new Error("Pass pair_id and answer (for example, ac to keep A and C).");
-        const { items = [] } = await api(
+        const { items = [] } = await api<GalleryItems>(
           "POST",
           `/api/dream/pairs/${encodeURIComponent(pair_id)}/answer`,
           { answer, like },
@@ -657,7 +737,7 @@ export function registerManageTools({
         if (!ids.length) throw new Error(`Pass item_ids from dream status to ${action}.`);
         if (action === "pass") {
           const choice = reason ?? "skip";
-          if (!dreamPassReasons.includes(choice))
+          if (!dreamPassReasons.some((reason) => reason === choice))
             throw new Error(`Choose a Pass reason: ${dreamPassReasons.join(", ")}.`);
           return mcpJson(await api("POST", "/api/dream/pass", { ids, reason: choice }, signal));
         }
@@ -683,7 +763,12 @@ export function registerManageTools({
       }
       if (!item_id) throw new Error(`Pass item_id from dream status to ${action}.`);
       const route = `/api/dream/${encodeURIComponent(item_id)}/${action === "super_like" ? "super-like" : action}`;
-      const done = await api("POST", route, action === "variations" ? { count } : {}, signal);
+      const done = await api<{ jobId: string }>(
+        "POST",
+        route,
+        action === "variations" ? { count } : {},
+        signal,
+      );
       if (action !== "variations")
         return mcpJson({ item_id, [action === "more" ? "kept" : action]: true });
       const ref = handles([done.jobId])[done.jobId];
@@ -698,8 +783,8 @@ export function registerManageTools({
   );
 
   /** A person's images that still exist, as the route lists them, the primary first. */
-  const imageIds = (card) => (card.references || []).map((asset) => asset.id);
-  const shownCard = (card) => ({
+  const imageIds = (card: Card) => (card.references || []).map((asset) => asset.id);
+  const shownCard = (card: Card) => ({
     id: card.id,
     name: card.name,
     ...(card.description ? { description: card.description } : {}),
@@ -719,7 +804,8 @@ export function registerManageTools({
     },
     async ({ action, id, name, description, image_ids: named }, signal) => {
       const list = async () =>
-        (await api("GET", "/api/characters", undefined, signal)).characters || [];
+        (await api<{ characters?: Card[] }>("GET", "/api/characters", undefined, signal))
+          .characters || [];
       const found = async () => {
         if (!id) throw new Error("Pass the person's id or name from cards list.");
         const card = findCard(await list(), id);
@@ -741,7 +827,7 @@ export function registerManageTools({
         named && (await Promise.all(named.map((value) => referenceAsset(value, signal))));
       if (action === "describe") {
         if (!image_ids?.length) throw new Error("Pass image_ids to describe.");
-        const { description: written } = await api(
+        const { description: written } = await api<{ description: string }>(
           "POST",
           "/api/assistant/cards/describe",
           { assetId: image_ids[0] },
@@ -750,7 +836,7 @@ export function registerManageTools({
         return mcpJson({ description: written });
       }
       const current = action === "update" ? await found() : null;
-      const saved = await api(
+      const saved = await api<{ character: Card }>(
         current ? "PUT" : "POST",
         current ? `/api/characters/${encodeURIComponent(current.id)}` : "/api/characters",
         {
@@ -793,7 +879,7 @@ export function registerManageTools({
       if (action === "note") {
         if (!note?.trim()) throw new Error("Write the note.");
         const ids = results ? await Promise.all(results.map(owned)) : undefined;
-        const { notes } = await api(
+        const { notes } = await api<{ notes: ChatNote[] }>(
           "POST",
           "/api/dream/notes",
           { text: note, chat, ...(ids && { results: [...new Set(ids)] }) },
@@ -805,7 +891,7 @@ export function registerManageTools({
         return mcpJson(await api("GET", "/api/dream/notes", undefined, signal));
       if (action === "delete_note") {
         if (!note_id) throw new Error("Pass note_id from list_notes.");
-        const { notes } = await api(
+        const { notes } = await api<{ notes: ChatNote[] }>(
           "DELETE",
           `/api/dream/notes/${encodeURIComponent(note_id)}`,
           undefined,
@@ -815,7 +901,7 @@ export function registerManageTools({
       }
       if (action === "rate_lora") {
         if (!lora || !rating) throw new Error("Pass lora (its name from models) and rating.");
-        const { library = {} } = await api(
+        const { library = {} } = await api<{ library?: { ratings?: Record<string, string> } }>(
           "POST",
           "/api/loras/library/ops",
           {
@@ -823,7 +909,7 @@ export function registerManageTools({
               {
                 op: "rating",
                 name: lora,
-                rating: { like: "liked", dislike: "disliked" }[rating] ?? null,
+                rating: rating === "like" ? "liked" : rating === "dislike" ? "disliked" : null,
               },
             ],
           },
@@ -833,13 +919,28 @@ export function registerManageTools({
       }
       if (action === "edit") {
         if (!preferences) throw new Error("Pass preferences to edit.");
-        const answer = await api("PUT", "/api/taste", { preferences }, signal);
+        const answer = await api<{ preferences?: Record<string, unknown> }>(
+          "PUT",
+          "/api/taste",
+          { preferences },
+          signal,
+        );
         return mcpJson({ preferences: answer.preferences ?? {} });
       }
       const answer =
         action === "read"
-          ? await api("GET", "/api/taste", undefined, signal)
-          : await api("POST", "/api/taste/reset", {}, signal);
+          ? await api<{ preferences?: { exclusions?: string[] } }>(
+              "GET",
+              "/api/taste",
+              undefined,
+              signal,
+            )
+          : await api<{ preferences?: { exclusions?: string[] } }>(
+              "POST",
+              "/api/taste/reset",
+              {},
+              signal,
+            );
       return mcpJson({ exclusions: answer.preferences?.exclusions ?? [] });
     },
   );
@@ -854,18 +955,25 @@ export function registerManageTools({
     },
     async ({ changes }, signal) => {
       const { keepRecentPrompts, ...rest } = changes || {};
-      const other = Object.keys(rest).find((key) => !chatPreferences.includes(key));
+      const other = Object.keys(rest).find(
+        (key) => !chatPreferences.some((choice) => choice === key),
+      );
       if (other) throw new Error(`Change only keepRecentPrompts, ${chatPreferences.join(", ")}.`);
       if (keepRecentPrompts !== undefined && typeof keepRecentPrompts !== "boolean")
         throw new Error("keepRecentPrompts is true or false.");
       // Off forgets the prompts the account hasn't liked, as the Settings switch does.
       const prompts =
         keepRecentPrompts === undefined
-          ? await api("GET", "/api/prompts", undefined, signal)
-          : await api("POST", "/api/prompts/enabled", { enabled: keepRecentPrompts }, signal);
+          ? await api<{ enabled: boolean }>("GET", "/api/prompts", undefined, signal)
+          : await api<{ enabled: boolean }>(
+              "POST",
+              "/api/prompts/enabled",
+              { enabled: keepRecentPrompts },
+              signal,
+            );
       const answer = Object.keys(rest).length
-        ? await api("PATCH", "/api/preferences", rest, signal)
-        : await api("GET", "/api/preferences", undefined, signal);
+        ? await api<PreferencesResponse>("PATCH", "/api/preferences", rest, signal)
+        : await api<PreferencesResponse>("GET", "/api/preferences", undefined, signal);
       return mcpJson({
         preferences: {
           ...Object.fromEntries(

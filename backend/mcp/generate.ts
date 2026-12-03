@@ -43,7 +43,7 @@ import {
   setNote,
   withSet,
 } from "./generation-results.ts";
-import { findCard } from "./manage.js";
+import { findCard } from "./manage.ts";
 import type { RegisterTool } from "./mcp.ts";
 import { namedInTier, referenceCount, registerModelTool } from "./models.ts";
 import {
