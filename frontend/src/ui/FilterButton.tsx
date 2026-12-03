@@ -8,9 +8,7 @@ import { usePhone } from "./usePhone";
 import classes from "./FilterButton.module.css";
 
 /**
- * Every Filter trigger: named with a ▾ where there is room, and counting the filters on. On phones,
- * and in an action bar (`compact`), it is its icon and a small ▾, unbordered like the bar's other
- * actions, or a bordered `chip` in a row of chips.
+ * Filter triggers show the active count. A `chip` leaves out the chevron.
  */
 export function FilterButton({
   label,
@@ -74,16 +72,9 @@ export function FilterButton({
       className={phone ? `${classes.button} ${classes.icon}` : classes.button}
       variant={active ? "light" : "default"}
       leftSection={phone ? undefined : <icons.filter size={15} />}
-      rightSection={phone ? undefined : <ChevronDown size={14} />}
+      rightSection={chip ? undefined : <ChevronDown size={14} />}
     >
-      {phone ? (
-        <>
-          <icons.filter size={16} />
-          <ChevronDown size={12} />
-        </>
-      ) : (
-        "Filter"
-      )}
+      {phone ? <icons.filter size={16} /> : "Filter"}
       {badge}
     </Button>
   );
