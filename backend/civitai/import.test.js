@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import test from "node:test";
 
 import { civitaiFetch } from "./access.ts";
-import { civitaiLink, imagePreset, importCivitaiImage, versionResource } from "./import.js";
+import { civitaiLink, imagePreset, importCivitaiImage, versionResource } from "./import.ts";
 
 const bytes = Buffer.from("test model weights");
 const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");

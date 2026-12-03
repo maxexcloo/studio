@@ -17,7 +17,7 @@
  */
 import path from "node:path";
 
-import { civitaiFileSpec, civitaiModelFiles } from "../civitai/import.js";
+import { civitaiFileSpec, civitaiModelFiles } from "../civitai/import.ts";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { logger } from "../runtime/crash-log.ts";

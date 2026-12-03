@@ -10,7 +10,7 @@
  */
 import path from "node:path";
 
-import { civitaiFileSpec, civitaiFolder, civitaiModelFiles } from "../civitai/import.js";
+import { civitaiFileSpec, civitaiFolder, civitaiModelFiles } from "../civitai/import.ts";
 import { civitaiAvailability } from "./availability.js";
 import { civitaiLinks } from "./sources.js";
 import { nameParts } from "./substitutes.js";

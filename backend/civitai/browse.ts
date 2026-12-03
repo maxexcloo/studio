@@ -14,7 +14,13 @@ import {
 import { type RouteAccount, type RouteRun, directRoute, failure } from "../domain/direct-route.ts";
 import { localRefusal } from "../http/route-access.ts";
 import { civitaiFetch, civitaiJson, limitedBody } from "./access.ts";
-import { civitaiFolder, civitaiModelFiles, imagePreset } from "./import.js";
+import {
+  type CivitaiSourceImage,
+  type CivitaiVersion,
+  civitaiFolder,
+  civitaiModelFiles,
+  imagePreset,
+} from "./import.ts";
 
 /**
  * Browse Civitai (frontend features/civitai): its public models, images and videos through Civitai's API,
@@ -28,16 +34,10 @@ const pageSize = 40;
 const answerLimit = 32 * 1024 * 1024;
 const installedLimit = 20;
 
-type CivitaiImage = {
-  id: number;
+type CivitaiImage = CivitaiSourceImage & {
   url: string;
-  type?: string;
-  width?: number;
-  height?: number;
   browsingLevel?: string | number;
   nsfwLevel?: string | number;
-  username?: string;
-  baseModel?: string;
   stats?: { likeCount?: number; heartCount?: number };
   tags?: { id: number; name: string }[];
 };
@@ -51,14 +51,7 @@ type CivitaiModel = {
   nsfwLevel?: number;
   description?: string;
   tags?: string[];
-  modelVersions?: {
-    id: number;
-    name?: string;
-    baseModel?: string;
-    publishedAt?: string;
-    trainedWords?: string[];
-    images?: CivitaiImage[];
-  }[];
+  modelVersions?: (CivitaiVersion & { publishedAt?: string; images?: CivitaiImage[] })[];
 };
 type CatalogueEntry = {
   hidden?: boolean;
@@ -185,7 +178,7 @@ function modelDetail(model: CivitaiModel, uncensored: boolean) {
     tags: (Array.isArray(model.tags) ? model.tags : []).map(String).slice(0, 20),
     versions: (model.modelVersions || []).map((version) => {
       const typed = { ...version, model: { type: model.type } };
-      const files: { sizeKB?: number; type?: string }[] = civitaiModelFiles(typed);
+      const files = civitaiModelFiles(typed);
       return {
         id: version.id,
         name: String(version.name || ""),

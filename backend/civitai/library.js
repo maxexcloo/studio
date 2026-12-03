@@ -10,7 +10,7 @@ import { writeBytesFileAsync } from "../persistence/json-store.ts";
 import { probeVideo } from "../video-previews.ts";
 import { civitaiFetch, limitedBody } from "./access.ts";
 import { parametersText } from "./civitai.ts";
-import { matchResources } from "./import.js";
+import { matchResources } from "./import.ts";
 
 function importedGalleryItem(preset, previous = {}) {
   const checkpoint = preset.resources.find((item) =>

@@ -9,7 +9,7 @@
  * Nothing here downloads, writes or deletes. Dependencies are injected so tests run offline.
  */
 import { loraCompatibility } from "../../shared/profiles.ts";
-import { civitaiLink } from "../civitai/import.js";
+import { civitaiLink } from "../civitai/import.ts";
 import { civitaiAvailability } from "./availability.js";
 import { catalogueKinds, splitCatalogueKey } from "./catalogue.js";
 import {

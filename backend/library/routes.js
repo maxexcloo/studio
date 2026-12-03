@@ -34,7 +34,7 @@ import sharp from "sharp";
 
 import { withCatalogueSources } from "../catalogue-downloads.ts";
 import { civitaiJson } from "../civitai/access.ts";
-import { versionResource } from "../civitai/import.js";
+import { versionResource } from "../civitai/import.ts";
 import { directRoute } from "../domain/direct-route.ts";
 import { familyFromName } from "../family-catalogue.ts";
 import { hfFetch, hfRevision } from "../hf-access.ts";

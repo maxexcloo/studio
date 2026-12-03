@@ -13,7 +13,7 @@
  */
 import { isCivitaiHost } from "../../shared/civitai.ts";
 import { civitaiJson } from "../civitai/access.ts";
-import { civitaiFileSpec, civitaiLink, civitaiModelFiles } from "../civitai/import.js";
+import { civitaiFileSpec, civitaiLink, civitaiModelFiles } from "../civitai/import.ts";
 import {
   backendIdsOf,
   graphFromJson,

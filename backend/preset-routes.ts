@@ -5,7 +5,7 @@ import sharp from "sharp";
 
 import type { MediaItem } from "../frontend/src/types.ts";
 import { civitaiFetch, civitaiJson, limitedBody } from "./civitai/access.ts";
-import { importCivitaiImage, matchResources } from "./civitai/import.js";
+import { type ImportedResource, importCivitaiImage, matchResources } from "./civitai/import.ts";
 import { downloadPresetImage, presetFromGallery, refreshImportedItem } from "./civitai/library.js";
 import { importedImageFile } from "./gallery/files.ts";
 import {
@@ -21,16 +21,12 @@ import type { createModelCatalogue } from "./model/catalogue.ts";
 import { getFileThumbnail } from "./thumbnails.ts";
 import { getFileVideoPoster, getFileVideoPreview, sendVideoPreview } from "./video-previews.ts";
 
-type Preset<Resource = unknown> = Record<string, unknown> & {
+type Preset = Record<string, unknown> & {
   id: string;
   name?: string;
   savedAt?: string;
   previewUrl?: string;
-  resources?: Resource[];
-};
-type MatchedResource = { status: string; name: string };
-type MatchedPreset = Preset<MatchedResource> & {
-  resources: MatchedResource[];
+  resources: ImportedResource[];
   downloadWarnings?: string[];
 };
 type PresetRequest = Request<{ id: string }>;
@@ -74,7 +70,7 @@ export function registerPresetRoutes(
     catalogue?: Awaited<ReturnType<PresetOptions["models"]>>,
     { verify = true } = {},
   ) => {
-    const resolved: MatchedPreset = await matchResources(preset, catalogue || (await models()), {
+    const resolved = await matchResources(preset, catalogue || (await models()), {
       verify,
     });
     resolved.downloadWarnings = (resolved.downloadWarnings || []).filter((warning) =>
