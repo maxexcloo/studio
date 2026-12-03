@@ -11,7 +11,7 @@ import { yieldToEventLoop } from "./persistence/json-store.ts";
 import { mediaType, videoPattern } from "./persistence/media-paths.ts";
 import { logWarning } from "./runtime/crash-log.ts";
 import { tracked } from "./runtime/event-loop.ts";
-import { buildStats, cacheLimitBytes, viewParams, warmThumbnail } from "./thumbnails.js";
+import { buildStats, cacheLimitBytes, viewParams, warmThumbnail } from "./thumbnails.ts";
 import {
   encoderIdle,
   getComfyVideoPoster,

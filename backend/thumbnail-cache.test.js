@@ -16,7 +16,7 @@ process.env.STUDIO_WORKERS = JSON.stringify(
     capabilities: ["image"],
   })),
 );
-const { getThumbnail, sweepThumbnails, warmThumbnail } = await import("./thumbnails.js");
+const { getThumbnail, sweepThumbnails, warmThumbnail } = await import("./thumbnails.ts");
 
 const dir = temporaryFolder("studio-thumb-cache-");
 

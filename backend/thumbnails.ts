@@ -25,13 +25,15 @@ const thumbnailDir = path.join(dataDir, ".thumbnails");
  * picture up to a size no screen needs more of at fit or 1:1, a fraction of
  * the original PNG's bytes. The viewer asks for the original only past it.
  */
-const RENDITIONS = {
+type Rendition = { longestEdge: number; quality: number };
+const RENDITIONS: Record<string, Rendition> = {
   thumb: { longestEdge: 512, quality: 72 },
   preset: { longestEdge: 768, quality: 80 },
   display: { longestEdge: displayEdge, quality: 80 },
 };
-const renditionOf = (size) => RENDITIONS[size] || RENDITIONS.thumb;
-const pending = new Map();
+const renditionOf = (size: string) => RENDITIONS[size] || RENDITIONS.thumb;
+type Thumbnail = { file: string; etag: string };
+const pending = new Map<string, Promise<Thumbnail | null>>();
 
 /**
  * How many thumbnails are built at once. A screen of the gallery can ask for
@@ -42,15 +44,15 @@ const pending = new Map();
  */
 const BUILD_SLOTS = 4;
 let building = 0;
-const waiting = [];
+const waiting: (() => void)[] = [];
 export function buildStats() {
   return { building, waiting: waiting.length };
 }
-async function inSlot(work) {
+async function inSlot<T>(work: () => Promise<T>) {
   // A freed slot is handed straight to the next in line, still counted, so a
   // caller arriving in between can never take it too and make five.
   if (building < BUILD_SLOTS) building += 1;
-  else await new Promise((resolve) => waiting.push(resolve));
+  else await new Promise<void>((resolve) => waiting.push(resolve));
   try {
     return await work();
   } finally {
@@ -66,13 +68,13 @@ async function inSlot(work) {
  * ones after a build, then looks at that output's few files instead of
  * listing a cache of tens of thousands on every build.
  */
-let cacheIndex = null;
-const keyOfName = (name) =>
+let cacheIndex: Map<string, Set<string>> | null = null;
+const keyOfName = (name: string) =>
   name.endsWith(".webp") && name.includes("-") ? name.slice(0, name.indexOf("-")) : "";
 function indexed() {
   if (cacheIndex) return cacheIndex;
   cacheIndex = new Map();
-  let names = [];
+  let names: string[] = [];
   try {
     names = fs.readdirSync(thumbnailDir);
   } catch {
@@ -81,17 +83,20 @@ function indexed() {
   for (const name of names) indexAdd(name);
   return cacheIndex;
 }
-function indexAdd(name) {
+function indexAdd(name: string) {
   const key = keyOfName(name);
   if (!key || !cacheIndex) return;
-  if (!cacheIndex.has(key)) cacheIndex.set(key, new Set());
-  cacheIndex.get(key).add(name);
+  const names = cacheIndex.get(key);
+  if (names) names.add(name);
+  else cacheIndex.set(key, new Set([name]));
 }
-function indexRemove(name) {
-  const names = cacheIndex?.get(keyOfName(name));
+function indexRemove(name: string) {
+  if (!cacheIndex) return;
+  const key = keyOfName(name);
+  const names = cacheIndex.get(key);
   if (!names) return;
   names.delete(name);
-  if (!names.size) cacheIndex.delete(keyOfName(name));
+  if (!names.size) cacheIndex.delete(key);
 }
 
 /*
@@ -106,12 +111,12 @@ const inUseMs = 15 * 60 * 1000;
 const sweepEveryMs = 10 * 60 * 1000;
 // When each thumbnail was last served by this server. The file's access time
 // (set now and then, see noteUsed) carries that over a restart.
-const lastUsed = new Map();
+const lastUsed = new Map<string, number>();
 const touchEveryMs = 60 * 60 * 1000;
 let lastSweepAt = 0;
-let sweeping = null;
+let sweeping: Promise<void> | null = null;
 
-function noteUsed(file) {
+function noteUsed(file: string) {
   const now = Date.now();
   const previous = lastUsed.get(file) || 0;
   lastUsed.set(file, now);
@@ -133,7 +138,7 @@ export async function sweepThumbnails({
   now = Date.now(),
   recentMs = inUseMs,
 } = {}) {
-  let names = [];
+  let names: string[] = [];
   try {
     names = await fs.promises.readdir(dir);
   } catch {
@@ -199,7 +204,7 @@ setTimeout(maybeSweep, 60_000).unref?.();
 
 // Folding the resize settings into the key means changing longestEdge/quality
 // naturally starts a fresh cache generation instead of serving stale-sized files.
-function cacheKey(filename, subfolder, type, size, worker = "") {
+function cacheKey(filename: string, subfolder: string, type: string, size: string, worker = "") {
   const { longestEdge, quality } = renditionOf(size);
   const address =
     type === mediaType
@@ -208,14 +213,14 @@ function cacheKey(filename, subfolder, type, size, worker = "") {
   return crypto.createHash("sha1").update(address).digest("hex");
 }
 
-function cachePath(key, sourceHash) {
+function cachePath(key: string, sourceHash: string) {
   return path.join(thumbnailDir, `${key}-${sourceHash}.webp`);
 }
 
 // The ETag names the rendition as well as the source, so a browser holding another size refetches.
-const cached = (file) => ({ file, etag: `"${path.basename(file, ".webp")}"` });
+const cached = (file: string): Thumbnail => ({ file, etag: `"${path.basename(file, ".webp")}"` });
 
-async function remoteBytes(filename, subfolder, type, worker) {
+async function remoteBytes(filename: string, subfolder: string, type: string, worker: string) {
   try {
     const response = await fetch(comfyFileUrl({ filename, subfolder, type, worker }), {
       signal: AbortSignal.timeout(15000),
@@ -228,9 +233,9 @@ async function remoteBytes(filename, subfolder, type, worker) {
   }
 }
 
-async function buildLocal(key, source, size) {
+async function buildLocal(key: string, source: string | null | undefined, size: string) {
   if (!source) return null;
-  const stat = await fs.promises.stat(source).catch((error) => {
+  const stat = await fs.promises.stat(source).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return null;
     throw error;
   });
@@ -241,7 +246,14 @@ async function buildLocal(key, source, size) {
   return inSlot(() => writeThumbnail(key, sourceHash, source, size));
 }
 
-function buildRemote(key, filename, subfolder, type, size, worker) {
+function buildRemote(
+  key: string,
+  filename: string,
+  subfolder: string,
+  type: string,
+  size: string,
+  worker: string,
+) {
   // ComfyUI does not consistently provide an ETag. Hash the bytes to detect reused filenames.
   return inSlot(async () => {
     const source = await remoteBytes(filename, subfolder, type, worker);
@@ -253,7 +265,12 @@ function buildRemote(key, filename, subfolder, type, size, worker) {
   });
 }
 
-async function writeThumbnail(key, sourceHash, source, size = "thumb") {
+async function writeThumbnail(
+  key: string,
+  sourceHash: string,
+  source: string | Buffer,
+  size = "thumb",
+) {
   const file = cachePath(key, sourceHash);
   const { longestEdge, quality } = renditionOf(size);
   // .rotate() turns a phone photo (a library image) upright by its EXIF
@@ -286,29 +303,36 @@ async function writeThumbnail(key, sourceHash, source, size = "thumb") {
 
 // Use the on-disk identity for concurrent builds so they cannot disagree about which
 // source to read or delete as an older version.
-function findOrBuild(key, build) {
-  if (pending.has(key)) return pending.get(key);
+function findOrBuild(key: string, build: () => Promise<Thumbnail | null>) {
+  const existing = pending.get(key);
+  if (existing) return existing;
   const promise = build().finally(() => pending.delete(key));
   pending.set(key, promise);
   return promise;
 }
 
-export async function getThumbnail(filename, subfolder, type, size = "thumb", worker = "") {
+export async function getThumbnail(
+  filename: string,
+  subfolder: string,
+  type: string,
+  size = "thumb",
+  worker = "",
+) {
   const result = await warmThumbnail(filename, subfolder, type, size, worker);
   if (result) noteUsed(result.file);
   return result;
 }
 
-export async function getFileThumbnail(source, size) {
+export async function getFileThumbnail(source: string, size = "thumb") {
   const key = cacheKey(source, "", "file", size);
   const result = await findOrBuild(key, () => buildLocal(key, source, size));
   if (result) noteUsed(result.file);
   return result;
 }
 
-/** Builds an output's thumbnail ahead of its first view (media-warmup.ts); unlike a request, not a use. */
+/** Builds a thumbnail ahead of its first view without marking cache hits as used. */
 export function warmThumbnail(
-  filename,
+  filename: string,
   subfolder = "",
   type = "output",
   size = "thumb",
@@ -323,7 +347,7 @@ export function warmThumbnail(
 }
 
 /** The filename, subfolder, type and worker a /comfy/view or /comfy/thumb URL names, or null. */
-export function viewParams(url = "") {
+export function viewParams(url: unknown = "") {
   const text = String(url || "");
   if (!/^\/comfy\/(view|thumb)\?/.test(text)) return null;
   const params = new URLSearchParams(text.slice(text.indexOf("?") + 1));

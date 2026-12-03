@@ -5,7 +5,7 @@ import { pipeline } from "node:stream/promises";
 
 import { outputFilenameBelongsToRequest } from "../account-ownership.ts";
 import { mediaType, outputMediaPattern, videoPattern } from "../persistence/media-paths.ts";
-import { getThumbnail } from "../thumbnails.js";
+import { getThumbnail } from "../thumbnails.ts";
 import {
   getComfyVideoGif,
   getComfyVideoPlayback,
@@ -224,7 +224,7 @@ export function registerComfyMediaRoutes(app) {
         );
         return;
       }
-      // ?size=display is the viewer's larger copy (thumbnails.js RENDITIONS).
+      // ?size=display is the viewer's larger copy (thumbnails.ts RENDITIONS).
       const thumbnail = await getThumbnail(
         filename,
         subfolder,

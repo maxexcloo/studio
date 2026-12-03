@@ -15,7 +15,7 @@ import {
 import { requireLocal } from "./http/route-access.ts";
 import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads.js";
 import { presetGrade } from "./library/grade.js";
-import { getFileThumbnail } from "./thumbnails.js";
+import { getFileThumbnail } from "./thumbnails.ts";
 import { getFileVideoPoster, getFileVideoPreview, sendVideoPreview } from "./video-previews.js";
 
 function summary({ previewUrl: _, ...preset }) {
