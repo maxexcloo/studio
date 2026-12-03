@@ -249,7 +249,7 @@ import {
   useWorkloadWorkers,
   workerById,
 } from "./workers.ts";
-import { flushWorkflowPreferences } from "./workflow-catalogue.js";
+import { flushWorkflowPreferences } from "./workflow-catalogue.ts";
 import { registerWorkflowRoutes } from "./workflow-routes.ts";
 
 let drainServer = async () => {};

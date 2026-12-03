@@ -16,7 +16,7 @@ import {
   previewWorkflowImport,
   saveWorkflowPreferences,
   workflowSummaries,
-} from "./workflow-catalogue.js";
+} from "./workflow-catalogue.ts";
 
 type WorkflowRequest<Params = Request["params"]> = Request<Params> & {
   studioAccount?: RouteAccount;

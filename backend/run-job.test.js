@@ -27,7 +27,7 @@ const { openDatabase } = await import("./persistence/runtime.ts");
 const { createGenerationQueueAdapter } = await import("./domain/generation-adapter.ts");
 const { GenerationQueue } = await import("./domain/queue.ts");
 const { Store } = await import("./domain/store.ts");
-const { flushWorkflowPreferences } = await import("./workflow-catalogue.js");
+const { flushWorkflowPreferences } = await import("./workflow-catalogue.ts");
 
 const socketsBuiltIn = typeof WebSocket === "function";
 

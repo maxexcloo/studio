@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import type { Profile } from "../frontend/src/types.ts";
 import { catalogueDownloadsForFile } from "./catalogue-downloads.js";
 import {
   allCustomWorkflowRecords,
@@ -12,17 +13,58 @@ import {
   workflowMissingFiles,
   workflowOptionIssues,
 } from "./custom-workflows.js";
+import type { NodeId } from "./domain/workflow-modes.ts";
 import { workflowRisks } from "./domain/workflow-risk.ts";
 import { dataDir } from "./persistence/data-dir.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
 import { validateProfileText } from "./profile/editor.js";
 import { isRadianceNode } from "./providers/radiance.ts";
 
-let preferencesCache = null;
-let preferencesSaveTimer = null;
+type WorkflowPreferences = { lastUsed: Record<string, string> };
+type Graph = Record<NodeId, { class_type?: string; inputs?: Record<string, unknown> } | null>;
+type Mapping = { node?: NodeId; input?: string };
+type WorkflowMode = { graph?: Graph };
+type WorkflowDefinition = {
+  graph?: Graph;
+  imageModes?: Record<string, WorkflowMode>;
+  kind?: string;
+  metadataWarnings?: string[];
+  parseError?: string;
+  loraStack?: { node: NodeId; adapter?: string };
+  mediaInputs?: {
+    id: string;
+    label?: string;
+    min: number;
+    max: number;
+    control?: Mapping;
+    strength?: { node: NodeId; input: string };
+  }[];
+  requiredNodes?: string[];
+  controls?: Record<string, Mapping>;
+};
+type WorkflowRecord = WorkflowDefinition & {
+  id: string;
+  profileId: string;
+  name: string;
+  description?: string;
+  kind: string;
+  family?: string;
+  aiDrafted?: boolean;
+  capabilities?: Profile["capabilities"];
+  defaults?: Profile["defaults"];
+  aspectPolicy?: string;
+  path?: string;
+};
+type CatalogueProfile = Profile & {
+  description?: string;
+  missing?: { label: string; nodePack?: { name: string }; detail?: string; part?: string }[];
+};
+
+let preferencesCache: WorkflowPreferences | null = null;
+let preferencesSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Last use of profiles that still exist, so a removed profile's clears itself. */
-function ofExistingProfiles({ lastUsed }) {
+function ofExistingProfiles({ lastUsed }: WorkflowPreferences): WorkflowPreferences {
   const ids = new Set(allCustomWorkflowRecords({ dedupe: false }).map((item) => item.profileId));
   return {
     lastUsed: Object.fromEntries(Object.entries(lastUsed).filter(([id]) => ids.has(id))),
@@ -31,7 +73,10 @@ function ofExistingProfiles({ lastUsed }) {
 
 export function loadWorkflowPreferences() {
   if (preferencesCache) return preferencesCache;
-  const raw = readRuntimeDocument(dataDir, "workflow-preferences");
+  const raw = readRuntimeDocument(
+    dataDir,
+    "workflow-preferences",
+  ) as Partial<WorkflowPreferences> | null;
   preferencesCache = raw
     ? ofExistingProfiles({
         lastUsed: raw.lastUsed && typeof raw.lastUsed === "object" ? raw.lastUsed : {},
@@ -40,13 +85,16 @@ export function loadWorkflowPreferences() {
   return preferencesCache;
 }
 
-export function saveWorkflowPreferences(preferences, { immediate = false } = {}) {
+export function saveWorkflowPreferences(
+  preferences: WorkflowPreferences,
+  { immediate = false } = {},
+) {
   preferencesCache = preferences;
   if (!immediate) {
     if (!preferencesSaveTimer) {
       preferencesSaveTimer = setTimeout(() => {
         preferencesSaveTimer = null;
-        saveWorkflowPreferences(preferencesCache, { immediate: true });
+        saveWorkflowPreferences(preferencesCache!, { immediate: true });
       }, 300);
     }
     return;
@@ -61,12 +109,12 @@ export function saveWorkflowPreferences(preferences, { immediate = false } = {})
 
 /** Saves a change still in its debounce; Studio's exit calls it while the database is open. */
 export function flushWorkflowPreferences() {
-  if (preferencesSaveTimer) saveWorkflowPreferences(preferencesCache, { immediate: true });
+  if (preferencesSaveTimer) saveWorkflowPreferences(preferencesCache!, { immediate: true });
 }
 
 /** Moves last use to the id `canonical` gives each (merged profiles), the latest winning, saved at once. */
-export function repointWorkflowPreferences(canonical) {
-  const lastUsed = {};
+export function repointWorkflowPreferences(canonical: (id: string) => string) {
+  const lastUsed: WorkflowPreferences["lastUsed"] = {};
   for (const [id, when] of Object.entries(loadWorkflowPreferences().lastUsed)) {
     const kept = canonical(id);
     if (!lastUsed[kept] || String(when) > String(lastUsed[kept])) lastUsed[kept] = when;
@@ -74,27 +122,22 @@ export function repointWorkflowPreferences(canonical) {
   saveWorkflowPreferences({ lastUsed }, { immediate: true });
 }
 
-function updateWorkflowPreferencePatch(patch = {}) {
+export function markWorkflowUsed(profileId?: string) {
   const current = loadWorkflowPreferences();
+  if (!profileId) return current;
   const next = {
-    lastUsed: { ...current.lastUsed, ...patch.lastUsed },
+    lastUsed: { ...current.lastUsed, [profileId]: new Date().toISOString() },
   };
   saveWorkflowPreferences(next);
   return next;
 }
 
-export function markWorkflowUsed(profileId) {
-  if (!profileId) return loadWorkflowPreferences();
-  const patch = { lastUsed: { [profileId]: new Date().toISOString() } };
-  return updateWorkflowPreferencePatch(patch);
-}
-
-function controlsList(controls = {}) {
+function controlsList(controls: WorkflowDefinition["controls"] = {}) {
   return Object.keys(controls).filter((key) => controls[key]?.node && controls[key]?.input);
 }
 
 /** A custom workflow's issues and warnings, with what it lacks on the worker (`info`). */
-export function validateWorkflow(workflow, info = {}) {
+export function validateWorkflow(workflow: WorkflowDefinition, info: Record<string, unknown> = {}) {
   // Grok and Radiance run the graph themselves, taking references by role rather than by input and
   // saving their own output, so ComfyUI has nothing to check.
   const atProvider =
@@ -103,20 +146,17 @@ export function validateWorkflow(workflow, info = {}) {
   // Without ComfyUI's node list we can't tell a missing node from an offline server,
   // so node checks are skipped and the result is marked unverified instead.
   const online = Object.keys(info || {}).length > 0;
-  const issues = [];
+  const issues: string[] = [];
   const warnings = [...(workflow.metadataWarnings || [])];
   if (workflow.parseError) issues.push(workflow.parseError);
   try {
     validateGraph(workflow.graph);
   } catch (error) {
-    issues.push(error.message);
+    issues.push((error as Error).message);
   }
   if (workflow.loraStack) {
     const node = workflow.graph?.[workflow.loraStack.node];
-    const expected =
-      { "rgthree-stack-v1": "Lora Loader Stack (rgthree)", "radiance-tags-v1": "" }[
-        workflow.loraStack.adapter
-      ] ?? "Power Lora Loader (rgthree)";
+    const expected = loraLoaders[workflow.loraStack.adapter || ""] ?? "Power Lora Loader (rgthree)";
     if (!node) issues.push(`Configured LoRA loader node is missing: ${workflow.loraStack.node}`);
     else if (expected && node.class_type !== expected)
       issues.push(`Configured LoRA node must be ${expected}: ${workflow.loraStack.node}`);
@@ -126,7 +166,7 @@ export function validateWorkflow(workflow, info = {}) {
     workflow.graph,
     ...Object.values(workflow.imageModes || {}).map((mode) => mode?.graph),
   ];
-  const graphNode = (id) => graphs.map((graph) => graph?.[id]).find(Boolean);
+  const graphNode = (id: NodeId) => graphs.map((graph) => graph?.[id]).find(Boolean);
   for (const mediaInput of workflow.mediaInputs || []) {
     if (mediaInput.min > mediaInput.max)
       issues.push(
@@ -185,10 +225,14 @@ export function validateWorkflow(workflow, info = {}) {
   };
 }
 
-const loaderParts = { CLIPLoader: "encoder", VAELoader: "vae" };
+const loraLoaders: Partial<Record<string, string>> = {
+  "rgthree-stack-v1": "Lora Loader Stack (rgthree)",
+  "radiance-tags-v1": "",
+};
+const loaderParts: Partial<Record<string, string>> = { CLIPLoader: "encoder", VAELoader: "vae" };
 
 /** The files an imported workflow lacks, shaped like a family's missing parts, with a download where Studio's catalogue has that exact file. */
-function missingFileParts(workflow, info) {
+function missingFileParts(workflow: WorkflowDefinition, info: Record<string, unknown>) {
   return workflowMissingFiles(workflow, info).map(({ file, folder, classType }) => ({
     part: loaderParts[classType] || "model",
     label: file,
@@ -197,7 +241,16 @@ function missingFileParts(workflow, info) {
   }));
 }
 
-function automaticTags(item, prefs) {
+function automaticTags(
+  item: {
+    id: string;
+    source: string;
+    kind: string;
+    capabilities?: Profile["capabilities"];
+    family?: string;
+  },
+  prefs: WorkflowPreferences,
+) {
   const tags = [];
   if (prefs.lastUsed[item.id]) tags.push("Recent");
   tags.push(item.source === "builtin" ? "Built-in" : "Custom");
@@ -207,15 +260,18 @@ function automaticTags(item, prefs) {
   return [...new Set(tags)];
 }
 
-/** @param {{info?: Record<string, unknown>, profiles?: ReturnType<typeof import("./model/models.js").inferModels>["profiles"], preferences?: ReturnType<typeof loadWorkflowPreferences>}} options */
 export function workflowSummaries({
   info = {},
   profiles = [],
   preferences = loadWorkflowPreferences(),
+}: {
+  info?: Record<string, unknown>;
+  profiles?: readonly CatalogueProfile[];
+  preferences?: WorkflowPreferences;
 } = {}) {
   const summaries = [];
   const online = Object.keys(info || {}).length > 0;
-  const customRecords = allCustomWorkflowRecords();
+  const customRecords: WorkflowRecord[] = allCustomWorkflowRecords();
   const customByProfile = new Map(customRecords.map((workflow) => [workflow.profileId, workflow]));
   for (const profile of profiles) {
     const isCustom = profile.id.startsWith("custom:");
@@ -251,9 +307,9 @@ export function workflowSummaries({
           .map((item) => item.detail || item.label),
         warnings: [],
         missingNodes: [],
-        missingPacks: (profile.missing || [])
-          .filter((item) => item.nodePack)
-          .map((item) => item.nodePack.name),
+        missingPacks: (profile.missing || []).flatMap((item) =>
+          item.nodePack ? [item.nodePack.name] : [],
+        ),
         missingFiles: (profile.missing || [])
           .filter((item) => item.part !== "comfy")
           .map((item) => item.label),
@@ -263,8 +319,7 @@ export function workflowSummaries({
         ),
       },
     };
-    summary.tags = automaticTags(summary, preferences);
-    summaries.push(summary);
+    summaries.push({ ...summary, tags: automaticTags(summary, preferences) });
   }
 
   const known = new Set(summaries.map((item) => item.profileId));
@@ -290,8 +345,7 @@ export function workflowSummaries({
       lastUsedAt: preferences.lastUsed[workflow.profileId] || "",
       validation,
     };
-    summary.tags = automaticTags(summary, preferences);
-    summaries.push(summary);
+    summaries.push({ ...summary, tags: automaticTags(summary, preferences) });
   }
   return summaries
     .filter((item) => item.source !== "builtin" || !online || item.validation.ok)
@@ -302,7 +356,16 @@ export function workflowSummaries({
     });
 }
 
-export function previewWorkflowImport(raw, filename = "", info = {}) {
+type WorkflowDocument = Record<string, unknown> & {
+  graph?: Graph;
+  studio?: Record<string, unknown> & { imageModes?: Record<string, WorkflowMode> };
+};
+
+export function previewWorkflowImport(
+  raw: WorkflowDocument,
+  filename = "",
+  info: Record<string, unknown> = {},
+) {
   const source = profileOnBackend(raw).raw;
   const graph = graphFromJson(source);
   const detected = detectWorkflowMetadata(
@@ -312,7 +375,7 @@ export function previewWorkflowImport(raw, filename = "", info = {}) {
   const validation = validateProfileText(detected.id, JSON.stringify(raw), { info });
   const backends = backendIdsOf(raw);
   const graphs = (backends.length ? backends : [""]).flatMap((backend) => {
-    const view = profileOnBackend(raw, backend).raw;
+    const view: WorkflowDocument = profileOnBackend(raw, backend).raw;
     return [
       graphFromJson(view),
       ...Object.values(view.studio?.imageModes || {}).map((mode) => mode?.graph),

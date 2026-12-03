@@ -46,7 +46,7 @@ import {
   workerById,
   workerHas,
 } from "./workers.ts";
-import { markWorkflowUsed } from "./workflow-catalogue.js";
+import { markWorkflowUsed } from "./workflow-catalogue.ts";
 
 export function createGenerationSubmission({
   controller,
