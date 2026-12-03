@@ -2,7 +2,7 @@ import { finishedItemStatuses } from "../shared/queue.ts";
 import { writeCivitaiParameters } from "./civitai/civitai.js";
 import { workerUrl } from "./comfy/backends.js";
 import { comfy, comfyOn, normalizeComfyError, noteComfyReachable } from "./comfy/comfy.js";
-import { cancelPrompt, promptTracker } from "./comfy/queue.js";
+import { cancelPrompt, promptTracker } from "./comfy/queue.ts";
 import { forgetComfyRun } from "./comfy/traces.js";
 import { describeFailure } from "./domain/failures.ts";
 import { RunTimer, completedTiming, remainingMs, slowSteps } from "./domain/generation-timing.ts";
