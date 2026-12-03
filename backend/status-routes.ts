@@ -20,7 +20,7 @@ import { configuredTextCredits } from "./providers/text-credits.ts";
 import { diagnostics, diagnosticsText } from "./runtime/diagnostics.ts";
 import type { createServicesObserver } from "./runtime/services.ts";
 import { profileStats } from "./runtime/stats.ts";
-import { capabilityForProfile, defaultWorker } from "./workers.js";
+import { capabilityForProfile, defaultWorker } from "./workers.ts";
 
 // Whether the default worker's ComfyUI runs on this machine, for the bug report.
 const comfyIsLocal = (comfyUrl: string) => {

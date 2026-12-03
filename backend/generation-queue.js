@@ -38,7 +38,7 @@ import {
   isStandaloneUpscaleWorker,
   listWorkers,
   workerById,
-} from "./workers.js";
+} from "./workers.ts";
 
 /**
  * Studio's generation queue (domain/queue.ts) and its adapters: local workers, with their GPU
@@ -70,7 +70,7 @@ export function createGenerationQueue({
   };
   // Jobs whose admission, which takes their lease, is under way.
   const admitting = new Set();
-  // Work goes to a worker picked by load (pickWorker in workers.js); MCP and Dream break ties
+  // Work goes to a worker picked by load (pickWorker in workers.ts); MCP and Dream break ties
   // towards the last worker, keeping the first free for manual work.
   async function queueResourceFor(input, priority = queuePriority.manual) {
     if (directCloud?.isProfile(input)) return "provider:cliproxyapi";

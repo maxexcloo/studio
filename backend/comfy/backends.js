@@ -11,7 +11,7 @@ import {
   noWorkerMessage,
   pickWorker,
   workerById,
-} from "../workers.js";
+} from "../workers.ts";
 
 /** The ComfyUI workers' ids; Radiance workers keep no queue or history to recover from. */
 export const configuredBackends = () =>

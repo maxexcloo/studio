@@ -8,7 +8,7 @@ import { titleCase } from "../../shared/titles.ts";
 import { hasReferenceImage } from "../domain/workflow-modes.ts";
 import { keptTriggers } from "../lora/prompts.js";
 import { videoPattern } from "../persistence/media-paths.ts";
-import { defaultWorkerId, isRadianceWorker, workerById } from "../workers.js";
+import { defaultWorkerId, isRadianceWorker, workerById } from "../workers.ts";
 
 export function promptTitle(text = "") {
   const oneLine = String(text).replace(/\s+/g, " ").trim();

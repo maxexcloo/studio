@@ -8,7 +8,7 @@ import { accountMayUseLoras, loraAllowed, modelsForAccount } from "./model/catal
 import { livePrompting } from "./profile/store.js";
 import { bytesForReferenceAccount, captionForReferenceAccount } from "./references.js";
 import { logWarning } from "./runtime/crash-log.ts";
-import { defaultWorkerId } from "./workers.js";
+import { defaultWorkerId } from "./workers.ts";
 
 type AccountRequest = { studioAccount?: AccountIdentity };
 type Profile = {

@@ -36,7 +36,7 @@ import {
   modelLibraryWorker,
   noWorkerMessage,
   workerById,
-} from "../workers.js";
+} from "../workers.ts";
 import { primeModelMetadata } from "./families.js";
 import { inferModels, offlineModelResult, profileWithBackendOptions } from "./models.js";
 

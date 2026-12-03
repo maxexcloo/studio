@@ -461,7 +461,7 @@ export async function importCivitaiImage(
 }
 
 /**
- * Finds each resource's file in the Model Library worker's library (workers.js). `verify: false`
+ * Finds each resource's file in the Model Library worker's library (workers.ts). `verify: false`
  * (the Library's list) never reads a model: a known checksum decides,
  * otherwise the same file name and size count as installed (marked
  * `unverified`); Library › Imports hashes them once in the background.

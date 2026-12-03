@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 
-import { isUpscaleEngine, upscaleEngines } from "../shared/upscale.ts";
+import { type UpscaleEngine, isUpscaleEngine, upscaleEngines } from "../shared/upscale.ts";
+import type { Workload } from "./runtime/controller.ts";
 
 /**
  * Studio's workers: none, one or many, each with a stable id, a name, an address, what it runs,
@@ -17,8 +18,19 @@ const workerCapabilities = [
   { id: "video", label: "Video", description: "Local video generation." },
   { id: "upscale", label: "Upscale", description: "Upscaling finished images and videos." },
   { id: "models", label: "Model Library", description: "Receives model and LoRA downloads." },
-];
-const capabilityIds = new Set(workerCapabilities.map((item) => item.id));
+] as const;
+type WorkerCapability = (typeof workerCapabilities)[number]["id"];
+const capabilityIds = new Set<string>(workerCapabilities.map((item) => item.id));
+
+type WorkerBackend = "comfyui" | "radiance" | UpscaleEngine;
+type Worker = {
+  id: string;
+  name: string;
+  url: string;
+  capabilities: WorkerCapability[];
+  slots: number;
+  backend: WorkerBackend;
+};
 
 const maxWorkers = 32;
 
@@ -31,7 +43,7 @@ export const workerTokenHeader = () =>
 export class WorkerConfigError extends Error {}
 
 /** A plain HTTP(S) origin (and path) for a worker: "pc.local:8188", a bare port or a full URL. */
-export function normalizeWorkerUrl(value = "") {
+export function normalizeWorkerUrl(value: unknown = "") {
   let text = String(value || "").trim();
   if (!text) return "";
   if (/^\d{2,5}$/.test(text)) text = `127.0.0.1:${text}`;
@@ -53,42 +65,45 @@ export function normalizeWorkerUrl(value = "") {
   }
 }
 
-const slug = (text) =>
+const slug = (text: string) =>
   String(text || "")
     .toLowerCase()
     .normalize("NFKD")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 40);
-const validId = (id) => /^[a-z0-9][a-z0-9_-]{0,39}$/.test(id);
+const validId = (id: string) => /^[a-z0-9][a-z0-9_-]{0,39}$/.test(id);
 
 /**
  * One worker as the deployment gives it, checked and
  * tidied: `taken` holds ids already in use, so a new one gets its own.
  */
-export function normalizeWorker(raw, { taken = new Set(), where = "Worker" } = {}) {
+export function normalizeWorker(
+  raw: unknown,
+  { taken = new Set<string>(), where = "Worker" } = {},
+): Worker {
   if (!raw || typeof raw !== "object" || Array.isArray(raw))
     throw new WorkerConfigError(`${where} must be an object with a name, url and capabilities.`);
-  const url = normalizeWorkerUrl(raw.url);
+  const input = raw as Record<string, unknown>;
+  const url = normalizeWorkerUrl(input.url);
   if (!url)
     throw new WorkerConfigError(
       `${where} needs a plain HTTP(S) address, such as http://127.0.0.1:8188.`,
     );
-  const name = String(raw.name || "")
+  const name = String(input.name || "")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 60);
-  const list = Array.isArray(raw.capabilities)
-    ? raw.capabilities
-    : typeof raw.capabilities === "string"
-      ? raw.capabilities.split(/[\s,]+/)
+  const list: unknown[] = Array.isArray(input.capabilities)
+    ? input.capabilities
+    : typeof input.capabilities === "string"
+      ? input.capabilities.split(/[\s,]+/)
       : [];
+  const requested = list.map((entry) => String(entry).trim().toLowerCase());
   const capabilities = workerCapabilities
     .map((item) => item.id)
-    .filter((id) => list.map((entry) => String(entry).trim().toLowerCase()).includes(id));
-  const unknown = list
-    .map((entry) => String(entry).trim().toLowerCase())
-    .filter((entry) => entry && !capabilityIds.has(entry));
+    .filter((id) => requested.includes(id));
+  const unknown = requested.filter((entry) => entry && !capabilityIds.has(entry));
   if (unknown.length)
     throw new WorkerConfigError(
       `${where} has an unknown capability: ${unknown.join(", ")}. Use ${[...capabilityIds].join(", ")}.`,
@@ -97,7 +112,7 @@ export function normalizeWorker(raw, { taken = new Set(), where = "Worker" } = {
     throw new WorkerConfigError(
       `${where} needs at least one capability (${[...capabilityIds].join(", ")}).`,
     );
-  let id = String(raw.id || "")
+  let id = String(input.id || "")
     .trim()
     .toLowerCase();
   if (id && !validId(id))
@@ -112,28 +127,30 @@ export function normalizeWorker(raw, { taken = new Set(), where = "Worker" } = {
     while (taken.has(id) || !validId(id))
       id = `${base.slice(0, 33)}-${crypto.randomBytes(3).toString("hex")}`;
   }
-  const backend = String(raw.backend || "comfyui");
-  if (!workerBackends.includes(backend))
+  const backend = String(input.backend || "comfyui");
+  if (backend !== "comfyui" && backend !== "radiance" && !isUpscaleEngine(backend))
     throw new WorkerConfigError(
       `${where} has an unknown backend: ${backend}. Use ${workerBackends.join(" or ")}.`,
     );
   if (isUpscaleEngine(backend) && (capabilities.length !== 1 || capabilities[0] !== "upscale"))
     throw new WorkerConfigError(`${where}: a standalone upscale worker only supports upscale.`);
   // How many jobs it runs at once: one, or one per GPU where each serves its own model.
-  const slots = raw.slots ?? 1;
+  const slots = input.slots ?? 1;
   if (isUpscaleEngine(backend) && slots !== 1)
     throw new WorkerConfigError(`${where}: a standalone upscale worker takes one job at a time.`);
-  if (!Number.isInteger(slots) || slots < 1)
+  if (typeof slots !== "number" || !Number.isInteger(slots) || slots < 1)
     throw new WorkerConfigError(`${where} needs a whole number of slots, 1 or more.`);
   taken.add(id);
   return { id, name: name || defaultName(capabilities), url, capabilities, slots, backend };
 }
 
 const workerBackends = ["comfyui", "radiance", ...Object.keys(upscaleEngines)];
-export const isStandaloneUpscaleWorker = (worker) => isUpscaleEngine(worker?.backend);
-export const isRadianceWorker = (worker) => worker?.backend === "radiance";
+export const isStandaloneUpscaleWorker = (worker: { backend?: unknown } | null | undefined) =>
+  isUpscaleEngine(worker?.backend);
+export const isRadianceWorker = (worker: { backend?: unknown } | null | undefined) =>
+  worker?.backend === "radiance";
 
-function defaultName(capabilities) {
+function defaultName(capabilities: WorkerCapability[]) {
   if (capabilities.includes("image") && capabilities.includes("video")) return "Worker";
   if (capabilities.includes("image")) return "Image Worker";
   if (capabilities.includes("video")) return "Video Worker";
@@ -141,10 +158,17 @@ function defaultName(capabilities) {
   return "Worker";
 }
 
-let workloads = [];
+type WorkerWorkload = Pick<
+  Workload,
+  "id" | "label" | "kind" | "namespace" | "gpus" | "url" | "worker" | "capabilities" | "backend"
+>;
+let workloads: readonly WorkerWorkload[] = [];
 
 /** The deployment's workers, from `STUDIO_WORKERS`, else from the Kubernetes workloads. */
-export function deploymentWorkers(environment = process.env, kubernetes = workloads) {
+export function deploymentWorkers(
+  environment: NodeJS.ProcessEnv = process.env,
+  kubernetes = workloads,
+) {
   const text = String(environment.STUDIO_WORKERS || "").trim();
   if (text) {
     let parsed;
@@ -159,7 +183,7 @@ export function deploymentWorkers(environment = process.env, kubernetes = worklo
       throw new WorkerConfigError("STUDIO_WORKERS must be a JSON list of workers.");
     if (parsed.length > maxWorkers)
       throw new WorkerConfigError(`STUDIO_WORKERS lists more than ${maxWorkers} workers.`);
-    const taken = new Set();
+    const taken = new Set<string>();
     return parsed.map((raw, index) =>
       normalizeWorker(raw, { taken, where: `STUDIO_WORKERS item ${index + 1}` }),
     );
@@ -167,13 +191,22 @@ export function deploymentWorkers(environment = process.env, kubernetes = worklo
   return workloadWorkers(kubernetes);
 }
 
+type WorkloadGroup = {
+  first: string;
+  name: string;
+  id: string;
+  capabilities: string[];
+  backend?: string;
+  slots?: number;
+};
+
 /**
  * One worker per address of the image and video workloads (runtime/workloads.ts), which the
  * deployments at that address share: its id is the `worker` they give, else the first one's id, its
  * name the first one's label, and it runs their `capabilities`, else their kinds.
  */
-function workloadWorkers(kubernetes) {
-  const groups = new Map();
+function workloadWorkers(kubernetes: readonly WorkerWorkload[]) {
+  const groups = new Map<string, WorkloadGroup>();
   for (const workload of kubernetes) {
     const url = normalizeWorkerUrl(workload.url);
     const group = groups.get(url) || {
@@ -196,7 +229,7 @@ function workloadWorkers(kubernetes) {
     if (workload.backend === "radiance") group.slots = Math.max(group.slots ?? 1, workload.gpus);
     groups.set(url, group);
   }
-  const taken = new Set();
+  const taken = new Set<string>();
   return [...groups].map(([url, group]) =>
     normalizeWorker(
       {
@@ -212,17 +245,17 @@ function workloadWorkers(kubernetes) {
   );
 }
 
-let cache = null;
+let cache: Worker[] | null = null;
 
 /** Every worker in list order. */
 export function listWorkers() {
   if (!cache) cache = deploymentWorkers();
   return cache;
 }
-export const workerById = (id) => listWorkers().find((worker) => worker.id === id) || null;
-export const workerHas = (id, capability) =>
+export const workerById = (id: string) => listWorkers().find((worker) => worker.id === id) || null;
+export const workerHas = (id: string, capability: WorkerCapability) =>
   Boolean(workerById(id)?.capabilities.includes(capability));
-const workersWith = (capability) =>
+const workersWith = (capability: WorkerCapability) =>
   listWorkers().filter((worker) => worker.capabilities.includes(capability));
 
 /**
@@ -242,7 +275,7 @@ export function modelLibraryWorker() {
 }
 
 /** The workloads Studio found at start (runtime/bootstrap.ts), whose media addresses are workers. */
-export function useWorkloadWorkers(list) {
+export function useWorkloadWorkers(list: readonly WorkerWorkload[]) {
   workloads = list;
   cache = null;
 }
@@ -254,9 +287,20 @@ export function reloadWorkers() {
 }
 
 /** The capability a profile needs: video runs on a video worker, everything else on an image worker. */
-export function capabilityForProfile(profile) {
+export function capabilityForProfile(profile: { kind?: unknown } | null | undefined) {
   return profile?.kind === "video" ? "video" : "image";
 }
+
+type WorkerLoad = { busy?: boolean; queued?: number; model?: string | null };
+type WorkerSelection = {
+  workers?: readonly Worker[];
+  prefers?: readonly WorkerCapability[];
+  online?: (id: string) => boolean | null;
+  hasModel?: (id: string) => boolean | null;
+  load?: (id: string) => WorkerLoad | null;
+  model?: string;
+  last?: boolean;
+};
 
 /**
  * Which worker runs a job that needs `capability`. With several, an online one
@@ -272,7 +316,7 @@ export function capabilityForProfile(profile) {
  * `load(id)` the queue's `{ busy, queued, model }` for it, or null.
  */
 export function pickWorker(
-  capability,
+  capability: WorkerCapability,
   {
     workers = listWorkers(),
     prefers = [],
@@ -281,11 +325,11 @@ export function pickWorker(
     load = () => null,
     model = "",
     last = false,
-  } = {},
+  }: WorkerSelection = {},
 ) {
   const capable = workers.filter((worker) => worker.capabilities.includes(capability));
   if (!capable.length) return null;
-  const score = (worker) => {
+  const score = (worker: Worker) => {
     const up = online(worker.id);
     const work = load(worker.id);
     return [
@@ -310,14 +354,14 @@ export function pickWorker(
 }
 
 /** "No worker can run videos": what a refused job says. */
-export function noWorkerMessage(capability) {
-  const what =
-    {
-      image: "run images",
-      video: "run videos",
-      upscale: "upscale",
-      models: "receive model downloads",
-    }[capability] || "run this";
+export function noWorkerMessage(capability: string) {
+  const actions: Record<string, string> = {
+    image: "run images",
+    video: "run videos",
+    upscale: "upscale",
+    models: "receive model downloads",
+  };
+  const what = actions[capability] || "run this";
   return listWorkers().length
     ? `No worker can ${what}. Add the capability in the deployment configuration.`
     : "No workers are set up. Add one in the deployment configuration.";

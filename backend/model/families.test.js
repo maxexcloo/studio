@@ -94,7 +94,7 @@ test("Qwen-Image 2.1 is read from its weights or its name", () => {
 
 test("Qwen-Image 2.1 metadata takes precedence over the generic Qwen family", async (t) => {
   const previous = process.env.STUDIO_WORKERS;
-  const { reloadWorkers } = await import("../workers.js");
+  const { reloadWorkers } = await import("../workers.ts");
   process.env.STUDIO_WORKERS = JSON.stringify([
     { id: "metadata", url: "http://127.0.0.1:1", capabilities: ["image"] },
   ]);
