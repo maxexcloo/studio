@@ -32,7 +32,7 @@ import path from "node:path";
 
 import sharp from "sharp";
 
-import { withCatalogueSources } from "../catalogue-downloads.js";
+import { withCatalogueSources } from "../catalogue-downloads.ts";
 import { civitaiJson } from "../civitai/access.js";
 import { versionResource } from "../civitai/import.js";
 import { directRoute } from "../domain/direct-route.ts";

@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import type { Profile } from "../frontend/src/types.ts";
-import { catalogueDownloadsForFile } from "./catalogue-downloads.js";
+import { catalogueDownloadsForFile } from "./catalogue-downloads.ts";
 import {
   type StudioDocument,
   type WorkflowRecord,

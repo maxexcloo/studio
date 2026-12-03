@@ -47,7 +47,7 @@ test("MiniMax-H3-Image's files are the MiniMax H3 Image family, not H3 video", a
 /* ------------------------------------------------------------ profiles */
 
 test("an imported workflow's missing file gets a download only for that exact catalogue file", async () => {
-  const { catalogueDownloadsForFile } = await import("../catalogue-downloads.js");
+  const { catalogueDownloadsForFile } = await import("../catalogue-downloads.ts");
   const [vae] = catalogueDownloadsForFile("flux2-vae.safetensors", "vae");
   assert.deepEqual([vae.id, vae.label, vae.folder], ["vae:flux2:0", "Flux.2 VAE", "vae"]);
   assert.equal(

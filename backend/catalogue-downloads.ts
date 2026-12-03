@@ -7,6 +7,19 @@ import { encoderKinds, vaeKinds } from "./model/components.js";
 import { existingCopy } from "./model/downloads.js";
 import { modelFiles } from "./upscale/weights.js";
 
+type DownloadPart = {
+  file: string;
+  url: string;
+  bytes: number;
+  sha256: string;
+  fp8?: boolean;
+  label?: string;
+};
+type CatalogueEntry = Record<string, unknown> & {
+  sha256?: string;
+  source?: Record<string, unknown> & { provider?: string };
+};
+
 // The commit each repository's files are fetched at, so a download is always the file its
 // `sha256` names. When a file changes upstream, the Library's update check offers it as an Update
 // (library/updates.js); moving a pin here means updating that repository's hashes and sizes too.
@@ -51,7 +64,7 @@ const revisions = {
   "stabilityai/sdxl-vae": "6f5909a7e596173e25d4e97b07fd19cdf9611c76",
   "stabilityai/stable-diffusion-xl-base-1.0": "462165984030d82259a11f4367a4eed129e94a7b",
 };
-function hf(repo, file) {
+function hf(repo: keyof typeof revisions, file: string) {
   if (!revisions[repo]) throw new Error(`Pin ${repo} to a commit in revisions.`);
   return `https://huggingface.co/${repo}/resolve/${revisions[repo]}/${file}`;
 }
@@ -590,7 +603,7 @@ const vaeDownloads = {
 
 // Second model files a family runs next to the one you pick (see `pair`).
 // Comfy-Org's fp8_scaled halves are quantized fp8 (see fp8 on encoderDownloads).
-const wan22 = (file, bytes, sha256) => [
+const wan22 = (file: string, bytes: number, sha256: string) => [
   {
     file,
     ...(file.includes("fp8_scaled") ? { fp8: true } : {}),
@@ -743,12 +756,19 @@ const detectorDownloads = {
 };
 
 /** What a download is called in the queue and the top pill: the part, not its file name. */
-function partLabel(kind, key, file) {
-  if (kind === "encoder" && encoderKinds[key]) return `${encoderKinds[key].label} text encoder`;
-  if (kind === "encoder" && families[key.replace(/_upsampler$/, "")]?.upsampler)
-    return families[key.replace(/_upsampler$/, "")].upsampler.slot.label;
-  if (kind === "vae" && vaeKinds[key]) return vaeKinds[key].label;
-  if (kind === "vision" && visionKinds[key]) return `${visionKinds[key].label} encoder`;
+function partLabel(kind: string, key: string, file: string) {
+  if (kind === "encoder") {
+    const encoder = encoderKinds[key as keyof typeof encoderKinds];
+    if (encoder) return `${encoder.label} text encoder`;
+    const family = (families as Record<string, { upsampler?: { slot: { label: string } } }>)[
+      key.replace(/_upsampler$/, "")
+    ];
+    if (family?.upsampler) return family.upsampler.slot.label;
+  }
+  const vae = vaeKinds[key as keyof typeof vaeKinds];
+  if (kind === "vae" && vae) return vae.label;
+  const vision = visionKinds[key as keyof typeof visionKinds];
+  if (kind === "vision" && vision) return `${vision.label} encoder`;
   return file;
 }
 
@@ -759,12 +779,12 @@ export function downloadSource(url = "") {
 }
 
 /** `onDisk`: fetched already (even before a restart), ComfyUI just has not listed it yet. */
-function withDisk(entry) {
+function withDisk<T extends { folder: string; file: string }>(entry: T): T & { onDisk?: boolean } {
   return existingCopy(entry) ? { ...entry, onDisk: true } : entry;
 }
 
 /** Every catalogue download Studio will fetch, by kind. The only files the download route accepts. */
-const downloadSources = {
+const downloadSources: Record<string, [Record<string, DownloadPart[]>, string]> = {
   encoder: [encoderDownloads, "text_encoders"],
   vae: [vaeDownloads, "vae"],
   model: [modelDownloads, "diffusion_models"],
@@ -779,20 +799,28 @@ const downloadSources = {
  * provider source, or with another file's hash under the same name, keeps what it has; the first
  * build of a name wins.
  */
-export function withCatalogueSources(entries) {
+export function withCatalogueSources(entries: Record<string, CatalogueEntry>) {
   const merged = { ...entries };
   const seen = new Set();
+  type SourcedPart = Pick<DownloadPart, "file" | "bytes" | "sha256"> & {
+    url?: string;
+    repo?: string;
+  };
   const upscalers = Object.entries(modelFiles).map(([file, item]) => ({ file, ...item }));
-  for (const [source, folder] of [...Object.values(downloadSources), [upscalers, "SEEDVR2"]])
+  const sources: [Record<string, SourcedPart[]> | SourcedPart[], string][] = [
+    ...Object.values(downloadSources),
+    [upscalers, "SEEDVR2"],
+  ];
+  for (const [source, folder] of sources)
     for (const item of Object.values(source).flat()) {
       const key = `${folder}/${item.file}`;
       const entry = merged[key];
       if (seen.has(key)) continue;
       seen.add(key);
-      if (["civitai", "hf"].includes(entry?.source?.provider)) continue;
+      if (["civitai", "hf"].includes(entry?.source?.provider || "")) continue;
       if (entry?.sha256 && entry.sha256 !== item.sha256) continue;
       const hub = /^https:\/\/huggingface\.co\/([^/]+\/[^/]+)\/resolve\/([a-f0-9]{40})\/(.+)$/.exec(
-        item.url,
+        item.url || "",
       );
       merged[key] = {
         ...entry,
@@ -814,12 +842,14 @@ export function withCatalogueSources(entries) {
  */
 export function catalogueDownload(id = "") {
   const [kind, key, index] = String(id).split(":");
-  const [source, folder] = downloadSources[kind] || [];
-  const list = source && Object.hasOwn(source, key) ? source[key] : [];
+  const group = downloadSources[kind];
+  if (!Array.isArray(group)) return null;
+  const [source, folder] = group;
+  const list = Object.hasOwn(source, key) ? source[key] : [];
   const at = Number(index);
   const entry = Number.isInteger(at) ? list[at] : null;
   if (!entry) return null;
-  const spec = (item, position) => ({
+  const spec = (item: DownloadPart, position: number) => ({
     id: `${kind}:${key}:${position}`,
     folder,
     label: partLabel(kind, key, item.file),
@@ -837,7 +867,13 @@ export function catalogueDownload(id = "") {
  * subfolder, or any other build, is not the file the profile asks for.
  */
 export function catalogueDownloadsForFile(file = "", folder = "") {
-  const found = [];
+  const found: (DownloadPart & {
+    id: string;
+    folder: string;
+    onDisk?: boolean;
+    source?: string;
+    repo?: string;
+  })[] = [];
   for (const [kind, [source, sourceFolder]] of Object.entries(downloadSources)) {
     if (sourceFolder !== folder) continue;
     for (const [key, list] of Object.entries(source)) {

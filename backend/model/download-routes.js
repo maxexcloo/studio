@@ -1,4 +1,4 @@
-import { catalogueDownload } from "../catalogue-downloads.js";
+import { catalogueDownload } from "../catalogue-downloads.ts";
 import { directRoute } from "../domain/direct-route.ts";
 import { adminRefusal } from "../http/route-access.ts";
 import { libraryDownload } from "../library/downloads.js";
