@@ -51,7 +51,7 @@ import {
   videoLength,
 } from "./controls.js";
 import { McpReferenceUploads, uploadResultPrefix } from "./reference-uploads.js";
-import { choicePool, chooseProfile } from "./tiers.js";
+import { choicePool, chooseProfile } from "./tiers.ts";
 
 /** What a failed job's own error says, as one sentence for the chat (a Radiance LoRA refusal reads as it was written). */
 function failedReason(job) {

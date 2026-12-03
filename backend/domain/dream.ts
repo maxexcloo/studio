@@ -58,7 +58,7 @@ import {
 import { resultDisplayTitle } from "../../shared/result-metadata.ts";
 import type { DreamActivity } from "../../shared/taste.ts";
 import { keptTriggers } from "../lora/prompts.ts";
-import { tierOf } from "../mcp/tiers.js";
+import { tierOf } from "../mcp/tiers.ts";
 import {
   readRuntimeDocument,
   runtimeTransaction,

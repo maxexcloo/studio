@@ -32,7 +32,7 @@ import {
   waitingServices,
   withinFamily,
   workerState,
-} from "./tiers.js";
+} from "./tiers.ts";
 
 // The models tool shows a guide's gist; generate sends the whole guide for the chat to write to.
 const maxShownGuideCharacters = 500;
