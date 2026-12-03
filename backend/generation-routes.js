@@ -26,7 +26,7 @@ import { loraInfos } from "./lora/info.js";
 import { withLoraTriggers } from "./lora/prompts.js";
 import { workflowLoraBase } from "./lora/radiance.js";
 import { loraAllowed } from "./model/catalogue.js";
-import { recordGenerationPrompts } from "./prompt-history.js";
+import { recordGenerationPrompts } from "./prompt-history.ts";
 import { RadianceClient, isRadianceNode, radianceSizeStep } from "./providers/radiance.ts";
 import {
   audioGuideSourceForAccount,

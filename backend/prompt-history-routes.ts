@@ -9,7 +9,7 @@ import {
   promptHistoryEnabled,
   setPromptHistoryEnabled,
   setPromptLiked,
-} from "./prompt-history.js";
+} from "./prompt-history.ts";
 
 type HistoryRequest = Request<
   Record<string, string>,
@@ -20,7 +20,7 @@ type HistoryRequest = Request<
 const promptKind = (kind: unknown) => (kind === "negative" ? "negative" : "positive");
 
 /**
- * Each account's prompt history (prompt-history.js): list, like, forget and clear. MCP's
+ * Each account's prompt history (prompt-history.ts): list, like, forget and clear. MCP's
  * preferences tool shares the listing and Keep Recent Prompts.
  */
 export function registerPromptHistoryRoutes(app: Pick<Application, "post">) {

@@ -20,34 +20,39 @@ export const historyLimit = 500;
 const likedLimit = 200;
 const maxPromptLength = 8000;
 
+type PromptEntry = { text: string; at: string; uses: number; liked?: true };
+type StoredPromptEntry = { text?: unknown; at?: string; uses?: unknown; pinned?: unknown };
+type StoredHistory = { enabled?: boolean; entries?: StoredPromptEntry[] } | StoredPromptEntry[];
+type HistoryKind = "positive" | "negative";
+type SeedItem = { prompt?: string; negative?: string; status?: string; createdAt?: string };
+
 /** Two prompts are the same when they only differ in spacing or case. */
-export function promptKey(text = "") {
+export function promptKey(text: unknown = "") {
   return String(text || "")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
 }
 
-function cleanText(text = "") {
+function cleanText(text: unknown = "") {
   return String(text || "")
     .trim()
     .slice(0, maxPromptLength);
 }
 
-function cleanEntries(value) {
-  const list = Array.isArray(value?.entries) ? value.entries : Array.isArray(value) ? value : [];
-  const seen = new Set();
-  const entries = [];
+function cleanEntries(value: StoredHistory) {
+  const list = Array.isArray(value) ? value : Array.isArray(value.entries) ? value.entries : [];
+  const seen = new Set<string>();
+  const entries: PromptEntry[] = [];
   for (const raw of list) {
     const text = cleanText(raw?.text);
     const key = promptKey(text);
     if (!key || seen.has(key)) continue;
     seen.add(key);
+    const at = raw?.at || "";
     entries.push({
       text,
-      at: Number.isFinite(Date.parse(raw?.at || ""))
-        ? new Date(raw.at).toISOString()
-        : new Date(0).toISOString(),
+      at: new Date(Number.isFinite(Date.parse(at)) ? at : 0).toISOString(),
       uses: Math.max(0, Math.floor(Number(raw?.uses) || 0)),
       // Stored as `pinned`, which predates Like.
       ...(raw?.pinned ? { liked: true } : {}),
@@ -57,7 +62,7 @@ function cleanEntries(value) {
 }
 
 /** Newest first; at most `historyLimit` unliked and `likedLimit` liked. */
-function capEntries(entries) {
+function capEntries(entries: PromptEntry[]) {
   const sorted = [...entries].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   let liked = 0;
   let recent = 0;
@@ -67,12 +72,16 @@ function capEntries(entries) {
 }
 
 /** The list with `text` used once more at `at`. */
-export function addPrompt(entries, text, at = new Date()) {
+export function addPrompt(
+  entries: PromptEntry[],
+  text: string | undefined,
+  at: number | Date = new Date(),
+) {
   const clean = cleanText(text);
   const key = promptKey(clean);
   if (!key) return entries;
   const previous = entries.find((entry) => promptKey(entry.text) === key);
-  const next = {
+  const next: PromptEntry = {
     text: clean,
     at: new Date(at).toISOString(),
     uses: (previous?.uses || 0) + 1,
@@ -82,30 +91,30 @@ export function addPrompt(entries, text, at = new Date()) {
 }
 
 function createHistory(
-  field,
-  documentName,
-  initiallyEnabled = () => true,
-  initialSeedItems = () => galleryItems(),
+  field: "prompt" | "negative",
+  documentName: string,
+  initiallyEnabled: () => boolean,
+  initialSeedItems: () => SeedItem[],
 ) {
-  let cache = null;
+  let cache: PromptEntry[] | null = null;
   let enabled = true;
 
   /**
    * The saved list. The very first time there is none, it starts from the
    * prompts already in the gallery, so the list is useful from day one.
    */
-  function loadPromptHistory(seedItems) {
+  function loadPromptHistory() {
     if (cache) return cache;
-    const saved = readRuntimeDocument(dataDir, documentName);
+    const saved = readRuntimeDocument(dataDir, documentName) as StoredHistory | null;
     if (saved) {
-      enabled = saved.enabled !== false;
+      enabled = Array.isArray(saved) || saved.enabled !== false;
       cache = cleanEntries(saved);
     } else {
       enabled = initiallyEnabled();
-      let entries = [];
-      const seeds = (enabled ? (seedItems ?? initialSeedItems()) : [])
+      let entries: PromptEntry[] = [];
+      const seeds = (enabled ? initialSeedItems() : [])
         .filter((item) => item?.[field] && item.status === "done")
-        .sort((a, b) => Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0));
+        .sort((a, b) => Date.parse(a.createdAt || "0") - Date.parse(b.createdAt || "0"));
       for (const item of seeds)
         entries = addPrompt(entries, item[field], Date.parse(item.createdAt || "") || Date.now());
       cache = entries;
@@ -131,10 +140,10 @@ function createHistory(
   }
 
   /** Turning it off forgets the recent prompts (liked ones stay) and keeps no new ones. */
-  function setPromptHistoryEnabled(on) {
-    loadPromptHistory();
+  function setPromptHistoryEnabled(on: boolean) {
+    const entries = loadPromptHistory();
     enabled = Boolean(on);
-    if (!enabled) cache = cache.filter((entry) => entry.liked);
+    cache = enabled ? entries : entries.filter((entry) => entry.liked);
     save();
     return cache;
   }
@@ -143,16 +152,17 @@ function createHistory(
     return loadPromptHistory();
   }
 
-  function recordPrompt(text) {
-    if (!promptHistoryEnabled()) return cache;
-    const entries = addPrompt(loadPromptHistory(), text);
-    if (entries === cache) return cache;
-    cache = entries;
+  function recordPrompt(text: string | undefined) {
+    const entries = loadPromptHistory();
+    if (!enabled) return entries;
+    const next = addPrompt(entries, text);
+    if (next === entries) return entries;
+    cache = next;
     save();
     return cache;
   }
 
-  function setPromptLiked(text, liked) {
+  function setPromptLiked(text: string, liked: boolean) {
     const key = promptKey(text);
     const entries = loadPromptHistory();
     const found = entries.find((entry) => promptKey(entry.text) === key);
@@ -174,7 +184,7 @@ function createHistory(
   }
 
   /** Forgets these prompts. `keep` (keys) spares any that should stay, liked or not. */
-  function forgetPrompts(texts, keep = new Set()) {
+  function forgetPrompts(texts: string[], keep = new Set<string>()) {
     const keys = new Set(texts.map(promptKey).filter((key) => key && !keep.has(key)));
     if (!keys.size) return loadPromptHistory();
     const entries = loadPromptHistory();
@@ -199,7 +209,6 @@ function createHistory(
     clearPromptHistory,
     forgetPrompts,
     listPrompts,
-    loadPromptHistory,
     promptHistoryEnabled,
     recordPrompt,
     resetPromptHistoryCache,
@@ -208,38 +217,51 @@ function createHistory(
   };
 }
 
-const historySets = new Map();
+const historySets = new Map<string, Record<HistoryKind, ReturnType<typeof createHistory>>>();
 function historiesFor(ownerId = "") {
   const key = String(ownerId || "");
-  if (!historySets.has(key)) {
-    const histories = {};
-    const seeds = key ? () => [] : () => galleryItems();
-    histories.negative = createHistory(
+  const existing = historySets.get(key);
+  if (existing) return existing;
+  const seeds = key ? () => [] : () => galleryItems();
+  const positive = createHistory(
+    "prompt",
+    ownerDocumentName("prompt-history", key),
+    () => true,
+    seeds,
+  );
+  const histories = {
+    positive,
+    negative: createHistory(
       "negative",
       ownerDocumentName("negative-prompt-history", key),
-      () => histories.positive.promptHistoryEnabled(),
+      positive.promptHistoryEnabled,
       seeds,
-    );
-    histories.positive = createHistory(
-      "prompt",
-      ownerDocumentName("prompt-history", key),
-      () => true,
-      seeds,
-    );
-    historySets.set(key, histories);
-  }
-  return historySets.get(key);
+    ),
+  };
+  historySets.set(key, histories);
+  return histories;
 }
-const historyFor = (kind, ownerId) =>
+const historyFor = (kind: HistoryKind, ownerId: string) =>
   historiesFor(ownerId)[kind === "negative" ? "negative" : "positive"];
 
-export const listPrompts = (kind = "positive", ownerId = "") =>
+export const listPrompts = (kind: HistoryKind = "positive", ownerId = "") =>
   historyFor(kind, ownerId).listPrompts();
-export const promptHistoryEnabled = (kind = "positive", ownerId = "") =>
+export const promptHistoryEnabled = (kind: HistoryKind = "positive", ownerId = "") =>
   historyFor(kind, ownerId).promptHistoryEnabled();
-export const recordPrompt = (text, kind = "positive", ownerId = "") =>
-  historyFor(kind, ownerId).recordPrompt(text);
-export function recordGenerationPrompts({ prompt, negative, ownerId }) {
+export const recordPrompt = (
+  text: string | undefined,
+  kind: HistoryKind = "positive",
+  ownerId = "",
+) => historyFor(kind, ownerId).recordPrompt(text);
+export function recordGenerationPrompts({
+  prompt,
+  negative,
+  ownerId,
+}: {
+  prompt?: string;
+  negative?: string;
+  ownerId?: string;
+}) {
   try {
     recordPrompt(prompt, "positive", ownerId);
     if (negative) recordPrompt(negative, "negative", ownerId);
@@ -247,13 +269,24 @@ export function recordGenerationPrompts({ prompt, negative, ownerId }) {
     /* a run matters more than its history */
   }
 }
-export const setPromptLiked = (text, liked, kind = "positive", ownerId = "") =>
-  historyFor(kind, ownerId).setPromptLiked(text, liked);
-export const forgetPrompts = (texts, keep = new Set(), kind = "positive", ownerId = "") =>
-  historyFor(kind, ownerId).forgetPrompts(texts, keep);
-export const clearPromptHistory = (options = {}, kind = "positive", ownerId = "") =>
-  historyFor(kind, ownerId).clearPromptHistory(options);
-export const setPromptHistoryEnabled = (on, ownerId = "") => {
+export const setPromptLiked = (
+  text: string,
+  liked: boolean,
+  kind: HistoryKind = "positive",
+  ownerId = "",
+) => historyFor(kind, ownerId).setPromptLiked(text, liked);
+export const forgetPrompts = (
+  texts: string[],
+  keep = new Set<string>(),
+  kind: HistoryKind = "positive",
+  ownerId = "",
+) => historyFor(kind, ownerId).forgetPrompts(texts, keep);
+export const clearPromptHistory = (
+  options: { keepLiked?: boolean } = {},
+  kind: HistoryKind = "positive",
+  ownerId = "",
+) => historyFor(kind, ownerId).clearPromptHistory(options);
+export const setPromptHistoryEnabled = (on: boolean, ownerId = "") => {
   const histories = historiesFor(ownerId);
   histories.negative.setPromptHistoryEnabled(on);
   return histories.positive.setPromptHistoryEnabled(on);
