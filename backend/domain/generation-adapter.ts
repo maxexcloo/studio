@@ -28,7 +28,7 @@ interface GenerationAdapterOptions {
   settled?(job: OwnedJob): Promise<void>;
 }
 
-/** The queue's local generations: generation-routes.ts runs them, jobs.js reports their live state. */
+/** The queue's local generations: generation-routes.ts runs them, jobs.ts reports their live state. */
 export function createGenerationQueueAdapter(options: GenerationAdapterOptions): QueueAdapter {
   const current = (job: OwnedJob): RecordValue | undefined => {
     const live = options.jobs.get(job.id);

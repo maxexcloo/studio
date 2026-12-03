@@ -12,7 +12,7 @@ import { upscaleWork } from "../domain/upscale-timing.ts";
 import { outputsFrom } from "../gallery/records.ts";
 import { deleteGalleryFiles, findGalleryItem, updateGalleryJob } from "../gallery/store.js";
 import { nameSavesForRun, saveIntoStudioFolder } from "../graphs.ts";
-import { jobs, setTerminalJob, trackUpscale } from "../jobs.js";
+import { jobs, setTerminalJob, trackUpscale } from "../jobs.ts";
 import { ingestRunResults, removeComfyFiles } from "../media-store.ts";
 import type { referenceImageBytes } from "../references.ts";
 import { workerById } from "../workers.ts";
@@ -136,7 +136,7 @@ async function finishUpscale(
 /**
  * Listens from before the prompt is queued, so an idle ComfyUI's start is
  * heard and times the upscale. `run.promptId`, once known, guards against
- * strays; `run.clock` is the job's place on the queue's clock (jobs.js).
+ * strays; `run.clock` is the job's place on the queue's clock (jobs.ts).
  */
 function watchUpscaleProgress(
   worker: string | undefined,
@@ -259,7 +259,7 @@ export async function runUpscaleJob(
       );
     // SQLite records the acknowledged prompt before tracking it or acknowledging any further work.
     recorded.onAccepted?.(queued.prompt_id);
-    const cancelling = ["cancelling", "cancelled"].includes(jobs.get(jobId)?.status);
+    const cancelling = ["cancelling", "cancelled"].includes(jobs.get(jobId)?.status ?? "");
     jobs.set(jobId, {
       ...jobs.get(jobId),
       status: cancelling ? "cancelling" : "running",
@@ -349,7 +349,7 @@ export async function runStandaloneUpscale(
     plan.target = body.target;
     plan.model = engine === "seedvr2" ? availableUpscaleModel(plan.quality, info ?? {}) : engine;
   }
-  const stopping = () => ["cancelling", "cancelled"].includes(jobs.get(job.id)?.status);
+  const stopping = () => ["cancelling", "cancelled"].includes(jobs.get(job.id)?.status ?? "");
   let clock: ReturnType<typeof trackUpscale> | undefined;
   try {
     target.patch({

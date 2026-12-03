@@ -546,7 +546,7 @@ export function embedUpscale(
   const next: Graph = { ...graph };
   const pairs: { base: string; upscale: string }[] = [];
   let plan: ReturnType<typeof upscaleGraph>["plan"] | null = null;
-  saves.forEach(([saveId, save], index) => {
+  for (const [index, [saveId, save]] of saves.entries()) {
     const prefix = `studio_up${index}_`;
     const built = upscaleGraph({ ...body, imageName: "" }, info, { worker, stats });
     plan = built.plan;
@@ -571,7 +571,7 @@ export function embedUpscale(
       next[shared ? id : `${prefix}${id}`] = embedded;
     }
     pairs.push({ base: saveId, upscale: `${prefix}9` });
-  });
+  }
   return { graph: next, pairs, plan };
 }
 

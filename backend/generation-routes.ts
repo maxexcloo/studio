@@ -31,7 +31,7 @@ import {
 } from "./gallery/records.ts";
 import { galleryItems, galleryRevisionValue, putGalleryItems } from "./gallery/store.js";
 import { customWorkflowGraph } from "./graphs.ts";
-import { jobs, runJob } from "./jobs.js";
+import { jobs, runJob } from "./jobs.ts";
 import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.ts";
 import { loraInfos } from "./lora/info.ts";
 import { withLoraTriggers } from "./lora/prompts.ts";

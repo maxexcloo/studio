@@ -153,7 +153,7 @@ import { listenForAgentSignIn } from "./http/agent-sign-in.ts";
 import { gatedPath, hostAllowed, requestGuard } from "./http/request-guard.ts";
 import { adminRefusal, requireAdmin, routeErrors } from "./http/route-access.ts";
 import { createJobRecovery } from "./job-recovery.ts";
-import { jobs, setTerminalJob } from "./jobs.js";
+import { jobs, setTerminalJob } from "./jobs.ts";
 import { modelFileReferences, profileDefinitions } from "./library/file-users.js";
 import { importStore } from "./library/imports.js";
 import { fillVideoMetadata } from "./library/library.ts";

@@ -1,12 +1,13 @@
-import { finishedItemStatuses } from "../shared/queue.ts";
+import { type QueueMedia, type QueueProgress, finishedItemStatuses } from "../shared/queue.ts";
 import { writeCivitaiParameters } from "./civitai/civitai.js";
 import { workerUrl } from "./comfy/backends.ts";
 import { comfy, comfyOn, normalizeComfyError, noteComfyReachable } from "./comfy/comfy.ts";
-import { cancelPrompt, promptTracker } from "./comfy/queue.ts";
+import { type WorkerFailure, cancelPrompt, promptTracker } from "./comfy/queue.ts";
 import { forgetComfyRun } from "./comfy/traces.ts";
 import { describeFailure } from "./domain/failures.ts";
 import { RunTimer, completedTiming, remainingMs, slowSteps } from "./domain/generation-timing.ts";
 import { nextProgress } from "./domain/progress-phase.ts";
+import type { Store } from "./domain/store.ts";
 import {
   generationEstimate,
   generationWarm,
@@ -15,6 +16,7 @@ import {
   upscaleEstimate,
 } from "./domain/timings.ts";
 import { upscaleLeftMs, upscaleWork } from "./domain/upscale-timing.ts";
+import type { Graph } from "./domain/workflow-modes.ts";
 import { generationSettings, outputsFrom } from "./gallery/records.ts";
 import { replaceGalleryJob, updateGalleryJob, updateGalleryJobPreviews } from "./gallery/store.js";
 import { customWorkflowGraph, nameSavesForRun } from "./graphs.ts";
@@ -26,24 +28,82 @@ import {
 } from "./media-store.ts";
 import { warmNewOutputs } from "./media-warmup.ts";
 import { runRadianceJob } from "./radiance-jobs.ts";
-import { missedUpscaleState, pairRunOutputs, runUpscaleState } from "./upscale/combined-run.ts";
+import {
+  missedUpscaleState,
+  pairRunOutputs,
+  type planRunUpscale,
+  runUpscaleState,
+} from "./upscale/combined-run.ts";
 import { noteWorkerUpscale } from "./upscale/graph.ts";
 import { defaultWorkerId, isRadianceWorker, workerById } from "./workers.ts";
 import { markWorkflowUsed } from "./workflow-catalogue.ts";
 
-export const jobs = new Map();
-const previewSlots = new Map();
-const terminalCleanupTimers = new Map();
+type Job = Record<string, unknown> & {
+  status?: string;
+  ownerId?: string;
+  comfyBackend?: string;
+  promptId?: string;
+  items?: QueueMedia[];
+  outputs?: QueueMedia[];
+  progress?: (QueueProgress & { node?: string }) | null;
+  preview?: string;
+  previews?: string[];
+  failure?: ReturnType<typeof describeFailure>;
+  terminalAt?: number;
+  recovered?: boolean;
+};
+type Body = Parameters<typeof runRadianceJob>[1] & { comfyBackend: string };
+type JobOptions = { prepare?: ((graph: Graph) => Promise<PreparedUpscale>) | null; store?: Store };
+type Pair = { base: string; upscale: string };
+type PreparedUpscale = ReturnType<typeof planRunUpscale> | { skipped: string; quality?: string };
+type RunResult = ReturnType<typeof pairRunOutputs>[number];
+type Missed = { cancelled?: boolean; error?: string };
+type UpscaleClock = {
+  estimate: ReturnType<typeof upscaleEstimate>;
+  learn?: Parameters<typeof upscaleEstimate>[0];
+  startAt: number | null;
+  endAt?: number | null;
+};
+type Timing = {
+  kind?: "upscale";
+  timer?: RunTimer | null;
+  estimate?: ReturnType<typeof generationEstimate>;
+  warm?: boolean;
+  upscale?: UpscaleClock;
+  upscaling?: boolean;
+  onEta?: (endsAt: number | null) => void;
+};
+type WorkerRun = {
+  worker: string;
+  promptId: string | null;
+  wake: (() => void) | null;
+  alive: (() => void) | null;
+  pairs: Pair[];
+  saved: Map<string, Record<string, unknown>>;
+  missed: Missed | null;
+  finished?: boolean;
+  progressBefore?: QueueProgress | null;
+};
+type WorkerError = Error & {
+  raw?: string;
+  status?: number;
+  comfyFailure?: WorkerFailure;
+  noOutput?: boolean;
+};
+
+export const jobs = new Map<string, Job>();
+const previewSlots = new Map<string, { buffer: Buffer; timer: NodeJS.Timeout | null }>();
+const terminalCleanupTimers = new Map<string, NodeJS.Timeout>();
 const previewIntervalMs = 500;
 const terminalJobTtlMs = 5 * 60 * 1000;
 
-function clearPreviewSlot(id) {
+function clearPreviewSlot(id: string) {
   const slot = previewSlots.get(id);
   if (slot?.timer) clearTimeout(slot.timer);
   previewSlots.delete(id);
 }
 
-export function setTerminalJob(id, patch) {
+export function setTerminalJob(id: string, patch: Job) {
   clearPreviewSlot(id);
   const current = jobs.get(id) || {};
   const next = {
@@ -67,14 +127,14 @@ export function setTerminalJob(id, patch) {
   return next;
 }
 
-function binaryPreviewBuffer(data) {
+function binaryPreviewBuffer(data: unknown) {
   if (data instanceof ArrayBuffer) return Buffer.from(data);
   if (ArrayBuffer.isView(data)) return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
   if (Buffer.isBuffer(data)) return data;
   return null;
 }
 
-async function previewBuffer(data) {
+async function previewBuffer(data: unknown) {
   const buffer = binaryPreviewBuffer(data);
   if (buffer) return buffer;
   if (typeof Blob !== "undefined" && data instanceof Blob) {
@@ -83,7 +143,7 @@ async function previewBuffer(data) {
   return null;
 }
 
-function applyPreviewBuffer(id, buffer) {
+function applyPreviewBuffer(id: string, buffer: Buffer) {
   if (!buffer || buffer.length < 8) return false;
   const eventType = buffer.readUInt32BE(0);
   if (eventType !== 1 && eventType !== 4) return false;
@@ -113,14 +173,14 @@ function applyPreviewBuffer(id, buffer) {
   return true;
 }
 
-function queueLatestPreview(id, buffer) {
+function queueLatestPreview(id: string, buffer: Buffer) {
   if (!buffer) return;
   const current = previewSlots.get(id);
   if (current) {
     current.buffer = buffer;
     return;
   }
-  const slot = { buffer, timer: null };
+  const slot: { buffer: Buffer; timer: NodeJS.Timeout | null } = { buffer, timer: null };
   slot.timer = setTimeout(() => {
     previewSlots.delete(id);
     applyPreviewBuffer(id, slot.buffer);
@@ -129,7 +189,11 @@ function queueLatestPreview(id, buffer) {
   previewSlots.set(id, slot);
 }
 
-function applyExecutedOutputPreviews(worker, id, output = {}) {
+function applyExecutedOutputPreviews(
+  worker: string,
+  id: string,
+  output: Record<string, unknown> = {},
+) {
   const outputs = outputsFrom(worker, { outputs: { executed: output } });
   if (!outputs.length) return false;
   const previews = outputs.map((item) => item.url);
@@ -148,7 +212,7 @@ function applyExecutedOutputPreviews(worker, id, output = {}) {
  * it was expected to take. Progress then carries endsAt (server time) so every
  * tile can count down, and jobs waiting behind it know when their turn comes.
  */
-const runTimings = new Map();
+const runTimings = new Map<string, Timing>();
 
 /**
  * How long is left of a job, or null when there is nothing honest to say: a
@@ -156,11 +220,11 @@ const runTimings = new Map();
  * when it has one; an upscale by what SeedVR2 has taken here before
  * (domain/upscale-timing.ts). Once the upscale is running, its own clock is all that is left.
  */
-function leftMsFor(timing, now = Date.now()) {
+function leftMsFor(timing: Timing, now = Date.now()) {
   const up = timing.upscale || null;
   if (up && !up.estimate?.trusted) return null;
   if (up?.startAt) return upscaleLeftMs(up.estimate, up.startAt, now);
-  const upscaleMs = up ? up.estimate.totalMs : 0;
+  const upscaleMs = up?.estimate?.totalMs ?? 0;
   if (timing.kind === "upscale") return upscaleMs;
   const generation =
     timing.timer && timing.timer.runAt !== null
@@ -172,13 +236,13 @@ function leftMsFor(timing, now = Date.now()) {
 }
 
 /** When a job's run started in ComfyUI (its generation, or a lone upscale), or null while it waits. */
-function startedAt(timing) {
+function startedAt(timing: Timing) {
   if (timing.timer && timing.timer.runAt !== null) return timing.timer.runAt;
   return timing.kind === "upscale" ? timing.upscale?.startAt || null : null;
 }
 
 /** Progress with when the job should end, or without when there is nothing honest to say. */
-function withEta(id, progress, now = Date.now()) {
+function withEta(id: string, progress: QueueProgress | null | undefined, now = Date.now()) {
   const timing = runTimings.get(id);
   const { endsAt: _endsAt, runStartedAt: _runStartedAt, ...plain } = progress || {};
   // The picture is saved and Smart upscale is working on it.
@@ -202,12 +266,12 @@ function withEta(id, progress, now = Date.now()) {
  * would be a guess.
  */
 function refreshQueueEstimates(now = Date.now(), { apply = true, backend = "" } = {}) {
-  const queues = new Map();
+  const queues = new Map<string | undefined, { cursor: number; known: boolean }>();
   for (const [id, job] of jobs) {
-    if (!["queued", "running", "cancelling"].includes(job.status)) continue;
+    if (!["queued", "running", "cancelling"].includes(job.status ?? "")) continue;
     const key = job.comfyBackend || defaultWorkerId();
     if (!queues.has(key)) queues.set(key, { cursor: now, known: true });
-    const queue = queues.get(key);
+    const queue = queues.get(key)!;
     const timing = runTimings.get(id);
     if (!timing) {
       queue.known = false;
@@ -248,9 +312,13 @@ function refreshQueueEstimates(now = Date.now(), { apply = true, backend = "" } 
  * @param {ReturnType<typeof import("./domain/timings.ts").upscaleEstimate>} estimate
  * @param {(eta: {endsAt?: number, runStartedAt?: number}) => void} onEta
  */
-export function trackUpscale(jobId, estimate, onEta = () => {}) {
-  let last;
-  const timing = {
+export function trackUpscale(
+  jobId: string,
+  estimate: ReturnType<typeof upscaleEstimate>,
+  onEta: (eta: QueueProgress) => void = () => {},
+) {
+  let last: number | null | undefined;
+  const timing: Timing & { upscale: UpscaleClock } = {
     kind: "upscale",
     upscale: { estimate, startAt: null },
     onEta(endsAt) {
@@ -290,11 +358,11 @@ export function trackUpscale(jobId, estimate, onEta = () => {}) {
 }
 
 /** When Studio's own queue should be clear (now, when empty), or null when a job in it has no known length. */
-export function queueClearsAt(now, backend) {
+export function queueClearsAt(now: number, backend: string) {
   return refreshQueueEstimates(now, { apply: false, backend });
 }
 
-function openProgressSocket(worker, id) {
+function openProgressSocket(worker: string, id: string) {
   const wsUrl = workerUrl(worker).replace(/^http/i, "ws");
   let socket;
   try {
@@ -306,9 +374,9 @@ function openProgressSocket(worker, id) {
   return socket;
 }
 
-function waitForSocketOpen(socket) {
+function waitForSocketOpen(socket: WebSocket | null) {
   if (!socket || socket.readyState === WebSocket.OPEN) return Promise.resolve();
-  return new Promise((resolve) => {
+  return new Promise<void>((resolve) => {
     const done = () => resolve();
     socket.addEventListener("open", done, { once: true });
     socket.addEventListener("error", done, { once: true });
@@ -316,7 +384,7 @@ function waitForSocketOpen(socket) {
   });
 }
 
-function sendSocketFeatureFlags(socket) {
+function sendSocketFeatureFlags(socket: WebSocket | null) {
   if (!socket || socket.readyState !== WebSocket.OPEN) return;
   try {
     socket.send(
@@ -332,11 +400,11 @@ function sendSocketFeatureFlags(socket) {
  * at once, and its start is what times the setup. The socket belongs to this
  * job alone; `run.promptId`, once known, only guards against strays.
  */
-function watchProgress(id, run, socket, graph = {}) {
+function watchProgress(id: string, run: WorkerRun, socket: WebSocket | null, graph: Graph = {}) {
   if (!socket) return null;
   const terminal = () => {
     const job = jobs.get(id);
-    return !job || job.terminalAt || finishedItemStatuses.has(job.status);
+    return !job || job.terminalAt || finishedItemStatuses.has(job.status ?? "");
   };
   socket.addEventListener("message", async (event) => {
     if (terminal()) return;
@@ -452,16 +520,16 @@ function watchProgress(id, run, socket, graph = {}) {
 }
 
 // What each running job asked for, so a failure can be read against it.
-const jobBodies = new Map();
+const jobBodies = new Map<string, Body>();
 
 /**
  * Waits before the next look at ComfyUI; a finished-run message on the socket ends the wait early.
  * Once the run has finished, history can lag the message by a moment, so it is checked again soon.
  */
 const FINISHED_POLL_MS = 150;
-async function pause(run, ms) {
+async function pause(run: WorkerRun, ms: number) {
   if (run.finished) ms = Math.min(ms, FINISHED_POLL_MS);
-  await new Promise((resolve) => {
+  await new Promise<void>((resolve) => {
     run.wake = resolve;
     setTimeout(resolve, ms).unref?.();
   });
@@ -473,7 +541,7 @@ async function pause(run, ms) {
  * last step; the progress from before comes back with the connection (and the
  * socket's next message replaces it anyway).
  */
-function showReconnecting(id, run, on) {
+function showReconnecting(id: string, run: WorkerRun, on: boolean) {
   const current = jobs.get(id);
   if (!current || current.status === "cancelling" || current.status === "cancelled") return;
   if (on === Boolean(current.progress?.reconnecting)) return;
@@ -502,29 +570,21 @@ function showReconnecting(id, run, on) {
  * upscale (upscale/combined-run.ts) returns the graph with its upscale and which save
  * node each upscale belongs to, or `{ skipped }` saying why there is none.
  */
-async function runJob(
-  id,
-  body,
-  {
-    prepare = /** @type {((graph: import("./domain/workflow-modes.ts").Graph) => Promise<object>) | null} */ (
-      null
-    ),
-    store = /** @type {import("./domain/store.ts").Store | undefined} */ (undefined),
-  } = {},
-) {
+async function runJob(id: string, body: Body, { prepare = null, store }: JobOptions = {}) {
   const worker = body.comfyBackend;
-  if (isRadianceWorker(workerById(worker)))
-    return runRadianceJob(id, body, workerById(worker), { store });
+  const placement = workerById(worker);
+  if (placement && isRadianceWorker(placement))
+    return runRadianceJob(id, body, placement, { store });
   jobBodies.set(id, body);
-  const timing = { timer: null, estimate: generationEstimate(body), warm: false };
+  const timing: Timing = { timer: null, estimate: generationEstimate(body), warm: false };
   runTimings.set(id, timing);
   refreshQueueEstimates();
-  let socket = null;
+  let socket: WebSocket | null = null;
   let submissionStarted = false;
   try {
     let prompt = await customWorkflowGraph(body);
     const upscale = prepare ? await prepare(prompt) : null;
-    const embed = upscale?.graph ? upscale : null;
+    const embed = upscale && "graph" in upscale && upscale.graph ? upscale : null;
     if (embed) prompt = embed.graph;
     nameSavesForRun(prompt, id);
     const pairs = embed?.pairs || [];
@@ -548,7 +608,7 @@ async function runJob(
     await waitForSocketOpen(socket);
     sendSocketFeatureFlags(socket);
     // `saved`: Smart upscale's source pictures, by save node, as ComfyUI reported them; `missed`: why their upscale did not finish.
-    const run = {
+    const run: WorkerRun = {
       worker,
       promptId: null,
       wake: null,
@@ -558,7 +618,7 @@ async function runJob(
       missed: null,
     };
     watchProgress(id, run, socket, prompt);
-    if (["cancelling", "cancelled"].includes(jobs.get(id)?.status)) {
+    if (["cancelling", "cancelled"].includes(jobs.get(id)?.status ?? "")) {
       setTerminalJob(id, { status: "cancelled" });
       updateGalleryJob(id, { status: "cancelled" });
       socket?.close();
@@ -598,7 +658,9 @@ async function runJob(
     run.promptId = queued.prompt_id;
     jobs.set(id, {
       ...jobs.get(id),
-      status: ["cancelling", "cancelled"].includes(jobs.get(id)?.status) ? "cancelling" : "running",
+      status: ["cancelling", "cancelled"].includes(jobs.get(id)?.status ?? "")
+        ? "cancelling"
+        : "running",
       promptId: queued.prompt_id,
     });
     const tracker = promptTracker(queued.prompt_id, { request: comfyOn(worker) });
@@ -608,15 +670,15 @@ async function runJob(
      * `missed` is set when the upscale stopped or failed after the pictures were
      * saved; they are kept at their generated size, their upscale record saying why.
      */
-    const deliver = async (results, missed = null) => {
+    const deliver = async (results: RunResult[], missed: Missed | null = null) => {
       if (results.some(({ upscale }) => upscale)) noteWorkerUpscale(worker);
       // ComfyUI as a worker: the pictures move into Studio media before anything shows them.
       const moved = await ingestRunResults(worker, results, body.ownerId || "");
       results = moved.results;
       const comfyCopies = moved.comfyFiles;
-      const upscaled = (result) =>
-        result.upscale && !missed ? runUpscaleState(embed, result.upscale) : null;
-      const missedState = (result) =>
+      const upscaled = (result: RunResult) =>
+        embed && result.upscale && !missed ? runUpscaleState(embed, result.upscale) : null;
+      const missedState = (result: RunResult) =>
         result.paired && (missed || !result.upscale)
           ? missedUpscaleState(embed, missed || { error: "The upscale ended without an image." })
           : null;
@@ -685,12 +747,12 @@ async function runJob(
       }
       const checked = await tracker
         .check({
-          verify: ["cancelling", "cancelled"].includes(jobs.get(id)?.status),
+          verify: ["cancelling", "cancelled"].includes(jobs.get(id)?.status ?? ""),
         })
         .catch((error) => {
-          if (["cancelling", "cancelled"].includes(jobs.get(id)?.status)) {
-            if (error.lostConnection) return { state: "reconnecting", delayMs: 5000 };
-            if (error.droppedRun) return { state: "cancelled" };
+          if (["cancelling", "cancelled"].includes(jobs.get(id)?.status ?? "")) {
+            if (error.lostConnection) return { state: "reconnecting", delayMs: 5000 } as const;
+            if (error.droppedRun) return { state: "cancelled" } as const;
           }
           throw error;
         });
@@ -723,7 +785,7 @@ async function runJob(
         }
       }
       const entry = checked.state === "done" ? checked.entry : null;
-      if (entry && ["cancelling", "cancelled"].includes(jobs.get(id)?.status)) {
+      if (entry && ["cancelling", "cancelled"].includes(jobs.get(id)?.status ?? "")) {
         const results = pairRunOutputs(worker, entry.outputs, pairs);
         if (results.length) await deliver(results, { cancelled: true });
         else {
@@ -773,13 +835,14 @@ async function runJob(
       }
       await pause(run, 1600);
     }
-  } catch (error) {
+  } catch (caught) {
+    const error = caught as WorkerError;
     if (
       submissionStarted &&
-      ["cancelling", "cancelled"].includes(jobs.get(id)?.status) &&
+      ["cancelling", "cancelled"].includes(jobs.get(id)?.status ?? "") &&
       !error.comfyFailure &&
       !error.noOutput &&
-      !(error.status >= 400 && error.status < 500)
+      !(error.status !== undefined && error.status >= 400 && error.status < 500)
     ) {
       // A lost acknowledgement is not a stopped provider. Recovery follows only this recorded job.
       jobs.set(id, {
@@ -827,9 +890,10 @@ async function runJob(
  * slower than usual. A run whose end the socket missed is not learned from,
  * since its tail would be off by a poll.
  */
-function recordTiming(id, body, timing) {
-  const result = timing.timer?.result();
-  if (!result) return;
+function recordTiming(id: string, body: Body, timing: Timing) {
+  const timer = timing.timer;
+  const result = timer?.result();
+  if (!timer || !result) return;
   recordGeneration({ body, result, predicted: timing.estimate, warm: timing.warm });
   const slow = slowSteps(result, timing.estimate);
   // Upscale runs in the same ComfyUI prompt after the picture is saved, so it is outside Active: kept on its own.
@@ -839,7 +903,7 @@ function recordTiming(id, body, timing) {
   jobs.set(id, {
     ...jobs.get(id),
     timing: {
-      ...completedTiming(timing.timer, body.startedAt, result),
+      ...completedTiming(timer, body.startedAt, result),
       ...(upscaleMs ? { upscaleMs } : {}),
       ...(slow ? { slow: true } : {}),
     },

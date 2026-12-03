@@ -23,7 +23,7 @@ process.env.STUDIO_WORKERS = bothWorkers;
 process.env.STUDIO_DATA_DIR = temporary;
 writeTestWorkflows(temporary);
 const { mergeWorkerModels, workerUrl } = await import("./backends.ts");
-const { jobs, runJob } = await import("../jobs.js");
+const { jobs, runJob } = await import("../jobs.ts");
 const { comfy } = await import("./comfy.ts");
 const store = await import("../gallery/store.js");
 const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.js");
