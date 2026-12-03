@@ -28,7 +28,7 @@ import {
   writerGuide,
 } from "./domain/writing-standard.ts";
 import { families } from "./family-catalogue.js";
-import { promptInstruction } from "./prompt-instructions.js";
+import { promptInstruction } from "./prompt-instructions.ts";
 import { promptStyleStore } from "./prompt-styles.js";
 
 /** An enabled Animate theme (Library › Templates) or Custom, by id; null for a modifier or unknown id. */

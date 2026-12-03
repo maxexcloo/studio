@@ -23,7 +23,7 @@ import { appVersion } from "../persistence/data-dir.ts";
 import { livePrompting } from "../profile/store.js";
 import { logEvent, logWarning } from "../runtime/crash-log.ts";
 import { timeSteps, track } from "../runtime/event-loop.ts";
-import { promptInstruction } from "./../prompt-instructions.js";
+import { promptInstruction } from "./../prompt-instructions.ts";
 import { adminInstructions, registerAdminTools } from "./admin.js";
 import { createChatAssistantMemory, registerAssistantTools } from "./assistant.js";
 import { maxGenerationImages } from "./controls.js";

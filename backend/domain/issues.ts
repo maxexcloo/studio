@@ -1,6 +1,6 @@
 import { maxTasteRule } from "../../shared/taste.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
-import { promptInstruction } from "./../prompt-instructions.js";
+import { promptInstruction } from "./../prompt-instructions.ts";
 import { failure } from "./direct-route.ts";
 import type { PromptWriter, Taste, TasteWriter } from "./taste.ts";
 import { americanEnglish } from "./writing-standard.ts";

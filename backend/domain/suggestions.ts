@@ -18,7 +18,7 @@ import {
 } from "../../shared/suggestions.ts";
 import { shortTitle } from "../../shared/titles.ts";
 import { changeTemplate } from "../prompt-styles.js";
-import { promptInstruction } from "./../prompt-instructions.js";
+import { promptInstruction } from "./../prompt-instructions.ts";
 import { type RouteAccount, directRoute, failure } from "./direct-route.ts";
 import { explicitExclusions, namedMotif, similarPrompt } from "./dream-concepts.ts";
 import { type IdleItem, createIdleWork } from "./idle-work.ts";
