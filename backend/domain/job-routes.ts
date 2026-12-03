@@ -1,16 +1,29 @@
-import { pausedReason } from "../shared/queue.ts";
-import { ownerIdForRequest } from "./account-ownership.js";
-import { directRoute } from "./domain/direct-route.ts";
-import { queueSchedule } from "./domain/queue-eta.ts";
-import { unconfirmedCancel } from "./domain/routes.ts";
+import { type QueueStatus, pausedReason } from "../../shared/queue.ts";
+import { ownerIdForRequest } from "../account-ownership.js";
+import { type RouteAccount, directRoute } from "./direct-route.ts";
+import { queueSchedule } from "./queue-eta.ts";
+import type { GenerationQueue } from "./queue.ts";
+import { unconfirmedCancel } from "./routes.ts";
+import type { OwnedJob, Store } from "./store.ts";
+
+const mcpStatus: Partial<Record<QueueStatus, string>> = {
+  completed: "done",
+  writing: "queued",
+  waiting: "queued",
+  starting: "queued",
+  saving: "running",
+};
 
 /**
  * A job's status and its cancellation, and cancelling all of an account's unfinished work, read
  * from the queue's records. MCP reads and cancels a job through the first two.
  */
-export function registerJobRoutes(app, { store, queue }) {
+export function registerJobRoutes(
+  app: object,
+  { store, queue }: { store: Store; queue: GenerationQueue },
+) {
   /** Jobs on its resource that run before a waiting job: started ones, then those the queue puts first. */
-  function aheadOf(job) {
+  function aheadOf(job: OwnedJob) {
     const started = store
       .openJobs()
       .filter(
@@ -21,7 +34,7 @@ export function registerJobRoutes(app, { store, queue }) {
       ).length;
     return started + Math.max(0, (queue.queuePosition(job.id) ?? 1) - 1);
   }
-  function generationJobResponse(account, id) {
+  function generationJobResponse(account: RouteAccount, id: string) {
     const queued = store.job(account?.userId || "", id);
     if (!queued) return { status: "missing" };
     // Work still waiting in Studio's queue has no end from its worker yet: list-schedule one.
@@ -37,14 +50,7 @@ export function registerJobRoutes(app, { store, queue }) {
         ? aheadOf(queued)
         : undefined;
     // MCP clients read these words; they predate the queue's own.
-    const status =
-      {
-        completed: "done",
-        writing: "queued",
-        waiting: "queued",
-        starting: "queued",
-        saving: "running",
-      }[queued.status] || queued.status;
+    const status = mcpStatus[queued.status] || queued.status;
     return {
       status,
       items: queued.items,
