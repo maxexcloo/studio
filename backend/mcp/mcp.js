@@ -34,7 +34,7 @@ import { McpMedia, resultPage, resultsPage, uploadPage } from "./media.js";
 import { createChatChoices, registerProjectTool } from "./project.js";
 import { attachmentInstructions, maxUploadBytes, maxUploadMegabytes } from "./reference-uploads.js";
 import { registerResultTools } from "./results.js";
-import { registerVariantsTool } from "./variants.js";
+import { registerVariantsTool } from "./variants.ts";
 
 // Review waits up to this long in all for results Studio doesn't expect to finish later.
 const defaultReviewWaitSeconds = 20;
