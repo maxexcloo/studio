@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 
 import {
+  type Character,
   cardsOff,
   characterLead,
   characterMentions,
@@ -12,7 +13,8 @@ import {
 } from "../shared/characters.ts";
 import { pictureSlots } from "../shared/profiles.ts";
 import { mayUseFeature } from "./account-policy.js";
-import { directRoute } from "./domain/direct-route.ts";
+import type { DomainResponse } from "./domain/admission.ts";
+import { type RouteAccount, type RouteRun, directRoute } from "./domain/direct-route.ts";
 import { localRefusal } from "./http/route-access.ts";
 import { dataDir } from "./persistence/data-dir.ts";
 import { ownerDocumentName, savedDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
@@ -25,15 +27,15 @@ import { referenceAssetMetadataForAccount, referenceExistsForAccount } from "./r
  */
 const document = (ownerId = "") => ownerDocumentName("characters", ownerId);
 
-export function listCharacters(ownerId = "") {
-  const value = savedDocument(dataDir, document(ownerId));
+export function listCharacters(ownerId = ""): Character[] {
+  const value = savedDocument(dataDir, document(ownerId)) as { characters?: unknown } | null;
   return Array.isArray(value?.characters) ? value.characters : [];
 }
 
-const save = (ownerId, characters) =>
+const save = (ownerId: string, characters: Character[]) =>
   writeRuntimeDocument(dataDir, document(ownerId), { characters });
 
-const assetOf = (account, id) => {
+const assetOf = (account: RouteAccount, id: string) => {
   try {
     return referenceAssetMetadataForAccount(account, id);
   } catch {
@@ -42,7 +44,7 @@ const assetOf = (account, id) => {
 };
 
 /** A character as the account sees it: its images that still exist, as reference assets. */
-export function shownCharacter(account, character) {
+export function shownCharacter(account: RouteAccount, character: Character) {
   const references = character.referenceIds.flatMap((id) => {
     const asset = assetOf(account, id);
     return asset ? [asset] : [];
@@ -54,8 +56,10 @@ export class CardError extends Error {
   status = 400;
 }
 
+type CharacterFields = { name?: unknown; description?: unknown; referenceIds?: unknown };
+
 /** The fields a request may set on a character, checked; images must be references the account owns. */
-function cleanCharacter(account, body) {
+function cleanCharacter(account: RouteAccount, body?: CharacterFields | null) {
   const name = String(body?.name || "").trim();
   const description = String(body?.description || "").trim();
   const ids = Array.isArray(body?.referenceIds) ? [...new Set(body.referenceIds.map(String))] : [];
@@ -72,7 +76,7 @@ function cleanCharacter(account, body) {
 }
 
 /** Saves a new character for the account from `fields` and returns it; a CardError answers 400. */
-export function createCharacter(account, fields) {
+export function createCharacter(account: RouteAccount, fields?: CharacterFields | null) {
   const ownerId = account?.userId || "";
   const characters = listCharacters(ownerId);
   if (characters.length >= maxCards) throw new CardError(`An account can keep ${maxCards} people.`);
@@ -88,7 +92,7 @@ export function createCharacter(account, fields) {
 }
 
 /** Saves `fields` over the account's character `id` and returns it, undefined when it's gone. */
-export function editCharacter(account, id, fields) {
+export function editCharacter(account: RouteAccount, id: string, fields?: CharacterFields | null) {
   const ownerId = account?.userId || "";
   const characters = listCharacters(ownerId);
   const index = characters.findIndex((character) => character.id === id);
@@ -98,12 +102,15 @@ export function editCharacter(account, id, fields) {
     ...cleanCharacter(account, fields),
     updatedAt: new Date().toISOString(),
   };
-  save(ownerId, characters.with(index, character));
+  save(
+    ownerId,
+    characters.map((entry, position) => (position === index ? character : entry)),
+  );
   return character;
 }
 
 /** Deletes one of the account's characters; answers whether it was there. */
-export function deleteCharacter(ownerId, id) {
+export function deleteCharacter(ownerId: string, id: string) {
   const characters = listCharacters(ownerId);
   const rest = characters.filter((character) => character.id !== id);
   if (rest.length === characters.length) return false;
@@ -112,10 +119,21 @@ export function deleteCharacter(ownerId, id) {
 }
 
 /** Why the account may not use characters, as a route's answer, or null. */
-export const refusal = (account) => {
+export const refusal = (account: RouteAccount) => {
   if (!account) return localRefusal(account);
   if (!mayUseFeature(account, "characters")) return { status: 403, payload: { error: cardsOff } };
   return null;
+};
+
+type PeopleOptions = {
+  prompt: string;
+  references: { assetId: string; slot: string; strength?: number }[];
+  characters: Character[];
+  profile?:
+    | (Parameters<typeof keepsIdentity>[0] & {
+        mediaInputs?: { id: string; role?: string; kind?: string; max?: number }[];
+      })
+    | null;
 };
 
 /**
@@ -128,13 +146,13 @@ export const refusal = (account) => {
  * prompt with its run's references comes out the same. Throws a CardError where a primary image
  * finds no slot.
  */
-export function withPeople({ prompt, references, characters, profile }) {
+export function withPeople({ prompt, references, characters, profile }: PeopleOptions) {
   const named = characterMentions(prompt, characters);
   if (!named.length) return { prompt, references };
   let placed = references;
-  const images = Boolean(profile && keepsIdentity(profile));
-  if (images) {
-    const free = pictureSlots(profile.mediaInputs)
+  const slots = profile && keepsIdentity(profile) ? profile.mediaInputs : undefined;
+  if (slots) {
+    const free = pictureSlots(slots)
       .filter((slot) => !slot.role || slot.role === "reference")
       .flatMap((slot) =>
         Array.from(
@@ -148,9 +166,9 @@ export function withPeople({ prompt, references, characters, profile }) {
         ),
       );
     const wanted = [
-      ...named.map(({ character }) => [character, character.referenceIds[0]]),
+      ...named.map(({ character }) => [character, character.referenceIds[0]] as const),
       ...(named.length === 1
-        ? named[0].character.referenceIds.slice(1).map((id) => [named[0].character, id])
+        ? named[0].character.referenceIds.slice(1).map((id) => [named[0].character, id] as const)
         : []),
     ];
     for (const [character, assetId] of wanted) {
@@ -163,8 +181,8 @@ export function withPeople({ prompt, references, characters, profile }) {
         );
     }
   }
-  const ordered = images
-    ? profile.mediaInputs.flatMap((slot) => placed.filter((asset) => asset.slot === slot.id))
+  const ordered = slots
+    ? slots.flatMap((slot) => placed.filter((asset) => asset.slot === slot.id))
     : [];
   const shown = named.map(({ character, mentions }) => {
     const own = new Set(character.referenceIds);
@@ -172,7 +190,7 @@ export function withPeople({ prompt, references, characters, profile }) {
     const source = named.length > 1 ? numbers : numbers.length;
     return { character, mentions, numbers, source };
   });
-  const lookOf = (description) => description.trim().replace(/[\s.,;:]+$/, "");
+  const lookOf = (description: string) => description.trim().replace(/[\s.,;:]+$/, "");
   let text = prompt;
   const replacements = shown
     .flatMap(({ character, mentions, numbers, source }) =>
@@ -200,9 +218,13 @@ export function withPeople({ prompt, references, characters, profile }) {
  * List, create, update and delete the account's characters at `/api/characters` (shared with MCP
  * through directRoute), behind the Characters feature (account-policy.js).
  */
-export function registerCardRoutes(app) {
+export function registerCardRoutes(app: object) {
   /** `run(account, ownerId, input)` once the account may use characters; CardErrors answer 400. */
-  const route = (method, path, run) =>
+  const route = (
+    method: string,
+    path: string,
+    run: (account: RouteAccount, ownerId: string, input: Parameters<RouteRun>[1]) => DomainResponse,
+  ) =>
     directRoute(app, method, path, (account, input) => {
       const refused = refusal(account);
       if (refused) return refused;
@@ -214,7 +236,7 @@ export function registerCardRoutes(app) {
       }
     });
   const missing = { status: 404, payload: { error: "No such person." } };
-  const reply = (status, account, character) => ({
+  const reply = (status: number, account: RouteAccount, character: Character) => ({
     status,
     payload: { ok: true, character: shownCharacter(account, character) },
   });

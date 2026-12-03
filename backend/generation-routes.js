@@ -5,7 +5,7 @@ import { snapDimension } from "../shared/resolution.ts";
 import { upscaleQualities, upscaleTargets } from "../shared/upscale.ts";
 import { hasFullAccess, mayUseFeature, mayUseGenerationProfile } from "./account-policy.js";
 import { assistantRecord } from "./assistant-routes.js";
-import { CardError, listCharacters, refusal as peopleRefusal, withPeople } from "./cards.js";
+import { CardError, listCharacters, refusal as peopleRefusal, withPeople } from "./cards.ts";
 import { matchesWorkerBackend, routeProfile } from "./comfy/backends.js";
 import { inpaintInputNames, prepareInpaint } from "./comfy/inpaint.ts";
 import { getCustomWorkflow } from "./custom-workflows.js";
@@ -437,7 +437,7 @@ export function createGenerationSubmission({
       );
       if (body.prompt !== typed) body.typedPrompt = typed;
     }
-    // The people the prompt names as @Name: their images and who each is (cards.js). Reuse
+    // The people the prompt names as @Name: their images and who each is (cards.ts). Reuse
     // restores what was typed.
     if (body.prompt.includes("@") && !(account && peopleRefusal(account))) {
       const profile = profileOnBackend(

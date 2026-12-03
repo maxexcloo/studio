@@ -14,7 +14,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-preset-routes-"));
 process.env.STUDIO_DATA_DIR = dir;
 process.env.STUDIO_ENV_FILE = path.join(dir, ".env");
 delete process.env.CIVITAI_API_TOKEN;
-const { registerPresetRoutes } = await import("./preset-routes.js");
+const { registerPresetRoutes } = await import("./preset-routes.ts");
 const { downloadPresetImage } = await import("./civitai/library.js");
 const { readImageMetadata } = await import("./image-metadata.js");
 const { routeErrors } = await import("./http/route-access.ts");

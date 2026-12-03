@@ -205,7 +205,7 @@ export function createGuideLog({ dataDir }) {
 }
 /** Registers models, generate and reuse; returns namedInTier for the assistant tools' profile lookup. */
 /**
- * The prompt naming each person as `@Name`, which the run expands (cards.js withPeople): its own
+ * The prompt naming each person as `@Name`, which the run expands (cards.ts withPeople): its own
  * mention, else its name's first use, else at its start.
  */
 function mentioning(prompt, people) {
@@ -1199,7 +1199,7 @@ export function registerGenerateTools({
                   : profile;
               const sized = runSize(active, aspect);
               // The run sends each person's image (its others too for one person, where there is
-              // room) to a model that edits with it, and numbers a pair (cards.js withPeople); as
+              // room) to a model that edits with it, and numbers a pair (cards.ts withPeople); as
               // an img2img start image its pose and layout would carry over.
               const room = keepsIdentity(profile)
                 ? Math.max(0, referenceCount(profile).max - named.length)

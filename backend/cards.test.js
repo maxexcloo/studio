@@ -5,7 +5,7 @@ import { characterMentions } from "../shared/characters.ts";
 import { temporaryFolder } from "./fixtures/temporary.js";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-cards-");
-const { withPeople } = await import("./cards.js");
+const { withPeople } = await import("./cards.ts");
 
 const stack = (count) => ({
   kind: "image",
