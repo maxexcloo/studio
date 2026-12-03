@@ -8,7 +8,7 @@ import { type describeExternalImage, promptAssistantOff } from "../assistant-rou
 import { type RouteAccount, directRoute } from "../domain/direct-route.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { localRefusal } from "../http/route-access.ts";
-import { detectLink } from "../library/sources.js";
+import { detectLink } from "../library/sources.ts";
 import { readStreamUpload, saveUpload } from "../references.ts";
 import { logWarning } from "../runtime/crash-log.ts";
 import {

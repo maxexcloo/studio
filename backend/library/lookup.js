@@ -18,7 +18,7 @@ import {
   detectLink,
   resolveCivitaiModel,
   resolveHuggingFace,
-} from "./sources.js";
+} from "./sources.ts";
 
 const maxSearchResults = 5;
 const maxVersions = 12;

@@ -35,7 +35,7 @@ import { jobs, runJob } from "./jobs.js";
 import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.ts";
 import { loraInfos } from "./lora/info.ts";
 import { withLoraTriggers } from "./lora/prompts.ts";
-import { workflowLoraBase } from "./lora/radiance.js";
+import { workflowLoraBase } from "./lora/radiance.ts";
 import { loraAllowed } from "./model/catalogue.ts";
 import { recordGenerationPrompts } from "./prompt-history.ts";
 import { RadianceClient, isRadianceNode, radianceSizeStep } from "./providers/radiance.ts";
@@ -46,9 +46,9 @@ import {
 } from "./references.ts";
 import type { RuntimeController } from "./runtime/controller.ts";
 import { logEvent } from "./runtime/crash-log.ts";
-import { dropsAutoUpscale, planRunUpscale } from "./upscale/combined-run.js";
-import { upscaleStatus } from "./upscale/graph.js";
-import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./upscale/standalone.js";
+import { dropsAutoUpscale, planRunUpscale } from "./upscale/combined-run.ts";
+import { upscaleStatus } from "./upscale/graph.ts";
+import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./upscale/standalone.ts";
 import { dualGpuImageModel, sanitizeGenerateBody, validateReferenceSlots } from "./validation.ts";
 import {
   capabilityForProfile,
@@ -761,7 +761,7 @@ export function createGenerationSubmission({
 
   /**
    * An explicitly requested Smart upscale goes into the run's own graph, so
-   * a run and its upscale are one ComfyUI job (upscale/combined-run.js). When ComfyUI's
+   * a run and its upscale are one ComfyUI job (upscale/combined-run.ts). When ComfyUI's
    * node list is out of reach the run still goes ahead, without the upscale.
    */
   async function smartUpscalePrepare(graph: Graph, body: Body & { comfyBackend: string }) {

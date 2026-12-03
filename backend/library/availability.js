@@ -9,6 +9,9 @@ const knownAvailability = new Set(["Public", "Unsearchable"]);
  * Whether Civitai lets this version (and file) be downloaded freely:
  * `{available: true}` or `{available: false, reason: paid|early-access|licence|no-checksum, note}`.
  * `now` is for tests. Unknown or unreadable values count as unavailable.
+ * @param {unknown} version
+ * @param {{hashes?: {SHA256?: string}} | null} [file]
+ * @returns {{available: true} | {available: false, reason: string, note: string}}
  */
 export function civitaiAvailability(
   version,
