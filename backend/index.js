@@ -81,6 +81,7 @@ import { createImageSearch, createImageVectors } from "./domain/image-search.ts"
 import { createInbox } from "./domain/inbox.ts";
 import { createIssues } from "./domain/issues.ts";
 import { createProjects } from "./domain/projects.ts";
+import { workerLoads } from "./domain/queue-eta.ts";
 import { createReflection, registerReflectionRoutes } from "./domain/reflection.ts";
 import { createReview } from "./domain/review.ts";
 import { registerMaintenanceRoutes, registerQueueRoutes } from "./domain/routes.ts";
@@ -213,7 +214,6 @@ import { configuredCliProxy } from "./providers/cliproxy.ts";
 import { cloudHeld, configuredCloudUsage } from "./providers/cloud-usage.ts";
 import { studioCloudProfiles } from "./providers/profiles.ts";
 import { createSiglip, siglipVersion } from "./providers/siglip.ts";
-import { workerLoads } from "./queue-eta.js";
 import { drainRadianceImages } from "./radiance-jobs.js";
 import { registerReferenceRoutes } from "./reference-routes.js";
 import {

@@ -13,7 +13,19 @@
  * within about 35%.
  */
 
-import { median } from "../generation-timing.js";
+import { median } from "./generation-timing.ts";
+
+export type UpscaleSample = {
+  q: string;
+  m: string;
+  w: number;
+  ms: number;
+  at: string;
+  f?: number;
+  e?: number;
+};
+type UpscaleRun = { quality?: string; model?: string; faceDetail?: boolean; work?: number };
+type UpscaleEstimate = { totalMs: number; trusted: boolean };
 
 const PER_KEY = 30;
 const TOTAL = 200;
@@ -23,13 +35,20 @@ const TRUSTED_ERROR = 0.35;
 const SIZE_EXPONENT = 0.8;
 
 /** What an upscale writes, in output megapixels across the batch. */
-export function upscaleWork({ width = 0, height = 0, count = 1 } = {}) {
+export function upscaleWork({
+  width = 0,
+  height = 0,
+  count = 1,
+}: { width?: unknown; height?: unknown; count?: unknown } = {}) {
   const pixels = (Number(width) || 0) * (Number(height) || 0);
   return pixels ? (pixels / 1e6) * Math.max(1, Number(count) || 1) : 0;
 }
 
 /** The upscales that speak for this one: the same weight when known, else the same effort; face pass alike. */
-function samplesFor(history, { quality = "", model = "", faceDetail = false }) {
+function samplesFor(
+  history: readonly UpscaleSample[],
+  { quality = "", model = "", faceDetail = false }: UpscaleRun,
+) {
   const faces = Boolean(faceDetail);
   const alike = history.filter((item) => Boolean(item.f) === faces);
   const byModel = model ? alike.filter((item) => item.m === model).slice(-PER_KEY) : [];
@@ -38,7 +57,7 @@ function samplesFor(history, { quality = "", model = "", faceDetail = false }) {
 }
 
 /** Fixed + per-megapixel parts by least squares, or null when sizes are too alike to tell them apart. */
-function fit(samples) {
+function fit(samples: readonly UpscaleSample[]) {
   if (samples.length < 3) return null;
   const xs = samples.map((item) => item.w);
   if (Math.max(...xs) / Math.min(...xs) < 1.5) return null;
@@ -53,9 +72,9 @@ function fit(samples) {
 
 /** What an upscale should take here: `{ totalMs, trusted }`, or null with too little to go on. */
 export function estimateUpscale(
-  history = [],
-  { quality = "", model = "", faceDetail = false, work = 0 } = {},
-) {
+  history: readonly UpscaleSample[] = [],
+  { quality = "", model = "", faceDetail = false, work = 0 }: UpscaleRun = {},
+): UpscaleEstimate | null {
   if (!work) return null;
   const samples = samplesFor(history, { quality, model, faceDetail });
   if (samples.length < MIN_UPSCALES) return null;
@@ -65,17 +84,18 @@ export function estimateUpscale(
     .map((item) => item.e)
     .filter(Number.isFinite)
     .slice(-5);
-  const trusted = errors.length < 2 || median(errors) <= TRUSTED_ERROR;
+  const trusted = errors.length < 2 || Number(median(errors)) <= TRUSTED_ERROR;
   const line = fit(samples);
   const totalMs = line
     ? line.fixedMs + line.perWorkMs * work
-    : median(samples.map((item) => item.ms / item.w ** SIZE_EXPONENT)) * work ** SIZE_EXPONENT;
+    : Number(median(samples.map((item) => item.ms / item.w ** SIZE_EXPONENT))) *
+      work ** SIZE_EXPONENT;
   return Number.isFinite(totalMs) && totalMs > 0 ? { totalMs: Math.round(totalMs), trusted } : null;
 }
 
 /** The history with one finished upscale added; `predicted` says how far off its estimate was. */
 export function addUpscale(
-  history = [],
+  history: UpscaleSample[] = [],
   {
     quality = "",
     model = "",
@@ -84,10 +104,14 @@ export function addUpscale(
     ms = 0,
     predicted = null,
     at = new Date().toISOString(),
+  }: UpscaleRun & {
+    ms?: number;
+    predicted?: Pick<UpscaleEstimate, "totalMs"> | null;
+    at?: string;
   } = {},
 ) {
   if (!work || !(ms > 0)) return history;
-  const entry = {
+  const entry: UpscaleSample = {
     q: String(quality),
     m: String(model),
     w: Math.round(work * 1000) / 1000,
@@ -114,7 +138,11 @@ export function addUpscale(
  * `estimate`: never quite nothing while it still runs, so an overrun reads
  * "almost done" rather than a clock stuck at zero. Null without a trusted estimate.
  */
-export function upscaleLeftMs(estimate, startAt, now = Date.now()) {
+export function upscaleLeftMs(
+  estimate?: UpscaleEstimate | null,
+  startAt?: number,
+  now = Date.now(),
+) {
   if (!estimate?.trusted) return null;
   if (!startAt) return estimate.totalMs;
   return Math.max(0, estimate.totalMs - (now - startAt));

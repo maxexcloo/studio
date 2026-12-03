@@ -1055,7 +1055,7 @@ export class McpMedia {
     }
   }
   /**
-   * What `runs` jobs of `body` should take, from Studio's estimate (generation-timing.js): the first as
+   * What `runs` jobs of `body` should take, from Studio's estimate (domain/generation-timing.ts): the first as
    * things stand (`firstMs`) and each later one with the model loaded (`nextMs`); null until trusted.
    */
   async runEstimate(owner, body, runs) {

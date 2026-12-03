@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { addRun, estimateRun } from "./generation-timing.js";
+import { addRun, estimateRun } from "./domain/generation-timing.ts";
 
 const result = (runMs, stepMs, steps = 20) => ({
   runMs,
