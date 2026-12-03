@@ -1,5 +1,16 @@
 import { directRoute } from "./domain/direct-route.ts";
+import type { adminRefusal as requireAdministrator } from "./http/route-access.ts";
 import { logger } from "./runtime/crash-log.ts";
+
+type MigrationResult = Record<string, unknown> & { applied?: boolean; refused?: string };
+type MigrationResults = Record<string, MigrationResult>;
+type MigrationStep = {
+  name: string;
+  online?: boolean;
+  run(dataDir: string, options?: { apply: boolean }): MigrationResult | Promise<MigrationResult>;
+  changes(plan: MigrationResult): number;
+  reload?(dataDir: string): void;
+};
 
 /**
  * The migrate-runtime steps, in the order they run, for the command (commands/migrate-runtime.mjs)
@@ -10,7 +21,7 @@ import { logger } from "./runtime/crash-log.ts";
  * and cannot reload, so it needs Studio stopped.
  */
 // Applied steps are removed once the live data folder has them; Git history keeps them.
-const steps = [];
+const steps: MigrationStep[] = [];
 
 const stopped =
   "Needs Studio stopped: run migrate-runtime against the data folder (CONFIGURATION.md, Data & Migrations).";
@@ -20,26 +31,26 @@ const stopped =
  * (the running server) skips applying a step that isn't online-safe and has work, returning its
  * plan with `refused`.
  */
-export async function runtimeMigrations(dataDir, { apply = false, online = false } = {}) {
-  const results = {};
+export async function runtimeMigrations(dataDir: string, { apply = false, online = false } = {}) {
+  const results: MigrationResults = {};
   for (const step of steps) {
     try {
       if (apply && online && !step.online) {
         const plan = await step.run(dataDir);
-        results[step.name] = step.changes?.(plan) ? { ...plan, refused: stopped } : plan;
+        results[step.name] = step.changes(plan) ? { ...plan, refused: stopped } : plan;
         continue;
       }
       results[step.name] = await step.run(dataDir, { apply });
       if (apply && results[step.name].applied) step.reload?.(dataDir);
     } catch (error) {
-      throw new Error(`${step.name}: ${error.message}`, { cause: error });
+      throw new Error(`${step.name}: ${(error as Error).message}`, { cause: error });
     }
   }
   return results;
 }
 
 /** What the server log records of a run: per step its change count and outcome. */
-function summary(results, apply) {
+function summary(results: MigrationResults, apply: boolean) {
   return (
     Object.entries(results)
       .map(([name, result]) => {
@@ -62,7 +73,18 @@ function summary(results, apply) {
  * it returns every step's plan; with it, it applies the online-safe steps against Studio's data
  * folder and refuses the others that have work. `{ ok, apply, steps: { <name>: result } }`.
  */
-export function registerMigrationRoutes(app, { dataDir, adminRefusal, log = logger }) {
+export function registerMigrationRoutes(
+  app: object,
+  {
+    dataDir,
+    adminRefusal,
+    log = logger,
+  }: {
+    dataDir: string;
+    adminRefusal: typeof requireAdministrator;
+    log?: Pick<typeof logger, "info" | "warn">;
+  },
+) {
   directRoute(app, "POST", "/api/maintenance/migrations", async (account, { body }) => {
     const refused = adminRefusal(account);
     if (refused) return refused;
@@ -72,8 +94,9 @@ export function registerMigrationRoutes(app, { dataDir, adminRefusal, log = logg
       log.info?.(`[migrations] ${apply ? "Apply" : "Dry run"}: ${summary(results, apply)}`);
       return { status: 200, payload: { ok: true, apply, steps: results } };
     } catch (error) {
-      log.warn?.(`[migrations] ${apply ? "Apply" : "Dry run"} failed: ${error.message}`);
-      return { status: 500, payload: { error: error.message } };
+      const { message } = error as Error;
+      log.warn?.(`[migrations] ${apply ? "Apply" : "Dry run"} failed: ${message}`);
+      return { status: 500, payload: { error: message } };
     }
   });
 }

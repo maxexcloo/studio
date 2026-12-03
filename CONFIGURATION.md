@@ -145,7 +145,7 @@ node backend/commands/migrate-runtime.mjs --data-dir /path/to/studio-data
 node backend/commands/migrate-runtime.mjs --data-dir /path/to/studio-data --apply
 ```
 
-The dry run reports mappings, counts and conflicts; a conflict stops the apply and the command exits non-zero. For the Civitai preset step, any failed source downloads stay in the report and their recipes remain available for a later retry. A step is removed once the live data folder has applied it, so an older folder needs `migrate-runtime` from each release that still had its pending steps; Git history keeps them. `backend/runtime-migrations.js` lists the pending steps; each step's module says what it changes.
+The dry run reports mappings, counts and conflicts; a conflict stops the apply and the command exits non-zero. For the Civitai preset step, any failed source downloads stay in the report and their recipes remain available for a later retry. A step is removed once the live data folder has applied it, so an older folder needs `migrate-runtime` from each release that still had its pending steps; Git history keeps them. `backend/runtime-migrations.ts` lists the pending steps; each step's module says what it changes.
 
 ## Settings
 
