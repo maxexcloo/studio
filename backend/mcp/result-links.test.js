@@ -91,7 +91,7 @@ test("a recovered video with an indexed gallery record keeps its MCP outputs", a
       kind: "video",
       outputs: [{ url: "/comfy/view?filename=fl20.mp4" }],
     },
-    // As job-recovery.js now restores it: the tile's index kept.
+    // As job-recovery.ts now restores it: the tile's index kept.
     "/api/gallery/jobs/job-fl20": {
       items: [
         {

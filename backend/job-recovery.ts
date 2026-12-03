@@ -1,9 +1,72 @@
+import type { QueueProgress } from "../shared/queue.ts";
 import { generationRecord } from "./domain/generation-record.ts";
 
+type GenerationData = Parameters<typeof generationRecord>[0];
+type Prompt = [unknown, string, unknown, GenerationData?];
+type WorkerQueue = Partial<Record<"queue_running" | "queue_pending", Prompt[]>>;
+type HistoryMessage = [string, { timestamp?: unknown }?];
+type HistoryEntry = {
+  prompt?: Prompt;
+  status?: { messages?: HistoryMessage[]; status_str?: string };
+};
+type History = Record<string, HistoryEntry>;
+
+type RecoveryItem = ReturnType<typeof generationRecord> & {
+  status: string;
+  url?: string;
+  index?: number;
+  timing?: unknown;
+  promptId?: string;
+  failure?: unknown;
+  error?: string;
+  progress?: QueueProgress | null;
+};
+
+type RecoveredJob = {
+  promptId?: string;
+  status: string;
+  recovered?: boolean;
+  terminalAt?: number;
+  comfyBackend?: string;
+  ownerId?: string;
+  progress?: QueueProgress | null;
+};
+
+type RecoveryOptions = {
+  backends: () => string[];
+  finishJob: (
+    id: string,
+    result: {
+      status: "done" | "failed" | "cancelled";
+      outputs?: RecoveryItem[];
+      comfyBackend?: string;
+      promptId?: string;
+      error?: string;
+      recovered?: boolean;
+    },
+  ) => unknown;
+  gallery: {
+    tiles: () => RecoveryItem[];
+    job: (id: string) => RecoveryItem[];
+    save: (items: RecoveryItem[]) => unknown;
+    replace: (id: string, items: RecoveryItem[]) => unknown;
+  };
+  jobs: Map<string, RecoveredJob>;
+  recordsFromHistory: (backend: string, entries: History) => RecoveryItem[];
+  request: {
+    (backend: string, path: "/queue", options: { timeout: number }): Promise<WorkerQueue>;
+    (backend: string, path: `/history${string}`, options: { timeout: number }): Promise<History>;
+  };
+  visible: (items: RecoveryItem[]) => RecoveryItem[];
+  ingest?: (backend: string, records: RecoveryItem[], promptId: string) => Promise<RecoveryItem[]>;
+  cancel?: (backend: string, promptId: string) => Promise<unknown>;
+  now?: () => number;
+};
+
 /** When ComfyUI's history says a run started and ended (ms), from its status messages. */
-function historyRunTimes(entry) {
+function historyRunTimes(entry: HistoryEntry) {
   const messages = Array.isArray(entry?.status?.messages) ? entry.status.messages : [];
-  const at = (type) => {
+  const at = (type: string) => {
     const value = Number(
       messages.find((message) => Array.isArray(message) && message[0] === type)?.[1]?.timestamp,
     );
@@ -26,17 +89,22 @@ const tileFields = [
   "assistant",
   "ownerId",
   "dream",
-];
+] as const;
 
 /**
  * A recovered output keeps what its pending tile knew: its place in the job (index), when it was asked for,
  * its settings and references, and how long it took, from the run's own start and end in ComfyUI's history.
  * Without the index MCP and signed result links cannot find it; without the times the record shows no elapsed time.
  */
-function restoreRecoveredRecords(outputs, tiles = [], entry = {}, promptId = "") {
+function restoreRecoveredRecords(
+  outputs: RecoveryItem[],
+  tiles: RecoveryItem[] = [],
+  entry: HistoryEntry = {},
+  promptId = "",
+) {
   const { startAt, endAt } = historyRunTimes(entry);
   return outputs.map((output, position) => {
-    const tile = tiles[position] || tiles[0] || {};
+    const tile: Partial<RecoveryItem> = tiles[position] || tiles[0] || {};
     const createdMs = Date.parse(tile.createdAt || "") || null;
     const runMs = startAt && endAt && endAt > startAt ? Math.round(endAt - startAt) : 0;
     const durationMs =
@@ -92,27 +160,31 @@ export function createJobRecovery({
   ingest = async (_backend, records) => records,
   cancel = async () => {},
   now = Date.now,
-}) {
-  let active;
-  const missing = new Map();
+}: RecoveryOptions) {
+  let active: Promise<void> | null = null;
+  const missing = new Map<string, number>();
   // When each recovered job without a prompt was first found absent from its worker.
-  const absentSince = new Map();
+  const absentSince = new Map<string, number>();
   /** Whether a recovered job is gone from its worker: missed twice, or absent long enough without a prompt. */
-  const gone = (id) => {
-    if (jobs.get(id).promptId) {
+  const gone = (id: string, job: RecoveredJob) => {
+    if (job.promptId) {
       const misses = (missing.get(id) || 0) + 1;
       missing.set(id, misses);
       if (misses < 2) return false;
       missing.delete(id);
       return true;
     }
-    if (!absentSince.has(id)) absentSince.set(id, now());
-    if (now() - absentSince.get(id) < promptlessMs) return false;
+    let firstMiss = absentSince.get(id);
+    if (firstMiss === undefined) {
+      firstMiss = now();
+      absentSince.set(id, firstMiss);
+    }
+    if (now() - firstMiss < promptlessMs) return false;
     absentSince.delete(id);
     return true;
   };
   // A job its runner (jobs.js) is still following: progress, delivery and timing are the runner's.
-  const runnerOwned = (id) => {
+  const runnerOwned = (id: string) => {
     const current = jobs.get(id);
     return Boolean(current && !current.recovered && !current.terminalAt);
   };
@@ -121,24 +193,24 @@ export function createJobRecovery({
     [...jobs]
       .filter(([, job]) => job.recovered && job.status === "cancelling" && !job.terminalAt)
       .map(([id]) => id);
-  const unfinished = (item) =>
+  const unfinished = (item: RecoveryItem) =>
     ["pending", "failed"].includes(item.status) ||
-    (item.status === "cancelled" && jobs.get(item.jobId)?.recovered);
+    (item.status === "cancelled" && item.jobId && jobs.get(item.jobId)?.recovered);
   const candidateIds = () =>
     new Set([
       ...cancellations(),
       ...visible(gallery.tiles().filter(unfinished))
         .map((item) => item.jobId)
-        .filter(Boolean),
+        .filter((id): id is string => Boolean(id)),
     ]);
   /** candidateIds().has(id), reading only that job's items rather than every tile. */
-  const isCandidate = (id) => {
+  const isCandidate = (id: string) => {
     const current = jobs.get(id);
     if (current?.recovered && current.status === "cancelling" && !current.terminalAt) return true;
     return visible(gallery.job(id)).some((item) => !item.url && unfinished(item));
   };
   /** Saves the job's items `patch` changes; with `all`, its outputs as well as its tiles. */
-  function patchJob(id, patch, all = false) {
+  function patchJob(id: string, patch: (item: RecoveryItem) => RecoveryItem, all = false) {
     const changed = gallery
       .job(id)
       .filter((item) => all || !item.url)
@@ -154,11 +226,12 @@ export function createJobRecovery({
     const untracked = new Set(
       visible(
         tiles.filter(
-          (item) => ["pending", "failed"].includes(item.status) && !jobs.has(item.jobId),
+          (item) =>
+            ["pending", "failed"].includes(item.status) && (!item.jobId || !jobs.has(item.jobId)),
         ),
       )
         .map((item) => item.jobId)
-        .filter(Boolean),
+        .filter((id): id is string => Boolean(id)),
     );
     // While every unfinished tile belongs to a job its runner follows (any long video), there is nothing to recover:
     // asking each worker for its queue and 500 history entries every few seconds only slows a busy worker down.
@@ -173,37 +246,38 @@ export function createJobRecovery({
           .filter(
             (id) =>
               !runnerOwned(id) &&
-              (!jobs.get(id)?.comfyBackend || jobs.get(id).comfyBackend === backend),
+              (!jobs.get(id)?.comfyBackend || jobs.get(id)?.comfyBackend === backend),
           )
           .map((id) => jobs.get(id)?.promptId);
-        const listed = untracked.size > 0 || prompts.some((promptId) => !promptId);
+        const knownPrompts = prompts.filter((promptId): promptId is string => Boolean(promptId));
+        const listed = untracked.size > 0 || knownPrompts.length !== prompts.length;
         // Both must answer before a missing prompt can count as lost.
         const [queue, history] = await Promise.all([
           request(backend, "/queue", { timeout: 10000 }),
           listed
             ? request(backend, "/history?max_items=500", { timeout: 15000 })
             : Promise.all(
-                prompts.map((promptId) =>
+                knownPrompts.map((promptId) =>
                   request(backend, `/history/${encodeURIComponent(promptId)}`, { timeout: 15000 }),
                 ),
-              ).then((answers) =>
+              ).then((answers): History =>
                 Object.assign(
                   {},
                   ...answers.map((answer) => (answer && typeof answer === "object" ? answer : {})),
                 ),
               ),
         ]);
-        const places = new Map();
+        const places = new Map<string, { promptId: string; status: "running" | "queued" }>();
         for (const [key, status] of [
           ["queue_running", "running"],
           ["queue_pending", "queued"],
-        ]) {
+        ] as const) {
           for (const entry of queue[key] || []) {
             const id = generationRecord(entry[3]).jobId;
             if (id) places.set(id, { promptId: entry[1], status });
           }
         }
-        const completed = new Map();
+        const completed = new Map<string, { entry: HistoryEntry; promptId: string }>();
         for (const [promptId, entry] of Object.entries(history)) {
           const id = generationRecord(entry.prompt?.[3]).jobId;
           if (id) completed.set(id, { entry, promptId });
@@ -226,19 +300,19 @@ export function createJobRecovery({
               absentSince.delete(id);
               jobs.set(id, { ...current, promptId: place.promptId, comfyBackend: backend });
               await cancel(backend, place.promptId).catch(() => {});
-            } else if (gone(id)) finishJob(id, { status: "cancelled" });
+            } else if (gone(id, current)) finishJob(id, { status: "cancelled" });
             continue;
           }
-          if (place && !["cancelling", "cancelled"].includes(current?.status)) {
+          if (place && !["cancelling", "cancelled"].includes(current?.status || "")) {
             untracked.delete(id);
             missing.delete(id);
             absentSince.delete(id);
+            const prior = current?.progress;
             const progress =
               place.status === "queued"
                 ? { value: 0, max: 0, phase: "Queued", steps: false }
-                : (current?.progress?.phase && current.progress.phase !== "Queued") ||
-                    current?.progress?.max > 0
-                  ? current.progress
+                : prior && ((prior.phase && prior.phase !== "Queued") || (prior.max ?? 0) > 0)
+                  ? prior
                   : { value: 0, max: 0, phase: "Generating", steps: false };
             const ownerId = current?.ownerId || gallery.job(id)[0]?.ownerId;
             // A run its runner gave up on (a worker too busy to answer) is followed from here on; its old end must not expire it mid-run.
@@ -299,7 +373,7 @@ export function createJobRecovery({
               });
             }
           } else if (current?.recovered && current.comfyBackend) {
-            if (!gone(id)) continue;
+            if (!gone(id, current)) continue;
             const status = ["cancelling", "cancelled"].includes(current.status)
               ? "cancelled"
               : "failed";
