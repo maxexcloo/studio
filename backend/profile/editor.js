@@ -287,7 +287,12 @@ export function repointProfiles(from, to, { by = "update" } = {}) {
   return moved;
 }
 
-/** Restores an earlier version as a new version, checked like any edit. */
+/**
+ * Restores an earlier version as a new version, checked like any edit.
+ * @param {string} id
+ * @param {number} version
+ * @param {{by?: string, baseHash?: string, info?: Record<string, unknown> | null, origin?: string}} options
+ */
 export function revertEditableProfile(
   id,
   version,
@@ -316,6 +321,10 @@ export const failure = (error) => ({
 /**
  * An administrator's Library › Profiles route, shared with MCP's admin tools (domain/direct-route.ts):
  * it answers `{ ok: true, ...handler(account, input) }`, or a thrown error with its status.
+ * @param {object} app
+ * @param {string} method
+ * @param {string} path
+ * @param {(...args: Parameters<import('../domain/direct-route.ts').RouteRun>) => Record<string, unknown> | Promise<Record<string, unknown>>} handler
  */
 export function profileRoute(app, method, path, handler) {
   directRoute(app, method, path, async (account, input) => {
