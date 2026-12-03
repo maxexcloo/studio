@@ -11,7 +11,7 @@ import {
   standalonePrompt,
   writerGuide,
 } from "./domain/writing-standard.ts";
-import { promptInstruction } from "./prompt-instructions.js";
+import { promptInstruction } from "./prompt-instructions.ts";
 
 // The newest prompts show whole; older ones show their opening, enough to steer away from.
 const shownPrompts = 12;

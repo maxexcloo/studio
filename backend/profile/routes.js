@@ -50,7 +50,7 @@ import { directRoute } from "../domain/direct-route.ts";
 import { families as familyCatalogue } from "../family-catalogue.js";
 import { adminRefusal, fromChat, requireAdmin } from "../http/route-access.ts";
 import { promptInstructionExamples } from "../prompt-instruction-examples.ts";
-import { promptInstructionStore } from "../prompt-instructions.js";
+import { promptInstructionStore } from "../prompt-instructions.ts";
 import { backendCandidates, combineBackends } from "./backends.js";
 import {
   approveEditableProfile,

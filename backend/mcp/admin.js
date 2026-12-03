@@ -22,7 +22,7 @@ import { z } from "zod";
 import { usageStatisticsSetting } from "../../shared/usage-statistics.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { lineDiff } from "../profile/line-diff.ts";
-import { promptInstruction } from "./../prompt-instructions.js";
+import { promptInstruction } from "./../prompt-instructions.ts";
 import { mcpJson } from "./media.js";
 
 export const adminInstructions = () => promptInstruction("chat-admin");

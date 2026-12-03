@@ -15,7 +15,7 @@ import {
   subjectFirst,
   suggestionChoices,
 } from "./domain/writing-standard.ts";
-import { promptInstruction } from "./prompt-instructions.js";
+import { promptInstruction } from "./prompt-instructions.ts";
 
 /**
  * What each prompt-instruction variable reads like when Studio runs it, for the Library preview:

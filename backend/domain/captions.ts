@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { promptInstruction, promptInstructionStore } from "../prompt-instructions.js";
+import { promptInstruction, promptInstructionStore } from "../prompt-instructions.ts";
 import { type IdleDocument, type IdleItem, createIdleWork, pictured } from "./idle-work.ts";
 import type { ModelImage } from "./model-content.ts";
 import type { PromptWriter } from "./taste.ts";

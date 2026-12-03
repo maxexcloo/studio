@@ -5,7 +5,7 @@
  * catalogue). The defaults use the makers' wording.
  */
 
-import { promptInstruction } from "./prompt-instructions.js";
+import { promptInstruction } from "./prompt-instructions.ts";
 
 // FLUX 3 Image Klein: black-forest-labs/flux-3-image-klein, src/flux3/pup_prompts.json ("t2i", "i2i"), 2026-10-17.
 export const flux3Upsampler: { readonly text: string; readonly edit: string } = {

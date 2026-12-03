@@ -70,7 +70,7 @@ import { radianceImageFits } from "../providers/radiance.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { tracked } from "../runtime/event-loop.ts";
 import { validateReferenceSlots } from "../validation.js";
-import { promptInstruction } from "./../prompt-instructions.js";
+import { promptInstruction } from "./../prompt-instructions.ts";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
 import { dreamVideoSlot, frameSize, uncensoredDreamProfile } from "./animate-profile.ts";
 import { captionCharacters } from "./captions.ts";

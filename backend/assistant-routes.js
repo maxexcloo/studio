@@ -31,7 +31,7 @@ import { projectPatch } from "./domain/projects.ts";
 import { tasteLines } from "./domain/taste.ts";
 import { americanEnglish, contentRule, generationStory } from "./domain/writing-standard.ts";
 import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.js";
-import { promptInstruction } from "./prompt-instructions.js";
+import { promptInstruction } from "./prompt-instructions.ts";
 import { changeTemplate, promptStyleStore } from "./prompt-styles.js";
 
 const maxReferences = 4;

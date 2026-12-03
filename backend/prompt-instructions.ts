@@ -5,32 +5,57 @@ import { failure } from "./domain/direct-route.ts";
 import { currentDataDir } from "./persistence/data-dir.ts";
 import { readJsonFile, writeJsonFile } from "./persistence/json-store.ts";
 import { conflict, hashOf, versionsIn, writeVersion } from "./profile/store.js";
-import { promptInstructionDefaults } from "./prompt-instruction-defaults.js";
+import {
+  type PromptInstructionSeed,
+  promptInstructionDefaults,
+} from "./prompt-instruction-defaults.ts";
 import { promptInstructionUsedBy } from "./prompt-instruction-used-by.ts";
 
 const maxInstructionLength = 24_000;
 
+type InstructionId = keyof typeof promptInstructionDefaults;
+type InstructionText = { text: string; version: number };
+type SavedInstruction = InstructionText & { at?: string; by?: string };
+type InstructionSnapshot = {
+  at: string;
+  instructions: Partial<Record<InstructionId, InstructionText>>;
+};
+type InstructionRecord = Readonly<
+  PromptInstructionSeed & {
+    id: InstructionId;
+    initial: string;
+    hash: string;
+    usedBy: string;
+    version: number | null;
+    isDefault: boolean;
+    editedAt?: string;
+  }
+>;
+
 export function createPromptInstructionStore({ dataDir = currentDataDir() } = {}) {
   const root = path.join(dataDir, "history", "prompt-instructions");
-  const dir = (id) => path.join(root, id);
+  const dir = (id: string) => path.join(root, id);
   const defaultsFile = path.join(root, "defaults.json");
-  let defaults;
+  let defaults: InstructionSnapshot | undefined;
   try {
-    defaults = readJsonFile(defaultsFile);
+    defaults = readJsonFile(defaultsFile) as InstructionSnapshot;
   } catch (error) {
-    if (error.code !== "ENOENT") throw error;
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
-  const current = new Map();
-  function definition(id) {
+  const current = new Map<string, InstructionRecord>();
+  function instructionId(id: string): InstructionId {
     if (!Object.hasOwn(promptInstructionDefaults, id))
       throw failure("That prompt instruction was not found.", 404);
-    return promptInstructionDefaults[id];
+    return id as InstructionId;
   }
-  const version = (id, number) => readJsonFile(path.join(dir(id), `${number}.json`));
-  function get(id) {
-    if (current.has(id)) return current.get(id);
-    const { text: bundled, ...details } = definition(id);
-    const baseline = defaults?.instructions[id];
+  const version = (id: string, number: number) =>
+    readJsonFile(path.join(dir(id), `${number}.json`)) as SavedInstruction;
+  function get(id: string) {
+    const cached = current.get(id);
+    if (cached) return cached;
+    const key = instructionId(id);
+    const { text: bundled, ...details } = promptInstructionDefaults[key];
+    const baseline = defaults?.instructions[key];
     const persistedDefault = baseline?.text ?? bundled;
     // A reset must use the current placeholders even when the live text predates them.
     const initial =
@@ -40,11 +65,11 @@ export function createPromptInstructionStore({ dataDir = currentDataDir() } = {}
     const number = versionsIn(dir(id)).at(-1);
     const saved = number && (!baseline || number > baseline.version) ? version(id, number) : null;
     const text = saved?.text ?? persistedDefault;
-    const editedAt = saved?.at ?? (baseline && defaults.at);
-    const record = Object.freeze({
-      id,
+    const editedAt = saved?.at ?? (baseline && defaults?.at);
+    const record: InstructionRecord = Object.freeze({
+      id: key,
       ...details,
-      usedBy: promptInstructionUsedBy[id],
+      usedBy: promptInstructionUsedBy[key],
       text,
       initial,
       hash: hashOf({ text, initial, number }),
@@ -55,7 +80,11 @@ export function createPromptInstructionStore({ dataDir = currentDataDir() } = {}
     current.set(id, record);
     return record;
   }
-  function save(id, text, { by = "", baseHash } = {}) {
+  function save(
+    id: string,
+    text: unknown,
+    { by = "", baseHash }: { by?: string; baseHash?: string } = {},
+  ) {
     const saved = get(id);
     if (baseHash !== saved.hash)
       throw conflict(
@@ -83,8 +112,9 @@ export function createPromptInstructionStore({ dataDir = currentDataDir() } = {}
     list: () => Object.keys(promptInstructionDefaults).map(get),
     adoptDefaults() {
       const listed = Object.keys(promptInstructionDefaults).map(get);
-      if (defaults && listed.every(({ id, isDefault }) => isDefault && defaults.instructions[id]))
-        return { at: defaults.at, count: listed.length };
+      const snapshot = defaults;
+      if (snapshot && listed.every(({ id, isDefault }) => isDefault && snapshot.instructions[id]))
+        return { at: snapshot.at, count: listed.length };
       // The snapshot resets every instruction in one write without deleting its existing versions.
       const next = {
         at: new Date().toISOString(),
@@ -99,8 +129,8 @@ export function createPromptInstructionStore({ dataDir = currentDataDir() } = {}
     },
     get,
     save,
-    history(id) {
-      definition(id);
+    history(id: string) {
+      instructionId(id);
       return versionsIn(dir(id))
         .reverse()
         .map((number) => version(id, number));
@@ -108,20 +138,23 @@ export function createPromptInstructionStore({ dataDir = currentDataDir() } = {}
   };
 }
 
-const stores = new Map();
+const stores = new Map<string, ReturnType<typeof createPromptInstructionStore>>();
 export function promptInstructionStore() {
   const dataDir = currentDataDir();
-  if (!stores.has(dataDir)) stores.set(dataDir, createPromptInstructionStore({ dataDir }));
-  return stores.get(dataDir);
+  const existing = stores.get(dataDir);
+  if (existing) return existing;
+  const store = createPromptInstructionStore({ dataDir });
+  stores.set(dataDir, store);
+  return store;
 }
 
 /** Replace placeholders once, so literal placeholder text in request data is preserved. */
-export function promptInstruction(id, values = {}) {
+export function promptInstruction(id: string, values: Record<string, unknown> = {}) {
   const { text } = promptInstructionStore().get(id);
   return text
     .split("\n")
     .flatMap((line) => {
-      const expanded = line.replace(promptVariable, (_match, name) => {
+      const expanded = line.replace(promptVariable, (_match, name: string) => {
         const value = Object.hasOwn(values, name) ? values[name] : undefined;
         return value == null || value === false ? "" : String(value);
       });

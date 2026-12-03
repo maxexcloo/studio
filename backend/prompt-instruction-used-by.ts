@@ -1,4 +1,4 @@
-import type { promptInstructionDefaults } from "./prompt-instruction-defaults.js";
+import type { promptInstructionDefaults } from "./prompt-instruction-defaults.ts";
 
 // Where Studio uses each prompt instruction, named as people know it, for Library › Prompting.
 export const promptInstructionUsedBy = {

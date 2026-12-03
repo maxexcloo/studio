@@ -5,7 +5,7 @@
 // with its own `presets.<id>` text. Each sets only the tone; the content rule
 // (domain/writing-standard.ts) decides how explicit it may be, and an `uncensored` style is only
 // for accounts with Uncensored Models.
-import { promptInstruction } from "./prompt-instructions.js";
+import { promptInstruction } from "./prompt-instructions.ts";
 import { flux3Upsampler } from "./prompt-upsamplers.ts";
 
 export const seedStyles = Object.freeze([
