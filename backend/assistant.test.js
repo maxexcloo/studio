@@ -634,6 +634,7 @@ test("Video LoRA exploration requires a verified target and a relevant, allowed 
         motion("snow", { title: "Snow", tags: ["snowflakes"] }),
         motion("weak", { title: "Glisten", description: "A rush of light" }),
         motion("slider", { title: "Light Slider", type: "slider" }),
+        motion("concept", { title: "Coastal Runner", type: "concept" }),
         motion("unverified", { title: "Coast Runner", families: [] }),
         motion("fast-only", {
           title: "Coast Runner",

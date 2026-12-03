@@ -412,7 +412,7 @@ function captionReply(parsed, raw = "") {
   return { text, tags };
 }
 const isRole = (info) => ["acceleration", "supporting"].includes(info?.role) || info?.hidden;
-export const isSlider = ({ name, info = {} }) =>
+const isSlider = ({ name, info = {} }) =>
   info.type === "slider" || words(loraName(name, info)).some((word) => word === "slider");
 /** A slider or concept LoRA changes one target, which must be visible in the shot to show. */
 export const isTargeted = (lora) => isSlider(lora) || lora.info?.type === "concept";
@@ -459,10 +459,10 @@ export function preFilterLoras({ profile, prompt, loras = [], liked = [], limit 
   return scored.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, limit);
 }
 
-/** Matches known video adapters without inferring a slider's visibility from keywords. */
+/** Matches known video adapters without inferring a slider or concept's visibility from keywords. */
 export function matchVideoLoras({ profile, prompt, avoid, loras }) {
   const supported = loras.filter(
-    (lora) => loraCompatibility(lora.info, profile) === "fits" && !isSlider(lora),
+    (lora) => loraCompatibility(lora.info, profile) === "fits" && !isTargeted(lora),
   );
   const excluded = new Set(
     preFilterLoras({ profile, prompt: avoid, loras: supported }).map(({ name }) => name),

@@ -42,7 +42,7 @@ import {
   promptAssistantOff,
   registerAssistantRoutes,
 } from "./assistant-routes.js";
-import { isSlider, isTargeted, matchVideoLoras } from "./assistant.js";
+import { isTargeted, matchVideoLoras } from "./assistant.js";
 import { refusal as cardRefusal, listCharacters, registerCardRoutes } from "./cards.js";
 import { registerCivitaiBrowseRoutes } from "./civitai/browse.js";
 import { configuredBackends, setParkedCheck } from "./comfy/backends.js";
@@ -1161,7 +1161,6 @@ const dream = createDream({
         : [{ ...lora, strength }];
     }),
   loraStrengths: (name, current) => loraStrengthSpread(catalogueLoraInfo(name), current),
-  loraSlider: (name) => isSlider({ name, info: catalogueLoraInfo(name) }),
   matchVideoLoras: (profile, prompt, avoid, names) =>
     matchVideoLoras({
       profile,

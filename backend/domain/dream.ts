@@ -978,7 +978,6 @@ export function createDream(options: {
   loraStrengths(name: string, current: number): number[];
   /** A LoRA's readable name, as the Library shows it. */
   loraName(name: string): string;
-  loraSlider(name: string): boolean;
   matchVideoLoras(profile: DreamProfile, prompt: string, avoid: string, names: string[]): string[];
   /** What a LoRA does, from its catalogue description. */
   loraDescription(name: string): string | undefined;
@@ -3665,7 +3664,7 @@ export function createDream(options: {
     const stack = fit(
       profile,
       prior.filter(
-        ({ name }) => allowed(name) && (item.type === "video" || !options.loraSlider(name)),
+        ({ name }) => allowed(name) && (item.type === "video" || !options.loraTargeted(name)),
       ),
     )
       .filter(activeLora)

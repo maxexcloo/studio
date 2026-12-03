@@ -158,7 +158,6 @@ function fixture(t: TestContext, catalogue = profiles) {
     negatives: {} as Record<string, string>,
     /** Gallery items deleted or hidden since Dream listed them, which can't be referenced. */
     gone: new Set<string>(),
-    sliders: new Set<string>(),
     videoLoraMatches: (_prompt: string, _avoid: string, _names: string[]): string[] => [],
     targeted: new Set<string>(),
     descriptions: {} as Record<string, string>,
@@ -347,7 +346,6 @@ function fixture(t: TestContext, catalogue = profiles) {
     // A LoRA without a published range: 0 to 2, as the Library's default.
     loraStrengths: (_name, current) => loraStrengthSpread({}, current),
     loraName: (name) => name.replace(/\.safetensors$/, ""),
-    loraSlider: (name) => state.sliders.has(name),
     matchVideoLoras: (_profile, prompt, avoid, names) =>
       state.videoLoraMatches(prompt, avoid, names),
     loraDescription: (name) => state.descriptions[name],
