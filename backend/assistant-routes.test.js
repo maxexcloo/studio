@@ -17,7 +17,7 @@ const {
   assistantRecord,
   describeExternalImage,
   imageFromDataUrl,
-} = await import("./assistant-routes.js");
+} = await import("./assistant-routes.ts");
 const { createAssistant } = await import("./assistant.js");
 const { builtInAccessProfile, effectiveAccountAccess } = await import("./account-policy.ts");
 const { findDirectRoute } = await import("./domain/direct-route.ts");

@@ -1,6 +1,6 @@
 import { isCloudProfile, profileForRun } from "../shared/profiles.ts";
 import { type AccountIdentity, ownedQuery, recordBelongsToRequest } from "./account-ownership.ts";
-import { downscaleReferences } from "./assistant-routes.js";
+import { downscaleReferences } from "./assistant-routes.ts";
 import { families } from "./family-catalogue.js";
 import { eachGalleryItem } from "./gallery/store.js";
 import { loraInfos } from "./lora/info.js";
@@ -13,16 +13,18 @@ import { defaultWorkerId } from "./workers.ts";
 type AccountRequest = { studioAccount?: AccountIdentity };
 type Profile = {
   id: string;
-  family?: string;
+  family: string;
   kind?: string;
-  label?: string;
+  label: string;
   provider?: string;
   ready?: boolean;
   backend?: string;
   backendOptions?: { id: string; profile?: Profile; ready?: boolean }[];
   editReferences?: boolean;
   mediaInputs?: unknown[];
-  capabilities?: { img2img?: boolean; imageInput?: boolean };
+  capabilities: Record<string, boolean>;
+  defaults: Record<string, string | number>;
+  options?: Record<string, string[]>;
   imageModes?: { reference?: Partial<Profile> };
 };
 type LikedItem = {

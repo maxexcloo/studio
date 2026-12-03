@@ -8,7 +8,7 @@ import {
   maxDreamIdleMinutes,
 } from "../shared/dream.ts";
 import { workSettings } from "../shared/work-defaults.ts";
-import { deploymentTextModel, textModels } from "./assistant-routes.js";
+import { deploymentTextModel, textModels } from "./assistant-routes.ts";
 import type { createAssistant } from "./assistant.js";
 import {
   catalogueFlags,

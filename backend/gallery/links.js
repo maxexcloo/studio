@@ -4,7 +4,7 @@ import net from "node:net";
 import { Agent, fetch as undiciFetch } from "undici";
 
 import { mayUseFeature } from "../account-policy.ts";
-import { promptAssistantOff } from "../assistant-routes.js";
+import { promptAssistantOff } from "../assistant-routes.ts";
 import { directRoute } from "../domain/direct-route.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { localRefusal } from "../http/route-access.ts";

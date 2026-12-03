@@ -14,7 +14,7 @@
 import type { GenerationInput, MediaItem, Profile } from "../frontend/src/types.ts";
 import { profileOnBackend, slotMedia } from "../shared/profiles.ts";
 import { mayUseFeature, promptWriter } from "./account-policy.ts";
-import { promptAssistantOff } from "./assistant-routes.js";
+import { promptAssistantOff } from "./assistant-routes.ts";
 import type { createAssistant } from "./assistant.js";
 import type { RouteAccount } from "./domain/direct-route.ts";
 import type { DreamWriting } from "./domain/dream-prompt.ts";

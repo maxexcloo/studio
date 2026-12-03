@@ -38,7 +38,7 @@ import {
   describeExternalImage,
   promptAssistantOff,
   registerAssistantRoutes,
-} from "./assistant-routes.js";
+} from "./assistant-routes.ts";
 import { isTargeted, matchVideoLoras } from "./assistant.js";
 import { refusal as cardRefusal, listCharacters, registerCardRoutes } from "./cards.ts";
 import { registerCivitaiBrowseRoutes } from "./civitai/browse.js";
@@ -668,7 +668,7 @@ registerProfileRoutes(app, {
   }),
 });
 
-// The prompt assistant (assistant-routes.js): account-scoped, behind the Prompt Assistant feature,
+// The prompt assistant (assistant-routes.ts): account-scoped, behind the Prompt Assistant feature,
 // reading what an account may use (assistant-context.ts).
 const assistant = createAssistantContext({ catalogueModels, installedLoras });
 // The gateway lists only running models; those of stopped workloads serving text are choices too.

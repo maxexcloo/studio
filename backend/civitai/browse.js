@@ -5,7 +5,7 @@ import {
   isCivitaiHost,
 } from "../../shared/civitai.ts";
 import { mayUseFeature } from "../account-policy.ts";
-import { maxImageBytes, promptAssistantOff } from "../assistant-routes.js";
+import { maxImageBytes, promptAssistantOff } from "../assistant-routes.ts";
 import { directRoute, failure } from "../domain/direct-route.ts";
 import { localRefusal } from "../http/route-access.ts";
 import { civitaiFetch, civitaiJson, limitedBody } from "./access.js";
