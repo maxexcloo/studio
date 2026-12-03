@@ -163,6 +163,7 @@ export function duplicateProfiles() {
 /**
  * Merges what `duplicateProfiles` previews. Nothing to merge is a no-op, so a repeat is safe;
  * otherwise `hash` must be the preview's, and a changed plan is refused (409). Returns the merges.
+ * @param {{hash?: string, by?: string}} options
  */
 export function mergeDuplicateProfiles({ hash, by = "" }: { hash?: string; by?: string } = {}) {
   const plan = duplicateProfiles();

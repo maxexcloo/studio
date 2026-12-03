@@ -204,7 +204,7 @@ import { registerPreferenceRoutes } from "./preference-routes.ts";
 import { registerPresetRoutes } from "./preset-routes.ts";
 import { registerProfileEditorRoutes, repointProfiles } from "./profile/editor.ts";
 import { draftCheckpointProfile } from "./profile/import-draft.ts";
-import { registerProfileRoutes } from "./profile/routes.js";
+import { registerProfileRoutes } from "./profile/routes.ts";
 import { seedSamples } from "./profile/seed.ts";
 import { guideStore, profileStore } from "./profile/store.ts";
 import { registerPromptHistoryRoutes } from "./prompt-history-routes.ts";
@@ -641,7 +641,7 @@ registerProfileEditorRoutes(app, {
 });
 const radianceWorkload = () =>
   runtime?.controller.workloads.find((item) => item.backend === "radiance");
-// Library › Profiles: versions, revert, approve, guides and the export bundle (profile/routes.js).
+// Library › Profiles: versions, revert, approve, guides and the export bundle (profile/routes.ts).
 registerProfileRoutes(app, {
   profiles: () => profileStore(),
   guides: () => guideStore(),

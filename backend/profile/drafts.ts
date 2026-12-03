@@ -23,7 +23,7 @@ import { isObject } from "../domain/values.ts";
  */
 import { catalogueKinds } from "../library/catalogue.js";
 import type { validateProfileText } from "./editor.ts";
-import type { guideStore } from "./store.js";
+import type { guideStore } from "./store.ts";
 
 type NodeInfo = Record<string, unknown>;
 type NodeSchema = {

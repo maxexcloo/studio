@@ -34,7 +34,7 @@ import { readJsonFile, writeJsonFile } from "../persistence/json-store.ts";
 import { logger } from "../runtime/crash-log.ts";
 
 const versionOrigins = ["seed", "studio", "ai", "chat"] as const;
-type Origin = (typeof versionOrigins)[number];
+export type Origin = (typeof versionOrigins)[number];
 type Edit = { by?: string; origin?: Origin; aiDrafted?: boolean; note?: string };
 type GuideEdit = Edit & { baseHash?: string };
 type VersionDetails = {

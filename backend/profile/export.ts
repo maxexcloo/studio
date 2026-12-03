@@ -18,7 +18,7 @@ import { buffer } from "node:stream/consumers";
 import { ZipFile } from "yazl";
 
 import { writeBytesFile } from "../persistence/json-store.ts";
-import { hashOf, validId } from "./store.ts";
+import { type guideStore, hashOf, validId } from "./store.ts";
 
 type Hashes = Record<string, string>;
 type Revision = {
@@ -32,15 +32,7 @@ type Revision = {
 type ArchiveOptions = {
   workflowsDir: string;
   profiles: { metas(): Record<string, Revision> };
-  guides: {
-    read():
-      | (Record<string, unknown> & {
-          meta?: Record<string, Revision>;
-          packs?: Record<string, { name?: unknown }>;
-        })
-      | null
-      | undefined;
-  };
+  guides: Pick<ReturnType<typeof guideStore>, "read">;
   manifestFile?: string;
   by?: string;
   studioVersion?: string;

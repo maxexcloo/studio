@@ -1,5 +1,7 @@
+import type { Express, Request, Response } from "express";
+
 import { loraFamilyId } from "../../shared/profiles.ts";
-import { directRoute } from "../domain/direct-route.ts";
+import { type RouteAccount, directRoute } from "../domain/direct-route.ts";
 /**
  * Library › Profiles beyond the JSON editor (profile/editor.ts), administrators only:
  *
@@ -51,6 +53,7 @@ import { families as familyCatalogue } from "../family-catalogue.ts";
 import { adminRefusal, fromChat, requireAdmin } from "../http/route-access.ts";
 import { promptInstructionExamples } from "../prompt-instruction-examples.ts";
 import { promptInstructionStore } from "../prompt-instructions.ts";
+import type { promptStyleStore } from "../prompt-styles.ts";
 import { backendCandidates, combineBackends } from "./backends.ts";
 import {
   approveEditableProfile,
@@ -63,6 +66,21 @@ import { writeExport } from "./export.ts";
 import { duplicateProfiles, mergeDuplicateProfiles } from "./merge.ts";
 import { addRadianceBackend, radianceConversions } from "./radiance.ts";
 import { removeProfile } from "./remove.ts";
+import type { Origin, guideStore, profileStore } from "./store.ts";
+
+type ProfileRouteOptions = {
+  profiles(): ReturnType<typeof profileStore>;
+  guides(): ReturnType<typeof guideStore>;
+  promptStyles(): ReturnType<typeof promptStyleStore>;
+  objectInfo?(kind: string): Promise<Record<string, unknown> | null>;
+  exportOptions(): Omit<Parameters<typeof writeExport>[0], "profiles" | "guides" | "by">;
+  onSaved?(id: string): unknown;
+  onConverted?(by: string): unknown;
+  dualGpu?(): boolean;
+  accountName?(account: RouteAccount): string;
+  accountLabel?(id: string): string | undefined;
+};
+type VersionAuthor = { origin?: Origin; by?: string };
 
 /**
  * `profiles()` and `guides()` give the profile/store.ts stores, `promptStyles()` prompt-styles.ts's; `objectInfo(kind)` ComfyUI's
@@ -72,22 +90,22 @@ import { removeProfile } from "./remove.ts";
  * `accountLabel(id)` reads that name back as people know the account.
  */
 export function registerProfileRoutes(
-  app,
+  app: Express,
   {
     profiles,
     guides,
     promptStyles,
     objectInfo = async () => null,
-    exportOptions = () => ({}),
+    exportOptions,
     onSaved = () => {},
     onConverted = () => {},
     dualGpu,
     accountName = () => "",
     accountLabel = (id) => id,
-  },
+  }: ProfileRouteOptions,
 ) {
   // Who saved a version, as its Versions list names them: Studio's own start reads Studio Default.
-  const saved = (entries) =>
+  const saved = <Entry extends VersionAuthor>(entries: readonly Entry[]) =>
     entries.map((entry) => ({
       ...entry,
       savedBy:
@@ -99,7 +117,7 @@ export function registerProfileRoutes(
               : "Studio"
             : accountLabel(entry.by) || entry.by,
     }));
-  const info = async (kind) => {
+  const info = async (kind: string) => {
     try {
       return await objectInfo(kind);
     } catch {
@@ -110,24 +128,32 @@ export function registerProfileRoutes(
     res.setHeader("Cache-Control", "no-store");
     next();
   });
-  const route = (method, path, handler) => profileRoute(app, method, path, handler);
+  const route = (
+    method: "GET" | "POST" | "PUT",
+    path: string,
+    handler: Parameters<typeof profileRoute>[3],
+  ) => profileRoute(app, method, path, handler);
   // A file the browser downloads.
-  const download = (handler) => async (req, res) => {
-    if (!requireAdmin(req, res)) return;
-    try {
-      await handler(req, res);
-    } catch (error) {
-      const { status, payload } = failure(error);
-      res.status(status).json(payload);
-    }
-  };
-  const versionNumber = (value) => {
+  const download =
+    <Params extends Record<string, string>>(
+      handler: (req: Request<Params>, res: Response) => unknown,
+    ) =>
+    async (req: Request<Params>, res: Response) => {
+      if (!requireAdmin(req, res)) return;
+      try {
+        await handler(req, res);
+      } catch (error) {
+        const { status, payload } = failure(error);
+        res.status(status).json(payload);
+      }
+    };
+  const versionNumber = (value: unknown) => {
     const n = Number(value);
     if (!Number.isSafeInteger(n) || n < 1)
       throw Object.assign(new Error("Choose a version."), { status: 400 });
     return n;
   };
-  const origin = (account) => (fromChat(account) ? "chat" : "studio");
+  const origin = (account: RouteAccount) => (fromChat(account) ? "chat" : "studio");
 
   route("GET", "/api/profiles/editable/:id/versions", (_account, { params }) => {
     readEditableProfile(params.id);
@@ -135,7 +161,7 @@ export function registerProfileRoutes(
   });
   app.get(
     "/api/profiles/editable/:id/download",
-    download((req, res) => {
+    download<{ id: string }>((req, res) => {
       const { id, text } = readEditableProfile(req.params.id);
       res.attachment(`${id}.json`).type("application/json").send(text);
     }),
@@ -178,7 +204,7 @@ export function registerProfileRoutes(
   });
   route("GET", "/api/profiles/editable/:id/guide", (_account, { params }) => {
     const current = readEditableProfile(params.id);
-    let meta = {};
+    let meta: { id?: string; family?: string; kind?: string; prompting?: unknown } = {};
     try {
       meta = JSON.parse(current.text)?.studio || {};
     } catch {
@@ -212,7 +238,7 @@ export function registerProfileRoutes(
   route("GET", "/api/profiles/guides", () => {
     const store = guides().read() || {};
     // A guide is named by its pack's `name`, else the label of a family it guides, else its id.
-    const familyLabel = (packId) =>
+    const familyLabel = (packId: string) =>
       Object.entries(store.families || {})
         .filter(([, kinds]) => Object.values(kinds || {}).includes(packId))
         .map(([family]) => familyCatalogue[loraFamilyId(family)]?.label)
@@ -221,7 +247,7 @@ export function registerProfileRoutes(
       .sort()
       .map((packId) => {
         const meta = store.meta?.[packId] || {};
-        const name = String(store.packs[packId]?.name || "").trim();
+        const name = String(store.packs?.[packId]?.name || "").trim();
         return {
           packId,
           name: name || familyLabel(packId) || packId,
@@ -238,7 +264,7 @@ export function registerProfileRoutes(
   );
   app.get(
     "/api/profiles/guides/:packId/download",
-    download((req, res) => {
+    download<{ packId: string }>((req, res) => {
       const { packId, pack } = guides().pack(req.params.packId);
       res
         .attachment(`${packId}.json`)
@@ -252,7 +278,8 @@ export function registerProfileRoutes(
       try {
         pack = JSON.parse(pack);
       } catch (error) {
-        throw Object.assign(new Error(`Not valid JSON: ${error.message}`), { status: 400 });
+        const message = error instanceof Error ? error.message : String(error);
+        throw Object.assign(new Error(`Not valid JSON: ${message}`), { status: 400 });
       }
     }
     const chat = fromChat(account);
@@ -382,7 +409,7 @@ export function registerProfileRoutes(
 
   const conversions = radianceConversions({
     dualGpu,
-    apply: async (id, model, by) => {
+    apply: async (id: string, model: string, by: string) => {
       addRadianceBackend(id, model, by);
       await onSaved(id);
       await onConverted(by);

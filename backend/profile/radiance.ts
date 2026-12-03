@@ -179,6 +179,7 @@ export async function resolveFineTune(
  * The conversion tracker: `start`, `cancel` and `state`, each answering `{conversion}` (null when
  * none ran). `worker(body)` calls the worker's conversion route; `apply(profile, model, by)` adds
  * the backend once the model is installed.
+ * @param {{worker?: typeof workerRadiance, resolve?: typeof resolveFineTune, apply?: (profile: string, model: string, by: string) => unknown, dualGpu?: () => boolean, pollMs?: number}} options
  */
 export function radianceConversions({
   worker = workerRadiance,

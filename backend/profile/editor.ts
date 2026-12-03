@@ -18,14 +18,14 @@ import { adminRefusal, fromChat } from "../http/route-access.ts";
 import { writeBytesFile } from "../persistence/json-store.ts";
 import { isRadianceNode } from "../providers/radiance.ts";
 import { logWarning } from "../runtime/crash-log.ts";
-import { guideStore, hashOf, profileStore, validId } from "./store.ts";
+import { type Origin, guideStore, hashOf, profileStore, validId } from "./store.ts";
 
 type NodeInfo = Record<string, unknown>;
 type VersionOptions = {
   baseHash?: string;
   by?: string;
   info?: NodeInfo | null;
-  origin?: string;
+  origin?: Origin;
   aiDrafted?: boolean;
   note?: string;
 };
@@ -321,7 +321,12 @@ export function repointProfiles(from: string, to: string, { by = "update" } = {}
   return moved;
 }
 
-/** Restores an earlier version as a new version, checked like any edit. */
+/**
+ * Restores an earlier version as a new version, checked like any edit.
+ * @param {string} id
+ * @param {number} version
+ * @param {{by?: string, baseHash?: string, info?: Record<string, unknown> | null, origin?: string}} options
+ */
 export function revertEditableProfile(
   id: string,
   version: number,
@@ -357,6 +362,10 @@ export const failure = (value: unknown) => {
 /**
  * An administrator's Library › Profiles route, shared with MCP's admin tools (domain/direct-route.ts):
  * it answers `{ ok: true, ...handler(account, input) }`, or a thrown error with its status.
+ * @param {object} app
+ * @param {string} method
+ * @param {string} path
+ * @param {(...args: Parameters<import('../domain/direct-route.ts').RouteRun>) => Record<string, unknown> | Promise<Record<string, unknown>>} handler
  */
 export function profileRoute(app: object, method: string, path: string, handler: ProfileHandler) {
   directRoute(app, method, path, async (account, input) => {
