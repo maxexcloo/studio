@@ -214,6 +214,8 @@ export const stableJson = (value: unknown) =>
       : item,
   );
 
+export type GenerateInput = z.output<typeof generateRequest>;
+
 type AcceptedGeneration = { entries: SetEntry[]; set: number };
 type Reply = { content: unknown[] };
 type RecentGeneration = { at: number | null; reply: Promise<Reply> };
@@ -241,14 +243,14 @@ export function createGenerateRequest({
   generateDedupeMs: number;
   recentGenerates: Map<string, RecentGeneration>;
   generateOnce(
-    input: z.output<typeof generateRequest>,
+    input: GenerateInput,
     signal: AbortSignal | undefined,
     accepted: AcceptedGeneration,
   ): Promise<Reply>;
 }) {
   const turnKey = JSON.stringify([owner, conversation, turn]);
   const queuedInTurn = () => turnImages.get(turnKey) || 0;
-  const run = (input: z.output<typeof generateRequest>, signal?: AbortSignal) => {
+  const run = (input: GenerateInput, signal?: AbortSignal) => {
     if (turn && !input.request) throw new Error("Pass the user's latest message as request.");
     // Identical calls share pending work and its reply for two minutes after it settles.
     // A transport retry cannot queue another set; later or different requests queue anew.

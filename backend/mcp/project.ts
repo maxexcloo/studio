@@ -129,7 +129,8 @@ export function createChatChoices({
       | Record<string, StoredChoices>
       | undefined) ?? {};
   return {
-    read: (owner: string, chat?: string) => (chat ? all()[key(owner, chat)] || {} : {}),
+    read: (owner: string, chat?: string): ChatChoices =>
+      chat ? all()[key(owner, chat)] || {} : {},
     /** Remembers what a generate call chose; `profileId` is the one model it resolved to, if named. */
     remember(owner: string, chat: string | undefined, input: GenerateChoices, profileId?: string) {
       if (!chat) return;
@@ -351,9 +352,9 @@ export function assertAvoided({ name, brief }: ProjectWriting, prompts: readonly
  * run, the first ready one that takes the references (in the wanted tier first) standing in.
  * `known` is every profile the account has, ready or not, to read each listed one's kind.
  */
-export function projectTargets<P extends ProjectProfile>(
+export function projectTargets<P extends ProjectProfile, T extends { profile: P; note?: string }>(
   { name, constraints }: ProjectRun,
-  targets: { profile: P; note?: string }[],
+  targets: T[],
   known: P[],
   { references = 0, eligible }: { references?: number; eligible?: (profile: P) => boolean } = {},
 ) {

@@ -452,6 +452,7 @@ export class McpMedia {
       return named(item.settings?.profileId) || (recorded ? modelKeyName(recorded) : undefined);
     };
   }
+  /** @returns {Promise<import("../model/models.ts").ModelProfile[]>} */
   async profiles(kind = "all", owner = "") {
     const models = await this.catalogue(owner);
     return (models.profiles || [])
@@ -505,6 +506,15 @@ export class McpMedia {
   /**
    * The profiles choose() picks from (`pool`), its usual pick (`profile`), so Generate can pick by the request,
    * and `note`, to pass on, where that pick is a default that gave way to the other side.
+   * @param {string} owner
+   * @param {{
+   *   kind?: string,
+   *   tier?: (typeof import("./tiers.ts").mcpTiers)[number],
+   *   references?: number,
+   *   loras?: { name: string, strength?: number }[],
+   *   cloud?: boolean,
+   *   eligible?: (profile: import("../model/models.ts").ModelProfile) => boolean,
+   * }} [options]
    */
   async choices(
     owner,
