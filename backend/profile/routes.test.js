@@ -115,10 +115,19 @@ test("a saved instruction keeps the placeholders of the code, not of an older si
     }),
   );
   const store = createPromptInstructionStore({ dataDir });
-  const { hash, initial } = store.get("gallery-title");
-  assert.equal(initial, "{{titleRule}} {{old}}");
+  const instruction = store.get("gallery-title");
+  assert.equal(instruction.text, "{{titleRule}} {{old}}");
+  assert.deepEqual(promptVariables(instruction.initial), [
+    "australianEnglish",
+    "plainWords",
+    "titleRule",
+  ]);
   const text = "Reply with only {{titleRule}} in {{australianEnglish}}. {{plainWords}}";
-  assert.equal(store.save("gallery-title", text, { baseHash: hash }).text, text);
+  const saved = store.save("gallery-title", text, { baseHash: instruction.hash });
+  const reset = store.save("gallery-title", instruction.initial, { baseHash: saved.hash });
+  assert.equal(saved.text, text);
+  assert.equal(reset.text, instruction.initial);
+  assert.equal(reset.isDefault, true);
 });
 
 test("Library prompt edits reach the writer immediately and preserve history and context", async (t) => {
