@@ -1,26 +1,29 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import type { Application, Request } from "express";
+
 import { upscaleQualities } from "../shared/upscale.ts";
 import { ownedQuery, ownerIdForRequest } from "./account-ownership.ts";
 import { readyWorkers } from "./comfy/backends.js";
 import { isComfyTimeout } from "./comfy/comfy.js";
-import { directRoute } from "./domain/direct-route.ts";
+import { type RouteAccount, directRoute } from "./domain/direct-route.ts";
 import { earliest } from "./domain/eta.ts";
 import { queueSchedule, runEstimate, workerLoads } from "./domain/queue-eta.ts";
-import { mediaRank } from "./domain/queue.ts";
+import { type GenerationQueue, mediaRank } from "./domain/queue.ts";
 import { countGalleryItems } from "./gallery/store.js";
 import { canAdmin } from "./http/access.ts";
 import { requireAdmin } from "./http/route-access.ts";
 import { appVersion, dataDir, releaseVersion } from "./persistence/data-dir.ts";
-import { cloudHeld } from "./providers/cloud-usage.ts";
+import { cloudHeld, type configuredCloudUsage } from "./providers/cloud-usage.ts";
 import { configuredTextCredits } from "./providers/text-credits.ts";
 import { diagnostics, diagnosticsText } from "./runtime/diagnostics.ts";
+import type { createServicesObserver } from "./runtime/services.ts";
 import { profileStats } from "./runtime/stats.ts";
 import { capabilityForProfile, defaultWorker } from "./workers.js";
 
 // Whether the default worker's ComfyUI runs on this machine, for the bug report.
-const comfyIsLocal = (comfyUrl) => {
+const comfyIsLocal = (comfyUrl: string) => {
   try {
     return ["127.0.0.1", "localhost", "::1", "[::1]"].includes(new URL(comfyUrl).hostname);
   } catch {
@@ -28,20 +31,33 @@ const comfyIsLocal = (comfyUrl) => {
   }
 };
 
+type AccountRequest = Request & { studioAccount?: RouteAccount };
+
 /**
  * Health, service status, estimates, stats and diagnostics. `observeServices` is
  * runtime/services.ts's observer; `cloudUsage` reads cloud accounts' usage when a cloud provider is
  * configured; `queue` the generation queue, for the workers its jobs wait on and how long its
  * waiting work takes.
  */
-export function registerStatusRoutes(app, { cloudUsage, observeServices, queue }) {
-  app.get("/api/services/status", async (req, res) => {
+export function registerStatusRoutes(
+  app: Pick<Application, "get">,
+  {
+    cloudUsage,
+    observeServices,
+    queue,
+  }: {
+    cloudUsage?: ReturnType<typeof configuredCloudUsage>;
+    observeServices: ReturnType<typeof createServicesObserver>;
+    queue: GenerationQueue;
+  },
+) {
+  app.get("/api/services/status", async (req: AccountRequest, res) => {
     res.setHeader("Cache-Control", "no-store");
     const waitingWorkers = queue.store
       .openJobs(ownerIdForRequest(req))
       .filter((job) => ["waiting", "starting"].includes(job.status))
       .map((job) => job.backend)
-      .filter(Boolean);
+      .filter((backend): backend is string => !!backend);
     const administrator = !req.studioAccount || canAdmin(req);
     // Whether each worker runs a job and how many wait for it, which everyone's status summary
     // reads as Settings › Workers does.
@@ -52,7 +68,7 @@ export function registerStatusRoutes(app, { cloudUsage, observeServices, queue }
               [
                 resource.slice("worker:".length),
                 { running: Boolean(load.current), queued: load.queued },
-              ],
+              ] as const,
             ]
           : [],
       ),
@@ -106,7 +122,7 @@ export function registerStatusRoutes(app, { cloudUsage, observeServices, queue }
    * on whichever worker that could run it frees first. Empty when there is nothing honest to say.
    */
   directRoute(app, "GET", "/api/estimate", (_account, { query }) => {
-    const upscale = upscaleQualities.includes(query.upscale) ? query.upscale : "";
+    const upscale = upscaleQualities.find((quality) => quality === query.upscale);
     const input = {
       kind: query.kind === "video" ? "video" : "image",
       model: String(query.model || ""),
@@ -130,7 +146,7 @@ export function registerStatusRoutes(app, { cloudUsage, observeServices, queue }
             },
           }
         : {}),
-    };
+    } as const;
     const now = Date.now();
     // Variations run one after another as separate runs: the first as things stand, the rest with the model loaded.
     const runs = Math.max(1, Math.min(8, Number(query.runs) || 1));
@@ -144,7 +160,7 @@ export function registerStatusRoutes(app, { cloudUsage, observeServices, queue }
     const free = earliest(
       freeAt,
       readyWorkers(capabilityForProfile(input), input.profileId, input.profileBackend).map(
-        (worker) => `worker:${worker.id}`,
+        (worker: { id: string }) => `worker:${worker.id}`,
       ),
     );
     const queueMs = free === null ? null : Math.max(0, free - now);
@@ -158,7 +174,7 @@ export function registerStatusRoutes(app, { cloudUsage, observeServices, queue }
     };
   });
 
-  app.get("/api/stats", (req, res) => {
+  app.get("/api/stats", (req: AccountRequest, res) => {
     const owned = ownedQuery(req.studioAccount);
     res.json({
       ok: true,
