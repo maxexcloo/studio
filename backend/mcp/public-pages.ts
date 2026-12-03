@@ -1,6 +1,7 @@
 import type { McpLink } from "../persistence/mcp-ownership.ts";
+import { outputIndex, terminal } from "./job-tracking.ts";
 import { mcpOutputPath } from "./media-output.ts";
-import { type McpMedia, outputIndex, terminal } from "./media.js";
+import type { McpMedia } from "./media.js";
 
 type PublicItem = {
   id: string;

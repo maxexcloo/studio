@@ -21,7 +21,8 @@ import type { ModelProfile } from "../model/models.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { templateCataloguePath } from "./assistant.ts";
 import { maxJobsPerCall } from "./controls.js";
-import { type McpMedia, mcpJson, outputIndex } from "./media.js";
+import { outputIndex } from "./job-tracking.ts";
+import { type McpMedia, mcpJson } from "./media.js";
 import { localUnlessAsked, mcpTiers, profilesForTier } from "./tiers.ts";
 
 type Tier = (typeof mcpTiers)[number];

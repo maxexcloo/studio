@@ -25,7 +25,8 @@ import { resultDisplayTitle, resultMetadataLimits } from "../../shared/result-me
 import { imageChangeActions, reportPromptRequest } from "../../shared/suggestions.ts";
 import { videoEditKinds } from "../video-previews.ts";
 import { clip } from "./controls.js";
-import { mcpJson, outputIndex } from "./media.js";
+import { outputIndex } from "./job-tracking.ts";
+import { mcpJson } from "./media.js";
 import { registerQueueTool } from "./queue.ts";
 import { uploadResultPrefix } from "./reference-uploads.js";
 

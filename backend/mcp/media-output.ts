@@ -36,7 +36,7 @@ export function mcpOutputPath(value: unknown): value is string {
 }
 
 export function available(
-  job: { status: string; outputs?: ResultOutput[] },
+  job: { status: string; outputs?: Partial<ResultOutput>[] },
   index: number,
 ): ResultOutput {
   // An unfinished job has no output to choose yet; saying so keeps a chat from retrying at a finished job.
@@ -47,7 +47,7 @@ export function available(
   const output = job.outputs?.[index];
   if (!Number.isInteger(index) || index < 0 || !mcpOutputPath(output?.url))
     throw new Error("Choose an available output from this completed job.");
-  return output;
+  return output as ResultOutput;
 }
 export async function download(
   this: McpMedia,

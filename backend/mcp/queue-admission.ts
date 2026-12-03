@@ -211,7 +211,7 @@ export async function enqueueGeneration(
         )
       : 1;
   const { resolution: startingResolution } = profileStartingSize(profile);
-  const body: Parameters<CheckSubmission>[1] = {
+  const body: Parameters<CheckSubmission>[1] & { referenceAssets: typeof placed } = {
     ...profile.defaults,
     ...profileAspectSize(profile),
     ...(startingResolution && { resolution: startingResolution }),
