@@ -45,7 +45,6 @@ import {
 } from "./generation-results.ts";
 import { findCard } from "./manage.js";
 import type { RegisterTool } from "./mcp.ts";
-import { assertJobCount } from "./media.js";
 import { namedInTier, referenceCount, registerModelTool } from "./models.ts";
 import {
   accountExclusions,
@@ -64,6 +63,7 @@ import {
   promptListProblem,
   requestedCount,
 } from "./prompt-checks.ts";
+import { assertJobCount } from "./queue-admission.ts";
 import { shortPrompt } from "./results.ts";
 import { registerReuseTool } from "./reuse.ts";
 import { localUnlessAsked } from "./tiers.ts";

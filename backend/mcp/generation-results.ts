@@ -6,7 +6,7 @@ import type { ModelProfile } from "../model/models.ts";
 import { savedDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { maxJobsPerCall, maxSplitJobs, mcpGenerationCount } from "./controls.js";
 import { type McpMedia, aboutTime, readyIn, scopeMarkdown } from "./media.js";
-import type { assertProjectReuse, projectFit } from "./project.ts";
+import type { assertProjectReuse } from "./project.ts";
 import { compactGuide } from "./prompting.js";
 import { tierOf, waitingNote, workerState } from "./tiers.ts";
 
@@ -17,6 +17,7 @@ type QueuedJob = {
   prompt_index: number;
   status?: string;
   images?: number;
+  prompt?: string;
 };
 export type QueuedSubmission = {
   status: string;
@@ -35,9 +36,10 @@ export type QueuePlan = Record<string, unknown> & {
   seed?: number;
   same_seed?: boolean;
 };
-type CheckSubmission =
-  | ReturnType<typeof projectFit>
-  | ((profile: ModelProfile, input: Parameters<typeof assertProjectReuse>[2]) => void);
+export type CheckSubmission = (
+  profile: ModelProfile,
+  input: Parameters<typeof assertProjectReuse>[2],
+) => string | void;
 export type SetEntry = {
   plan: Record<string, unknown> & {
     prompts?: string[];
