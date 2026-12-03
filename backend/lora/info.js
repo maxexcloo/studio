@@ -2,7 +2,7 @@ import { workerReachable } from "../comfy/backends.js";
 import { comfy } from "../comfy/comfy.js";
 import { families as modelFamilies } from "../family-catalogue.js";
 import { catalogueStore } from "../library/catalogue.js";
-import { workerInventory } from "../worker-models.js";
+import { workerInventory } from "../worker-models.ts";
 import { isRadianceWorker, workerById } from "../workers.js";
 import { enrichLocalLoraInfo, enrichLoraInfo, withFamilyRefinements } from "./catalogue.js";
 

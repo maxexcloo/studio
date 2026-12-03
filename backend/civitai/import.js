@@ -4,7 +4,7 @@ import { civitaiRatingMask, isCivitaiHost } from "../../shared/civitai.ts";
 import { a1111Samplers, a1111Schedules } from "../image-metadata.js";
 import { civitaiAvailability } from "../library/availability.js";
 import { civitaiLinks } from "../library/sources.js";
-import { modelLibraryUrl, refreshWorkerModels, workerModelFile } from "../worker-models.js";
+import { modelLibraryUrl, refreshWorkerModels, workerModelFile } from "../worker-models.ts";
 import { civitaiAssetUrl, civitaiGenerationData, civitaiJson } from "./access.js";
 import { sameResourceFilename, workflowModelSources } from "./workflow.js";
 

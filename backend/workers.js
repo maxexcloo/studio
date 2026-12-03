@@ -236,7 +236,7 @@ export function defaultWorker() {
 }
 export const defaultWorkerId = () => defaultWorker()?.id || "";
 
-/** The worker model downloads go to (worker-models.js): the first with Model Library, or null. */
+/** The worker model downloads go to (worker-models.ts): the first with Model Library, or null. */
 export function modelLibraryWorker() {
   return workersWith("models")[0] || null;
 }

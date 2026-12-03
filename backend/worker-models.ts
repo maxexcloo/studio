@@ -5,6 +5,99 @@ import {
   workerTokenHeader,
 } from "./workers.js";
 
+type InventoryFile = {
+  path: string;
+  size: number;
+  mtimeMs: number;
+  fingerprint: string;
+  rank?: number;
+};
+
+type PausedTransfer = {
+  id: string;
+  file: string;
+  folder: string;
+  label: string;
+  status: "paused";
+  receivedBytes: number;
+  totalBytes: number;
+};
+
+type Inventory = {
+  files: InventoryFile[];
+  paused: PausedTransfer[];
+  space: Record<string, { free: number; disk: string }>;
+  writable: boolean;
+};
+
+type ModelFile = {
+  folder: string;
+  file: string;
+  sha256?: string;
+  workerUrl?: string;
+};
+
+type TransferNote = {
+  id?: string;
+  label?: string;
+  etag?: string;
+  lastModified?: string;
+  source?: string;
+  sha256?: string;
+  totalBytes?: number;
+  exact?: boolean;
+};
+
+type FileState = {
+  size: number;
+  partialBytes: number;
+  note?: TransferNote;
+  fetching?: boolean;
+  error?: string;
+  mtimeMs?: number;
+};
+
+type FileOperations = {
+  stat: FileState;
+  hash: FileState & { fingerprint?: string; sha256?: string };
+  discard: object;
+  remove: { removed: boolean };
+  cancel: object;
+  fetch: { already?: true; fetching?: true };
+};
+
+type ConversionNote = { profile?: string; by?: string };
+type ConversionRequest =
+  | { action: "status" | "cancel" }
+  | { action: "clear"; name: string }
+  | {
+      action: "start";
+      name: string;
+      url: string;
+      size: number;
+      sha256: string;
+      dualGpu: boolean;
+      tokens: { civitai: string; hf: string };
+      note: ConversionNote;
+    };
+
+type Conversion = {
+  name: string;
+  status: "running" | "done" | "failed" | "stopped";
+  stage: "base" | "download" | "verify" | "check" | "map" | "convert" | "install";
+  bytes: number;
+  totalBytes: number;
+  error: string;
+  note: ConversionNote;
+};
+
+type HashRecord = {
+  fingerprint: string;
+  status: "checking" | "verified" | "unavailable";
+  retryAt?: number;
+  sha256?: string;
+};
+
 export const dedicatedModelLibrary = () => Boolean(process.env.STUDIO_MODEL_LIBRARY_URL);
 export function modelLibraryUrl() {
   if (!dedicatedModelLibrary()) return modelLibraryWorker()?.url || "";
@@ -13,7 +106,7 @@ export function modelLibraryUrl() {
   return url;
 }
 
-let cached = { files: [], paused: [], space: {}, writable: false };
+let cached: Inventory = { files: [], paused: [], space: {}, writable: false };
 let cacheUrl = "";
 let refreshedAt = 0;
 
@@ -22,8 +115,8 @@ export function workerInventory() {
     ? cached
     : { files: [], paused: [], space: {}, writable: false };
 }
-export function installedWorkerFiles({ files }) {
-  const result = {};
+export function installedWorkerFiles({ files }: Pick<Inventory, "files">) {
+  const result: Record<string, Set<string>> = {};
   for (const { path, size } of files) {
     const slash = path.indexOf("/");
     if (slash < 1 || size <= 0) continue;
@@ -32,23 +125,29 @@ export function installedWorkerFiles({ files }) {
   }
   return Object.fromEntries(Object.entries(result).map(([folder, names]) => [folder, [...names]]));
 }
-export function workerCopy(spec) {
+export function workerCopy(spec: ModelFile) {
   return (cacheUrl === (spec.workerUrl || modelLibraryUrl()) ? cached.files : []).find(
     (item) => item.path === `${spec.folder}/${spec.file}`,
   );
 }
 
-async function request(endpoint, init = {}, workerUrl = modelLibraryUrl()) {
+async function request<Result>(
+  endpoint: string,
+  init: RequestInit & { duplex?: "half" } = {},
+  workerUrl = modelLibraryUrl(),
+): Promise<Result> {
   if (!process.env.STUDIO_WORKER_TOKEN)
     throw new Error("STUDIO_WORKER_TOKEN is required for the worker model library.");
   if (!workerUrl) throw new Error(noWorkerMessage("models"));
+  const headers = new Headers(init.headers);
+  for (const [name, value] of Object.entries(workerTokenHeader())) headers.set(name, value);
   const response = await fetch(`${workerUrl}/studio/worker/models${endpoint}`, {
     ...init,
-    headers: { ...init.headers, ...workerTokenHeader() },
+    headers,
     redirect: "error",
     signal: init.signal || AbortSignal.timeout(endpoint === "/file" ? 2 * 60 * 60 * 1000 : 30000),
   });
-  let result;
+  let result: Result & { ok: boolean; error?: string };
   try {
     result = await response.json();
   } catch {
@@ -61,23 +160,36 @@ async function request(endpoint, init = {}, workerUrl = modelLibraryUrl()) {
   return result;
 }
 
+type RefreshOptions = { force?: boolean; workerUrl?: string; signal?: AbortSignal };
+
 export async function refreshWorkerModels({
   force = false,
   workerUrl = modelLibraryUrl(),
   signal,
-} = {}) {
+}: RefreshOptions = {}) {
   // Without a worker that takes models nothing is installed yet, and there is nothing to ask.
   if (!workerUrl) return workerInventory();
   if (!force && cacheUrl === workerUrl && Date.now() - refreshedAt < 5000) return cached;
-  const result = await request("", { signal }, workerUrl);
+  const result = await request<Inventory>("", { signal }, workerUrl);
   cached = result;
   cacheUrl = workerUrl;
   refreshedAt = Date.now();
   return cached;
 }
 
-export async function workerModelFile(spec, action = "stat", extra = {}) {
-  return request(
+export async function workerModelFile<Action extends keyof FileOperations = "stat">(
+  spec: ModelFile,
+  action: Action | "stat" = "stat",
+  extra: {
+    repo?: string;
+    revision?: string;
+    path?: string;
+    size?: number;
+    note?: TransferNote;
+    token?: string;
+  } = {},
+) {
+  return request<FileOperations[Action]>(
     "/file",
     {
       method: "POST",
@@ -94,13 +206,13 @@ export async function workerModelFile(spec, action = "stat", extra = {}) {
   );
 }
 
-const fileHashes = new Map();
+const fileHashes = new Map<string, HashRecord>();
 let hashWorkerUrl = "";
 let hashQueue = Promise.resolve();
-let hashInventory;
+let hashInventory: { workerUrl: string; pending: Promise<Inventory> } | undefined;
 
 /** Cached physical hashes of installed copies; unverified files are hashed one at a time. */
-export async function verifyWorkerFiles(keys) {
+export async function verifyWorkerFiles(keys: Iterable<string>): Promise<Map<string, HashRecord>> {
   const workerUrl = modelLibraryUrl();
   if (!workerUrl) return new Map();
   if (hashWorkerUrl !== workerUrl) {
@@ -108,7 +220,7 @@ export async function verifyWorkerFiles(keys) {
     fileHashes.clear();
     hashQueue = Promise.resolve();
   }
-  if (hashInventory?.workerUrl !== workerUrl) {
+  if (!hashInventory || hashInventory.workerUrl !== workerUrl) {
     const pending = refreshWorkerModels({ workerUrl, signal: AbortSignal.timeout(2000) }).finally(
       () => {
         if (hashInventory?.pending === pending) hashInventory = undefined;
@@ -118,17 +230,20 @@ export async function verifyWorkerFiles(keys) {
   }
   const { files } = await hashInventory.pending;
   if (hashWorkerUrl !== workerUrl) return new Map();
-  const installed = new Map();
+  const installed = new Map<string, InventoryFile>();
   for (const file of files) if (!installed.has(file.path)) installed.set(file.path, file);
   for (const [key, record] of fileHashes)
     if (installed.get(key)?.fingerprint !== record.fingerprint) fileHashes.delete(key);
 
-  const result = new Map();
+  const result = new Map<string, HashRecord>();
   for (const key of keys) {
     const fingerprint = installed.get(key)?.fingerprint;
     if (!fingerprint) continue;
     let record = fileHashes.get(key);
-    if (!record || (record.status === "unavailable" && record.retryAt <= Date.now())) {
+    if (
+      !record ||
+      (record.status === "unavailable" && (record.retryAt ?? Infinity) <= Date.now())
+    ) {
       record = { fingerprint, status: "checking" };
       fileHashes.set(key, record);
       const hash = record;
@@ -138,7 +253,10 @@ export async function verifyWorkerFiles(keys) {
         const spec = { workerUrl, folder: key.slice(0, slash), file: key.slice(slash + 1) };
         try {
           const verified = await workerModelFile(spec, "hash");
-          if (verified.fingerprint === fingerprint && /^[a-f0-9]{64}$/.test(verified.sha256)) {
+          if (
+            verified.fingerprint === fingerprint &&
+            /^[a-f0-9]{64}$/.test(verified.sha256 ?? "")
+          ) {
             Object.assign(hash, { status: "verified", sha256: verified.sha256 });
             return;
           }
@@ -154,8 +272,8 @@ export async function verifyWorkerFiles(keys) {
 }
 
 /** The model library worker's Radiance conversion (studio_worker/convert.py): start, status, cancel or clear. */
-export async function workerRadiance(body) {
-  return request(
+export async function workerRadiance(body: ConversionRequest) {
+  return request<{ conversion: Conversion | null }>(
     "/radiance",
     {
       method: "POST",
@@ -166,7 +284,19 @@ export async function workerRadiance(body) {
   );
 }
 
-export async function uploadWorkerModel(spec, response, { offset, total, note, signal, progress }) {
+type UploadOptions = {
+  offset: number;
+  total: number;
+  note: TransferNote;
+  signal: AbortSignal;
+  progress: (size: number) => void;
+};
+
+export async function uploadWorkerModel(
+  spec: ModelFile,
+  response: { body: ReadableStream<Uint8Array> },
+  { offset, total, note, signal, progress }: UploadOptions,
+) {
   const query = new URLSearchParams({
     folder: spec.folder,
     file: spec.file,
@@ -197,7 +327,7 @@ export async function uploadWorkerModel(spec, response, { offset, total, note, s
       /[\u007f-\uffff]/g,
       (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
     );
-    const result = await request(
+    const result = await request<{ size: number; already?: true }>(
       `/upload?${query}`,
       {
         method: "PUT",

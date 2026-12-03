@@ -22,7 +22,7 @@ import {
 } from "../custom-workflows.js";
 import { hfFetch, hfTokenValue } from "../hf-access.js";
 import { resolveModelLink } from "../library/downloads.js";
-import { workerRadiance } from "../worker-models.js";
+import { workerRadiance } from "../worker-models.ts";
 import { combinedText, graphBackend } from "./backends.js";
 import { readEditableProfile, saveEditableProfile } from "./editor.js";
 

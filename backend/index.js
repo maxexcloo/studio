@@ -238,7 +238,7 @@ import {
   dedicatedModelLibrary,
   installedWorkerFiles,
   refreshWorkerModels,
-} from "./worker-models.js";
+} from "./worker-models.ts";
 import {
   defaultWorker,
   defaultWorkerId,

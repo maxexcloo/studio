@@ -253,7 +253,7 @@ const workerFolders = {
 };
 
 /**
- * Where model files live: `inventory()` is the worker's cached inventory (worker-models.js
+ * Where model files live: `inventory()` is the worker's cached inventory (worker-models.ts
  * workerInventory). With `key` (folder/file), where that one file sits.
  */
 export function libraryPlacement({ key = "" } = {}, { inventory }) {
