@@ -1,12 +1,20 @@
+import { setImmediate as yieldToServer } from "node:timers/promises";
+
 import { localOutputFile } from "../comfy/comfy.ts";
-import { galleryItems, importedImageFile, putGalleryItems } from "../gallery/store.js";
+import { type GalleryFile, importedImageFile } from "../gallery/files.ts";
+import { galleryItems, putGalleryItems } from "../gallery/store.js";
 import { galleryKey } from "../persistence/gallery-rows.ts";
 import { probeVideo } from "../video-previews.ts";
 
-const yieldToServer = () => new Promise((resolve) => setImmediate(resolve));
+type GalleryVideo = GalleryFile & {
+  width?: unknown;
+  height?: unknown;
+  playbackDurationMs?: unknown;
+};
+type VideoInfo = NonNullable<Awaited<ReturnType<typeof probeVideo>>>;
 
 /** The file on this computer behind a video in the gallery, or null. */
-function videoFileOf(item) {
+function videoFileOf(item: GalleryVideo) {
   if (typeof item.url !== "string" || !item.url.startsWith("/comfy/view?"))
     return importedImageFile(item) || null;
   const params = new URLSearchParams(item.url.slice(item.url.indexOf("?") + 1));
@@ -17,24 +25,24 @@ function videoFileOf(item) {
   );
 }
 
-let filling = null;
-const missingSize = (item) => !(Number(item.width) > 0 && Number(item.height) > 0);
-const missingDuration = (item) => !(Number(item.playbackDurationMs) > 0);
+let filling: Promise<number> | null = null;
+const missingSize = (item: GalleryVideo) => !(Number(item.width) > 0 && Number(item.height) > 0);
+const missingDuration = (item: GalleryVideo) => !(Number(item.playbackDurationMs) > 0);
 
 /** Read missing playback metadata from saved videos one file at a time. */
 export function fillVideoMetadata() {
   if (filling) return filling;
   filling = (async () => {
-    const missing = galleryItems({ type: "video", status: "done" }).filter(
-      (item) => missingSize(item) || missingDuration(item),
-    );
+    const videos: GalleryVideo[] = galleryItems({ type: "video", status: "done" });
+    const missing = videos.filter((item) => missingSize(item) || missingDuration(item));
     let filled = 0;
-    let batch = new Map();
+    let batch = new Map<string, VideoInfo>();
     const flush = () => {
       if (!batch.size) return;
       const metadata = batch;
       batch = new Map();
-      const updated = galleryItems({ named: [...metadata.keys()] }).flatMap((item) => {
+      const current: GalleryVideo[] = galleryItems({ named: [...metadata.keys()] });
+      const updated = current.flatMap((item) => {
         const info = metadata.get(galleryKey(item));
         if (!info) return [];
         const size = missingSize(item) && { width: info.width, height: info.height };

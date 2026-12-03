@@ -27,7 +27,7 @@ import { promptWords, shortTitle } from "../../shared/titles.ts";
 import { upscaleEngines, upscaleQualities, upscaleTargets } from "../../shared/upscale.ts";
 import { profileAspectSize } from "../domain/generation-defaults.ts";
 import { maxResultCaption } from "../gallery/records.ts";
-import { recommendedNegative } from "../lora/prompts.js";
+import { recommendedNegative } from "../lora/prompts.ts";
 import { savedDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { promptStyleStore } from "../prompt-styles.ts";
 import { logWarning } from "../runtime/crash-log.ts";
@@ -62,7 +62,7 @@ import {
   fullBodyPerson,
   promptListProblem,
   requestedCount,
-} from "./prompt-checks.js";
+} from "./prompt-checks.ts";
 import { compactGuide } from "./prompting.js";
 import { uploadResultPrefix } from "./reference-uploads.js";
 import { output, shortPrompt } from "./results.js";
@@ -75,7 +75,7 @@ import {
   tierOf,
   waitingNote,
   workerState,
-} from "./tiers.js";
+} from "./tiers.ts";
 
 // A preview's prompts wait this long for the user's go-ahead.
 const previewMs = 30 * 60 * 1000;

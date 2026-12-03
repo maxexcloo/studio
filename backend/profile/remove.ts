@@ -14,7 +14,7 @@ import { readEditableProfile } from "./editor.js";
 import { guideStore, profileStore } from "./store.js";
 
 /** Removes profile `id` when `baseHash` is its current hash (409 otherwise). */
-export function removeProfile(id, { baseHash = "", by = "" } = {}) {
+export function removeProfile(id: string, { baseHash = "", by = "" } = {}) {
   const { text, hash } = readEditableProfile(id);
   if (baseHash !== hash)
     throw Object.assign(

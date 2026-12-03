@@ -18,7 +18,7 @@ test.after(() => {
   closeRuntimeDatabase(runtime);
   fs.rmSync(runtime, { recursive: true, force: true });
 });
-const { standaloneInfo } = await import("./standalone.js");
+const { standaloneInfo } = await import("./standalone.ts");
 
 test("parked SeedVR2 can be queued without a model library or a ComfyUI worker", async () => {
   assert.deepEqual(await standaloneInfo("seedvr2", { parked: true }), { upscaleReady: true });
@@ -42,7 +42,7 @@ test("Gallery upscales keep the media kind and the Studio or MCP queue priority"
   const { findDirectRoute } = await import("../domain/direct-route.ts");
   const { mediaRank } = await import("../domain/queue.ts");
   const { createMcpDomainRequest } = await import("../mcp/studio-requests.js");
-  const { registerUpscaleRoutes } = await import("./routes.js");
+  const { registerUpscaleRoutes } = await import("./routes.ts");
   const app = { get() {} };
   const db = runtimeDatabase(runtime);
   const store = new Store(db);

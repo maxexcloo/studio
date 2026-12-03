@@ -10,10 +10,10 @@ import { isResolution, snapDimension } from "../shared/resolution.ts";
 import { missingNodes, nodeRange, optionsFor } from "./comfy/comfy.ts";
 import { getCustomWorkflow } from "./custom-workflows.ts";
 import { hasReferenceImage, resolveImageMode } from "./domain/workflow-modes.ts";
-import { optionalLoraPolicyIssue } from "./lora/catalogue.js";
-import { catalogueLoraInfo } from "./lora/info.js";
-import { keptTriggers, recommendedNegative } from "./lora/prompts.js";
-import { workflowLoraBase } from "./lora/radiance.js";
+import { optionalLoraPolicyIssue } from "./lora/catalogue.ts";
+import { catalogueLoraInfo } from "./lora/info.ts";
+import { keptTriggers, recommendedNegative } from "./lora/prompts.ts";
+import { workflowLoraBase } from "./lora/radiance.ts";
 import { inferModels, workflowFamilyStep } from "./model/models.ts";
 import { checkGuideFrame, radianceImageFits, radianceSongGuide } from "./providers/radiance.ts";
 

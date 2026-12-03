@@ -711,7 +711,7 @@ function StackEntry({
   const active = compatible && activeLora(lora);
   const strengthIssue = active && loraStrengthIssue(info, lora.strength, title);
   const rankWarning = active && loraRankWarning(info?.rank, rankLimit);
-  // The trigger words switched on lead the prompt when the run is sent (backend/lora/prompts.js).
+  // The trigger words switched on lead the prompt when the run is sent (backend/lora/prompts.ts).
   const triggers = info?.triggers || [];
   const chosenTriggers = loraTriggerWords(lora, info);
   const automaticTriggers = loraTriggerWords({ ...lora, triggers: true }, info);

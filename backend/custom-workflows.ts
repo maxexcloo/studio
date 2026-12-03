@@ -54,6 +54,7 @@ type StudioMeta = Record<string, unknown> & {
   description?: string;
   kind?: string;
   family?: string;
+  uncensored?: boolean;
   backend?: string;
   backends?: Record<string, StudioMeta & { graph?: StoredGraph }>;
   controls?: Controls;

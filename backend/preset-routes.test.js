@@ -27,6 +27,7 @@ const image = await sharp({
   .png()
   .toBuffer();
 const queued = [];
+const { importedImageFile } = await import("./gallery/files.ts");
 const store = await import("./gallery/store.js");
 const { setGallery, gallery: galleryRows } = await import("./fixtures/gallery.js");
 const references = await import("./references.ts");
@@ -125,7 +126,7 @@ test("the import, save, offline reuse and deletion routes retain the recipe", as
   });
   assert.equal(status, 304);
   assert.match(
-    JSON.stringify(readImageMetadata(fs.readFileSync(store.importedImageFile(item))).text),
+    JSON.stringify(readImageMetadata(fs.readFileSync(importedImageFile(item))).text),
     /a landscape/,
   );
   const asset = references.referenceAssetForAccount(undefined, item.id);
@@ -155,8 +156,7 @@ test("the import, save, offline reuse and deletion routes retain the recipe", as
   const current = galleryRows().find((item) => item.id === "civitai:42");
   assert.ok(Date.parse(current.createdAt) > Date.parse("2025-01-01T00:00:00Z"));
   assert.equal(
-    JSON.parse(readImageMetadata(fs.readFileSync(store.importedImageFile(current))).text.civitai)
-      .prompt,
+    JSON.parse(readImageMetadata(fs.readFileSync(importedImageFile(current))).text.civitai).prompt,
     sourcePrompt,
   );
   assert.equal(current.civitai.sourceMetadata.prompt, sourcePrompt);
@@ -167,7 +167,7 @@ test("the import, save, offline reuse and deletion routes retain the recipe", as
   await assert.rejects(presets.resolvePreset("42"), /That saved image is gone/);
   store.addGalleryItems([current]);
   await api("/api/presets/42", null, "DELETE");
-  assert.equal(fs.existsSync(store.importedImageFile(current)), false);
+  assert.equal(fs.existsSync(importedImageFile(current)), false);
 
   assert.equal(
     (await api("/api/presets")).body.presets.some((item) => item.id === "42"),
@@ -210,7 +210,7 @@ test("video imports save originals, serve byte ranges and generate thumbnails", 
     assert.equal(item.type, "video");
     assert.equal(item.width, 64);
     assert.equal(item.playbackDurationMs, 1000);
-    assert.match(store.importedImageFile(item), /42\.mp4$/);
+    assert.match(importedImageFile(item), /42\.mp4$/);
     const media = await fetch(base + item.url, { headers: { range: "bytes=0-31" } });
     assert.equal(media.status, 206);
     assert.equal((await media.arrayBuffer()).byteLength, 32);
