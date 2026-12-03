@@ -1,11 +1,20 @@
 import { isCivitaiDomain, isCivitaiHost } from "../../shared/civitai.ts";
 
+type Request = (input: string | URL, init?: RequestInit) => Promise<Response>;
+type FetchOptions = { transport?: Request; token?: string; media?: boolean };
+type JsonOptions = { request?: Request; limit?: number };
+type GenerationQuery = {
+  queryKey?: [string[], { input?: { id?: number } }?];
+  state?: { data?: unknown };
+};
+type QueryState = { queries?: GenerationQuery[]; json?: { queries?: GenerationQuery[] } };
+
 /** Whether the deployment set a Civitai API token, never the token itself. */
 export function civitaiTokenStatus() {
   return { set: Boolean(process.env.CIVITAI_API_TOKEN) };
 }
 
-export function civitaiAssetUrl(value) {
+export function civitaiAssetUrl(value: string | URL) {
   const url = new URL(value);
   // Civitai's files download from Cloudflare R2.
   const allowed =
@@ -20,9 +29,9 @@ export function civitaiAssetUrl(value) {
 
 /** Follow provider redirects ourselves: credentials never go to the file CDN. */
 export async function civitaiFetch(
-  input,
-  init = {},
-  { transport = fetch, token = process.env.CIVITAI_API_TOKEN, media = false } = {},
+  input: string | URL,
+  init: RequestInit = {},
+  { transport = fetch, token = process.env.CIVITAI_API_TOKEN, media = false }: FetchOptions = {},
 ) {
   let url = civitaiAssetUrl(input);
   for (let hop = 0; hop < 6; hop += 1) {
@@ -45,9 +54,9 @@ export async function civitaiFetch(
   throw new Error("Civitai redirected too many times.");
 }
 
-export async function limitedBody(response, limit) {
+export async function limitedBody(response: Response, limit: number) {
   if (!response.body) throw new Error("The provider returned an empty response.");
-  const chunks = [];
+  const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of response.body) {
     size += chunk.length;
@@ -59,9 +68,9 @@ export async function limitedBody(response, limit) {
 
 /** `limit` caps the answer's size; a page of explicit models with their versions runs to 6 MB. */
 export async function civitaiJson(
-  pathname,
-  { request = civitaiFetch, limit = 4 * 1024 * 1024 } = {},
-) {
+  pathname: string,
+  { request = civitaiFetch, limit = 4 * 1024 * 1024 }: JsonOptions = {},
+): Promise<unknown> {
   const response = await request(`https://civitai.com/api/v1/${pathname}`, {
     signal: AbortSignal.timeout(30000),
   });
@@ -88,7 +97,10 @@ export async function civitaiJson(
 }
 
 /** The public page retains generation associations omitted by the REST image API. */
-export async function civitaiGenerationData(id, { request = civitaiFetch } = {}) {
+export async function civitaiGenerationData(
+  id: number,
+  { request = civitaiFetch }: Pick<JsonOptions, "request"> = {},
+) {
   if (!Number.isSafeInteger(id) || id < 1) throw new Error("Choose a valid Civitai image.");
   const response = await request(`https://civitai.com/images/${id}`, {
     signal: AbortSignal.timeout(30000),
@@ -102,7 +114,7 @@ export async function civitaiGenerationData(id, { request = civitaiFetch } = {})
     /<script\b(?=[^>]*\bid=["']__NEXT_DATA__["'])[^>]*>([\s\S]*?)<\/script>/i,
   );
   if (!script) return null;
-  const state = JSON.parse(script[1])?.props?.pageProps?.trpcState;
+  const state: QueryState | undefined = JSON.parse(script[1])?.props?.pageProps?.trpcState;
   const query = (state?.json?.queries || state?.queries || []).find(
     (entry) =>
       entry.queryKey?.[0]?.join(".") === "image.getGenerationData" &&

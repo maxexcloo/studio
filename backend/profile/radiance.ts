@@ -12,8 +12,8 @@
  * loses it.
  */
 import { isCivitaiHost } from "../../shared/civitai.ts";
-import { civitaiJson } from "../civitai/access.js";
-import { civitaiFileSpec, civitaiLink, civitaiModelFiles } from "../civitai/import.js";
+import { civitaiJson } from "../civitai/access.ts";
+import { civitaiFileSpec, civitaiLink, civitaiModelFiles } from "../civitai/import.ts";
 import {
   type StudioDocument,
   backendIdsOf,

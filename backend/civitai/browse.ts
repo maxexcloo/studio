@@ -1,15 +1,26 @@
 import {
+  type CivitaiSearch,
   civitaiDefaultViews,
   civitaiPage,
   civitaiRatingMask,
   isCivitaiHost,
 } from "../../shared/civitai.ts";
 import { mayUseFeature } from "../account-policy.ts";
-import { maxImageBytes, promptAssistantOff } from "../assistant-routes.ts";
-import { directRoute, failure } from "../domain/direct-route.ts";
+import {
+  type describeExternalImage,
+  maxImageBytes,
+  promptAssistantOff,
+} from "../assistant-routes.ts";
+import { type RouteAccount, type RouteRun, directRoute, failure } from "../domain/direct-route.ts";
 import { localRefusal } from "../http/route-access.ts";
-import { civitaiFetch, civitaiJson, limitedBody } from "./access.js";
-import { civitaiFolder, civitaiModelFiles, imagePreset } from "./import.js";
+import { civitaiFetch, civitaiJson, limitedBody } from "./access.ts";
+import {
+  type CivitaiSourceImage,
+  type CivitaiVersion,
+  civitaiFolder,
+  civitaiModelFiles,
+  imagePreset,
+} from "./import.ts";
 
 /**
  * Browse Civitai (frontend features/civitai): its public models, images and videos through Civitai's API,
@@ -23,8 +34,51 @@ const pageSize = 40;
 const answerLimit = 32 * 1024 * 1024;
 const installedLimit = 20;
 
+type CivitaiImage = CivitaiSourceImage & {
+  url: string;
+  browsingLevel?: string | number;
+  nsfwLevel?: string | number;
+  stats?: { likeCount?: number; heartCount?: number };
+  tags?: { id: number; name: string }[];
+};
+type CivitaiModel = {
+  id: number;
+  name?: string;
+  type?: string;
+  creator?: { username?: string };
+  stats?: { downloadCount?: number; thumbsUpCount?: number };
+  nsfw?: boolean;
+  nsfwLevel?: number;
+  description?: string;
+  tags?: string[];
+  modelVersions?: (CivitaiVersion & { publishedAt?: string; images?: CivitaiImage[] })[];
+};
+type CatalogueEntry = {
+  hidden?: boolean;
+  uncensored?: boolean;
+  links?: { civitaiCom?: string; civitaiRed?: string };
+  source?: { provider?: string; modelId?: string | number; versionId?: string | number };
+};
+type InstalledFiles = Record<string, string[]>;
+type Catalogue = Record<string, CatalogueEntry>;
+type Listing<Item> = { items?: Item[] | null; metadata?: { nextCursor?: string } };
+type RouteInput = Parameters<RouteRun>[1];
+type DescribeImage = (
+  account: RouteAccount,
+  image: Parameters<typeof describeExternalImage>[2],
+) => ReturnType<typeof describeExternalImage>;
+type BrowseOptions = {
+  json?: typeof civitaiJson;
+  now?: () => number;
+  installed?: () => Promise<InstalledFiles>;
+  catalogue?: () => Catalogue;
+  describeImage?: DescribeImage;
+  request?: typeof civitaiFetch;
+};
+type BrowseError = Error & { status?: number };
+
 /** Civitai's picture at tile size; a video's first frame. */
-function thumbnail(url, type) {
+function thumbnail(url: string, type?: string) {
   const size = type === "video" ? "anim=false,transcode=true,width=450" : "width=450";
   return String(url || "").replace(
     /\/(?:original=true|width=\d+)[^/]*\/([^/]+?)(\.\w+)?$/,
@@ -33,18 +87,17 @@ function thumbnail(url, type) {
 }
 
 /** Image levels run PG 1, PG-13 2, R 4, X 8, XXX 16; censored accounts see PG and PG-13. */
-const mediaLevel = (image) =>
-  Number(image.browsingLevel || image.nsfwLevel) ||
-  { None: 1, Soft: 2, Mature: 4, X: 24 }[image.nsfwLevel] ||
-  0;
-const matchesMediaRating = (image, mask) => {
+const legacyLevels: Record<string, number> = { None: 1, Soft: 2, Mature: 4, X: 24 };
+const mediaLevel = (image: CivitaiImage) =>
+  Number(image.browsingLevel || image.nsfwLevel) || legacyLevels[String(image.nsfwLevel)] || 0;
+const matchesMediaRating = (image: CivitaiImage, mask: number) => {
   const level = mediaLevel(image);
   return level > 0 && (level & mask) === level;
 };
-const safeLevel = (image) => matchesMediaRating(image, civitaiRatingMask(false));
+const safeLevel = (image: CivitaiImage) => matchesMediaRating(image, civitaiRatingMask(false));
 
-function installedModels(files, entries, uncensored) {
-  const models = new Map();
+function installedModels(files: InstalledFiles, entries: Catalogue, uncensored: boolean) {
+  const models = new Map<number, Set<number>>();
   for (const [folder, names] of Object.entries(files)) {
     const catalogueFolder = folder === "unet" ? "diffusion_models" : folder;
     if (!["checkpoints", "diffusion_models", "loras", "vae"].includes(catalogueFolder)) continue;
@@ -53,14 +106,14 @@ function installedModels(files, entries, uncensored) {
       if (!entry || entry.hidden || (!uncensored && entry.uncensored)) continue;
       const url = URL.parse(entry.links?.civitaiCom || entry.links?.civitaiRed || "");
       const linked =
-        url && isCivitaiHost(url.hostname) && /^\/models\/(\d+)(?:\/|$)/.exec(url.pathname);
+        url && isCivitaiHost(url.hostname) ? /^\/models\/(\d+)(?:\/|$)/.exec(url.pathname) : null;
       const source = entry.source?.provider === "civitai" ? entry.source : undefined;
       const modelId = Number(source?.modelId || linked?.[1]);
       const versionId = Number(
-        source?.versionId || (linked && url.searchParams.get("modelVersionId")),
+        source?.versionId || (linked && url?.searchParams.get("modelVersionId")),
       );
       if (!Number.isSafeInteger(modelId) || modelId <= 0) continue;
-      const versions = models.get(modelId) ?? new Set();
+      const versions = models.get(modelId) ?? new Set<number>();
       if (Number.isSafeInteger(versionId) && versionId > 0) versions.add(versionId);
       models.set(modelId, versions);
     }
@@ -68,7 +121,7 @@ function installedModels(files, entries, uncensored) {
   return models;
 }
 
-const picture = (image) => ({
+const picture = (image: CivitaiImage) => ({
   url: image.url,
   thumbnailUrl: thumbnail(image.url, image.type),
   type: image.type === "video" ? "video" : "image",
@@ -76,28 +129,30 @@ const picture = (image) => ({
   height: image.height || 0,
 });
 
-function plainText(html) {
+function plainText(html?: string) {
   return String(html || "")
     .replace(/<(?:br|\/p|\/li|\/h\d)\b[^>]*>/gi, "\n")
     .replace(/<[^>]*>/g, "")
     .replace(
       /&(amp|lt|gt|quot|#39|nbsp);/g,
-      (_, entity) =>
-        ({
-          amp: "&",
-          lt: "<",
-          gt: ">",
-          quot: '"',
-          "#39": "'",
-          nbsp: " ",
-        })[entity],
+      (_, entity: string) =>
+        (
+          {
+            amp: "&",
+            lt: "<",
+            gt: ">",
+            quot: '"',
+            "#39": "'",
+            nbsp: " ",
+          } as Record<string, string>
+        )[entity],
     )
     .replace(/\n{3,}/g, "\n\n")
     .trim()
     .slice(0, 4000);
 }
 
-function modelSummary(model, uncensored, ratings = 0) {
+function modelSummary(model: CivitaiModel, uncensored: boolean, ratings = 0) {
   const version = model.modelVersions?.[0];
   const image = version?.images?.find((image) =>
     ratings ? matchesMediaRating(image, ratings) : uncensored || safeLevel(image),
@@ -116,7 +171,7 @@ function modelSummary(model, uncensored, ratings = 0) {
   };
 }
 
-function modelDetail(model, uncensored) {
+function modelDetail(model: CivitaiModel, uncensored: boolean) {
   return {
     ...modelSummary(model, uncensored),
     description: plainText(model.description),
@@ -141,7 +196,7 @@ function modelDetail(model, uncensored) {
   };
 }
 
-function imageItem(image) {
+function imageItem(image: CivitaiImage) {
   let recipe = null;
   try {
     const preset = imagePreset(image);
@@ -172,7 +227,7 @@ function imageItem(image) {
 }
 
 /** The Civitai API path for a page of models or images, with the account's content level. */
-function listingPath(page, cursor, uncensored, ratings) {
+function listingPath(page: CivitaiSearch, cursor: string, uncensored: boolean, ratings: number) {
   const params = new URLSearchParams({ limit: String(pageSize), sort: page.sort });
   params.set("period", page.period);
   if (page.view === "models") {
@@ -199,7 +254,7 @@ function listingPath(page, cursor, uncensored, ratings) {
 }
 
 /** Express's query as a search string, repeated keys included. */
-function searchOf(query) {
+function searchOf(query: RouteInput["query"]) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query || {}))
     for (const item of [value].flat()) params.append(key, String(item));
@@ -207,7 +262,7 @@ function searchOf(query) {
 }
 
 export function registerCivitaiBrowseRoutes(
-  app,
+  app: object,
   {
     json = civitaiJson,
     now = Date.now,
@@ -215,35 +270,46 @@ export function registerCivitaiBrowseRoutes(
     catalogue = () => ({}),
     describeImage,
     request = civitaiFetch,
-  } = {},
+  }: BrowseOptions = {},
 ) {
-  const cache = new Map();
+  const cache = new Map<string, { value: Promise<unknown>; expires: number }>();
   let pausedUntil = 0;
   /**
    * One request per answer while it's fresh, shared by everyone asking. The cache keeps the
    * trimmed answer `read` makes of Civitai's, which runs to megabytes.
    */
-  function cached(key, pathname, read) {
+  function cached<Raw, Value>(
+    key: string,
+    pathname: string,
+    read: (result: Raw) => Value,
+  ): Promise<Value> {
     const hit = cache.get(key);
-    if (hit && hit.expires > now()) return hit.value;
+    if (hit && hit.expires > now()) return hit.value as Promise<Value>;
     if (now() < pausedUntil)
       return Promise.reject(
         Object.assign(new Error("Civitai is busy. Try again shortly."), { status: 429 }),
       );
     const value = json(pathname, { limit: answerLimit })
-      .then(read)
+      .then((result) => read(result as Raw))
       .catch((error) => {
         cache.delete(key);
-        if (error.status === 429) pausedUntil = now() + pauseFor;
+        if ((error as BrowseError | null)?.status === 429) pausedUntil = now() + pauseFor;
         throw error;
       });
     cache.delete(key);
     cache.set(key, { value, expires: now() + cacheFor });
-    if (cache.size > cacheSize) cache.delete(cache.keys().next().value);
+    if (cache.size > cacheSize) cache.delete(cache.keys().next().value!);
     return value;
   }
   const answer =
-    (run, statuses = [404, 429]) =>
+    (
+      run: (
+        input: RouteInput,
+        uncensored: boolean,
+        account: RouteAccount,
+      ) => Promise<Record<string, unknown>>,
+      statuses = [404, 429],
+    ): RouteRun =>
     async (account, input) => {
       const refused = account ? null : localRefusal(account);
       if (refused) return refused;
@@ -251,8 +317,12 @@ export function registerCivitaiBrowseRoutes(
       try {
         return { status: 200, payload: await run(input, uncensored, account) };
       } catch (error) {
-        const status = statuses.includes(error.status) ? error.status : 502;
-        return { status, payload: { ok: false, error: error.message } };
+        const code = (error as BrowseError | null)?.status;
+        const status = code && statuses.includes(code) ? code : 502;
+        return {
+          status,
+          payload: { ok: false, error: error instanceof Error ? error.message : String(error) },
+        };
       }
     };
   const unavailable = () => failure("That Civitai resource is unavailable.", 404);
@@ -270,7 +340,7 @@ export function registerCivitaiBrowseRoutes(
         if (!/^\d+$/.test(params.id) || !Number.isSafeInteger(id) || id < 1) throw unavailable();
         const mask = civitaiRatingMask(uncensored);
         const path = `images?imageId=${id}&browsingLevel=${mask}`;
-        const url = await cached(path, path, ({ items }) => {
+        const url = await cached(path, path, ({ items }: Listing<CivitaiImage>) => {
           const image = items?.find((item) => item.id === id);
           if (image?.type !== "image" || !matchesMediaRating(image, mask)) throw unavailable();
           return image.url;
@@ -282,7 +352,10 @@ export function registerCivitaiBrowseRoutes(
           await response.body?.cancel();
           throw failure("Civitai couldn't provide that image.", 502);
         }
-        const mime = response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+        const mime = (response.headers.get("Content-Type") || "")
+          .split(";")[0]
+          .trim()
+          .toLowerCase();
         const bytes = await limitedBody(response, maxImageBytes);
         return describeImage(account, { bytes, mime, signal: stop });
       },
@@ -296,7 +369,7 @@ export function registerCivitaiBrowseRoutes(
     "GET",
     "/api/civitai/enums",
     answer(() =>
-      cached("enums", "enums", (enums) => ({
+      cached("enums", "enums", (enums: { ActiveBaseModel?: string[] }) => ({
         baseModels: (enums.ActiveBaseModel || []).map(String),
       })),
     ),
@@ -311,31 +384,31 @@ export function registerCivitaiBrowseRoutes(
         const cursor = params.get("cursor") || "";
         params.delete("cursor");
         const page = civitaiPage(`/${view}${params.size ? `?${params}` : ""}`);
-        if (!page || cursor.length > 200)
+        if (!page || page.view === "model" || cursor.length > 200)
           throw Object.assign(new Error("Choose valid Civitai filters."), { status: 404 });
         const ratings =
           page.ratings.reduce((mask, rating) => mask | Number(rating), 0) &
           civitaiRatingMask(uncensored);
         if (page.ratings.length && !ratings) return { items: [], nextCursor: null };
         const pathname = listingPath(page, cursor, uncensored, ratings);
-        const showModel = (model) =>
+        const showModel = (model: CivitaiModel) =>
           (uncensored || !model.nsfw) && (!ratings || Boolean(Number(model.nsfwLevel) & ratings));
-        const listing = await cached(`${pathname} ${ratings} ${uncensored}`, pathname, (result) => {
-          const items = (result.items || []).filter((item) =>
-            view === "models"
-              ? showModel(item)
-              : ratings
-                ? matchesMediaRating(item, ratings)
-                : uncensored || safeLevel(item),
-          );
-          return {
-            items:
-              view === "models"
-                ? items.map((model) => modelSummary(model, uncensored, ratings))
-                : items.map(imageItem),
-            nextCursor: result.metadata?.nextCursor ? String(result.metadata.nextCursor) : null,
-          };
-        });
+        const key = `${pathname} ${ratings} ${uncensored}`;
+        const listing = await (view === "models"
+          ? cached(key, pathname, ({ items, metadata }: Listing<CivitaiModel>) => ({
+              items: (items ?? [])
+                .filter(showModel)
+                .map((model) => modelSummary(model, uncensored, ratings)),
+              nextCursor: metadata?.nextCursor ? String(metadata.nextCursor) : null,
+            }))
+          : cached(key, pathname, ({ items, metadata }: Listing<CivitaiImage>) => ({
+              items: (items ?? [])
+                .filter((item) =>
+                  ratings ? matchesMediaRating(item, ratings) : uncensored || safeLevel(item),
+                )
+                .map(imageItem),
+              nextCursor: metadata?.nextCursor ? String(metadata.nextCursor) : null,
+            })));
         if (
           view !== "models" ||
           cursor ||
@@ -358,8 +431,8 @@ export function registerCivitaiBrowseRoutes(
         const owned = await cached(
           `${pinPath} ${ratings} ${uncensored}`,
           pinPath,
-          ({ items = [] }) =>
-            items
+          ({ items }: Listing<CivitaiModel>) =>
+            (items ?? [])
               .filter((model) => known.has(model.id) && showModel(model))
               .map((model) => ({ ...modelSummary(model, uncensored, ratings), installed: true })),
         ).catch(() => []);
@@ -374,7 +447,7 @@ export function registerCivitaiBrowseRoutes(
       const page = civitaiPage(`/models/${params.id}`);
       if (page?.view !== "model") throw unavailable();
       const pathname = `models/${page.id}`;
-      return cached(`${pathname} ${uncensored}`, pathname, (model) => {
+      return cached(`${pathname} ${uncensored}`, pathname, (model: CivitaiModel) => {
         if (!uncensored && model.nsfw) throw unavailable();
         return modelDetail(model, uncensored);
       }).then(async (model) => {

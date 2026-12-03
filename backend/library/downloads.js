@@ -1,11 +1,11 @@
 import { isCivitaiHost } from "../../shared/civitai.ts";
-import { civitaiJson } from "../civitai/access.js";
+import { civitaiJson } from "../civitai/access.ts";
 import {
   civitaiFileSpec,
   civitaiLink,
   civitaiModelFiles,
   versionResource,
-} from "../civitai/import.js";
+} from "../civitai/import.ts";
 import { hfFetch, hfRevision } from "../hf-access.ts";
 import { loraCatalogue } from "../lora/info.ts";
 import { downloadState, existingCopy, startDownload } from "../model/downloads.ts";

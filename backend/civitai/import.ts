@@ -4,13 +4,14 @@ import { civitaiRatingMask, isCivitaiHost } from "../../shared/civitai.ts";
 import { a1111Samplers, a1111Schedules } from "../image-metadata.ts";
 import { civitaiAvailability } from "../library/availability.js";
 import { civitaiLinks } from "../library/sources.ts";
+import type { ModelProfile } from "../model/models.ts";
 import { modelLibraryUrl, refreshWorkerModels, workerModelFile } from "../worker-models.ts";
-import { civitaiAssetUrl, civitaiGenerationData, civitaiJson } from "./access.js";
+import { civitaiAssetUrl, civitaiGenerationData, civitaiJson } from "./access.ts";
 import { sameResourceFilename, workflowModelSources } from "./workflow.ts";
 
 const samplers = a1111Samplers;
 const schedules = a1111Schedules;
-const folders = {
+const folders: Record<string, string> = {
   Checkpoint: "checkpoints",
   "Diffusion Model": "diffusion_models",
   LORA: "loras",
@@ -19,7 +20,87 @@ const folders = {
   VAE: "vae",
 };
 
-export function civitaiLink(value, kind = "images") {
+export type CivitaiSourceImage = {
+  id: number;
+  type?: string;
+  url?: string;
+  width?: number;
+  height?: number;
+  meta?: Record<string, unknown>;
+  modelVersionIds?: number[];
+  username?: string;
+  baseModel?: string;
+};
+export type CivitaiFile = {
+  id: number;
+  name: string;
+  type: string;
+  primary?: boolean;
+  sizeKB?: number;
+  hashes?: { SHA256?: string };
+  metadata?: { fp?: string; size?: string };
+};
+export type CivitaiVersion = {
+  id: number;
+  modelId?: number;
+  name?: string;
+  baseModel?: string;
+  createdAt?: string;
+  description?: string;
+  files?: CivitaiFile[];
+  publishedAt?: string;
+  settings?: { strength?: unknown };
+  trainedWords?: string[];
+  model?: { type?: string; name?: string; mode?: string; nsfw?: boolean };
+};
+type DownloadSpec = {
+  id: string;
+  file?: string;
+  folder: string;
+  sha256: string;
+  url: string;
+  bytes?: number;
+};
+type ModelAssociation = {
+  modelVersionId?: number;
+  hash?: string;
+  weight?: unknown;
+  strength?: unknown;
+};
+export type ImportedResource = {
+  versionId?: number | string;
+  hash?: string;
+  weight?: number | null;
+  name?: string;
+  file?: string;
+  folder?: string;
+  nameOnly?: boolean;
+  supported?: boolean;
+  status?: "installed" | "conflict" | "missing" | "unsupported";
+  sha256?: string;
+  bytes?: number;
+  type?: string;
+  note?: string;
+  version?: string;
+  baseModel?: string;
+  sourceUrl?: string;
+  spec?: DownloadSpec | null;
+  trainedWords?: string[];
+  unavailable?: { reason: string; note: string };
+};
+type ResourceCatalogue = {
+  profiles?: Pick<ModelProfile, "id" | "kind" | "defaults" | "model" | "baseModel">[];
+  loras?: string[];
+  textEncoders?: string[];
+  vaes?: string[];
+};
+type ImportOptions = {
+  generation?: typeof civitaiGenerationData;
+  json?: typeof civitaiJson;
+  resolveSource?: (url: string, folder: string) => Promise<DownloadSpec>;
+};
+
+export function civitaiLink(value: unknown, kind = "images") {
   let url;
   try {
     url = new URL(String(value || "").trim());
@@ -52,13 +133,13 @@ export function civitaiLink(value, kind = "images") {
   return { id, versionId };
 }
 
-function number(value, min, max) {
+function number(value: unknown, min: number, max: number) {
   if (value === null || value === undefined || value === "") return undefined;
   const result = Number(value);
   return Number.isFinite(result) && result >= min && result <= max ? result : undefined;
 }
 
-export function imagePreset(image) {
+export function imagePreset(image: CivitaiSourceImage) {
   if (
     !image ||
     !Number.isSafeInteger(image.id) ||
@@ -69,17 +150,17 @@ export function imagePreset(image) {
   const metadata = image.meta && typeof image.meta === "object" ? image.meta : {};
   const meta = Object.hasOwn(metadata, "meta")
     ? metadata.meta && typeof metadata.meta === "object"
-      ? metadata.meta
+      ? (metadata.meta as Record<string, unknown>)
       : {}
     : metadata;
-  const warnings = [];
-  const settings = {};
+  const warnings: string[] = [];
+  const settings: Record<string, string | number> = {};
   for (const [key, raw, min, max] of [
     ["cfg", meta.cfgScale ?? meta["CFG scale"], 0, 100],
     ["height", String(meta.Size || "").split("x")[1] ?? image.height, 64, 16384],
     ["steps", meta.steps ?? meta.Steps, 1, 10000],
     ["width", String(meta.Size || "").split("x")[0] || image.width, 64, 16384],
-  ]) {
+  ] as const) {
     const value = number(raw, min, max);
     if (value !== undefined) settings[key] = value;
   }
@@ -88,7 +169,7 @@ export function imagePreset(image) {
     for (const [key, raw, min, max] of [
       ["fps", meta.fps ?? meta.frameRate, 1, 240],
       ["frames", meta.frames ?? meta.frameCount, 1, 100000],
-    ]) {
+    ] as const) {
       const value = number(raw, min, max);
       if (value !== undefined) settings[key] = value;
     }
@@ -119,7 +200,9 @@ export function imagePreset(image) {
     warnings.push(
       "This image has no generation metadata. You can save its source, but its settings cannot be recovered.",
     );
-  const resources = (Array.isArray(meta.civitaiResources) ? meta.civitaiResources : [])
+  const resources: ImportedResource[] = (
+    Array.isArray(meta.civitaiResources) ? meta.civitaiResources : []
+  )
     .filter((item) => Number.isSafeInteger(item?.modelVersionId) && item.modelVersionId > 0)
     .map((item) => ({
       versionId: item.modelVersionId,
@@ -210,7 +293,7 @@ export function imagePreset(image) {
     warnings.push("LoRA tags were found without exact resource versions; resolve them manually.");
   let previewUrl = "";
   try {
-    previewUrl = civitaiAssetUrl(image.url).href;
+    previewUrl = civitaiAssetUrl(image.url ?? "").href;
   } catch {
     /* No preview is still an importable preset. */
   }
@@ -236,13 +319,12 @@ export function imagePreset(image) {
 }
 
 /** Model files of a version that Studio can download: SafeTensors or GGUF, plain names only. */
-export function civitaiModelFiles(version) {
+export function civitaiModelFiles(version?: CivitaiVersion | null) {
+  const type = version?.model?.type || "";
   const fileTypes = [
     "Model",
-    ...(version?.model?.type === "Checkpoint" ? ["Diffusion Model"] : []),
-    ...(["Diffusion Model", "Text Encoder", "VAE"].includes(version?.model?.type)
-      ? [version.model.type]
-      : []),
+    ...(type === "Checkpoint" ? ["Diffusion Model"] : []),
+    ...(["Diffusion Model", "Text Encoder", "VAE"].includes(type) ? [type] : []),
   ];
   return (version?.files || []).filter(
     (file) =>
@@ -255,17 +337,21 @@ export function civitaiModelFiles(version) {
 }
 
 /** The folder a version's file goes to, or '' when Studio has no loader for its type. */
-export function civitaiFolder(version, file) {
+export function civitaiFolder(version: CivitaiVersion, file: CivitaiFile | null) {
   if (file?.type === "Diffusion Model") return "diffusion_models";
-  return Object.hasOwn(folders, version?.model?.type) ? folders[version.model.type] : "";
+  const type = version?.model?.type || "";
+  return Object.hasOwn(folders, type) ? folders[type] : "";
 }
 
 /** One file of a version as a download spec, or null when it has no checksum or isn't free. */
-export function civitaiFileSpec(version, file, { now = Date.now() } = {}) {
+export function civitaiFileSpec(
+  version: CivitaiVersion,
+  file: CivitaiFile | null,
+  { now = Date.now() } = {},
+) {
   const folder = civitaiFolder(version, file);
-  const sha256 = /^[a-f0-9]{64}$/i.test(file?.hashes?.SHA256 || "")
-    ? file.hashes.SHA256.toLowerCase()
-    : "";
+  const hash = file?.hashes?.SHA256;
+  const sha256 = hash && /^[a-f0-9]{64}$/i.test(hash) ? hash.toLowerCase() : "";
   if (!folder || !file || !sha256 || !civitaiAvailability(version, file, { now }).available)
     return null;
   return {
@@ -286,20 +372,20 @@ export function civitaiFileSpec(version, file, { now = Date.now() } = {}) {
   };
 }
 
-/**
- * A version's primary file as a resource. Paid, early-access and restricted files get no download spec.
- * @param {number | null} [weight]
- */
-export function versionResource(version, weight = 1, { now = Date.now() } = {}) {
+/** A version's primary file as a resource. Paid, early-access and restricted files get no download spec. */
+export function versionResource(
+  version: CivitaiVersion,
+  weight: number | null | undefined = 1,
+  { now = Date.now() } = {},
+) {
   if (!Number.isSafeInteger(version?.id) || version.id < 1)
     throw new Error("Civitai did not return a model version.");
   const files = civitaiModelFiles(version);
   const file = files.find((item) => item.primary) || files[0];
   const folder = file ? civitaiFolder(version, file) : civitaiFolder(version, null);
-  const sha256 = /^[a-f0-9]{64}$/i.test(file?.hashes?.SHA256 || "")
-    ? file.hashes.SHA256.toLowerCase()
-    : "";
-  const access = file ? civitaiAvailability(version, file, { now }) : { available: true };
+  const hash = file?.hashes?.SHA256;
+  const sha256 = hash && /^[a-f0-9]{64}$/i.test(hash) ? hash.toLowerCase() : "";
+  const access = file ? civitaiAvailability(version, file, { now }) : { available: true as const };
   const spec = file ? civitaiFileSpec(version, file, { now }) : null;
   return {
     versionId: version.id,
@@ -332,27 +418,28 @@ export function versionResource(version, weight = 1, { now = Date.now() } = {}) 
 }
 
 export async function importCivitaiImage(
-  value,
+  value: unknown,
   {
     generation = civitaiGenerationData,
     json = civitaiJson,
     resolveSource = async (url, folder) =>
       (await import("../library/downloads.js")).resolveModelLink(url, folder),
-  } = {},
+  }: ImportOptions = {},
 ) {
   const { id } = civitaiLink(value);
-  const response = await json(
+  const response = (await json(
     `images?imageId=${id}&withMeta=true&browsingLevel=${civitaiRatingMask(true)}`,
-  );
+  )) as { items?: CivitaiSourceImage[] };
   const image = response.items?.find((item) => item.id === id);
   if (!image) throw new Error("That image is unavailable. Check its link and your Civitai token.");
   const preset = imagePreset(image);
-  const resources = [];
+  const resources: ImportedResource[] = [];
   const sourceFiles = workflowModelSources(preset.sourceMetadata);
   for (const source of sourceFiles) {
     try {
       const spec = await resolveSource(source.url, source.folder);
       if (
+        !spec.file ||
         spec.file !== source.file ||
         spec.folder !== source.folder ||
         !/^[a-f0-9]{64}$/i.test(spec.sha256 || "")
@@ -381,11 +468,13 @@ export async function importCivitaiImage(
   let associations = preset.resources.filter((resource) => !resource.nameOnly);
   if (!associations.length) {
     try {
-      const data = await generation(id);
+      const data = (await generation(id)) as { resources?: ModelAssociation[] } | null;
       associations = (Array.isArray(data?.resources) ? data.resources : [])
         .filter(
           (resource) =>
-            Number.isSafeInteger(resource.modelVersionId) && resource.modelVersionId > 0,
+            resource.modelVersionId !== undefined &&
+            Number.isSafeInteger(resource.modelVersionId) &&
+            resource.modelVersionId > 0,
         )
         .map((resource) => ({
           versionId: resource.modelVersionId,
@@ -402,9 +491,9 @@ export async function importCivitaiImage(
   // Keep provider requests bounded and avoid bursting a large LoRA stack.
   for (const item of associations.slice(0, 24)) {
     try {
-      const version = await json(
+      const version = (await json(
         item.hash ? `model-versions/by-hash/${item.hash}` : `model-versions/${item.versionId}`,
-      );
+      )) as CivitaiVersion;
       const resource = versionResource(version, item.weight);
       const named = preset.resources.find(
         (entry) =>
@@ -412,12 +501,15 @@ export async function importCivitaiImage(
           entry.folder === resource.folder &&
           sameResourceFilename(entry.file, resource.file),
       );
-      if (resource.weight === null && named) resource.weight = named.weight;
+      if (resource.weight === null && named?.weight !== undefined) resource.weight = named.weight;
       // The workflow records the actual variant; a model-version primary may be a different precision.
       const recordedModels = resources.filter((entry) =>
-        ["checkpoints", "diffusion_models"].includes(entry.folder),
+        ["checkpoints", "diffusion_models"].includes(entry.folder || ""),
       );
-      if (["checkpoints", "diffusion_models"].includes(resource.folder) && recordedModels.length) {
+      if (
+        ["checkpoints", "diffusion_models"].includes(resource.folder || "") &&
+        recordedModels.length
+      ) {
         if (
           version.files?.some((file) =>
             recordedModels.some((entry) => entry.sha256 === file.hashes?.SHA256?.toLowerCase()),
@@ -468,13 +560,12 @@ export async function importCivitaiImage(
  * (the Library's list) never reads a model: a known checksum decides,
  * otherwise the same file name and size count as installed (marked
  * `unverified`); Library › Imports hashes them once in the background.
- * @param {unknown} preset
- * @param {{ profiles?: Pick<import("../model/models.ts").ModelProfile, "id" | "kind" | "defaults" | "model" | "baseModel">[], loras?: string[], textEncoders?: string[], vaes?: string[] }} [catalogue]
- * @param {{ verify?: boolean }} [options]
  */
-export async function matchResources(
-  preset,
-  { profiles = [], loras = [], textEncoders = [], vaes = [] } = {},
+export async function matchResources<
+  Preset extends { resources: ImportedResource[]; type?: string },
+>(
+  preset: Preset,
+  { profiles = [], loras = [], textEncoders = [], vaes = [] }: ResourceCatalogue = {},
   { verify = true } = {},
 ) {
   const workerUrl = modelLibraryUrl();
@@ -499,17 +590,19 @@ export async function matchResources(
     for (const name of [...new Set(candidates)]) {
       if (typeof name !== "string" || path.isAbsolute(name) || name.split(/[\\/]/).includes(".."))
         continue;
-      const folders = ["checkpoints", "diffusion_models"].includes(resource.folder)
+      const folders = ["checkpoints", "diffusion_models"].includes(resource.folder || "")
         ? ["checkpoints", "diffusion_models"]
         : [resource.folder];
       for (const folder of folders) {
+        if (!folder) continue;
         const file = remote.files.find((item) => item.path === `${folder}/${name}`);
         if (!file) continue;
         const sameName = resource.nameOnly
           ? sameResourceFilename(name, resource.file)
           : path.basename(name) === resource.file;
         // Civitai rounds sizeKB; use a small tolerance to find renamed files.
-        const sameSize = Boolean(resource.bytes) && Math.abs(file.size - resource.bytes) <= 2048;
+        const sameSize =
+          Boolean(resource.bytes) && Math.abs(file.size - (resource.bytes || 0)) <= 2048;
         if (!sameName && !sameSize) continue;
         if (resource.nameOnly && sameName) {
           localName = name;
@@ -534,7 +627,7 @@ export async function matchResources(
       if (localName) break;
     }
     if (localName) conflict = false;
-    if (localName && ["checkpoints", "diffusion_models"].includes(resource.folder))
+    if (localName && ["checkpoints", "diffusion_models"].includes(resource.folder || ""))
       profileId =
         profiles.find(
           (item) =>

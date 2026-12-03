@@ -3,8 +3,8 @@ import fs from "node:fs";
 import type { Application, Request, RequestHandler, Response } from "express";
 import sharp from "sharp";
 
-import { civitaiFetch, civitaiJson, limitedBody } from "./civitai/access.js";
-import { importCivitaiImage, matchResources } from "./civitai/import.js";
+import { civitaiFetch, civitaiJson, limitedBody } from "./civitai/access.ts";
+import { importCivitaiImage, matchResources } from "./civitai/import.ts";
 import {
   type ImportedPreset,
   type ImportedPresetItem,
@@ -67,7 +67,7 @@ export function registerPresetRoutes(
     catalogue?: Awaited<ReturnType<PresetOptions["models"]>>,
     { verify = true } = {},
   ) => {
-    const resolved: ImportedPreset = await matchResources(preset, catalogue || (await models()), {
+    const resolved = await matchResources(preset, catalogue || (await models()), {
       verify,
     });
     resolved.downloadWarnings = (resolved.downloadWarnings || []).filter((warning) =>

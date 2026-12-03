@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import { isCivitaiHost } from "../../shared/civitai.ts";
-import { civitaiFetch, civitaiTokenStatus } from "../civitai/access.js";
+import { civitaiFetch, civitaiTokenStatus } from "../civitai/access.ts";
 import { digest } from "../domain/values.ts";
 // Every catalogue request goes through Hugging Face access: token and mirror (hf-access.ts).
 import { hfFetch as fetch, hfAccessNote, hfMirrored, hfTokenValue } from "../hf-access.ts";

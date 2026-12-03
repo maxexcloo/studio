@@ -17,7 +17,12 @@
  */
 import path from "node:path";
 
-import { civitaiFileSpec, civitaiModelFiles } from "../civitai/import.js";
+import {
+  type CivitaiFile,
+  type CivitaiVersion,
+  civitaiFileSpec,
+  civitaiModelFiles,
+} from "../civitai/import.ts";
 import type { hfRevision } from "../hf-access.ts";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
@@ -25,12 +30,7 @@ import { logger } from "../runtime/crash-log.ts";
 import { civitaiAvailability } from "./availability.js";
 import { splitCatalogueKey } from "./catalogue.js";
 import { shareFamily } from "./offers.ts";
-import {
-  type CivitaiFile,
-  type CivitaiModel,
-  type CivitaiVersion,
-  civitaiLinks,
-} from "./sources.ts";
+import { type CivitaiModel, civitaiLinks } from "./sources.ts";
 
 type Source = {
   modelId?: number;

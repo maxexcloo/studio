@@ -127,7 +127,7 @@ test("worker model transport pins the backend, streams Unicode-labelled weights 
       .digest("hex"),
   );
 
-  const { matchResources } = await import("./civitai/import.js");
+  const { matchResources } = await import("./civitai/import.ts");
   const matched = await matchResources(
     {
       resources: [
@@ -218,7 +218,7 @@ test("Civitai matching reads the Model Library worker's files, not the image wor
     { id: "library", url: `http://127.0.0.1:${server.address().port}`, capabilities: ["models"] },
   ]);
   reloadWorkers();
-  const { matchResources } = await import("./civitai/import.js");
+  const { matchResources } = await import("./civitai/import.ts");
   const matched = await matchResources(
     { resources: [{ folder: "loras", file: "kept.safetensors", nameOnly: true, supported: true }] },
     { loras: ["kept.safetensors"] },

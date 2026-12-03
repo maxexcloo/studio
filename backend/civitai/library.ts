@@ -8,29 +8,13 @@ import { addGalleryItems, galleryItem } from "../gallery/store.js";
 import { startLibraryDownload } from "../library/downloads.js";
 import { writeBytesFileAsync } from "../persistence/json-store.ts";
 import { probeVideo } from "../video-previews.ts";
-import { civitaiFetch, limitedBody } from "./access.js";
-import { parametersText } from "./civitai.js";
-import { matchResources } from "./import.js";
+import { civitaiFetch, limitedBody } from "./access.ts";
+import { parametersText } from "./civitai.ts";
+import { type ImportedResource, matchResources } from "./import.ts";
 
-type PresetResource = {
-  file?: string;
-  folder?: string;
+type PresetResource = ImportedResource & {
   localName?: string;
-  name?: string;
   profileId?: string;
-  sha256?: string;
-  spec?: {
-    id: string;
-    file?: string;
-    folder: string;
-    sha256: string;
-    url: string;
-    bytes?: number;
-  } | null;
-  status?: string;
-  supported?: boolean;
-  versionId?: string | number;
-  weight?: number | null;
 };
 type PresetMetadata = {
   baseModel?: string;

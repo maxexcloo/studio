@@ -9,8 +9,8 @@
  * Nothing here downloads, writes or deletes. Dependencies are injected so tests run offline.
  */
 import { loraCompatibility } from "../../shared/profiles.ts";
-import type { civitaiJson } from "../civitai/access.js";
-import { civitaiLink } from "../civitai/import.js";
+import type { civitaiJson } from "../civitai/access.ts";
+import { civitaiLink } from "../civitai/import.ts";
 import type { HfRequest } from "../hf-access.ts";
 import type { workerInventory } from "../worker-models.ts";
 import { civitaiAvailability } from "./availability.js";
@@ -154,7 +154,7 @@ function loraFits(families: string[], profiles: LookupProfile[], targets: (Targe
 
 /**
  * Looks up a link or a search without importing it.
- *   json(path)              Civitai REST (civitai/access.js civitaiJson)
+ *   json(path)              Civitai REST (civitai/access.ts civitaiJson)
  *   hfRequest(url, init)    Hugging Face (hf-access.ts hfFetch)
  *   inspect(want)           whether a file is installed (library/routes.js inspectInstalled)
  *   families(baseModel)     families a base model names (lora/info.ts familiesFromMetadata)
@@ -201,7 +201,7 @@ export async function lookupLibrary(
     const search = new URLSearchParams({ limit: String(maxSearchResults), query: words });
     if (type) search.set("types", civitaiTypes[type]);
     if (baseModel) search.set("baseModels", String(baseModel).trim().slice(0, 80));
-    const found: { items?: LookupModel[] } | null = await json(`models?${search}`);
+    const found = (await json(`models?${search}`)) as { items?: LookupModel[] } | null;
     const models = (Array.isArray(found?.items) ? found.items : []).slice(0, maxSearchResults);
     return {
       query: words,
@@ -259,8 +259,11 @@ export async function lookupLibrary(
       return pending;
     };
     const { id } = civitaiLink(url, "models");
-    const [model, resolved]: [LookupModel, Awaited<ReturnType<typeof resolveCivitaiModel>>] =
-      await Promise.all([cached(`models/${id}`), resolveCivitaiModel(url, { json: cached })]);
+    const [rawModel, resolved] = await Promise.all([
+      cached(`models/${id}`),
+      resolveCivitaiModel(url, { json: cached }),
+    ]);
+    const model = rawModel as LookupModel;
     const chosen = resolved.resources[0]?.want?.source?.versionId;
     return {
       provider: "civitai",

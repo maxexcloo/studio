@@ -21,7 +21,7 @@ import { mediaFile, mediaParams } from "../persistence/media-paths.ts";
 
 /* ------------------------------------------------------------ Names */
 
-const samplerNames = {
+const samplerNames: Record<string, string> = {
   euler: "Euler",
   euler_ancestral: "Euler a",
   heun: "Heun",
@@ -40,7 +40,7 @@ const samplerNames = {
   lcm: "LCM",
 };
 
-const scheduleNames = {
+const scheduleNames: Record<string, string> = {
   karras: "Karras",
   exponential: "Exponential",
   sgm_uniform: "SGM Uniform",
@@ -61,17 +61,40 @@ function stem(name = "") {
     .replace(/\.(safetensors|ckpt|pt|pth|bin|gguf|sft)$/i, "");
 }
 
-function field(value) {
+function field(value: unknown) {
   const text = String(value);
   return /[,:"]/.test(text) ? JSON.stringify(text) : text;
 }
+
+type ParametersBody = {
+  loras?: unknown;
+  prompt?: unknown;
+  negative?: unknown;
+  modelName?: string;
+  model?: string;
+  steps?: unknown;
+  sampler?: string;
+  scheduler?: string;
+  cfg?: unknown;
+  seed?: unknown;
+  width?: unknown;
+  height?: unknown;
+  referenceAssets?: readonly unknown[];
+  denoise?: unknown;
+};
+type Dimensions = { width?: number; height?: number };
+type Output = { url?: string; type?: string; seed?: unknown };
+type PngOptions = Dimensions & { hashes?: Record<string, string> };
 
 /**
  * The A1111 "parameters" text for one image. `hashes` maps a model or LoRA
  * file name to its AutoV2 hash (first ten hex digits of its SHA-256), for
  * those already worked out.
  */
-export function parametersText(body = {}, { width = 0, height = 0, hashes = {} } = {}) {
+export function parametersText(
+  body: ParametersBody = {},
+  { width = 0, height = 0, hashes = {} }: PngOptions = {},
+) {
   const loras = (Array.isArray(body.loras) ? body.loras : []).filter(
     (lora) => lora?.name && lora.enabled !== false,
   );
@@ -83,7 +106,7 @@ export function parametersText(body = {}, { width = 0, height = 0, hashes = {} }
   if (String(body.negative || "").trim())
     lines.push(`Negative prompt: ${String(body.negative).trim()}`);
   const modelFile = body.modelName || body.model || "";
-  const settings = [];
+  const settings: [string, string | number][] = [];
   if (Number(body.steps) > 0) settings.push(["Steps", Number(body.steps)]);
   if (body.sampler) settings.push(["Sampler", a1111Sampler(body.sampler)]);
   if (body.scheduler && body.scheduler !== "normal")
@@ -112,7 +135,7 @@ export function parametersText(body = {}, { width = 0, height = 0, hashes = {} }
 
 /* ------------------------------------------------------------ Writing */
 
-function outputFile(output) {
+function outputFile(output?: Output | null) {
   const media = mediaParams(output?.url);
   return media ? mediaFile(media.filename, media.subfolder) : null;
 }
@@ -123,11 +146,16 @@ function outputFile(output) {
  * it is. Never rejects: a run's images matter more than their tags. Resolves to
  * how many it wrote.
  */
-export async function writeCivitaiParameters(outputs, body) {
+export async function writeCivitaiParameters(
+  outputs: readonly (Output | null)[] | null | undefined,
+  body: ParametersBody,
+) {
   const files = (outputs || [])
     .filter((output) => output?.type !== "video")
     .map((output) => ({ file: outputFile(output), seed: output?.seed ?? body.seed }))
-    .filter(({ file }) => file && /\.png$/i.test(file));
+    .filter((entry): entry is { file: string; seed: unknown } =>
+      Boolean(entry.file && /\.png$/i.test(entry.file)),
+    );
   const results = await Promise.all(
     files.map(async ({ file, seed }) => {
       try {

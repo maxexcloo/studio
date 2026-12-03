@@ -1,5 +1,5 @@
 import { type QueueMedia, type QueueProgress, finishedItemStatuses } from "../shared/queue.ts";
-import { writeCivitaiParameters } from "./civitai/civitai.js";
+import { writeCivitaiParameters } from "./civitai/civitai.ts";
 import { workerUrl } from "./comfy/backends.ts";
 import { comfy, comfyOn, normalizeComfyError, noteComfyReachable } from "./comfy/comfy.ts";
 import { type WorkerFailure, cancelPrompt, promptTracker } from "./comfy/queue.ts";

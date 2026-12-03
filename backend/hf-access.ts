@@ -8,7 +8,7 @@
  *     proxy) instead of huggingface.co.
  */
 
-import { limitedBody } from "./civitai/access.js";
+import { limitedBody } from "./civitai/access.ts";
 
 const tokenKeys = ["HF_TOKEN", "HUGGING_FACE_HUB_TOKEN"];
 
