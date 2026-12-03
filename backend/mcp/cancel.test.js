@@ -148,13 +148,14 @@ test("SDK Cancel All counts a pending cancellation without a requested flag", as
   assert.deepEqual(f.providerCalls, []);
 });
 
-test("SDK Cancel All counts real route confirmations and acknowledged requests, excluding provider errors", async (t) => {
+test("SDK Stop All distinguishes confirmed stops from requests and provider errors", async (t) => {
   const f = await fixture(t);
   const reply = data(await f.call("queue", { action: "cancel_all", scope: "account" }));
   assert.deepEqual(reply, {
     scope: "account",
-    cancelled: 3,
-    note: "Some jobs could not confirm their cancel; check queue list.",
+    cancelled: 2,
+    cancel_requested: 1,
+    note: "Studio could not confirm some stops. Check the queue. Some jobs are still stopping and may finish and be saved.",
   });
   assert.deepEqual(
     f.requests.map(({ method, route }) => [method, route]),
@@ -182,9 +183,31 @@ test("SDK Cancel All counts real route confirmations and acknowledged requests, 
     assert.deepEqual(f.store.job(f.jobs[name].ownerId, name), f.jobs[name]);
   assert.deepEqual(data(await f.call("queue", { action: "cancel_all", scope: "account" })), {
     scope: "account",
-    cancelled: 1,
-    note: "Some jobs could not confirm their cancel; check queue list.",
+    cancelled: 0,
+    cancel_requested: 1,
+    note: "Studio could not confirm some stops. Check the queue. Some jobs are still stopping and may finish and be saved.",
   });
+});
+
+test("SDK group Stop reports a running stop request and keeps the job visible", async (t) => {
+  const f = await fixture(t);
+  for (const name of ["pending", "requested"]) f.store.save({ ...f.jobs[name], queueSet: "group" });
+
+  assert.deepEqual(data(await f.call("queue", { action: "cancel", group_id: "set:group" })), {
+    group_id: "set:group",
+    cancelled: 1,
+    cancel_requested: 1,
+    note: "Some jobs are still stopping and may finish and be saved.",
+  });
+  const { jobs } = data(await f.call("queue", { action: "list" }));
+  assert.equal(
+    jobs.some(({ job_id }) => job_id === "pending"),
+    false,
+  );
+  const running = jobs.find(({ job_id }) => job_id === "requested");
+  assert.equal(running.status, "running");
+  assert.equal(running.cancelling, true);
+  assert.deepEqual(f.providerCalls, ["requested"]);
 });
 
 test("SDK Cancel All stops only the calling chat's work unless asked for the account", async (t) => {
