@@ -6,7 +6,7 @@ import type { SavedResultSteps } from "./suggestions.ts";
 import type { PromptWriter } from "./taste.ts";
 
 export interface EnrichItem extends CaptionItem {
-  /** Where an imported upload came from (gallery/reddit.js); its title is a hint. */
+  /** Where an imported upload came from (gallery/reddit.ts); its title is a hint. */
   source?: { title?: string };
 }
 /** The idle work behind one task (domain/idle-work.ts take), which still does what enrich leaves. */

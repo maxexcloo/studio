@@ -26,8 +26,8 @@ import { resolutions, videoResolutions } from "../../shared/resolution.ts";
 import { promptWords, shortTitle } from "../../shared/titles.ts";
 import { upscaleEngines, upscaleQualities, upscaleTargets } from "../../shared/upscale.ts";
 import { profileAspectSize } from "../domain/generation-defaults.ts";
-import { maxResultCaption } from "../gallery/records.js";
-import { recommendedNegative } from "../lora/prompts.js";
+import { maxResultCaption } from "../gallery/records.ts";
+import { recommendedNegative } from "../lora/prompts.ts";
 import { savedDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { promptStyleStore } from "../prompt-styles.ts";
 import { logWarning } from "../runtime/crash-log.ts";
@@ -62,7 +62,7 @@ import {
   fullBodyPerson,
   promptListProblem,
   requestedCount,
-} from "./prompt-checks.js";
+} from "./prompt-checks.ts";
 import { compactGuide } from "./prompting.js";
 import { uploadResultPrefix } from "./reference-uploads.js";
 import { output, shortPrompt } from "./results.js";
@@ -75,7 +75,7 @@ import {
   tierOf,
   waitingNote,
   workerState,
-} from "./tiers.js";
+} from "./tiers.ts";
 
 // A preview's prompts wait this long for the user's go-ahead.
 const previewMs = 30 * 60 * 1000;
@@ -131,7 +131,7 @@ const turnImages = new Map();
 const turnGenerates = new Map();
 const outputCount = (jobs) => jobs.reduce((total, job) => total + (job.images || 1), 0);
 const setTitle = z.string().trim().min(1).max(80);
-// Kept short in the schema: gallery/records.js storedResultSet trims what it stores.
+// Kept short in the schema: gallery/records.ts storedResultSet trims what it stores.
 const cardContext = z.object({ name: z.string(), description: z.string().optional() });
 // Stored on the results, where Studio's prompt writers keep the story's names in follow-ups.
 const chatContext = z

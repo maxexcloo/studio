@@ -1,6 +1,6 @@
 # Sample Profiles
 
-These sample profiles seed a data folder that has never held a profile ([startup seeding](../../backend/profile/seed.js)); Studio owns them in its data directory from then on. To add one later, import its JSON in **Library › Profiles**. Each worker still needs the model files and custom nodes its profile uses.
+These sample profiles seed a data folder that has never held a profile ([startup seeding](../../backend/profile/seed.ts)); Studio owns them in its data directory from then on. To add one later, import its JSON in **Library › Profiles**. Each worker still needs the model files and custom nodes its profile uses.
 
 A Studio profile has a `studio` block that maps graph inputs to the composer's controls. For a profile that runs on ComfyUI, use the nodes from its API workflow export.
 

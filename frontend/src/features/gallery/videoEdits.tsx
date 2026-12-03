@@ -6,7 +6,7 @@ import { queueQuery } from "../generation/Queue";
 import { galleryKey } from "./queries";
 import { useItemMutation } from "./useItemMutation";
 
-/** A video edit backend/gallery/video-edits.js saves as a new version of the clip. */
+/** A video edit backend/gallery/video-edits.ts saves as a new version of the clip. */
 export type VideoEdit = { kind: "reverse" | "loop" | "smooth" | "slow" };
 
 /** Edit › a video edit; the original stays and the edited clip joins its versions. */

@@ -227,7 +227,7 @@ test("an administrator that turns LoRAs or Uncensored Models off loses them for 
   const narrowed = effectiveAccountAccess(account, {}, null, { uncensoredModels: false });
   assert.equal(narrowed.role, "administrator");
   assert.equal(hasFullAccess(narrowed), false, "generation checks its pick");
-  // The model list (model/catalogue.js) and generation (generation-routes.ts) use these checks.
+  // The model list (model/catalogue.ts) and generation (generation-routes.ts) use these checks.
   assert.deepEqual(visibleGenerationProfiles(profiles, narrowed), [grok, drafted, plain]);
   assert.equal(mayUseGenerationProfile(narrowed, uncensored), false);
   assert.equal(mayUseFeature(narrowed, "uncensoredModels"), false, "Dream's Uncensored");

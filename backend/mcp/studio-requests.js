@@ -3,7 +3,7 @@ import querystring from "node:querystring";
 import { outputFilenameBelongsToRequest } from "../account-ownership.ts";
 import { accountAccessForId } from "../account-store.js";
 import { comfyFile, inDotFolder, localOutputFile } from "../comfy/comfy.js";
-import { comfyView, outputMime, ownerMediaTypes } from "../comfy/media-routes.js";
+import { comfyView, outputMime, ownerMediaTypes } from "../comfy/media-routes.ts";
 import { findDirectRoute } from "../domain/direct-route.ts";
 import { queuePriority } from "../domain/store.ts";
 import { filterVisibleGallery, galleryJobItems } from "../gallery/store.js";

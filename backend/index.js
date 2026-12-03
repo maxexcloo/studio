@@ -52,7 +52,7 @@ import {
   port,
   setListeningPort,
 } from "./comfy/comfy.js";
-import { registerComfyMediaRoutes } from "./comfy/media-routes.js";
+import { registerComfyMediaRoutes } from "./comfy/media-routes.ts";
 import { cancelPrompt } from "./comfy/queue.js";
 import { forgetComfyRun } from "./comfy/traces.js";
 import { customImageBatchSize, loadCustomWorkflows, userWorkflowsDir } from "./custom-workflows.ts";
@@ -102,10 +102,11 @@ import {
   tasteSignal,
 } from "./domain/taste.ts";
 import { createTitler } from "./domain/titles.ts";
-import { registerGalleryImportRoute } from "./gallery/import.js";
-import { registerLinkImportRoute } from "./gallery/links.js";
-import { failedQueueItem, listedRecord, makePendingItems } from "./gallery/records.js";
-import { registerRecreateRoute } from "./gallery/recreate.js";
+import { importedImageFile, outputFileSize } from "./gallery/files.ts";
+import { registerGalleryImportRoute } from "./gallery/import.ts";
+import { registerLinkImportRoute } from "./gallery/links.ts";
+import { failedQueueItem, listedRecord, makePendingItems } from "./gallery/records.ts";
+import { registerRecreateRoute } from "./gallery/recreate.ts";
 import {
   registerGalleryDeleteRoute,
   registerGalleryErrorRoutes,
@@ -127,10 +128,8 @@ import {
   galleryRevisionValue,
   hasGalleryItems,
   hasGalleryMedia,
-  importedImageFile,
   isGalleryHidden,
   onGalleryFilesDeleted,
-  outputFileSize,
   putGalleryItems,
   recordsFromComfyHistory,
   removeGalleryItems,
@@ -143,7 +142,7 @@ import {
   visibleGallery,
   visibleGenerationItems,
 } from "./gallery/store.js";
-import { registerVideoEditRoutes } from "./gallery/video-edits.js";
+import { registerVideoEditRoutes } from "./gallery/video-edits.ts";
 import { createGenerationQueue } from "./generation-queue.ts";
 import { createGenerationSubmission } from "./generation-routes.ts";
 import { composeWorkflowPrompt } from "./graphs.ts";
@@ -157,19 +156,19 @@ import { createJobRecovery } from "./job-recovery.ts";
 import { jobs, setTerminalJob } from "./jobs.js";
 import { modelFileReferences, profileDefinitions } from "./library/file-users.js";
 import { importStore } from "./library/imports.js";
-import { fillVideoMetadata } from "./library/library.js";
+import { fillVideoMetadata } from "./library/library.ts";
 import { registerLibraryRoutes } from "./library/routes.js";
-import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.js";
+import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.ts";
 import {
   catalogueLoraInfo,
   familiesFromMetadata,
   loraCatalogue,
   loraInfos,
   uncensoredLoraNames,
-} from "./lora/info.js";
-import { withLoraTriggers } from "./lora/prompts.js";
-import { registerLoraRoutes } from "./lora/routes.js";
-import { loadLoraLibrary } from "./lora/stacks.js";
+} from "./lora/info.ts";
+import { withLoraTriggers } from "./lora/prompts.ts";
+import { registerLoraRoutes } from "./lora/routes.ts";
+import { loadLoraLibrary } from "./lora/stacks.ts";
 import { registerMcpRoutes } from "./mcp/mcp.js";
 import { registerChatChoiceRoutes } from "./mcp/project.js";
 import { createMcpDomainRequest, resolveSignedMcpResult } from "./mcp/studio-requests.js";
@@ -180,9 +179,9 @@ import {
   dreamCatalogue,
   modelsForAccount,
   withPreferredDefaults,
-} from "./model/catalogue.js";
+} from "./model/catalogue.ts";
 import { registerModelDownloadRoutes } from "./model/download-routes.js";
-import { buildProfile, offlineModelResult } from "./model/models.js";
+import { buildProfile, offlineModelResult } from "./model/models.ts";
 import { registerModelRoutes } from "./model/routes.js";
 import {
   accountForRequest,
@@ -206,7 +205,7 @@ import { registerPresetRoutes } from "./preset-routes.ts";
 import { registerProfileEditorRoutes, repointProfiles } from "./profile/editor.js";
 import { draftCheckpointProfile } from "./profile/import-draft.js";
 import { registerProfileRoutes } from "./profile/routes.js";
-import { seedSamples } from "./profile/seed.js";
+import { seedSamples } from "./profile/seed.ts";
 import { guideStore, profileStore } from "./profile/store.js";
 import { registerPromptHistoryRoutes } from "./prompt-history-routes.ts";
 import { createPromptStage } from "./prompt-stage.ts";
@@ -231,7 +230,7 @@ import { routeLabel, track, tracked, watchEventLoop } from "./runtime/event-loop
 import { createLocalText, createServicesObserver, parkedWorkers } from "./runtime/services.ts";
 import { installShutdown } from "./runtime/shutdown.ts";
 import { registerStatusRoutes } from "./status-routes.ts";
-import { registerUpscaleRoutes } from "./upscale/routes.js";
+import { registerUpscaleRoutes } from "./upscale/routes.ts";
 import { createUsageStatistics, registerUsageStatisticsRoutes } from "./usage-statistics.ts";
 import { filledNegative } from "./validation.ts";
 import {
@@ -285,7 +284,7 @@ app.use((req, res, next) => {
 // Before anything reads a body: other websites and rebound hostnames stop here (request-guard.ts).
 app.use(requestGuard({ network: networkListening }));
 // Once per start and safe to repeat: the samples seed an empty data folder, then the catalogue
-// takes in the model manifest (profile/seed.js, library/catalogue.js).
+// takes in the model manifest (profile/seed.ts, library/catalogue.js).
 for (const [name, migrate] of [
   ["seed", () => seedSamples({ dataDir, workflowsDir: userWorkflowsDir, store: profileStore() })],
   ["catalogue", () => loraCatalogue().migrate()],
@@ -382,7 +381,7 @@ const directCloud =
 // Gallery pages and model lists travel compressed to phones and tablets; this computer skips the work.
 app.use(compressJson({ skip: (req) => clientOf(req).thisComputer }));
 const store = new Store(runtimeDatabase(dataDir), (job) => dream.ceilingError(job));
-// The media catalogue across every worker, and each worker's ComfyUI context (model/catalogue.js).
+// The media catalogue across every worker, and each worker's ComfyUI context (model/catalogue.ts).
 const catalogue = createModelCatalogue({ store, runtime, directCloud });
 const {
   catalogueModels,

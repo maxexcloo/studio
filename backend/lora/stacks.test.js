@@ -6,7 +6,7 @@ import test from "node:test";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-loras-"));
 process.env.STUDIO_DATA_DIR = dir;
-const { applyLoraOps, forgetLora, loadLoraLibrary } = await import("./stacks.js");
+const { applyLoraOps, forgetLora, loadLoraLibrary } = await import("./stacks.ts");
 const { ownerDocumentName, readRuntimeDocument, runtimeDatabase } =
   await import("../persistence/runtime.ts");
 const { Store } = await import("../domain/store.ts");

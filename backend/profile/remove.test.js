@@ -6,7 +6,7 @@ import test from "node:test";
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-profile-remove-"));
 process.env.STUDIO_DATA_DIR = temporary;
-const { removeProfile } = await import("./remove.js");
+const { removeProfile } = await import("./remove.ts");
 const { profileStore } = await import("./store.js");
 const { readEditableProfile } = await import("./editor.js");
 const { userWorkflowsDir } = await import("../custom-workflows.ts");

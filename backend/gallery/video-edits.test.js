@@ -11,7 +11,7 @@ const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-video-edits-"));
 process.env.STUDIO_DATA_DIR = temporary;
 process.env.STUDIO_MULTI_USER = "1";
 const [{ registerVideoEditRoutes }, { Store }, media, previews] = await Promise.all([
-  import("./video-edits.js"),
+  import("./video-edits.ts"),
   import("../domain/store.ts"),
   import("../persistence/media-paths.ts"),
   import("../video-previews.ts"),

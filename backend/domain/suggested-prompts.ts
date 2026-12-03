@@ -5,7 +5,7 @@ import type { PromptWriter } from "./taste.ts";
 export interface SuggestedPromptItem extends IdleItem {
   prompt?: string;
   caption?: { text?: string };
-  /** Where an imported upload came from (gallery/reddit.js); its title is a hint. */
+  /** Where an imported upload came from (gallery/reddit.ts); its title is a hint. */
   source?: { title?: string };
   /** A prompt that would recreate an item Studio has no prompt for (an upload); Recreate uses it. */
   suggestedPrompt?: string;

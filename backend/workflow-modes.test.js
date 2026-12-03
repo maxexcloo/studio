@@ -12,7 +12,7 @@ const { metadataFromJson, saveImportedWorkflow, validateGraph } =
 const { customWorkflowGraph } = await import("./graphs.ts");
 const { inpaintNodes } = await import("./comfy/inpaint.ts");
 const { mcpControls } = await import("./mcp/controls.js");
-const { inferModels } = await import("./model/models.js");
+const { inferModels } = await import("./model/models.ts");
 const { sanitizeGenerateBody } = await import("./validation.ts");
 
 const graph = {
@@ -196,7 +196,7 @@ test("a size set only in the generate mode keeps presets on the family step", ()
 });
 
 test("recipe-owned graph adapters are not inspected as optional stack entries", async () => {
-  const { optionalLoraIssue } = await import("./lora/catalogue.js");
+  const { optionalLoraIssue } = await import("./lora/catalogue.ts");
   const prepared = structuredClone(raw);
   prepared.studio.id = "fixed-accelerator";
   const fixed = {
@@ -228,7 +228,7 @@ test("trusted optional adapter policy validates conditioning and full publisher 
   prepared.studio.family = "minimax_h3";
   prepared.studio.recipe = { modelLabel: "H3", label: "Standard", conditioning: "FL2VA" };
   saveImportedWorkflow(prepared);
-  const { loraCatalogue } = await import("./lora/info.js");
+  const { loraCatalogue } = await import("./lora/info.ts");
   loraCatalogue().edit("loras/style.safetensors", {
     baseModel: "MiniMax H3",
     compatibility: { conditionings: ["FL2VA"], unlisted: "other" },

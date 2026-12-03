@@ -37,7 +37,23 @@ type WorkflowDefinition = Partial<
     | "controls"
   >
 >;
-type CatalogueProfile = Profile & {
+type CatalogueProfile = Pick<
+  Profile,
+  | "aiDrafted"
+  | "aspectPolicy"
+  | "capabilities"
+  | "displayName"
+  | "family"
+  | "familyName"
+  | "id"
+  | "kind"
+  | "label"
+  | "mediaInputs"
+  | "ready"
+  | "uncensored"
+  | "workflow"
+> & {
+  defaults?: Record<string, unknown>;
   description?: string;
   missing?: { label: string; nodePack?: { name: string }; detail?: string; part?: string }[];
 };

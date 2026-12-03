@@ -13,7 +13,7 @@ interface UploadRecord {
   negative?: string;
   ownerId?: string;
   prompt?: string;
-  resultSet?: Record<string, unknown> & { index: number };
+  resultSet?: Record<string, unknown> & { id?: string; index: number };
   settings?: Record<string, unknown>;
   size: number;
   source?: Record<string, unknown>;
@@ -36,7 +36,7 @@ export function uploadedGalleryItem(upload: UploadRecord) {
     type: String(upload.mime).startsWith("video/") ? "video" : "image",
     status: "done" as const,
     uploaded: true as const,
-    // An imported picture's own prompt and model (gallery/import.js).
+    // An imported picture's own prompt and model (gallery/import.ts).
     prompt: upload.prompt || "",
     ...(upload.negative ? { negative: upload.negative } : {}),
     ...(upload.model ? { model: upload.model } : {}),
@@ -50,7 +50,7 @@ export function uploadedGalleryItem(upload: UploadRecord) {
     ...(upload.durationMs ? { durationMs: upload.durationMs } : {}),
     size: upload.size,
     hash: upload.hash,
-    // Where an imported upload came from: its post's link and title (gallery/reddit.js, gallery/import.js).
+    // Where an imported upload came from: its post's link and title (gallery/reddit.ts, gallery/import.ts).
     ...(upload.source ? { source: upload.source } : {}),
     createdAt: upload.createdAt,
   };

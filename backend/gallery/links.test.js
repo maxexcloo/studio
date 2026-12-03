@@ -9,7 +9,7 @@ import sharp from "sharp";
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-links-"));
 process.env.STUDIO_DATA_DIR = temporary;
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
-const { fetchPublic, importMediaLink } = await import("./links.js");
+const { fetchPublic, importMediaLink } = await import("./links.ts");
 
 test("direct links reach only public addresses", async () => {
   for (const link of [

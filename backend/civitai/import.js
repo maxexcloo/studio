@@ -465,6 +465,9 @@ export async function importCivitaiImage(
  * (the Library's list) never reads a model: a known checksum decides,
  * otherwise the same file name and size count as installed (marked
  * `unverified`); Library › Imports hashes them once in the background.
+ * @param {unknown} preset
+ * @param {{ profiles?: Pick<import("../model/models.ts").ModelProfile, "id" | "kind" | "defaults" | "model" | "baseModel">[], loras?: string[], textEncoders?: string[], vaes?: string[] }} [catalogue]
+ * @param {{ verify?: boolean }} [options]
  */
 export async function matchResources(
   preset,

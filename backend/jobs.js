@@ -15,7 +15,7 @@ import {
   upscaleEstimate,
 } from "./domain/timings.ts";
 import { upscaleLeftMs, upscaleWork } from "./domain/upscale-timing.ts";
-import { generationSettings, outputsFrom } from "./gallery/records.js";
+import { generationSettings, outputsFrom } from "./gallery/records.ts";
 import { replaceGalleryJob, updateGalleryJob, updateGalleryJobPreviews } from "./gallery/store.js";
 import { customWorkflowGraph, nameSavesForRun } from "./graphs.ts";
 import {
@@ -27,7 +27,7 @@ import {
 import { warmNewOutputs } from "./media-warmup.ts";
 import { runRadianceJob } from "./radiance-jobs.ts";
 import { missedUpscaleState, pairRunOutputs, runUpscaleState } from "./upscale/combined-run.js";
-import { noteWorkerUpscale } from "./upscale/graph.js";
+import { noteWorkerUpscale } from "./upscale/graph.ts";
 import { defaultWorkerId, isRadianceWorker, workerById } from "./workers.ts";
 import { markWorkflowUsed } from "./workflow-catalogue.ts";
 
