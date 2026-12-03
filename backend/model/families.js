@@ -5,7 +5,7 @@ import {
   quantFromName,
   refinedFamily,
   variantFor,
-} from "../family-catalogue.js";
+} from "../family-catalogue.ts";
 import { dataDir } from "../persistence/data-dir.ts";
 import { readRuntimeDocument } from "../persistence/runtime.ts";
 

@@ -10,7 +10,7 @@ import {
   workflowOptionIssues,
 } from "../custom-workflows.ts";
 import { mediaDefaultProfileKeys } from "../domain/generation-defaults.ts";
-import { families } from "../family-catalogue.js";
+import { families } from "../family-catalogue.ts";
 import { workflowLoraBase } from "../lora/radiance.js";
 import {
   radianceImageLimits,

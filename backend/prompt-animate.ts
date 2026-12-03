@@ -30,7 +30,7 @@ import {
   precedence,
   writerGuide,
 } from "./domain/writing-standard.ts";
-import { families } from "./family-catalogue.js";
+import { families } from "./family-catalogue.ts";
 import { promptInstruction } from "./prompt-instructions.ts";
 import { promptStyleStore } from "./prompt-styles.ts";
 
@@ -97,7 +97,7 @@ function pacing(seconds: number, fps = 0) {
 /** Whether the profile makes sound with the picture. */
 export function makesSound(profile: MotionProfile) {
   const family = String(profile.family || "").replaceAll("-", "_");
-  const entry = families[family as keyof typeof families] as { audio?: boolean } | undefined;
+  const entry = families[family];
   return family === "ltx2" || entry?.audio === true || isCloudProfile(profile);
 }
 
