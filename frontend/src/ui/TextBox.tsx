@@ -15,6 +15,7 @@ import { useMergedRef } from "@mantine/hooks";
 import { ArrowUp, Check } from "lucide-react";
 import {
   type CSSProperties,
+  type InputEvent,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
@@ -111,6 +112,10 @@ export function TextBox({
   const mentionProps = mentions?.length
     ? {
         ...mention.inputProps,
+        onInput: (event: InputEvent<HTMLTextAreaElement>) => {
+          props.onInput?.(event);
+          mention.inputProps.onInput(event);
+        },
         onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => {
           if (!mention.inputProps.onKeyDown(event)) props.onKeyDown?.(event);
         },

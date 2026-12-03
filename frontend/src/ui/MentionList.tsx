@@ -148,6 +148,7 @@ export function useMentions({
       "aria-expanded": Boolean(open),
       "aria-controls": open ? id : undefined,
       "aria-activedescendant": open ? `${id}-${active}` : undefined,
+      onInput: (event: SyntheticEvent<HTMLTextAreaElement>) => look(event.currentTarget),
       onSelect: (event: SyntheticEvent<HTMLTextAreaElement>) => look(event.currentTarget),
       onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => {
         if (!open || event.nativeEvent.isComposing) return false;
