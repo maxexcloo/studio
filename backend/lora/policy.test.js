@@ -16,7 +16,7 @@ import {
   loraStrengthSweep,
 } from "../../shared/profiles.ts";
 import { enrichLocalLoraInfo, optionalLoraPolicyIssue } from "./catalogue.js";
-import { compatibleLoras, strengthRange } from "./policy.js";
+import { compatibleLoras, strengthRange } from "./policy.ts";
 
 const profile = {
   id: "custom:fl",
@@ -175,7 +175,7 @@ test("packaged server catalogue imports and applies policy without a source tree
     fs.mkdirSync(path.join(scratch, "shared"));
     fs.writeFileSync(path.join(scratch, "package.json"), JSON.stringify({ type: "module" }));
     for (const name of [
-      "policy.js",
+      "policy.ts",
       "catalogue.js",
       "../../shared/profiles.ts",
       "../../shared/titles.ts",
