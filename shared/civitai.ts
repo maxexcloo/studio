@@ -70,7 +70,8 @@ export interface CivitaiSearch {
   /** Images or videos made with one model version. */
   modelVersionId?: number;
 }
-export type CivitaiPage = CivitaiSearch | { view: "model"; id: number };
+export type CivitaiModelPage = { view: "model"; id: number; ratings: string[] };
+export type CivitaiPage = CivitaiSearch | CivitaiModelPage;
 
 /** A saved creator or search: its name and the page it opens. */
 export interface CivitaiBookmark {
@@ -133,14 +134,18 @@ export function civitaiPage(value: unknown): CivitaiPage | undefined {
   if (typeof value !== "string" || value.length > 2000 || !/^\/[^/]/.test(value)) return;
   if (!URL.canParse(value, "https://civitai.invalid")) return;
   const url = new URL(value, "https://civitai.invalid");
+  const params = url.searchParams;
+  const ratings = [...new Set(params.getAll("rating"))];
+  if (ratings.some((rating) => !civitaiRatings.some(({ value }) => value === rating))) return;
   const model = /^\/models\/(\d+)$/.exec(url.pathname);
   if (model) {
     const modelId = id(model[1]);
-    return modelId && !url.search ? { view: "model", id: modelId } : undefined;
+    if (modelId && [...params.keys()].every((key) => key === "rating"))
+      return { view: "model", id: modelId, ratings };
+    return;
   }
   const view = civitaiViews.find(({ value }) => `/${value}` === url.pathname)?.value;
   if (!view) return;
-  const params = url.searchParams;
   const allowed =
     view === "models"
       ? ["baseModels", "period", "query", "rating", "sort", "tag", "types", "username"]
@@ -160,7 +165,7 @@ export function civitaiPage(value: unknown): CivitaiPage | undefined {
     query: params.get("query")?.trim() ?? "",
     tag: params.get("tag")?.trim() ?? "",
     prompt: params.get("prompt")?.trim() ?? "",
-    ratings: [...new Set(params.getAll("rating"))],
+    ratings,
     ...(params.has("tagId") && { tagId: id(params.get("tagId")) }),
     types: params.getAll("types"),
     baseModels: params.getAll("baseModels"),
@@ -173,7 +178,6 @@ export function civitaiPage(value: unknown): CivitaiPage | undefined {
     search.query.length > 200 ||
     search.prompt.length > 200 ||
     search.tag.length > 60 ||
-    search.ratings.some((rating) => !civitaiRatings.some(({ value }) => value === rating)) ||
     (params.has("tagId") && !search.tagId) ||
     (view !== "models" && search.tag && !search.tagId) ||
     search.types.length > civitaiModelTypes.length ||
@@ -191,22 +195,26 @@ export function civitaiPage(value: unknown): CivitaiPage | undefined {
 
 /** A page's path, leaving out what it doesn't change. */
 export function civitaiPath(page: CivitaiPage) {
-  if (page.view === "model") return `/models/${page.id}`;
   const params = new URLSearchParams();
-  if (page.query) params.set("query", page.query);
-  if (page.tag) params.set("tag", page.tag);
-  if (page.tagId) params.set("tagId", String(page.tagId));
-  if (page.prompt) params.set("prompt", page.prompt);
+  if (page.view !== "model") {
+    if (page.query) params.set("query", page.query);
+    if (page.tag) params.set("tag", page.tag);
+    if (page.tagId) params.set("tagId", String(page.tagId));
+    if (page.prompt) params.set("prompt", page.prompt);
+  }
   for (const { value } of civitaiRatings)
     if (page.ratings.includes(value)) params.append("rating", value);
-  for (const type of page.types) params.append("types", type);
-  for (const name of page.baseModels) params.append("baseModels", name);
-  if (page.sort !== defaults[page.view].sort) params.set("sort", page.sort);
-  if (page.period !== defaults[page.view].period) params.set("period", page.period);
-  if (page.username) params.set("username", page.username);
-  if (page.modelVersionId) params.set("modelVersionId", String(page.modelVersionId));
+  if (page.view !== "model") {
+    for (const type of page.types) params.append("types", type);
+    for (const name of page.baseModels) params.append("baseModels", name);
+    if (page.sort !== defaults[page.view].sort) params.set("sort", page.sort);
+    if (page.period !== defaults[page.view].period) params.set("period", page.period);
+    if (page.username) params.set("username", page.username);
+    if (page.modelVersionId) params.set("modelVersionId", String(page.modelVersionId));
+  }
   const search = params.toString();
-  return `/${page.view}${search ? `?${search}` : ""}`;
+  const path = page.view === "model" ? `/models/${page.id}` : `/${page.view}`;
+  return search ? `${path}?${search}` : path;
 }
 
 /** How many filters a search has on. */
