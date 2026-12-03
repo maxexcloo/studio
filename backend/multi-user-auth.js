@@ -140,7 +140,7 @@ const mcpBearerRoutes = [
   ["GET", /^\/api\/reference-assets\/[^/]+\/media$/],
   ["POST", /^\/api\/reference-assets\/[^/]+\/subject-mask$/],
   ["GET", /^\/comfy\/view$/],
-  // The account's own gallery, queue, Dream and taste (mcp/manage.js) and reuse's upscale, as the
+  // The account's own gallery, queue, Dream and taste (mcp/manage.ts) and reuse's upscale, as the
   // UI calls them; each route scopes to the account and checks its group's features.
   [
     "POST",

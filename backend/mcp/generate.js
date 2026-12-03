@@ -41,7 +41,7 @@ import {
   prepareLoras,
   videoLength,
 } from "./controls.js";
-import { findCard } from "./manage.js";
+import { findCard } from "./manage.ts";
 import { aboutTime, assertJobCount, mcpJson, readyIn, scopeMarkdown, setItems } from "./media.js";
 import { namedInTier, referenceCount, registerModelTool, tier } from "./models.ts";
 import {

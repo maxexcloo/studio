@@ -29,7 +29,7 @@ import { createChatAssistantMemory, registerAssistantTools } from "./assistant.t
 import { maxGenerationImages } from "./controls.js";
 import { createGuideLog, registerGenerateTools } from "./generate.js";
 import { controlInstructions, registerGpuTools } from "./gpu.ts";
-import { registerManageTools } from "./manage.js";
+import { registerManageTools } from "./manage.ts";
 import { McpMedia, resultPage, resultsPage, uploadPage } from "./media.js";
 import { createChatChoices, registerProjectTool } from "./project.ts";
 import { attachmentInstructions, maxUploadBytes, maxUploadMegabytes } from "./reference-uploads.js";
