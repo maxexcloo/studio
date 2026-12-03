@@ -20,7 +20,7 @@ import { explicitExclusions, mentionsMotif } from "../domain/dream-concepts.ts";
 import type { ModelProfile } from "../model/models.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { templateCataloguePath } from "./assistant.ts";
-import { maxJobsPerCall } from "./controls.js";
+import { maxJobsPerCall } from "./controls.ts";
 import { type McpMedia, mcpJson, outputIndex } from "./media.js";
 import { localUnlessAsked, mcpTiers, profilesForTier } from "./tiers.ts";
 

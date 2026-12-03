@@ -49,7 +49,7 @@ import {
   savedVideoLength,
   varyLoras,
   videoLength,
-} from "./controls.js";
+} from "./controls.ts";
 import { McpReferenceUploads, uploadResultPrefix } from "./reference-uploads.js";
 import { choicePool, chooseProfile } from "./tiers.ts";
 

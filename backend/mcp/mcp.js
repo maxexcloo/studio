@@ -26,7 +26,7 @@ import { timeSteps, track } from "../runtime/event-loop.ts";
 import { promptInstruction } from "./../prompt-instructions.ts";
 import { adminInstructions, registerAdminTools } from "./admin.js";
 import { createChatAssistantMemory, registerAssistantTools } from "./assistant.ts";
-import { maxGenerationImages } from "./controls.js";
+import { maxGenerationImages } from "./controls.ts";
 import { createGuideLog, registerGenerateTools } from "./generate.js";
 import { controlInstructions, registerGpuTools } from "./gpu.ts";
 import { registerManageTools } from "./manage.js";

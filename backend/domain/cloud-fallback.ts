@@ -5,7 +5,7 @@ import {
   withReferenceMode,
 } from "../../shared/profiles.ts";
 import type { FallbackFrom, GenerationInput } from "../../shared/queue.ts";
-import { savedVideoLength } from "../mcp/controls.js";
+import { savedVideoLength } from "../mcp/controls.ts";
 import { chooseProfile } from "../mcp/tiers.ts";
 import { referenceImageSize } from "./generation-defaults.ts";
 

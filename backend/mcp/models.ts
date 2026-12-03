@@ -15,7 +15,7 @@ import {
   maxJobsPerCall,
   mcpLoras,
   savedVideoLength,
-} from "./controls.js";
+} from "./controls.ts";
 import { mcpJson } from "./media.js";
 import { compactGuide } from "./prompting.js";
 import {

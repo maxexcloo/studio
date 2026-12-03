@@ -40,7 +40,7 @@ import {
   mcpGenerationCount,
   prepareLoras,
   videoLength,
-} from "./controls.js";
+} from "./controls.ts";
 import { findCard } from "./manage.js";
 import { aboutTime, assertJobCount, mcpJson, readyIn, scopeMarkdown, setItems } from "./media.js";
 import { namedInTier, referenceCount, registerModelTool, tier } from "./models.ts";

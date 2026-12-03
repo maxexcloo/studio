@@ -10,7 +10,7 @@ import {
   queueSetGroup,
   terminalStatuses,
 } from "../../shared/queue.ts";
-import { clip } from "./controls.js";
+import { clip } from "./controls.ts";
 import { mcpJson } from "./media.js";
 
 const pageSize = 25;
