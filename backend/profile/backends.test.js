@@ -22,7 +22,7 @@ const { getCustomWorkflow, metadataFromJson, userWorkflowsDir } =
   await import("../custom-workflows.ts");
 const { inferModels } = await import("../model/models.js");
 const { createModelCatalogue } = await import("../model/catalogue.js");
-const { createGenerationSubmission } = await import("../generation-routes.js");
+const { createGenerationSubmission } = await import("../generation-routes.ts");
 const { putGalleryItems } = await import("../gallery/store.js");
 const { mergeWorkerModels, moveTargets, noteWorkerProfiles, noteWorkerReachable, routeJob } =
   await import("../comfy/backends.js");

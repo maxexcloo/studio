@@ -31,7 +31,10 @@ type GraphInput = GenerationInput & {
   profileBackend?: string;
   loras?: (Lora | null)[];
   referenceAssets?: ({ slot?: string; comfyName?: string; strength?: number } | null)[];
-  inpaint?: Parameters<typeof inpaintGraph>[1] & { work: { width: number; height: number } };
+  inpaint?:
+    | (Parameters<typeof inpaintGraph>[1] & { work: { width: number; height: number } })
+    | { mask: string; crop?: never }
+    | null;
 };
 
 export function composeWorkflowPrompt(

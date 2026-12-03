@@ -7,7 +7,7 @@ process.env.STUDIO_DATA_DIR = temporaryFolder("studio-data-");
 process.env.STUDIO_WORKERS = JSON.stringify([
   { id: "primary", url: "http://127.0.0.1:1", capabilities: ["image"] },
 ]);
-const { createGenerationSubmission } = await import("./generation-routes.js");
+const { createGenerationSubmission } = await import("./generation-routes.ts");
 
 const granted = { id: "custom:granted", kind: "image", workflow: "custom:granted" };
 const other = { id: "custom:other", kind: "image", workflow: "custom:other", uncensored: true };
