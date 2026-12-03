@@ -12,7 +12,7 @@ import { galleryKey } from "./queries";
 
 /**
  * Recreate › Run Suggested Prompts queues each upload from its saved text on the composer's model,
- * as a version of the upload (backend/gallery/recreate.js).
+ * as a version of the upload (backend/gallery/recreate.ts).
  */
 export function useRecreateMany() {
   const { input } = useDraft();

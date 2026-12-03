@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
-import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-import { outputFilenameBelongsToRequest } from "../account-ownership.ts";
+import type { Express, Request } from "express";
+
+import { type AccountIdentity, outputFilenameBelongsToRequest } from "../account-ownership.ts";
+import type { RouteRun } from "../domain/direct-route.ts";
 import { mediaType, outputMediaPattern, videoPattern } from "../persistence/media-paths.ts";
 import { getThumbnail } from "../thumbnails.ts";
 import {
@@ -24,6 +26,9 @@ import {
 } from "./comfy.ts";
 import { derivedMediaCache, immutableMediaCache } from "./media-response.ts";
 
+type MediaRequest = Request & { studioAccount?: AccountIdentity };
+type MediaQuery = Record<string, unknown>;
+
 // Accounts read their own outputs: ComfyUI's output folder, or Studio-owned media.
 export const ownerMediaTypes = new Set(["output", mediaType]);
 
@@ -35,7 +40,7 @@ export const ownerMediaTypes = new Set(["output", mediaType]);
  * a file changed in place still shows up on the next look. Without `v` the
  * address is only a file name, so it is checked every time.
  */
-function thumbnailCacheControl(req) {
+function thumbnailCacheControl(req: MediaRequest) {
   if (req.query.type === mediaType) return derivedMediaCache;
   return req.query.v ? "private, max-age=600, stale-while-revalidate=2592000" : "private, no-cache";
 }
@@ -46,7 +51,7 @@ function thumbnailCacheControl(req) {
  * other GET routes (settings, logs, Manager's) are not for the studio's visitors, and neither are
  * dot folders among the outputs.
  */
-function viewable(account, proxyPath, query) {
+function viewable(account: AccountIdentity, proxyPath: string, query: MediaQuery) {
   const type = String(query.type || "output");
   const filename = String(query.filename || "");
   return (
@@ -62,7 +67,7 @@ function viewable(account, proxyPath, query) {
   );
 }
 
-const mimes = {
+const mimes: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".jpg": "image/jpeg",
   ".m4v": "video/mp4",
@@ -74,14 +79,17 @@ const mimes = {
   ".webp": "image/webp",
 };
 /** A served output's type by its file name. */
-export const outputMime = (filename) =>
+export const outputMime = (filename: string) =>
   mimes[path.extname(filename).toLowerCase()] || "application/octet-stream";
 
 /**
  * GET /comfy/view's file for MCP, read whole: `{ status, content, mime }`, or the route's refusal
  * as `{ status, payload }`.
  */
-export async function comfyView(account, query) {
+export async function comfyView(
+  account: AccountIdentity,
+  query: MediaQuery,
+): Promise<Awaited<ReturnType<RouteRun>>> {
   if (!viewable(account, "view", query))
     return { status: 404, payload: { error: "Not an output." } };
   const filename = String(query.filename);
@@ -97,7 +105,10 @@ export async function comfyView(account, query) {
     noteComfyReachable(String(query.worker || ""));
   } catch (error) {
     noteComfyFetchError(String(query.worker || ""), error);
-    return { status: 502, payload: { error: error.message } };
+    return {
+      status: 502,
+      payload: { error: error instanceof Error ? error.message : String(error) },
+    };
   }
   if (!response.ok) return { status: response.status, payload: {} };
   return {
@@ -111,8 +122,8 @@ export async function comfyView(account, query) {
  * Outputs, inputs and previews through /comfy: video previews, thumbnails and ComfyUI's image
  * route, each limited to what the account owns. Studio media is served from its own folder.
  */
-export function registerComfyMediaRoutes(app) {
-  app.get("/comfy/video-preview", async (req, res) => {
+export function registerComfyMediaRoutes(app: Express) {
+  app.get("/comfy/video-preview", async (req: MediaRequest, res) => {
     const filename = String(req.query.filename || "");
     const subfolder = String(req.query.subfolder || "");
     const type = String(req.query.type || "output");
@@ -188,7 +199,7 @@ export function registerComfyMediaRoutes(app) {
     }
   });
 
-  app.get("/comfy/thumb", async (req, res) => {
+  app.get("/comfy/thumb", async (req: MediaRequest, res) => {
     const filename = String(req.query.filename || "");
     const subfolder = String(req.query.subfolder || "");
     const type = String(req.query.type || "output");
@@ -246,12 +257,13 @@ export function registerComfyMediaRoutes(app) {
       res.type("image/webp");
       await pipeline(fs.createReadStream(thumbnail.file), res);
     } catch (error) {
-      if (!res.headersSent) res.status(502).json({ error: error.message });
+      if (!res.headersSent)
+        res.status(502).json({ error: error instanceof Error ? error.message : String(error) });
       else res.destroy();
     }
   });
 
-  app.get("/comfy/*path", async (req, res) => {
+  app.get("/comfy/*path", async (req: MediaRequest, res) => {
     try {
       const proxyPath = Array.isArray(req.params.path)
         ? req.params.path.join("/")
@@ -263,9 +275,10 @@ export function registerComfyMediaRoutes(app) {
       // Forward conditional headers so an unchanged image gets a 304 instead of a
       // full re-transfer over a slow LAN link, and stream the body instead of
       // buffering it so bytes start moving to the client as soon as they arrive.
-      const conditional = {};
-      for (const header of ["if-none-match", "if-modified-since", "range", "if-range"]) {
-        if (req.headers[header]) conditional[header] = req.headers[header];
+      const conditional: Record<string, string> = {};
+      for (const header of ["if-none-match", "if-modified-since", "range", "if-range"] as const) {
+        const value = req.headers[header];
+        if (value) conditional[header] = String(value);
       }
       // Studio-owned media is served from its folder only, never forwarded to ComfyUI.
       if (String(req.query.type || "") === mediaType) {
@@ -324,9 +337,10 @@ export function registerComfyMediaRoutes(app) {
         return;
       }
       res.type(response.headers.get("content-type") || "application/octet-stream");
-      await pipeline(Readable.fromWeb(response.body), res);
+      await pipeline(response.body, res);
     } catch (error) {
-      if (!res.headersSent) res.status(502).json({ error: error.message });
+      if (!res.headersSent)
+        res.status(502).json({ error: error instanceof Error ? error.message : String(error) });
       else res.destroy();
     }
   });

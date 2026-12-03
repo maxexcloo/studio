@@ -31,7 +31,7 @@ const model = (input: GenerationInput) => String(input.profileId || input.model 
  * works on the result itself, and a fresh run from its settings (Recreate or either Run Again,
  * on any model) keeps at least `versionPromptOverlap` of its prompt. Only a fresh run that replaces
  * most of the prompt, using the result as a reference or starting point for something new, is
- * derived. A source no model made (an upload, gallery/recreate.js) has no prompt to keep, so every
+ * derived. A source no model made (an upload, gallery/recreate.ts) has no prompt to keep, so every
  * run from it (Recreate on its suggested prompt) is a version.
  */
 export function isVersion(

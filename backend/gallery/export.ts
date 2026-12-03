@@ -1,14 +1,20 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { PassThrough, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 import { ZipFile } from "yazl";
 
-import { ownedQuery, recordsForRequest } from "../account-ownership.ts";
+import { type AccountIdentity, ownedQuery, recordsForRequest } from "../account-ownership.ts";
 import { mediaFile, mediaParams } from "../persistence/media-paths.ts";
 import { eachGalleryItem, filterVisibleGallery } from "./store.js";
 
-function safeName(name, fallback) {
+type GalleryExport = {
+  req?: { studioAccount?: AccountIdentity };
+  ids?: ReadonlySet<string> | null;
+};
+
+function safeName(name: unknown, fallback: string) {
   return (
     path
       .basename(String(name || ""))
@@ -17,10 +23,10 @@ function safeName(name, fallback) {
   );
 }
 
-function* archiveEntries(req, ids) {
+function* archiveEntries(req: GalleryExport["req"], ids: GalleryExport["ids"]) {
   const query = ownedQuery(req?.studioAccount);
   if (!query) return;
-  const names = new Set();
+  const names = new Set<string>();
   const items = eachGalleryItem({
     ...query,
     status: "done",
@@ -53,13 +59,14 @@ function* archiveEntries(req, ids) {
 }
 
 /** The attachment name of a download, such as `studio-gallery-2026-10-20.zip`. */
-export const exportFilename = (kind, extension, date = new Date()) =>
+export const exportFilename = (kind: string, extension: string, date = new Date()) =>
   `studio-${kind}-${date.toISOString().slice(0, 10)}.${extension}`;
 
-export async function sendGalleryExport(res, { req, ids }) {
+export async function sendGalleryExport(res: Writable, { req, ids }: GalleryExport) {
   const zip = new ZipFile();
-  let reading;
-  const fail = (error) => zip.outputStream.destroy(error);
+  const output = zip.outputStream as PassThrough;
+  let reading: fs.ReadStream | undefined;
+  const fail = (error: Error) => output.destroy(error);
   zip.on("error", fail);
   try {
     for (const { name, file, createdAt } of archiveEntries(req, ids)) {
@@ -74,7 +81,7 @@ export async function sendGalleryExport(res, { req, ids }) {
       );
     }
     zip.end();
-    await pipeline(zip.outputStream, res);
+    await pipeline(output, res);
   } catch {
     res.destroy();
   } finally {
