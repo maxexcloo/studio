@@ -1,7 +1,7 @@
 import { Button, Divider, Group, Scroller, SegmentedControl, Stack } from "@mantine/core";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { ChevronDown, X } from "lucide-react";
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useMemo, useState } from "react";
 
 import {
   type GalleryDate,
@@ -129,58 +129,61 @@ function useFacetOptions(kind: MediaKind | undefined, value: GalleryFilterValues
   const { profiles } = useGenerationActions();
   const facets = useQuery(galleryFacetsQuery(kind));
   const loraInfo = useQuery(loraInfoQuery);
-  // A file takes the name its profiles share ("Flux Dev" from "Flux Dev · Fast" and "Flux Dev ·
-  // Quality"), else their shared model label.
-  const loaders = new Map<string, Profile[]>();
-  for (const profile of profiles) {
-    const files = new Set([profile.model, profile.baseModel, ...(profile.modelAliases || [])]);
-    for (const { profile: backend } of profile.backendOptions || []) {
-      files.add(backend?.model);
-      files.add(backend?.baseModel);
-      for (const alias of backend?.modelAliases || []) files.add(alias);
+  const facetData = facets.data;
+  const loras = loraInfo.data?.loras;
+  const { model: chosenModels, lora: chosenLoras } = value;
+  const options = useMemo(() => {
+    // A file takes the name its profiles share ("Flux Dev" from "Flux Dev · Fast" and "Flux Dev ·
+    // Quality"), else their shared model label.
+    const loaders = new Map<string, Profile[]>();
+    for (const profile of profiles) {
+      const files = new Set([profile.model, profile.baseModel, ...(profile.modelAliases || [])]);
+      for (const { profile: backend } of profile.backendOptions || []) {
+        files.add(backend?.model);
+        files.add(backend?.baseModel);
+        for (const alias of backend?.modelAliases || []) files.add(alias);
+      }
+      for (const file of files)
+        if (file) loaders.set(file, [...(loaders.get(file) || []), profile]);
     }
-    for (const file of files) if (file) loaders.set(file, [...(loaders.get(file) || []), profile]);
-  }
-  const sharedName = (using: Profile[]) => {
-    const [first, ...rest] = using.map((profile) =>
-      profileNameParts(profile.displayName || profile.label),
+    const sharedName = (using: Profile[]) => {
+      const [first, ...rest] = using.map((profile) =>
+        profileNameParts(profile.displayName || profile.label),
+      );
+      let length = 0;
+      while (length < first.length && rest.every((parts) => parts[length] === first[length]))
+        length++;
+      return first.slice(0, length).join(" · ");
+    };
+    const modelNames = new Map(
+      [...loaders].map(([file, using]) => {
+        const labels = new Set(using.map((profile) => profile.recipe?.modelLabel));
+        const label = labels.size === 1 ? [...labels][0] : undefined;
+        return [
+          file,
+          sharedName(using) || (label && shownProfileName(label)) || profileName(using[0]),
+        ];
+      }),
     );
-    let length = 0;
-    while (length < first.length && rest.every((parts) => parts[length] === first[length]))
-      length++;
-    return first.slice(0, length).join(" · ");
-  };
-  const modelNames = new Map(
-    [...loaders].map(([file, using]) => {
-      const labels = new Set(using.map((profile) => profile.recipe?.modelLabel));
-      const label = labels.size === 1 ? [...labels][0] : undefined;
-      return [
-        file,
-        sharedName(using) || (label && shownProfileName(label)) || profileName(using[0]),
-      ];
-    }),
-  );
-  for (const profile of profiles) modelNames.set(profile.id, profileName(profile));
-  const keys = (key: "model" | "lora") => [
-    ...new Set([
-      ...(key === "model" ? facets.data?.models || [] : facets.data?.loras || []),
-      ...value[key],
-    ]),
-  ];
-  return {
-    facets,
-    options: {
+    for (const profile of profiles) modelNames.set(profile.id, profileName(profile));
+    const keys = (key: "model" | "lora") => [
+      ...new Set([
+        ...(key === "model" ? facetData?.models || [] : facetData?.loras || []),
+        ...(key === "model" ? chosenModels : chosenLoras),
+      ]),
+    ];
+    return {
       model: byName(keys("model"), (key) => modelNames.get(key)),
       lora: byName(keys("lora"), (key) => {
-        const loras = loraInfo.data?.loras;
         return loras && Object.hasOwn(loras, key) ? loraName(key, loras[key]) : undefined;
       }),
-      size: facets.data?.sizes || [],
-      aspect: facets.data?.aspects || [],
-      tag: facets.data?.tags || [],
+      size: facetData?.sizes || [],
+      aspect: facetData?.aspects || [],
+      tag: facetData?.tags || [],
       origin: galleryOrigins as GalleryFilterOption[],
-    } satisfies Record<GalleryFacet, GalleryFilterOption[]>,
-  };
+    } satisfies Record<GalleryFacet, GalleryFilterOption[]>;
+  }, [profiles, facetData, loras, chosenModels, chosenLoras]);
+  return { facets, options };
 }
 
 interface FilterProps {
