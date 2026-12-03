@@ -1,5 +1,5 @@
 import { loraCompatibility, loraFamilyId } from "../../shared/profiles.ts";
-import { familyFromName, refinedFamily } from "../family-catalogue.js";
+import { familyFromName, refinedFamily } from "../family-catalogue.ts";
 import { isFastH3, isRadianceNode } from "../providers/radiance.ts";
 import { catalogueLoraInfo, loraCatalogue } from "./info.js";
 

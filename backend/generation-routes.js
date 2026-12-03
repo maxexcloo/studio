@@ -11,7 +11,7 @@ import { inpaintInputNames, prepareInpaint } from "./comfy/inpaint.ts";
 import { getCustomWorkflow } from "./custom-workflows.ts";
 import { startFrameSize } from "./domain/animate-profile.ts";
 import { resolveImageMode } from "./domain/workflow-modes.ts";
-import { families } from "./family-catalogue.js";
+import { families } from "./family-catalogue.ts";
 import {
   makePendingItems,
   storedChatRecord,

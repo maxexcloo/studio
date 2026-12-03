@@ -2,7 +2,7 @@
  * Every file Studio's catalogue downloads, as data (where each part comes from, its size and
  * hash), and the lookups the download route and import review use.
  */
-import { families } from "./family-catalogue.js";
+import { families } from "./family-catalogue.ts";
 import { encoderKinds, vaeKinds } from "./model/components.js";
 import { existingCopy } from "./model/downloads.js";
 import { modelFiles } from "./upscale/weights.js";
@@ -760,9 +760,7 @@ function partLabel(kind: string, key: string, file: string) {
   if (kind === "encoder") {
     const encoder = encoderKinds[key as keyof typeof encoderKinds];
     if (encoder) return `${encoder.label} text encoder`;
-    const family = (families as Record<string, { upsampler?: { slot: { label: string } } }>)[
-      key.replace(/_upsampler$/, "")
-    ];
+    const family = families[key.replace(/_upsampler$/, "")];
     if (family?.upsampler) return family.upsampler.slot.label;
   }
   const vae = vaeKinds[key as keyof typeof vaeKinds];

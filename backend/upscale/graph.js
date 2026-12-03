@@ -7,7 +7,7 @@ import { catalogueDownload } from "../catalogue-downloads.ts";
 import { comfy, localOutputFile, optionsFor } from "../comfy/comfy.js";
 import { outputFolderName } from "../domain/data-names.ts";
 import { digest } from "../domain/values.ts";
-import { families } from "../family-catalogue.js";
+import { families } from "../family-catalogue.ts";
 import { classifyModel } from "../model/families.js";
 import { nodePacks } from "../node-packs.ts";
 import { videoPattern } from "../persistence/media-paths.ts";
