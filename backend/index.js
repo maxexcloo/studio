@@ -206,7 +206,7 @@ import { registerPresetRoutes } from "./preset-routes.ts";
 import { registerProfileEditorRoutes, repointProfiles } from "./profile/editor.js";
 import { draftCheckpointProfile } from "./profile/import-draft.js";
 import { registerProfileRoutes } from "./profile/routes.js";
-import { seedSamples } from "./profile/seed.js";
+import { seedSamples } from "./profile/seed.ts";
 import { guideStore, profileStore } from "./profile/store.js";
 import { registerPromptHistoryRoutes } from "./prompt-history-routes.ts";
 import { createPromptStage } from "./prompt-stage.ts";
@@ -285,7 +285,7 @@ app.use((req, res, next) => {
 // Before anything reads a body: other websites and rebound hostnames stop here (request-guard.ts).
 app.use(requestGuard({ network: networkListening }));
 // Once per start and safe to repeat: the samples seed an empty data folder, then the catalogue
-// takes in the model manifest (profile/seed.js, library/catalogue.js).
+// takes in the model manifest (profile/seed.ts, library/catalogue.js).
 for (const [name, migrate] of [
   ["seed", () => seedSamples({ dataDir, workflowsDir: userWorkflowsDir, store: profileStore() })],
   ["catalogue", () => loraCatalogue().migrate()],

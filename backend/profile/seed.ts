@@ -8,10 +8,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { logger } from "../runtime/crash-log.ts";
+import type { createProfileStore } from "./store.js";
 
 export const samplesDirectory = fileURLToPath(new URL("../../config/profiles/", import.meta.url));
 
-const profileFiles = (dir) => {
+const profileFiles = (dir: string) => {
   try {
     return fs
       .readdirSync(dir)
@@ -29,6 +30,12 @@ export function seedSamples({
   samplesDir = samplesDirectory,
   store,
   log = logger,
+}: {
+  dataDir: string;
+  workflowsDir?: string;
+  samplesDir?: string;
+  store: Pick<ReturnType<typeof createProfileStore>, "record">;
+  log?: Partial<typeof logger>;
 }) {
   // Profile history outlives a removed profile, so a folder that ever held one has some.
   const held = fs.existsSync(path.join(dataDir, "history", "profiles"));

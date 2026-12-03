@@ -20,6 +20,7 @@ import path from "node:path";
 
 import { profileNameParts } from "../../shared/profiles.ts";
 import {
+  type StudioDocument,
   backendIdsOf,
   graphFromJson,
   metadataFromJson,
@@ -32,11 +33,29 @@ import { repointWorkflowPreferences } from "../workflow-catalogue.ts";
 import { createEditableProfile, listEditableProfiles, readEditableProfile } from "./editor.js";
 import { conflict, guideStore, hashOf, profileStore } from "./store.js";
 
-const invalid = (message) => Object.assign(new Error(message), { status: 400 });
-const pairKey = (radiance, comfyui) => `${radiance}+${comfyui}`;
+type Backend = "radiance" | "comfyui";
+type PairMember = { id: string; name: string; hash: string };
+type ProfileMember = PairMember & {
+  raw: StudioDocument;
+  kind: string;
+  family: string;
+};
+type Guides = {
+  profiles?: Record<string, { pack?: string }>;
+  negatives?: Record<string, { effect?: string }>;
+};
+type Selection = {
+  radiance?: string;
+  comfyui?: string;
+  name?: string;
+  backend?: string;
+};
+
+const invalid = (message: string) => Object.assign(new Error(message), { status: 400 });
+const pairKey = (radiance?: string, comfyui?: string) => `${radiance}+${comfyui}`;
 
 /** The backend a single-graph profile runs on, from its graph's nodes; "" for a provider (Grok) or an empty graph. */
-export function graphBackend(raw) {
+export function graphBackend(raw: StudioDocument | null | undefined) {
   const classes = Object.values(graphFromJson(raw) || {}).map((node) => String(node?.class_type));
   if (!classes.length || classes.includes("GrokMedia")) return "";
   return classes.some((name) => name.startsWith("Radiance")) ? "radiance" : "comfyui";
@@ -47,14 +66,14 @@ export function graphBackend(raw) {
  * so "Krea 2 Turbo · Radiance · Fast · 8 Steps" and "Krea 2 Turbo · ComfyUI · Fast · 8 Steps · 1
  * Reference" suggest "Krea 2 Turbo · Fast · 8 Steps"; the backend and what differs are left out.
  */
-function sharedName(radiance, comfyui) {
+function sharedName(radiance: string, comfyui: string) {
   const other = new Set(profileNameParts(radiance).map((part) => part.toLowerCase()));
   const [model, ...rest] = profileNameParts(comfyui);
   return [model, ...rest.filter((part) => other.has(part.toLowerCase()))].join(" · ");
 }
 
 /** The combined profile's id: either id without its backend ending, else the ComfyUI id with `-combined`. */
-const combinedId = (radianceId, comfyuiId) =>
+const combinedId = (radianceId: string, comfyuiId: string) =>
   comfyuiId.endsWith("-comfyui")
     ? comfyuiId.replace(/-comfyui$/, "")
     : radianceId.endsWith("-radiance")
@@ -62,7 +81,7 @@ const combinedId = (radianceId, comfyuiId) =>
       : `${comfyuiId}-combined`;
 
 /** Which guide a profile reads: its binding's pack, else its family's, with any own fields it keeps over it. */
-function guideName(raw, guides, id) {
+function guideName(raw: StudioDocument, guides: Guides | null, id: string) {
   const pack = guides?.profiles?.[`custom:${id}`]?.pack || "Family Guide";
   const prompting = raw?.studio?.prompting;
   const own = prompting && typeof prompting === "object" ? Object.keys(prompting).sort() : [];
@@ -70,8 +89,8 @@ function guideName(raw, guides, id) {
 }
 
 /** What differs between a pair, as `[{label, radiance, comfyui}]`; equal values are left out. */
-function differences(radiance, comfyui, guides) {
-  const show = (member) => {
+function differences(radiance: ProfileMember, comfyui: ProfileMember, guides: Guides | null) {
+  const show = (member: ProfileMember): Record<string, string> => {
     const workflow = metadataFromJson(member.raw);
     const { width, height, steps } = workflow.defaults || {};
     const negative = guides?.negatives?.[`custom:${member.id}`];
@@ -100,18 +119,19 @@ function differences(radiance, comfyui, guides) {
  */
 export function backendCandidates() {
   const guides = guideStore().read();
-  const groups = new Map();
+  const groups = new Map<string, Record<Backend, ProfileMember[]>>();
   for (const item of listEditableProfiles()) {
     if (!item.readable) continue;
     const { text, hash } = readEditableProfile(item.id);
-    const raw = JSON.parse(text);
+    const raw: StudioDocument = JSON.parse(text);
     if ((raw?.studio?.id || item.id) !== item.id || backendIdsOf(raw).length) continue;
     const backend = graphBackend(raw);
     if (!backend) continue;
     const model = String(item.name).split("·")[0].trim().toLowerCase();
     const key = `${item.kind}\u0000${item.family}\u0000${model}`;
-    if (!groups.has(key)) groups.set(key, { radiance: [], comfyui: [] });
-    groups.get(key)[backend].push({ id: item.id, name: item.name, hash, raw, ...item });
+    const group = groups.get(key) || { radiance: [], comfyui: [] };
+    group[backend].push({ ...item, hash, raw });
+    groups.set(key, group);
   }
   const pairs = [];
   for (const { radiance, comfyui } of groups.values())
@@ -135,7 +155,12 @@ export function backendCandidates() {
 }
 
 /** The combined profile's text: the shared fields, `backend` and each backend's own block with its graph. */
-export function combinedText(id, name, backend, members) {
+export function combinedText(
+  id: string,
+  name: string,
+  backend: Backend,
+  members: Record<Backend, StudioDocument>,
+) {
   const blocks = Object.fromEntries(
     Object.entries(members).map(([key, raw]) => [
       key,
@@ -153,7 +178,7 @@ export function combinedText(id, name, backend, members) {
       : {}),
     ...(first.prompting ? { prompting: first.prompting } : {}),
   };
-  const backends = {};
+  const backends: Record<string, Record<string, unknown>> = {};
   for (const key of Object.keys(profileBackendLabels).filter((key) => blocks[key])) {
     const own = Object.fromEntries(
       Object.entries(blocks[key]).filter(([field]) => !sharedProfileFields.includes(field)),
@@ -175,7 +200,11 @@ export function combinedText(id, name, backend, members) {
  * refused (409), as is a pair the preview doesn't offer, a profile in two picks or a combined id
  * that already exists. Returns the combined profiles.
  */
-export function combineBackends({ hash, selections = [], by = "" } = {}) {
+export function combineBackends({
+  hash,
+  selections = [],
+  by = "",
+}: { hash?: string; selections?: Selection[]; by?: string } = {}) {
   if (!Array.isArray(selections) || !selections.length) return { combined: [] };
   const plan = backendCandidates();
   if (hash !== plan.hash)
@@ -188,9 +217,9 @@ export function combineBackends({ hash, selections = [], by = "" } = {}) {
     const name = String(selection.name ?? pair.name).trim();
     if (!name) throw invalid(`Name the combined ${pair.name} profile.`);
     const backend = selection.backend || "radiance";
-    if (!Object.hasOwn(profileBackendLabels, backend))
+    if (backend !== "radiance" && backend !== "comfyui")
       throw invalid("Choose Radiance or ComfyUI as the default backend.");
-    return { pair, name: name.slice(0, 200), backend };
+    return { pair, name: name.slice(0, 200), backend } as const;
   });
   const members = picks.flatMap(({ pair }) => [pair.radiance.id, pair.comfyui.id]);
   if (new Set(members).size !== members.length)
@@ -198,24 +227,25 @@ export function combineBackends({ hash, selections = [], by = "" } = {}) {
   if (new Set(picks.map(({ pair }) => pair.id)).size !== picks.length)
     throw invalid("Two picked pairs would make the same profile. Pick one of them.");
   const store = profileStore({ workflowsDir: userWorkflowsDir });
-  for (const pick of picks) {
+  const prepared = picks.map((pick) => {
     const { pair, name, backend } = pick;
-    pick.raws = {
+    const raws: Record<Backend, StudioDocument> = {
       radiance: JSON.parse(readEditableProfile(pair.radiance.id).text),
       comfyui: JSON.parse(readEditableProfile(pair.comfyui.id).text),
     };
-    pick.text = combinedText(pair.id, name, backend, pick.raws);
+    const text = combinedText(pair.id, name, backend, raws);
     // The same combined file is an apply that stopped part way: this one finishes it.
     const file = path.join(userWorkflowsDir, `${pair.id}.json`);
-    pick.written = fs.existsSync(file) && fs.readFileSync(file, "utf8") === pick.text;
-    if (fs.existsSync(file) && !pick.written)
+    const written = fs.existsSync(file) && fs.readFileSync(file, "utf8") === text;
+    if (fs.existsSync(file) && !written)
       throw conflict(`A profile named ${pair.id} already exists.`);
-  }
+    return { ...pick, raws, text, written };
+  });
 
   const guides = guideStore();
-  const timingKeys = {};
+  const timingKeys: Record<string, string> = {};
   const combined = [];
-  for (const { pair, name, backend, raws, text, written } of picks) {
+  for (const { pair, name, backend, raws, text, written } of prepared) {
     // Unreviewed drafts stay unreviewed: either side AI-Drafted marks the combined profile so.
     const drafted = [pair.radiance.id, pair.comfyui.id].some(
       (id) => store.meta(id)?.aiDrafted === true,
@@ -238,7 +268,7 @@ export function combineBackends({ hash, selections = [], by = "" } = {}) {
         note: `Combined ${pair.radiance.id} and ${pair.comfyui.id} into ${pair.id}`,
       },
     );
-    for (const key of ["radiance", "comfyui"]) {
+    for (const key of ["radiance", "comfyui"] as const) {
       const from = pair[key].id;
       const { text } = readEditableProfile(from);
       // History keeps the removed definition, and marks the id as one Studio held.
@@ -246,7 +276,7 @@ export function combineBackends({ hash, selections = [], by = "" } = {}) {
       const kind = raws[key].studio?.kind === "video" ? "video" : "image";
       timingKeys[`${kind}:custom:${from}`] = `${kind}:custom:${pair.id}@${key}`;
     }
-    for (const key of ["radiance", "comfyui"])
+    for (const key of ["radiance", "comfyui"] as const)
       fs.rmSync(path.join(userWorkflowsDir, `${pair[key].id}.json`));
     combined.push({
       id: pair.id,
