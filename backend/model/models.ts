@@ -15,6 +15,7 @@ import { isObject } from "../domain/values.ts";
 import { families } from "../family-catalogue.ts";
 import { workflowLoraBase } from "../lora/radiance.ts";
 import {
+  radianceDualGpuAliases,
   radianceImageLimits,
   radianceImageNode,
   radianceNodeSizeStep,
@@ -688,6 +689,10 @@ export function inferModels(
       loraBase: workflowLoraBase(workflow),
       backend: workflow.backend,
     });
+    if (radianceImage && controls.model) {
+      const aliases = radianceDualGpuAliases(String(defaults.model || ""), stats.radiance);
+      if (aliases.length) profile.modelAliases = aliases;
+    }
     if (
       !configuredOnly &&
       radianceModel &&

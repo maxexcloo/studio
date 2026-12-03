@@ -1334,16 +1334,18 @@ test("Model and LoRA filters show current names before exact historical IDs @sha
 }) => {
   const state = await fixtures(page);
   const [quality, ...otherProfiles] = profiles;
-  const backendFile = "alternate-image.safetensors";
+  const backendFile = "alternate-image-iq8r";
+  const placement = `${backendFile}-fast`;
+  const retiredPlacement = `${backendFile}-refs`;
   await serveProfiles(page, [
     {
       ...quality,
       backendOptions: [
         {
-          id: "comfyui",
-          label: "ComfyUI",
+          id: "radiance",
+          label: "Radiance",
           references: 0,
-          profile: { ...quality, baseModel: backendFile },
+          profile: { ...quality, baseModel: backendFile, modelAliases: [placement] },
         },
       ],
     },
@@ -1356,6 +1358,8 @@ test("Model and LoRA filters show current names before exact historical IDs @sha
           "image.safetensors",
           "image:test",
           backendFile,
+          placement,
+          retiredPlacement,
           "ideogram-3-fp8.safetensors",
           "Ideogram_3_ComfyUI.safetensors",
           "custom:ideogram-turbo",
@@ -1373,6 +1377,7 @@ test("Model and LoRA filters show current names before exact historical IDs @sha
     "All",
     "Image Quality",
     "Studio Image",
+    retiredPlacement,
     "custom:ideogram-turbo",
     "Ideogram_3_ComfyUI.safetensors",
     "ideogram-3-fp8.safetensors",
@@ -1387,7 +1392,7 @@ test("Model and LoRA filters show current names before exact historical IDs @sha
   await qualityChoice.click();
   await expect
     .poll(() => lastImageListing(state.galleryRequests)?.getAll("model").sort())
-    .toEqual([backendFile, "image:test"]);
+    .toEqual([backendFile, placement, "image:test"]);
   await qualityChoice.click();
   await page.getByRole("textbox", { name: "Search Models", exact: true }).fill("ideo");
   await expect(models.locator("label")).toHaveText([

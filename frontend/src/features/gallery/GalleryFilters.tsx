@@ -133,10 +133,11 @@ function useFacetOptions(kind: MediaKind | undefined, value: GalleryFilterValues
   // Quality"), else their shared model label.
   const loaders = new Map<string, Profile[]>();
   for (const profile of profiles) {
-    const files = new Set([profile.model, profile.baseModel]);
+    const files = new Set([profile.model, profile.baseModel, ...(profile.modelAliases || [])]);
     for (const { profile: backend } of profile.backendOptions || []) {
       files.add(backend?.model);
       files.add(backend?.baseModel);
+      for (const alias of backend?.modelAliases || []) files.add(alias);
     }
     for (const file of files) if (file) loaders.set(file, [...(loaders.get(file) || []), profile]);
   }
@@ -252,7 +253,7 @@ export function useActiveFilters(
 
 /**
  * Every image list's toolbar shares these parts: the active filters as removable chips with
- * Clear All, and one Filter ▾ chip that opens the filters.
+ * Clear All, and the control that opens Gallery Filters.
  */
 export function FilterChips({
   chips,
