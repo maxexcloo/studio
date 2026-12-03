@@ -417,6 +417,8 @@ export function MediaViewer({
   const savedRelated = useQuery({
     ...galleryRelatedQuery(item.id),
     enabled: routeBacked && item.status === "done",
+    placeholderData: (previous) =>
+      previous?.items.some((result) => result.id === item.id) ? previous : undefined,
   }).data?.items;
   const relatives = useMemo(() => {
     if (!savedRelated?.length) return related;
