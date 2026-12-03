@@ -16,7 +16,7 @@ const { accountAccessForId, createLocalAccount } = await import("../account-stor
 const { GenerationQueue } = await import("../domain/queue.ts");
 const { registerQueueRoutes, unconfirmedCancel } = await import("../domain/routes.ts");
 const { Store, queuePriority } = await import("../domain/store.ts");
-const { registerJobRoutes } = await import("../job-routes.js");
+const { registerJobRoutes } = await import("../domain/job-routes.ts");
 const { mcpOwnership } = await import("../persistence/mcp-ownership.ts");
 const { closeRuntimeDatabase, openDatabase, runtimeDatabase } =
   await import("../persistence/runtime.ts");

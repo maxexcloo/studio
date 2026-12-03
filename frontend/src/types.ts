@@ -183,7 +183,7 @@ export interface MediaItem {
   settings?: Record<string, unknown>;
   model?: string;
   filename?: string;
-  /** Why a run failed (backend/failures.js): a headline, what to do and the worker's own words. */
+  /** Why a run failed: a headline, what to do and the worker's own words. */
   failure?: { title: string; hint: string; summary: string };
   /** The originating chat and turn recorded when a chat requested this run. */
   chat?: { conversationId: string; turnId?: string };

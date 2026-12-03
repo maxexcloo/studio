@@ -4,7 +4,26 @@
  * detail (node, exception, traceback) kept for copying into a bug report.
  */
 
-const hints = [
+type FailureHint = {
+  test: RegExp;
+  title: string;
+  hint: string | ((text: string) => string);
+  transient?: boolean;
+  verbatim?: RegExp;
+};
+
+type FailureInput = {
+  message?: unknown;
+  friendly?: string;
+  nodeType?: string;
+  nodeId?: string | number;
+  exceptionType?: string;
+  traceback?: unknown;
+  learned?: string;
+  noOutput?: boolean;
+};
+
+const hints: FailureHint[] = [
   {
     test: /header is too large|incomplete metadata|MetadataIncompleteBuffer|invalid header|Error while deserializing header/i,
     title: "A model file is damaged or incomplete",
@@ -110,14 +129,14 @@ const parts = [
   [/^(CheckpointLoader|ImageOnlyCheckpointLoader)/i, "checkpoint"],
   [/^UpscaleModelLoader/i, "upscale model"],
   [/^ControlNetLoader/i, "ControlNet"],
-];
+] as const;
 
-function partOf(nodeType) {
+function partOf(nodeType: string) {
   return parts.find(([test]) => test.test(nodeType))?.[1] || "";
 }
 
 /** The model file an error names, as just its file name. */
-function fileIn(text) {
+function fileIn(text: string) {
   const match = String(text || "").match(
     /([^\\/\s"'`:]+\.(?:safetensors|sft|ckpt|pt|pth|bin|gguf))\b/i,
   );
@@ -125,7 +144,7 @@ function fileIn(text) {
 }
 
 /** The first line that says something, without Python's "Exception:" noise. */
-function headline(text) {
+function headline(text: string) {
   const line =
     String(text || "")
       .split(/\r?\n/)
@@ -149,7 +168,7 @@ export function describeFailure({
   traceback = [],
   learned = "",
   noOutput = false,
-} = {}) {
+}: FailureInput = {}) {
   const raw = String(message || "ComfyUI execution failed");
   if (noOutput) {
     return {
