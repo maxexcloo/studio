@@ -29,7 +29,7 @@ const store = await import("../gallery/store.ts");
 const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.js");
 const { makePendingItems, outputsFrom } = await import("../gallery/records.ts");
 const { comfyView } = await import("./media-routes.ts");
-const { cancelPrompt } = await import("./queue.js");
+const { cancelPrompt } = await import("./queue.ts");
 const { comfyOn } = await import("./comfy.js");
 
 test.after(async () => {

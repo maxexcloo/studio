@@ -12,9 +12,71 @@ import { civitaiFetch, limitedBody } from "./access.js";
 import { parametersText } from "./civitai.js";
 import { matchResources } from "./import.js";
 
-function importedGalleryItem(preset, previous = {}) {
+type PresetResource = {
+  file?: string;
+  folder?: string;
+  localName?: string;
+  name?: string;
+  profileId?: string;
+  sha256?: string;
+  spec?: {
+    id: string;
+    file?: string;
+    folder: string;
+    sha256: string;
+    url: string;
+    bytes?: number;
+  } | null;
+  status?: string;
+  supported?: boolean;
+  versionId?: string | number;
+  weight?: number | null;
+};
+type PresetMetadata = {
+  baseModel?: string;
+  creator?: string;
+  downloadWarnings?: string[];
+  previewUrl?: string;
+  resources: PresetResource[];
+  settings: Record<string, unknown> & { width?: number; height?: number };
+  sourceMetadata?: unknown;
+  sourceUrl?: string;
+  type?: string;
+  warnings?: string[];
+};
+export type ImportedPreset = PresetMetadata & {
+  galleryItemId?: string;
+  id: string;
+  imageHeight?: number;
+  imageWidth?: number;
+  name?: string;
+  negative?: string;
+  prompt?: string;
+  savedAt?: string;
+  thumbnailUrl?: string;
+};
+export type ImportedPresetItem = {
+  civitai: PresetMetadata & { imageId: string };
+  createdAt?: string;
+  filename?: string;
+  height?: number;
+  id: string;
+  negative?: string;
+  playbackDurationMs?: number;
+  prompt?: string;
+  thumbnailUrl?: string;
+  width?: number;
+};
+type PreviousItem = Pick<ImportedPresetItem, "createdAt" | "playbackDurationMs">;
+type SaveOptions = { imageRequest?: typeof civitaiFetch };
+type DownloadOptions = SaveOptions & {
+  download?: typeof startLibraryDownload;
+  models: () => Promise<Parameters<typeof matchResources>[1]>;
+};
+
+function importedGalleryItem(preset: ImportedPreset, previous: PreviousItem = {}) {
   const checkpoint = preset.resources.find((item) =>
-    ["checkpoints", "diffusion_models"].includes(item.folder),
+    ["checkpoints", "diffusion_models"].includes(item.folder ?? ""),
   );
   const vae = preset.resources.find((item) => item.folder === "vae");
   const encoders = preset.resources
@@ -70,7 +132,7 @@ function importedGalleryItem(preset, previous = {}) {
   };
 }
 
-export function presetFromGallery(item) {
+export function presetFromGallery(item: ImportedPresetItem): ImportedPreset {
   return {
     ...item.civitai,
     id: item.civitai.imageId,
@@ -85,19 +147,22 @@ export function presetFromGallery(item) {
   };
 }
 
-export function refreshImportedItem(preset) {
+export function refreshImportedItem(preset: ImportedPreset) {
   const previous = galleryItem(`civitai:${preset.id}`);
   if (!previous || !fs.existsSync(importedImageFile(previous))) return;
   const item = importedGalleryItem(preset, previous);
   if (JSON.stringify(item) !== JSON.stringify(previous)) addGalleryItems([item]);
 }
 
-export async function savePresetImage(preset, { imageRequest = civitaiFetch } = {}) {
+export async function savePresetImage(
+  preset: ImportedPreset,
+  { imageRequest = civitaiFetch }: SaveOptions = {},
+) {
   if (!/^[1-9]\d*$/.test(preset.id)) throw new Error("Choose a valid Civitai image.");
   const item = importedGalleryItem(preset, galleryItem(`civitai:${preset.id}`));
   const file = importedImageFile(item);
   if (item.type === "video") {
-    const readVideo = async (filename) => {
+    const readVideo = async (filename: string) => {
       const info = await probeVideo(filename);
       if (!info) throw new Error("The source video could not be read.");
       item.width = info.width;
@@ -120,7 +185,7 @@ export async function savePresetImage(preset, { imageRequest = civitaiFetch } = 
         mode: 0o600,
         validate: readVideo,
       });
-    } else if (!(item.playbackDurationMs > 0)) await readVideo(file);
+    } else if (!(Number(item.playbackDurationMs) > 0)) await readVideo(file);
   } else {
     let data;
     if (!fs.existsSync(file)) {
@@ -161,7 +226,9 @@ export async function savePresetImage(preset, { imageRequest = civitaiFetch } = 
     };
     const hashes = Object.fromEntries(
       preset.resources
-        .filter((resource) => resource.file && resource.sha256)
+        .filter((resource): resource is PresetResource & { file: string; sha256: string } =>
+          Boolean(resource.file && resource.sha256),
+        )
         .map((resource) => [resource.localName || resource.file, resource.sha256.slice(0, 10)]),
     );
     const parameters = parametersText(
@@ -176,15 +243,11 @@ export async function savePresetImage(preset, { imageRequest = civitaiFetch } = 
   return item;
 }
 
-/**
- * @param {ReturnType<typeof presetFromGallery>} preset
- * @param {{ models: () => Promise<unknown>, imageRequest?: typeof civitaiFetch, download?: typeof startLibraryDownload }} options
- */
 export async function downloadPresetImage(
-  preset,
-  { models, imageRequest = civitaiFetch, download = startLibraryDownload },
-) {
-  const matched = await matchResources(preset, await models());
+  preset: ImportedPreset,
+  { models, imageRequest = civitaiFetch, download = startLibraryDownload }: DownloadOptions,
+): Promise<ImportedPreset> {
+  const matched: ImportedPreset = await matchResources(preset, await models());
   const item = await savePresetImage(matched, { imageRequest });
   const downloadWarnings = [];
   for (const resource of matched.resources.filter(
@@ -195,7 +258,7 @@ export async function downloadPresetImage(
     try {
       await download(spec);
     } catch (error) {
-      downloadWarnings.push(`${resource.name}: ${error.message}`);
+      downloadWarnings.push(`${resource.name}: ${(error as Error).message}`);
     }
   }
   if (downloadWarnings.length && galleryItem(item.id)) {

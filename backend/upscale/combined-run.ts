@@ -1,4 +1,7 @@
+import type { UpscaleRequest } from "../../shared/upscale.ts";
 import { normalizeComfyError } from "../comfy/comfy.js";
+import type { getCustomWorkflow } from "../custom-workflows.ts";
+import type { Graph } from "../domain/workflow-modes.ts";
 import { generationSettings, outputsFrom } from "../gallery/records.ts";
 import { saveIntoStudioFolder } from "../graphs.ts";
 import { embedUpscale, faceDetailSource, normalizeQuality, upscaleStatus } from "./graph.ts";
@@ -10,8 +13,14 @@ import { embedUpscale, faceDetailSource, normalizeQuality, upscaleStatus } from 
  * tile shows one picture, never an original and an upscale to flip between.
  */
 
-const tierLabels = { balanced: "2K", high: "4K" };
-const targetLabels = { 2048: "2K", 4096: "4K" };
+const tierLabels: Readonly<Record<string, string>> = { balanced: "2K", high: "4K" };
+const targetLabels: Readonly<Record<number, string>> = { 2048: "2K", 4096: "4K" };
+
+type RunBody = Parameters<typeof generationSettings>[0] & {
+  autoUpscale?: Omit<UpscaleRequest, "galleryItemId"> | null;
+};
+type SavedOutput = ReturnType<typeof outputsFrom>[number];
+type SavePair = { base: string; upscale: string };
 
 /**
  * Whether a request's Smart upscale should be dropped before it reaches a
@@ -24,6 +33,11 @@ export function dropsAutoUpscale({
   referencesFamily,
   hasReference,
   referenceRole = "edit",
+}: {
+  inpaint?: unknown;
+  referencesFamily?: unknown;
+  hasReference?: boolean;
+  referenceRole?: string;
 }) {
   // A reference that only guides leaves the output size and Smart upscale to the request.
   return Boolean(inpaint || (referencesFamily && hasReference && referenceRole !== "reference"));
@@ -35,13 +49,11 @@ export function dropsAutoUpscale({
  * upscale still runs.
  */
 export function planRunUpscale(
-  graph,
-  body,
-  info,
-  customWorkflow = /** @type {ReturnType<typeof import("../custom-workflows.ts").getCustomWorkflow>} */ (
-    null
-  ),
-  stats,
+  graph: Graph,
+  body: RunBody,
+  info: Record<string, unknown>,
+  customWorkflow: ReturnType<typeof getCustomWorkflow> = null,
+  stats?: unknown,
 ) {
   const quality = normalizeQuality(body.autoUpscale?.quality);
   const target = Number(body.autoUpscale?.target) || 0;
@@ -79,7 +91,7 @@ export function planRunUpscale(
         source,
       ]
     : [source];
-  let lastError = null;
+  let lastError = "";
   for (const attempt of attempts) {
     try {
       const embedded = embedUpscale(graph, attempt, info, {
@@ -91,13 +103,18 @@ export function planRunUpscale(
         return { skipped: "This workflow saves no image for Smart upscale to work on", quality };
       // The embedded save nodes arrive after the run's own prefix rewrite.
       if (body.ownerId && embedded.graph) saveIntoStudioFolder(embedded.graph, body.ownerId);
-      return { ...embedded, quality, label, faceDetail: Boolean(attempt.faceDetail) };
+      return {
+        ...embedded,
+        quality,
+        label,
+        faceDetail: Boolean("faceDetail" in attempt && attempt.faceDetail),
+      };
     } catch (error) {
-      lastError = error;
+      lastError = error instanceof Error ? error.message : "";
     }
   }
   return {
-    skipped: `Smart upscale couldn't start: ${normalizeComfyError(lastError?.message || "")}`,
+    skipped: `Smart upscale couldn't start: ${normalizeComfyError(lastError)}`,
     quality,
   };
 }
@@ -107,9 +124,13 @@ export function planRunUpscale(
  * the upscale made from it when there is one. `pairs` says which save node
  * each upscale came from; the upscales themselves are not pictures of their own.
  */
-export function pairRunOutputs(worker, entryOutputs = {}, pairs = []) {
+export function pairRunOutputs(
+  worker: string,
+  entryOutputs: Parameters<typeof outputsFrom>[1]["outputs"] = {},
+  pairs: readonly SavePair[] = [],
+) {
   const upscaleIds = new Set(pairs.map((pair) => pair.upscale));
-  const results = [];
+  const results: { output: SavedOutput; upscale: SavedOutput | null; paired: boolean }[] = [];
   for (const [nodeId, output] of Object.entries(entryOutputs || {})) {
     if (upscaleIds.has(nodeId)) continue;
     const pair = pairs.find((item) => item.base === nodeId);
@@ -128,7 +149,10 @@ export function pairRunOutputs(worker, entryOutputs = {}, pairs = []) {
 }
 
 /** Said on a picture whose upscale did not happen; the tile's upscale arrow is back to try again. */
-export function missedUpscaleState(embed, { cancelled = false, error = "" } = {}) {
+export function missedUpscaleState(
+  embed: { quality?: string } | null | undefined,
+  { cancelled = false, error = "" } = {},
+) {
   return {
     status: cancelled ? "cancelled" : "failed",
     quality: embed?.quality || "balanced",
@@ -139,7 +163,14 @@ export function missedUpscaleState(embed, { cancelled = false, error = "" } = {}
 }
 
 /** A done upscale, as the gallery item's `upscale` record. */
-export function runUpscaleState(embed, upscale) {
+export function runUpscaleState(
+  embed: {
+    plan?: { estimatedWidth?: number; estimatedHeight?: number; scale?: number } | null;
+    quality: string;
+    faceDetail?: boolean;
+  },
+  upscale: SavedOutput,
+) {
   const plan = embed.plan || {};
   return {
     status: "done",
