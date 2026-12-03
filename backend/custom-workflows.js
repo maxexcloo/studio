@@ -12,6 +12,7 @@ import {
 import { maxImageCount } from "../shared/resolution.ts";
 import { dataDir } from "./data-dir.js";
 import { chainReferenceSlots } from "./domain/reference-chains.ts";
+import { resolveImageMode } from "./domain/workflow-modes.ts";
 import { writeJsonFile } from "./json-store.js";
 import {
   isFastH3,
@@ -20,7 +21,6 @@ import {
   radianceImageNode,
 } from "./providers/radiance.ts";
 import { isObject } from "./values.js";
-import { resolveImageMode } from "./workflow-modes.js";
 
 export { profileBackendLabels, sharedProfileFields };
 

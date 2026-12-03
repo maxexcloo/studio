@@ -16,10 +16,10 @@ import { mayUseFeature, promptWriter } from "./account-policy.js";
 import { promptAssistantOff } from "./assistant-routes.js";
 import { dreamRequest } from "./domain/dream.ts";
 import { tasteLines } from "./domain/taste.ts";
+import { resolveImageMode } from "./domain/workflow-modes.ts";
 import { generationStory } from "./domain/writing-standard.ts";
 import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.js";
 import { writeSetPrompt } from "./prompt-set.js";
-import { resolveImageMode } from "./workflow-modes.js";
 
 const noTaste = { on: false, guidance: "", prefer: "", learnt: "", exclusions: [] };
 

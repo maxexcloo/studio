@@ -1,17 +1,42 @@
+import type { GenerationInput } from "../../shared/queue.ts";
+
+type Reference = { slot?: string; assetId?: unknown; comfyName?: unknown };
+type NodeId = string | number;
+type WorkflowNode = { class_type: string; inputs: Record<string, unknown> };
+type Graph = Record<NodeId, WorkflowNode>;
+type Workflow = {
+  kind?: string;
+  family?: string;
+  graph: Graph;
+  mediaInputs?: {
+    id: string;
+    follows?: string;
+    required?: boolean;
+    min?: number;
+    control?: { node?: NodeId };
+  }[];
+};
+
+const referencesOf = (input: GenerationInput) =>
+  (input.referenceAssets || []) as (Reference | null)[];
+const suppliedReference = (item: Reference | null): item is Reference =>
+  Boolean(item?.assetId || item?.comfyName);
+
 // Keep validation and graph construction on the same image mode.
-export function hasReferenceImage(body) {
-  return Boolean((body.referenceAssets || []).some((item) => item?.assetId || item?.comfyName));
+export function hasReferenceImage(body: GenerationInput) {
+  return referencesOf(body).some(suppliedReference);
 }
 
-export function resolveImageMode(workflow, body) {
-  return workflow.imageModes?.[hasReferenceImage(body) ? "reference" : "generate"] || workflow;
+export function resolveImageMode<T extends object>(workflow: T, body: GenerationInput): Partial<T> {
+  const { imageModes } = workflow as T & {
+    imageModes?: Partial<Record<"reference" | "generate", Partial<T>>>;
+  };
+  return imageModes?.[hasReferenceImage(body) ? "reference" : "generate"] || workflow;
 }
 
-export function selectImageMode(workflow, body) {
-  const references = (body.referenceAssets || []).filter(
-    (item) => item?.assetId || item?.comfyName,
-  );
-  const hasImage = hasReferenceImage(body);
+export function selectImageMode(workflow: Workflow, body: GenerationInput) {
+  const references = referencesOf(body).filter(suppliedReference);
+  const hasImage = references.length > 0;
   const mode = resolveImageMode(workflow, body);
   if (
     mode === workflow &&
@@ -30,7 +55,7 @@ export function selectImageMode(workflow, body) {
         throw new Error("Add the preceding reference image before additional references.");
       continue;
     }
-    if (slot.required || slot.min > 0) continue;
+    if (slot.required || (slot.min ?? 0) > 0) continue;
     omitReference(selected.graph, slot.control?.node);
   }
   if (selected.family === "moss_image") packMossImageInputs(selected.graph);
@@ -38,7 +63,7 @@ export function selectImageMode(workflow, body) {
 }
 
 // ComfyUI reads MOSS's variable-length reference inputs in consecutive index order.
-function packMossImageInputs(graph) {
+function packMossImageInputs(graph: Graph) {
   for (const node of Object.values(graph)) {
     if (node.class_type !== "TextEncodeMOSSImageEdit") continue;
     const keys = Object.keys(node.inputs)
@@ -50,18 +75,18 @@ function packMossImageInputs(graph) {
   }
 }
 
-function linkedTo(value, id) {
+function linkedTo(value: unknown, id: NodeId) {
   return Array.isArray(value) && value.length === 2 && value[0] === id;
 }
 
-const referenceInput = (name) =>
+const referenceInput = (name: string) =>
   name.startsWith("images.") ||
   name.startsWith("ref_images.") ||
   name === "first_frame" ||
   name === "last_frame";
 
 /** How omitting `node`'s inputs `affected` changes it, or nothing where it cannot do without them. */
-function omission(node, affected) {
+function omission(node: WorkflowNode, affected: [string, unknown][]) {
   if (node.class_type === "ReferenceLatent" && affected.every(([name]) => name === "latent"))
     return "bypass";
   if (["ImageScaleToTotalPixels", "VAEEncode", "GetImageSize"].includes(node.class_type))
@@ -69,24 +94,31 @@ function omission(node, affected) {
   if (affected.every(([name]) => referenceInput(name))) return "unlink";
 }
 
-const consumers = (graph, id) =>
-  Object.entries(graph).flatMap(([consumer, node]) => {
-    const affected = Object.entries(node.inputs || {}).filter(([, value]) => linkedTo(value, id));
-    return affected.length ? [[consumer, node, affected]] : [];
-  });
+const consumers = (graph: Graph, id: NodeId) =>
+  Object.entries(graph).flatMap(
+    ([consumer, node]): [string, WorkflowNode, [string, unknown][]][] => {
+      const affected = Object.entries(node.inputs || {}).filter(([, value]) => linkedTo(value, id));
+      return affected.length ? [[consumer, node, affected]] : [];
+    },
+  );
 
-function omitReference(graph, loader) {
+function omitReference(graph: Graph, loader: NodeId | undefined) {
   // A slot on the generating node itself (Radiance), whose output is the work rather than a
   // reference, stays at its empty default.
-  if (!graph[loader] || consumers(graph, loader).some(([, node, a]) => !omission(node, a))) return;
+  if (
+    loader === undefined ||
+    !graph[loader] ||
+    consumers(graph, loader).some(([, node, a]) => !omission(node, a))
+  )
+    return;
   const removed = [loader];
   delete graph[loader];
   while (removed.length) {
-    const missing = removed.shift();
+    const missing = removed.shift()!;
     for (const [id, node, affected] of consumers(graph, missing)) {
       const change = omission(node, affected);
       if (change === "bypass") {
-        const replacement = node.inputs.conditioning;
+        const replacement = node.inputs.conditioning as readonly unknown[];
         for (const consumer of Object.values(graph)) {
           for (const [name, value] of Object.entries(consumer.inputs || {})) {
             if (linkedTo(value, id)) consumer.inputs[name] = [...replacement];

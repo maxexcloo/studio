@@ -528,7 +528,7 @@ test("a FastH3 Radiance profile takes no LoRAs, and MCP generate refuses them", 
 });
 
 test("an optional first frame on the generating node itself leaves text-to-video intact", async () => {
-  const { selectImageMode } = await import("./workflow-modes.js");
+  const { selectImageMode } = await import("./domain/workflow-modes.ts");
   const graph = {
     1: { class_type: "RadianceVideoGenerate", inputs: { prompt: "", input_reference: "" } },
     2: { class_type: "SaveVideo", inputs: { video: ["1", 0] } },

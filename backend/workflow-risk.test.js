@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
+import { workflowRisks } from "./domain/workflow-risk.ts";
 import { radianceInfo } from "./providers/radiance.ts";
 import { previewWorkflowImport } from "./workflow-catalogue.js";
-import { workflowRisks } from "./workflow-risk.js";
 
 const plain = {
   1: { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: "sdxl.safetensors" } },

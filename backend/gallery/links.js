@@ -7,8 +7,8 @@ import { mayUseFeature } from "../account-policy.js";
 import { promptAssistantOff } from "../assistant-routes.js";
 import { logWarning } from "../crash-log.js";
 import { directRoute } from "../domain/direct-route.ts";
+import { imageMimes } from "../domain/reference-names.ts";
 import { detectLink } from "../library/sources.js";
-import { imageMimes } from "../reference-names.js";
 import { readStreamUpload, saveUpload } from "../references.js";
 import { localRefusal } from "../route-access.js";
 import {

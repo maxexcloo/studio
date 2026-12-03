@@ -5,10 +5,10 @@ import { snapDimension } from "../shared/resolution.ts";
 import { accountOutputSubfolder } from "./account-ownership.js";
 import { getCustomWorkflow } from "./custom-workflows.js";
 import { outputFolderName } from "./domain/data-names.ts";
+import { selectImageMode } from "./domain/workflow-modes.ts";
 import { inpaintGraph } from "./inpaint.js";
 import { radianceLorasForBase, workflowLoraBase } from "./lora/radiance.js";
 import { isRadianceNode, radianceNodeSizeStep } from "./providers/radiance.ts";
-import { selectImageMode } from "./workflow-modes.js";
 
 export function composeWorkflowPrompt(workflow, userPrompt = "") {
   const composition = workflow?.promptComposition;

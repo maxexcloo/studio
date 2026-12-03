@@ -60,7 +60,7 @@ class StudioTextEncodeQwenImage21:
             },
             "optional": {
                 "vae": ("VAE",),
-                # Studio's optional reference slots drop unused `images.*` inputs (workflow-modes.js).
+                # Studio's optional reference slots drop unused `images.*` inputs (domain/workflow-modes.ts).
                 **{
                     f"images.image_{index}": ("IMAGE",)
                     for index in range(1, IMAGES + 1)
