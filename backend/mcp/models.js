@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { isCloudProfile, pictureSlots, runBackend, slotMedia } from "../../shared/profiles.ts";
+import { selectedResolution, withResolution } from "../../shared/resolution.ts";
 import { accessFeatures } from "../account-policy.js";
 import { profileAspectSize } from "../generation-defaults.js";
 import { templateCataloguePath } from "./assistant.js";
@@ -12,6 +13,7 @@ import {
   loraQueryWords,
   maxJobsPerCall,
   mcpLoras,
+  savedVideoLength,
 } from "./controls.js";
 import { mcpJson } from "./media.js";
 import { compactGuide } from "./prompting.js";
@@ -379,12 +381,26 @@ export function registerModelTool({ tool, server, media, owner, review }) {
         if (full_guide) review(profile.id);
         // Defaults only for adjustable controls: a fixed value is not something to choose.
         const defaults = Object.fromEntries(
-          Object.entries({ ...profile.defaults, count: controls.count.default }).filter(
-            ([key]) => controls[key] || ["frames", "fps", "duration"].includes(key),
+          Object.entries({
+            ...profile.defaults,
+            ...savedVideoLength(profile, profile.videoPreference?.videoSeconds),
+            count: controls.count.default,
+            resolution: controls.resolution?.default,
+            length: controls.length?.default,
+          }).filter(
+            ([key, value]) =>
+              value !== undefined && (controls[key] || ["frames", "fps", "duration"].includes(key)),
           ),
         );
         // The same starting size as a generation without an explicit aspect.
-        const size = profileAspectSize(profile);
+        const canvas = {
+          ...profileAspectSize(profile),
+          resolutionTier: profile.defaults?.resolutionTier,
+        };
+        const size = withResolution(
+          { ...canvas, resolutionTier: selectedResolution(canvas, profile) },
+          profile,
+        );
         if (controls.aspect && size?.width && size?.height)
           defaults.size = `${size.width}×${size.height}`;
         // The backend a run with LoRAs uses, which may not be the default (runBackend).

@@ -360,8 +360,16 @@ export function registerMcpRoutes(
     // A ref, number, option letter or job id as its job output (media.resolve).
     const resolveOutput = (value, signal) => media.resolve(owner, refs, value, { signal });
     const resolve = async (value, signal) => (await resolveOutput(value, signal)).jobId;
-    // A reference asset id, or a result's number or option letter ("#12", "B") as its image's.
+    // A reference asset ID, a gallery upload, or a result's number or option letter.
     const referenceAsset = async (value, signal) => {
+      const upload = media.uploadHandle(owner, value);
+      if (upload) {
+        const item = await media.galleryUpload(owner, upload, signal);
+        if (item.type !== "image") throw new Error("Choose an image upload as a reference.");
+        const [hit] = await media.uploadHits(owner, [item], 1, signal);
+        if (!hit) throw new Error(`No available reference for "${value}".`);
+        return hit.assetId;
+      }
       // A bare "2" could be an attachment's place as well as a result, so a result takes its #.
       if (/^\s*\d+\s*$/.test(value))
         throw new Error(
@@ -388,6 +396,7 @@ export function registerMcpRoutes(
             ? controlInstructions
             : [
                 mediaInstructions(),
+                "Use the model's generation defaults for size, steps and other controls unless the user asks to change them. Choose a quality tier for a general quality request.",
                 actor.admin && adminInstructions(),
                 scope === "media" &&
                   typeof owner === "string" &&
