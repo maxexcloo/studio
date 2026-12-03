@@ -78,7 +78,7 @@ export interface WaitingOptions {
   foregroundOnly?: boolean;
 }
 
-/** The generation queue's work on each workload (generation-queue.js). */
+/** The generation queue's work on each workload (generation-queue.ts). */
 export interface WorkloadQueue {
   /** Each workload's accepted jobs and a preview of the queue waiting to start. */
   load(workloads: string[]): RuntimeQueueStatus["workloads"];
