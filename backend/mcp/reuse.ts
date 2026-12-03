@@ -81,8 +81,8 @@ export function registerReuseTool({
   server: McpServer;
   media: McpMedia;
   actor: { owner: string; refs: string; client?: string };
-  resolveOutput(value: string, signal: AbortSignal): Promise<{ jobId: string; index?: number }>;
-  preferences(): Preferences;
+  resolveOutput(value: string, signal?: AbortSignal): Promise<{ jobId: string; index?: number }>;
+  preferences(): Pick<Preferences, "actionSettings" | "animateModifiers">;
   attachedProject(signal: AbortSignal): Promise<Project | null> | null;
 }) {
   const { owner, refs } = actor;

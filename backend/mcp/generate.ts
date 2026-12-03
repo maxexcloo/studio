@@ -1,6 +1,9 @@
 // MCP's tools that choose a model and queue work: models, generate and reuse.
 import crypto from "node:crypto";
 
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { z } from "zod";
+
 import {
   characterMentions,
   characterProfiles,
@@ -9,9 +12,13 @@ import {
 } from "../../shared/characters.ts";
 import { compareVariants } from "../../shared/compare.ts";
 import { activeLora, loraStrengthSweep, withReferenceMode } from "../../shared/profiles.ts";
+import type { Project } from "../../shared/projects.ts";
 import { promptWords, shortTitle } from "../../shared/titles.ts";
+import type { shownCharacter } from "../cards.ts";
 import { profileAspectSize } from "../domain/generation-defaults.ts";
 import { recommendedNegative } from "../lora/prompts.ts";
+import type { ModelProfile } from "../model/models.ts";
+import type { createChatAssistantMemory } from "./assistant.ts";
 import {
   assertAdjustable,
   maxGenerationImages,
@@ -24,18 +31,28 @@ import {
 } from "./controls.js";
 import { selectGenerationModels } from "./generation-models.ts";
 import {
+  type AcceptedGeneration,
+  type GenerateInput,
   createGenerateRequest,
   freshComparisonOptions,
   generateRequest,
   stableJson,
 } from "./generation-requests.ts";
-import { createGenerationResults, setNote, withSet } from "./generation-results.ts";
+import {
+  type QueuePlan,
+  type QueuedSubmission,
+  createGenerationResults,
+  type createGuideLog,
+  setNote,
+  withSet,
+} from "./generation-results.ts";
 import { findCard } from "./manage.js";
 import { assertJobCount } from "./media.js";
 import { namedInTier, referenceCount, registerModelTool } from "./models.ts";
 import {
   accountExclusions,
   assertAvoided,
+  type createChatChoices,
   descriptiveResultTitle,
   descriptiveSetTitle,
   keptChoices,
@@ -56,9 +73,10 @@ import { localUnlessAsked } from "./tiers.ts";
 // A preview's prompts wait this long for the user's go-ahead.
 const previewMs = 30 * 60 * 1000;
 /** A run's size: the shape the chat named, else the profile's starting canvas. */
-const runSize = (profile, aspect) => profileAspectSize(profile, aspect ? { aspect } : {});
+const runSize = (profile: ModelProfile, aspect?: string) =>
+  profileAspectSize(profile, aspect ? { aspect } : {});
 /** Name a varied set from two of its subjects when the chat did not give it an overall name. */
-function setTitleForPrompts(prompts, titles) {
+function setTitleForPrompts(prompts: string[], titles?: (string | undefined)[]) {
   const subjects = [
     ...new Set(
       prompts
@@ -78,13 +96,32 @@ function setTitleForPrompts(prompts, titles) {
  * The prompt naming each person as `@Name`, which the run expands (cards.ts withPeople): its own
  * mention, else its name's first use, else at its start.
  */
-function mentioning(prompt, people) {
+function mentioning(prompt: string, people: { name: string }[]) {
   return people.reduceRight((text, { name }) => {
     if (characterMentions(text, [{ name }]).length) return text;
     const word = new RegExp(`(?<![\\p{L}\\p{N}_@])${RegExp.escape(name)}(?![\\p{L}\\p{N}_])`, "iu");
     return word.test(text) ? text.replace(word, `@${name}`) : `@${name} ${text}`;
   }, prompt);
 }
+
+type Plan = Omit<GenerateInput, "prompts" | "resolution" | "titles" | "captions"> &
+  QueuePlan & { prompts: string[]; resolution?: string };
+type ModelPlan = {
+  profile: ModelProfile;
+  plan: Plan;
+  label?: string;
+  note?: string;
+  chosen?: "request" | "chat" | "studio" | "project";
+  source: string;
+  excluded?: Record<string, string[]>;
+  exclusionNote?: string;
+};
+type SubmittedPlan = { profile: ModelProfile; plan: QueuePlan; queued: QueuedSubmission };
+type Preview = { at: number; plans: ModelPlan[]; comparisonSeed?: number };
+type ComparisonOption = Pick<Plan, "loras" | "negative_prompt" | "resolution" | "seed"> & {
+  label: string;
+};
+type ReuseOptions = Parameters<typeof registerReuseTool>[0];
 
 export function registerGenerateTools({
   tool,
@@ -100,6 +137,25 @@ export function registerGenerateTools({
   chatAssistant,
   chatChoices,
   preferences = () => ({}),
+}: Pick<ReuseOptions, "server" | "media" | "resolveOutput"> & {
+  tool: Parameters<typeof registerModelTool>[0]["tool"] &
+    (<S extends z.ZodType>(
+      server: McpServer,
+      name: string,
+      title: string,
+      description: string,
+      schema: S,
+      run: (input: z.output<S>, signal: AbortSignal) => Promise<{ content: unknown[] }>,
+    ) => unknown);
+  actor: ReuseOptions["actor"] & { conversation: string; turn?: string; assistant?: boolean };
+  referenceAsset(id: string, signal?: AbortSignal): Promise<string>;
+  generateDedupeMs: number;
+  reviewedGuides: ReturnType<typeof createGuideLog>;
+  recentGenerates: Parameters<typeof createGenerateRequest>[0]["recentGenerates"];
+  previews: Map<string, Preview>;
+  chatAssistant: ReturnType<typeof createChatAssistantMemory>;
+  chatChoices: ReturnType<typeof createChatChoices>;
+  preferences?: ReuseOptions["preferences"];
 }) {
   const { owner, refs, conversation, turn } = actor;
   const { comparisonOf, interrupted, recordSet, respond, respondSets, review, submit } =
@@ -133,11 +189,11 @@ export function registerGenerateTools({
     generation.run,
   );
   /** The account's character by id or name, with the images it still has, owned for this call. */
-  const characterFor = async (value, signal) => {
+  const characterFor = async (value: string, signal?: AbortSignal) => {
     const { characters = [] } = await media.request("GET", "/api/characters", undefined, owner, {
       signal,
     });
-    const card = findCard(characters, value);
+    const card: ReturnType<typeof shownCharacter> | undefined = findCard(characters, value);
     if (!card)
       throw new Error(`No person "${value}". Call models with include_cards: true to list them.`);
     const referenceIds = card.references.map((asset) => asset.id);
@@ -147,18 +203,22 @@ export function registerGenerateTools({
     return { ...card, referenceIds };
   };
   /** The chat's project, noting the request; none without a chat or where Dream is unavailable. */
-  const attachedProject = (signal) =>
+  const attachedProject = (signal?: AbortSignal): Promise<Project | null> | null =>
     conversation
       ? media
           .request("POST", "/api/dream/projects/activity", { chat: conversation }, owner, {
             signal,
           })
           .then(
-            ({ project }) => project || null,
+            ({ project }: { project?: Project | null }) => project || null,
             () => null,
           )
       : null;
-  const generateOnce = async (input, signal, accepted) => {
+  const generateOnce = async (
+    input: GenerateInput,
+    signal: AbortSignal | undefined,
+    accepted: AcceptedGeneration,
+  ) => {
     const [project, exclusions] = await Promise.all([
       attachedProject(signal),
       accountExclusions(media, owner, signal),
@@ -172,7 +232,7 @@ export function registerGenerateTools({
         ...((input.guide_audio_asset_id ||
           input.video_reference_ids?.length ||
           input.audio_reference_ids?.length) &&
-          !input.kind && { kind: "video" }),
+          !input.kind && { kind: "video" as const }),
       }),
     );
     const constrained = project
@@ -197,7 +257,8 @@ export function registerGenerateTools({
     } = constrained.args;
     const variantChoices = rawOptions && freshComparisonOptions.parse(rawOptions);
     const title = input.title === undefined ? setName : descriptiveSetTitle(setName, request);
-    if (args.titles) args.titles = args.titles.map((name) => descriptiveResultTitle(name, request));
+    if (args.titles)
+      args.titles = args.titles.map((name) => descriptiveResultTitle(name, request)!);
     const characterNames = args.character ?? [];
     const unfinished = preview ? 0 : await media.pendingOutputs(owner, signal);
     const waitingNote =
@@ -213,7 +274,7 @@ export function registerGenerateTools({
     if (args.mask_asset_id) media.own(owner, args.mask_asset_id, "assets");
     const rememberReferences = () => {
       if (Array.isArray(input.reference_asset_ids))
-        chatChoices.rememberReferences(owner, conversation, args.reference_asset_ids);
+        chatChoices.rememberReferences(owner, conversation, args.reference_asset_ids!);
     };
     const cards = (
       await Promise.all(characterNames.map((name) => characterFor(name, signal)))
@@ -237,7 +298,7 @@ export function registerGenerateTools({
     // A set template: each prompt is a delta of the one base prompt, which the chat writes once.
     const deltas = base ? args.prompts : null;
     if (base) {
-      args.prompts = deltas.map((delta) =>
+      args.prompts = args.prompts.map((delta) =>
         base.includes("{}")
           ? base.replaceAll("{}", delta)
           : `${base.replace(/[\s,.;]+$/, "")}, ${delta}`,
@@ -250,7 +311,7 @@ export function registerGenerateTools({
     const several = Boolean(profile_ids || each_profile);
     const axis = namedAxis || (strengthChoice ? "LoRA Strength" : variantChoices ? "Variants" : "");
     const matrix = Boolean(axis && profile_ids && args.prompts.length > 1);
-    if (!axis && profile_ids?.length > maxJobsPerCall)
+    if (!axis && (profile_ids?.length ?? 0) > maxJobsPerCall)
       throw new Error(`Pass up to ${maxJobsPerCall} profile_ids for a generation without an axis.`);
     if (!strengthChoice && args.loras) args.loras = args.loras.filter(activeLora);
     if (axis) {
@@ -319,9 +380,9 @@ export function registerGenerateTools({
       },
     );
     // The account's finished Gallery video, by ID or #result: a song guide or a video or audio reference.
-    const ownedVideo = async (value, required) => {
+    const ownedVideo = async (value: string | undefined, required: string): Promise<string> => {
       let id = value;
-      if (media.namesResult(id)) {
+      if (id && media.namesResult(id)) {
         const { jobId, index = 0 } = await resolveOutput(id, signal);
         const job = await media.job(owner, jobId, 0, { signal });
         id = media.available(job, index).galleryItemId;
@@ -351,7 +412,7 @@ export function registerGenerateTools({
         "Choose a finished video from your Studio Gallery for the song guide.",
       );
     }
-    for (const field of ["video_reference_ids", "audio_reference_ids"])
+    for (const field of ["video_reference_ids", "audio_reference_ids"] as const)
       if (args[field]?.length)
         args[field] = await Promise.all(
           args[field].map((id) =>
@@ -396,7 +457,11 @@ export function registerGenerateTools({
       throw new Error(
         `${targets.length} models × ${jobs / targets.length} outputs each would queue ${jobs}; one call queues at most ${max}. Lower count, pass fewer profile_ids, or split the request.`,
       );
-    if (Number.isInteger(args.seed) && args.seed > Number.MAX_SAFE_INTEGER - (jobs - 1))
+    if (
+      args.seed !== undefined &&
+      Number.isInteger(args.seed) &&
+      args.seed > Number.MAX_SAFE_INTEGER - (jobs - 1)
+    )
       throw new Error("Choose a lower seed to leave room for the whole batch.");
     // A preview's prompts run as shown when the same call follows without preview.
     // Keyed by what the call runs, so references a preview named carry into the call that confirms it.
@@ -405,7 +470,7 @@ export function registerGenerateTools({
     const previewed =
       savedPreview && Date.now() - savedPreview.at < previewMs ? savedPreview : undefined;
     if (!preview) previews.delete(previewKey);
-    const plans =
+    const plans: ModelPlan[] =
       !preview && previewed
         ? previewed.plans
         : await Promise.all(
@@ -423,11 +488,12 @@ export function registerGenerateTools({
                 : 0;
               if (room && room < cards.length)
                 throw new Error("Choose a model with room for both people's images.");
-              const plan = {
+              const plan: Plan = {
                 ...args,
+                prompts: args.prompts!,
                 ...sized,
                 ...(card
-                  ? { prompts: args.prompts.map((prompt) => mentioning(prompt, cards)) }
+                  ? { prompts: args.prompts!.map((prompt) => mentioning(prompt, cards)) }
                   : {}),
                 ...(length !== undefined && videoLength(profile, length)),
                 profile_id: profile.id,
@@ -471,13 +537,13 @@ export function registerGenerateTools({
     }
     const excluded = Object.assign({}, ...plans.map((entry) => entry.excluded));
     projectNote = `${[...new Set(plans.map((entry) => entry.exclusionNote))].join("")}${projectNote}`;
-    let comparisonOptions;
-    let comparisonSeed;
+    let comparisonOptions: ComparisonOption[] | undefined;
+    let comparisonSeed: number | undefined;
     if (strengthChoice) {
       const [{ profile, plan }] = plans;
       const active = plan.reference_asset_ids?.length ? withReferenceMode(profile) : profile;
       const infos = await media.loraInfos(owner);
-      const [primary, ...others] = plan.loras;
+      const [primary, ...others] = plan.loras!;
       const [target] = prepareLoras(active, infos, [primary]);
       if (!target) throw new Error("The first LoRA cannot run on the chosen profile.");
       const remaining = prepareLoras(active, infos, others);
@@ -493,7 +559,7 @@ export function registerGenerateTools({
       const negative =
         plan.negative_prompt ??
         recommendedNegative(active.prompting, {
-          cfg: plan.cfg ?? active.defaults?.cfg,
+          cfg: Number(plan.cfg ?? active.defaults?.cfg),
           takesNegative,
           stack: remaining,
           infos,
@@ -519,14 +585,15 @@ export function registerGenerateTools({
         controls.negative_prompt && variantChoices.some(({ loras }) => loras !== undefined)
           ? (plan.negative_prompt ??
             recommendedNegative(active.prompting, {
-              cfg: plan.cfg ?? active.defaults?.cfg,
+              cfg: Number(plan.cfg ?? active.defaults?.cfg),
               takesNegative: true,
               stack: baseLoras.length ? prepareLoras(active, infos, baseLoras) : [],
               infos,
             }) ??
             "")
           : plan.negative_prompt;
-      comparisonSeed = args.seed ?? previewed?.comparisonSeed ?? crypto.randomInt(2 ** 31);
+      const defaultSeed = args.seed ?? previewed?.comparisonSeed ?? crypto.randomInt(2 ** 31);
+      comparisonSeed = defaultSeed;
       const names = new Set();
       const inputs = new Set();
       comparisonOptions = variantChoices.map((option) => {
@@ -545,7 +612,7 @@ export function registerGenerateTools({
         const checked = loras.length ? prepareLoras(active, infos, loras) : [];
         if (checked.length !== loras.length)
           throw new Error(`Some LoRAs in ${label} cannot run on this model.`);
-        const chosenSeed = option.seed ?? comparisonSeed;
+        const chosenSeed = option.seed ?? defaultSeed;
         const key = stableJson([
           chosenSeed,
           resolution ?? controls.resolution?.default,
@@ -575,7 +642,7 @@ export function registerGenerateTools({
         .map((note) => `${note} `)
         .join("");
       rememberReferences();
-      if (previews.size >= 256) previews.delete(previews.keys().next().value);
+      if (previews.size >= 256) previews.delete(previews.keys().next().value!);
       previews.set(previewKey, { at: Date.now(), plans, comparisonSeed });
       const mask = args.mask_asset_id
         ? `asset ${args.mask_asset_id}`
@@ -594,7 +661,7 @@ export function registerGenerateTools({
         ...(variantChoices ? { structuredContent: { options: comparisonOptions } } : {}),
       };
     }
-    const recordAccepted = (entry) => {
+    const recordAccepted = (entry: SubmittedPlan) => {
       if (!entry.queued.jobs.length) return;
       accepted.entries.push(entry);
       if (accepted.entries.length === 1) {
@@ -629,7 +696,7 @@ export function registerGenerateTools({
           item.plan.titles = [title];
       }
     // Request and prompts together: the prompts run, and the request stays on the record.
-    const recordOf = ({ plan }) => {
+    const recordOf = ({ plan }: { plan: Plan }) => {
       const assistant = actor.assistant
         ? chatAssistant.record(owner, plan.prompts || [], plan.loras || [])
         : null;
@@ -670,7 +737,7 @@ export function registerGenerateTools({
                 ...(plan.result_set ? { result_set: { ...plan.result_set, first: index } } : {}),
               },
             }));
-      const sets = [];
+      const sets: (SubmittedPlan & { label?: string; note?: string })[] = [];
       for (const item of runs) {
         const run = {
           ...item.plan,

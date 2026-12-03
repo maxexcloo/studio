@@ -27,7 +27,7 @@ import { promptInstruction } from "./../prompt-instructions.ts";
 import { adminInstructions, registerAdminTools } from "./admin.js";
 import { createChatAssistantMemory, registerAssistantTools } from "./assistant.ts";
 import { maxGenerationImages } from "./controls.js";
-import { registerGenerateTools } from "./generate.js";
+import { registerGenerateTools } from "./generate.ts";
 import { createGuideLog } from "./generation-results.ts";
 import { controlInstructions, registerGpuTools } from "./gpu.ts";
 import { registerManageTools } from "./manage.js";

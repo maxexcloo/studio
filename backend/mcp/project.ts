@@ -33,7 +33,7 @@ type ChatChoices = Partial<Record<MediaKind, { profile_id?: string; tier?: Tier 
 };
 type StoredChoices = ChatChoices & { at: number };
 type GenerateChoices = {
-  character?: string;
+  character?: string[];
   count?: number;
   each_profile?: unknown;
   kind?: MediaKind;
@@ -291,8 +291,8 @@ export function briefLine({ name, brief }: ProjectWriting) {
  * none, an aspect or resolution it doesn't allow gives way to its first, and numbers keep to
  * their ranges. Defaults the call leaves out are kept to them as it queues (`projectFit`).
  */
-export function projectArgs({ name, constraints }: ProjectRun, args: ProjectInput) {
-  const next = { ...args };
+export function projectArgs<T extends ProjectInput>({ name, constraints }: ProjectRun, args: T) {
+  const next: ProjectInput = { ...args };
   const notes = [];
   if (constraints.loras === "none") {
     if (args.loras?.length) notes.push(`LoRAs are off in ${name}, so none ran.`);
@@ -312,7 +312,10 @@ export function projectArgs({ name, constraints }: ProjectRun, args: ProjectInpu
   const changes = fitProjectInput(constraints, undefined, numbers);
   Object.assign(next, numbers);
   if (changes.length) notes.push(`${name} keeps ${changes.join(", ")}.`);
-  return { args: next, note: notes.map((note) => `${note} `).join("") };
+  return {
+    args: next as Omit<T, "aspect" | "resolution"> & Pick<ProjectInput, "aspect" | "resolution">,
+    note: notes.map((note) => `${note} `).join(""),
+  };
 }
 
 /**
@@ -442,7 +445,11 @@ export function assertProjectReuse(
 }
 
 /** The only Taste constraint on generation submitted through MCP. */
-export async function accountExclusions(media: McpMedia, owner: string, signal: AbortSignal) {
+export async function accountExclusions(
+  media: McpMedia,
+  owner: string,
+  signal?: AbortSignal,
+): Promise<string[]> {
   const taste = await media
     .request("GET", "/api/taste", undefined, owner, { signal })
     .catch(() => null);

@@ -216,7 +216,7 @@ export const stableJson = (value: unknown) =>
 
 export type GenerateInput = z.output<typeof generateRequest>;
 
-type AcceptedGeneration = { entries: SetEntry[]; set: number };
+export type AcceptedGeneration = { entries: SetEntry[]; set: number };
 type Reply = { content: unknown[] };
 type RecentGeneration = { at: number | null; reply: Promise<Reply> };
 

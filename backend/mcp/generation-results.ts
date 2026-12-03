@@ -18,7 +18,7 @@ type QueuedJob = {
   status?: string;
   images?: number;
 };
-type QueuedSubmission = {
+export type QueuedSubmission = {
   status: string;
   jobs: QueuedJob[];
   error?: string;
