@@ -5,7 +5,7 @@ import { a1111Samplers, a1111Schedules } from "../image-metadata.ts";
 import { civitaiAvailability } from "../library/availability.js";
 import { civitaiLinks } from "../library/sources.js";
 import { modelLibraryUrl, refreshWorkerModels, workerModelFile } from "../worker-models.ts";
-import { civitaiAssetUrl, civitaiGenerationData, civitaiJson } from "./access.js";
+import { civitaiAssetUrl, civitaiGenerationData, civitaiJson } from "./access.ts";
 import { sameResourceFilename, workflowModelSources } from "./workflow.js";
 
 const samplers = a1111Samplers;

@@ -1,5 +1,5 @@
 import { isCivitaiHost } from "../../shared/civitai.ts";
-import { civitaiJson } from "../civitai/access.js";
+import { civitaiJson } from "../civitai/access.ts";
 import {
   civitaiFileSpec,
   civitaiLink,

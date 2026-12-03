@@ -6,7 +6,7 @@
 import path from "node:path";
 
 import { isCivitaiHost } from "../../shared/civitai.ts";
-import { civitaiJson, limitedBody } from "../civitai/access.js";
+import { civitaiJson, limitedBody } from "../civitai/access.ts";
 import { civitaiLink, versionResource } from "../civitai/import.js";
 import { hfFetch, hfRevision } from "../hf-access.ts";
 import { civitaiAvailability } from "./availability.js";

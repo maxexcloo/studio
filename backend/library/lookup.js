@@ -107,7 +107,7 @@ function loraFits(families, profiles, targets) {
 
 /**
  * Looks up a link or a search without importing it.
- *   json(path)              Civitai REST (civitai/access.js civitaiJson)
+ *   json(path)              Civitai REST (civitai/access.ts civitaiJson)
  *   hfRequest(url, init)    Hugging Face (hf-access.ts hfFetch)
  *   inspect(want)           whether a file is installed (library/routes.js inspectInstalled)
  *   families(baseModel)     families a base model names (lora/info.js familiesFromMetadata)

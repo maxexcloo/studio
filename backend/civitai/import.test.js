@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import test from "node:test";
 
-import { civitaiFetch } from "./access.js";
+import { civitaiFetch } from "./access.ts";
 import { civitaiLink, imagePreset, importCivitaiImage, versionResource } from "./import.js";
 
 const bytes = Buffer.from("test model weights");

@@ -1,5 +1,5 @@
 import { finishedItemStatuses } from "../shared/queue.ts";
-import { writeCivitaiParameters } from "./civitai/civitai.js";
+import { writeCivitaiParameters } from "./civitai/civitai.ts";
 import { workerUrl } from "./comfy/backends.js";
 import { comfy, comfyOn, normalizeComfyError, noteComfyReachable } from "./comfy/comfy.js";
 import { cancelPrompt, promptTracker } from "./comfy/queue.js";

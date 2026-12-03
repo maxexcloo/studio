@@ -8,8 +8,8 @@ import { addGalleryItems, galleryItem } from "../gallery/store.js";
 import { startLibraryDownload } from "../library/downloads.js";
 import { writeBytesFileAsync } from "../persistence/json-store.ts";
 import { probeVideo } from "../video-previews.ts";
-import { civitaiFetch, limitedBody } from "./access.js";
-import { parametersText } from "./civitai.js";
+import { civitaiFetch, limitedBody } from "./access.ts";
+import { parametersText } from "./civitai.ts";
 import { matchResources } from "./import.js";
 
 function importedGalleryItem(preset, previous = {}) {

@@ -4,7 +4,7 @@ import type { Application, Request, RequestHandler, Response } from "express";
 import sharp from "sharp";
 
 import type { MediaItem } from "../frontend/src/types.ts";
-import { civitaiFetch, civitaiJson, limitedBody } from "./civitai/access.js";
+import { civitaiFetch, civitaiJson, limitedBody } from "./civitai/access.ts";
 import { importCivitaiImage, matchResources } from "./civitai/import.js";
 import { downloadPresetImage, presetFromGallery, refreshImportedItem } from "./civitai/library.js";
 import { importedImageFile } from "./gallery/files.ts";

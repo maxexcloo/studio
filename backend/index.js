@@ -41,7 +41,7 @@ import {
 } from "./assistant-routes.ts";
 import { isTargeted, matchVideoLoras } from "./assistant.js";
 import { refusal as cardRefusal, listCharacters, registerCardRoutes } from "./cards.ts";
-import { registerCivitaiBrowseRoutes } from "./civitai/browse.js";
+import { registerCivitaiBrowseRoutes } from "./civitai/browse.ts";
 import { configuredBackends, setParkedCheck } from "./comfy/backends.js";
 import {
   comfy,
