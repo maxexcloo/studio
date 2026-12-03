@@ -1,12 +1,16 @@
 import path from "node:path";
 
+import type { NodePack } from "./node-packs.ts";
+
 /**
  * How to add a custom node pack to ComfyUI when Studio cannot do it itself:
  * ComfyUI-Manager's Git URL install, or one terminal command.
  */
 
 /** A reviewed node pack cloned into ComfyUI's custom_nodes, with its requirements installed. */
-export function packInstallPlan(pack) {
+export function packInstallPlan(
+  pack: Pick<NodePack, "repository" | "folder" | "commit" | "subdir" | "requirements">,
+) {
   const source = pack.subdir ? `${pack.folder}.src` : pack.folder;
   const command = [
     `cd "${path.join("ComfyUI", "custom_nodes")}"`,

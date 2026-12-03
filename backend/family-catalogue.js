@@ -55,7 +55,7 @@ const speedName = /lightning|dmd2?|hyper|turbo|lcm|pcm|\d+[-_ ]?steps?|tcd|flash
  * refines: a family the detection finds, which a name pattern narrows to this
  * one (the weights cannot tell them apart). excludes: a name that marks a sibling
  * with the same layout, which is `as` (a knownFamilies id) instead.
- * pack: a node-packs.js id when the family runs on custom nodes. ownLoaders:
+ * pack: a node-packs.ts id when the family runs on custom nodes. ownLoaders:
  * the pack loads encoder and VAE itself (no pickers, no LoRAs).
  * upsampler: a small language model the family is meant to run behind (FLUX.3),
  * which rewrites your prompt into the long caption the model was trained on,

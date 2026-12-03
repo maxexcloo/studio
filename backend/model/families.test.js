@@ -73,7 +73,7 @@ test("Sana is recognised from its own and diffusers-style weights", () => {
 });
 
 test("every node pack is one registry entry", async () => {
-  const { nodePacks } = await import("../node-packs.js");
+  const { nodePacks } = await import("../node-packs.ts");
   for (const [id, pack] of Object.entries(nodePacks)) {
     assert.match(pack.repository, /^https:\/\/github\.com\/.+\.git$/, id);
     assert.ok(pack.folder && pack.nodes.length, id);
@@ -119,8 +119,8 @@ test("Qwen-Image 2.1 metadata takes precedence over the generic Qwen family", as
 /* ------------------------------------------------------------ MOSS-Image */
 
 test("a pack inside a bigger repository is cloned beside its folder and only its folder is copied in", async () => {
-  const { packInstallPlan } = await import("../node-install.js");
-  const { nodePack } = await import("../node-packs.js");
+  const { packInstallPlan } = await import("../node-install.ts");
+  const { nodePack } = await import("../node-packs.ts");
   const plan = packInstallPlan(nodePack("moss_image"));
   const [command] = plan.commands;
   assert.match(

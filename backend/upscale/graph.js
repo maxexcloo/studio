@@ -9,7 +9,7 @@ import { outputFolderName } from "../domain/data-names.ts";
 import { digest } from "../domain/values.ts";
 import { families } from "../family-catalogue.js";
 import { classifyModel } from "../model/families.js";
-import { nodePacks } from "../node-packs.js";
+import { nodePacks } from "../node-packs.ts";
 import { videoPattern } from "../persistence/media-paths.ts";
 import { modelFiles, vaeFile } from "./weights.js";
 
