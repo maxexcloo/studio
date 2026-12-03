@@ -13,9 +13,9 @@ import { describeFailure } from "./failures.js";
 import { replaceGalleryJob, updateGalleryJob } from "./gallery/store.js";
 import { customWorkflowGraph } from "./graphs.js";
 import { jobs, setTerminalJob } from "./jobs.js";
-import { writeBytesFileAsync } from "./json-store.js";
 import { noteIngested } from "./media-store.js";
 import { warmNewOutputs } from "./media-warmup.js";
+import { writeBytesFileAsync } from "./persistence/json-store.ts";
 import { mediaPath, mediaSubfolder, mediaUrls } from "./persistence/media-paths.ts";
 import {
   RadianceClient,

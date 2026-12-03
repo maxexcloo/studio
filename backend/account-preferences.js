@@ -5,7 +5,7 @@ import { isCivitaiBookmark, maxCivitaiBookmarks } from "../shared/civitai.ts";
 import { gallerySortLabels } from "../shared/gallery-sort.ts";
 import { isRedlibFeedPath, maxRedlibFeeds } from "../shared/redlib.ts";
 import { maxTasteGuidance, tasteAreas } from "../shared/taste.ts";
-import { dataDir } from "./data-dir.js";
+import { dataDir } from "./persistence/data-dir.ts";
 import {
   deleteRuntimeDocument,
   readRuntimeDocument,

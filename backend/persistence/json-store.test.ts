@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { readJsonFile, writeBytesFile, writeBytesFileAsync, writeJsonFile } from "./json-store.js";
+import { readJsonFile, writeBytesFile, writeBytesFileAsync, writeJsonFile } from "./json-store.ts";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-json-"));
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));

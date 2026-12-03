@@ -17,7 +17,7 @@ import { buffer } from "node:stream/consumers";
 
 import { ZipFile } from "yazl";
 
-import { writeBytesFile } from "../json-store.js";
+import { writeBytesFile } from "../persistence/json-store.ts";
 import { hashOf, validId } from "./store.js";
 
 const exportsKept = 20;

@@ -12,8 +12,8 @@ import {
   workflowMissingFiles,
   workflowOptionIssues,
 } from "./custom-workflows.js";
-import { dataDir } from "./data-dir.js";
 import { workflowRisks } from "./domain/workflow-risk.ts";
+import { dataDir } from "./persistence/data-dir.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
 import { validateProfileText } from "./profile/editor.js";
 import { isRadianceNode } from "./providers/radiance.ts";

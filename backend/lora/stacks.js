@@ -1,4 +1,4 @@
-import { dataDir } from "../data-dir.js";
+import { dataDir } from "../persistence/data-dir.ts";
 import {
   ownerDocumentName,
   ownerDocuments,

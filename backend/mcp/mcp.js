@@ -10,7 +10,6 @@ import express from "express";
 
 import { mayUseFeature } from "../account-policy.js";
 import { gatewaySettings } from "../assistant.js";
-import { appVersion } from "../data-dir.js";
 import {
   americanEnglish,
   keepDescriptions,
@@ -20,6 +19,7 @@ import {
   subjectFirst,
 } from "../domain/writing-standard.ts";
 import { hostAllowed, hostnameOf } from "../http/request-guard.ts";
+import { appVersion } from "../persistence/data-dir.ts";
 import { livePrompting } from "../profile/store.js";
 import { logEvent, logWarning } from "../runtime/crash-log.ts";
 import { timeSteps, track } from "../runtime/event-loop.ts";

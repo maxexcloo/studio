@@ -11,8 +11,8 @@ import {
   noteComfyFetchError,
   noteComfyReachable,
 } from "./comfy/comfy.js";
-import { dataDir } from "./data-dir.js";
-import { writeBytesFileAsync } from "./json-store.js";
+import { dataDir } from "./persistence/data-dir.ts";
+import { writeBytesFileAsync } from "./persistence/json-store.ts";
 import { mediaType } from "./persistence/media-paths.ts";
 import { logEvent } from "./runtime/crash-log.ts";
 import { digest } from "./values.js";

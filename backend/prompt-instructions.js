@@ -1,9 +1,9 @@
 import path from "node:path";
 
 import { promptVariable, promptVariables } from "../shared/prompt-variables.ts";
-import { currentDataDir } from "./data-dir.js";
 import { failure } from "./domain/direct-route.ts";
-import { readJsonFile, writeJsonFile } from "./json-store.js";
+import { currentDataDir } from "./persistence/data-dir.ts";
+import { readJsonFile, writeJsonFile } from "./persistence/json-store.ts";
 import { conflict, hashOf, versionsIn, writeVersion } from "./profile/store.js";
 import { promptInstructionDefaults } from "./prompt-instruction-defaults.js";
 import { promptInstructionUsedBy } from "./prompt-instruction-used-by.js";

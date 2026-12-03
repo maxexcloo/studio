@@ -1,8 +1,8 @@
 // Settings first (.env), so STUDIO_DATA_DIR is read as configured.
-import "./env.js";
-import { currentDataDir } from "./data-root.js";
+import "../env.js";
+import { currentDataDir } from "./data-root.ts";
 
-export { currentDataDir, projectRoot } from "./data-root.js";
+export { currentDataDir, projectRoot } from "./data-root.ts";
 
 /** Studio's runtime data folder (STUDIO_DATA_DIR), as configured when Studio starts. */
 export const dataDir = currentDataDir();

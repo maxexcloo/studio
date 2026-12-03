@@ -16,14 +16,14 @@
  * Origins: "seed" (a sample profile or an older seed), "studio" (an administrator in Studio), "ai"
  * (assistant drafts) and "chat" (MCP admin tools). An AI-drafted save sets aiDrafted; an
  * administrator's edit or Approve clears it. Each store has one writer (this module) and writes
- * atomically (json-store.js).
+ * atomically (json-store.ts).
  */
 import fs from "node:fs";
 import path from "node:path";
 
-import { currentDataDir } from "../data-dir.js";
-import { readJsonFile, writeJsonFile } from "../json-store.js";
 import { loadMcpPrompting } from "../mcp/prompting.js";
+import { currentDataDir } from "../persistence/data-dir.ts";
+import { readJsonFile, writeJsonFile } from "../persistence/json-store.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { digest, isObject } from "../values.js";
 

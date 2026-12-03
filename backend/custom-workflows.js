@@ -10,10 +10,10 @@ import {
   slotMedia,
 } from "../shared/profiles.ts";
 import { maxImageCount } from "../shared/resolution.ts";
-import { dataDir } from "./data-dir.js";
 import { chainReferenceSlots } from "./domain/reference-chains.ts";
 import { resolveImageMode } from "./domain/workflow-modes.ts";
-import { writeJsonFile } from "./json-store.js";
+import { dataDir } from "./persistence/data-dir.ts";
+import { writeJsonFile } from "./persistence/json-store.ts";
 import {
   isFastH3,
   isRadianceNode,
@@ -534,7 +534,7 @@ export const usesGrokMedia = (workflow) =>
 
 /**
  * The profile folder's revision: every entry's name, inode, modified time and size. Profile writes
- * replace files (json-store.js) or remove them, so any write by any path moves it; a stat per file
+ * replace files (json-store.ts) or remove them, so any write by any path moves it; a stat per file
  * is far cheaper than reading and checking every profile again.
  */
 export function customWorkflowsRevision() {

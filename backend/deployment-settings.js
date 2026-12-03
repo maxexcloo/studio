@@ -6,12 +6,12 @@ import {
 } from "../shared/dream.ts";
 import { usageStatisticsSetting } from "../shared/usage-statistics.ts";
 import { workSettings } from "../shared/work-defaults.ts";
-import { dataDir } from "./data-dir.js";
 import {
   defaultTextProfileKey,
   mediaDefaultProfileKeys,
   workDefaults,
 } from "./domain/generation-defaults.ts";
+import { dataDir } from "./persistence/data-dir.ts";
 import { savedDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
 
 /**
