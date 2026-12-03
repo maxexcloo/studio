@@ -1,10 +1,10 @@
 import { setTimeout as delay } from "node:timers/promises";
 
 import { type UpscaleEngine, upscaleEngines } from "../../shared/upscale.ts";
-import { workerUrl } from "../comfy/backends.js";
-import { comfy, comfyOn, normalizeComfyError } from "../comfy/comfy.js";
+import { workerUrl } from "../comfy/backends.ts";
+import { comfy, comfyOn, normalizeComfyError } from "../comfy/comfy.ts";
 import { cancelPrompt, promptTracker } from "../comfy/queue.ts";
-import { forgetComfyRun } from "../comfy/traces.js";
+import { forgetComfyRun } from "../comfy/traces.ts";
 import type { getCustomWorkflow } from "../custom-workflows.ts";
 import type { OwnedJob } from "../domain/store.ts";
 import { recordUpscale, upscaleEstimate } from "../domain/timings.ts";
@@ -241,7 +241,7 @@ export async function runUpscaleJob(
     if (!recorded.promptId) recorded.onSubmitting?.();
     const queued = recorded.promptId
       ? { prompt_id: recorded.promptId }
-      : await comfy(worker, "/prompt", {
+      : await comfy<{ prompt_id?: string }>(worker, "/prompt", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({

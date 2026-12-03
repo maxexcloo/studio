@@ -42,7 +42,7 @@ import {
 import { isTargeted, matchVideoLoras } from "./assistant.js";
 import { refusal as cardRefusal, listCharacters, registerCardRoutes } from "./cards.ts";
 import { registerCivitaiBrowseRoutes } from "./civitai/browse.js";
-import { configuredBackends, setParkedCheck } from "./comfy/backends.js";
+import { configuredBackends, setParkedCheck } from "./comfy/backends.ts";
 import {
   comfy,
   comfyOn,
@@ -51,10 +51,10 @@ import {
   optionsFor,
   port,
   setListeningPort,
-} from "./comfy/comfy.js";
+} from "./comfy/comfy.ts";
 import { registerComfyMediaRoutes } from "./comfy/media-routes.ts";
 import { cancelPrompt } from "./comfy/queue.ts";
-import { forgetComfyRun } from "./comfy/traces.js";
+import { forgetComfyRun } from "./comfy/traces.ts";
 import { customImageBatchSize, loadCustomWorkflows, userWorkflowsDir } from "./custom-workflows.ts";
 import { registerDeploymentRoutes } from "./deployment-routes.ts";
 import {

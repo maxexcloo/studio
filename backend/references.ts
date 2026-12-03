@@ -8,7 +8,7 @@ import Busboy from "busboy";
 import sharp from "sharp";
 
 import { type AccountIdentity, recordBelongsToAccount } from "./account-ownership.ts";
-import { comfy, comfyFile } from "./comfy/comfy.js";
+import { comfy, comfyFile } from "./comfy/comfy.ts";
 import { prepareInputImage } from "./domain/input-image-sizing.ts";
 import { imageMimes, mimeExtension, referenceInputName } from "./domain/reference-names.ts";
 import { families } from "./family-catalogue.ts";
@@ -764,7 +764,10 @@ export async function uploadBufferToComfy(
   form.append("image", new Blob([buffer as Buffer<ArrayBuffer>], { type: mime }), filename);
   form.append("type", "input");
   form.append("overwrite", "false");
-  const uploaded = await comfy(worker, "/upload/image", { method: "POST", body: form });
+  const uploaded = await comfy<{ name?: string }>(worker, "/upload/image", {
+    method: "POST",
+    body: form,
+  });
   return { comfyName: uploaded.name || filename, name: safeName(name), mime };
 }
 

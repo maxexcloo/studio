@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { type UpscaleQuality, upscaleQualities, upscaleTargets } from "../../shared/upscale.ts";
 import { catalogueDownload } from "../catalogue-downloads.ts";
-import { comfy, localOutputFile, optionsFor } from "../comfy/comfy.js";
+import { comfy, localOutputFile, optionsFor } from "../comfy/comfy.ts";
 import type { getCustomWorkflow } from "../custom-workflows.ts";
 import { outputFolderName } from "../domain/data-names.ts";
 import { digest } from "../domain/values.ts";
@@ -596,6 +596,9 @@ export async function uploadUpscaleVideoSource(worker: string | undefined, item:
   form.append("image", new Blob([buffer]), filename);
   form.append("type", "input");
   form.append("overwrite", "false");
-  const uploaded = await comfy(worker, "/upload/image", { method: "POST", body: form });
+  const uploaded = await comfy<{ name?: string }>(worker, "/upload/image", {
+    method: "POST",
+    body: form,
+  });
   return uploaded.name || filename;
 }

@@ -10,7 +10,7 @@ import {
   upscaleTargets,
 } from "../../shared/upscale.ts";
 import { recordBelongsToAccount } from "../account-ownership.ts";
-import { isDefaultBackend, workerReachable } from "../comfy/backends.js";
+import { isDefaultBackend, workerReachable } from "../comfy/backends.ts";
 import { getCustomWorkflow } from "../custom-workflows.ts";
 import type { DomainResponse } from "../domain/admission.ts";
 import { type RouteAccount, directRoute } from "../domain/direct-route.ts";

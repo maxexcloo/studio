@@ -3,7 +3,7 @@ import querystring from "node:querystring";
 import type { GenerationInput } from "../../shared/queue.ts";
 import { outputFilenameBelongsToRequest } from "../account-ownership.ts";
 import { accountAccessForId } from "../account-store.ts";
-import { comfyFile, inDotFolder, localOutputFile } from "../comfy/comfy.js";
+import { comfyFile, inDotFolder, localOutputFile } from "../comfy/comfy.ts";
 import { comfyView, outputMime, ownerMediaTypes } from "../comfy/media-routes.ts";
 import type { createGenerationAdmission } from "../domain/admission.ts";
 import { type RouteAccount, findDirectRoute } from "../domain/direct-route.ts";

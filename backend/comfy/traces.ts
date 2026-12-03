@@ -1,14 +1,15 @@
-import { comfy } from "./comfy.js";
+import { comfy } from "./comfy.ts";
 
 /**
  * A worker's ComfyUI keeps its own record of every run, the prompt graph, in /history.
  * Once a run's outputs are in Studio's media it can go. Best effort: a ComfyUI
  * that is gone must never fail the run itself. Resolves to whether ComfyUI took
  * the history entries out.
- * @param {string | undefined} worker
- * @param {{ promptIds?: string[] }} [options]
  */
-export async function forgetComfyRun(worker, { promptIds = [] } = {}) {
+export async function forgetComfyRun(
+  worker: string | undefined,
+  { promptIds = [] }: { promptIds?: string[] } = {},
+) {
   const ids = [...new Set(promptIds.filter(Boolean).map(String))];
   if (!ids.length) return true;
   return comfy(worker, "/history", {

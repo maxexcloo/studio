@@ -9,8 +9,8 @@ import {
   noteWorkerProfiles,
   workerAvailability,
   workerReachable,
-} from "../comfy/backends.js";
-import { comfy, noteComfyFetchError, noteComfyReachable, optionsFor } from "../comfy/comfy.js";
+} from "../comfy/backends.ts";
+import { comfy, noteComfyFetchError, noteComfyReachable, optionsFor } from "../comfy/comfy.ts";
 import { customWorkflowsRevision } from "../custom-workflows.ts";
 import { type RouteAccount } from "../domain/direct-route.ts";
 import { mediaDefaultProfileKeys, workDefaults } from "../domain/generation-defaults.ts";
@@ -179,8 +179,8 @@ export function createModelCatalogue({
     }
     const [info, stats] = await Promise.all([
       // The node list is megabytes and may take seconds to cross between sites once it starts.
-      comfy(backend, "/object_info", { answerWithin: catalogueReadTimeoutMs }),
-      comfy(backend, "/system_stats", { signal }).catch(() => ({})),
+      comfy<NodeInfo>(backend, "/object_info", { answerWithin: catalogueReadTimeoutMs }),
+      comfy<WorkerStats>(backend, "/system_stats", { signal }).catch(() => ({})),
     ]).catch((error) => {
       contextFailures.set(backend, { error, at: Date.now() });
       throw error;
@@ -190,8 +190,8 @@ export function createModelCatalogue({
     await primeModelMetadata(
       backend,
       {
-        unet: optionsFor(info, "UNETLoader", "unet_name"),
-        checkpoint: optionsFor(info, "CheckpointLoaderSimple", "ckpt_name"),
+        unet: optionsFor<string>(info, "UNETLoader", "unet_name"),
+        checkpoint: optionsFor<string>(info, "CheckpointLoaderSimple", "ckpt_name"),
       },
       { signal },
     ).catch(() => null);
@@ -251,7 +251,9 @@ export function createModelCatalogue({
   const shareInventory = sharedRequests<string, string[]>();
   const installedLoras = () => {
     if (!dedicatedModelLibrary())
-      return Promise.resolve(optionsFor(libraryInventory().info, "LoraLoader", "lora_name"));
+      return Promise.resolve(
+        optionsFor<string>(libraryInventory().info, "LoraLoader", "lora_name"),
+      );
     return shareInventory("loras", async () => {
       const inventory = await refreshWorkerModels({ signal: AbortSignal.timeout(2000) }).catch(
         workerInventory,
@@ -306,7 +308,7 @@ export function createModelCatalogue({
   }
 
   /**
-   * The catalogue across every worker (comfy/backends.js), with whether each
+   * The catalogue across every worker (comfy/backends.ts), with whether each
    * capability's workers answered (`backends`), so MCP can refuse local video
    * while no video worker is up. Without `wait`, a worker not read since Studio started counts as
    * not answering (its stored observation stands in) and is read in the background. A predicate

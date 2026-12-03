@@ -1,5 +1,5 @@
 import type { outputsFrom } from "../gallery/records.ts";
-import { isComfyTimeout } from "./comfy.js";
+import { isComfyTimeout } from "./comfy.ts";
 
 /**
  * Studio's side of ComfyUI's queue: stopping only its own runs, and following a

@@ -10,7 +10,7 @@ import { pipeline } from "node:stream/promises";
 
 import type { Request, Response } from "express";
 
-import { comfyFileUrl, localOutputFile } from "./comfy/comfy.js";
+import { comfyFileUrl, localOutputFile } from "./comfy/comfy.ts";
 import { sendMediaBuffer } from "./comfy/media-response.ts";
 import { digest } from "./domain/values.ts";
 import { dataDir } from "./persistence/data-dir.ts";

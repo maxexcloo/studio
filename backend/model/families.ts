@@ -1,4 +1,4 @@
-import { comfy } from "../comfy/comfy.js";
+import { comfy } from "../comfy/comfy.ts";
 import {
   families,
   familyFromName,

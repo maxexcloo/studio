@@ -6,7 +6,7 @@ import type { Workload } from "./runtime/controller.ts";
 /**
  * Studio's workers: none, one or many, each with a stable id, a name, an address, what it runs,
  * how many jobs at once (`slots`) and its backend: ComfyUI (every request to one names it,
- * comfy/comfy.js) or Radiance, which Studio calls directly (providers/radiance.ts).
+ * comfy/comfy.ts) or Radiance, which Studio calls directly (providers/radiance.ts).
  *
  * The deployment defines them: `STUDIO_WORKERS` (a JSON list), else the media
  * workloads Studio found in Kubernetes (runtime/workloads.ts).
@@ -35,7 +35,7 @@ type Worker = {
 const maxWorkers = 32;
 
 /** The header that proves a request to a Studio worker comes from Studio (STUDIO_WORKER_TOKEN). */
-export const workerTokenHeader = () =>
+export const workerTokenHeader = (): Record<string, string> =>
   process.env.STUDIO_WORKER_TOKEN
     ? { "X-Studio-Worker-Token": process.env.STUDIO_WORKER_TOKEN }
     : {};

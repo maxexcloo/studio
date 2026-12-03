@@ -1,5 +1,5 @@
-import { workerReachable } from "../comfy/backends.js";
-import { comfy } from "../comfy/comfy.js";
+import { workerReachable } from "../comfy/backends.ts";
+import { comfy } from "../comfy/comfy.ts";
 import { families as modelFamilies } from "../family-catalogue.ts";
 import { catalogueStore } from "../library/catalogue.js";
 import { workerInventory } from "../worker-models.ts";
@@ -204,7 +204,7 @@ export async function loraInfos(
     while (remote.length) {
       const name = remote.shift()!;
       try {
-        const metadata = await comfy(
+        const metadata = await comfy<Record<string, unknown> | null>(
           worker,
           `/view_metadata/loras?filename=${encodeURIComponent(name)}`,
           {
