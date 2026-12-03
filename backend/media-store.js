@@ -2,11 +2,11 @@ import crypto from "node:crypto";
 import path from "node:path";
 
 import { comfy } from "./comfy/comfy.js";
-import { logWarning } from "./crash-log.js";
 import { dataDir } from "./data-dir.js";
 import { writeBytesFileAsync } from "./json-store.js";
 import { mediaPath, mediaSubfolder, mediaUrls } from "./persistence/media-paths.ts";
 import { runtimeDatabase } from "./persistence/runtime.ts";
+import { logWarning } from "./runtime/crash-log.ts";
 import { workerTokenHeader } from "./workers.js";
 
 /*

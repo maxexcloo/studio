@@ -12,7 +12,7 @@ export function systemName({
   platform = process.platform,
   release = os.release(),
   readFile = (file) => fs.readFileSync(file, "utf8"),
-} = {}) {
+}: { platform?: string; release?: string; readFile?: (file: string) => string } = {}) {
   if (platform === "linux") {
     try {
       const pretty = readFile("/etc/os-release").match(/^PRETTY_NAME="?([^"\n]+)"?/m)?.[1];
@@ -25,8 +25,13 @@ export function systemName({
   return `${platform} ${release}`;
 }
 
-const gigabytes = (bytes) =>
+const gigabytes = (bytes: number) =>
   Number(bytes) > 0 ? `${(Number(bytes) / 1024 ** 3).toFixed(1)} GB` : "";
+
+type ComfyStats = {
+  system?: { comfyui_version?: unknown; python_version?: unknown; pytorch_version?: unknown };
+  devices?: { name?: unknown; type?: unknown; vram_total?: unknown; vram_free?: unknown }[];
+};
 
 /**
  * The facts, as data. `stats` is ComfyUI's /system_stats, or null when it
@@ -39,6 +44,13 @@ export function diagnostics({
   comfyLocal = true,
   platform = process.platform,
   arch = process.arch,
+}: {
+  version?: string;
+  stats?: ComfyStats | null;
+  comfyBusy?: boolean;
+  comfyLocal?: boolean;
+  platform?: string;
+  arch?: string;
 } = {}) {
   const system = stats?.system || {};
   const devices = Array.isArray(stats?.devices) ? stats.devices : [];
@@ -48,7 +60,7 @@ export function diagnostics({
     system: { name: systemName({ platform }), platform, arch, memoryBytes: os.totalmem() },
     comfy: stats
       ? {
-          reachable: true,
+          reachable: true as const,
           local: Boolean(comfyLocal),
           version: String(system.comfyui_version || ""),
           python: String(system.python_version || "").split(" ")[0],
@@ -60,12 +72,12 @@ export function diagnostics({
             vramFreeBytes: Number(device.vram_free) || 0,
           })),
         }
-      : { reachable: false, busy: Boolean(comfyBusy), local: Boolean(comfyLocal) },
+      : { reachable: false as const, busy: Boolean(comfyBusy), local: Boolean(comfyLocal) },
   };
 }
 
 /** The same facts as lines of text, ready to paste into an issue. */
-export function diagnosticsText(report) {
+export function diagnosticsText(report: ReturnType<typeof diagnostics>) {
   const { studio, node, system, comfy } = report;
   const lines = [
     `Studio ${studio.version || "development"}`,

@@ -49,7 +49,7 @@ test("Studio refuses a folder still on JSON; on current storage, sign-in and gal
     JSON.stringify(readRuntimeDocument(dataDir, "accounts")),
   );
   assert.throws(
-    () => run(`import './backend/storage-check.js';`, earlier),
+    () => run(`import './backend/persistence/storage-check.ts';`, earlier),
     /accounts\.json, so it predates current storage/,
   );
 
@@ -58,7 +58,7 @@ test("Studio refuses a folder still on JSON; on current storage, sign-in and gal
   closeRuntimeDatabase(dataDir);
   run(`
     import assert from 'node:assert/strict';
-    import './backend/storage-check.js';
+    import './backend/persistence/storage-check.ts';
     import {verifyLocalAccount,createAccountSession,accountSession} from './backend/account-store.js';
     import {galleryItems,putGalleryItems} from './backend/gallery/store.js';
     import {runtimeDatabase} from './backend/persistence/runtime.ts';

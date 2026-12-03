@@ -8,7 +8,6 @@ import { assistantRecord } from "./assistant-routes.js";
 import { CardError, listCharacters, refusal as peopleRefusal, withPeople } from "./cards.js";
 import { matchesWorkerBackend, routeProfile } from "./comfy/backends.js";
 import { inpaintInputNames, prepareInpaint } from "./comfy/inpaint.ts";
-import { logEvent } from "./crash-log.js";
 import { getCustomWorkflow } from "./custom-workflows.js";
 import { startFrameSize } from "./domain/animate-profile.ts";
 import { resolveImageMode } from "./domain/workflow-modes.ts";
@@ -34,6 +33,7 @@ import {
   referenceExistsForAccount,
   stageReferenceAssetsForAccount,
 } from "./references.js";
+import { logEvent } from "./runtime/crash-log.ts";
 import { dropsAutoUpscale, planRunUpscale } from "./upscale/combined-run.js";
 import { upscaleStatus } from "./upscale/graph.js";
 import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./upscale/standalone.js";

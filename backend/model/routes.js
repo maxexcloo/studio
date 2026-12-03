@@ -1,9 +1,9 @@
-import { logger } from "../crash-log.js";
 import { animateProfile } from "../domain/animate-profile.ts";
 import { directRoute } from "../domain/direct-route.ts";
 import { defaultSides } from "../domain/generation-defaults.ts";
-import { step } from "../event-loop.js";
 import { makesSound } from "../prompt-animate.js";
+import { logger } from "../runtime/crash-log.ts";
+import { step } from "../runtime/event-loop.ts";
 import { familyLabels, modelsForAccount, withPreferredDefaults } from "./catalogue.js";
 
 /** The catalogue for the browser (/api/models) and Animate's model choice. `catalogue` is model/catalogue.js. */

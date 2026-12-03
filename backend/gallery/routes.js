@@ -21,7 +21,7 @@ import { similarThresholds } from "../domain/image-search.ts";
 import { queuePriority } from "../domain/store.ts";
 import { galleryKey } from "../persistence/gallery-rows.ts";
 import { adminRefusal } from "../route-access.js";
-import { galleryStats } from "../stats.js";
+import { galleryStats } from "../runtime/stats.ts";
 import { exportFilename, sendGalleryExport } from "./export.js";
 import { galleryAspects, galleryLoraNames, gallerySizeBands, topCaptionTags } from "./filters.js";
 import { compareGalleryItems } from "./order.js";

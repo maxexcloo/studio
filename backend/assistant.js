@@ -9,7 +9,6 @@ import { maxPromptCharacters } from "../shared/queue.ts";
 import { isAestheticPreset } from "../shared/suggestions.ts";
 import { promptWords, replyTitle, titleRule } from "../shared/titles.ts";
 import { familyUpsampler, maxInstructionCharacters } from "./assistant-presets.js";
-import { logger } from "./crash-log.js";
 import { captionCharacters, captionInstructions, captionTags } from "./domain/captions.ts";
 /**
  * The prompt assistant engine: one OpenAI-compatible adapter behind every assistant
@@ -54,6 +53,7 @@ import { strengthRange } from "./lora/policy.js";
 import { negativeUnused, recommendedNegative } from "./lora/prompts.js";
 import { promptInstruction } from "./prompt-instructions.js";
 import { promptStyleStore } from "./prompt-styles.js";
+import { logger } from "./runtime/crash-log.ts";
 
 const gatewayKeys = [
   "STUDIO_ASSISTANT_URL",

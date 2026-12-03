@@ -1,5 +1,5 @@
-import { logger } from "../crash-log.js";
-import { tracked } from "../event-loop.js";
+import { logger } from "../runtime/crash-log.ts";
+import { tracked } from "../runtime/event-loop.ts";
 /** A gallery record the idle work reads; the work's own fields are the caller's. */
 export interface IdleItem {
   id?: string;

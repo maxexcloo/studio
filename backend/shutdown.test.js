@@ -32,7 +32,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
       // Linux PID 1 ignores signals with their default terminating disposition. Emulate
       // that boundary without requiring a privileged container in the source checks.
       const source = `
-      import { installShutdown } from './backend/shutdown.js';
+      import { installShutdown } from './backend/runtime/shutdown.ts';
       import { putGalleryItems } from './backend/gallery/store.js';
       import http from 'node:http';
       const kill = process.kill.bind(process);
@@ -170,7 +170,7 @@ test("an uncaught exception logs its cause, with gallery changes already saved",
         "--input-type=module",
         "--eval",
         `
-      import { installShutdown } from './backend/shutdown.js';
+      import { installShutdown } from './backend/runtime/shutdown.ts';
       import { putGalleryItems } from './backend/gallery/store.js';
       installShutdown();
       putGalleryItems([{ id: 'crash-pending', type: 'image', status: 'pending' }]);
@@ -198,7 +198,7 @@ test(
   async (t) => {
     const data = fs.mkdtempSync(path.join(os.tmpdir(), "studio-stalled-shutdown-"));
     const source = `
-    import { installShutdown } from './backend/shutdown.js';
+    import { installShutdown } from './backend/runtime/shutdown.ts';
     import { putGalleryItems } from './backend/gallery/store.js';
     putGalleryItems([{ id: 'still-accepted', type: 'image', status: 'pending' }]);
     installShutdown({ drain: () => new Promise(() => {}), graceMs: 25 });

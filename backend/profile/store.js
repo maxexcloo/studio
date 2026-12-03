@@ -21,10 +21,10 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { logger } from "../crash-log.js";
 import { currentDataDir } from "../data-dir.js";
 import { readJsonFile, writeJsonFile } from "../json-store.js";
 import { loadMcpPrompting } from "../mcp/prompting.js";
+import { logger } from "../runtime/crash-log.ts";
 import { digest, isObject } from "../values.js";
 
 const versionOrigins = Object.freeze(["seed", "studio", "ai", "chat"]);

@@ -1,11 +1,11 @@
 import type { Express, RequestHandler } from "express";
 
 import type { BenchmarkModel, BenchmarkRun } from "../../shared/runtime.ts";
-import { logEvent } from "../crash-log.js";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { RadianceClient } from "../providers/radiance.ts";
 import { type BenchmarkMediaModel, Benchmarks } from "./benchmarks.ts";
 import { RuntimeController, type RuntimeRecord } from "./controller.ts";
+import { logEvent } from "./crash-log.ts";
 import {
   KubernetesEngine,
   type KubernetesRequest,

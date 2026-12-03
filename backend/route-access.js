@@ -1,6 +1,6 @@
 import { canAdmin, clientOf } from "./access.js";
-import { logger } from "./crash-log.js";
 import { multiUserEnabled } from "./multi-user-auth.js";
+import { logger } from "./runtime/crash-log.ts";
 
 /** This computer in single-user mode; an administrator in account mode. */
 export function requireLocal(req, res) {

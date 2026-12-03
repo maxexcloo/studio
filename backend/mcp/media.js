@@ -31,13 +31,13 @@ import { customImageBatchSize } from "../custom-workflows.js";
 import { animateProfile, frameSize } from "../domain/animate-profile.ts";
 import { profileAspectSize } from "../domain/generation-defaults.ts";
 import { imageMimes } from "../domain/reference-names.ts";
-import { step } from "../event-loop.js";
 import { families } from "../family-catalogue.js";
 import { topCaptionTags } from "../gallery/filters.js";
 import { compatibleLoras } from "../lora/policy.js";
 import { mcpLinkKey, mcpOwnership } from "../persistence/mcp-ownership.ts";
 import { runtimeDatabase, savedDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { quotaRefusal } from "../providers/cliproxy.ts";
+import { step } from "../runtime/event-loop.ts";
 import {
   assertAdjustable,
   fitSize,

@@ -35,7 +35,6 @@ import sharp from "sharp";
 import { withCatalogueSources } from "../catalogue-downloads.js";
 import { civitaiJson } from "../civitai/access.js";
 import { versionResource } from "../civitai/import.js";
-import { logWarning } from "../crash-log.js";
 import { currentDataDir } from "../data-dir.js";
 import { directRoute } from "../domain/direct-route.ts";
 import { familyFromName } from "../family-catalogue.js";
@@ -45,6 +44,7 @@ import { writeBytesFileAsync } from "../json-store.js";
 import { forgetLora } from "../lora/stacks.js";
 import { downloadState } from "../model/downloads.js";
 import { fromChat, localRefusal } from "../route-access.js";
+import { logWarning } from "../runtime/crash-log.ts";
 import {
   modelLibraryUrl,
   refreshWorkerModels,

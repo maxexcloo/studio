@@ -15,8 +15,8 @@ import {
 } from "../../shared/queue.ts";
 import { maxImageCount } from "../../shared/resolution.ts";
 import { promptWords } from "../../shared/titles.ts";
-import { logEvent, logWarning } from "../crash-log.js";
-import { tracked } from "../event-loop.js";
+import { logEvent, logWarning } from "../runtime/crash-log.ts";
+import { tracked } from "../runtime/event-loop.ts";
 import { logFailure } from "./log-failure.ts";
 import {
   DreamCeilingError,

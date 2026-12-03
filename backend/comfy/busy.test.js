@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import test from "node:test";
 
-import { diagnostics, diagnosticsText } from "../diagnostics.js";
+import { diagnostics, diagnosticsText } from "../runtime/diagnostics.ts";
 import { setParkedCheck } from "./backends.js";
 import { isComfyTimeout, noteComfyFetchError, noteComfyReachable } from "./comfy.js";
 

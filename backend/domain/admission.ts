@@ -1,6 +1,6 @@
 import type { GenerationInput, GenerationOperation, QueueMedia } from "../../shared/queue.ts";
 import { referencedResult } from "../../shared/versions.ts";
-import { step } from "../event-loop.js";
+import { step } from "../runtime/event-loop.ts";
 import { type GenerationQueue, splitImageRuns } from "./queue.ts";
 import {
   DreamCeilingError,

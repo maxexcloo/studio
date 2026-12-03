@@ -10,9 +10,9 @@ import { pipeline } from "node:stream/promises";
 
 import { comfyFileUrl, localOutputFile } from "./comfy/comfy.js";
 import { sendMediaBuffer } from "./comfy/media-response.ts";
-import { logWarning } from "./crash-log.js";
 import { dataDir } from "./data-dir.js";
 import { mediaType } from "./persistence/media-paths.ts";
+import { logWarning } from "./runtime/crash-log.ts";
 import { digest } from "./values.js";
 
 const encoder = "ffmpeg";

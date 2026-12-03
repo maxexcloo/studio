@@ -8,9 +8,9 @@ import { z } from "zod";
 
 import { maxContextNotes } from "../../shared/characters.ts";
 import { maxPromptCharacters } from "../../shared/queue.ts";
-import { logger } from "../crash-log.js";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { promptStyleStore } from "../prompt-styles.js";
+import { logger } from "../runtime/crash-log.ts";
 import { mcpJson } from "./media.js";
 
 export const templateCataloguePath = "/api/assistant?templates=1";

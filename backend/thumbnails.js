@@ -11,10 +11,10 @@ import {
   noteComfyFetchError,
   noteComfyReachable,
 } from "./comfy/comfy.js";
-import { logEvent } from "./crash-log.js";
 import { dataDir } from "./data-dir.js";
 import { writeBytesFileAsync } from "./json-store.js";
 import { mediaType } from "./persistence/media-paths.ts";
+import { logEvent } from "./runtime/crash-log.ts";
 import { digest } from "./values.js";
 
 // Small on-demand cache of downscaled previews for the gallery grid, so a LAN client

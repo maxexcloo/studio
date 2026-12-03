@@ -3,7 +3,7 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Worker } from "node:worker_threads";
 
-import { logger } from "../crash-log.js";
+import { logger } from "../runtime/crash-log.ts";
 import type { InferRequest } from "./onnx-worker.ts";
 
 /**

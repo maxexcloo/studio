@@ -1,18 +1,20 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { performance } from "node:perf_hooks";
 
-import { logWarning } from "./crash-log.js";
+import { logWarning } from "./crash-log.ts";
 
 /**
  * Logs one line when the event loop stalls, naming the work active meanwhile: requests, MCP tools
  * and background ticks that ran during the stall or are still running. Synchronous work finishes
  * within the stall it causes, so work that ended since the previous check counts too.
  */
-const active = new Set();
+type Label = string | (() => string);
+type Active = { label: Label; at: number; end: number };
+const active = new Set<Active>();
 let windowStart = performance.now();
 
 /** Marks work as active until the returned function is called; `label` may be a function. */
-export function track(label) {
+export function track(label: Label) {
   const entry = { label, at: performance.now(), end: 0 };
   active.add(entry);
   return () => {
@@ -21,7 +23,7 @@ export function track(label) {
 }
 
 /** Tracks a promise-returning call for as long as it runs. */
-export function tracked(label, run) {
+export function tracked<T>(label: Label, run: () => T) {
   const done = track(label);
   try {
     return Promise.resolve(run()).finally(done);
@@ -32,7 +34,7 @@ export function tracked(label, run) {
 }
 
 /** A request's method and path with ids and file names left out, so logs name only the route. */
-export const routeLabel = (method, url) =>
+export const routeLabel = (method: string, url: string) =>
   `${method} ${url
     .split("?")[0]
     .split("/")
@@ -40,7 +42,7 @@ export const routeLabel = (method, url) =>
     .map((part) => (/[\d.]/.test(part) ? ":id" : part))
     .join("/")}`;
 
-const name = (entry) => (typeof entry.label === "function" ? entry.label() : entry.label);
+const name = (entry: Active) => (typeof entry.label === "function" ? entry.label() : entry.label);
 
 export function watchEventLoop({ intervalMs = 100, thresholdMs = 200 } = {}) {
   setInterval(() => {
@@ -49,7 +51,7 @@ export function watchEventLoop({ intervalMs = 100, thresholdMs = 200 } = {}) {
     if (stall > thresholdMs) {
       // Work of one kind is counted on one line, from its earliest start, so a burst of it (a
       // gallery's thumbnails) can't push the work that stalled off the list.
-      const kinds = new Map();
+      const kinds = new Map<string, { key: string; at: number; count: number }>();
       for (const entry of active) {
         const key = `${name(entry)} (${entry.end ? "ended" : "running"}`;
         const kind = kinds.get(key);
@@ -73,13 +75,14 @@ export function watchEventLoop({ intervalMs = 100, thresholdMs = 200 } = {}) {
   }, intervalMs).unref();
 }
 
-const steps = new AsyncLocalStorage();
+const steps = new AsyncLocalStorage<Record<string, number>>();
 
 /** Runs `run`, collecting the time each `step` within it takes into `record` (ms by label). */
-export const timeSteps = (record, run) => steps.run(record, run);
+export const timeSteps = <T>(record: Record<string, number>, run: () => T) =>
+  steps.run(record, run);
 
 /** Adds the time `run` takes to the enclosing timeSteps record under `label`. */
-export async function step(label, run) {
+export async function step<T>(label: string, run: () => T) {
   const record = steps.getStore();
   if (!record) return run();
   const started = performance.now();

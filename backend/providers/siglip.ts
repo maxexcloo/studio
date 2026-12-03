@@ -2,7 +2,7 @@ import fs from "node:fs";
 
 import sharp from "sharp";
 
-import { logger } from "../crash-log.js";
+import { logger } from "../runtime/crash-log.ts";
 import type { InferRequest } from "./onnx-worker.ts";
 import { createModelFiles, createOnnxRunner } from "./onnx.ts";
 

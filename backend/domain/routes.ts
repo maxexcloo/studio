@@ -8,7 +8,7 @@ import {
   pendingStatuses,
   queuePromptGroup,
 } from "../../shared/queue.ts";
-import { logEvent, logWarning } from "../crash-log.js";
+import { logEvent, logWarning } from "../runtime/crash-log.ts";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
 import { type RouteAccount, directRoute } from "./direct-route.ts";
 import { GenerationQueue, mediaRank } from "./queue.ts";

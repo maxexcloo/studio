@@ -38,12 +38,12 @@ import {
   verifyLocalAccount,
   wrongCurrentPassword,
 } from "./account-store.js";
-import { logWarning } from "./crash-log.js";
 import { directRoute } from "./domain/direct-route.ts";
 import { createGuessLimiter, waitWords } from "./guess-limit.js";
 import { queueGroupMutation } from "./multi-user-gate.js";
 import { createOidcClient, oidcConfigFromEnv } from "./oidc.js";
 import { hostnameOf } from "./request-guard.js";
+import { logWarning } from "./runtime/crash-log.ts";
 
 export const multiUserEnabled = process.env.STUDIO_MULTI_USER === "1";
 const oidcStateCookie = `${accountCookieName}_oidc`;

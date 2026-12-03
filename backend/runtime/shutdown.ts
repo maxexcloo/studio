@@ -1,9 +1,12 @@
-import { logCrash, logEvent, logRejection, logWarning } from "./crash-log.js";
+import { logCrash, logEvent, logRejection, logWarning } from "./crash-log.ts";
 
 let installed = false;
 
 /** One explicit owner for normal stops and crashes. */
-export function installShutdown({ drain = async () => {}, graceMs = 30_000 } = {}) {
+export function installShutdown({
+  drain = async () => {},
+  graceMs = 30_000,
+}: { drain?: () => void | Promise<void>; graceMs?: number } = {}) {
   if (installed) return;
   installed = true;
   let stopping = false;
@@ -15,7 +18,7 @@ export function installShutdown({ drain = async () => {}, graceMs = 30_000 } = {
   process.on("exit", (code) => {
     logEvent("Studio exited", { code });
   });
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
     process.on(signal, () => {
       if (stopping) return;
       stopping = true;
