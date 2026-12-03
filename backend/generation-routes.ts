@@ -28,7 +28,7 @@ import {
   storedChatRecord,
   storedResultSet,
   storedWritingRecord,
-} from "./gallery/records.js";
+} from "./gallery/records.ts";
 import { galleryItems, galleryRevisionValue, putGalleryItems } from "./gallery/store.js";
 import { customWorkflowGraph } from "./graphs.ts";
 import { jobs, runJob } from "./jobs.js";

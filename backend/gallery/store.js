@@ -37,8 +37,8 @@ import {
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
 import { logWarning } from "../runtime/crash-log.ts";
-import { galleryFiltersTest, galleryLoraNames } from "./filters.js";
-import { compareGalleryKeys, galleryVariety } from "./order.js";
+import { galleryFiltersTest, galleryLoraNames } from "./filters.ts";
+import { compareGalleryKeys, galleryVariety } from "./order.ts";
 import {
   generationSettings,
   outputsFrom,
@@ -47,7 +47,7 @@ import {
   storedChatRecord,
   storedResultSet,
   storedWritingRecord,
-} from "./records.js";
+} from "./records.ts";
 
 /*
  * The gallery is one `studio_gallery` row per item (persistence/gallery-rows.ts), read and written

@@ -104,7 +104,7 @@ import {
 import { createTitler } from "./domain/titles.ts";
 import { registerGalleryImportRoute } from "./gallery/import.js";
 import { registerLinkImportRoute } from "./gallery/links.js";
-import { failedQueueItem, listedRecord, makePendingItems } from "./gallery/records.js";
+import { failedQueueItem, listedRecord, makePendingItems } from "./gallery/records.ts";
 import { registerRecreateRoute } from "./gallery/recreate.js";
 import {
   registerGalleryDeleteRoute,

@@ -20,7 +20,7 @@ process.env.STUDIO_DATA_DIR = temporaryFolder("studio-run-", async () => {
 writeTestWorkflows(process.env.STUDIO_DATA_DIR);
 const { jobs, runJob } = await import("./jobs.js");
 const { setGallery, gallery: galleryRows } = await import("./fixtures/gallery.js");
-const { makePendingItems } = await import("./gallery/records.js");
+const { makePendingItems } = await import("./gallery/records.ts");
 const { registerQueueRoutes } = await import("./domain/routes.ts");
 const { findDirectRoute } = await import("./domain/direct-route.ts");
 const { openDatabase } = await import("./persistence/runtime.ts");

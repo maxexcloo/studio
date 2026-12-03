@@ -2,7 +2,7 @@ import { directRoute } from "../domain/direct-route.ts";
 import { localRefusal } from "../http/route-access.ts";
 import { readMultipartUpload, saveUpload } from "../references.ts";
 import { logWarning } from "../runtime/crash-log.ts";
-import { promptTitle } from "./records.js";
+import { promptTitle } from "./records.ts";
 
 const text = (value, max) =>
   typeof value === "string"

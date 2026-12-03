@@ -10,7 +10,7 @@ const { saveImportedWorkflow } = await import("./custom-workflows.ts");
 const { buildProfile, inferModels } = await import("./model/models.js");
 const { sanitizeGenerateBody } = await import("./validation.ts");
 const { customWorkflowGraph } = await import("./graphs.ts");
-const { generationSettings } = await import("./gallery/records.js");
+const { generationSettings } = await import("./gallery/records.ts");
 test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
 const info = {
