@@ -802,7 +802,7 @@ export function registerMcpRoutes(
     try {
       if (!allowedHost(req) && req.headers.host?.toLowerCase() !== parsedPublic.host.toLowerCase())
         throw new Error("Invalid host.");
-      const claims = media.claims(req.params.token);
+      const claims = media.links.claims(req.params.token);
       const credential = accountMode ? { internal: true } : undefined;
       // A job's, group's or comparison's link is a page anyone with the link opens without sign-in.
       if (claims.page || claims.all || claims.gallery || claims.comparison)
@@ -816,8 +816,8 @@ export function registerMcpRoutes(
         : claims.sheet
           ? await media.sheet(claims.sheet, read)
           : claims.preview
-            ? await media.previewOf(await read(claims.jobId, claims.index))
-            : await read(claims.jobId, claims.index);
+            ? await media.previewOf(await read(claims.jobId!, claims.index!))
+            : await read(claims.jobId!, claims.index!);
       const headers = {
         "Cache-Control": "private, no-store",
         "Referrer-Policy": "no-referrer",

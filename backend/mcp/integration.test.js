@@ -2719,7 +2719,13 @@ test("signed links do not expire, preserve the configured public path and cannot
     publicUrl: "https://studio.example.test/nested/studio",
     signingKey: savedDocument(dir, "mcp-signing-key"),
   });
-  const legacy = `${f.base}/mcp/results/${sealed.token(ownership(dir).jobOwner(id), id, 0)}`;
+  const token = sealed.links.seal("v2", {
+    audience: sealed.publicUrl,
+    owner: ownership(dir).jobOwner(id),
+    jobId: id,
+    index: 0,
+  });
+  const legacy = `${f.base}/mcp/results/${token}`;
   assert.match(legacy, /\/mcp\/results\/v2\./);
   assert.equal((await fetch(legacy)).status, 200);
 });
