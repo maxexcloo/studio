@@ -48,7 +48,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
   },
 ]);
 const media = await import("./media-store.js");
-const paths = await import("./media-paths.js");
+const paths = await import("./persistence/media-paths.ts");
 const { runtimeDatabase } = await import("./persistence/runtime.ts");
 const { dataDir } = await import("./data-dir.js");
 const { localOutputFile } = await import("./comfy/comfy.js");

@@ -5,7 +5,7 @@ import { pipeline } from "node:stream/promises";
 import { ZipFile } from "yazl";
 
 import { ownedQuery, recordsForRequest } from "../account-ownership.js";
-import { mediaFile, mediaParams } from "../media-paths.js";
+import { mediaFile, mediaParams } from "../persistence/media-paths.ts";
 import { eachGalleryItem, filterVisibleGallery } from "./store.js";
 
 function safeName(name, fallback) {

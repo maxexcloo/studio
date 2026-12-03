@@ -11,7 +11,7 @@ process.env.STUDIO_DATA_DIR = dataDir;
 process.env.STUDIO_MEDIA_DIR = outputDir;
 const store = await import("../gallery/store.js");
 const { setGallery } = await import("../fixtures/gallery.js");
-const { mediaPath, mediaUrls } = await import("../media-paths.js");
+const { mediaPath, mediaUrls } = await import("../persistence/media-paths.ts");
 const { fillVideoMetadata } = await import("./library.js");
 test.after(() => {
   for (const folder of [outputDir, dataDir]) fs.rmSync(folder, { recursive: true, force: true });

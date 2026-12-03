@@ -18,6 +18,7 @@ import {
 } from "./gallery/store.js";
 import { prepareInputImage } from "./input-image-sizing.js";
 import { writeBytesFileAsync } from "./json-store.js";
+import { galleryKey } from "./persistence/gallery-rows.ts";
 import {
   mediaFile,
   mediaParams,
@@ -25,8 +26,7 @@ import {
   mediaRoot,
   mediaSubfolder,
   mediaType,
-} from "./media-paths.js";
-import { galleryKey } from "./persistence/gallery-rows.ts";
+} from "./persistence/media-paths.ts";
 import { uploadedGalleryItem } from "./uploads.js";
 import {
   extractFrame,
@@ -84,7 +84,7 @@ function galleryAsset(item) {
 
 /**
  * Where multipart uploads are written while they arrive: a dot folder in the media folder, never
- * served (media-paths.js) and on the same disk, so a video is moved into place rather than copied.
+ * served (media-paths.ts) and on the same disk, so a video is moved into place rather than copied.
  */
 const uploadsInFlight = path.join(mediaRoot, ".uploads");
 const staleUploadMs = 24 * 60 * 60 * 1000;

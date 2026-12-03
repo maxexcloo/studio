@@ -12,7 +12,6 @@ import { logWarning } from "../crash-log.js";
 import { dataDir } from "../data-dir.js";
 import { generationRecord } from "../domain/generation-record.ts";
 import { createResultNumbers } from "../domain/result-numbers.ts";
-import { mediaFile, mediaParams, mediaPath, mediaUrls, videoPattern } from "../media-paths.js";
 import {
   chatConversation,
   chatTurn,
@@ -25,6 +24,13 @@ import {
   galleryOrder as order,
   summaryFields,
 } from "../persistence/gallery-rows.ts";
+import {
+  mediaFile,
+  mediaParams,
+  mediaPath,
+  mediaUrls,
+  videoPattern,
+} from "../persistence/media-paths.ts";
 import {
   readRuntimeDocument,
   runtimeDatabase,

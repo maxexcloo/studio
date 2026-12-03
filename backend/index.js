@@ -174,7 +174,6 @@ import { loadLoraLibrary } from "./lora/stacks.js";
 import { registerMcpRoutes } from "./mcp/mcp.js";
 import { registerChatChoiceRoutes } from "./mcp/project.js";
 import { createMcpDomainRequest, resolveSignedMcpResult } from "./mcp/studio-requests.js";
-import { isMediaUrl, mediaFile, mediaParams } from "./media-paths.js";
 import { ingestRecords, noteIngested, removeComfyFiles } from "./media-store.js";
 import { startMediaWarmup } from "./media-warmup.js";
 import {
@@ -194,6 +193,7 @@ import {
 import { enforceMultiUserRequest } from "./multi-user-gate.js";
 import { galleryKey } from "./persistence/gallery-rows.ts";
 import { mcpOwnership } from "./persistence/mcp-ownership.ts";
+import { isMediaUrl, mediaFile, mediaParams } from "./persistence/media-paths.ts";
 import {
   ownerDocumentName,
   readRuntimeDocument,

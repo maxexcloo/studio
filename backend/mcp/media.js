@@ -260,7 +260,7 @@ export function mcpOutputPath(value) {
   if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return false;
   try {
     const url = new URL(value, "http://localhost");
-    // ComfyUI outputs, or Studio-owned media (media-paths.js), which the studio serves itself.
+    // ComfyUI outputs, or Studio-owned media (media-paths.ts), which the studio serves itself.
     return (
       url.origin === "http://localhost" &&
       url.pathname === "/comfy/view" &&

@@ -1,5 +1,7 @@
+import type { Request, Response } from "express";
+
 /** Byte ranges also work for decrypted/in-memory media (Safari seeks with them). */
-export function sendMediaBuffer(req, res, buffer, mime = "video/mp4") {
+export function sendMediaBuffer(req: Request, res: Response, buffer: Buffer, mime = "video/mp4") {
   res.setHeader("Content-Type", mime);
   res.setHeader("Accept-Ranges", "bytes");
   const range = req.headers.range;

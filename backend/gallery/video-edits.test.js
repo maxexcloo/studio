@@ -13,7 +13,7 @@ process.env.STUDIO_MULTI_USER = "1";
 const [{ registerVideoEditRoutes }, { Store }, media, previews] = await Promise.all([
   import("./video-edits.js"),
   import("../domain/store.ts"),
-  import("../media-paths.js"),
+  import("../persistence/media-paths.ts"),
   import("../video-previews.js"),
 ]);
 const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.js");

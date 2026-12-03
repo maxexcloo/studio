@@ -1,4 +1,4 @@
-import { mediaUrls } from "./media-paths.js";
+import { mediaUrls } from "./persistence/media-paths.ts";
 
 /**
  * An uploaded image or video is a gallery item marked `uploaded`, owned by the uploader and kept in

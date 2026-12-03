@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 
 import { listensBeyondThisComputer } from "../client-trust.js";
-import { mediaFile, mediaType } from "../media-paths.js";
+import { mediaFile, mediaType } from "../persistence/media-paths.ts";
 import { noteWorkerReachable, workerReachable, workerUrl } from "./backends.js";
 
 export const host = process.env.HOST || "127.0.0.1";

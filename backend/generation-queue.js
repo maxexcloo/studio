@@ -20,8 +20,8 @@ import { galleryItem, galleryItems, replaceGalleryJob, updateGalleryJob } from "
 import { jobs, setTerminalJob } from "./jobs.js";
 import { writeBytesFileAsync } from "./json-store.js";
 import { workflowLoraBase } from "./lora/radiance.js";
-import { mediaRoot, mediaSubfolder } from "./media-paths.js";
 import { ingestRunResults, removeComfyFiles } from "./media-store.js";
+import { mediaRoot, mediaSubfolder } from "./persistence/media-paths.ts";
 import { withPngText } from "./png-text.js";
 import { recordGenerationPrompts } from "./prompt-history.js";
 import { writingIssue, writingRequest } from "./prompt-stage.js";

@@ -14,7 +14,7 @@ import {
 import { logEvent } from "./crash-log.js";
 import { dataDir } from "./data-dir.js";
 import { writeBytesFileAsync } from "./json-store.js";
-import { mediaType } from "./media-paths.js";
+import { mediaType } from "./persistence/media-paths.ts";
 import { digest } from "./values.js";
 
 // Small on-demand cache of downscaled previews for the gallery grid, so a LAN client
