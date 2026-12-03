@@ -1,5 +1,5 @@
 // Asks the running server for a session for the account with the email on stdin,
-// through its data folder socket (backend/agent-sign-in.js), and writes the
+// through its data folder socket (backend/http/agent-sign-in.ts), and writes the
 // server's JSON reply to stdout. Run inside Studio's container by
 // `mise run browser-sign-in`, which keeps the reply out of sight.
 import net from "node:net";

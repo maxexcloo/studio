@@ -1,3 +1,8 @@
+type GuessEntry = { failures: number; lockedUntil: number; lastFailure: number };
+type GuessResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; reason: "busy" | "locked" | "wrong"; retryAfterMs: number };
+
 /**
  * Slows password guessing, one address at a time.
  *
@@ -21,11 +26,11 @@ export function createGuessLimiter({
   maxRemoteInFlight = 4,
   now = () => Date.now(),
 } = {}) {
-  const entries = new Map();
-  const busy = new Set();
+  const entries = new Map<string, GuessEntry>();
+  const busy = new Set<string>();
   let remoteInFlight = 0;
 
-  function entry(key) {
+  function entry(key: string) {
     const found = entries.get(key);
     if (found && now() - found.lastFailure > forgetMs) {
       entries.delete(key);
@@ -40,12 +45,16 @@ export function createGuessLimiter({
       if (now() - value.lastFailure > forgetMs) entries.delete(key);
   }
 
-  function lockedFor(key) {
+  function lockedFor(key: string) {
     const found = entry(key);
     return found ? Math.max(0, found.lockedUntil - now()) : 0;
   }
 
-  async function attempt(key, trusted, check) {
+  async function attempt<T>(
+    key: unknown,
+    trusted: boolean,
+    check: () => T | PromiseLike<T>,
+  ): Promise<GuessResult<Awaited<T>>> {
     const lane = String(key || "unknown");
     if (busy.has(lane)) return { ok: false, reason: "busy", retryAfterMs: 1000 };
     if (!trusted) {
@@ -82,7 +91,7 @@ export function createGuessLimiter({
 }
 
 /** Plain words for a wait: "a few seconds", "2 minutes". */
-export function waitWords(ms) {
+export function waitWords(ms: number) {
   const seconds = Math.ceil(ms / 1000);
   if (seconds <= 5) return "a few seconds";
   if (seconds < 60) return `${seconds} seconds`;

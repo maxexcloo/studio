@@ -4,15 +4,15 @@ import path from "node:path";
 import { text } from "node:stream/consumers";
 import test from "node:test";
 
-import { temporaryFolder } from "./fixtures/temporary.js";
+import { temporaryFolder } from "../fixtures/temporary.js";
 
 const temporary = temporaryFolder(
   "studio-agent-sign-in-",
   () => new Promise((resolve) => server.close(resolve)),
 );
 process.env.STUDIO_DATA_DIR = path.join(temporary, "data");
-const store = await import("./account-store.js");
-const { listenForAgentSignIn } = await import("./agent-sign-in.js");
+const store = await import("../account-store.js");
+const { listenForAgentSignIn } = await import("./agent-sign-in.ts");
 const socketPath = path.join(temporary, "sign-in.sock");
 const server = listenForAgentSignIn(socketPath);
 

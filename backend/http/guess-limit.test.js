@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createGuessLimiter } from "./guess-limit.js";
+import { createGuessLimiter } from "./guess-limit.ts";
 
 test("guessing: a few free tries, then doubling lockouts, one try at a time, and trusted addresses untouched", async () => {
   let clock = 0;

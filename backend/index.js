@@ -33,7 +33,6 @@ import {
   noteGatewayIdentity,
   verifyAccountMcpToken,
 } from "./account-store.js";
-import { listenForAgentSignIn } from "./agent-sign-in.js";
 import { createAssistantContext } from "./assistant-context.js";
 import {
   describeExternalImage,
@@ -151,6 +150,7 @@ import { composeWorkflowPrompt } from "./graphs.js";
 import { hfFetch } from "./hf-access.js";
 import { compressJson, serveApp } from "./http-assets.js";
 import { clientOf } from "./http/access.ts";
+import { listenForAgentSignIn } from "./http/agent-sign-in.ts";
 import { gatedPath, hostAllowed, requestGuard } from "./http/request-guard.ts";
 import { adminRefusal, requireAdmin, routeErrors } from "./http/route-access.ts";
 import { createJobRecovery } from "./job-recovery.js";

@@ -2,11 +2,11 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 
-import { createEmailSession } from "./account-store.js";
-import { agentSignInSocketName } from "./domain/data-names.ts";
-import { accountCookieName } from "./http/access.ts";
-import { currentDataDir } from "./persistence/data-dir.ts";
-import { logEvent } from "./runtime/crash-log.ts";
+import { createEmailSession } from "../account-store.js";
+import { agentSignInSocketName } from "../domain/data-names.ts";
+import { currentDataDir } from "../persistence/data-dir.ts";
+import { logEvent } from "../runtime/crash-log.ts";
+import { accountCookieName } from "./access.ts";
 
 /**
  * Signs an agent's browser in as an account, for whoever can already run commands in Studio's
@@ -28,7 +28,7 @@ export function listenForAgentSignIn(
         logEvent("Signed an agent's browser in", { accountId });
         reply = { name: accountCookieName, value: token, maxAge };
       } catch (error) {
-        reply = { error: error.message };
+        reply = { error: (error as Error).message };
       }
       socket.end(JSON.stringify(reply));
     });
