@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { sharedRequests } from "./shared-requests.js";
+import { sharedRequests } from "./shared-requests.ts";
 
 test("callers share a request on its way, per key, until it settles", async () => {
   const share = sharedRequests();

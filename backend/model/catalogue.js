@@ -20,7 +20,7 @@ import { logWarning } from "../runtime/crash-log.ts";
 import { step } from "../runtime/event-loop.ts";
 import { parkedWorkers } from "../runtime/services.ts";
 import { recentProfileRuns } from "../runtime/stats.ts";
-import { sharedRequests } from "../shared-requests.js";
+import { sharedRequests } from "../shared-requests.ts";
 import { standaloneInfo } from "../upscale/standalone.js";
 import {
   dedicatedModelLibrary,
