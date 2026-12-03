@@ -20,7 +20,7 @@ import {
   settingSource,
 } from "./deployment-settings.js";
 import { directRoute } from "./domain/direct-route.ts";
-import { defaultTextProfileKey, mediaDefaultProfileKeys } from "./generation-defaults.js";
+import { defaultTextProfileKey, mediaDefaultProfileKeys } from "./domain/generation-defaults.ts";
 import { adminRefusal } from "./route-access.js";
 import { workSettingError } from "./work-defaults.js";
 

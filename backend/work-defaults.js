@@ -1,6 +1,6 @@
 import { isCloudProfile } from "../shared/profiles.ts";
 import { workSettings } from "../shared/work-defaults.ts";
-import { mediaDefaultProfileKeys } from "./generation-defaults.js";
+import { mediaDefaultProfileKeys } from "./domain/generation-defaults.ts";
 
 // Settings › Where Work Runs: how new work starts for everyone, saved as deployment settings
 // (deployment-settings.js). Each kind's default model (`mediaDefaultProfileKeys` and the text

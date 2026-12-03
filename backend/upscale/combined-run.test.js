@@ -8,7 +8,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-run-upscale-"));
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const { modelFiles } = await import("./weights.js");
 const { dropsAutoUpscale, pairRunOutputs, planRunUpscale } = await import("./combined-run.js");
-const { nextProgress } = await import("../progress-phase.js");
+const { nextProgress } = await import("../domain/progress-phase.ts");
 const { RunTimer } = await import("../generation-timing.js");
 
 const combo = (values) => ["COMBO", { options: values }];

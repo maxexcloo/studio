@@ -3,7 +3,7 @@ import { z } from "zod";
 import { isCloudProfile, pictureSlots, runBackend, slotMedia } from "../../shared/profiles.ts";
 import { selectedResolution, withResolution } from "../../shared/resolution.ts";
 import { accessFeatures } from "../account-policy.js";
-import { profileAspectSize } from "../generation-defaults.js";
+import { profileAspectSize } from "../domain/generation-defaults.ts";
 import { templateCataloguePath } from "./assistant.js";
 import {
   clip,
