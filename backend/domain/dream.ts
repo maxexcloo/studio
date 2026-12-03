@@ -60,7 +60,6 @@ import type { DreamActivity } from "../../shared/taste.ts";
 import { dreamVideoSlot, frameSize, uncensoredDreamProfile } from "../animate-profile.js";
 import { logger } from "../crash-log.js";
 import { tracked } from "../event-loop.js";
-import { profileAspectSize } from "../generation-defaults.js";
 import { keptTriggers } from "../lora/prompts.js";
 import { tierOf } from "../mcp/tiers.js";
 import {
@@ -100,6 +99,7 @@ import {
   naturalFaces,
   writeDreamPrompt,
 } from "./dream-prompt.ts";
+import { profileAspectSize } from "./generation-defaults.ts";
 import { agePools, likeLedger } from "./like-spread.ts";
 import { logFailure } from "./log-failure.ts";
 import type { Chats } from "./projects.ts";

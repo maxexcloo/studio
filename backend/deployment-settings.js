@@ -7,7 +7,7 @@ import {
 import { usageStatisticsSetting } from "../shared/usage-statistics.ts";
 import { workSettings } from "../shared/work-defaults.ts";
 import { dataDir } from "./data-dir.js";
-import { defaultTextProfileKey, mediaDefaultProfileKeys } from "./generation-defaults.js";
+import { defaultTextProfileKey, mediaDefaultProfileKeys } from "./domain/generation-defaults.ts";
 import { savedDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
 import { workDefaults } from "./work-defaults.js";
 

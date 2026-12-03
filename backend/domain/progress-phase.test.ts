@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isSampler, nextProgress, phaseOf } from "./progress-phase.js";
+import { isSampler, nextProgress, phaseOf } from "./progress-phase.ts";
 
 const graph = {
   1: { class_type: "LoadImage" },
@@ -38,6 +38,7 @@ test("a tiled VAE encode reports its tiles as a phase, not steps", () => {
 
 test("sampler progress is steps", () => {
   const progress = nextProgress(graph, { type: "progress", data: { node: "5", value: 1, max: 2 } });
+  assert.ok(progress);
   assert.equal(progress.steps, true);
   assert.equal(progress.max, 2);
 });
@@ -69,11 +70,11 @@ test("each node gets a plain phase name", () => {
 
 test("unknown nodes keep the old step reading, and expanded ids find their parent", () => {
   assert.equal(
-    nextProgress(graph, { type: "progress", data: { node: "99", value: 3, max: 20 } }).steps,
+    nextProgress(graph, { type: "progress", data: { node: "99", value: 3, max: 20 } })?.steps,
     true,
   );
   assert.equal(
-    nextProgress(graph, { type: "progress", data: { node: "4:12", value: 3, max: 20 } }).phase,
+    nextProgress(graph, { type: "progress", data: { node: "4:12", value: 3, max: 20 } })?.phase,
     "Encoding image",
   );
 });
@@ -81,5 +82,5 @@ test("unknown nodes keep the old step reading, and expanded ids find their paren
 test("the end of a run and unrelated messages change nothing", () => {
   assert.equal(nextProgress(graph, { type: "executing", data: { node: null } }), null);
   assert.equal(nextProgress(graph, { type: "status", data: {} }), null);
-  assert.equal(nextProgress(graph, { type: "execution_start", data: {} }).phase, "Starting");
+  assert.equal(nextProgress(graph, { type: "execution_start", data: {} })?.phase, "Starting");
 });

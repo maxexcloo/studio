@@ -13,9 +13,9 @@ import {
 import { comfy, noteComfyFetchError, noteComfyReachable, optionsFor } from "../comfy/comfy.js";
 import { logWarning } from "../crash-log.js";
 import { customWorkflowsRevision } from "../custom-workflows.js";
+import { mediaDefaultProfileKeys } from "../domain/generation-defaults.ts";
 import { step } from "../event-loop.js";
 import { families } from "../family-catalogue.js";
-import { mediaDefaultProfileKeys } from "../generation-defaults.js";
 import { uncensoredLoraNames } from "../lora/info.js";
 import { RadianceClient, radianceInfo, retainRadianceSongGuides } from "../providers/radiance.ts";
 import { parkedWorkers } from "../runtime/services.ts";

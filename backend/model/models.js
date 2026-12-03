@@ -8,8 +8,8 @@ import {
   workflowOnBackend,
   workflowOptionIssues,
 } from "../custom-workflows.js";
+import { mediaDefaultProfileKeys } from "../domain/generation-defaults.ts";
 import { families } from "../family-catalogue.js";
-import { mediaDefaultProfileKeys } from "../generation-defaults.js";
 import { imageSaves, inpaintNodes } from "../inpaint.js";
 import { workflowLoraBase } from "../lora/radiance.js";
 import {
