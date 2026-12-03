@@ -16,7 +16,7 @@ import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtim
 import { templateCataloguePath } from "./assistant.js";
 import { maxJobsPerCall } from "./controls.js";
 import { mcpJson, outputIndex } from "./media.js";
-import { localUnlessAsked, mcpTiers, profilesForTier } from "./tiers.js";
+import { localUnlessAsked, mcpTiers, profilesForTier } from "./tiers.ts";
 
 const tierWords = {
   "super fast": "turbo",

@@ -75,7 +75,7 @@ import {
   tierOf,
   waitingNote,
   workerState,
-} from "./tiers.js";
+} from "./tiers.ts";
 
 // A preview's prompts wait this long for the user's go-ahead.
 const previewMs = 30 * 60 * 1000;
