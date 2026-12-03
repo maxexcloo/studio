@@ -15,7 +15,7 @@ import {
   parseSettingsLine,
   readImageMetadata,
   workflowGraph,
-} from "./image-metadata.js";
+} from "./image-metadata.ts";
 
 const fixture = (name) => fs.readFileSync(new URL(`./fixtures/images/${name}`, import.meta.url));
 const recipeOf = (name) => imageRecipe(readImageMetadata(fixture(name)));

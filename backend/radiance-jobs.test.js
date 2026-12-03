@@ -24,7 +24,7 @@ const { saveImportedWorkflow } = await import("./custom-workflows.ts");
 const { makePendingItems } = await import("./gallery/records.js");
 const { putGalleryItems, galleryItems, pageGallery, updateGalleryJob } =
   await import("./gallery/store.js");
-const { readImageMetadata } = await import("./image-metadata.js");
+const { readImageMetadata } = await import("./image-metadata.ts");
 const { mediaFile } = await import("./persistence/media-paths.ts");
 const { recordGeneration } = await import("./domain/timings.ts");
 const sharp = (await import("sharp")).default;

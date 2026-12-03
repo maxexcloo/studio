@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import { civitaiRatingMask, isCivitaiHost } from "../../shared/civitai.ts";
-import { a1111Samplers, a1111Schedules } from "../image-metadata.js";
+import { a1111Samplers, a1111Schedules } from "../image-metadata.ts";
 import { civitaiAvailability } from "../library/availability.js";
 import { civitaiLinks } from "../library/sources.js";
 import { modelLibraryUrl, refreshWorkerModels, workerModelFile } from "../worker-models.ts";
