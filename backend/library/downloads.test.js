@@ -23,7 +23,7 @@ fs.writeFileSync(
     },
   }),
 );
-const { resolveCatalogueInstall, resolveModelLink } = await import("./downloads.js");
+const { resolveCatalogueInstall, resolveModelLink } = await import("./downloads.ts");
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 test("an install uses the pinned variant's checksum and preserves the catalogue name", async () => {

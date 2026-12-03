@@ -21,7 +21,7 @@ import {
   sharedProfileFields,
 } from "../custom-workflows.ts";
 import { hfFetch, hfTokenValue } from "../hf-access.ts";
-import { resolveModelLink } from "../library/downloads.js";
+import { resolveModelLink } from "../library/downloads.ts";
 import { workerRadiance } from "../worker-models.ts";
 import { combinedText, graphBackend } from "./backends.ts";
 import { readEditableProfile, saveEditableProfile } from "./editor.js";

@@ -334,7 +334,7 @@ export async function importCivitaiImage(
     generation = civitaiGenerationData,
     json = civitaiJson,
     resolveSource = async (url, folder) =>
-      (await import("../library/downloads.js")).resolveModelLink(url, folder),
+      (await import("../library/downloads.ts")).resolveModelLink(url, folder),
   } = {},
 ) {
   const { id } = civitaiLink(value);

@@ -57,7 +57,7 @@ import {
   catalogueInstallSource,
   resolveCatalogueInstall,
   startLibraryDownload,
-} from "./downloads.js";
+} from "./downloads.ts";
 import { createImportEngine, importStore, publicImport, staleImport } from "./imports.js";
 import { libraryPlacement, lookupLibrary } from "./lookup.js";
 import { detectLink, resolveCivitaiModel, resolveHuggingFace } from "./sources.js";

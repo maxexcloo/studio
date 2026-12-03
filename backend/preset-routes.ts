@@ -15,7 +15,7 @@ import {
   visibleGallery,
 } from "./gallery/store.js";
 import { requireLocal } from "./http/route-access.ts";
-import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads.js";
+import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads.ts";
 import { type PresetResource, presetGrade } from "./library/grade.ts";
 import type { createModelCatalogue } from "./model/catalogue.ts";
 import { getFileThumbnail } from "./thumbnails.ts";
