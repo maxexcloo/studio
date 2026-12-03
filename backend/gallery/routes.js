@@ -25,7 +25,7 @@ import { galleryStats } from "../runtime/stats.ts";
 import { exportFilename, sendGalleryExport } from "./export.js";
 import { galleryAspects, galleryLoraNames, gallerySizeBands, topCaptionTags } from "./filters.js";
 import { compareGalleryItems } from "./order.js";
-import { listedRecord, makePendingItems, storedChatRecord } from "./records.js";
+import { failedQueueItem, listedRecord, makePendingItems, storedChatRecord } from "./records.js";
 import {
   cleanupGalleryState,
   filterVisibleGallery,
@@ -529,12 +529,14 @@ export function registerGalleryReadRoutes(
     const item = galleryItem(params.id);
     if (item && hasGalleryMedia(item) && recordBelongsToAccount(item, account))
       return { status: 200, payload: { item: resultNumbers.numbered([item])[0] } };
-    // A failure that never reached the gallery, or left it, still opens from its queue row with
-    // the item its job recorded.
+    // A failure still opens from the queue, including when its job never recorded an item.
     const ownerId = account?.userId || "";
     const jobId = params.id.replace(/-\d+$/, "");
     const job = store.job(ownerId, jobId);
-    const failed = job?.status === "failed" && job.items.find((entry) => entry.id === params.id);
+    const failed =
+      job?.status === "failed" &&
+      (job.items.find((entry) => entry.id === params.id) ??
+        (params.id === `${job.id}-0` ? failedQueueItem(job) : undefined));
     return failed
       ? { status: 200, payload: { item: failed } }
       : { status: 404, payload: { error: "That item is no longer in the gallery." } };

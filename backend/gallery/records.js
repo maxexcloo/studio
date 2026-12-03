@@ -213,6 +213,18 @@ export function makePendingItems(id, body) {
   }));
 }
 
+export function failedQueueItem(job) {
+  if (job?.status !== "failed") return;
+  const [item] = makePendingItems(job.id, {
+    ...job.input,
+    count: 1,
+    comfyBackend: job.backend,
+    createdAt: job.createdAt,
+    ownerId: job.ownerId,
+  });
+  return { ...item, status: "failed", error: job.reason };
+}
+
 export function generationSettings(body) {
   const providerModel = String(body.modelName || body.model || "");
   const grok = providerModel.startsWith("grok-imagine-");

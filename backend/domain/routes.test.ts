@@ -12,6 +12,7 @@ import type {
   QueueStatus,
   UnfinishedJob,
 } from "../../shared/queue.ts";
+import { failedQueueItem } from "../gallery/records.js";
 import { openDatabase } from "../persistence/runtime.ts";
 import { createGenerationAdmission } from "./admission.ts";
 import { GenerationQueue, type JobObservation } from "./queue.ts";
@@ -440,6 +441,11 @@ test("The queue hydrates full and changed results, drops deleted ones and logs o
       outputs: [own],
     }),
   );
+  const refused = store.save({
+    ...store.enqueue("alice", session.id, { kind: "video", prompt: "Still life" }, "animate"),
+    status: "failed",
+    reason: "Worker refused the run.",
+  });
   const app = express();
   app.use((req, _res, next) => {
     Object.assign(req, { studioAccount: { userId: "alice" } });
@@ -452,6 +458,7 @@ test("The queue hydrates full and changed results, drops deleted ones and logs o
     ...unused,
     media: (_ownerId, jobId) => (jobId === saved.id ? [record] : []),
     hasMedia: (item) => item.id !== deleted.id,
+    failedItem: failedQueueItem,
   });
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -466,6 +473,12 @@ test("The queue hydrates full and changed results, drops deleted ones and logs o
     assert.deepEqual(shown.get(bare.id)?.items, [own]);
     assert.deepEqual(shown.get(gone.id)?.items, []);
     assert.deepEqual(shown.get(gone.id)?.outputs, []);
+    const [failed] = shown.get(refused.id)!.items;
+    assert.equal(failed.id, `${refused.id}-0`);
+    assert.equal(failed.type, "video");
+    assert.equal(failed.status, "failed");
+    assert.equal(failed.error, refused.reason);
+    assert.deepEqual(store.job("alice", refused.id)?.items, []);
     const delta = (await (await fetch(`${base}?since=2099-01-01`)).json()) as QueueResponse;
     assert.deepEqual(delta.jobs, []);
     assert.deepEqual(
@@ -486,8 +499,8 @@ test("The queue hydrates full and changed results, drops deleted ones and logs o
       {
         requests: 2,
         deltaRequests: 1,
-        listedJobs: 6,
-        returnedJobs: 3,
+        listedJobs: 8,
+        returnedJobs: 4,
       },
     );
     assert.deepEqual(Object.keys(timings), ["totalListMs", "totalHydrateMs", "totalJsonSendMs"]);

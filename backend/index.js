@@ -104,7 +104,7 @@ import {
 import { createTitler } from "./domain/titles.ts";
 import { registerGalleryImportRoute } from "./gallery/import.js";
 import { registerLinkImportRoute } from "./gallery/links.js";
-import { listedRecord, makePendingItems } from "./gallery/records.js";
+import { failedQueueItem, listedRecord, makePendingItems } from "./gallery/records.js";
 import { registerRecreateRoute } from "./gallery/recreate.js";
 import {
   registerGalleryDeleteRoute,
@@ -892,6 +892,7 @@ registerQueueRoutes(app, {
       .filter((item) => (item.ownerId || "") === ownerId && !isGalleryHidden(item))
       .map(listedRecord),
   hasMedia: hasGalleryMedia,
+  failedItem: failedQueueItem,
   ownsItem,
   removeRetryTiles: (ownerId, jobIds) =>
     removeGalleryItems(galleryItems({ ownerId, jobIds, status: "failed" }, { ordered: false })),
