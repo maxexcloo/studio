@@ -4,6 +4,7 @@ import {
   expandComposer,
   finishTyping,
   fixtures,
+  image,
   pressGenerate,
   profiles,
   serveRetries,
@@ -118,4 +119,61 @@ test("Retry pending state holds while unrelated jobs remain cancellable", async 
   } finally {
     release();
   }
+});
+
+test("A cloud retry names the local model in Queue and the source model in Details @shared", async ({
+  page,
+}) => {
+  const { jobs, gallery } = await fixtures(page);
+  const prompt = "Cloud Retry Study";
+  const settings = {
+    profileId: "image:test",
+    profileName: "Image Quality",
+    fallbackFrom: {
+      provider: "cliproxyapi",
+      profileId: "cloud:example",
+      model: "Cloud Image",
+      reason: "Provider quota reached",
+    },
+  };
+  const job = {
+    id: "cloud-retry",
+    sessionId: "cloud-retry-session",
+    operation: "image",
+    input: { kind: "image", prompt, ...settings },
+    status: "running",
+    items: [],
+    outputs: [],
+    createdAt: stamp,
+    updatedAt: stamp,
+  };
+  jobs.push(job);
+
+  await page.goto("/images");
+  await page.getByRole("button", { name: "Open Status", exact: true }).click();
+  const queue = page.getByRole("dialog", { name: "Queue", exact: true });
+  await expect(queue.getByText("Retried on Image Quality", { exact: true })).toBeVisible();
+
+  const item = {
+    id: "cloud-retry-image",
+    jobId: job.id,
+    type: "image",
+    status: "done",
+    url: image,
+    thumbnailUrl: image,
+    prompt,
+    width: 1024,
+    height: 1024,
+    createdAt: stamp,
+    settings,
+  };
+  Object.assign(job, { status: "completed", items: [item], outputs: [item] });
+  gallery.push(item);
+  await page.reload();
+  await page.getByRole("button", { name: `Open image: ${prompt}`, exact: true }).click();
+  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
+  await viewer.getByRole("button", { name: "Generation Details", exact: true }).click();
+  const details = viewer.getByRole("complementary", { name: "Generation Details", exact: true });
+  await expect(details.getByText("Retried From", { exact: true })).toBeVisible();
+  await expect(details.getByText("Cloud Image", { exact: true })).toBeVisible();
 });
