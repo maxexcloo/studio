@@ -25,7 +25,7 @@ const assist: ItemActionId[] = ["discover", "share", "titleNotes"];
 const rating: ItemActionId[] = ["like", "dislike"];
 const others: ItemActionId[] = ["report", "delete"];
 /**
- * Bars and menus: Retry, Stop | Animate, Edit, Recreate, Upscale | Discover, Share, Title & Notes |
+ * Retry, Stop | Animate, Edit, Recreate, Upscale | Discover, Share, Title & Notes (tile menu) |
  * Like, Dislike | Report, Delete.
  */
 const sections: ItemActionId[][] = [["retry", "stop"], menus, assist, rating, others];

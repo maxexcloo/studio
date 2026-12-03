@@ -514,6 +514,7 @@ export function MediaViewer({
       opened={detailsOpen}
       hidden={immersive}
       phone={phone}
+      editMetadata={!bare && !actions}
       zIndex={bare ? getDefaultZIndex("max") : undefined}
       close={() => setSheet(false)}
     />

@@ -201,7 +201,7 @@ interface MediaActionOptions {
   /** Opens Save Person for the image. */
   onSavePerson: () => void;
   /** Opens Title & Notes for the result. */
-  onTitleNotes: () => void;
+  onTitleNotes?: () => void;
   /** Opens Animate's dialog: Custom…, or any template or suggested motion under Review Prompt. */
   onAnimate: (choice: AnimateRequest) => void;
   /** Runs an Edit or Recreate request in the background from a tile when Review Prompt is off. */
@@ -719,7 +719,7 @@ export function useMediaActions(
         ],
       ],
     }),
-    ready && itemAction("titleNotes", { onClick: onTitleNotes }),
+    ready && onTitleNotes && itemAction("titleNotes", { onClick: onTitleNotes }),
     itemAction("delete", { onClick: onDelete }),
   ];
   return itemActionGroups(

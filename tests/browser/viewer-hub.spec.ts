@@ -2284,7 +2284,10 @@ test("Result title and notes save beside chat notes and the result keeps its lin
       ? page.getByRole("dialog", { name: label, exact: true })
       : viewer.getByRole("complementary", { name: "Generation Details", exact: true });
   await expect(page).toHaveURL(/\/images\/867$/);
-  await viewer.getByRole("button", { name: "Title & Notes", exact: true }).click();
+  await detailsButton.click();
+  await details(originalTitle)
+    .getByRole("button", { name: "Edit Title & Notes", exact: true })
+    .click();
   const form = page.getByRole("dialog", { name: "Edit Title & Notes", exact: true });
   const name = form.getByRole("textbox", { name: "Title", exact: true });
   const note = form.getByRole("textbox", { name: "Notes", exact: true });
@@ -2303,7 +2306,6 @@ test("Result title and notes save beside chat notes and the result keeps its lin
   await expect(note).toHaveValue(notes);
   await save.click();
   await expect(form).toBeHidden();
-  await detailsButton.click();
   const savedDetails = details(title);
   // Details shows the saved title under Title & Notes as well as in its heading.
   await expect(

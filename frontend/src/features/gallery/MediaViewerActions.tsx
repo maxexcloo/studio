@@ -103,7 +103,10 @@ function ItemActions({
   lead,
 }: ItemActionsProps) {
   const transfer = useMediaTransfer(item, true);
-  const { handlers, dialogs } = useMediaDialogs(item, iterate, onQueued);
+  const {
+    handlers: { onTitleNotes: _onTitleNotes, ...handlers },
+    dialogs,
+  } = useMediaDialogs(item, iterate, onQueued);
   const prompt = useViewerPrompt(item, iterate, promptDrafts, proposals);
   const groups = useMediaActions(item, {
     transfer,

@@ -2,6 +2,7 @@ import {
   ActionIcon,
   Anchor,
   Badge,
+  Button,
   Group,
   Image,
   Stack,
@@ -500,15 +501,24 @@ function Caption({ item }: { item: MediaItem }) {
   );
 }
 
-function ResultNotes({ item }: { item: MediaItem }) {
+function ResultNotes({ item, edit }: { item: MediaItem; edit?: () => void }) {
   const title = item.resultMetadata?.title;
   const notes = item.resultMetadata?.notes;
   const chatNotes = Array.from(
     new Set([item.resultSet?.context?.notes?.trim(), item.resultSet?.caption?.trim()]),
   ).filter((note): note is string => Boolean(note));
-  if (!title && !notes && !chatNotes.length) return null;
+  if (!title && !notes && !chatNotes.length && !edit) return null;
   return (
-    <DetailSection title="Title & Notes">
+    <DetailSection
+      title="Title & Notes"
+      action={
+        edit && (
+          <Button variant="subtle" size="compact-xs" aria-label="Edit Title & Notes" onClick={edit}>
+            Edit
+          </Button>
+        )
+      }
+    >
       {title && (
         <Stack gap={2}>
           <Group justify="space-between" wrap="nowrap">
@@ -897,10 +907,12 @@ export function MediaDetails({
   item,
   related: loaded,
   open,
+  editMetadata,
 }: {
   item: MediaItem;
   related?: MediaItem[];
   open?: (item: MediaItem) => void;
+  editMetadata?: () => void;
 }) {
   const jobs = useQuery(queueQuery).data?.jobs;
   const local = useMemo(() => derivations(item, loaded || [], jobs || []), [item, loaded, jobs]);
@@ -1021,7 +1033,7 @@ export function MediaDetails({
   ).filter(([, value]) => Boolean(value));
   return (
     <Stack gap="lg" fz="sm">
-      <ResultNotes item={item} />
+      <ResultNotes item={item} edit={editMetadata} />
       <Caption item={item} />
       {(flow || lineage.length > 0) && (
         <DetailSection title="Lineage">

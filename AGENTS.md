@@ -168,6 +168,7 @@ recur across features.
 - Item actions are the same, in the same groups and order, on tiles, context
   menus, the viewer and the selection bar. `MediaActions.tsx` owns their availability and
   `itemActions.ts` their labels, icons, groups and order; there is no ⋯ More.
+  Title & Notes is available in the tile menu and in the viewer's Details.
   The context menu shows Discover and Share options in unlabelled sections.
   Desktop menus that fit open options in side submenus on hover or by keyboard.
   Scrollable and phone menus move into their options and provide Back. Assistant menus share `assistMenu`:
