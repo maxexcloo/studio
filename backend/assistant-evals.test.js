@@ -8,7 +8,7 @@ import { temporaryFolder } from "./fixtures/temporary.js";
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-assistant-evals-");
 const { seedUncensoredStyles } = await import("./fixtures/uncensored-styles.js");
 const { loadEvals, runEvals, scoreAnimate, scoreLoras, scoreNegative, scoreRewrite } =
-  await import("./assistant-evals.js");
+  await import("./assistant-evals.ts");
 seedUncensoredStyles(process.env.STUDIO_DATA_DIR);
 
 test("the eval set has 22 rewrite, 15 LoRA, 5 negative and 6 animate cases with unique ids", () => {

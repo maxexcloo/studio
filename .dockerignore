@@ -11,7 +11,7 @@
 .github
 .mise.toml
 .orca
-backend/assistant-evals.js
+backend/assistant-evals.ts
 backend/commands/assistant-eval.mjs
 backend/commands/browser-sign-in.mjs
 backend/fixtures
