@@ -2,6 +2,7 @@ import path from "node:path";
 import { constants } from "node:zlib";
 
 import compression from "compression";
+import type { Application, Request } from "express";
 import staticGzip from "express-static-gzip";
 
 import { isInside } from "./domain/paths.ts";
@@ -9,11 +10,11 @@ import { isInside } from "./domain/paths.ts";
 const immutable = "public, max-age=31536000, immutable";
 const revalidate = "no-cache";
 
-const cacheControlFor = (dist, file) =>
+const cacheControlFor = (dist: string, file: string) =>
   isInside(path.join(dist, "assets"), file) ? immutable : revalidate;
 
 /** The built app from `dist`, precompressed copies first, then the page for every other path. */
-export function serveApp(app, dist) {
+export function serveApp(app: Application, dist: string) {
   const root = path.resolve(dist);
   app.use(
     staticGzip(root, {
@@ -43,7 +44,10 @@ export function serveApp(app, dist) {
  * Compresses `res.json` answers of at least `minBytes` for browsers that
  * accept it. `skip(req)` leaves a request alone (this computer's own browser).
  */
-export function compressJson({ minBytes = 1024, skip = () => false } = {}) {
+export function compressJson({
+  minBytes = 1024,
+  skip = () => false,
+}: { minBytes?: number; skip?: (req: Request) => boolean } = {}) {
   return compression({
     brotli: { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } },
     filter: (req, res) =>

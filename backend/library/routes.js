@@ -37,7 +37,7 @@ import { civitaiJson } from "../civitai/access.js";
 import { versionResource } from "../civitai/import.js";
 import { directRoute } from "../domain/direct-route.ts";
 import { familyFromName } from "../family-catalogue.js";
-import { hfFetch, hfRevision } from "../hf-access.js";
+import { hfFetch, hfRevision } from "../hf-access.ts";
 import { fromChat, localRefusal } from "../http/route-access.ts";
 import { fileStem } from "../image-metadata.js";
 import { forgetLora } from "../lora/stacks.js";

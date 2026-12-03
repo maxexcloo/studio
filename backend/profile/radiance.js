@@ -20,7 +20,7 @@ import {
   profileOnBackend,
   sharedProfileFields,
 } from "../custom-workflows.ts";
-import { hfFetch, hfTokenValue } from "../hf-access.js";
+import { hfFetch, hfTokenValue } from "../hf-access.ts";
 import { resolveModelLink } from "../library/downloads.js";
 import { workerRadiance } from "../worker-models.ts";
 import { combinedText, graphBackend } from "./backends.js";

@@ -22,7 +22,7 @@ export function hfTokenValue(env = process.env) {
 }
 
 /** What a refusal from a Hugging Face repository asks of the administrator. */
-export function hfAccessNote(repo, env = process.env) {
+export function hfAccessNote(repo: string, env = process.env) {
   const page = `https://huggingface.co/${repo}`;
   return hfTokenValue(env)
     ? `Hugging Face needs access to this gated repository: accept its terms at ${page} with the account the deployment's token belongs to.`
@@ -48,7 +48,7 @@ function hfEndpoint(env = process.env) {
 }
 
 /** A catalogue URL, pointed at the mirror when one is set. Only huggingface.co addresses move. */
-export function mirroredUrl(value, env = process.env) {
+export function mirroredUrl(value: string | URL, env = process.env) {
   const url = new URL(String(value));
   const mirror = hfEndpoint(env);
   if (!mirror || url.hostname !== "huggingface.co") return url;
@@ -59,13 +59,19 @@ export function mirroredUrl(value, env = process.env) {
 /* ------------------------------------------------------------ Fetch */
 
 const redirects = new Set([301, 302, 303, 307, 308]);
+type Request = (url: string | URL, init?: RequestInit) => Promise<Response>;
+type RequestOptions = { env?: NodeJS.ProcessEnv; transport?: Request | null };
 
 /**
  * fetch for Hugging Face downloads: mirror and token applied, and
  * redirects followed by hand so the token never leaves huggingface.co.
  * `transport` replaces the network in tests.
  */
-export async function hfFetch(input, init = {}, { env = process.env, transport = null } = {}) {
+export async function hfFetch(
+  input: string | URL,
+  init: RequestInit = {},
+  { env = process.env, transport = null }: RequestOptions = {},
+) {
   let url = mirroredUrl(input, env);
   const token = hfTokenValue(env);
   for (let hop = 0; hop <= 10; hop += 1) {
@@ -73,7 +79,7 @@ export async function hfFetch(input, init = {}, { env = process.env, transport =
     headers.delete("authorization");
     if (token && url.protocol === "https:" && url.hostname === "huggingface.co")
       headers.set("authorization", `Bearer ${token}`);
-    const options = { ...init, headers, redirect: "manual" };
+    const options: RequestInit = { ...init, headers, redirect: "manual" };
     const response = await (transport || fetch)(url, options);
     const location = response.headers.get("location");
     if (!redirects.has(response.status) || !location) return response;
@@ -83,11 +89,23 @@ export async function hfFetch(input, init = {}, { env = process.env, transport =
   throw new Error("Hugging Face kept redirecting the download.");
 }
 
+type HubRevision = {
+  sha?: string;
+  siblings?: { rfilename: string; size?: number; lfs?: { sha256?: string; size?: number } }[];
+  tags?: string[];
+  cardData?: { base_model?: string | string[] };
+  gated?: boolean | string;
+};
+
 /**
  * A Hugging Face repository's revision (`owner/name`, a branch or commit) with its files' blobs,
  * through `request` (hfFetch with the saved token).
  */
-export async function hfRevision(repo, revision, { request = hfFetch } = {}) {
+export async function hfRevision(
+  repo: string,
+  revision: string,
+  { request = hfFetch }: { request?: Request } = {},
+): Promise<HubRevision> {
   const [owner, name] = String(repo).split("/");
   const response = await request(
     `https://huggingface.co/api/models/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/revision/${encodeURIComponent(revision)}?blobs=true`,
