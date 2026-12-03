@@ -13,7 +13,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
     capabilities: ["image", "video", "upscale", "models"],
   },
 ]);
-const { createGuideStore, createProfileStore, livePrompting } = await import("./store.js");
+const { createGuideStore, createProfileStore, livePrompting } = await import("./store.ts");
 const editor = await import("./editor.js");
 const { loadMcpPrompting, mergedPrompting } = await import("../mcp/prompting.js");
 const { userWorkflowsDir } = await import("../custom-workflows.ts");

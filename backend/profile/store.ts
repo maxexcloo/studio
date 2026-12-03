@@ -27,27 +27,69 @@ import { currentDataDir } from "../persistence/data-dir.ts";
 import { readJsonFile, writeJsonFile } from "../persistence/json-store.ts";
 import { logger } from "../runtime/crash-log.ts";
 
-const versionOrigins = Object.freeze(["seed", "studio", "ai", "chat"]);
-export const validId = (id) =>
+const versionOrigins = ["seed", "studio", "ai", "chat"] as const;
+type Origin = (typeof versionOrigins)[number];
+type Edit = { by?: string; origin?: Origin; aiDrafted?: boolean; note?: string };
+type GuideEdit = Edit & { baseHash?: string };
+type VersionDetails = {
+  version: number;
+  at: string;
+  by: string;
+  origin: Origin;
+  aiDrafted: boolean;
+  hash: string;
+  note?: string;
+};
+type Revision = {
+  version?: number;
+  by?: string;
+  origin?: Origin;
+  aiDrafted?: boolean;
+  editedAt?: string;
+  seedHash?: string;
+  exportedHash?: string;
+  approvedAt?: string;
+  approvedBy?: string;
+};
+type ProfileVersion = VersionDetails & { id: string; text: string };
+type GuidePack = Record<string, unknown>;
+type GuideBinding = { pack?: string; variant?: string; mode?: string };
+type Bindings = {
+  families: Record<string, Record<string, string>>;
+  negatives: Record<string, Record<string, unknown>>;
+  profiles: Record<string, GuideBinding>;
+  variants: Record<string, Record<string, unknown>>;
+};
+type GuideConfig = Partial<Bindings> & {
+  packs?: Record<string, GuidePack>;
+  meta?: Record<string, Revision>;
+  [key: string]: unknown;
+};
+type GuideVersion = VersionDetails & { packId: string; pack?: GuidePack; bindings?: Bindings };
+type ProfileOptions = { dataDir?: string; workflowsDir?: string };
+type GuideOptions = { dataDir?: string };
+type PromptingProfile = { id?: string; family?: string; kind?: string; prompting?: unknown };
+export const validId = (id: unknown) =>
   /^[a-z0-9][a-z0-9._-]{0,79}$/.test(String(id || "")) && !String(id).includes("..");
-const validPackId = (id) =>
+const validPackId = (id: unknown) =>
   /^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(String(id || "")) && !String(id).includes("..");
-export const hashOf = (value) => digest(typeof value === "string" ? value : JSON.stringify(value));
+export const hashOf = (value: unknown) =>
+  digest(typeof value === "string" ? value : JSON.stringify(value));
 const stamp = () => new Date().toISOString();
-const notFound = (message) => Object.assign(new Error(message), { status: 404 });
-export const conflict = (message) => Object.assign(new Error(message), { status: 409 });
+const notFound = (message: string) => Object.assign(new Error(message), { status: 404 });
+export const conflict = (message: string) => Object.assign(new Error(message), { status: 409 });
 
-function readObject(file, fallback = {}, recover = true) {
+function readObject(file: string, recover = true) {
   try {
-    const value = recover ? readJsonFile(file) : JSON.parse(fs.readFileSync(file, "utf8"));
-    return isObject(value) ? value : fallback;
+    const value: unknown = recover ? readJsonFile(file) : JSON.parse(fs.readFileSync(file, "utf8"));
+    return isObject(value) ? value : null;
   } catch {
-    return fallback;
+    return null;
   }
 }
 
 /** Version numbers kept in a history folder, ascending. */
-export function versionsIn(dir) {
+export function versionsIn(dir: string) {
   try {
     return fs
       .readdirSync(dir)
@@ -61,7 +103,7 @@ export function versionsIn(dir) {
 }
 
 /** Writes version `n` once; an existing version is never replaced. */
-export function writeVersion(dir, n, record) {
+export function writeVersion(dir: string, n: number, record: unknown) {
   const file = path.join(dir, `${n}.json`);
   if (fs.existsSync(file)) throw conflict(`Version ${n} already exists.`);
   writeJsonFile(file, record, { mode: 0o600 });
@@ -72,15 +114,15 @@ export function writeVersion(dir, n, record) {
 export function createProfileStore({
   dataDir = currentDataDir(),
   workflowsDir = path.join(dataDir, "workflows"),
-} = {}) {
+}: ProfileOptions = {}) {
   const metaFile = path.join(workflowsDir, ".studio-meta.json");
-  const historyDir = (id) => path.join(dataDir, "history", "profiles", id);
-  const readMeta = () => readObject(metaFile);
+  const historyDir = (id: string) => path.join(dataDir, "history", "profiles", id);
+  const readMeta = () => (readObject(metaFile) ?? {}) as Record<string, Revision>;
 
-  function latest(id) {
+  function latest(id: string) {
     const versions = versionsIn(historyDir(id));
     if (!versions.length) return null;
-    return readJsonFile(path.join(historyDir(id), `${versions.at(-1)}.json`));
+    return readJsonFile(path.join(historyDir(id), `${versions.at(-1)}.json`)) as ProfileVersion;
   }
 
   /**
@@ -88,9 +130,15 @@ export function createProfileStore({
    * version record (the existing one when unchanged).
    */
   function record(
-    id,
-    text,
-    { by = "", origin = "studio", aiDrafted = false, at = stamp(), note = "" } = {},
+    id: string,
+    text: unknown,
+    {
+      by = "",
+      origin = "studio",
+      aiDrafted = false,
+      at = stamp(),
+      note = "",
+    }: Edit & { at?: string } = {},
   ) {
     if (!validId(id)) throw notFound("That profile was not found.");
     if (!versionOrigins.includes(origin)) throw new Error("Choose who made the change.");
@@ -129,25 +177,27 @@ export function createProfileStore({
   }
 
   /** Every version of a profile, newest first, without their text. */
-  function versions(id) {
+  function versions(id: string) {
     if (!validId(id)) throw notFound("That profile was not found.");
     return versionsIn(historyDir(id))
       .reverse()
       .map((n) => {
-        const { text: _text, ...rest } = readJsonFile(path.join(historyDir(id), `${n}.json`));
+        const { text: _text, ...rest } = readJsonFile(
+          path.join(historyDir(id), `${n}.json`),
+        ) as ProfileVersion;
         return rest;
       });
   }
 
-  function version(id, n) {
+  function version(id: string, n: number | string) {
     const file = path.join(historyDir(id), `${Number(n)}.json`);
     if (!validId(id) || !Number.isSafeInteger(Number(n)) || !fs.existsSync(file))
       throw notFound("That profile version was not found.");
-    return readJsonFile(file);
+    return readJsonFile(file) as ProfileVersion;
   }
 
   /** Clears AI-Drafted on the current version (an administrator reviewed it). */
-  function approve(id, { by = "" } = {}) {
+  function approve(id: string, { by = "" }: Pick<Edit, "by"> = {}) {
     const meta = readMeta();
     if (!meta[id]) throw notFound("That profile was not found.");
     if (!meta[id].aiDrafted) return meta[id];
@@ -157,7 +207,7 @@ export function createProfileStore({
   }
 
   /** Records what an export held (`{id: hash}`), so the next export can say what changed since. */
-  function markExported(hashes) {
+  function markExported(hashes: Record<string, string>) {
     const meta = readMeta();
     let changed = false;
     for (const [id, hash] of Object.entries(hashes))
@@ -168,10 +218,10 @@ export function createProfileStore({
     if (changed) writeJsonFile(metaFile, meta);
   }
 
-  const meta = (id) => readMeta()[id] || null;
+  const meta = (id: string) => readMeta()[id] || null;
 
   /** Whether Studio has ever held this profile (any version), so a seed never brings back one it removed. */
-  const known = (id) => versionsIn(historyDir(id)).length > 0 || Boolean(readMeta()[id]);
+  const known = (id: string) => versionsIn(historyDir(id)).length > 0 || Boolean(readMeta()[id]);
 
   return {
     metaFile,
@@ -188,34 +238,29 @@ export function createProfileStore({
 
 /* ------------------------------------------------------------ Guides */
 
-const bindingSections = ["families", "negatives", "profiles", "variants"];
+const bindingSections = ["families", "negatives", "profiles", "variants"] as const;
 const bindingsId = "_bindings";
-const versionedId = (id) => id === bindingsId || validPackId(id);
-const bindingsOf = (store) =>
-  Object.fromEntries(bindingSections.map((key) => [key, isObject(store?.[key]) ? store[key] : {}]));
+const versionedId = (id: string) => id === bindingsId || validPackId(id);
+const bindingsOf = (store: Partial<Bindings>): Bindings =>
+  Object.fromEntries(
+    bindingSections.map((key) => [key, isObject(store[key]) ? store[key] : {}]),
+  ) as Bindings;
 
 /** A pack is a plain object of guidance; the store adds nothing to it. */
-function cleanPack(pack) {
+function cleanPack(pack: unknown) {
   if (!isObject(pack)) throw new Error("A guide pack is a JSON object.");
   if (pack.modes !== undefined && !isObject(pack.modes))
     throw new Error("A guide pack's modes are an object.");
   return structuredClone(pack);
 }
 
-export function createGuideStore({ dataDir = currentDataDir() } = {}) {
+export function createGuideStore({ dataDir = currentDataDir() }: GuideOptions = {}) {
   const file = path.join(dataDir, "guides", "prompting.json");
-  const historyDir = (packId) => path.join(dataDir, "history", "guides", packId);
-  const read = () => {
-    try {
-      const value = readJsonFile(file);
-      return isObject(value) ? value : null;
-    } catch {
-      return null;
-    }
-  };
+  const historyDir = (packId: string) => path.join(dataDir, "history", "guides", packId);
+  const read = () => readObject(file) as GuideConfig | null;
 
   /** Throws unless the MCP loader reads `store`; run before a version is recorded or the store replaced. */
-  function check(store) {
+  function check(store: GuideConfig) {
     const { meta: _meta, ...config } = store;
     const checked = path.join(path.dirname(file), ".check-prompting.json");
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -226,7 +271,9 @@ export function createGuideStore({ dataDir = currentDataDir() } = {}) {
       if (fs.existsSync(workflowsDir))
         for (const name of fs.readdirSync(workflowsDir)) {
           if (!name.endsWith(".json") || name.startsWith(".")) continue;
-          const meta = readObject(path.join(workflowsDir, name), null, false)?.studio;
+          const meta = readObject(path.join(workflowsDir, name), false)?.studio as
+            | { id?: string; family?: string; kind?: string }
+            | undefined;
           if (!meta) continue;
           prompting({
             id: `custom:${meta.id || name.slice(0, -5)}`,
@@ -239,16 +286,25 @@ export function createGuideStore({ dataDir = currentDataDir() } = {}) {
     }
   }
 
-  function writeStore(store) {
+  function writeStore(store: GuideConfig) {
     check(store);
     writeJsonFile(file, store);
   }
 
   function addVersion(
-    store,
-    packId,
-    pack,
-    { by, origin, aiDrafted = false, note = "", field = "pack" },
+    store: GuideConfig & { meta: Record<string, Revision> },
+    packId: string,
+    pack: GuidePack | Bindings,
+    {
+      by,
+      origin,
+      aiDrafted = false,
+      note = "",
+      field = "pack",
+    }: Edit & {
+      origin: Origin;
+      field?: "bindings" | "pack";
+    },
   ) {
     const hash = hashOf(pack);
     const versions = versionsIn(historyDir(packId));
@@ -278,7 +334,7 @@ export function createGuideStore({ dataDir = currentDataDir() } = {}) {
   }
 
   /** One pack with its meta and hash, for an edit's base. */
-  function pack(packId) {
+  function pack(packId: string) {
     const store = read();
     if (!store?.packs?.[packId]) throw notFound("That guide was not found.");
     return {
@@ -294,15 +350,14 @@ export function createGuideStore({ dataDir = currentDataDir() } = {}) {
    * an AI draft sets aiDrafted, any other save clears it. A new packId adds a pack.
    */
   function save(
-    packId,
-    value,
-    { by = "", origin = "studio", aiDrafted = false, baseHash = "" } = {},
+    packId: string,
+    value: unknown,
+    { by = "", origin = "studio", aiDrafted = false, baseHash = "" }: GuideEdit = {},
   ) {
     if (!validPackId(packId)) throw new Error("Choose a valid guide id.");
     if (!versionOrigins.includes(origin)) throw new Error("Choose who made the change.");
-    const store = read() || { packs: {}, meta: {} };
-    store.packs = { ...store.packs };
-    store.meta = { ...store.meta };
+    const saved = read();
+    const store = { ...saved, packs: { ...saved?.packs }, meta: { ...saved?.meta } };
     if (baseHash && store.packs[packId] && hashOf(store.packs[packId]) !== baseHash)
       throw conflict(
         "This guide changed since you opened it. Reload it, then make your edit again.",
@@ -325,11 +380,13 @@ export function createGuideStore({ dataDir = currentDataDir() } = {}) {
    * Removes a pack when `baseHash` is its current hash and no profile binding or family uses it
    * (409 otherwise). Its versions stay, the last holding it, so reverting to that version restores it.
    */
-  function remove(packId, { by = "", origin = "studio", baseHash = "" } = {}) {
-    const { pack: value, hash } = pack(packId);
+  function remove(packId: string, { by = "", origin = "studio", baseHash = "" }: GuideEdit = {}) {
+    const saved = read();
+    if (!saved?.packs?.[packId]) throw notFound("That guide was not found.");
+    const hash = hashOf(saved.packs[packId]);
     if (baseHash !== hash)
       throw conflict("This guide changed since you opened it. Reload it, then remove it again.");
-    const store = read();
+    const store = { ...saved, packs: saved.packs, meta: { ...saved.meta } };
     const users = [
       ...Object.entries(store.profiles || {})
         .filter(([, binding]) => binding?.pack === packId)
@@ -344,17 +401,19 @@ export function createGuideStore({ dataDir = currentDataDir() } = {}) {
       throw conflict(
         `This guide is still used by ${users.join(", ")}. Bind them to another guide first, then remove it.`,
       );
-    store.meta = { ...store.meta };
     const last = versionsIn(historyDir(packId)).at(-1);
-    if (!last || readJsonFile(path.join(historyDir(packId), `${last}.json`)).hash !== hash)
-      addVersion(store, packId, value, { by, origin, note: "Before removing" });
+    if (
+      !last ||
+      (readJsonFile(path.join(historyDir(packId), `${last}.json`)) as GuideVersion).hash !== hash
+    )
+      addVersion(store, packId, store.packs[packId], { by, origin, note: "Before removing" });
     delete store.packs[packId];
     delete store.meta[packId];
     writeStore(store);
     return { removed: packId };
   }
 
-  function versions(packId) {
+  function versions(packId: string) {
     if (!versionedId(packId)) throw notFound("That guide was not found.");
     return versionsIn(historyDir(packId))
       .reverse()
@@ -363,20 +422,24 @@ export function createGuideStore({ dataDir = currentDataDir() } = {}) {
           pack: _pack,
           bindings: _bindings,
           ...rest
-        } = readJsonFile(path.join(historyDir(packId), `${n}.json`));
+        } = readJsonFile(path.join(historyDir(packId), `${n}.json`)) as GuideVersion;
         return rest;
       });
   }
 
-  function version(packId, n) {
+  function version(packId: string, n: number | string) {
     const target = path.join(historyDir(packId), `${Number(n)}.json`);
     if (!versionedId(packId) || !Number.isSafeInteger(Number(n)) || !fs.existsSync(target))
       throw notFound("That guide version was not found.");
-    return readJsonFile(target);
+    return readJsonFile(target) as GuideVersion;
   }
 
   /** Restores an earlier version as a new version (history only grows). */
-  function revert(packId, n, { by = "", baseHash = "", origin = "studio" } = {}) {
+  function revert(
+    packId: string,
+    n: number | string,
+    { by = "", baseHash = "", origin = "studio" }: GuideEdit = {},
+  ) {
     const old = version(packId, n);
     return save(packId, old.pack, { by, origin, baseHash });
   }
@@ -396,8 +459,12 @@ export function createGuideStore({ dataDir = currentDataDir() } = {}) {
    * Writes `next` bindings as a new version, as `save` does for a pack; the bindings before the
    * first version are recorded first, so revert can always go back. Unchanged is a no-op.
    */
-  function writeBindings(store, next, { by, origin, aiDrafted, note = "" }) {
-    store.meta = { ...store.meta };
+  function writeBindings(
+    saved: GuideConfig,
+    next: Bindings,
+    { by, origin, aiDrafted, note = "" }: Edit & { origin: Origin },
+  ) {
+    const store = { ...saved, meta: { ...saved.meta } };
     // Studio's own moves (a drafted profile's binding, Combine Backends) keep the review state.
     aiDrafted ??= store.meta[bindingsId]?.aiDrafted === true;
     if (
@@ -432,8 +499,8 @@ export function createGuideStore({ dataDir = currentDataDir() } = {}) {
    * any other save clears it.
    */
   function saveBindings(
-    value,
-    { by = "", origin = "studio", aiDrafted = false, baseHash = "", note = "" } = {},
+    value: unknown,
+    { by = "", origin = "studio", aiDrafted = false, baseHash = "", note = "" }: GuideEdit = {},
   ) {
     if (!versionOrigins.includes(origin)) throw new Error("Choose who made the change.");
     if (!isObject(value) || bindingSections.some((key) => !isObject(value[key] ?? {})))
@@ -455,7 +522,10 @@ export function createGuideStore({ dataDir = currentDataDir() } = {}) {
   }
 
   /** Restores an earlier version of the bindings as a new version. */
-  function revertBindings(n, { by = "", baseHash = "", origin = "studio" } = {}) {
+  function revertBindings(
+    n: number | string,
+    { by = "", baseHash = "", origin = "studio" }: GuideEdit = {},
+  ) {
     return saveBindings(version(bindingsId, n).bindings, {
       by,
       origin,
@@ -469,22 +539,25 @@ export function createGuideStore({ dataDir = currentDataDir() } = {}) {
    * version: Combine Backends gives the combined profile its default backend's and drops the ids it
    * merged.
    */
-  function moveProfileBindings({ remove = [], from = "", to = "" }, { by = "", note = "" } = {}) {
+  function moveProfileBindings(
+    { remove = [], from = "", to = "" }: { remove?: string[]; from?: string; to?: string },
+    { by = "", note = "" }: Pick<Edit, "by" | "note"> = {},
+  ) {
     const store = read();
     if (!store) return bindings();
     const next = structuredClone(bindingsOf(store));
     if (from && to)
-      for (const key of ["profiles", "negatives"])
+      for (const key of ["profiles", "negatives"] as const)
         if (isObject(next[key][from]) && !Object.hasOwn(next[key], to))
           next[key][to] = structuredClone(next[key][from]);
     for (const key of bindingSections) for (const id of remove) delete next[key][id];
     return writeBindings(store, next, { by, origin: "studio", note });
   }
 
-  function approve(packId, { by = "", baseHash = "" } = {}) {
+  function approve(packId: string, { by = "", baseHash = "" }: GuideEdit = {}) {
     const store = read();
     if (!store?.meta?.[packId]) throw notFound("That guide was not found.");
-    const value = packId === bindingsId ? bindingsOf(store) : store.packs[packId];
+    const value = packId === bindingsId ? bindingsOf(store) : store.packs?.[packId];
     if (baseHash && baseHash !== hashOf(value))
       throw conflict(
         "These guide settings changed since you opened them. Reload before approving.",
@@ -504,9 +577,10 @@ export function createGuideStore({ dataDir = currentDataDir() } = {}) {
    * Which pack guides a profile (`{id, family, kind}`), as loadMcpPrompting picks it: the
    * profile's own binding, else its family's pack for its kind. Null without one.
    */
-  function resolve(profile = {}, store = read()) {
-    const binding = isObject(store?.profiles?.[profile.id]) ? store.profiles[profile.id] : null;
-    const packId = binding?.pack ?? store?.families?.[profile.family]?.[profile.kind];
+  function resolve(profile: PromptingProfile = {}, store = read()) {
+    const candidate = store?.profiles?.[profile.id ?? ""];
+    const binding = isObject(candidate) ? candidate : null;
+    const packId = binding?.pack ?? store?.families?.[profile.family ?? ""]?.[profile.kind ?? ""];
     if (!packId || !store?.packs?.[packId]) return null;
     return {
       packId,
@@ -517,7 +591,7 @@ export function createGuideStore({ dataDir = currentDataDir() } = {}) {
   }
 
   /** Binds a profile (`custom:<id>`) to a pack, as a drafted profile's guide. */
-  function bind(profileId, packId) {
+  function bind(profileId: string, packId: string) {
     const store = read();
     if (!store?.packs?.[packId]) throw notFound("That guide was not found.");
     if (!/^[a-z0-9][a-z0-9._:-]{0,119}$/i.test(String(profileId || "")))
@@ -532,7 +606,7 @@ export function createGuideStore({ dataDir = currentDataDir() } = {}) {
   }
 
   /** Records what an export held, so the next export can say what changed since. */
-  function markExported(hashes) {
+  function markExported(hashes: Record<string, string>) {
     const store = read();
     if (!store?.meta) return;
     let changed = false;
@@ -572,10 +646,13 @@ export function createGuideStore({ dataDir = currentDataDir() } = {}) {
  * The guide resolver (loadMcpPrompting) over the guide store, reloaded whenever the store changes,
  * so a saved guide applies without a restart. A store that fails to load keeps the last good guides.
  */
-export function livePrompting({ dataDir = currentDataDir(), log = logger } = {}) {
+export function livePrompting({
+  dataDir = currentDataDir(),
+  log = logger,
+}: GuideOptions & { log?: Partial<Pick<typeof logger, "warn">> } = {}) {
   const store = createGuideStore({ dataDir });
-  let loaded = null;
-  let signature = null;
+  let loaded: ReturnType<typeof loadMcpPrompting> | null = null;
+  let signature: string | null = null;
   const current = () => {
     const target = store.configFile();
     let next = "";
@@ -591,26 +668,33 @@ export function livePrompting({ dataDir = currentDataDir(), log = logger } = {})
       signature = next;
     } catch (error) {
       if (!loaded) throw error;
-      log.warn?.(`[guides] Kept the previous prompting guides: ${error.message}`);
+      log.warn?.(
+        `[guides] Kept the previous prompting guides: ${error instanceof Error ? error.message : String(error)}`,
+      );
       signature = next;
     }
     return loaded;
   };
   current();
-  return (profile) => current()(profile);
+  return (profile: PromptingProfile) => current()(profile);
 }
 
-const profileStores = new Map();
-const guideStores = new Map();
+const profileStores = new Map<string, ReturnType<typeof createProfileStore>>();
+const guideStores = new Map<string, ReturnType<typeof createGuideStore>>();
 /** The shared stores for a data folder: one writer per file. */
-export function profileStore(options = {}) {
+export function profileStore(options: ProfileOptions = {}) {
   const key = options.dataDir || currentDataDir();
-  if (!profileStores.has(key))
-    profileStores.set(key, createProfileStore({ ...options, dataDir: key }));
-  return profileStores.get(key);
+  const existing = profileStores.get(key);
+  if (existing) return existing;
+  const store = createProfileStore({ ...options, dataDir: key });
+  profileStores.set(key, store);
+  return store;
 }
-export function guideStore(options = {}) {
+export function guideStore(options: GuideOptions = {}) {
   const key = options.dataDir || currentDataDir();
-  if (!guideStores.has(key)) guideStores.set(key, createGuideStore({ ...options, dataDir: key }));
-  return guideStores.get(key);
+  const existing = guideStores.get(key);
+  if (existing) return existing;
+  const store = createGuideStore({ ...options, dataDir: key });
+  guideStores.set(key, store);
+  return store;
 }

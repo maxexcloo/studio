@@ -318,7 +318,7 @@ export function resultsPage({ title, items, running, studio }) {
 export class McpMedia {
   constructor({
     dataDir,
-    // A profile's resolved prompting (profile/store.js livePrompting); tests may leave it out.
+    // A profile's resolved prompting (profile/store.ts livePrompting); tests may leave it out.
     prompting = (profile) => profile.prompting ?? null,
     publicUrl,
     signingKey,

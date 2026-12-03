@@ -17,7 +17,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
   { id: "second", url: "http://127.0.0.1:10", capabilities: ["image"] },
 ]);
 const { backendCandidates, combineBackends } = await import("./backends.ts");
-const { guideStore, profileStore } = await import("./store.js");
+const { guideStore, profileStore } = await import("./store.ts");
 const { getCustomWorkflow, metadataFromJson, userWorkflowsDir } =
   await import("../custom-workflows.ts");
 const { inferModels } = await import("../model/models.ts");

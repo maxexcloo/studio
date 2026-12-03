@@ -11,7 +11,7 @@ import path from "node:path";
 
 import { userWorkflowsDir } from "../custom-workflows.ts";
 import { readEditableProfile } from "./editor.js";
-import { guideStore, profileStore } from "./store.js";
+import { guideStore, profileStore } from "./store.ts";
 
 /** Removes profile `id` when `baseHash` is its current hash (409 otherwise). */
 export function removeProfile(id: string, { baseHash = "", by = "" } = {}) {

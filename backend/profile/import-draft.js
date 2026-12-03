@@ -10,7 +10,7 @@ import {
   readEditableProfile,
   validateProfileText,
 } from "./editor.js";
-import { guideStore } from "./store.js";
+import { guideStore } from "./store.ts";
 
 /**
  * A checkpoint or diffusion model import's AI-drafted profile and guide (profile/drafts.js): the

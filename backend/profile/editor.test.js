@@ -60,7 +60,7 @@ test("lists Studio's profile files and reads one with its hash", () => {
 
 test("Lists the same guide as the model editor using the stored runtime ID", async (t) => {
   const { registerProfileRoutes } = await import("./routes.js");
-  const { guideStore } = await import("./store.js");
+  const { guideStore } = await import("./store.ts");
   const guidesFile = path.join(temporary, "guides", "prompting.json");
   const profileFile = path.join(userWorkflowsDir, "file-id.json");
   fs.mkdirSync(path.dirname(guidesFile), { recursive: true });

@@ -15,7 +15,7 @@ import { adminRefusal, fromChat } from "../http/route-access.ts";
 import { writeBytesFile } from "../persistence/json-store.ts";
 import { isRadianceNode } from "../providers/radiance.ts";
 import { logWarning } from "../runtime/crash-log.ts";
-import { guideStore, hashOf, profileStore, validId } from "./store.js";
+import { guideStore, hashOf, profileStore, validId } from "./store.ts";
 
 /**
  * Studio owns editable runtime profiles and their version history; ai is a read-only seed.
@@ -237,7 +237,7 @@ function checkGraph(raw, id, { info, where = "" }) {
 
 /**
  * Saves a checked edit: the edit is recorded, and a stale base is refused.
- * Every save is also a version (profile/store.js); an AI draft (`origin` "ai", `aiDrafted`) is marked
+ * Every save is also a version (profile/store.ts); an AI draft (`origin` "ai", `aiDrafted`) is marked
  * so, and any other save clears the marker.
  */
 export function saveEditableProfile(

@@ -6,7 +6,7 @@ import { families } from "./family-catalogue.ts";
 import { eachGalleryItem } from "./gallery/store.js";
 import { loraInfos } from "./lora/info.js";
 import { accountMayUseLoras, loraAllowed, modelsForAccount } from "./model/catalogue.ts";
-import { livePrompting } from "./profile/store.js";
+import { livePrompting } from "./profile/store.ts";
 import { bytesForReferenceAccount, captionForReferenceAccount } from "./references.ts";
 import { logWarning } from "./runtime/crash-log.ts";
 import { defaultWorkerId } from "./workers.ts";

@@ -16,7 +16,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
 const { duplicateProfiles, mergeDuplicateProfiles } = await import("./merge.js");
 const { readGalleryRows, writeGalleryRows } = await import("../fixtures/gallery-rows.ts");
 const { runtimeDatabase } = await import("../persistence/runtime.ts");
-const { guideStore, profileStore } = await import("./store.js");
+const { guideStore, profileStore } = await import("./store.ts");
 const { userWorkflowsDir } = await import("../custom-workflows.ts");
 const { loadWorkflowPreferences, saveWorkflowPreferences } =
   await import("../workflow-catalogue.ts");
