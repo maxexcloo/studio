@@ -12,10 +12,6 @@ import { dataDir } from "../persistence/data-dir.ts";
 import {
   chatConversation,
   chatTurn,
-  dreamArm,
-  dreamPair,
-  dreamProject,
-  dreamState,
   galleryKey,
   listedChatSet,
   galleryOrder as order,
@@ -43,6 +39,7 @@ import {
 } from "./files.ts";
 import { galleryFiltersTest, galleryLoraNames } from "./filters.ts";
 import { compareGalleryKeys, galleryVariety } from "./order.ts";
+import { galleryIndex, galleryWhere, libraryReviewCutoff, sqlList } from "./queries.ts";
 import {
   generationSettings,
   outputsFrom,
@@ -139,196 +136,41 @@ const parse = (row) => withLive(JSON.parse(row.value));
 
 /* ----------------------------------------------------------------- Queries */
 
-const list = (values) => JSON.stringify([...values].map(String));
-const libraryReviewCutoff = () => Date.now() - 30 * 24 * 60 * 60 * 1000;
-const unreviewedMedia = "coalesce(json_extract(value, '$.libraryReviewedAt'), 0) <= ?";
-const viewedMedia = `(json_extract(studio_gallery.value, '$.viewed') IS TRUE
-  OR studio_gallery.rating IS NOT NULL
-  OR json_extract(studio_gallery.value, '$.libraryReviewedAt') IS NOT NULL
-  OR EXISTS (SELECT 1 FROM studio_gallery AS child
-    WHERE child.owner_id = studio_gallery.owner_id AND child.parent_item_id = studio_gallery.item_id
-      AND child.status = 'done' AND json_extract(child.value, '$.url') <> ''))`;
-
-/**
- * The SQL for a gallery query: each field narrows the rows. `ownerId` is exact ("" is the
- * single-user owner); `unlisted` keeps (or leaves out) what the gallery doesn't list: disliked items
- * and Dream's pool; `rating` is "liked" or "disliked"; `status`, `notStatus` and `dreamState` take
- * one or several; `dreamArm` keeps Dream results whose arm starts with one of its prefixes,
- * `notDreamArm` leaves out one arm, `notDream` every Dream result, and `dreamPair` keeps (or leaves out) comparison sides; `liked` keeps
- * the owner's liked items and kept Dream results; `conversationIds` match the chats that asked for
- * items and `turnId` one turn of a chat; `ids` match items' ids, `named` their id, URL or gallery key
- * and `idPrefix` the start of their id; `since` keeps items made from then on (ms) and every
- * pending one, `before` those made by then; `limit` (galleryItems) reads only that many; `prompt` matches the prompt exactly and `titled` keeps
- * items with a title; `downstream` keeps (or leaves out) items something finished was made from.
- */
-function where(query = {}) {
-  const terms = [];
-  const params = [];
-  const add = (sql, ...values) => {
-    terms.push(sql);
-    params.push(...values);
-  };
-  if (query.ownerId !== undefined) add("owner_id = ?", String(query.ownerId));
-  if (query.uploaded !== undefined) add("uploaded = ?", query.uploaded ? 1 : 0);
-  if (query.unlisted !== undefined) add("unlisted = ?", query.unlisted ? 1 : 0);
-  if (query.includeDisliked && query.unlisted !== false) {
-    const disliked = `rating = 'disliked' AND (json_type(value, '$.dream') IS NOT 'object' OR ${dreamState} = 'kept')`;
-    add(query.unlisted ? disliked : `(unlisted = 0 OR (${disliked}))`);
-  }
-  if (query.type) add("type = ?", query.type);
-  if (query.jobId !== undefined) add("job_id = ?", String(query.jobId));
-  if (query.jobIds) add("job_id IN (SELECT value FROM json_each(?))", list(query.jobIds));
-  if (query.comparison) {
-    const { compared, items, jobs } = query.comparison;
-    add(
-      `${compared ? "" : "NOT "}(item_id IN (SELECT value FROM json_each(?)) IS TRUE OR job_id IN (SELECT value FROM json_each(?)) IS TRUE OR ${dreamPair} IS NOT NULL)`,
-      list(items),
-      list(jobs),
-    );
-  }
-  if (query.ownGeneration) {
-    const profiles = query.promptedProfiles;
-    add(
-      `EXISTS (SELECT 1 FROM studio_queue AS job WHERE job.id = studio_gallery.job_id AND job.owner_id = studio_gallery.owner_id${profiles ? " AND job.prompted AND job.profile_id IN (SELECT value FROM json_each(?))" : ""})`,
-      ...(profiles ? [list(profiles)] : []),
-    );
-  }
-  if (query.setId) add("set_id = ?", query.setId);
-  if (query.withoutResultMenus)
-    add(`(
-      coalesce(json_array_length(value, '$.nextSteps.steps'), 0) = 0
-      OR (type = 'image' AND (
-        coalesce(json_array_length(value, '$.editSteps.steps'), 0) = 0
-        OR coalesce(json_array_length(value, '$.recreateSteps.steps'), 0) = 0
-        OR coalesce(json_array_length(value, '$.motionIdeas.steps'), 0) = 0
-      ))
-    )`);
-  if (query.rating) add("rating = ?", query.rating);
-  if (query.unrated) add("rating IS NULL");
-  if (query.unreviewed) add(unreviewedMedia, libraryReviewCutoff());
-  if (query.viewed !== undefined) add(`${query.viewed ? "" : "NOT "}${viewedMedia}`);
-  if (query.downstream !== undefined)
-    add(`${query.downstream ? "" : "NOT "}EXISTS (SELECT 1 FROM studio_gallery AS child
-      WHERE child.owner_id = studio_gallery.owner_id AND child.parent_item_id = studio_gallery.item_id
-        AND child.status = 'done')`);
-  if (query.status !== undefined)
-    add("status IN (SELECT value FROM json_each(?))", list([query.status].flat()));
-  if (query.notStatus !== undefined)
-    add("status NOT IN (SELECT value FROM json_each(?))", list([query.notStatus].flat()));
-  if (query.dreamState !== undefined) {
-    const states = [query.dreamState].flat();
-    add(`${dreamState} IN (${states.map(() => "?").join(", ")})`, ...states);
-  }
-  if (query.dreamDraft !== undefined)
-    add("json_extract(value, '$.dream.draft') = ?", query.dreamDraft);
-  if (query.dreamPassReason)
-    add("json_extract(value, '$.dream.passReason') = ?", query.dreamPassReason);
-  if (query.dreamDecidedSince)
-    add("json_extract(value, '$.dream.decidedAt') >= ?", query.dreamDecidedSince);
-  if (query.dreamProject !== undefined) add(`${dreamProject} = ?`, query.dreamProject);
-  if (query.dreamArm !== undefined) {
-    const prefixes = [query.dreamArm].flat();
-    add(
-      `(${prefixes.map(() => `substr(${dreamArm}, 1, length(?)) = ?`).join(" OR ")})`,
-      ...prefixes.flatMap((prefix) => [prefix, prefix]),
-    );
-  }
-  if (query.notDreamArm !== undefined) add(`${dreamArm} IS NOT ?`, query.notDreamArm);
-  if (query.notDream) add("json_type(value, '$.dream') IS NOT 'object'");
-  if (query.dreamPair !== undefined) add(`${dreamPair} IS ${query.dreamPair ? "NOT " : ""}NULL`);
-  // Liked and kept rows are each read through their own index.
-  if (query.liked)
-    add(
-      `rowid IN (SELECT rowid FROM studio_gallery INDEXED BY studio_gallery_owner_rating WHERE owner_id = ? AND rating = 'liked' UNION ALL SELECT rowid FROM studio_gallery WHERE ${dreamState} = 'kept' AND owner_id = ?)`,
-      String(query.ownerId),
-      String(query.ownerId),
-    );
-  if (query.conversationIds)
-    add(`${chatConversation} IN (SELECT value FROM json_each(?))`, list(query.conversationIds));
-  if (query.turnId) add(`${chatTurn} = ?`, String(query.turnId));
-  // Words found in the row's own JSON (lowercased by SQLite, ASCII only): a cheap first pass a
-  // search's filter confirms. Pending rows always pass, as searches never hide work in progress,
-  // as do those keyed in `orKeys` (images that look like the search).
-  if (query.contains?.length)
-    add(
-      `(status = 'pending' OR (${query.contains.map(() => "instr(lower(value), ?) > 0").join(" AND ")})${query.orKeys ? " OR key IN (SELECT value FROM json_each(?))" : ""})`,
-      ...query.contains,
-      ...(query.orKeys ? [list(query.orKeys)] : []),
-    );
-  if (query.prompt !== undefined) add("json_extract(value, '$.prompt') = ?", query.prompt);
-  if (query.titled) add("json_extract(value, '$.title') IS NOT NULL");
-  if (query.since) {
-    const pending =
-      (query.status === undefined || [query.status].flat().includes("pending")) &&
-      ![query.notStatus].flat().includes("pending");
-    // Recent rows by seeking the times index: a walk in gallery order would otherwise read each
-    // older record's JSON for its time, all of them once it has passed the recent ones. Pending rows
-    // are a second seek, as an OR across columns would walk the whole gallery for a few recent items.
-    const recent =
-      "SELECT rowid FROM studio_gallery INDEXED BY studio_gallery_created WHERE created_ms >= ?";
-    add(
-      pending
-        ? `rowid IN (SELECT rowid FROM studio_gallery INDEXED BY studio_gallery_status WHERE status = 'pending' UNION ${recent})`
-        : `rowid IN (${recent})`,
-      Number(query.since),
-    );
-  }
-  if (query.before !== undefined) add("created_ms <= ?", Number(query.before));
-  if (query.idPrefix)
-    add("item_id >= ? AND item_id < ?", query.idPrefix, `${query.idPrefix}\uffff`);
-  if (query.ids) add("item_id IN (SELECT value FROM json_each(?))", list(query.ids));
-  if (query.named)
-    add(
-      "(item_id IN (SELECT value FROM json_each(?)) OR key IN (SELECT value FROM json_each(?)))",
-      list(query.named),
-      list(query.named),
-    );
-  const condition = terms.join(" AND ");
-  return { sql: condition ? `WHERE ${condition}` : "", params, condition };
-}
-
-/**
- * The index a query reads: for unfinished states the status index, as its statistics say each
- * status is common (most items are done), and for Dream states the Dream index.
- */
-function indexFor(query) {
-  if (query.dreamProject !== undefined) return "INDEXED BY studio_gallery_dream_project";
-  if (query.dreamState !== undefined) return "INDEXED BY studio_gallery_dream";
-  if (query.ownGeneration && query.rating && !query.ids)
-    return "INDEXED BY studio_gallery_owner_rating";
-  const unfinished = query.status !== undefined && ![query.status].flat().includes("done");
-  return unfinished ? "INDEXED BY studio_gallery_status" : "";
-}
+/** @typedef {import("./queries.ts").GalleryQuery} GalleryQuery */
 
 /**
  * Every item the query matches, in gallery order unless `ordered` is false (sorting a whole
- * gallery costs more than reading it), read through `indexFor`'s index. `sample` picks that many
+ * gallery costs more than reading it), read through `galleryIndex`'s index. `sample` picks that many
  * matches at random before any record is parsed.
+ * @param {GalleryQuery} query
  */
 export function galleryItems(query = {}, { ordered = true } = {}) {
   if (query.sample !== undefined) {
     const { sample, ...rest } = query;
-    const { sql, params } = where(rest);
+    const { sql, params } = galleryWhere(rest);
     return statement(
-      `SELECT value FROM studio_gallery WHERE rowid IN (SELECT rowid FROM studio_gallery ${indexFor(query)} ${sql} ORDER BY random() LIMIT ?)`,
+      `SELECT value FROM studio_gallery WHERE rowid IN (SELECT rowid FROM studio_gallery ${galleryIndex(query)} ${sql} ORDER BY random() LIMIT ?)`,
     )
       .all(...params, sample)
       .map(parse);
   }
-  const { sql, params } = where(query);
+  const { sql, params } = galleryWhere(query);
   const limit = query.limit === undefined ? [] : [query.limit];
   return statement(
-    `SELECT value FROM studio_gallery ${indexFor(query)} ${sql} ${ordered ? `ORDER BY ${order}` : ""} ${limit.length ? "LIMIT ?" : ""}`,
+    `SELECT value FROM studio_gallery ${galleryIndex(query)} ${sql} ${ordered ? `ORDER BY ${order}` : ""} ${limit.length ? "LIMIT ?" : ""}`,
   )
     .all(...params, ...limit)
     .map(parse);
 }
 
-/** Counts matching gallery items for every owner without loading their records. */
+/**
+ * Counts matching gallery items for every owner without loading their records.
+ * @param {GalleryQuery} query
+ */
 export function galleryCountsByOwner(query) {
-  const { sql, params } = where(query);
+  const { sql, params } = galleryWhere(query);
   return statement(
-    `SELECT owner_id AS owner, count(*) AS count FROM studio_gallery ${indexFor(query)} ${sql} GROUP BY owner_id`,
+    `SELECT owner_id AS owner, count(*) AS count FROM studio_gallery ${galleryIndex(query)} ${sql} GROUP BY owner_id`,
   ).all(...params);
 }
 
@@ -393,14 +235,14 @@ export function galleryCollections(ownerId, type, group, search, sort, offset, l
     ? `first_value(name) OVER (PARTITION BY id
         ORDER BY name IS NULL, placeholder_title(name), created_ms, job_id, item_index, item_id)`
     : "name";
-  const scoped = where({
+  const scoped = galleryWhere({
     ownerId,
     type,
     status: "done",
     ...(chats && { uploaded: false }),
     unlisted: filters.rating === "disliked",
   });
-  const matches = where(filters);
+  const matches = galleryWhere(filters);
   const matched = matches.sql.slice("WHERE ".length) || "1";
   const rows = statement(
     `WITH members AS (
@@ -449,11 +291,11 @@ export function galleryCollections(ownerId, type, group, search, sort, offset, l
 /** Read Dream's badge inputs without loading whole gallery records or sorting them. */
 export function unseenDreamReadiness(ownerId) {
   const query = { ownerId, dreamState: "unseen" };
-  const { sql, params } = where(query);
+  const { sql, params } = galleryWhere(query);
   return statement(
     `SELECT key, item_id AS id, type, status, json_extract(value, '$.dream') AS dream,
          json_extract(value, '$.resultSet') AS resultSet
-       FROM studio_gallery ${indexFor(query)} ${sql}`,
+       FROM studio_gallery ${galleryIndex(query)} ${sql}`,
   )
     .all(...params)
     .map(({ key, id, type, status, dream, resultSet }) => ({
@@ -486,7 +328,7 @@ function* galleryRows(query = {}, after = null, columns = keyColumns) {
     yield* interleaved([listed, disliked]);
     return;
   }
-  const base = where(query);
+  const base = galleryWhere(query);
   const select = (conditions, params, limit) =>
     statement(
       `SELECT ${columns} FROM studio_gallery WHERE ${[base.sql.replace(/^WHERE /, ""), ...conditions].filter(Boolean).join(" AND ") || "1"} ORDER BY ${order} LIMIT ?`,
@@ -526,6 +368,8 @@ function* interleaved(walks) {
  * gallery doesn't list comes first. The order index leads with uploads and listing, so each of
  * those partitions seeks on its own and the walk merges them. With `after` (a gallery key), only
  * those after its record, or all of them once it is gone.
+ * @param {GalleryQuery} query
+ * @param {string} [after]
  */
 export function* eachGalleryItem(query = {}, after) {
   const from =
@@ -556,9 +400,10 @@ export function* eachGalleryItem(query = {}, after) {
  * The `summaryFields` of each item the query matches that the gallery lists (filterVisibleGallery),
  * read from the summary index alone. A row's key stands in for its URL: it is the URL where the
  * item has one.
+ * @param {GalleryQuery} query
  */
 export function gallerySummaryRows(query = {}) {
-  const { sql, params } = where({ ...query, unlisted: false });
+  const { sql, params } = galleryWhere({ ...query, unlisted: false });
   const columns = Object.entries(summaryFields).map(([name, value]) => `${value} AS ${name}`);
   return statement(
     `SELECT key, ${columns.join(", ")} FROM studio_gallery INDEXED BY studio_gallery_summary ${sql}`,
@@ -595,21 +440,26 @@ export function galleryOwnedMedia() {
     );
 }
 
+/** @param {GalleryQuery} query */
 export function countGalleryItems(query = {}) {
-  const { sql, params } = where(query);
-  return statement(`SELECT count(*) AS count FROM studio_gallery ${indexFor(query)} ${sql}`).get(
-    ...params,
-  ).count;
+  const { sql, params } = galleryWhere(query);
+  return statement(
+    `SELECT count(*) AS count FROM studio_gallery ${galleryIndex(query)} ${sql}`,
+  ).get(...params).count;
 }
 
+/** @param {GalleryQuery} query */
 export function hasGalleryItems(query = {}) {
-  const { sql, params } = where(query);
+  const { sql, params } = galleryWhere(query);
   return Boolean(statement(`SELECT 1 FROM studio_gallery ${sql} LIMIT 1`).get(...params));
 }
 
-/** The first item in gallery order the query matches. */
+/**
+ * The first item in gallery order the query matches.
+ * @param {GalleryQuery} query
+ */
 export function findGalleryItem(query) {
-  const { sql, params } = where(query);
+  const { sql, params } = galleryWhere(query);
   const row = statement(`SELECT value FROM studio_gallery ${sql} ORDER BY ${order} LIMIT 1`).get(
     ...params,
   );
@@ -751,7 +601,7 @@ export function forgetGalleryItems(items) {
     // Historical children may be the only record of their sources being viewed.
     markSourcesViewed(items);
     statement("DELETE FROM studio_gallery WHERE key IN (SELECT value FROM json_each(?))").run(
-      list(keys),
+      sqlList(keys),
     );
   });
   for (const key of keys) live.delete(key);
@@ -893,7 +743,10 @@ export function unseenDreamItem(ownerId, itemId, jobId) {
   return item?.url && hasGalleryMedia(item) ? item : undefined;
 }
 
-/** Reads Dream's visible seed candidates in bounded batches and checks their media asynchronously. */
+/**
+ * Reads Dream's visible seed candidates in bounded batches and checks their media asynchronously.
+ * @param {GalleryQuery} query
+ */
 export async function visibleGenerationItems(query) {
   const visible = async (item) => {
     if (isUnlisted(item) || isGalleryHidden(item)) return false;
@@ -1171,9 +1024,9 @@ function reviewTotal(query, filter, rank) {
     for (const { item } of visibleRows(query, filter))
       if (!rank || rank(item) !== undefined) count++;
   } else {
-    const { sql, params } = where(query);
+    const { sql, params } = galleryWhere(query);
     const rows = statement(
-      `SELECT key AS url, json_extract(value, '$.createdAt') AS createdAt FROM studio_gallery ${indexFor(query)} ${sql}`,
+      `SELECT key AS url, json_extract(value, '$.createdAt') AS createdAt FROM studio_gallery ${galleryIndex(query)} ${sql}`,
     ).iterate(...params);
     for (const item of rows) if (hasGalleryMedia(item)) count++;
   }
@@ -1183,8 +1036,8 @@ function reviewTotal(query, filter, rank) {
 /** Number eligible results alongside those a verdict can remove, keeping their cursor positions. */
 function* varietyRows(query, filter) {
   const { includeDisliked, rating, unlisted, unrated, unreviewed, viewed, ...scope } = query;
-  const eligible = where({ includeDisliked, rating, unlisted, unrated, unreviewed, viewed });
-  const { sql, params } = where(scope);
+  const eligible = galleryWhere({ includeDisliked, rating, unlisted, unrated, unreviewed, viewed });
+  const { sql, params } = galleryWhere(scope);
   const rows = statement(
     `SELECT ${keyColumns}, created_ms, (${eligible.condition || "1"}) AS eligible
       FROM studio_gallery ${sql} ORDER BY created_ms, job_id, item_index, item_id, key`,
@@ -1255,7 +1108,7 @@ function listedItems(entries) {
   if (!entries.length) return [];
   const byKey = new Map(
     statement("SELECT key, value FROM studio_gallery WHERE key IN (SELECT value FROM json_each(?))")
-      .all(list(entries.map((entry) => entry.key)))
+      .all(sqlList(entries.map((entry) => entry.key)))
       .map((row) => [row.key, parse(row)]),
   );
   return entries.flatMap((entry) => (byKey.has(entry.key) ? [byKey.get(entry.key)] : []));
@@ -1597,7 +1450,7 @@ function dedupeGallery(items) {
 
 /** `queue` is the queue's records (domain/store.ts): a tile's job runs while its record is unfinished. */
 export function cleanupGalleryState(queue, query = {}) {
-  const { sql, params } = where(query);
+  const { sql, params } = galleryWhere(query);
   const scope = sql ? `${sql} AND` : "WHERE";
   const open =
     query.jobId !== undefined
