@@ -7,7 +7,7 @@ import { accountAccessForId } from "./account-store.js";
 import type { createAssistant } from "./assistant.js";
 import { moveTargets, onWorkerOffline, routeJob } from "./comfy/backends.js";
 import { comfyOn } from "./comfy/comfy.js";
-import { cancelPrompt, isTransientComfyError } from "./comfy/queue.js";
+import { cancelPrompt, isTransientComfyError } from "./comfy/queue.ts";
 import { forgetComfyRun } from "./comfy/traces.js";
 import { customImageBatchSize, getCustomWorkflow, workflowOnBackend } from "./custom-workflows.ts";
 import type { DomainResponse } from "./domain/admission.ts";
@@ -45,8 +45,8 @@ import { recoverRadianceJob, stopRadianceImage } from "./radiance-jobs.ts";
 import type { Benchmarks } from "./runtime/benchmarks.ts";
 import type { RuntimeController } from "./runtime/controller.ts";
 import { logEvent, logWarning } from "./runtime/crash-log.ts";
-import { prepareUpscale, runStandaloneUpscale, runUpscaleJob } from "./upscale/jobs.js";
-import { stopStandalone } from "./upscale/standalone.js";
+import { prepareUpscale, runStandaloneUpscale, runUpscaleJob } from "./upscale/jobs.ts";
+import { stopStandalone } from "./upscale/standalone.ts";
 import { sameModelPeers } from "./validation.ts";
 import { resultSource } from "./version-sources.ts";
 import {
@@ -328,11 +328,18 @@ export function createGenerationQueue({
           context.info,
           callbacks,
         );
-      return runUpscaleJob(job.backend, job.id, job.input.upscaleBody, context, undefined, {
-        ...callbacks,
-        promptId: job.providerJobId,
-        plan: job.input.upscalePlan,
-      });
+      return runUpscaleJob(
+        job.backend,
+        job.id,
+        job.input.upscaleBody as Parameters<typeof runUpscaleJob>[2],
+        context,
+        undefined,
+        {
+          ...callbacks,
+          promptId: job.providerJobId,
+          plan: job.input.upscalePlan as NonNullable<Parameters<typeof runUpscaleJob>[5]>["plan"],
+        },
+      );
     },
     cancelPrompt: (promptId, backend) =>
       isStandaloneUpscaleWorker(workerById(backend))

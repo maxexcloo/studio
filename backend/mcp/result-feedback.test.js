@@ -19,7 +19,7 @@ const { hideGalleryItems, setGalleryRatings } = await import("../gallery/store.j
 const { mediaPath, mediaSubfolder, mediaUrls } = await import("../persistence/media-paths.ts");
 const { openDatabase } = await import("../persistence/runtime.ts");
 const { McpMedia } = await import("./media.js");
-const { registerResultTools } = await import("./results.js");
+const { registerResultTools } = await import("./results.ts");
 const { createMcpDomainRequest, resolveSignedMcpResult } = await import("./studio-requests.ts");
 
 test("MCP reads current ratings through the production gallery route without exposing hidden outputs", async (t) => {

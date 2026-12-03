@@ -1,9 +1,12 @@
 // MCP's tools for finished and running work: status, results, search, handover, review, cancel and uploads.
 import { randomUUID } from "node:crypto";
 
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
-import { appendGalleryFilters } from "../../shared/gallery-filters.ts";
+import type { MediaItem } from "../../frontend/src/types.ts";
+import { type SavedGalleryView, appendGalleryFilters } from "../../shared/gallery-filters.ts";
 import { galleryOrigins } from "../../shared/gallery-origin.ts";
 import {
   galleryCollectionSortLabels,
@@ -11,15 +14,59 @@ import {
   gallerySortLabels,
   seededReviewSort,
 } from "../../shared/gallery-sort.ts";
+import type { QueueJob } from "../../shared/queue.ts";
 import { similarThresholds } from "../domain/image-search.ts";
 import { clip, maxJobsPerCall, maxSplitJobs } from "./controls.js";
-import { comparisonContext, mcpJson, mcpOutputPath, readyIn } from "./media.js";
+import { type McpMedia, comparisonContext, mcpJson, mcpOutputPath, readyIn } from "./media.js";
 import {
   maxUploadBase64,
   maxUploadMegabytes,
   uploadLinkMinutes,
   uploadResultPrefix,
 } from "./reference-uploads.ts";
+
+type ResolvedOutput = { jobId: string; index?: number };
+type OutputTarget = Required<ResolvedOutput>;
+type ReviewEntry = { label: string } & (
+  | { target: OutputTarget }
+  | { value: string; index: number }
+);
+type ReviewGroup = { label: string; targets?: OutputTarget[]; error?: string };
+type ResultToolOptions = {
+  tool<S extends z.ZodRawShape>(
+    server: McpServer,
+    name: string,
+    title: string,
+    description: string,
+    input: S,
+    action: (
+      args: z.output<z.ZodObject<S>>,
+      signal: AbortSignal,
+    ) => Promise<{ content: unknown[] }>,
+    annotations?: ToolAnnotations,
+  ): unknown;
+  server: McpServer;
+  media: McpMedia;
+  actor: { owner: string; refs: string; conversation?: string };
+  resolveOutput: (value: string, signal: AbortSignal) => Promise<ResolvedOutput>;
+  reviewWaitSeconds: number;
+};
+type JobStatus = Partial<Pick<QueueJob, "outputs" | "progress">> & {
+  ahead?: number;
+  done?: boolean;
+  prompt?: string;
+  status: string;
+};
+type ScopedJob = { jobId: string; ref: string; job: JobStatus };
+type SearchOptions = {
+  viewFilters?: [string, string][];
+  similar?: string;
+  strictness?: string;
+};
+type SearchHit = MediaItem & { assetId?: string; jobId: string; index: number };
+type Counted = { name: string; count: number };
+type Collection = { id: string; title: string; subject?: string; count: number };
+type ComparisonWinner = { link: string; winner?: { job_id: string; output_index: number } };
 
 // The status and result tools wait briefly at most: a chat waiting on a tool blocks its turn.
 const wait = z.number().int().min(0).max(20).default(0);
@@ -37,7 +84,7 @@ const job = {
 export const output = { ...job, output_index: z.number().int().min(0).max(999).default(0) };
 
 // The prompt a result ran, as the chat shows it; status and reuse replies give the full text.
-export const shortPrompt = (prompt, max = 200) =>
+export const shortPrompt = (prompt: unknown, max = 200) =>
   clip(prompt, max).replace(/[\\`*_[\]<>#|]/g, "\\$&");
 
 export function registerResultTools({
@@ -47,11 +94,12 @@ export function registerResultTools({
   actor,
   resolveOutput,
   reviewWaitSeconds,
-}) {
+}: ResultToolOptions) {
   const { owner, refs, conversation } = actor;
-  const resolve = async (value, signal) => (await resolveOutput(value, signal)).jobId;
+  const resolve = async (value: string, signal: AbortSignal) =>
+    (await resolveOutput(value, signal)).jobId;
   /** A value's job output: the output its number names, else `index`. */
-  const target = async (value, index, signal) => {
+  const target = async (value: string, index: number, signal: AbortSignal) => {
     const found = await resolveOutput(value, signal);
     return { jobId: found.jobId, index: index || found.index || 0 };
   };
@@ -67,7 +115,7 @@ export function registerResultTools({
           "This gallery upload has no job status. For an image, pass it to generate in reference_asset_ids or to search in similar.",
         );
       const { jobId: id, index } = await resolveOutput(job_id, signal);
-      const status = await media.job(owner, id, wait_seconds, { signal });
+      const status: JobStatus = await media.job(owner, id, wait_seconds, { signal });
       const ref = media.refOf(id, index);
       const comparisons = await media.comparisons(owner, [id], { scope: refs, signal });
       const prompt = media.promptRecord(id)?.prompt || status.prompt;
@@ -109,7 +157,7 @@ export function registerResultTools({
       if (set)
         return media.resultsAll(owner, refs, {
           signal,
-          jobIds: [...new Set(set.map(({ jobId }) => jobId))],
+          jobIds: [...new Set(set.map(({ jobId }: ResolvedOutput) => jobId))],
         });
       const { jobId, index } = await resolveOutput(job_id, signal);
       return media.result(owner, jobId, wait_seconds, {
@@ -179,10 +227,11 @@ export function registerResultTools({
         similar,
         strictness,
         view: viewName,
-        ...args
+        ...input
       },
       signal,
     ) => {
+      const args: typeof input & SearchOptions = input;
       if (liked && disliked) throw new Error("Pass liked or disliked, not both.");
       // A saved view brings its search, sort and filters; other arguments narrow it further.
       if (viewName) {
@@ -191,7 +240,7 @@ export function registerResultTools({
         const { preferences } = await media.request("GET", "/api/preferences", undefined, owner, {
           signal,
         });
-        const views = preferences.galleryViews || [];
+        const views: SavedGalleryView[] = preferences.galleryViews || [];
         const saved = views.find((entry) => entry.name.toLowerCase() === viewName.toLowerCase());
         if (!saved)
           throw new Error(
@@ -258,20 +307,24 @@ export function registerResultTools({
           (!/^\d+$/.test(cursor) || !Number.isSafeInteger(Number(cursor)))
         )
           throw new Error("Pass the cursor returned by grouped search.");
-        const params = new URLSearchParams({ type: kind, group, q: query, limit });
+        const params = new URLSearchParams({ type: kind, group, q: query, limit: String(limit) });
         if (sort) params.set("sort", sort);
         if (cursor) params.set("offset", cursor);
         if (view) params.set("viewed", view);
         if (rating) params.set("rating", rating);
         if (after) params.set("since", after);
         if (before) params.set("before", `${before}T23:59:59.999Z`);
-        const { collections, nextOffset, total } = await media.request(
-          "GET",
-          `/api/gallery/collections?${params}`,
-          undefined,
-          owner,
-          { signal },
-        );
+        const {
+          collections,
+          nextOffset,
+          total,
+        }: {
+          collections: Collection[];
+          nextOffset: number | null;
+          total: number;
+        } = await media.request("GET", `/api/gallery/collections?${params}`, undefined, owner, {
+          signal,
+        });
         const scope = group === "chats" ? "chat" : "set";
         return mcpJson({
           collections: collections.map(({ id, title, subject, count }) => ({
@@ -297,7 +350,7 @@ export function registerResultTools({
           { ...args, rating, viewed: view },
           { signal },
         );
-        const list = (entries) =>
+        const list = (entries: Counted[]) =>
           entries.map(({ name, count }) => `${name} (${count})`).join(", ") || "none";
         return {
           content: [
@@ -309,12 +362,21 @@ export function registerResultTools({
           structuredContent: found,
         };
       }
-      const { hits, total, cursor } = await media.search(
+      const {
+        hits,
+        total,
+        cursor,
+      }: {
+        hits: SearchHit[];
+        total?: number;
+        cursor?: string;
+      } = await media.search(
         owner,
         refs,
         {
           ...args,
           ...(review && !args.kind && { kind: "image" }),
+          cursor: args.cursor,
           rating,
           sort,
           viewed: view,
@@ -392,7 +454,7 @@ export function registerResultTools({
           title: item.resultMetadata?.title || item.title,
         }),
         ...((item.resultSet?.caption || item.caption?.text) && {
-          caption: item.resultSet?.caption || item.caption.text,
+          caption: item.resultSet?.caption || item.caption?.text,
         }),
       }));
       const modelOf = await media.itemModels(owner);
@@ -433,7 +495,7 @@ export function registerResultTools({
           {
             type: "text",
             text: [
-              `${counted}, ${args.similar ? "most alike first" : sortLabels[sort ?? "newest"].toLowerCase()}${nextPage || ""}. Pass a ref (and output_index for a later output) to reuse, review or result.\n\n${lines.join("\n")}${picture}`,
+              `${counted}, ${args.similar ? "most alike first" : sortLabels[(sort ?? "newest") as keyof typeof sortLabels].toLowerCase()}${nextPage || ""}. Pass a ref (and output_index for a later output) to reuse, review or result.\n\n${lines.join("\n")}${picture}`,
               comparisonContext(comparisons),
             ]
               .filter(Boolean)
@@ -458,7 +520,8 @@ export function registerResultTools({
       summary: z.string().trim().min(1).max(12000),
     },
     async ({ summary }, signal) => {
-      const jobs = (await media.scopeJobs(owner, refs, { signal }))
+      const scopedJobs: ScopedJob[] = await media.scopeJobs(owner, refs, { signal });
+      const jobs = scopedJobs
         .filter(
           ({ job }) =>
             !["done", "completed", "succeeded"].includes(job.status) ||
@@ -469,7 +532,7 @@ export function registerResultTools({
         ({ jobId, ref, job }) =>
           `- ${ref}: job_id ${jobId} (${job.status}) — ${media.pageUrl(owner, jobId)}`,
       );
-      const comparisons = await media.comparisons(
+      const comparisons: ComparisonWinner[] = await media.comparisons(
         owner,
         jobs.map(({ jobId }) => jobId),
         {
@@ -484,12 +547,13 @@ export function registerResultTools({
         "",
         "Studio Results",
         ...results,
-        ...comparisons
-          .filter(({ winner }) => winner)
-          .map(
-            ({ link, winner }) =>
-              `- Comparison winner: job_id ${winner.job_id}, output_index ${winner.output_index} — ${link}`,
-          ),
+        ...comparisons.flatMap(({ link, winner }) =>
+          winner
+            ? [
+                `- Comparison winner: job_id ${winner.job_id}, output_index ${winner.output_index} — ${link}`,
+              ]
+            : [],
+        ),
         "",
         "Use the job_id values above in the new chat; result numbers are local to the old chat. Do not regenerate or poll unless asked.",
       ].join("\n");
@@ -516,22 +580,22 @@ export function registerResultTools({
     },
     async ({ job_id, output_index, compare_to, compare_to_output_index, also = [] }, signal) => {
       // A whole set's ref stands for each of its images.
-      const entries = [job_id, ...also].flatMap((value, place) => {
+      const entries = [job_id, ...also].flatMap<ReviewEntry>((value, place) => {
         const whole = media.setOutputs(owner, refs, value);
         return whole
-          ? whole.map(({ jobId, index }) => ({
+          ? whole.map(({ jobId, index }: OutputTarget) => ({
               label: `${media.refOf(jobId) || value}${String.fromCharCode(97 + index)}`,
               target: { jobId, index },
             }))
           : [{ label: value, value, index: place ? 0 : output_index }];
       });
       const shown = entries.slice(0, maxSplitJobs);
-      const resolved = async ({ target: known, value, index }) =>
-        known || (await target(value, index, signal));
+      const resolved = async (entry: ReviewEntry) =>
+        "target" in entry ? entry.target : target(entry.value, entry.index, signal);
       // One call for many results keeps the chat's tool steps narrow; LibreChat shrinks every
       // earlier tool call it keeps in context by the widest parallel step.
       const [first, ...rest] = shown;
-      const groups = [
+      const groups: ReviewGroup[] = [
         {
           label: first.label,
           targets: [
@@ -544,20 +608,20 @@ export function registerResultTools({
             try {
               return { label: entry.label, targets: [await resolved(entry)] };
             } catch (error) {
-              return { label: entry.label, error: error.message };
+              return { label: entry.label, error: (error as Error).message };
             }
           }),
         )),
       ];
       // Work about to finish is waited for briefly, together; the rest is listed with its wait.
-      const jobs = await media.settle(
+      const jobs: Map<string, JobStatus> = await media.settle(
         owner,
         [...new Set(groups.flatMap(({ targets = [] }) => targets.map(({ jobId }) => jobId)))],
         reviewWaitSeconds,
         { signal },
       );
-      const unfinished = ({ targets = [] }) =>
-        targets.filter(({ jobId }) => !jobs.get(jobId).done).map(({ jobId }) => jobId);
+      const unfinished = ({ targets = [] }: ReviewGroup) =>
+        targets.filter(({ jobId }) => !jobs.get(jobId)!.done).map(({ jobId }) => jobId);
       const ready = groups.filter((group) => !group.error && !unfinished(group).length);
       // Several results go as one picture: chats such as LibreChat keep only the first few images
       // a tool returns. One that can't be reviewed falls back to an answer each.
@@ -566,7 +630,7 @@ export function registerResultTools({
           ? await media
               .review(
                 owner,
-                ready.flatMap(({ targets }) => targets),
+                ready.flatMap(({ targets = [] }) => targets),
                 { scope: refs, signal },
               )
               .catch((error) => {
@@ -587,7 +651,9 @@ export function registerResultTools({
                   brief: !index,
                 });
               } catch (error) {
-                return { content: [{ type: "text", text: `${group.label}: ${error.message}` }] };
+                return {
+                  content: [{ type: "text", text: `${group.label}: ${(error as Error).message}` }],
+                };
               }
             }),
           );
@@ -595,10 +661,9 @@ export function registerResultTools({
         .filter((group) => group.error)
         .map(({ label, error }) => ({ type: "text", text: `${label}: ${error}` }));
       const waiting = [...new Set(groups.flatMap(unfinished))].map((jobId) => {
-        const job = jobs.get(jobId);
-        const left = Number.isFinite(job.progress?.endsAt)
-          ? Math.max(0, job.progress.endsAt - Date.now())
-          : 0;
+        const job = jobs.get(jobId)!;
+        const end = job.progress?.endsAt;
+        const left = end !== undefined && Number.isFinite(end) ? Math.max(0, end - Date.now()) : 0;
         const ref = media.refOf(jobId);
         return {
           job_id: jobId,
