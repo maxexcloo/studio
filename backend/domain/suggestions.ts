@@ -579,8 +579,15 @@ export function createSuggestions({
     ownerId: string,
     source: SuggestionItem,
     exclusions: string[],
-    readPicture?: () => Promise<ModelImage | null>,
-    signal?: AbortSignal,
+    {
+      readPicture,
+      signal,
+      refillMotion,
+    }: {
+      readPicture?: () => Promise<ModelImage | null>;
+      signal?: AbortSignal;
+      refillMotion?: boolean;
+    },
   ): Promise<ImageMenus> {
     const uncensored = explicit(ownerId);
     const sourceMetadata = metadataKey(source);
@@ -596,7 +603,7 @@ export function createSuggestions({
     if (pending && !pending.signal?.aborted) {
       const result = await pending.value;
       if (!pending.signal?.aborted || signal?.aborted) return result;
-      return imageMenus(model, ownerId, source, exclusions, readPicture, signal);
+      return imageMenus(model, ownerId, source, exclusions, { readPicture, signal, refillMotion });
     }
     const task = service.enrichTask(source, ownerId, true);
     const persisted: SavedResultSteps = {};
@@ -621,55 +628,71 @@ export function createSuggestions({
         if (!(await online())) return { menus: {}, reason: "The text model is offline." };
         const picture = await (readPicture?.() ?? image(source)).catch(() => null);
         if (signal?.aborted) return { menus: {}, reason: "Suggestion writing was interrupted." };
-        const { text } = await model.chat({
-          call: "suggestions",
-          model: await model.model("suggestions", false, promptWriter(ownerId)),
-          messages: [
-            {
-              role: "system",
-              content: `${task.instructions}\nReply with JSON only: ${task.shape}`,
-            },
-            {
-              role: "user",
-              content: userContent(
-                [
-                  task.context,
-                  previous.length &&
-                    `Already suggested (offer different ones): ${[...new Set(previous.map(describeIdea))].join("; ")}`,
-                ]
-                  .filter(Boolean)
-                  .join("\n\n"),
-                picture ? [picture] : [],
-                true,
-              ),
-            },
-          ],
-          temperature: 0.4,
-          timeout: 45_000,
-          signal,
-        });
+        const writer = await model.model("suggestions", false, promptWriter(ownerId));
+        const context = [
+          task.context,
+          previous.length &&
+            `Already suggested (offer different ones): ${[...new Set(previous.map(describeIdea))].join("; ")}`,
+        ]
+          .filter(Boolean)
+          .join("\n\n");
+        const deadline = Date.now() + 45_000;
+        const ask = (instruction: string, context: string) =>
+          model.chat({
+            call: "suggestions",
+            model: writer,
+            messages: [
+              { role: "system", content: `${task.instructions}\n${instruction}` },
+              { role: "user", content: userContent(context, picture ? [picture] : [], true) },
+            ],
+            temperature: 0.4,
+            timeout: Math.max(1, deadline - Date.now()),
+            signal,
+          });
+        const { text } = await ask(`Reply with JSON only: ${task.shape}`, context);
         if (signal?.aborted) return { menus: {}, reason: "Suggestion writing was interrupted." };
         const menus = task.keep(json(text), false);
         const previousRequests = new Set(
           previous.map((step) => sameLabel("request" in step ? step.request : step.prompt)),
         );
         const previousLabels = new Set(previous.map(({ label }) => sameLabel(label)));
-        const changed = imageMenuFields.filter((field) => {
+        const isNew =
+          (motion: boolean) =>
+          ({ label, request }: NextStep) =>
+            !previousLabels.has(sameLabel(label)) &&
+            !previousRequests.has(sameLabel(request)) &&
+            (!motion ||
+              !previous.some((step) => "request" in step && similarPrompt(step.request, request)));
+        for (const field of imageMenuFields) {
           const menu = menus[field];
-          if (!menu) return false;
-          menu.steps = menu.steps.filter(
-            ({ label, request }) =>
-              !previousLabels.has(sameLabel(label)) &&
-              !previousRequests.has(sameLabel(request)) &&
-              (field !== "motionIdeas" ||
-                !previous.some(
-                  (step) => "request" in step && similarPrompt(step.request, request),
-                )),
-          );
-          if (menu.steps.length) return true;
-          delete menus[field];
-          return false;
-        });
+          if (!menu) continue;
+          menu.steps = menu.steps.filter(isNew(field === "motionIdeas"));
+          if (!menu.steps.length) delete menus[field];
+        }
+        const motion = menus.motionIdeas?.steps ?? [];
+        const missing = (persisted.motionIdeas?.steps.length ?? 0) - motion.length;
+        if (refillMotion && missing > 0 && deadline > Date.now()) {
+          const more = await ask(
+            `For this reply, supply up to ${missing} additional animation ideas and no still-image ideas. Reply with JSON only: {"motion":[{"label":"...","brief":"...","request":"..."}]}.`,
+            [
+              context,
+              motion.length && `Ideas already accepted: ${motion.map(describeIdea).join("; ")}`,
+            ]
+              .filter(Boolean)
+              .join("\n\n"),
+          ).catch(() => undefined);
+          if (signal?.aborted) return { menus: {}, reason: "Suggestion writing was interrupted." };
+          const filled = more && task.keep(json(more.text), false).motionIdeas;
+          if (filled) {
+            const steps = readSteps(
+              { steps: [...motion, ...filled.steps.filter(isNew(true))] },
+              fixed(fixedKinds.animate),
+              true,
+            );
+            if (steps.length) menus.motionIdeas = { ...filled, steps };
+          }
+        }
+        const changed = imageMenuFields.filter((field) => menus[field]);
         if (!changed.length)
           return {
             menus: {},
@@ -1479,7 +1502,11 @@ export function createSuggestions({
       }
       if (body.savedOnly === true) return { suggestions: [] };
       if (!edited && source?.type === "image" && (surface === "viewer" || surface === "animate")) {
-        const result = await imageMenus(model, ownerId, source, exclusions, readPicture, signal);
+        const result = await imageMenus(model, ownerId, source, exclusions, {
+          readPicture,
+          signal,
+          refillMotion: fresh && !prepared && surface === "animate",
+        });
         if (result.reason)
           return savedChoices.length
             ? { suggestions: savedChoices, notice: result.reason }
