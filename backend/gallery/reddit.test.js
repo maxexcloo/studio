@@ -207,7 +207,7 @@ test("a gallery retains source order, captions and partial import within the own
   assert.deepEqual((await forSet("another-owner")).payload.items, []);
 });
 
-test("Reddit video imports the packaged MP4 and keeps the post source", async (t) => {
+test("Reddit video imports the packaged MP4 or falls back to the stream with sound", async (t) => {
   try {
     execFileSync("ffmpeg", ["-version"], { stdio: "ignore" });
   } catch {
@@ -234,6 +234,35 @@ test("Reddit video imports the packaged MP4 and keeps the post source", async (t
   ]);
   const videoPath = "/packaged/clip/dl/m2-res_360p.mp4?m=DASHPlaylist.mpd&v=1";
   const directPath = "/vid/direct/360.mp4";
+  const hls = "/hls/clip/";
+  for (const [track, stream] of [
+    ["picture", "v"],
+    ["sound", "a"],
+  ]) {
+    execFileSync("ffmpeg", [
+      "-v",
+      "error",
+      "-i",
+      file,
+      "-map",
+      `0:${stream}:0`,
+      "-c",
+      "copy",
+      "-hls_segment_type",
+      "fmp4",
+      "-hls_flags",
+      "single_file",
+      "-hls_playlist_type",
+      "vod",
+      "-hls_segment_filename",
+      path.join(temporary, `${track}.mp4`),
+      path.join(temporary, `${track}.m3u8`),
+    ]);
+  }
+  const track = (name, type) =>
+    new Response(fs.readFileSync(path.join(temporary, name)), {
+      headers: { "content-type": type },
+    });
   const bytes = fs.readFileSync(file);
   const redlib = fakeRedlib({
     "/comments/direct": page("Direct Video", `<video src="${directPath}" controls></video>`),
@@ -244,6 +273,21 @@ test("Reddit video imports the packaged MP4 and keeps the post source", async (t
       <source src="${videoPath.replace("&", "&#38;")}" type="video/mp4"></video>`,
     ),
     [videoPath]: new Response(fs.readFileSync(file), { headers: { "content-type": "video/mp4" } }),
+    "/comments/stream": page(
+      "Stream",
+      `<video><source src="${hls}master.m3u8" type="application/vnd.apple.mpegurl">
+      <source src="/packaged/stream/unavailable.mp4" type="video/mp4"></video>`,
+    ),
+    "/packaged/stream/unavailable.mp4": new Response(null, { status: 403 }),
+    [hls + "master.m3u8"]: new Response(`#EXTM3U
+#EXT-X-MEDIA:URI="sound.m3u8",TYPE=AUDIO,GROUP-ID="sound"
+#EXT-X-STREAM-INF:BANDWIDTH=250000,AUDIO="sound"
+picture.m3u8
+`),
+    [hls + "picture.m3u8"]: track("picture.m3u8", "application/vnd.apple.mpegurl"),
+    [hls + "sound.m3u8"]: track("sound.m3u8", "application/vnd.apple.mpegurl"),
+    [hls + "picture.mp4"]: track("picture.mp4", "video/mp4"),
+    [hls + "sound.mp4"]: track("sound.mp4", "audio/mp4"),
   });
   const result = await importRedditPost("https://redd.it/clip", "acct", { fetch: redlib.fetch });
   assert.deepEqual(redlib.asked, [
@@ -263,6 +307,27 @@ test("Reddit video imports the packaged MP4 and keeps the post source", async (t
   assert.equal(direct.source.title, "Direct Video");
   const { filename, subfolder } = mediaParams(direct.url);
   assert.deepEqual(fs.readFileSync(mediaFile(filename, subfolder)), bytes);
+  const stream = await importRedditPost("https://redd.it/stream", "stream-owner", {
+    fetch: redlib.fetch,
+  });
+  const [imported] = stream.items;
+  const saved = mediaParams(imported.url);
+  assert.equal(imported.type, "video");
+  assert.equal(imported.source.title, "Stream");
+  execFileSync("ffmpeg", [
+    "-v",
+    "error",
+    "-xerror",
+    "-i",
+    mediaFile(saved.filename, saved.subfolder),
+    "-map",
+    "0:v:0",
+    "-map",
+    "0:a:0",
+    "-f",
+    "null",
+    "-",
+  ]);
 });
 
 test("Redlib inspection recognises Comfy metadata and import retains the original bytes", async () => {
@@ -393,6 +458,13 @@ test("only Reddit links are taken, and nothing is fetched beyond Redlib", async 
       status: 302,
       headers: { location: "http://169.254.169.254/latest/meta-data" },
     }),
+    "/comments/awaystream": page(
+      "External Stream",
+      '<video><source src="/hls/away/master.m3u8"></video>',
+    ),
+    "/hls/away/master.m3u8": new Response(
+      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=250000\nhttps://example.com/video.m3u8\n",
+    ),
   });
   for (const link of [
     "https://example.com/r/pics/comments/abc/",
@@ -407,5 +479,13 @@ test("only Reddit links are taken, and nothing is fetched beyond Redlib", async 
     importRedditPost("https://redd.it/away", "", { fetch: redlib.fetch }),
     /somewhere else/,
   );
-  assert.deepEqual(redlib.asked, ["https://redlib.example.test/comments/away"]);
+  await assert.rejects(
+    importRedditPost("https://redd.it/awaystream", "", { fetch: redlib.fetch }),
+    /unsupported video playlist/,
+  );
+  assert.deepEqual(redlib.asked, [
+    "https://redlib.example.test/comments/away",
+    "https://redlib.example.test/comments/awaystream",
+    "https://redlib.example.test/hls/away/master.m3u8",
+  ]);
 });

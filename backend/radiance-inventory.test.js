@@ -405,14 +405,17 @@ test("Radiance catalogue keeps offering a model after a failed load and exposes 
   assert.equal(cold.failing, undefined);
   assert.equal(cold.constraints.width.max, 1344);
   assert.equal(cold.constraints.height.max, 1344);
+  assert.equal(cold.modelAliases, undefined);
   const twin = [
-    { id: model, state: "cold" },
-    { id: `${model}-refs`, state: "cold" },
+    { id: model, state: "cold", tp: 1 },
+    { id: `${model}-refs`, state: "cold", tp: 2 },
+    { id: `${model}-fast`, state: "cold", tp: 1 },
   ];
   const native = inferModels(radianceInfo(twin), { radiance: twin }).profiles.find(
     (item) => item.id === "custom:qwen-bounds",
   );
   assert.equal(native.constraints.width.max, 2048);
+  assert.deepEqual(native.modelAliases, [`${model}-refs`]);
   const failed = inferModels(nodes, { radiance: [{ id: model, state: "failed" }] }).profiles.find(
     (item) => item.id === "custom:qwen-bounds",
   );

@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
+import { rm, stat, writeFile } from "node:fs/promises";
 
 import { maxPromptCharacters } from "../../shared/queue.ts";
 import { redlibPostId, subredditName } from "../../shared/redlib.ts";
 import type { describeExternalImage } from "../assistant-routes.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { imageRecipe, readImageMetadata } from "../image-metadata.ts";
-import { maxUploadBytes, readStreamUpload, saveUpload } from "../references.ts";
+import { maxUploadBytes, maxVideoBytes, readStreamUpload, saveUpload } from "../references.ts";
+import { muxMp4Audio } from "../video-previews.ts";
 import { storedResultSet } from "./records.ts";
 import { findGalleryItem } from "./store.ts";
 
@@ -17,8 +19,9 @@ type PostMedia = {
   images: RedlibImage[];
   gallery: boolean;
   video?: string;
+  hls?: string;
 };
-type PostAttachment = Pick<PostMedia, "images" | "video">;
+type PostAttachment = Pick<PostMedia, "images" | "video" | "hls">;
 type Describe = (
   image: Parameters<typeof describeExternalImage>[2],
 ) => ReturnType<typeof describeExternalImage>;
@@ -144,12 +147,14 @@ function redditPostMedia(html: string): PostMedia {
         : undefined,
     )
     .find(Boolean);
+  const hls = media.match(/<source\b[^>]*\bsrc="(\/hls\/[\w-]+\/[\w.-]+\.m3u8)"/i)?.[1];
   return {
     title,
     author: html.match(/<a class="post_author[^"]*" href="\/u(?:ser)?\/([\w-]{1,20})"/)?.[1],
     images,
     gallery: figures.length > 0 || images.length > 1,
     video: video && decode(video),
+    hls,
   };
 }
 
@@ -298,8 +303,8 @@ async function readRedditImage(
   };
 }
 
-const singleImagePath = ({ images, video }: PostAttachment) =>
-  images.length === 1 && !video ? images[0].path : undefined;
+const singleImagePath = ({ images, video, hls }: PostAttachment) =>
+  images.length === 1 && !video && !hls ? images[0].path : undefined;
 
 export async function recreateRedditImage(
   link: unknown,
@@ -331,12 +336,12 @@ export async function inspectRedditPost(
 ) {
   const timeout = AbortSignal.timeout(12_000);
   const signal = stop ? AbortSignal.any([timeout, stop]) : timeout;
-  const { author, images, video } = await readPost(link, fetcher, signal);
+  const { author, images, video, hls } = await readPost(link, fetcher, signal);
   const media = {
     author,
     images: images.length,
-    videos: Number(Boolean(video)),
-    recreatable: Boolean(singleImagePath({ images, video })),
+    videos: Number(Boolean(video || hls)),
+    recreatable: Boolean(singleImagePath({ images, video, hls })),
   };
   let checked = 0;
   if (checkMetadata)
@@ -355,25 +360,103 @@ export async function inspectRedditPost(
   return { ...media, metadata, checked };
 }
 
+async function readRedditMp4(fetcher: typeof fetch, route: string, signal?: AbortSignal) {
+  const { response } = await fromRedlib(fetcher, route, signal);
+  if (!response.body || !["video/mp4", "audio/mp4"].includes(responseMime(response))) {
+    await response.body?.cancel();
+    throw new Error("That Reddit video isn't an MP4.");
+  }
+  return response.body;
+}
+
+async function readRedditHls(fetcher: typeof fetch, route: string, name: string) {
+  const signal = AbortSignal.timeout(30_000);
+  const directory = route.slice(0, route.lastIndexOf("/") + 1);
+  const resolve = (file: string, extension: "m3u8" | "mp4") => {
+    if (!/^[\w.-]+$/.test(file) || !file.endsWith(`.${extension}`))
+      throw new Error("Redlib returned an unsupported video playlist.");
+    return directory + file;
+  };
+  const unsupported = () => new Error("Redlib returned an unsupported video playlist.");
+  const playlist = async (file: string) => {
+    const { response } = await fromRedlib(fetcher, file, signal);
+    const text = (await cappedBody(response, 256 * 1024, "That Reddit playlist is too large."))
+      .toString()
+      .trim();
+    if (!text.startsWith("#EXTM3U")) throw unsupported();
+    return text;
+  };
+  const master = await playlist(route);
+  const variant = [...master.matchAll(/^#EXT-X-STREAM-INF:([^\r\n]+)\r?\n([^#\r\n]+)/gm)].sort(
+    (a, b) => bandwidth(b[1]) - bandwidth(a[1]),
+  )[0];
+  if (!variant) throw unsupported();
+  const group = variant[1].match(/(?:^|,)AUDIO="([^"]+)"/)?.[1];
+  const audio = group
+    ? [...master.matchAll(/^#EXT-X-MEDIA:([^\r\n]+)/gm)]
+        .map(([, attributes]) => attributes)
+        .find((attributes) => attributes.match(/(?:^|,)GROUP-ID="([^"]+)"/)?.[1] === group)
+        ?.match(/(?:^|,)URI="([^"]+)"/)?.[1]
+    : undefined;
+  if (group && !audio) throw unsupported();
+  const track = async (file: string, limit = maxVideoBytes) => {
+    const media = await playlist(resolve(file, "m3u8"));
+    const segments = media.split(/\r?\n/).filter((line) => line && !line.startsWith("#"));
+    const source = media.match(/^#EXT-X-MAP:URI="([^"]+)"/m)?.[1];
+    // Reddit's CMAF renditions use byte ranges into one complete MP4 per track.
+    if (
+      !source ||
+      !segments.length ||
+      segments.some((segment) => segment !== source) ||
+      !/^#EXT-X-ENDLIST$/m.test(media.replaceAll("\r", "")) ||
+      /^#EXT-X-KEY:/m.test(media)
+    )
+      throw unsupported();
+    const body = await readRedditMp4(fetcher, resolve(source, "mp4"), signal);
+    return readStreamUpload(body, { name, mime: "video/mp4" }, limit);
+  };
+  const picture = await track(variant[2].trim());
+  if (!audio) return picture;
+  const output = `${picture.file}-muxed`;
+  try {
+    const sound = await track(audio, maxVideoBytes - picture.size);
+    try {
+      await writeFile(output, "", { flag: "wx", mode: 0o600 });
+      await muxMp4Audio(picture.file, sound.file, output);
+      return { ...picture, file: output, size: (await stat(output)).size };
+    } finally {
+      await rm(sound.file, { force: true });
+    }
+  } catch (error) {
+    await rm(output, { force: true });
+    throw error;
+  } finally {
+    await rm(picture.file, { force: true });
+  }
+}
+
+const bandwidth = (attributes: string) =>
+  Number(attributes.match(/(?:^|,)BANDWIDTH=(\d+)/)?.[1] || 0);
+
 /** Saves a Reddit post's attached media as owner-scoped uploads. */
 export async function importRedditPost(
   link: unknown,
   ownerId = "",
   { fetch: fetcher = fetch }: Pick<RedlibOptions, "fetch"> = {},
 ) {
-  const { title, images, gallery, video, route } = await readPost(link, fetcher);
+  const { title, images, gallery, video, hls, route } = await readPost(link, fetcher);
   const source = { url: new URL(route, "https://www.reddit.com").href, title };
   if (!images.length) {
-    if (!video) throw new Error("That Reddit post has no images or downloadable video.");
-    const { response } = await fromRedlib(fetcher, video);
-    const mime = responseMime(response);
-    if (mime !== "video/mp4") {
-      await response.body?.cancel();
-      throw new Error("That Reddit video isn't an MP4.");
-    }
+    if (!video && !hls) throw new Error("That Reddit post has no images or downloadable video.");
     const name = `${(title || "Reddit video").slice(0, 150)}.mp4`;
-    if (!response.body) throw new Error("Redlib returned an empty response.");
-    const upload = await readStreamUpload(response.body, { name, mime });
+    const body = video
+      ? await readRedditMp4(fetcher, video).catch((error) => {
+          if (!hls) throw error;
+        })
+      : undefined;
+    const upload = body
+      ? await readStreamUpload(body, { name, mime: "video/mp4" })
+      : await readRedditHls(fetcher, hls!, name);
     const { item } = await saveUpload({ ...upload, source }, ownerId);
     return { title, items: [item], failed: [] };
   }

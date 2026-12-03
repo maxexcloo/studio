@@ -15,7 +15,12 @@ import { catalogueLoraInfo } from "./lora/info.ts";
 import { keptTriggers, recommendedNegative } from "./lora/prompts.ts";
 import { workflowLoraBase } from "./lora/radiance.ts";
 import { inferModels, workflowFamilyStep } from "./model/models.ts";
-import { checkGuideFrame, radianceImageFits, radianceSongGuide } from "./providers/radiance.ts";
+import {
+  checkGuideFrame,
+  radianceDualGpuAliases,
+  radianceImageFits,
+  radianceSongGuide,
+} from "./providers/radiance.ts";
 
 type Range = ReturnType<typeof nodeRange>;
 type Input = GenerationInput & {
@@ -248,14 +253,14 @@ export function dualGpuImageModel(
     body.kind !== "image" ||
     (!splitBatch && body.count < 2) ||
     body.loras?.length ||
-    !models?.some(({ id, tp }) => id === body.modelName && tp === 1)
+    typeof body.modelName !== "string"
   )
     return;
+  const [twin] = radianceDualGpuAliases(body.modelName, models);
+  if (!twin) return;
   const workflow = getCustomWorkflow(body.workflow, body.profileBackend as string | undefined);
   if (!workflow || !resolveImageMode(workflow, body).controls?.model) return;
-  return [`${body.modelName}-fast`, `${body.modelName}-refs`].find((twin) =>
-    models.some(({ id, tp }) => id === twin && tp === 2),
-  );
+  return twin;
 }
 
 /** Whether every other open job on a worker runs the same profile and LoRAs as `job`. */

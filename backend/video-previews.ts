@@ -240,6 +240,44 @@ function run(
   });
 }
 
+export async function muxMp4Audio(video: string, audio: string, output: string) {
+  const { code } = await run(
+    [
+      "-loglevel",
+      "error",
+      "-xerror",
+      "-y",
+      "-protocol_whitelist",
+      "file",
+      "-f",
+      "mov",
+      "-i",
+      video,
+      "-protocol_whitelist",
+      "file",
+      "-f",
+      "mov",
+      "-i",
+      audio,
+      "-map",
+      "0:v:0",
+      "-map",
+      "1:a:0",
+      "-c",
+      "copy",
+      "-map_metadata",
+      "-1",
+      "-movflags",
+      "+faststart",
+      "-f",
+      "mp4",
+      output,
+    ],
+    { low: true },
+  );
+  if (code !== 0) throw new Error("The Reddit video's picture and sound could not be combined.");
+}
+
 /**
  * A video's picture size (turned the way it plays, so a phone clip shot
  * upright comes out tall) and length, read from the file by ffmpeg. Null

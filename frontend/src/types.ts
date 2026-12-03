@@ -17,6 +17,8 @@ export interface Profile {
   family: string;
   familyName?: string;
   baseModel?: string;
+  /** Registered alternate GPU placements of this profile's model. */
+  modelAliases?: string[];
   variantLabel?: string;
   recipe?: { modelLabel?: string; label?: string; conditioning?: string };
   workerIds?: string[];

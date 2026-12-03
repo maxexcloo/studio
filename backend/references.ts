@@ -81,7 +81,7 @@ type ReferenceGeneration = {
 type Worker = Parameters<typeof comfy>[0];
 
 export const maxUploadBytes = 25 * 1024 * 1024;
-const maxVideoBytes = 200 * 1024 * 1024;
+export const maxVideoBytes = 200 * 1024 * 1024;
 const megabytes = (bytes: number) => Math.round(bytes / 1024 / 1024);
 const maxPixels = 80_000_000;
 const acceptedMimes = new Set(imageMimes);
@@ -149,6 +149,7 @@ async function sweepUploadsInFlight() {
 export async function readStreamUpload(
   body: ReadableStream<Uint8Array>,
   { name, mime }: { name: string; mime: string },
+  limit = maxVideoBytes,
 ): Promise<StreamUpload> {
   await fs.promises.mkdir(uploadsInFlight, { recursive: true });
   await sweepUploadsInFlight();
@@ -160,8 +161,7 @@ export async function readStreamUpload(
       async function* (chunks) {
         for await (const chunk of chunks) {
           size += chunk.length;
-          if (size > maxVideoBytes)
-            throw new Error(`Videos can be up to ${megabytes(maxVideoBytes)} MB.`);
+          if (size > limit) throw new Error(`Videos can be up to ${megabytes(maxVideoBytes)} MB.`);
           yield chunk;
         }
       },
