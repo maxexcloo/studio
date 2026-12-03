@@ -28,7 +28,7 @@ import { KubernetesEngine } from "../runtime/kubernetes.ts";
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-integration-runtime-");
 const { withPreferredDefaults } = await import("../model/catalogue.ts");
 const { createGuideLog, registerGenerateTools } = await import("./generate.js");
-const { presetPlacement } = await import("./gpu.js");
+const { presetPlacement } = await import("./gpu.ts");
 const { registerMcpRoutes } = await import("./mcp.js");
 const { McpMedia } = await import("./media.js");
 
