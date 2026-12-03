@@ -1,5 +1,5 @@
 import { usageStatisticsSetting } from "../shared/usage-statistics.ts";
-import { personalFeatures } from "./account-policy.js";
+import { personalFeatures } from "./account-policy.ts";
 import {
   accountPreferences,
   saveAccountPreferences,

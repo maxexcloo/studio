@@ -280,7 +280,7 @@ export function createInbox(options: {
   /** The account's recurring issues with a suggested rule. */
   issues(ownerId: string): Issue[];
   writer: InboxWriter | null;
-  /** The owner's text writer (account-policy.js `promptWriter`). */
+  /** The owner's text writer (account-policy.ts `promptWriter`). */
   text(ownerId: string): PromptWriter;
   /** Whether the text model is reachable. */
   online(): Promise<boolean>;

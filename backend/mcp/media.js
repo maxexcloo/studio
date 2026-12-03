@@ -24,7 +24,7 @@ import {
   selectedResolution,
   withResolution,
 } from "../../shared/resolution.ts";
-import { accessFeatures } from "../account-policy.js";
+import { accessFeatures } from "../account-policy.ts";
 import { maxMaskBytes } from "../comfy/inpaint.ts";
 import { customImageBatchSize } from "../custom-workflows.js";
 import { animateProfile, frameSize } from "../domain/animate-profile.ts";

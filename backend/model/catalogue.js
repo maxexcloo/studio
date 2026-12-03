@@ -1,5 +1,5 @@
 import { isCloudProfile } from "../../shared/profiles.ts";
-import { mayUseFeature, visibleGenerationProfiles } from "../account-policy.js";
+import { mayUseFeature, visibleGenerationProfiles } from "../account-policy.ts";
 import {
   allowedProfile,
   forgetWorkerProfiles,

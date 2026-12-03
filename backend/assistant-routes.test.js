@@ -19,7 +19,7 @@ const {
   imageFromDataUrl,
 } = await import("./assistant-routes.js");
 const { createAssistant } = await import("./assistant.js");
-const { builtInAccessProfile, effectiveAccountAccess } = await import("./account-policy.js");
+const { builtInAccessProfile, effectiveAccountAccess } = await import("./account-policy.ts");
 const { findDirectRoute } = await import("./domain/direct-route.ts");
 // A synthetic Uncensored preset/theme, so an account with Uncensored Models has one to see: the
 // live deployment's own uncensored wording is not test data.

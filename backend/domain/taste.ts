@@ -165,7 +165,7 @@ export interface TasteRecord extends Omit<StoredTaste, keyof TasteWords>, TasteR
   scores: Map<string, TasteScore>;
 }
 /**
- * What an account's text work asks for (account-policy.js `promptWriter`): where its Text runs and
+ * What an account's text work asks for (account-policy.ts `promptWriter`): where its Text runs and
  * its default model on each side.
  */
 export interface PromptWriter {
@@ -751,7 +751,7 @@ export function createTaste({
     ownerId: string,
     query: { since?: number; before?: number; sample: number },
   ) => TasteItem[];
-  /** The owner's text writer (account-policy.js `promptWriter`). */
+  /** The owner's text writer (account-policy.ts `promptWriter`). */
   promptWriter?: (ownerId: string) => PromptWriter | undefined;
   updates?: () => boolean;
   online?: () => Promise<boolean>;

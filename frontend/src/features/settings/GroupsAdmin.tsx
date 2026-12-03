@@ -57,7 +57,7 @@ const featureLabels: Record<string, { label: string; description: string }> = {
   },
 };
 const features = Object.entries(featureLabels);
-/** A group ID from its name, in the form the server takes (backend/account-policy.js validAccountKey). */
+/** A group ID from its name, in the form the server takes (backend/account-policy.ts validAccountKey). */
 const groupId = (name: string) =>
   name
     .normalize("NFKD")
@@ -86,7 +86,7 @@ function GroupEditor({
       name: "",
       allModels: false,
       generationProfiles: [],
-      // As the server reads a group without them (backend/account-policy.js).
+      // As the server reads a group without them (backend/account-policy.ts).
       features: { characters: true, dream: true, promptAssistant: true },
     },
   });

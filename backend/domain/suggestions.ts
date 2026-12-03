@@ -478,7 +478,7 @@ export function createSuggestions({
   ) => Promise<WritingTarget | null>;
   /** The owner's attached reference images in order, with captions when the writer cannot see them. */
   draftReferences?: (ownerId: string, ids: string[]) => Promise<DraftReference[]>;
-  /** The owner's text writer (account-policy.js `promptWriter`). */
+  /** The owner's text writer (account-policy.ts `promptWriter`). */
   promptWriter?: (ownerId: string) => PromptWriter | undefined;
   /** The labels of a Templates kind's fixed options, which suggestions never repeat. */
   fixed?: (kind: (typeof fixedKinds)[keyof typeof fixedKinds]) => string[];

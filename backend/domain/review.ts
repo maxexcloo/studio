@@ -93,7 +93,7 @@ export function createReview(options: {
   projects(ownerId: string): Project[];
   /** Whether the owner's results may be read with the uncensored model. */
   explicit(ownerId: string): boolean;
-  /** The owner's text writer (account-policy.js `promptWriter`). */
+  /** The owner's text writer (account-policy.ts `promptWriter`). */
   text(ownerId: string): PromptWriter;
   /** A small (≤512 px) copy of the image, or null when there is none. */
   image(item: ReviewItem): Promise<ModelImage | null>;

@@ -4,7 +4,7 @@ import { cardsOff, maxCharacterImages } from "../shared/characters.ts";
 import { profileForRun } from "../shared/profiles.ts";
 import { maxProjectBrief, projectBriefTextFields } from "../shared/projects.ts";
 import { imageChangeActions } from "../shared/suggestions.ts";
-import { mayUseFeature, promptWriter } from "./account-policy.js";
+import { mayUseFeature, promptWriter } from "./account-policy.ts";
 import { changeTemplateGroups, upsamplerModels } from "./assistant-presets.ts";
 /**
  * The prompt assistant's routes. Every route is account-scoped: it needs the Prompt Assistant
@@ -204,7 +204,7 @@ export function registerAssistantRoutes(
     };
   };
   const refuse = (status, error) => ({ refusal: { status, payload: { error } } });
-  /** The account's prompt writer (account-policy.js `promptWriter`). */
+  /** The account's prompt writer (account-policy.ts `promptWriter`). */
   const writerOf = (account) => promptWriter(account);
   const writingProfile = (listed, body, withLoras = false) => {
     const hasReferences = body?.hasReferences === true;

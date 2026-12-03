@@ -28,7 +28,7 @@ export function createTitler(options: {
   writer: TitleWriter | null;
   idle(): boolean;
   allowed(ownerId: string): boolean;
-  /** The owner's text writer (account-policy.js `promptWriter`). */
+  /** The owner's text writer (account-policy.ts `promptWriter`). */
   text(ownerId: string): PromptWriter;
   items(since?: number, after?: TitleItem, ownerId?: string): Iterable<TitleItem>;
   /** The title the item's owner already has for the same prompt, if any. */

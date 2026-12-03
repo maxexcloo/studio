@@ -1,6 +1,6 @@
 import type { Application, Request } from "express";
 
-import { mayUseGenerationProfile } from "./account-policy.js";
+import { mayUseGenerationProfile } from "./account-policy.ts";
 import {
   deleteImportedWorkflow,
   isStudioProfile,
