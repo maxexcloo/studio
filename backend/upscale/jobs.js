@@ -352,6 +352,17 @@ function waitForOpen(socket) {
  * Plans one image's upscale, already staged in ComfyUI as `imageName`: the
  * upscale arrow on a finished image. Smart upscale as part of a run is
  * combined-run.ts.
+ * @param {{
+ *   item: {
+ *     id: string, ownerId?: string, type?: string, model?: string,
+ *     settings?: Record<string, unknown>, width?: number, height?: number, prompt?: string
+ *   },
+ *   imageName?: string,
+ *   quality: string,
+ *   target?: number,
+ *   faceDetail?: boolean,
+ *   customWorkflow?: ReturnType<typeof import("../custom-workflows.ts").getCustomWorkflow>
+ * }} request
  */
 export function prepareUpscale({
   item,
