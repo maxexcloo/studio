@@ -65,7 +65,7 @@ import {
 } from "./prompt-checks.ts";
 import { compactGuide } from "./prompting.js";
 import { uploadResultPrefix } from "./reference-uploads.js";
-import { output, shortPrompt } from "./results.js";
+import { output, shortPrompt } from "./results.ts";
 import {
   asksForCloud,
   chooseProfile,

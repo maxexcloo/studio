@@ -1328,7 +1328,11 @@ export class McpMedia {
     });
   }
   /** Current comparisons of these jobs, with the exact chosen output ready for Reuse. */
-  async comparisons(owner, jobIds, { scope = "", signal } = {}) {
+  async comparisons(
+    owner,
+    jobIds,
+    { scope = "", signal = /** @type {AbortSignal | undefined} */ (undefined) } = {},
+  ) {
     if (!jobIds.length) return [];
     const query = new URLSearchParams({ jobIds: [...new Set(jobIds)].join(",") });
     const { comparisons } = await this.request(
@@ -1581,7 +1585,16 @@ export class McpMedia {
       mcpOutputPath(item?.url) ? [this.outputFeedback(jobId, index, item)] : [],
     );
   }
-  async job(owner, jobId, seconds = 0, { signal, credential, interval = 2000 } = {}) {
+  async job(
+    owner,
+    jobId,
+    seconds = 0,
+    {
+      signal = /** @type {AbortSignal | undefined} */ (undefined),
+      credential,
+      interval = 2000,
+    } = {},
+  ) {
     this.own(owner, jobId);
     const deadline = Date.now() + seconds * 1000;
     while (true) {
@@ -1872,7 +1885,12 @@ export class McpMedia {
     return item;
   }
   /** The gallery record of an owned job's finished output `index`, if there is one. */
-  async finishedOutput(owner, jobId, index, { settings = false, signal } = {}) {
+  async finishedOutput(
+    owner,
+    jobId,
+    index,
+    { settings = false, signal = /** @type {AbortSignal | undefined} */ (undefined) } = {},
+  ) {
     this.own(owner, jobId);
     const { items = [] } = await this.request(
       "GET",
@@ -2229,7 +2247,11 @@ export class McpMedia {
     );
   }
   /** A review of ended jobs' outputs (settle) as one picture, with what each ran. */
-  async review(owner, targets, { scope = "", signal, brief = true } = {}) {
+  async review(
+    owner,
+    targets,
+    { scope = "", signal = /** @type {AbortSignal | undefined} */ (undefined), brief = true } = {},
+  ) {
     const records = [];
     const tiles = [];
     for (const { jobId, index } of targets) {
@@ -2325,7 +2347,16 @@ export class McpMedia {
     };
   }
   /** A finished job or selected output as markdown, otherwise the job's link and state. */
-  async result(owner, jobId, seconds = 0, { index, scope = "", signal } = {}) {
+  async result(
+    owner,
+    jobId,
+    seconds = 0,
+    {
+      index = /** @type {number | undefined} */ (undefined),
+      scope = "",
+      signal = /** @type {AbortSignal | undefined} */ (undefined),
+    } = {},
+  ) {
     const job = await this.job(owner, jobId, seconds, { signal });
     const ref = this.refOf(jobId, index);
     const label = ref ? `${ref[0].toUpperCase()}${ref.slice(1)}` : "Studio result";
