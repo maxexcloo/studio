@@ -8,14 +8,54 @@ import path from "node:path";
 import { isCivitaiHost } from "../../shared/civitai.ts";
 import { civitaiJson, limitedBody } from "../civitai/access.js";
 import { civitaiLink, versionResource } from "../civitai/import.js";
-import { hfFetch, hfRevision } from "../hf-access.ts";
+import { type HfFile, type HfRequest, hfFetch, hfRevision } from "../hf-access.ts";
 import { civitaiAvailability } from "./availability.js";
 import { catalogueKinds } from "./catalogue.js";
 import { civitaiOffers, hfOffers } from "./offers.ts";
 
+export type CivitaiFile = {
+  hashes?: { SHA256?: string };
+  id?: number;
+  metadata?: { fp?: string; size?: string };
+  name: string;
+  primary?: boolean;
+  sizeKB?: number;
+};
+export type CivitaiModel = {
+  description?: string;
+  id?: number;
+  mode?: string;
+  modelVersions?: CivitaiVersion[];
+  name?: string;
+  nsfw?: boolean;
+  nsfwLevel?: number;
+  type?: string;
+};
+export type CivitaiVersion = {
+  baseModel?: string;
+  description?: string;
+  files?: CivitaiFile[];
+  id?: number;
+  model?: CivitaiModel;
+  modelId?: number;
+  name?: string;
+  settings?: { strength?: unknown };
+};
+type CivitaiOptions = {
+  familiesOf?: (base: string) => readonly string[];
+  gguf?: boolean;
+  json?: typeof civitaiJson;
+  now?: number;
+};
+type HfPlacement = {
+  tags?: readonly unknown[];
+  card?: { instance_prompt?: unknown };
+  header?: Record<string, unknown> | null;
+};
+
 const modelFolders = new Set(Object.keys(catalogueKinds));
 /** Plain text from a Civitai description (HTML), for the catalogue. */
-export function plainDescription(html, limit = 10000) {
+export function plainDescription(html: unknown, limit = 10000) {
   if (typeof html !== "string") return "";
   return html
     .replace(/<(br|\/p|\/li|\/h\d)\s*\/?>/gi, "\n")
@@ -34,15 +74,16 @@ export function plainDescription(html, limit = 10000) {
 }
 
 /** Whether Civitai marks a model NSFW, or true when it says nothing (never assumed safe). */
-export function civitaiUncensored(model = {}) {
+export function civitaiUncensored(model: Pick<CivitaiModel, "nsfw" | "nsfwLevel"> = {}) {
   if (typeof model?.nsfw === "boolean" && model.nsfw) return true;
-  if (Number.isFinite(model?.nsfwLevel)) return (model.nsfwLevel & ~3) !== 0;
+  if (typeof model?.nsfwLevel === "number" && Number.isFinite(model.nsfwLevel))
+    return (model.nsfwLevel & ~3) !== 0;
   if (typeof model?.nsfw === "boolean") return model.nsfw;
   return true;
 }
 
 /** Both Civitai links for one version. */
-export function civitaiLinks(modelId, versionId) {
+export function civitaiLinks(modelId?: number, versionId?: number) {
   const query = versionId ? `?modelVersionId=${versionId}` : "";
   return {
     civitaiCom: `https://civitai.com/models/${modelId}${query}`,
@@ -51,7 +92,7 @@ export function civitaiLinks(modelId, versionId) {
 }
 
 /** Which kind of link this is, without fetching anything. */
-export function detectLink(value) {
+export function detectLink(value: unknown) {
   let url;
   try {
     url = new URL(String(value || "").trim());
@@ -70,7 +111,7 @@ export function detectLink(value) {
   throw new Error("Paste a link from civitai.com, civitai.red or huggingface.co.");
 }
 
-const roleOf = (folder) => catalogueKinds[folder] || "model";
+const roleOf = (folder: string) => catalogueKinds[folder as keyof typeof catalogueKinds] || "model";
 
 /**
  * A Civitai model or version link: the version's primary file as one resource, the catalogue
@@ -79,16 +120,21 @@ const roleOf = (folder) => catalogueKinds[folder] || "model";
  * family ids; `gguf` says whether the worker has the GGUF loader.
  */
 export async function resolveCivitaiModel(
-  value,
-  { json = civitaiJson, now = Date.now(), familiesOf = () => [], gguf = false } = {},
+  value: unknown,
+  {
+    json = civitaiJson,
+    now = Date.now(),
+    familiesOf = () => [],
+    gguf = false,
+  }: CivitaiOptions = {},
 ) {
   const { id, versionId } = civitaiLink(value, "models");
-  const model = await json(`models/${id}`);
+  const model: CivitaiModel | null = await json(`models/${id}`);
   if (!model || Number(model.id) !== id) throw new Error("That Civitai model is unavailable.");
   const versions = Array.isArray(model.modelVersions) ? model.modelVersions : [];
   const chosenId = versionId || versions[0]?.id;
   if (!chosenId) throw new Error("This model has no available versions.");
-  const fetched = await json(`model-versions/${chosenId}`);
+  const fetched: CivitaiVersion | null = await json(`model-versions/${chosenId}`);
   if (Number(fetched?.modelId ?? id) !== id)
     throw new Error("That version belongs to another model. Check the link.");
   const version = {
@@ -216,7 +262,10 @@ const adapterTensor =
  * folder. A repository's LoRA tags place only files that neither tells apart, since a repository
  * such as PrunaAI/P-H3-Image-Comfy tags itself `lora` for the one adapter beside its full model.
  */
-export function hfFolder(filePath, { tags = [], card = {}, header = null } = {}) {
+export function hfFolder(
+  filePath: string,
+  { tags = [], card = {}, header = null }: HfPlacement = {},
+) {
   const name = filePath.toLowerCase();
   const tensors = header ? Object.keys(header).filter((key) => key !== "__metadata__") : [];
   const adapter = tensors.length ? tensors.some((key) => adapterTensor.test(key)) : null;
@@ -241,8 +290,8 @@ export function hfFolder(filePath, { tags = [], card = {}, header = null } = {})
 const maxHeaderBytes = 32 * 1024 * 1024;
 
 /** A Hugging Face file's safetensors header, read with two range requests, or null. */
-async function hfHeader(url, request) {
-  const read = async (start, end) => {
+async function hfHeader(url: string, request: HfRequest): Promise<Record<string, unknown> | null> {
+  const read = async (start: number, end: number) => {
     const response = await request(url, {
       headers: { range: `bytes=${start}-${end}` },
       signal: AbortSignal.timeout(30000),
@@ -272,7 +321,7 @@ const maxHeaders = 24;
 const headerConcurrency = 4;
 
 /** A Hugging Face link split into owner, repo, revision and (for a file) its path. */
-export function parseHfLink(value) {
+export function parseHfLink(value: unknown) {
   let url;
   try {
     url = new URL(String(value || "").trim());
@@ -314,11 +363,15 @@ export function parseHfLink(value) {
  * A Hugging Face file link imports that file; a repository (or folder) link lists its SafeTensors
  * and GGUF files, each optional unless there is only one. Gated repositories use the saved token.
  */
-export async function resolveHuggingFace(value, { request = hfFetch, gguf = false } = {}) {
+export async function resolveHuggingFace(
+  value: unknown,
+  { request = hfFetch, gguf = false }: { request?: HfRequest; gguf?: boolean } = {},
+) {
   const link = parseHfLink(value);
   const { owner, repo } = link;
   const metadata = await hfRevision(`${owner}/${repo}`, link.revision, { request });
-  if (!/^[a-f0-9]{40}$/i.test(metadata.sha || ""))
+  const revision = metadata.sha;
+  if (!revision || !/^[a-f0-9]{40}$/i.test(revision))
     throw new Error("Hugging Face didn't return an exact revision.");
   const tags = Array.isArray(metadata.tags) ? metadata.tags.map(String) : [];
   const card = metadata.cardData && typeof metadata.cardData === "object" ? metadata.cardData : {};
@@ -342,13 +395,13 @@ export async function resolveHuggingFace(value, { request = hfFetch, gguf = fals
   if (!files.length) throw new Error("This repository has no SafeTensors or GGUF files.");
   const uncensored = tags.includes("not-for-all-audiences") ? true : null;
   const repoUrl = `https://huggingface.co/${owner}/${repo}`;
-  const fileUrl = (item) =>
-    `${repoUrl}/resolve/${metadata.sha}/${item.rfilename.split("/").map(encodeURIComponent).join("/")}`;
+  const fileUrl = (item: HfFile) =>
+    `${repoUrl}/resolve/${revision}/${item.rfilename.split("/").map(encodeURIComponent).join("/")}`;
   // Files whose name doesn't place them are placed by their header.
   const unplaced = files
     .filter((item) => /\.safetensors$/i.test(item.rfilename) && hfFolder(item.rfilename).guessed)
     .slice(0, maxHeaders);
-  const headers = new Map();
+  const headers = new Map<HfFile, Awaited<ReturnType<typeof hfHeader>>>();
   for (let at = 0; at < unplaced.length; at += headerConcurrency)
     await Promise.all(
       unplaced
@@ -357,9 +410,8 @@ export async function resolveHuggingFace(value, { request = hfFetch, gguf = fals
     );
   const resources = files.map((item) => {
     const file = path.posix.basename(item.rfilename);
-    const sha256 = /^[a-f0-9]{64}$/i.test(item.lfs?.sha256 || "")
-      ? item.lfs.sha256.toLowerCase()
-      : "";
+    const hash = item.lfs?.sha256 || "";
+    const sha256 = /^[a-f0-9]{64}$/i.test(hash) ? hash.toLowerCase() : "";
     const bytes = Number(item.lfs?.size || item.size || 0);
     const { folder, guessed } = hfFolder(item.rfilename, {
       tags,
@@ -370,7 +422,7 @@ export async function resolveHuggingFace(value, { request = hfFetch, gguf = fals
     const spec =
       sha256 && modelFolders.has(folder)
         ? {
-            id: `hf:${owner}/${repo}:${metadata.sha}:${item.rfilename}`,
+            id: `hf:${owner}/${repo}:${revision}:${item.rfilename}`,
             file,
             folder,
             label: file,
@@ -378,13 +430,13 @@ export async function resolveHuggingFace(value, { request = hfFetch, gguf = fals
             sha256,
             bytes,
             baseModel,
-            sourceUrl: `${repoUrl}/blob/${metadata.sha}/${item.rfilename}`,
+            sourceUrl: `${repoUrl}/blob/${revision}/${item.rfilename}`,
           }
         : null;
     return {
       role: roleOf(folder),
       name: file,
-      version: metadata.sha.slice(0, 7),
+      version: revision.slice(0, 7),
       want: {
         file,
         folder,
@@ -393,9 +445,9 @@ export async function resolveHuggingFace(value, { request = hfFetch, gguf = fals
         source: {
           provider: "hf",
           repo: `${owner}/${repo}`,
-          revision: metadata.sha,
+          revision: revision,
           path: item.rfilename,
-          url: `${repoUrl}/blob/${metadata.sha}/${item.rfilename}`,
+          url: `${repoUrl}/blob/${revision}/${item.rfilename}`,
         },
       },
       supported: Boolean(spec),
@@ -420,7 +472,7 @@ export async function resolveHuggingFace(value, { request = hfFetch, gguf = fals
           siblings,
           chosenPath: link.filePath,
           repo: `${owner}/${repo}`,
-          revision: metadata.sha,
+          revision: revision,
           folder: resources[0].want.folder,
           gguf,
         })
@@ -435,7 +487,7 @@ export async function resolveHuggingFace(value, { request = hfFetch, gguf = fals
       : [];
   return {
     title: `${owner}/${repo}`,
-    version: metadata.sha.slice(0, 7),
+    version: revision.slice(0, 7),
     baseModel,
     type: resources.length === 1 ? resources[0].role : "repository",
     uncensored,
@@ -447,17 +499,17 @@ export async function resolveHuggingFace(value, { request = hfFetch, gguf = fals
       .filter(Boolean)
       .join("\n\n")
       .slice(0, 12000),
-    links: { hf: link.filePath ? `${repoUrl}/blob/${metadata.sha}/${link.filePath}` : repoUrl },
+    links: { hf: link.filePath ? `${repoUrl}/blob/${revision}/${link.filePath}` : repoUrl },
     gated: Boolean(metadata.gated),
     resources,
     offers,
     /** A LoRA file's catalogue patch, built per resource when it is written. */
-    entryFor: (resource) =>
+    entryFor: (resource: (typeof resources)[number]) =>
       resource.want.folder !== "loras"
         ? null
         : {
             title: `${repo}${resources.length > 1 ? ` · ${resource.want.file}` : ""}`.slice(0, 300),
-            version: metadata.sha.slice(0, 7),
+            version: revision.slice(0, 7),
             baseModel,
             ...(instance.length ? { triggers: instance } : {}),
             description: plainDescription(
@@ -470,7 +522,7 @@ export async function resolveHuggingFace(value, { request = hfFetch, gguf = fals
             source: {
               provider: "hf",
               repo: `${owner}/${repo}`,
-              revision: metadata.sha,
+              revision: revision,
               path: resource.want.source.path,
             },
           },

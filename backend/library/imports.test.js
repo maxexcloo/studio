@@ -7,7 +7,7 @@ import test from "node:test";
 import { closeRuntimeDatabase, runtimeDatabase } from "../persistence/runtime.ts";
 import { createCatalogueStore } from "./catalogue.js";
 import { createImportEngine, createImportStore, importId, publicImport } from "./imports.js";
-import { detectLink } from "./sources.js";
+import { detectLink } from "./sources.ts";
 
 const quiet = { info: () => {}, warn: () => {} };
 const tempDir = (t) => {
