@@ -29,8 +29,8 @@ const { mergeWorkerModels, moveTargets, noteWorkerProfiles, noteWorkerReachable,
 const { readEditableProfile, saveEditableProfile, validateProfileText } =
   await import("./editor.js");
 const { generationSettings } = await import("../gallery/records.js");
-const { timingKey } = await import("../generation-timing.js");
-const { generationEstimate, recordGeneration } = await import("../timings.js");
+const { timingKey } = await import("../domain/generation-timing.ts");
+const { generationEstimate, recordGeneration } = await import("../domain/timings.ts");
 const { loadWorkflowPreferences, saveWorkflowPreferences } =
   await import("../workflow-catalogue.js");
 const { McpMedia } = await import("../mcp/media.js");

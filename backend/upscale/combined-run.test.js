@@ -9,7 +9,7 @@ test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const { modelFiles } = await import("./weights.js");
 const { dropsAutoUpscale, pairRunOutputs, planRunUpscale } = await import("./combined-run.js");
 const { nextProgress } = await import("../domain/progress-phase.ts");
-const { RunTimer } = await import("../generation-timing.js");
+const { RunTimer } = await import("../domain/generation-timing.ts");
 
 const combo = (values) => ["COMBO", { options: values }];
 const info = {

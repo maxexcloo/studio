@@ -20,7 +20,7 @@ type Probe = Pick<
   ServiceEndpoint,
   "state" | "reason" | "checkedAt" | "device" | "version" | "memoryTotal" | "memoryFree"
 >;
-/** A worker's work from the queue (queue-eta.js workerLoads); `freeAt` is null while unknown. */
+/** A worker's work from the queue (domain/queue-eta.ts workerLoads); `freeAt` is null while unknown. */
 interface WorkerLoad {
   busy: boolean;
   current?: string;

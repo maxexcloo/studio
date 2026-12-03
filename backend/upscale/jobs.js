@@ -5,12 +5,13 @@ import { workerUrl } from "../comfy/backends.js";
 import { comfy, comfyOn, normalizeComfyError } from "../comfy/comfy.js";
 import { cancelPrompt, promptTracker } from "../comfy/queue.js";
 import { forgetComfyRun } from "../comfy/traces.js";
+import { recordUpscale, upscaleEstimate } from "../domain/timings.ts";
+import { upscaleWork } from "../domain/upscale-timing.ts";
 import { outputsFrom } from "../gallery/records.js";
 import { deleteGalleryFiles, findGalleryItem, updateGalleryJob } from "../gallery/store.js";
 import { nameSavesForRun, saveIntoStudioFolder } from "../graphs.js";
 import { jobs, setTerminalJob, trackUpscale } from "../jobs.js";
 import { ingestRunResults, removeComfyFiles } from "../media-store.js";
-import { recordUpscale, upscaleEstimate } from "../timings.js";
 import { workerById } from "../workers.js";
 import {
   availableUpscaleModel,
@@ -26,7 +27,6 @@ import {
   submitStandalone,
   waitForStandalone,
 } from "./standalone.js";
-import { upscaleWork } from "./timing.js";
 
 export function findUpscaleTarget(id) {
   return findGalleryItem({ named: [id] }) || null;
@@ -152,7 +152,7 @@ export async function runUpscaleJob(
       startedAt: new Date().toISOString(),
       error: "",
     });
-    // How long it should take, from every SeedVR2 upscale here before (upscale/timing.js).
+    // How long it should take, from every SeedVR2 upscale here before (domain/upscale-timing.ts).
     const learn = {
       quality: plan.quality,
       model: plan.model || "",

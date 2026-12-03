@@ -26,7 +26,7 @@ const { putGalleryItems, galleryItems, pageGallery, updateGalleryJob } =
   await import("./gallery/store.js");
 const { readImageMetadata } = await import("./image-metadata.js");
 const { mediaFile } = await import("./media-paths.js");
-const { recordGeneration } = await import("./timings.js");
+const { recordGeneration } = await import("./domain/timings.ts");
 const sharp = (await import("sharp")).default;
 const { createGenerationSubmission } = await import("./generation-routes.js");
 const { RadianceClient } = await import("./providers/radiance.ts");

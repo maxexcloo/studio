@@ -7,6 +7,7 @@ import { accountAccessForId } from "./account-store.js";
 import { writeCivitaiParameters } from "./civitai/civitai.js";
 import { logEvent } from "./crash-log.js";
 import { getCustomWorkflow } from "./custom-workflows.js";
+import { generationEstimate, recordGeneration } from "./domain/timings.ts";
 import { describeFailure } from "./failures.js";
 import { replaceGalleryJob, updateGalleryJob } from "./gallery/store.js";
 import { customWorkflowGraph } from "./graphs.js";
@@ -31,7 +32,6 @@ import {
   clipReferenceForAccount,
   preparedReference,
 } from "./references.js";
-import { generationEstimate, recordGeneration } from "./timings.js";
 import { workerById } from "./workers.js";
 import { markWorkflowUsed } from "./workflow-catalogue.js";
 import { resolveImageMode } from "./workflow-modes.js";

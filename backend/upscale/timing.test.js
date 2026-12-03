@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { addUpscale, estimateUpscale, upscaleLeftMs, upscaleWork } from "./timing.js";
+import {
+  addUpscale,
+  estimateUpscale,
+  upscaleLeftMs,
+  upscaleWork,
+} from "../domain/upscale-timing.ts";
 
 const sample = (history, work, ms, extra = {}) =>
   addUpscale(history, { quality: "balanced", model: "seedvr2_7b.safetensors", work, ms, ...extra });

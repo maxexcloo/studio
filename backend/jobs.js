@@ -4,11 +4,19 @@ import { workerUrl } from "./comfy/backends.js";
 import { comfy, comfyOn, normalizeComfyError, noteComfyReachable } from "./comfy/comfy.js";
 import { cancelPrompt, promptTracker } from "./comfy/queue.js";
 import { forgetComfyRun } from "./comfy/traces.js";
+import { RunTimer, completedTiming, remainingMs, slowSteps } from "./domain/generation-timing.ts";
 import { nextProgress } from "./domain/progress-phase.ts";
+import {
+  generationEstimate,
+  generationWarm,
+  recordGeneration,
+  recordUpscale,
+  upscaleEstimate,
+} from "./domain/timings.ts";
+import { upscaleLeftMs, upscaleWork } from "./domain/upscale-timing.ts";
 import { describeFailure } from "./failures.js";
 import { generationSettings, outputsFrom } from "./gallery/records.js";
 import { replaceGalleryJob, updateGalleryJob, updateGalleryJobPreviews } from "./gallery/store.js";
-import { RunTimer, completedTiming, remainingMs, slowSteps } from "./generation-timing.js";
 import { customWorkflowGraph, nameSavesForRun } from "./graphs.js";
 import {
   ingestRunResults,
@@ -18,16 +26,8 @@ import {
 } from "./media-store.js";
 import { warmNewOutputs } from "./media-warmup.js";
 import { runRadianceJob } from "./radiance-jobs.js";
-import {
-  generationEstimate,
-  generationWarm,
-  recordGeneration,
-  recordUpscale,
-  upscaleEstimate,
-} from "./timings.js";
 import { missedUpscaleState, pairRunOutputs, runUpscaleState } from "./upscale/combined-run.js";
 import { noteWorkerUpscale } from "./upscale/graph.js";
-import { upscaleLeftMs, upscaleWork } from "./upscale/timing.js";
 import { defaultWorkerId, isRadianceWorker, workerById } from "./workers.js";
 import { markWorkflowUsed } from "./workflow-catalogue.js";
 
@@ -154,7 +154,7 @@ const runTimings = new Map();
  * How long is left of a job, or null when there is nothing honest to say: a
  * generation by its live steps and learned estimate, plus its Smart upscale
  * when it has one; an upscale by what SeedVR2 has taken here before
- * (upscale/timing.js). Once the upscale is running, its own clock is all that is left.
+ * (domain/upscale-timing.ts). Once the upscale is running, its own clock is all that is left.
  */
 function leftMsFor(timing, now = Date.now()) {
   const up = timing.upscale || null;
@@ -518,7 +518,7 @@ async function runJob(id, body, { prepare = null, store } = {}) {
     const pairs = embed?.pairs || [];
     timing.timer = new RunTimer(prompt, { endNodes: pairs.map((pair) => pair.base) });
     if (embed) {
-      // Its upscale is part of the run's time: learned from every SeedVR2 upscale here (upscale/timing.js).
+      // Its upscale is part of the run's time: learned from every SeedVR2 upscale here (domain/upscale-timing.ts).
       const work = upscaleWork({
         width: embed.plan?.estimatedWidth,
         height: embed.plan?.estimatedHeight,

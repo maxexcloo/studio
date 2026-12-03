@@ -27,7 +27,7 @@ import {
   sharedProfileFields,
   userWorkflowsDir,
 } from "../custom-workflows.js";
-import { renameTimingKeys } from "../timings.js";
+import { renameTimingKeys } from "../domain/timings.ts";
 import { repointWorkflowPreferences } from "../workflow-catalogue.js";
 import { createEditableProfile, listEditableProfiles, readEditableProfile } from "./editor.js";
 import { conflict, guideStore, hashOf, profileStore } from "./store.js";

@@ -473,7 +473,7 @@ export function upscaleGraph(body, info = {}, { worker, stats, now = Date.now() 
       inputs: { images: ["5", 0], filename_prefix: `${outputFolderName}/upscale` },
     };
   }
-  // The weight it runs on, which is what its timing is learned by (upscale/timing.js).
+  // The weight it runs on, which is what its timing is learned by (domain/upscale-timing.ts).
   return { graph, plan: { ...plan, model: dit.file } };
 }
 

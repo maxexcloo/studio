@@ -18,7 +18,64 @@
  * stands in until this one has its own), sizes not far outside what it has
  * seen, and recent predictions that landed within about 30%.
  */
-import { isSampler } from "./domain/progress-phase.ts";
+import { isSampler, type nextProgress } from "./progress-phase.ts";
+
+type TimingInput = {
+  model?: unknown;
+  profileId?: unknown;
+  workflow?: unknown;
+  profileBackend?: unknown;
+  kind?: unknown;
+  width?: unknown;
+  height?: unknown;
+  count?: unknown;
+  frames?: unknown;
+  referenceAssets?: unknown;
+  refs?: unknown;
+  tiledDecode?: unknown;
+  family?: unknown;
+  steps?: unknown;
+};
+
+type RunResult = {
+  runMs: number;
+  stepMs?: number | null;
+  steps?: number;
+  setupMs?: number | null;
+  tailMs?: number | null;
+};
+
+export type TimingRun = RunResult & {
+  key: string;
+  at: string;
+  w: number;
+  asked: number;
+  warm: boolean;
+  fam?: string;
+  refs?: number;
+  tiled?: number;
+  error?: number;
+};
+
+type EstimateOptions = { now?: number; warm?: boolean };
+type RunEstimate = {
+  totalMs: number;
+  setupMs: number | null;
+  stepMs: number | null;
+  steps: number;
+  tailMs: number | null;
+  trusted: boolean;
+  warm: boolean;
+};
+type TimingStage = {
+  firstT: number;
+  firstV: number;
+  lastT: number;
+  lastV: number;
+  max: number;
+};
+type TimingGraph = NonNullable<Parameters<typeof nextProgress>[0]>;
+type TimingMessage = Parameters<typeof nextProgress>[1];
 
 // Kept per model, size and whether it reads images, so a week at 2K keeps the 1K runs.
 const RUNS_PER_BUCKET = 30;
@@ -35,14 +92,14 @@ const DEFAULT_EXPONENT = 1.15;
 const WARM_WINDOW_MS = 30 * 60_000;
 
 /** Which history a run belongs to: its kind and the model or workflow it ran, on a combined profile's backend. */
-export function timingKey(body = {}) {
+export function timingKey(body: TimingInput = {}) {
   const model = String(body.model || body.profileId || body.workflow || "").trim();
   const backend = body.profileBackend ? `@${body.profileBackend}` : "";
   return model ? `${body.kind === "video" ? "video" : "image"}:${model}${backend}` : "";
 }
 
 /** The work one step does, in megapixels × batch × frames. */
-export function workUnits(body = {}) {
+export function workUnits(body: TimingInput = {}) {
   const pixels = (Number(body.width) || 0) * (Number(body.height) || 0);
   if (!pixels) return 0;
   const count = Math.max(1, Number(body.count) || 1);
@@ -51,15 +108,17 @@ export function workUnits(body = {}) {
 }
 
 /** What else shapes a run's time besides its size: the images it reads, and decoding in tiles. */
-export function runVariant(body = {}) {
+export function runVariant(body: TimingInput = {}) {
   const images = Array.isArray(body.referenceAssets)
     ? body.referenceAssets.length
     : Math.max(0, Number(body.refs) || 0);
   return { refs: images, tiled: Boolean(body.tiledDecode) };
 }
 
-export const median = (values) => {
-  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+export const median = (values: readonly (number | null | undefined)[]) => {
+  const sorted = values
+    .filter((value): value is number => Number.isFinite(value))
+    .sort((a, b) => a - b);
   if (!sorted.length) return null;
   const middle = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
@@ -70,25 +129,26 @@ export const median = (values) => {
  * Timestamps are passed in, so it can be fed recorded messages in tests.
  */
 export class RunTimer {
+  executionStartedAt: number | null = null;
+  runAt: number | null = null;
+  private endAt: number | null = null;
+  private readonly graph: TimingGraph;
+  private readonly endNodes: Set<string>;
+  private readonly segments: TimingStage[] = [];
+  private readonly active = new Map<string, TimingStage>();
+
   /** `endNodes`: save nodes whose output ends the generation proper (Smart upscale runs on after them). */
-  constructor(graph = {}, { endNodes = [] } = {}) {
+  constructor(graph: TimingGraph = {}, { endNodes = [] }: { endNodes?: readonly unknown[] } = {}) {
     this.graph = graph;
     this.endNodes = new Set(endNodes.map(String));
-    this.executionStartedAt = null;
-    this.runAt = null;
-    this.endAt = null;
-    // One segment per sampler run: its first and latest reported step. A
-    // sampler that starts counting again (a second pass) opens a new one.
-    this.segments = [];
-    this.active = new Map();
   }
 
-  classOf(node) {
+  private classOf(node: unknown) {
     const id = String(node ?? "");
     return this.graph?.[id]?.class_type || this.graph?.[id.split(/[.:]/)[0]]?.class_type || "";
   }
 
-  note(message, now = Date.now()) {
+  note(message: TimingMessage, now = Date.now()) {
     const data = message?.data || {};
     if (message?.type === "execution_start") {
       this.executionStartedAt ??= now;
@@ -173,16 +233,24 @@ export class RunTimer {
 }
 
 /** Saved timings use observed events; stage boundaries inferred from progress are estimates. */
-export function completedTiming(timer, submittedAt, result = timer?.result()) {
+export function completedTiming(
+  timer: RunTimer,
+  submittedAt?: number,
+  result: RunResult | null = timer?.result(),
+) {
   if (!result) return null;
-  const timing = { runMs: Math.round(result.runMs) };
+  const timing: Record<string, number> = { runMs: Math.round(result.runMs) };
   if (result.stepMs) timing.stepMs = Math.round(result.stepMs);
-  if (Number.isFinite(timer.executionStartedAt)) {
-    if (Number.isFinite(submittedAt) && submittedAt <= timer.executionStartedAt)
+  if (timer.executionStartedAt !== null && Number.isFinite(timer.executionStartedAt)) {
+    if (
+      submittedAt !== undefined &&
+      Number.isFinite(submittedAt) &&
+      submittedAt <= timer.executionStartedAt
+    )
       timing.queueMs = Math.round(timer.executionStartedAt - submittedAt);
     if (Number.isFinite(result.setupMs) && Number.isFinite(result.tailMs)) {
-      timing.setupMs = Math.min(timing.runMs, Math.round(result.setupMs));
-      timing.finishMs = Math.min(timing.runMs - timing.setupMs, Math.round(result.tailMs));
+      timing.setupMs = Math.min(timing.runMs, Math.round(Number(result.setupMs)));
+      timing.finishMs = Math.min(timing.runMs - timing.setupMs, Math.round(Number(result.tailMs)));
       timing.samplingMs = timing.runMs - timing.setupMs - timing.finishMs;
     }
   }
@@ -190,16 +258,16 @@ export function completedTiming(timer, submittedAt, result = timer?.result()) {
 }
 
 /** Whether a run of `key` now would likely find its model loaded: the last run used it, recently. */
-export function isWarm(history = [], key, now = Date.now()) {
+export function isWarm(history: readonly TimingRun[] = [], key?: string, now = Date.now()) {
   const last = history[history.length - 1];
   return Boolean(last && last.key === key && now - Date.parse(last.at) < WARM_WINDOW_MS);
 }
 
 /** How fast a step's cost grows with work, from the sizes this model has run at. */
-export function workExponent(runs) {
+export function workExponent(runs: readonly Pick<TimingRun, "w" | "stepMs">[]) {
   const points = runs
-    .filter((run) => run.stepMs > 0 && run.w > 0)
-    .map((run) => [Math.log(run.w), Math.log(run.stepMs)]);
+    .filter((run) => Number(run.stepMs) > 0 && run.w > 0)
+    .map((run) => [Math.log(run.w), Math.log(Number(run.stepMs))]);
   if (points.length < 3) return DEFAULT_EXPONENT;
   const xs = points.map(([x]) => x);
   // Too little spread in size to tell growth from noise.
@@ -217,7 +285,11 @@ export function workExponent(runs) {
  * tailMs, trusted }`, or null with too little to go on. `trusted` is false
  * while recent predictions for this model missed by more than about 30%.
  */
-export function estimateRun(history = [], body = {}, { now = Date.now(), warm: knownWarm } = {}) {
+export function estimateRun(
+  history: readonly TimingRun[] = [],
+  body: TimingInput = {},
+  { now = Date.now(), warm: knownWarm }: EstimateOptions = {},
+): RunEstimate | null {
   const key = timingKey(body);
   const w = workUnits(body);
   if (!key || !w) return null;
@@ -245,32 +317,33 @@ export function estimateRun(history = [], body = {}, { now = Date.now(), warm: k
   const alike = runs.filter((run) => Boolean(run.warm) === warm);
   const setupPool = alike.length >= 2 ? alike : runs;
   // Runs near this size, when there are enough; else all of them, along the curve.
-  const near = (pool) => {
+  const near = (pool: TimingRun[]) => {
     const close = pool.filter((run) => Math.abs(Math.log(run.w / w)) <= Math.log(NEAR_SIZE));
     return close.length >= NEAR_RUNS ? close : pool;
   };
   // Misses at another size say little about this one: a few bad 2K guesses don't silence 1K.
-  const errorsOf = (pool) =>
+  const errorsOf = (pool: TimingRun[]) =>
     pool
       .map((run) => run.error)
       .filter(Number.isFinite)
       .slice(-5);
   const nearErrors = errorsOf(near(runs));
   const errors = nearErrors.length >= 2 ? nearErrors : errorsOf(runs);
-  const trusted = errors.length < 2 || median(errors) <= TRUSTED_ERROR;
+  const trusted = errors.length < 2 || Number(median(errors)) <= TRUSTED_ERROR;
 
-  const stepped = runs.filter((run) => run.stepMs > 0);
+  const stepped = runs.filter((run) => Number(run.stepMs) > 0);
   if (stepped.length >= need) {
     const k = workExponent(stepped);
-    const stepMs = median(near(stepped).map((run) => run.stepMs / run.w ** k)) * w ** k;
+    const stepMs =
+      Number(median(near(stepped).map((run) => Number(run.stepMs) / run.w ** k))) * w ** k;
     // A two-pass workflow samples more steps than the steps setting; keep its ratio.
     const asked = Number(body.steps) || 0;
     const ratio = median(
-      stepped.filter((run) => run.asked > 0).map((run) => run.steps / run.asked),
+      stepped.filter((run) => run.asked > 0).map((run) => Number(run.steps) / run.asked),
     );
     const steps = asked
       ? Math.round(asked * (ratio || 1))
-      : Math.round(median(stepped.map((run) => run.steps)));
+      : Math.round(Number(median(stepped.map((run) => run.steps))));
     const setupMs =
       median(setupPool.map((run) => run.setupMs).filter((ms) => ms !== null && ms !== undefined)) ??
       0;
@@ -278,7 +351,9 @@ export function estimateRun(history = [], body = {}, { now = Date.now(), warm: k
     const decoded = stepped.filter((run) => Boolean(run.tiled) === variant.tiled);
     const tailMs =
       (median(
-        near(decoded.length >= NEAR_RUNS ? decoded : stepped).map((run) => run.tailMs / run.w),
+        near(decoded.length >= NEAR_RUNS ? decoded : stepped).map(
+          (run) => Number(run.tailMs) / run.w,
+        ),
       ) ?? 0) * w;
     const totalMs = setupMs + steps * stepMs + tailMs;
     return {
@@ -311,13 +386,25 @@ export function estimateRun(history = [], body = {}, { now = Date.now(), warm: k
  * before it started, so later estimates know how far off they have been.
  */
 export function addRun(
-  history = [],
-  { body, result, predicted = null, warm = false, at = new Date().toISOString() },
+  history: TimingRun[] = [],
+  {
+    body,
+    result,
+    predicted = null,
+    warm = false,
+    at = new Date().toISOString(),
+  }: {
+    body: TimingInput;
+    result?: RunResult | null;
+    predicted?: Pick<RunEstimate, "totalMs"> | null;
+    warm?: boolean;
+    at?: string;
+  },
 ) {
   const key = timingKey(body);
   const w = workUnits(body);
   if (!key || !w || !result?.runMs) return history;
-  const run = {
+  const run: TimingRun = {
     key,
     at,
     w,
@@ -334,8 +421,8 @@ export function addRun(
     Object.assign(run, {
       stepMs: Math.round(result.stepMs * 10) / 10,
       steps: result.steps,
-      setupMs: Math.round(result.setupMs),
-      tailMs: Math.round(result.tailMs),
+      setupMs: Math.round(Number(result.setupMs)),
+      tailMs: Math.round(Number(result.tailMs)),
     });
   if (predicted?.totalMs)
     run.error = Math.round((Math.abs(result.runMs - predicted.totalMs) / result.runMs) * 100) / 100;
@@ -359,7 +446,11 @@ export function addRun(
  * speed while sampling (trustworthy on its own), the learned estimate before
  * and after. Null when there is nothing honest to say.
  */
-export function remainingMs(timer, estimate, now = Date.now()) {
+export function remainingMs(
+  timer?: RunTimer | null,
+  estimate?: RunEstimate | null,
+  now = Date.now(),
+) {
   const usable = estimate?.trusted ? estimate : null;
   if (!timer || timer.runAt === null) return usable ? usable.totalMs : null;
   const current = timer.current();
@@ -378,7 +469,7 @@ export function remainingMs(timer, estimate, now = Date.now()) {
 }
 
 /** Steps well slower than this model's usual: the sign of a GPU out of memory, not of loading. */
-export function slowSteps(result, estimate) {
+export function slowSteps(result?: RunResult | null, estimate?: RunEstimate | null) {
   return Boolean(
     result?.stepMs && estimate?.trusted && estimate.stepMs && result.stepMs > estimate.stepMs * 2.5,
   );

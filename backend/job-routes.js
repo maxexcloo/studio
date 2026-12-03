@@ -1,8 +1,8 @@
 import { pausedReason } from "../shared/queue.ts";
 import { ownerIdForRequest } from "./account-ownership.js";
 import { directRoute } from "./domain/direct-route.ts";
+import { queueSchedule } from "./domain/queue-eta.ts";
 import { unconfirmedCancel } from "./domain/routes.ts";
-import { queueSchedule } from "./queue-eta.js";
 
 /**
  * A job's status and its cancellation, and cancelling all of an account's unfinished work, read

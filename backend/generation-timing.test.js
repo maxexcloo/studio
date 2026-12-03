@@ -13,7 +13,7 @@ import {
   timingKey,
   workExponent,
   workUnits,
-} from "./generation-timing.js";
+} from "./domain/generation-timing.ts";
 
 const graph = {
   3: { class_type: "KSampler" },

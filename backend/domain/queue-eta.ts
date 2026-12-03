@@ -1,31 +1,41 @@
-import { pausedReason } from "../shared/queue.ts";
-import { upscaleQualities } from "../shared/upscale.ts";
-import { listSchedule } from "./domain/eta.ts";
-import { mediaRank } from "./domain/queue.ts";
-import { jobs, queueClearsAt } from "./jobs.js";
-import { generationEstimate, upscaleEstimate } from "./timings.js";
-import { upscalePlan } from "./upscale/graph.js";
-import { upscaleWork } from "./upscale/timing.js";
-import { listWorkers } from "./workers.js";
+import type { GenerationInput } from "../../frontend/src/types.ts";
+import { pausedReason } from "../../shared/queue.ts";
+import { upscaleQualities } from "../../shared/upscale.ts";
+import { jobs, queueClearsAt } from "../jobs.js";
+import { upscalePlan } from "../upscale/graph.js";
+import { listWorkers } from "../workers.js";
+import { listSchedule } from "./eta.ts";
+import { type GenerationQueue, mediaRank } from "./queue.ts";
+import type { OwnedJob } from "./store.ts";
+import { generationEstimate, upscaleEstimate } from "./timings.ts";
+import { upscaleWork } from "./upscale-timing.ts";
 
 /**
  * What one run of `input` should take here, its Smart upscale (`autoUpscale`) included, or null
  * until the estimates are trusted. `warm` says whether its model is already loaded.
  */
-export function runEstimate(input, { now = Date.now(), warm } = {}) {
+export function runEstimate(
+  input: Partial<GenerationInput>,
+  { now = Date.now(), warm }: { now?: number; warm?: boolean } = {},
+) {
   const estimate = generationEstimate(input, { now, warm });
   if (!estimate?.trusted) return null;
-  const quality = input.autoUpscale?.quality;
-  if (input.kind === "video" || !upscaleQualities.includes(quality)) return estimate.totalMs;
+  const smart = input.autoUpscale as {
+    quality?: unknown;
+    target?: unknown;
+    faceDetail?: unknown;
+  } | null;
+  const quality = upscaleQualities.find((option) => option === smart?.quality);
+  if (input.kind === "video" || !smart || !quality) return estimate.totalMs;
   const plan = upscalePlan({
     width: input.width,
     height: input.height,
     quality,
-    target: Number(input.autoUpscale.target) || 0,
+    target: Number(smart.target) || 0,
   });
   const upscale = upscaleEstimate({
     quality,
-    faceDetail: Boolean(input.autoUpscale.faceDetail),
+    faceDetail: Boolean(smart.faceDetail),
     work: upscaleWork({
       width: plan.estimatedWidth,
       height: plan.estimatedHeight,
@@ -38,17 +48,22 @@ export function runEstimate(input, { now = Date.now(), warm } = {}) {
 const waitingStatuses = new Set(["starting", "queued", "waiting", "writing"]);
 
 /**
- * When the local work waiting in Studio's queue should be done, list-scheduled (domain/eta.ts) onto
+ * When the local work waiting in Studio's queue should be done, list-scheduled (eta.ts) onto
  * whichever worker frees first after what it already runs: work being handed to its worker first,
  * then the rest in queue order, each on its own worker or, for Automatic work, any worker that could
  * take it. `ahead(job)` limits it to the jobs that would go before new work. Returns each job's end
  * and when each `worker:<id>` resource is free after them, null where that is unknown.
  */
-export function queueSchedule(queue, { now = Date.now(), ahead = () => true } = {}) {
-  const freeAt = new Map(
-    listWorkers().map((worker) => [`worker:${worker.id}`, queueClearsAt(now, worker.id)]),
-  );
-  const tier = (job) => (job.status === "starting" ? -1 : mediaRank(job));
+export function queueSchedule(
+  queue: GenerationQueue,
+  {
+    now = Date.now(),
+    ahead = () => true,
+  }: { now?: number; ahead?: (job: OwnedJob) => boolean } = {},
+) {
+  const freeAt = new Map<string, number | null>();
+  for (const { id } of listWorkers()) freeAt.set(`worker:${id}`, queueClearsAt(now, id));
+  const tier = (job: OwnedJob) => (job.status === "starting" ? -1 : mediaRank(job));
   const waiting = queue.store
     .openJobs()
     .filter(
@@ -77,11 +92,11 @@ export function queueSchedule(queue, { now = Date.now(), ahead = () => true } = 
  * Each worker's work for its status (runtime/services.ts), by worker id: the queue's load and when
  * it should be free of its running and waiting work, null when unknown.
  */
-export function workerLoads(queue, now = Date.now()) {
+export function workerLoads(queue: GenerationQueue, now = Date.now()) {
   const loads = queue.loads();
   const { freeAt } = queueSchedule(queue, { now });
   return new Map(
-    listWorkers().map((worker) => {
+    listWorkers().map((worker: { id: string }) => {
       const resource = `worker:${worker.id}`;
       return [
         worker.id,
@@ -89,7 +104,7 @@ export function workerLoads(queue, now = Date.now()) {
           ...(loads.get(resource) ?? { busy: false, queued: 0, model: "" }),
           freeAt: freeAt.get(resource) ?? null,
         },
-      ];
+      ] as const;
     }),
   );
 }
