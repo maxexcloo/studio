@@ -29,7 +29,7 @@ import { acceptedWork, workloadQueue } from "./domain/workload-queue.ts";
 import { withPngText } from "./gallery/png-text.ts";
 import { storedWritingRecord } from "./gallery/records.js";
 import { galleryItem, galleryItems, replaceGalleryJob, updateGalleryJob } from "./gallery/store.js";
-import type { createGenerationSubmission } from "./generation-routes.js";
+import type { createGenerationSubmission } from "./generation-routes.ts";
 import { jobs, setTerminalJob } from "./jobs.js";
 import { workflowLoraBase } from "./lora/radiance.js";
 import { ingestRunResults, removeComfyFiles } from "./media-store.ts";
@@ -161,7 +161,7 @@ export function createGenerationQueue({
     return workerWorkloads(workerById(job.backend));
   }
   const queueAdapter = createGenerationQueueAdapter({
-    // Radiance gives a run both cards only while every other job there runs the same model (generation-routes.js).
+    // Radiance gives a run both cards only while every other job there runs the same model (generation-routes.ts).
     submitGeneration: (job, account, residentModel) =>
       generationRoutes.submitGeneration(job, account, {
         residentModel,

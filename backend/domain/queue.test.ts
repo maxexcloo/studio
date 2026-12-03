@@ -2517,7 +2517,7 @@ test("a running job whose worker refuses connections cancels at once; one that t
       },
       jobs: live,
       items: () => [],
-      accountForOwner: () => ({ authenticated: true }),
+      accountForOwner: (userId) => ({ authenticated: true, userId, role: "user" }),
       cancelPrompt: () => worker(),
       settled: async (job) => {
         released.push(job.id);
@@ -2618,7 +2618,7 @@ test("Only a refusal marked permanent fails a generation for good", async () => 
     submitGeneration: async () => answers.shift()!,
     jobs: new Map(),
     items: () => [],
-    accountForOwner: () => ({ authenticated: true }),
+    accountForOwner: (userId) => ({ authenticated: true, userId, role: "user" }),
     cancelPrompt: async () => undefined,
   });
   const job = { id: "j", ownerId: "alice" } as OwnedJob;

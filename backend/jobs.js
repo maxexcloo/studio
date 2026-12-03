@@ -499,7 +499,16 @@ function showReconnecting(id, run, on) {
  * upscale (upscale/combined-run.js) returns the graph with its upscale and which save
  * node each upscale belongs to, or `{ skipped }` saying why there is none.
  */
-async function runJob(id, body, { prepare = null, store } = {}) {
+async function runJob(
+  id,
+  body,
+  {
+    prepare = /** @type {((graph: import("./domain/workflow-modes.ts").Graph) => Promise<object>) | null} */ (
+      null
+    ),
+    store = /** @type {import("./domain/store.ts").Store | undefined} */ (undefined),
+  } = {},
+) {
   const worker = body.comfyBackend;
   if (isRadianceWorker(workerById(worker)))
     return runRadianceJob(id, body, workerById(worker), { store });

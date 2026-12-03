@@ -34,7 +34,15 @@ export function dropsAutoUpscale({
  * goes ahead without one. The face pass is a nicety: without what it needs the
  * upscale still runs.
  */
-export function planRunUpscale(graph, body, info, customWorkflow = null, stats) {
+export function planRunUpscale(
+  graph,
+  body,
+  info,
+  customWorkflow = /** @type {ReturnType<typeof import("../custom-workflows.ts").getCustomWorkflow>} */ (
+    null
+  ),
+  stats,
+) {
   const quality = normalizeQuality(body.autoUpscale?.quality);
   const target = Number(body.autoUpscale?.target) || 0;
   const label = targetLabels[target] || tierLabels[quality] || "";
