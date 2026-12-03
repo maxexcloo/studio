@@ -133,6 +133,8 @@ function Browser({
     setTrail((pages) => [...pages, page]);
     onPage(next);
   };
+  const followRelated = (next: CivitaiPage) =>
+    follow(next.view === "model" ? next : { ...next, ratings: search.ratings });
   const back = () => {
     onPage(trail.at(-1) ?? listing);
     setTrail((pages) => pages.slice(0, -1));
@@ -363,7 +365,7 @@ function Browser({
       onClose={onClose}
     >
       {page.view === "model" ? (
-        <CivitaiModel key={page.id} id={page.id} admin={admin} onPage={follow} />
+        <CivitaiModel key={page.id} id={page.id} admin={admin} onPage={followRelated} />
       ) : page.view === "models" ? (
         <Models page={page} onPage={follow} />
       ) : (
@@ -375,7 +377,7 @@ function Browser({
           admin={admin}
           onPage={(next) => {
             setOpened(undefined);
-            follow(next);
+            followRelated(next);
           }}
           onClose={() => setOpened(undefined)}
         />

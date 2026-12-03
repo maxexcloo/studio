@@ -298,11 +298,16 @@ test("Civitai searches prompts and tags already loaded and follows a media tag @
 }) => {
   await fixtures(page);
   const asked = await civitai(page);
-  await page.goto("/images?" + new URLSearchParams({ civitai: "/images" }));
+  await page.goto("/images?" + new URLSearchParams({ civitai: "/images?rating=1" }));
   const browser = page.getByRole("dialog", { name: "Browse Civitai" });
   await browser.getByRole("button", { name: "Image by painter" }).click();
   await page.getByRole("button", { name: "wildlife", exact: true }).click();
-  await expect.poll(() => asked.at(-1)).toContain("tagId=17");
+  await expect
+    .poll(() => {
+      const { searchParams } = new URL(asked.at(-1) || "/", page.url());
+      return [searchParams.get("tagId"), searchParams.getAll("rating")];
+    })
+    .toEqual(["17", ["1"]]);
   await browser.getByRole("button", { name: "Filter Civitai" }).click();
   const search = page.getByRole("textbox", { name: "Search Loaded Media" });
   await search.fill("heron in ink");
