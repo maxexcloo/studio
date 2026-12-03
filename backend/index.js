@@ -53,7 +53,7 @@ import {
   setListeningPort,
 } from "./comfy/comfy.ts";
 import { registerComfyMediaRoutes } from "./comfy/media-routes.ts";
-import { cancelPrompt } from "./comfy/queue.js";
+import { cancelPrompt } from "./comfy/queue.ts";
 import { forgetComfyRun } from "./comfy/traces.ts";
 import { customImageBatchSize, loadCustomWorkflows, userWorkflowsDir } from "./custom-workflows.ts";
 import { registerDeploymentRoutes } from "./deployment-routes.ts";

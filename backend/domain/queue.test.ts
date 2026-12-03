@@ -2506,7 +2506,7 @@ test("a running job whose worker refuses connections cancels at once; one that t
   const store = new Store(openDatabase(":memory:"));
   const live = new Map<string, Record<string, unknown>>();
   const released: string[] = [];
-  // What comfy/queue.js cancelPrompt answers for a refused connection; anything else throws.
+  // What comfy/queue.ts cancelPrompt answers for a refused connection; anything else throws.
   let worker = async () => "unreachable";
   const queue = new GenerationQueue(
     store,
