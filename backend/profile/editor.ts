@@ -1,7 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import type { Express } from "express";
+
 import {
+  type StudioDocument,
   backendIdsOf,
   metadataFromJson,
   profileBackendLabels,
@@ -10,18 +13,36 @@ import {
   validateGraph,
   workflowMissingFiles,
 } from "../custom-workflows.ts";
-import { directRoute } from "../domain/direct-route.ts";
+import { type RouteAccount, type RouteRun, directRoute } from "../domain/direct-route.ts";
 import { adminRefusal, fromChat } from "../http/route-access.ts";
 import { writeBytesFile } from "../persistence/json-store.ts";
 import { isRadianceNode } from "../providers/radiance.ts";
 import { logWarning } from "../runtime/crash-log.ts";
 import { guideStore, hashOf, profileStore, validId } from "./store.ts";
 
+type NodeInfo = Record<string, unknown>;
+type VersionOptions = {
+  baseHash?: string;
+  by?: string;
+  info?: NodeInfo | null;
+  origin?: string;
+  aiDrafted?: boolean;
+  note?: string;
+};
+type ProfileHandler = (
+  ...args: Parameters<RouteRun>
+) => Record<string, unknown> | Promise<Record<string, unknown>>;
+type EditorOptions = {
+  objectInfo?: (kind?: string) => Promise<NodeInfo | null>;
+  onSaved?: (id: string) => unknown;
+  accountName?: (account: RouteAccount) => string;
+};
+
 /**
  * Studio owns editable runtime profiles and their version history; ai is a read-only seed.
  */
-const fileFor = (id) => path.join(userWorkflowsDir, `${id}.json`);
-const metaOf = (raw) => raw?.studio;
+const fileFor = (id: string) => path.join(userWorkflowsDir, `${id}.json`);
+const metaOf = (raw: StudioDocument | null | undefined) => raw?.studio;
 
 /** Every profile file Studio holds, by its file name. */
 export function listEditableProfiles() {
@@ -32,7 +53,7 @@ export function listEditableProfiles() {
     .filter((name) => name.endsWith(".json") && !name.startsWith("."))
     .map((name) => {
       const id = name.slice(0, -5);
-      let raw = null;
+      let raw: StudioDocument | null = null;
       try {
         raw = JSON.parse(fs.readFileSync(path.join(userWorkflowsDir, name), "utf8"));
       } catch {
@@ -53,14 +74,14 @@ export function listEditableProfiles() {
         aiDrafted: version?.aiDrafted === true,
         uncensored: meta.uncensored === true,
         // A combined profile's current backend.
-        ...(backendIdsOf(raw).length ? { backend: profileOnBackend(raw).backend } : {}),
+        ...(raw && backendIdsOf(raw).length ? { backend: profileOnBackend(raw).backend } : {}),
       };
     })
     .filter((item) => validId(item.id))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function readEditableProfile(id) {
+export function readEditableProfile(id: string) {
   if (!validId(id) || !fs.existsSync(fileFor(id)))
     throw Object.assign(new Error("That model was not found."), { status: 404 });
   const text = fs.readFileSync(fileFor(id), "utf8");
@@ -73,7 +94,7 @@ export function readEditableProfile(id) {
 }
 
 /** Whether a profile id is in use now or was ever held by Studio (so a new draft never reuses it). */
-export function profileIdTaken(id) {
+export function profileIdTaken(id: string) {
   return (
     !validId(id) ||
     fs.existsSync(fileFor(id)) ||
@@ -85,9 +106,9 @@ export function profileIdTaken(id) {
  * Adds a new profile, checked like any edit, as its first version with its origin and draft marker.
  */
 export function createEditableProfile(
-  id,
-  text,
-  { by = "", info = null, origin = "ai", aiDrafted = true, note = "" } = {},
+  id: string,
+  text: unknown,
+  { by = "", info = null, origin = "ai", aiDrafted = true, note = "" }: VersionOptions = {},
 ) {
   if (!validId(id))
     throw Object.assign(
@@ -112,7 +133,7 @@ export function createEditableProfile(
 }
 
 /** Clears AI-Drafted on a profile: an administrator reviewed it, so it follows access profiles. */
-export function approveEditableProfile(id, { by = "", baseHash = "" } = {}) {
+export function approveEditableProfile(id: string, { by = "", baseHash = "" } = {}) {
   const { hash } = readEditableProfile(id);
   if (baseHash && baseHash !== hash)
     throw Object.assign(
@@ -122,28 +143,28 @@ export function approveEditableProfile(id, { by = "", baseHash = "" } = {}) {
   return profileStore({ workflowsDir: userWorkflowsDir }).approve(id, { by });
 }
 
-const controlTargets = (meta) =>
-  Object.entries(meta?.controls || {}).filter(
-    ([, value]) => value && typeof value === "object" && "node" in value,
-  );
-
 /**
  * Checks edited text before it is saved. Errors stop the save: it must parse,
  * keep its id, name the profile, carry a valid graph and point every control at
  * a node and input that exist. Warnings don't: node types and model files
  * ComfyUI doesn't know, or ComfyUI being unreachable to ask.
- * @param {string} id
- * @param {unknown} text
- * @param {{ info?: Record<string, unknown> | null }} [options]
  */
-export function validateProfileText(id, text, { info = null } = {}) {
+export function validateProfileText(
+  id: string,
+  text: unknown,
+  { info = null }: { info?: NodeInfo | null } = {},
+) {
   const errors = [];
-  const warnings = [];
-  let raw;
+  const warnings: string[] = [];
+  let raw: StudioDocument;
   try {
     raw = JSON.parse(String(text ?? ""));
   } catch (error) {
-    return { ok: false, errors: [`Not valid JSON: ${error.message}`], warnings };
+    return {
+      ok: false,
+      errors: [`Not valid JSON: ${error instanceof Error ? error.message : String(error)}`],
+      warnings,
+    };
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw))
     return { ok: false, errors: ["The profile must be a JSON object."], warnings };
@@ -183,7 +204,11 @@ export function validateProfileText(id, text, { info = null } = {}) {
 }
 
 /** The graph and control checks for one single-graph profile (`where` prefixes each message). */
-function checkGraph(raw, id, { info, where = "" }) {
+function checkGraph(
+  raw: StudioDocument,
+  id: string,
+  { info, where = "" }: { info: NodeInfo | null; where?: string },
+) {
   const errors = [];
   const warnings = [];
   const meta = metaOf(raw);
@@ -197,10 +222,11 @@ function checkGraph(raw, id, { info, where = "" }) {
     workflow = metadataFromJson(raw, fileFor(id));
     validateGraph(workflow.graph);
   } catch (error) {
-    errors.push(`${where}${error.message}`);
+    errors.push(`${where}${error instanceof Error ? error.message : String(error)}`);
   }
   if (workflow && meta) {
-    for (const [key, target] of controlTargets(meta)) {
+    for (const [key, target] of Object.entries(meta.controls || {})) {
+      if (!target || typeof target !== "object" || !("node" in target)) continue;
       const node = workflow.graph?.[String(target.node)];
       if (!node)
         errors.push(
@@ -216,7 +242,7 @@ function checkGraph(raw, id, { info, where = "" }) {
     ];
     const radiance = nodeTypes.some(isRadianceNode);
     const backend = radiance ? "Radiance" : "ComfyUI";
-    if (Object.keys(info || {}).some((type) => radiance === isRadianceNode(type))) {
+    if (info && Object.keys(info).some((type) => radiance === isRadianceNode(type))) {
       // Radiance writes its own outputs. These two nodes only describe them in the profile.
       const unknown = nodeTypes.filter(
         (type) => type && !info[type] && !(radiance && ["SaveImage", "SaveVideo"].includes(type)),
@@ -241,9 +267,15 @@ function checkGraph(raw, id, { info, where = "" }) {
  * so, and any other save clears the marker.
  */
 export function saveEditableProfile(
-  id,
-  text,
-  { baseHash = "", by = "", info = null, origin = "studio", aiDrafted = false } = {},
+  id: string,
+  text: unknown,
+  {
+    baseHash = "",
+    by = "",
+    info = null,
+    origin = "studio",
+    aiDrafted = false,
+  }: VersionOptions = {},
 ) {
   const current = readEditableProfile(id);
   if (baseHash && baseHash !== current.hash)
@@ -265,7 +297,7 @@ export function saveEditableProfile(
  * Points every profile that names `from` at `to` instead (a Library update's new file), each as a
  * new version that keeps its AI-Drafted marker. Returns the names of the profiles it moved.
  */
-export function repointProfiles(from, to, { by = "update" } = {}) {
+export function repointProfiles(from: string, to: string, { by = "update" } = {}) {
   if (!from || !to || from === to) return [];
   const versions = profileStore({ workflowsDir: userWorkflowsDir }).metas();
   const moved = [];
@@ -281,7 +313,9 @@ export function repointProfiles(from, to, { by = "update" } = {}) {
       moved.push(profile.name);
     } catch (error) {
       // It keeps the old file, which then stays for it.
-      logWarning(`Couldn't move the ${profile.name} profile to ${to}: ${error.message}`);
+      logWarning(
+        `Couldn't move the ${profile.name} profile to ${to}: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   }
   return moved;
@@ -289,9 +323,9 @@ export function repointProfiles(from, to, { by = "update" } = {}) {
 
 /** Restores an earlier version as a new version, checked like any edit. */
 export function revertEditableProfile(
-  id,
-  version,
-  { by = "", baseHash = "", info = null, origin = "studio" } = {},
+  id: string,
+  version: number,
+  { by = "", baseHash = "", info = null, origin = "studio" }: VersionOptions = {},
 ) {
   const store = profileStore({ workflowsDir: userWorkflowsDir });
   const old = store.version(id, version);
@@ -305,19 +339,26 @@ export function revertEditableProfile(
 }
 
 /** A failed profile route's answer: the error's status (400 by default) and any check results. */
-export const failure = (error) => ({
-  status: error.status || 400,
-  payload: {
-    error: error.message,
-    ...(error.checked ? { errors: error.checked.errors, warnings: error.checked.warnings } : {}),
-  },
-});
+export const failure = (value: unknown) => {
+  const error = value as {
+    status?: number;
+    message?: string;
+    checked?: { errors?: string[]; warnings?: string[] };
+  };
+  return {
+    status: error?.status || 400,
+    payload: {
+      error: error?.message,
+      ...(error?.checked ? { errors: error.checked.errors, warnings: error.checked.warnings } : {}),
+    },
+  };
+};
 
 /**
  * An administrator's Library › Profiles route, shared with MCP's admin tools (domain/direct-route.ts):
  * it answers `{ ok: true, ...handler(account, input) }`, or a thrown error with its status.
  */
-export function profileRoute(app, method, path, handler) {
+export function profileRoute(app: object, method: string, path: string, handler: ProfileHandler) {
   directRoute(app, method, path, async (account, input) => {
     const refused = adminRefusal(account);
     if (refused) return refused;
@@ -330,10 +371,10 @@ export function profileRoute(app, method, path, handler) {
 }
 
 export function registerProfileEditorRoutes(
-  app,
-  { objectInfo = async () => null, onSaved = () => {}, accountName = () => "" } = {},
+  app: Express,
+  { objectInfo = async () => null, onSaved = () => {}, accountName = () => "" }: EditorOptions = {},
 ) {
-  const info = async (kind) => {
+  const info = async (kind?: string) => {
     try {
       return await objectInfo(kind);
     } catch {
@@ -344,7 +385,8 @@ export function registerProfileEditorRoutes(
     res.setHeader("Cache-Control", "no-store");
     next();
   });
-  const route = (method, path, handler) => profileRoute(app, method, path, handler);
+  const route = (method: string, path: string, handler: ProfileHandler) =>
+    profileRoute(app, method, path, handler);
   route("GET", "/api/profiles/editable", () => {
     const guides = guideStore();
     const stored = guides.read();
@@ -381,7 +423,7 @@ export function registerProfileEditorRoutes(
   for (const [method, path, create] of [
     ["POST", "/api/profiles/editable", true],
     ["PUT", "/api/profiles/editable/:id", false],
-  ])
+  ] as const)
     route(method, path, async (account, { params, body }) => {
       const id = create ? String(body?.id || "") : params.id;
       let kind = "image";

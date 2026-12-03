@@ -21,7 +21,7 @@ import path from "node:path";
 import { type StudioDocument, graphFromJson, userWorkflowsDir } from "../custom-workflows.ts";
 import { isObject } from "../domain/values.ts";
 import { repointWorkflowPreferences } from "../workflow-catalogue.ts";
-import { listEditableProfiles, readEditableProfile } from "./editor.js";
+import { listEditableProfiles, readEditableProfile } from "./editor.ts";
 import { guideStore, hashOf, profileStore } from "./store.ts";
 
 type DefinitionParts = Record<string, string>;

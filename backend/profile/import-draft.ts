@@ -2,23 +2,29 @@ import { draftedProfile } from "../assistant.js";
 import { catalogueDownloadsForFile } from "../catalogue-downloads.ts";
 import { familyFromName, refinedFamily } from "../family-catalogue.ts";
 import { familiesFromMetadata } from "../lora/info.ts";
-import { draftProfileFromImport } from "./drafts.js";
+import { draftProfileFromImport } from "./drafts.ts";
 import {
   createEditableProfile,
   listEditableProfiles,
   profileIdTaken,
   readEditableProfile,
   validateProfileText,
-} from "./editor.js";
+} from "./editor.ts";
 import { guideStore } from "./store.ts";
 
 /**
- * A checkpoint or diffusion model import's AI-drafted profile and guide (profile/drafts.js): the
+ * A checkpoint or diffusion model import's AI-drafted profile and guide (profile/drafts.ts): the
  * nearest same-family profile as template, parts through Download Missing, checked against
  * ComfyUI's object_info (`info()`) before it is written. Administrators only until approved.
  * `engine` is the prompt assistant that drafts it.
  */
-export async function draftCheckpointProfile(record, options, { engine, info }) {
+type DraftArgs = Parameters<typeof draftProfileFromImport>;
+
+export async function draftCheckpointProfile(
+  record: DraftArgs[0],
+  options: DraftArgs[1],
+  { engine, info }: Pick<DraftArgs[2], "engine" | "info">,
+) {
   return draftProfileFromImport(record, options, {
     templates: () =>
       listEditableProfiles()
@@ -30,7 +36,7 @@ export async function draftCheckpointProfile(record, options, { engine, info }) 
             return null;
           }
         })
-        .filter(Boolean),
+        .filter((item) => item !== null),
     info,
     // A base model's families as the file's name narrows them (MiniMax H3 Image from MiniMax H3).
     families: (baseModel, file) =>

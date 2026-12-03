@@ -8,7 +8,7 @@
  * grades it (library/grade.js), writes catalogue entries for LoRAs and queues Download Missing
  * through the worker model API (library/downloads.js → model/downloads.js → worker-models.ts).
  * Nothing downloads on its own. A checkpoint or diffusion model import drafts a profile and guide
- * (profile/drafts.js, through the injected `draftProfile`), adding the parts it needs as files.
+ * (profile/drafts.ts, through the injected `draftProfile`), adding the parts it needs as files.
  *
  * Dropped image files (PNG, WebP, JPEG) are read by image-metadata.ts: their prompt, settings and
  * files become the record's preset and resources, matched by hash first, then by name. An image

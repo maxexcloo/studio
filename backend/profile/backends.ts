@@ -30,7 +30,7 @@ import {
 } from "../custom-workflows.ts";
 import { renameTimingKeys } from "../domain/timings.ts";
 import { repointWorkflowPreferences } from "../workflow-catalogue.ts";
-import { createEditableProfile, listEditableProfiles, readEditableProfile } from "./editor.js";
+import { createEditableProfile, listEditableProfiles, readEditableProfile } from "./editor.ts";
 import { conflict, guideStore, hashOf, profileStore } from "./store.ts";
 
 type Backend = "radiance" | "comfyui";

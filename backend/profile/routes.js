@@ -1,7 +1,7 @@
 import { loraFamilyId } from "../../shared/profiles.ts";
 import { directRoute } from "../domain/direct-route.ts";
 /**
- * Library › Profiles beyond the JSON editor (profile/editor.js), administrators only:
+ * Library › Profiles beyond the JSON editor (profile/editor.ts), administrators only:
  *
  *   GET  /api/profiles/editable/:id/versions        the profile's versions, newest first, and its current marker
  *   GET  /api/profiles/editable/:id/versions/:n     one version with its text
@@ -58,7 +58,7 @@ import {
   profileRoute,
   readEditableProfile,
   revertEditableProfile,
-} from "./editor.js";
+} from "./editor.ts";
 import { writeExport } from "./export.ts";
 import { duplicateProfiles, mergeDuplicateProfiles } from "./merge.ts";
 import { addRadianceBackend, radianceConversions } from "./radiance.ts";
