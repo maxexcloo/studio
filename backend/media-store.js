@@ -2,8 +2,8 @@ import crypto from "node:crypto";
 import path from "node:path";
 
 import { comfy } from "./comfy/comfy.js";
-import { dataDir } from "./data-dir.js";
-import { writeBytesFileAsync } from "./json-store.js";
+import { dataDir } from "./persistence/data-dir.ts";
+import { writeBytesFileAsync } from "./persistence/json-store.ts";
 import { mediaPath, mediaSubfolder, mediaUrls } from "./persistence/media-paths.ts";
 import { runtimeDatabase } from "./persistence/runtime.ts";
 import { logWarning } from "./runtime/crash-log.ts";

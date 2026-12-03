@@ -12,9 +12,9 @@ import {
 } from "../shared/characters.ts";
 import { pictureSlots } from "../shared/profiles.ts";
 import { mayUseFeature } from "./account-policy.js";
-import { dataDir } from "./data-dir.js";
 import { directRoute } from "./domain/direct-route.ts";
 import { localRefusal } from "./http/route-access.ts";
+import { dataDir } from "./persistence/data-dir.ts";
 import { ownerDocumentName, savedDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
 import { referenceAssetMetadataForAccount, referenceExistsForAccount } from "./references.js";
 

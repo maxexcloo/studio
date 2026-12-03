@@ -12,14 +12,14 @@
  * On a conflict the more specific source wins: edits over definitions over provider details over
  * the manifest, except that provider metadata wins for links and hashes.
  *
- * This module is the catalogue's only writer; writes are atomic (json-store.js).
+ * This module is the catalogue's only writer; writes are atomic (json-store.ts).
  */
 import fs from "node:fs";
 import path from "node:path";
 
 import { loraRoles, loraTypes } from "../../shared/profiles.ts";
-import { currentDataDir } from "../data-dir.js";
-import { readJsonFile, writeJsonFile } from "../json-store.js";
+import { currentDataDir } from "../persistence/data-dir.ts";
+import { readJsonFile, writeJsonFile } from "../persistence/json-store.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { isObject } from "../values.js";
 

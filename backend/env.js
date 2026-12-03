@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 
-import { projectRoot } from "./data-root.js";
+import { projectRoot } from "./persistence/data-root.ts";
 
 // The shell wins over .env, which Studio only reads (Settings saves to SQLite,
 // deployment-settings.js). STUDIO_ENV_FILE points at another file (tests use one

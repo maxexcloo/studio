@@ -3,9 +3,9 @@ import net from "node:net";
 import path from "node:path";
 
 import { createEmailSession } from "./account-store.js";
-import { currentDataDir } from "./data-dir.js";
 import { agentSignInSocketName } from "./domain/data-names.ts";
 import { accountCookieName } from "./http/access.ts";
+import { currentDataDir } from "./persistence/data-dir.ts";
 import { logEvent } from "./runtime/crash-log.ts";
 
 /**

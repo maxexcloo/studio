@@ -327,7 +327,7 @@ test("only the account itself can view its MCP token again, and a token from bef
 
   // A token issued before tokens were kept has only its hash: it still works, and shows none.
   const { readRuntimeDocument, writeRuntimeDocument } = await import("./persistence/runtime.ts");
-  const { currentDataDir } = await import("./data-dir.js");
+  const { currentDataDir } = await import("./persistence/data-dir.ts");
   const saved = readRuntimeDocument(currentDataDir(), "accounts");
   for (const account of saved.accounts) delete account.mcpToken;
   writeRuntimeDocument(currentDataDir(), "accounts", saved);

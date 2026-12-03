@@ -6,8 +6,8 @@ import {
   galleryRevisionValue,
   isGalleryHidden,
 } from "./gallery/store.js";
-import { yieldToEventLoop } from "./json-store.js";
 import { galleryKey } from "./persistence/gallery-rows.ts";
+import { yieldToEventLoop } from "./persistence/json-store.ts";
 import { mediaType, videoPattern } from "./persistence/media-paths.ts";
 import { logWarning } from "./runtime/crash-log.ts";
 import { tracked } from "./runtime/event-loop.ts";

@@ -8,9 +8,9 @@ import sharp from "sharp";
 import { placeholderTitle, replyTitle } from "../../shared/titles.ts";
 import { recordBelongsToAccount } from "../account-ownership.js";
 import { localOutputFile } from "../comfy/comfy.js";
-import { dataDir } from "../data-dir.js";
 import { generationRecord } from "../domain/generation-record.ts";
 import { createResultNumbers } from "../domain/result-numbers.ts";
+import { dataDir } from "../persistence/data-dir.ts";
 import {
   chatConversation,
   chatTurn,

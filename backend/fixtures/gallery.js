@@ -1,5 +1,5 @@
-import { dataDir } from "../data-dir.js";
 import { galleryItems, putGalleryItems } from "../gallery/store.js";
+import { dataDir } from "../persistence/data-dir.ts";
 import { runtimeDatabase } from "../persistence/runtime.ts";
 
 /** Replaces the whole test gallery with `items`. */

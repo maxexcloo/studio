@@ -57,7 +57,6 @@ import { registerComfyMediaRoutes } from "./comfy/media-routes.js";
 import { cancelPrompt } from "./comfy/queue.js";
 import { forgetComfyRun } from "./comfy/traces.js";
 import { customImageBatchSize, loadCustomWorkflows, userWorkflowsDir } from "./custom-workflows.js";
-import { appVersion, dataDir, projectRoot } from "./data-dir.js";
 import { registerDeploymentRoutes } from "./deployment-routes.js";
 import {
   dreamLimits,
@@ -191,6 +190,7 @@ import {
   registerMultiUserAuthRoutes,
 } from "./multi-user-auth.js";
 import { enforceMultiUserRequest } from "./multi-user-gate.js";
+import { appVersion, dataDir, projectRoot } from "./persistence/data-dir.ts";
 import { galleryKey } from "./persistence/gallery-rows.ts";
 import { mcpOwnership } from "./persistence/mcp-ownership.ts";
 import { isMediaUrl, mediaFile, mediaParams } from "./persistence/media-paths.ts";

@@ -2,9 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { accountOutputSubfolder } from "../account-ownership.js";
-import { dataDir } from "../data-dir.js";
 import { outputFolderName } from "../domain/data-names.ts";
 import { isInside } from "../domain/paths.ts";
+import { dataDir } from "./data-dir.ts";
 
 /**
  * Studio-owned media storage. With it, ComfyUI is a worker: each finished output
