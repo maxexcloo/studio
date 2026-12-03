@@ -26,7 +26,7 @@ import {
 } from "./media-store.ts";
 import { warmNewOutputs } from "./media-warmup.ts";
 import { runRadianceJob } from "./radiance-jobs.ts";
-import { missedUpscaleState, pairRunOutputs, runUpscaleState } from "./upscale/combined-run.js";
+import { missedUpscaleState, pairRunOutputs, runUpscaleState } from "./upscale/combined-run.ts";
 import { noteWorkerUpscale } from "./upscale/graph.js";
 import { defaultWorkerId, isRadianceWorker, workerById } from "./workers.ts";
 import { markWorkflowUsed } from "./workflow-catalogue.ts";
@@ -496,7 +496,7 @@ function showReconnecting(id, run, on) {
 /**
  * Runs a generation on its worker, `body.comfyBackend`.
  * `prepare` may put more into the run's graph before ComfyUI gets it: Smart
- * upscale (upscale/combined-run.js) returns the graph with its upscale and which save
+ * upscale (upscale/combined-run.ts) returns the graph with its upscale and which save
  * node each upscale belongs to, or `{ skipped }` saying why there is none.
  */
 async function runJob(

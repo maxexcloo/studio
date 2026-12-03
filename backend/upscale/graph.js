@@ -222,6 +222,8 @@ export function upscalePlan({ width, height, quality = "balanced", target = 0 })
  * The model file and loader settings a face-detail pass re-runs. An image from
  * an imported workflow records the workflow ("custom:…") as its model, so the
  * file and the text encoder's type come from what the workflow actually loads.
+ * @param {{model?: string, settings?: Record<string, unknown>}} item
+ * @param {ReturnType<typeof import("../custom-workflows.ts").getCustomWorkflow>} workflow
  */
 export function faceDetailSource(item, workflow = null) {
   const settings = { ...item?.settings };
@@ -501,6 +503,10 @@ function relink(value, prefix, source) {
  * or failed upscale still leaves the picture at its generated size on disk.
  * Returns the new graph and which save each upscale belongs to, or null when
  * the graph saves no image.
+ * @param {import("../domain/workflow-modes.ts").Graph} graph
+ * @param {Record<string, unknown>} body
+ * @param {Record<string, unknown>} info
+ * @param {{phase?: string, worker?: string, stats?: unknown}} options
  */
 export function embedUpscale(graph, body, info = {}, { phase = "", worker, stats } = {}) {
   const saves = Object.entries(graph || {}).filter(
