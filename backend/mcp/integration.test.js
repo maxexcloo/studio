@@ -31,7 +31,7 @@ const { registerGenerateTools } = await import("./generate.ts");
 const { createGuideLog } = await import("./generation-results.ts");
 const { presetPlacement } = await import("./gpu.ts");
 const { registerMcpRoutes } = await import("./mcp.ts");
-const { McpMedia } = await import("./media.js");
+const { McpMedia } = await import("./media.ts");
 
 const ownership = (dataDir) => mcpOwnership(runtimeDatabase(dataDir));
 const mediaKey = "fixture-media-credential";

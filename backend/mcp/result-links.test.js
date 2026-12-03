@@ -8,7 +8,7 @@ import test from "node:test";
 import { temporaryFolder } from "../fixtures/temporary.js";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-result-links-runtime-");
-const { McpMedia } = await import("./media.js");
+const { McpMedia } = await import("./media.ts");
 
 test("result links are sealed, reveal no account or job, and earlier signed links still open", (t) => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-result-links-"));

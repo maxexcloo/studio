@@ -14,7 +14,7 @@ import type { ComparisonRecord } from "../domain/compare.ts";
 import { prepareLoras } from "./controls.js";
 import { outputIndex } from "./job-tracking.ts";
 import { mcpJson, scopeMarkdown } from "./media-replies.ts";
-import type { McpMedia } from "./media.js";
+import type { McpMedia } from "./media.ts";
 
 const comparisonPath = "/api/comparisons";
 const pageSize = 20;

@@ -42,7 +42,7 @@ import { registerGenerateTools } from "./generate.ts";
 import { createGuideLog } from "./generation-results.ts";
 import { controlInstructions, registerGpuTools } from "./gpu.ts";
 import { registerManageTools } from "./manage.js";
-import { McpMedia } from "./media.js";
+import { McpMedia } from "./media.ts";
 import { createChatChoices, registerProjectTool } from "./project.ts";
 import { publicResultPage, resultPage, uploadPage } from "./public-pages.ts";
 import { attachmentInstructions, maxUploadBytes, maxUploadMegabytes } from "./reference-uploads.js";
@@ -253,8 +253,8 @@ export function registerMcpRoutes(
     dataDir,
     prompting,
     publicUrl: environment.STUDIO_MCP_PUBLIC_URL
-      ? publicUrl
-      : () => (typeof baseUrl === "function" ? baseUrl() : baseUrl),
+      ? publicUrl!
+      : () => (typeof baseUrl === "function" ? baseUrl() : baseUrl)!,
     signingKey: environment.STUDIO_MCP_SIGNING_KEY,
     resolveSignedResult,
     domainRequest,

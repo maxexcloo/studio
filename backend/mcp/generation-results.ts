@@ -6,7 +6,7 @@ import type { ModelProfile } from "../model/models.ts";
 import { savedDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { maxJobsPerCall, maxSplitJobs, mcpGenerationCount } from "./controls.js";
 import { aboutTime, readyIn, scopeMarkdown } from "./media-replies.ts";
-import type { McpMedia } from "./media.js";
+import type { McpMedia } from "./media.ts";
 import type { assertProjectReuse } from "./project.ts";
 import { compactGuide } from "./prompting.js";
 import { tierOf, waitingNote, workerState } from "./tiers.ts";

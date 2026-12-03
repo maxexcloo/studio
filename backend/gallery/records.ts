@@ -116,7 +116,7 @@ const shortText = (value: unknown, max: number) =>
 export const maxResultCaption = 240;
 
 /**
- * The MCP result set a run belongs to (mcp/media.js queue): one generate call's id and title, the
+ * The MCP result set a run belongs to (mcp/queue-admission.ts): one generate call's id and title, the
  * client that asked (`source`), the character card it was made with (`character`), what the chat
  * said it shows (`context`: a character, outfit and scene by name and description, and a series),
  * and this run's prompt position and its own title (`variation`), titles in Title Case; null for

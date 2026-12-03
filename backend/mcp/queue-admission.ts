@@ -34,7 +34,7 @@ import {
 } from "./controls.js";
 import type { GenerateInput } from "./generation-requests.ts";
 import type { CheckSubmission, QueuePlan, QueuedSubmission } from "./generation-results.ts";
-import type { McpMedia } from "./media.js";
+import type { McpMedia } from "./media.ts";
 
 type QueueRecord = Record<string, unknown> & {
   assistant?: unknown;
@@ -50,7 +50,7 @@ type QueueRequest = Omit<GenerateInput, "resolution" | "titles" | "captions"> &
     comparison?: boolean;
     resolution?: string;
     reference_slots?: string[];
-    result_set?: QueuePlan["result_set"] & { first?: number };
+    result_set?: QueuePlan["result_set"] & { first?: number; id?: string };
     write?: { animate?: Record<string, unknown> };
   };
 type Admission = { jobId?: string; items?: MediaItem[]; comparisonId?: string };

@@ -33,7 +33,7 @@ const { timingKey } = await import("../domain/generation-timing.ts");
 const { generationEstimate, recordGeneration } = await import("../domain/timings.ts");
 const { loadWorkflowPreferences, saveWorkflowPreferences } =
   await import("../workflow-catalogue.ts");
-const { McpMedia } = await import("../mcp/media.js");
+const { McpMedia } = await import("../mcp/media.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 
 const radianceBlock = {

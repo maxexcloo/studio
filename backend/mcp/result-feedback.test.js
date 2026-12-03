@@ -18,7 +18,7 @@ const { registerGalleryReadRoutes } = await import("../gallery/routes.js");
 const { hideGalleryItems, setGalleryRatings } = await import("../gallery/store.js");
 const { mediaPath, mediaSubfolder, mediaUrls } = await import("../persistence/media-paths.ts");
 const { openDatabase } = await import("../persistence/runtime.ts");
-const { McpMedia } = await import("./media.js");
+const { McpMedia } = await import("./media.ts");
 const { registerResultTools } = await import("./results.ts");
 const { createMcpDomainRequest, resolveSignedMcpResult } = await import("./studio-requests.js");
 

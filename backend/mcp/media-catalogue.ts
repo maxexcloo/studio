@@ -11,7 +11,7 @@ import type { LoraInfo } from "../lora/catalogue.ts";
 import type { ModelProfile } from "../model/models.ts";
 import { step } from "../runtime/event-loop.ts";
 import { resolveLoraName } from "./controls.js";
-import type { McpMedia } from "./media.js";
+import type { McpMedia } from "./media.ts";
 import { choicePool, chooseProfile, type mcpTiers } from "./tiers.ts";
 
 type Catalogue = Omit<Models, "profiles" | "defaultNotes"> & {

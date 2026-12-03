@@ -21,7 +21,7 @@ import {
 import type { RegisterTool } from "./mcp.ts";
 import { mcpJson } from "./media-replies.ts";
 import type { ReusePlan } from "./media-reuse.ts";
-import { type McpMedia, setItems } from "./media.js";
+import { type McpMedia, setItems } from "./media.ts";
 import { namedInTier } from "./models.ts";
 import {
   accountExclusions,
@@ -387,7 +387,7 @@ export function registerReuseTool({
           ...(plan?.estimatedWidth
             ? { size: `${plan.estimatedWidth}×${plan.estimatedHeight}` }
             : {}),
-          link: upload ? media.itemUrl(owner, item.id) : media.pageUrl(owner, id, output_index),
+          link: upload ? media.itemUrl(owner, item.id) : media.pageUrl(owner, id!, output_index),
           note: "Queued. The upscale shows on this result in the gallery when it finishes; share the link and end your turn.",
         });
       }
@@ -464,7 +464,7 @@ export function registerReuseTool({
           keepAudioGuide: mode === "again" && !prompt,
         });
       if (comparing) plan.args.comparison = true;
-      const recorded = media.promptRecord(id);
+      const recorded = media.promptRecord(id!);
       const moved = animating || Boolean(wanted || profile_id);
       let seedNote = "";
       if (preserve_seed || comparing) {

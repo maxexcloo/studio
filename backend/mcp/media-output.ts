@@ -4,7 +4,7 @@ import type { MediaItem } from "../../frontend/src/types.ts";
 import { frameSize } from "../domain/animate-profile.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import type { ModelProfile } from "../model/models.ts";
-import type { McpMedia } from "./media.js";
+import type { McpMedia } from "./media.ts";
 
 type ResultOutput = { url: string; galleryItemId?: string };
 type BufferedMedia = { content: Buffer; mime: string; file?: never };

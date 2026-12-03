@@ -18,7 +18,7 @@ import type { GenerateInput } from "./generation-requests.ts";
 import type { QueuePlan } from "./generation-results.ts";
 import { outputIndex } from "./job-tracking.ts";
 import { shortPattern } from "./link-claims.ts";
-import type { McpMedia } from "./media.js";
+import type { McpMedia } from "./media.ts";
 import { uploadResultPrefix } from "./reference-uploads.js";
 import type { mcpTiers } from "./tiers.ts";
 

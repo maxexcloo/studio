@@ -5,7 +5,6 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
-import type { MediaItem } from "../../frontend/src/types.ts";
 import { type SavedGalleryView, appendGalleryFilters } from "../../shared/gallery-filters.ts";
 import { galleryOrigins } from "../../shared/gallery-origin.ts";
 import {
@@ -19,7 +18,7 @@ import { similarThresholds } from "../domain/image-search.ts";
 import { clip, maxJobsPerCall, maxSplitJobs } from "./controls.js";
 import { mcpOutputPath } from "./media-output.ts";
 import { comparisonContext, mcpJson, readyIn } from "./media-replies.ts";
-import type { McpMedia } from "./media.js";
+import type { McpMedia } from "./media.ts";
 import {
   maxUploadBase64,
   maxUploadMegabytes,
@@ -65,10 +64,9 @@ type SearchOptions = {
   similar?: string;
   strictness?: string;
 };
-type SearchHit = MediaItem & { assetId?: string; jobId: string; index: number };
 type Counted = { name: string; count: number };
 type Collection = { id: string; title: string; subject?: string; count: number };
-type ComparisonWinner = { link: string; winner?: { job_id: string; output_index: number } };
+type ComparisonWinner = { link: string; winner?: { job_id: string; output_index: number } | null };
 
 // The status and result tools wait briefly at most: a chat waiting on a tool blocks its turn.
 const wait = z.number().int().min(0).max(20).default(0);
@@ -364,15 +362,7 @@ export function registerResultTools({
           structuredContent: found,
         };
       }
-      const {
-        hits,
-        total,
-        cursor,
-      }: {
-        hits: SearchHit[];
-        total?: number;
-        cursor?: string;
-      } = await media.search(
+      const page = await media.search(
         owner,
         refs,
         {
@@ -387,6 +377,9 @@ export function registerResultTools({
         },
         { signal },
       );
+      const { hits } = page;
+      const total = "total" in page ? page.total : undefined;
+      const cursor = "cursor" in page ? page.cursor : undefined;
       const pageInfo = {
         ...(total === undefined ? {} : { total }),
         ...(cursor ? { cursor } : {}),
@@ -407,15 +400,15 @@ export function registerResultTools({
           ],
           structuredContent: review ? { ...pageInfo, results: [] } : { results: [] },
         };
-      if (args.uploads) {
-        const results = hits.map((item) => ({
+      if (page.uploads) {
+        const results = page.hits.map((item) => ({
           reference_asset_id: item.assetId,
           result: `${uploadResultPrefix}${item.id}`,
           name: item.filename || "",
           ...(item.source?.title ? { title: item.source.title } : {}),
           created_at: item.createdAt || "",
         }));
-        const lines = hits.map((item) =>
+        const lines = page.hits.map((item) =>
           [
             `- ${item.assetId}`,
             `${uploadResultPrefix}${item.id}`,
@@ -439,14 +432,14 @@ export function registerResultTools({
       }
       const comparisons = await media.comparisons(
         owner,
-        hits.map((item) => item.jobId),
+        page.hits.map((item) => item.jobId),
         {
           scope: refs,
           signal,
         },
       );
       // Each output by its own number, which reuse and review take alone.
-      const results = hits.map((item) => ({
+      const results = page.hits.map((item) => ({
         ref: item.number ? `#${item.number}` : media.refOf(item.jobId) || item.jobId,
         job_id: item.jobId,
         output_index: item.index,
@@ -461,7 +454,7 @@ export function registerResultTools({
       }));
       const modelOf = await media.itemModels(owner);
       // A line each: its ref, then a gist; Details and the link keep the whole prompt.
-      const lines = hits.map((item, position) => {
+      const lines = page.hits.map((item, position) => {
         const { ref, link, title, caption } = results[position];
         return [
           `- [${ref}](${link})${item.rating === "liked" ? " ♥" : ""}`,
@@ -474,7 +467,7 @@ export function registerResultTools({
           .join(" · ");
       });
       // The images as one picture, in the order listed; it is drawn only when opened.
-      const images = hits.filter((item) => item.type === "image");
+      const images = page.hits.filter((item) => item.type === "image");
       const picture = !images.length
         ? ""
         : `\n\n![Matching images in order](${

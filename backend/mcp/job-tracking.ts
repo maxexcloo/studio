@@ -1,8 +1,8 @@
-import type { MediaItem } from "../../frontend/src/types.ts";
+import type { MediaItem, MediaKind } from "../../frontend/src/types.ts";
 import type { QueueProgress } from "../../shared/queue.ts";
 import type { QueuedSubmission } from "./generation-results.ts";
 import { finished, mcpOutputPath } from "./media-output.ts";
-import type { McpMedia } from "./media.js";
+import type { McpMedia } from "./media.ts";
 import { cloudQuotaMessage } from "./queue-admission.ts";
 
 export const terminal = new Set([...finished, "failed", "cancelled", "missing"]);
@@ -15,7 +15,7 @@ export type JobOptions = {
 type JobOutput = { url?: string; rating?: string; galleryItemId?: string; caption?: string };
 type Job = Record<string, unknown> & {
   status: string;
-  kind?: string;
+  kind?: MediaKind;
   profileId?: string;
   prompt?: string;
   updatedAt?: string;
@@ -180,7 +180,7 @@ export async function galleryJob(
   );
   this.noteNumbers(items);
   const outputs = new Map<number, JobOutput>();
-  let kind: string | undefined, profileId: string | undefined, prompt: string | undefined;
+  let kind: MediaKind | undefined, profileId: string | undefined, prompt: string | undefined;
   for (const item of items) {
     const index = outputIndex(item);
     if (

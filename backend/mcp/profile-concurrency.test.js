@@ -5,7 +5,7 @@ import { temporaryFolder } from "../fixtures/temporary.js";
 
 const dataDir = temporaryFolder("studio-mcp-profile-concurrency-runtime-");
 process.env.STUDIO_DATA_DIR = dataDir;
-const { McpMedia } = await import("./media.js");
+const { McpMedia } = await import("./media.ts");
 const createMedia = (options = {}) => new McpMedia({ dataDir, prompting: () => null, ...options });
 
 test("concurrent profile discovery shares one scan and refreshes after the cache expires", async () => {

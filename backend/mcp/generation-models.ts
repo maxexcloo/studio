@@ -9,7 +9,7 @@ import {
 import type { ModelProfile } from "../model/models.ts";
 import { mcpControls } from "./controls.js";
 import type { GenerateInput } from "./generation-requests.ts";
-import type { McpMedia } from "./media.js";
+import type { McpMedia } from "./media.ts";
 import { namedInTier, referenceCount } from "./models.ts";
 import { briefLine, type createChatChoices, projectTargets } from "./project.ts";
 import {

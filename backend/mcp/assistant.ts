@@ -13,7 +13,7 @@ import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtim
 import { promptStyleStore } from "../prompt-styles.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { mcpJson } from "./media-replies.ts";
-import type { McpMedia } from "./media.js";
+import type { McpMedia } from "./media.ts";
 
 export const templateCataloguePath = "/api/assistant?templates=1";
 

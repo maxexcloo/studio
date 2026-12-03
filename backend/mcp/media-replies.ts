@@ -5,7 +5,7 @@ import { activeLora } from "../../shared/profiles.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { type JobOptions, type job, terminal } from "./job-tracking.ts";
 import { finished, mcpOutputPath } from "./media-output.ts";
-import type { McpMedia } from "./media.js";
+import type { McpMedia } from "./media.ts";
 import { cloudQuotaMessage } from "./queue-admission.ts";
 
 type Job = Awaited<ReturnType<typeof job>>;

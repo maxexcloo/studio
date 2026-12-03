@@ -88,7 +88,7 @@ function guesser(req) {
 
 // Personal MCP tokens reach only the routes MCP itself calls, never account or studio administration.
 const mcpBearerRoutes = [
-  // The account's own role and features (mcp/media.js access), as the status route reports them.
+  // The account's own role and features (mcp/media.ts access), as the status route reports them.
   ["GET", /^\/api\/accounts\/status$/],
   ["GET", /^\/api\/models$/],
   ["GET", /^\/api\/user-presets$/],

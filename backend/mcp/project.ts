@@ -23,7 +23,7 @@ import { templateCataloguePath } from "./assistant.ts";
 import { maxJobsPerCall } from "./controls.js";
 import { outputIndex } from "./job-tracking.ts";
 import { mcpJson } from "./media-replies.ts";
-import type { McpMedia } from "./media.js";
+import type { McpMedia } from "./media.ts";
 import { localUnlessAsked, mcpTiers, profilesForTier } from "./tiers.ts";
 
 type Tier = (typeof mcpTiers)[number];

@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 
 import type { McpLink } from "../persistence/mcp-ownership.ts";
-import type { McpMedia } from "./media.js";
+import type { McpMedia } from "./media.ts";
 
 type ResultClaims = Omit<McpLink, "audience"> & {
   audience?: string;
