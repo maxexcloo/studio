@@ -25,7 +25,7 @@ interface UploadRecord {
  * An uploaded image or video is a gallery item marked `uploaded`, owned by the uploader and kept in
  * their media folder. Uploads stay out of the gallery until its Uploads filter is on (gallery/store.js
  * pageGallery), and Dream never takes them (domain/dream.ts). The item's id is the upload's own,
- * so a reference saved with that id keeps resolving. A new upload (references.js) builds the
+ * so a reference saved with that id keeps resolving. A new upload (references.ts) builds the
  * record here.
  */
 export function uploadedGalleryItem(upload: UploadRecord) {

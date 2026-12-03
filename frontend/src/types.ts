@@ -176,7 +176,7 @@ export interface MediaItem {
   /** Liked, or disliked and so hidden from the gallery but its Disliked view. */
   rating?: Rating;
   viewed?: true;
-  /** An uploaded image or video (references.js), listed under the gallery's Uploads filter. */
+  /** An uploaded image or video (references.ts), listed under the gallery's Uploads filter. */
   uploaded?: boolean;
   /** Where an imported upload came from: its Reddit post's link and title. */
   source?: { url: string; title: string };

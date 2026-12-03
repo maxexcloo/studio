@@ -36,7 +36,7 @@ import {
 } from "./payload";
 
 export const galleryReferenceType = "application/x-studio-gallery-item";
-/** What an upload can be (backend/references.js): an image, or a video placed by its first frame. */
+/** What an upload can be (backend/references.ts): an image, or a video placed by its first frame. */
 export const uploadTypes = ["image/png", "image/jpeg", "image/webp", "video/mp4", "video/webm"];
 export const referenceKey = (asset: ReferenceAsset) => `${asset.slot}:${asset.id}`;
 

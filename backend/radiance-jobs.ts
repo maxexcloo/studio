@@ -34,7 +34,7 @@ import {
   audioGuideBytesForAccount,
   clipReferenceForAccount,
   preparedReference,
-} from "./references.js";
+} from "./references.ts";
 import { logEvent } from "./runtime/crash-log.ts";
 import { workerById } from "./workers.ts";
 import { markWorkflowUsed } from "./workflow-catalogue.ts";

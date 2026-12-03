@@ -18,7 +18,7 @@ import {
   mediaUrls,
   videoPattern,
 } from "../persistence/media-paths.ts";
-import { referenceImageBytes } from "../references.js";
+import { referenceImageBytes } from "../references.ts";
 import { parkedWorkers } from "../runtime/services.ts";
 import { probeVideo } from "../video-previews.js";
 import { listWorkers, pickWorker, workerById, workerTokenHeader } from "../workers.ts";

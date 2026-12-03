@@ -698,7 +698,7 @@ function Section({
 
 /**
  * The result a reference was taken from, when it is among `items`: a gallery reference's ID holds
- * its result's address (backend/references.js), before any frame suffix.
+ * its result's address (backend/references.ts), before any frame suffix.
  */
 function galleryReference(id: string, items: MediaItem[]) {
   const encoded = /^gallery:([\w-]+)/.exec(id)?.[1];
@@ -842,7 +842,7 @@ function LineageFlow({
   );
 }
 
-/** A frame reference's ID ends with its frame (backend/references.js), and comes from a video. */
+/** A frame reference's ID ends with its frame (backend/references.ts), and comes from a video. */
 const isFrameReference = (id: string) => /:(?:last-frame|frame-\d+)$/.test(id);
 
 /**

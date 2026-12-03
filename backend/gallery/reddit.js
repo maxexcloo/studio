@@ -4,7 +4,7 @@ import { maxPromptCharacters } from "../../shared/queue.ts";
 import { redlibPostId, subredditName } from "../../shared/redlib.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { imageRecipe, readImageMetadata } from "../image-metadata.js";
-import { maxUploadBytes, readStreamUpload, saveUpload } from "../references.js";
+import { maxUploadBytes, readStreamUpload, saveUpload } from "../references.ts";
 import { storedResultSet } from "./records.js";
 import { findGalleryItem } from "./store.js";
 
