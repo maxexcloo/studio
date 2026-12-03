@@ -14,7 +14,7 @@ import {
   ownerIdForRequest,
   recordBelongsToAccount,
   recordsForRequest,
-} from "../account-ownership.js";
+} from "../account-ownership.ts";
 import { accountPreferences } from "../account-preferences.js";
 import { directRoute } from "../domain/direct-route.ts";
 import { similarThresholds } from "../domain/image-search.ts";

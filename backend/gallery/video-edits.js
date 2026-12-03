@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { recordBelongsToAccount } from "../account-ownership.js";
+import { recordBelongsToAccount } from "../account-ownership.ts";
 import { directRoute } from "../domain/direct-route.ts";
 import { mediaFile, mediaParams, mediaPath, mediaUrls } from "../persistence/media-paths.ts";
 import { editClip, probeVideo, videoEditKinds } from "../video-previews.js";

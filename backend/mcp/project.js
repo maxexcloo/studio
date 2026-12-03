@@ -9,7 +9,7 @@ import {
 } from "../../shared/projects.ts";
 import { resolutionSize, snapDimension } from "../../shared/resolution.ts";
 import { placeholderTitle } from "../../shared/titles.ts";
-import { recordBelongsToAccount } from "../account-ownership.js";
+import { recordBelongsToAccount } from "../account-ownership.ts";
 import { directRoute } from "../domain/direct-route.ts";
 import { explicitExclusions, mentionsMotif } from "../domain/dream-concepts.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";

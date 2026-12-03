@@ -1,3 +1,4 @@
+import type { AccountIdentity } from "../account-ownership.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { tracked } from "../runtime/event-loop.ts";
 /** A gallery record the idle work reads; the work's own fields are the caller's. */
@@ -581,6 +582,7 @@ export function createIdleWork<Item extends IdleItem>(options: {
 interface Request {
   body?: Record<string, unknown>;
   query?: Record<string, unknown>;
+  studioAccount?: AccountIdentity;
 }
 interface Response {
   status(code: number): Response;

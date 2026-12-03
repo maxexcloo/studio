@@ -1,4 +1,4 @@
-import { ownerIdForRequest } from "./account-ownership.js";
+import { ownerIdForRequest } from "./account-ownership.ts";
 import { directRoute } from "./domain/direct-route.ts";
 import { clientOf } from "./http/access.ts";
 import { localRefusal } from "./http/route-access.ts";

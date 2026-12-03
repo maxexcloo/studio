@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { upscaleQualities } from "../shared/upscale.ts";
-import { ownedQuery, ownerIdForRequest } from "./account-ownership.js";
+import { ownedQuery, ownerIdForRequest } from "./account-ownership.ts";
 import { readyWorkers } from "./comfy/backends.js";
 import { isComfyTimeout } from "./comfy/comfy.js";
 import { directRoute } from "./domain/direct-route.ts";

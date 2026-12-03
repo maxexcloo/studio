@@ -1,5 +1,5 @@
 import { recreationPrompt } from "../../shared/media.ts";
-import { recordsForRequest } from "../account-ownership.js";
+import { recordsForRequest } from "../account-ownership.ts";
 import { requireLocal } from "../http/route-access.ts";
 import { galleryItem } from "./store.js";
 

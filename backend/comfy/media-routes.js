@@ -3,7 +3,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-import { outputFilenameBelongsToRequest } from "../account-ownership.js";
+import { outputFilenameBelongsToRequest } from "../account-ownership.ts";
 import { mediaType, outputMediaPattern, videoPattern } from "../persistence/media-paths.ts";
 import { getThumbnail } from "../thumbnails.js";
 import {
