@@ -41,7 +41,7 @@ import classes from "./ActionBar.module.css";
 /** One media or selection action, shown as a menu item or an action bar control. */
 export interface Action {
   id: string;
-  /** The menu label, and the bar control's accessible name and tooltip. */
+  /** The menu label. Bar controls omit its trailing ellipsis. */
   label: string;
   /** One short line under its menu label, for what the label can't say (why it can't run). */
   description?: string;
@@ -601,7 +601,8 @@ const ActionControl = memo(
     stacked: boolean;
     menuPosition: FloatingPosition;
   }) {
-    const { label, icon: Icon, pressed, color, link } = action;
+    const { icon: Icon, pressed, color, link } = action;
+    const label = action.label.replace(/…$/, "");
     const onClick = () => latest.current.get(action.id)?.onClick?.();
     const disabled = action.disabled || action.loading;
     const options = hasOptions(action);
