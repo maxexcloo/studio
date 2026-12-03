@@ -9,7 +9,6 @@ import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import express from "express";
 
 import { mayUseFeature } from "../account-policy.ts";
-import { gatewaySettings } from "../assistant.js";
 import {
   americanEnglish,
   keepDescriptions,
@@ -21,6 +20,7 @@ import {
 import { hostAllowed, hostnameOf } from "../http/request-guard.ts";
 import { appVersion } from "../persistence/data-dir.ts";
 import { livePrompting } from "../profile/store.js";
+import { gatewaySettings } from "../providers/assistant.ts";
 import { logEvent, logWarning } from "../runtime/crash-log.ts";
 import { timeSteps, track } from "../runtime/event-loop.ts";
 import { promptInstruction } from "./../prompt-instructions.ts";

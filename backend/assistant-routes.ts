@@ -26,7 +26,7 @@ import { changeTemplateGroups, upsamplerModels } from "./assistant-presets.ts";
  *   POST /api/assistant/negative        { profileId, prompt, cfg?, loras? } → { negative | null, unused }
  *   POST /api/assistant/loras           { profileId, prompt, hasReferences? } → { loras }
  */
-import { AssistantError, createAssistant, gatewaySettings, uncensoredText } from "./assistant.js";
+import { createAssistant, uncensoredText } from "./assistant.js";
 import type { DomainResponse } from "./domain/admission.ts";
 import {
   type RouteAccount,
@@ -42,6 +42,7 @@ import { americanEnglish, contentRule, generationStory } from "./domain/writing-
 import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.ts";
 import { promptInstruction } from "./prompt-instructions.ts";
 import { changeTemplate, promptStyleStore } from "./prompt-styles.ts";
+import { AssistantError, gatewaySettings } from "./providers/assistant.ts";
 
 type Engine = NonNullable<ReturnType<typeof createAssistant>>;
 type AssistantContext = ReturnType<typeof createAssistantContext>;
