@@ -123,7 +123,7 @@ type DeploymentSources = {
 
 /**
  * Settings › Studio, Dream and Where Work Runs, which MCP's settings tool shares (mcp/admin.js).
- * `mediaModels` and `unavailableModels` are model/catalogue.js's; `assistantEngine` is the prompt
+ * `mediaModels` and `unavailableModels` are model/catalogue.ts's; `assistantEngine` is the prompt
  * assistant, or undefined without one.
  */
 export function registerDeploymentRoutes(

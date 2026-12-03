@@ -11,7 +11,7 @@ const { metadataFromJson, saveImportedWorkflow } = await import("./custom-workfl
 const { customWorkflowGraph } = await import("./graphs.ts");
 const { loraCatalogue } = await import("./lora/info.js");
 const { prepareLoras } = await import("./mcp/controls.js");
-const { inferModels } = await import("./model/models.js");
+const { inferModels } = await import("./model/models.ts");
 const { radianceInfo } = await import("./providers/radiance.ts");
 const { dualGpuImageModel, sameModelPeers, sanitizeGenerateBody } = await import("./validation.ts");
 

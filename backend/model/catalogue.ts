@@ -12,10 +12,13 @@ import {
 } from "../comfy/backends.ts";
 import { comfy, noteComfyFetchError, noteComfyReachable, optionsFor } from "../comfy/comfy.ts";
 import { customWorkflowsRevision } from "../custom-workflows.ts";
+import { type RouteAccount } from "../domain/direct-route.ts";
 import { mediaDefaultProfileKeys, workDefaults } from "../domain/generation-defaults.ts";
+import type { Store } from "../domain/store.ts";
 import { families } from "../family-catalogue.ts";
 import { uncensoredLoraNames } from "../lora/info.js";
 import { RadianceClient, radianceInfo, retainRadianceSongGuides } from "../providers/radiance.ts";
+import type { loadRuntime } from "../runtime/bootstrap.ts";
 import { logWarning } from "../runtime/crash-log.ts";
 import { step } from "../runtime/event-loop.ts";
 import { parkedWorkers } from "../runtime/services.ts";
@@ -37,15 +40,63 @@ import {
   noWorkerMessage,
   workerById,
 } from "../workers.ts";
-import { primeModelMetadata } from "./families.js";
-import { inferModels, offlineModelResult, profileWithBackendOptions } from "./models.js";
+import { primeModelMetadata } from "./families.ts";
+import {
+  type ModelProfile,
+  inferModels,
+  offlineModelResult,
+  profileWithBackendOptions,
+} from "./models.ts";
+
+type NodeInfo = Parameters<typeof inferModels>[0];
+type WorkerStats = NonNullable<Parameters<typeof inferModels>[1]>;
+type Context = { info: NodeInfo; stats: WorkerStats; fetchedAt: number };
+type InferredModels = ReturnType<typeof inferModels>;
+type CachedModels = { revision: string; stats: WorkerStats; models: InferredModels };
+type Worker = ReturnType<typeof listWorkers>[number];
+type DefaultModels = { editModel?: string; imageModel?: string; videoModel?: string };
+type DisplayOption = { label: string; value: string };
+type WorkerStatus = {
+  id: string;
+  name: string;
+  capabilities: string[];
+  available: boolean;
+  parked?: true;
+  workloads?: string[];
+};
+type CatalogueModels = Omit<InferredModels, "imageModels" | "videoModels" | "defaults"> & {
+  imageModels?: DisplayOption[];
+  videoModels?: DisplayOption[];
+  defaults: DefaultModels;
+  backends: ReturnType<typeof workerAvailability>;
+  workers?: WorkerStatus[];
+};
+type CataloguedWorker = { worker: Worker; result: { models: InferredModels } };
+type ModelAccessFields = {
+  id: string;
+  family?: string;
+  aiDrafted?: boolean;
+  uncensored?: boolean;
+  provider?: string;
+  capabilities?: Record<string, boolean>;
+  options?: { loras?: unknown[] };
+  backendOptions?: { id: string; profile?: ModelAccessFields }[];
+};
+type AccountRequest = { studioAccount?: RouteAccount };
+const mediaKinds = ["image", "video"] as const;
+
+const defaultKey = (kind: (typeof mediaKinds)[number]) => `${kind}Model` as const;
 
 // A worker context's catalogue, kept per node list (each fetch or stored observation is its own
 // object) until the profile folder or a setting inferModels reads changes (Settings saves the
 // default profiles); `none` stands for no worker.
 const none = {};
-const inferredModels = new WeakMap();
-function inferred(info = none, stats = none, { configuredOnly = false, loras } = {}) {
+const inferredModels = new WeakMap<NodeInfo, Map<boolean, CachedModels>>();
+function inferred(
+  info: NodeInfo = none,
+  stats: WorkerStats = none,
+  { configuredOnly = false, loras }: { configuredOnly?: boolean; loras?: string[] } = {},
+) {
   const revision = [
     customWorkflowsRevision(),
     process.env[mediaDefaultProfileKeys.edit],
@@ -53,7 +104,7 @@ function inferred(info = none, stats = none, { configuredOnly = false, loras } =
     process.env[mediaDefaultProfileKeys.video],
     JSON.stringify(loras),
   ].join("|");
-  const entries = inferredModels.get(info) || new Map();
+  const entries = inferredModels.get(info) || new Map<boolean, CachedModels>();
   inferredModels.set(info, entries);
   const kept = entries.get(configuredOnly);
   if (kept?.revision === revision && kept.stats === stats) return kept.models;
@@ -71,18 +122,26 @@ function inferred(info = none, stats = none, { configuredOnly = false, loras } =
  * model folders), the profiles it runs, and what to say when none answers. `store` keeps each
  * worker's last answer for while it is offline; `directCloud` adds the cloud profiles.
  */
-export function createModelCatalogue({ store, runtime, directCloud }) {
+export function createModelCatalogue({
+  store,
+  runtime,
+  directCloud,
+}: {
+  store: Pick<Store, "workerModels" | "saveWorkerModels" | "profileOutcomes">;
+  runtime?: Awaited<ReturnType<typeof loadRuntime>>;
+  directCloud?: { profiles(): Promise<ModelProfile[]> };
+}) {
   // Each worker's latest ComfyUI answer (node list and stats), by worker id.
-  const emptyContext = { info: null, stats: null, fetchedAt: 0 };
-  const contextCaches = new Map();
-  const contextFor = (id) => contextCaches.get(id) || emptyContext;
+  const contextCaches = new Map<string, Context>();
+  const contextFor = (id: string | undefined) =>
+    id === undefined ? undefined : contextCaches.get(id);
 
   // One fetch of a worker's context at a time: callers that arrive meanwhile share it.
-  const shareContextRequest = sharedRequests();
+  const shareContextRequest = sharedRequests<string | undefined, Context>();
   const catalogueReadTimeoutMs = 5000;
   // Each worker's latest failed context read, reused briefly so admission, routing and
   // eligibility do not each wait out the deadline of a hung worker in turn.
-  const contextFailures = new Map();
+  const contextFailures = new Map<string | undefined, { error: unknown; at: number }>();
 
   /**
    * Worker `backend`'s node list, stats and model folders, cached for 30 seconds. A
@@ -90,9 +149,9 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
    * models, workflows and upscale status) asks ComfyUI once. `force` always
    * skips the cache and a recent failure; callers still share a request already in flight.
    */
-  function loadComfyContext(backend, { force = false } = {}) {
+  function loadComfyContext(backend: string | undefined, { force = false } = {}) {
     const cached = contextFor(backend);
-    const fresh = !force && cached.info && Date.now() - cached.fetchedAt < 30000;
+    const fresh = !force && cached?.info && Date.now() - cached.fetchedAt < 30000;
     if (fresh) return Promise.resolve(cached);
     const failure = contextFailures.get(backend);
     if (!force && failure && Date.now() - failure.at < catalogueReadTimeoutMs)
@@ -100,17 +159,17 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
     return shareContextRequest(backend, () => fetchComfyContext(backend));
   }
 
-  async function fetchComfyContext(backend) {
+  async function fetchComfyContext(backend: string | undefined): Promise<Context> {
     const signal = AbortSignal.timeout(catalogueReadTimeoutMs);
     const worker = workerById(backend);
-    if (isRadianceWorker(worker)) return fetchRadianceContext(worker, signal);
-    if (isStandaloneUpscaleWorker(worker)) {
+    if (worker && isRadianceWorker(worker)) return fetchRadianceContext(worker, signal);
+    if (worker && isStandaloneUpscaleWorker(worker)) {
       try {
-        const info = await standaloneInfo(backend);
+        const info = await standaloneInfo(worker.id);
         noteComfyReachable(backend);
         const result = { info, stats: {}, fetchedAt: Date.now() };
         contextFailures.delete(backend);
-        contextCaches.set(backend, result);
+        contextCaches.set(worker.id, result);
         return result;
       } catch (error) {
         contextFailures.set(backend, { error, at: Date.now() });
@@ -138,14 +197,14 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
     ).catch(() => null);
     const result = { info, stats, fetchedAt: Date.now() };
     if (worker) {
-      contextCaches.set(backend, result);
-      store.saveWorkerModels(backend, worker.url, { info, stats });
+      contextCaches.set(worker.id, result);
+      store.saveWorkerModels(worker.id, worker.url, { info, stats });
     }
     return result;
   }
 
   /** A Radiance worker's context: its two nodes, listing the models it serves, and their states. */
-  async function fetchRadianceContext(worker, signal) {
+  async function fetchRadianceContext(worker: Worker, signal: AbortSignal) {
     let models;
     const library = installedLoras();
     try {
@@ -182,11 +241,14 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
     const library = modelLibraryWorker();
     if (!library) return { info: null, current: false };
     const cached = contextFor(library.id);
-    const current = Boolean(cached.info) && Date.now() - cached.fetchedAt < 30000;
+    const current = Boolean(cached && cached.info && Date.now() - cached.fetchedAt < 30000);
     if (refresh && !current) loadComfyContext(library.id).catch(() => null);
-    return { info: cached.info || store.workerModels(library.id)?.info || null, current };
+    return {
+      info: cached?.info || (store.workerModels(library.id)?.info as NodeInfo | undefined) || null,
+      current,
+    };
   }
-  const shareInventory = sharedRequests();
+  const shareInventory = sharedRequests<string, string[]>();
   const installedLoras = () => {
     if (!dedicatedModelLibrary())
       return Promise.resolve(optionsFor(libraryInventory().info, "LoraLoader", "lora_name"));
@@ -199,7 +261,7 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
   };
 
   /** What to say when worker `backend`'s ComfyUI does not answer. */
-  function comfyDownMessage(backend, detail = "") {
+  function comfyDownMessage(backend: string | undefined, detail = "") {
     const worker = workerById(backend);
     if (!worker) return noWorkerMessage("image");
     const name = isDefaultBackend(backend) ? "ComfyUI" : worker.name;
@@ -211,7 +273,7 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
    * at once and, once that is 30 seconds old, is asked again in the background: reading the
    * catalogue never waits on a worker's node list, which a large remote ComfyUI takes seconds to send.
    */
-  async function backendModels(backend, force = false) {
+  async function backendModels(backend: string, force = false) {
     // A stopped extra worker fails slowly (a name that no longer resolves, a refused connection), so
     // it is not asked again while its failure is recent (backends.js). The default worker is always
     // asked: its absence is what the studio's offline screen shows.
@@ -219,7 +281,8 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
       throw new Error(`${workerById(backend)?.name || "That worker"} did not answer just now.`);
     const forget = () => contextCaches.delete(backend);
     try {
-      const known = !force && contextFor(backend).info ? contextFor(backend) : null;
+      const cached = contextFor(backend);
+      const known = !force && cached?.info ? cached : undefined;
       if (known && Date.now() - known.fetchedAt >= 30000) loadComfyContext(backend).catch(forget);
       const context = known || (await loadComfyContext(backend, { force }));
       if (isStandaloneUpscaleWorker(workerById(backend)))
@@ -229,13 +292,13 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
       noteWorkerProfiles(backend, models.profiles || []);
       return { ...context, models };
     } catch (error) {
-      forget(error);
+      forget();
       throw error;
     }
   }
 
   /** The deployments an administrator can start for a worker (Settings › Workers). */
-  function workerWorkloads(worker) {
+  function workerWorkloads(worker: Worker | null | undefined) {
     if (!worker || !runtime) return [];
     return runtime.controller.workloads
       .filter((workload) => workload.url.replace(/\/$/, "") === worker.url.replace(/\/$/, ""))
@@ -249,7 +312,10 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
    * not answering (its stored observation stands in) and is read in the background. A predicate
    * waits only for matching workers.
    */
-  async function mediaModels(force = false, { wait = true } = {}) {
+  async function mediaModels(
+    force = false,
+    { wait = true }: { wait?: boolean | ((worker: Worker) => boolean) } = {},
+  ) {
     const workers = listWorkers();
     const direct =
       (await step("models: cloud", () => directCloud?.profiles().catch(() => []))) || [];
@@ -263,7 +329,7 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
         workers.map((worker) =>
           stopped.has(worker.id)
             ? Promise.reject(new Error("stopped"))
-            : (typeof wait === "function" ? wait(worker) : wait) || contextFor(worker.id).info
+            : (typeof wait === "function" ? wait(worker) : wait) || contextFor(worker.id)?.info
               ? backendModels(worker.id, force)
               : (backendModels(worker.id).catch(() => null), Promise.reject(new Error("unread"))),
         ),
@@ -274,15 +340,20 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
         worker,
         result: settled[index].status === "fulfilled" ? settled[index].value : null,
       }))
-      .filter((entry) => entry.result);
+      .filter(
+        (entry): entry is { worker: Worker; result: Awaited<ReturnType<typeof backendModels>> } =>
+          entry.result !== null,
+      );
     const loras = await library;
     const configured = inferred(none, none, { configuredOnly: true, loras });
     const catalogues = workers
-      .map((worker) => {
+      .map((worker): CataloguedWorker => {
         const online = answered.find((entry) => entry.worker.id === worker.id);
         if (online) return online;
         forgetWorkerProfiles(worker.id);
-        const observed = store.workerModels(worker.id, worker.url);
+        const observed = store.workerModels(worker.id, worker.url) as
+          | Pick<Context, "info" | "stats">
+          | undefined;
         const parkedRadiance = stopped.has(worker.id) && isRadianceWorker(worker);
         const cached =
           observed?.info &&
@@ -302,7 +373,7 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
             ...profile,
             ready: undefined,
             failing: undefined,
-            availability: stopped.has(worker.id) ? "parked" : "offline",
+            availability: stopped.has(worker.id) ? ("parked" as const) : ("offline" as const),
             readiness: "unknown",
           }));
         return { worker, result: { models: { ...(cached || configured), profiles } } };
@@ -322,7 +393,7 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
       catalogues.find(({ worker }) => !isStandaloneUpscaleWorker(worker))?.result || {
         models: offlineModelResult(),
       };
-    const models = {
+    const models: CatalogueModels = {
       ...mergeWorkerModels(
         catalogues.map(({ worker, result }) => ({ worker, models: result.models })),
         inferred(),
@@ -357,7 +428,7 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
       const ids = new Set(direct.map((profile) => profile.id));
       models.profiles = [...models.profiles.filter((profile) => !ids.has(profile.id)), ...direct];
     }
-    for (const kind of ["image", "video"]) {
+    for (const kind of mediaKinds) {
       models[`${kind}Models`] = models.profiles
         .filter((profile) => profile.kind === kind)
         .map((profile) => ({ label: profile.label, value: profile.id }));
@@ -412,13 +483,13 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
       info: null,
       stats: null,
     }));
-    return info ? inferModels(info, stats) : offlineModelResult();
+    return info ? inferModels(info, stats ?? {}) : offlineModelResult();
   };
 
   let profileHealthAt = -Infinity;
-  let profileHealth = new Map();
+  let profileHealth: ReturnType<typeof recentProfileRuns> = new Map();
   /** The composer badges recent failures and MCP's automatic pick passes them over. */
-  function withFailing(models) {
+  function withFailing<T extends { profiles?: ModelProfile[] }>(models: T): T {
     if (!models?.profiles?.length) return models;
     const now = Date.now();
     if (now - profileHealthAt > 60_000) {
@@ -426,7 +497,9 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
       try {
         profileHealth = recentProfileRuns(store, now);
       } catch (error) {
-        logWarning(`Profile health couldn't be counted: ${error.message}`);
+        logWarning(
+          `Profile health couldn't be counted: ${error instanceof Error ? error.message : String(error)}`,
+        );
       }
     }
     return {
@@ -457,13 +530,15 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
  * arrive in time still counts, as Dream asks whether each kind's worker answers before using this.
  * Each kind's default is the catalogue's where Dream may run it, else its first such profile.
  */
-export function dreamCatalogue(models) {
+export function dreamCatalogue<
+  T extends Pick<ModelProfile, "id" | "kind" | "availability" | "ready">,
+>(models: { profiles?: T[]; defaults?: DefaultModels }) {
   const profiles = (models.profiles || []).filter(
     (profile) => profile.ready !== false && profile.availability !== "parked",
   );
-  const defaults = {};
-  for (const kind of ["image", "video"]) {
-    const key = `${kind}Model`;
+  const defaults: DefaultModels = {};
+  for (const kind of mediaKinds) {
+    const key = defaultKey(kind);
     const own = profiles.filter((profile) => profile.kind === kind);
     defaults[key] = (own.find((profile) => profile.id === models.defaults?.[key]) || own[0])?.id;
   }
@@ -479,11 +554,13 @@ export function dreamCatalogue(models) {
  * its jobs wait. A profile the person picks always wins over these. Video profiles carry Studio's
  * Video Length (`videoPreference`).
  */
-export function withPreferredDefaults(models) {
+export function withPreferredDefaults<
+  T extends { profiles?: ModelProfile[]; defaults?: DefaultModels },
+>(models: T) {
   const defaults = { ...models.defaults };
-  const defaultNotes = {};
-  for (const kind of ["image", "video"]) {
-    const key = `${kind}Model`;
+  const defaultNotes: Partial<Record<(typeof mediaKinds)[number], string>> = {};
+  for (const kind of mediaKinds) {
+    const key = defaultKey(kind);
     const wanted = process.env[mediaDefaultProfileKeys[kind]] || defaults[key];
     const cloudFirst = isCloudProfile(
       (models.profiles || []).find((profile) => profile.id === wanted) ?? { id: wanted },
@@ -492,9 +569,9 @@ export function withPreferredDefaults(models) {
       (profile) =>
         profile.kind === kind &&
         profile.ready !== false &&
-        !["offline", "parked"].includes(profile.availability),
+        !["offline", "parked"].includes(profile.availability || ""),
     );
-    const pick = (cloud) => {
+    const pick = (cloud: boolean) => {
       const side = runnable.filter((profile) => isCloudProfile(profile) === cloud);
       return (
         side.find((profile) => profile.id === wanted) ||
@@ -504,7 +581,8 @@ export function withPreferredDefaults(models) {
     };
     const preferred = pick(cloudFirst);
     const other = preferred ? undefined : pick(!cloudFirst);
-    if (preferred || other) defaults[key] = (preferred || other).id;
+    const selected = preferred || other;
+    if (selected) defaults[key] = selected.id;
     if (other)
       defaultNotes[kind] = cloudFirst
         ? `No cloud ${kind} model is available, so this runs locally.`
@@ -519,11 +597,14 @@ export function withPreferredDefaults(models) {
   return { ...models, ...(profiles && { profiles }), defaults, defaultNotes };
 }
 
-export function modelsForAccount(models, req) {
+export function modelsForAccount<
+  P extends ModelAccessFields,
+  T extends { profiles?: P[]; loras?: unknown[] },
+>(models: T & { profiles?: P[] }, req: AccountRequest) {
   if (!req.studioAccount) return models;
   const lorasOn = mayUseFeature(req.studioAccount, "loras");
-  const allowed = lorasOn ? loraAllowed(req.studioAccount) : null;
-  const applyLoraAccess = (profile) => {
+  const allowed = lorasOn ? loraAllowed(req.studioAccount) : () => false;
+  const applyLoraAccess = <P extends ModelAccessFields>(profile: P): P => {
     const own = lorasOn
       ? Array.isArray(profile.options?.loras)
         ? {
@@ -555,7 +636,7 @@ export function modelsForAccount(models, req) {
   };
 }
 
-export function accountMayUseLoras(req) {
+export function accountMayUseLoras(req: AccountRequest) {
   return !req.studioAccount || mayUseFeature(req.studioAccount, "loras");
 }
 
@@ -563,10 +644,10 @@ export function accountMayUseLoras(req) {
  * Which LoRA names an account may see and use: one the catalogue marks uncensored needs Uncensored
  * Models, as an uncensored profile does. Without an account (single-user mode) every LoRA is allowed.
  */
-export function loraAllowed(access) {
+export function loraAllowed(access: Parameters<typeof mayUseFeature>[0]) {
   if (!access || mayUseFeature(access, "uncensoredModels")) return () => true;
   const hidden = uncensoredLoraNames();
-  return (name) => !hidden.has(name);
+  return (name: unknown) => !hidden.has(name);
 }
 
 // Every family's display name, from the catalogue that defines the family.

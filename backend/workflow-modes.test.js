@@ -12,7 +12,7 @@ const { metadataFromJson, saveImportedWorkflow, validateGraph } =
 const { customWorkflowGraph } = await import("./graphs.ts");
 const { inpaintNodes } = await import("./comfy/inpaint.ts");
 const { mcpControls } = await import("./mcp/controls.js");
-const { inferModels } = await import("./model/models.js");
+const { inferModels } = await import("./model/models.ts");
 const { sanitizeGenerateBody } = await import("./validation.ts");
 
 const graph = {

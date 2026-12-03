@@ -493,7 +493,7 @@ export class McpMedia {
   /**
    * The profile Generate uses for a kind and optional tier when no profile_id is given; access rules apply upstream.
    * Cloud (Grok) profiles join when the user asked for the cloud (`cloud`) or the account's default is one: its
-   * Images or Videos preference is Cloud, or no local profile can run (model/catalogue.js withPreferredDefaults,
+   * Images or Videos preference is Cloud, or no local profile can run (model/catalogue.ts withPreferredDefaults,
    * whose note the pick carries). Otherwise a local profile whose worker is Offline or Stopped is still chosen:
    * its jobs wait in the queue until a worker is back.
    */
