@@ -6,8 +6,6 @@ import test from "node:test";
 
 import express from "express";
 
-import { promptVariables } from "../../shared/prompt-variables.ts";
-
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-profile-routes-"));
 process.env.STUDIO_DATA_DIR = dir;
 process.env.STUDIO_WORKERS = JSON.stringify([
@@ -115,8 +113,9 @@ test("a saved instruction keeps the placeholders of the code, not of an older si
     }),
   );
   const store = createPromptInstructionStore({ dataDir });
-  const { hash, initial } = store.get("gallery-title");
+  const { hash, initial, variables } = store.get("gallery-title");
   assert.equal(initial, "{{titleRule}} {{old}}");
+  assert.deepEqual(variables, ["australianEnglish", "plainWords", "titleRule"]);
   const text = "Reply with only {{titleRule}} in {{australianEnglish}}. {{plainWords}}";
   assert.equal(store.save("gallery-title", text, { baseHash: hash }).text, text);
 });
@@ -131,8 +130,8 @@ test("Library prompt edits reach the writer immediately and preserve history and
   assert.equal(title.version, null);
   assert.equal(title.editedAt, undefined);
   // The preview has an example for every variable an instruction can hold.
-  for (const { initial } of listing.body.instructions)
-    for (const name of promptVariables(initial)) assert.ok(name in listing.body.examples, name);
+  for (const { variables } of listing.body.instructions)
+    for (const name of variables) assert.ok(name in listing.body.examples, name);
   // Library names where Studio uses each one.
   for (const { id, usedBy } of listing.body.instructions) assert.ok(usedBy, id);
 

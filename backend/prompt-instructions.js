@@ -42,6 +42,7 @@ export function createPromptInstructionStore({ dataDir = currentDataDir() } = {}
       usedBy: promptInstructionUsedBy[id],
       text,
       initial,
+      variables: promptVariables(bundled),
       hash: hashOf({ text, initial, number }),
       version: number ?? null,
       isDefault: text === initial,
@@ -58,7 +59,7 @@ export function createPromptInstructionStore({ dataDir = currentDataDir() } = {}
       );
     if (typeof text !== "string" || !text.trim() || text.length > maxInstructionLength)
       throw failure(`Enter prompt text of up to ${maxInstructionLength} characters.`);
-    const required = promptVariables(definition(id).text);
+    const required = saved.variables;
     if (JSON.stringify(promptVariables(text)) !== JSON.stringify(required))
       throw failure(
         `Keep the placeholders from the default prompt: ${required.map((name) => `{{${name}}}`).join(", ") || "(none)"}.`,

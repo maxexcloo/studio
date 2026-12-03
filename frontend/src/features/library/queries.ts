@@ -121,6 +121,7 @@ export interface PromptInstruction {
   usedBy: string;
   text: string;
   initial: string;
+  variables: string[];
   hash: string;
   version: number | null;
   isDefault: boolean;

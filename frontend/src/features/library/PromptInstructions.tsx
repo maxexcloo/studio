@@ -66,7 +66,7 @@ function InstructionEditor({
     },
   });
   const examples = useQuery(promptInstructionsQuery).data?.examples ?? {};
-  const required = promptVariables(instruction.initial);
+  const required = instruction.variables;
   const present = new Set(promptVariables(text));
   const meanings = instruction.id === "suggest-motion" ? animateVariables : undefined;
   const legend = required.length > 0 && (
