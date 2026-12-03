@@ -57,7 +57,7 @@ import {
 } from "../../shared/resolution.ts";
 import { resultDisplayTitle } from "../../shared/result-metadata.ts";
 import type { DreamActivity } from "../../shared/taste.ts";
-import { keptTriggers } from "../lora/prompts.js";
+import { keptTriggers } from "../lora/prompts.ts";
 import { tierOf } from "../mcp/tiers.js";
 import {
   readRuntimeDocument,

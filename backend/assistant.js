@@ -48,9 +48,9 @@ import {
   suggestionChoices,
   writerGuide,
 } from "./domain/writing-standard.ts";
-import { cleanTriggers } from "./lora/catalogue.js";
-import { strengthRange } from "./lora/policy.js";
-import { negativeUnused, recommendedNegative } from "./lora/prompts.js";
+import { cleanTriggers } from "./lora/catalogue.ts";
+import { strengthRange } from "./lora/policy.ts";
+import { negativeUnused, recommendedNegative } from "./lora/prompts.ts";
 import { promptInstruction } from "./prompt-instructions.ts";
 import { promptStyleStore } from "./prompt-styles.ts";
 import {

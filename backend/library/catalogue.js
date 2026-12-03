@@ -94,7 +94,7 @@ function providerSource(spec) {
   return null;
 }
 
-/** The retired lora-catalogue.json entry shape (lora/info.js reads it) from Entry-shaped fields. */
+/** The retired lora-catalogue.json entry shape (lora/info.ts reads it) from Entry-shaped fields. */
 function rawFromEdit(edit = {}) {
   const raw = {};
   for (const key of [
@@ -305,7 +305,7 @@ function readSource(file) {
   }
 }
 
-/** A catalogue store over one data folder. `familiesFromMetadata` (lora/info.js) fills each entry's families. */
+/** A catalogue store over one data folder. `familiesFromMetadata` (lora/info.ts) fills each entry's families. */
 export function createCatalogueStore({
   dataDir = currentDataDir(),
   environment = process.env,
@@ -662,7 +662,7 @@ export function createCatalogueStore({
   }
 
   /**
-   * The LoRA view in the old shapes lora/info.js reads, so /api/loras/info keeps its response:
+   * The LoRA view in the old shapes lora/info.ts reads, so /api/loras/info keeps its response:
    * `sources` as the provider layer holds them (by download id), `catalogue` by LoRA name as the
    * definitions with Studio's edits over them.
    */

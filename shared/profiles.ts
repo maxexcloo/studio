@@ -207,7 +207,7 @@ type LoraCompatibilityProfile = {
   loraBase?: LoraBase | null;
   baseModel?: string;
   model?: string;
-  defaults?: { model?: unknown };
+  defaults?: { model?: unknown } | Record<string, unknown>;
   recipe?: { conditioning?: string };
 };
 
@@ -322,7 +322,7 @@ type LoraStrengthInfo =
   | undefined;
 
 /**
- * The strengths a LoRA accepts, for every control and check: its published range (lora/policy.js
+ * The strengths a LoRA accepts, for every control and check: its published range (lora/policy.ts
  * strengthRange), else 0 to 2 widened to take in its recommendation.
  */
 export function loraStrengthRange(info: LoraStrengthInfo) {
@@ -341,9 +341,16 @@ export function loraDefaultStrength(info: LoraStrengthInfo) {
 }
 
 /** Why `strength` can't run for this LoRA, naming its range, or "". */
-export function loraStrengthIssue(info: LoraStrengthInfo, strength: number, name = "This LoRA") {
+export function loraStrengthIssue(
+  info: LoraStrengthInfo,
+  strength: unknown,
+  name: unknown = "This LoRA",
+) {
   const { min, max } = loraStrengthRange(info);
-  return Number.isFinite(strength) && strength >= min && strength <= max
+  return typeof strength === "number" &&
+    Number.isFinite(strength) &&
+    strength >= min &&
+    strength <= max
     ? ""
     : `${info?.title || name} supports strength ${min} to ${max}.`;
 }

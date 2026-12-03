@@ -27,7 +27,7 @@ import { promptWords, shortTitle } from "../../shared/titles.ts";
 import { upscaleEngines, upscaleQualities, upscaleTargets } from "../../shared/upscale.ts";
 import { profileAspectSize } from "../domain/generation-defaults.ts";
 import { maxResultCaption } from "../gallery/records.ts";
-import { recommendedNegative } from "../lora/prompts.js";
+import { recommendedNegative } from "../lora/prompts.ts";
 import { savedDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { promptStyleStore } from "../prompt-styles.ts";
 import { logWarning } from "../runtime/crash-log.ts";

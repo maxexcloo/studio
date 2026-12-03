@@ -303,7 +303,7 @@ export function registerGalleryReadRoutes(
         status: 400,
         payload: { error: "Sort the gallery by date to browse its timeline." },
       };
-    const looksLike = await near(one(query.q));
+    const looksLike = query.textOnly === "1" ? null : await near(one(query.q));
     const search = searchFilter(query, looksLike);
     const comparison = one(query.comparison);
     const compared = comparison === "compared";

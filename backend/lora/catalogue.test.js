@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { enrichLocalLoraInfo, enrichLoraInfo, optionalLoraIssue } from "./catalogue.js";
+import { enrichLocalLoraInfo, enrichLoraInfo, optionalLoraIssue } from "./catalogue.ts";
 
 const families = {
   krea2: { label: "Krea 2" },
