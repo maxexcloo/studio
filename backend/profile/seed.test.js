@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { samplesDirectory, seedSamples } from "./seed.js";
+import { samplesDirectory, seedSamples } from "./seed.ts";
 import { createProfileStore } from "./store.js";
 
 const quiet = { info: () => {}, warn: () => {} };

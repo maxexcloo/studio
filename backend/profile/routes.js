@@ -7,7 +7,7 @@ import { directRoute } from "../domain/direct-route.ts";
  *   GET  /api/profiles/editable/:id/versions/:n     one version with its text
  *   POST /api/profiles/editable/:id/revert          {version, baseHash}: that version again, as a new version
  *   POST /api/profiles/editable/:id/approve         clears AI-Drafted, so access profiles decide who sees it
- *   POST /api/profiles/editable/:id/remove          {baseHash}: removes the profile (profile/remove.js)
+ *   POST /api/profiles/editable/:id/remove          {baseHash}: removes the profile (profile/remove.ts)
  *   GET  /api/profiles/editable/:id/download        the profile file exactly as on disk, as `<id>.json`
  *   GET  /api/profiles/editable/:id/guide           the guide pack that applies to the profile, and its own fields over it
  *   GET  /api/profiles/guides                       every guide pack with its name, version and AI-Drafted state
@@ -39,7 +39,7 @@ import { directRoute } from "../domain/direct-route.ts";
  *   GET  /api/profiles/duplicates                   what Merge Duplicate Profiles would merge, and what it leaves
  *   POST /api/profiles/duplicates/merge             {hash}: merges that preview (profile/merge.js)
  *   GET  /api/profiles/backends                     Radiance and ComfyUI profiles Combine Backends could make one
- *   POST /api/profiles/backends/combine             {hash, selections}: combines the picked pairs (profile/backends.js)
+ *   POST /api/profiles/backends/combine             {hash, selections}: combines the picked pairs (profile/backends.ts)
  *   POST /api/profiles/editable/:id/radiance        {url, name}: converts a Krea 2 fine-tune to Radiance for the profile (profile/radiance.js)
  *   GET  /api/profiles/radiance                     the latest conversion and its progress
  *   POST /api/profiles/radiance/cancel              stops the running conversion
@@ -51,7 +51,7 @@ import { families as familyCatalogue } from "../family-catalogue.ts";
 import { adminRefusal, fromChat, requireAdmin } from "../http/route-access.ts";
 import { promptInstructionExamples } from "../prompt-instruction-examples.ts";
 import { promptInstructionStore } from "../prompt-instructions.ts";
-import { backendCandidates, combineBackends } from "./backends.js";
+import { backendCandidates, combineBackends } from "./backends.ts";
 import {
   approveEditableProfile,
   failure,
@@ -59,10 +59,10 @@ import {
   readEditableProfile,
   revertEditableProfile,
 } from "./editor.js";
-import { writeExport } from "./export.js";
+import { writeExport } from "./export.ts";
 import { duplicateProfiles, mergeDuplicateProfiles } from "./merge.js";
 import { addRadianceBackend, radianceConversions } from "./radiance.js";
-import { removeProfile } from "./remove.js";
+import { removeProfile } from "./remove.ts";
 
 /**
  * `profiles()` and `guides()` give the profile/store.js stores, `promptStyles()` prompt-styles.ts's; `objectInfo(kind)` ComfyUI's

@@ -370,9 +370,9 @@ export class Store {
   }
 
   /**
-   * A job finished outside the queue, never scheduled: a video edit (gallery/video-edits.js),
+   * A job finished outside the queue, never scheduled: a video edit (gallery/video-edits.ts),
    * recorded so its result joins the versions of the one it was made from, or an upload Recreate
-   * makes a version of (gallery/recreate.js).
+   * makes a version of (gallery/recreate.ts).
    */
   recordFinished(
     ownerId: string,
@@ -712,7 +712,7 @@ export class Store {
       .map((row) => JSON.parse(row.record as string));
   }
 
-  /** The finished job holding an upload, as Recreate made it (gallery/recreate.js). */
+  /** The finished job holding an upload, as Recreate made it (gallery/recreate.ts). */
   uploadJob(ownerId: string, itemId: string): OwnedJob | undefined {
     const row = this.db
       .prepare(
