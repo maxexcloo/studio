@@ -18,7 +18,8 @@ import type { QueueJob } from "../../shared/queue.ts";
 import { similarThresholds } from "../domain/image-search.ts";
 import { clip, maxJobsPerCall, maxSplitJobs } from "./controls.js";
 import { mcpOutputPath } from "./media-output.ts";
-import { type McpMedia, comparisonContext, mcpJson, readyIn } from "./media.js";
+import { comparisonContext, mcpJson, readyIn } from "./media-replies.ts";
+import type { McpMedia } from "./media.js";
 import {
   maxUploadBase64,
   maxUploadMegabytes,
@@ -116,7 +117,7 @@ export function registerResultTools({
           "This gallery upload has no job status. For an image, pass it to generate in reference_asset_ids or to search in similar.",
         );
       const { jobId: id, index } = await resolveOutput(job_id, signal);
-      const status: JobStatus = await media.job(owner, id, wait_seconds, { signal });
+      const status = await media.job(owner, id, wait_seconds, { signal });
       const ref = media.refOf(id, index);
       const comparisons = await media.comparisons(owner, [id], { scope: refs, signal });
       const prompt = media.promptRecord(id)?.prompt || status.prompt;
@@ -623,7 +624,10 @@ export function registerResultTools({
       );
       const unfinished = ({ targets = [] }: ReviewGroup) =>
         targets.filter(({ jobId }) => !jobs.get(jobId)!.done).map(({ jobId }) => jobId);
-      const ready = groups.filter((group) => !group.error && !unfinished(group).length);
+      const ready = groups.filter(
+        (group): group is ReviewGroup & { targets: OutputTarget[] } =>
+          Boolean(group.targets) && !group.error && !unfinished(group).length,
+      );
       // Several results go as one picture: chats such as LibreChat keep only the first few images
       // a tool returns. One that can't be reviewed falls back to an answer each.
       const together =
@@ -653,7 +657,9 @@ export function registerResultTools({
                 });
               } catch (error) {
                 return {
-                  content: [{ type: "text", text: `${group.label}: ${(error as Error).message}` }],
+                  content: [
+                    { type: "text" as const, text: `${group.label}: ${(error as Error).message}` },
+                  ],
                 };
               }
             }),

@@ -19,8 +19,9 @@ import {
   withSet,
 } from "./generation-results.ts";
 import type { RegisterTool } from "./mcp.ts";
+import { mcpJson } from "./media-replies.ts";
 import type { ReusePlan } from "./media-reuse.ts";
-import { type McpMedia, mcpJson, setItems } from "./media.js";
+import { type McpMedia, setItems } from "./media.js";
 import { namedInTier } from "./models.ts";
 import {
   accountExclusions,

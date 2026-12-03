@@ -16,7 +16,7 @@ import {
   mcpLoras,
   savedVideoLength,
 } from "./controls.js";
-import { mcpJson } from "./media.js";
+import { mcpJson } from "./media-replies.ts";
 import { compactGuide } from "./prompting.js";
 import {
   familyMatches,

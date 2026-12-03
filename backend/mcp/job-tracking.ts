@@ -20,6 +20,7 @@ type Job = Record<string, unknown> & {
   prompt?: string;
   updatedAt?: string;
   error?: string;
+  failure?: { summary?: string };
   progress?: QueueProgress;
   ahead?: number;
   outputs?: JobOutput[];

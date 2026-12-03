@@ -26,7 +26,7 @@ import { imageChangeActions, reportPromptRequest } from "../../shared/suggestion
 import { videoEditKinds } from "../video-previews.ts";
 import { clip } from "./controls.js";
 import { outputIndex } from "./job-tracking.ts";
-import { mcpJson } from "./media.js";
+import { mcpJson } from "./media-replies.ts";
 import { registerQueueTool } from "./queue.ts";
 import { uploadResultPrefix } from "./reference-uploads.js";
 

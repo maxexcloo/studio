@@ -12,7 +12,8 @@ import { maxPromptCharacters } from "../../shared/queue.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { promptStyleStore } from "../prompt-styles.ts";
 import { logger } from "../runtime/crash-log.ts";
-import { type McpMedia, mcpJson } from "./media.js";
+import { mcpJson } from "./media-replies.ts";
+import type { McpMedia } from "./media.js";
 
 export const templateCataloguePath = "/api/assistant?templates=1";
 

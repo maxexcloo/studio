@@ -13,7 +13,8 @@ import type { QueueMedia } from "../../shared/queue.ts";
 import type { ComparisonRecord } from "../domain/compare.ts";
 import { prepareLoras } from "./controls.js";
 import { outputIndex } from "./job-tracking.ts";
-import { type McpMedia, mcpJson, scopeMarkdown } from "./media.js";
+import { mcpJson, scopeMarkdown } from "./media-replies.ts";
+import type { McpMedia } from "./media.js";
 
 const comparisonPath = "/api/comparisons";
 const pageSize = 20;

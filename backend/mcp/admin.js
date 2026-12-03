@@ -23,7 +23,7 @@ import { usageStatisticsSetting } from "../../shared/usage-statistics.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { lineDiff } from "../profile/line-diff.ts";
 import { promptInstruction } from "./../prompt-instructions.ts";
-import { mcpJson } from "./media.js";
+import { mcpJson } from "./media-replies.ts";
 
 export const adminInstructions = () => promptInstruction("chat-admin");
 
