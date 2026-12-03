@@ -6,28 +6,39 @@ const loaders = {
   DualCLIPLoader: "text_encoders",
   UNETLoader: "diffusion_models",
   VAELoader: "vae",
+} as const;
+type Loader = keyof typeof loaders;
+type WorkflowModel = { directory?: unknown; name?: unknown; url?: unknown };
+type WorkflowNode = {
+  properties?: { models?: (WorkflowModel | null)[] };
+  type?: string;
+  widgets_values?: unknown[];
 };
-const filename = (value) => path.win32.basename(path.basename(String(value || "")));
+type WorkflowData = { workflow?: { nodes?: (WorkflowNode | null)[] } };
+type ModelSource = { file: string; folder: (typeof loaders)[Loader]; url: string };
+const filename = (value: unknown) => path.win32.basename(path.basename(String(value || "")));
 
 /** Only explicit loader provenance is eligible; prompts and arbitrary node URLs are never fetched. */
-export function workflowModelSources(meta = {}) {
+export function workflowModelSources(meta: Record<string, unknown> = {}): ModelSource[] {
   let comfy = meta.comfy;
   try {
     if (typeof comfy === "string") comfy = JSON.parse(comfy);
   } catch {
     return [];
   }
-  const nodes = comfy?.workflow?.nodes;
+  const nodes = (comfy as WorkflowData | null | undefined)?.workflow?.nodes;
   if (!Array.isArray(nodes)) return [];
-  const sources = [];
+  const sources: ModelSource[] = [];
   for (const node of nodes.slice(0, 10000)) {
-    const folder = loaders[node?.type];
-    if (!folder) continue;
+    if (!node?.type || !Object.hasOwn(loaders, node.type)) continue;
+    const folder = loaders[node.type as Loader];
     for (const model of Array.isArray(node.properties?.models) ? node.properties.models : []) {
       if (
-        model.directory !== folder ||
-        !/\.(safetensors|gguf)$/i.test(model.name || "") ||
-        filename(model.name) !== model.name
+        model?.directory !== folder ||
+        typeof model.name !== "string" ||
+        !/\.(safetensors|gguf)$/i.test(model.name) ||
+        filename(model.name) !== model.name ||
+        typeof model.url !== "string"
       )
         continue;
       let url;
@@ -49,7 +60,7 @@ export function workflowModelSources(meta = {}) {
       const parts = url.pathname.split("/").filter(Boolean);
       if (parts.length < 5 || !["blob", "resolve"].includes(parts[2])) continue;
       try {
-        if (decodeURIComponent(parts.at(-1)) !== model.name) continue;
+        if (decodeURIComponent(parts[parts.length - 1]) !== model.name) continue;
       } catch {
         continue;
       }
@@ -66,7 +77,7 @@ export function workflowModelSources(meta = {}) {
   return sources;
 }
 
-export function sameResourceFilename(first, second) {
+export function sameResourceFilename(first: unknown, second: unknown) {
   const left = filename(first).toLowerCase();
   const right = filename(second).toLowerCase();
   const extension = /\.(safetensors|gguf|ckpt)$/;
