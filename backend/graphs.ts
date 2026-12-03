@@ -13,7 +13,7 @@ import {
   type Workflow,
   selectImageMode,
 } from "./domain/workflow-modes.ts";
-import { radianceLorasForBase, workflowLoraBase } from "./lora/radiance.js";
+import { radianceLorasForBase, workflowLoraBase } from "./lora/radiance.ts";
 import { isRadianceNode, radianceNodeSizeStep } from "./providers/radiance.ts";
 
 type Mapping = { node?: NodeId; input?: string };

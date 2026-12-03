@@ -13,7 +13,7 @@ import {
 import { mediaDefaultProfileKeys } from "../domain/generation-defaults.ts";
 import { isObject } from "../domain/values.ts";
 import { families } from "../family-catalogue.ts";
-import { workflowLoraBase } from "../lora/radiance.js";
+import { workflowLoraBase } from "../lora/radiance.ts";
 import {
   radianceImageLimits,
   radianceImageNode,

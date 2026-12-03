@@ -31,7 +31,7 @@ import { storedWritingRecord } from "./gallery/records.ts";
 import { galleryItem, galleryItems, replaceGalleryJob, updateGalleryJob } from "./gallery/store.js";
 import type { createGenerationSubmission } from "./generation-routes.ts";
 import { jobs, setTerminalJob } from "./jobs.js";
-import { workflowLoraBase } from "./lora/radiance.js";
+import { workflowLoraBase } from "./lora/radiance.ts";
 import { ingestRunResults, removeComfyFiles } from "./media-store.ts";
 import type { createModelCatalogue } from "./model/catalogue.ts";
 import { writeBytesFileAsync } from "./persistence/json-store.ts";

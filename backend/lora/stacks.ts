@@ -14,18 +14,27 @@ const stacksDocument = (ownerId = "") => ownerDocumentName("lora-stacks", ownerI
 const maxOpsPerRequest = 500;
 const maxRatings = 2000;
 
+type LoraDocument = { library?: { ratings?: Record<string, string> } } | undefined;
+type Preset = { input?: { loras?: ({ name?: string } | null)[] } };
+
 // Ratings are stored as "up" and "down", which predate Like.
-const storedRatings = { liked: "up", disliked: "down" };
-const readRatings = { up: "liked", down: "disliked" };
-const renamed = (ratings, names) =>
+const storedRatings = { liked: "up", disliked: "down" } as const;
+const readRatings = { up: "liked", down: "disliked" } as const;
+const renamed = <T extends string>(
+  ratings: unknown,
+  names: Record<string, T | undefined>,
+): Record<string, T> =>
   Object.fromEntries(
     Object.entries(ratings && typeof ratings === "object" ? ratings : {})
-      .flatMap(([name, rating]) => (name.trim() && names[rating] ? [[name, names[rating]]] : []))
+      .flatMap(([name, rating]) => {
+        const renamed = names[rating];
+        return name.trim() && renamed ? [[name, renamed] as const] : [];
+      })
       .slice(0, maxRatings),
   );
 
 export function loadLoraLibrary(ownerId = "") {
-  const library = readRuntimeDocument(dataDir, stacksDocument(ownerId))?.library;
+  const library = (readRuntimeDocument(dataDir, stacksDocument(ownerId)) as LoraDocument)?.library;
   return library ? { ratings: renamed(library.ratings, readRatings) } : null;
 }
 
@@ -33,7 +42,7 @@ export function loadLoraLibrary(ownerId = "") {
  * Applies a batch of rating edits in order and returns the library as it now stands. Each is safe
  * to replay: ratings are set rather than toggled.
  */
-export function applyLoraOps(ops, ownerId = "") {
+export function applyLoraOps(ops: unknown, ownerId = "") {
   if (!Array.isArray(ops)) throw new Error("Expected a list of LoRA library changes.");
   const { ratings } = loadLoraLibrary(ownerId) || { ratings: {} };
   for (const op of ops.slice(0, maxOpsPerRequest)) {
@@ -52,9 +61,9 @@ export function applyLoraOps(ops, ownerId = "") {
  * Takes a removed LoRA file out of every account's ratings and every saved preset
  * (library/routes.js, Remove).
  */
-export function forgetLora(name, directory = dataDir) {
+export function forgetLora(name: string, directory = dataDir) {
   for (const document of ownerDocuments(directory, "lora-stacks")) {
-    const ratings = document.value?.library?.ratings;
+    const ratings = (document.value as LoraDocument)?.library?.ratings;
     if (!ratings || !Object.hasOwn(ratings, name)) continue;
     delete ratings[name];
     writeRuntimeDocument(directory, document.name, document.value);
@@ -62,8 +71,12 @@ export function forgetLora(name, directory = dataDir) {
   const db = runtimeDatabase(directory);
   if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'studio_user_presets'").get()) return;
   const update = db.prepare("UPDATE studio_user_presets SET record = ? WHERE id = ?");
-  for (const row of db.prepare("SELECT id, record FROM studio_user_presets").all()) {
-    const preset = JSON.parse(row.record);
+  const rows = db.prepare("SELECT id, record FROM studio_user_presets").all() as {
+    id: string;
+    record: string;
+  }[];
+  for (const row of rows) {
+    const preset = JSON.parse(row.record) as Preset;
     if (!preset.input?.loras?.some((item) => item?.name === name)) continue;
     preset.input.loras = preset.input.loras.filter((item) => item?.name !== name);
     update.run(JSON.stringify(preset), row.id);
