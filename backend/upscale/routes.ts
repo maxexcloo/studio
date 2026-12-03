@@ -26,7 +26,7 @@ import {
   pickWorker,
   workerById,
 } from "../workers.ts";
-import { normalizeQuality, uploadUpscaleVideoSource, upscaleStatus } from "./graph.js";
+import { normalizeQuality, uploadUpscaleVideoSource, upscaleStatus } from "./graph.ts";
 import { findUpscaleTarget, prepareUpscale } from "./jobs.js";
 import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./standalone.ts";
 
@@ -39,6 +39,7 @@ type WorkerSelection =
   | { worker?: never; failure: DomainResponse; info?: never };
 type UpscaleSource = {
   id: string;
+  url?: string;
   ownerId?: string;
   jobId?: string;
   type?: string;

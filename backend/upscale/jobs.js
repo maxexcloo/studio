@@ -20,7 +20,7 @@ import {
   upscaleGraph,
   upscalePlan,
   upscaleStatus,
-} from "./graph.js";
+} from "./graph.ts";
 import {
   saveStandalone,
   standaloneSource,
