@@ -195,7 +195,8 @@ test("@ names a saved person in the prompt, and the run moves to a model that ke
   // Composing opens the full composer on desktop; phones expand the Generate sheet.
   if (await page.locator("[data-composer-prompt]").count()) await expandComposer(page);
   const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
-  await prompt.pressSequentially("@ma");
+  await prompt.focus();
+  await page.keyboard.insertText("@ma");
   const people = page.getByRole("listbox", { name: "People", exact: true });
   await people.getByRole("option", { name: /Mara/ }).click();
   await expect(people).toBeHidden();
