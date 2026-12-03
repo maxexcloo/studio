@@ -458,7 +458,7 @@ export class McpMedia {
       .map((listed) => this.profileWithPrompting(listed));
   }
   profileWithPrompting(listed) {
-    // Each profile and image mode carries its guide merged with its own fields (mcp/prompting.js).
+    // Each profile and image mode carries its guide merged with its own fields (mcp/prompting.ts).
     const profile = { ...listed, ...listed.imageModes?.generate };
     const imageModes =
       profile.imageModes &&

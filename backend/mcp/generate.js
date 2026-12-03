@@ -63,7 +63,7 @@ import {
   promptListProblem,
   requestedCount,
 } from "./prompt-checks.js";
-import { compactGuide } from "./prompting.js";
+import { compactGuide } from "./prompting.ts";
 import { uploadResultPrefix } from "./reference-uploads.js";
 import { output, shortPrompt } from "./results.js";
 import {

@@ -189,7 +189,7 @@ export function registerProfileRoutes(
       family: String(meta.family || "custom"),
       kind: meta.kind === "video" ? "video" : "image",
     };
-    // The profile's own prompting fields go over its pack's (mcp/prompting.js mergedPrompting).
+    // The profile's own prompting fields go over its pack's (mcp/prompting.ts mergedPrompting).
     const own =
       meta.prompting && typeof meta.prompting === "object" && !Array.isArray(meta.prompting)
         ? { own: meta.prompting }

@@ -22,7 +22,13 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { digest, isObject } from "../domain/values.ts";
-import { loadMcpPrompting } from "../mcp/prompting.js";
+import {
+  type Bindings,
+  type GuidePack,
+  type PromptingConfig,
+  type PromptingProfile,
+  loadMcpPrompting,
+} from "../mcp/prompting.ts";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { readJsonFile, writeJsonFile } from "../persistence/json-store.ts";
 import { logger } from "../runtime/crash-log.ts";
@@ -52,23 +58,13 @@ type Revision = {
   approvedBy?: string;
 };
 type ProfileVersion = VersionDetails & { id: string; text: string };
-type GuidePack = Record<string, unknown>;
-type GuideBinding = { pack?: string; variant?: string; mode?: string };
-type Bindings = {
-  families: Record<string, Record<string, string>>;
-  negatives: Record<string, Record<string, unknown>>;
-  profiles: Record<string, GuideBinding>;
-  variants: Record<string, Record<string, unknown>>;
-};
-type GuideConfig = Partial<Bindings> & {
-  packs?: Record<string, GuidePack>;
+type GuideConfig = PromptingConfig & {
   meta?: Record<string, Revision>;
   [key: string]: unknown;
 };
 type GuideVersion = VersionDetails & { packId: string; pack?: GuidePack; bindings?: Bindings };
 type ProfileOptions = { dataDir?: string; workflowsDir?: string };
 type GuideOptions = { dataDir?: string };
-type PromptingProfile = { id?: string; family?: string; kind?: string; prompting?: unknown };
 export const validId = (id: unknown) =>
   /^[a-z0-9][a-z0-9._-]{0,79}$/.test(String(id || "")) && !String(id).includes("..");
 const validPackId = (id: unknown) =>

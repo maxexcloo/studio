@@ -16,7 +16,7 @@ import {
   savedVideoLength,
 } from "./controls.js";
 import { mcpJson } from "./media.js";
-import { compactGuide } from "./prompting.js";
+import { compactGuide } from "./prompting.ts";
 import {
   familyMatches,
   fastestFirst,
