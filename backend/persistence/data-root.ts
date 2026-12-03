@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 /**
  * Where Studio runs from and keeps its state, with no side effects. The server
- * imports it through data-dir.ts, which loads .env first (env.js).
+ * imports it through data-dir.ts, which loads .env first (env.ts).
  */
 
 /** The checkout or image folder Studio runs from. */

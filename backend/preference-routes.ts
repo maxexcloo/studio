@@ -6,7 +6,7 @@ import {
   savedPreferenceKeys,
 } from "./account-preferences.js";
 import { groupGrants } from "./account-store.js";
-import { flagEnabled } from "./deployment-settings.js";
+import { flagEnabled } from "./deployment-settings.ts";
 import { directRoute } from "./domain/direct-route.ts";
 
 /**

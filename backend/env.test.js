@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-// env.js runs once per process, so the case starts a fresh one.
+// env.ts runs once per process, so the case starts a fresh one.
 test("the shell beats Studio's settings file", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-env-"));
   const file = path.join(dir, "settings.env");
@@ -20,7 +20,7 @@ test("the shell beats Studio's settings file", () => {
         "--input-type=module",
         "-e",
         `
-        await import("./backend/env.js");
+        await import("./backend/env.ts");
         console.log(JSON.stringify({ hosts: process.env.STUDIO_ALLOWED_HOSTS, multiUser: process.env.STUDIO_MULTI_USER }));
       `,
       ],

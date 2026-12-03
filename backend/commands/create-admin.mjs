@@ -2,7 +2,7 @@
 // bootstrap, for when no browser reaches Studio over loopback (a container without host
 // networking): `docker exec -it studio node backend/commands/create-admin.mjs --email <address>`.
 // The password is typed twice without echo, or read from stdin when that isn't a terminal.
-import "../env.js";
+import "../env.ts";
 import { text } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 
