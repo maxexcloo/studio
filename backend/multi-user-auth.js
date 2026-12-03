@@ -249,7 +249,7 @@ const mcpAdminRoutes = [
   ["POST", /^\/api\/queue\/(?:pause|resume)-all$/],
   ["GET", /^\/api\/profiles\/duplicates$/],
   ["POST", /^\/api\/profiles\/duplicates\/merge$/],
-  // The settings tool: Studio-wide settings (deployment-routes.js).
+  // The settings tool: Studio-wide settings (deployment-routes.ts).
   ["GET", /^\/api\/settings\/deployment$/],
   ["POST", /^\/api\/settings\/deployment$/],
 ];

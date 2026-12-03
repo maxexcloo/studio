@@ -96,7 +96,7 @@ test("Dream overrides force only what is set, off included, and deployment locks
 test("Generation administration validates and applies Dream overrides and the default text profile", async () => {
   const { promptWriter } = await import("./account-policy.js");
   const { createAssistant } = await import("./assistant.js");
-  const { registerDeploymentRoutes } = await import("./deployment-routes.js");
+  const { registerDeploymentRoutes } = await import("./deployment-routes.ts");
   let local;
   const assistantEngine = createAssistant(process.env, {
     resolveSettings: () => ({
