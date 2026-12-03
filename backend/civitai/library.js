@@ -175,9 +175,13 @@ export async function savePresetImage(preset, { imageRequest = civitaiFetch } = 
   return item;
 }
 
+/**
+ * @param {ReturnType<typeof presetFromGallery>} preset
+ * @param {{ models: () => Promise<unknown>, imageRequest?: typeof civitaiFetch, download?: typeof startLibraryDownload }} options
+ */
 export async function downloadPresetImage(
   preset,
-  { models, imageRequest = civitaiFetch, download = startLibraryDownload } = {},
+  { models, imageRequest = civitaiFetch, download = startLibraryDownload },
 ) {
   const matched = await matchResources(preset, await models());
   const item = await savePresetImage(matched, { imageRequest });

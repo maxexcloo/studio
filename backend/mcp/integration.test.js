@@ -415,7 +415,7 @@ async function fixture(
   );
   app.get("/api/reference-assets/:id/media", (_req, res) => res.type("png").send(png));
   app.post("/api/reference-assets/:id/subject-mask", (_req, res) => res.type("png").send(png));
-  // The account's characters (backend/cards.js), set by a test.
+  // The account's characters (backend/cards.ts), set by a test.
   const characters = [];
   app.get("/api/characters", (_req, res) => res.json({ characters }));
   app.get("/comfy/view", (req, res) => {
@@ -2117,7 +2117,7 @@ test("models lists the account's people, and generate names them as @mentions th
     editor("keeper", { keepsCharacters: true }),
   ]);
   // Without a named model a scene goes to it, naming Mara where the prompt does; the run adds
-  // her images (cards.js withPeople).
+  // her images (cards.ts withPeople).
   const scene = f.submitted.length;
   await call(client, "generate", { prompts: ["Mara at the harbour"], character: ["Mara"] });
   assert.equal(f.submitted[scene].profileId, "keeper");

@@ -40,7 +40,7 @@ import {
   registerAssistantRoutes,
 } from "./assistant-routes.js";
 import { isTargeted, matchVideoLoras } from "./assistant.js";
-import { refusal as cardRefusal, listCharacters, registerCardRoutes } from "./cards.js";
+import { refusal as cardRefusal, listCharacters, registerCardRoutes } from "./cards.ts";
 import { registerCivitaiBrowseRoutes } from "./civitai/browse.js";
 import { configuredBackends, setParkedCheck } from "./comfy/backends.js";
 import {
@@ -202,7 +202,7 @@ import {
   writeRuntimeDocument,
 } from "./persistence/runtime.ts";
 import { registerPreferenceRoutes } from "./preference-routes.ts";
-import { registerPresetRoutes } from "./preset-routes.js";
+import { registerPresetRoutes } from "./preset-routes.ts";
 import { registerProfileEditorRoutes, repointProfiles } from "./profile/editor.js";
 import { draftCheckpointProfile } from "./profile/import-draft.js";
 import { registerProfileRoutes } from "./profile/routes.js";

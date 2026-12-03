@@ -62,7 +62,7 @@ const ordinaryRoutes: readonly (readonly [string, RegExp])[] = [
   ["GET", /^\/api\/reference-assets\/[^/]+(\/(media|thumbnail))?$/],
   ["POST", /^\/api\/reference-assets\/(upload|from-gallery)$/],
   ["POST", /^\/api\/reference-assets\/[^/]+\/subject-mask$/],
-  // Characters are the requester's own, behind the Characters feature (cards.js).
+  // Characters are the requester's own, behind the Characters feature (cards.ts).
   ["GET", /^\/api\/characters$/],
   ["POST", /^\/api\/characters$/],
   ["PUT", /^\/api\/characters\/[\w-]+$/],

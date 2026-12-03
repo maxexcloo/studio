@@ -1,7 +1,9 @@
 import fs from "node:fs";
 
+import type { Application, Request, RequestHandler, Response } from "express";
 import sharp from "sharp";
 
+import type { MediaItem } from "../frontend/src/types.ts";
 import { civitaiFetch, civitaiJson, limitedBody } from "./civitai/access.js";
 import { importCivitaiImage, matchResources } from "./civitai/import.js";
 import { downloadPresetImage, presetFromGallery, refreshImportedItem } from "./civitai/library.js";
@@ -15,10 +17,31 @@ import {
 import { requireLocal } from "./http/route-access.ts";
 import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads.js";
 import { presetGrade } from "./library/grade.js";
+import type { createModelCatalogue } from "./model/catalogue.js";
 import { getFileThumbnail } from "./thumbnails.ts";
 import { getFileVideoPoster, getFileVideoPreview, sendVideoPreview } from "./video-previews.js";
 
-function summary({ previewUrl: _, ...preset }) {
+type Preset<Resource = unknown> = Record<string, unknown> & {
+  id: string;
+  name?: string;
+  savedAt?: string;
+  previewUrl?: string;
+  resources?: Resource[];
+};
+type MatchedResource = { status: string; name: string };
+type MatchedPreset = Preset<MatchedResource> & {
+  resources: MatchedResource[];
+  downloadWarnings?: string[];
+};
+type PresetRequest = Request<{ id: string }>;
+type PresetOptions = {
+  models: ReturnType<typeof createModelCatalogue>["catalogueModels"];
+  json?: typeof civitaiJson;
+  imageRequest?: typeof civitaiFetch;
+  download?: typeof startLibraryDownload;
+};
+
+function summary({ previewUrl: _, ...preset }: Preset) {
   return {
     ...preset,
     thumbnailUrl: `/api/presets/${preset.id}/thumbnail`,
@@ -27,19 +50,33 @@ function summary({ previewUrl: _, ...preset }) {
 }
 
 export function registerPresetRoutes(
-  app,
-  { models, json = civitaiJson, imageRequest = civitaiFetch, download = startLibraryDownload },
+  app: Application,
+  {
+    models,
+    json = civitaiJson,
+    imageRequest = civitaiFetch,
+    download = startLibraryDownload,
+  }: PresetOptions,
 ) {
   const route =
-    (handler, write = false) =>
+    (
+      handler: (req: PresetRequest, res: Response) => Promise<void>,
+      write = false,
+    ): RequestHandler<{ id: string }> =>
     async (req, res) => {
       if (write && !requireLocal(req, res)) return;
       res.setHeader("Cache-Control", "no-store");
       await handler(req, res);
     };
   // The list matches by name and size only (never reading a model); opening one image verifies its checksums and updates its gallery copy.
-  const matched = async (preset, catalogue, { verify = true } = {}) => {
-    const resolved = await matchResources(preset, catalogue || (await models()), { verify });
+  const matched = async (
+    preset: Preset,
+    catalogue?: Awaited<ReturnType<PresetOptions["models"]>>,
+    { verify = true } = {},
+  ) => {
+    const resolved: MatchedPreset = await matchResources(preset, catalogue || (await models()), {
+      verify,
+    });
     resolved.downloadWarnings = (resolved.downloadWarnings || []).filter((warning) =>
       resolved.resources.some(
         (resource) => resource.status === "missing" && warning.startsWith(`${resource.name}:`),
@@ -48,11 +85,11 @@ export function registerPresetRoutes(
     if (verify) refreshImportedItem(resolved);
     return summary(resolved);
   };
-  const images = (query) =>
-    visibleGallery(query)
+  const images = (query: Parameters<typeof visibleGallery>[0]): Preset[] =>
+    (visibleGallery(query) as (MediaItem & { civitai?: unknown })[])
       .filter((item) => item.civitai && importedImageFile(item))
       .map(presetFromGallery);
-  const lookup = (id) =>
+  const lookup = (id: string) =>
     /^[1-9]\d*$/.test(id)
       ? images({ ids: [`civitai:${id}`] }).find((item) => item.id === id)
       : null;
@@ -180,7 +217,7 @@ export function registerPresetRoutes(
   );
   // The Library's Import page (library/routes.js): a saved image without its files queued, which
   // Download Missing does in one tap, and a saved image matched again.
-  const importImage = async (url) => {
+  const importImage = async (url: string) => {
     const source = await importCivitaiImage(url, { json });
     const preset = await downloadPresetImage(
       { ...source, savedAt: new Date().toISOString() },
@@ -188,7 +225,7 @@ export function registerPresetRoutes(
     );
     return matched(preset);
   };
-  const resolvePreset = async (id, { verify = false } = {}) => {
+  const resolvePreset = async (id: unknown, { verify = false } = {}) => {
     const preset = lookup(String(id || ""));
     if (!preset) throw new Error("That saved image is gone.");
     return matched(preset, undefined, { verify });

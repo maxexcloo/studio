@@ -305,7 +305,7 @@ const fileTitle = (name) =>
  *   downloads()                           model/downloads.js downloadState()
  *   startDownload(spec)                   library/downloads.js startLibraryDownload
  *   catalogue                             library/catalogue.js store (edit)
- *   importImage(url)                      a saved image: the matched preset (preset-routes.js)
+ *   importImage(url)                      a saved image: the matched preset (preset-routes.ts)
  *   resolvePreset(id, {verify})           a saved image again, matched
  *   matchImage(item)                      a dropped image's recipe resource → {name, version, want, spec?, unavailable?, nameOnly?, unsourced?, note}
  *   substituteFor(resource, record)       the nearest installed stand-in (library/substitutes.js), or null

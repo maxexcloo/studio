@@ -1,7 +1,7 @@
 import { guidingRoles, isCloudProfile, pictureSlots } from "./profiles.ts";
 
 /**
- * The characters an account keeps (backend/cards.js stores them per account): a name, its lasting
+ * The characters an account keeps (backend/cards.ts stores them per account): a name, its lasting
  * looks and 1–4 reference images, the first its primary.
  */
 export const maxCharacterImages = 4;
@@ -22,7 +22,7 @@ export type ResultContext = Partial<
 };
 /**
  * How many of a character's images a draft places: its first. The run adds the others after it
- * where the profile's reference stack has room (backend/cards.js characterReferences).
+ * where the profile's reference stack has room (backend/cards.ts characterReferences).
  */
 export const characterImages = 1;
 
