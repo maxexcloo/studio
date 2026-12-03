@@ -4,7 +4,7 @@ import type { getCustomWorkflow } from "../custom-workflows.ts";
 import type { Graph } from "../domain/workflow-modes.ts";
 import { generationSettings, outputsFrom } from "../gallery/records.ts";
 import { saveIntoStudioFolder } from "../graphs.ts";
-import { embedUpscale, faceDetailSource, normalizeQuality, upscaleStatus } from "./graph.js";
+import { embedUpscale, faceDetailSource, normalizeQuality, upscaleStatus } from "./graph.ts";
 
 /**
  * An explicitly requested Smart upscale as part of a run. The upscale goes

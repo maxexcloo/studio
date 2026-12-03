@@ -27,7 +27,7 @@ import {
 import { warmNewOutputs } from "./media-warmup.ts";
 import { runRadianceJob } from "./radiance-jobs.ts";
 import { missedUpscaleState, pairRunOutputs, runUpscaleState } from "./upscale/combined-run.ts";
-import { noteWorkerUpscale } from "./upscale/graph.js";
+import { noteWorkerUpscale } from "./upscale/graph.ts";
 import { defaultWorkerId, isRadianceWorker, workerById } from "./workers.ts";
 import { markWorkflowUsed } from "./workflow-catalogue.ts";
 
