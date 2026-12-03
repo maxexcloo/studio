@@ -1,5 +1,7 @@
+import type { Application, Request, Response } from "express";
+
 import { ownerIdForRequest } from "./account-ownership.ts";
-import { directRoute } from "./domain/direct-route.ts";
+import { type RouteAccount, directRoute } from "./domain/direct-route.ts";
 import { clientOf } from "./http/access.ts";
 import { localRefusal } from "./http/route-access.ts";
 import { accountForRequest, multiUserEnabled } from "./multi-user-auth.js";
@@ -11,11 +13,19 @@ import {
   referenceAssetMetadataForAccount,
   saveUpload,
 } from "./references.js";
+import type { uploadedGalleryItem } from "./uploads.ts";
+
+type ReferenceRequest = Request & { studioAccount?: RouteAccount };
 
 /** `uploaded(item)` hears of each new upload's gallery item, for image search. */
-export function registerReferenceRoutes(app, { uploaded = () => {} } = {}) {
+export function registerReferenceRoutes(
+  app: Pick<Application, "get" | "post">,
+  {
+    uploaded = () => {},
+  }: { uploaded?: (item: ReturnType<typeof uploadedGalleryItem>) => void } = {},
+) {
   // The form's file becomes the `upload` the shared route takes; MCP passes its own.
-  app.post("/api/reference-assets/upload", async (req, res, next) => {
+  app.post("/api/reference-assets/upload", async (req, _res, next) => {
     req.body = { upload: await readMultipartUpload(req) };
     next();
   });
@@ -27,14 +37,14 @@ export function registerReferenceRoutes(app, { uploaded = () => {} } = {}) {
       uploaded(item);
       return { status: 201, payload: { ok: true, asset } };
     } catch (error) {
-      return { status: 400, payload: { error: error.message } };
+      return { status: 400, payload: { error: (error as Error).message } };
     }
   });
 
   // The installed app's share target (manifest.webmanifest): an image or video shared to Studio is
   // saved as an upload and opens the composer with it (a video's first frame) as a reference. Another site's form post carries no session, and in
   // single-user mode the browser's own Sec-Fetch-Site marks it, so neither can add one.
-  app.post("/share", async (req, res) => {
+  app.post("/share", async (req: ReferenceRequest, res) => {
     const site = String(req.headers["sec-fetch-site"] || "").toLowerCase();
     const account = multiUserEnabled ? accountForRequest(req) : null;
     const allowed =
@@ -71,7 +81,7 @@ export function registerReferenceRoutes(app, { uploaded = () => {} } = {}) {
       uploaded(item);
       return { status: 201, payload: { ok: true, asset, itemId: item.id } };
     } catch (error) {
-      return { status: 404, payload: { error: error.message } };
+      return { status: 404, payload: { error: (error as Error).message } };
     }
   });
 
@@ -90,13 +100,13 @@ export function registerReferenceRoutes(app, { uploaded = () => {} } = {}) {
       });
       return { status: 200, payload: { ok: true, asset } };
     } catch (error) {
-      return { status: 404, payload: { error: error.message } };
+      return { status: 404, payload: { error: (error as Error).message } };
     }
   });
 
-  const gone = (res) => res.status(404).json({ error: "That reference image is gone." });
+  const gone = (res: Response) => res.status(404).json({ error: "That reference image is gone." });
 
-  app.get("/api/reference-assets/:id", (req, res) => {
+  app.get("/api/reference-assets/:id", (req: ReferenceRequest, res) => {
     try {
       res.json({ asset: referenceAssetMetadataForAccount(req.studioAccount, req.params.id) });
     } catch {
@@ -154,7 +164,7 @@ export function registerReferenceRoutes(app, { uploaded = () => {} } = {}) {
   );
 
   // Saved reference details carry this address; it leads to the reference's gallery thumbnail.
-  app.get("/api/reference-assets/:id/thumbnail", (req, res) => {
+  app.get("/api/reference-assets/:id/thumbnail", (req: ReferenceRequest, res) => {
     try {
       res.redirect(
         302,
