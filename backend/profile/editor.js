@@ -11,9 +11,9 @@ import {
   workflowMissingFiles,
 } from "../custom-workflows.js";
 import { directRoute } from "../domain/direct-route.ts";
-import { writeBytesFile } from "../json-store.js";
+import { adminRefusal, fromChat } from "../http/route-access.ts";
+import { writeBytesFile } from "../persistence/json-store.ts";
 import { isRadianceNode } from "../providers/radiance.ts";
-import { adminRefusal, fromChat } from "../route-access.js";
 import { logWarning } from "../runtime/crash-log.ts";
 import { guideStore, hashOf, profileStore, validId } from "./store.js";
 

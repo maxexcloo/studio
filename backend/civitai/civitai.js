@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { appVersion } from "../data-dir.js";
 import { withPngText } from "../gallery/png-text.ts";
-import { writeBytesFileAsync } from "../json-store.js";
+import { appVersion } from "../persistence/data-dir.ts";
+import { writeBytesFileAsync } from "../persistence/json-store.ts";
 import { mediaFile, mediaParams } from "../persistence/media-paths.ts";
 
 /**

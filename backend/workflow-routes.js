@@ -1,12 +1,12 @@
-import { canAdmin } from "./access.js";
 import { mayUseGenerationProfile } from "./account-policy.js";
 import {
   deleteImportedWorkflow,
   isStudioProfile,
   saveImportedWorkflow,
 } from "./custom-workflows.js";
+import { canAdmin } from "./http/access.ts";
+import { requireAdmin } from "./http/route-access.ts";
 import { inferModels, offlineModelResult } from "./model/models.js";
-import { requireAdmin } from "./route-access.js";
 import { defaultWorkerId } from "./workers.js";
 import {
   loadWorkflowPreferences,

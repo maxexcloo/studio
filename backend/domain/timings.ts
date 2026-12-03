@@ -1,4 +1,4 @@
-import { dataDir } from "../data-dir.js";
+import { dataDir } from "../persistence/data-dir.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { logWarning } from "../runtime/crash-log.ts";
 import { type TimingRun, addRun, estimateRun, isWarm, timingKey } from "./generation-timing.ts";

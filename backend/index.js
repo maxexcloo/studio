@@ -17,7 +17,6 @@ import {
   loraStrengthRange,
   loraStrengthSpread,
 } from "../shared/profiles.ts";
-import { clientOf } from "./access.js";
 import { ownerIdForRequest, recordsForRequest } from "./account-ownership.js";
 import {
   accountRoles,
@@ -58,7 +57,6 @@ import { registerComfyMediaRoutes } from "./comfy/media-routes.js";
 import { cancelPrompt } from "./comfy/queue.js";
 import { forgetComfyRun } from "./comfy/traces.js";
 import { customImageBatchSize, loadCustomWorkflows, userWorkflowsDir } from "./custom-workflows.js";
-import { appVersion, dataDir, projectRoot } from "./data-dir.js";
 import { registerDeploymentRoutes } from "./deployment-routes.js";
 import {
   dreamLimits,
@@ -80,6 +78,7 @@ import { registerIdlePassRoutes } from "./domain/idle-work.ts";
 import { createImageSearch, createImageVectors } from "./domain/image-search.ts";
 import { createInbox } from "./domain/inbox.ts";
 import { createIssues } from "./domain/issues.ts";
+import { registerJobRoutes } from "./domain/job-routes.ts";
 import { createProjects } from "./domain/projects.ts";
 import { workerLoads } from "./domain/queue-eta.ts";
 import { createReflection, registerReflectionRoutes } from "./domain/reflection.ts";
@@ -106,7 +105,7 @@ import {
 import { createTitler } from "./domain/titles.ts";
 import { registerGalleryImportRoute } from "./gallery/import.js";
 import { registerLinkImportRoute } from "./gallery/links.js";
-import { listedRecord, makePendingItems } from "./gallery/records.js";
+import { failedQueueItem, listedRecord, makePendingItems } from "./gallery/records.js";
 import { registerRecreateRoute } from "./gallery/recreate.js";
 import {
   registerGalleryDeleteRoute,
@@ -146,14 +145,15 @@ import {
   visibleGenerationItems,
 } from "./gallery/store.js";
 import { registerVideoEditRoutes } from "./gallery/video-edits.js";
-import { gatedPath } from "./gated-path.js";
 import { createGenerationQueue } from "./generation-queue.js";
 import { createGenerationSubmission } from "./generation-routes.js";
 import { composeWorkflowPrompt } from "./graphs.js";
 import { hfFetch } from "./hf-access.js";
 import { compressJson, serveApp } from "./http-assets.js";
+import { clientOf } from "./http/access.ts";
+import { gatedPath, hostAllowed, requestGuard } from "./http/request-guard.ts";
+import { adminRefusal, requireAdmin, routeErrors } from "./http/route-access.ts";
 import { createJobRecovery } from "./job-recovery.js";
-import { registerJobRoutes } from "./job-routes.js";
 import { jobs, setTerminalJob } from "./jobs.js";
 import { modelFileReferences, profileDefinitions } from "./library/file-users.js";
 import { importStore } from "./library/imports.js";
@@ -190,6 +190,7 @@ import {
   registerMultiUserAuthRoutes,
 } from "./multi-user-auth.js";
 import { enforceMultiUserRequest } from "./multi-user-gate.js";
+import { appVersion, dataDir, projectRoot } from "./persistence/data-dir.ts";
 import { galleryKey } from "./persistence/gallery-rows.ts";
 import { mcpOwnership } from "./persistence/mcp-ownership.ts";
 import { isMediaUrl, mediaFile, mediaParams } from "./persistence/media-paths.ts";
@@ -222,8 +223,6 @@ import {
   referenceAssetForAccount,
   smallImage,
 } from "./references.js";
-import { hostAllowed, requestGuard } from "./request-guard.js";
-import { adminRefusal, requireAdmin, routeErrors } from "./route-access.js";
 import { registerMigrationRoutes } from "./runtime-migrations.js";
 import { loadRuntime, registerRuntimeStatus } from "./runtime/bootstrap.ts";
 import { servesText } from "./runtime/controller.ts";
@@ -283,7 +282,7 @@ app.use((req, res, next) => {
   });
   next();
 });
-// Before anything reads a body: other websites and rebound hostnames stop here (request-guard.js).
+// Before anything reads a body: other websites and rebound hostnames stop here (request-guard.ts).
 app.use(requestGuard({ network: networkListening }));
 // Once per start and safe to repeat: the samples seed an empty data folder, then the catalogue
 // takes in the model manifest (profile/seed.js, library/catalogue.js).
@@ -896,6 +895,7 @@ registerQueueRoutes(app, {
       .filter((item) => (item.ownerId || "") === ownerId && !isGalleryHidden(item))
       .map(listedRecord),
   hasMedia: hasGalleryMedia,
+  failedItem: failedQueueItem,
   ownsItem,
   removeRetryTiles: (ownerId, jobIds) =>
     removeGalleryItems(galleryItems({ ownerId, jobIds, status: "failed" }, { ordered: false })),

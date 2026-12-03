@@ -17,7 +17,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
 const { registerMultiUserAuthRoutes, accountForRequest } = await import("./multi-user-auth.js");
 const store = await import("./account-store.js");
 const { ordinaryRouteAllowed } = await import("./multi-user-gate.js");
-const { routeErrors } = await import("./route-access.js");
+const { routeErrors } = await import("./http/route-access.ts");
 
 const routes = {};
 registerMultiUserAuthRoutes(
@@ -327,7 +327,7 @@ test("only the account itself can view its MCP token again, and a token from bef
 
   // A token issued before tokens were kept has only its hash: it still works, and shows none.
   const { readRuntimeDocument, writeRuntimeDocument } = await import("./persistence/runtime.ts");
-  const { currentDataDir } = await import("./data-dir.js");
+  const { currentDataDir } = await import("./persistence/data-dir.ts");
   const saved = readRuntimeDocument(currentDataDir(), "accounts");
   for (const account of saved.accounts) delete account.mcpToken;
   writeRuntimeDocument(currentDataDir(), "accounts", saved);

@@ -6,8 +6,8 @@ import net from "node:net";
 import path from "node:path";
 import { text } from "node:stream/consumers";
 
-import { currentDataDir } from "../data-dir.js";
 import { agentSignInSocketName } from "../domain/data-names.ts";
+import { currentDataDir } from "../persistence/data-dir.ts";
 
 const email = await text(process.stdin);
 const socket = net.connect(path.join(currentDataDir(), agentSignInSocketName));

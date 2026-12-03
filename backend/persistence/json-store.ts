@@ -1,7 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { logWarning } from "./runtime/crash-log.ts";
+import { logWarning } from "../runtime/crash-log.ts";
+
+type Bytes = string | NodeJS.ArrayBufferView;
+type WriteOptions = { mode?: number };
+type AsyncWriteOptions = WriteOptions & {
+  validate?: (temporary: string) => unknown;
+  durable?: boolean;
+};
 
 /**
  * Atomic byte writes and JSON recovery for Studio files.
@@ -18,11 +25,11 @@ import { logWarning } from "./runtime/crash-log.ts";
  */
 
 /** The saved value. Throws when there is none (missing or corrupt), so callers fall back to defaults. */
-export function readJsonFile(file) {
+export function readJsonFile(file: string): unknown {
   try {
     return JSON.parse(fs.readFileSync(file, "utf8"));
   } catch (error) {
-    if (error.code === "ENOENT") throw error;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw error;
     try {
       fs.renameSync(file, `${file}.corrupt-${Date.now()}`);
     } catch {
@@ -36,14 +43,14 @@ export function readJsonFile(file) {
 // Each write gets its own temporary name, so a write started while another is
 // still running (an async gallery save, then the exit flush) never shares one.
 let temporaryCount = 0;
-const temporaryFor = (file) => `${file}.tmp-${process.pid}-${(temporaryCount += 1)}`;
+const temporaryFor = (file: string) => `${file}.tmp-${process.pid}-${(temporaryCount += 1)}`;
 
-export function writeJsonFile(file, value, { mode } = {}) {
+export function writeJsonFile(file: string, value: unknown, { mode }: WriteOptions = {}) {
   writeBytesFile(file, JSON.stringify(value, null, 2), { mode });
 }
 
 /** Same-directory writes become visible only after the bytes and directory entry are durable. */
-export function writeBytesFile(file, bytes, { mode } = {}) {
+export function writeBytesFile(file: string, bytes: Bytes, { mode }: WriteOptions = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temporary = temporaryFor(file);
   try {
@@ -67,7 +74,11 @@ export function writeBytesFile(file, bytes, { mode } = {}) {
 }
 
 /** Validate completed media before replacement; reproducible caches can skip durability syncs. */
-export async function writeBytesFileAsync(file, bytes, { mode, validate, durable = true } = {}) {
+export async function writeBytesFileAsync(
+  file: string,
+  bytes: Bytes,
+  { mode, validate, durable = true }: AsyncWriteOptions = {},
+) {
   await fs.promises.mkdir(path.dirname(file), { recursive: true });
   const temporary = temporaryFor(file);
   try {
@@ -93,4 +104,4 @@ export async function writeBytesFileAsync(file, bytes, { mode, validate, durable
   }
 }
 
-export const yieldToEventLoop = () => new Promise((resolve) => setImmediate(resolve));
+export const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve));

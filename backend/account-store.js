@@ -10,7 +10,7 @@ import {
   validAccountKey,
 } from "./account-policy.js";
 import { accountPreferences, forgetAccountPreferences } from "./account-preferences.js";
-import { dataDir } from "./data-dir.js";
+import { dataDir } from "./persistence/data-dir.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
 import { digest } from "./values.js";
 

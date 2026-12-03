@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import sharp from "sharp";
 
-import { dataDir } from "../data-dir.js";
+import { dataDir } from "../persistence/data-dir.ts";
 import { createModelFiles, createOnnxRunner } from "./onnx.ts";
 
 const file = "u2netp.onnx";

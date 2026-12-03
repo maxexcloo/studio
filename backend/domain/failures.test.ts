@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-import { normalizeComfyError } from "./comfy/comfy.js";
-import { describeFailure, failureTitles } from "./failures.js";
+import { normalizeComfyError } from "../comfy/comfy.js";
+import { describeFailure, failureTitles } from "./failures.ts";
 
 test("configuration documents every generation failure headline", () => {
-  const doc = fs.readFileSync(new URL("../CONFIGURATION.md", import.meta.url), "utf8");
+  const doc = fs.readFileSync(new URL("../../CONFIGURATION.md", import.meta.url), "utf8");
   const headings = doc
     .split("\n")
     .filter((line) => line.startsWith("#"))
@@ -169,7 +169,7 @@ test("an image transport failure names Radiance", () => {
 });
 
 test("missing parts fail for good; a dropped connection or a full GPU may not", () => {
-  const permanent = (message) => describeFailure({ message }).permanent;
+  const permanent = (message: string) => describeFailure({ message }).permanent;
   assert.equal(
     permanent("Node 'FancySampler' not found. The custom node may not be installed."),
     true,

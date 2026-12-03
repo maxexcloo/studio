@@ -4,6 +4,7 @@ import { workerUrl } from "./comfy/backends.js";
 import { comfy, comfyOn, normalizeComfyError, noteComfyReachable } from "./comfy/comfy.js";
 import { cancelPrompt, promptTracker } from "./comfy/queue.js";
 import { forgetComfyRun } from "./comfy/traces.js";
+import { describeFailure } from "./domain/failures.ts";
 import { RunTimer, completedTiming, remainingMs, slowSteps } from "./domain/generation-timing.ts";
 import { nextProgress } from "./domain/progress-phase.ts";
 import {
@@ -14,7 +15,6 @@ import {
   upscaleEstimate,
 } from "./domain/timings.ts";
 import { upscaleLeftMs, upscaleWork } from "./domain/upscale-timing.ts";
-import { describeFailure } from "./failures.js";
 import { generationSettings, outputsFrom } from "./gallery/records.js";
 import { replaceGalleryJob, updateGalleryJob, updateGalleryJobPreviews } from "./gallery/store.js";
 import { customWorkflowGraph, nameSavesForRun } from "./graphs.js";

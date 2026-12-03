@@ -428,7 +428,9 @@ test("Animate's ideas and a draft's changes asked again offer different ones fro
   assert.match(calls[0][0].content, /different action and payoff anchored to a specific detail/);
   assert.match(calls[1][1].content, /Already suggested \(offer different ones\): Warmer Light/);
   await suggestions.suggest("alice", { surface: "draft", kind: "image", prompt: "A fox" });
-  assert.doesNotMatch(calls[2][1].content, /Already suggested/);
+  const draft = calls.at(-1)![1].content;
+  assert.match(draft, /The draft prompt: A fox/);
+  assert.doesNotMatch(draft, /Already suggested/);
 });
 
 test("viewer next steps use the item's prompt and settings, with Title Case labels of four words", async () => {
@@ -726,6 +728,42 @@ test("animation refresh saves distinct motion even when the still-image ideas re
   );
 });
 
+test("an animation refresh fills a depleted menu with fresh motion ideas", async () => {
+  const old = [
+    { label: "Haul the Line", request: "She pulls the rope until the boat reaches the pier." },
+    { label: "Open the Crate", request: "She lifts the crate lid and reveals the catch." },
+    { label: "Pass the Harbour", request: "The skipper steers the boat past the breakwater." },
+  ];
+  const fresh = [
+    { label: "Ring the Bell", request: "A deckhand strikes the ship bell with a wooden mallet." },
+    { label: "Weather Changes", request: "Clouds part and sunlight reflects across the wet deck." },
+    { label: "Catch a Hat", request: "A gust lifts her hat and she catches it with both hands." },
+  ];
+  const replies = [old, [old[0], fresh[0]], [fresh[0], fresh[1], old[1], fresh[2]]];
+  const { calls, suggestions } = fixture({
+    reply: () => JSON.stringify({ motion: replies.shift() }),
+  });
+  const body = { surface: "animate", jobId: "job-a", itemId: "result-a" };
+  const labels = (answer: Awaited<ReturnType<typeof suggestions.suggest>>) =>
+    answer.suggestions.map(({ label }) => label);
+  assert.deepEqual(
+    labels(await suggestions.suggest("alice", body)),
+    old.map(({ label }) => label),
+  );
+  const refreshed = await suggestions.suggest("alice", { ...body, fresh: true });
+  assert.deepEqual(
+    labels(refreshed),
+    fresh.map(({ label }) => label),
+  );
+  assert.match(calls[2][0].content, /up to 2 additional animation ideas/);
+  assert.match(calls[2][1].content, /Ideas already accepted: Ring the Bell/);
+  assert.deepEqual(
+    labels(await suggestions.suggest("alice", { ...body, savedOnly: true })),
+    labels(refreshed),
+  );
+  assert.equal(calls.length, 3);
+});
+
 test("suggestions never repeat a fixed option in the same menu, and the writer is told them", async () => {
   const fixed: Record<string, string[]> = { change: ["Night Version"], animate: ["closer-crop!"] };
   const { calls, suggestions } = fixture({ fixed });
@@ -840,7 +878,8 @@ test("a refresh of only repeated choices keeps the current batch and reports no 
   const first = { label: "Bow Lantern", request: "Light the bow lantern." };
   const second = { label: "Slack Mooring", request: "Let the mooring line sink." };
   for (const surface of ["composer", "draft", "viewer", "animate"]) {
-    const options = [[first], [second], [{ ...first, label: "Lantern Glow" }]];
+    const repeated = [{ ...first, label: "Lantern Glow" }];
+    const options = [[first], [second], repeated, repeated];
     let call = 0;
     const { items, suggestions } = fixture({
       reply: () => {
@@ -867,7 +906,7 @@ test("a refresh of only repeated choices keeps the current batch and reports no 
     });
     assert.equal(source[savedField], saved);
     assert.deepEqual((await suggestions.suggest("alice", body)).suggestions, current.suggestions);
-    assert.equal(call, 3);
+    assert.equal(call, surface === "animate" ? 4 : 3);
   }
 });
 
@@ -1360,7 +1399,8 @@ test("background suggestions can be off while requested ideas and suggestions st
   ]) {
     assert.ok((await suggestions.suggest("alice", body)).suggestions.length, body.surface);
   }
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
+  assert.match(calls[2][0].content, /additional animation ideas and no still-image ideas/);
 });
 
 test("the composer ideas switch keeps the assistant from writing prompt ideas", async () => {

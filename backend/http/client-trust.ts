@@ -1,3 +1,5 @@
+import type { IncomingHttpHeaders } from "node:http";
+
 /**
  * Who is asking: this computer, or someone else. Every trust decision in the
  * server goes through clientOf(req).
@@ -40,7 +42,7 @@ function isLoopbackAddress(value = "") {
   return loopback.has(address) || /^127\.\d+\.\d+\.\d+$/.test(address);
 }
 
-function hasProxyHeaders(headers = {}) {
+function hasProxyHeaders(headers: IncomingHttpHeaders = {}) {
   return proxyHeaders.some((name) => headers[name] !== undefined && headers[name] !== "");
 }
 
@@ -55,7 +57,9 @@ export function listensBeyondThisComputer(host = "") {
  *   proxied       something between the client and this server added headers
  *   thisComputer  the browser runs on the machine Studio runs on
  */
-export function classifyClient(req) {
+export function classifyClient(
+  req?: { headers?: IncomingHttpHeaders; socket?: { remoteAddress?: string } } | null,
+) {
   const headers = req?.headers || {};
   const address = plainAddress(req?.socket?.remoteAddress || "");
   const proxied = hasProxyHeaders(headers);

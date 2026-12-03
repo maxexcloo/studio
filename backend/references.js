@@ -17,8 +17,8 @@ import {
   hasGalleryMedia,
   importedImageFile,
 } from "./gallery/store.js";
-import { writeBytesFileAsync } from "./json-store.js";
 import { galleryKey } from "./persistence/gallery-rows.ts";
+import { writeBytesFileAsync } from "./persistence/json-store.ts";
 import {
   mediaFile,
   mediaParams,

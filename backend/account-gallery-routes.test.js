@@ -543,9 +543,31 @@ test("gallery pages and exact job reads return only the signed-in account's reco
   assert.equal((await read(dream.id)).item.id, dream.id);
   // A failure without a gallery record opens with the item its queue job recorded, for its owner.
   const session = queue.createSession("account-a");
-  const refused = queue.enqueue("account-a", session.id, { prompt: "refused" }, "image");
+  const refused = queue.enqueue(
+    "account-a",
+    session.id,
+    { kind: "image", prompt: "refused", profileId: "image:test", count: 2 },
+    "image",
+  );
   const recorded = { ...item("account-a", refused.id), status: "failed", url: "" };
-  queue.save({ ...refused, status: "failed", items: [recorded] });
+  const failed = queue.save({ ...refused, status: "failed", reason: "Worker refused the run." });
+  const derived = (await read(recorded.id)).item;
+  assert.equal(derived.status, "failed");
+  assert.equal(derived.error, failed.reason);
+  assert.equal(derived.prompt, "refused");
+  assert.equal(derived.settings.profileId, "image:test");
+  assert.equal((await read(`${failed.id}-1`)).item, undefined);
+  assert.equal(
+    (
+      await call(routes["/api/gallery/items/:id"], {
+        studioAccount: { userId: "account-b", role: "user", authenticated: true, features: {} },
+        query: {},
+        params: { id: recorded.id },
+      })
+    ).item,
+    undefined,
+  );
+  queue.save({ ...failed, items: [recorded] });
   assert.equal((await read(recorded.id)).item.status, "failed");
   assert.equal(
     (

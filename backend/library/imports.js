@@ -19,8 +19,8 @@
  */
 import crypto from "node:crypto";
 
-import { currentDataDir } from "../data-dir.js";
 import { imageRecipe, readImageMetadata } from "../image-metadata.js";
+import { currentDataDir } from "../persistence/data-dir.ts";
 import { runtimeDatabase } from "../persistence/runtime.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { catalogueKinds } from "./catalogue.js";

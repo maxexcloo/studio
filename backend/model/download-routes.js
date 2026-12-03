@@ -1,7 +1,7 @@
 import { catalogueDownload } from "../catalogue-downloads.js";
 import { directRoute } from "../domain/direct-route.ts";
+import { adminRefusal } from "../http/route-access.ts";
 import { libraryDownload } from "../library/downloads.js";
-import { adminRefusal } from "../route-access.js";
 import { dedicatedModelLibrary, modelLibraryUrl, refreshWorkerModels } from "../worker-models.js";
 import { defaultWorkerId } from "../workers.js";
 import { cancelDownload, discardDownload, downloadState, startDownload } from "./downloads.js";

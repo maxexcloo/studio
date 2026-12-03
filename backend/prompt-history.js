@@ -1,5 +1,5 @@
-import { dataDir } from "./data-dir.js";
 import { galleryItems } from "./gallery/store.js";
+import { dataDir } from "./persistence/data-dir.ts";
 import {
   ownerDocumentName,
   readRuntimeDocument,

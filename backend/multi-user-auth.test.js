@@ -17,7 +17,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
 const { registerMultiUserAuthRoutes, accountForRequest, mcpAccount } =
   await import("./multi-user-auth.js");
 const { readRuntimeDocument } = await import("./persistence/runtime.ts");
-const { routeErrors } = await import("./route-access.js");
+const { routeErrors } = await import("./http/route-access.ts");
 
 const routes = {};
 registerMultiUserAuthRoutes(
@@ -213,7 +213,7 @@ test("only an authenticated administrator can create profiles and ordinary accou
   assert.equal(accountForRequest(bearer("POST", "/api/accounts/gateway-admin")), null);
   assert.equal(accountForRequest(bearer("POST", "/api/accounts/mcp-token")), null);
   assert.equal(accountForRequest(bearer("POST", "/api/runtime/restart")), null);
-  const { canAdmin } = await import("./access.js");
+  const { canAdmin } = await import("./http/access.ts");
   assert.equal(canAdmin(bearer("GET", "/comfy/view")), false);
   const revoked = await call(routes["POST /api/accounts/mcp-token/revoke"], admin);
   assert.equal(revoked.body.enabled, false);
@@ -521,8 +521,8 @@ test("administrators can dismiss a pending gateway identity, which returns only 
 test("MCP admin routes take only an administrator's own token, or a gateway-linked administrator while Chat Gateway Admin Tools is on", async () => {
   const { rotateAccountMcpToken } = await import("./account-store.js");
   const { mcpAdminRouteAllowed } = await import("./multi-user-auth.js");
-  const { canAdmin } = await import("./access.js");
-  const { fromChat } = await import("./route-access.js");
+  const { canAdmin } = await import("./http/access.ts");
+  const { fromChat } = await import("./http/route-access.ts");
   const signedIn = await call(
     routes["POST /api/accounts/sign-in"],
     local({ username: "recovery", password: "a secure recovery password" }),
