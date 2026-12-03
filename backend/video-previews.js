@@ -838,6 +838,8 @@ export async function extractSoundtrack(file) {
  * A video's frame at full size, as a PNG: its last (the first frame of its extension), or the one
  * at a time in milliseconds. For the last, only the final half second is decoded, then played
  * backwards so the first frame out is the last one in.
+ * @param {Buffer} buffer
+ * @param {number | "last"} at
  */
 export async function extractFrame(buffer, at = "last") {
   if (buffer.length > maxSourceBytes) throw new Error("This video is too large to extend.");

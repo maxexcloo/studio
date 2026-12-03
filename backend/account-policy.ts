@@ -111,7 +111,11 @@ type PolicyAccount = {
   accessProfileId?: string;
 };
 type AccountAccess =
-  | { authenticated: false; reason: "disabled" | "anonymous" | "profile-unassigned" }
+  | {
+      authenticated: false;
+      userId?: never;
+      reason: "disabled" | "anonymous" | "profile-unassigned";
+    }
   | {
       authenticated: true;
       userId: string;

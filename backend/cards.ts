@@ -18,12 +18,12 @@ import { type RouteAccount, type RouteRun, directRoute } from "./domain/direct-r
 import { localRefusal } from "./http/route-access.ts";
 import { dataDir } from "./persistence/data-dir.ts";
 import { ownerDocumentName, savedDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
-import { referenceAssetMetadataForAccount, referenceExistsForAccount } from "./references.js";
+import { referenceAssetMetadataForAccount, referenceExistsForAccount } from "./references.ts";
 
 /**
  * Each account's characters (shared/characters.ts), its `characters:<key>` document (runtime.ts
  * ownerDocumentName) holding `{ characters: [...] }`. A character's images are reference asset IDs
- * the account owns (references.js), never copies.
+ * the account owns (references.ts), never copies.
  */
 const document = (ownerId = "") => ownerDocumentName("characters", ownerId);
 

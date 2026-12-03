@@ -32,7 +32,7 @@ import {
   audioGuideSourceForAccount,
   referenceExistsForAccount,
   stageReferenceAssetsForAccount,
-} from "./references.js";
+} from "./references.ts";
 import { logEvent } from "./runtime/crash-log.ts";
 import { dropsAutoUpscale, planRunUpscale } from "./upscale/combined-run.js";
 import { upscaleStatus } from "./upscale/graph.js";

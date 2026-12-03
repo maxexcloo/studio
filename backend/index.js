@@ -222,7 +222,7 @@ import {
   galleryStill,
   referenceAssetForAccount,
   smallImage,
-} from "./references.js";
+} from "./references.ts";
 import { registerMigrationRoutes } from "./runtime-migrations.ts";
 import { loadRuntime, registerRuntimeStatus } from "./runtime/bootstrap.ts";
 import { servesText } from "./runtime/controller.ts";

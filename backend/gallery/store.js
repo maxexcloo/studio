@@ -1779,7 +1779,7 @@ export async function replaceGalleryJob(id, outputs, body, jobs, status = "done"
           // one makes it longer; it never saves as a clip of its own. Only the first reference is
           // what the run was made from (shared/versions.ts). The extension's own file stays, so a
           // retried save or a provider's recorded output still finds it.
-          const { frameSourceFile } = await import("../references.js");
+          const { frameSourceFile } = await import("../references.ts");
           const from =
             status === "done" && frameSourceFile(body.referenceAssets?.[0]?.assetId, ownerId);
           if (from && from.at !== 0) {
