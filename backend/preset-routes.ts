@@ -3,10 +3,15 @@ import fs from "node:fs";
 import type { Application, Request, RequestHandler, Response } from "express";
 import sharp from "sharp";
 
-import type { MediaItem } from "../frontend/src/types.ts";
 import { civitaiFetch, civitaiJson, limitedBody } from "./civitai/access.ts";
-import { type ImportedResource, importCivitaiImage, matchResources } from "./civitai/import.ts";
-import { downloadPresetImage, presetFromGallery, refreshImportedItem } from "./civitai/library.js";
+import { importCivitaiImage, matchResources } from "./civitai/import.ts";
+import {
+  type ImportedPreset,
+  type ImportedPresetItem,
+  downloadPresetImage,
+  presetFromGallery,
+  refreshImportedItem,
+} from "./civitai/library.ts";
 import { importedImageFile } from "./gallery/files.ts";
 import {
   deleteGalleryFiles,
@@ -21,14 +26,6 @@ import type { createModelCatalogue } from "./model/catalogue.ts";
 import { getFileThumbnail } from "./thumbnails.ts";
 import { getFileVideoPoster, getFileVideoPreview, sendVideoPreview } from "./video-previews.ts";
 
-type Preset = Record<string, unknown> & {
-  id: string;
-  name?: string;
-  savedAt?: string;
-  previewUrl?: string;
-  resources: ImportedResource[];
-  downloadWarnings?: string[];
-};
 type PresetRequest = Request<{ id: string }>;
 type PresetOptions = {
   models: ReturnType<typeof createModelCatalogue>["catalogueModels"];
@@ -37,7 +34,7 @@ type PresetOptions = {
   download?: typeof startLibraryDownload;
 };
 
-function summary({ previewUrl: _, ...preset }: Preset) {
+function summary({ previewUrl: _, ...preset }: ImportedPreset) {
   return {
     ...preset,
     thumbnailUrl: `/api/presets/${preset.id}/thumbnail`,
@@ -66,7 +63,7 @@ export function registerPresetRoutes(
     };
   // The list matches by name and size only (never reading a model); opening one image verifies its checksums and updates its gallery copy.
   const matched = async (
-    preset: Preset,
+    preset: ImportedPreset,
     catalogue?: Awaited<ReturnType<PresetOptions["models"]>>,
     { verify = true } = {},
   ) => {
@@ -81,8 +78,8 @@ export function registerPresetRoutes(
     if (verify) refreshImportedItem(resolved);
     return summary(resolved);
   };
-  const images = (query: Parameters<typeof visibleGallery>[0]): Preset[] =>
-    (visibleGallery(query) as (MediaItem & { civitai?: unknown })[])
+  const images = (query: Parameters<typeof visibleGallery>[0]) =>
+    (visibleGallery(query) as (ImportedPresetItem & { url?: string; type?: string })[])
       .filter((item) => item.civitai && importedImageFile(item))
       .map(presetFromGallery);
   const lookup = (id: string) =>

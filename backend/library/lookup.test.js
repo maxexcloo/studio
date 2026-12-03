@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-import { civitaiLicence, libraryPlacement, lookupLibrary } from "./lookup.js";
+import { civitaiLicence, libraryPlacement, lookupLibrary } from "./lookup.ts";
 
 const { model, versions } = JSON.parse(
   fs.readFileSync(new URL("../fixtures/civitai/model-versions.json", import.meta.url), "utf8"),
