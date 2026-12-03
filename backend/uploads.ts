@@ -13,7 +13,7 @@ interface UploadRecord {
   negative?: string;
   ownerId?: string;
   prompt?: string;
-  resultSet?: Record<string, unknown> & { index: number };
+  resultSet?: Record<string, unknown> & { id?: string; index: number };
   settings?: Record<string, unknown>;
   size: number;
   source?: Record<string, unknown>;
