@@ -625,7 +625,7 @@ async function runJob(id: string, body: Body, { prepare = null, store }: JobOpti
       return;
     }
     submissionStarted = true;
-    const queued = await comfy(worker, "/prompt", {
+    const queued = await comfy<{ prompt_id?: string }>(worker, "/prompt", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -653,17 +653,18 @@ async function runJob(id: string, body: Body, { prepare = null, store }: JobOpti
         },
       }),
     });
-    if (!queued?.prompt_id)
+    if (typeof queued?.prompt_id !== "string" || !queued.prompt_id)
       throw new Error("The worker did not acknowledge the generation with a prompt ID.");
-    run.promptId = queued.prompt_id;
+    const promptId = queued.prompt_id;
+    run.promptId = promptId;
     jobs.set(id, {
       ...jobs.get(id),
       status: ["cancelling", "cancelled"].includes(jobs.get(id)?.status ?? "")
         ? "cancelling"
         : "running",
-      promptId: queued.prompt_id,
+      promptId,
     });
-    const tracker = promptTracker(queued.prompt_id, { request: comfyOn(worker) });
+    const tracker = promptTracker(promptId, { request: comfyOn(worker) });
     run.alive = tracker.alive;
     /**
      * Into the gallery: each picture with its upscale riding on it.
@@ -716,7 +717,7 @@ async function runJob(id: string, body: Body, { prepare = null, store }: JobOpti
       noteIngested([id]);
       await removeComfyFiles(worker, [...comfyCopies, ...temporaryInputFiles(body)]);
       if (comfyCopies.length)
-        await forgetComfyRun(worker, { promptIds: [queued.prompt_id] }).catch(() => false);
+        await forgetComfyRun(worker, { promptIds: [promptId] }).catch(() => false);
       socket?.close();
     };
     // The pictures Smart upscale was working on, from what ComfyUI said as each was saved.
@@ -734,7 +735,7 @@ async function runJob(id: string, body: Body, { prepare = null, store }: JobOpti
       if (jobs.get(id)?.status === "cancelling" || jobs.get(id)?.status === "cancelled") {
         // A cancel acknowledgement does not prove execution stopped. Track the own prompt to its end.
         if (!cancelSent)
-          await cancelPrompt(queued.prompt_id, comfyOn(worker))
+          await cancelPrompt(promptId, comfyOn(worker))
             .then(() => {
               cancelSent = true;
             })

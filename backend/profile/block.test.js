@@ -17,7 +17,7 @@ const { allCustomWorkflowRecords, metadataFromJson, userWorkflowsDir, saveImport
   await import("../custom-workflows.ts");
 const { validateProfileText, createEditableProfile, approveEditableProfile } =
   await import("./editor.ts");
-const { draftedProfile } = await import("../assistant.js");
+const { draftedProfile } = await import("../assistant.ts");
 const { effectiveAccountAccess, mayUseGenerationProfile, visibleGenerationProfiles } =
   await import("../account-policy.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));

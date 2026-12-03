@@ -13,7 +13,7 @@ export interface EnrichItem extends CaptionItem {
 interface Task<Item> {
   take(items: Item[]): Promise<{ items: Item[]; release(): void }>;
 }
-/** The assistant gateway (assistant.js). */
+/** The assistant gateway (assistant.ts). */
 interface EnrichWriter {
   enrich(request: {
     image: ModelImage;

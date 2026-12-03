@@ -1,4 +1,4 @@
-import { draftedProfile } from "../assistant.js";
+import { draftedProfile } from "../assistant.ts";
 import { catalogueDownloadsForFile } from "../catalogue-downloads.ts";
 import { familyFromName, refinedFamily } from "../family-catalogue.ts";
 import { familiesFromMetadata } from "../lora/info.ts";

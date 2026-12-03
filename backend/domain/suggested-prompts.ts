@@ -10,7 +10,7 @@ export interface SuggestedPromptItem extends IdleItem {
   /** A prompt that would recreate an item Studio has no prompt for (an upload); Recreate uses it. */
   suggestedPrompt?: string;
 }
-/** The assistant gateway (assistant.js). */
+/** The assistant gateway (assistant.ts). */
 interface PromptDescriber {
   supportsVision(writer?: PromptWriter): Promise<boolean>;
   describe(request: {

@@ -105,7 +105,7 @@ export function enrichLocalLoraInfo(
   };
 }
 
-/** Up to 10 tags (LoRA matching, assistant.js) and a negative of its own (lora/prompts.ts). */
+/** Up to 10 tags for LoRA matching and a negative of its own. */
 export function loraPromptMetadata(
   entry: { tags?: unknown; negative?: unknown } | null | undefined,
 ) {

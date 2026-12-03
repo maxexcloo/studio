@@ -18,7 +18,7 @@ const {
   describeExternalImage,
   imageFromDataUrl,
 } = await import("./assistant-routes.ts");
-const { createAssistant } = await import("./assistant.js");
+const { createAssistant } = await import("./assistant.ts");
 const { builtInAccessProfile, effectiveAccountAccess } = await import("./account-policy.ts");
 const { findDirectRoute } = await import("./domain/direct-route.ts");
 // A synthetic Uncensored preset/theme, so an account with Uncensored Models has one to see: the
