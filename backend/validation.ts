@@ -423,7 +423,7 @@ export function sanitizeGenerateBody(
       adapter: customWorkflow?.loraStack?.adapter,
     },
   );
-  // A run with LoRAs moves to the stack's own model, which graphs.js sends and the item records;
+  // A run with LoRAs moves to the stack's own model, which graphs.ts sends and the item records;
   // otherwise a size and references one card can't hold move to its `-refs` twin where the worker has one.
   const models = listedModels(info, customWorkflow);
   const twin = `${model}-refs`;

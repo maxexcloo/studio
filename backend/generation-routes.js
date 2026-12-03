@@ -19,7 +19,7 @@ import {
   storedWritingRecord,
 } from "./gallery/records.js";
 import { galleryItems, galleryRevisionValue, putGalleryItems } from "./gallery/store.js";
-import { customWorkflowGraph } from "./graphs.js";
+import { customWorkflowGraph } from "./graphs.ts";
 import { jobs, runJob } from "./jobs.js";
 import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.js";
 import { loraInfos } from "./lora/info.js";
@@ -143,7 +143,7 @@ export function createGenerationSubmission({
             error: "The requested checkpoint does not match the selected model.",
           },
         };
-      // An ordinary account runs the profile's own checkpoint (graphs.js falls back to the selected
+      // An ordinary account runs the profile's own checkpoint (graphs.ts falls back to the selected
       // mode's), never a file named in the request; a reused result carries the one it ran.
       if (account?.role === "user") delete input.modelName;
       if (checked) {

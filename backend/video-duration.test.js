@@ -9,7 +9,7 @@ process.env.STUDIO_DATA_DIR = scratch;
 const { saveImportedWorkflow } = await import("./custom-workflows.js");
 const { inferModels } = await import("./model/models.js");
 const { sanitizeGenerateBody } = await import("./validation.ts");
-const { customWorkflowGraph } = await import("./graphs.js");
+const { customWorkflowGraph } = await import("./graphs.ts");
 test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
 const node = (inputs) => ({ input: { required: inputs } });

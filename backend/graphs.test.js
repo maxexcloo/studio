@@ -11,7 +11,7 @@ import {
   customWorkflowGraph,
   nameSavesForRun,
   saveIntoStudioFolder,
-} from "./graphs.js";
+} from "./graphs.ts";
 
 test("workflow prompt policy remains separate from the user edit", () => {
   const composed = composeWorkflowPrompt(
