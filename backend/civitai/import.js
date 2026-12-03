@@ -6,7 +6,7 @@ import { civitaiAvailability } from "../library/availability.js";
 import { civitaiLinks } from "../library/sources.ts";
 import { modelLibraryUrl, refreshWorkerModels, workerModelFile } from "../worker-models.ts";
 import { civitaiAssetUrl, civitaiGenerationData, civitaiJson } from "./access.js";
-import { sameResourceFilename, workflowModelSources } from "./workflow.js";
+import { sameResourceFilename, workflowModelSources } from "./workflow.ts";
 
 const samplers = a1111Samplers;
 const schedules = a1111Schedules;
