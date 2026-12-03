@@ -232,6 +232,7 @@ export const comparisonContext = (comparisons) =>
   comparisons.length
     ? `Studio comparisons: ${JSON.stringify(comparisons.map(({ id, link, winner }) => ({ id, link, winner })))}`
     : "";
+/** @param {{chat?: string, turn?: string, set?: string, gallery?: string}} links */
 export const scopeMarkdown = ({ chat, turn, set, gallery }, kind) => {
   const media = kind === "video" ? "Videos" : "Images";
   return [
@@ -1310,6 +1311,9 @@ export class McpMedia {
   /**
    * Gives an account's own Studio jobs and references to it here, so tools take
    * them, and adds the jobs to this scope's results in their order; anything another owner has is left.
+   * @param {string} owner
+   * @param {string} scope
+   * @param {{jobs?: string[], assets?: string[]}} targets
    */
   adopt(owner, scope, { jobs = [], assets = [] }) {
     const rows = this.rows;
