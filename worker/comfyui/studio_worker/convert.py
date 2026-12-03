@@ -34,6 +34,8 @@ BASE_FILES = [
 ]
 # A scaled or ComfyUI-quantised file has these; the recipe takes plain weights.
 QUANTISED = (".weight_scale", ".comfy_quant", ".scale_weight", ".input_scale")
+# ComfyUI's plain FP8 export includes two tensors its Krea 2 output layer does not use.
+UNUSED_OUTPUT_WEIGHTS = {"last.down.weight", "last.up.weight"}
 HOSTS = {"civitai.com": "civitai", "huggingface.co": "hf"}
 # Where the Radiance deployment mounts this folder.
 SERVED = "/models/radiance"
@@ -142,6 +144,8 @@ def mapped_header(source):
     mapped = {}
     for key, value in tensors.items():
         native = key.removeprefix("model.diffusion_model.")
+        if native in UNUSED_OUTPUT_WEIGHTS:
+            continue
         name = to_diffusers(native)
         if name == native or name in mapped:
             raise ValueError(f"'{key}' is not a Krea 2 DiT tensor.")
@@ -151,25 +155,41 @@ def mapped_header(source):
                 raise ValueError(f"'{key}' is not six rows of the model width.")
             value["shape"] = [6, value["shape"][0] // 6]
         mapped[name] = value
+    ranges = []
+    offset = 0
+    for value in sorted(mapped.values(), key=lambda value: value["data_offsets"]):
+        start, end = value["data_offsets"]
+        value["data_offsets"] = [offset, offset + end - start]
+        offset = value["data_offsets"][1]
+        if ranges and ranges[-1][1] == start:
+            ranges[-1] = (ranges[-1][0], end)
+        else:
+            ranges.append((start, end))
     if metadata:
         mapped["__metadata__"] = metadata
-    return size, mapped
+    return size, mapped, ranges
 
 
 def map_transformer(source, destination, stopped):
     """Writes the fine-tune under diffusers' tensor names; modulation tables become [6, D]."""
-    size, mapped = mapped_header(source)
+    size, mapped, ranges = mapped_header(source)
     encoded = json.dumps(mapped, separators=(",", ":")).encode()
     encoded += b" " * (-len(encoded) % 8)
     partial = Path(str(destination) + ".part")
     with open(source, "rb") as reader, open(partial, "wb") as writer:
         writer.write(struct.pack("<Q", len(encoded)))
         writer.write(encoded)
-        reader.seek(8 + size)
-        for chunk in iter(lambda: reader.read(64 << 20), b""):
-            if stopped():
-                raise Stopped()
-            writer.write(chunk)
+        for start, end in ranges:
+            reader.seek(8 + size + start)
+            remaining = end - start
+            while remaining:
+                if stopped():
+                    raise Stopped()
+                chunk = reader.read(min(remaining, 64 << 20))
+                if not chunk:
+                    raise ValueError("The checkpoint ended before its tensor data.")
+                writer.write(chunk)
+                remaining -= len(chunk)
     os.replace(partial, destination)
 
 
@@ -376,7 +396,7 @@ def main():
     parser.add_argument("--plan", action="store_true")
     args = parser.parse_args()
     check(args.source)
-    _, mapped = mapped_header(args.source)
+    _, mapped, _ = mapped_header(args.source)
     tensors = {name: value for name, value in mapped.items() if name != "__metadata__"}
     if args.reference:
         _, reference = header(args.reference)

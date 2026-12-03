@@ -123,6 +123,37 @@ class CheckTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "not a Krea 2 DiT tensor"):
                 convert.map_transformer(source, target, lambda: False)
 
+    def test_mapping_omits_unused_comfyui_output_weights(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, target = Path(directory) / "in", Path(directory) / "out"
+            weights = [
+                "blocks.0.attn.wq.weight",
+                "last.down.weight",
+                "last.linear.weight",
+                "last.up.weight",
+            ]
+            tensors = {
+                "model.diffusion_model." + name: {
+                    "dtype": "F8_E4M3",
+                    "shape": [2, 2],
+                    "data_offsets": [index * 4, (index + 1) * 4],
+                }
+                for index, name in enumerate(weights)
+            }
+            safetensors(
+                source, dict(reversed(list(tensors.items()))), b"aaaabbbbccccdddd"
+            )
+            convert.map_transformer(source, target, lambda: False)
+            size, mapped = convert.header(target)
+            self.assertEqual(
+                {name: value["data_offsets"] for name, value in mapped.items()},
+                {
+                    "transformer_blocks.0.attn.to_q.weight": [0, 4],
+                    "final_layer.linear.weight": [4, 8],
+                },
+            )
+            self.assertEqual(target.read_bytes()[8 + size :], b"aaaacccc")
+
     def test_prefix_normalisation_rejects_colliding_tensor_names(self):
         with tempfile.TemporaryDirectory() as directory:
             source, target = Path(directory) / "in", Path(directory) / "out"
