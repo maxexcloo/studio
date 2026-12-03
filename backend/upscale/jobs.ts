@@ -424,7 +424,7 @@ function waitForOpen(socket: WebSocket | null) {
 /**
  * Plans one image's upscale, already staged in ComfyUI as `imageName`: the
  * upscale arrow on a finished image. Smart upscale as part of a run is
- * combined-run.js.
+ * combined-run.ts.
  */
 export function prepareUpscale({
   item,
