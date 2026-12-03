@@ -1162,7 +1162,15 @@ export class McpMedia {
       return {
         hits: await this.uploadHits(
           owner,
-          (await this.galleryPage(owner, { ...filters, uploads: "1" }, 200, "", signal)).items,
+          (
+            await this.galleryPage(
+              owner,
+              { ...filters, uploads: "1", textOnly: "1" },
+              200,
+              "",
+              signal,
+            )
+          ).items,
           limit,
           signal,
         ),

@@ -961,12 +961,19 @@ test("search adds images that look like it to the text matches, and filters stil
     { ...item("account-a", "job-cat-sdxl"), model: "sdxl" },
     { ...item("account-a", "job-prompt"), model: "flux", prompt: "ginger cat" },
     { ...item("account-a", "job-other"), model: "flux" },
+    { ...item("account-a", "ginger-cat"), uploaded: true },
+    { ...item("account-a", "different-upload"), uploaded: true },
   ]);
   const looksLike = new Set(["/files/job-cat.png", "/files/job-cat-sdxl.png"]);
-  near = (q) =>
-    q === "ginger cat"
-      ? Object.assign((record) => looksLike.has(record.url), { keys: looksLike })
-      : null;
+  near = (q) => {
+    const keys =
+      q === "ginger cat"
+        ? looksLike
+        : q === "ginger-cat.png"
+          ? new Set(["/files/different-upload.png"])
+          : null;
+    return keys ? Object.assign((record) => keys.has(record.url), { keys }) : null;
+  };
   const ids = async (query) =>
     (
       await call(routes["/api/gallery"], {
@@ -985,6 +992,13 @@ test("search adds images that look like it to the text matches, and filters stil
     assert.deepEqual(await ids({ q: "ginger cat" }), ["job-cat", "job-cat-sdxl", "job-prompt"]);
     assert.deepEqual(await ids({ q: "ginger cat", model: "flux" }), ["job-cat", "job-prompt"]);
     assert.deepEqual(await ids({ q: "dog" }), [], "no look-alikes, no text match");
+    assert.deepEqual(await ids({ uploads: "1", q: "ginger-cat.png" }), [
+      "different-upload",
+      "ginger-cat",
+    ]);
+    assert.deepEqual(await ids({ uploads: "1", q: "ginger-cat.png", textOnly: "1" }), [
+      "ginger-cat",
+    ]);
   } finally {
     near = () => null;
   }
