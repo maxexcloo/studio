@@ -59,7 +59,7 @@ import {
   startLibraryDownload,
 } from "./downloads.ts";
 import { createImportEngine, importStore, publicImport, staleImport } from "./imports.js";
-import { libraryPlacement, lookupLibrary } from "./lookup.js";
+import { libraryPlacement, lookupLibrary } from "./lookup.ts";
 import { detectLink, resolveCivitaiModel, resolveHuggingFace } from "./sources.ts";
 import { findSubstitute } from "./substitutes.ts";
 import { createUpdateChecker, dailyMs } from "./updates.js";

@@ -9,10 +9,14 @@
  * Nothing here downloads, writes or deletes. Dependencies are injected so tests run offline.
  */
 import { loraCompatibility } from "../../shared/profiles.ts";
+import type { civitaiJson } from "../civitai/access.js";
 import { civitaiLink } from "../civitai/import.js";
+import type { HfRequest } from "../hf-access.ts";
+import type { workerInventory } from "../worker-models.ts";
 import { civitaiAvailability } from "./availability.ts";
 import { catalogueKinds, splitCatalogueKey } from "./catalogue.js";
 import {
+  type CivitaiModel,
   civitaiLinks,
   civitaiUncensored,
   detectLink,
@@ -20,11 +24,53 @@ import {
   resolveHuggingFace,
 } from "./sources.ts";
 
+type Licence = {
+  allowCommercialUse?: unknown;
+  allowDerivatives?: unknown;
+  allowNoCredit?: unknown;
+};
+type LookupModel = CivitaiModel & Licence;
+type Want = { bytes?: number; file?: string; folder: string; sha256?: string };
+type LookupFile = {
+  folderGuessed?: boolean;
+  name: string;
+  note?: string;
+  role: string;
+  spec: unknown;
+  unavailable?: unknown;
+  version?: string;
+  want: Want;
+};
+type ProfileVariant = NonNullable<Parameters<typeof loraCompatibility>[1]> & {
+  capabilities?: { lora?: boolean };
+};
+type ProfileWithModes = ProfileVariant & { imageModes?: Record<string, ProfileVariant> };
+type LookupProfile = ProfileWithModes & {
+  backendOptions?: { profile: ProfileWithModes; ready?: boolean }[];
+  family: string;
+  id: string;
+  ready?: boolean;
+};
+type Target = NonNullable<Parameters<typeof loraCompatibility>[0]> & {
+  hidden?: boolean;
+  role?: string;
+  unavailableReason?: string;
+};
+type Inspect = (want: Want, options: { verify?: boolean }) => Promise<{ status: string }>;
+type LookupDependencies = {
+  adapter?: (want: Want) => Target | null;
+  families?: (baseModel: string) => string[];
+  hfRequest?: HfRequest;
+  inspect: Inspect;
+  json: typeof civitaiJson;
+  profiles?: () => Promise<LookupProfile[]>;
+};
+
 const maxSearchResults = 5;
 const maxVersions = 12;
 
 /** Civitai's licence fields as one small record (unknown stays null). */
-export function civitaiLicence(model = {}) {
+export function civitaiLicence(model: Licence = {}) {
   const commercial = model.allowCommercialUse;
   const uses = Array.isArray(commercial)
     ? commercial.map(String)
@@ -40,7 +86,7 @@ export function civitaiLicence(model = {}) {
 }
 
 /** A resolved file as a lookup lists it: where it goes, whether it is here and whether it may download. */
-async function lookupFile(resource, inspect) {
+async function lookupFile(resource: LookupFile, inspect: Inspect) {
   const found = await inspect(resource.want, {}).catch(() => ({ status: "missing" }));
   return {
     name: resource.want.file || resource.name,
@@ -66,13 +112,13 @@ async function lookupFile(resource, inspect) {
 const civitaiTypes = { lora: "LORA", checkpoint: "Checkpoint" };
 
 /** Profiles here whose family the base model names. */
-const fitting = (families, profiles) =>
+const fitting = (families: string[], profiles: LookupProfile[]) =>
   profiles
     .filter((profile) => profile.ready !== false && families.includes(profile.family))
     .map((profile) => profile.id)
     .slice(0, 8);
 
-function loraFits(families, profiles, targets) {
+function loraFits(families: string[], profiles: LookupProfile[], targets: (Target | null)[]) {
   const matches = [];
   const unverified = [];
   for (const profile of profiles) {
@@ -91,7 +137,8 @@ function loraFits(families, profiles, targets) {
       for (const variant of [backend, ...modes]) {
         if (variant.capabilities?.lora === false) continue;
         for (const target of targets) {
-          if (target?.hidden || ["acceleration", "supporting"].includes(target?.role)) continue;
+          if (target?.hidden || ["acceleration", "supporting"].includes(target?.role || ""))
+            continue;
           if (variant.loraAdapter === "radiance-tags-v1" && target?.unavailableReason) continue;
           const fit = loraCompatibility({ families, ...target }, variant);
           if (fit === "fits" && target?.compatibility) match = true;
@@ -115,7 +162,17 @@ function loraFits(families, profiles, targets) {
  *   adapter(want)           matching catalogue metadata for an exact file
  */
 export async function lookupLibrary(
-  { url = "", query = "", type = "", baseModel = "" } = {},
+  {
+    url = "",
+    query = "",
+    type = "",
+    baseModel = "",
+  }: {
+    url?: string;
+    query?: string;
+    type?: "" | keyof typeof civitaiTypes;
+    baseModel?: string;
+  } = {},
   {
     json,
     hfRequest,
@@ -123,10 +180,10 @@ export async function lookupLibrary(
     families = () => [],
     profiles = async () => [],
     adapter = () => null,
-  },
+  }: LookupDependencies,
 ) {
   const ready = await profiles().catch(() => []);
-  const fit = (baseModel, type, resources = []) => {
+  const fit = (baseModel: string, type?: string, resources: { want: Want }[] = []) => {
     const named = baseModel ? families(baseModel) : [];
     const files = resources.filter(({ want }) => want.folder === "loras");
     if (type?.toLowerCase() === "lora" || files.length) {
@@ -144,7 +201,7 @@ export async function lookupLibrary(
     const search = new URLSearchParams({ limit: String(maxSearchResults), query: words });
     if (type) search.set("types", civitaiTypes[type]);
     if (baseModel) search.set("baseModels", String(baseModel).trim().slice(0, 80));
-    const found = await json(`models?${search}`);
+    const found: { items?: LookupModel[] } | null = await json(`models?${search}`);
     const models = (Array.isArray(found?.items) ? found.items : []).slice(0, maxSearchResults);
     return {
       query: words,
@@ -193,16 +250,17 @@ export async function lookupLibrary(
     throw new Error("That is a Civitai image: Import it to read its settings and files.");
   if (kind === "civitai-model") {
     // One fetch of the model serves both its version list and the chosen version's files.
-    const cache = new Map();
-    const cached = (pathname) => {
-      if (!cache.has(pathname)) cache.set(pathname, json(pathname));
-      return cache.get(pathname);
+    const cache = new Map<string, ReturnType<typeof civitaiJson>>();
+    const cached = (pathname: string) => {
+      const existing = cache.get(pathname);
+      if (existing) return existing;
+      const pending = json(pathname);
+      cache.set(pathname, pending);
+      return pending;
     };
     const { id } = civitaiLink(url, "models");
-    const [model, resolved] = await Promise.all([
-      cached(`models/${id}`),
-      resolveCivitaiModel(url, { json: cached }),
-    ]);
+    const [model, resolved]: [LookupModel, Awaited<ReturnType<typeof resolveCivitaiModel>>] =
+      await Promise.all([cached(`models/${id}`), resolveCivitaiModel(url, { json: cached })]);
     const chosen = resolved.resources[0]?.want?.source?.versionId;
     return {
       provider: "civitai",
@@ -247,7 +305,7 @@ export async function lookupLibrary(
   };
 }
 
-const workerFolders = {
+const workerFolders: Record<string, string[]> = {
   diffusion_models: ["diffusion_models", "unet"],
   text_encoders: ["text_encoders", "clip"],
 };
@@ -256,7 +314,10 @@ const workerFolders = {
  * Where model files live: `inventory()` is the worker's cached inventory (worker-models.ts
  * workerInventory). With `key` (folder/file), where that one file sits.
  */
-export function libraryPlacement({ key = "" } = {}, { inventory }) {
+export function libraryPlacement(
+  { key = "" } = {},
+  { inventory }: { inventory: () => Partial<ReturnType<typeof workerInventory>> },
+) {
   const target = key ? splitCatalogueKey(key) : null;
   if (
     target &&
@@ -270,7 +331,7 @@ export function libraryPlacement({ key = "" } = {}, { inventory }) {
   const file = target
     ? files.find((item) => names.some((folder) => item.path === `${folder}/${target.file}`))
     : null;
-  const counts = {};
+  const counts: Record<string, number> = {};
   for (const item of files) {
     const folder = String(item.path || "").split("/")[0];
     counts[folder] = (counts[folder] || 0) + 1;
