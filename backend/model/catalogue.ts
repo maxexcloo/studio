@@ -179,8 +179,8 @@ export function createModelCatalogue({
     }
     const [info, stats] = await Promise.all([
       // The node list is megabytes and may take seconds to cross between sites once it starts.
-      comfy(backend, "/object_info", { answerWithin: catalogueReadTimeoutMs }),
-      comfy(backend, "/system_stats", { signal }).catch(() => ({})),
+      comfy<NodeInfo>(backend, "/object_info", { answerWithin: catalogueReadTimeoutMs }),
+      comfy<WorkerStats>(backend, "/system_stats", { signal }).catch(() => ({})),
     ]).catch((error) => {
       contextFailures.set(backend, { error, at: Date.now() });
       throw error;
@@ -190,8 +190,8 @@ export function createModelCatalogue({
     await primeModelMetadata(
       backend,
       {
-        unet: optionsFor(info, "UNETLoader", "unet_name"),
-        checkpoint: optionsFor(info, "CheckpointLoaderSimple", "ckpt_name"),
+        unet: optionsFor<string>(info, "UNETLoader", "unet_name"),
+        checkpoint: optionsFor<string>(info, "CheckpointLoaderSimple", "ckpt_name"),
       },
       { signal },
     ).catch(() => null);
@@ -251,7 +251,9 @@ export function createModelCatalogue({
   const shareInventory = sharedRequests<string, string[]>();
   const installedLoras = () => {
     if (!dedicatedModelLibrary())
-      return Promise.resolve(optionsFor(libraryInventory().info, "LoraLoader", "lora_name"));
+      return Promise.resolve(
+        optionsFor<string>(libraryInventory().info, "LoraLoader", "lora_name"),
+      );
     return shareInventory("loras", async () => {
       const inventory = await refreshWorkerModels({ signal: AbortSignal.timeout(2000) }).catch(
         workerInventory,

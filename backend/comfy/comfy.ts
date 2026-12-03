@@ -231,17 +231,17 @@ export function normalizeComfyError(message: unknown = "") {
   return text || "ComfyUI request failed.";
 }
 
-export function optionsFor(
+export function optionsFor<Option = unknown>(
   info: NodeInfo | null | undefined,
   node: string | undefined,
   key: string | undefined,
-): unknown[] {
+): Option[] {
   if (!node || !key) return [];
   const inputs = (info?.[node] as Node | undefined)?.input;
   const input = inputs?.required?.[key] ?? inputs?.optional?.[key];
   if (!Array.isArray(input)) return [];
-  if (Array.isArray(input[0])) return input[0];
-  if (Array.isArray(input[1]?.options)) return input[1].options;
+  if (Array.isArray(input[0])) return input[0] as Option[];
+  if (Array.isArray(input[1]?.options)) return input[1].options as Option[];
   return [];
 }
 

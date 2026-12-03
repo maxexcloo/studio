@@ -388,7 +388,7 @@ export function inferModels(
   {
     configuredOnly = false,
     includeUnavailableBackends = false,
-    loras = optionsFor(info, "LoraLoader", "lora_name"),
+    loras = optionsFor<string>(info, "LoraLoader", "lora_name"),
     profileBackends = {},
   }: {
     configuredOnly?: boolean;
@@ -411,12 +411,12 @@ export function inferModels(
       })
     : null;
   if (incomplete && !includeUnavailableBackends) return incomplete;
-  const clips = optionsFor(info, "CLIPLoader", "clip_name");
-  const clipTypes = optionsFor(info, "CLIPLoader", "type");
-  const vaes = optionsFor(info, "VAELoader", "vae_name");
-  const samplers = optionsFor(info, "KSampler", "sampler_name");
-  const schedulers = optionsFor(info, "KSampler", "scheduler");
-  const weightDtypes = optionsFor(info, "UNETLoader", "weight_dtype");
+  const clips = optionsFor<string>(info, "CLIPLoader", "clip_name");
+  const clipTypes = optionsFor<string>(info, "CLIPLoader", "type");
+  const vaes = optionsFor<string>(info, "VAELoader", "vae_name");
+  const samplers = optionsFor<string>(info, "KSampler", "sampler_name");
+  const schedulers = optionsFor<string>(info, "KSampler", "scheduler");
+  const weightDtypes = optionsFor<string>(info, "UNETLoader", "weight_dtype");
   const textMeta = textRange(info, "CLIPTextEncode", "text");
   const samplerRange = {
     steps: nodeRange(info, "KSampler", "steps", { default: 20, min: 1, max: 10000, step: 1 }),

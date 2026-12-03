@@ -1,6 +1,6 @@
-import type { Profile } from "../../frontend/src/types.ts";
 import { getCustomWorkflow } from "../custom-workflows.ts";
 import { mediaDefaultProfileKeys } from "../domain/generation-defaults.ts";
+import type { ModelProfile } from "../model/models.ts";
 import { radianceImageNode, radianceVideoNode } from "../providers/radiance.ts";
 import { logWarning } from "../runtime/crash-log.ts";
 import {
@@ -34,7 +34,7 @@ type ProfileInventory = Omit<ProfileIdentity, "backendOptions"> & {
   ready?: boolean;
   backendOptions?: { id: string; ready?: boolean }[];
 };
-type ObservedProfile = Profile & { readiness?: unknown };
+type ObservedProfile = ModelProfile & { readiness?: unknown };
 type ProfileObservation = { worker: Worker; profile: ObservedProfile };
 const modelOptionKeys = [
   "clipTypes",
@@ -290,7 +290,7 @@ function mergeProfile(entries: ProfileObservation[]) {
 
   const observations = new Map<
     string,
-    { option: NonNullable<Profile["backendOptions"]>[number]; profile: ObservedProfile }
+    { option: NonNullable<ModelProfile["backendOptions"]>[number]; profile: ObservedProfile }
   >();
   for (const entry of entries) {
     for (const option of entry.profile.backendOptions || []) {
@@ -389,10 +389,12 @@ export function mergeWorkerModels<T extends WorkerCatalogue>(
       startImage: profiles.some((profile) => profile.capabilities?.startImage),
     },
   };
-  const options: Partial<Record<(typeof modelOptionKeys)[number], string[]>> = {};
-  for (const key of modelOptionKeys) {
-    options[key] = [...new Set(entries.flatMap(({ models }) => models[key] || []))];
-  }
+  const options = Object.fromEntries(
+    modelOptionKeys.map((key) => [
+      key,
+      [...new Set(entries.flatMap(({ models }) => models[key] || []))],
+    ]),
+  ) as Record<(typeof modelOptionKeys)[number], string[]>;
   return { ...result, ...options };
 }
 
