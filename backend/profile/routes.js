@@ -81,6 +81,7 @@ export function registerProfileRoutes(
     exportOptions = () => ({}),
     onSaved = () => {},
     onConverted = () => {},
+    dualGpu,
     accountName = () => "",
     accountLabel = (id) => id,
   },
@@ -380,6 +381,7 @@ export function registerProfileRoutes(
   });
 
   const conversions = radianceConversions({
+    dualGpu,
     apply: async (id, model, by) => {
       addRadianceBackend(id, model, by);
       await onSaved(id);

@@ -140,6 +140,7 @@ def register_model_routes(routes, web, token, model_roots):
                     body.get("sha256"),
                     {kind: str(tokens.get(kind) or "") for kind in ["civitai", "hf"]},
                     body.get("note") if isinstance(body.get("note"), dict) else {},
+                    dual_gpu=body.get("dualGpu") is True,
                 )
             elif action == "cancel":
                 result = convert.cancel()

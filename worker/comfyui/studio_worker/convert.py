@@ -2,7 +2,7 @@
 
 Downloads the release's other pipeline parts and the fine-tune with curl, renames the fine-tune's
 tensors to diffusers' (the bytes are copied, never decoded), runs rad-convert, installs the .rad
-in the Radiance image folder and adds its entry to the folder's fine-tunes.yaml, which the Radiance
+in the Radiance image folder and registers it in the folder's fine-tunes.yaml, which the Radiance
 deployment merges into its config when it starts. Studio starts it, polls `status` and may `cancel`;
 a stopped download resumes on the next start. Provider credentials reach curl only through a header file in the container's temporary folder.
 """
@@ -108,14 +108,23 @@ def check(file):
         raise ValueError(f"The fine-tune holds unsupported weights: {sorted(dtypes)}.")
 
 
-def serve(folder, name):
-    """Adds the model's entry to fine-tunes.yaml, indented to sit under the config's `models:`."""
+def serve(folder, name, dual_gpu=False):
+    """Registers the converted checkpoint under the config's `models:`."""
     fragment = folder / "fine-tunes.yaml"
     text = fragment.read_text() if fragment.is_file() else ""
-    if re.search(rf"^  {re.escape(name)}:$", text, re.MULTILINE):
+    model = f"    model: {SERVED}/{name}.rad\n"
+    entries = {name: f"{model}    tp: 1\n"}
+    if dual_gpu:
+        entries[f"{name}-fast"] = f"{model}    tp: 2\n    tp-wire: wht6\n"
+    missing = [
+        f"  {entry}:\n{definition}"
+        for entry, definition in entries.items()
+        if not re.search(rf"^  {re.escape(entry)}:$", text, re.MULTILINE)
+    ]
+    if not missing:
         return
     partial = Path(str(fragment) + ".part")
-    partial.write_text(f"{text}  {name}:\n    model: {SERVED}/{name}.rad\n    tp: 1\n")
+    partial.write_text(text + "".join(missing))
     partial.chmod(0o644)
     os.replace(partial, fragment)
 
@@ -218,7 +227,7 @@ def fetch(url, file, auth, log, job, progress=False):
     partial.rename(file)
 
 
-def convert(job, url, sha256, tokens):
+def convert(job, url, sha256, tokens, dual_gpu):
     folder = models_folder()
     work = folder / ".convert"
     base = work / "krea-2-turbo"
@@ -282,7 +291,7 @@ def convert(job, url, sha256, tokens):
         output.chmod(0o644)
         # link() refuses an existing model, so a file installed meanwhile survives.
         os.link(output, target)
-        serve(folder, job["name"])
+        serve(folder, job["name"], dual_gpu)
         output.unlink()
         source.unlink()
     except Stopped:
@@ -298,7 +307,7 @@ def convert(job, url, sha256, tokens):
     job.update(result)
 
 
-def start(name, url, size, sha256, tokens, note):
+def start(name, url, size, sha256, tokens, note, *, dual_gpu=False):
     if not isinstance(name, str) or not re.fullmatch(
         r"[a-z0-9][a-z0-9._-]{0,99}", name
     ):
@@ -331,7 +340,7 @@ def start(name, url, size, sha256, tokens, note):
             cancel=False,
         )
     threading.Thread(
-        target=convert, args=(JOB, url, sha256, tokens), daemon=True
+        target=convert, args=(JOB, url, sha256, tokens, dual_gpu), daemon=True
     ).start()
     return status()
 

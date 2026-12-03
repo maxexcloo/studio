@@ -174,6 +174,7 @@ export function radianceConversions({
   worker = workerRadiance,
   resolve = resolveFineTune,
   apply = addRadianceBackend,
+  dualGpu = () => false,
   pollMs = 2000,
 } = {}) {
   let last = null;
@@ -231,6 +232,7 @@ export function radianceConversions({
         url: spec.url,
         size: spec.bytes,
         sha256: spec.sha256,
+        dualGpu: dualGpu(),
         tokens: {
           civitai: process.env.CIVITAI_API_TOKEN || "",
           hf: hfTokenValue(),

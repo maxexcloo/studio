@@ -252,7 +252,7 @@ class ConversionTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         convert.JOB.clear()
 
-    def start(self, sha256=None):
+    def start(self, sha256=None, *, dual_gpu=False):
         data = self.fixture.read_bytes()
         return convert.start(
             "fine-tune-iq8r",
@@ -261,6 +261,7 @@ class ConversionTests(unittest.TestCase):
             sha256 or hashlib.sha256(data).hexdigest(),
             {"civitai": "civitai-test-token", "hf": "hf-test-token"},
             {"profile": "image-fine-tune"},
+            dual_gpu=dual_gpu,
         )
 
     def finish(self):
@@ -271,14 +272,16 @@ class ConversionTests(unittest.TestCase):
         self.fail("The conversion did not finish.")
 
     def test_conversion_installs_the_model_and_keeps_tokens_out_of_argv(self):
-        self.start()
+        self.start(dual_gpu=True)
         conversion = self.finish()
         self.assertEqual(conversion["status"], "done", conversion)
         self.assertEqual(conversion["note"], {"profile": "image-fine-tune"})
         self.assertEqual((self.models / "fine-tune-iq8r.rad").read_bytes(), b"rad")
         self.assertEqual(
             (self.models / "fine-tunes.yaml").read_text(),
-            "  fine-tune-iq8r:\n    model: /models/radiance/fine-tune-iq8r.rad\n    tp: 1\n",
+            "  fine-tune-iq8r:\n    model: /models/radiance/fine-tune-iq8r.rad\n    tp: 1\n"
+            "  fine-tune-iq8r-fast:\n    model: /models/radiance/fine-tune-iq8r.rad\n"
+            "    tp: 2\n    tp-wire: wht6\n",
         )
         calls = [json.loads(line) for line in self.log.read_text().splitlines()]
         self.assertEqual(len(calls), len(convert.BASE_FILES) + 1)
@@ -299,6 +302,13 @@ class ConversionTests(unittest.TestCase):
             self.start()
         convert.clear("fine-tune-iq8r")
         self.assertIsNone(convert.status()["conversion"])
+
+    def test_one_gpu_registers_only_the_single_gpu_checkpoint(self):
+        convert.serve(self.models, "fine-tune-iq8r")
+        self.assertEqual(
+            (self.models / "fine-tunes.yaml").read_text(),
+            "  fine-tune-iq8r:\n    model: /models/radiance/fine-tune-iq8r.rad\n    tp: 1\n",
+        )
 
     def test_a_mismatched_download_fails_and_is_removed(self):
         self.start("0" * 64)
