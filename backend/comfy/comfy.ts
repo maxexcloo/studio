@@ -2,7 +2,36 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { listensBeyondThisComputer } from "../http/client-trust.ts";
 import { mediaFile, mediaType } from "../persistence/media-paths.ts";
-import { noteWorkerReachable, workerReachable, workerUrl } from "./backends.js";
+import { noteWorkerReachable, workerReachable, workerUrl } from "./backends.ts";
+
+type ComfyRequest = RequestInit & { timeout?: number; answerWithin?: number };
+type FetchFailure = { name?: string; noWorker?: boolean };
+type NodeInfo = Record<string, unknown>;
+type NumericRange = {
+  default?: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  offset?: number;
+};
+type InputMeta = NumericRange & {
+  options?: unknown[];
+  tooltip?: string;
+  maxLength?: number;
+  max_length?: number;
+};
+type NodeInput = Record<string, [unknown, InputMeta?]>;
+type Node = { input?: { required?: NodeInput; optional?: NodeInput } };
+type NodeFailure = {
+  class_type?: string;
+  errors?: {
+    name?: string;
+    extra_info?: { input_name?: string };
+    message?: string;
+    type?: string;
+    details?: unknown;
+  }[];
+};
 
 export const host = process.env.HOST || "127.0.0.1";
 export const networkListening = listensBeyondThisComputer(host);
@@ -11,7 +40,7 @@ export const networkListening = listensBeyondThisComputer(host);
 const requestedPort = Number(process.env.PORT || 8787);
 // A live binding: PORT=0 (tests) listens on whichever port the system gives.
 export let port = requestedPort;
-export function setListeningPort(value) {
+export function setListeningPort(value: number) {
   port = Number(value) || requestedPort;
   return port;
 }
@@ -19,9 +48,9 @@ export function setListeningPort(value) {
  * A subfolder with a dot folder anywhere in it, kept out of sight. Never
  * served, whether from Studio media or through ComfyUI.
  */
-export function inDotFolder(subfolder = "") {
+export function inDotFolder(subfolder: unknown = "") {
   // A query string can name it twice; every value counts.
-  return [].concat(subfolder ?? "").some((value) =>
+  return ([] as unknown[]).concat(subfolder ?? "").some((value) =>
     String(value || "")
       .split(/[\\/]/)
       .some((part) => part.startsWith(".")),
@@ -31,35 +60,41 @@ export function inDotFolder(subfolder = "") {
  * Where a ComfyUI file's address (`query`, naming its `worker`; gallery/records.js) is read from
  * that worker's /`route`. Throws for a worker that isn't configured.
  */
-export function comfyFileUrl(query, route = "view") {
+export function comfyFileUrl(query: Record<string, unknown>, route = "view") {
   const { worker, ...rest } = query;
   const params = new URLSearchParams(
     Object.entries(rest).flatMap(([key, value]) =>
-      [].concat(value).map((item) => [key, String(item)]),
+      ([] as unknown[]).concat(value).map((item) => [key, String(item)]),
     ),
   );
   return `${workerUrl(String(worker || ""))}/${route}?${params}`;
 }
 
 /** The file behind an output URL's parts when it is Studio media; null otherwise. */
-export function localOutputFile(filename, subfolder = "", type = "output") {
+export function localOutputFile(
+  filename: unknown,
+  subfolder: unknown = "",
+  type: unknown = "output",
+) {
   return type === mediaType ? mediaFile(String(filename || ""), String(subfolder || "")) : null;
 }
 
-export function noteComfyReachable(worker) {
+export function noteComfyReachable(worker: string | undefined) {
   noteWorkerReachable(worker, true);
 }
 
 /** Whether an error is a check of ours running out of time, not ComfyUI refusing or dropping it. */
-export function isComfyTimeout(error) {
-  return error?.name === "AbortError" || error?.name === "TimeoutError";
+export function isComfyTimeout(error: unknown) {
+  const name = (error as FetchFailure | null)?.name;
+  return name === "AbortError" || name === "TimeoutError";
 }
 /**
  * Call with what a fetch to ComfyUI threw. A cancelled request says nothing about ComfyUI, and a timed-out
  * one reads as busy: a busy ComfyUI takes the connection and answers late while its runs carry on.
  */
-export function noteComfyFetchError(worker, error) {
-  if (!isComfyTimeout(error) && !error?.noWorker) noteWorkerReachable(worker, false, error);
+export function noteComfyFetchError(worker: string | undefined, error: unknown) {
+  if (!isComfyTimeout(error) && !(error as FetchFailure | null)?.noWorker)
+    noteWorkerReachable(worker, false, error);
 }
 
 /**
@@ -80,7 +115,11 @@ function comfyTimeoutFor(pathname = "") {
  * cancels it early. A failed answer throws with `status` and the untouched `raw` text next to the
  * friendly message.
  */
-export async function comfy(worker, pathname, options = {}) {
+export async function comfy<ResponseData = unknown>(
+  worker: string | undefined,
+  pathname: string,
+  options: ComfyRequest = {},
+): Promise<ResponseData> {
   const { answerWithin, timeout, ...init } = options;
   const limit = AbortSignal.timeout(
     Number(timeout) > 0 ? Number(timeout) : comfyTimeoutFor(pathname),
@@ -92,12 +131,15 @@ export async function comfy(worker, pathname, options = {}) {
         answerWithin,
       )
     : null;
-  init.signal = AbortSignal.any([init.signal, limit, answer.signal].filter(Boolean));
+  init.signal = AbortSignal.any(
+    [init.signal, limit, answer.signal].filter((signal) => signal != null),
+  );
   let response;
   try {
     try {
       response = await fetch(`${workerUrl(worker)}${pathname}`, init);
     } catch (error) {
+      const failure = error as FetchFailure | null;
       // A dropped connection ("fetch failed") on a read is tried once more before ComfyUI counts as gone:
       // the link to a remote worker blips, and one lost GET shouldn't fail a run or a chat's request.
       // Only while this worker was answering: one already down fails at once.
@@ -105,10 +147,10 @@ export async function comfy(worker, pathname, options = {}) {
       if (
         workerReachable(worker) !== true ||
         method !== "GET" ||
-        init.signal.aborted ||
+        init.signal?.aborted ||
         isComfyTimeout(error) ||
-        error?.noWorker ||
-        error?.name !== "TypeError"
+        failure?.noWorker ||
+        failure?.name !== "TypeError"
       )
         throw error;
       await delay(250);
@@ -118,7 +160,7 @@ export async function comfy(worker, pathname, options = {}) {
     noteComfyFetchError(worker, error);
     throw error;
   } finally {
-    clearTimeout(unanswered);
+    if (unanswered) clearTimeout(unanswered);
   }
   // A proxy in front of a stopped worker answers for it: for routing, that worker is offline.
   if ([502, 503, 504].includes(response.status))
@@ -130,26 +172,34 @@ export async function comfy(worker, pathname, options = {}) {
     throw Object.assign(new Error(normalizeComfyError(raw)), { status: response.status, raw });
   }
   const type = response.headers.get("content-type") || "";
-  return type.includes("application/json") ? response.json() : response.arrayBuffer();
+  return (
+    type.includes("application/json") ? await response.json() : await response.arrayBuffer()
+  ) as ResponseData;
 }
 
 /** A ComfyUI file by its /comfy/view address, read from the worker it names. */
-export function comfyFile(url, options) {
+export function comfyFile(url: string | undefined, options?: ComfyRequest) {
   const { worker = "", ...query } = Object.fromEntries(
     new URLSearchParams(String(url).split("?")[1] || ""),
   );
-  return comfy(worker, `/view?${new URLSearchParams(query)}`, options);
+  return comfy<ArrayBuffer>(worker, `/view?${new URLSearchParams(query)}`, options);
 }
 
 /** `comfy` bound to one worker, for helpers that make several requests. */
-export const comfyOn = (worker) => (pathname, options) => comfy(worker, pathname, options);
+export const comfyOn =
+  (worker: string | undefined) =>
+  <ResponseData = unknown>(pathname: string, options?: ComfyRequest) =>
+    comfy<ResponseData>(worker, pathname, options);
 
-export function normalizeComfyError(message = "") {
+export function normalizeComfyError(message: unknown = "") {
   let text = String(message || "").trim();
   const jsonMatch = text.match(/\{[\s\S]*\}$/);
   if (jsonMatch) {
     try {
-      const parsed = JSON.parse(jsonMatch[0]);
+      const parsed = JSON.parse(jsonMatch[0]) as {
+        error?: { message?: string };
+        node_errors?: Record<string, NodeFailure>;
+      };
       const nodeErrors = parsed?.node_errors || {};
       const details = Object.entries(nodeErrors).flatMap(([nodeId, node]) =>
         (node?.errors || []).map((error) => {
@@ -181,30 +231,40 @@ export function normalizeComfyError(message = "") {
   return text || "ComfyUI request failed.";
 }
 
-export function optionsFor(info, node, key) {
-  const input = info?.[node]?.input?.required?.[key] ?? info?.[node]?.input?.optional?.[key];
+export function optionsFor(
+  info: NodeInfo | null | undefined,
+  node: string | undefined,
+  key: string | undefined,
+): unknown[] {
+  if (!node || !key) return [];
+  const inputs = (info?.[node] as Node | undefined)?.input;
+  const input = inputs?.required?.[key] ?? inputs?.optional?.[key];
   if (!Array.isArray(input)) return [];
   if (Array.isArray(input[0])) return input[0];
   if (Array.isArray(input[1]?.options)) return input[1].options;
   return [];
 }
 
-function hasNode(info, node) {
+function hasNode(info: NodeInfo | null | undefined, node: string) {
   return Boolean(info?.[node]);
 }
 
-export function missingNodes(info, nodes = []) {
+export function missingNodes(info: NodeInfo | null | undefined, nodes: string[] = []) {
   return nodes.filter((node) => !hasNode(info, node));
 }
-/** @returns {{ default?: number, min?: number, max?: number, step?: number, offset?: number }} */
-export function nodeRange(info, node, key, fallback = {}) {
-  const meta = info?.[node]?.input?.required?.[key]?.[1];
+export function nodeRange(
+  info: NodeInfo | null | undefined,
+  node: string,
+  key: string,
+  fallback: NumericRange = {},
+): NumericRange {
+  const meta = (info?.[node] as Node | undefined)?.input?.required?.[key]?.[1];
   return typeof meta === "object" && !Array.isArray(meta) ? { ...fallback, ...meta } : fallback;
 }
 
-export function textRange(info, node, key) {
-  const meta = info?.[node]?.input?.required?.[key]?.[1];
-  if (typeof meta !== "object" || Array.isArray(meta)) return {};
+export function textRange(info: NodeInfo | null | undefined, node: string, key: string) {
+  const meta = (info?.[node] as Node | undefined)?.input?.required?.[key]?.[1];
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return {};
   const tooltip = String(meta.tooltip || "");
   const match = tooltip.match(/maximum(?: length)? (?:is |of )?([0-9,]+)\s*(?:characters|chars)?/i);
   const parsedMax = match ? Number(match[1].replace(/,/g, "")) : undefined;

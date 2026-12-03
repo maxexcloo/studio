@@ -6,7 +6,7 @@ import "../env.ts";
 import { text } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 
-import { port } from "../comfy/comfy.js";
+import { port } from "../comfy/comfy.ts";
 
 const { values } = parseArgs({ options: { email: { type: "string" } } });
 if (!values.email) throw new Error("Provide --email for the administrator.");

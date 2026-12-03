@@ -25,7 +25,7 @@ const { createModelCatalogue } = await import("../model/catalogue.js");
 const { createGenerationSubmission } = await import("../generation-routes.ts");
 const { putGalleryItems } = await import("../gallery/store.js");
 const { mergeWorkerModels, moveTargets, noteWorkerProfiles, noteWorkerReachable, routeJob } =
-  await import("../comfy/backends.js");
+  await import("../comfy/backends.ts");
 const { readEditableProfile, saveEditableProfile, validateProfileText } =
   await import("./editor.js");
 const { generationSettings } = await import("../gallery/records.js");

@@ -21,7 +21,7 @@ import {
   localOutputFile,
   noteComfyFetchError,
   noteComfyReachable,
-} from "./comfy.js";
+} from "./comfy.ts";
 import { derivedMediaCache, immutableMediaCache } from "./media-response.ts";
 
 // Accounts read their own outputs: ComfyUI's output folder, or Studio-owned media.

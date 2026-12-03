@@ -1,4 +1,4 @@
-import { localOutputFile } from "../comfy/comfy.js";
+import { localOutputFile } from "../comfy/comfy.ts";
 import { galleryItems, importedImageFile, putGalleryItems } from "../gallery/store.js";
 import { galleryKey } from "../persistence/gallery-rows.ts";
 import { probeVideo } from "../video-previews.ts";

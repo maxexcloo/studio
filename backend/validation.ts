@@ -7,7 +7,7 @@ import {
 } from "../shared/profiles.ts";
 import type { GenerationInput } from "../shared/queue.ts";
 import { isResolution, snapDimension } from "../shared/resolution.ts";
-import { missingNodes, nodeRange, optionsFor } from "./comfy/comfy.js";
+import { missingNodes, nodeRange, optionsFor } from "./comfy/comfy.ts";
 import { getCustomWorkflow } from "./custom-workflows.ts";
 import { hasReferenceImage, resolveImageMode } from "./domain/workflow-modes.ts";
 import { optionalLoraPolicyIssue } from "./lora/catalogue.js";
@@ -232,7 +232,7 @@ export function validateReferenceSlots(
 }
 
 /** The models a workflow's model input takes on the worker. */
-const listedModels = (info: NodeInfo, workflow: Pick<Workflow, "graph" | "controls">): string[] => {
+const listedModels = (info: NodeInfo, workflow: Pick<Workflow, "graph" | "controls">) => {
   const control = workflow.controls?.model;
   const node = control?.node && workflow.graph?.[control.node];
   return optionsFor(info, node ? node.class_type : undefined, control?.input);

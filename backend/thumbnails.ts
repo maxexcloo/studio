@@ -10,7 +10,7 @@ import {
   localOutputFile,
   noteComfyFetchError,
   noteComfyReachable,
-} from "./comfy/comfy.js";
+} from "./comfy/comfy.ts";
 import { digest } from "./domain/values.ts";
 import { dataDir } from "./persistence/data-dir.ts";
 import { writeBytesFileAsync } from "./persistence/json-store.ts";

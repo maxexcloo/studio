@@ -9,8 +9,8 @@ import {
   noteWorkerProfiles,
   workerAvailability,
   workerReachable,
-} from "../comfy/backends.js";
-import { comfy, noteComfyFetchError, noteComfyReachable, optionsFor } from "../comfy/comfy.js";
+} from "../comfy/backends.ts";
+import { comfy, noteComfyFetchError, noteComfyReachable, optionsFor } from "../comfy/comfy.ts";
 import { customWorkflowsRevision } from "../custom-workflows.ts";
 import { mediaDefaultProfileKeys, workDefaults } from "../domain/generation-defaults.ts";
 import { families } from "../family-catalogue.ts";
@@ -243,7 +243,7 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
   }
 
   /**
-   * The catalogue across every worker (comfy/backends.js), with whether each
+   * The catalogue across every worker (comfy/backends.ts), with whether each
    * capability's workers answered (`backends`), so MCP can refuse local video
    * while no video worker is up. Without `wait`, a worker not read since Studio started counts as
    * not answering (its stored observation stands in) and is read in the background. A predicate

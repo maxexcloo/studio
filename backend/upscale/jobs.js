@@ -1,10 +1,10 @@
 import { setTimeout as delay } from "node:timers/promises";
 
 import { upscaleEngines } from "../../shared/upscale.ts";
-import { workerUrl } from "../comfy/backends.js";
-import { comfy, comfyOn, normalizeComfyError } from "../comfy/comfy.js";
+import { workerUrl } from "../comfy/backends.ts";
+import { comfy, comfyOn, normalizeComfyError } from "../comfy/comfy.ts";
 import { cancelPrompt, promptTracker } from "../comfy/queue.js";
-import { forgetComfyRun } from "../comfy/traces.js";
+import { forgetComfyRun } from "../comfy/traces.ts";
 import { recordUpscale, upscaleEstimate } from "../domain/timings.ts";
 import { upscaleWork } from "../domain/upscale-timing.ts";
 import { outputsFrom } from "../gallery/records.js";

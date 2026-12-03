@@ -14,7 +14,7 @@ import { hasFullAccess, mayUseFeature, mayUseGenerationProfile } from "./account
 import type { accountAccessForId } from "./account-store.js";
 import { assistantRecord } from "./assistant-routes.ts";
 import { CardError, listCharacters, refusal as peopleRefusal, withPeople } from "./cards.ts";
-import { matchesWorkerBackend, routeProfile } from "./comfy/backends.js";
+import { matchesWorkerBackend, routeProfile } from "./comfy/backends.ts";
 import { inpaintInputNames, prepareInpaint } from "./comfy/inpaint.ts";
 import { getCustomWorkflow } from "./custom-workflows.ts";
 import type { DomainResponse } from "./domain/admission.ts";

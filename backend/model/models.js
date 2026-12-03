@@ -1,6 +1,6 @@
 import { loraFamilyId, maxLoras, runBackend } from "../../shared/profiles.ts";
 import { snapDimension } from "../../shared/resolution.ts";
-import { missingNodes, nodeRange, optionsFor, textRange } from "../comfy/comfy.js";
+import { missingNodes, nodeRange, optionsFor, textRange } from "../comfy/comfy.ts";
 import { imageSaves, inpaintNodes } from "../comfy/inpaint.ts";
 import {
   loadCustomWorkflows,

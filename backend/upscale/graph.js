@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { upscaleQualities, upscaleTargets } from "../../shared/upscale.ts";
 import { catalogueDownload } from "../catalogue-downloads.ts";
-import { comfy, localOutputFile, optionsFor } from "../comfy/comfy.js";
+import { comfy, localOutputFile, optionsFor } from "../comfy/comfy.ts";
 import { outputFolderName } from "../domain/data-names.ts";
 import { digest } from "../domain/values.ts";
 import { families } from "../family-catalogue.ts";

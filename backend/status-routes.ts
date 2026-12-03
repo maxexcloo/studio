@@ -5,8 +5,8 @@ import type { Application, Request } from "express";
 
 import { upscaleQualities } from "../shared/upscale.ts";
 import { ownedQuery, ownerIdForRequest } from "./account-ownership.ts";
-import { readyWorkers } from "./comfy/backends.js";
-import { isComfyTimeout } from "./comfy/comfy.js";
+import { readyWorkers } from "./comfy/backends.ts";
+import { isComfyTimeout } from "./comfy/comfy.ts";
 import { type RouteAccount, directRoute } from "./domain/direct-route.ts";
 import { earliest } from "./domain/eta.ts";
 import { queueSchedule, runEstimate, workerLoads } from "./domain/queue-eta.ts";

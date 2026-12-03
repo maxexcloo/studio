@@ -1,4 +1,4 @@
-import { normalizeComfyError } from "../comfy/comfy.js";
+import { normalizeComfyError } from "../comfy/comfy.ts";
 import { generationSettings, outputsFrom } from "../gallery/records.js";
 import { saveIntoStudioFolder } from "../graphs.ts";
 import { embedUpscale, faceDetailSource, normalizeQuality, upscaleStatus } from "./graph.js";
