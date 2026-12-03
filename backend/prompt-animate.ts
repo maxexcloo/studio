@@ -32,7 +32,7 @@ import {
 } from "./domain/writing-standard.ts";
 import { families } from "./family-catalogue.js";
 import { promptInstruction } from "./prompt-instructions.ts";
-import { promptStyleStore } from "./prompt-styles.js";
+import { promptStyleStore } from "./prompt-styles.ts";
 
 /** An enabled Animate theme (Library › Templates) or Custom, by id; null for a modifier or unknown id. */
 export const animateTheme = (id: string, dataDir?: string) => {
@@ -142,7 +142,7 @@ export function animateInstructions({
   const speech = Math.round(2.5 * (seconds || 6));
   const modifiers = (Array.isArray(writing.modifiers) ? writing.modifiers : [])
     .map((id) => animateModifier(id))
-    .filter(Boolean);
+    .filter((modifier) => modifier !== null);
   const modifierInstructions = modifiers.length
     ? promptInstruction("animate-modifiers", {
         modifiers: modifiers.map((modifier) => modifier.instruction).join("\n"),

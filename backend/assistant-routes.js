@@ -5,7 +5,7 @@ import { profileForRun } from "../shared/profiles.ts";
 import { maxProjectBrief, projectBriefTextFields } from "../shared/projects.ts";
 import { imageChangeActions } from "../shared/suggestions.ts";
 import { mayUseFeature, promptWriter } from "./account-policy.js";
-import { changeTemplateGroups, upsamplerModels } from "./assistant-presets.js";
+import { changeTemplateGroups, upsamplerModels } from "./assistant-presets.ts";
 /**
  * The prompt assistant's routes. Every route is account-scoped: it needs the Prompt Assistant
  * access-profile feature, works only with profiles the account may use, and an uncensored style needs Uncensored Models.
@@ -32,7 +32,7 @@ import { tasteLines } from "./domain/taste.ts";
 import { americanEnglish, contentRule, generationStory } from "./domain/writing-standard.ts";
 import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.ts";
 import { promptInstruction } from "./prompt-instructions.ts";
-import { changeTemplate, promptStyleStore } from "./prompt-styles.js";
+import { changeTemplate, promptStyleStore } from "./prompt-styles.ts";
 
 const maxReferences = 4;
 export const maxImageBytes = 12 * 1024 * 1024;

@@ -65,7 +65,7 @@ import {
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
 import { animateTheme } from "../prompt-animate.ts";
-import { promptStyleStore } from "../prompt-styles.js";
+import { promptStyleStore } from "../prompt-styles.ts";
 import { radianceImageFits } from "../providers/radiance.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { tracked } from "../runtime/event-loop.ts";

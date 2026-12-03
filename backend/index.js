@@ -210,7 +210,7 @@ import { seedSamples } from "./profile/seed.js";
 import { guideStore, profileStore } from "./profile/store.js";
 import { registerPromptHistoryRoutes } from "./prompt-history-routes.ts";
 import { createPromptStage } from "./prompt-stage.ts";
-import { promptStyleStore } from "./prompt-styles.js";
+import { promptStyleStore } from "./prompt-styles.ts";
 import { configuredCliProxy } from "./providers/cliproxy.ts";
 import { cloudHeld, configuredCloudUsage } from "./providers/cloud-usage.ts";
 import { studioCloudProfiles } from "./providers/profiles.ts";
