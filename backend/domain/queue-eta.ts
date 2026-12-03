@@ -2,7 +2,7 @@ import type { GenerationInput } from "../../frontend/src/types.ts";
 import { pausedReason } from "../../shared/queue.ts";
 import { upscaleQualities } from "../../shared/upscale.ts";
 import { jobs, queueClearsAt } from "../jobs.ts";
-import { upscalePlan } from "../upscale/graph.js";
+import { upscalePlan } from "../upscale/graph.ts";
 import { listWorkers } from "../workers.ts";
 import { listSchedule } from "./eta.ts";
 import { type GenerationQueue, mediaRank } from "./queue.ts";

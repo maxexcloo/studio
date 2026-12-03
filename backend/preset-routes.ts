@@ -7,17 +7,17 @@ import type { MediaItem } from "../frontend/src/types.ts";
 import { civitaiFetch, civitaiJson, limitedBody } from "./civitai/access.js";
 import { importCivitaiImage, matchResources } from "./civitai/import.js";
 import { downloadPresetImage, presetFromGallery, refreshImportedItem } from "./civitai/library.js";
+import { importedImageFile } from "./gallery/files.ts";
 import {
   deleteGalleryFiles,
   forgetGalleryItems,
   galleryItem,
-  importedImageFile,
   visibleGallery,
 } from "./gallery/store.js";
 import { requireLocal } from "./http/route-access.ts";
 import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads.js";
 import { presetGrade } from "./library/grade.js";
-import type { createModelCatalogue } from "./model/catalogue.js";
+import type { createModelCatalogue } from "./model/catalogue.ts";
 import { getFileThumbnail } from "./thumbnails.ts";
 import { getFileVideoPoster, getFileVideoPreview, sendVideoPreview } from "./video-previews.ts";
 

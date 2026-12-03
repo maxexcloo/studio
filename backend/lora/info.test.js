@@ -9,7 +9,7 @@ process.env.STUDIO_DATA_DIR = path.join(scratch, "data");
 test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
 const { catalogueLoraInfo, familiesFromMetadata, loraCatalogue, loraInfos, triggersFromMetadata } =
-  await import("./info.js");
+  await import("./info.ts");
 
 const { loraCompatibility } = await import("../../shared/profiles.ts");
 

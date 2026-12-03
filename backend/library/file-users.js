@@ -32,7 +32,7 @@ export async function profileDefinitions() {
 
 /**
  * What still uses a model file, so an update removes the old one only when nothing does
- * (Decision 4). `presetModels` is model/catalogue.js's.
+ * (Decision 4). `presetModels` is model/catalogue.ts's.
  */
 export async function modelFileReferences({ file }, presetModels, { includePresets = true } = {}) {
   if (!file) return [];

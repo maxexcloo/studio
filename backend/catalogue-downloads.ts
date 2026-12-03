@@ -3,9 +3,9 @@
  * hash), and the lookups the download route and import review use.
  */
 import { families } from "./family-catalogue.ts";
-import { encoderKinds, vaeKinds } from "./model/components.js";
+import { encoderKinds, vaeKinds } from "./model/components.ts";
 import { existingCopy } from "./model/downloads.js";
-import { modelFiles } from "./upscale/weights.js";
+import { modelFiles } from "./upscale/weights.ts";
 
 type DownloadPart = {
   file: string;

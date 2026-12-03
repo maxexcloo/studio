@@ -54,6 +54,7 @@ type StudioMeta = Record<string, unknown> & {
   description?: string;
   kind?: string;
   family?: string;
+  uncensored?: boolean;
   backend?: string;
   backends?: Record<string, StudioMeta & { graph?: StoredGraph }>;
   controls?: Controls;
@@ -310,8 +311,13 @@ export function profileOnBackend(raw: StudioDocument, requested = "") {
 }
 
 /** A workflow record (metadataFromJson) on another of its backends; the record itself when it already runs there or has one graph. */
-export function workflowOnBackend(workflow: CheckedWorkflow, backend: string) {
-  if (!workflow?.backendIds?.includes(backend) || workflow.backend === backend || !workflow.raw)
+export function workflowOnBackend(workflow: CheckedWorkflow, backend?: string) {
+  if (
+    backend === undefined ||
+    !workflow?.backendIds?.includes(backend) ||
+    workflow.backend === backend ||
+    !workflow.raw
+  )
     return workflow;
   const { raw, path: file, source, aiDrafted } = workflow;
   return {

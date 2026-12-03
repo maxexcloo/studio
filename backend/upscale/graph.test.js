@@ -2,10 +2,10 @@ import "../fixtures/sample-profiles.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { modelFiles } from "./weights.js";
+import { modelFiles } from "./weights.ts";
 
 const { faceDetailSource, noteWorkerUpscale, upscaleGraph, upscalePlan, upscaleStatus } =
-  await import("./graph.js");
+  await import("./graph.ts");
 
 // Shaped like the real /object_info: V3 combos, and offload_device is an optional input.
 const combo = (values) => ["COMBO", { options: values }];

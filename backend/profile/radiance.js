@@ -3,7 +3,7 @@
  * runs on ComfyUI. Studio resolves the fine-tune's Civitai or Hugging Face file (with its published
  * SHA-256), and the worker with the model library converts it to a Radiance `.rad`
  * (studio_worker/convert.py), one at a time. Studio follows the worker's progress; when the model is
- * installed it makes the profile a combined one (profile/backends.js): a text-only Radiance backend
+ * installed it makes the profile a combined one (profile/backends.ts): a text-only Radiance backend
  * runs the new model by default, and its ComfyUI graph takes runs with references (runBackend),
  * because Radiance's Krea 2 refuses image edits.
  *
@@ -23,7 +23,7 @@ import {
 import { hfFetch, hfTokenValue } from "../hf-access.ts";
 import { resolveModelLink } from "../library/downloads.js";
 import { workerRadiance } from "../worker-models.ts";
-import { combinedText, graphBackend } from "./backends.js";
+import { combinedText, graphBackend } from "./backends.ts";
 import { readEditableProfile, saveEditableProfile } from "./editor.js";
 
 const invalid = (message) => Object.assign(new Error(message), { status: 400 });

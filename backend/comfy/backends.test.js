@@ -28,7 +28,7 @@ const { comfy } = await import("./comfy.js");
 const store = await import("../gallery/store.js");
 const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.js");
 const { makePendingItems, outputsFrom } = await import("../gallery/records.ts");
-const { comfyView } = await import("./media-routes.js");
+const { comfyView } = await import("./media-routes.ts");
 const { cancelPrompt } = await import("./queue.js");
 const { comfyOn } = await import("./comfy.js");
 

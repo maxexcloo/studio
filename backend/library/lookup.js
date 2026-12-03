@@ -110,7 +110,7 @@ function loraFits(families, profiles, targets) {
  *   json(path)              Civitai REST (civitai/access.js civitaiJson)
  *   hfRequest(url, init)    Hugging Face (hf-access.ts hfFetch)
  *   inspect(want)           whether a file is installed (library/routes.js inspectInstalled)
- *   families(baseModel)     families a base model names (lora/info.js familiesFromMetadata)
+ *   families(baseModel)     families a base model names (lora/info.ts familiesFromMetadata)
  *   profiles()              ready profiles with their resolved LoRA bases and modes
  *   adapter(want)           matching catalogue metadata for an exact file
  */

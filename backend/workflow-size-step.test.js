@@ -13,7 +13,7 @@ import {
   sizedRange,
   workflowFamilyStep,
   workflowFamilyValue,
-} from "./model/models.js";
+} from "./model/models.ts";
 import { imageRequest, radianceInfo, videoRequest } from "./providers/radiance.ts";
 import { sanitizeGenerateBody } from "./validation.ts";
 

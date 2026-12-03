@@ -9,10 +9,11 @@ const outputDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "studio-
 const dataDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "studio-data-")));
 process.env.STUDIO_DATA_DIR = dataDir;
 process.env.STUDIO_MEDIA_DIR = outputDir;
+const { importedImageFile } = await import("../gallery/files.ts");
 const store = await import("../gallery/store.js");
 const { setGallery } = await import("../fixtures/gallery.js");
 const { mediaPath, mediaUrls } = await import("../persistence/media-paths.ts");
-const { fillVideoMetadata } = await import("./library.js");
+const { fillVideoMetadata } = await import("./library.ts");
 test.after(() => {
   for (const folder of [outputDir, dataDir]) fs.rmSync(folder, { recursive: true, force: true });
 });
@@ -118,7 +119,7 @@ test(
     for (const file of [
       mediaPath(joined.id, "studio"),
       mediaPath(missingSize.id, "studio"),
-      store.importedImageFile(imported),
+      importedImageFile(imported),
     ]) {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.copyFileSync(fixture, file);

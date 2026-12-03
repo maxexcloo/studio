@@ -12,7 +12,7 @@ import { activeLora } from "../../shared/profiles.ts";
 import type { GenerationInput } from "../../shared/queue.ts";
 import { titleCase } from "../../shared/titles.ts";
 import { hasReferenceImage } from "../domain/workflow-modes.ts";
-import { keptTriggers } from "../lora/prompts.js";
+import { keptTriggers } from "../lora/prompts.ts";
 import { videoPattern } from "../persistence/media-paths.ts";
 import { defaultWorkerId, isRadianceWorker, workerById } from "../workers.ts";
 
@@ -56,7 +56,7 @@ export function promptTitle(text: unknown = "") {
   return oneLine.length > 68 ? `${oneLine.slice(0, 65)}...` : oneLine || "Untitled prompt";
 }
 
-/** What a run on `worker` made, as addresses that name it (comfy/media-routes.js). */
+/** What a run on `worker` made, as addresses that name it (comfy/media-routes.ts). */
 export function outputsFrom(
   worker: string,
   history: { outputs?: Record<string, { images?: FileOutput[]; videos?: FileOutput[] }> },

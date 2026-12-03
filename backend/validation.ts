@@ -10,11 +10,11 @@ import { isResolution, snapDimension } from "../shared/resolution.ts";
 import { missingNodes, nodeRange, optionsFor } from "./comfy/comfy.js";
 import { getCustomWorkflow } from "./custom-workflows.ts";
 import { hasReferenceImage, resolveImageMode } from "./domain/workflow-modes.ts";
-import { optionalLoraPolicyIssue } from "./lora/catalogue.js";
-import { catalogueLoraInfo } from "./lora/info.js";
-import { keptTriggers, recommendedNegative } from "./lora/prompts.js";
-import { workflowLoraBase } from "./lora/radiance.js";
-import { inferModels, workflowFamilyStep } from "./model/models.js";
+import { optionalLoraPolicyIssue } from "./lora/catalogue.ts";
+import { catalogueLoraInfo } from "./lora/info.ts";
+import { keptTriggers, recommendedNegative } from "./lora/prompts.ts";
+import { workflowLoraBase } from "./lora/radiance.ts";
+import { inferModels, workflowFamilyStep } from "./model/models.ts";
 import { checkGuideFrame, radianceImageFits, radianceSongGuide } from "./providers/radiance.ts";
 
 type Range = ReturnType<typeof nodeRange>;
@@ -42,7 +42,7 @@ type Profile = ReferenceProfile & {
   capabilities: Record<string, boolean>;
   defaults: Record<string, unknown> & { fps?: number };
   constraints: Record<string, Range>;
-  options: Record<string, string[]>;
+  options: Record<string, unknown[]>;
   workflow: string;
   model: string;
   kind: string;
