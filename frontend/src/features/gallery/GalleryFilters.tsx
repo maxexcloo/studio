@@ -132,9 +132,14 @@ function useFacetOptions(kind: MediaKind | undefined, value: GalleryFilterValues
   // A file takes the name its profiles share ("Flux Dev" from "Flux Dev · Fast" and "Flux Dev ·
   // Quality"), else their shared model label.
   const loaders = new Map<string, Profile[]>();
-  for (const profile of profiles)
-    for (const file of new Set([profile.model, profile.baseModel]))
-      if (file) loaders.set(file, [...(loaders.get(file) || []), profile]);
+  for (const profile of profiles) {
+    const files = new Set([profile.model, profile.baseModel]);
+    for (const { profile: backend } of profile.backendOptions || []) {
+      files.add(backend?.model);
+      files.add(backend?.baseModel);
+    }
+    for (const file of files) if (file) loaders.set(file, [...(loaders.get(file) || []), profile]);
+  }
   const sharedName = (using: Profile[]) => {
     const [first, ...rest] = using.map((profile) =>
       profileNameParts(profile.displayName || profile.label),
