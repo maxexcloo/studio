@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const { downloadState, setDownloadTransport, startDownload } = await import("./model/downloads.js");
-const { catalogueDownload, downloadSource } = await import("./catalogue-downloads.js");
+const { catalogueDownload, downloadSource } = await import("./catalogue-downloads.ts");
 
 const spec = (file, extra = {}) => ({
   id: `encoder:test:${file}`,

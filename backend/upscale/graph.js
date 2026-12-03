@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { upscaleQualities, upscaleTargets } from "../../shared/upscale.ts";
-import { catalogueDownload } from "../catalogue-downloads.js";
+import { catalogueDownload } from "../catalogue-downloads.ts";
 import { comfy, localOutputFile, optionsFor } from "../comfy/comfy.js";
 import { outputFolderName } from "../domain/data-names.ts";
 import { digest } from "../domain/values.ts";

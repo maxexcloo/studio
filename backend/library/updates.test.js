@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { withCatalogueSources } from "../catalogue-downloads.js";
+import { withCatalogueSources } from "../catalogue-downloads.ts";
 import { closeRuntimeDatabase, readRuntimeDocument } from "../persistence/runtime.ts";
 import { modelFiles } from "../upscale/weights.js";
 import { civitaiAvailability } from "./availability.js";
