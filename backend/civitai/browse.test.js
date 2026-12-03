@@ -211,7 +211,7 @@ test("a censored account can't open an explicit model and a rate limit pauses re
   assert.equal((await get("/api/civitai/models/6")).status, 200);
 });
 
-test("the default model listing pins installed Civitai models and leaves discovery cursors alone", async () => {
+test("model browsing pins installed models across remembered sorts and leaves discovery cursors alone", async () => {
   const model = { id: 4, name: "Owned Model", type: "Checkpoint", modelVersions: [{ id: 40 }] };
   const other = { id: 7, name: "Discovered Model", type: "Checkpoint" };
   const { get, calls } = setup(
@@ -249,8 +249,16 @@ test("the default model listing pins installed Civitai models and leaves discove
     undefined,
   );
   assert.match(calls.at(-1), /cursor=opaque/);
+  const remembered = await get("/api/civitai/models", censored, { sort: "Newest", period: "Week" });
+  assert.deepEqual(
+    remembered.payload.installed.map(({ id, installed }) => [id, installed]),
+    [[4, true]],
+  );
+  const pin = new URLSearchParams(calls.at(-1).split("?")[1]);
+  assert.equal(pin.get("sort"), "Newest");
+  assert.equal(pin.get("period"), "AllTime");
   assert.equal(
-    (await get("/api/civitai/models", censored, { sort: "Newest" })).payload.installed,
+    (await get("/api/civitai/models", censored, { query: "Other Model" })).payload.installed,
     undefined,
   );
   assert.equal((await get("/api/civitai/models/4")).payload.model.versions[0].installed, true);
