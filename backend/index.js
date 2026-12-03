@@ -23,7 +23,7 @@ import {
   mayUseFeature,
   mayUseGenerationProfile,
   promptWriter,
-} from "./account-policy.js";
+} from "./account-policy.ts";
 import { accountPreferences } from "./account-preferences.ts";
 import {
   accountAccessForId,
@@ -705,7 +705,7 @@ registerLoraRoutes(app, { installedLoras });
 // A gone or disabled account's prompts never reach the text model.
 const tasteWriter = (ownerId) =>
   ownerId && !accountAccessForId(ownerId)?.authenticated ? null : assistantEngine;
-/** What the owner's text work may use (account-policy.js `promptWriter`). */
+/** What the owner's text work may use (account-policy.ts `promptWriter`). */
 const textWriter = (ownerId = "") =>
   promptWriter(ownerId ? accountAccessForId(ownerId) : undefined);
 // Text takes the cloud route whenever no local text worker runs (assistant.js), so a configured

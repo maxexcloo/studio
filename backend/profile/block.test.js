@@ -19,7 +19,7 @@ const { validateProfileText, createEditableProfile, approveEditableProfile } =
   await import("./editor.js");
 const { draftedProfile } = await import("../assistant.js");
 const { effectiveAccountAccess, mayUseGenerationProfile, visibleGenerationProfiles } =
-  await import("../account-policy.js");
+  await import("../account-policy.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 
 const graph = {

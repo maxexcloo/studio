@@ -35,7 +35,7 @@ export function createPromptSuggester(options: {
   writer: PromptDescriber | null;
   idle(): boolean;
   allowed(ownerId: string): boolean;
-  /** The owner's text writer (account-policy.js `promptWriter`). */
+  /** The owner's text writer (account-policy.ts `promptWriter`). */
   text(ownerId: string): PromptWriter;
   items(since?: number): Iterable<SuggestedPromptItem>;
   changes?(): number;

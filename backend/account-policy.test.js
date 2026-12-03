@@ -11,7 +11,7 @@ import {
   promptWriter,
   validAccountKey,
   visibleGenerationProfiles,
-} from "./account-policy.js";
+} from "./account-policy.ts";
 
 const available = ["image-fast", "image-quality", "video"];
 

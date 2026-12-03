@@ -134,7 +134,7 @@ export function buildProfile({
     // A combined profile: the backend it runs on now and each one it can run on, with whether it is ready.
     ...(backend ? { backend, backendOptions } : {}),
     ...(uncensored === true ? { uncensored: true } : {}),
-    // Drafted by the assistant and not yet reviewed: administrators only (account-policy.js).
+    // Drafted by the assistant and not yet reviewed: administrators only (account-policy.ts).
     ...(aiDrafted === true ? { aiDrafted: true } : {}),
     displayName: displayName || label,
     description: description || modelBasename(model),

@@ -8,7 +8,7 @@ import {
   normaliseAccessProfile,
   personalFeatures,
   validAccountKey,
-} from "./account-policy.js";
+} from "./account-policy.ts";
 import { accountPreferences, forgetAccountPreferences } from "./account-preferences.ts";
 import { digest } from "./domain/values.ts";
 import { dataDir } from "./persistence/data-dir.ts";
@@ -133,7 +133,7 @@ export function accountAccessForId(accountId) {
 }
 
 /**
- * The personal features (account-policy.js) an account's role or group grants, before its own
+ * The personal features (account-policy.ts) an account's role or group grants, before its own
  * choices: all of them for an administrator.
  */
 export function groupGrants(accountId) {

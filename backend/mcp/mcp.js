@@ -8,7 +8,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import express from "express";
 
-import { mayUseFeature } from "../account-policy.js";
+import { mayUseFeature } from "../account-policy.ts";
 import { gatewaySettings } from "../assistant.js";
 import {
   americanEnglish,

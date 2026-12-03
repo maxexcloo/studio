@@ -12,7 +12,7 @@ import {
   maxCharacterImages,
 } from "../shared/characters.ts";
 import { pictureSlots } from "../shared/profiles.ts";
-import { mayUseFeature } from "./account-policy.js";
+import { mayUseFeature } from "./account-policy.ts";
 import type { DomainResponse } from "./domain/admission.ts";
 import { type RouteAccount, type RouteRun, directRoute } from "./domain/direct-route.ts";
 import { localRefusal } from "./http/route-access.ts";
@@ -216,7 +216,7 @@ export function withPeople({ prompt, references, characters, profile }: PeopleOp
 
 /**
  * List, create, update and delete the account's characters at `/api/characters` (shared with MCP
- * through directRoute), behind the Characters feature (account-policy.js).
+ * through directRoute), behind the Characters feature (account-policy.ts).
  */
 export function registerCardRoutes(app: object) {
   /** `run(account, ownerId, input)` once the account may use characters; CardErrors answer 400. */

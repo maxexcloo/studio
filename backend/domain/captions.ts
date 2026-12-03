@@ -74,7 +74,7 @@ export function createCaptioner(options: {
   writer: CaptionWriter | null;
   idle(): boolean;
   allowed(ownerId: string): boolean;
-  /** The owner's text writer (account-policy.js `promptWriter`). */
+  /** The owner's text writer (account-policy.ts `promptWriter`). */
   text(ownerId: string): PromptWriter;
   items(since?: number, after?: CaptionItem, ownerId?: string): Iterable<CaptionItem>;
   changes?(): number;

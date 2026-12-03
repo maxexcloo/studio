@@ -941,7 +941,7 @@ export function createDream(options: {
   /** How many Dream jobs an account may have at once: one per media worker, so every idle GPU dreams. */
   slots(): number;
   writer: DreamWriter | null;
-  /** The owner's text writer (account-policy.js `promptWriter`), Dream's writing included. */
+  /** The owner's text writer (account-policy.ts `promptWriter`), Dream's writing included. */
   text(ownerId: string): TextWriter;
   guide(profile: DreamProfile): unknown;
   /** The negative prompt the profile's guide recommends for the input, "" where it takes none. */

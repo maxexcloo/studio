@@ -4,7 +4,7 @@ import {
   civitaiRatingMask,
   isCivitaiHost,
 } from "../../shared/civitai.ts";
-import { mayUseFeature } from "../account-policy.js";
+import { mayUseFeature } from "../account-policy.ts";
 import { maxImageBytes, promptAssistantOff } from "../assistant-routes.js";
 import { directRoute, failure } from "../domain/direct-route.ts";
 import { localRefusal } from "../http/route-access.ts";
