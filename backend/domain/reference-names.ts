@@ -1,6 +1,4 @@
-import type { BinaryLike } from "node:crypto";
-
-import { digest } from "../values.js";
+import { digest } from "./values.ts";
 
 /** The image types Studio takes as references and reuses as results. */
 export const imageMimes = ["image/png", "image/jpeg", "image/webp"];
@@ -19,7 +17,7 @@ export function mimeExtension(mime = "") {
  * reference (references.js). It is named by its content, so the same
  * picture is uploaded once.
  */
-export function referenceInputName(buffer: BinaryLike, mime = "") {
+export function referenceInputName(buffer: Parameters<typeof digest>[0], mime = "") {
   const hash = digest(buffer).slice(0, 32);
   return `studio-reference-${hash}.${mimeExtension(mime)}`;
 }

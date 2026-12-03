@@ -10,9 +10,9 @@ import {
   validAccountKey,
 } from "./account-policy.js";
 import { accountPreferences, forgetAccountPreferences } from "./account-preferences.js";
+import { digest } from "./domain/values.ts";
 import { dataDir } from "./persistence/data-dir.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
-import { digest } from "./values.js";
 
 // The longest browsers keep a cookie; each visit renews a person's session (renewAccountSession).
 const sessionLifetimeMs = 400 * 24 * 60 * 60 * 1000;

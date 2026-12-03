@@ -11,6 +11,7 @@ import {
 } from "../shared/profiles.ts";
 import { maxImageCount } from "../shared/resolution.ts";
 import { chainReferenceSlots } from "./domain/reference-chains.ts";
+import { isObject } from "./domain/values.ts";
 import { resolveImageMode } from "./domain/workflow-modes.ts";
 import { dataDir } from "./persistence/data-dir.ts";
 import { writeJsonFile } from "./persistence/json-store.ts";
@@ -20,7 +21,6 @@ import {
   radianceImageBatchSize,
   radianceImageNode,
 } from "./providers/radiance.ts";
-import { isObject } from "./values.js";
 
 export { profileBackendLabels, sharedProfileFields };
 

@@ -1,7 +1,7 @@
 // Native port of the Studio MCP prompting service.
 import fs from "node:fs";
 
-import { isObject } from "../values.js";
+import { isObject } from "../domain/values.ts";
 
 /**
  * A profile's prompting: its guide from prompting.json with the profile's own `prompting` fields
