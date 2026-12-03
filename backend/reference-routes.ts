@@ -12,10 +12,10 @@ import {
   referenceAssetForAccount,
   referenceAssetMetadataForAccount,
   saveUpload,
-} from "./references.js";
+} from "./references.ts";
 import type { uploadedGalleryItem } from "./uploads.ts";
 
-type ReferenceRequest = Request & { studioAccount?: RouteAccount };
+type ReferenceRequest = Request<{ id: string }> & { studioAccount?: RouteAccount };
 
 /** `uploaded(item)` hears of each new upload's gallery item, for image search. */
 export function registerReferenceRoutes(

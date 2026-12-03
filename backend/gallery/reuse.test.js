@@ -361,7 +361,7 @@ test("a finished image is listed at once, before the folder listing catches up",
 });
 
 test("an image shown upscaled is used upscaled, at the original's size", async () => {
-  const { bytesForReferenceAccount } = await import("../references.js");
+  const { bytesForReferenceAccount } = await import("../references.ts");
   const png = (width, height, r) =>
     sharp({ create: { width, height, channels: 3, background: { r, g: 0, b: 0 } } })
       .png()

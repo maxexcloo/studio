@@ -9,7 +9,7 @@ import { directRoute } from "../domain/direct-route.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { localRefusal } from "../http/route-access.ts";
 import { detectLink } from "../library/sources.js";
-import { readStreamUpload, saveUpload } from "../references.js";
+import { readStreamUpload, saveUpload } from "../references.ts";
 import { logWarning } from "../runtime/crash-log.ts";
 import {
   checkSubreddit,

@@ -30,7 +30,7 @@ export interface Character {
   id: string;
   name: string;
   description: string;
-  /** Account-owned reference asset IDs (backend/references.js), the primary first. */
+  /** Account-owned reference asset IDs (backend/references.ts), the primary first. */
   referenceIds: string[];
   createdAt: string;
   updatedAt: string;

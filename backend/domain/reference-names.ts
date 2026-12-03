@@ -14,7 +14,7 @@ export function mimeExtension(mime = "") {
 
 /**
  * The name an image gets in ComfyUI's input folder when a run uses it as a
- * reference (references.js). It is named by its content, so the same
+ * reference (references.ts). It is named by its content, so the same
  * picture is uploaded once.
  */
 export function referenceInputName(buffer: Parameters<typeof digest>[0], mime = "") {

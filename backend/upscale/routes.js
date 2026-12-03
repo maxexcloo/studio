@@ -11,7 +11,7 @@ import { getCustomWorkflow } from "../custom-workflows.ts";
 import { directRoute } from "../domain/direct-route.ts";
 import { queuePriority } from "../domain/store.ts";
 import { galleryItems, galleryRevisionValue, updateGalleryJob } from "../gallery/store.js";
-import { referenceAssetForAccount, stageReferenceAssetsForAccount } from "../references.js";
+import { referenceAssetForAccount, stageReferenceAssetsForAccount } from "../references.ts";
 import {
   isStandaloneUpscaleWorker,
   listWorkers,
