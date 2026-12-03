@@ -1,16 +1,43 @@
 import crypto from "node:crypto";
 
 import { activeLora } from "../shared/profiles.ts";
+import type { GenerationInput } from "../shared/queue.ts";
 import { snapDimension } from "../shared/resolution.ts";
 import { accountOutputSubfolder } from "./account-ownership.ts";
 import { inpaintGraph } from "./comfy/inpaint.ts";
 import { getCustomWorkflow } from "./custom-workflows.js";
 import { outputFolderName } from "./domain/data-names.ts";
-import { selectImageMode } from "./domain/workflow-modes.ts";
+import {
+  type Graph,
+  type NodeId,
+  type Workflow,
+  selectImageMode,
+} from "./domain/workflow-modes.ts";
 import { radianceLorasForBase, workflowLoraBase } from "./lora/radiance.js";
 import { isRadianceNode, radianceNodeSizeStep } from "./providers/radiance.ts";
 
-export function composeWorkflowPrompt(workflow, userPrompt = "") {
+type Mapping = { node?: NodeId; input?: string };
+type Composition = { prefix?: unknown; suffix?: unknown };
+type Lora = { name: string; strength?: number; enabled?: boolean };
+type LoraStack = { node: NodeId; max: number; adapter?: string; model?: string; loras?: Lora[] };
+type GenerationWorkflow = Workflow & {
+  controls?: Record<string, Mapping>;
+  defaults?: Record<string, unknown>;
+  promptComposition?: Composition;
+  mediaInputs?: { id: string; control?: Mapping; strength?: Mapping }[];
+  loraStack?: LoraStack;
+};
+type GraphInput = GenerationInput & {
+  profileBackend?: string;
+  loras?: (Lora | null)[];
+  referenceAssets?: ({ slot?: string; comfyName?: string; strength?: number } | null)[];
+  inpaint?: Parameters<typeof inpaintGraph>[1] & { work: { width: number; height: number } };
+};
+
+export function composeWorkflowPrompt(
+  workflow: { promptComposition?: Composition } | null | undefined,
+  userPrompt: unknown = "",
+) {
   const composition = workflow?.promptComposition;
   const prompt = String(userPrompt || "").trim();
   if (!composition) return prompt;
@@ -19,17 +46,17 @@ export function composeWorkflowPrompt(workflow, userPrompt = "") {
   return `${prefix}${prompt}${suffix ? `\n\n${suffix}` : ""}`.trim();
 }
 
-function cloneGraph(graph) {
+function cloneGraph(graph: Graph): Graph {
   return JSON.parse(JSON.stringify(graph || {}));
 }
 
-function setMappedInput(graph, mapping, value) {
+function setMappedInput(graph: Graph, mapping: Mapping | undefined, value: unknown) {
   if (!mapping?.node || !mapping?.input || !graph[mapping.node]) return;
   graph[mapping.node].inputs ||= {};
   graph[mapping.node].inputs[mapping.input] = value;
 }
 
-async function applyMappedInputs(graph, workflow, body) {
+async function applyMappedInputs(graph: Graph, workflow: GenerationWorkflow, body: GraphInput) {
   const controls = workflow.controls || {};
   const defaults = workflow.defaults || {};
   if (String(workflow.family || "").replaceAll("-", "_") === "minimax_h3") {
@@ -76,9 +103,10 @@ async function applyMappedInputs(graph, workflow, body) {
   // Flux 2's schedule depends on the dimensions of the latent being sampled.
   for (const sampler of Object.values(graph)) {
     if (sampler.class_type !== "SamplerCustomAdvanced") continue;
-    const scheduler = graph[sampler.inputs.sigmas?.[0]];
-    const latentId = sampler.inputs.latent_image?.[0];
-    const latent = graph[latentId];
+    const schedulerId = (sampler.inputs.sigmas as [NodeId] | undefined)?.[0];
+    const latentId = (sampler.inputs.latent_image as [NodeId] | undefined)?.[0];
+    const scheduler = schedulerId === undefined ? undefined : graph[schedulerId];
+    const latent = latentId === undefined ? undefined : graph[latentId];
     if (
       scheduler?.class_type !== "Flux2Scheduler" ||
       latent?.class_type !== "EmptyFlux2LatentImage"
@@ -105,13 +133,15 @@ async function applyMappedInputs(graph, workflow, body) {
     setMappedInput(graph, controls.startImage, stagedReference);
 }
 
-function enabledLoras(body, limit) {
+function enabledLoras(body: GraphInput, limit: number) {
   return Array.isArray(body.loras)
-    ? body.loras.filter((item) => item?.name && activeLora(item)).slice(0, limit)
+    ? body.loras
+        .filter((item): item is Lora => Boolean(item?.name) && activeLora(item))
+        .slice(0, limit)
     : [];
 }
 
-function applyPowerLoraStack(graph, body, config) {
+function applyPowerLoraStack(graph: Graph, body: GraphInput, config: LoraStack | undefined) {
   if (!config) return;
   const node = graph[config.node];
   if (node?.class_type !== "Power Lora Loader (rgthree)") {
@@ -130,7 +160,7 @@ function applyPowerLoraStack(graph, body, config) {
   }
 }
 
-function applyRgthreeLoraStack(graph, body, config) {
+function applyRgthreeLoraStack(graph: Graph, body: GraphInput, config: LoraStack | undefined) {
   if (!config || config.adapter !== "rgthree-stack-v1") return;
   const node = graph[config.node];
   if (node?.class_type !== "Lora Loader Stack (rgthree)") {
@@ -151,29 +181,33 @@ function applyRgthreeLoraStack(graph, body, config) {
 
 // Radiance takes the stack as one JSON string, sent as its request's `loras` (providers/radiance.ts), so the prompt text stays as written.
 // LoRAs the profile itself names (a speed LoRA such as Lightning) stay first; the request's stack follows.
-function applyRadianceLoraStacks(graph, body, workflow) {
+function applyRadianceLoraStacks(graph: Graph, body: GraphInput, workflow: GenerationWorkflow) {
   const stack = workflow.loraStack?.adapter === "radiance-tags-v1" ? workflow.loraStack : null;
   if (stack && !isRadianceNode(graph[stack.node]?.class_type))
     throw new Error("The configured Radiance node is missing from this workflow.");
   for (const [id, node] of Object.entries(graph)) {
     if (!isRadianceNode(node?.class_type)) continue;
     const inputs = (node.inputs ||= {});
-    const fixed = JSON.parse(inputs.loras || "[]");
-    const loraBase = id === stack?.node && workflowLoraBase(workflow, inputs.model);
-    const chosen = loraBase?.accepts
-      ? enabledLoras(body, stack.max).map(({ name, strength }) => ({
-          name,
-          strength: strength ?? 0.7,
-        }))
-      : [];
-    const swapped = chosen.length && stack.model;
-    if (swapped) inputs.model = stack.model;
+    const fixed = JSON.parse((inputs.loras as string) || "[]") as Lora[];
+    const loraBase =
+      id === stack?.node
+        ? workflowLoraBase(workflow, inputs.model as string | undefined)
+        : undefined;
+    const chosen =
+      stack && loraBase?.accepts
+        ? enabledLoras(body, stack.max).map(({ name, strength }) => ({
+            name,
+            strength: strength ?? 0.7,
+          }))
+        : [];
+    const swapped = chosen.length && stack?.model;
+    if (swapped) inputs.model = swapped;
     inputs.loras = JSON.stringify(
       radianceLorasForBase(
-        [...fixed, ...(swapped ? stack.loras : []), ...chosen],
+        [...fixed, ...(swapped ? stack!.loras! : []), ...chosen],
         workflow,
         inputs.model,
-      ).map(({ name, strength }) => ({ name, strength: Number(strength ?? 1) })),
+      ).map(({ name, strength }: Lora) => ({ name, strength: Number(strength ?? 1) })),
     );
   }
 }
@@ -182,9 +216,13 @@ function applyRadianceLoraStacks(graph, body, workflow) {
  * Points every save node (SaveImage, SaveVideo, VHS_VideoCombine and anything
  * else with a filename_prefix) at Studio's output folder (domain/data-names.ts), or an account's folder.
  */
-export function saveIntoStudioFolder(graph, ownerId = "") {
+export function saveIntoStudioFolder<T extends Graph | null | undefined>(
+  graph: T,
+  ownerId: unknown = "",
+): T {
+  if (!graph) return graph;
   const accountPrefix = accountOutputSubfolder(ownerId);
-  for (const node of Object.values(graph || {})) {
+  for (const node of Object.values(graph)) {
     const inputs = node?.inputs;
     if (!inputs || !Object.hasOwn(inputs, "filename_prefix")) continue;
     // Only the name part is kept; a linked or empty prefix becomes a plain one.
@@ -205,18 +243,22 @@ export function saveIntoStudioFolder(graph, ownerId = "") {
  * ComfyUI answers an unchanged graph from its cache with the earlier run's file, which Studio has
  * already moved into media. Only the save nodes rerun, not the sampling.
  */
-export function nameSavesForRun(graph, runId) {
+export function nameSavesForRun<T extends Graph | null | undefined>(graph: T, runId: unknown): T {
+  if (!graph) return graph;
   const tag = String(runId)
     .replace(/[^\w-]/g, "")
     .slice(0, 8);
-  for (const node of Object.values(graph || {}))
+  for (const node of Object.values(graph))
     if (typeof node?.inputs?.filename_prefix === "string")
       node.inputs.filename_prefix = `${node.inputs.filename_prefix}-${tag}`;
   return graph;
 }
 
-export async function customWorkflowGraph(body) {
-  const installed = getCustomWorkflow(body.workflow, body.profileBackend);
+export async function customWorkflowGraph(body: GraphInput) {
+  const installed: GenerationWorkflow | null = getCustomWorkflow(
+    body.workflow,
+    body.profileBackend,
+  );
   const workflow = installed && selectImageMode(installed, body);
   if (!workflow) throw new Error("This workflow isn't installed.");
   const graph = cloneGraph(workflow.graph);

@@ -11,7 +11,7 @@ import { describeFailure } from "./domain/failures.ts";
 import { generationEstimate, recordGeneration } from "./domain/timings.ts";
 import { resolveImageMode } from "./domain/workflow-modes.ts";
 import { replaceGalleryJob, updateGalleryJob } from "./gallery/store.js";
-import { customWorkflowGraph } from "./graphs.js";
+import { customWorkflowGraph } from "./graphs.ts";
 import { jobs, setTerminalJob } from "./jobs.js";
 import { noteIngested } from "./media-store.js";
 import { warmNewOutputs } from "./media-warmup.js";

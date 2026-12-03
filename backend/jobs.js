@@ -17,7 +17,7 @@ import {
 import { upscaleLeftMs, upscaleWork } from "./domain/upscale-timing.ts";
 import { generationSettings, outputsFrom } from "./gallery/records.js";
 import { replaceGalleryJob, updateGalleryJob, updateGalleryJobPreviews } from "./gallery/store.js";
-import { customWorkflowGraph, nameSavesForRun } from "./graphs.js";
+import { customWorkflowGraph, nameSavesForRun } from "./graphs.ts";
 import {
   ingestRunResults,
   noteIngested,

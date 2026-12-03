@@ -1,10 +1,10 @@
 import type { GenerationInput } from "../../shared/queue.ts";
 
 type Reference = { slot?: string; assetId?: unknown; comfyName?: unknown };
-type NodeId = string | number;
+export type NodeId = string | number;
 type WorkflowNode = { class_type: string; inputs: Record<string, unknown> };
-type Graph = Record<NodeId, WorkflowNode>;
-type Workflow = {
+export type Graph = Record<NodeId, WorkflowNode>;
+export type Workflow = {
   kind?: string;
   family?: string;
   graph: Graph;
@@ -34,7 +34,7 @@ export function resolveImageMode<T extends object>(workflow: T, body: Generation
   return imageModes?.[hasReferenceImage(body) ? "reference" : "generate"] || workflow;
 }
 
-export function selectImageMode(workflow: Workflow, body: GenerationInput) {
+export function selectImageMode<T extends Workflow>(workflow: T, body: GenerationInput): T {
   const references = referencesOf(body).filter(suppliedReference);
   const hasImage = references.length > 0;
   const mode = resolveImageMode(workflow, body);
