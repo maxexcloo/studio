@@ -1,4 +1,8 @@
 import {
+  type DreamLimit,
+  type DreamLimits,
+  type DreamOverride,
+  type DreamTiming,
   dreamHardCeilingKey,
   dreamLimitSettings,
   dreamOverrideKeys,
@@ -23,7 +27,7 @@ import { savedDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
  */
 const documentName = "settings";
 
-export function settingSource(key) {
+export function settingSource(key: string) {
   const value = process.env[key];
   if (value === undefined || value === "") return { source: "default", locked: false };
   if (applied.has(key)) return { source: "studio", locked: false };
@@ -31,11 +35,11 @@ export function settingSource(key) {
 }
 
 // A switch is 0 or 1, or unset for its default (on unless `defaultOn` is false).
-const flag = (key, label, description, defaultOn = true) => ({
+const flag = (key: string, label: string, description: string, defaultOn = true) => ({
   key,
   label,
   description,
-  kind: "flag",
+  kind: "flag" as const,
   defaultOn,
 });
 
@@ -94,7 +98,7 @@ export const defaultProfileKeys = [
   ...Object.values(mediaDefaultProfileKeys),
   defaultTextProfileKey,
 ];
-const known = new Set([
+const known = new Set<string>([
   ...defaultProfileKeys,
   ...Object.values(dreamTimingSettings).map(({ key }) => key),
   ...Object.values(dreamOverrideKeys),
@@ -104,8 +108,8 @@ const known = new Set([
   ...Object.values(workSettings).map(({ key }) => key),
 ]);
 
-let saved = {};
-const applied = new Set();
+let saved: Record<string, string> = {};
+const applied = new Set<string>();
 
 /** Reads the saved settings again, as after migrate-runtime renames one. */
 export function reloadDeploymentSettings() {
@@ -113,9 +117,8 @@ export function reloadDeploymentSettings() {
   applied.clear();
   // Keys Studio no longer saves are dropped as the document is read. Reading alone never creates
   // a database (tests import this without a data folder).
-  saved = Object.fromEntries(
-    Object.entries(savedDocument(dataDir, documentName) ?? {}).filter(([key]) => known.has(key)),
-  );
+  const document = savedDocument(dataDir, documentName) as Record<string, string> | undefined;
+  saved = Object.fromEntries(Object.entries(document ?? {}).filter(([key]) => known.has(key)));
   // Saved values fill in what the environment leaves unset; the environment always wins.
   for (const [key, value] of Object.entries(saved)) {
     if (process.env[key]) continue;
@@ -125,25 +128,30 @@ export function reloadDeploymentSettings() {
 }
 reloadDeploymentSettings();
 
-const flagOn = (item) => (process.env[item.key] ? process.env[item.key] !== "0" : item.defaultOn);
+type CatalogueFlag = ReturnType<typeof flag>;
+const flagOn = (item: CatalogueFlag) =>
+  process.env[item.key] ? process.env[item.key] !== "0" : item.defaultOn;
 
 /** Saves a catalogue switch: its default is no saved value, so a later default change still applies. */
-export function saveFlag(key, on) {
-  const item = catalogueFlags.find((entry) => entry.key === key);
+export function saveFlag(key: string, on: boolean) {
+  const item = catalogueFlags.find((entry) => entry.key === key)!;
   return saveDeploymentSetting(key, on === item.defaultOn ? "" : on ? "1" : "0");
 }
 
 /** Whether a catalogue switch is on now (Settings saves apply at once). */
-export function flagEnabled(key) {
-  return flagOn(catalogueFlags.find((item) => item.key === key));
+export function flagEnabled(key: string) {
+  return flagOn(catalogueFlags.find((item) => item.key === key)!);
 }
 
-export function describeFlag(item) {
+export function describeFlag(item: CatalogueFlag) {
   return { ...item, value: flagOn(item), ...settingSource(item.key) };
 }
 
 /** Saves one deployment setting in SQLite, unless the deployment owns it; empty clears it. */
-export function saveDeploymentSetting(key, value) {
+export function saveDeploymentSetting(
+  key: string,
+  value: string | number | boolean | null | undefined,
+) {
   if (settingSource(key).locked)
     throw Object.assign(
       new Error("This setting comes from the deployment configuration. Change it there."),
@@ -162,12 +170,12 @@ export function saveDeploymentSetting(key, value) {
   return settingSource(key);
 }
 
-export function isCatalogueFlag(key) {
+export function isCatalogueFlag(key: string) {
   return catalogueFlags.some((item) => item.key === key);
 }
 
 /** The Dream settings an administrator forces on every account; the rest stay each account's choice. */
-export function dreamOverrides() {
+export function dreamOverrides(): Partial<Record<DreamOverride, boolean>> {
   return Object.fromEntries(
     Object.entries(dreamOverrideKeys).flatMap(([name, key]) => {
       const value = process.env[key];
@@ -177,14 +185,14 @@ export function dreamOverrides() {
   );
 }
 
-export function dreamTimingMinutes(name) {
+export function dreamTimingMinutes(name: DreamTiming) {
   const { key, defaultValue } = dreamTimingSettings[name];
   return Number(process.env[key] || defaultValue);
 }
 
 /** The most each account may choose for each Dream amount. */
-export function dreamLimits() {
-  const limit = ({ key, defaultValue, bound }) => {
+export function dreamLimits(): DreamLimits {
+  const limit = ({ key, defaultValue, bound }: (typeof dreamLimitSettings)[DreamLimit]) => {
     const value = Number(process.env[key] || NaN);
     return Number.isInteger(value) && value >= 0 ? Math.min(value, bound) : defaultValue;
   };
@@ -200,10 +208,10 @@ export function dreamLimits() {
 export function describeWork() {
   const values = workDefaults();
   return Object.fromEntries(
-    Object.entries(workSettings).map(([name, { key }]) => [
-      name,
-      { key, value: values[name], ...settingSource(key) },
-    ]),
+    (Object.keys(workSettings) as (keyof typeof workSettings)[]).map((name) => {
+      const { key } = workSettings[name];
+      return [name, { key, value: values[name], ...settingSource(key) }];
+    }),
   );
 }
 
@@ -211,18 +219,18 @@ export function describeDreamPolicy() {
   const overrides = dreamOverrides();
   const limits = dreamLimits();
   return Object.fromEntries([
-    ...Object.entries(dreamOverrideKeys).map(([name, key]) => [
-      name,
-      { key, value: overrides[name] ?? null, ...settingSource(key) },
-    ]),
-    ...Object.entries(dreamTimingSettings).map(([name, { key }]) => [
-      name,
-      { key, value: dreamTimingMinutes(name), ...settingSource(key) },
-    ]),
-    ...Object.entries(dreamLimitSettings).map(([name, { key, bound }]) => [
-      `${name}Limit`,
-      { key, value: limits[name], bound, ...settingSource(key) },
-    ]),
+    ...(Object.keys(dreamOverrideKeys) as DreamOverride[]).map((name) => {
+      const key = dreamOverrideKeys[name];
+      return [name, { key, value: overrides[name] ?? null, ...settingSource(key) }];
+    }),
+    ...(Object.keys(dreamTimingSettings) as DreamTiming[]).map((name) => {
+      const { key } = dreamTimingSettings[name];
+      return [name, { key, value: dreamTimingMinutes(name), ...settingSource(key) }];
+    }),
+    ...(Object.keys(dreamLimitSettings) as DreamLimit[]).map((name) => {
+      const { key, bound } = dreamLimitSettings[name];
+      return [`${name}Limit`, { key, value: limits[name], bound, ...settingSource(key) }];
+    }),
     [
       "hardCeiling",
       {

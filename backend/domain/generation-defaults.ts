@@ -100,7 +100,7 @@ export function profileAspectSize(profile: CanvasProfile, { aspect }: { aspect?:
 }
 
 // Settings › Where Work Runs: how new work starts for everyone, saved as deployment settings
-// (deployment-settings.js). Each kind's default model (`mediaDefaultProfileKeys` and the text
+// (deployment-settings.ts). Each kind's default model (`mediaDefaultProfileKeys` and the text
 // profile) says where it runs; `workSettings` (shared/work-defaults.ts) holds the rest.
 
 /** Why `value` can't be saved for `name`; "" when it can. */

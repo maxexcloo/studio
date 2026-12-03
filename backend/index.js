@@ -1,5 +1,5 @@
 // First: the settings (.env), so every module below reads them.
-import "./env.js";
+import "./env.ts";
 // Then: refuses to start on data migrate-runtime has not brought current.
 import "./persistence/storage-check.ts";
 import fs from "node:fs";
@@ -62,7 +62,7 @@ import {
   dreamOverrides,
   dreamTimingMinutes,
   flagEnabled,
-} from "./deployment-settings.js";
+} from "./deployment-settings.ts";
 import { createGenerationAdmission } from "./domain/admission.ts";
 import { animatedSourceId, dreamVideoProfile } from "./domain/animate-profile.ts";
 import { createCaptioner } from "./domain/captions.ts";

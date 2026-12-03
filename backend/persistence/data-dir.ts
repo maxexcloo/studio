@@ -1,5 +1,5 @@
 // Settings first (.env), so STUDIO_DATA_DIR is read as configured.
-import "../env.js";
+import "../env.ts";
 import { currentDataDir } from "./data-root.ts";
 
 export { currentDataDir, projectRoot } from "./data-root.ts";

@@ -18,7 +18,7 @@ import {
   saveDeploymentSetting,
   saveFlag,
   settingSource,
-} from "./deployment-settings.js";
+} from "./deployment-settings.ts";
 import { directRoute } from "./domain/direct-route.ts";
 import {
   defaultTextProfileKey,

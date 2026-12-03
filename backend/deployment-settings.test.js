@@ -22,7 +22,7 @@ writeRuntimeDocument(temporary, "settings", {
   STUDIO_DEFAULT_IMAGE_PROFILE: "saved-profile",
   STUDIO_RETIRED_SETTING: "old",
 });
-const settings = await import("./deployment-settings.js");
+const settings = await import("./deployment-settings.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 
 test("values report their source, only deployment values are locked and retired keys drop", () => {
