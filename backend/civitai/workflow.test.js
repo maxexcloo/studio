@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { civitaiGenerationData } from "./access.ts";
 import { importCivitaiImage, versionResource } from "./import.ts";
-import { sameResourceFilename, workflowModelSources } from "./workflow.js";
+import { sameResourceFilename, workflowModelSources } from "./workflow.ts";
 
 const hash = "a".repeat(64);
 const revision = "b".repeat(40);
@@ -122,6 +122,15 @@ test("workflow sources require an allowlisted exact loader file and directory", 
     assert.deepEqual(workflowModelSources({ comfy: { workflow: { nodes: [modified] } } }), []);
   }
   assert.deepEqual(workflowModelSources({ comfy: "not json" }), []);
+});
+
+test("an empty loader model entry does not discard the recorded model source", () => {
+  const node = structuredClone(nodes[0]);
+  const [model] = node.properties.models;
+  node.properties.models.unshift(null);
+  assert.deepEqual(workflowModelSources({ comfy: { workflow: { nodes: [null, node] } } }), [
+    { file: model.name, folder: model.directory, url: model.url },
+  ]);
 });
 
 test("nested ComfyUI import resolves exact source variants, all parts and the associated LoRA strength", async () => {

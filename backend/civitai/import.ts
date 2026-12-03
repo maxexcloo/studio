@@ -7,7 +7,7 @@ import { civitaiLinks } from "../library/sources.ts";
 import type { ModelProfile } from "../model/models.ts";
 import { modelLibraryUrl, refreshWorkerModels, workerModelFile } from "../worker-models.ts";
 import { civitaiAssetUrl, civitaiGenerationData, civitaiJson } from "./access.ts";
-import { sameResourceFilename, workflowModelSources } from "./workflow.js";
+import { sameResourceFilename, workflowModelSources } from "./workflow.ts";
 
 const samplers = a1111Samplers;
 const schedules = a1111Schedules;
@@ -45,8 +45,10 @@ export type CivitaiVersion = {
   modelId?: number;
   name?: string;
   baseModel?: string;
+  createdAt?: string;
   description?: string;
   files?: CivitaiFile[];
+  publishedAt?: string;
   settings?: { strength?: unknown };
   trainedWords?: string[];
   model?: { type?: string; name?: string; mode?: string; nsfw?: boolean };

@@ -31,9 +31,9 @@ import { createGuideLog, registerGenerateTools } from "./generate.js";
 import { controlInstructions, registerGpuTools } from "./gpu.ts";
 import { registerManageTools } from "./manage.js";
 import { McpMedia, resultPage, resultsPage, uploadPage } from "./media.js";
-import { createChatChoices, registerProjectTool } from "./project.js";
+import { createChatChoices, registerProjectTool } from "./project.ts";
 import { attachmentInstructions, maxUploadBytes, maxUploadMegabytes } from "./reference-uploads.js";
-import { registerResultTools } from "./results.js";
+import { registerResultTools } from "./results.ts";
 import { registerVariantsTool } from "./variants.ts";
 
 // Review waits up to this long in all for results Studio doesn't expect to finish later.
