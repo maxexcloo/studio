@@ -113,6 +113,17 @@ export function radianceImageFits(
   return Math.max(width, height) <= maxSide && references <= maxReferences;
 }
 
+/** The worker's registered two-card aliases for a single-card image model, in routing order. */
+export function radianceDualGpuAliases(
+  model: string,
+  models: readonly Pick<RadianceModel, "id" | "tp">[] = [],
+) {
+  if (!models.some(({ id, tp }) => id === model && tp === 1)) return [];
+  return [`${model}-fast`, `${model}-refs`].filter((alias) =>
+    models.some(({ id, tp }) => id === alias && tp === 2),
+  );
+}
+
 /**
  * Studio's CFG follows diffusers, uncond + s (cond - uncond), where 1 is unguided. Radiance's
  * Krea 2 architecture (Krea 2 and its fine-tunes) reads guidance in its card's terms,
