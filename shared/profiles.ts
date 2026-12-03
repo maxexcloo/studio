@@ -322,7 +322,7 @@ type LoraStrengthInfo =
   | undefined;
 
 /**
- * The strengths a LoRA accepts, for every control and check: its published range (lora/policy.js
+ * The strengths a LoRA accepts, for every control and check: its published range (lora/policy.ts
  * strengthRange), else 0 to 2 widened to take in its recommendation.
  */
 export function loraStrengthRange(info: LoraStrengthInfo) {

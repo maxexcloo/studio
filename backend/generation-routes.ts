@@ -34,7 +34,7 @@ import { customWorkflowGraph } from "./graphs.ts";
 import { jobs, runJob } from "./jobs.js";
 import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.js";
 import { loraInfos } from "./lora/info.js";
-import { withLoraTriggers } from "./lora/prompts.js";
+import { withLoraTriggers } from "./lora/prompts.ts";
 import { workflowLoraBase } from "./lora/radiance.ts";
 import { loraAllowed } from "./model/catalogue.ts";
 import { recordGenerationPrompts } from "./prompt-history.ts";
