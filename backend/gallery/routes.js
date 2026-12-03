@@ -42,6 +42,7 @@ import {
   galleryOwnedMedia,
   galleryRevisionValue,
   gallerySummaryRows,
+  galleryVersions,
   hasGalleryMedia,
   hideGalleryItems,
   outputFileCandidates,
@@ -541,6 +542,26 @@ export function registerGalleryReadRoutes(
       ? { status: 200, payload: { item: failed } }
       : { status: 404, payload: { error: "That item is no longer in the gallery." } };
   });
+  directRoute(app, "GET", "/api/gallery/items/:id/related", (account, { params }) => {
+    const ownerId = account?.userId || "";
+    const item = galleryItem(params.id, ownerId);
+    if (!item || !hasGalleryMedia(item) || !recordBelongsToAccount(item, account))
+      return { status: 404, payload: { error: "That item is no longer in the gallery." } };
+    const set = item.resultSet?.id
+      ? galleryItems({ ownerId, setId: item.resultSet.id, status: "done" }, { ordered: false })
+      : [];
+    const related = new Map(
+      filterVisibleGallery([...set, ...galleryVersions(ownerId, item.id)], {
+        disliked: item.rating === "disliked",
+      }).map((candidate) => [candidate.id, candidate]),
+    );
+    related.delete(item.id);
+    return {
+      status: 200,
+      payload: { items: resultNumbers.numbered([...related.values()].map(listedRecord)) },
+    };
+  });
+
   directRoute(app, "POST", "/api/gallery/items/:id/link", (account, { params }) => {
     const ownerId = ownedQuery(account)?.ownerId;
     const item = ownerId && galleryItem(params.id, ownerId);

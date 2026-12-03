@@ -34,7 +34,7 @@ import { MediaJobStatus } from "./MediaJobStatus";
 import { mediaSource, playbackUrl } from "./mediaSource";
 import { MediaViewerActions, ViewerActionGroups, type ViewerActions } from "./MediaViewerActions";
 import { MediaViewerDock, type QueuedRun, useRunFamily } from "./MediaViewerDock";
-import { useRecordGalleryView } from "./queries";
+import { galleryRelatedQuery, useRecordGalleryView } from "./queries";
 import { setMembers, setPosition } from "./resultSets";
 import { sideShortcuts, viewerShortcuts as viewerKeys } from "./shortcuts";
 import type { SwipeDirection } from "./swipe";
@@ -414,9 +414,19 @@ export function MediaViewer({
   // Runs this viewer queued outside the item's session still join their source's strip.
   const [queued, setQueued] = useState<QueuedRun[]>([]);
   const jobs = useQuery({ ...queueQuery, select: versionJobs }).data;
-  const family = useRunFamily(item, queued, related, jobs);
+  const savedRelated = useQuery({
+    ...galleryRelatedQuery(item.id),
+    enabled: routeBacked && item.status === "done",
+  }).data?.items;
+  const relatives = useMemo(() => {
+    if (!savedRelated?.length) return related;
+    return [
+      ...new Map([...savedRelated, ...related].map((result) => [result.id, result])).values(),
+    ];
+  }, [related, savedRelated]);
+  const family = useRunFamily(item, queued, relatives, jobs);
   const members = useMemo(() => {
-    const set = setMembers(related, item);
+    const set = setMembers(relatives, item);
     if (!sideBySide) return set;
     // A comparison's set follows its sides (A, B, C).
     const side = (member: MediaItem) => {
@@ -424,7 +434,7 @@ export function MediaViewer({
       return at < 0 ? items.length : at;
     };
     return set.sort((a, b) => side(a) - side(b));
-  }, [related, item, sideBySide, items]);
+  }, [relatives, item, sideBySide, items]);
   const hasRelatedThumbnails = family.length > 1 || members.length > 1;
   const nearby =
     quiet && thumbnailsOpen && !hasRelatedThumbnails

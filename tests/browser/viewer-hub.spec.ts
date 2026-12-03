@@ -1068,6 +1068,58 @@ test("A set and the shown result's versions have separate strips @shared", async
   await expect(versions.getByRole("button").first()).toHaveAttribute("aria-current", "true");
 });
 
+test("A linked result loads relatives outside the open gallery pages @shared", async ({ page }) => {
+  await fixtures(page);
+  const item = {
+    id: "older-in-set",
+    number: 70,
+    type: "image",
+    status: "done",
+    url: image,
+    prompt: "An amber bird",
+    createdAt: "2026-10-20T00:01:00.000Z",
+    resultSet: { id: "older-set", title: "Older Birds", index: 0 },
+  };
+  const source = {
+    ...item,
+    id: "older-source",
+    number: 69,
+    createdAt: "2026-10-20T00:00:00.000Z",
+    resultSet: undefined,
+  };
+  const member = {
+    ...item,
+    id: "older-member",
+    number: 71,
+    resultSet: { ...item.resultSet, index: 1 },
+  };
+  const version = { ...item, parentItemId: source.id };
+  await page.route("**/api/gallery/results/70", (route) =>
+    route.fulfill({ json: { item: version } }),
+  );
+  await page.route("**/api/gallery/results/69", (route) =>
+    route.fulfill({ json: { item: source } }),
+  );
+  await page.route("**/api/gallery/items/older-in-set/related", (route) =>
+    route.fulfill({ json: { items: [source, member] } }),
+  );
+  await page.route("**/api/gallery/items/older-source/related", (route) =>
+    route.fulfill({ json: { items: [version] } }),
+  );
+  await page.goto("/images/70");
+  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
+  await showViewerThumbnails(viewer);
+  await expect(
+    viewer.getByRole("list", { name: "Set: Older Birds" }).getByRole("listitem"),
+  ).toHaveCount(2);
+  const versions = viewer.getByRole("list", { name: "Versions", exact: true });
+  await versions.getByRole("button", { name: "Show Version 1", exact: true }).click();
+  await expect(page).toHaveURL(/\/images\/69$/);
+  await expect(
+    versions.getByRole("button", { name: "Show Version 1", exact: true }),
+  ).toHaveAttribute("aria-current", "true");
+});
+
 test("Details shows the source, exact set, original chat and applied reference", async ({
   page,
 }) => {

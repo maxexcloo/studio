@@ -616,6 +616,34 @@ export function findGalleryItem(query) {
 export const galleryItem = (id, ownerId) =>
   findGalleryItem({ ids: [String(id ?? "")], ...(ownerId !== undefined && { ownerId }) });
 
+/** The saved versions joined by the source links, in both directions. */
+export function galleryVersions(ownerId, itemId) {
+  return statement(
+    `WITH RECURSIVE
+       ancestors(id) AS (
+         SELECT ?
+         UNION
+         SELECT item.parent_item_id FROM studio_gallery AS item
+         JOIN ancestors ON ancestors.id = item.item_id
+         WHERE item.owner_id = ? AND item.status = 'done' AND item.parent_item_id IS NOT NULL
+           AND json_extract(item.value, '$.derived') IS NOT 1
+       ),
+       versions(id) AS (
+         SELECT id FROM ancestors
+         UNION
+         SELECT child.item_id FROM studio_gallery AS child
+         JOIN versions ON versions.id = child.parent_item_id
+         WHERE child.owner_id = ? AND child.status = 'done' AND child.parent_item_id IS NOT NULL
+           AND json_extract(child.value, '$.derived') IS NOT 1
+       )
+       SELECT item.value FROM versions
+       JOIN studio_gallery AS item ON item.item_id = versions.id
+       WHERE item.owner_id = ? AND item.status = 'done'`,
+  )
+    .all(itemId, ownerId, ownerId, ownerId)
+    .map(parse);
+}
+
 /** A job's items in output order, hidden ones included; with `ownerId`, only that owner's. */
 export const galleryJobItems = (jobId, ownerId) =>
   galleryItems({ jobId, ...(ownerId !== undefined && { ownerId }) }).sort(
