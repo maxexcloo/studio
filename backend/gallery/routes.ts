@@ -1,8 +1,11 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 
+import type { Express, Request } from "express";
+
 import { comparisonMemberIds } from "../../shared/compare.ts";
 import {
+  type GalleryCollectionSort,
   galleryCollectionSortLabels,
   gallerySortLabels,
   seededReviewSort,
@@ -16,9 +19,13 @@ import {
   recordsForRequest,
 } from "../account-ownership.ts";
 import { accountPreferences } from "../account-preferences.ts";
-import { directRoute } from "../domain/direct-route.ts";
-import { similarThresholds } from "../domain/image-search.ts";
-import { queuePriority } from "../domain/store.ts";
+import { type RouteAccount, type RouteRun, directRoute } from "../domain/direct-route.ts";
+import {
+  type SimilarStrictness,
+  type createImageSearch,
+  similarThresholds,
+} from "../domain/image-search.ts";
+import { type Store, queuePriority } from "../domain/store.ts";
 import { adminRefusal } from "../http/route-access.ts";
 import { galleryKey } from "../persistence/gallery-rows.ts";
 import { mediaParams, mediaPath } from "../persistence/media-paths.ts";
@@ -26,6 +33,7 @@ import { galleryStats } from "../runtime/stats.ts";
 import { exportFilename, sendGalleryExport } from "./export.ts";
 import { galleryAspects, galleryLoraNames, gallerySizeBands, topCaptionTags } from "./filters.ts";
 import { compareGalleryItems } from "./order.ts";
+import type { GalleryQuery } from "./queries.ts";
 import { failedQueueItem, listedRecord, makePendingItems, storedChatRecord } from "./records.ts";
 import {
   cleanupGalleryState,
@@ -57,13 +65,27 @@ import {
   visibleGallery,
 } from "./store.ts";
 
-const unique = (values) =>
-  [...new Set(values.filter((value) => typeof value === "string" && value.trim()))].sort((a, b) =>
-    a.localeCompare(b),
-  );
+type GalleryItem = ReturnType<typeof galleryItems>[number];
+type GalleryRequest = Request & { studioAccount?: RouteAccount };
+type AccountRequest = Pick<GalleryRequest, "studioAccount">;
+type ImageSearch = ReturnType<typeof createImageSearch>;
+type Comparison = Parameters<typeof comparisonMemberIds>[0][number] & { ownerId?: string };
+type Rated = (
+  req: AccountRequest,
+  items: (GalleryItem & { was: GalleryItem["rating"] | null })[],
+  issue: string,
+) => void;
+type Deleted = (req: AccountRequest, items: GalleryItem[]) => void;
+
+const unique = (values: unknown[]) =>
+  [
+    ...new Set(
+      values.filter((value): value is string => typeof value === "string" && !!value.trim()),
+    ),
+  ].sort((a, b) => a.localeCompare(b));
 
 /** The selection bar needs action and lineage data, without the gallery's display data. */
-function selectionRecord(item) {
+function selectionRecord(item: GalleryItem) {
   const {
     id,
     jobId,
@@ -118,25 +140,36 @@ function selectionRecord(item) {
 // Summaries of an account's whole gallery cost a walk over it, so each is kept until it changes,
 // and while results keep arriving it is rebuilt at most once a minute: a filter menu a minute behind
 // is fine, a walk after every result is not.
-const summaries = new Map();
+const summaries = new Map<string, { changes: number; at: number; value: unknown }>();
 const keptSummaries = 20;
 const summaryMs = 60_000;
 
 /** `build(rows)` over gallerySummaryRows of the request's own items the query narrows, kept as above. */
-function ownedSummary(req, name, query, build) {
+function ownedSummary<Result>(
+  req: AccountRequest,
+  name: string,
+  query: GalleryQuery,
+  build: (rows: ReturnType<typeof gallerySummaryRows>) => Result,
+) {
   const owned = ownedQuery(req.studioAccount);
   const key = JSON.stringify([name, owned, query]);
   const kept = summaries.get(key);
   const changes = galleryChangeCount();
-  if (kept && (kept.changes === changes || Date.now() - kept.at < summaryMs)) return kept.value;
+  if (kept && (kept.changes === changes || Date.now() - kept.at < summaryMs))
+    return kept.value as Result;
   summaries.delete(key);
-  if (summaries.size >= keptSummaries) summaries.delete(summaries.keys().next().value);
+  if (summaries.size >= keptSummaries) summaries.delete(summaries.keys().next().value!);
   const value = build(owned ? gallerySummaryRows({ ...owned, ...query }) : []);
   summaries.set(key, { changes, at: Date.now(), value });
   return value;
 }
 
-export function galleryJobResponse(store, account, id, settings = false) {
+export function galleryJobResponse(
+  store: Pick<Store, "unfinished">,
+  account: RouteAccount,
+  id: string,
+  settings = false,
+) {
   const owned = ownedQuery(account);
   if (!owned) return { status: 200, payload: { items: [] } };
   cleanupGalleryState(store, { ...owned, jobId: id });
@@ -161,9 +194,9 @@ export function galleryJobResponse(store, account, id, settings = false) {
     "type",
     "url",
     ...(settings
-      ? ["prompt", "negative", "width", "height", "settings", "assistant", "resultSet"]
+      ? (["prompt", "negative", "width", "height", "settings", "assistant", "resultSet"] as const)
       : []),
-  ];
+  ] as const;
   return {
     status: 200,
     payload: {
@@ -179,23 +212,37 @@ export function galleryJobResponse(store, account, id, settings = false) {
  * scores items by how alike they look to it, or is null when it can't.
  */
 export function registerGalleryReadRoutes(
-  app,
-  { near, similar, store, comparisons = () => [], resultLink },
+  app: Express,
+  {
+    near,
+    similar,
+    store,
+    comparisons = () => [],
+    resultLink,
+  }: Pick<ImageSearch, "near" | "similar"> & {
+    store: Pick<Store, "job" | "openJobs" | "unfinished">;
+    comparisons?(): Comparison[];
+    resultLink(ownerId: string, item: GalleryItem): string;
+  },
 ) {
   /**
    * A gallery search from the query string, or null. `lora`, `model`, `size`,
    * `aspect`, `origin` and `tag` may repeat (any of them matches); `q` and `workflow` are
    * single values.
    */
-  const one = (value) => String((Array.isArray(value) ? value[0] : value) ?? "").slice(0, 200);
+  const one = (value: unknown) =>
+    String((Array.isArray(value) ? value[0] : value) ?? "").slice(0, 200);
 
   const reviewSeedPattern = /^[-\w]{1,64}$/;
-  const many = (value) =>
+  const many = (value: unknown) =>
     (Array.isArray(value) ? value : [value])
       .map((item) => String(item ?? "").slice(0, 200))
       .filter(Boolean)
       .slice(0, 50);
-  function searchFilter(query, looksLike) {
+  function searchFilter(
+    query: Record<string, unknown>,
+    looksLike: Awaited<ReturnType<ImageSearch["near"]>>,
+  ) {
     return galleryFilter({
       q: one(query.q),
       near: looksLike,
@@ -211,10 +258,10 @@ export function registerGalleryReadRoutes(
     galleryJobResponse(store, account, params.id, query.settings === "1"),
   );
 
-  app.get("/api/gallery/filters", (req, res) => {
+  app.get("/api/gallery/filters", (req: GalleryRequest, res) => {
     const type = String(req.query.type || "");
     const found = ownedSummary(req, "filters", type ? { type } : {}, (rows) => {
-      const models = new Set();
+      const models = new Set<unknown>();
       const names = [];
       const loras = [];
       const tagged = [];
@@ -245,10 +292,10 @@ export function registerGalleryReadRoutes(
 
   // Per LoRA, the newest finished image the account made with it (its picker preview) and how
   // many of its finished images enabled it (the picker's Most Used order).
-  app.get("/api/loras/previews", (req, res) => {
+  app.get("/api/loras/previews", (req: GalleryRequest, res) => {
     const found = ownedSummary(req, "lora-previews", { status: "done" }, (rows) => {
-      const newest = {};
-      const uses = {};
+      const newest: Record<string, { time: number; url: string | number }> = {};
+      const uses: Record<string, number> = {};
       for (const row of rows) {
         const time = Date.parse(row.createdAt || "") || 0;
         for (const name of galleryLoraNames(row.loras)) {
@@ -264,7 +311,7 @@ export function registerGalleryReadRoutes(
   });
 
   /** The account's open jobs with no gallery tiles yet, but for Dream's and upscales. */
-  function untiledJobs(ownerId) {
+  function untiledJobs(ownerId: string) {
     const open = store
       .openJobs(ownerId)
       .filter(
@@ -277,19 +324,24 @@ export function registerGalleryReadRoutes(
     return open.filter((job) => !tiled.has(job.id));
   }
 
-  async function readGallery(account, { query }, dates = null) {
+  async function readGallery(
+    account: RouteAccount,
+    { query }: Parameters<RouteRun>[1],
+    dates: Intl.DateTimeFormat | null = null,
+  ) {
     const owned = ownedQuery(account);
     if (owned) cleanupGalleryState(store, owned);
     const type = String(query.type || "");
     const limit = Number(query.limit || 0);
-    const selection = ["all", "failed"].includes(query.select) ? query.select : undefined;
+    const selection =
+      query.select === "all" || query.select === "failed" ? query.select : undefined;
     const cursor = selection ? "" : String(query.cursor || "");
     const window = !selection && query.window === "1";
     const includeFailed = query.includeFailed !== "0";
     const unrated = query.unrated === "1";
     const unreviewed = query.unreviewed === "1";
     const reviewCount = unreviewed && query.count === "1";
-    const viewed = ["viewed", "unviewed"].includes(query.viewed) ? query.viewed : "";
+    const viewed = query.viewed === "viewed" || query.viewed === "unviewed" ? query.viewed : "";
     const finished = query.finished === "1" || unrated || unreviewed || Boolean(viewed);
     const requestedSort = one(query.sort);
     const seededReview = unreviewed && seededReviewSort(requestedSort);
@@ -323,9 +375,10 @@ export function registerGalleryReadRoutes(
     // `similar` (an item id, Find Similar) ranks by likeness to that image, keeping those at least
     // as alike as `strictness` (close, similar or loose); none until it is read.
     const source = query.similar ? galleryItem(String(query.similar)) : null;
-    const strictness = Object.hasOwn(similarThresholds, query.strictness)
-      ? query.strictness
-      : "similar";
+    const strictness =
+      typeof query.strictness === "string" && Object.hasOwn(similarThresholds, query.strictness)
+        ? (query.strictness as SimilarStrictness)
+        : "similar";
     const similarTo = query.similar
       ? (source && recordBelongsToAccount(source, account) && similar(source, strictness)) ||
         (() => undefined)
@@ -336,7 +389,7 @@ export function registerGalleryReadRoutes(
     const turn = scope?.turnId;
     if ((query.chat && !chat) || (query.turn && !turn))
       return { status: 400, payload: { error: "Supply a valid chat and turn." } };
-    const fromChat = (item) =>
+    const fromChat = (item: GalleryItem) =>
       !chat || (item.chat?.conversationId === chat && (!turn || item.chat.turnId === turn));
     // Unfinished work shows only as the account chooses (Settings › Preferences › Gallery): none,
     // work in progress, or queued work too; unsaved, none. Links to chats and sets include queued work.
@@ -362,10 +415,12 @@ export function registerGalleryReadRoutes(
           query: {
             ...owned,
             // `set` keeps one MCP result set's results.
-            ...(query.set && { setId: String(query.set) }),
+            ...(query.set ? { setId: String(query.set) } : {}),
             ...(chat && { conversationIds: [chat] }),
             ...(turn && { turnId: turn }),
-            ...(["liked", "disliked"].includes(query.rating) && { rating: query.rating }),
+            ...((query.rating === "liked" || query.rating === "disliked") && {
+              rating: query.rating,
+            }),
             ...(work === "none" && { notStatus: "pending" }),
             ...(finished && { status: "done" }),
             ...(members && {
@@ -401,10 +456,10 @@ export function registerGalleryReadRoutes(
           totalApprox: 0,
         };
     if (dates) return { status: 200, payload: owned ? page : { days: [] } };
-    if (reviewCount) return { status: 200, payload: page };
+    if (reviewCount || !page.items) return { status: 200, payload: page };
     // Work the queue holds has no tiles until it starts; with queued work shown, the first page
     // leads with them. Dream's stays in its own pool; an upscale has no tile.
-    const retried = new Set();
+    const retried = new Set<string>();
     const queued =
       selection === "failed" ||
       finished ||
@@ -463,7 +518,7 @@ export function registerGalleryReadRoutes(
   directRoute(app, "GET", "/api/gallery", readGallery);
   directRoute(app, "GET", "/api/gallery/collections", (account, { query }) => {
     const { type, group, sort = "newest" } = query;
-    if (!["image", "video"].includes(type))
+    if (type !== "image" && type !== "video")
       return { status: 400, payload: { error: "Choose a media type." } };
     const ownerId = ownerIdForRequest({ studioAccount: account });
     if (group === undefined)
@@ -476,7 +531,7 @@ export function registerGalleryReadRoutes(
     const offset = Number(query.offset ?? 0);
     const limit = Number(query.limit ?? 24);
     if (
-      !["chats", "sets"].includes(group) ||
+      (group !== "chats" && group !== "sets") ||
       typeof sort !== "string" ||
       !Object.hasOwn(galleryCollectionSortLabels, sort) ||
       !Number.isSafeInteger(offset) ||
@@ -491,18 +546,33 @@ export function registerGalleryReadRoutes(
     const filters = {
       ...(Number.isFinite(since) && { since }),
       ...(Number.isFinite(before) && { before }),
-      ...(["viewed", "unviewed"].includes(query.viewed) && { viewed: query.viewed === "viewed" }),
-      ...(["liked", "disliked"].includes(query.rating) && { rating: query.rating }),
+      ...((query.viewed === "viewed" || query.viewed === "unviewed") && {
+        viewed: query.viewed === "viewed",
+      }),
+      ...((query.rating === "liked" || query.rating === "disliked") && { rating: query.rating }),
       ...(query.unrated === "1" && { unrated: true }),
     };
     const payload = ownedQuery(account)
-      ? galleryCollections(ownerId, type, group, one(query.q).trim(), sort, offset, limit, filters)
+      ? galleryCollections(
+          ownerId,
+          type,
+          group,
+          one(query.q).trim(),
+          sort as GalleryCollectionSort,
+          offset,
+          limit,
+          filters,
+        )
       : { collections: [], nextOffset: null, total: 0 };
     return { status: 200, payload };
   });
   directRoute(app, "GET", "/api/gallery/chat-sets", (account, { query }) => {
     const scope = storedChatRecord({ conversationId: query.chat, turnId: query.turn });
-    if (!["image", "video"].includes(query.type) || !scope || (query.turn && !scope.turnId))
+    if (
+      (query.type !== "image" && query.type !== "video") ||
+      !scope ||
+      (query.turn && !scope.turnId)
+    )
       return { status: 400, payload: { error: "Supply a valid media type and chat." } };
     const ownerId = ownerIdForRequest({ studioAccount: account });
     const sets = ownedQuery(account) ? galleryChatSets(ownerId, query.type, scope) : [];
@@ -571,15 +641,15 @@ export function registerGalleryReadRoutes(
   });
 
   /** The account's result a permanent number ("12", never "0" or "012") names, or null. */
-  const resultNumber = (ownerId, number) =>
+  const resultNumber = (ownerId: string, number: string) =>
     /^[1-9]\d{0,8}$/.test(number) ? resultNumbers.find(ownerId, Number(number)) : null;
 
   // Viewer links name the account's permanent output number, even before its media is saved.
   directRoute(app, "GET", "/api/gallery/results/:number", (account, { params }) => {
     const ownerId = account?.userId || "";
     const found = resultNumber(ownerId, params.number);
-    const saved = found && galleryJobItems(found.jobId, ownerId);
-    let item = saved && saved.find((item) => (item.index ?? 0) === found.index);
+    const saved = found ? galleryJobItems(found.jobId, ownerId) : [];
+    let item = found ? saved.find((item) => (item.index ?? 0) === found.index) : undefined;
     if (item && !hasGalleryMedia(item)) item = undefined;
     else if (found && !saved.length) {
       const job = store.job(ownerId, found.jobId);
@@ -606,7 +676,10 @@ export function registerGalleryReadRoutes(
 }
 
 /** `rated` hears which of the caller's items changed, and any issue reported, for the taste profile. */
-export function registerGalleryHistoryRoutes(app, { rated = () => {} } = {}) {
+export function registerGalleryHistoryRoutes(
+  app: Express,
+  { rated = () => {} }: { rated?: Rated } = {},
+) {
   directRoute(app, "PATCH", "/api/gallery/items/:id/metadata", (account, { params, body }) => {
     const owned = ownedQuery(account);
     const item = owned && galleryItem(params.id, owned.ownerId);
@@ -648,7 +721,7 @@ export function registerGalleryHistoryRoutes(app, { rated = () => {} } = {}) {
       return { status: 400, payload: { error: "Supply a valid rating." } };
     const owner = ownedQuery(account);
     const result =
-      owner && setLibraryReviewed(owner.ownerId, params.id, body.reviewed, body.rating);
+      owner && setLibraryReviewed(owner.ownerId ?? "", params.id, body.reviewed, body.rating);
     if (!result)
       return { status: 404, payload: { error: "That item is no longer available for review." } };
     if (result.ratingChange) rated({ studioAccount: account }, [result.ratingChange], "");
@@ -657,12 +730,12 @@ export function registerGalleryHistoryRoutes(app, { rated = () => {} } = {}) {
 
   // A selection is posted, as it may be too long for a URL, and downloads through a short-lived
   // link that only its own account can open.
-  const selections = new Map();
+  const selections = new Map<string, { ids: Set<string>; ownerId: string; expires: number }>();
   const selectionLife = 10 * 60 * 1000;
   directRoute(app, "POST", "/api/gallery/export", (account, { body }) => {
     const now = Date.now();
     for (const [token, entry] of selections) if (entry.expires < now) selections.delete(token);
-    const ids = new Set((Array.isArray(body?.ids) ? body.ids : []).map(String));
+    const ids = new Set<string>((Array.isArray(body?.ids) ? body.ids : []).map(String));
     if (!ids.size) return { status: 400, payload: { error: "Select something to download." } };
     const token = crypto.randomUUID();
     selections.set(token, {
@@ -672,8 +745,8 @@ export function registerGalleryHistoryRoutes(app, { rated = () => {} } = {}) {
     });
     return { status: 200, payload: { href: `/api/gallery/export?selection=${token}` } };
   });
-  app.get("/api/gallery/export", (req, res) => {
-    let ids = null;
+  app.get("/api/gallery/export", (req: GalleryRequest, res) => {
+    let ids: Set<string> | null = null;
     if (req.query.selection) {
       const entry = selections.get(String(req.query.selection));
       if (!entry || entry.expires < Date.now() || entry.ownerId !== ownerIdForRequest(req))
@@ -692,7 +765,9 @@ export function registerGalleryHistoryRoutes(app, { rated = () => {} } = {}) {
   /* -------------------------------------------- Ratings, prompts, earlier work */
 
   directRoute(app, "POST", "/api/gallery/favorite", (account, { body }) => {
-    const requested = new Set((Array.isArray(body?.ids) ? body.ids : []).map(String).slice(0, 500));
+    const requested = new Set<string>(
+      (Array.isArray(body?.ids) ? body.ids : []).map(String).slice(0, 500),
+    );
     const ids = galleryItems({ named: requested })
       .filter((item) => recordBelongsToAccount(item, account))
       .flatMap((item) => [item.id, item.url, galleryKey(item)]);
@@ -706,7 +781,7 @@ export function registerGalleryHistoryRoutes(app, { rated = () => {} } = {}) {
   });
 }
 
-export function registerGalleryErrorRoutes(app) {
+export function registerGalleryErrorRoutes(app: Express) {
   const errors = { status: ["failed", "cancelled"] };
   directRoute(app, "GET", "/api/gallery/errors/counts", (account) => {
     const refusal = adminRefusal(account);
@@ -727,9 +802,13 @@ export function registerGalleryErrorRoutes(app) {
     const owner = body?.owner;
     const refusal = owner !== undefined && adminRefusal(account);
     if (refusal) return refusal;
-    const mine = (item) => recordBelongsToAccount(item, account);
+    const mine = (item: GalleryItem) => recordBelongsToAccount(item, account);
     const owned =
-      owner === undefined ? mine : owner === "all" ? () => true : (item) => item.ownerId === owner;
+      owner === undefined
+        ? mine
+        : owner === "all"
+          ? () => true
+          : (item: GalleryItem) => item.ownerId === owner;
     const cleared = galleryItems(errors).filter(owned);
     hideGalleryItems(cleared);
     forgetGalleryItems(cleared);
@@ -738,7 +817,7 @@ export function registerGalleryErrorRoutes(app) {
 }
 
 /** Deletes the request's own items named by ID (or URL); answers with the IDs it deleted. */
-function deleteRequested(req, ids, deleted) {
+function deleteRequested(req: AccountRequest, ids: unknown[], deleted: Deleted) {
   const wanted = new Set(ids.map(String));
   const removed = recordsForRequest(galleryItems({ named: wanted }), req).filter(
     (item) => wanted.has(item.id) || wanted.has(item.url),
@@ -751,19 +830,19 @@ function deleteRequested(req, ids, deleted) {
 
 /** The visible gallery items each account owns, by owner ID. */
 function ownedGalleries() {
-  const owned = new Map();
+  const owned = new Map<string, GalleryItem[]>();
   for (const item of visibleGallery({}, { ordered: false })) {
     if (!item.ownerId) continue;
     if (!owned.has(item.ownerId)) owned.set(item.ownerId, []);
-    owned.get(item.ownerId).push(item);
+    owned.get(item.ownerId)!.push(item);
   }
   return owned;
 }
 
 const usageDays = 30;
 // Saved files never change, so each media URL's file is measured once.
-const fileSizes = new Map();
-async function measure(url) {
+const fileSizes = new Map<string, number>();
+async function measure(url: string) {
   const media = mediaParams(url);
   const file = media && mediaPath(media.filename, media.subfolder);
   const stat = file && (await fs.promises.stat(file).catch(() => null));
@@ -771,14 +850,17 @@ async function measure(url) {
 }
 
 /** The bytes galleryOwnedMedia items' files take on disk: each saved file and its upscale. */
-async function storedBytes(items) {
+async function storedBytes(items: ReturnType<typeof galleryOwnedMedia>) {
   const urls = items.flatMap((item) => (item.upscaleUrl ? [item.url, item.upscaleUrl] : item.url));
   await Promise.all(urls.filter((url) => !fileSizes.has(url)).map(measure));
   return urls.reduce((sum, url) => sum + (fileSizes.get(url) ?? 0), 0);
 }
 
 /** `deleted(req, items)` hears which items a person deleted from their own gallery. */
-export function registerGalleryDeleteRoute(app, { deleted = () => {} } = {}) {
+export function registerGalleryDeleteRoute(
+  app: Express,
+  { deleted = () => {} }: { deleted?: Deleted } = {},
+) {
   // Administrators only (Settings › Users): each account's gallery size, its last 30 days' usage
   // and storage, and deleting all of one account's items through the owner's own delete path.
   directRoute(app, "GET", "/api/gallery/owners", async (account) => {

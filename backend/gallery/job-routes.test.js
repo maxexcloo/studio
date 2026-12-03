@@ -10,15 +10,17 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-gallery-job-"));
 process.env.STUDIO_DATA_DIR = dir;
 process.env.STUDIO_MEDIA_DIR = dir;
 const { setGallery } = await import("../fixtures/gallery.js");
-const { registerGalleryReadRoutes } = await import("./routes.js");
+const { registerGalleryHistoryRoutes, registerGalleryReadRoutes } = await import("./routes.ts");
 const { openDatabase } = await import("../persistence/runtime.ts");
 const { Store } = await import("../domain/store.ts");
 
 test("exact job results exclude unrelated and deleted outputs, name their titles and expose prompts only on request", async (t) => {
   const app = express();
+  app.use(express.json());
   registerGalleryReadRoutes(app, {
     store: new Store(openDatabase(":memory:")),
   });
+  registerGalleryHistoryRoutes(app);
   const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   t.after(async () => {
@@ -80,6 +82,19 @@ test("exact job results exclude unrelated and deleted outputs, name their titles
   );
   assert.deepEqual(detailed.items[0].resultSet, resultSet);
   assert.deepEqual(await (await fetch(`${base}/api/gallery/jobs/missing`)).json(), { items: [] });
+
+  await t.test("a single-user review saves the rating against the local owner", async () => {
+    const reviewed = await fetch(`${base}/api/gallery/library-review/visible.png`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reviewed: true, rating: "liked" }),
+    });
+    assert.equal(reviewed.status, 200);
+    assert.deepEqual(await reviewed.json(), { ok: true });
+    const saved = await (await fetch(`${base}/api/gallery/results/1`)).json();
+    assert.equal(saved.item.rating, "liked");
+    assert.equal(saved.item.viewed, true);
+  });
 
   const related = (id, extra) => item(id, { jobId: id, url: `/media/${id}.png`, ...extra });
   setGallery([

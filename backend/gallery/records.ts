@@ -1,5 +1,6 @@
 // Gallery records built from a run: its pending tiles, recorded settings and what ComfyUI's history
 // says it made. Pure functions, so code that only builds records never loads the gallery (store.ts).
+import type { MediaItem } from "../../frontend/src/types.ts";
 import { animationModifierIds } from "../../shared/animate.ts";
 import {
   type ResultContext,
@@ -20,12 +21,16 @@ type Value = Record<string, unknown>;
 type FileOutput = { filename?: string; type?: string; subfolder?: string };
 type Size = { width?: number; height?: number };
 type RecordBody = GenerationInput & {
+  chat?: MediaItem["chat"] | null;
   comfyBackend?: string;
   createdAt?: string;
+  dream?: MediaItem["dream"];
   galleryAt?: string;
   kind?: string;
   model?: string;
   negative?: string;
+  originalPrompt?: string;
+  profileId?: string;
   prompt?: string;
   ownerId?: string;
   inpaint?: {
@@ -230,13 +235,15 @@ export function makePendingItems(id: string, body: RecordBody) {
   const count = body.kind === "image" ? Math.max(1, Math.min(8, Number(body.count || 1))) : 1;
   const title = promptTitle(body.prompt);
   const createdAt = body.createdAt || new Date().toISOString();
+  const writing = storedWritingRecord(body.writing);
+  const resultSet = storedResultSet(body.resultSet);
   return Array.from({ length: count }, (_, index) => ({
     id: `${id}-${index}`,
     jobId: id,
     index,
     url: "",
     filename: body.kind === "image" && count > 1 ? `${title} ${index + 1}` : title,
-    type: body.kind === "video" ? "video" : "image",
+    type: body.kind === "video" ? ("video" as const) : ("image" as const),
     status: "pending",
     prompt: body.prompt || "",
     negative: body.negative || "",
@@ -251,9 +258,9 @@ export function makePendingItems(id: string, body: RecordBody) {
     ...(body.assistant ? { assistant: body.assistant } : {}),
     ...(body.originalPrompt ? { originalPrompt: body.originalPrompt } : {}),
     // The prompt the queue's writing stage wrote keeps its thinking, under the prompt in Details.
-    ...(storedWritingRecord(body.writing) ? { writing: storedWritingRecord(body.writing) } : {}),
+    ...(writing ? { writing } : {}),
     ...(body.chat ? { chat: body.chat } : {}),
-    ...(storedResultSet(body.resultSet) ? { resultSet: storedResultSet(body.resultSet) } : {}),
+    ...(resultSet ? { resultSet } : {}),
     ...(body.dream ? { dream: body.dream } : {}),
     ...(typeof body.ownerId === "string" && body.ownerId ? { ownerId: body.ownerId } : {}),
   }));

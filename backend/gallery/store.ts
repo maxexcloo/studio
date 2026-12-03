@@ -117,6 +117,14 @@ type PageOptions = {
   window?: boolean;
   beforeCursor?: string;
 };
+type GalleryPage = {
+  items: GalleryRecord[];
+  nextCursor: string;
+  previousCursor?: string;
+  hasMore: boolean;
+  revision: number;
+  totalApprox: number;
+};
 type RowRecord = { value: string };
 type RowPosition = {
   key: string;
@@ -138,6 +146,7 @@ type OwnedMedia = Pick<
   GalleryRecord,
   "ownerId" | "url" | "id" | "jobId" | "status" | "type" | "createdAt" | "durationMs" | "model"
 > & {
+  ownerId: string;
   elapsedMs: number | null;
   profileId: string | null;
   runMs: number | null;
@@ -1078,7 +1087,7 @@ export function setGalleryRatings(
   return changed.map((item) => ({
     ...item,
     rating: rating || undefined,
-    ...(item.url && ["image", "video"].includes(item.type) && { viewed: true }),
+    ...(item.url && ["image", "video"].includes(item.type) && { viewed: true as const }),
     was: item.rating || null,
   }));
 }
@@ -1110,7 +1119,7 @@ export function setLibraryReviewed(
     markViewed(ownerId, id);
     putGalleryItems([updated]);
   });
-  return { ratingChange: ratingChanged ? { ...updated, viewed: true, was } : undefined };
+  return { ratingChange: ratingChanged ? { ...updated, viewed: true as const, was } : undefined };
 }
 
 /* ---------------------------------------------------------------- Paging */
@@ -1379,7 +1388,10 @@ export function pageGallery({
   dates = null,
   window = false,
   beforeCursor = "",
-}: PageOptions = {}) {
+}: PageOptions = {}):
+  | GalleryPage
+  | { days: Day[]; items?: never }
+  | { totalApprox: number; revision: number; items?: never } {
   const safeLimit = Math.max(1, Math.min(500, Math.trunc(Number(limit)) || 200));
   const sql = {
     ...query,

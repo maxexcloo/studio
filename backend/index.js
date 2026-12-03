@@ -112,7 +112,7 @@ import {
   registerGalleryErrorRoutes,
   registerGalleryHistoryRoutes,
   registerGalleryReadRoutes,
-} from "./gallery/routes.js";
+} from "./gallery/routes.ts";
 import {
   cleanupGalleryState,
   countGalleryItems,

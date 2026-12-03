@@ -20,7 +20,7 @@ import {
  * account's group grants (account-policy.ts); they start on wherever the group grants them. Uncensored Models also lets prompt writing word what it offers explicitly.
  * Where work runs and how new work starts are Studio's, not an account's (generation-defaults.ts).
  * `galleryWork` is which unfinished
- * work the gallery shows: none (unsaved), work in progress, or queued work too (gallery/routes.js). `appearance` holds the header's Appearance
+ * work the gallery shows: none (unsaved), work in progress, or queued work too (gallery/routes.ts). `appearance` holds the header's Appearance
  * settings (shared/appearance.ts). `galleryViews` are the gallery's saved views, each a name with
  * the search, filters and sort it restores (frontend gallery/savedViews.ts). `redlibFeeds` and
  * `civitaiBookmarks` are the creators, subreddits and searches saved in Browse Reddit and Browse Civitai. `tasteAreas` says, per

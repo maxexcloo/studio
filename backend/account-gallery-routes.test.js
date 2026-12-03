@@ -18,7 +18,7 @@ const { writeGalleryRows } = await import("./fixtures/gallery-rows.ts");
 const { Store } = await import("./domain/store.ts");
 const { saveAccountPreferences } = await import("./account-preferences.ts");
 const [{ registerGalleryHistoryRoutes, registerGalleryReadRoutes }, galleryStore] =
-  await Promise.all([import("./gallery/routes.js"), import("./gallery/store.ts")]);
+  await Promise.all([import("./gallery/routes.ts"), import("./gallery/store.ts")]);
 const { setGallery, gallery: galleryRows } = await import("./fixtures/gallery.js");
 const { findDirectRoute } = await import("./domain/direct-route.ts");
 
@@ -725,7 +725,7 @@ test("unfinished work shows as the account chooses: none, in progress, or queued
 });
 
 test("Failed item counts match the administrator's account and all-account delete scopes", async () => {
-  const { registerGalleryErrorRoutes } = await import("./gallery/routes.js");
+  const { registerGalleryErrorRoutes } = await import("./gallery/routes.ts");
   const handlers = {};
   registerGalleryErrorRoutes({
     get: (route, handler) => (handlers[route] = handler),
