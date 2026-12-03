@@ -8,7 +8,9 @@ import {
   fixtures,
   image,
   openReferenceChoices,
+  profiles,
   selectionAction,
+  serveProfiles,
   serveRetries,
   showGalleryView,
   showOnly,
@@ -1331,12 +1333,29 @@ test("Model and LoRA filters show current names before exact historical IDs @sha
   page,
 }) => {
   const state = await fixtures(page);
+  const [quality, ...otherProfiles] = profiles;
+  const backendFile = "alternate-image.safetensors";
+  await serveProfiles(page, [
+    {
+      ...quality,
+      backendOptions: [
+        {
+          id: "comfyui",
+          label: "ComfyUI",
+          references: 0,
+          profile: { ...quality, baseModel: backendFile },
+        },
+      ],
+    },
+    ...otherProfiles,
+  ]);
   await page.route("**/api/gallery/filters*", (route) =>
     route.fulfill({
       json: {
         models: [
           "image.safetensors",
           "image:test",
+          backendFile,
           "ideogram-3-fp8.safetensors",
           "Ideogram_3_ComfyUI.safetensors",
           "custom:ideogram-turbo",
@@ -1364,6 +1383,12 @@ test("Model and LoRA filters show current names before exact historical IDs @sha
     "Detail Slider",
     "Archival_DETAIL-v2.safetensors",
   ]);
+  const qualityChoice = models.getByText("Image Quality", { exact: true });
+  await qualityChoice.click();
+  await expect
+    .poll(() => lastImageListing(state.galleryRequests)?.getAll("model").sort())
+    .toEqual([backendFile, "image:test"]);
+  await qualityChoice.click();
   await page.getByRole("textbox", { name: "Search Models", exact: true }).fill("ideo");
   await expect(models.locator("label")).toHaveText([
     "All",
