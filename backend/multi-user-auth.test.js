@@ -285,7 +285,7 @@ test("ordinary accounts keep stored profile grants and explicit administration c
   assert.equal(reset.statusCode, 200);
 
   // Saving while discovery is degraded keeps existing grants but adds no new unknown ones.
-  const { saveAccessProfile } = await import("./account-store.js");
+  const { saveAccessProfile } = await import("./account-store.ts");
   const saved = saveAccessProfile(
     {
       id: "artists",
@@ -307,7 +307,7 @@ test("session cookies are Secure behind a TLS-terminating proxy", async () => {
 });
 
 test("gateway identities map to accounts only through administrator links, and Studio's own MCP credential reaches only MCP's routes", async () => {
-  const { gatewayAccountAccess, noteGatewayIdentity } = await import("./account-store.js");
+  const { gatewayAccountAccess, noteGatewayIdentity } = await import("./account-store.ts");
   const signedIn = await call(
     routes["POST /api/accounts/sign-in"],
     local({ username: "recovery", password: "a secure recovery password" }),
@@ -398,7 +398,7 @@ test("gateway identities map to accounts only through administrator links, and S
 });
 
 test("a forwarded gateway email links its identity to the enabled account with that username, or to a new account on the default group", async () => {
-  const { gatewayAccountAccess, noteGatewayIdentity } = await import("./account-store.js");
+  const { gatewayAccountAccess, noteGatewayIdentity } = await import("./account-store.ts");
   const signedIn = await call(
     routes["POST /api/accounts/sign-in"],
     local({ username: "recovery", password: "a secure recovery password" }),
@@ -472,7 +472,7 @@ test("a forwarded gateway email links its identity to the enabled account with t
 });
 
 test("administrators can dismiss a pending gateway identity, which returns only if the gateway sends it again", async () => {
-  const { noteGatewayIdentity } = await import("./account-store.js");
+  const { noteGatewayIdentity } = await import("./account-store.ts");
   const signedIn = await call(
     routes["POST /api/accounts/sign-in"],
     local({ username: "recovery", password: "a secure recovery password" }),
@@ -519,7 +519,7 @@ test("administrators can dismiss a pending gateway identity, which returns only 
 });
 
 test("MCP admin routes take only an administrator's own token, or a gateway-linked administrator while Chat Gateway Admin Tools is on", async () => {
-  const { rotateAccountMcpToken } = await import("./account-store.js");
+  const { rotateAccountMcpToken } = await import("./account-store.ts");
   const { mcpAdminRouteAllowed } = await import("./multi-user-auth.js");
   const { canAdmin } = await import("./http/access.ts");
   const { fromChat } = await import("./http/route-access.ts");
@@ -741,7 +741,7 @@ test("tailnet clients are never locked out, even behind one proxy address", asyn
 });
 
 test("MCP's in-process calls meet the gate a request with the same credential meets", async () => {
-  const { listAccounts, rotateAccountMcpToken } = await import("./account-store.js");
+  const { listAccounts, rotateAccountMcpToken } = await import("./account-store.ts");
   const { directRoute } = await import("./domain/direct-route.ts");
   const { registerSuggestionRoutes } = await import("./domain/suggestions.ts");
   const { createMcpDomainRequest } = await import("./mcp/studio-requests.ts");

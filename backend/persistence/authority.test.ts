@@ -38,7 +38,7 @@ test("Studio refuses a folder still on JSON; on current storage, sign-in and gal
     });
   run(
     `
-    import {createLocalAccount} from './backend/account-store.js';
+    import {createLocalAccount} from './backend/account-store.ts';
     await createLocalAccount({username:'authority.example',password:'fixture password for authority',role:'administrator'});
   `,
     dataDir,
@@ -59,7 +59,7 @@ test("Studio refuses a folder still on JSON; on current storage, sign-in and gal
   run(`
     import assert from 'node:assert/strict';
     import './backend/persistence/storage-check.ts';
-    import {verifyLocalAccount,createAccountSession,accountSession} from './backend/account-store.js';
+    import {verifyLocalAccount,createAccountSession,accountSession} from './backend/account-store.ts';
     import {galleryItems,putGalleryItems} from './backend/gallery/store.js';
     import {runtimeDatabase} from './backend/persistence/runtime.ts';
     import {readGalleryRows} from './backend/fixtures/gallery-rows.ts';
@@ -78,7 +78,7 @@ test("Studio refuses a folder still on JSON; on current storage, sign-in and gal
   `);
   run(`
     import assert from 'node:assert/strict';
-    import {accountStoreSnapshot} from './backend/account-store.js';
+    import {accountStoreSnapshot} from './backend/account-store.ts';
     import {galleryItems} from './backend/gallery/store.js';
     assert.equal(accountStoreSnapshot().sessions,1);
     assert.equal(galleryItems().length,2);

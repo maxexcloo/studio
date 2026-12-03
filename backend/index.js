@@ -32,7 +32,7 @@ import {
   listAccounts,
   noteGatewayIdentity,
   verifyAccountMcpToken,
-} from "./account-store.js";
+} from "./account-store.ts";
 import { createAssistantContext } from "./assistant-context.ts";
 import {
   describeExternalImage,

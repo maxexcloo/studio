@@ -14,6 +14,51 @@ import { digest } from "./domain/values.ts";
 import { dataDir } from "./persistence/data-dir.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
 
+type Role = (typeof accountRoles)[keyof typeof accountRoles];
+type Password = { kdf: string; salt: string; hash: string };
+type OidcIdentity = { issuer: string; subject: string; linkedAt: string };
+type Account = {
+  id: string;
+  username: string;
+  role: Role;
+  accessProfileId?: string;
+  disabled?: boolean;
+  createdAt: string;
+  identity?: { provider: string };
+  oidc?: OidcIdentity;
+  password?: Password;
+  emailSetBySelf?: boolean;
+  mcpTokenHash?: string;
+  mcpToken?: string;
+  mcpTokenCreatedAt?: string;
+};
+type AccountStore = {
+  version: number;
+  accounts: Account[];
+  profiles: Record<string, ReturnType<typeof normaliseAccessProfile>>;
+  sessions: {
+    tokenHash: string;
+    accountId: string;
+    agent?: boolean;
+    createdAt: string;
+    expiresAt: number;
+  }[];
+  gatewayLinks: { identity: string; accountId: string; linkedAt: string; byEmail?: boolean }[];
+  gatewayPending: { identity: string; firstSeenAt: string; lastSeenAt: string }[];
+  deletedIdentities: { email: string; issuer?: string; subject?: string; deletedAt: string }[];
+  defaultAccessProfileId?: string;
+  gatewayAdminTools?: boolean;
+};
+type LocalAccountInput = {
+  username?: unknown;
+  password?: unknown;
+  role?: Role;
+  accessProfileId?: string;
+  identity?: Account["identity"] | null;
+  onlyIfEmpty?: boolean;
+};
+type AccountChange = { username?: unknown; newPassword?: unknown; currentPassword?: unknown };
+
 // The longest browsers keep a cookie; each visit renews a person's session (renewAccountSession).
 const sessionLifetimeMs = 400 * 24 * 60 * 60 * 1000;
 const renewAfterMs = 24 * 60 * 60 * 1000;
@@ -22,13 +67,18 @@ const agentSessionLifetimeMs = 24 * 60 * 60 * 1000;
 // sign the person out.
 const maxSessions = { person: 500, agent: 10 };
 const kdf = "scrypt-n32768-r8-p1";
-const scrypt = promisify(crypto.scrypt);
+const scrypt = promisify(crypto.scrypt) as (
+  password: string,
+  salt: Buffer,
+  length: number,
+  options: crypto.ScryptOptions,
+) => Promise<Buffer>;
 // Async, on libuv's thread pool: scryptSync at this cost blocks the server for 50-100 ms per guess.
-const scryptAsync = (password, salt) =>
+const scryptAsync = (password: unknown, salt: Buffer) =>
   scrypt(String(password || ""), salt, 32, { N: 1 << 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
-let cache;
+let cache: AccountStore | null;
 
-const emptyStore = () => ({
+const emptyStore = (): AccountStore => ({
   version: 1,
   accounts: [],
   profiles: {},
@@ -38,32 +88,33 @@ const emptyStore = () => ({
   deletedIdentities: [],
 });
 const maxPendingGatewayIdentities = 100;
-const validGatewayIdentity = (value) =>
+const validGatewayIdentity = (value: unknown): value is string =>
   typeof value === "string" &&
   value.length > 0 &&
   value.length <= 256 &&
   !/[\x00-\x1f\x7f]/.test(value);
-const tokenHash = (token) => crypto.createHash("sha256").update(String(token)).digest("base64url");
+const tokenHash = (token: unknown) =>
+  crypto.createHash("sha256").update(String(token)).digest("base64url");
 // Email addresses are valid usernames, so a verified sign-in can match them.
-const validUsername = (value) =>
+const validUsername = (value: unknown) =>
   /^[\p{L}\p{N}][\p{L}\p{N}._@+-]{1,127}$/u.test(String(value || "").trim());
-const usernameKey = (value) =>
+const usernameKey = (value: unknown) =>
   String(value || "")
     .trim()
     .normalize("NFKC")
     .toLocaleLowerCase("en-AU");
 
 /** What an account may use now: its role, its group, and the features it turned off for itself. */
-const accessFor = (account, profiles = readStore().profiles) =>
+const accessFor = (account: Account, profiles = readStore().profiles) =>
   effectiveAccountAccess(account, profiles, null, accountPreferences(account.id));
-const enabledAdministrators = (store) =>
+const enabledAdministrators = (store: AccountStore) =>
   store.accounts.filter(
     (item) => item.role === accountRoles.administrator && item.disabled !== true,
   );
 const lastAdministrator = "Keep at least one enabled administrator account.";
 
 /** Whether this email or provider identity belongs to a deleted account nobody has added again. */
-const wasDeleted = (store, { email = "", issuer = "", subject = "" }) =>
+const wasDeleted = (store: AccountStore, { email = "", issuer = "", subject = "" }) =>
   store.deletedIdentities.some(
     (item) =>
       (email && item.email === usernameKey(email)) ||
@@ -72,16 +123,18 @@ const wasDeleted = (store, { email = "", issuer = "", subject = "" }) =>
 
 function readStore() {
   if (cache) return cache;
-  cache = { ...emptyStore(), ...readRuntimeDocument(dataDir, "accounts") };
+  const stored = readRuntimeDocument(dataDir, "accounts") as Partial<AccountStore> | null;
+  cache = { ...emptyStore(), ...stored };
   return cache;
 }
 
 function saveStore() {
   const store = readStore();
   const now = Date.now();
-  const kept = new Map();
+  const kept = new Map<string, number>();
   store.sessions = store.sessions
-    .toReversed()
+    .slice()
+    .reverse()
     .filter((session) => {
       if (Number(session.expiresAt) <= now) return false;
       const kind = session.agent ? "agent" : "person";
@@ -90,7 +143,7 @@ function saveStore() {
       kept.set(key, count);
       return count <= maxSessions[kind];
     })
-    .toReversed();
+    .reverse();
   writeRuntimeDocument(dataDir, "accounts", store);
 }
 
@@ -126,7 +179,7 @@ export function listAccounts() {
   return accountStoreSnapshot().accounts;
 }
 
-export function accountAccessForId(accountId) {
+export function accountAccessForId(accountId: string) {
   const store = readStore();
   const account = store.accounts.find((item) => item.id === accountId);
   return account ? accessFor(account, store.profiles) : null;
@@ -136,13 +189,13 @@ export function accountAccessForId(accountId) {
  * The personal features (account-policy.ts) an account's role or group grants, before its own
  * choices: all of them for an administrator.
  */
-export function groupGrants(accountId) {
+export function groupGrants(accountId: string) {
   const store = readStore();
   const account = store.accounts.find((item) => item.id === accountId);
   if (account?.role === accountRoles.administrator)
     return Object.fromEntries(personalFeatures.map((feature) => [feature, true]));
   if (account?.role !== accountRoles.user) return null;
-  const group = store.profiles[account.accessProfileId];
+  const group = store.profiles[account.accessProfileId || ""];
   if (!group) return null;
   const { features } = normaliseAccessProfile(group);
   return Object.fromEntries(personalFeatures.map((feature) => [feature, features[feature]]));
@@ -172,7 +225,7 @@ export function ensureBuiltInAccessProfile() {
   }
   const added = !store.profiles[builtInAccessProfile.id];
   if (added) store.profiles[builtInAccessProfile.id] = structuredClone(builtInAccessProfile);
-  if (!store.profiles[store.defaultAccessProfileId]) {
+  if (!store.profiles[store.defaultAccessProfileId || ""]) {
     store.defaultAccessProfileId = builtInAccessProfile.id;
     changed = true;
   }
@@ -186,7 +239,7 @@ export function ensureBuiltInAccessProfile() {
  */
 export function defaultAccessProfileId() {
   ensureBuiltInAccessProfile();
-  return readStore().defaultAccessProfileId;
+  return readStore().defaultAccessProfileId!;
 }
 
 /**
@@ -198,14 +251,14 @@ export function gatewayAdminTools() {
   return readStore().gatewayAdminTools === true;
 }
 
-export function setGatewayAdminTools(on) {
+export function setGatewayAdminTools(on: unknown) {
   if (typeof on !== "boolean") throw new Error("Choose on or off.");
   readStore().gatewayAdminTools = on;
   saveStore();
   return gatewayAdminTools();
 }
 
-export function setDefaultAccessProfile(profileId) {
+export function setDefaultAccessProfile(profileId: unknown) {
   const store = readStore();
   if (!validAccountKey(profileId) || !store.profiles[profileId])
     throw new Error("Choose an existing group.");
@@ -214,7 +267,11 @@ export function setDefaultAccessProfile(profileId) {
   return defaultAccessProfileId();
 }
 
-export function saveAccessProfile(input, availableProfiles = [], cloudProfiles = []) {
+export function saveAccessProfile(
+  input: Parameters<typeof normaliseAccessProfile>[0],
+  availableProfiles: string[] = [],
+  cloudProfiles: string[] = [],
+) {
   // New grants must be currently available; keep existing grants if discovery is degraded.
   const stored = validAccountKey(input?.id) ? readStore().profiles[input.id] : null;
   const existing = stored?.generationProfiles || [];
@@ -237,7 +294,7 @@ export function saveAccessProfile(input, availableProfiles = [], cloudProfiles =
 }
 
 /** Deletes a group nobody belongs to that isn't the default for new accounts. */
-export function deleteAccessProfile(profileId) {
+export function deleteAccessProfile(profileId: unknown) {
   const store = readStore();
   if (!validAccountKey(profileId) || !store.profiles[profileId])
     throw new Error("Choose an existing group.");
@@ -249,7 +306,7 @@ export function deleteAccessProfile(profileId) {
   saveStore();
 }
 
-export function assignAccessProfile(accountId, profileId) {
+export function assignAccessProfile(accountId: string, profileId: unknown) {
   const store = readStore();
   const account = store.accounts.find(
     (item) => item.id === accountId && item.role === accountRoles.user,
@@ -263,7 +320,7 @@ export function assignAccessProfile(accountId, profileId) {
 }
 
 /** Refuses a password shorter than every password form asks for. */
-function checkPassword(password, label = "a password") {
+function checkPassword(password: unknown, label = "a password") {
   if (typeof password !== "string" || password.length < 8)
     throw new Error(`Use ${label} of at least 8 characters.`);
 }
@@ -275,7 +332,7 @@ export async function createLocalAccount({
   accessProfileId = "",
   identity = null,
   onlyIfEmpty = false,
-} = {}) {
+}: LocalAccountInput = {}) {
   const key = usernameKey(username);
   // Without a choice, an ordinary account starts on the default access profile.
   if (role === accountRoles.user && !accessProfileId) accessProfileId = defaultAccessProfileId();
@@ -322,20 +379,21 @@ export async function createLocalAccount({
   return publicAccount;
 }
 
-export async function verifyLocalAccount(username, password) {
+export async function verifyLocalAccount(username: unknown, password: unknown) {
   const key = usernameKey(username);
   const account = readStore().accounts.find((item) => usernameKey(item.username) === key);
   const saved = account?.password;
   const salt = saved?.salt ? Buffer.from(saved.salt, "base64url") : crypto.randomBytes(16);
   const hash = await scryptAsync(password, salt);
-  if (!saved || account.disabled || account.identity?.provider === "pocket-id") return null;
+  if (!account || !saved || account.disabled || account.identity?.provider === "pocket-id")
+    return null;
   const expected = Buffer.from(saved.hash, "base64url");
   if (expected.length !== hash.length || !crypto.timingSafeEqual(expected, hash)) return null;
   const access = accessFor(account);
   return access.authenticated ? access : null;
 }
 
-export function createAccountSession(accountId, { agent = false } = {}) {
+export function createAccountSession(accountId: string, { agent = false } = {}) {
   const store = readStore();
   const account = store.accounts.find((item) => item.id === accountId && item.disabled !== true);
   if (!account) throw new Error("That account is unavailable.");
@@ -354,14 +412,14 @@ export function createAccountSession(accountId, { agent = false } = {}) {
 }
 
 /** An agent's day-long session for the enabled account with this email. */
-export function createEmailSession(email) {
+export function createEmailSession(email: unknown) {
   const key = usernameKey(email);
   const account = readStore().accounts.find((item) => usernameKey(item.username) === key);
   if (!account) throw new Error("No account has that email.");
   return { accountId: account.id, ...createAccountSession(account.id, { agent: true }) };
 }
 
-export function accountSession(token) {
+export function accountSession(token: unknown) {
   if (!token) return null;
   const session = readStore().sessions.find(
     (item) => item.tokenHash === tokenHash(token) && Number(item.expiresAt) > Date.now(),
@@ -376,7 +434,7 @@ export function accountSession(token) {
 }
 
 /** Rolls a person's session forward to a full lifetime, at most daily; null for agents and unknown tokens. */
-export function renewAccountSession(token) {
+export function renewAccountSession(token: string) {
   if (!token) return null;
   const now = Date.now();
   const session = readStore().sessions.find(
@@ -390,7 +448,7 @@ export function renewAccountSession(token) {
   return { token, maxAge: Math.floor((session.expiresAt - now) / 1000) };
 }
 
-export function verifyAccountMcpToken(token) {
+export function verifyAccountMcpToken(token: unknown) {
   if (typeof token !== "string" || token.length < 32) return null;
   const hash = tokenHash(token);
   const account = readStore().accounts.find(
@@ -400,7 +458,7 @@ export function verifyAccountMcpToken(token) {
   return access?.authenticated ? { ...access, credential: "mcp-token" } : null;
 }
 
-export function rotateAccountMcpToken(accountId) {
+export function rotateAccountMcpToken(accountId: string) {
   const account = readStore().accounts.find(
     (item) => item.id === accountId && item.disabled !== true,
   );
@@ -414,7 +472,7 @@ export function rotateAccountMcpToken(accountId) {
   return { token, createdAt: account.mcpTokenCreatedAt };
 }
 
-export function revokeAccountMcpToken(accountId) {
+export function revokeAccountMcpToken(accountId: string) {
   const account = readStore().accounts.find((item) => item.id === accountId);
   if (!account) throw new Error("That account was not found.");
   delete account.mcpTokenHash;
@@ -423,7 +481,7 @@ export function revokeAccountMcpToken(accountId) {
   saveStore();
 }
 
-export function accountMcpTokenStatus(accountId) {
+export function accountMcpTokenStatus(accountId: string) {
   const account = readStore().accounts.find((item) => item.id === accountId);
   return {
     enabled: Boolean(account?.mcpTokenHash),
@@ -434,12 +492,12 @@ export function accountMcpTokenStatus(accountId) {
 }
 
 /** The account's own MCP token, for that account alone to view again; "" when it has none kept. */
-export function accountMcpToken(accountId) {
+export function accountMcpToken(accountId: string) {
   const account = readStore().accounts.find((item) => item.id === accountId);
   return (account?.mcpTokenHash && account.mcpToken) || "";
 }
 
-export function revokeAccountSession(token) {
+export function revokeAccountSession(token: unknown) {
   if (!token) return false;
   const store = readStore();
   const previous = store.sessions.length;
@@ -449,7 +507,7 @@ export function revokeAccountSession(token) {
 }
 
 /** What an account may see and change about itself. Provider accounts have no password here. */
-export function ownAccount(accountId) {
+export function ownAccount(accountId: string) {
   const account = readStore().accounts.find(
     (item) => item.id === accountId && item.disabled !== true,
   );
@@ -474,7 +532,7 @@ export function ownAccount(accountId) {
   };
 }
 
-async function passwordMatches(account, password) {
+async function passwordMatches(account: Account, password: unknown) {
   const saved = account?.password;
   const salt = saved?.salt ? Buffer.from(saved.salt, "base64url") : crypto.randomBytes(16);
   const hash = await scryptAsync(String(password || ""), salt);
@@ -486,7 +544,10 @@ async function passwordMatches(account, password) {
 export const wrongCurrentPassword = "Your current password is incorrect.";
 
 /** Everything about a change to one's own account that can be checked without the current password. */
-export function validateOwnAccountChange(accountId, { username, newPassword } = {}) {
+export function validateOwnAccountChange(
+  accountId: string,
+  { username, newPassword }: AccountChange = {},
+) {
   const found = readStore().accounts.find(
     (item) => item.id === accountId && item.disabled !== true,
   );
@@ -522,7 +583,11 @@ export function validateOwnAccountChange(accountId, { username, newPassword } = 
  * The email and password need the current password; a new password ends every
  * other browser session but keeps the one making the change.
  */
-export async function updateOwnAccount(accountId, changes = {}, { keepSessionToken = "" } = {}) {
+export async function updateOwnAccount(
+  accountId: string,
+  changes: AccountChange = {},
+  { keepSessionToken = "" } = {},
+) {
   const { found, nextUsername, nextPassword, emailChanges, needsPassword } =
     validateOwnAccountChange(accountId, changes);
   if (needsPassword && !(await passwordMatches(found, changes.currentPassword)))
@@ -547,7 +612,7 @@ export async function updateOwnAccount(accountId, changes = {}, { keepSessionTok
     )
   )
     throw new Error("An account with that email already exists.");
-  if (emailChanges) {
+  if (emailChanges && nextUsername !== undefined) {
     account.username = nextUsername;
     // An email the account chose itself is unverified: sign-in by email never links to it.
     account.emailSetBySelf = true;
@@ -563,7 +628,7 @@ export async function updateOwnAccount(accountId, changes = {}, { keepSessionTok
   return ownAccount(accountId);
 }
 
-export function setAccountDisabled(accountId, disabled) {
+export function setAccountDisabled(accountId: string, disabled: unknown) {
   const account = readStore().accounts.find((item) => item.id === accountId);
   if (!account) throw new Error("That account was not found.");
   if (
@@ -583,7 +648,7 @@ export function setAccountDisabled(accountId, disabled) {
  * Makes an account an administrator or an ordinary user. A new user joins the default group; an
  * administrator needs none. Nobody changes their own role, and the last enabled administrator stays.
  */
-export function setAccountRole(accountId, role, actorId) {
+export function setAccountRole(accountId: string, role: Role, actorId: string) {
   if (![accountRoles.administrator, accountRoles.user].includes(role))
     throw new Error("Choose administrator or user.");
   if (accountId === actorId) throw new Error("Ask another administrator to change your role.");
@@ -612,7 +677,7 @@ export function setAccountRole(accountId, role, actorId) {
  * single sign-on nor the chat gateway makes the account again until an administrator adds that
  * email.
  */
-export function deleteAccount(accountId, actorId) {
+export function deleteAccount(accountId: string, actorId: string) {
   if (accountId === actorId) throw new Error("Ask another administrator to delete your account.");
   const store = readStore();
   const account = store.accounts.find((item) => item.id === accountId);
@@ -636,7 +701,7 @@ export function deleteAccount(accountId, actorId) {
 }
 
 /** An administrator sets a new password for an account that signs in with one; its sessions end. */
-export async function resetAccountPassword(accountId, password) {
+export async function resetAccountPassword(accountId: string, password: unknown) {
   const found = readStore().accounts.find((item) => item.id === accountId);
   if (!found) throw new Error("That account was not found.");
   if (!found.password || found.identity?.provider === "pocket-id")
@@ -668,7 +733,7 @@ export async function resetAccountPassword(accountId, password) {
  * linked, and get nothing. A forwarded email no account has becomes a new account on the default
  * access profile.
  */
-export function gatewayAccountAccess(identity, email = "") {
+export function gatewayAccountAccess(identity: unknown, email = "") {
   if (!validGatewayIdentity(identity)) return null;
   const store = readStore();
   const link = store.gatewayLinks.find((item) => item.identity === identity);
@@ -684,7 +749,7 @@ export function gatewayAccountAccess(identity, email = "") {
 // username an administrator or the provider set is the same person. Never an administrator, as with
 // single sign-on, nor an email the account set itself. An email no account has becomes a new account
 // on the default access profile.
-function linkGatewayEmail(store, identity, email) {
+function linkGatewayEmail(store: AccountStore, identity: string, email: string) {
   if (!validGatewayIdentity(email) || !email.includes("@")) return null;
   const key = usernameKey(email);
   let account = store.accounts.find((item) => usernameKey(item.username) === key);
@@ -702,13 +767,14 @@ function linkGatewayEmail(store, identity, email) {
     };
     store.accounts.push(account);
   }
-  if (account?.disabled) return null;
-  const access = account ? accessFor(account, store.profiles) : null;
-  if (!access?.authenticated) return null;
+  if (!account || account.disabled) return null;
+  const ownerId = account.id;
+  const access = accessFor(account, store.profiles);
+  if (!access.authenticated) return null;
   // One email link per account: a client sending a new ID with the same email replaces the last
   // one, which would only link again by email. Administrators' links stay.
   store.gatewayLinks = store.gatewayLinks.filter(
-    (item) => !(item.byEmail && item.accountId === account.id),
+    (item) => !(item.byEmail && item.accountId === ownerId),
   );
   store.gatewayLinks.push({
     identity,
@@ -721,7 +787,7 @@ function linkGatewayEmail(store, identity, email) {
   return { ...access, credential: "mcp-token" };
 }
 
-export function noteGatewayIdentity(identity) {
+export function noteGatewayIdentity(identity: unknown) {
   if (!validGatewayIdentity(identity)) return;
   const store = readStore();
   if (store.gatewayLinks.some((item) => item.identity === identity)) return;
@@ -729,7 +795,7 @@ export function noteGatewayIdentity(identity) {
   const pending = store.gatewayPending.find((item) => item.identity === identity);
   if (pending) {
     // At most one write a minute per identity: a chat retries often.
-    if (Date.now() - Date.parse(pending.lastSeenAt || 0) < 60_000) return;
+    if (Date.now() - Date.parse(String(pending.lastSeenAt || 0)) < 60_000) return;
     pending.lastSeenAt = now;
   } else {
     store.gatewayPending.push({ identity, firstSeenAt: now, lastSeenAt: now });
@@ -755,7 +821,7 @@ export function listGatewayIdentities() {
 }
 
 /** Link (or, with no account, unlink) one gateway identity. Each identity maps to one account. */
-export function setGatewayLink(identity, accountId) {
+export function setGatewayLink(identity: unknown, accountId?: string | null) {
   if (!validGatewayIdentity(identity)) throw new Error("Choose a valid gateway user ID.");
   const store = readStore();
   store.gatewayLinks = store.gatewayLinks.filter((item) => item.identity !== identity);
@@ -770,7 +836,7 @@ export function setGatewayLink(identity, accountId) {
 }
 
 /** Forget one pending gateway identity. It reappears if the gateway sends it again. */
-export function dismissGatewayIdentity(identity) {
+export function dismissGatewayIdentity(identity: unknown) {
   if (!validGatewayIdentity(identity)) throw new Error("Choose a valid gateway user ID.");
   const store = readStore();
   const pending = store.gatewayPending.filter((item) => item.identity !== identity);
@@ -793,7 +859,7 @@ export function signInWithOidcIdentity({
   subject,
   email = "",
   emailVerified = false,
-} = {}) {
+}: { issuer?: string; subject?: string; email?: string; emailVerified?: boolean } = {}) {
   if (!issuer || !subject) throw new Error("The sign-in identity is incomplete.");
   const store = readStore();
   let account = store.accounts.find(

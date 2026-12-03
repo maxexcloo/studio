@@ -3,7 +3,7 @@ import { activeLora, profileOnBackend, runBackend } from "../shared/profiles.ts"
 import type { GenerationInput } from "../shared/queue.ts";
 import { isResolution, withResolution } from "../shared/resolution.ts";
 import { visibleGenerationProfiles } from "./account-policy.ts";
-import { accountAccessForId } from "./account-store.js";
+import { accountAccessForId } from "./account-store.ts";
 import type { createAssistant } from "./assistant.js";
 import { moveTargets, onWorkerOffline, routeJob } from "./comfy/backends.js";
 import { comfyOn } from "./comfy/comfy.js";
