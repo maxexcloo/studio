@@ -1,9 +1,12 @@
+type LineEdit = { type: "same" | "add" | "remove"; text: string };
+type DiffLine = (LineEdit & { oldLine: number; newLine: number }) | { type: "skip"; count: number };
+
 /**
  * A line diff for the profile editor's review and MCP's Profiles diff: equal lines, removals and
  * additions in order, from the longest common run of lines. Unchanged runs
  * longer than `context` lines either side of a change fold into one `skip`.
  */
-export function lineDiff(before, after, { context = 3 } = {}) {
+export function lineDiff(before: unknown, after: unknown, { context = 3 } = {}) {
   const a = String(before ?? "")
     .replace(/\n$/, "")
     .split("\n");
@@ -23,7 +26,7 @@ export function lineDiff(before, after, { context = 3 } = {}) {
     midB = b.slice(start, endB);
   const rows = midA.length + 1,
     cols = midB.length + 1;
-  const ops = [];
+  const ops: LineEdit[] = [];
   if (rows * cols > 4_000_000) {
     // Too large to align line by line: everything between the shared ends changed.
     for (const line of midA) ops.push({ type: "remove", text: line });
@@ -55,10 +58,10 @@ export function lineDiff(before, after, { context = 3 } = {}) {
       }
     }
   }
-  const all = [
-    ...a.slice(0, start).map((text) => ({ type: "same", text })),
+  const all: LineEdit[] = [
+    ...a.slice(0, start).map((text) => ({ type: "same" as const, text })),
     ...ops,
-    ...a.slice(endA).map((text) => ({ type: "same", text })),
+    ...a.slice(endA).map((text) => ({ type: "same" as const, text })),
   ];
   // Line numbers in the old and new text, for the gutter.
   let oldLine = 0,
@@ -82,7 +85,7 @@ export function lineDiff(before, after, { context = 3 } = {}) {
       )
         near[k] = true;
   });
-  const out = [];
+  const out: DiffLine[] = [];
   for (let index = 0; index < numbered.length; index += 1) {
     if (near[index]) {
       out.push(numbered[index]);

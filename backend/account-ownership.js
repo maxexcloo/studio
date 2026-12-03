@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import { accountFolder } from "./domain/data-names.ts";
-import { digest } from "./values.js";
+import { digest } from "./domain/values.ts";
 
 /** The authenticated server identity is the only source of a content owner ID. */
 export function ownerIdForRequest(req) {

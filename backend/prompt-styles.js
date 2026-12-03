@@ -15,10 +15,10 @@ import path from "node:path";
 import { imageChangeActions, maxMenuBrief } from "../shared/suggestions.ts";
 import { customStyles, defaultPreset, seedStyles, systemStyles } from "./assistant-presets.js";
 import { failure } from "./domain/direct-route.ts";
+import { isObject } from "./domain/values.ts";
 import { currentDataDir } from "./persistence/data-dir.ts";
 import { readJsonFile, writeJsonFile } from "./persistence/json-store.ts";
 import { hashOf, versionsIn, writeVersion } from "./profile/store.js";
-import { isObject } from "./values.js";
 
 const origins = ["seed", "studio", "ai", "chat"];
 const styleKinds = ["improve", "animate", "change"];

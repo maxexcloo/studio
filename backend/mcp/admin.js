@@ -21,7 +21,7 @@ import { z } from "zod";
 
 import { usageStatisticsSetting } from "../../shared/usage-statistics.ts";
 import { imageMimes } from "../domain/reference-names.ts";
-import { lineDiff } from "../line-diff.js";
+import { lineDiff } from "../profile/line-diff.ts";
 import { promptInstruction } from "./../prompt-instructions.js";
 import { mcpJson } from "./media.js";
 

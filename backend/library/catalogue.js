@@ -18,10 +18,10 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { loraRoles, loraTypes } from "../../shared/profiles.ts";
+import { isObject } from "../domain/values.ts";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { readJsonFile, writeJsonFile } from "../persistence/json-store.ts";
 import { logger } from "../runtime/crash-log.ts";
-import { isObject } from "../values.js";
 
 export const catalogueKinds = Object.freeze({
   loras: "lora",

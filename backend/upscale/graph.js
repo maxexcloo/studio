@@ -6,11 +6,11 @@ import { upscaleQualities, upscaleTargets } from "../../shared/upscale.ts";
 import { catalogueDownload } from "../catalogue-downloads.js";
 import { comfy, localOutputFile, optionsFor } from "../comfy/comfy.js";
 import { outputFolderName } from "../domain/data-names.ts";
+import { digest } from "../domain/values.ts";
 import { families } from "../family-catalogue.js";
 import { classifyModel } from "../model/families.js";
 import { nodePacks } from "../node-packs.js";
 import { videoPattern } from "../persistence/media-paths.ts";
-import { digest } from "../values.js";
 import { modelFiles, vaeFile } from "./weights.js";
 
 // SeedVR2 restores detail rather than interpolating it, so the pipeline mirrors

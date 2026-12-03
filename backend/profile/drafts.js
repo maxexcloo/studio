@@ -1,3 +1,4 @@
+import { isObject } from "../domain/values.ts";
 /**
  * A checkpoint or diffusion model import becomes an AI-drafted profile and guide (design §4,
  * "Checkpoint or diffusion model"; Phase 5):
@@ -20,7 +21,6 @@
  * Everything that talks to the outside is injected, so tests need no worker or gateway.
  */
 import { catalogueKinds } from "../library/catalogue.js";
-import { isObject } from "../values.js";
 
 const loaders = {
   checkpoints: ["CheckpointLoaderSimple"],

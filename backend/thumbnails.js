@@ -11,11 +11,11 @@ import {
   noteComfyFetchError,
   noteComfyReachable,
 } from "./comfy/comfy.js";
+import { digest } from "./domain/values.ts";
 import { dataDir } from "./persistence/data-dir.ts";
 import { writeBytesFileAsync } from "./persistence/json-store.ts";
 import { mediaType } from "./persistence/media-paths.ts";
 import { logEvent } from "./runtime/crash-log.ts";
-import { digest } from "./values.js";
 
 // Small on-demand cache of downscaled previews for the gallery grid, so a LAN client
 // only has to pull a full-resolution image when it actually opens the viewer.

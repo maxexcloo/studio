@@ -21,11 +21,11 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { digest, isObject } from "../domain/values.ts";
 import { loadMcpPrompting } from "../mcp/prompting.js";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { readJsonFile, writeJsonFile } from "../persistence/json-store.ts";
 import { logger } from "../runtime/crash-log.ts";
-import { digest, isObject } from "../values.js";
 
 const versionOrigins = Object.freeze(["seed", "studio", "ai", "chat"]);
 export const validId = (id) =>
