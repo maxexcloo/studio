@@ -20,8 +20,8 @@ import {
   visibleGallery,
 } from "./gallery/store.ts";
 import { requireLocal } from "./http/route-access.ts";
-import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads.js";
-import { presetGrade } from "./library/grade.js";
+import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads.ts";
+import { presetGrade } from "./library/grade.ts";
 import type { createModelCatalogue } from "./model/catalogue.ts";
 import { getFileThumbnail } from "./thumbnails.ts";
 import { getFileVideoPoster, getFileVideoPreview, sendVideoPreview } from "./video-previews.ts";
@@ -208,7 +208,7 @@ export function registerPresetRoutes(
       res.type("webp").send(buffer);
     }),
   );
-  // The Library's Import page (library/routes.js): a saved image without its files queued, which
+  // The Library's Import page (library/routes.ts): a saved image without its files queued, which
   // Download Missing does in one tap, and a saved image matched again.
   const importImage = async (url: string) => {
     const source = await importCivitaiImage(url, { json });

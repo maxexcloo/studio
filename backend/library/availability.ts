@@ -3,22 +3,40 @@
  * restricted files are never downloaded; anything that can't be read for certain counts as
  * unavailable. Pure: no network.
  */
-const knownAvailability = new Set(["Public", "Unsearchable"]);
+export type UnavailabilityReason = "paid" | "early-access" | "licence" | "no-checksum";
+type DownloadModel = { mode?: string };
+export type DownloadVersion = {
+  availability?: unknown;
+  earlyAccessConfig?: { chargeForDownload?: boolean; downloadPrice?: unknown } | null;
+  earlyAccessDeadline?: unknown;
+  earlyAccessEndsAt?: unknown;
+  model?: DownloadModel | null;
+  paidAccess?: { endsAt?: unknown; permanent?: boolean } | null;
+  requireAuth?: boolean;
+  status?: string;
+  usageControl?: string | null;
+};
+export type DownloadFile = { hashes?: { SHA256?: string } | null };
+type Availability =
+  | { available: true }
+  | { available: false; reason: UnavailabilityReason; note: string };
+const knownAvailability = new Set<unknown>(["Public", "Unsearchable"]);
 
 /**
  * Whether Civitai lets this version (and file) be downloaded freely:
  * `{available: true}` or `{available: false, reason: paid|early-access|licence|no-checksum, note}`.
  * `now` is for tests. Unknown or unreadable values count as unavailable.
- * @param {unknown} version
- * @param {{ hashes?: { SHA256?: string } } | null} [file]
- * @returns {{ available: true } | { available: false, reason: "paid" | "early-access" | "licence" | "no-checksum", note: string }}
  */
 export function civitaiAvailability(
-  version,
-  file = null,
-  { now = Date.now(), model = version?.model } = {},
-) {
-  const deny = (reason, note) => ({ available: false, reason, note });
+  version: DownloadVersion | null | undefined,
+  file: DownloadFile | null = null,
+  { now = Date.now(), model = version?.model }: { now?: number; model?: DownloadModel | null } = {},
+): Availability {
+  const deny = (reason: UnavailabilityReason, note: string) => ({
+    available: false as const,
+    reason,
+    note,
+  });
   if (!version || typeof version !== "object")
     return deny("licence", "Civitai didn't say whether this version can be downloaded.");
   const config =
@@ -62,7 +80,11 @@ export function civitaiAvailability(
     version.usageControl !== "Download"
   )
     return deny("licence", "The creator allows generation on Civitai only, not downloads.");
-  if (model && typeof model === "object" && ["Archived", "TakenDown"].includes(model.mode))
+  if (
+    model &&
+    typeof model === "object" &&
+    (model.mode === "Archived" || model.mode === "TakenDown")
+  )
     return deny(
       "licence",
       model.mode === "Archived"

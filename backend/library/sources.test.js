@@ -3,7 +3,7 @@ import fs from "node:fs";
 import test from "node:test";
 
 import { versionResource } from "../civitai/import.ts";
-import { civitaiAvailability } from "./availability.js";
+import { civitaiAvailability } from "./availability.ts";
 import {
   civitaiUncensored,
   detectLink,

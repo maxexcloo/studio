@@ -1,7 +1,7 @@
 import { catalogueDownload } from "../catalogue-downloads.ts";
 import { type RouteRun, directRoute } from "../domain/direct-route.ts";
 import { adminRefusal } from "../http/route-access.ts";
-import { libraryDownload } from "../library/downloads.js";
+import { libraryDownload } from "../library/downloads.ts";
 import { dedicatedModelLibrary, modelLibraryUrl, refreshWorkerModels } from "../worker-models.ts";
 import { defaultWorkerId } from "../workers.ts";
 import type { createModelCatalogue } from "./catalogue.ts";

@@ -30,20 +30,24 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import type { Express, Request } from "express";
 import sharp from "sharp";
 
 import { withCatalogueSources } from "../catalogue-downloads.ts";
 import { civitaiJson } from "../civitai/access.ts";
-import { versionResource } from "../civitai/import.ts";
-import { directRoute } from "../domain/direct-route.ts";
+import { type CivitaiVersion, versionResource } from "../civitai/import.ts";
+import { type RouteAccount, type RouteRun, directRoute } from "../domain/direct-route.ts";
+import type { ModelImage } from "../domain/model-content.ts";
 import { familyFromName } from "../family-catalogue.ts";
 import { hfFetch, hfRevision } from "../hf-access.ts";
 import { fromChat, localRefusal } from "../http/route-access.ts";
 import { fileStem } from "../image-metadata.ts";
+import type { LoraInfo } from "../lora/catalogue.ts";
 import { forgetLora } from "../lora/stacks.ts";
 import { downloadState } from "../model/downloads.ts";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { writeBytesFileAsync } from "../persistence/json-store.ts";
+import type { registerPresetRoutes } from "../preset-routes.ts";
 import { logWarning } from "../runtime/crash-log.ts";
 import {
   modelLibraryUrl,
@@ -52,24 +56,113 @@ import {
   workerInventory,
   workerModelFile,
 } from "../worker-models.ts";
-import { catalogueKinds, splitCatalogueKey } from "./catalogue.ts";
+import { catalogueKinds, type createCatalogueStore, splitCatalogueKey } from "./catalogue.ts";
 import {
   catalogueInstallSource,
   resolveCatalogueInstall,
   startLibraryDownload,
-} from "./downloads.js";
-import { createImportEngine, importStore, publicImport, staleImport } from "./imports.js";
+} from "./downloads.ts";
+import { createImportEngine, importStore, publicImport, staleImport } from "./imports.ts";
 import { libraryPlacement, lookupLibrary } from "./lookup.ts";
 import { detectLink, resolveCivitaiModel, resolveHuggingFace } from "./sources.ts";
-import { findSubstitute } from "./substitutes.js";
+import { findSubstitute } from "./substitutes.ts";
 import { createUpdateChecker, dailyMs } from "./updates.ts";
 
+type ImportOptions = Parameters<typeof createImportEngine>[0];
+type UpdateOptions = Parameters<typeof createUpdateChecker>[0];
+type LookupOptions = Parameters<typeof lookupLibrary>[1];
+type Want = Parameters<LookupOptions["inspect"]>[0];
+type Entry = ReturnType<UpdateOptions["catalogue"]["entries"]>[string] & {
+  folder: string;
+  title?: string;
+  version?: string;
+  description?: string;
+  bytes?: number;
+  kind?: string;
+  role?: string;
+  type?: string;
+  families?: string[];
+  triggers?: string[];
+  note?: string;
+  hidden?: boolean;
+  links?: { civitaiCom?: string; civitaiRed?: string; hf?: string };
+};
+type Entries = Record<string, Entry | undefined>;
+type Catalogue = Pick<ReturnType<typeof createCatalogueStore>, "edit" | "undo"> & {
+  entries(options?: { throttleMs?: number }): Record<string, Entry>;
+  entry(key: string): Entry | null;
+};
+type InstalledFiles = Record<string, string[] | undefined>;
+type Inventory = { files: InstalledFiles; current: boolean; inventoryError?: string };
+type FileState = { status: string; unverified?: boolean };
+type ProfileDefinition = { family: string; text: string };
+type ModelProfile = {
+  id: string;
+  kind: string;
+  label: string;
+  family: string;
+  familyName?: string;
+  model: string;
+};
+type LibraryItem = Partial<Entry> & {
+  key: string;
+  file: string;
+  folder: string;
+  installed: boolean;
+};
+type ImageMatch = Awaited<ReturnType<NonNullable<ImportOptions["matchImage"]>>> & {
+  matchedBy?: string;
+};
+type Description = Awaited<ReturnType<NonNullable<ImportOptions["describe"]>>>;
+type PictureAssistant = {
+  supportsVision(): Promise<boolean>;
+  describe(input: {
+    images: ModelImage[];
+    profiles: Pick<ModelProfile, "id" | "label">[];
+    loras: { name: string }[];
+  }): Promise<Partial<Description> & { available: boolean; reason?: string }>;
+};
+type Download = NonNullable<ReturnType<NonNullable<UpdateOptions["downloads"]>>["active"]> & {
+  file: string;
+  folder: string;
+};
+type Downloads = {
+  active: Download | null;
+  recent?: Download[];
+  queued?: Download[];
+  paused?: Pick<Download, "file" | "folder" | "status" | "error">[];
+};
+type RouteOptions = Pick<ImportOptions, "store" | "draftProfile" | "startDownload"> &
+  Pick<LookupOptions, "families" | "hfRequest"> &
+  Pick<UpdateOptions, "repoint"> & {
+    presets: Pick<ReturnType<typeof registerPresetRoutes>, "importImage" | "resolvePreset">;
+    installed(): Promise<InstalledFiles>;
+    latestInstalled?(): Promise<Inventory>;
+    loraInfo(names: string[], options: { remote: boolean }): Promise<Record<string, LoraInfo>>;
+    catalogue(): Catalogue;
+    json?: typeof civitaiJson;
+    inspect?(want: Want, options?: { verify?: boolean }): Promise<FileState>;
+    downloads?(): Downloads;
+    profiles?(): Promise<ModelProfile[]>;
+    readyProfiles?: LookupOptions["profiles"];
+    familiesOf?: UpdateOptions["familiesOf"];
+    gguf?(): Promise<boolean>;
+    assistant?(): PictureAssistant | null;
+    profileDefinitions?(): Promise<ProfileDefinition[]>;
+    references?(file: Want, options?: { includePresets?: boolean }): Promise<string[]>;
+    removeFile?: typeof removeInstalled;
+    forget?: typeof forgetLora;
+    pictures?: ReturnType<typeof importPictures>;
+    schedule?: boolean;
+  };
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const pictureEdge = 1280;
 const maxImageBytes = 24 * 1024 * 1024;
 const imageDataUrl = /^data:image\/(png|webp|jpeg|jpg);base64,([A-Za-z0-9+/=\s]+)$/;
 
 /** A dropped image from its data URL, or an error saying why not. */
-export function imageFromUpload(value) {
+export function imageFromUpload(value: unknown) {
   const match = imageDataUrl.exec(String(value || ""));
   if (!match) throw new Error("Drop a PNG, WebP or JPEG image.");
   const data = Buffer.from(match[2], "base64");
@@ -84,25 +177,32 @@ export function imageFromUpload(value) {
  * version id or hash, which also gives its download), then the same name installed. Otherwise it
  * is unsourced: named, but with nothing to download it from.
  */
-export async function matchImageResource(item, { installed = {}, entries = {}, json = null } = {}) {
+export async function matchImageResource(
+  item: Parameters<NonNullable<ImportOptions["matchImage"]>>[0],
+  {
+    installed = {},
+    entries = {},
+    json = null,
+  }: { installed?: InstalledFiles; entries?: Entries; json?: typeof civitaiJson | null } = {},
+): Promise<ImageMatch> {
   const folders = ["checkpoint", "diffusion_model"].includes(item.role)
     ? ["checkpoints", "diffusion_models"]
     : [item.folder];
   const label = item.name || item.file;
-  const fromEntry = (key, matchedBy, extra = {}) => {
+  const fromEntry = (key: string, matchedBy: string, extra: Pick<ImageMatch, "nameOnly"> = {}) => {
     const { folder, file } = splitCatalogueKey(key);
-    const entry = entries[key] || {};
-    const url = entry.links?.civitaiCom || entry.links?.hf || "";
+    const entry = entries[key];
+    const url = entry?.links?.civitaiCom || entry?.links?.hf || "";
     return {
-      name: entry.title || label,
-      version: entry.version || "",
-      baseModel: entry.baseModel || "",
+      name: entry?.title || label,
+      version: entry?.version || "",
+      baseModel: entry?.baseModel || "",
       want: {
         file,
         folder,
-        sha256: entry.sha256 || "",
-        bytes: entry.bytes || 0,
-        source: { ...entry.source, ...(url ? { url } : {}) },
+        sha256: entry?.sha256 || "",
+        bytes: entry?.bytes || 0,
+        source: { ...entry?.source, ...(url ? { url } : {}) },
       },
       matchedBy,
       note: "",
@@ -127,9 +227,9 @@ export async function matchImageResource(item, { installed = {}, entries = {}, j
   }
   if (json && (item.versionId || item.hash)) {
     try {
-      const version = await json(
+      const version = (await json(
         item.versionId ? `model-versions/${item.versionId}` : `model-versions/by-hash/${item.hash}`,
-      );
+      )) as CivitaiVersion;
       const resource = versionResource(version, item.strength ?? 1);
       if (resource.folder && resource.file)
         return {
@@ -181,7 +281,7 @@ export async function matchImageResource(item, { installed = {}, entries = {}, j
  * Removes an installed model file, only when it is still the one recorded (by checksum when known);
  * `reachable` is false when the model library's worker didn't answer, so nothing was removed.
  */
-async function removeInstalled(want) {
+async function removeInstalled(want: Want) {
   if (!want?.file || !Object.hasOwn(catalogueKinds, want.folder))
     throw new Error("That isn't a model file Studio manages.");
   if (!modelLibraryUrl()) return { removed: false, reachable: false };
@@ -206,13 +306,19 @@ async function removeInstalled(want) {
 }
 
 /** Each import's own picture (longest edge 1280 px, WebP); `recorded(id)`: its import is kept. */
-function importPictures({ dataDir = currentDataDir(), recorded }) {
+function importPictures({
+  dataDir = currentDataDir(),
+  recorded,
+}: {
+  dataDir?: string;
+  recorded(id: string): boolean;
+}) {
   const dir = path.join(dataDir, "library", "import-pictures");
-  const fileFor = (id) =>
+  const fileFor = (id: string) =>
     /^imp-[a-z0-9]{6,40}$/.test(String(id)) ? path.join(dir, `${id}.webp`) : "";
   return {
     file: fileFor,
-    async save(id, buffer) {
+    async save(id: string, buffer: Buffer) {
       const target = fileFor(id);
       if (!target) return false;
       const data = await sharp(buffer, { limitInputPixels: 80_000_000 })
@@ -234,7 +340,7 @@ function importPictures({ dataDir = currentDataDir(), recorded }) {
             await fs.promises.rm(path.join(dir, name), { force: true });
       return true;
     },
-    async copy(from, to) {
+    async copy(from: string, to: string) {
       if (!fileFor(from) || !fileFor(to)) return false;
       await fs.promises.copyFile(fileFor(from), fileFor(to));
       return true;
@@ -242,16 +348,16 @@ function importPictures({ dataDir = currentDataDir(), recorded }) {
   };
 }
 
-const subfolders = {
+const subfolders: Record<string, string[] | undefined> = {
   diffusion_models: ["diffusion_models", "unet"],
   text_encoders: ["text_encoders", "clip"],
 };
 
 /** Whether a wanted file is installed: by checksum when known (or `verify`), else by name and size. */
-async function inspectInstalled(want, { verify = false } = {}) {
+async function inspectInstalled(want: Want, { verify = false } = {}): Promise<FileState> {
   if (!want?.file || !Object.hasOwn(catalogueKinds, want.folder)) return { status: "missing" };
   const names = subfolders[want.folder] || [want.folder];
-  const sized = (size) => !want.bytes || Math.abs(size - want.bytes) <= 2048;
+  const sized = (size: number) => !want.bytes || Math.abs(size - want.bytes) <= 2048;
   await refreshWorkerModels();
   const file = workerInventory().files.find((item) =>
     names.some((folder) => item.path === `${folder}/${want.file}`),
@@ -272,7 +378,10 @@ async function inspectInstalled(want, { verify = false } = {}) {
  * for when the model library's worker isn't answering: the import needs that folder and filename,
  * and the catalogue must not record a different checksum there.
  */
-export function knownInstalled(want, { installed = {}, entries = {} } = {}) {
+export function knownInstalled(
+  want: Want,
+  { installed = {}, entries = {} }: { installed?: InstalledFiles; entries?: Entries } = {},
+): FileState {
   if (!want?.file || !installed[want.folder]?.includes(want.file)) return { status: "missing" };
   const key = `${want?.folder}/${want?.file}`;
   const recorded = entries[key]?.sha256;
@@ -303,16 +412,19 @@ const itemFields = [
   "sha256",
   "bytes",
   "aiDrafted",
-];
+] as const;
 
 // Model files whose name alone can say their family when no profile uses them.
-const namedSources = { checkpoints: "checkpoint", diffusion_models: "unet" };
+const namedSources: Record<string, string | undefined> = {
+  checkpoints: "checkpoint",
+  diffusion_models: "unet",
+};
 
 /**
  * The families of an uncatalogued model file: those of the profiles whose definition names it
  * (`profiles`: [{family, text}]), else a family read from a checkpoint's or diffusion model's name.
  */
-function modelFileFamilies(folder, file, profiles) {
+function modelFileFamilies(folder: string, file: string, profiles: ProfileDefinition[]) {
   const quoted = JSON.stringify(file);
   const used = profiles.filter((profile) => profile.family && profile.text.includes(quoted));
   if (used.length) return [...new Set(used.map((profile) => profile.family))].sort();
@@ -327,21 +439,34 @@ function modelFileFamilies(folder, file, profiles) {
  * catalogue entries that aren't installed. `loraInfo` fills a LoRA's role and base from its file;
  * `profiles` ([{family, text}], each saved profile's definition) the families of other model files.
  */
-export function libraryItems({ installed = {}, entries = {}, loraInfo = {}, profiles = [] }) {
-  const items = new Map();
-  const add = (folder, file, isInstalled) => {
+export function libraryItems({
+  installed = {},
+  entries = {},
+  loraInfo = {},
+  profiles = [],
+}: {
+  installed?: InstalledFiles;
+  entries?: Entries;
+  loraInfo?: Record<string, LoraInfo>;
+  profiles?: ProfileDefinition[];
+}) {
+  const items = new Map<string, LibraryItem>();
+  const add = (folder: string, file: string, isInstalled: boolean) => {
     const key = `${folder}/${file}`;
-    const entry = entries[key] || {};
-    const info = folder === "loras" ? loraInfo[file] || {} : {};
-    const item = items.get(key) || {
+    const entry = entries[key];
+    const info: LoraInfo = folder === "loras" ? loraInfo[file] || {} : {};
+    const item: LibraryItem = items.get(key) || {
       key,
       folder,
       file,
-      kind: catalogueKinds[folder],
+      kind: catalogueKinds[folder as keyof typeof catalogueKinds],
       installed: false,
     };
-    for (const field of itemFields)
-      if (entry[field] !== undefined && entry[field] !== "") item[field] = entry[field];
+    const fields: Record<string, unknown> = item;
+    for (const field of itemFields) {
+      const value = entry?.[field];
+      if (value !== undefined && value !== "") fields[field] = value;
+    }
     if (!item.title && info.title) item.title = info.title;
     if (item.hidden === undefined && info.hidden) item.hidden = true;
     if (!item.role && info.role) item.role = info.role;
@@ -356,7 +481,7 @@ export function libraryItems({ installed = {}, entries = {}, loraInfo = {}, prof
       if (found.length) item.families = found;
     }
     if (!item.note && info.note) item.note = info.note;
-    if (entry.description) item.description = String(entry.description).slice(0, 600);
+    if (entry?.description) item.description = String(entry.description).slice(0, 600);
     if (!item.links?.civitaiCom && !item.links?.hf && info.sourceUrl)
       item.links = { ...item.links, civitaiCom: info.sourceUrl };
     item.installed ||= isInstalled;
@@ -377,7 +502,7 @@ export function libraryItems({ installed = {}, entries = {}, loraInfo = {}, prof
  * `catalogue()` the catalogue store.
  */
 export function registerLibraryRoutes(
-  app,
+  app: Express,
   {
     presets,
     installed,
@@ -415,12 +540,12 @@ export function registerLibraryRoutes(
     forget = forgetLora,
     pictures = importPictures({ recorded: (id) => Boolean(store.get(id)) }),
     schedule = true,
-  },
+  }: RouteOptions,
 ) {
   // One answer for a burst of reads (a list of imports asks for every file's stand-in).
-  const recent = (load, ms = 5000) => {
+  const recent = <Value>(load: () => Promise<Value>, ms = 5000) => {
     let at = 0;
-    let value = null;
+    let value: Promise<Value> | null = null;
     return async () => {
       if (!value || Date.now() - at > ms) {
         value = load();
@@ -453,22 +578,24 @@ export function registerLibraryRoutes(
       return { available: false, reason: "The prompt assistant is unavailable." };
     }
   };
-  const describePicture = async ({ id }) => {
+  const describePicture: NonNullable<ImportOptions["describe"]> = async ({ id }) => {
     const engine = assistant();
     if (!engine) throw new Error("The prompt assistant isn't set up.");
     const file = pictures.file(id);
     const data = (await fs.promises.readFile(file)).toString("base64");
     const offered = await profilesNow().catch(() => []);
-    const loras = ((await installedNow().catch(() => ({}))).loras || []).map((name) => ({ name }));
+    const files = await installedNow().catch((): InstalledFiles => ({}));
+    const loras = (files.loras || []).map((name) => ({ name }));
     const result = await engine.describe({
       images: [{ mime: "image/webp", data }],
       profiles: offered.map(({ id: profileId, label }) => ({ id: profileId, label })),
       loras,
     });
-    if (!result.available)
+    if (!result.available || result.prompt === undefined)
       throw new Error(result.reason || "The running text model can't read images.");
     return {
       ...result,
+      prompt: result.prompt,
       profileLabel: offered.find((item) => item.id === result.profileId)?.label || "",
       loras: result.loras || [],
     };
@@ -532,12 +659,14 @@ export function registerLibraryRoutes(
     describe: describePicture,
     vision: visionNow,
     versionSpec: async (versionId) => {
-      const { spec, note } = versionResource(await json(`model-versions/${versionId}`));
+      const { spec, note } = versionResource(
+        (await json(`model-versions/${versionId}`)) as CivitaiVersion,
+      );
       if (!spec) throw new Error(note);
       return spec;
     },
   });
-  const installedKeys = (files) =>
+  const installedKeys = (files: InstalledFiles) =>
     new Set(
       Object.entries(files).flatMap(([folder, names]) =>
         (names || []).map((file) => `${folder}/${file}`),
@@ -550,7 +679,7 @@ export function registerLibraryRoutes(
     },
     installed: async () => installedKeys((await latestInstalled()).files),
     verifyCopies: verifyWorkerFiles,
-    json,
+    json: async (path) => (await json(path)) as Awaited<ReturnType<UpdateOptions["json"]>>,
     hfMetadata: (repo) => hfRevision(repo, "main", { request: hfRequest }),
     familiesOf,
     startDownload,
@@ -569,18 +698,20 @@ export function registerLibraryRoutes(
       updates.settle().catch(() => undefined);
     }, 30 * 1000).unref?.();
   }
-  const by = (account) => String(account?.userId || account?.id || account?.username || "");
-  const origin = (account, other) => (fromChat(account) ? "chat" : other);
-  const ok = (payload) => ({ status: 200, payload: { ok: true, ...payload } });
+  const by = (account: RouteAccount) =>
+    String(account?.userId || account?.id || account?.username || "");
+  const origin = <Origin extends string>(account: RouteAccount, other: Origin) =>
+    fromChat(account) ? "chat" : other;
+  const ok = (payload: object) => ({ status: 200, payload: { ok: true, ...payload } });
   /** A Library route: administrators only; a failure answers 400. */
-  const route = (method, path, run) =>
+  const route = (method: "GET" | "POST" | "DELETE" | "PATCH", path: string, run: RouteRun) =>
     directRoute(app, method, path, async (account, input) => {
       const refused = localRefusal(account);
       if (refused) return refused;
       try {
         return await run(account, input);
       } catch (error) {
-        return { status: 400, payload: { error: error.message } };
+        return { status: 400, payload: { error: messageOf(error) } };
       }
     });
   app.use(
@@ -610,14 +741,17 @@ export function registerLibraryRoutes(
     });
     return ok({ import: publicImport(record) });
   });
-  app.get("/api/library/imports/:id/picture", (req, res) => {
-    const refused = localRefusal(req.studioAccount);
-    if (refused) return res.status(refused.status).json(refused.payload);
-    const file = store.get(req.params.id)?.picture ? pictures.file(req.params.id) : "";
-    if (!file || !fs.existsSync(file)) return res.sendStatus(404);
-    res.setHeader("Cache-Control", "private, max-age=86400");
-    res.type("webp").sendFile(file, { dotfiles: "allow" });
-  });
+  app.get(
+    "/api/library/imports/:id/picture",
+    (req: Request<{ id: string }> & { studioAccount?: RouteAccount }, res) => {
+      const refused = localRefusal(req.studioAccount);
+      if (refused) return res.status(refused.status).json(refused.payload);
+      const file = store.get(req.params.id)?.picture ? pictures.file(req.params.id) : "";
+      if (!file || !fs.existsSync(file)) return res.sendStatus(404);
+      res.setHeader("Cache-Control", "private, max-age=86400");
+      res.type("webp").sendFile(file, { dotfiles: "allow" });
+    },
+  );
   route("POST", "/api/library/imports/:id/describe", async (account, { params }) =>
     ok({
       import: publicImport(
@@ -646,7 +780,7 @@ export function registerLibraryRoutes(
     });
   });
   /** A new import of a Civitai or Hugging Face link, as the browser and MCP see it. */
-  const importLink = async (account, url) =>
+  const importLink = async (account: RouteAccount, url: unknown) =>
     publicImport(
       await engine.create(String(url || ""), { by: by(account), origin: origin(account, "ui") }),
     );
@@ -655,7 +789,7 @@ export function registerLibraryRoutes(
     ok({ import: await importLink(account, body?.url) }),
   );
   /** Forgets a record and its picture; downloaded model files stay. */
-  const forgetImport = (id) => {
+  const forgetImport = (id: string) => {
     if (!store.remove(id)) return false;
     const picture = pictures.file(id);
     if (picture) fs.rmSync(picture, { force: true });
@@ -678,7 +812,10 @@ export function registerLibraryRoutes(
   });
   route("POST", "/api/library/imports/:id/download", async (account, { params, body }) => {
     const indices = Array.isArray(body?.indices)
-      ? body.indices.filter((value) => Number.isSafeInteger(value) && value >= 0)
+      ? body.indices.filter(
+          (value: unknown): value is number =>
+            typeof value === "number" && Number.isSafeInteger(value) && value >= 0,
+        )
       : null;
     const result = await engine.downloadMissing(params.id, { indices, by: by(account) });
     return ok({
@@ -700,11 +837,13 @@ export function registerLibraryRoutes(
   });
   route("GET", "/api/library/items", async () => {
     // Unknown installed files are reported as such, not shown as none installed.
-    const { files, current, inventoryError } = await latestInstalled().catch((error) => ({
-      files: {},
-      current: false,
-      inventoryError: error.message,
-    }));
+    const { files, current, inventoryError } = await latestInstalled().catch(
+      (error: unknown): Inventory => ({
+        files: {},
+        current: false,
+        inventoryError: messageOf(error),
+      }),
+    );
     const [info, definitions] = await Promise.all([
       // A worker that isn't answering is not asked for each LoRA's metadata.
       loraInfo(files.loras || [], { remote: current }).catch(() => ({})),
@@ -721,12 +860,12 @@ export function registerLibraryRoutes(
         [transfers.active],
       ]
         .flat()
-        .filter(Boolean)
+        .filter((download) => download != null)
         .map((download) => [`${download.folder}/${download.file}`, download]),
     );
     const entries = catalogue().entries({ throttleMs: 5000 });
     const inventory = new Map(workerInventory().files.map((file) => [file.path, file]));
-    const storedFile = ({ folder, file }) =>
+    const storedFile = ({ folder, file }: Pick<LibraryItem, "folder" | "file">) =>
       (subfolders[folder] || [folder])
         .map((name) => inventory.get(`${name}/${file}`))
         .find((entry) => entry?.size);

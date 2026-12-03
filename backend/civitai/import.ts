@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { civitaiRatingMask, isCivitaiHost } from "../../shared/civitai.ts";
 import { a1111Samplers, a1111Schedules } from "../image-metadata.ts";
-import { civitaiAvailability } from "../library/availability.js";
+import { type UnavailabilityReason, civitaiAvailability } from "../library/availability.ts";
 import { civitaiLinks } from "../library/sources.ts";
 import type { ModelProfile } from "../model/models.ts";
 import { modelLibraryUrl, refreshWorkerModels, workerModelFile } from "../worker-models.ts";
@@ -55,7 +55,7 @@ export type CivitaiVersion = {
 };
 type DownloadSpec = {
   id: string;
-  file?: string;
+  file: string;
   folder: string;
   sha256: string;
   url: string;
@@ -86,7 +86,7 @@ export type ImportedResource = {
   sourceUrl?: string;
   spec?: DownloadSpec | null;
   trainedWords?: string[];
-  unavailable?: { reason: string; note: string };
+  unavailable?: { reason: UnavailabilityReason; note: string };
 };
 type ResourceCatalogue = {
   profiles?: Pick<ModelProfile, "id" | "kind" | "defaults" | "model" | "baseModel">[];
@@ -423,7 +423,7 @@ export async function importCivitaiImage(
     generation = civitaiGenerationData,
     json = civitaiJson,
     resolveSource = async (url, folder) =>
-      (await import("../library/downloads.js")).resolveModelLink(url, folder),
+      (await import("../library/downloads.ts")).resolveModelLink(url, folder),
   }: ImportOptions = {},
 ) {
   const { id } = civitaiLink(value);

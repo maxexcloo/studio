@@ -18,9 +18,9 @@ import {
   civitaiModelFiles,
 } from "../civitai/import.ts";
 import type { HfFile } from "../hf-access.ts";
-import { civitaiAvailability } from "./availability.js";
+import { civitaiAvailability } from "./availability.ts";
 import { type CivitaiModel, civitaiLinks } from "./sources.ts";
-import { nameParts } from "./substitutes.js";
+import { nameParts } from "./substitutes.ts";
 
 type CivitaiOfferOptions = {
   familiesOf?: (base: string) => readonly string[];

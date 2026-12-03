@@ -1,7 +1,7 @@
 import { setImmediate as yieldToServer } from "node:timers/promises";
 
 import { localOutputFile } from "../comfy/comfy.ts";
-import { type GalleryFile, importedImageFile } from "../gallery/files.ts";
+import { importedImageFile } from "../gallery/files.ts";
 import { galleryItems, putGalleryItems } from "../gallery/store.ts";
 import { galleryKey } from "../persistence/gallery-rows.ts";
 import { probeVideo } from "../video-previews.ts";

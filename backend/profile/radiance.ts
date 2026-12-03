@@ -13,7 +13,12 @@
  */
 import { isCivitaiHost } from "../../shared/civitai.ts";
 import { civitaiJson } from "../civitai/access.ts";
-import { civitaiFileSpec, civitaiLink, civitaiModelFiles } from "../civitai/import.ts";
+import {
+  type CivitaiVersion,
+  civitaiFileSpec,
+  civitaiLink,
+  civitaiModelFiles,
+} from "../civitai/import.ts";
 import {
   type StudioDocument,
   backendIdsOf,
@@ -22,7 +27,8 @@ import {
   sharedProfileFields,
 } from "../custom-workflows.ts";
 import { hfFetch, hfTokenValue } from "../hf-access.ts";
-import { resolveModelLink } from "../library/downloads.js";
+import { resolveModelLink } from "../library/downloads.ts";
+import type { CivitaiModel } from "../library/sources.ts";
 import { workerRadiance } from "../worker-models.ts";
 import { combinedText, graphBackend } from "./backends.ts";
 import { readEditableProfile, saveEditableProfile } from "./editor.ts";
@@ -31,7 +37,6 @@ type StudioMeta = NonNullable<StudioDocument["studio"]>;
 type Conversion = NonNullable<Awaited<ReturnType<typeof workerRadiance>>["conversion"]>;
 type Status = { conversion: (Conversion & { applied: boolean }) | null };
 type FineTune = { url: string; bytes: number; sha256: string };
-type CivitaiFile = { id?: number | string; metadata?: { fp?: string }; primary?: boolean };
 
 const invalid = (message: string) => Object.assign(new Error(message), { status: 400 });
 
@@ -155,11 +160,13 @@ export async function resolveFineTune(
   if (!isCivitaiHost(url.hostname)) return resolveModelLink(value, "diffusion_models", { request });
   const download = /^\/api\/download\/models\/([1-9]\d*)$/.exec(url.pathname);
   let versionId = download ? Number(download[1]) : civitaiLink(value, "models").versionId;
-  if (!versionId)
-    versionId = (await json(`models/${civitaiLink(value, "models").id}`)).modelVersions?.[0]?.id;
+  if (!versionId) {
+    const model = (await json(`models/${civitaiLink(value, "models").id}`)) as CivitaiModel;
+    versionId = model.modelVersions?.[0]?.id ?? null;
+  }
   if (!versionId) throw invalid("This model has no available versions.");
-  const version = await json(`model-versions/${versionId}`);
-  const files: CivitaiFile[] = civitaiModelFiles(version);
+  const version = (await json(`model-versions/${versionId}`)) as CivitaiVersion;
+  const files = civitaiModelFiles(version);
   const fileId = download && url.searchParams.get("fileId");
   const file = fileId
     ? files.find((item) => String(item.id) === fileId)

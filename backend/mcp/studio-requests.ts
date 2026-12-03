@@ -38,13 +38,7 @@ type McpRequest = (
 /** A signed MCP result link's file for its owner, as `{ content, mime }`, or null. */
 export async function resolveSignedMcpResult(owner: string, jobId: string, index: number) {
   if (!accountAccessForId(owner)?.authenticated) return null;
-  const entries: {
-    ownerId?: string;
-    index?: number;
-    status: string;
-    dream?: { state: string };
-    url: string;
-  }[] = galleryJobItems(jobId, owner);
+  const entries = galleryJobItems(jobId, owner);
   const [item] = filterVisibleGallery(
     entries.filter(
       (entry) =>

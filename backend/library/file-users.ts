@@ -5,6 +5,15 @@ import { userWorkflowsDir } from "../custom-workflows.ts";
 import { dataDir } from "../persistence/data-dir.ts";
 import { runtimeDatabase } from "../persistence/runtime.ts";
 
+type ModelProfile = {
+  id: string;
+  label?: string;
+  displayName?: string;
+  model?: string;
+  baseModel?: string;
+  defaults?: { model?: string };
+};
+
 /** Each saved profile definition: its name, declared family and text. */
 export async function profileDefinitions() {
   const names = await fs.promises.readdir(userWorkflowsDir).catch(() => []);
@@ -14,7 +23,7 @@ export async function profileDefinitions() {
     const text = await fs.promises
       .readFile(path.join(userWorkflowsDir, name), "utf8")
       .catch(() => "");
-    let block = {};
+    let block: { family?: unknown } = {};
     try {
       const parsed = JSON.parse(text);
       block = parsed.studio || {};
@@ -34,7 +43,11 @@ export async function profileDefinitions() {
  * What still uses a model file, so an update removes the old one only when nothing does
  * (Decision 4). `presetModels` is model/catalogue.ts's.
  */
-export async function modelFileReferences({ file }, presetModels, { includePresets = true } = {}) {
+export async function modelFileReferences(
+  { file }: { file?: string },
+  presetModels: () => Promise<{ profiles?: ModelProfile[] }>,
+  { includePresets = true } = {},
+) {
   if (!file) return [];
   const quoted = JSON.stringify(file);
   const users = (await profileDefinitions())
@@ -52,7 +65,7 @@ export async function modelFileReferences({ file }, presetModels, { includePrese
   const saved = db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'studio_user_presets'").get()
     ? db
         .prepare("SELECT count(*) AS count FROM studio_user_presets WHERE instr(record, ?)")
-        .get(quoted).count
+        .get(quoted)?.count
     : 0;
   if (saved) users.push(saved === 1 ? "a saved preset" : `${saved} saved presets`);
   return users;

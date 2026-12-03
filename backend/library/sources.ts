@@ -9,7 +9,7 @@ import { isCivitaiHost } from "../../shared/civitai.ts";
 import { civitaiJson, limitedBody } from "../civitai/access.ts";
 import { type CivitaiVersion, civitaiLink, versionResource } from "../civitai/import.ts";
 import { type HfFile, type HfRequest, hfFetch, hfRevision } from "../hf-access.ts";
-import { civitaiAvailability } from "./availability.js";
+import { civitaiAvailability } from "./availability.ts";
 import { catalogueKinds } from "./catalogue.ts";
 import { civitaiOffers, hfOffers } from "./offers.ts";
 
@@ -441,7 +441,7 @@ export async function resolveHuggingFace(
         ? {}
         : {
             unavailable: {
-              reason: "no-checksum",
+              reason: "no-checksum" as const,
               note: "Hugging Face publishes no SHA-256 for this file.",
             },
           }),

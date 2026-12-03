@@ -22,7 +22,7 @@ import {
 /**
  * POST /api/gallery/import/link {url}: the gallery's Import › From URL. A Reddit post saves its
  * media as the caller's uploads (gallery/reddit.ts); a Civitai or Hugging Face link starts a
- * Library import, for administrators (library/routes.js `importLink`); any other link must be an
+ * Library import, for administrators (library/routes.ts `importLink`); any other link must be an
  * image or video itself, saved as one upload. Direct links are fetched only from public addresses.
  */
 type UploadItem = Awaited<ReturnType<typeof saveUpload>>["item"];

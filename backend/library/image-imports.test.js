@@ -5,11 +5,11 @@ import path from "node:path";
 import test from "node:test";
 
 import { createCatalogueStore } from "./catalogue.ts";
-import { createImportEngine, createImportStore, publicImport } from "./imports.js";
+import { createImportEngine, createImportStore, publicImport } from "./imports.ts";
 import { civitaiOffers } from "./offers.ts";
-import { matchImageResource } from "./routes.js";
+import { matchImageResource } from "./routes.ts";
 import { detectLink } from "./sources.ts";
-import { findSubstitute } from "./substitutes.js";
+import { findSubstitute } from "./substitutes.ts";
 
 /*
  * Dropped image files through the import engine: metadata becomes a graded preset, files match

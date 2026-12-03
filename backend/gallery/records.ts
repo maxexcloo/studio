@@ -39,7 +39,6 @@ type RecordBody = GenerationInput & {
     strength?: unknown;
     feather?: unknown;
     image?: Size;
-    mask?: unknown;
     referenceId?: string;
   } | null;
   requestedSize?: Size;

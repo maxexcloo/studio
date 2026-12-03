@@ -1,6 +1,7 @@
 import { isCivitaiHost } from "../../shared/civitai.ts";
 import { civitaiJson } from "../civitai/access.ts";
 import {
+  type CivitaiVersion,
   civitaiFileSpec,
   civitaiLink,
   civitaiModelFiles,
@@ -10,10 +11,28 @@ import { hfFetch, hfRevision } from "../hf-access.ts";
 import { loraCatalogue } from "../lora/info.ts";
 import { downloadState, existingCopy, startDownload } from "../model/downloads.ts";
 import { refreshWorkerModels, workerInventory, workerModelFile } from "../worker-models.ts";
-import { civitaiAvailability } from "./availability.js";
+import { civitaiAvailability } from "./availability.ts";
+import type { CivitaiModel } from "./sources.ts";
+
+type CatalogueEntry = {
+  file: string;
+  folder: string;
+  sha256?: string;
+  links?: { hf?: string; civitaiCom?: string; civitaiRed?: string };
+};
+type DownloadSpec = {
+  id: string;
+  file: string;
+  folder: string;
+  sha256: string;
+  url: string;
+  label?: string;
+  bytes?: number;
+};
+type Sources = { json?: typeof civitaiJson; request?: typeof hfFetch };
 
 /** Download only the provider file the catalogue names, under its catalogue filename. */
-export function catalogueInstallSource(entry) {
+export function catalogueInstallSource(entry?: CatalogueEntry | null) {
   if (entry?.folder !== "loras" || !entry.file || entry.file !== entry.file.split("/").at(-1))
     return "";
   if (entry.links?.hf) return entry.links.hf;
@@ -26,7 +45,10 @@ export function catalogueInstallSource(entry) {
   }
 }
 
-export async function resolveCatalogueInstall(entry, { json, request } = {}) {
+export async function resolveCatalogueInstall(
+  entry: CatalogueEntry,
+  { json, request }: Sources = {},
+) {
   const url = catalogueInstallSource(entry);
   if (!url)
     throw new Error("This LoRA has no recorded file to install. Import its source link first.");
@@ -39,8 +61,9 @@ export async function resolveCatalogueInstall(entry, { json, request } = {}) {
 }
 
 // Provider download specs live in the catalogue's provider layer (library/catalogue.ts).
-export function libraryDownload(id) {
-  return loraCatalogue().download(id);
+export function libraryDownload(id: string) {
+  const spec = loraCatalogue().download(id);
+  return spec?.file && spec.url ? { ...spec, file: spec.file, url: spec.url } : null;
 }
 
 const directories = new Set([
@@ -53,10 +76,10 @@ const directories = new Set([
 ]);
 
 export async function resolveModelLink(
-  value,
+  value: unknown,
   directory = "loras",
-  { json = civitaiJson, request = hfFetch, exact } = {},
-) {
+  { json = civitaiJson, request = hfFetch, exact }: Sources & { exact?: CatalogueEntry } = {},
+): Promise<DownloadSpec & { bytes: number }> {
   let url;
   try {
     url = new URL(String(value || "").trim());
@@ -65,10 +88,10 @@ export async function resolveModelLink(
   }
   if (isCivitaiHost(url.hostname)) {
     const { id, versionId } = civitaiLink(value, "models");
-    let version;
-    if (versionId) version = await json(`model-versions/${versionId}`);
+    let version: CivitaiVersion | undefined;
+    if (versionId) version = (await json(`model-versions/${versionId}`)) as CivitaiVersion;
     else {
-      const model = await json(`models/${id}`);
+      const model = (await json(`models/${id}`)) as CivitaiModel;
       const first = model.modelVersions?.[0];
       if (first)
         version = { ...first, modelId: model.id, model: { name: model.name, type: model.type } };
@@ -83,10 +106,12 @@ export async function resolveModelLink(
         : files.find((file) => file.name === exact.file) || (files.length === 1 ? files[0] : null);
       if (!file) throw new Error("The catalogue file was not found in that Civitai version.");
       const spec = civitaiFileSpec(version, file);
-      if (!spec)
+      if (!spec) {
+        const access = civitaiAvailability(version, file);
         throw new Error(
-          civitaiAvailability(version, file).note || "Civitai publishes no SHA-256 for this file.",
+          access.available ? "Civitai publishes no SHA-256 for this file." : access.note,
         );
+      }
       return spec;
     }
     const resource = versionResource(version);
@@ -117,11 +142,12 @@ export async function resolveModelLink(
     throw new Error("Choose a specific Hugging Face model file.");
   const filePath = fileParts.join("/");
   const file = fileParts.at(-1);
-  if (!/\.(safetensors|gguf)$/i.test(file)) throw new Error("Choose a SafeTensors or GGUF file.");
+  if (!file || !/\.(safetensors|gguf)$/i.test(file))
+    throw new Error("Choose a SafeTensors or GGUF file.");
   const metadata = await hfRevision(`${owner}/${repo}`, revision, { request });
   const entry = metadata.siblings?.find((item) => item.rfilename === filePath);
   const sha256 = entry?.lfs?.sha256;
-  if (!/^[a-f0-9]{64}$/i.test(sha256 || "") || !/^[a-f0-9]{40}$/i.test(metadata.sha || ""))
+  if (!sha256 || !/^[a-f0-9]{64}$/i.test(sha256) || !/^[a-f0-9]{40}$/i.test(metadata.sha || ""))
     throw new Error("This file has no verifiable model checksum.");
   return {
     id: `hf:${owner}/${repo}:${metadata.sha}:${filePath}`,
@@ -130,7 +156,7 @@ export async function resolveModelLink(
     label: file,
     url: `https://huggingface.co/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/resolve/${metadata.sha}/${fileParts.map(encodeURIComponent).join("/")}`,
     sha256: sha256.toLowerCase(),
-    bytes: Number(entry.lfs.size || entry.size || 0),
+    bytes: Number(entry?.lfs?.size || entry?.size || 0),
   };
 }
 
@@ -144,7 +170,7 @@ export function libraryDownloadAccess() {
   };
 }
 
-export async function startLibraryDownload(spec) {
+export async function startLibraryDownload(spec: DownloadSpec) {
   await refreshWorkerModels({ force: true });
   if (!/^[a-f0-9]{64}$/i.test(spec.sha256 || ""))
     throw new Error("This model has no valid provider SHA-256 checksum. Preview its source again.");

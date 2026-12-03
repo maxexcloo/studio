@@ -27,7 +27,7 @@ import type { hfRevision } from "../hf-access.ts";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { logger } from "../runtime/crash-log.ts";
-import { civitaiAvailability } from "./availability.js";
+import { civitaiAvailability } from "./availability.ts";
 import { splitCatalogueKey } from "./catalogue.ts";
 import { shareFamily } from "./offers.ts";
 import { type CivitaiModel, civitaiLinks } from "./sources.ts";
@@ -175,11 +175,7 @@ export function civitaiUpdate(
     )
       return false;
     // Early-access releases aren't offered until anyone can download them.
-    const access = civitaiAvailability(
-      { ...item, modelId: model.id, model: shell },
-      filesOf(item)[0] || {},
-      { now },
-    );
+    const access = civitaiAvailability({ ...item, model: shell }, filesOf(item)[0] || {}, { now });
     return access.available || access.reason !== "early-access";
   });
   const describe = (version: CivitaiVersion, file: CivitaiFile): Choice => {
@@ -324,8 +320,8 @@ export function publicUpdate(item?: Update | null) {
  *   verifyCopies(keys)          physical hash status for candidate keys (worker-models.ts)
  *   json(path)                  Civitai API; hfMetadata(repo) the repository's main revision
  *   familiesOf(baseModel)       family ids
- *   startDownload(spec)         library/downloads.js; downloads() model/downloads.ts state
- *   inspect(want, {verify})     library/routes.js inspectInstalled
+ *   startDownload(spec)         library/downloads.ts; downloads() model/downloads.ts state
+ *   inspect(want, {verify})     library/routes.ts inspectInstalled
  *   repoint(from, to)           moves profiles from the old file to the new one: their names
  *   references({folder, file})  what still uses a file: ['Profile Flux Dev', …]
  *   removeFile(want)            removes an installed file (the worker model API), checking its hash

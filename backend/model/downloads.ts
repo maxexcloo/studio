@@ -94,15 +94,14 @@ export function setDownloadTransport(fn: DownloadTransport | null) {
   transport = fn;
 }
 
-function snapshot(entry: DownloadEntry | null) {
-  if (!entry) return null;
+function snapshot(entry: DownloadEntry) {
   const { controller, alternatives, url, workerUrl, ...rest } = entry;
   return rest;
 }
 
 export function downloadState() {
   return {
-    active: snapshot(active),
+    active: active ? snapshot(active) : null,
     queued: queue.map(snapshot),
     recent: recent.map(snapshot),
     paused: pausedDownloads(),
@@ -197,7 +196,7 @@ export function startDownload(spec: DownloadSpec) {
   checkSpec(spec);
   const same = (entry: DownloadEntry | null) =>
     entry && entry.folder === spec.folder && entry.file === spec.file;
-  if (same(active)) return snapshot(active);
+  if (active && same(active)) return snapshot(active);
   const waiting = queue.find(same);
   if (waiting) return snapshot(waiting);
   const entry: DownloadEntry = {

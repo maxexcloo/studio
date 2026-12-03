@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { importedImageFile } from "../gallery/files.ts";
 import { withPngText } from "../gallery/png-text.ts";
 import { addGalleryItems, galleryItem } from "../gallery/store.ts";
-import { startLibraryDownload } from "../library/downloads.js";
+import { startLibraryDownload } from "../library/downloads.ts";
 import { writeBytesFileAsync } from "../persistence/json-store.ts";
 import { probeVideo } from "../video-previews.ts";
 import { civitaiFetch, limitedBody } from "./access.ts";
@@ -15,6 +15,7 @@ import { type ImportedResource, matchResources } from "./import.ts";
 type PresetResource = ImportedResource & {
   localName?: string;
   profileId?: string;
+  unverified?: boolean;
 };
 type PresetMetadata = {
   baseModel?: string;
@@ -23,7 +24,7 @@ type PresetMetadata = {
   previewUrl?: string;
   resources: PresetResource[];
   settings: Record<string, unknown> & { width?: number; height?: number };
-  sourceMetadata?: unknown;
+  sourceMetadata?: Record<string, unknown> & { negativePrompt?: unknown };
   sourceUrl?: string;
   type?: string;
   warnings?: string[];
@@ -54,7 +55,7 @@ export type ImportedPresetItem = {
 type PreviousItem = Pick<ImportedPresetItem, "createdAt" | "playbackDurationMs">;
 type SaveOptions = { imageRequest?: typeof civitaiFetch };
 type DownloadOptions = SaveOptions & {
-  download?: typeof startLibraryDownload;
+  download?: (spec: Parameters<typeof startLibraryDownload>[0]) => Promise<unknown>;
   models: () => Promise<Parameters<typeof matchResources>[1]>;
 };
 

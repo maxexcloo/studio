@@ -7,14 +7,14 @@ import test from "node:test";
 import express from "express";
 
 import { createCatalogueStore } from "./catalogue.ts";
-import { createImportStore } from "./imports.js";
+import { createImportStore } from "./imports.ts";
 import {
   imageFromUpload,
   knownInstalled,
   libraryItems,
   matchImageResource,
   registerLibraryRoutes,
-} from "./routes.js";
+} from "./routes.ts";
 
 test("installed files join the catalogue, and catalogued files that are not installed still list", () => {
   const items = libraryItems({

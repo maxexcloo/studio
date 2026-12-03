@@ -154,10 +154,10 @@ import { gatedPath, hostAllowed, requestGuard } from "./http/request-guard.ts";
 import { adminRefusal, requireAdmin, routeErrors } from "./http/route-access.ts";
 import { createJobRecovery } from "./job-recovery.ts";
 import { jobs, setTerminalJob } from "./jobs.ts";
-import { modelFileReferences, profileDefinitions } from "./library/file-users.js";
-import { importStore } from "./library/imports.js";
+import { modelFileReferences, profileDefinitions } from "./library/file-users.ts";
+import { importStore } from "./library/imports.ts";
 import { fillVideoMetadata } from "./library/library.ts";
-import { registerLibraryRoutes } from "./library/routes.js";
+import { registerLibraryRoutes } from "./library/routes.ts";
 import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.ts";
 import {
   catalogueLoraInfo,
@@ -528,7 +528,7 @@ registerModelRoutes(app, { catalogue });
 
 registerModelDownloadRoutes(app, { loadComfyContext });
 const presetRoutes = registerPresetRoutes(app, { models: presetModels });
-// The Library (library/routes.js): imports, their records and grades, and what is installed with its provenance.
+// The Library (library/routes.ts): imports, their records and grades, and what is installed with its provenance.
 const unique = (...lists) => [
   ...new Set(lists.flat().filter((name) => typeof name === "string" && name)),
 ];

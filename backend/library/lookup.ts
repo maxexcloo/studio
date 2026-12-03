@@ -13,7 +13,7 @@ import type { civitaiJson } from "../civitai/access.ts";
 import { civitaiLink } from "../civitai/import.ts";
 import type { HfRequest } from "../hf-access.ts";
 import type { workerInventory } from "../worker-models.ts";
-import { civitaiAvailability } from "./availability.js";
+import { civitaiAvailability } from "./availability.ts";
 import { catalogueKinds, splitCatalogueKey } from "./catalogue.ts";
 import {
   type CivitaiModel,
@@ -156,7 +156,7 @@ function loraFits(families: string[], profiles: LookupProfile[], targets: (Targe
  * Looks up a link or a search without importing it.
  *   json(path)              Civitai REST (civitai/access.ts civitaiJson)
  *   hfRequest(url, init)    Hugging Face (hf-access.ts hfFetch)
- *   inspect(want)           whether a file is installed (library/routes.js inspectInstalled)
+ *   inspect(want)           whether a file is installed (library/routes.ts inspectInstalled)
  *   families(baseModel)     families a base model names (lora/info.ts familiesFromMetadata)
  *   profiles()              ready profiles with their resolved LoRA bases and modes
  *   adapter(want)           matching catalogue metadata for an exact file

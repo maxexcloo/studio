@@ -1,3 +1,5 @@
+import type { UnavailabilityReason } from "./availability.ts";
+
 /**
  * How faithfully a Library import can be recreated (design §2.4): Exact, Close or Partial, with
  * the reasons and the prompt fields that were not recorded. Pure: no files, no network.
@@ -22,9 +24,47 @@ export const promptFields = Object.freeze([
   ["width", "No width recorded"],
   ["height", "No height recorded"],
   ["negative", "No negative prompt recorded"],
-]);
+] as const);
 
-const present = (value) => value !== undefined && value !== null && String(value).trim() !== "";
+type PromptField = (typeof promptFields)[number][0];
+type Recipe = Partial<Record<PromptField, unknown>> & { cfgUsed?: boolean; negativeUsed?: boolean };
+type Resource = {
+  name?: string;
+  title?: string;
+  file?: string;
+  status?: string;
+  unverified?: boolean;
+  nameOnly?: boolean;
+  optional?: boolean;
+  substitute?: { reason?: string; profileId?: string };
+  unavailable?: { reason?: UnavailabilityReason };
+};
+export type PresetResource = Resource & { folder?: string; profileId?: string };
+type Preset = {
+  warnings?: string[];
+  settings?: Recipe;
+  sourceMetadata?: { negativePrompt?: unknown };
+  resources?: PresetResource[];
+  prompt?: unknown;
+  negative?: unknown;
+};
+type GradeOptions = {
+  resources?: Resource[];
+  recipe?: Recipe | null;
+  described?: boolean;
+  approximate?: string[];
+  extraProcessing?: boolean;
+  baseModel?: { required?: boolean; installed?: boolean; profile?: boolean } | null;
+};
+
+type Grade = {
+  value: "exact" | "close" | "partial";
+  reasons: string[];
+  missingFields: PromptField[];
+};
+
+const present = (value: unknown) =>
+  value !== undefined && value !== null && String(value).trim() !== "";
 const unavailableWords = {
   paid: "is paid on Civitai",
   "early-access": "is in early access on Civitai",
@@ -36,8 +76,8 @@ const unavailableWords = {
  * The prompt fields a recipe lacks. `recipe` holds what the source recorded; `cfgUsed` (default
  * true) says whether the profile takes CFG; `negativeUsed` whether the source used a negative.
  */
-export function missingPromptFields(recipe = {}) {
-  const missing = [];
+export function missingPromptFields(recipe: Recipe = {}) {
+  const missing: PromptField[] = [];
   for (const [field] of promptFields) {
     if (field === "cfg" && recipe.cfgUsed === false) continue;
     if (field === "negative" && !recipe.negativeUsed) continue;
@@ -46,11 +86,11 @@ export function missingPromptFields(recipe = {}) {
   return missing;
 }
 
-const label = (resource) => resource.name || resource.title || resource.file || "A file";
+const label = (resource: Resource) => resource.name || resource.title || resource.file || "A file";
 
 /**
  * The grade for one import.
- *   resources:  [{name, role, status, unverified?, nameOnly?, substitute?, unavailable?, optional?}]
+ *   resources:  [{name, status, unverified?, nameOnly?, substitute?, unavailable?, optional?}]
  *               status is installed | missing | downloading | conflict | unavailable | unsupported | substitute
  *   recipe:     the recorded prompt fields, or null when the import is a model file (no prompt to grade)
  *   described:  the prompt was written by AI from the picture
@@ -65,9 +105,9 @@ export function gradeImport({
   approximate = [],
   extraProcessing = false,
   baseModel = null,
-} = {}) {
-  const partial = [];
-  const close = [];
+}: GradeOptions = {}): Grade {
+  const partial: string[] = [];
+  const close: string[] = [];
   const required = resources.filter((resource) => !resource.optional);
   const graded = required.length
     ? required
@@ -92,16 +132,18 @@ export function gradeImport({
       close.push(
         `${name} uses a substitute${resource.substitute?.reason ? `: ${resource.substitute.reason}` : ""}`,
       );
-    else if (resource.status === "unavailable")
-      partial.push(`${name} ${unavailableWords[resource.unavailable?.reason] || "is unavailable"}`);
-    else if (resource.status === "unsupported") partial.push(`${name} isn't supported here`);
+    else if (resource.status === "unavailable") {
+      const reason = resource.unavailable?.reason;
+      partial.push(`${name} ${(reason && unavailableWords[reason]) || "is unavailable"}`);
+    } else if (resource.status === "unsupported") partial.push(`${name} isn't supported here`);
     else if (resource.status === "conflict")
       partial.push(`A different file already uses the name of ${name}`);
     else if (resource.status === "downloading") partial.push(`${name} is downloading`);
     else partial.push(`${name} isn't installed`);
   }
   const missingFields = recipe ? missingPromptFields(recipe) : [];
-  for (const field of missingFields) partial.push(promptFields.find(([name]) => name === field)[1]);
+  for (const [field, reason] of promptFields)
+    if (missingFields.includes(field)) partial.push(reason);
   for (const reason of approximate) close.push(reason);
   if (extraProcessing) close.push("Extra processing was recorded that Studio can't reproduce");
   if (partial.length) return { value: "partial", reasons: [...partial, ...close], missingFields };
@@ -117,17 +159,16 @@ export function gradeImport({
   };
 }
 
-const modelFolders = new Set(["checkpoints", "diffusion_models"]);
+const modelFolders = new Set<string | undefined>(["checkpoints", "diffusion_models"]);
 
 /** The grade for a saved Civitai image (a preset after matchResources). */
-export function presetGrade(preset = {}, { cfgUsed = true } = {}) {
+export function presetGrade(preset: Preset = {}, { cfgUsed = true } = {}) {
   const warnings = Array.isArray(preset.warnings) ? preset.warnings : [];
   const settings = preset.settings || {};
   const metadata =
     preset.sourceMetadata && typeof preset.sourceMetadata === "object" ? preset.sourceMetadata : {};
   const resources = (preset.resources || []).map((resource) => ({
     name: resource.name,
-    role: modelFolders.has(resource.folder) ? "checkpoint" : resource.folder,
     unverified: resource.unverified,
     nameOnly: resource.nameOnly,
     status:
@@ -146,8 +187,8 @@ export function presetGrade(preset = {}, { cfgUsed = true } = {}) {
   const checkpoints = (preset.resources || []).filter((resource) =>
     modelFolders.has(resource.folder),
   );
-  const installed = checkpoints.find((resource) =>
-    ["installed", "substitute"].includes(resource.status),
+  const installed = checkpoints.find(
+    (resource) => resource.status === "installed" || resource.status === "substitute",
   );
   const approximate = warnings
     .filter((warning) => /needs a manual choice|default will be used/i.test(warning))

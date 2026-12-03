@@ -6,7 +6,7 @@
  * The `manifest` layer copies the pinned model manifest, `<data>/config/models.json`, which stays
  * where it is and is never written here: the layer is refreshed when the file changes and kept
  * when it goes, so the sync is idempotent. The other layers have no source file. `provider` holds
- * the Civitai and Hugging Face download specs, keyed by download id, which library/downloads.js
+ * the Civitai and Hugging Face download specs, keyed by download id, which library/downloads.ts
  * records here. `definitions` holds the model metadata migrate-runtime folded in from the retired
  * lora-catalogue.json `seed` and `admin` layers. Studio's own edits are a layer above all of them.
  * On a conflict the more specific source wins: edits over definitions over provider details over
@@ -93,6 +93,7 @@ type ProviderDownload = Pick<
   sourceUrl?: string;
   strengthRange?: Strength;
   trainedWords?: string[];
+  url?: string;
 };
 type ManifestEntry = { path: string; sha256: string; size: number; source?: string; url?: string };
 type EditHistory = { at: string; by: string; patch: Record<string, unknown> };
@@ -253,7 +254,7 @@ const editableFields = new Set([
   "unavailableReason",
   // An administrator hid a LoRA from pickers and defaults; existing stacks still run it.
   "hidden",
-  // An administrator removed the entry (library/routes.js): it stays out of the catalogue until undone.
+  // An administrator removed the entry (library/routes.ts): it stays out of the catalogue until undone.
   "removed",
 ]);
 
