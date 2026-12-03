@@ -13,7 +13,7 @@ const {
   modelLibraryWorker,
   noWorkerMessage,
   WorkerConfigError,
-} = await import("./workers.js");
+} = await import("./workers.ts");
 
 const reset = (environment = {}) => {
   delete process.env.STUDIO_WORKERS;

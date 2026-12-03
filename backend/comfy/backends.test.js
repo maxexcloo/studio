@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { startFakeComfy } from "../fixtures/fake-comfy.js";
 import { writeTestWorkflows } from "../fixtures/test-workflows.js";
-import { reloadWorkers } from "../workers.js";
+import { reloadWorkers } from "../workers.ts";
 
 const primaryFiles = new Map();
 const videoFiles = new Map();

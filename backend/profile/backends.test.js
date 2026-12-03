@@ -8,7 +8,7 @@ import test from "node:test";
 import { runBackend } from "../../shared/profiles.ts";
 import { startFakeComfy } from "../fixtures/fake-comfy.js";
 import { radianceInfo } from "../providers/radiance.ts";
-import { reloadWorkers } from "../workers.js";
+import { reloadWorkers } from "../workers.ts";
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-profile-backends-"));
 process.env.STUDIO_DATA_DIR = temporary;

@@ -33,7 +33,7 @@ import {
   preparedReference,
 } from "./references.js";
 import { logEvent } from "./runtime/crash-log.ts";
-import { workerById } from "./workers.js";
+import { workerById } from "./workers.ts";
 import { markWorkflowUsed } from "./workflow-catalogue.js";
 
 const videoPollMs = 2000;

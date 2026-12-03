@@ -34,11 +34,11 @@ export interface Workload {
   model?: string;
   /** With the text capability: whether its text models read images. */
   vision?: boolean;
-  /** Its worker id (workers.js), for workers derived from workloads. */
+  /** Its worker id (workers.ts), for workers derived from workloads. */
   worker?: string;
   /** What it runs, else its kind: `image`, `video` and `text` (local text while it runs). */
   capabilities?: string[];
-  /** Its backend (workers.js): comfyui unless it says radiance. */
+  /** Its backend (workers.ts): comfyui unless it says radiance. */
   backend?: string;
 }
 

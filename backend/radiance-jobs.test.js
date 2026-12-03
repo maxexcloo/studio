@@ -30,7 +30,7 @@ const { recordGeneration } = await import("./domain/timings.ts");
 const sharp = (await import("sharp")).default;
 const { createGenerationSubmission } = await import("./generation-routes.js");
 const { RadianceClient } = await import("./providers/radiance.ts");
-const { reloadWorkers } = await import("./workers.js");
+const { reloadWorkers } = await import("./workers.ts");
 const png = await sharp({ create: { width: 32, height: 32, channels: 3, background: "blue" } })
   .png()
   .toBuffer();

@@ -12,7 +12,7 @@ import { deleteGalleryFiles, findGalleryItem, updateGalleryJob } from "../galler
 import { nameSavesForRun, saveIntoStudioFolder } from "../graphs.ts";
 import { jobs, setTerminalJob, trackUpscale } from "../jobs.js";
 import { ingestRunResults, removeComfyFiles } from "../media-store.js";
-import { workerById } from "../workers.js";
+import { workerById } from "../workers.ts";
 import {
   availableUpscaleModel,
   faceDetailSource,

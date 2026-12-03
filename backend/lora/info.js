@@ -3,7 +3,7 @@ import { comfy } from "../comfy/comfy.js";
 import { families as modelFamilies } from "../family-catalogue.js";
 import { catalogueStore } from "../library/catalogue.js";
 import { workerInventory } from "../worker-models.ts";
-import { isRadianceWorker, workerById } from "../workers.js";
+import { isRadianceWorker, workerById } from "../workers.ts";
 import { enrichLocalLoraInfo, enrichLoraInfo, withFamilyRefinements } from "./catalogue.js";
 
 // Imported-only model families still need precise adapter compatibility labels.

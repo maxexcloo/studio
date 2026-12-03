@@ -28,7 +28,7 @@ import { warmNewOutputs } from "./media-warmup.js";
 import { runRadianceJob } from "./radiance-jobs.js";
 import { missedUpscaleState, pairRunOutputs, runUpscaleState } from "./upscale/combined-run.js";
 import { noteWorkerUpscale } from "./upscale/graph.js";
-import { defaultWorkerId, isRadianceWorker, workerById } from "./workers.js";
+import { defaultWorkerId, isRadianceWorker, workerById } from "./workers.ts";
 import { markWorkflowUsed } from "./workflow-catalogue.js";
 
 export const jobs = new Map();

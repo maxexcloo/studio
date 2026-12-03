@@ -248,7 +248,7 @@ import {
   noWorkerMessage,
   useWorkloadWorkers,
   workerById,
-} from "./workers.js";
+} from "./workers.ts";
 import { flushWorkflowPreferences } from "./workflow-catalogue.js";
 import { registerWorkflowRoutes } from "./workflow-routes.ts";
 

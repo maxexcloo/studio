@@ -45,7 +45,7 @@ import {
   noWorkerMessage,
   workerById,
   workerHas,
-} from "./workers.js";
+} from "./workers.ts";
 import { markWorkflowUsed } from "./workflow-catalogue.js";
 
 export function createGenerationSubmission({
@@ -57,7 +57,7 @@ export function createGenerationSubmission({
   store,
 }) {
   /**
-   * Which worker runs this generation (workers.js): one that has the
+   * Which worker runs this generation (workers.ts): one that has the
    * capability its profile needs, preferring an online one with the model, and
    * one with Upscale when Smart upscale is asked for. Nothing runs on a worker
    * without the capability, and nothing falls back to the cloud.

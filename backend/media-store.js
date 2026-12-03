@@ -7,7 +7,7 @@ import { writeBytesFileAsync } from "./persistence/json-store.ts";
 import { mediaPath, mediaSubfolder, mediaUrls } from "./persistence/media-paths.ts";
 import { runtimeDatabase } from "./persistence/runtime.ts";
 import { logWarning } from "./runtime/crash-log.ts";
-import { workerTokenHeader } from "./workers.js";
+import { workerTokenHeader } from "./workers.ts";
 
 /*
  * Runs already moved into Studio media, by job ID (studio_ingested_jobs, the newest 20,000).

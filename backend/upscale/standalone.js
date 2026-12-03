@@ -21,7 +21,7 @@ import {
 import { referenceImageBytes } from "../references.js";
 import { parkedWorkers } from "../runtime/services.ts";
 import { probeVideo } from "../video-previews.js";
-import { listWorkers, pickWorker, workerById, workerTokenHeader } from "../workers.js";
+import { listWorkers, pickWorker, workerById, workerTokenHeader } from "../workers.ts";
 import { vaeFile } from "./weights.js";
 
 const route = "/studio/worker/upscale";

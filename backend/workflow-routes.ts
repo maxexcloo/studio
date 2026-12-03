@@ -10,7 +10,7 @@ import type { RouteAccount } from "./domain/direct-route.ts";
 import { canAdmin } from "./http/access.ts";
 import { requireAdmin } from "./http/route-access.ts";
 import { inferModels, offlineModelResult } from "./model/models.js";
-import { defaultWorkerId } from "./workers.js";
+import { defaultWorkerId } from "./workers.ts";
 import {
   loadWorkflowPreferences,
   previewWorkflowImport,

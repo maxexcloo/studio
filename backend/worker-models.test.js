@@ -19,7 +19,7 @@ for (const key of [
   "all_proxy",
 ])
   delete process.env[key];
-const { reloadWorkers } = await import("./workers.js");
+const { reloadWorkers } = await import("./workers.ts");
 const useWorker = (url) => {
   process.env.STUDIO_WORKERS = JSON.stringify([
     { id: "primary", url, capabilities: ["image", "video", "upscale", "models"] },

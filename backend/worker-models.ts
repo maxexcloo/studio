@@ -3,7 +3,7 @@ import {
   noWorkerMessage,
   normalizeWorkerUrl,
   workerTokenHeader,
-} from "./workers.js";
+} from "./workers.ts";
 
 type InventoryFile = {
   path: string;

@@ -395,7 +395,7 @@ test("an image shown upscaled is used upscaled, at the original's size", async (
 });
 
 test("Radiance reference settings omit unsupported denoise", async () => {
-  const { useWorkloadWorkers } = await import("../workers.js");
+  const { useWorkloadWorkers } = await import("../workers.ts");
   useWorkloadWorkers([
     {
       id: "radiance",
