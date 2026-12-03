@@ -201,14 +201,14 @@ import {
   runtimeTransaction,
   writeRuntimeDocument,
 } from "./persistence/runtime.ts";
-import { registerPreferenceRoutes } from "./preference-routes.js";
+import { registerPreferenceRoutes } from "./preference-routes.ts";
 import { registerPresetRoutes } from "./preset-routes.js";
 import { registerProfileEditorRoutes, repointProfiles } from "./profile/editor.js";
 import { draftCheckpointProfile } from "./profile/import-draft.js";
 import { registerProfileRoutes } from "./profile/routes.js";
 import { seedSamples } from "./profile/seed.js";
 import { guideStore, profileStore } from "./profile/store.js";
-import { registerPromptHistoryRoutes } from "./prompt-history-routes.js";
+import { registerPromptHistoryRoutes } from "./prompt-history-routes.ts";
 import { createPromptStage } from "./prompt-stage.js";
 import { promptStyleStore } from "./prompt-styles.js";
 import { configuredCliProxy } from "./providers/cliproxy.ts";

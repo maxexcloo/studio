@@ -6,7 +6,7 @@ import { temporaryFolder } from "./fixtures/temporary.js";
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-account-preferences-");
 const { accountPreferences, reloadAccountPreferences, saveAccountPreferences } =
   await import("./account-preferences.js");
-const { registerPreferenceRoutes } = await import("./preference-routes.js");
+const { registerPreferenceRoutes } = await import("./preference-routes.ts");
 const { findDirectRoute } = await import("./domain/direct-route.ts");
 
 test("Saved gallery views follow the account and refuse malformed views", () => {

@@ -13,8 +13,8 @@ import { directRoute } from "./domain/direct-route.ts";
  * Settings › Preferences: the caller's own preferences, and which personal features (LoRAs,
  * Uncensored Models) its role or group grants, which it may turn off for itself.
  */
-export function registerPreferenceRoutes(app) {
-  const show = (ownerId) => ({
+export function registerPreferenceRoutes(app: object) {
+  const show = (ownerId: string) => ({
     preferences: accountPreferences(ownerId),
     collectUsageStatistics: flagEnabled(usageStatisticsSetting),
     saved: savedPreferenceKeys(ownerId),
@@ -22,7 +22,7 @@ export function registerPreferenceRoutes(app) {
       (ownerId && groupGrants(ownerId)) ||
       Object.fromEntries(personalFeatures.map((feature) => [feature, false])),
   });
-  const refuse = (status, error) => ({ status, payload: { error } });
+  const refuse = (status: number, error: string) => ({ status, payload: { error } });
   directRoute(app, "GET", "/api/preferences", (account) => ({
     status: 200,
     payload: show(account?.userId || ""),
@@ -31,8 +31,12 @@ export function registerPreferenceRoutes(app) {
   directRoute(app, "PATCH", "/api/preferences", (account, { body }) => {
     const ownerId = account?.userId || "";
     const { grants, preferences } = show(ownerId);
-    const { previousCivitaiBookmarks, previousGalleryViews, previousRedlibFeeds, ...patch } =
-      body || {};
+    const {
+      previousCivitaiBookmarks,
+      previousGalleryViews,
+      previousRedlibFeeds,
+      ...patch
+    }: Record<string, unknown> = body || {};
     // Lists saved whole refuse a save made from an older copy than the one stored.
     for (const [key, previous, error] of [
       [
@@ -50,7 +54,7 @@ export function registerPreferenceRoutes(app) {
         previousRedlibFeeds,
         "Redlib feeds changed in another window. Try again with the current list.",
       ],
-    ])
+    ] as const)
       if (
         patch[key] !== undefined &&
         JSON.stringify(previous) !== JSON.stringify(preferences[key] || [])
@@ -62,7 +66,7 @@ export function registerPreferenceRoutes(app) {
     try {
       saveAccountPreferences(ownerId, patch);
     } catch (error) {
-      return refuse(400, error.message);
+      return refuse(400, (error as Error).message);
     }
     return { status: 200, payload: show(ownerId) };
   });

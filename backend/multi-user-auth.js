@@ -166,10 +166,10 @@ const mcpBearerRoutes = [
   ["GET", /^\/api\/taste$/],
   ["PUT", /^\/api\/taste$/],
   ["POST", /^\/api\/taste\/reset$/],
-  // The preferences tool: the account's own, where its group's grants allow (preference-routes.js).
+  // The preferences tool: the account's own, where its group's grants allow (preference-routes.ts).
   ["GET", /^\/api\/preferences$/],
   ["PATCH", /^\/api\/preferences$/],
-  // Its Keep Recent Prompts (prompt-history-routes.js).
+  // Its Keep Recent Prompts (prompt-history-routes.ts).
   ["GET", /^\/api\/prompts$/],
   ["POST", /^\/api\/prompts\/enabled$/],
   ["POST", /^\/api\/loras\/library\/ops$/],
