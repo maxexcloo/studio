@@ -557,7 +557,7 @@ export function registerMcpRoutes(
           .status(404)
           .json({ error: "Studio MCP takes a bearer credential; there is no OAuth here." }),
       );
-    // An image a person attached in chat (chat-uploads.js), saved as their Upload; before /mcp/:token takes the path.
+    // An image a person attached in chat (chat-uploads.ts), saved as their Upload; before /mcp/:token takes the path.
     app.post(
       "/mcp/uploads",
       guard,

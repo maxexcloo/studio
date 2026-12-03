@@ -9,9 +9,19 @@ import { pathToFileURL } from "node:url";
 // A file this recent may still be being written.
 const settleMs = 2000;
 
-export function chatUploads({ folder, url, key, fetch = globalThis.fetch }) {
+interface ChatUploadsOptions {
+  folder: string;
+  url: string;
+  key: string;
+  fetch?: (
+    url: string,
+    init: { method: string; headers: Record<string, string>; body: Buffer<ArrayBuffer> },
+  ) => Promise<Response>;
+}
+
+export function chatUploads({ folder, url, key, fetch = globalThis.fetch }: ChatUploadsOptions) {
   // Files sent, refused or present at start; a failed send stays out and is tried again.
-  const done = new Set();
+  const done = new Set<string>();
   const files = async () => {
     const found = [];
     for (const user of await fs.readdir(folder, { withFileTypes: true })) {
@@ -21,7 +31,7 @@ export function chatUploads({ folder, url, key, fetch = globalThis.fetch }) {
     }
     return found;
   };
-  const send = (user, name, body) =>
+  const send = (user: string, name: string, body: Buffer<ArrayBuffer>) =>
     fetch(`${url}/uploads?name=${encodeURIComponent(name.slice(name.indexOf("__") + 2))}`, {
       method: "POST",
       headers: {
@@ -47,24 +57,32 @@ export function chatUploads({ folder, url, key, fetch = globalThis.fetch }) {
           if (response.ok || response.status < 500) done.add(id);
           if (!response.ok) console.warn(`${id}: ${response.status} ${await response.text()}`);
         } catch (error) {
-          console.warn(`${id}: ${error.message}`);
+          console.warn(`${id}: ${error instanceof Error ? error.message : String(error)}`);
         }
       }
     },
     // Each person's existing chat images, sent one at a time `pauseMs` apart; Studio keeps one Upload per
     // image, so a second run adds nothing. An empty body asks only whether the person is linked.
     async backfill({ dryRun = false, pauseMs = 0 } = {}) {
-      const people = new Map();
+      const people = new Map<string, string[]>();
       for (const { user, name } of await files()) {
-        if (!people.has(user)) people.set(user, []);
-        people.get(user).push(name);
+        const names = people.get(user);
+        if (names) names.push(name);
+        else people.set(user, [name]);
       }
       const report = [];
       for (const [user, names] of people) {
-        const row = { user, images: names.length, bytes: 0, sent: 0, failed: 0 };
-        for (const name of names) row.bytes += (await fs.stat(path.join(folder, user, name))).size;
+        let bytes = 0;
+        for (const name of names) bytes += (await fs.stat(path.join(folder, user, name))).size;
         const probe = await send(user, "__", Buffer.alloc(0));
-        row.linked = probe.status !== 403;
+        const row = {
+          user,
+          images: names.length,
+          bytes,
+          sent: 0,
+          failed: 0,
+          linked: probe.status !== 403,
+        };
         report.push(row);
         if (dryRun || !row.linked) continue;
         for (const name of names) {
@@ -83,9 +101,10 @@ export function chatUploads({ folder, url, key, fetch = globalThis.fetch }) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const setting = (name) => {
-    if (!process.env[name]) throw new Error(`Set ${name}.`);
-    return process.env[name];
+  const setting = (name: string) => {
+    const value = process.env[name];
+    if (!value) throw new Error(`Set ${name}.`);
+    return value;
   };
   const uploads = chatUploads({
     folder: setting("STUDIO_CHAT_IMAGES_DIR"),
