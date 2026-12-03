@@ -128,7 +128,7 @@ export function registerMcpRoutes(
     gatewayAdminTools = () => false,
     // What Chats receives of an account's taste (Settings › Taste), as lines.
     chatTaste = () => [],
-    // An account's saved preferences (account-preferences.js), whose action menu choices Reuse follows.
+    // An account's saved preferences (account-preferences.ts), whose action menu choices Reuse follows.
     accountPreferences = () => ({}),
   } = {},
 ) {

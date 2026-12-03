@@ -13,6 +13,7 @@ import { useDebouncedValue } from "@mantine/hooks";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 
+import type { GalleryFilterValues } from "../../../../shared/gallery-filters";
 import {
   type GalleryCollectionSort,
   galleryCollectionSortLabels,
@@ -26,12 +27,7 @@ import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { useRemembered } from "../auth/useRemembered";
 import { CollectionCard } from "./CollectionCard";
-import {
-  GalleryFilterPanel,
-  type GalleryFilterValues,
-  emptyGalleryFilters,
-  useActiveFilters,
-} from "./GalleryFilters";
+import { GalleryFilterPanel, emptyGalleryFilters, useActiveFilters } from "./GalleryFilters";
 import { GalleryToolbar } from "./GalleryToolbar";
 import { MorePages } from "./MorePages";
 import { type CollectionGroup, type GalleryCollection, galleryCollectionsQuery } from "./queries";

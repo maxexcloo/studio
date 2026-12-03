@@ -1,14 +1,10 @@
 import { Button, SegmentedControl, Stack, Switch } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 
+import type { GalleryWorkPreference } from "../../../../shared/account-preferences";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useKeepRecentPrompts } from "../generation/PromptHistory";
-import {
-  type GalleryWorkPreference,
-  preferencesQuery,
-  useSavePreferences,
-  useTileCaptions,
-} from "./accountPreferences";
+import { preferencesQuery, useSavePreferences, useTileCaptions } from "./accountPreferences";
 
 const galleryWorkChoices = [
   { value: "none", label: "None" },

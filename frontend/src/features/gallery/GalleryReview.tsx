@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 
+import type { GalleryFilterValues } from "../../../../shared/gallery-filters";
 import { type GalleryReviewSort, galleryReviewSortLabels } from "../../../../shared/gallery-sort";
 import { EmptyState } from "../../ui/EmptyState";
 import { FilterChoices } from "../../ui/SectionToolbar";
@@ -15,7 +16,6 @@ import { useRemembered } from "../auth/useRemembered";
 import { DreamDeck, type Judgement } from "../dream/DreamDeck";
 import {
   GalleryFilterPanel,
-  type GalleryFilterValues,
   ShowToggles,
   emptyGalleryFilters,
   galleryDates,

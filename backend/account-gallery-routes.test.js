@@ -16,7 +16,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
 const { openDatabase, runtimeDatabase } = await import("./persistence/runtime.ts");
 const { writeGalleryRows } = await import("./fixtures/gallery-rows.ts");
 const { Store } = await import("./domain/store.ts");
-const { saveAccountPreferences } = await import("./account-preferences.js");
+const { saveAccountPreferences } = await import("./account-preferences.ts");
 const [{ registerGalleryHistoryRoutes, registerGalleryReadRoutes }, galleryStore] =
   await Promise.all([import("./gallery/routes.js"), import("./gallery/store.js")]);
 const { setGallery, gallery: galleryRows } = await import("./fixtures/gallery.js");

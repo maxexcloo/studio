@@ -33,7 +33,7 @@ const maxResults = 50;
 const maxListed = 25;
 const result = z.string().trim().min(1).max(200);
 const dreamItemId = z.string().trim().min(1).max(400);
-// The account preferences a chat may read and change (account-preferences.js), beside Keep Recent
+// The account preferences a chat may read and change (account-preferences.ts), beside Keep Recent
 // Prompts; it reads saved gallery views, while they, Appearance, Redlib feeds and Civitai bookmarks
 // change on the app's own screens.
 const chatPreferences = [

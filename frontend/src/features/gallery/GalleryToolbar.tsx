@@ -3,6 +3,7 @@ import { useHotkeys } from "@mantine/hooks";
 import { Search } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
+import type { GalleryFilterValues } from "../../../../shared/gallery-filters";
 import { type GallerySort, gallerySortGroups } from "../../../../shared/gallery-sort";
 import { plural } from "../../../../shared/plural";
 import type { MediaKind } from "../../types";
@@ -18,7 +19,6 @@ import {
   type FilterChip,
   FilterChips,
   GalleryFilterPanel,
-  type GalleryFilterValues,
   emptyGalleryFilters,
   useActiveFilters,
 } from "./GalleryFilters";

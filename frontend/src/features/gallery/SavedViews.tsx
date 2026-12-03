@@ -2,24 +2,17 @@ import { Button, Modal, Stack, TextInput } from "@mantine/core";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
-import { type GallerySort, gallerySortLabels } from "../../../../shared/gallery-sort";
+import type { GalleryFilterValues, SavedGalleryView } from "../../../../shared/gallery-filters";
+import { gallerySortLabels } from "../../../../shared/gallery-sort";
 import type { MediaKind } from "../../types";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { preferencesQuery, useSavePreferences } from "../settings/accountPreferences";
-import { type GalleryFilterValues, emptyGalleryFilters, useActiveFilters } from "./GalleryFilters";
+import { emptyGalleryFilters, useActiveFilters } from "./GalleryFilters";
 import { galleryListingCountQuery } from "./queries";
 
-/** A gallery view the account saved: a name with the search, filters and sort it restores. */
-export interface SavedGalleryView {
-  id: string;
-  name: string;
-  search: string;
-  filters: GalleryFilterValues;
-  sort: GallerySort;
-}
 /** What the gallery shows now, as a saved view holds it. */
-type Shown = Omit<SavedGalleryView, "id" | "name">;
+type Shown = Pick<SavedGalleryView, "search" | "sort"> & { filters: GalleryFilterValues };
 
 /** Filters in one shape, so a view saved before a filter existed still matches. */
 const filtersOf = (filters: Partial<GalleryFilterValues>): GalleryFilterValues =>

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 
-import { type GalleryFilterValues, emptyGalleryFilters } from "../gallery/GalleryFilters";
+import type { GalleryFilterValues } from "../../../../shared/gallery-filters";
+import { emptyGalleryFilters } from "../gallery/GalleryFilters";
 import type { ReferenceTarget } from "./references";
 
 interface ReferenceBrowserState {

@@ -24,7 +24,7 @@ import {
   mayUseGenerationProfile,
   promptWriter,
 } from "./account-policy.js";
-import { accountPreferences } from "./account-preferences.js";
+import { accountPreferences } from "./account-preferences.ts";
 import {
   accountAccessForId,
   gatewayAccountAccess,
