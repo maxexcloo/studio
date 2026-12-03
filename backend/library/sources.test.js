@@ -12,7 +12,7 @@ import {
   plainDescription,
   resolveCivitaiModel,
   resolveHuggingFace,
-} from "./sources.js";
+} from "./sources.ts";
 
 const fixture = JSON.parse(
   fs.readFileSync(new URL("../fixtures/civitai/model-versions.json", import.meta.url), "utf8"),

@@ -7,7 +7,7 @@ import { accountAccessForId } from "./account-store.js";
 import type { createAssistant } from "./assistant.js";
 import { moveTargets, onWorkerOffline, routeJob } from "./comfy/backends.js";
 import { comfyOn } from "./comfy/comfy.js";
-import { cancelPrompt, isTransientComfyError } from "./comfy/queue.js";
+import { cancelPrompt, isTransientComfyError } from "./comfy/queue.ts";
 import { forgetComfyRun } from "./comfy/traces.js";
 import { customImageBatchSize, getCustomWorkflow, workflowOnBackend } from "./custom-workflows.ts";
 import type { DomainResponse } from "./domain/admission.ts";

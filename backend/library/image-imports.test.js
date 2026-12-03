@@ -8,7 +8,7 @@ import { createCatalogueStore } from "./catalogue.js";
 import { createImportEngine, createImportStore, publicImport } from "./imports.js";
 import { civitaiOffers } from "./offers.ts";
 import { matchImageResource } from "./routes.js";
-import { detectLink } from "./sources.js";
+import { detectLink } from "./sources.ts";
 import { findSubstitute } from "./substitutes.ts";
 
 /*

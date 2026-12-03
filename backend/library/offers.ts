@@ -11,37 +11,21 @@
 import path from "node:path";
 
 import { civitaiFileSpec, civitaiFolder, civitaiModelFiles } from "../civitai/import.js";
+import type { HfFile } from "../hf-access.ts";
 import { civitaiAvailability } from "./availability.ts";
-import { civitaiLinks } from "./sources.js";
+import {
+  type CivitaiFile,
+  type CivitaiModel,
+  type CivitaiVersion,
+  civitaiLinks,
+} from "./sources.ts";
 import { nameParts } from "./substitutes.ts";
 
-type FileMetadata = { fp?: string; size?: string };
-type CivitaiFile = {
-  hashes?: { SHA256?: string };
-  id?: number;
-  metadata?: FileMetadata;
-  name: string;
-  primary?: boolean;
-  sizeKB?: number;
-};
-type CivitaiModel = {
-  mode?: string;
-  name?: string;
-  nsfw?: boolean;
-  type?: string;
-};
-type CivitaiVersion = {
-  baseModel?: string;
-  id?: number;
-  model?: CivitaiModel;
-  modelId?: number;
-  name?: string;
-};
 type CivitaiOfferOptions = {
   familiesOf?: (base: string) => readonly string[];
   gguf?: boolean;
   limit?: number;
-  model?: CivitaiModel & { id?: number; modelVersions?: CivitaiVersion[] };
+  model?: CivitaiModel;
   now?: number;
   version?: CivitaiVersion;
 };
@@ -52,7 +36,7 @@ type HfOfferOptions = {
   limit?: number;
   repo?: string;
   revision?: string;
-  siblings?: { rfilename?: string; lfs?: { sha256?: string; size?: number }; size?: number }[];
+  siblings?: HfFile[];
 };
 type OfferRelation = "newer" | "older" | "precision" | "format";
 type Unavailable = {
@@ -64,7 +48,7 @@ type Unavailable = {
 const offerLimit = 12;
 
 /** A file's format and precision in words: "GGUF Q4_K_M", "FP8", "BF16". */
-export function variantWords(file = "", metadata: FileMetadata = {}) {
+export function variantWords(file = "", metadata: CivitaiFile["metadata"] = {}) {
   const parts = nameParts(file);
   const precision = String(metadata.fp || parts.precision || "")
     .toUpperCase()

@@ -3,7 +3,7 @@ import path from "node:path";
 import { civitaiRatingMask, isCivitaiHost } from "../../shared/civitai.ts";
 import { a1111Samplers, a1111Schedules } from "../image-metadata.ts";
 import { civitaiAvailability } from "../library/availability.ts";
-import { civitaiLinks } from "../library/sources.js";
+import { civitaiLinks } from "../library/sources.ts";
 import { modelLibraryUrl, refreshWorkerModels, workerModelFile } from "../worker-models.ts";
 import { civitaiAssetUrl, civitaiGenerationData, civitaiJson } from "./access.js";
 import { sameResourceFilename, workflowModelSources } from "./workflow.js";
@@ -286,7 +286,10 @@ export function civitaiFileSpec(version, file, { now = Date.now() } = {}) {
   };
 }
 
-/** A version's primary file as a resource. Paid, early-access and restricted files get no download spec. */
+/**
+ * A version's primary file as a resource. Paid, early-access and restricted files get no download spec.
+ * @param {number | null} [weight]
+ */
 export function versionResource(version, weight = 1, { now = Date.now() } = {}) {
   if (!Number.isSafeInteger(version?.id) || version.id < 1)
     throw new Error("Civitai did not return a model version.");
