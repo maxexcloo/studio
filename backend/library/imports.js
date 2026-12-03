@@ -23,7 +23,7 @@ import { imageRecipe, readImageMetadata } from "../image-metadata.ts";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { runtimeDatabase } from "../persistence/runtime.ts";
 import { logger } from "../runtime/crash-log.ts";
-import { catalogueKinds } from "./catalogue.js";
+import { catalogueKinds } from "./catalogue.ts";
 import { gradeImport, presetGrade } from "./grade.js";
 import { publicOffers } from "./offers.ts";
 
@@ -304,7 +304,7 @@ const fileTitle = (name) =>
  *   inspect(want, {verify})               {status: installed|missing|conflict, unverified?}
  *   downloads()                           model/downloads.ts downloadState()
  *   startDownload(spec)                   library/downloads.js startLibraryDownload
- *   catalogue                             library/catalogue.js store (edit)
+ *   catalogue                             library/catalogue.ts store (edit)
  *   importImage(url)                      a saved image: the matched preset (preset-routes.ts)
  *   resolvePreset(id, {verify})           a saved image again, matched
  *   matchImage(item)                      a dropped image's recipe resource → {name, version, want, spec?, unavailable?, nameOnly?, unsourced?, note}

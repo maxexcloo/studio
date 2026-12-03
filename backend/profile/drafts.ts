@@ -21,7 +21,7 @@ import { isObject } from "../domain/values.ts";
  *
  * Everything that talks to the outside is injected, so tests need no worker or gateway.
  */
-import { catalogueKinds } from "../library/catalogue.js";
+import { catalogueKinds } from "../library/catalogue.ts";
 import type { validateProfileText } from "./editor.ts";
 import type { guideStore } from "./store.ts";
 

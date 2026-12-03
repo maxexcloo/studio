@@ -6,7 +6,7 @@ import test from "node:test";
 
 import express from "express";
 
-import { createCatalogueStore } from "./catalogue.js";
+import { createCatalogueStore } from "./catalogue.ts";
 import { createImportStore } from "./imports.js";
 import {
   imageFromUpload,

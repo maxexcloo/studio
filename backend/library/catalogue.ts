@@ -17,7 +17,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { loraRoles, loraTypes } from "../../shared/profiles.ts";
+import { type LoraConstraints, loraRoles, loraTypes } from "../../shared/profiles.ts";
 import { isObject } from "../domain/values.ts";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { readJsonFile, writeJsonFile } from "../persistence/json-store.ts";
@@ -34,18 +34,116 @@ export const catalogueKinds = Object.freeze({
   ultralytics_bbox: "detector",
 });
 const editOrigins = new Set(["admin", "import", "ai", "chat"]);
-const layerNames = ["definitions", "provider", "manifest"];
 const historyLimit = 20;
-const sha = (value) =>
+type Links = { civitaiCom?: string; civitaiRed?: string; hf?: string };
+type Strength = Partial<Record<"default" | "min" | "max" | "step", number>>;
+type Source = {
+  fileId?: number;
+  modelId?: number;
+  path?: string;
+  provider: string;
+  repo?: string;
+  revision?: string;
+  versionId?: number;
+};
+type Licence = { name: string; commercial: boolean | null; restrictions: string[] };
+type Fields = {
+  baseModel?: string;
+  bytes?: number;
+  compatibility?: LoraConstraints;
+  description?: string;
+  families?: string[];
+  guidance?: string;
+  hidden?: boolean;
+  licence?: Licence;
+  links?: Links;
+  modelType?: string;
+  negative?: string;
+  note?: string;
+  removed?: boolean;
+  role?: (typeof loraRoles)[number];
+  sha256?: string;
+  source?: Source;
+  strength?: Strength;
+  tags?: string[];
+  title?: string;
+  triggers?: string[];
+  type?: (typeof loraTypes)[number];
+  unavailableReason?: string;
+  uncensored?: boolean | null;
+  version?: string;
+};
+type ProviderDownload = Pick<
+  Fields,
+  | "baseModel"
+  | "bytes"
+  | "compatibility"
+  | "description"
+  | "modelType"
+  | "note"
+  | "role"
+  | "uncensored"
+  | "version"
+  | "sha256"
+> & {
+  file?: string;
+  folder: string;
+  id: string;
+  label?: string;
+  sourceUrl?: string;
+  strengthRange?: Strength;
+  trainedWords?: string[];
+};
+type ManifestEntry = { path: string; sha256: string; size: number; source?: string; url?: string };
+type EditHistory = { at: string; by: string; patch: Record<string, unknown> };
+type Edit = {
+  aiDrafted?: boolean;
+  by: string;
+  editedAt: string;
+  fields: Fields & Record<string, unknown>;
+  history: EditHistory[];
+  origin: string;
+};
+type CatalogueEntry = Omit<Fields, "source"> & {
+  by: string;
+  editedAt: string;
+  file: string;
+  folder: string;
+  history: EditHistory[];
+  kind: (typeof catalogueKinds)[keyof typeof catalogueKinds];
+  origin: string;
+  source: Source | null;
+};
+type CatalogueState = {
+  version: 1;
+  entries: Record<string, CatalogueEntry>;
+  edits: Record<string, Edit>;
+  layers: {
+    definitions: Record<string, Fields>;
+    manifest: Record<string, ManifestEntry>;
+    provider: Record<string, ProviderDownload>;
+  };
+  migratedAt?: string;
+  signatures: { manifest?: string };
+  syncedAt?: string;
+};
+type StoreOptions = {
+  dataDir?: string;
+  environment?: NodeJS.ProcessEnv;
+  familiesFromMetadata?: (metadata: Record<string, unknown>) => string[];
+  log?: Pick<typeof logger, "info">;
+};
+type SyncPlan = { changed: string[]; counts: Record<string, number> };
+const sha = (value: unknown) =>
   /^[a-f0-9]{64}$/i.test(String(value || "")) ? String(value).toLowerCase() : "";
-const text = (value, limit = 300) =>
+const text = (value: unknown, limit = 300) =>
   typeof value === "string" ? value.trim().slice(0, limit) : "";
-const list = (value, limit = 30, size = 120) =>
+const list = (value: unknown, limit = 30, size = 120): string[] =>
   (Array.isArray(value) ? value : [])
     .filter((item) => typeof item === "string" && item.trim() && item.trim() !== "[]")
     .map((item) => item.trim().slice(0, size))
     .slice(0, limit);
-const safeKey = (folder, file) => {
+const safeKey = (folder: string, file?: string) => {
   const parts = String(file || "").split("/");
   if (
     !Object.hasOwn(catalogueKinds, folder) ||
@@ -57,13 +155,13 @@ const safeKey = (folder, file) => {
 };
 
 /** `folder/file` split back into its parts. */
-export function splitCatalogueKey(key) {
+export function splitCatalogueKey(key: unknown) {
   const [folder, ...rest] = String(key || "").split("/");
   return { folder, file: rest.join("/") };
 }
 
 /** Links from any URL a source gives: civitai.com, civitai.red or Hugging Face. */
-function linksFrom(url) {
+function linksFrom(url: unknown): Links {
   if (typeof url !== "string" || !/^https:\/\//i.test(url)) return {};
   let host = "";
   try {
@@ -78,7 +176,7 @@ function linksFrom(url) {
 }
 
 /** Provider source fields from a download spec's id: civitai:<version>:<file> or hf:<repo>:<revision>:<path>. */
-function providerSource(spec) {
+function providerSource(spec: ProviderDownload): Source | null {
   const civitai = /^civitai:(\d+):(\d+)$/.exec(spec?.id || "");
   if (civitai) {
     const modelId = /\/models\/(\d+)/.exec(spec.sourceUrl || "")?.[1];
@@ -95,8 +193,8 @@ function providerSource(spec) {
 }
 
 /** The retired lora-catalogue.json entry shape (lora/info.ts reads it) from Entry-shaped fields. */
-function rawFromEdit(edit = {}) {
-  const raw = {};
+function rawFromEdit(edit: Fields = {}) {
+  const raw: Record<string, unknown> = {};
   for (const key of [
     "title",
     "baseModel",
@@ -109,13 +207,14 @@ function rawFromEdit(edit = {}) {
     "type",
     "hidden",
     "unavailableReason",
-  ])
+  ] as const)
     if (edit[key] !== undefined) raw[key] = edit[key];
   if (edit.triggers !== undefined) raw.triggers = edit.triggers;
   if (edit.families !== undefined) raw.families = edit.families;
   if (edit.tags !== undefined) raw.tags = edit.tags;
   if (edit.compatibility !== undefined) raw.compatibility = edit.compatibility;
-  if (Number.isFinite(edit.strength?.default)) raw.recommendedStrength = edit.strength.default;
+  const recommended = edit.strength?.default;
+  if (Number.isFinite(recommended)) raw.recommendedStrength = recommended;
   if (
     isObject(edit.strength) &&
     Number.isFinite(edit.strength.min) &&
@@ -165,9 +264,9 @@ const provenanceFields = new Set(["sha256", "bytes", "source"]);
  * An edit patch reduced to the fields Studio may change, each in its stored form. Throws on
  * anything else. `provenance` (imports only) also accepts the file's hash, size and source.
  */
-function cleanCataloguePatch(patch, { provenance = false } = {}) {
+function cleanCataloguePatch(patch: unknown, { provenance = false } = {}) {
   if (!isObject(patch)) throw new Error("A catalogue change is an object of fields.");
-  const clean = {};
+  const clean: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(patch)) {
     if (key === "notes") {
       clean.note = text(value, 500);
@@ -181,12 +280,12 @@ function cleanCataloguePatch(patch, { provenance = false } = {}) {
     }
     switch (key) {
       case "type":
-        if (!loraTypes.includes(value))
+        if (!loraTypes.some((type) => type === value))
           throw new Error("type must be slider, style, character or concept.");
         clean.type = value;
         break;
       case "modelType":
-        if (!["original", "finetune"].includes(value))
+        if (value !== "original" && value !== "finetune")
           throw new Error("modelType must be original or finetune.");
         clean.modelType = value;
         break;
@@ -208,17 +307,17 @@ function cleanCataloguePatch(patch, { provenance = false } = {}) {
         clean.removed = true;
         break;
       case "role":
-        if (!loraRoles.includes(value))
+        if (!loraRoles.some((role) => role === value))
           throw new Error("role must be effect, acceleration or supporting.");
         clean.role = value;
         break;
       case "strength": {
         if (!isObject(value)) throw new Error("strength is {default, min, max}.");
-        const strength = Object.fromEntries(
-          ["default", "min", "max", "step"]
-            .filter((part) => Number.isFinite(value[part]))
-            .map((part) => [part, value[part]]),
-        );
+        const strength: Strength = {};
+        for (const part of ["default", "min", "max", "step"] as const) {
+          const number = value[part];
+          if (typeof number === "number" && Number.isFinite(number)) strength[part] = number;
+        }
         if (
           strength.min !== undefined &&
           strength.max !== undefined &&
@@ -245,9 +344,10 @@ function cleanCataloguePatch(patch, { provenance = false } = {}) {
       case "links": {
         if (!isObject(value)) throw new Error("links is {civitaiCom, civitaiRed, hf}.");
         clean.links = Object.fromEntries(
-          ["civitaiCom", "civitaiRed", "hf"]
-            .filter((part) => typeof value[part] === "string" && /^https:\/\//i.test(value[part]))
-            .map((part) => [part, value[part]]),
+          ["civitaiCom", "civitaiRed", "hf"].flatMap((part) => {
+            const url = value[part];
+            return typeof url === "string" && /^https:\/\//i.test(url) ? [[part, url]] : [];
+          }),
         );
         break;
       }
@@ -269,18 +369,26 @@ function cleanCataloguePatch(patch, { provenance = false } = {}) {
         clean.sha256 = sha(value);
         break;
       case "bytes":
-        if (!Number.isSafeInteger(value) || value < 0) throw new Error("bytes is a whole number.");
+        if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+          throw new Error("bytes is a whole number.");
         clean.bytes = value;
         break;
       case "source": {
-        if (!isObject(value) || !["civitai", "hf", "manifest", "manual"].includes(value.provider))
+        if (
+          !isObject(value) ||
+          !["civitai", "hf", "manifest", "manual"].some((provider) => provider === value.provider)
+        )
           throw new Error("source is {provider: civitai|hf|manifest|manual, …}.");
-        const source = { provider: value.provider };
-        for (const part of ["modelId", "versionId", "fileId"])
-          if (Number.isSafeInteger(value[part]) && value[part] > 0) source[part] = value[part];
-        for (const part of ["repo", "revision", "path"])
-          if (typeof value[part] === "string" && value[part].trim())
-            source[part] = value[part].trim().slice(0, 300);
+        const source: Source = { provider: value.provider as string };
+        for (const part of ["modelId", "versionId", "fileId"] as const) {
+          const number = value[part];
+          if (typeof number === "number" && Number.isSafeInteger(number) && number > 0)
+            source[part] = number;
+        }
+        for (const part of ["repo", "revision", "path"] as const) {
+          const name = value[part];
+          if (typeof name === "string" && name.trim()) source[part] = name.trim().slice(0, 300);
+        }
         clean.source = source;
         break;
       }
@@ -291,7 +399,7 @@ function cleanCataloguePatch(patch, { provenance = false } = {}) {
   return clean;
 }
 
-function readSource(file) {
+function readSource(file: string): { signature: string; value: unknown } {
   try {
     const stat = fs.statSync(file);
     return {
@@ -299,7 +407,7 @@ function readSource(file) {
       value: JSON.parse(fs.readFileSync(file, "utf8")),
     };
   } catch (error) {
-    return error.code === "ENOENT"
+    return (error as NodeJS.ErrnoException).code === "ENOENT"
       ? { signature: "", value: undefined }
       : { signature: "unreadable", value: undefined };
   }
@@ -311,26 +419,26 @@ export function createCatalogueStore({
   environment = process.env,
   familiesFromMetadata = () => [],
   log = logger,
-} = {}) {
+}: StoreOptions = {}) {
   const file = path.join(dataDir, "library", "catalogue.json");
   const manifestPrefix = () =>
     String(environment.STUDIO_MODEL_MANIFEST_PREFIX || "").replace(/^\/+/, "");
-  const sources = { manifest: () => path.join(dataDir, "config", "models.json") };
-  let state = null;
-  let hashIndex = null;
+  const manifestFile = path.join(dataDir, "config", "models.json");
+  let state: CatalogueState | null = null;
+  let hashIndex: Map<string, string[]> | null = null;
   let checkedAt = 0;
 
-  const empty = () => ({
+  const empty = (): CatalogueState => ({
     version: 1,
     entries: {},
-    layers: Object.fromEntries(layerNames.map((name) => [name, {}])),
+    layers: { definitions: {}, manifest: {}, provider: {} },
     signatures: {},
     edits: {},
   });
   function load() {
     if (state) return state;
     try {
-      const saved = readJsonFile(file);
+      const saved = readJsonFile(file) as CatalogueState | undefined;
       state =
         isObject(saved) && saved.version === 1
           ? { ...empty(), ...saved, layers: { ...empty().layers, ...saved.layers } }
@@ -344,9 +452,9 @@ export function createCatalogueStore({
   }
 
   /** The manifest's content as its layer stores it, keyed by catalogue key. */
-  function layerFrom(value) {
+  function layerFrom(value: unknown) {
     if (!Array.isArray(value)) return null;
-    const layer = {};
+    const layer: Record<string, ManifestEntry> = {};
     const prefix = manifestPrefix();
     for (const entry of value) {
       if (
@@ -374,13 +482,13 @@ export function createCatalogueStore({
   }
 
   /** Rebuilds one key's entry after an edit, leaving it out while it is removed. */
-  function place(current, key) {
+  function place(current: CatalogueState, key: string) {
     if (current.edits[key]?.fields?.removed) delete current.entries[key];
     else current.entries[key] = build(key, current);
   }
 
   /** The merged entry for one key, from every layer and Studio's edits. */
-  function build(key, current) {
+  function build(key: string, current: CatalogueState): CatalogueEntry {
     const { folder, file: name } = splitCatalogueKey(key);
     const { layers, edits } = current;
     const definition = layers.definitions[key] || null;
@@ -391,7 +499,7 @@ export function createCatalogueStore({
     const manifest = layers.manifest[key] || null;
     const edit = edits[key] || null;
     const fields = { ...definition, ...edit?.fields };
-    const pick = (field, ...values) =>
+    const pick = <K extends keyof Fields>(field: K, ...values: Fields[K][]) =>
       fields[field] !== undefined && fields[field] !== null
         ? fields[field]
         : values.find((value) => value !== undefined && value !== "" && value !== null);
@@ -410,7 +518,7 @@ export function createCatalogueStore({
         : { provider: "manual" };
     const origin = edit?.origin || (definition ? "seed" : provider ? "import" : "manifest");
     const entry = {
-      kind: catalogueKinds[folder],
+      kind: catalogueKinds[folder as keyof typeof catalogueKinds],
       folder,
       file: name,
       sha256: pick("sha256", sha(provider?.sha256), manifest?.sha256) || "",
@@ -419,7 +527,7 @@ export function createCatalogueStore({
       version: pick("version", text(provider?.version, 200)) || "",
       baseModel,
       ...(pick("type") ? { type: pick("type") } : {}),
-      ...(["original", "finetune"].includes(pick("modelType", provider?.modelType))
+      ...(["original", "finetune"].includes(pick("modelType", provider?.modelType) ?? "")
         ? { modelType: pick("modelType", provider?.modelType) }
         : {}),
       families:
@@ -434,7 +542,7 @@ export function createCatalogueStore({
         fields.strength ||
         (range
           ? Object.fromEntries(
-              ["default", "min", "max", "step"]
+              (["default", "min", "max", "step"] as const)
                 .filter((part) => Number.isFinite(range[part]))
                 .map((part) => [part, range[part]]),
             )
@@ -475,7 +583,7 @@ export function createCatalogueStore({
     return entry;
   }
 
-  function rebuild(current) {
+  function rebuild(current: CatalogueState) {
     const keys = new Set([
       ...Object.keys(current.layers.definitions),
       ...Object.keys(current.layers.manifest),
@@ -496,40 +604,36 @@ export function createCatalogueStore({
   /** What syncing would change, without writing: per source, whether it changed and how many keys it holds. */
   function plan() {
     const current = load();
-    const changes = {};
-    for (const [name, source] of Object.entries(sources)) {
-      const read = readSource(source());
-      if (
-        !read.signature ||
-        read.signature === "unreadable" ||
-        read.signature === current.signatures[name]
-      )
-        continue;
-      const layer = layerFrom(read.value);
-      if (layer) changes[name] = { signature: read.signature, layer };
-    }
-    return changes;
+    const read = readSource(manifestFile);
+    if (
+      !read.signature ||
+      read.signature === "unreadable" ||
+      read.signature === current.signatures.manifest
+    )
+      return null;
+    const layer = layerFrom(read.value);
+    return layer ? { signature: read.signature, layer } : null;
   }
 
   /**
    * Brings the catalogue up to date with the manifest: a changed manifest replaces its layer, a
    * missing one keeps its last layer. Writes only when something changed. Returns whether it did.
    */
-  function sync({ dryRun = false } = {}) {
+  function sync(options: { dryRun: true }): SyncPlan;
+  function sync(options?: { dryRun?: false }): boolean;
+  function sync({ dryRun = false }: { dryRun?: boolean } = {}): SyncPlan | boolean {
     const current = load();
-    const changes = plan();
+    const change = plan();
     const first = !fs.existsSync(file);
     if (dryRun)
       return {
-        changed: Object.keys(changes),
-        counts: Object.fromEntries(
-          Object.entries(changes).map(([name, item]) => [name, Object.keys(item.layer).length]),
-        ),
+        changed: change ? ["manifest"] : [],
+        counts: change ? { manifest: Object.keys(change.layer).length } : {},
       };
-    if (!Object.keys(changes).length && !first) return false;
-    for (const [name, item] of Object.entries(changes)) {
-      current.layers[name] = item.layer;
-      current.signatures[name] = item.signature;
+    if (!change && !first) return false;
+    if (change) {
+      current.layers.manifest = change.layer;
+      current.signatures.manifest = change.signature;
     }
     current.migratedAt ||= new Date().toISOString();
     rebuild(current);
@@ -562,8 +666,8 @@ export function createCatalogueStore({
    * values in its history (last 20) so the change can be undone. A null field clears an edit.
    */
   function edit(
-    key,
-    patch,
+    key: string,
+    patch: unknown,
     { by = "", origin = "admin", aiDrafted = false, provenance = false } = {},
   ) {
     const { folder, file: name } = splitCatalogueKey(key);
@@ -574,7 +678,7 @@ export function createCatalogueStore({
     const current = fresh();
     const previous = current.edits[key] || { fields: {}, history: [] };
     const fields = { ...previous.fields };
-    const undo = {};
+    const undo: Record<string, unknown> = {};
     for (const [field, value] of Object.entries(clean)) {
       undo[field] = Object.hasOwn(previous.fields, field) ? previous.fields[field] : null;
       if (value === null) delete fields[field];
@@ -598,13 +702,13 @@ export function createCatalogueStore({
   }
 
   /** The provider download spec recorded under `id`, or null. */
-  function download(id) {
+  function download(id: string) {
     const { provider } = load().layers;
     return Object.hasOwn(provider, id) ? provider[id] : null;
   }
 
   /** Records a provider download's spec under its id; its file's entry gains the provider details. */
-  function rememberDownload(spec) {
+  function rememberDownload(spec: ProviderDownload) {
     const current = load();
     current.layers.provider[spec.id] = structuredClone(spec);
     const key = safeKey(spec.folder, spec.file);
@@ -614,7 +718,7 @@ export function createCatalogueStore({
   }
 
   /** Undoes the newest change to an entry, recorded as a change of its own. */
-  function undo(key, { by = "" } = {}) {
+  function undo(key: string, { by = "" } = {}) {
     const current = fresh();
     const previous = current.edits[key];
     const last = previous?.history?.at(-1);
@@ -638,7 +742,7 @@ export function createCatalogueStore({
   }
 
   /** Clears AI-Drafted on an entry (an administrator reviewed it). */
-  function approve(key, { by = "" } = {}) {
+  function approve(key: string, { by = "" } = {}) {
     const current = fresh();
     if (!current.edits[key]?.aiDrafted) return current.entries[key] || null;
     const { aiDrafted: _drafted, ...rest } = current.edits[key];
@@ -649,9 +753,9 @@ export function createCatalogueStore({
   }
 
   const entries = ({ throttleMs = 0 } = {}) => fresh(throttleMs).entries;
-  const entry = (key) => entries()[key] || null;
+  const entry = (key: string) => entries()[key] || null;
   /** Catalogue keys whose recorded SHA-256 is `hex`. */
-  function byHash(hex) {
+  function byHash(hex: unknown) {
     const current = fresh(1000);
     if (!hashIndex) {
       hashIndex = new Map();
@@ -668,7 +772,7 @@ export function createCatalogueStore({
    */
   function loraView() {
     const current = fresh();
-    const catalogue = {};
+    const catalogue: Record<string, ReturnType<typeof rawFromEdit>> = {};
     for (const key of new Set([
       ...Object.keys(current.layers.definitions),
       ...Object.keys(current.edits),
@@ -696,15 +800,18 @@ export function createCatalogueStore({
     download,
     rememberDownload,
     loraView,
-    manifestFile: () => sources.manifest(),
+    manifestFile: () => manifestFile,
     plan: () => sync({ dryRun: true }),
   };
 }
 
-const stores = new Map();
+const stores = new Map<string, ReturnType<typeof createCatalogueStore>>();
 /** The shared store for a data folder: one writer per catalogue file. */
-export function catalogueStore(options = {}) {
+export function catalogueStore(options: StoreOptions = {}) {
   const dir = options.dataDir || currentDataDir();
-  if (!stores.has(dir)) stores.set(dir, createCatalogueStore({ ...options, dataDir: dir }));
-  return stores.get(dir);
+  const existing = stores.get(dir);
+  if (existing) return existing;
+  const store = createCatalogueStore({ ...options, dataDir: dir });
+  stores.set(dir, store);
+  return store;
 }

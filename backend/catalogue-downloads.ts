@@ -792,7 +792,7 @@ const downloadSources: Record<string, [Record<string, DownloadPart[]>, string]> 
 };
 
 /**
- * Catalogue entries (library/catalogue.js) with each installed catalogue download's and SeedVR2
+ * Catalogue entries (library/catalogue.ts) with each installed catalogue download's and SeedVR2
  * weight's Hugging Face source filled in, so the update check covers them. An entry with its own
  * provider source, or with another file's hash under the same name, keeps what it has; the first
  * build of a name wins.

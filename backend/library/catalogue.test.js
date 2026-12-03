@@ -8,7 +8,7 @@ import { loraCompatibility, loraDefaultStrength } from "../../shared/profiles.ts
 import { enrichLocalLoraInfo } from "../lora/catalogue.ts";
 import { strengthRange } from "../lora/policy.ts";
 import { mcpLoras, prepareLoras } from "../mcp/controls.ts";
-import { createCatalogueStore } from "./catalogue.js";
+import { createCatalogueStore } from "./catalogue.ts";
 
 const hex = (digit) => digit.repeat(64);
 const quiet = { info: () => {}, warn: () => {} };

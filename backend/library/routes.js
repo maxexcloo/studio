@@ -52,7 +52,7 @@ import {
   workerInventory,
   workerModelFile,
 } from "../worker-models.ts";
-import { catalogueKinds, splitCatalogueKey } from "./catalogue.js";
+import { catalogueKinds, splitCatalogueKey } from "./catalogue.ts";
 import {
   catalogueInstallSource,
   resolveCatalogueInstall,
