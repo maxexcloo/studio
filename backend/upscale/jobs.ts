@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { type UpscaleEngine, upscaleEngines } from "../../shared/upscale.ts";
 import { workerUrl } from "../comfy/backends.js";
 import { comfy, comfyOn, normalizeComfyError } from "../comfy/comfy.js";
-import { cancelPrompt, promptTracker } from "../comfy/queue.js";
+import { cancelPrompt, promptTracker } from "../comfy/queue.ts";
 import { forgetComfyRun } from "../comfy/traces.js";
 import type { getCustomWorkflow } from "../custom-workflows.ts";
 import type { OwnedJob } from "../domain/store.ts";
@@ -276,11 +276,11 @@ export async function runUpscaleJob(
       }
       // A blip in the connection is waited out; a minute of silence or a dropped run ends it.
       const checked = await tracker.check();
-      if (checked.state === "reconnecting" && "delayMs" in checked) {
+      if (checked.state === "reconnecting") {
         await delay(checked.delayMs);
         continue;
       }
-      if (checked.state === "done" && "entry" in checked) {
+      if (checked.state === "done") {
         const outputs = outputsFrom(worker!, {
           outputs: { 9: checked.entry?.outputs?.["9"] || {} },
         });
