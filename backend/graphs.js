@@ -4,7 +4,7 @@ import { activeLora } from "../shared/profiles.ts";
 import { snapDimension } from "../shared/resolution.ts";
 import { accountOutputSubfolder } from "./account-ownership.js";
 import { getCustomWorkflow } from "./custom-workflows.js";
-import { outputFolderName } from "./data-names.js";
+import { outputFolderName } from "./domain/data-names.ts";
 import { inpaintGraph } from "./inpaint.js";
 import { radianceLorasForBase, workflowLoraBase } from "./lora/radiance.js";
 import { isRadianceNode, radianceNodeSizeStep } from "./providers/radiance.ts";
@@ -180,7 +180,7 @@ function applyRadianceLoraStacks(graph, body, workflow) {
 
 /**
  * Points every save node (SaveImage, SaveVideo, VHS_VideoCombine and anything
- * else with a filename_prefix) at Studio's output folder (data-names.js), or an account's folder.
+ * else with a filename_prefix) at Studio's output folder (domain/data-names.ts), or an account's folder.
  */
 export function saveIntoStudioFolder(graph, ownerId = "") {
   const accountPrefix = accountOutputSubfolder(ownerId);

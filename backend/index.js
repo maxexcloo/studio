@@ -83,6 +83,7 @@ import { createIssues } from "./domain/issues.ts";
 import { createProjects } from "./domain/projects.ts";
 import { workerLoads } from "./domain/queue-eta.ts";
 import { createReflection, registerReflectionRoutes } from "./domain/reflection.ts";
+import { registerResultSetRoutes, setPrompts } from "./domain/result-sets.ts";
 import { createReview } from "./domain/review.ts";
 import { registerMaintenanceRoutes, registerQueueRoutes } from "./domain/routes.ts";
 import { Store, queuePriority } from "./domain/store.ts";
@@ -223,7 +224,6 @@ import {
   smallImage,
 } from "./references.js";
 import { hostAllowed, requestGuard } from "./request-guard.js";
-import { registerResultSetRoutes, setPrompts } from "./result-sets.js";
 import { adminRefusal, requireAdmin, routeErrors } from "./route-access.js";
 import { registerMigrationRoutes } from "./runtime-migrations.js";
 import { loadRuntime, registerRuntimeStatus } from "./runtime/bootstrap.ts";

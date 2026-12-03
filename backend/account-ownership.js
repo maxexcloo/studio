@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { accountFolder } from "./data-names.js";
+import { accountFolder } from "./domain/data-names.ts";
 import { digest } from "./values.js";
 
 /** The authenticated server identity is the only source of a content owner ID. */

@@ -1,10 +1,10 @@
 import path from "node:path";
 
 /** A resolved native path for comparisons. */
-export const pathKey = (value) => path.resolve(String(value || ""));
+export const pathKey = (value: unknown) => path.resolve(String(value || ""));
 
 /** Whether a native path is inside a folder, optionally including the folder itself. */
-export function isInside(base, file, { orSame = false } = {}) {
+export function isInside(base: unknown, file: unknown, { orSame = false } = {}) {
   if (!base || !file) return false;
   const relative = path.relative(pathKey(base), pathKey(file));
   return relative

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isInside, pathKey } from "./paths.js";
+import { isInside, pathKey } from "./domain/paths.ts";
 
 test("POSIX paths keep their case", () => {
   assert.equal(isInside("/", "/x.png"), true);

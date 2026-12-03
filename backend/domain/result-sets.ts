@@ -1,22 +1,31 @@
 // Variations of a selected image or its set, written by the queue's prompt stage.
 import { randomUUID } from "node:crypto";
 
-import { recreationPrompt } from "../shared/media.ts";
-import { directRoute } from "./domain/direct-route.ts";
-import { queuePriority } from "./domain/store.ts";
-import { recreateSource } from "./gallery/recreate.js";
+import type { MediaItem, Profile } from "../../frontend/src/types.ts";
+import { recreationPrompt } from "../../shared/media.ts";
+import type { GenerationInput } from "../../shared/queue.ts";
+import { recreateSource } from "../gallery/recreate.js";
+import type { GenerationScope, createGenerationAdmission } from "./admission.ts";
+import { type RouteAccount, directRoute } from "./direct-route.ts";
+import { type OwnedJob, type Store, queuePriority } from "./store.ts";
 
 const variations = 2;
-const imagePrompt = (selected, source) =>
-  selected.jobId
+type ResultItem = (ownerId: string, id: string) => MediaItem | undefined;
+const setOf = (input: GenerationInput) => input.resultSet as MediaItem["resultSet"];
+const writingOf = (input: GenerationInput) =>
+  input.writing as { kind?: string; scope?: string } | undefined;
+const imagePrompt = (selected: MediaItem, source: OwnedJob) => {
+  const prompt = selected.jobId
     ? selected.prompt || source.input.prompt || selected.settings?.typedPrompt
     : recreationPrompt(selected) || source.input.prompt;
+  return typeof prompt === "string" ? prompt : undefined;
+};
 
 /** The exact selected image, or a set's source lineage, with earlier variations for variety. */
-export function setPrompts(store, job, item) {
-  if (job.input.writing?.scope === "image") {
-    const source = store.job(job.ownerId, job.parentJobId);
-    const selected = item(job.ownerId, job.parentItemId);
+export function setPrompts(store: Pick<Store, "job" | "jobs">, job: OwnedJob, item: ResultItem) {
+  if (writingOf(job.input)?.scope === "image") {
+    const source = job.parentJobId ? store.job(job.ownerId, job.parentJobId) : undefined;
+    const selected = job.parentItemId ? item(job.ownerId, job.parentItemId) : undefined;
     const sourceMatches =
       selected?.jobId === source?.id ||
       (!selected?.jobId &&
@@ -42,22 +51,23 @@ export function setPrompts(store, job, item) {
         .filter(
           (other) =>
             other.parentItemId === selected.id &&
-            other.input.writing?.scope === "image" &&
+            writingOf(other.input)?.scope === "image" &&
             other.input.prompt,
         )
         .map((other) => String(other.input.prompt)),
     };
   }
-  const id = job.input.resultSet?.id;
+  const id = setOf(job.input)?.id;
   let source = job;
   const seen = new Set();
-  while (source.input.writing?.kind === "set") {
+  while (writingOf(source.input)?.kind === "set") {
     if (!source.parentJobId || seen.has(source.id))
       throw new Error("That result set's source is unavailable.");
     seen.add(source.id);
-    source = store.job(job.ownerId, source.parentJobId);
-    if (!source || source.sessionId !== job.sessionId || source.input.resultSet?.id !== id)
+    const parent = store.job(job.ownerId, source.parentJobId);
+    if (!parent || parent.sessionId !== job.sessionId || setOf(parent.input)?.id !== id)
       throw new Error("That result set's source is unavailable.");
+    source = parent;
   }
   return {
     source: source.input.prompt,
@@ -65,7 +75,7 @@ export function setPrompts(store, job, item) {
       .jobs(job.ownerId, job.sessionId)
       .filter(
         (other) =>
-          other.input.resultSet?.id === id &&
+          setOf(other.input)?.id === id &&
           other.input.prompt &&
           other.input.prompt !== source.input.prompt,
       )
@@ -79,7 +89,23 @@ export function setPrompts(store, job, item) {
  * anchors variations to that exact image instead, including images outside a result set. `item(ownerId, id)` is
  * the owner's visible gallery item; `admit` is domain/admission.ts's.
  */
-export function registerResultSetRoutes(app, { store, admit, item, defaultImageProfile }) {
+export function registerResultSetRoutes(
+  app: object,
+  {
+    store,
+    admit,
+    item,
+    defaultImageProfile,
+  }: {
+    store: Store;
+    admit: ReturnType<typeof createGenerationAdmission>;
+    item: ResultItem;
+    defaultImageProfile(
+      ownerId: string,
+      account: RouteAccount,
+    ): Promise<Pick<Profile, "id" | "model" | "workflow"> | undefined>;
+  },
+) {
   directRoute(app, "POST", "/api/result-sets/more", async (account, { body }) => {
     if (body?.scope !== undefined && !["image", "set"].includes(body.scope))
       return { status: 400, payload: { error: "Choose image or set scope." } };
@@ -99,7 +125,7 @@ export function registerResultSetRoutes(app, { store, admit, item, defaultImageP
       if (!profile) return { status: 409, payload: { error: "No image model is available." } };
       job = recreateSource(store, found, prompt);
     }
-    if (!job)
+    if (!job || !found)
       return {
         status: 404,
         payload: {
@@ -107,10 +133,10 @@ export function registerResultSetRoutes(app, { store, admit, item, defaultImageP
         },
       };
     const members = set
-      ? store.jobs(ownerId, job.sessionId).filter((other) => other.input.resultSet?.id === set.id)
+      ? store.jobs(ownerId, job.sessionId).filter((other) => setOf(other.input)?.id === set.id)
       : [];
     const next =
-      Math.max(-1, ...members.map((other) => Number(other.input.resultSet.index) || 0)) + 1;
+      Math.max(-1, ...members.map((other) => Number(setOf(other.input)?.index) || 0)) + 1;
     const {
       clientJobId: _id,
       writing: _writing,
@@ -141,10 +167,10 @@ export function registerResultSetRoutes(app, { store, admit, item, defaultImageP
           writing: { kind: "set", ...(image ? { scope: "image" } : {}) },
           ...(set ? { resultSet: { ...kept, index: next + offset } } : {}),
         },
-        account,
+        account ?? undefined,
         {
           sessionId: job.sessionId,
-          operation: job.operation,
+          operation: job.operation as GenerationScope["operation"],
           parentJobId: job.id,
           parentItemId: found.id,
         },

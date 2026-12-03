@@ -10,8 +10,8 @@ import { recordBelongsToAccount } from "../account-ownership.js";
 import { localOutputFile } from "../comfy/comfy.js";
 import { logWarning } from "../crash-log.js";
 import { dataDir } from "../data-dir.js";
+import { generationRecord } from "../domain/generation-record.ts";
 import { createResultNumbers } from "../domain/result-numbers.ts";
-import { generationRecord } from "../generation-record.js";
 import { mediaFile, mediaParams, mediaPath, mediaUrls, videoPattern } from "../media-paths.js";
 import {
   chatConversation,

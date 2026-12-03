@@ -5,4 +5,4 @@ export const outputFolderName = "studio";
 export const agentSignInSocketName = ".agent-sign-in.sock";
 
 /** An account's own output folder. */
-export const accountFolder = (ownerHash) => `${outputFolderName}/accounts/${ownerHash}`;
+export const accountFolder = (ownerHash: string) => `${outputFolderName}/accounts/${ownerHash}`;
