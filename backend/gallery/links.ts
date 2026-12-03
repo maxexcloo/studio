@@ -4,8 +4,8 @@ import net from "node:net";
 import { Agent, fetch as undiciFetch } from "undici";
 
 import { mayUseFeature } from "../account-policy.ts";
-import { promptAssistantOff } from "../assistant-routes.ts";
-import { directRoute } from "../domain/direct-route.ts";
+import { type describeExternalImage, promptAssistantOff } from "../assistant-routes.ts";
+import { type RouteAccount, directRoute } from "../domain/direct-route.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { localRefusal } from "../http/route-access.ts";
 import { detectLink } from "../library/sources.js";
@@ -25,6 +25,23 @@ import {
  * Library import, for administrators (library/routes.js `importLink`); any other link must be an
  * image or video itself, saved as one upload. Direct links are fetched only from public addresses.
  */
+type UploadItem = Awaited<ReturnType<typeof saveUpload>>["item"];
+type MediaResponse = Pick<Awaited<ReturnType<typeof undiciFetch>>, "body" | "headers">;
+type MediaFetch = (link: string) => Promise<MediaResponse>;
+type SourceImage = Parameters<typeof describeExternalImage>[2];
+type LinkOptions = {
+  importLink(account: RouteAccount, url: string): Promise<unknown>;
+  uploaded?: (item: UploadItem) => void;
+  fetchReddit?: typeof fetch;
+  fetchMedia?: MediaFetch;
+  describeImage?: (
+    account: RouteAccount,
+    image: SourceImage,
+  ) => ReturnType<typeof describeExternalImage>;
+};
+type AddressFamily = number | string;
+type Lookup = NonNullable<net.TcpNetConnectOpts["lookup"]>;
+
 const mediaMimes = [...imageMimes, "video/mp4", "video/webm"];
 const redirects = 3;
 
@@ -38,36 +55,36 @@ for (const [address, prefix] of [
   ["172.16.0.0", 12],
   ["192.168.0.0", 16],
   ["224.0.0.0", 3],
-])
+] as const)
   blocked.addSubnet(address, prefix, "ipv4");
 for (const [address, prefix] of [
   ["::", 127],
   ["fc00::", 7],
   ["fe80::", 10],
   ["ff00::", 8],
-])
+] as const)
   blocked.addSubnet(address, prefix, "ipv6");
-const privateAddress = (address, family) =>
+const privateAddress = (address: string, family: AddressFamily) =>
   blocked.check(address, family === 6 || family === "IPv6" ? "ipv6" : "ipv4");
 const refusedAddress = () => new Error("That link points to a private address.");
 
 /** Resolves a host as the connection does, refusing it when any address is private. */
-function publicLookup(hostname, options, callback) {
+const publicLookup: Lookup = (hostname, options, callback) => {
   dns.lookup(hostname, { ...options, all: true }, (error, addresses) => {
-    if (error) return callback(error);
+    if (error) return callback(error, "");
     if (
       !addresses.length ||
       addresses.some(({ address, family }) => privateAddress(address, family))
     )
-      return callback(refusedAddress());
+      return callback(refusedAddress(), "");
     if (options.all) return callback(null, addresses);
     callback(null, addresses[0].address, addresses[0].family);
   });
-}
+};
 const publicOnly = new Agent({ connect: { lookup: publicLookup } });
 
 /** GETs a public link, following up to three redirects that stay on public http(s) addresses. */
-export async function fetchPublic(link) {
+export async function fetchPublic(link: string) {
   let url = new URL(link);
   for (let hop = 0; ; hop++) {
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password)
@@ -99,7 +116,11 @@ export async function fetchPublic(link) {
 }
 
 /** Saves the image or video a link points at as `ownerId`'s upload. */
-export async function importMediaLink(link, ownerId = "", { fetch: fetcher = fetchPublic } = {}) {
+export async function importMediaLink(
+  link: string,
+  ownerId = "",
+  { fetch: fetcher = fetchPublic }: { fetch?: MediaFetch } = {},
+) {
   const response = await fetcher(link);
   const mime = String(response.headers.get("content-type") || "")
     .split(";")[0]
@@ -111,12 +132,16 @@ export async function importMediaLink(link, ownerId = "", { fetch: fetcher = fet
   }
   const url = new URL(link);
   const name = decodeURIComponent(url.pathname.split("/").pop() || "") || url.hostname;
-  const upload = await readStreamUpload(response.body, { name, mime });
+  if (!response.body) throw new Error("That link has no media to import.");
+  const upload = await readStreamUpload(
+    response.body as unknown as Parameters<typeof readStreamUpload>[0],
+    { name, mime },
+  );
   return (await saveUpload({ ...upload, source: { url: url.href } }, ownerId)).item;
 }
 
 /** A link a Library import resolves (Civitai or Hugging Face), rather than one to fetch. */
-function libraryLink(link) {
+function libraryLink(link: string) {
   try {
     detectLink(link);
     return true;
@@ -130,14 +155,14 @@ function libraryLink(link) {
  * for image search.
  */
 export function registerLinkImportRoute(
-  app,
+  app: object,
   {
     importLink,
     uploaded = () => {},
     fetchReddit = fetch,
     fetchMedia = fetchPublic,
     describeImage,
-  } = {},
+  }: LinkOptions,
 ) {
   directRoute(
     app,
@@ -154,7 +179,10 @@ export function registerLinkImportRoute(
         });
         return { status: 200, payload: { ok: true, ...result } };
       } catch (error) {
-        return { status: 400, payload: { error: error.message } };
+        return {
+          status: 400,
+          payload: { error: error instanceof Error ? error.message : String(error) },
+        };
       }
     },
     { stopOnDisconnect: true },
@@ -169,7 +197,7 @@ export function registerLinkImportRoute(
           return { status: 403, payload: { error: promptAssistantOff } };
         const payload = await recreateRedditImage(
           body?.url,
-          (image) => describeImage(account, image),
+          (image: SourceImage) => describeImage(account, image),
           {
             fetch: fetchReddit,
             stop,
@@ -190,7 +218,10 @@ export function registerLinkImportRoute(
         const status = await checkSubreddit(body?.subreddit, { fetch: fetchReddit, stop });
         return { status: 200, payload: { status } };
       } catch (error) {
-        return { status: 400, payload: { error: error.message } };
+        return {
+          status: 400,
+          payload: { error: error instanceof Error ? error.message : String(error) },
+        };
       }
     },
     { stopOnDisconnect: true },
@@ -239,8 +270,14 @@ export function registerLinkImportRoute(
       uploaded(item);
       return { status: 201, payload: { ok: true, imported: 1, failed: [] } };
     } catch (error) {
-      logWarning("Link import failed", { account: account?.userId, reason: error.message });
-      return { status: 400, payload: { error: error.message } };
+      logWarning("Link import failed", {
+        account: account?.userId,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+      return {
+        status: 400,
+        payload: { error: error instanceof Error ? error.message : String(error) },
+      };
     }
   });
 }

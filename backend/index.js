@@ -103,9 +103,9 @@ import {
 } from "./domain/taste.ts";
 import { createTitler } from "./domain/titles.ts";
 import { registerGalleryImportRoute } from "./gallery/import.ts";
-import { registerLinkImportRoute } from "./gallery/links.js";
+import { registerLinkImportRoute } from "./gallery/links.ts";
 import { failedQueueItem, listedRecord, makePendingItems } from "./gallery/records.ts";
-import { registerRecreateRoute } from "./gallery/recreate.js";
+import { registerRecreateRoute } from "./gallery/recreate.ts";
 import {
   registerGalleryDeleteRoute,
   registerGalleryErrorRoutes,
@@ -143,7 +143,7 @@ import {
   visibleGallery,
   visibleGenerationItems,
 } from "./gallery/store.js";
-import { registerVideoEditRoutes } from "./gallery/video-edits.js";
+import { registerVideoEditRoutes } from "./gallery/video-edits.ts";
 import { createGenerationQueue } from "./generation-queue.ts";
 import { createGenerationSubmission } from "./generation-routes.ts";
 import { composeWorkflowPrompt } from "./graphs.ts";
