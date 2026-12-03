@@ -24,7 +24,7 @@ import { hfFetch, hfTokenValue } from "../hf-access.ts";
 import { resolveModelLink } from "../library/downloads.js";
 import { workerRadiance } from "../worker-models.ts";
 import { combinedText, graphBackend } from "./backends.ts";
-import { readEditableProfile, saveEditableProfile } from "./editor.js";
+import { readEditableProfile, saveEditableProfile } from "./editor.ts";
 
 const invalid = (message) => Object.assign(new Error(message), { status: 400 });
 

@@ -19,7 +19,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
 ]);
 const { userWorkflowsDir } = await import("../custom-workflows.ts");
 const { profileStore, guideStore, createProfileStore } = await import("./store.js");
-const editor = await import("./editor.js");
+const editor = await import("./editor.ts");
 const { registerProfileRoutes } = await import("./routes.js");
 const { createPromptInstructionStore, promptInstruction } =
   await import("../prompt-instructions.ts");

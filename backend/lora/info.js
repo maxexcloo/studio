@@ -30,6 +30,7 @@ const cache = new Map();
 /* ------------------------------------------------------------ Metadata */
 
 // Ordered: the more specific names first ("flux 2" before "flux", "wan 2.2 5b" before "wan").
+/** @type {[RegExp, string[]][]} */
 const metadataFamilies = [
   [/flux[-_. ]?3(?:[-_. ]?klein)?(?:\b|[_/])/, ["flux3"]],
   [/moss[-_ ]?image/, ["moss_image"]],

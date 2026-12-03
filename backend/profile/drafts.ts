@@ -1,3 +1,4 @@
+import type { StudioDocument } from "../custom-workflows.ts";
 import { isObject } from "../domain/values.ts";
 /**
  * A checkpoint or diffusion model import becomes an AI-drafted profile and guide (design §4,
@@ -21,28 +22,110 @@ import { isObject } from "../domain/values.ts";
  * Everything that talks to the outside is injected, so tests need no worker or gateway.
  */
 import { catalogueKinds } from "../library/catalogue.js";
+import type { validateProfileText } from "./editor.ts";
+import type { guideStore } from "./store.js";
 
-const loaders = {
+type NodeInfo = Record<string, unknown>;
+type NodeSchema = {
+  input?: { required?: Record<string, unknown>; optional?: Record<string, unknown> };
+};
+type DraftDocument = StudioDocument & { studio: NonNullable<StudioDocument["studio"]> };
+type Template = {
+  id: string;
+  family: string;
+  kind: string;
+  raw: StudioDocument;
+  aiDrafted?: boolean;
+};
+type Part = { file: string; folder: keyof typeof catalogueKinds; classType: string };
+type Settings = { steps?: number; cfg?: number; sampler?: string; scheduler?: string };
+type Download = { id?: string; label?: string; sha256?: string; bytes?: number; url?: string };
+type ImportResource = {
+  role: string;
+  optional?: boolean;
+  name?: string;
+  version?: string;
+  status?: string;
+  supported?: boolean;
+  note?: string;
+  want?: {
+    file: string;
+    folder: string;
+    sha256?: string;
+    bytes?: number;
+    source?: { provider: string; url: string };
+  };
+  spec?: Download & { file?: string; folder?: string };
+};
+type ImportRecord = {
+  id: string;
+  resources: ImportResource[];
+  baseModel?: string;
+  title?: string;
+  version?: string;
+  sourceText?: string;
+  uncensored?: boolean;
+  links?: { civitaiCom?: string; hf?: string };
+  input?: { url?: string };
+  results?: { profileId?: string; guideId?: string };
+  warnings?: string[];
+  draft?: { template: string; families: string[]; settings: string; uncensored: boolean };
+};
+type DraftOptions = { index?: number | null; by?: string };
+type DraftInput = {
+  id: string;
+  template: DraftDocument;
+  modelFile: string;
+  recommended: Settings;
+  uncensored: boolean;
+};
+type DraftEngine = {
+  draftProfile(
+    input: DraftInput & { sourceText: string },
+  ): Promise<{ profile: DraftDocument; source: string }>;
+  draftGuide(input: {
+    profile: { id: string; label: string; kind: string; family: string };
+    family: string;
+    sourceText: string;
+    nearest: unknown;
+  }): Promise<{ guide: Record<string, unknown> & { name?: string } }>;
+};
+type DraftDependencies = {
+  templates(): Template[] | Promise<Template[]>;
+  info(): Promise<NodeInfo | null>;
+  families(baseModel: string, file: string): string[];
+  familyFromName?(file: string): string;
+  taken(id: string): boolean;
+  downloadsFor(file: string, folder: string): Download[];
+  engine?: DraftEngine | null;
+  draftedProfile(input: DraftInput): DraftDocument;
+  validate: typeof validateProfileText;
+  create(id: string, text: string, options: { by: string; requestedBy: string }): unknown;
+  guides: Pick<ReturnType<typeof guideStore>, "resolve" | "pack" | "read" | "save" | "bind">;
+  onSaved?(id: string): unknown;
+};
+
+const loaders: Record<string, string[]> = {
   checkpoints: ["CheckpointLoaderSimple"],
   diffusion_models: ["UNETLoader", "UnetLoaderGGUF"],
 };
-const loaderInput = {
+const loaderInput: Record<string, string> = {
   CheckpointLoaderSimple: "ckpt_name",
   UNETLoader: "unet_name",
   UnetLoaderGGUF: "unet_name",
 };
-const folders = {
+const folders: Partial<Record<string, Part["folder"]>> = {
   CLIPLoader: "text_encoders",
   DualCLIPLoader: "text_encoders",
   TripleCLIPLoader: "text_encoders",
   VAELoader: "vae",
   CLIPVisionLoader: "clip_vision",
 };
-const comparable = (family) =>
+const comparable = (family: unknown) =>
   String(family || "")
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
-const familyMatches = (template, wanted) => {
+const familyMatches = (template: string, wanted: string[]) => {
   const a = comparable(template);
   return (
     Boolean(a) &&
@@ -54,7 +137,7 @@ const familyMatches = (template, wanted) => {
 };
 
 /** A profile id from a title: lowercase words joined by dashes, unique among `taken(id)`. */
-export function draftId(title, taken = () => false) {
+export function draftId(title: unknown, taken: (id: string) => boolean = () => false) {
   const base =
     String(title || "drafted")
       .toLowerCase()
@@ -68,7 +151,7 @@ export function draftId(title, taken = () => false) {
   return id;
 }
 
-const samplerWords = [
+const samplerWords: [RegExp, string][] = [
   [/dpm\+\+\s*2m\s*sde/i, "dpmpp_2m_sde"],
   [/dpm\+\+\s*3m\s*sde/i, "dpmpp_3m_sde"],
   [/dpm\+\+\s*2s\s*a/i, "dpmpp_2s_ancestral"],
@@ -82,7 +165,7 @@ const samplerWords = [
   [/\bheun\b/i, "heun"],
   [/\bres[_\s-]?multistep\b/i, "res_multistep"],
 ];
-const schedulerWords = [
+const schedulerWords: [RegExp, string][] = [
   [/karras/i, "karras"],
   [/exponential/i, "exponential"],
   [/sgm[\s_-]?uniform/i, "sgm_uniform"],
@@ -96,9 +179,9 @@ const schedulerWords = [
  * Recommended settings a model page states in words ("Steps: 25", "CFG 4.5", "Sampler: DPM++ 2M
  * Karras"), as ComfyUI names. Only what is written; nothing is guessed. Pure.
  */
-export function recommendedFromText(text) {
+export function recommendedFromText(text: unknown): Settings {
   const page = String(text || "");
-  const out = {};
+  const out: Settings = {};
   const steps =
     /\bsteps?\s*[:=]?\s*(\d{1,3})(?:\s*[-–~]\s*(\d{1,3}))?/i.exec(page) ||
     /\b(\d{1,3})(?:\s*[-–~]\s*(\d{1,3}))?\s*steps\b/i.exec(page);
@@ -122,7 +205,7 @@ export function recommendedFromText(text) {
 }
 
 /** The node that loads the profile's model: the `model` control's node, else the first model loader. */
-function modelLoader(raw) {
+function modelLoader(raw: StudioDocument) {
   const meta = raw?.studio || {};
   const graph = isObject(raw.graph) ? raw.graph : {};
   const controlled =
@@ -135,14 +218,17 @@ function modelLoader(raw) {
  * The nearest template for a model file: same family, a loader for its folder, not AI-drafted.
  * `templates`: [{id, family, kind, raw, aiDrafted}]. Prefers an exact family over a related one.
  */
-export function chooseTemplate(templates, { families = [], folder }) {
+export function chooseTemplate(
+  templates: Template[],
+  { families = [], folder }: { families?: string[]; folder: string },
+) {
   const wanted = loaders[folder] || [];
   const fits = templates.filter(
     (item) =>
       !item.aiDrafted &&
       isObject(item.raw) &&
       familyMatches(item.family, families) &&
-      wanted.includes(modelLoader(item.raw)?.class_type),
+      wanted.includes(modelLoader(item.raw)?.class_type || ""),
   );
   const exact = fits.filter((item) =>
     families.some((family) => comparable(family) === comparable(item.family)),
@@ -150,16 +236,16 @@ export function chooseTemplate(templates, { families = [], folder }) {
   return (
     [...exact, ...fits].sort(
       (a, b) =>
-        exact.includes(b) - exact.includes(a) ||
-        (b.kind === "image") - (a.kind === "image") ||
+        Number(exact.includes(b)) - Number(exact.includes(a)) ||
+        Number(b.kind === "image") - Number(a.kind === "image") ||
         a.id.localeCompare(b.id),
     )[0] || null
   );
 }
 
 /** Model files the draft's loaders name besides the model itself: [{file, folder, classType}]. */
-export function partsOf(raw, modelFile) {
-  const parts = new Map();
+export function partsOf(raw: StudioDocument, modelFile: string) {
+  const parts = new Map<string, Part>();
   for (const node of Object.values(isObject(raw.graph) ? raw.graph : {})) {
     const folder = folders[node?.class_type];
     if (!folder) continue;
@@ -177,51 +263,51 @@ export function partsOf(raw, modelFile) {
   return [...parts.values()];
 }
 
-const listed = (info, classType, file) =>
-  Object.values(info?.[classType]?.input?.required || {})
-    .concat(Object.values(info?.[classType]?.input?.optional || {}))
+const listed = (info: NodeInfo, classType: string, file: string) => {
+  const input = (info[classType] as NodeSchema | undefined)?.input;
+  return Object.values(input?.required || {})
+    .concat(Object.values(input?.optional || {}))
     .some(
       (definition) =>
         Array.isArray(definition) &&
         ((Array.isArray(definition[0]) && definition[0].includes(file)) ||
           (Array.isArray(definition[1]?.options) && definition[1].options.includes(file))),
     );
+};
 
 /**
  * Drafts the profile and guide for one import record, in place: `record.resources` gains the
  * parts to download, `record.results` the profile and guide ids, `record.warnings` what to know.
- *
- * deps: templates() → [{id, family, kind, raw, aiDrafted}]; info() → object_info or null;
- * families(baseModel, file) → family ids, as the file's name narrows them; familyFromName(file)
- * → family id; taken(id) → bool; downloadsFor(file, folder) → catalogue download specs; engine (assistant.js) or null;
- * draftedProfile (assistant.js, used without an engine); validate(id, text, {info});
- * create(id, text, {by}) → saves the new AI-drafted profile; guides (profile/store.js guide
- * store); onSaved().
  */
-export async function draftProfileFromImport(record, { index = null, by = "" } = {}, deps) {
+export async function draftProfileFromImport(
+  record: ImportRecord,
+  { index = null, by = "" }: DraftOptions = {},
+  deps: DraftDependencies,
+) {
   const at =
     index ??
     (record.resources || []).findIndex(
       (resource) => ["checkpoint", "diffusion_model"].includes(resource.role) && !resource.optional,
     );
-  const model = record.resources?.[at];
-  if (!model || !["checkpoints", "diffusion_models"].includes(model.want?.folder))
+  const want = record.resources?.[at]?.want;
+  if (!want || (want.folder !== "checkpoints" && want.folder !== "diffusion_models"))
     throw new Error("Only a checkpoint or diffusion model file can become a model.");
-  const modelFile = model.want.file;
+  const modelFile = want.file;
+  const sourceFamilies = deps.families(record.baseModel || "", modelFile) || [];
+  const namedFamily = deps.familyFromName?.(modelFile);
   const families = [
     ...new Set(
-      [
-        ...(deps.families(record.baseModel || "", modelFile) || []),
-        ...(deps.familyFromName?.(modelFile) ? [deps.familyFromName(modelFile)] : []),
-      ].filter((family) => family && family !== "custom"),
+      [...sourceFamilies, ...(namedFamily ? [namedFamily] : [])].filter(
+        (family) => family && family !== "custom",
+      ),
     ),
   ];
   if (!families.length)
     throw new Error(`Studio can't tell which family ${record.baseModel || modelFile} belongs to.`);
-  const template = chooseTemplate(await deps.templates(), { families, folder: model.want.folder });
+  const template = chooseTemplate(await deps.templates(), { families, folder: want.folder });
   if (!template)
     throw new Error(
-      `No ${families[0]} profile loads a ${model.want.folder === "checkpoints" ? "checkpoint" : "diffusion model"} to start from. Import a workflow of that family first.`,
+      `No ${families[0]} profile loads a ${want.folder === "checkpoints" ? "checkpoint" : "diffusion model"} to start from. Import a workflow of that family first.`,
     );
   const info = await deps.info().catch(() => null);
   if (!info || !Object.keys(info).length)
@@ -230,9 +316,11 @@ export async function draftProfileFromImport(record, { index = null, by = "" } =
     );
 
   // The template as drafts start from it: its model input named in defaults, its own guidance gone.
-  const base = structuredClone(template.raw);
-  const meta = base.studio;
-  const loader = modelLoader(base);
+  const raw = structuredClone(template.raw);
+  const meta = raw.studio;
+  const loader = modelLoader(raw);
+  if (!meta || !loader) throw new Error("The template no longer has a model loader.");
+  const base = { ...raw, studio: meta };
   meta.defaults = {
     ...meta.defaults,
     model: loader.inputs[loaderInput[loader.class_type]],
@@ -246,7 +334,7 @@ export async function draftProfileFromImport(record, { index = null, by = "" } =
   const sourceText = String(record.sourceText || "");
   const recommended = recommendedFromText(sourceText);
   const uncensored = record.uncensored === false ? false : true;
-  let drafted;
+  let drafted: DraftDocument;
   let read = "page";
   if (deps.engine) {
     const result = await deps.engine.draftProfile({
@@ -271,6 +359,7 @@ export async function draftProfileFromImport(record, { index = null, by = "" } =
       );
   dmeta.uncensored = uncensored;
   const loaderNode = modelLoader(drafted);
+  if (!loaderNode) throw new Error("The drafted model has no model loader.");
   loaderNode.inputs[loaderInput[loaderNode.class_type]] = modelFile;
 
   // Samplers and schedulers this ComfyUI doesn't offer fall back to the template's.
@@ -279,7 +368,8 @@ export async function draftProfileFromImport(record, { index = null, by = "" } =
     ["sampler", "sampler_name"],
     ["scheduler", "scheduler"],
   ]) {
-    const options = info.KSampler?.input?.required?.[input]?.[0];
+    const definition = (info.KSampler as NodeSchema | undefined)?.input?.required?.[input];
+    const options = Array.isArray(definition) ? definition[0] : undefined;
     if (dmeta.defaults?.[key] && Array.isArray(options) && !options.includes(dmeta.defaults[key])) {
       warnings.push(
         `The page recommends the ${key} ${dmeta.defaults[key]}, which this ComfyUI doesn't offer; the template's is kept.`,
@@ -314,7 +404,7 @@ export async function draftProfileFromImport(record, { index = null, by = "" } =
     const spec = (deps.downloadsFor(part.file, part.folder) || []).find((item) =>
       /^[a-f0-9]{64}$/i.test(item?.sha256 || ""),
     );
-    if (!spec) {
+    if (!spec?.sha256) {
       warnings.push(
         `${part.file} isn't installed and Studio has no download for it. Put it in ComfyUI's models/${part.folder} folder.`,
       );
@@ -394,7 +484,9 @@ export async function draftProfileFromImport(record, { index = null, by = "" } =
       deps.guides.bind(profileId, packId);
       record.results.guideId = packId;
     } catch (error) {
-      warnings.push(`No guide drafted (${error.message}); the family's guide applies.`);
+      warnings.push(
+        `No guide drafted (${error instanceof Error ? error.message : String(error)}); the family's guide applies.`,
+      );
     }
   }
   for (const warning of checked.warnings.filter((item) => !/doesn't list the/.test(item)))

@@ -27,7 +27,7 @@ const { putGalleryItems } = await import("../gallery/store.js");
 const { mergeWorkerModels, moveTargets, noteWorkerProfiles, noteWorkerReachable, routeJob } =
   await import("../comfy/backends.js");
 const { readEditableProfile, saveEditableProfile, validateProfileText } =
-  await import("./editor.js");
+  await import("./editor.ts");
 const { generationSettings } = await import("../gallery/records.ts");
 const { timingKey } = await import("../domain/generation-timing.ts");
 const { generationEstimate, recordGeneration } = await import("../domain/timings.ts");

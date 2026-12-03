@@ -393,7 +393,7 @@ export function registerLibraryRoutes(
     store = importStore(),
     /** [{id, label, kind, family, familyName, model}]: the image profiles and the base model each runs. */
     profiles = async () => [],
-    /** Drafts a checkpoint import's profile and guide (profile/drafts.js), or null. */
+    /** Drafts a checkpoint import's profile and guide (profile/drafts.ts), or null. */
     draftProfile = null,
     /** Lookup: the family ids for a base model and the ready profiles it may fit. */
     families = () => [],

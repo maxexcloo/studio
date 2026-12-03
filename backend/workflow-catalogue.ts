@@ -19,7 +19,7 @@ import type { NodeId } from "./domain/workflow-modes.ts";
 import { workflowRisks } from "./domain/workflow-risk.ts";
 import { dataDir } from "./persistence/data-dir.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
-import { validateProfileText } from "./profile/editor.js";
+import { validateProfileText } from "./profile/editor.ts";
 import { isRadianceNode } from "./providers/radiance.ts";
 
 type WorkflowPreferences = { lastUsed: Record<string, string> };

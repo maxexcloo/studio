@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { userWorkflowsDir } from "../custom-workflows.ts";
-import { readEditableProfile } from "./editor.js";
+import { readEditableProfile } from "./editor.ts";
 import { guideStore, profileStore } from "./store.js";
 
 /** Removes profile `id` when `baseHash` is its current hash (409 otherwise). */

@@ -8,8 +8,8 @@ import {
   draftProfileFromImport,
   partsOf,
   recommendedFromText,
-} from "./drafts.js";
-import { validateProfileText } from "./editor.js";
+} from "./drafts.ts";
+import { validateProfileText } from "./editor.ts";
 
 const sha = (char) => char.repeat(64);
 const template = (id, { family = "krea2", loader = "UNETLoader", prompting = null } = {}) => ({

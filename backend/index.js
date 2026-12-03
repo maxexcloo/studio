@@ -203,8 +203,8 @@ import {
 } from "./persistence/runtime.ts";
 import { registerPreferenceRoutes } from "./preference-routes.ts";
 import { registerPresetRoutes } from "./preset-routes.ts";
-import { registerProfileEditorRoutes, repointProfiles } from "./profile/editor.js";
-import { draftCheckpointProfile } from "./profile/import-draft.js";
+import { registerProfileEditorRoutes, repointProfiles } from "./profile/editor.ts";
+import { draftCheckpointProfile } from "./profile/import-draft.ts";
 import { registerProfileRoutes } from "./profile/routes.js";
 import { seedSamples } from "./profile/seed.ts";
 import { guideStore, profileStore } from "./profile/store.js";
