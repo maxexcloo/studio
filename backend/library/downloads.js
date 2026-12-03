@@ -9,7 +9,7 @@ import {
 import { hfFetch, hfRevision } from "../hf-access.js";
 import { loraCatalogue } from "../lora/info.js";
 import { downloadState, existingCopy, startDownload } from "../model/downloads.js";
-import { refreshWorkerModels, workerInventory, workerModelFile } from "../worker-models.js";
+import { refreshWorkerModels, workerInventory, workerModelFile } from "../worker-models.ts";
 import { civitaiAvailability } from "./availability.js";
 
 /** Download only the provider file the catalogue names, under its catalogue filename. */

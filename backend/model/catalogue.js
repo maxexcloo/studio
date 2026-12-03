@@ -27,7 +27,7 @@ import {
   installedWorkerFiles,
   refreshWorkerModels,
   workerInventory,
-} from "../worker-models.js";
+} from "../worker-models.ts";
 import {
   defaultWorkerId,
   isRadianceWorker,

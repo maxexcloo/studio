@@ -26,7 +26,7 @@ const useWorker = (url) => {
   ]);
   return reloadWorkers();
 };
-const worker = await import("./worker-models.js");
+const worker = await import("./worker-models.ts");
 const downloads = await import("./model/downloads.js");
 
 test("worker model transport pins the backend, streams Unicode-labelled weights and refuses redirects", async (t) => {

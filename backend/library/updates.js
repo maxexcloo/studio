@@ -215,7 +215,7 @@ export function publicUpdate(item) {
  * The checker over one data folder. Dependencies are injected so tests run offline:
  *   catalogue                   library/catalogue.js store (entries, edit)
  *   installed()                 Set of installed catalogue keys
- *   verifyCopies(keys)          physical hash status for candidate keys (worker-models.js)
+ *   verifyCopies(keys)          physical hash status for candidate keys (worker-models.ts)
  *   json(path)                  Civitai API; hfMetadata(repo) the repository's main revision
  *   familiesOf(baseModel)       family ids
  *   startDownload(spec)         library/downloads.js; downloads() model/downloads.js state

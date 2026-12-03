@@ -51,7 +51,7 @@ import {
   verifyWorkerFiles,
   workerInventory,
   workerModelFile,
-} from "../worker-models.js";
+} from "../worker-models.ts";
 import { catalogueKinds, splitCatalogueKey } from "./catalogue.js";
 import {
   catalogueInstallSource,

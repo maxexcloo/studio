@@ -12,11 +12,11 @@ import {
   workerCopy,
   workerInventory,
   workerModelFile,
-} from "../worker-models.js";
+} from "../worker-models.ts";
 
 /**
  * Streams catalogue files and verified provider files into the worker's model
- * library (worker-models.js). Callers resolve each file on the server and look
+ * library (worker-models.ts). Callers resolve each file on the server and look
  * it up by ID, so a browser request can never point the server at an arbitrary
  * URL or path. One file downloads at a time; the rest wait in order. A stopped
  * download keeps its partial file on the worker, so it resumes where it left off.
