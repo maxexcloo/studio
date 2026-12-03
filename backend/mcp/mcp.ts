@@ -41,8 +41,9 @@ import { maxGenerationImages } from "./controls.js";
 import { createGuideLog, registerGenerateTools } from "./generate.js";
 import { controlInstructions, registerGpuTools } from "./gpu.ts";
 import { registerManageTools } from "./manage.js";
-import { McpMedia, resultPage, resultsPage, uploadPage } from "./media.js";
+import { McpMedia } from "./media.js";
 import { createChatChoices, registerProjectTool } from "./project.ts";
+import { publicResultPage, resultPage, uploadPage } from "./public-pages.ts";
 import { attachmentInstructions, maxUploadBytes, maxUploadMegabytes } from "./reference-uploads.js";
 import { registerResultTools } from "./results.ts";
 import type { createMcpDomainRequest, resolveSignedMcpResult } from "./studio-requests.js";
@@ -805,7 +806,7 @@ export function registerMcpRoutes(
       const credential = accountMode ? { internal: true } : undefined;
       // A job's, group's or comparison's link is a page anyone with the link opens without sign-in.
       if (claims.page || claims.all || claims.gallery || claims.comparison)
-        return res.set(pageHeaders).send(resultsPage(await media.publicPage(claims, credential)));
+        return res.set(pageHeaders).send(await publicResultPage(media, claims, credential));
       const read = (jobId: string, index: number) =>
         accountMode
           ? media.signedResult(claims.owner, jobId, index)

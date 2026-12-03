@@ -63,29 +63,9 @@ function failedReason(job) {
 }
 
 const finished = new Set(["done", "completed", "succeeded"]);
-const terminal = new Set([...finished, "failed", "cancelled", "missing"]);
+export const terminal = new Set([...finished, "failed", "cancelled", "missing"]);
 const safeId = (id) => encodeURIComponent(id);
 const jobUuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-const escapeHtml = (value) =>
-  String(value).replace(
-    /[&<>"']/g,
-    (character) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character],
-  );
-/**
- * UploadLink's page: the photo picker (with a refusal's `message` above it while the link is
- * open), or `message` alone once it is closed. Without script, so its CSP allows none.
- */
-export function uploadPage({ message = "", open = true } = {}) {
-  const form = open
-    ? '<form method="post" enctype="multipart/form-data"><input type="file" name="image" accept="image/png,image/jpeg,image/webp" required><button>Upload</button></form>'
-    : "";
-  return resultPage(
-    "Upload Photo",
-    `${message ? `<p>${escapeHtml(message)}</p>` : open ? "<p>Choose or take the photo for your chat.</p>" : ""}${form}`,
-    "body{font-size:1.1rem}form{display:grid;gap:1rem;max-width:30rem}input,button{font:inherit}button{padding:.8rem;border-radius:.5rem}",
-  );
-}
 /**
  * A set's items in order, each model's prompts in turn: the plan, the prompt's place and its jobs.
  * "set 3 2" names the second.
@@ -123,7 +103,6 @@ const sheetGround = "#18181b";
 // An "all" Result covers a conversation's most recent results.
 const maxListedResults = 24;
 // A result link's public page shows at most this many of its newest results.
-const maxPageResults = 100;
 // A search summary reads at most this many results, and names the most common few of each.
 const summaryItems = 5000;
 const summaryTop = 12;
@@ -287,33 +266,6 @@ export function outputIndex(item) {
   if (Number.isInteger(item.index)) return item.index;
   const suffix = /-(\d+)$/.exec(String(item.id || "").slice(String(item.jobId || "").length));
   return suffix ? Number(suffix[1]) : 0;
-}
-
-/**
- * A page titled `title` (in its tab and heading), with `css` beside the shared style; the static
- * CSP allows inline style and no script.
- */
-export const resultPage = (title, body, css = "", head = "") =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escapeHtml(title)}</title>${head}<style>body{font-family:system-ui,sans-serif;margin:1.5rem;color-scheme:light dark}${css}</style></head><body><h1>${escapeHtml(title)}</h1>${body}</body></html>`;
-
-/**
- * A result link's public page (McpMedia.publicPage): its results' media, or a note that it is
- * still running, which refreshes the page, and Open in Studio for a signed-in viewer.
- */
-export function resultsPage({ title, items, running, studio }) {
-  const figure = ({ type, caption, src, preview }) =>
-    `<figure>${
-      type === "video"
-        ? `<video src="${escapeHtml(src)}" controls playsinline preload="metadata"></video>`
-        : `<a href="${escapeHtml(src)}"><img src="${escapeHtml(preview)}" alt="${escapeHtml(caption)}" loading="lazy"></a>`
-    }${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ""}</figure>`;
-  const image = items.find((item) => item.preview)?.preview;
-  return resultPage(
-    title,
-    `${running ? "<p>Still generating. The page refreshes until it finishes.</p>" : ""}<main${items.length === 1 ? ' class="one"' : ""}>${items.map(figure).join("")}</main><p><a href="${escapeHtml(studio)}">Open in Studio</a></p>`,
-    "main{display:grid;gap:1rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr))}figure{margin:0}img,video{display:block;width:100%;height:auto;border-radius:.25rem}main.one{grid-template-columns:1fr}main.one img,main.one video{max-height:80vh;object-fit:contain}figcaption{margin-top:.25rem}",
-    `<meta property="og:title" content="${escapeHtml(title)}">${image ? `<meta property="og:image" content="${escapeHtml(image)}">` : ""}${running ? '<meta http-equiv="refresh" content="10">' : ""}`,
-  );
 }
 
 export class McpMedia {
@@ -1593,7 +1545,7 @@ export class McpMedia {
     seconds = 0,
     {
       signal = /** @type {AbortSignal | undefined} */ (undefined),
-      credential,
+      credential = /** @type {{ token?: string, internal?: boolean } | undefined} */ (undefined),
       interval = 2000,
     } = {},
   ) {
@@ -1725,7 +1677,7 @@ export class McpMedia {
     });
     return id;
   }
-  /** A job or exact output on its public page (publicPage). Media links retain their original bytes. */
+  /** A job or exact output on its public page. Media links retain their original bytes. */
   pageUrl(owner, jobId, index) {
     const id =
       index === undefined
@@ -2646,83 +2598,6 @@ export class McpMedia {
       (claims.index !== undefined && job?.outputs?.[index]?.galleryItemId);
     if (claims.index !== undefined && !target) throw new Error("Result not found.");
     return `${this.publicUrl}/${path(record.kind || job?.kind)}${target ? `/${safeId(target)}` : ""}${params.size ? `?${params}` : ""}`;
-  }
-  /**
-   * What a page, group or comparison link shows without sign-in (resultsPage): its owner's
-   * finished results, each read as the owner (`credential`) and rechecked here, at most
-   * `maxPageResults`, and whether more are still `running`; a link with nothing left throws.
-   */
-  async publicPage(claims, credential) {
-    const { owner } = claims;
-    const get = (route) => this.request("GET", route, undefined, owner, { credential });
-    const owned = (item) =>
-      item?.status === "done" &&
-      typeof item.jobId === "string" &&
-      mcpOutputPath(item.url) &&
-      this.rows.jobOwner(item.jobId) === owner;
-    const caption = (item) =>
-      [item.number && `#${item.number}`, item.resultMetadata?.title || item.title]
-        .filter(Boolean)
-        .join(" · ");
-    let items = [];
-    let title = "";
-    let running = false;
-    if (claims.comparison) {
-      const { variants = [], ...comparison } = await get(
-        `/api/comparisons/${safeId(claims.comparison)}`,
-      );
-      // A comparison made in Studio holds the account's own jobs, which its owner here takes.
-      for (const { jobId } of variants)
-        if (typeof jobId === "string" && this.rows.jobOwner(jobId) === undefined)
-          this.rows.setJobOwner(jobId, owner);
-      items = variants
-        .filter(({ item }) => owned(item))
-        .map(({ label, item }) => ({ ...item, caption: label }));
-      title = comparison.title || "Comparison";
-    } else if (claims.gallery) {
-      const { kind, chat, turn, set } = claims.gallery;
-      const params = new URLSearchParams({ type: kind, includeFailed: "0", limit: maxPageResults });
-      for (const [key, value] of Object.entries({ chat, turn, set }))
-        if (value) params.set(key, value);
-      const listed = (await get(`/api/gallery?${params}`)).items || [];
-      items = listed.filter(owned);
-      running = listed.some((item) => item.status === "pending");
-      title =
-        (set && listed.find((item) => item.resultSet?.id === set)?.resultSet?.title) ||
-        `${chat ? "Chat " : ""}${kind === "video" ? "Videos" : "Images"}`;
-    } else {
-      const jobIds = claims.all
-        ? this.rows.latestRefs(claims.scope, maxPageResults).map(({ jobId }) => jobId)
-        : [claims.jobId];
-      for (const jobId of jobIds.filter((id) => this.rows.jobOwner(id) === owner))
-        items.push(
-          ...((await get(`/api/gallery/jobs/${safeId(jobId)}`)).items || []).filter(
-            (item) =>
-              owned(item) && (claims.index === undefined || outputIndex(item) === claims.index),
-          ),
-        );
-      items = items.slice(-maxPageResults);
-      if (!items.length && !claims.all) {
-        const job = await this.job(owner, claims.jobId, 0, { credential });
-        running = !terminal.has(job.status);
-      }
-    }
-    if (!items.length && !running) throw new Error("Result not found.");
-    const titles = new Set(items.map((item) => item.resultMetadata?.title || item.title || ""));
-    return {
-      title: title || (titles.size === 1 && [...titles][0]) || "Result",
-      running,
-      studio: await this.studioUrl(claims).catch(() => this.publicUrl),
-      items: items.map((item) => {
-        const src = this.url(owner, item.jobId, outputIndex(item));
-        return {
-          type: item.type,
-          caption: item.caption ?? caption(item),
-          src,
-          ...(item.type === "video" ? {} : { preview: `${src}.jpg` }),
-        };
-      }),
-    };
   }
   summary(job) {
     return Object.fromEntries(

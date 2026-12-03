@@ -5,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
  * Results (`all`, `scope`), a run's contact sheet (`sheet`, [jobId, index] pairs), a saved
  * comparison (`comparison`) or one gallery item's media (`item`), such as an upload.
  */
-interface McpLink {
+export interface McpLink {
   audience: string;
   owner: string;
   jobId?: string;
