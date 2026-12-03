@@ -10,7 +10,7 @@
  * Nothing downloads on its own. A checkpoint or diffusion model import drafts a profile and guide
  * (profile/drafts.js, through the injected `draftProfile`), adding the parts it needs as files.
  *
- * Dropped image files (PNG, WebP, JPEG) are read by image-metadata.js: their prompt, settings and
+ * Dropped image files (PNG, WebP, JPEG) are read by image-metadata.ts: their prompt, settings and
  * files become the record's preset and resources, matched by hash first, then by name. An image
  * without metadata is described by the assistant's vision model (graded Partial). A missing file
  * gets the nearest installed stand-in (library/substitutes.js), marked and lowering the grade,
@@ -19,7 +19,7 @@
  */
 import crypto from "node:crypto";
 
-import { imageRecipe, readImageMetadata } from "../image-metadata.js";
+import { imageRecipe, readImageMetadata } from "../image-metadata.ts";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { runtimeDatabase } from "../persistence/runtime.ts";
 import { logger } from "../runtime/crash-log.ts";

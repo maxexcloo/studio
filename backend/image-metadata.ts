@@ -6,7 +6,7 @@
  *                              PNG text chunks; EXIF UserComment, ImageDescription, Make and
  *                              Model (where ComfyUI's WebP saver keeps `workflow:` and `prompt:`);
  *                              JPEG comments.
- *   imageRecipe(metadata)      what generated it, from A1111/Forge `parameters` (with Civitai's
+ *   imageRecipe(metadata: ReturnType<typeof readImageMetadata>)      what generated it, from A1111/Forge `parameters` (with Civitai's
  *                              `Civitai resources` and `Hashes`), Civitai's JSON, or a ComfyUI
  *                              `prompt` graph (or, without one, its `workflow`). Studio's own PNGs
  *                              carry both `parameters` and the ComfyUI graph: the parameters lead
@@ -19,10 +19,47 @@
 
 import zlib from "node:zlib";
 
+type ContainerMetadata = {
+  width: number;
+  height: number;
+  exif: Buffer | null;
+  xmp?: string;
+  comments?: string[];
+};
+type GraphNode = { class_type: string; inputs?: Record<string, unknown> };
+type RecipeResource = {
+  role: keyof typeof folders;
+  folder: string;
+  name: string;
+  file: string;
+  hash: string;
+  versionId: number;
+  strength?: number | null;
+};
+type ImageRecipe = {
+  source: string;
+  prompt: string;
+  negative: string;
+  negativeUsed: boolean;
+  settings: {
+    seed?: string;
+    sampler?: string;
+    scheduler?: string;
+    width?: number;
+    height?: number;
+    steps?: number;
+    cfg?: number;
+  };
+  resources: RecipeResource[];
+  approximate: string[];
+  warnings: string[];
+  extraProcessing: boolean;
+};
+
 /* --------------------------------------------------------------- Samplers */
 
 /** AUTOMATIC1111's sampler names as ComfyUI's. */
-export const a1111Samplers = Object.freeze({
+export const a1111Samplers = Object.freeze<Record<string, string>>({
   "DPM++ 2M": "dpmpp_2m",
   "DPM++ 2M SDE": "dpmpp_2m_sde",
   "DPM++ 2S a": "dpmpp_2s_ancestral",
@@ -39,7 +76,7 @@ export const a1111Samplers = Object.freeze({
   UniPC: "uni_pc",
 });
 /** AUTOMATIC1111's schedule types as ComfyUI's schedulers. */
-export const a1111Schedules = Object.freeze({
+export const a1111Schedules = Object.freeze<Record<string, string>>({
   Automatic: "normal",
   Beta: "beta",
   Exponential: "exponential",
@@ -52,7 +89,7 @@ export const a1111Schedules = Object.freeze({
 });
 
 /** An A1111 sampler (and schedule) as ComfyUI's, with what couldn't be mapped. */
-export function comfySampling(samplerName = "", scheduleName = "") {
+export function comfySampling(samplerName: unknown = "", scheduleName: unknown = "") {
   const approximate = [];
   const raw = String(samplerName || "").trim();
   const suffix = raw.match(/ (Karras|Exponential|SGM Uniform)$/i)?.[1] || "";
@@ -78,7 +115,7 @@ const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
 const maxText = 4 * 1024 * 1024;
 
 /** png, webp or jpeg from the first bytes; null for anything else. */
-export function imageFormat(buffer) {
+export function imageFormat(buffer: unknown) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;
   if (buffer.subarray(0, 8).equals(pngSignature)) return "png";
   if (buffer.toString("latin1", 0, 4) === "RIFF" && buffer.toString("latin1", 8, 12) === "WEBP")
@@ -88,8 +125,8 @@ export function imageFormat(buffer) {
 }
 
 /** A PNG's size and text chunks, keyword → value (the first one wins). */
-function pngMetadata(buffer) {
-  const info = { width: 0, height: 0, text: {} };
+function pngMetadata(buffer: Buffer) {
+  const info = { width: 0, height: 0, text: {} as Record<string, string> };
   let offset = 8;
   let remaining = maxText;
   while (offset + 12 <= buffer.length) {
@@ -116,7 +153,7 @@ function pngMetadata(buffer) {
   return info;
 }
 
-function pngText(type, data, maxOutputLength) {
+function pngText(type: string, data: Buffer, maxOutputLength: number) {
   const zero = data.indexOf(0);
   if (zero < 1) return null;
   const keyword = data.subarray(0, zero).toString("latin1");
@@ -142,8 +179,8 @@ function pngText(type, data, maxOutputLength) {
 }
 
 /** EXIF (a TIFF block) → the text tags Studio reads. */
-export function exifText(exif) {
-  const out = {};
+export function exifText(exif: unknown) {
+  const out: Record<string, string> = {};
   if (!Buffer.isBuffer(exif)) return out;
   let tiff = exif;
   if (tiff.toString("latin1", 0, 6) === "Exif\0\0") tiff = tiff.subarray(6);
@@ -151,12 +188,12 @@ export function exifText(exif) {
   const order = tiff.toString("latin1", 0, 2);
   if (order !== "II" && order !== "MM") return out;
   const little = order === "II";
-  const u16 = (at) =>
+  const u16 = (at: number) =>
     at + 2 <= tiff.length ? (little ? tiff.readUInt16LE(at) : tiff.readUInt16BE(at)) : 0;
-  const u32 = (at) =>
+  const u32 = (at: number) =>
     at + 4 <= tiff.length ? (little ? tiff.readUInt32LE(at) : tiff.readUInt32BE(at)) : 0;
-  const sizes = { 1: 1, 2: 1, 3: 2, 4: 4, 7: 1 };
-  const value = (entry) => {
+  const sizes: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 7: 1 };
+  const value = (entry: number) => {
     const type = u16(entry + 2);
     const count = u32(entry + 4);
     const bytes = (sizes[type] || 0) * count;
@@ -165,7 +202,7 @@ export function exifText(exif) {
     if (at + bytes > tiff.length) return null;
     return { type, data: tiff.subarray(at, at + bytes) };
   };
-  const readIfd = (at, tags) => {
+  const readIfd = (at: number, tags: (tag: number, entry: number) => void) => {
     const count = u16(at);
     if (!count || at + 2 + count * 12 > tiff.length) return;
     for (let index = 0; index < count; index += 1) {
@@ -173,7 +210,7 @@ export function exifText(exif) {
       tags(u16(entry), entry);
     }
   };
-  const ascii = (data) => data.toString("utf8").replace(/\0+$/, "");
+  const ascii = (data: Buffer) => data.toString("utf8").replace(/\0+$/, "");
   let exifIfd = 0;
   readIfd(u32(4), (tag, entry) => {
     const found = tag === 0x8769 ? null : value(entry);
@@ -194,7 +231,7 @@ export function exifText(exif) {
 }
 
 /** EXIF UserComment: an 8-byte charset header, then the text (A1111 writes UNICODE as UTF-16). */
-function userComment(data) {
+function userComment(data: Buffer) {
   const head = data.toString("latin1", 0, 8);
   const body = data.subarray(8);
   if (head.startsWith("UNICODE")) {
@@ -204,7 +241,7 @@ function userComment(data) {
     swapped.swap16();
     const be = swapped.toString("utf16le").replace(/\0+$/, "");
     const le = body.toString("utf16le").replace(/\0+$/, "");
-    const printable = (text) =>
+    const printable = (text: string) =>
       (text.match(/[\x20-\x7e\n]/g) || []).length / Math.max(1, text.length);
     return printable(be) >= printable(le) ? be : le;
   }
@@ -214,8 +251,8 @@ function userComment(data) {
 }
 
 /** A WebP's size and its EXIF and XMP chunks. */
-function webpMetadata(buffer) {
-  const info = { width: 0, height: 0, exif: null, xmp: "" };
+function webpMetadata(buffer: Buffer): ContainerMetadata {
+  const info: ContainerMetadata = { width: 0, height: 0, exif: null, xmp: "" };
   let offset = 12;
   while (offset + 8 <= buffer.length) {
     const type = buffer.toString("latin1", offset, offset + 4);
@@ -241,8 +278,8 @@ function webpMetadata(buffer) {
 }
 
 /** A JPEG's size, its EXIF block and its comments. */
-function jpegMetadata(buffer) {
-  const info = { width: 0, height: 0, exif: null, comments: [] };
+function jpegMetadata(buffer: Buffer): ContainerMetadata {
+  const info: ContainerMetadata = { width: 0, height: 0, exif: null, comments: [] };
   let offset = 2;
   while (offset + 4 <= buffer.length) {
     if (buffer[offset] !== 0xff) break;
@@ -257,7 +294,7 @@ function jpegMetadata(buffer) {
     const data = buffer.subarray(start, Math.min(buffer.length, offset + 2 + length));
     if (marker === 0xe1 && data.toString("latin1", 0, 6) === "Exif\0\0" && !info.exif)
       info.exif = data;
-    else if (marker === 0xfe) info.comments.push(data.toString("utf8"));
+    else if (marker === 0xfe) info.comments!.push(data.toString("utf8"));
     else if (
       [0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(
         marker,
@@ -276,7 +313,7 @@ function jpegMetadata(buffer) {
  * The format, size and text fields of an image: `parameters` (A1111 text), `prompt` and
  * `workflow` (ComfyUI JSON), `civitai` (Civitai's JSON), `comment`. Null for an unknown format.
  */
-export function readImageMetadata(buffer) {
+export function readImageMetadata(buffer: Buffer) {
   const format = imageFormat(buffer);
   if (!format) return null;
   if (format === "png") {
@@ -290,8 +327,8 @@ export function readImageMetadata(buffer) {
   }
   const container = format === "webp" ? webpMetadata(buffer) : jpegMetadata(buffer);
   const exif = exifText(container.exif);
-  const text = {};
-  const place = (value) => {
+  const text: Record<string, string> = {};
+  const place = (value: unknown) => {
     const textValue = String(value || "").trim();
     if (!textValue) return;
     if (/^workflow:\s*\{/.test(textValue)) text.workflow ||= textValue.replace(/^workflow:\s*/, "");
@@ -305,7 +342,10 @@ export function readImageMetadata(buffer) {
           parsed.resources)
       )
         text.civitai ||= textValue;
-      else if (parsed && Object.values(parsed).some((node) => node?.class_type))
+      else if (
+        parsed &&
+        Object.values(parsed).some((node) => (node as { class_type?: unknown } | null)?.class_type)
+      )
         text.prompt ||= textValue;
     } else if (/\bSteps:\s*\d/.test(textValue) || !text.parameters) text.parameters ||= textValue;
   };
@@ -325,8 +365,9 @@ export function readImageMetadata(buffer) {
 
 /* -------------------------------------------------------------- Parsers */
 
-function parseJson(text) {
-  if (typeof text !== "string") return text && typeof text === "object" ? text : null;
+function parseJson(text: unknown): Record<string, unknown> | null {
+  if (typeof text !== "string")
+    return text && typeof text === "object" ? (text as Record<string, unknown>) : null;
   try {
     const value = JSON.parse(text);
     return value && typeof value === "object" ? value : null;
@@ -337,7 +378,7 @@ function parseJson(text) {
 
 /** "Key: value, Key: "quoted, value", Key: [json], …" → {Key: value}. */
 export function parseSettingsLine(line = "") {
-  const settings = {};
+  const settings: Record<string, string> = {};
   let index = 0;
   const text = String(line);
   while (index < text.length) {
@@ -398,27 +439,27 @@ export function parseSettingsLine(line = "") {
   return settings;
 }
 
-const number = (value, min, max) => {
+const number = (value: unknown, min: number, max: number) => {
   if (value === null || value === undefined || value === "") return undefined;
   const result = Number(value);
   return Number.isFinite(result) && result >= min && result <= max ? result : undefined;
 };
-const seedOf = (value) =>
+const seedOf = (value: unknown) =>
   /^\d{1,20}$/.test(String(value ?? "").trim()) &&
   (typeof value !== "number" || Number.isSafeInteger(value))
     ? String(value).trim()
     : "";
-const baseName = (name = "") =>
+const baseName = (name: unknown = "") =>
   String(name || "")
     .replace(/\\/g, "/")
     .split("/")
-    .pop();
+    .pop()!;
 /** A file name without its folder and model extension, lowercased, for comparing names. */
-export const fileStem = (name = "") =>
+export const fileStem = (name: unknown = "") =>
   baseName(name)
     .replace(/\.(safetensors|ckpt|pt|pth|bin|gguf|sft)$/i, "")
     .toLowerCase();
-const hashOf = (value) =>
+const hashOf = (value: unknown) =>
   /^[a-f0-9]{8,64}$/i.test(String(value || "").trim()) ? String(value).trim().toLowerCase() : "";
 const folders = {
   checkpoint: "checkpoints",
@@ -427,7 +468,7 @@ const folders = {
   vae: "vae",
   text_encoder: "text_encoders",
 };
-const civitaiRoles = {
+const civitaiRoles: Record<string, keyof typeof folders | ""> = {
   checkpoint: "checkpoint",
   model: "checkpoint",
   lora: "lora",
@@ -442,22 +483,35 @@ const civitaiRoles = {
   textualinversion: "",
 };
 
-function resource(role, fields) {
-  const item = {
+function resource(
+  role: keyof typeof folders,
+  fields: {
+    name?: unknown;
+    file?: unknown;
+    hash?: unknown;
+    versionId?: number;
+    strength?: unknown;
+  },
+): RecipeResource {
+  const item: RecipeResource = {
     role,
     folder: folders[role],
-    name: fields.name || baseName(fields.file) || "",
+    name: (fields.name as string) || baseName(fields.file) || "",
     file: fields.file ? baseName(fields.file) : "",
     hash: hashOf(fields.hash),
     versionId:
-      Number.isSafeInteger(fields.versionId) && fields.versionId > 0 ? fields.versionId : 0,
+      typeof fields.versionId === "number" &&
+      Number.isSafeInteger(fields.versionId) &&
+      fields.versionId > 0
+        ? fields.versionId
+        : 0,
   };
   if (role === "lora") item.strength = number(fields.strength, -100, 100) ?? null;
   return item;
 }
 
 /** Adds a resource unless one of the same role already names it (by version, hash or name). */
-function addResource(list, item) {
+function addResource(list: RecipeResource[], item: RecipeResource) {
   if (!item.name && !item.file && !item.hash && !item.versionId) return;
   const same = list.find(
     (other) =>
@@ -473,8 +527,9 @@ function addResource(list, item) {
     list.push(item);
     return;
   }
-  for (const key of ["file", "hash", "versionId"])
-    if (!same[key] && item[key]) same[key] = item[key];
+  same.file ||= item.file;
+  same.hash ||= item.hash;
+  same.versionId ||= item.versionId;
   if (same.name === same.file && item.name && item.name !== item.file) same.name = item.name;
   if (
     item.role === "lora" &&
@@ -510,7 +565,7 @@ export function a1111Recipe(text = "") {
       : "";
   const settings = parseSettingsLine(settingsLine);
   if (!rawPrompt && !settingsLine) return null;
-  const recipe = {
+  const recipe: ImageRecipe = {
     source: /Studio /.test(String(settings.Version || ""))
       ? "studio"
       : settings["Civitai resources"] || settings["Civitai metadata"]
@@ -533,7 +588,7 @@ export function a1111Recipe(text = "") {
     ["cfg", number(settings["CFG scale"], 0, 100)],
     ["width", number(width, 16, 16384)],
     ["height", number(height, 16, 16384)],
-  ])
+  ] as const)
     if (value !== undefined) recipe.settings[key] = value;
   if (seedOf(settings.Seed)) recipe.settings.seed = seedOf(settings.Seed);
   else if (settings.Seed !== undefined)
@@ -561,7 +616,7 @@ export function a1111Recipe(text = "") {
       }),
     );
   // LoRAs: the prompt's <lora:name:weight> tags, then their hashes.
-  const loraHashes = {};
+  const loraHashes: Record<string, unknown> = {};
   for (const part of String(settings["Lora hashes"] || "").split(",")) {
     const [name, hash] = part.split(":").map((item) => item?.trim());
     if (name && hashOf(hash)) loraHashes[name.toLowerCase()] = hash;
@@ -579,9 +634,8 @@ export function a1111Recipe(text = "") {
     if (!recipe.resources.some((item) => item.role === "lora" && item.name.toLowerCase() === name))
       addResource(recipe.resources, resource("lora", { name, hash, strength: null }));
   // Civitai's on-site generator lists exact versions.
-  for (const item of Array.isArray(parseJson(settings["Civitai resources"]))
-    ? parseJson(settings["Civitai resources"])
-    : []) {
+  const civitaiResources = parseJson(settings["Civitai resources"]);
+  for (const item of Array.isArray(civitaiResources) ? civitaiResources : []) {
     const role = civitaiRoles[String(item?.type || "").toLowerCase()];
     if (!role) continue;
     addResource(
@@ -608,11 +662,11 @@ export function a1111Recipe(text = "") {
 }
 
 /** Civitai's JSON (an EXIF UserComment, or `meta` from its API). */
-export function civitaiJsonRecipe(value) {
+export function civitaiJsonRecipe(value: unknown) {
   const meta = parseJson(value);
   if (!meta || (typeof meta.prompt !== "string" && !meta.resources && !meta.civitaiResources))
     return null;
-  const recipe = {
+  const recipe: ImageRecipe = {
     source: "civitai",
     prompt: String(meta.prompt || "")
       .replace(/<(?:lora|lyco):[^>]+>/gi, "")
@@ -633,7 +687,7 @@ export function civitaiJsonRecipe(value) {
     ["cfg", meta.cfgScale ?? meta["CFG scale"], 0, 100],
     ["width", width || meta.width, 16, 16384],
     ["height", height || meta.height, 16, 16384],
-  ]) {
+  ] as const) {
     const result = number(raw, min, max);
     if (result !== undefined) recipe.settings[key] = result;
   }
@@ -691,7 +745,7 @@ export function civitaiJsonRecipe(value) {
 /* -------------------------------------------------------------- ComfyUI */
 
 // Widget order in a saved (UI) workflow, for the nodes a recipe reads.
-const widgetNames = {
+const widgetNames: Record<string, (string | null)[]> = {
   KSampler: ["seed", null, "steps", "cfg", "sampler_name", "scheduler", "denoise"],
   KSamplerAdvanced: [
     null,
@@ -725,7 +779,7 @@ const widgetNames = {
 };
 
 /** A saved ComfyUI workflow (UI format) as a prompt graph (API format), for the nodes above. */
-export function workflowGraph(workflow) {
+export function workflowGraph(workflow: unknown) {
   const value = parseJson(workflow);
   if (!value || !Array.isArray(value.nodes)) return null;
   const links = new Map(
@@ -733,10 +787,10 @@ export function workflowGraph(workflow) {
       .filter(Array.isArray)
       .map((link) => [link[0], [String(link[1]), link[2]]]),
   );
-  const graph = {};
+  const graph: Record<string, GraphNode> = {};
   for (const node of value.nodes) {
     if (!node || node.mode === 4 || node.mode === 2) continue;
-    const inputs = {};
+    const inputs: Record<string, unknown> = {};
     const names = widgetNames[node.type] || [];
     const widgets = Array.isArray(node.widgets_values) ? node.widgets_values : [];
     names.forEach((name, index) => {
@@ -751,22 +805,22 @@ export function workflowGraph(workflow) {
 }
 
 const samplerTypes = ["KSampler", "KSamplerAdvanced", "SamplerCustomAdvanced", "SamplerCustom"];
-const isLink = (value) =>
+const isLink = (value: unknown): value is [string | number, unknown] =>
   Array.isArray(value) &&
   value.length === 2 &&
   (typeof value[0] === "string" || typeof value[0] === "number");
 
 /** A ComfyUI prompt graph (API format) as a recipe. */
-export function comfyRecipe(prompt) {
-  const graph = parseJson(prompt);
+export function comfyRecipe(prompt: unknown) {
+  const graph = parseJson(prompt) as Record<string, GraphNode> | null;
   if (!graph || Array.isArray(graph)) return null;
   const nodes = Object.entries(graph).filter(
     ([, node]) => node && typeof node === "object" && typeof node.class_type === "string",
   );
   if (!nodes.length) return null;
-  const node = (link) => (isLink(link) ? graph[String(link[0])] : null);
+  const node = (link: unknown) => (isLink(link) ? graph[String(link[0])] : null);
   /** A widget value, following a link to a primitive or string node. */
-  const scalar = (value, depth = 0) => {
+  const scalar = (value: unknown, depth = 0): unknown => {
     if (!isLink(value)) return value;
     const source = node(value);
     if (!source || depth > 6) return undefined;
@@ -776,7 +830,7 @@ export function comfyRecipe(prompt) {
     return undefined;
   };
   /** The text behind a conditioning link. */
-  const conditioningText = (link, depth = 0) => {
+  const conditioningText = (link: unknown, depth = 0): { text: string; zero: boolean } => {
     const source = node(link);
     if (!source || depth > 12) return { text: "", zero: false };
     const inputs = source.inputs || {};
@@ -799,7 +853,7 @@ export function comfyRecipe(prompt) {
     ) ||
     nodes.find(([, item]) => samplerTypes.includes(item.class_type)) ||
     [];
-  const recipe = {
+  const recipe: ImageRecipe = {
     source: "comfyui",
     prompt: "",
     negative: "",
@@ -847,7 +901,7 @@ export function comfyRecipe(prompt) {
     for (const [key, value, min, max] of [
       ["steps", steps, 1, 10000],
       ["cfg", cfg ?? guidance, 0, 100],
-    ]) {
+    ] as const) {
       const result = number(value, min, max);
       if (result !== undefined) recipe.settings[key] = result;
     }
@@ -873,8 +927,8 @@ export function comfyRecipe(prompt) {
           (item) => /Latent/.test(item.class_type) && number(scalar(item.inputs?.width), 16, 16384),
         );
       if (sized) {
-        recipe.settings.width = number(scalar(sized.inputs.width), 16, 16384);
-        recipe.settings.height = number(scalar(sized.inputs.height), 16, 16384);
+        recipe.settings.width = number(scalar(sized.inputs?.width), 16, 16384);
+        recipe.settings.height = number(scalar(sized.inputs?.height), 16, 16384);
       }
     }
     if (number(scalar(inputs.denoise), 0, 1) !== undefined && Number(scalar(inputs.denoise)) < 1)
@@ -926,7 +980,7 @@ export function comfyRecipe(prompt) {
  * What generated an image, from its metadata (readImageMetadata). The A1111 parameters lead;
  * a ComfyUI graph in the same file supplies full file names and anything they lack.
  */
-export function imageRecipe(metadata) {
+export function imageRecipe(metadata: ReturnType<typeof readImageMetadata>) {
   const text = metadata?.text || {};
   const comfy = comfyRecipe(text.prompt) || comfyRecipe(workflowGraph(text.workflow));
   const primary =
@@ -976,7 +1030,7 @@ export function imageRecipe(metadata) {
     if (!primary.settings.scheduler && comfy.settings.scheduler)
       recipe.settings.scheduler = comfy.settings.scheduler;
   }
-  if (!recipe.settings.width && metadata.width && metadata.height) {
+  if (!recipe.settings.width && metadata?.width && metadata.height) {
     recipe.settings.width = metadata.width;
     recipe.settings.height = metadata.height;
     recipe.approximate = [

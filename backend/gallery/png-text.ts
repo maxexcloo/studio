@@ -2,7 +2,7 @@ import zlib from "node:zlib";
 
 /**
  * PNG text chunks, written without decoding the image: a text chunk goes before IEND, replacing
- * any earlier chunk with the same keyword (image-metadata.js reads them).
+ * any earlier chunk with the same keyword (image-metadata.ts reads them).
  */
 
 const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);

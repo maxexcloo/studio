@@ -39,7 +39,7 @@ import { directRoute } from "../domain/direct-route.ts";
 import { familyFromName } from "../family-catalogue.js";
 import { hfFetch, hfRevision } from "../hf-access.ts";
 import { fromChat, localRefusal } from "../http/route-access.ts";
-import { fileStem } from "../image-metadata.js";
+import { fileStem } from "../image-metadata.ts";
 import { forgetLora } from "../lora/stacks.js";
 import { downloadState } from "../model/downloads.js";
 import { currentDataDir } from "../persistence/data-dir.ts";

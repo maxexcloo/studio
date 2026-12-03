@@ -4,7 +4,7 @@ import test from "node:test";
 import sharp from "sharp";
 
 import { withPngText } from "./gallery/png-text.ts";
-import { readImageMetadata } from "./image-metadata.js";
+import { readImageMetadata } from "./image-metadata.ts";
 
 const png = await sharp({ create: { width: 6, height: 4, channels: 3, background: "#c33" } })
   .png()
