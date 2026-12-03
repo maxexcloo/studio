@@ -22,7 +22,7 @@ import { startFrameSize } from "./domain/animate-profile.ts";
 import type { RouteAccount } from "./domain/direct-route.ts";
 import type { OwnedJob, Store } from "./domain/store.ts";
 import { type Graph, resolveImageMode } from "./domain/workflow-modes.ts";
-import { families } from "./family-catalogue.js";
+import { families } from "./family-catalogue.ts";
 import {
   makePendingItems,
   storedChatRecord,
@@ -645,9 +645,7 @@ export function createGenerationSubmission({
     }
     // Plain img2img samples at the staged image's size, irrespective of the empty latent controls.
     const startSize = body.referenceAssets?.[0];
-    const inputFamily = families[(body.family || "") as keyof typeof families] as
-      | { img2img?: boolean; references?: number }
-      | undefined;
+    const inputFamily = families[body.family || ""];
     if (!body.inpaint && inputFamily?.img2img && !inputFamily.references && startSize?.width) {
       body.requestedSize = { width: body.width, height: body.height };
       body.width = startSize.width;

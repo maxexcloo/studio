@@ -8,16 +8,108 @@
 
 import { flux3Upsampler } from "./prompt-upsamplers.ts";
 
+type Aspect = [label: string, width: number, height: number];
+type Size = [width: number, height: number];
+type NativeSizes = Partial<Record<"2k" | "4k", "yes" | "maybe">>;
+type Negative = "none" | "qwen21" | "text" | "zero";
+type Padding = { minPadding: number; minLength: number };
+type EncoderSlot = {
+  slot: string;
+  label: string;
+  kinds: string[];
+  only?: RegExp;
+  not?: RegExp;
+  download?: string;
+  detail?: string;
+};
+type Variant = {
+  id: string;
+  label: string;
+  match?: (name: string) => boolean;
+  dtype?: string;
+  guidance?: number;
+  native?: NativeSizes;
+  negative?: Negative;
+  negativePrefix?: string;
+  promptPrefix?: string;
+  rawShift?: boolean;
+  referenceRequired?: boolean;
+  references?: number;
+  requiredNodes?: string[];
+  sigmas?: number[];
+  size?: Size;
+  t5Padding?: Padding;
+  vpred?: boolean;
+};
+type Family = {
+  label: string;
+  kind: "image" | "video";
+  sources: string[];
+  slots: EncoderSlot[];
+  clipType: string | null;
+  vae: string[];
+  latent: string;
+  sizeStep: number;
+  aspects: Aspect[];
+  variants: Variant[];
+  size: Size;
+  aspectDefault?: string;
+  audio?: boolean;
+  audioVae?: string[];
+  clipSkip?: (name: string) => number;
+  clipVision?: string[];
+  enhancer?: { strength: number };
+  excludes?: { name: RegExp; as: string };
+  fps?: number;
+  frameStep?: number;
+  frames?: number;
+  imageToVideo?: boolean;
+  img2img?: boolean;
+  keepsCharacters?: boolean;
+  native?: NativeSizes;
+  negative?: Negative;
+  neverBundledEncoder?: boolean;
+  ownLoaders?: boolean;
+  pair?: {
+    owns: RegExp;
+    isPartner: (name: string) => boolean;
+    partnerOf: (name: string) => string;
+    label: string;
+    runsAs: string;
+    detail: (name: string) => string;
+    download: (name: string) => string;
+  };
+  referenceVia?: "encoder";
+  references?: number;
+  refines?: { family: string; name: RegExp };
+  requiredNodes?: string[];
+  sampling?: "custom" | "h3" | "ksampler" | "mage" | "pair" | "sana";
+  scheduler?: string;
+  startImage?: true | "required";
+  t5Padding?: Padding;
+  upsampler?: {
+    optional: boolean;
+    slot: EncoderSlot;
+    clipType: string;
+    system: typeof flux3Upsampler;
+    maxLength: number;
+    sampling: Record<string, number>;
+    editSampling: Record<string, number>;
+    editRequest: string;
+    referenceMegapixels: number[];
+  };
+};
+
 /* ------------------------------------------------------------ Families */
 
-const square = [
+const square: Aspect[] = [
   ["1:1", 1, 1],
   ["16:9", 16, 9],
   ["9:16", 9, 16],
   ["4:3", 4, 3],
   ["3:4", 3, 4],
 ];
-const portraitFirst = [
+const portraitFirst: Aspect[] = [
   ["2:3", 2, 3],
   ["1:1", 1, 1],
   ["3:2", 3, 2],
@@ -26,7 +118,7 @@ const portraitFirst = [
   ["4:3", 4, 3],
   ["3:4", 3, 4],
 ];
-const wide = [
+const wide: Aspect[] = [
   ["16:9", 16, 9],
   ["9:16", 9, 16],
   ["1:1", 1, 1],
@@ -76,12 +168,12 @@ const speedName = /lightning|dmd2?|hyper|turbo|lcm|pcm|\d+[-_ ]?steps?|tcd|flash
  * out only where it plainly breaks: the 1 MP generation (SD 1.5/2) at 2K, and
  * models documented at ~1 MP at 4K.
  */
-const drawsNone = {};
-const draws2kMaybe = { "2k": "maybe" };
-const draws2k = { "2k": "yes", "4k": "maybe" };
-const draws4k = { "2k": "yes", "4k": "yes" };
+const drawsNone: NativeSizes = {};
+const draws2kMaybe: NativeSizes = { "2k": "maybe" };
+const draws2k: NativeSizes = { "2k": "yes", "4k": "maybe" };
+const draws4k: NativeSizes = { "2k": "yes", "4k": "yes" };
 
-export const families = {
+export const families: Record<string, Family> = {
   sd15: {
     label: "SD 1.5",
     kind: "image",
@@ -1301,7 +1393,7 @@ function isZImageBase(name = "") {
 /** Filename guesses, for when the weights are out of reach (a remote ComfyUI). */
 export function familyFromName(name = "", source = "unet") {
   const base = String(name).split(/[\\/]/).pop() || "";
-  const tests = [
+  const tests: [string, RegExp][] = [
     ["sana", /(^|[^a-z])sana([^a-z]|$)/i],
     ["moss_image", /moss[-_ ]?image/i],
     ["flux3", /flux[-_. ]?3/i],
@@ -1374,7 +1466,7 @@ export function refinedFamily(familyId = "", name = "") {
 /* ------------------------------------------------------------ Speed LoRAs */
 
 /** The variant of a family a file is, by name. */
-export function variantFor(familyId, name = "") {
+export function variantFor(familyId: string, name = "") {
   const family = families[familyId];
   if (!family) return null;
   const base = String(name).split(/[\\/]/).pop() || "";

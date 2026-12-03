@@ -30,7 +30,7 @@ import { customImageBatchSize } from "../custom-workflows.ts";
 import { animateProfile, frameSize } from "../domain/animate-profile.ts";
 import { profileAspectSize } from "../domain/generation-defaults.ts";
 import { imageMimes } from "../domain/reference-names.ts";
-import { families } from "../family-catalogue.js";
+import { families } from "../family-catalogue.ts";
 import { topCaptionTags } from "../gallery/filters.js";
 import { compatibleLoras } from "../lora/policy.js";
 import { mcpLinkKey, mcpOwnership } from "../persistence/mcp-ownership.ts";

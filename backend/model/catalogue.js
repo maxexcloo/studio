@@ -13,7 +13,7 @@ import {
 import { comfy, noteComfyFetchError, noteComfyReachable, optionsFor } from "../comfy/comfy.js";
 import { customWorkflowsRevision } from "../custom-workflows.ts";
 import { mediaDefaultProfileKeys, workDefaults } from "../domain/generation-defaults.ts";
-import { families } from "../family-catalogue.js";
+import { families } from "../family-catalogue.ts";
 import { uncensoredLoraNames } from "../lora/info.js";
 import { RadianceClient, radianceInfo, retainRadianceSongGuides } from "../providers/radiance.ts";
 import { logWarning } from "../runtime/crash-log.ts";

@@ -1,7 +1,7 @@
 import { isCloudProfile, profileForRun } from "../shared/profiles.ts";
 import { type AccountIdentity, ownedQuery, recordBelongsToRequest } from "./account-ownership.ts";
 import { downscaleReferences } from "./assistant-routes.ts";
-import { families } from "./family-catalogue.js";
+import { families } from "./family-catalogue.ts";
 import { eachGalleryItem } from "./gallery/store.js";
 import { loraInfos } from "./lora/info.js";
 import { accountMayUseLoras, loraAllowed, modelsForAccount } from "./model/catalogue.js";
@@ -139,8 +139,8 @@ export function createAssistantContext({
       return null;
     const mode = edit && selected.imageModes?.reference;
     const profile = mode ? { ...selected, ...mode } : selected;
-    const familyId = String(profile.family || "").replaceAll("-", "_") as keyof typeof families;
-    const family = families[familyId] as { references?: number; img2img?: boolean } | undefined;
+    const familyId = String(profile.family || "").replaceAll("-", "_");
+    const family = families[familyId];
     const edits =
       isCloudProfile(profile) || profile.editReferences || family?.references
         ? "instruction"

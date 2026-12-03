@@ -47,7 +47,7 @@ import { directRoute } from "../domain/direct-route.ts";
  * Every change is a new version; nothing is deleted. MCP's admin tools (mcp/admin.js) call these
  * same routes in process: their versions record chat as the origin, and a chat draft stays AI-Drafted.
  */
-import { families as familyCatalogue } from "../family-catalogue.js";
+import { families as familyCatalogue } from "../family-catalogue.ts";
 import { adminRefusal, fromChat, requireAdmin } from "../http/route-access.ts";
 import { promptInstructionExamples } from "../prompt-instruction-examples.ts";
 import { promptInstructionStore } from "../prompt-instructions.ts";

@@ -31,7 +31,7 @@ test("model files are placed by their names", () => {
 });
 
 test("MiniMax-H3-Image's files are the MiniMax H3 Image family, not H3 video", async () => {
-  const { refinedFamily } = await import("../family-catalogue.js");
+  const { refinedFamily } = await import("../family-catalogue.ts");
   const found = classifyModel("unet", "minimax_h3_image_pruned_int8_convrot.safetensors");
   assert.equal(
     classifyModel("unet", "minimax_h3_fl2va_pruned_int8_convrot.safetensors").family,

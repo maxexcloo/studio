@@ -11,7 +11,7 @@ import { type AccountIdentity, recordBelongsToAccount } from "./account-ownershi
 import { comfy, comfyFile } from "./comfy/comfy.js";
 import { prepareInputImage } from "./domain/input-image-sizing.ts";
 import { imageMimes, mimeExtension, referenceInputName } from "./domain/reference-names.ts";
-import { families } from "./family-catalogue.js";
+import { families } from "./family-catalogue.ts";
 import {
   addGalleryItems,
   galleryItems,
@@ -779,11 +779,7 @@ export async function preparedReference(
   generation: ReferenceGeneration | null,
   { keepOriginal = false } = {},
 ) {
-  const family = generation?.family
-    ? (families as Record<string, { img2img?: boolean; references?: unknown; sizeStep?: number }>)[
-        generation.family
-      ]
-    : undefined;
+  const family = generation?.family ? families[generation.family] : undefined;
   const pixels =
     generation && generation.autoResizeInputs !== false && !keepOriginal
       ? Number(generation.width) * Number(generation.height)
