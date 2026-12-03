@@ -4,7 +4,8 @@ import { isCloudProfile, pictureSlots, runBackend, slotMedia } from "../../share
 import { selectedResolution, withResolution } from "../../shared/resolution.ts";
 import { accessFeatures } from "../account-policy.ts";
 import { profileAspectSize } from "../domain/generation-defaults.ts";
-import { templateCataloguePath } from "./assistant.ts";
+import type { ModelProfile } from "../model/models.ts";
+import { type registerAssistantTools, templateCataloguePath } from "./assistant.ts";
 import {
   clip,
   closest,
@@ -34,6 +35,29 @@ import {
   workerState,
 } from "./tiers.ts";
 
+type Tier = (typeof mcpTiers)[number];
+type DisplayProfile = ModelProfile & {
+  options: ModelProfile["options"] & { loras?: string[]; resolutions?: string[] };
+};
+type Backend = Parameters<typeof serviceState>[0];
+type Catalogue = { profiles?: DisplayProfile[]; backends?: Record<string, Backend> };
+type ModelToolOptions = Pick<
+  Parameters<typeof registerAssistantTools>[0],
+  "tool" | "server" | "media" | "owner"
+> & { review: (id: string) => void };
+type AccountAccess = {
+  role: string;
+  features: Partial<Record<(typeof accessFeatures)[number], boolean>>;
+};
+type LoraLine = { name: string; line: string };
+type MatchedLora = Exclude<ReturnType<typeof mcpLoras>["loras"][number], string>;
+type CharacterPreview = {
+  id: string;
+  name: string;
+  description: string;
+  references: unknown[];
+};
+
 // The models tool shows a guide's gist; generate sends the whole guide for the chat to write to.
 const maxShownGuideCharacters = 500;
 const maxListedLoras = 30;
@@ -43,13 +67,13 @@ export const tier = z
   .string()
   .trim()
   .toLowerCase()
-  .refine((value) => mcpTiers.includes(value), {
+  .refine((value): value is Tier => mcpTiers.some((name) => name === value), {
     message: `Use one of ${mcpTiers.join(", ")}`,
   })
   .describe("turbo is Super Fast.");
 
 /** A ready profile by id or name, the fastest of one family's matches; otherwise the closest few, fastest first, so one call corrects a guess. */
-const profileNamed = (profiles, value) => {
+const profileNamed = <P extends ModelProfile>(profiles: P[], value: string): P => {
   const found = findProfile(profiles, value);
   if (found) return found;
   // Words that name several models ("klein" for FLUX.2 and FLUX.3) list them, so one more call picks one.
@@ -74,7 +98,7 @@ const profileNamed = (profiles, value) => {
     throw new Error(
       `No ready profile matches ${value}; that model isn't available to this account. Tell the user instead of using another model.`,
     );
-  const near = closest(fastestFirst(profiles), value, (profile) => [
+  const near: P[] = closest(fastestFirst(profiles), value, (profile: P) => [
     profile.id,
     profile.label,
     tierOf(profile),
@@ -85,7 +109,11 @@ const profileNamed = (profiles, value) => {
 };
 
 /** Exact profile IDs stay fixed. A family name can resolve to an explicitly requested tier. */
-export const namedInTier = (profiles, value, wanted) => {
+export const namedInTier = <P extends ModelProfile>(
+  profiles: P[],
+  value: string,
+  wanted?: Tier,
+) => {
   // A cloud (Grok) profile only by its exact id or when the name asks for the cloud.
   const found = profileNamed(
     profiles.some((profile) => profile.id === value)
@@ -100,13 +128,13 @@ export const namedInTier = (profiles, value, wanted) => {
  * How many references a profile takes, from its graph's media inputs, and per backend where a
  * combined profile's backends differ; its label or description may say otherwise.
  */
-export const referenceCount = (profile) => {
+export const referenceCount = (profile: Pick<ModelProfile, "mediaInputs" | "backendOptions">) => {
   const inputs = pictureSlots(profile.mediaInputs);
   const backends = (profile.backendOptions || []).filter((option) =>
     Number.isInteger(option.references),
   );
   const differ = new Set(backends.map((option) => option.references)).size > 1;
-  const clips = (kind) =>
+  const clips = (kind: ReturnType<typeof slotMedia>) =>
     (profile.mediaInputs || []).filter((slot) => slotMedia(slot) === kind).length;
   return {
     max: inputs.length,
@@ -126,12 +154,11 @@ export const referenceCount = (profile) => {
 };
 
 /** Profiles as the models tool lists them: "id — label" grouped by kind, marked when their worker isn't running. */
-const listed = (profiles) => {
-  const list = {};
+const listed = (profiles: readonly ModelProfile[]) => {
+  const list: Record<string, string[]> = {};
   for (const profile of profiles) {
-    const state = workerState[profile.availability]
-      ? ` (${workerState[profile.availability]})`
-      : "";
+    const status = workerState[profile.availability ?? ""];
+    const state = status ? ` (${status})` : "";
     (list[profile.kind] ||= []).push(
       `${profile.label && profile.label !== profile.id ? `${profile.id} — ${profile.label}` : profile.id}${state}`,
     );
@@ -139,9 +166,12 @@ const listed = (profiles) => {
   return list;
 };
 
-export function registerModelTool({ tool, server, media, owner, review }) {
+export function registerModelTool({ tool, server, media, owner, review }: ModelToolOptions) {
   /** Why the account sees no LoRAs, so an empty list is never read as Studio having none. */
-  const noLoras = async ({ profile, taking = false } = {}) => {
+  const noLoras = async ({
+    profile,
+    taking = false,
+  }: { profile?: ModelProfile; taking?: boolean } = {}) => {
     const access = await media.access(owner);
     const label = profile && (profile.label || profile.id);
     const reason =
@@ -157,15 +187,15 @@ export function registerModelTool({ tool, server, media, owner, review }) {
     return { loras: [], loras_note: `${reason}${hiddenLoras(access)}` };
   };
   /** Uncensored LoRAs stay out of an account's lists without Uncensored Models. */
-  const hiddenLoras = (access) =>
+  const hiddenLoras = (access: AccountAccess | null) =>
     access?.features.loras && !access.features.uncensoredModels
       ? " LoRAs marked uncensored stay hidden without Uncensored access."
       : "";
   /** A lookup that matched none: says so, with how many there are and how to list them. */
-  const noMatch = async (query, installed) =>
+  const noMatch = async (query: string | undefined, installed: number) =>
     `No LoRA matches ${query ? `"${query}"` : "those names"}, but ${installed} ${installed === 1 ? "is" : "are"} installed for this account. Call models with lora_query "all" to list them, or try other words.${hiddenLoras(await media.access(owner))}`;
   /** One page of LoRA index lines. */
-  const lorasPage = async (lines, number, installed) => {
+  const lorasPage = async (lines: string[], number: number, installed: number) => {
     const pages = Math.max(1, Math.ceil(lines.length / maxListedLoras));
     const at = Math.min(number, pages);
     return {
@@ -216,10 +246,10 @@ export function registerModelTool({ tool, server, media, owner, review }) {
         return mcpJson(
           await media.request("GET", templateCataloguePath, undefined, owner, { signal }),
         );
-      const catalogue = await media.catalogue(owner);
-      const shown = (value) => kind === "all" || kind === value;
+      const catalogue: Catalogue = await media.catalogue(owner);
+      const shown = (value: string) => kind === "all" || kind === value;
       const available = (catalogue.profiles || []).filter((profile) => shown(profile.kind));
-      const all = available
+      const all: DisplayProfile[] = available
         .filter((profile) => profile.ready !== false)
         .map((profile) => media.profileWithPrompting(profile));
       if (named_id === undefined && !profile_ids) {
@@ -237,13 +267,13 @@ export function registerModelTool({ tool, server, media, owner, review }) {
           if (!installed.size) return mcpJson(await noLoras({ taking: taking.length > 0 }));
           // A general lookup ("lora", "all") lists every LoRA, a page at a time.
           if (!loraQueryWords(lora_query).length && !lora_names.length) {
-            const lines = new Map();
+            const lines = new Map<string, string>();
             for (const profile of taking)
               for (const { name, line } of loraIndex(profile, infos, ratings))
                 if (!lines.has(name)) lines.set(name, line);
             return mcpJson(await lorasPage([...lines.values()], lora_page, installed.size));
           }
-          const found = new Map();
+          const found = new Map<string, MatchedLora & { profiles: string[] }>();
           const missing = new Set(lora_names);
           for (const profile of taking) {
             const result = mcpLoras(profile, infos, {
@@ -252,11 +282,14 @@ export function registerModelTool({ tool, server, media, owner, review }) {
               ratings,
             });
             for (const lora of result.loras) {
-              if (!found.has(lora.name)) found.set(lora.name, { ...lora, profiles: [] });
-              found.get(lora.name).profiles.push(profile.id);
+              if (typeof lora === "string") continue;
+              const existing = found.get(lora.name);
+              if (existing) existing.profiles.push(profile.id);
+              else found.set(lora.name, { ...lora, profiles: [profile.id] });
             }
             for (const value of lora_names)
-              if (!result.missing?.some((item) => item.name === value)) missing.delete(value);
+              if (!("missing" in result && result.missing?.some((item) => item.name === value)))
+                missing.delete(value);
           }
           return mcpJson({
             loras: [...found.values()].slice(0, maxListedLoras),
@@ -267,22 +300,23 @@ export function registerModelTool({ tool, server, media, owner, review }) {
               : await noMatch(lora_query, installed.size),
           });
         }
-        const access = await media.access(owner);
+        const access: AccountAccess | null = await media.access(owner);
         // People are an extra here: a failed listing leaves them out rather than the models.
-        const characters =
+        const characters: CharacterPreview[] =
           include_cards && (!access || access.features.characters)
             ? ((await media.request("GET", "/api/characters", undefined, owner).catch(() => ({})))
                 .characters ?? [])
             : [];
-        const services = catalogue.backends
+        const backends = catalogue.backends;
+        const services = backends
           ? Object.fromEntries(
               ["image", "video"]
                 .filter(shown)
-                .map((value) => [value, serviceState(catalogue.backends[value])]),
+                .map((value) => [value, serviceState(backends[value])]),
             )
           : null;
-        const inState = (state) =>
-          Object.keys(services || {}).filter((value) => services[value] === state);
+        const inState = (state: string) =>
+          Object.keys(services || {}).filter((value) => services?.[value] === state);
         const servicesNote = ["Stopped", "Offline"]
           .filter((state) => inState(state).length)
           .map((state) => waitingServices(inState(state), state))
@@ -330,7 +364,7 @@ export function registerModelTool({ tool, server, media, owner, review }) {
         });
       }
       /** One profile's guide gist, defaults, controls and LoRAs, or the profiles its words name. */
-      const describe = async (profile_id) => {
+      const describe = async (profile_id: string) => {
         let profiles = all;
         if (!profiles.some((profile) => profile.id === profile_id))
           profiles = localUnlessAsked(profiles, { name: profile_id });
@@ -359,16 +393,19 @@ export function registerModelTool({ tool, server, media, owner, review }) {
             return {
               id: profile.id,
               ...(await lorasPage(
-                loraIndex(profile, infos, ratings).map(({ line }) => line),
+                loraIndex(profile, infos, ratings).map(({ line }: LoraLine) => line),
                 lora_page,
                 profile.options.loras.length,
               )),
             };
-          const { loras, total, more, missing } = mcpLoras(profile, infos, {
+          const result = mcpLoras(profile, infos, {
             query: lora_query,
             names: lora_names,
             ratings,
           });
+          const { loras, total } = result;
+          const more = "more" in result ? result.more : undefined;
+          const missing = "missing" in result ? result.missing : undefined;
           return {
             id: profile.id,
             loras,
@@ -380,7 +417,7 @@ export function registerModelTool({ tool, server, media, owner, review }) {
         }
         if (full_guide) review(profile.id);
         // Defaults only for adjustable controls: a fixed value is not something to choose.
-        const defaults = Object.fromEntries(
+        const defaults: Record<string, unknown> = Object.fromEntries(
           Object.entries({
             ...profile.defaults,
             ...savedVideoLength(profile, profile.videoPreference?.videoSeconds),
@@ -389,7 +426,9 @@ export function registerModelTool({ tool, server, media, owner, review }) {
             length: controls.length?.default,
           }).filter(
             ([key, value]) =>
-              value !== undefined && (controls[key] || ["frames", "fps", "duration"].includes(key)),
+              value !== undefined &&
+              (controls[key as keyof typeof controls] ||
+                ["frames", "fps", "duration"].includes(key)),
           ),
         );
         // The same starting size as a generation without an explicit aspect.
@@ -404,12 +443,11 @@ export function registerModelTool({ tool, server, media, owner, review }) {
         if (controls.aspect && size?.width && size?.height)
           defaults.size = `${size.width}×${size.height}`;
         // The backend a run with LoRAs uses, which may not be the default (runBackend).
+        const backend = profile.backend;
+        const options = profile.backendOptions;
         const loraBackend =
-          controls.loras && profile.backend
-            ? profile.backendOptions?.find(
-                (option) =>
-                  option.id === runBackend(profile.backendOptions, profile.backend, false, true),
-              )
+          controls.loras && backend && options
+            ? options.find((option) => option.id === runBackend(options, backend, false, true))
             : null;
         const modes =
           profile.imageModes &&
@@ -436,17 +474,16 @@ export function registerModelTool({ tool, server, media, owner, review }) {
         const guide = full_guide
           ? profile.prompting
           : compactGuide(profile.prompting, maxShownGuideCharacters);
+        const state = workerState[profile.availability ?? ""];
         const detail = {
           ...Object.fromEntries(
             ["id", "label", "kind", "family", "description", "aspectPolicy", "native"]
               .filter((key) => key in profile)
-              .map((key) => [key, profile[key]]),
+              .map((key) => [key, profile[key as keyof DisplayProfile]]),
           ),
           tier: tierOf(profile),
           references: referenceCount(profile),
-          ...(workerState[profile.availability]
-            ? { state: workerState[profile.availability] }
-            : {}),
+          ...(state ? { state } : {}),
           // A combined profile: the backend it runs on and the others it has.
           ...(profile.backend
             ? {
@@ -481,7 +518,7 @@ export function registerModelTool({ tool, server, media, owner, review }) {
       };
       // Several models answer in one call, so a chat comparing models takes one narrow step.
       if (profile_ids) return mcpJson({ profiles: await Promise.all(profile_ids.map(describe)) });
-      return mcpJson(await describe(named_id));
+      return mcpJson(await describe(named_id!));
     },
     { readOnlyHint: true },
   );

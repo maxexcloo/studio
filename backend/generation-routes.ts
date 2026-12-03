@@ -46,8 +46,8 @@ import {
 } from "./references.ts";
 import type { RuntimeController } from "./runtime/controller.ts";
 import { logEvent } from "./runtime/crash-log.ts";
-import { dropsAutoUpscale, planRunUpscale } from "./upscale/combined-run.js";
-import { upscaleStatus } from "./upscale/graph.js";
+import { dropsAutoUpscale, planRunUpscale } from "./upscale/combined-run.ts";
+import { upscaleStatus } from "./upscale/graph.ts";
 import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./upscale/standalone.ts";
 import { dualGpuImageModel, sanitizeGenerateBody, validateReferenceSlots } from "./validation.ts";
 import {
@@ -761,7 +761,7 @@ export function createGenerationSubmission({
 
   /**
    * An explicitly requested Smart upscale goes into the run's own graph, so
-   * a run and its upscale are one ComfyUI job (upscale/combined-run.js). When ComfyUI's
+   * a run and its upscale are one ComfyUI job (upscale/combined-run.ts). When ComfyUI's
    * node list is out of reach the run still goes ahead, without the upscale.
    */
   async function smartUpscalePrepare(graph: Graph, body: Body & { comfyBackend: string }) {
