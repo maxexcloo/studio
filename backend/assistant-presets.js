@@ -6,7 +6,7 @@
 // (domain/writing-standard.ts) decides how explicit it may be, and an `uncensored` style is only
 // for accounts with Uncensored Models.
 import { promptInstruction } from "./prompt-instructions.js";
-import { flux3Upsampler } from "./prompt-upsamplers.js";
+import { flux3Upsampler } from "./prompt-upsamplers.ts";
 
 export const seedStyles = Object.freeze([
   {
@@ -493,7 +493,7 @@ export const settingWords = Object.freeze([
 
 /**
  * Families meant to run behind a maker's prompt upsampler: Enhance uses its Library instruction
- * (prompt-upsamplers.js), which defaults to the maker's wording, and runs
+ * (prompt-upsamplers.ts), which defaults to the maker's wording, and runs
  * on the maker's upsampler `model` once the gateway lists it.
  */
 const flux3 = () => ({ ...flux3Upsampler, model: "local/flux-pup" });

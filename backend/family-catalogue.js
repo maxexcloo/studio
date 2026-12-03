@@ -6,7 +6,7 @@
  * same order so the same file is never read two ways.
  */
 
-import { flux3Upsampler } from "./prompt-upsamplers.js";
+import { flux3Upsampler } from "./prompt-upsamplers.ts";
 
 /* ------------------------------------------------------------ Families */
 

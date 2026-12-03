@@ -1,3 +1,5 @@
+import type { promptInstructionDefaults } from "./prompt-instruction-defaults.js";
+
 // Where Studio uses each prompt instruction, named as people know it, for Library › Prompting.
 export const promptInstructionUsedBy = {
   animate: "Animate and Extend",
@@ -116,4 +118,4 @@ export const promptInstructionUsedBy = {
   "write-change": "Edit and Recreate",
   "write-changed-prompt": "result changes",
   "write-style-change": "style changes",
-};
+} satisfies Record<keyof typeof promptInstructionDefaults, string>;

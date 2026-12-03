@@ -16,7 +16,7 @@ import {
 import { writerGuide } from "./domain/writing-standard.ts";
 import { temporaryFolder } from "./fixtures/temporary.js";
 import { seedUncensoredStyles } from "./fixtures/uncensored-styles.js";
-import { flux3Upsampler } from "./prompt-upsamplers.js";
+import { flux3Upsampler } from "./prompt-upsamplers.ts";
 
 // Isolated from the real data folder, with a synthetic Uncensored preset for "Uncensored runs on
 // the assistant model" below: the live deployment's own uncensored wording is not test data.
