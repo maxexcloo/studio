@@ -29,7 +29,7 @@ import { runRadianceJob } from "./radiance-jobs.js";
 import { missedUpscaleState, pairRunOutputs, runUpscaleState } from "./upscale/combined-run.js";
 import { noteWorkerUpscale } from "./upscale/graph.js";
 import { defaultWorkerId, isRadianceWorker, workerById } from "./workers.ts";
-import { markWorkflowUsed } from "./workflow-catalogue.js";
+import { markWorkflowUsed } from "./workflow-catalogue.ts";
 
 export const jobs = new Map();
 const previewSlots = new Map();

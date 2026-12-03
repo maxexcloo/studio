@@ -20,7 +20,7 @@ import path from "node:path";
 
 import { graphFromJson, userWorkflowsDir } from "../custom-workflows.js";
 import { isObject } from "../domain/values.ts";
-import { repointWorkflowPreferences } from "../workflow-catalogue.js";
+import { repointWorkflowPreferences } from "../workflow-catalogue.ts";
 import { listEditableProfiles, readEditableProfile } from "./editor.js";
 import { guideStore, hashOf, profileStore } from "./store.js";
 

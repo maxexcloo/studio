@@ -34,7 +34,7 @@ import {
 } from "./references.js";
 import { logEvent } from "./runtime/crash-log.ts";
 import { workerById } from "./workers.ts";
-import { markWorkflowUsed } from "./workflow-catalogue.js";
+import { markWorkflowUsed } from "./workflow-catalogue.ts";
 
 const videoPollMs = 2000;
 const modelPollMs = 1000;

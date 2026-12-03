@@ -32,7 +32,7 @@ const { generationSettings } = await import("../gallery/records.js");
 const { timingKey } = await import("../domain/generation-timing.ts");
 const { generationEstimate, recordGeneration } = await import("../domain/timings.ts");
 const { loadWorkflowPreferences, saveWorkflowPreferences } =
-  await import("../workflow-catalogue.js");
+  await import("../workflow-catalogue.ts");
 const { McpMedia } = await import("../mcp/media.js");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 

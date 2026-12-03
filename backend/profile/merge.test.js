@@ -19,7 +19,7 @@ const { runtimeDatabase } = await import("../persistence/runtime.ts");
 const { guideStore, profileStore } = await import("./store.js");
 const { userWorkflowsDir } = await import("../custom-workflows.js");
 const { loadWorkflowPreferences, saveWorkflowPreferences } =
-  await import("../workflow-catalogue.js");
+  await import("../workflow-catalogue.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 
 const graph = (model) => ({

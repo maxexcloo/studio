@@ -132,6 +132,9 @@ const controlTargets = (meta) =>
  * keep its id, name the profile, carry a valid graph and point every control at
  * a node and input that exist. Warnings don't: node types and model files
  * ComfyUI doesn't know, or ComfyUI being unreachable to ask.
+ * @param {string} id
+ * @param {unknown} text
+ * @param {{ info?: Record<string, unknown> | null }} [options]
  */
 export function validateProfileText(id, text, { info = null } = {}) {
   const errors = [];
