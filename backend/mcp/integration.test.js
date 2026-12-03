@@ -2933,8 +2933,16 @@ test("Chat About This links name the account's upload in Similar and Generate", 
     assert.deepEqual(f.submitted.at(-1).referenceAssets, [
       { slot: "reference", assetId: upload.assetId },
     ]);
-    await failure(bob, "search", { similar: ref });
-    await failure(bob, "generate", { prompts: ["An edit"], reference_asset_ids: [ref] });
+    const search = await call(bob, "search", { similar: ref });
+    const preview = await call(bob, "generate", {
+      prompts: ["An edit"],
+      reference_asset_ids: [ref],
+      preview: true,
+    });
+    for (const result of [search, preview]) {
+      assert.equal(result.isError, true);
+      assert.match(texts(result), /upload belongs to a different Studio account/);
+    }
   }
   assert.equal(f.submitted.length, 2);
 });
