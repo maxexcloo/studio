@@ -18,7 +18,7 @@ import {
   forgetGalleryItems,
   galleryItem,
   visibleGallery,
-} from "./gallery/store.js";
+} from "./gallery/store.ts";
 import { requireLocal } from "./http/route-access.ts";
 import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads.js";
 import { presetGrade } from "./library/grade.js";
@@ -135,7 +135,7 @@ export function registerPresetRoutes(
     route(async (req, res) => {
       const item = galleryItem(`civitai:${req.params.id}`);
       const file = importedImageFile(item);
-      if (!file || !fs.existsSync(file)) {
+      if (!item || !file || !fs.existsSync(file)) {
         res.sendStatus(404);
         return;
       }
@@ -168,7 +168,7 @@ export function registerPresetRoutes(
       if (!/^[1-9]\d*$/.test(req.params.id)) throw new Error("Unknown preview.");
       const item = galleryItem(`civitai:${req.params.id}`);
       const local = importedImageFile(item);
-      if (local && fs.existsSync(local)) {
+      if (item && local && fs.existsSync(local)) {
         // Made once per file version; the browser keeps it and only checks that it is unchanged.
         res.setHeader("Cache-Control", "private, no-cache");
         if (item.type === "video") {

@@ -8,7 +8,7 @@ import { comfyView, outputMime, ownerMediaTypes } from "../comfy/media-routes.ts
 import type { createGenerationAdmission } from "../domain/admission.ts";
 import { type RouteAccount, findDirectRoute } from "../domain/direct-route.ts";
 import { type QueueOrigin, queuePriority } from "../domain/store.ts";
-import { filterVisibleGallery, galleryJobItems } from "../gallery/store.js";
+import { filterVisibleGallery, galleryJobItems } from "../gallery/store.ts";
 import { mcpAccount, multiUserEnabled } from "../multi-user-auth.ts";
 import { multiUserRefusal, publicAccountPaths } from "../multi-user-gate.ts";
 import { mediaType, outputMediaPattern } from "../persistence/media-paths.ts";

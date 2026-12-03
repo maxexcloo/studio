@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 /**
  * Gallery records as one `studio_gallery` row each, keyed by `galleryKey`, with indexed columns
- * derived from each row so the gallery is queried in SQL (gallery/store.js).
+ * derived from each row so the gallery is queried in SQL (gallery/store.ts).
  */
 type GalleryItem = { url?: unknown; id?: unknown; outputName?: unknown; filename?: unknown };
 

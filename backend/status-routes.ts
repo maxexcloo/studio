@@ -11,7 +11,7 @@ import { type RouteAccount, directRoute } from "./domain/direct-route.ts";
 import { earliest } from "./domain/eta.ts";
 import { queueSchedule, runEstimate, workerLoads } from "./domain/queue-eta.ts";
 import { type GenerationQueue, mediaRank } from "./domain/queue.ts";
-import { countGalleryItems } from "./gallery/store.js";
+import { countGalleryItems } from "./gallery/store.ts";
 import { canAdmin } from "./http/access.ts";
 import { requireAdmin } from "./http/route-access.ts";
 import { appVersion, dataDir, releaseVersion } from "./persistence/data-dir.ts";

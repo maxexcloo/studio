@@ -28,7 +28,7 @@ import { createUpscaleQueueAdapter } from "./domain/upscale-adapter.ts";
 import { acceptedWork, workloadQueue } from "./domain/workload-queue.ts";
 import { withPngText } from "./gallery/png-text.ts";
 import { storedWritingRecord } from "./gallery/records.ts";
-import { galleryItem, galleryItems, replaceGalleryJob, updateGalleryJob } from "./gallery/store.js";
+import { galleryItem, galleryItems, replaceGalleryJob, updateGalleryJob } from "./gallery/store.ts";
 import type { createGenerationSubmission } from "./generation-routes.ts";
 import { jobs, setTerminalJob } from "./jobs.ts";
 import { workflowLoraBase } from "./lora/radiance.ts";
@@ -297,7 +297,7 @@ export function createGenerationQueue({
             ...(job.dream && { dream: { state: "unseen", ...job.dream } }),
             kind: request.kind,
             ownerId: job.ownerId,
-            model: job.input.model || job.input.profileId,
+            model: String(job.input.model || job.input.profileId || ""),
             modelName: request.model,
             comfyBackend: "cliproxyapi",
             width: outputs[0]?.width || request.width,

@@ -25,7 +25,7 @@ writeTestWorkflows(temporary);
 const { mergeWorkerModels, workerUrl } = await import("./backends.ts");
 const { jobs, runJob } = await import("../jobs.ts");
 const { comfy } = await import("./comfy.ts");
-const store = await import("../gallery/store.js");
+const store = await import("../gallery/store.ts");
 const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.js");
 const { makePendingItems, outputsFrom } = await import("../gallery/records.ts");
 const { comfyView } = await import("./media-routes.ts");

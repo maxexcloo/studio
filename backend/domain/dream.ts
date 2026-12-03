@@ -203,7 +203,7 @@ const lineage = (item: DreamItem) =>
     item.prompt && `prompt:${item.prompt}`,
   ].filter((key): key is string => Boolean(key));
 /**
- * A gallery read narrowed in SQL (gallery/store.js): Dream states, arms (by prefix) and comparison
+ * A gallery read narrowed in SQL (gallery/store.ts): Dream states, arms (by prefix) and comparison
  * sides, liked or disliked items (`rating`), liked items with kept results (`liked`), kind, status,
  * the chats that asked for them, ids or the first `limit` in gallery order.
  */

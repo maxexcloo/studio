@@ -31,7 +31,7 @@ test("Studio writes each gallery change to its row at once, never a preview", (t
     });
   run(`
     import assert from 'node:assert/strict';
-    import {forgetGalleryItems,galleryItem,galleryItems,putGalleryItems,setGalleryRatings} from './backend/gallery/store.js';
+    import {forgetGalleryItems,galleryItem,galleryItems,putGalleryItems,setGalleryRatings} from './backend/gallery/store.ts';
     assert.deepEqual(galleryItems().map(item=>item.id),['kept','removed']);
     setGalleryRatings(['kept'],'liked');
     forgetGalleryItems([galleryItem('removed')]);

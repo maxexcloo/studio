@@ -53,7 +53,7 @@ const { runtimeDatabase } = await import("./persistence/runtime.ts");
 const { dataDir } = await import("./persistence/data-dir.ts");
 const { localOutputFile } = await import("./comfy/comfy.ts");
 const { hasExistingOutputFile } = await import("./gallery/files.ts");
-const store = await import("./gallery/store.js");
+const store = await import("./gallery/store.ts");
 const { accountOutputSubfolder } = await import("./account-ownership.ts");
 test.after(() => {
   comfy.close();

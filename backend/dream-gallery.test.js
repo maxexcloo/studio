@@ -14,10 +14,10 @@ const {
   unseenDreamItem,
   updateGalleryJob,
   visibleGallery,
-} = await import("./gallery/store.js");
+} = await import("./gallery/store.ts");
 const { setGallery } = await import("./fixtures/gallery.js");
 const { makePendingItems } = await import("./gallery/records.ts");
-const { galleryJobResponse } = await import("./gallery/routes.js");
+const { galleryJobResponse } = await import("./gallery/routes.ts");
 const { openDatabase, runtimeTransaction } = await import("./persistence/runtime.ts");
 const { Store } = await import("./domain/store.ts");
 const queue = new Store(openDatabase(":memory:"));

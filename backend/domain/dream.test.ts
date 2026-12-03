@@ -226,7 +226,7 @@ function fixture(t: TestContext, catalogue = profiles) {
           query.promptedProfiles.includes(input.profileId))),
     );
   };
-  // Narrows as gallery/store.js's queries do, so each read takes only what it asks for.
+  // Narrows as gallery/store.ts's queries do, so each read takes only what it asks for.
   const matching = (ownerId: string, query: Record<string, any>) =>
     state.items
       .filter(
@@ -529,7 +529,7 @@ test("Dream waits paused until resumed, queues one hidden job per account only w
   assert.equal(job.input.profileId, "flux");
   assert.deepEqual([job.input.width, job.input.height], [896, 1184]);
   assert.equal(job.input.prompt, "dream 1");
-  // The title written with the prompt goes to the result (gallery/store.js).
+  // The title written with the prompt goes to the result (gallery/store.ts).
   assert.equal((job.input.writing as { title?: string }).title, "Fox Dream 1");
   assert.deepEqual(job.dream && { prompt: job.dream.prompt, why: job.dream.why }, {
     prompt: "dream 1",

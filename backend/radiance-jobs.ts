@@ -13,7 +13,7 @@ import type { JobObservation } from "./domain/queue.ts";
 import type { OwnedJob, Store } from "./domain/store.ts";
 import { generationEstimate, recordGeneration } from "./domain/timings.ts";
 import { resolveImageMode } from "./domain/workflow-modes.ts";
-import { replaceGalleryJob, updateGalleryJob } from "./gallery/store.js";
+import { replaceGalleryJob, updateGalleryJob } from "./gallery/store.ts";
 import { customWorkflowGraph } from "./graphs.ts";
 import { jobs, setTerminalJob } from "./jobs.ts";
 import { noteIngested } from "./media-store.ts";

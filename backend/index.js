@@ -112,7 +112,7 @@ import {
   registerGalleryErrorRoutes,
   registerGalleryHistoryRoutes,
   registerGalleryReadRoutes,
-} from "./gallery/routes.js";
+} from "./gallery/routes.ts";
 import {
   cleanupGalleryState,
   countGalleryItems,
@@ -141,7 +141,7 @@ import {
   visibleForResultMetadata,
   visibleGallery,
   visibleGenerationItems,
-} from "./gallery/store.js";
+} from "./gallery/store.ts";
 import { registerVideoEditRoutes } from "./gallery/video-edits.ts";
 import { createGenerationQueue } from "./generation-queue.ts";
 import { createGenerationSubmission } from "./generation-routes.ts";

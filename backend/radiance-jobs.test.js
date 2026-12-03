@@ -23,7 +23,7 @@ const { KubernetesEngine } = await import("./runtime/kubernetes.ts");
 const { saveImportedWorkflow } = await import("./custom-workflows.ts");
 const { makePendingItems } = await import("./gallery/records.ts");
 const { putGalleryItems, galleryItems, pageGallery, updateGalleryJob } =
-  await import("./gallery/store.js");
+  await import("./gallery/store.ts");
 const { readImageMetadata } = await import("./image-metadata.ts");
 const { mediaFile } = await import("./persistence/media-paths.ts");
 const { recordGeneration } = await import("./domain/timings.ts");

@@ -10,7 +10,7 @@ import type { OwnedJob } from "../domain/store.ts";
 import { recordUpscale, upscaleEstimate } from "../domain/timings.ts";
 import { upscaleWork } from "../domain/upscale-timing.ts";
 import { outputsFrom } from "../gallery/records.ts";
-import { deleteGalleryFiles, findGalleryItem, updateGalleryJob } from "../gallery/store.js";
+import { deleteGalleryFiles, findGalleryItem, updateGalleryJob } from "../gallery/store.ts";
 import { nameSavesForRun, saveIntoStudioFolder } from "../graphs.ts";
 import { jobs, setTerminalJob, trackUpscale } from "../jobs.ts";
 import { ingestRunResults, removeComfyFiles } from "../media-store.ts";
