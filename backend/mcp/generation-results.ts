@@ -4,7 +4,7 @@ import { compareVariants, letter } from "../../shared/compare.ts";
 import { isCloudProfile } from "../../shared/profiles.ts";
 import type { ModelProfile } from "../model/models.ts";
 import { savedDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
-import { maxJobsPerCall, maxSplitJobs, mcpGenerationCount } from "./controls.js";
+import { maxJobsPerCall, maxSplitJobs, mcpGenerationCount } from "./controls.ts";
 import { aboutTime, readyIn, scopeMarkdown } from "./media-replies.ts";
 import type { McpMedia } from "./media.ts";
 import type { assertProjectReuse } from "./project.ts";

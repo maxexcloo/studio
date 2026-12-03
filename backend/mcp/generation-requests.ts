@@ -8,7 +8,7 @@ import { upscaleEngines, upscaleQualities, upscaleTargets } from "../../shared/u
 import { maxResultCaption } from "../gallery/records.ts";
 import { promptStyleStore } from "../prompt-styles.ts";
 import { logWarning } from "../runtime/crash-log.ts";
-import { maxGenerationImages, maxJobsPerCall, mcpGenerationCount } from "./controls.js";
+import { maxGenerationImages, maxJobsPerCall, mcpGenerationCount } from "./controls.ts";
 import { type SetEntry, type createGenerationResults, outputCount } from "./generation-results.ts";
 import type { McpMedia } from "./media.ts";
 import { tier } from "./models.ts";

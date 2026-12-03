@@ -11,7 +11,7 @@ import {
   prepareLoras,
   resolveLoraName,
   varyLoras,
-} from "./controls.js";
+} from "./controls.ts";
 
 test("MCP variations stay inside a LoRA's narrow strength range", () => {
   const name = "style.safetensors";

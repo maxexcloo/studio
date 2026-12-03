@@ -11,7 +11,7 @@ import {
 import { withReferenceMode } from "../../shared/profiles.ts";
 import type { QueueMedia } from "../../shared/queue.ts";
 import type { ComparisonRecord } from "../domain/compare.ts";
-import { prepareLoras } from "./controls.js";
+import { prepareLoras } from "./controls.ts";
 import { outputIndex } from "./job-tracking.ts";
 import { mcpJson, scopeMarkdown } from "./media-replies.ts";
 import type { McpMedia } from "./media.ts";

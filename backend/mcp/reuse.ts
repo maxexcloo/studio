@@ -10,7 +10,7 @@ import { promptWords } from "../../shared/titles.ts";
 import { profileAspectSize } from "../domain/generation-defaults.ts";
 import type { ModelProfile } from "../model/models.ts";
 import type { ChatSet } from "../persistence/mcp-ownership.ts";
-import { maxJobsPerCall } from "./controls.js";
+import { maxJobsPerCall } from "./controls.ts";
 import { reuseRequest, stableJson } from "./generation-requests.ts";
 import {
   type QueuePlan,

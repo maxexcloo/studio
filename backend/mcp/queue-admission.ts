@@ -31,7 +31,7 @@ import {
   prepareLoras,
   savedVideoLength,
   varyLoras,
-} from "./controls.js";
+} from "./controls.ts";
 import type { GenerateInput } from "./generation-requests.ts";
 import type { CheckSubmission, QueuePlan, QueuedSubmission } from "./generation-results.ts";
 import type { McpMedia } from "./media.ts";

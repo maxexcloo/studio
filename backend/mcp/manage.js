@@ -24,7 +24,7 @@ import { maxDismissReason } from "../../shared/inbox.ts";
 import { resultDisplayTitle, resultMetadataLimits } from "../../shared/result-metadata.ts";
 import { imageChangeActions, reportPromptRequest } from "../../shared/suggestions.ts";
 import { videoEditKinds } from "../video-previews.ts";
-import { clip } from "./controls.js";
+import { clip } from "./controls.ts";
 import { outputIndex } from "./job-tracking.ts";
 import { mcpJson } from "./media-replies.ts";
 import { registerQueueTool } from "./queue.ts";

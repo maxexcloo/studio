@@ -15,7 +15,7 @@ import {
 } from "../../shared/gallery-sort.ts";
 import type { QueueJob } from "../../shared/queue.ts";
 import { similarThresholds } from "../domain/image-search.ts";
-import { clip, maxJobsPerCall, maxSplitJobs } from "./controls.js";
+import { clip, maxJobsPerCall, maxSplitJobs } from "./controls.ts";
 import { mcpOutputPath } from "./media-output.ts";
 import { comparisonContext, mcpJson, readyIn } from "./media-replies.ts";
 import type { McpMedia } from "./media.ts";

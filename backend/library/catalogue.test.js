@@ -7,7 +7,7 @@ import test from "node:test";
 import { loraCompatibility, loraDefaultStrength } from "../../shared/profiles.ts";
 import { enrichLocalLoraInfo } from "../lora/catalogue.ts";
 import { strengthRange } from "../lora/policy.ts";
-import { mcpLoras, prepareLoras } from "../mcp/controls.js";
+import { mcpLoras, prepareLoras } from "../mcp/controls.ts";
 import { createCatalogueStore } from "./catalogue.js";
 
 const hex = (digit) => digit.repeat(64);

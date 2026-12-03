@@ -13,7 +13,7 @@ import { profileAspectSize } from "../domain/generation-defaults.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { compatibleLoras } from "../lora/policy.ts";
 import type { ModelProfile } from "../model/models.ts";
-import { mcpControls, savedVideoLength, videoLength } from "./controls.js";
+import { mcpControls, savedVideoLength, videoLength } from "./controls.ts";
 import type { GenerateInput } from "./generation-requests.ts";
 import type { QueuePlan } from "./generation-results.ts";
 import { outputIndex } from "./job-tracking.ts";
@@ -224,6 +224,7 @@ export async function rerun(
       Object.assign(args, { [key]: value });
   }
   // Provider-native sizes are separate from the output's recorded dimensions.
+  const resolutions = controls.resolution?.options;
   if (
     settings.resolution !== undefined &&
     profile.options?.resolutions?.includes(settings.resolution)
@@ -231,7 +232,8 @@ export async function rerun(
     args.resolution = settings.resolution;
   else if (
     settings.resolutionTier !== undefined &&
-    controls.resolution?.options.some((size) => size === settings.resolutionTier)
+    Array.isArray(resolutions) &&
+    resolutions.includes(settings.resolutionTier)
   )
     args.resolution = settings.resolutionTier;
   if (typeof item.negative === "string" && controls.negative_prompt)

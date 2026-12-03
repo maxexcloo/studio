@@ -37,7 +37,7 @@ import { logEvent, logWarning } from "../runtime/crash-log.ts";
 import { timeSteps, track } from "../runtime/event-loop.ts";
 import { adminInstructions, registerAdminTools } from "./admin.js";
 import { createChatAssistantMemory, registerAssistantTools } from "./assistant.ts";
-import { maxGenerationImages } from "./controls.js";
+import { maxGenerationImages } from "./controls.ts";
 import { registerGenerateTools } from "./generate.ts";
 import { createGuideLog } from "./generation-results.ts";
 import { controlInstructions, registerGpuTools } from "./gpu.ts";

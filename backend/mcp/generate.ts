@@ -25,7 +25,7 @@ import {
   mcpGenerationCount,
   prepareLoras,
   videoLength,
-} from "./controls.js";
+} from "./controls.ts";
 import { selectGenerationModels } from "./generation-models.ts";
 import {
   type AcceptedGeneration,
@@ -591,7 +591,11 @@ export function registerGenerateTools({
         if (names.has(label)) throw new Error("Give each comparison option a distinct label.");
         names.add(label);
         const resolution = option.resolution ?? plan.resolution;
-        if (option.resolution && !controls.resolution?.options.includes(option.resolution))
+        const resolutions = controls.resolution?.options;
+        if (
+          option.resolution &&
+          (!Array.isArray(resolutions) || !resolutions.includes(option.resolution))
+        )
           throw new Error(`Choose a resolution offered by ${profile.label || profile.id}.`);
         const loras =
           option.loras === undefined
