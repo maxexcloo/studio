@@ -7,12 +7,12 @@ import zlib from "node:zlib";
 
 const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-function isPng(buffer) {
+function isPng(buffer: unknown): buffer is Buffer {
   return Buffer.isBuffer(buffer) && buffer.length >= 8 && buffer.subarray(0, 8).equals(signature);
 }
 
 /** A text chunk's keyword and value, or null when it is not one this can read. */
-function decodeText(type, data) {
+function decodeText(type: string, data: Buffer) {
   const zero = data.indexOf(0);
   if (zero < 1) return null;
   const keyword = data.subarray(0, zero).toString("latin1");
@@ -35,7 +35,7 @@ function decodeText(type, data) {
   return null;
 }
 
-function chunk(type, data) {
+function chunk(type: string, data: Buffer) {
   const head = Buffer.alloc(8);
   head.writeUInt32BE(data.length, 0);
   head.write(type, 4, "latin1");
@@ -45,7 +45,7 @@ function chunk(type, data) {
 }
 
 /** Plain tEXt when the value is Latin-1, otherwise uncompressed UTF-8 iTXt (as Pillow does). */
-function textChunk(keyword, value) {
+function textChunk(keyword: string, value: string) {
   const latin = /^[\u0000-ÿ]*$/.test(value);
   if (latin)
     return chunk(
@@ -71,7 +71,7 @@ function textChunk(keyword, value) {
  * keyword goes, and the new one sits just before IEND. Null for a non-PNG or a
  * PNG this cannot walk safely.
  */
-export function withPngText(buffer, keyword, value) {
+export function withPngText(buffer: unknown, keyword: string, value: string) {
   if (!isPng(buffer)) return null;
   const parts = [buffer.subarray(0, 8)];
   let offset = 8;

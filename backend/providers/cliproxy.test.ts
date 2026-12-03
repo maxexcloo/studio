@@ -15,7 +15,7 @@ import { CliProxyMedia, type CloudRequest } from "./cliproxy.ts";
 import { providerMediaWriter } from "./media.ts";
 import { studioCloudProfiles } from "./profiles.ts";
 const { writeBytesFileAsync } = await import(new URL("../json-store.js", import.meta.url).href);
-const { withPngText } = await import(new URL("../png-text.js", import.meta.url).href);
+const { withPngText } = await import(new URL("../gallery/png-text.ts", import.meta.url).href);
 
 const image = await sharp({ create: { width: 8, height: 4, channels: 3, background: "white" } })
   .png()

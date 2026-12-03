@@ -3,10 +3,10 @@ import crypto from "node:crypto";
 import { activeLora } from "../shared/profiles.ts";
 import { snapDimension } from "../shared/resolution.ts";
 import { accountOutputSubfolder } from "./account-ownership.js";
+import { inpaintGraph } from "./comfy/inpaint.ts";
 import { getCustomWorkflow } from "./custom-workflows.js";
 import { outputFolderName } from "./domain/data-names.ts";
 import { selectImageMode } from "./domain/workflow-modes.ts";
-import { inpaintGraph } from "./inpaint.js";
 import { radianceLorasForBase, workflowLoraBase } from "./lora/radiance.js";
 import { isRadianceNode, radianceNodeSizeStep } from "./providers/radiance.ts";
 
@@ -220,7 +220,7 @@ export async function customWorkflowGraph(body) {
   const workflow = installed && selectImageMode(installed, body);
   if (!workflow) throw new Error("This workflow isn't installed.");
   const graph = cloneGraph(workflow.graph);
-  // Inpainting samples the crop around the painted part as the reference, at its own working size (inpaint.js).
+  // Inpainting samples the crop around the painted part as the reference, at its own working size (inpaint.ts).
   const inpaint = body.inpaint?.crop ? body.inpaint : null;
   const [first, ...others] = body.referenceAssets || [];
   await applyMappedInputs(

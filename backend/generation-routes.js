@@ -8,6 +8,7 @@ import { startFrameSize } from "./animate-profile.js";
 import { assistantRecord } from "./assistant-routes.js";
 import { CardError, listCharacters, refusal as peopleRefusal, withPeople } from "./cards.js";
 import { matchesWorkerBackend, routeProfile } from "./comfy/backends.js";
+import { inpaintInputNames, prepareInpaint } from "./comfy/inpaint.ts";
 import { logEvent } from "./crash-log.js";
 import { getCustomWorkflow } from "./custom-workflows.js";
 import { resolveImageMode } from "./domain/workflow-modes.ts";
@@ -20,7 +21,6 @@ import {
 } from "./gallery/records.js";
 import { galleryItems, galleryRevisionValue, putGalleryItems } from "./gallery/store.js";
 import { customWorkflowGraph } from "./graphs.js";
-import { inpaintInputNames, prepareInpaint } from "./inpaint.js";
 import { jobs, runJob } from "./jobs.js";
 import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.js";
 import { loraInfos } from "./lora/info.js";
@@ -483,7 +483,7 @@ export function createGenerationSubmission({
         return { status: 400, payload: { error: error.message } };
       }
     }
-    // A painted mask becomes a crop, its masks and where to stitch them back (inpaint.js).
+    // A painted mask becomes a crop, its masks and where to stitch them back (inpaint.ts).
     // The mask itself goes no further: it is never stored with the run. Radiance takes the mask
     // itself (radiance-jobs.js).
     if (body.inpaint && !isRadianceWorker(workerById(backend))) {

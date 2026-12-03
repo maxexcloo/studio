@@ -3,7 +3,7 @@ import test from "node:test";
 
 import sharp from "sharp";
 
-import { inputImageSize, prepareInputImage } from "./input-image-sizing.js";
+import { inputImageSize, prepareInputImage } from "./domain/input-image-sizing.ts";
 
 const image = (width, height) =>
   sharp({

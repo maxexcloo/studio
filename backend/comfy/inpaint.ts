@@ -1,6 +1,7 @@
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 
-import { bytesForReferenceAccount, uploadBufferToComfy } from "./references.js";
+import type { RouteAccount } from "../domain/direct-route.ts";
+import { bytesForReferenceAccount, uploadBufferToComfy } from "../references.js";
 
 /**
  * Inpainting: change only the part of a reference image the user painted.
@@ -31,13 +32,31 @@ const snap = 16;
 // Past this share of the picture, cropping saves nothing: work on the whole image.
 const wholeImageShare = 0.7;
 
-function edgeGrow(bounds) {
+type Size = { width: number; height: number };
+type Bounds = Size & { x: number; y: number };
+type GraphNode = { class_type: string; inputs: Record<string, unknown> };
+type SharpFactory = typeof sharp;
+type Inpaint = {
+  original: string;
+  crop: string;
+  mask: string;
+  composite: string;
+  box: Bounds;
+  strength?: number;
+};
+
+function edgeGrow(bounds: Size) {
   const feather = Math.max(32, Math.hypot(bounds.width, bounds.height) * 0.1);
   return Math.round(4 + feather / 2);
 }
 
 /** The painted pixels' bounding box in a one-channel buffer, or null when nothing was painted. */
-export function maskBounds(data, width, height, threshold = maskThreshold) {
+export function maskBounds(
+  data: Uint8Array,
+  width: number,
+  height: number,
+  threshold = maskThreshold,
+) {
   let left = width;
   let top = height;
   let right = -1;
@@ -55,7 +74,7 @@ export function maskBounds(data, width, height, threshold = maskThreshold) {
   return right < 0 ? null : { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
 }
 
-function snapUp(value, step = snap) {
+function snapUp(value: number, step = snap) {
   return Math.ceil(value / step) * step;
 }
 
@@ -65,9 +84,19 @@ function snapUp(value, step = snap) {
  * size snaps to 16 so model and mask stay aligned. The working size is the box
  * scaled to the pixel count the user picked, also on the 16 grid.
  */
-export function inpaintGeometry({ imageWidth, imageHeight, bounds, targetPixels }) {
+export function inpaintGeometry({
+  imageWidth,
+  imageHeight,
+  bounds,
+  targetPixels,
+}: {
+  imageWidth: number;
+  imageHeight: number;
+  bounds: Bounds;
+  targetPixels?: number;
+}) {
   const grow = edgeGrow(bounds);
-  const sideFor = (painted, limit) => {
+  const sideFor = (painted: number, limit: number) => {
     const grown = Math.max(painted * contextFactor, painted + 2 * grow, minContext);
     return Math.min(limit, snapUp(grown));
   };
@@ -92,8 +121,14 @@ export function inpaintGeometry({ imageWidth, imageHeight, bounds, targetPixels 
 }
 
 // Two sliding windows apply square morphology in linear time even for a large brush area.
-function spreadMask(data, { width, height }, radius, match) {
-  const pass = (source, lines, length, lineStride, pixelStride) => {
+function spreadMask(data: Uint8Array, { width, height }: Size, radius: number, match: number) {
+  const pass = (
+    source: Uint8Array,
+    lines: number,
+    length: number,
+    lineStride: number,
+    pixelStride: number,
+  ) => {
     const result = Buffer.alloc(source.length, 255 - match);
     for (let line = 0; line < lines; line += 1) {
       const start = line * lineStride;
@@ -111,7 +146,7 @@ function spreadMask(data, { width, height }, radius, match) {
   return pass(pass(data, height, width, width, 1), width, height, 1, width);
 }
 
-export function maskBufferFromDataUrl(dataUrl) {
+export function maskBufferFromDataUrl(dataUrl: unknown) {
   const match = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ""));
   if (!match) throw new Error("The painted mask didn't come through. Paint it again.");
   const buffer = Buffer.from(match[1], "base64");
@@ -124,7 +159,7 @@ export function maskBufferFromDataUrl(dataUrl) {
  * The painted mask as Radiance takes it: a PNG at the first picture's size whose alpha is 0 where
  * the picture may change. Null when nothing was painted.
  */
-export async function radianceMask(sharp, image, maskBuffer) {
+export async function radianceMask(sharp: SharpFactory, image: Buffer, maskBuffer: Buffer) {
   const { width, height } = await sharp(image).metadata();
   const painted = await sharp(maskBuffer)
     .resize(width, height, { fit: "fill", kernel: "linear" })
@@ -152,7 +187,12 @@ export async function radianceMask(sharp, image, maskBuffer) {
  * Null when nothing was painted. Each sharp step runs on its own, since sharp
  * orders the operations in one pipeline its own way.
  */
-export async function inpaintFiles(sharp, sourceBuffer, maskBuffer, { targetPixels, feather }) {
+export async function inpaintFiles(
+  sharp: SharpFactory,
+  sourceBuffer: Buffer,
+  maskBuffer: Buffer,
+  { targetPixels, feather }: { targetPixels?: number; feather?: number },
+) {
   // ComfyUI's LoadImage applies EXIF orientation, and so did the browser the mask was painted in.
   const { data: rgb, info } = await sharp(sourceBuffer, { limitInputPixels: 80_000_000 })
     .rotate()
@@ -171,9 +211,10 @@ export async function inpaintFiles(sharp, sourceBuffer, maskBuffer, { targetPixe
   const { box, work } = inpaintGeometry({ imageWidth, imageHeight, bounds, targetPixels });
   const region = { left: box.x, top: box.y, width: box.width, height: box.height };
   // sharp writes a one-channel input back out as RGB unless told otherwise.
-  const gray = (buffer, width, height) => sharp(buffer, { raw: { width, height, channels: 1 } });
-  const rawGray = (pipeline) => pipeline.extractChannel(0).raw().toBuffer();
-  const pngGray = (pipeline) => pipeline.toColourspace("b-w").png().toBuffer();
+  const gray = (buffer: Uint8Array, width: number, height: number) =>
+    sharp(buffer, { raw: { width, height, channels: 1 } });
+  const rawGray = (pipeline: Sharp) => pipeline.extractChannel(0).raw().toBuffer();
+  const pngGray = (pipeline: Sharp) => pipeline.toColourspace("b-w").png().toBuffer();
 
   const crop = await sharp(rgb, {
     raw: { width: imageWidth, height: imageHeight, channels: info.channels },
@@ -216,7 +257,16 @@ export async function inpaintFiles(sharp, sourceBuffer, maskBuffer, { targetPixe
  * ComfyUI. Returns null when nothing was painted, so the run goes ahead as a
  * plain edit.
  */
-export async function prepareInpaint(account, body) {
+export async function prepareInpaint(
+  account: RouteAccount,
+  body: {
+    referenceAssets?: { assetId?: string; comfyName?: string }[];
+    inpaint?: { mask?: string; feather?: number; strength?: number };
+    comfyBackend: string;
+    width?: number;
+    height?: number;
+  },
+) {
   const reference = body.referenceAssets?.[0];
   if (!body.inpaint?.mask || !reference?.assetId || !reference.comfyName) return null;
   const source = await bytesForReferenceAccount(account, reference.assetId);
@@ -225,7 +275,7 @@ export async function prepareInpaint(account, body) {
     feather: body.inpaint.feather,
   });
   if (!files) return null;
-  const upload = (buffer, name) =>
+  const upload = (buffer: Buffer, name: string) =>
     uploadBufferToComfy(body.comfyBackend, { buffer, mime: "image/png", name });
   const crop = await upload(files.crop, "inpaint-crop.png");
   const mask = await upload(files.samplingMask, "inpaint-mask.png");
@@ -246,12 +296,12 @@ export async function prepareInpaint(account, body) {
 }
 
 /** The staged file names an inpaint run adds. */
-export function inpaintInputNames(inpaint) {
+export function inpaintInputNames(inpaint?: Pick<Inpaint, "crop" | "mask" | "composite"> | null) {
   return inpaint ? [inpaint.crop, inpaint.mask, inpaint.composite].filter(Boolean) : [];
 }
 
 /** The graph's image saves, which inpainting stitches into the original picture. */
-export function imageSaves(graph = {}) {
+export function imageSaves(graph: Record<string, GraphNode> = {}) {
   return Object.values(graph).filter(
     (node) => node?.class_type === "SaveImage" && Array.isArray(node.inputs?.images),
   );
@@ -263,16 +313,16 @@ export function imageSaves(graph = {}) {
  * (img2img) repaints only the painted part, at the inpaint strength; an edit
  * model edits the whole crop. Either way only the painted part is stitched back.
  */
-export function inpaintGraph(graph, inpaint, count = 1) {
+export function inpaintGraph(graph: Record<string, GraphNode>, inpaint: Inpaint, count = 1) {
   let next = 0;
-  const add = (class_type, inputs) => {
+  const add = (class_type: string, inputs: GraphNode["inputs"]): [string, number] => {
     const id = `studio_inpaint_${(next += 1)}`;
     graph[id] = { class_type, inputs };
     return [id, 0];
   };
   for (const node of Object.values(graph)) {
     const latent = node.inputs?.latent_image;
-    if (graph[latent?.[0]]?.class_type !== "VAEEncode") continue;
+    if (!Array.isArray(latent) || graph[latent[0]]?.class_type !== "VAEEncode") continue;
     node.inputs.latent_image = add("SetLatentNoiseMask", {
       samples: latent,
       mask: add("LoadImageMask", { image: inpaint.mask, channel: "red" }),

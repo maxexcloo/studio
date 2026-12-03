@@ -3,6 +3,7 @@ import fs from "node:fs";
 import test from "node:test";
 import zlib from "node:zlib";
 
+import { withPngText } from "./gallery/png-text.ts";
 import {
   a1111Recipe,
   civitaiJsonRecipe,
@@ -15,7 +16,6 @@ import {
   readImageMetadata,
   workflowGraph,
 } from "./image-metadata.js";
-import { withPngText } from "./png-text.js";
 
 const fixture = (name) => fs.readFileSync(new URL(`./fixtures/images/${name}`, import.meta.url));
 const recipeOf = (name) => imageRecipe(readImageMetadata(fixture(name)));

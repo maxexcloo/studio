@@ -1,6 +1,7 @@
 import { loraFamilyId, maxLoras, runBackend } from "../../shared/profiles.ts";
 import { snapDimension } from "../../shared/resolution.ts";
 import { missingNodes, nodeRange, optionsFor, textRange } from "../comfy/comfy.js";
+import { imageSaves, inpaintNodes } from "../comfy/inpaint.ts";
 import {
   loadCustomWorkflows,
   profileBackendLabels,
@@ -10,7 +11,6 @@ import {
 } from "../custom-workflows.js";
 import { mediaDefaultProfileKeys } from "../domain/generation-defaults.ts";
 import { families } from "../family-catalogue.js";
-import { imageSaves, inpaintNodes } from "../inpaint.js";
 import { workflowLoraBase } from "../lora/radiance.js";
 import {
   radianceImageLimits,

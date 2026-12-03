@@ -15,6 +15,7 @@ import { GenerationQueue, mediaRank, modelOf, routeAdapters } from "./domain/que
 import { queuePriority } from "./domain/store.ts";
 import { createUpscaleQueueAdapter } from "./domain/upscale-adapter.ts";
 import { acceptedWork, workloadQueue } from "./domain/workload-queue.ts";
+import { withPngText } from "./gallery/png-text.ts";
 import { storedWritingRecord } from "./gallery/records.js";
 import { galleryItem, galleryItems, replaceGalleryJob, updateGalleryJob } from "./gallery/store.js";
 import { jobs, setTerminalJob } from "./jobs.js";
@@ -22,7 +23,6 @@ import { writeBytesFileAsync } from "./json-store.js";
 import { workflowLoraBase } from "./lora/radiance.js";
 import { ingestRunResults, removeComfyFiles } from "./media-store.js";
 import { mediaRoot, mediaSubfolder } from "./persistence/media-paths.ts";
-import { withPngText } from "./png-text.js";
 import { recordGenerationPrompts } from "./prompt-history.js";
 import { writingIssue, writingRequest } from "./prompt-stage.js";
 import { providerMediaWriter } from "./providers/media.ts";

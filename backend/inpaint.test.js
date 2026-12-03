@@ -7,7 +7,7 @@ import {
   maskBounds,
   maskBufferFromDataUrl,
   radianceMask,
-} from "./inpaint.js";
+} from "./comfy/inpaint.ts";
 
 test("mask bounds find the painted pixels and ignore faint brush edges", () => {
   const width = 10;
