@@ -521,6 +521,23 @@ test("The installed iOS app keeps its header solid and opens the viewer without 
         }),
       )
       .toEqual({ solid: true, glass: "none" });
+    const cancelled = await header.evaluate((element) => {
+      const touch = (type: string, clientX: number, clientY: number) => {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "touches", {
+          value: [{ identifier: 1, clientX, clientY }],
+        });
+        return !element.dispatchEvent(event);
+      };
+      const start = touch("touchstart", 1, 20);
+      const down = touch("touchmove", 2, 42);
+      touch("touchend", 2, 42);
+      touch("touchstart", 1, 20);
+      const inward = touch("touchmove", 24, 21);
+      touch("touchend", 24, 21);
+      return { start, down, inward };
+    });
+    expect(cancelled).toEqual({ start: false, down: false, inward: true });
   }
   const entries = await page.evaluate(() => history.length);
   await page.getByRole("button", { name: "Open image: Browse Result 0", exact: true }).click();
