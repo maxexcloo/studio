@@ -41,7 +41,7 @@ import { writingIssue, writingRequest } from "./prompt-stage.ts";
 import type { CliProxyMedia } from "./providers/cliproxy.ts";
 import { providerMediaWriter } from "./providers/media.ts";
 import type { studioCloudProfiles } from "./providers/profiles.ts";
-import { recoverRadianceJob, stopRadianceImage } from "./radiance-jobs.js";
+import { recoverRadianceJob, stopRadianceImage } from "./radiance-jobs.ts";
 import type { Benchmarks } from "./runtime/benchmarks.ts";
 import type { RuntimeController } from "./runtime/controller.ts";
 import { logEvent, logWarning } from "./runtime/crash-log.ts";

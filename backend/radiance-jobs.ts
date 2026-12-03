@@ -3,11 +3,14 @@ import { setTimeout as delay } from "node:timers/promises";
 import sharp from "sharp";
 
 import { slotMedia } from "../shared/profiles.ts";
+import type { QueueProgress } from "../shared/queue.ts";
 import { accountAccessForId } from "./account-store.js";
 import { writeCivitaiParameters } from "./civitai/civitai.js";
 import { maskBufferFromDataUrl, radianceMask } from "./comfy/inpaint.ts";
 import { getCustomWorkflow } from "./custom-workflows.ts";
 import { describeFailure } from "./domain/failures.ts";
+import type { JobObservation } from "./domain/queue.ts";
+import type { OwnedJob, Store } from "./domain/store.ts";
 import { generationEstimate, recordGeneration } from "./domain/timings.ts";
 import { resolveImageMode } from "./domain/workflow-modes.ts";
 import { replaceGalleryJob, updateGalleryJob } from "./gallery/store.js";
@@ -36,12 +39,68 @@ import { logEvent } from "./runtime/crash-log.ts";
 import { workerById } from "./workers.ts";
 import { markWorkflowUsed } from "./workflow-catalogue.ts";
 
+type Reference = {
+  assetId?: string;
+  slot?: string;
+  strength?: number;
+  role?: string;
+  kind?: "image" | "video" | "audio";
+};
+type RadianceBody = Parameters<typeof customWorkflowGraph>[0] & {
+  kind?: string;
+  ownerId?: string;
+  workflow?: string;
+  profileId?: string;
+  model?: string;
+  queuedAt?: number;
+  startedAt?: number;
+  referenceAssets?: (Reference | null)[];
+  audioGuide?: { assetId: string; frame?: number };
+  autoUpscale?: { quality?: string };
+};
+type PreparedReference = NonNullable<Parameters<typeof videoRequest>[1]>[number];
+type RadianceJournal = {
+  body: RadianceBody;
+  video: boolean;
+  values: Record<string, unknown>;
+  family?: string;
+  videoId?: string;
+  outputs: Awaited<ReturnType<typeof storeOutput>>[];
+};
+type RadianceConnection = Pick<
+  RadianceClient,
+  "models" | "video" | "createVideo" | "deleteVideo" | "videoContent" | "images" | "idle"
+>;
+type JobOptions = {
+  store?: Store;
+  client?: RadianceConnection;
+  pollMs?: number;
+  recovered?: boolean;
+};
+type JobWorker = { url: string; id?: string };
+type VideoBody = Parameters<RadianceClient["createVideo"]>[0];
+type ModelEstimate = ReturnType<typeof generationEstimate>;
+type TimingMarks = {
+  start: number;
+  initialModelState?: string;
+  loading?: number;
+  ready?: number;
+  resident?: number;
+  created?: number;
+  completed?: number;
+  received?: number;
+  sent?: number;
+  saved?: number;
+  published?: number;
+};
+type ProviderError = Error & { status?: number; terminal?: boolean };
+
 const videoPollMs = 2000;
 const modelPollMs = 1000;
-const activeImages = new Set();
-const imageRequests = new Map();
+const activeImages = new Set<Promise<void>>();
+const imageRequests = new Map<string, AbortController>();
 
-export function stopRadianceImage(id) {
+export function stopRadianceImage(id: string) {
   const request = imageRequests.get(id);
   if (!request) return false;
   // Radiance cancels its image ticket when the requesting connection closes.
@@ -50,7 +109,7 @@ export function stopRadianceImage(id) {
 }
 
 /** Synchronous images can still save while Studio drains. Videos have their own recovery IDs. */
-export async function drainRadianceImages(deadline) {
+export async function drainRadianceImages(deadline: number) {
   const remaining = deadline - Date.now();
   if (remaining > 0 && activeImages.size)
     await Promise.race([
@@ -58,22 +117,20 @@ export async function drainRadianceImages(deadline) {
       delay(remaining, undefined, { ref: false }),
     ]);
 }
-const stopping = (id) => ["cancelling", "cancelled"].includes(jobs.get(id)?.status);
+const stopping = (id: string) => ["cancelling", "cancelled"].includes(jobs.get(id)?.status);
 /** Ended outside the run, as when an administrator restarts Radiance: it saves nothing more. */
-const ended = (id) => Boolean(jobs.get(id)?.terminalAt);
+const ended = (id: string) => Boolean(jobs.get(id)?.terminalAt);
 
 /** Slot identity owns conditioning order; reordering a draft never swaps first and last frames. */
-export function orderedRadianceReferences(body) {
-  const profile = resolveImageMode(
-    getCustomWorkflow(body.workflow || body.profileId, body.profileBackend) || {},
-    body,
-  );
-  const references = body.referenceAssets || [];
+export function orderedRadianceReferences(body: RadianceBody): (Reference | null)[] {
+  const workflow = getCustomWorkflow(body.workflow || body.profileId, body.profileBackend);
+  const profile = workflow ? resolveImageMode(workflow, body) : undefined;
+  const references: (Reference | null)[] = body.referenceAssets || [];
   const slots = profile?.mediaInputs || [];
   return slots.length
     ? slots.flatMap((slot) =>
         references
-          .filter((reference) => reference.slot === slot.id)
+          .filter((reference): reference is Reference => reference?.slot === slot.id)
           .map((reference) => ({
             ...reference,
             ...(slot.role ? { role: slot.role } : {}),
@@ -87,9 +144,9 @@ export function orderedRadianceReferences(body) {
  * The run's references in order: pictures as PNGs with their slots' roles, sized as ComfyUI's
  * staging would size them, and video and audio slots' clips and sounds.
  */
-async function referenceImages(body) {
+async function referenceImages(body: RadianceBody): Promise<PreparedReference[]> {
   const account = body.ownerId ? accountAccessForId(body.ownerId) : undefined;
-  const images = [];
+  const images: PreparedReference[] = [];
   for (const reference of orderedRadianceReferences(body)) {
     if (!reference?.assetId) continue;
     if (reference.kind === "video" || reference.kind === "audio") {
@@ -105,13 +162,24 @@ async function referenceImages(body) {
 }
 
 /** The run's painted mask as Radiance takes it, over its first picture. */
-async function paintedMask(body, references) {
+async function paintedMask(body: RadianceBody, references: PreparedReference[]) {
   if (!body.inpaint?.mask || !references.length) return null;
-  return radianceMask(sharp, references[0].bytes, maskBufferFromDataUrl(body.inpaint.mask));
+  const { bytes } = references[0];
+  return radianceMask(
+    sharp,
+    Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes),
+    maskBufferFromDataUrl(body.inpaint.mask),
+  );
 }
 
 /** One output into Studio media, as a ComfyUI output moved there would read. */
-async function storeOutput(id, index, bytes, type, ownerId) {
+async function storeOutput(
+  id: string,
+  index: number,
+  bytes: Uint8Array,
+  type: "image" | "video",
+  ownerId: string,
+) {
   const subfolder = mediaSubfolder(ownerId);
   const filename = `radiance-${id}-${index}.${type === "video" ? "mp4" : "png"}`;
   const file = mediaPath(filename, subfolder);
@@ -125,7 +193,7 @@ async function storeOutput(id, index, bytes, type, ownerId) {
   };
 }
 
-function showProgress(id, phase, progress = {}) {
+function showProgress(id: string, phase: string, progress: QueueProgress = {}) {
   if (ended(id)) return;
   jobs.set(id, {
     ...jobs.get(id),
@@ -140,16 +208,23 @@ function showProgress(id, phase, progress = {}) {
   });
 }
 
-function cancelledRun(id) {
+function cancelledRun(id: string) {
   updateGalleryJob(id, { status: "cancelled" });
   setTerminalJob(id, { status: "cancelled" });
 }
 
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const transient = (error) => !error.status || error.status >= 500 || error.status === 429;
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const transient = (error: ProviderError) =>
+  !error.status || error.status >= 500 || error.status === 429;
 
 /** Radiance exposes residency per model. Sampling start for an individual image is unavailable. */
-async function timeModelLoad(id, client, model, marks, signal) {
+async function timeModelLoad(
+  id: string,
+  client: RadianceConnection,
+  model: unknown,
+  marks: TimingMarks,
+  signal: AbortSignal,
+) {
   while (!signal.aborted && !ended(id)) {
     const models = await Promise.resolve()
       .then(() => client.models(AbortSignal.any([signal, AbortSignal.timeout(2000)])))
@@ -174,7 +249,14 @@ async function timeModelLoad(id, client, model, marks, signal) {
   }
 }
 
-async function withModelTiming(id, client, model, marks, request, estimate) {
+async function withModelTiming<Result>(
+  id: string,
+  client: RadianceConnection,
+  model: unknown,
+  marks: TimingMarks | null | undefined,
+  request: Promise<Result>,
+  estimate?: ModelEstimate,
+) {
   if (!marks) return request;
   const timing = new AbortController();
   void (async () => {
@@ -182,13 +264,14 @@ async function withModelTiming(id, client, model, marks, request, estimate) {
     if (marks.ready === undefined || estimate === undefined || timing.signal.aborted) return;
     showProgress(id, "Generating");
     if (!estimate?.trusted || !estimate.totalMs) return;
-    const steps = estimate.steps > 0 && estimate.stepMs ? estimate.steps : 0;
+    const stepMs = estimate.stepMs;
+    const steps = estimate.steps > 0 && stepMs ? estimate.steps : 0;
     const endsAt = marks.ready + estimate.totalMs;
     while (!timing.signal.aborted && !ended(id)) {
       const now = Date.now();
       const elapsed = now - marks.ready;
       const max = steps || 100;
-      const units = steps ? elapsed / estimate.stepMs : (elapsed * max) / estimate.totalMs;
+      const units = steps && stepMs ? elapsed / stepMs : (elapsed * max) / estimate.totalMs;
       showProgress(id, "Generating", {
         value: Math.min(max - 1, Math.floor(units)),
         max,
@@ -211,24 +294,41 @@ async function withModelTiming(id, client, model, marks, request, estimate) {
  * Follows an accepted video to its MP4 or waits for the worker to confirm cancellation.
  * `marks` takes when Radiance accepted the video and when it completed.
  */
-async function runVideo(id, client, record, save, body, pollMs, marks) {
+async function runVideo(
+  id: string,
+  client: RadianceConnection,
+  record: RadianceJournal,
+  save: () => void,
+  body: VideoBody | undefined,
+  pollMs: number,
+  marks?: TimingMarks | null,
+) {
   let video;
   if (record.videoId) video = await client.video(record.videoId);
   else {
-    video = await withModelTiming(id, client, record.values.model, marks, client.createVideo(body));
+    video = await withModelTiming(
+      id,
+      client,
+      record.values.model,
+      marks,
+      client.createVideo(body!),
+    );
     if (marks) marks.created = Date.now();
     record.videoId = video.id;
     save();
   }
   jobs.set(id, { ...jobs.get(id), promptId: record.videoId });
-  let firstStep;
-  let lastStep;
-  let endsAt;
+  let firstStep: { at: number; value: number } | undefined;
+  let lastStep: number | undefined;
+  let endsAt: number | undefined;
   while (video.status !== "completed") {
     if (ended(id)) throw new Error("Ended outside the run.");
     const failure = videoFailure(video);
     if (stopping(id)) {
-      if (["cancelled", "canceled"].includes(video.status) || video.error?.code === "cancelled")
+      if (
+        ["cancelled", "canceled"].includes(video.status) ||
+        (typeof video.error !== "string" && video.error?.code === "cancelled")
+      )
         return cancelledRun(id);
       // Deleting the ID signals the driver. The missing-ID path waits for worker idle.
       if (!failure) await client.deleteVideo(record.videoId);
@@ -252,14 +352,14 @@ async function runVideo(id, client, record, save, body, pollMs, marks) {
         value,
         max: steps,
         steps: true,
-        ...(endsAt > now ? { endsAt } : {}),
+        ...(endsAt !== undefined && endsAt > now ? { endsAt } : {}),
       });
     } else showProgress(id, "Generating", { value: percent, max: percent ? 100 : 0 });
     await pause(pollMs);
     try {
       video = await client.video(record.videoId);
     } catch (error) {
-      if (!transient(error)) throw error;
+      if (!transient(error as ProviderError)) throw error;
       showProgress(id, "Reconnecting");
     }
   }
@@ -268,10 +368,11 @@ async function runVideo(id, client, record, save, body, pollMs, marks) {
   return [await client.videoContent(record.videoId)];
 }
 
-const span = (from, to) => (from && to && to >= from ? Math.round(to - from) : undefined);
+const span = (from?: number, to?: number) =>
+  from && to && to >= from ? Math.round(to - from) : undefined;
 
 /** The stages Studio saw, for Details › Timing; each only when it was measured. */
-function radianceTiming(body, marks) {
+function radianceTiming(body: RadianceBody, marks: TimingMarks) {
   const stages = {
     queueMs: span(body.queuedAt, body.startedAt),
     setupMs: span(marks.start, marks.sent),
@@ -292,7 +393,12 @@ function radianceTiming(body, marks) {
  * idle. Videos keep their provider ID and exact submitted body in the existing
  * provider journal, and are deleted only after their outputs and gallery records are durable.
  */
-export async function runRadianceJob(id, body, worker, options) {
+export async function runRadianceJob(
+  id: string,
+  body: RadianceBody,
+  worker: JobWorker,
+  options?: JobOptions,
+) {
   const run = runRadiance(id, body, worker, options);
   if (body.kind !== "image") return run;
   activeImages.add(run);
@@ -304,19 +410,24 @@ export async function runRadianceJob(id, body, worker, options) {
 }
 
 async function runRadiance(
-  id,
-  body,
-  worker,
-  { store, client = new RadianceClient(worker.url), pollMs = videoPollMs, recovered = false } = {},
+  id: string,
+  body: RadianceBody,
+  worker: JobWorker,
+  {
+    store,
+    client = new RadianceClient(worker.url),
+    pollMs = videoPollMs,
+    recovered = false,
+  }: JobOptions = {},
 ) {
   const ownerId = body.ownerId || "";
-  let record = store?.providerRecord(ownerId, id);
+  let record = store?.providerRecord<RadianceJournal>(ownerId, id);
   if (!recovered && !record?.videoId && !record?.outputs?.length) record = undefined;
-  let imageTimingBody;
-  let imageEstimate;
+  let imageTimingBody: Parameters<typeof generationEstimate>[0] | undefined;
+  let imageEstimate: ModelEstimate | undefined;
   const save = () => store?.saveProviderRecord(ownerId, id, record);
   // A recovered run's earlier stages happened in another process, so only a fresh run is timed.
-  const marks = recovered ? null : { start: Date.now() };
+  const marks: TimingMarks | null = recovered ? null : { start: Date.now() };
   try {
     if (!record) {
       if (stopping(id)) return cancelledRun(id);
@@ -367,9 +478,7 @@ async function runRadiance(
         if (stopping(id)) return cancelledRun(id);
         showProgress(id, "Waiting for Model");
         if (marks) marks.sent = Date.now();
-        if (record.video)
-          made = await runVideo(id, client, record, save, request.body, pollMs, marks);
-        else {
+        if ("route" in request && typeof request.route === "string") {
           imageTimingBody = {
             ...record.body,
             model: record.values.model,
@@ -400,10 +509,10 @@ async function runRadiance(
           } finally {
             imageRequests.delete(id);
           }
-        }
+        } else made = await runVideo(id, client, record, save, request.body, pollMs, marks);
         if (marks) marks.received = Date.now();
       }
-      if (ended(id)) return;
+      if (!made || ended(id)) return;
       showProgress(id, "Saving");
       // Keep accepted bytes in this process while local storage is unavailable.
       for (const [index, bytes] of made.entries()) {
@@ -430,14 +539,15 @@ async function runRadiance(
     // Radiance derives each image's seed from its position in the request.
     const seed = Number(record.values?.seed);
     const imageSeed = !record.video && Number.isInteger(seed) ? BigInt(seed) : null;
+    const autoUpscale = record.body.autoUpscale;
     const delivered = outputs.map((output, index) => ({
       ...output,
       ...(imageSeed === null ? {} : { seed: String(imageSeed + BigInt(index)) }),
-      ...(record.body.autoUpscale
+      ...(autoUpscale
         ? {
             upscale: {
               status: "failed",
-              quality: record.body.autoUpscale.quality,
+              quality: autoUpscale.quality,
               progress: null,
               error: "Smart upscale needs a separate ComfyUI run. Choose Upscale on this result.",
             },
@@ -453,14 +563,14 @@ async function runRadiance(
     const steps = record.video
       ? (fixedVideoSteps(String(record.values.model || "")) ?? Number(record.values.steps))
       : undefined;
-    const savedBody = steps > 0 ? { ...record.body, steps } : record.body;
+    const savedBody = steps !== undefined && steps > 0 ? { ...record.body, steps } : record.body;
     const completed = await replaceGalleryJob(id, delivered, savedBody, jobs);
     if (marks) marks.published = Date.now();
     markWorkflowUsed(record.body.profileId || record.body.model || record.body.workflow || "");
     setTerminalJob(id, { status: "done", outputs: completed });
     noteIngested([id]);
     const runMs = span(marks?.ready, marks?.received);
-    if (imageTimingBody && runMs > 0) {
+    if (imageTimingBody && runMs !== undefined && runMs > 0) {
       const steps = Number(imageTimingBody.steps) || 0;
       recordGeneration({
         body: imageTimingBody,
@@ -474,7 +584,8 @@ async function runRadiance(
       });
     }
     if (record.videoId) await client.deleteVideo(record.videoId).catch(() => null);
-  } catch (error) {
+  } catch (cause) {
+    const error = cause as ProviderError;
     if (ended(id)) return;
     if (error.status === 404 && record?.videoId && !record.outputs?.length) {
       const job = store?.job(ownerId, id);
@@ -517,7 +628,7 @@ async function runRadiance(
       store?.rememberMemoryFailure(ownerId, id, failure.summary);
     publishFailure(id, failure);
   } finally {
-    if (marks?.sent)
+    if (marks?.sent && record)
       logEvent("Radiance job timing", {
         job: id,
         worker: worker.id,
@@ -537,7 +648,7 @@ async function runRadiance(
   }
 }
 
-function publishFailure(id, failure) {
+function publishFailure(id: string, failure: ReturnType<typeof describeFailure>) {
   setTerminalJob(id, { status: "failed", error: failure.summary, failure });
   updateGalleryJob(id, { status: "failed", filename: failure.title, failure });
 }
@@ -546,25 +657,29 @@ function publishFailure(id, failure) {
  * Pick up durable output, or allow one new attempt when nothing recoverable was recorded: at once
  * if nothing was sent, otherwise once the worker confirms it is idle.
  */
-export async function recoverRadianceJob(job, store, client) {
-  const record = store.providerRecord(job.ownerId, job.id);
+export async function recoverRadianceJob(
+  job: OwnedJob,
+  store: Store,
+  client?: Pick<RadianceConnection, "idle">,
+): Promise<JobObservation | undefined> {
+  const record = store.providerRecord<RadianceJournal>(job.ownerId, job.id);
   const body = record?.body;
   const worker = workerById(job.backend);
   if (!record?.videoId && !record?.outputs?.length && !job.memoryRecovery) {
     if (body && !(await (client || (worker && new RadianceClient(worker.url)))?.idle()))
-      return /** @type {const} */ ({
+      return {
         status: "starting",
         reason:
           job.cancelRequested || job.stallTimeout
             ? "Waiting for Radiance to confirm the generation has stopped."
             : "Waiting for its worker to finish the interrupted run.",
-      });
+      };
     const seed = record?.values?.seed;
-    return /** @type {const} */ ({
+    return {
       status: "queued",
       restartInterrupted: /^\d+$/.test(String(seed ?? "")) ? { seed: String(seed) } : {},
       reason: "Studio restarted during this job's last run.",
-    });
+    };
   }
   jobs.set(job.id, {
     ownerId: job.ownerId || undefined,
@@ -573,5 +688,5 @@ export async function recoverRadianceJob(job, store, client) {
     promptId: record?.videoId || job.providerJobId,
   });
   if (job.memoryRecovery) publishFailure(job.id, describeFailure({ message: job.memoryRecovery }));
-  else void runRadianceJob(job.id, body, { url: worker.url }, { store, recovered: true });
+  else void runRadianceJob(job.id, body!, { url: worker!.url }, { store, recovered: true });
 }

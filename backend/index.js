@@ -215,7 +215,7 @@ import { configuredCliProxy } from "./providers/cliproxy.ts";
 import { cloudHeld, configuredCloudUsage } from "./providers/cloud-usage.ts";
 import { studioCloudProfiles } from "./providers/profiles.ts";
 import { createSiglip, siglipVersion } from "./providers/siglip.ts";
-import { drainRadianceImages } from "./radiance-jobs.js";
+import { drainRadianceImages } from "./radiance-jobs.ts";
 import { registerReferenceRoutes } from "./reference-routes.ts";
 import {
   bytesForReferenceAccount,

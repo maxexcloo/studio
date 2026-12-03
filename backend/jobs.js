@@ -25,7 +25,7 @@ import {
   temporaryInputFiles,
 } from "./media-store.ts";
 import { warmNewOutputs } from "./media-warmup.ts";
-import { runRadianceJob } from "./radiance-jobs.js";
+import { runRadianceJob } from "./radiance-jobs.ts";
 import { missedUpscaleState, pairRunOutputs, runUpscaleState } from "./upscale/combined-run.js";
 import { noteWorkerUpscale } from "./upscale/graph.js";
 import { defaultWorkerId, isRadianceWorker, workerById } from "./workers.ts";

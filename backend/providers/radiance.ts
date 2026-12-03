@@ -24,7 +24,7 @@ interface RadianceVideo {
   progress?: number;
   steps_done?: number;
   steps_total?: number;
-  error?: { message?: string } | string;
+  error?: { code?: string; message?: string } | string;
 }
 interface RadianceFile {
   field: string;
