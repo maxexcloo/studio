@@ -1081,7 +1081,7 @@ export function registerTasteRoutes(
     adminRefusal,
   }: {
     taste: Taste;
-    /** route-access.js's: why the account may not, or null. */
+    /** route-access.ts's: why the account may not, or null. */
     adminRefusal(account: RouteAccount): DomainResponse | null;
   },
 ) {

@@ -1,6 +1,7 @@
-import { clientOf } from "./access.js";
 import { ownerIdForRequest } from "./account-ownership.js";
 import { directRoute } from "./domain/direct-route.ts";
+import { clientOf } from "./http/access.ts";
+import { localRefusal } from "./http/route-access.ts";
 import { accountForRequest, multiUserEnabled } from "./multi-user-auth.js";
 import { subjectMask } from "./providers/subject-mask.ts";
 import {
@@ -10,7 +11,6 @@ import {
   referenceAssetMetadataForAccount,
   saveUpload,
 } from "./references.js";
-import { localRefusal } from "./route-access.js";
 
 /** `uploaded(item)` hears of each new upload's gallery item, for image search. */
 export function registerReferenceRoutes(app, { uploaded = () => {} } = {}) {

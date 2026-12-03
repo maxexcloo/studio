@@ -7,9 +7,9 @@ import { mayUseFeature } from "../account-policy.js";
 import { promptAssistantOff } from "../assistant-routes.js";
 import { directRoute } from "../domain/direct-route.ts";
 import { imageMimes } from "../domain/reference-names.ts";
+import { localRefusal } from "../http/route-access.ts";
 import { detectLink } from "../library/sources.js";
 import { readStreamUpload, saveUpload } from "../references.js";
-import { localRefusal } from "../route-access.js";
 import { logWarning } from "../runtime/crash-log.ts";
 import {
   checkSubreddit,

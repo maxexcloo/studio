@@ -19,8 +19,8 @@ import {
   standalonePrompt,
   subjectFirst,
 } from "../domain/writing-standard.ts";
+import { hostAllowed, hostnameOf } from "../http/request-guard.ts";
 import { livePrompting } from "../profile/store.js";
-import { hostAllowed, hostnameOf } from "../request-guard.js";
 import { logEvent, logWarning } from "../runtime/crash-log.ts";
 import { timeSteps, track } from "../runtime/event-loop.ts";
 import { promptInstruction } from "./../prompt-instructions.js";

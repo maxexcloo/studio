@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import test from "node:test";
 
-import { classifyClient } from "./client-trust.js";
-import { hostAllowed, hostnameOf, requestGuard } from "./request-guard.js";
+import { classifyClient } from "./http/client-trust.ts";
+import { hostAllowed, hostnameOf, requestGuard } from "./http/request-guard.ts";
 
 /** Just enough of an Express request and response for the middleware. */
 function run(guard, { method = "POST", path = "/api/gallery/favorite", headers = {} } = {}) {

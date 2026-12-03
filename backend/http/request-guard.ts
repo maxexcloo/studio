@@ -1,6 +1,6 @@
 import os from "node:os";
 
-import { gatedPath } from "./gated-path.js";
+import type { Request, RequestHandler, Response } from "express";
 
 /**
  * The first check on every /api and /comfy request, before anything else runs.
@@ -32,7 +32,7 @@ const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 const signOutPath = "/api/accounts/sign-out";
 
 /** "Localhost.:8787" -> "localhost", "[::1]:8787" -> "::1". "" when it cannot be read. */
-export function hostnameOf(hostHeader = "") {
+export function hostnameOf(hostHeader: unknown = "") {
   const text = String(hostHeader || "")
     .trim()
     .toLowerCase();
@@ -44,10 +44,10 @@ export function hostnameOf(hostHeader = "") {
 }
 
 /** This machine's own addresses and names. Rebuilt every few seconds: Wi-Fi changes. */
-let ownNames = { at: 0, names: new Set() };
+let ownNames = { at: 0, names: new Set<string>() };
 function machineNames() {
   if (Date.now() - ownNames.at < 5000) return ownNames.names;
-  const names = new Set();
+  const names = new Set<string>();
   for (const entries of Object.values(os.networkInterfaces())) {
     for (const entry of entries || [])
       names.add(
@@ -82,7 +82,7 @@ function configuredHosts(value = process.env.STUDIO_ALLOWED_HOSTS || "") {
  * Whether a Host header names this server. `network`: it listens beyond this computer, so its
  * network addresses count.
  */
-export function hostAllowed(hostHeader, { network = false } = {}) {
+export function hostAllowed(hostHeader: unknown, { network = false } = {}) {
   const name = hostnameOf(hostHeader);
   if (!name) return false;
   if (name === "localhost" || name.endsWith(".localhost")) return true;
@@ -92,7 +92,7 @@ export function hostAllowed(hostHeader, { network = false } = {}) {
 }
 
 /** The browser says the request comes from the studio's own page (or from no page: typed, bookmarked). */
-function fromOwnPage(req) {
+function fromOwnPage(req: Request) {
   const site = String(req.headers["sec-fetch-site"] || "").toLowerCase();
   if (site) return site === "same-origin" || site === "none";
   const origin = req.headers.origin;
@@ -105,14 +105,14 @@ function fromOwnPage(req) {
   }
 }
 
-function refuse(res, reason, error) {
+function refuse(res: Response, reason: "host" | "origin" | "header", error: string) {
   res.status(403).json({ reason, error });
 }
 
 /**
  * The middleware. `network`: as for hostAllowed.
  */
-export function requestGuard({ network = false } = {}) {
+export function requestGuard({ network = false } = {}): RequestHandler {
   return (req, res, next) => {
     if (!gatedPath(req.path)) return next();
     if (!hostAllowed(req.headers.host, { network })) {
@@ -152,4 +152,14 @@ export function requestGuard({ network = false } = {}) {
     }
     next();
   };
+}
+
+/**
+ * Whether a request path belongs to the studio's API or its ComfyUI proxy, which
+ * every gate guards. Case-insensitive, like any path a client could send, so
+ * /API/… or /Comfy/… can never slip past a gate that checks the lowercase prefix.
+ */
+export function gatedPath(value: unknown = "") {
+  const path = String(value).toLowerCase();
+  return path.startsWith("/api") || path.startsWith("/comfy");
 }

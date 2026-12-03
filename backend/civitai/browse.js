@@ -7,7 +7,7 @@ import {
 import { mayUseFeature } from "../account-policy.js";
 import { maxImageBytes, promptAssistantOff } from "../assistant-routes.js";
 import { directRoute, failure } from "../domain/direct-route.ts";
-import { localRefusal } from "../route-access.js";
+import { localRefusal } from "../http/route-access.ts";
 import { civitaiFetch, civitaiJson, limitedBody } from "./access.js";
 import { civitaiFolder, civitaiModelFiles, imagePreset } from "./import.js";
 

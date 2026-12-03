@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { gatedPath } from "./gated-path.js";
+import { gatedPath } from "./http/request-guard.ts";
 
 test("every casing of the API and ComfyUI prefixes is gated", () => {
   for (const value of ["/api/ping", "/API/ping", "/Api/x", "/comfy/view", "/COMFY/view", "/cOmFy"])

@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import { listensBeyondThisComputer } from "../client-trust.js";
+import { listensBeyondThisComputer } from "../http/client-trust.ts";
 import { mediaFile, mediaType } from "../persistence/media-paths.ts";
 import { noteWorkerReachable, workerReachable, workerUrl } from "./backends.js";
 
