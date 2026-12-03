@@ -11,7 +11,7 @@ import {
   galleryFacets,
 } from "../../../../shared/gallery-filters";
 import { galleryOrigins } from "../../../../shared/gallery-origin";
-import { loraName, modelKeyName, profileNameParts } from "../../../../shared/profiles";
+import { loraName, profileNameParts } from "../../../../shared/profiles";
 import { api } from "../../api";
 import type { MediaKind, Profile } from "../../types";
 import { ChipPopup } from "../../ui/ChipPopup";
@@ -105,19 +105,26 @@ const galleryFacetsQuery = (kind?: MediaKind) =>
       }>(`/api/gallery/filters?type=${kind || ""}`),
   });
 
-/** One option per clean name, standing for every recorded value with that name, A–Z. */
-function byName(keys: string[], name: (key: string) => string): GalleryFilterOption[] {
+function byName(
+  keys: string[],
+  currentName: (key: string) => string | undefined,
+): GalleryFilterOption[] {
   const named = new Map<string, string[]>();
-  for (const key of keys) named.set(name(key), [...(named.get(name(key)) || []), key]);
-  return [...named]
-    .sort(([a], [b]) => compareNames(a, b))
-    .map(([label, keys]) => ({ value: label, label, keys }));
+  const historical: string[] = [];
+  for (const key of keys) {
+    const label = currentName(key);
+    if (label) named.set(label, [...(named.get(label) || []), key]);
+    else historical.push(key);
+  }
+  return [
+    ...[...named]
+      .sort(([a], [b]) => compareNames(a, b))
+      .map(([label, keys]) => ({ value: keys[0], label, keys })),
+    ...historical.sort(compareNames).map((key) => ({ value: key, label: key })),
+  ];
 }
 
-/**
- * Each facet's options with readable labels, selected values included. Models and LoRAs show the
- * names the composer does, one option per name.
- */
+/** Facet options include selected values even when they are absent from the listing. */
 function useFacetOptions(kind: MediaKind | undefined, value: GalleryFilterValues) {
   const { profiles } = useGenerationActions();
   const facets = useQuery(galleryFacetsQuery(kind));
@@ -141,7 +148,10 @@ function useFacetOptions(kind: MediaKind | undefined, value: GalleryFilterValues
     [...loaders].map(([file, using]) => {
       const labels = new Set(using.map((profile) => profile.recipe?.modelLabel));
       const label = labels.size === 1 ? [...labels][0] : undefined;
-      return [file, sharedName(using) || (label && shownProfileName(label)) || modelKeyName(file)];
+      return [
+        file,
+        sharedName(using) || (label && shownProfileName(label)) || profileName(using[0]),
+      ];
     }),
   );
   for (const profile of profiles) modelNames.set(profile.id, profileName(profile));
@@ -154,8 +164,11 @@ function useFacetOptions(kind: MediaKind | undefined, value: GalleryFilterValues
   return {
     facets,
     options: {
-      model: byName(keys("model"), (key) => modelNames.get(key) || modelKeyName(key)),
-      lora: byName(keys("lora"), (key) => loraName(key, loraInfo.data?.loras[key])),
+      model: byName(keys("model"), (key) => modelNames.get(key)),
+      lora: byName(keys("lora"), (key) => {
+        const loras = loraInfo.data?.loras;
+        return loras && Object.hasOwn(loras, key) ? loraName(key, loras[key]) : undefined;
+      }),
       size: facets.data?.sizes || [],
       aspect: facets.data?.aspects || [],
       tag: facets.data?.tags || [],

@@ -1327,7 +1327,7 @@ test("Uploads stay out of the main gallery until the Uploads view is opened @sha
   await expect(tile("made")).toHaveCount(0);
 });
 
-test("Model filters list each clean name once and find it by any part @shared", async ({
+test("Model and LoRA filters show current names before exact historical IDs @shared", async ({
   page,
 }) => {
   const state = await fixtures(page);
@@ -1341,7 +1341,7 @@ test("Model filters list each clean name once and find it by any part @shared", 
           "Ideogram_3_ComfyUI.safetensors",
           "custom:ideogram-turbo",
         ],
-        loras: [],
+        loras: ["detail.safetensors", "Archival_DETAIL-v2.safetensors"],
         sizes: [],
         aspects: [],
       },
@@ -1350,24 +1350,36 @@ test("Model filters list each clean name once and find it by any part @shared", 
   await page.goto("/");
   await page.getByRole("button", { name: "Gallery Filters", exact: true }).click();
   const models = page.getByRole("group", { name: "Models", exact: true });
-  // Files and ids read as the composer's names, without folder, backend or quantisation.
   await expect(models.locator("label")).toHaveText([
     "All",
-    "Ideogram 3",
-    "Ideogram Turbo",
     "Image Quality",
     "Studio Image",
+    "custom:ideogram-turbo",
+    "Ideogram_3_ComfyUI.safetensors",
+    "ideogram-3-fp8.safetensors",
+  ]);
+  const loras = page.getByRole("group", { name: "LoRAs", exact: true });
+  await expect(loras.locator("label")).toHaveText([
+    "All",
+    "Detail Slider",
+    "Archival_DETAIL-v2.safetensors",
   ]);
   await page.getByRole("textbox", { name: "Search Models", exact: true }).fill("ideo");
-  await expect(models.locator("label")).toHaveText(["All", "Ideogram 3", "Ideogram Turbo"]);
-  await models.getByText("Ideogram 3", { exact: true }).click();
+  await expect(models.locator("label")).toHaveText([
+    "All",
+    "custom:ideogram-turbo",
+    "Ideogram_3_ComfyUI.safetensors",
+    "ideogram-3-fp8.safetensors",
+  ]);
+  await models.getByText("Ideogram_3_ComfyUI.safetensors", { exact: true }).click();
   await page.keyboard.press("Escape");
   const chips = page.getByRole("group", { name: "Active Filters", exact: true });
-  await expect(chips.getByRole("button", { name: /^Remove / })).toHaveText(["Ideogram 3"]);
-  // One name filters by every file it covers.
+  await expect(chips.getByRole("button", { name: /^Remove / })).toHaveText([
+    "Ideogram_3_ComfyUI.safetensors",
+  ]);
   await expect
     .poll(() => lastImageListing(state.galleryRequests)?.getAll("model"))
-    .toEqual(["ideogram-3-fp8.safetensors", "Ideogram_3_ComfyUI.safetensors"]);
+    .toEqual(["Ideogram_3_ComfyUI.safetensors"]);
 });
 
 test("Gallery filters submit repeated models and origins together with LoRA, size, aspect and date", async ({
