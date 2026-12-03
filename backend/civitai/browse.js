@@ -1,9 +1,4 @@
-import {
-  civitaiDefaultViews,
-  civitaiPage,
-  civitaiRatingMask,
-  isCivitaiHost,
-} from "../../shared/civitai.ts";
+import { civitaiPage, civitaiRatingMask, isCivitaiHost } from "../../shared/civitai.ts";
 import { mayUseFeature } from "../account-policy.ts";
 import { maxImageBytes, promptAssistantOff } from "../assistant-routes.ts";
 import { directRoute, failure } from "../domain/direct-route.ts";
@@ -336,16 +331,7 @@ export function registerCivitaiBrowseRoutes(
             nextCursor: result.metadata?.nextCursor ? String(result.metadata.nextCursor) : null,
           };
         });
-        if (
-          view !== "models" ||
-          cursor ||
-          page.query ||
-          page.tag ||
-          page.username ||
-          page.sort !== civitaiDefaultViews.models.sort ||
-          page.period !== civitaiDefaultViews.models.period
-        )
-          return listing;
+        if (view !== "models" || cursor || page.query || page.tag || page.username) return listing;
         const files = await installed().catch(() => ({}));
         const known = installedModels(files, catalogue(), uncensored);
         if (!known.size) return listing;
