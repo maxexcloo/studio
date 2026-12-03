@@ -6,7 +6,7 @@ import {
 } from "../../shared/profiles.ts";
 import type { FallbackFrom, GenerationInput } from "../../shared/queue.ts";
 import { savedVideoLength } from "../mcp/controls.js";
-import { chooseProfile } from "../mcp/tiers.js";
+import { chooseProfile } from "../mcp/tiers.ts";
 import { referenceImageSize } from "./generation-defaults.ts";
 
 type Reference = { assetId?: string; slot?: string };
@@ -34,7 +34,7 @@ const referencesOf = (input: GenerationInput) =>
 /**
  * The local profile a cloud job the provider refused continues on, from the account's `profiles`:
  * Where Work Runs' default for its kind (the edit model for an image with references) where it
- * runs locally, else the usual pick (mcp/tiers.js) among local profiles that can run now and take
+ * runs locally, else the usual pick (mcp/tiers.ts) among local profiles that can run now and take
  * its references. None when no local profile can.
  */
 export function localFallbackProfile<P extends LocalProfile>(

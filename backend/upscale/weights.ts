@@ -41,4 +41,4 @@ export const modelFiles = {
     bytes: 501_324_814,
     sha256: "20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1",
   },
-};
+} as const;

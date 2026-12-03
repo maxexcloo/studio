@@ -21,6 +21,7 @@ import { similarThresholds } from "../domain/image-search.ts";
 import { queuePriority } from "../domain/store.ts";
 import { adminRefusal } from "../http/route-access.ts";
 import { galleryKey } from "../persistence/gallery-rows.ts";
+import { mediaParams, mediaPath } from "../persistence/media-paths.ts";
 import { galleryStats } from "../runtime/stats.ts";
 import { exportFilename, sendGalleryExport } from "./export.ts";
 import { galleryAspects, galleryLoraNames, gallerySizeBands, topCaptionTags } from "./filters.ts";
@@ -45,7 +46,6 @@ import {
   galleryVersions,
   hasGalleryMedia,
   hideGalleryItems,
-  outputFileCandidates,
   pageGallery,
   removeGalleryItems,
   resultNumbers,
@@ -303,7 +303,7 @@ export function registerGalleryReadRoutes(
         status: 400,
         payload: { error: "Sort the gallery by date to browse its timeline." },
       };
-    const looksLike = await near(one(query.q));
+    const looksLike = query.textOnly === "1" ? null : await near(one(query.q));
     const search = searchFilter(query, looksLike);
     const comparison = one(query.comparison);
     const compared = comparison === "compared";
@@ -764,7 +764,8 @@ const usageDays = 30;
 // Saved files never change, so each media URL's file is measured once.
 const fileSizes = new Map();
 async function measure(url) {
-  const [file] = outputFileCandidates({ url });
+  const media = mediaParams(url);
+  const file = media && mediaPath(media.filename, media.subfolder);
   const stat = file && (await fs.promises.stat(file).catch(() => null));
   if (stat) fileSizes.set(url, stat.size);
 }

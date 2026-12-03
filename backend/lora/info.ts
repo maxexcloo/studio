@@ -4,10 +4,15 @@ import { families as modelFamilies } from "../family-catalogue.ts";
 import { catalogueStore } from "../library/catalogue.js";
 import { workerInventory } from "../worker-models.ts";
 import { isRadianceWorker, workerById } from "../workers.ts";
-import { enrichLocalLoraInfo, enrichLoraInfo, withFamilyRefinements } from "./catalogue.js";
+import {
+  type LoraInfo,
+  enrichLocalLoraInfo,
+  enrichLoraInfo,
+  withFamilyRefinements,
+} from "./catalogue.ts";
 
 // Imported-only model families still need precise adapter compatibility labels.
-const families = {
+const families: Record<string, { label?: string; kind?: string; refines?: { family: string } }> = {
   ...modelFamilies,
   boogu: { label: "Boogu" },
   moss_image: { label: "MOSS Image" },
@@ -25,12 +30,12 @@ const families = {
  */
 
 // name -> info, as the worker's metadata gave it.
-const cache = new Map();
+const cache = new Map<string, LoraInfo>();
 
 /* ------------------------------------------------------------ Metadata */
 
 // Ordered: the more specific names first ("flux 2" before "flux", "wan 2.2 5b" before "wan").
-const metadataFamilies = [
+const metadataFamilies: [RegExp, string[]][] = [
   [/flux[-_. ]?3(?:[-_. ]?klein)?(?:\b|[_/])/, ["flux3"]],
   [/moss[-_ ]?image/, ["moss_image"]],
   [/flux[-_. ]?2[-_. ]?klein[-_. ]?9b|klein[-_. ]?9b/, ["flux2_klein_9b"]],
@@ -61,7 +66,7 @@ const metadataFamilies = [
 ];
 
 /** Families from what a LoRA's metadata says it was trained on, or []. */
-export function familiesFromMetadata(metadata = {}) {
+export function familiesFromMetadata(metadata: Record<string, unknown> | null = {}) {
   const text = [
     "modelspec.architecture",
     "ss_base_model_version",
@@ -77,7 +82,7 @@ export function familiesFromMetadata(metadata = {}) {
   return metadataFamilies.find(([test]) => test.test(text))?.[1] || [];
 }
 
-const parseJson = (value) => {
+const parseJson = (value: unknown): unknown => {
   if (typeof value !== "string") return value && typeof value === "object" ? value : null;
   try {
     return JSON.parse(value);
@@ -90,14 +95,14 @@ const parseJson = (value) => {
  * Trigger words: what the trainer wrote down (modelspec's trigger phrase,
  * ai-toolkit's trigger word), else the tags kohya saw on every training image.
  */
-export function triggersFromMetadata(metadata = {}) {
+export function triggersFromMetadata(metadata: Record<string, unknown> | null = {}) {
   const explicit = [
     metadata?.["modelspec.trigger_phrase"],
     metadata?.trigger_phrase,
     metadata?.trigger_word,
     metadata?.trigger_words,
     metadata?.["ss_trigger_words"],
-  ].filter((value) => typeof value === "string" && value.trim());
+  ].filter((value): value is string => typeof value === "string" && Boolean(value.trim()));
   if (explicit.length) {
     return [
       ...new Set(
@@ -110,7 +115,7 @@ export function triggersFromMetadata(metadata = {}) {
   }
   const frequency = parseJson(metadata?.ss_tag_frequency);
   if (!frequency || typeof frequency !== "object") return [];
-  const counts = new Map();
+  const counts = new Map<string, number>();
   let images = 0;
   for (const tags of Object.values(frequency)) {
     if (!tags || typeof tags !== "object") continue;
@@ -123,7 +128,10 @@ export function triggersFromMetadata(metadata = {}) {
   // Datasets that give their image count; otherwise the most frequent tag stands in for it.
   const datasets = parseJson(metadata?.ss_dataset_dirs);
   if (datasets && typeof datasets === "object")
-    images = Object.values(datasets).reduce((sum, item) => sum + (Number(item?.img_count) || 0), 0);
+    images = Object.values(datasets).reduce<number>(
+      (sum, item: { img_count?: unknown } | null) => sum + (Number(item?.img_count) || 0),
+      0,
+    );
   const top = Math.max(0, ...counts.values());
   const every = images || top;
   if (!every) return [];
@@ -140,10 +148,10 @@ export function triggersFromMetadata(metadata = {}) {
 
 /* ------------------------------------------------------------ Description */
 
-const label = (ids) =>
+const label = (ids: string[]) =>
   [...new Set(ids.map((id) => families[id]?.label).filter(Boolean))].join(" / ");
 
-function describe(metadata) {
+function describe(metadata: Record<string, unknown>): LoraInfo {
   const found = familiesFromMetadata(metadata);
   // The label names what it was made for; the list also holds the models that share its layout.
   const base = label(found);
@@ -154,7 +162,7 @@ function describe(metadata) {
     .join(" ");
   const title = ["modelspec.title", "ss_output_name", "name"]
     .map((key) => metadata?.[key])
-    .find((value) => typeof value === "string" && value.trim())
+    .find((value): value is string => typeof value === "string" && Boolean(value.trim()))
     ?.trim()
     .slice(0, 200);
   const description = metadata?.["modelspec.description"];
@@ -169,7 +177,7 @@ function describe(metadata) {
 }
 
 /** What one LoRA is, as far as its metadata has been read; null before that. */
-function loraInfo(name) {
+function loraInfo(name: string) {
   return cache.get(name) || null;
 }
 
@@ -178,11 +186,15 @@ function loraInfo(name) {
  * names) through /view_metadata, so each is read a few at a time and remembered;
  * `remote: false` keeps to remembered metadata and the live catalogue definitions.
  */
-export async function loraInfos(worker, names = [], { concurrency = 6, remote: ask = true } = {}) {
+export async function loraInfos(
+  worker: string,
+  names: readonly string[] = [],
+  { concurrency = 6, remote: ask = true } = {},
+) {
   // Only a ComfyUI that is answering is asked: Radiance and a parked ComfyUI use catalogue metadata.
   if (isRadianceWorker(workerById(worker)) || workerReachable(worker) !== true) ask = false;
-  const result = {};
-  const remote = [];
+  const result: Record<string, LoraInfo> = {};
+  const remote: string[] = [];
   for (const name of names) {
     const info = loraInfo(name);
     if (info) result[name] = info;
@@ -190,7 +202,7 @@ export async function loraInfos(worker, names = [], { concurrency = 6, remote: a
   }
   async function reader() {
     while (remote.length) {
-      const name = remote.shift();
+      const name = remote.shift()!;
       try {
         const metadata = await comfy(
           worker,
@@ -202,9 +214,11 @@ export async function loraInfos(worker, names = [], { concurrency = 6, remote: a
         cache.set(name, describe(metadata && typeof metadata === "object" ? metadata : {}));
       } catch (error) {
         // No metadata block is an answer worth keeping; anything else is tried again next time.
-        if (Number(error?.status) === 404) cache.set(name, describe({}));
+        if (Number((error as { status?: unknown } | null)?.status) === 404)
+          cache.set(name, describe({}));
       }
-      if (cache.has(name)) result[name] = cache.get(name);
+      const info = cache.get(name);
+      if (info) result[name] = info;
     }
   }
   await Promise.all(Array.from({ length: Math.max(1, concurrency) }, reader));
@@ -212,7 +226,7 @@ export async function loraInfos(worker, names = [], { concurrency = 6, remote: a
   const view = loraCatalogue().loraView();
   const ranks = new Map(
     workerInventory()
-      .files.filter(({ rank }) => rank > 0)
+      .files.filter(({ rank }) => (rank ?? 0) > 0)
       .map(({ path, rank }) => [path, rank]),
   );
   for (const name of names) {
@@ -228,8 +242,8 @@ export const loraCatalogue = () => catalogueStore({ familiesFromMetadata });
 
 /** Provider and local policy metadata can be checked before submitting an optional stack. */
 export function catalogueLoraInfo(
-  name,
-  info = loraInfo(name) || { families: [], triggers: [] },
+  name: string,
+  info: LoraInfo = loraInfo(name) || { families: [], triggers: [] },
   // One catalogue (library/catalogue.json) holds provider downloads, LoRA definitions and Studio's
   // edits; this view keeps the shapes the older catalogue files had.
   { sources, catalogue } = loraCatalogue().loraView(),
@@ -245,8 +259,12 @@ export function catalogueLoraInfo(
 
 /** LoRAs the catalogue marks uncensored (an unknown marker is not); they need Uncensored Models. */
 export function uncensoredLoraNames() {
+  const entries = loraCatalogue().entries() as Record<
+    string,
+    { folder: string; file: string; uncensored?: boolean }
+  >;
   return new Set(
-    Object.values(loraCatalogue().entries())
+    Object.values(entries)
       .filter((entry) => entry.folder === "loras" && entry.uncensored === true)
       .map((entry) => entry.file),
   );

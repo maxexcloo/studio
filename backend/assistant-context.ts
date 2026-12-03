@@ -4,7 +4,7 @@ import { downscaleReferences } from "./assistant-routes.ts";
 import type { RouteAccount } from "./domain/direct-route.ts";
 import { families } from "./family-catalogue.ts";
 import { eachGalleryItem } from "./gallery/store.js";
-import { loraInfos } from "./lora/info.js";
+import { loraInfos } from "./lora/info.ts";
 import { accountMayUseLoras, loraAllowed, modelsForAccount } from "./model/catalogue.ts";
 import { livePrompting } from "./profile/store.ts";
 import { bytesForReferenceAccount, captionForReferenceAccount } from "./references.ts";

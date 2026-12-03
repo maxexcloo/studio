@@ -102,6 +102,7 @@ import {
   tasteSignal,
 } from "./domain/taste.ts";
 import { createTitler } from "./domain/titles.ts";
+import { importedImageFile, outputFileSize } from "./gallery/files.ts";
 import { registerGalleryImportRoute } from "./gallery/import.ts";
 import { registerLinkImportRoute } from "./gallery/links.ts";
 import { failedQueueItem, listedRecord, makePendingItems } from "./gallery/records.ts";
@@ -127,10 +128,8 @@ import {
   galleryRevisionValue,
   hasGalleryItems,
   hasGalleryMedia,
-  importedImageFile,
   isGalleryHidden,
   onGalleryFilesDeleted,
-  outputFileSize,
   putGalleryItems,
   recordsFromComfyHistory,
   removeGalleryItems,
@@ -157,19 +156,19 @@ import { createJobRecovery } from "./job-recovery.ts";
 import { jobs, setTerminalJob } from "./jobs.js";
 import { modelFileReferences, profileDefinitions } from "./library/file-users.js";
 import { importStore } from "./library/imports.js";
-import { fillVideoMetadata } from "./library/library.js";
+import { fillVideoMetadata } from "./library/library.ts";
 import { registerLibraryRoutes } from "./library/routes.js";
-import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.js";
+import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.ts";
 import {
   catalogueLoraInfo,
   familiesFromMetadata,
   loraCatalogue,
   loraInfos,
   uncensoredLoraNames,
-} from "./lora/info.js";
-import { withLoraTriggers } from "./lora/prompts.js";
-import { registerLoraRoutes } from "./lora/routes.js";
-import { loadLoraLibrary } from "./lora/stacks.js";
+} from "./lora/info.ts";
+import { withLoraTriggers } from "./lora/prompts.ts";
+import { registerLoraRoutes } from "./lora/routes.ts";
+import { loadLoraLibrary } from "./lora/stacks.ts";
 import { registerMcpRoutes } from "./mcp/mcp.js";
 import { registerChatChoiceRoutes } from "./mcp/project.js";
 import { createMcpDomainRequest, resolveSignedMcpResult } from "./mcp/studio-requests.js";
@@ -231,7 +230,7 @@ import { routeLabel, track, tracked, watchEventLoop } from "./runtime/event-loop
 import { createLocalText, createServicesObserver, parkedWorkers } from "./runtime/services.ts";
 import { installShutdown } from "./runtime/shutdown.ts";
 import { registerStatusRoutes } from "./status-routes.ts";
-import { registerUpscaleRoutes } from "./upscale/routes.js";
+import { registerUpscaleRoutes } from "./upscale/routes.ts";
 import { createUsageStatistics, registerUsageStatisticsRoutes } from "./usage-statistics.ts";
 import { filledNegative } from "./validation.ts";
 import {

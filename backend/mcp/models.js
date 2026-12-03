@@ -4,7 +4,7 @@ import { isCloudProfile, pictureSlots, runBackend, slotMedia } from "../../share
 import { selectedResolution, withResolution } from "../../shared/resolution.ts";
 import { accessFeatures } from "../account-policy.ts";
 import { profileAspectSize } from "../domain/generation-defaults.ts";
-import { templateCataloguePath } from "./assistant.js";
+import { templateCataloguePath } from "./assistant.ts";
 import {
   clip,
   closest,
@@ -32,7 +32,7 @@ import {
   waitingServices,
   withinFamily,
   workerState,
-} from "./tiers.js";
+} from "./tiers.ts";
 
 // The models tool shows a guide's gist; generate sends the whole guide for the chat to write to.
 const maxShownGuideCharacters = 500;
