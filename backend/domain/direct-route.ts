@@ -14,7 +14,7 @@ export function disconnectSignal(response: Pick<ServerResponse, "once" | "writab
   return controller.signal;
 }
 
-/** The signed-in account a route answers, as multi-user-auth.js finds it; none in single-user mode. */
+/** The signed-in account a route answers, as multi-user-auth.ts finds it; none in single-user mode. */
 export type RouteAccount = GenerationAccount | null | undefined;
 /** What a route reads of its request: Express's request has these, and MCP passes them in process. */
 interface RouteInput {

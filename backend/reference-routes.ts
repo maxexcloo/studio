@@ -4,7 +4,7 @@ import { ownerIdForRequest } from "./account-ownership.ts";
 import { type RouteAccount, directRoute } from "./domain/direct-route.ts";
 import { clientOf } from "./http/access.ts";
 import { localRefusal } from "./http/route-access.ts";
-import { accountForRequest, multiUserEnabled } from "./multi-user-auth.js";
+import { accountForRequest, multiUserEnabled } from "./multi-user-auth.ts";
 import { subjectMask } from "./providers/subject-mask.ts";
 import {
   bytesForReferenceAccount,

@@ -326,9 +326,9 @@ function checkPassword(password: unknown, label = "a password") {
 }
 
 export async function createLocalAccount({
-  username,
-  password,
-  role = accountRoles.user,
+  username = /** @type {unknown} */ (undefined),
+  password = /** @type {unknown} */ (undefined),
+  role = /** @type {(typeof accountRoles)[keyof typeof accountRoles]} */ (accountRoles.user),
   accessProfileId = "",
   identity = null,
   onlyIfEmpty = false,
@@ -341,7 +341,7 @@ export async function createLocalAccount({
   const withPassword = Boolean(String(password || ""));
   if (!withPassword && role !== accountRoles.user) throw new Error("Enter a password.");
   if (withPassword) checkPassword(password);
-  if (![accountRoles.administrator, accountRoles.user].includes(role))
+  if (role !== accountRoles.administrator && role !== accountRoles.user)
     throw new Error("Choose administrator or user.");
   if (
     role === accountRoles.user &&
@@ -648,8 +648,8 @@ export function setAccountDisabled(accountId: string, disabled: unknown) {
  * Makes an account an administrator or an ordinary user. A new user joins the default group; an
  * administrator needs none. Nobody changes their own role, and the last enabled administrator stays.
  */
-export function setAccountRole(accountId: string, role: Role, actorId: string) {
-  if (![accountRoles.administrator, accountRoles.user].includes(role))
+export function setAccountRole(accountId: string, role: unknown, actorId?: string) {
+  if (role !== accountRoles.administrator && role !== accountRoles.user)
     throw new Error("Choose administrator or user.");
   if (accountId === actorId) throw new Error("Ask another administrator to change your role.");
   const store = readStore();
@@ -677,7 +677,7 @@ export function setAccountRole(accountId: string, role: Role, actorId: string) {
  * single sign-on nor the chat gateway makes the account again until an administrator adds that
  * email.
  */
-export function deleteAccount(accountId: string, actorId: string) {
+export function deleteAccount(accountId: string, actorId?: string) {
   if (accountId === actorId) throw new Error("Ask another administrator to delete your account.");
   const store = readStore();
   const account = store.accounts.find((item) => item.id === accountId);

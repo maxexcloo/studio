@@ -1,6 +1,6 @@
 type GuessEntry = { failures: number; lockedUntil: number; lastFailure: number };
 type GuessResult<T> =
-  | { ok: true; value: T }
+  | { ok: true; value: T; reason?: never; retryAfterMs?: never }
   | { ok: false; reason: "busy" | "locked" | "wrong"; retryAfterMs: number };
 
 /**

@@ -9,7 +9,7 @@ import type { createGenerationAdmission } from "../domain/admission.ts";
 import { type RouteAccount, findDirectRoute } from "../domain/direct-route.ts";
 import { type QueueOrigin, queuePriority } from "../domain/store.ts";
 import { filterVisibleGallery, galleryJobItems } from "../gallery/store.js";
-import { mcpAccount, multiUserEnabled } from "../multi-user-auth.js";
+import { mcpAccount, multiUserEnabled } from "../multi-user-auth.ts";
 import { multiUserRefusal, publicAccountPaths } from "../multi-user-gate.ts";
 import { mediaType, outputMediaPattern } from "../persistence/media-paths.ts";
 import { logger } from "../runtime/crash-log.ts";
@@ -85,7 +85,7 @@ export async function resolveSignedMcpResult(owner: string, jobId: string, index
  * MCP's calls into Studio, in process: `(method, route, body, owner, credential, signal)` answers as the
  * route `app` registered with directRoute (domain/direct-route.ts) does, as `{ status, payload }` or
  * a file's `{ status, content, mime }`, after the gate a request with that credential meets
- * (multi-user-auth.js mcpAccount). Generation is admitted with MCP's own queue priority; `admit` is
+ * (multi-user-auth.ts mcpAccount). Generation is admitted with MCP's own queue priority; `admit` is
  * domain/admission.ts's.
  */
 export function createMcpDomainRequest({ app, admit, ownsItem }: McpRequests): McpRequest {

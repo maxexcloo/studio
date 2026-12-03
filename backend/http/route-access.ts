@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 
 import type { RouteAccount } from "../domain/direct-route.ts";
-import { multiUserEnabled } from "../multi-user-auth.js";
+import { multiUserEnabled } from "../multi-user-auth.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { canAdmin, clientOf } from "./access.ts";
 

@@ -125,7 +125,7 @@ export function requestGuard({ network = false } = {}): RequestHandler {
     }
     const site = String(req.headers["sec-fetch-site"] || "").toLowerCase();
     // The sign-in provider's redirect back is a top-level navigation from its own site.
-    // Its single-use state, bound to a cookie, is what proves it (multi-user-auth.js).
+    // Its single-use state, bound to a cookie, is what proves it (multi-user-auth.ts).
     const signInReturn =
       req.method === "GET" &&
       req.path === "/api/accounts/oidc/callback" &&

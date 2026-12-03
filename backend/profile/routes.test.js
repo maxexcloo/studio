@@ -24,7 +24,7 @@ const { registerProfileRoutes } = await import("./routes.ts");
 const { createPromptInstructionStore, promptInstruction } =
   await import("../prompt-instructions.ts");
 const { buildExport } = await import("./export.ts");
-const { mcpAdminRouteAllowed } = await import("../multi-user-auth.js");
+const { mcpAdminRouteAllowed } = await import("../multi-user-auth.ts");
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const profile = (name, extra = {}) =>
@@ -465,7 +465,7 @@ test("the manifest joins the bundle when there is one", (t) => {
 test("chat edits through the same routes record chat as the origin, and a chat draft stays AI-Drafted", async (t) => {
   const app = express();
   app.use(express.json());
-  // MCP's admin tools reach these routes with the administrator's MCP credential (multi-user-auth.js).
+  // MCP's admin tools reach these routes with the administrator's MCP credential (multi-user-auth.ts).
   app.use((req, _res, next) => {
     if (req.headers["x-test-chat"])
       req.studioAccount = { userId: "admin-1", role: "administrator", credential: "mcp-admin" };

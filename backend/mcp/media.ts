@@ -263,7 +263,7 @@ export class McpMedia {
     this.resolveSignedResult = resolveSignedResult;
     this.domainRequest = domainRequest;
     this.cloudVideoFailures = cloudVideoFailures;
-    // Each account owner's credential (multi-user-auth.js mcpAccount): `{ token }` or `{ internal: true }`.
+    // Each account owner's credential (multi-user-auth.ts mcpAccount): `{ token }` or `{ internal: true }`.
     this.uploads = new McpReferenceUploads(this);
     this.dataDir = dataDir;
     /** MCP's records (persistence/mcp-ownership.ts), each change written as it happens. */
