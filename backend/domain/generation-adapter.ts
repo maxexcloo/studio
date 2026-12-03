@@ -1,4 +1,6 @@
 import type { QueueMedia } from "../../shared/queue.ts";
+import type { accountAccessForId } from "../account-store.js";
+import type { RouteAccount } from "./direct-route.ts";
 import {
   type JobObservation,
   type QueueAdapter,
@@ -9,16 +11,16 @@ import type { OwnedJob } from "./store.ts";
 
 type RecordValue = Record<string, any>;
 interface GenerationAdapterOptions {
-  /** generation-routes.js's: starts the job on its worker. */
+  /** generation-routes.ts's: starts the job on its worker. */
   submitGeneration(
     job: OwnedJob,
-    account?: RecordValue,
+    account?: RouteAccount,
     residentModel?: string,
   ): Promise<{ status: number; payload: RecordValue }>;
   jobs: Map<string, RecordValue>;
   /** The job's own gallery items. */
   items(job: OwnedJob): RecordValue[];
-  accountForOwner(ownerId: string): RecordValue | null;
+  accountForOwner(ownerId: string): RouteAccount | ReturnType<typeof accountAccessForId>;
   durableSave?(job: OwnedJob): Promise<unknown>;
   cancelPrompt(job: { id: string; promptId: string; backend?: string }): Promise<unknown>;
   recover?(job: OwnedJob): Promise<JobObservation | void>;
@@ -26,7 +28,7 @@ interface GenerationAdapterOptions {
   settled?(job: OwnedJob): Promise<void>;
 }
 
-/** The queue's local generations: generation-routes.js runs them, jobs.js reports their live state. */
+/** The queue's local generations: generation-routes.ts runs them, jobs.js reports their live state. */
 export function createGenerationQueueAdapter(options: GenerationAdapterOptions): QueueAdapter {
   const current = (job: OwnedJob): RecordValue | undefined => {
     const live = options.jobs.get(job.id);
@@ -71,7 +73,7 @@ export function createGenerationQueueAdapter(options: GenerationAdapterOptions):
     eligible: options.eligible,
     async submit(job, residentModel) {
       const account = job.ownerId ? options.accountForOwner(job.ownerId) : null;
-      if (job.ownerId && (!account || account.authenticated === false))
+      if (account?.authenticated === false || (job.ownerId && !account))
         return { status: "failed", reason: "This account no longer has access." };
       const { status, payload } = await options.submitGeneration(
         job,

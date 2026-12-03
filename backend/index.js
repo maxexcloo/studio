@@ -145,7 +145,7 @@ import {
 } from "./gallery/store.js";
 import { registerVideoEditRoutes } from "./gallery/video-edits.js";
 import { createGenerationQueue } from "./generation-queue.ts";
-import { createGenerationSubmission } from "./generation-routes.js";
+import { createGenerationSubmission } from "./generation-routes.ts";
 import { composeWorkflowPrompt } from "./graphs.ts";
 import { hfFetch } from "./hf-access.ts";
 import { compressJson, serveApp } from "./http-assets.ts";

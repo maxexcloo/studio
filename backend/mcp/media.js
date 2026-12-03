@@ -874,7 +874,7 @@ export class McpMedia {
       );
       Object.assign(body, fitted);
     }
-    // Plain img2img samples at its staged reference's size (generation-routes.js), which the gallery records.
+    // Plain img2img samples at its staged reference's size (generation-routes.ts), which the gallery records.
     const family = families[profile.family];
     if (reference_asset_ids.length && family?.img2img && !family.references)
       changes.push(`Its reference sets the size, so it won't draw ${body.width}×${body.height}.`);

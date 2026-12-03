@@ -1,16 +1,27 @@
 import crypto from "node:crypto";
 
+import type { GenerationInput as MediaInput, Profile } from "../frontend/src/types.ts";
 import { activeLora, profileOnBackend, slotMedia } from "../shared/profiles.ts";
+import type { GenerationInput } from "../shared/queue.ts";
 import { snapDimension } from "../shared/resolution.ts";
-import { upscaleQualities, upscaleTargets } from "../shared/upscale.ts";
+import {
+  type UpscaleQuality,
+  type UpscaleRequest,
+  upscaleQualities,
+  upscaleTargets,
+} from "../shared/upscale.ts";
 import { hasFullAccess, mayUseFeature, mayUseGenerationProfile } from "./account-policy.ts";
+import type { accountAccessForId } from "./account-store.js";
 import { assistantRecord } from "./assistant-routes.ts";
 import { CardError, listCharacters, refusal as peopleRefusal, withPeople } from "./cards.ts";
 import { matchesWorkerBackend, routeProfile } from "./comfy/backends.js";
 import { inpaintInputNames, prepareInpaint } from "./comfy/inpaint.ts";
 import { getCustomWorkflow } from "./custom-workflows.ts";
+import type { DomainResponse } from "./domain/admission.ts";
 import { startFrameSize } from "./domain/animate-profile.ts";
-import { resolveImageMode } from "./domain/workflow-modes.ts";
+import type { RouteAccount } from "./domain/direct-route.ts";
+import type { OwnedJob, Store } from "./domain/store.ts";
+import { type Graph, resolveImageMode } from "./domain/workflow-modes.ts";
 import { families } from "./family-catalogue.ts";
 import {
   makePendingItems,
@@ -33,6 +44,7 @@ import {
   referenceExistsForAccount,
   stageReferenceAssetsForAccount,
 } from "./references.ts";
+import type { RuntimeController } from "./runtime/controller.ts";
 import { logEvent } from "./runtime/crash-log.ts";
 import { dropsAutoUpscale, planRunUpscale } from "./upscale/combined-run.js";
 import { upscaleStatus } from "./upscale/graph.js";
@@ -48,6 +60,89 @@ import {
 } from "./workers.ts";
 import { markWorkflowUsed } from "./workflow-catalogue.ts";
 
+type Input = GenerationInput &
+  Partial<Pick<MediaInput, "profileId" | "loras" | "referenceAssets" | "audioGuide">> & {
+    profileBackend?: string;
+    inpaint?: { mask?: unknown };
+    autoUpscale?: Partial<UpscaleRequest>;
+    workflow?: string;
+    modelName?: string;
+  };
+type SubmissionAccount = RouteAccount | ReturnType<typeof accountAccessForId>;
+type Sanitized = ReturnType<typeof sanitizeGenerateBody>;
+type RawMask = NonNullable<Sanitized["inpaint"]> & { box?: never; crop?: never };
+type StagedReference = MediaInput["referenceAssets"][number] & {
+  comfyName?: string;
+  width?: number;
+  height?: number;
+};
+type Body = Omit<Sanitized, "inpaint" | "referenceAssets"> & {
+  inpaint: RawMask | Awaited<ReturnType<typeof prepareInpaint>>;
+  referenceAssets: StagedReference[];
+  comfyBackend?: string;
+  ownerId?: string;
+  queuedAt?: number;
+  assistant?: ReturnType<typeof assistantRecord>;
+  originalPrompt?: string;
+  fallbackFrom?: unknown;
+  writing?: ReturnType<typeof storedWritingRecord>;
+  chat?: ReturnType<typeof storedChatRecord>;
+  resultSet?: ReturnType<typeof storedResultSet>;
+  dream?: Omit<NonNullable<OwnedJob["dream"]>, "state"> & { state: "unseen" | "draft" };
+  typedPrompt?: string;
+  profileId?: string;
+  profileBackend?: string;
+  family?: string;
+  maskSkipped?: boolean;
+  requestedSize?: { width: number; height: number };
+  autoUpscale?: {
+    quality: UpscaleQuality;
+    faceDetail: boolean;
+    target?: UpscaleRequest["target"];
+  } | null;
+  stagedInputNames?: string[];
+  seedRandom?: boolean;
+  clientJobId?: string;
+  createdAt?: string;
+  galleryAt?: string;
+  startedAt?: number;
+};
+type Refusal = DomainResponse & { backend?: never; profile?: never; body?: never };
+type Routed =
+  | Refusal
+  | { backend: string; profile?: never; offline?: never; payload?: never }
+  | { backend: string; profile: Profile; offline: boolean; payload?: never };
+type Prepared = Refusal | { body: Body; payload?: never };
+type SubmissionOptions = {
+  sameModelOnly?: boolean;
+  splitBatch?: boolean;
+  residentModel?: string;
+  residentPermitted: () => boolean;
+};
+type Models = {
+  models: {
+    profiles: Profile[];
+    workers?: { id: string; parked?: boolean; available?: boolean }[];
+  };
+};
+type ComfyContext = {
+  info: Parameters<typeof sanitizeGenerateBody>[1];
+  stats?: Parameters<typeof sanitizeGenerateBody>[2];
+};
+type Setup = {
+  controller?: RuntimeController;
+  loadComfyContext: (backend: string) => Promise<ComfyContext>;
+  mediaModels: (
+    force?: boolean,
+    options?: { wait?: boolean | ((worker: ReturnType<typeof listWorkers>[number]) => boolean) },
+  ) => Promise<Models>;
+  comfyDownMessage: (backend: string, detail?: string) => string;
+  prompting: NonNullable<Parameters<typeof sanitizeGenerateBody>[3]>;
+  store: Store;
+};
+
+const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
 export function createGenerationSubmission({
   controller,
   loadComfyContext,
@@ -55,14 +150,19 @@ export function createGenerationSubmission({
   comfyDownMessage,
   prompting,
   store,
-}) {
+}: Setup) {
   /**
    * Which worker runs this generation (workers.ts): one that has the
    * capability its profile needs, preferring an online one with the model, and
    * one with Upscale when Smart upscale is asked for. Nothing runs on a worker
    * without the capability, and nothing falls back to the cloud.
    */
-  async function routeGeneration(input, account, pinnedBackend, admission = false) {
+  async function routeGeneration(
+    input: Input,
+    account: SubmissionAccount,
+    pinnedBackend?: string,
+    admission = false,
+  ): Promise<Routed> {
     // An account that may not use every profile has its pick checked; single-user mode has none.
     const checked = Boolean(account) && !hasFullAccess(account);
     const workers = listWorkers();
@@ -81,7 +181,7 @@ export function createGenerationSubmission({
     )
       return { backend: workers[0].id };
     try {
-      const matching = ({ models }) =>
+      const matching = ({ models }: Models) =>
         models.profiles.find((item) => item.id === input?.profileId) ||
         models.profiles.find(
           (item) => item.workflow === input?.workflow && item.model === input?.model,
@@ -145,7 +245,7 @@ export function createGenerationSubmission({
         };
       // An ordinary account runs the profile's own checkpoint (graphs.ts falls back to the selected
       // mode's), never a file named in the request; a reused result carries the one it ran.
-      if (account?.role === "user") delete input.modelName;
+      if (account && "role" in account && account.role === "user") delete input.modelName;
       if (checked) {
         if (!mayUseGenerationProfile(account, profile))
           return {
@@ -207,12 +307,13 @@ export function createGenerationSubmission({
         };
       // Video and audio slots take the account's own finished videos, which only Radiance reads.
       const slots = profileOnBackend(profile, input.profileBackend)?.mediaInputs || [];
-      const kindOf = (reference) => slotMedia(slots.find((slot) => slot.id === reference?.slot));
+      const kindOf = (reference: StagedReference) =>
+        slotMedia(slots.find((slot) => slot.id === reference?.slot));
       const placed = Array.isArray(input.referenceAssets) ? input.referenceAssets : [];
       const clips = placed.filter((reference) => kindOf(reference) !== "image");
       // H3 pins keyframes or reads references, never both (providers/radiance.ts videoRequest).
-      const keyframe = (reference) =>
-        ["start", "end"].includes(slots.find((slot) => slot.id === reference?.slot)?.role);
+      const keyframe = (reference: StagedReference) =>
+        ["start", "end"].includes(slots.find((slot) => slot.id === reference?.slot)?.role || "");
       if (
         isRadianceWorker(worker) &&
         profile.kind === "video" &&
@@ -262,7 +363,7 @@ export function createGenerationSubmission({
         } catch (error) {
           return {
             status: 400,
-            payload: { permanent: true, error: error.message },
+            payload: { permanent: true, error: errorMessage(error) },
           };
         }
       }
@@ -284,16 +385,20 @@ export function createGenerationSubmission({
       return {
         status: 503,
         payload: {
-          ...(error?.noWorker ? { reason: "no-worker" } : {}),
-          error: error.message,
+          ...((error as { noWorker?: boolean } | null)?.noWorker ? { reason: "no-worker" } : {}),
+          error: errorMessage(error),
         },
       };
     }
   }
 
   /** Starts a queued job on its worker (domain/generation-adapter.ts); answers `{ status, payload }`. */
-  async function submitGeneration(job, account, options) {
-    const input = { ...job.input, clientJobId: job.id };
+  async function submitGeneration(
+    job: OwnedJob,
+    account: RouteAccount,
+    options?: SubmissionOptions,
+  ) {
+    const input: Input = { ...job.input, clientJobId: job.id };
     const resident = Boolean(options?.residentModel);
     const routed = await routeGeneration(input, account, job.backend, resident);
     if (resident && (routed.backend !== job.backend || routed.profile?.id !== input.profileId))
@@ -309,12 +414,17 @@ export function createGenerationSubmission({
       error: "Waiting for the selected model to be resident again.",
     },
   });
-  async function residentBaseModel(backend, body) {
+  async function residentBaseModel(backend: string, body: Body) {
     const worker = workerById(backend);
-    if (!isRadianceWorker(worker)) return;
+    if (!worker || !isRadianceWorker(worker)) return;
     const graph = await customWorkflowGraph(body);
     const values = Object.values(graph).find((node) => isRadianceNode(node?.class_type))?.inputs;
-    if (!values?.model || /<lora:/i.test(String(values.prompt || ""))) return;
+    if (
+      typeof values?.model !== "string" ||
+      !values.model ||
+      /<lora:/i.test(String(values.prompt || ""))
+    )
+      return;
     const stack = JSON.parse(String(values.loras || "[]"));
     if (!Array.isArray(stack) || stack.length) return;
     // Radiance keeps composed adapter stacks in separate private slots. The base run needs none.
@@ -323,14 +433,18 @@ export function createGenerationSubmission({
       return values.model;
   }
 
-  async function prepareGenerationBody(backend, input, options) {
+  async function prepareGenerationBody(
+    backend: string,
+    input: Input,
+    options?: SubmissionOptions,
+  ): Promise<Prepared> {
     let context;
     try {
       context = await loadComfyContext(backend);
     } catch (error) {
       return {
         status: 503,
-        payload: { error: comfyDownMessage(backend, error?.message) },
+        payload: { error: comfyDownMessage(backend, errorMessage(error)) },
       };
     }
     try {
@@ -346,7 +460,7 @@ export function createGenerationSubmission({
       const twin =
         options?.sameModelOnly &&
         dualGpuImageModel(body, context.stats?.radiance, options.splitBatch);
-      if (twin && (await new RadianceClient(workerById(backend).url).onlyBusyWith([twin])))
+      if (twin && (await new RadianceClient(workerById(backend)!.url).onlyBusyWith([twin])))
         body.modelName = twin;
       const enabledLoras = (body.loras || []).filter(activeLora);
       if (enabledLoras.length) {
@@ -361,11 +475,17 @@ export function createGenerationSubmission({
       }
       return { body };
     } catch (error) {
-      return { status: 400, payload: { error: error.message } };
+      return { status: 400, payload: { error: errorMessage(error) } };
     }
   }
 
-  async function generateOnBackend(backend, job, input, account, options) {
+  async function generateOnBackend(
+    backend: string,
+    job: OwnedJob,
+    input: Input,
+    account: RouteAccount,
+    options?: SubmissionOptions,
+  ): Promise<DomainResponse> {
     const id = job.id;
     const existing = jobs.get(id);
     // In account mode a job ID belongs to one owner for good: a reused ID must never touch
@@ -373,7 +493,9 @@ export function createGenerationSubmission({
     if (account) {
       const foreign =
         (existing && (existing.ownerId || "") !== job.ownerId) ||
-        galleryItems({ jobId: id }).some((item) => (item.ownerId || "") !== job.ownerId);
+        galleryItems({ jobId: id }).some(
+          (item: { ownerId?: string }) => (item.ownerId || "") !== job.ownerId,
+        );
       if (foreign)
         return {
           status: 409,
@@ -391,11 +513,12 @@ export function createGenerationSubmission({
       };
     const prepared = await prepareGenerationBody(backend, input, options);
     if (prepared.payload) return prepared;
-    const { body } = prepared;
-    body.comfyBackend = backend;
-    body.ownerId = job.ownerId;
-    // When Studio's queue took the job, so Radiance's Details can say how long it waited there.
-    body.queuedAt = Date.parse(job.createdAt) || undefined;
+    const body = Object.assign(prepared.body, {
+      comfyBackend: backend,
+      ownerId: job.ownerId,
+      // When Studio's queue took the job, so Radiance's Details can say how long it waited there.
+      queuedAt: Date.parse(job.createdAt) || undefined,
+    });
     // What the prompt assistant did for this run (preset, chosen LoRAs), for Details.
     const assistant = assistantRecord(input.assistant, body.loras);
     if (assistant) body.assistant = assistant;
@@ -460,7 +583,7 @@ export function createGenerationSubmission({
         }
       } catch (error) {
         if (!(error instanceof CardError)) throw error;
-        return { status: 400, payload: { error: error.message } };
+        return { status: 400, payload: { error: errorMessage(error) } };
       }
     }
     // Radiance uploads references with its request rather than staging them in ComfyUI.
@@ -480,7 +603,7 @@ export function createGenerationSubmission({
           },
         );
       } catch (error) {
-        return { status: 400, payload: { error: error.message } };
+        return { status: 400, payload: { error: errorMessage(error) } };
       }
     }
     // A painted mask becomes a crop, its masks and where to stitch them back (inpaint.ts).
@@ -490,7 +613,7 @@ export function createGenerationSubmission({
       try {
         body.inpaint = await prepareInpaint(account, body);
       } catch (error) {
-        return { status: 400, payload: { error: error.message } };
+        return { status: 400, payload: { error: errorMessage(error) } };
       }
     }
     // An empty painted mask falls back to a normal run, so apply normal sizing too.
@@ -517,16 +640,16 @@ export function createGenerationSubmission({
         });
         body.referenceAssets = [replacement, ...others];
       } catch (error) {
-        return { status: 400, payload: { error: error.message } };
+        return { status: 400, payload: { error: errorMessage(error) } };
       }
     }
     // Plain img2img samples at the staged image's size, irrespective of the empty latent controls.
     const startSize = body.referenceAssets?.[0];
-    const inputFamily = families[body.family];
+    const inputFamily = families[body.family || ""];
     if (!body.inpaint && inputFamily?.img2img && !inputFamily.references && startSize?.width) {
       body.requestedSize = { width: body.width, height: body.height };
       body.width = startSize.width;
-      body.height = startSize.height;
+      body.height = startSize.height!;
     }
     // A video framed by its first frame draws at the frame's proportions, whatever size the draft had.
     if (body.kind === "video" && body.referenceAssets?.length) {
@@ -542,9 +665,11 @@ export function createGenerationSubmission({
       }
     }
     const autoUpscale = input.autoUpscale;
+    const target = upscaleTargets.find((size) => size === Number(autoUpscale?.target));
     const upscale =
       body.kind === "image" &&
-      upscaleQualities.includes(autoUpscale?.quality) &&
+      autoUpscale?.quality &&
+      upscaleQualities.includes(autoUpscale.quality) &&
       !dropsAutoUpscale({
         inpaint: body.inpaint,
         referencesFamily: inputFamily?.references,
@@ -554,9 +679,7 @@ export function createGenerationSubmission({
         ? {
             quality: autoUpscale.quality,
             faceDetail: Boolean(autoUpscale.faceDetail),
-            ...(upscaleTargets.includes(Number(autoUpscale.target))
-              ? { target: Number(autoUpscale.target) }
-              : {}),
+            ...(target === undefined ? {} : { target }),
           }
         : null;
     const upsizesOnGenerator = upscale && workerHas(backend, "upscale");
@@ -572,9 +695,10 @@ export function createGenerationSubmission({
     }
     body.autoUpscale = !standalone && upsizesOnGenerator ? upscale : null;
     // Every image this run handed ComfyUI.
-    const staged = (body.referenceAssets || []).filter((item) => item.comfyName);
     body.stagedInputNames = [
-      ...staged.map((item) => item.comfyName),
+      ...body.referenceAssets
+        .map((item) => item.comfyName)
+        .filter((name): name is string => Boolean(name)),
       ...inpaintInputNames(body.inpaint),
     ];
     // A random seed is drawn here rather than inside the graph, so the gallery
@@ -604,9 +728,10 @@ export function createGenerationSubmission({
       if (latest) {
         store.save({
           ...latest,
-          smartUpscale: standalone
-            ? { worker: standalone.id, quality: upscale.quality, target: upscale.target }
-            : undefined,
+          smartUpscale:
+            standalone && upscale
+              ? { worker: standalone.id, quality: upscale.quality, target: upscale.target }
+              : undefined,
         });
       }
     }
@@ -639,8 +764,10 @@ export function createGenerationSubmission({
    * a run and its upscale are one ComfyUI job (upscale/combined-run.js). When ComfyUI's
    * node list is out of reach the run still goes ahead, without the upscale.
    */
-  async function smartUpscalePrepare(graph, body) {
-    const { info, stats } = await loadComfyContext(body.comfyBackend).catch(() => ({}));
+  async function smartUpscalePrepare(graph: Graph, body: Body & { comfyBackend: string }) {
+    const { info, stats } = await loadComfyContext(body.comfyBackend).catch(
+      (): Partial<ComfyContext> => ({}),
+    );
     if (!info)
       return {
         skipped: "Smart upscale couldn't check ComfyUI's nodes",
@@ -653,7 +780,12 @@ export function createGenerationSubmission({
   }
   return {
     submitGeneration,
-    async residentProfileModel(input, backend, account) {
+    async residentProfileModel(
+      input: Input,
+      backend: string | undefined,
+      account: SubmissionAccount,
+    ) {
+      if (!backend) return;
       if (!input.profileId || !isRadianceWorker(workerById(backend))) return;
       input = { ...input, prompt: input.prompt || "(written by the prompt assistant)" };
       const routed = await routeGeneration(input, account, backend, true);
@@ -662,21 +794,23 @@ export function createGenerationSubmission({
       if (!body || body.profileId !== input.profileId) return;
       return residentBaseModel(backend, body);
     },
-    async radianceModel(job, account) {
+    async radianceModel(job: OwnedJob, account: SubmissionAccount) {
       const input = { ...job.input, clientJobId: job.id };
       const routed = await routeGeneration(input, account, job.backend);
       if (routed.payload || routed.backend !== job.backend) return undefined;
       const { body } = await prepareGenerationBody(routed.backend, input);
       if (!body) return undefined;
       const graph = await customWorkflowGraph(body);
-      return Object.values(graph).find((node) => isRadianceNode(node?.class_type))?.inputs?.model;
+      const model = Object.values(graph).find((node) => isRadianceNode(node?.class_type))?.inputs
+        ?.model;
+      return typeof model === "string" ? model : undefined;
     },
-    async validateInput(input, account) {
+    async validateInput(input: Input, account: RouteAccount): Promise<DomainResponse> {
       const routed = await routeGeneration(input, account, undefined, true);
       if (routed.payload) return routed;
       const radiance = isRadianceWorker(workerById(routed.backend));
       if (routed.offline) {
-        const profile = profileOnBackend(routed.profile, input.profileBackend);
+        const profile = profileOnBackend(routed.profile, input.profileBackend)!;
         if (!String(input?.prompt || "").trim())
           return { status: 400, payload: { error: "Enter a prompt." } };
         if (input.kind && input.kind !== routed.profile.kind)
@@ -745,7 +879,7 @@ export function createGenerationSubmission({
               loraAdapter: workflow.loraStack?.adapter,
               loraBase,
             };
-            const infos = await loraInfos(
+            const infos: Record<string, unknown> = await loraInfos(
               routed.backend,
               requested.map(({ name }) => name),
               {
@@ -758,7 +892,7 @@ export function createGenerationSubmission({
             }
           }
         } catch (error) {
-          return { status: 400, payload: { error: error.message } };
+          return { status: 400, payload: { error: errorMessage(error) } };
         }
         if (radiance) {
           const mode = resolveImageMode(profile, input);
