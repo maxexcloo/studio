@@ -306,7 +306,7 @@ export async function getFileThumbnail(source, size) {
   return result;
 }
 
-/** Builds an output's thumbnail ahead of its first view (media-warmup.js); unlike a request, not a use. */
+/** Builds an output's thumbnail ahead of its first view (media-warmup.ts); unlike a request, not a use. */
 export function warmThumbnail(
   filename,
   subfolder = "",

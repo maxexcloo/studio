@@ -54,7 +54,7 @@ async function drain(lane) {
   running.delete(lane);
 }
 
-/** Nothing encoding or waiting to: background work (media-warmup.js) goes only then. */
+/** Nothing encoding or waiting to: background work (media-warmup.ts) goes only then. */
 export function encoderIdle() {
   return !running.size && Object.values(lanes).every((jobs) => !jobs.length);
 }

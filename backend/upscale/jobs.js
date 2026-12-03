@@ -11,7 +11,7 @@ import { outputsFrom } from "../gallery/records.js";
 import { deleteGalleryFiles, findGalleryItem, updateGalleryJob } from "../gallery/store.js";
 import { nameSavesForRun, saveIntoStudioFolder } from "../graphs.ts";
 import { jobs, setTerminalJob, trackUpscale } from "../jobs.js";
-import { ingestRunResults, removeComfyFiles } from "../media-store.js";
+import { ingestRunResults, removeComfyFiles } from "../media-store.ts";
 import { workerById } from "../workers.ts";
 import {
   availableUpscaleModel,

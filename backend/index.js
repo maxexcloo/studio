@@ -173,8 +173,8 @@ import { loadLoraLibrary } from "./lora/stacks.js";
 import { registerMcpRoutes } from "./mcp/mcp.js";
 import { registerChatChoiceRoutes } from "./mcp/project.js";
 import { createMcpDomainRequest, resolveSignedMcpResult } from "./mcp/studio-requests.js";
-import { ingestRecords, noteIngested, removeComfyFiles } from "./media-store.js";
-import { startMediaWarmup } from "./media-warmup.js";
+import { ingestRecords, noteIngested, removeComfyFiles } from "./media-store.ts";
+import { startMediaWarmup } from "./media-warmup.ts";
 import {
   createModelCatalogue,
   dreamCatalogue,

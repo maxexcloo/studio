@@ -23,8 +23,8 @@ import {
   noteIngested,
   removeComfyFiles,
   temporaryInputFiles,
-} from "./media-store.js";
-import { warmNewOutputs } from "./media-warmup.js";
+} from "./media-store.ts";
+import { warmNewOutputs } from "./media-warmup.ts";
 import { runRadianceJob } from "./radiance-jobs.js";
 import { missedUpscaleState, pairRunOutputs, runUpscaleState } from "./upscale/combined-run.js";
 import { noteWorkerUpscale } from "./upscale/graph.js";

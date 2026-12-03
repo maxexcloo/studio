@@ -9,7 +9,7 @@ import { dataDir } from "./data-dir.ts";
 /**
  * Studio-owned media storage. With it, ComfyUI is a worker: each finished output
  * is fetched over its HTTP API into this folder and ComfyUI's copy is removed
- * (media-store.js). Gallery URLs keep ComfyUI's shape with `type=media`:
+ * (media-store.ts). Gallery URLs keep ComfyUI's shape with `type=media`:
  * `/comfy/view?filename=…&subfolder=…&type=media`, so owner subfolders, caches
  * and parsers carry over, but such a file is only ever served from here.
  */
