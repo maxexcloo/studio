@@ -38,8 +38,11 @@ type QueuePlan = Record<string, unknown> & {
 type CheckSubmission =
   | ReturnType<typeof projectFit>
   | ((profile: ModelProfile, input: Parameters<typeof assertProjectReuse>[2]) => void);
-type SetEntry = {
-  plan: Record<string, unknown> & { prompts?: string[] };
+export type SetEntry = {
+  plan: Record<string, unknown> & {
+    prompts?: string[];
+    result_set?: { character?: { id?: string } };
+  };
   queued: Pick<QueuedSubmission, "jobs">;
 };
 type ModelSet = { profile: ModelProfile; label?: string; queued: QueuedSubmission };
