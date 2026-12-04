@@ -17,11 +17,29 @@ export function chatConversationPath(conversation?: string) {
 
 export const isChatPath = (pathname: string) => /^\/chat(?:\/|$)/.test(pathname);
 
+const modelSelection = ["agent_id", "assistant_id", "endpoint", "model", "spec"];
+
 /** The chat site's page for a Studio chat link. */
-export function chatSitePage(chatUrl: string, { pathname, search, hash }: Location) {
+export function chatSitePage(
+  chatUrl: string,
+  { pathname, search, hash }: Location,
+  useModelDefaults = false,
+) {
   const page = new URL(chatUrl);
-  page.pathname = `${page.pathname.replace(/\/+$/, "")}${pathname.slice("/chat".length)}`;
-  page.search = search;
+  const base = page.pathname.replace(/\/+$/, "");
+  const path = pathname.slice("/chat".length);
+  const params = new URLSearchParams(search);
+  const defaults = modelSelection.filter((key) => page.searchParams.has(key));
+  const applyDefaults =
+    useModelDefaults &&
+    defaults.length > 0 &&
+    ["", "/c/new"].includes(path.replace(/\/$/, "")) &&
+    !modelSelection.some((key) => params.has(key));
+  if (applyDefaults) {
+    for (const key of defaults) params.set(key, page.searchParams.get(key)!);
+  }
+  page.pathname = `${base}${applyDefaults ? "/c/new" : path}`;
+  page.search = applyDefaults ? params.toString() : search;
   page.hash = hash;
   return page;
 }

@@ -18,7 +18,7 @@ export function ChatPage({ location }: { location: Location | null }) {
     location &&
     (location.pathname.replace(/\/$/, "") !== "/chat" || location.search || location.hash);
   if (chatUrl && location && (page?.site !== chatUrl || (explicit && page.key !== location.key))) {
-    const framed = chatSitePage(chatUrl, location);
+    const framed = chatSitePage(chatUrl, location, true);
     framed.searchParams.set("theme", scheme === "auto" ? "system" : scheme);
     setPage({ site: chatUrl, href: framed.href, key: location.key });
   }
