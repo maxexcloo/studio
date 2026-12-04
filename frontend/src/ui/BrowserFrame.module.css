@@ -49,9 +49,13 @@
   visibility: hidden;
 }
 
+.controls {
+  display: contents;
+}
+
 /* Refresh and the page's actions float over the content's bottom corners, above the safe area. */
-.body > .refresh,
-.body > .actions {
+.controls > .refresh,
+.controls > .actions {
   position: absolute;
   bottom: env(safe-area-inset-bottom);
   margin: var(--mantine-spacing-sm);
@@ -59,13 +63,33 @@
   gap: 2px;
 }
 
-.body > .refresh {
+.controls > .refresh {
   inset-inline-start: 0;
 }
 
-.body > .actions {
+.controls > .actions {
   inset-inline-end: 0;
   max-width: calc(100% - 5rem);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.dock {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-sm);
+}
+
+.dock > .refresh {
+  flex-shrink: 0;
+  margin-inline: 0;
+}
+
+.dock > .actions {
+  margin-inline: auto 0;
+  min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
 }
