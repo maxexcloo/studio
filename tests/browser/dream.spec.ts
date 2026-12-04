@@ -2575,12 +2575,12 @@ for (const surface of ["Gallery", "Gallery Review"] as const) {
       ? page.getByRole("group", { name: "Current Gallery Video" })
       : page.getByRole("dialog", { name: "Generation", exact: true });
     const controls = card.getByRole("group", { name: "Video Controls", exact: true });
-    const play = review
+    const retry = review
       ? controls.getByRole("button", { name: "Play", exact: true })
-      : card.getByRole("button", { name: "Play", exact: true }).filter({ hasText: "Play" });
-    await expect(play).toBeVisible();
+      : card.getByRole("button", { name: "Retry", exact: true });
+    await expect(retry).toBeVisible();
     available = true;
-    await play.click();
+    await retry.click();
     const player = card.locator("video");
     await expect(player).toBeVisible();
     await expect(player).toHaveJSProperty("paused", false);

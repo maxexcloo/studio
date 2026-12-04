@@ -42,7 +42,7 @@ import { type Iteration, useMediaIteration } from "./useMediaAction";
 import { useMediaRating } from "./useMediaRating";
 import { usePrefetchResultSuggestions } from "./usePrefetchResultSuggestions";
 import { useVideoSound } from "./useVideoSound";
-import { playVideo, useVideoFrame, videoLifecycle } from "./videoPlayback";
+import { type PlaybackFailure, playVideo, useVideoFrame, videoLifecycle } from "./videoPlayback";
 import { VideoControls, VideoPlayButton } from "./VideoPlayButton";
 import { VideoProgress } from "./VideoProgress";
 import { ViewerChrome } from "./ViewerChrome";
@@ -123,7 +123,7 @@ function ViewerVideo({
   const [playback, setPlayback] = useState<HTMLDivElement | null>(null);
   useVideoFrame(video, playback);
   const [showProgress, setShowProgress] = useState(false);
-  const [refused, setRefused] = useState(false);
+  const [playbackFailure, setPlaybackFailure] = useState<PlaybackFailure>();
   const [silent, setSilent] = useState(false);
   const silentFallback = useRef(false);
   const [paused, setPaused] = useState(false);
@@ -147,25 +147,27 @@ function ViewerVideo({
     silentFallback.current = false;
     setSilent(false);
     media.muted = soundOff;
-    stopPlayback.current = playVideo(
-      media,
-      () => setRefused(true),
-      (value) => {
-        silentFallback.current = value;
-        setSilent(value);
-      },
-    );
+    stopPlayback.current = playVideo(media, setPlaybackFailure, (value) => {
+      silentFallback.current = value;
+      setSilent(value);
+    });
   }, []);
   // WebKit grants audible playback to the element, so reuse the player when changing clips.
   useLayoutEffect(() => {
-    setRefused(false);
+    setPlaybackFailure(undefined);
     play();
     return () => stopPlayback.current?.();
   }, [id, src, play]);
   // Media alone opens on a tap or key, which lets the sound autoplay withheld start.
   useEffect(() => {
-    if (hideControls && !muted && (silentFallback.current || refused)) play(false);
-  }, [hideControls, muted, refused, play]);
+    if (
+      hideControls &&
+      !muted &&
+      playbackFailure !== "media" &&
+      (silentFallback.current || playbackFailure === "autoplay")
+    )
+      play(false);
+  }, [hideControls, muted, playbackFailure, play]);
   const hide = useRef(0);
   useEffect(() => () => clearTimeout(hide.current), []);
   const reveal = () => {
@@ -174,7 +176,7 @@ function ViewerVideo({
     hide.current = window.setTimeout(() => setShowProgress(false), 2500);
   };
   const tap = () => {
-    if (!refused && !closingPopup()) onTap?.();
+    if (!playbackFailure && !closingPopup()) onTap?.();
     reveal();
   };
   return (
@@ -191,7 +193,10 @@ function ViewerVideo({
           onVolumeChange(event);
         }}
         onLoadedData={onDisplayed}
-        onPlaying={() => setRefused(false)}
+        onPlaying={() => setPlaybackFailure(undefined)}
+        onError={(event) => {
+          if (event.currentTarget.error) setPlaybackFailure("media");
+        }}
         onPlay={() => setPaused(false)}
         onPause={() => setPaused(true)}
         data-media-id={id}
@@ -219,12 +224,24 @@ function ViewerVideo({
         onFocus={reveal}
         onClick={(event) => event.stopPropagation()}
       />
-      {refused && <VideoPlayButton {...swipe} play={play} />}
-      {!hideControls && (
+      {playbackFailure && (
+        <VideoPlayButton
+          {...swipe}
+          retry={playbackFailure === "media"}
+          play={() => {
+            if (playbackFailure === "media") {
+              player.current?.load();
+              setPlaybackFailure(undefined);
+            }
+            play();
+          }}
+        />
+      )}
+      {!hideControls && playbackFailure !== "media" && (
         <div
           ref={setPlayback}
           className={classes.playback}
-          data-progress-hidden={(!showProgress && !refused) || undefined}
+          data-progress-hidden={(!showProgress && !playbackFailure) || undefined}
           onFocus={reveal}
           onPointerMove={(event) => {
             if (event.pointerType !== "touch") reveal();

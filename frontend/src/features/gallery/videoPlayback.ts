@@ -14,18 +14,27 @@ export function videoLifecycle(media: HTMLVideoElement) {
   };
 }
 
+export type PlaybackFailure = "autoplay" | "media";
+
 /** Try the chosen sound first, then play silently if the browser needs a gesture for audio. */
 export function playVideo(
   media: HTMLVideoElement,
-  refused: () => void,
+  failed: (reason: PlaybackFailure) => void,
   silent: (value: boolean) => void,
 ) {
   let closed = false;
+  const reason = (error: unknown): PlaybackFailure | undefined => {
+    const name = (error as { name?: string })?.name;
+    if (media.error) return "media";
+    if (name === "NotAllowedError") return "autoplay";
+    if (name !== "AbortError") return "media";
+  };
   if (media.error) media.load();
   void media.play().catch(async (error: unknown) => {
     if (closed) return;
-    if (media.muted || (error as { name?: string })?.name !== "NotAllowedError") {
-      refused();
+    const failure = reason(error);
+    if (failure !== "autoplay" || media.muted) {
+      if (failure) failed(failure);
       return;
     }
     if (document.hidden) return;
@@ -33,11 +42,12 @@ export function playVideo(
     media.muted = true;
     try {
       await media.play();
-    } catch {
+    } catch (error) {
       if (closed) return;
       silent(false);
       media.muted = false;
-      refused();
+      const failure = reason(error);
+      if (failure) failed(failure);
     }
   });
   return () => {
