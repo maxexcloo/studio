@@ -94,8 +94,10 @@ export const jobSetGroup = (job: OwnedJob) =>
   });
 /** Not yet done: pending, or handed to a provider. */
 const openStatuses = [...pendingStatuses, ...activeStatuses];
+const startedFinished = [...terminalStatuses].filter((status) => status !== "cancelled");
 const jobPriority = "json_extract(record, '$.priority')";
 const jobResource = "json_extract(record, '$.resource')";
+const jobBatch = "json_extract(record, '$.queueBatch')";
 const profileOutcome = `status IN ('completed', 'failed') AND profile_id != ''
   AND ${jobResource} IS NOT 'studio' AND json_extract(record, '$.operation') IS NOT 'upscale'`;
 const jobTier = `COALESCE(${jobPriority}, ${queuePriority.manual})`;
@@ -181,6 +183,7 @@ export class Store {
         WHERE ${pendingMemoryRecovery};
       CREATE INDEX IF NOT EXISTS studio_queue_session ON studio_queue(session_id, created_at);
       CREATE INDEX IF NOT EXISTS studio_queue_set ON studio_queue(json_extract(record, '$.queueSet'));
+      CREATE INDEX IF NOT EXISTS studio_queue_batch ON studio_queue(${jobBatch}) WHERE ${jobBatch} IS NOT NULL;
       CREATE INDEX IF NOT EXISTS studio_queue_priority ON studio_queue(status, ${jobPriority});
       CREATE INDEX IF NOT EXISTS studio_queue_overtakes ON studio_queue(${jobResource}, ${jobTier}, created_at);
       CREATE INDEX IF NOT EXISTS studio_queue_dream_recent ON studio_queue(owner_id, created_at) WHERE ${dreamPriority};
@@ -790,12 +793,10 @@ export class Store {
   /**
    * What a scheduler tick weighs, in queue order: every unfinished job, and the finished ones it
    * still counts. Those are, for each resource and tier with work queued or waiting, the newest
-   * `overtakes` that started since its oldest such job (enough to tell whether that job was
-   * overtaken so often), and those in an unfinished job's set (a started set keeps its place).
-   * Read through the status and set indexes, so a job left waiting does not make each tick read
-   * every job finished since.
+   * `overtakes` that started since its oldest such job. An unfinished set keeps its place once a
+   * member starts, and an unfinished split batch stays on its worker once a member ends.
    */
-  schedulable(overtakes: number): OwnedJob[] {
+  schedulable(overtakes: number) {
     type Row = { rowid: unknown; created_at: unknown; record: unknown };
     const finished = `status IN (${placeholders(terminalStatuses)})`;
     const rows = new Map<string, Row>();
@@ -813,7 +814,13 @@ export class Store {
       .all(...openStatuses) as Row[])
       add(row);
     const oldest = new Map<string, { resource: string; tier: number; since: string }>();
+    const sets = new Set<string>();
+    const batches = new Map<string, string>();
     for (const job of jobs.values()) {
+      if (job.queueSet) {
+        sets.add(job.queueSet);
+        if (job.queueBatch) batches.set(job.queueBatch, job.queueSet);
+      }
       if (job.status !== "queued" && job.status !== "waiting") continue;
       const tier = job.priority ?? queuePriority.manual;
       const key = JSON.stringify([job.resource, tier]);
@@ -821,33 +828,43 @@ export class Store {
       if (!oldest.has(key) || since < oldest.get(key)!.since)
         oldest.set(key, { resource: job.resource, tier, since });
     }
-    // A cancelled job never started, so it overtook nothing.
-    const startedFinished = [...terminalStatuses].filter((status) => status !== "cancelled");
+    const acceptedCancellation = `status = 'cancelled' AND (
+      json_extract(record, '$.providerJobId') <> '' OR json_extract(record, '$.admittedAt') IS NOT NULL)`;
     const later = this.db.prepare(
       `SELECT rowid, created_at, record FROM studio_queue INDEXED BY studio_queue_overtakes
-        WHERE status IN (${placeholders(startedFinished)})
+        WHERE (status IN (${placeholders(startedFinished)}) OR (${acceptedCancellation}
+          AND json_extract(record, '$.queueSet') IN (SELECT value FROM json_each(?))))
         AND created_at >= ? AND ${jobResource} = ? AND ${jobTier} = ?
         ORDER BY created_at DESC, rowid DESC LIMIT ?`,
     );
+    const setIds = JSON.stringify([...sets]);
     for (const { resource, tier, since } of oldest.values())
-      for (const row of later.all(...startedFinished, since, resource, tier, overtakes) as Row[])
+      for (const row of later.all(
+        ...startedFinished,
+        setIds,
+        since,
+        resource,
+        tier,
+        overtakes,
+      ) as Row[])
         add(row);
-    const sets = [
-      ...new Set(
-        [...jobs.values()]
-          .filter((job) => job.queueSet && !terminalStatuses.has(job.status))
-          .map((job) => job.queueSet!),
-      ),
-    ];
-    if (sets.length)
-      for (const row of this.db
-        .prepare(
-          `SELECT rowid, created_at, record FROM studio_queue
-          WHERE json_extract(record, '$.queueSet') IN (${placeholders(sets)}) AND ${finished}`,
-        )
-        .all(...sets, ...terminalStatuses) as Row[])
-        add(row);
-    return [...jobs.values()].sort((left, right) => {
+    const startedSet = this.db.prepare(
+      `SELECT 1 FROM studio_queue INDEXED BY studio_queue_set
+        WHERE json_extract(record, '$.queueSet') = ?
+          AND (status IN (${placeholders(startedFinished)}) OR (${acceptedCancellation})) LIMIT 1`,
+    );
+    const startedSets = new Set([...sets].filter((set) => startedSet.get(set, ...startedFinished)));
+    const finishedBatches = new Set<string>();
+    if (batches.size) {
+      const finishedBatch = this.db.prepare(
+        `SELECT 1 FROM studio_queue INDEXED BY studio_queue_batch
+          WHERE ${jobBatch} = ? AND json_extract(record, '$.queueSet') = ?
+            AND ${finished} LIMIT 1`,
+      );
+      for (const [batch, set] of batches)
+        if (finishedBatch.get(batch, set, ...terminalStatuses)) finishedBatches.add(batch);
+    }
+    const ordered = [...jobs.values()].sort((left, right) => {
       const a = rows.get(left.id)!;
       const b = rows.get(right.id)!;
       return a.created_at === b.created_at
@@ -856,6 +873,7 @@ export class Store {
           ? -1
           : 1;
     });
+    return { jobs: ordered, startedSets, finishedBatches };
   }
 
   /** The owner's pending queue items that moves reorder: Dream's wait at their own tier. */

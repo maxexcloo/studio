@@ -683,7 +683,7 @@ export class GenerationQueue {
       if (job.status !== "waiting" || job.reason !== reason)
         this.store.save({ ...job, status: "waiting", reason });
     };
-    const all = this.store.schedulable(reuseBypassLimit);
+    const { jobs: all, startedSets, finishedBatches } = this.store.schedulable(reuseBypassLimit);
     this.updateModelIdle(all);
     const running = new Map<string, OwnedJob[]>();
     for (const job of all)
@@ -699,14 +699,15 @@ export class GenerationQueue {
     // Resources whose every slot runs a job; the rest take work.
     const occupied = new Set([...running.keys()].filter((resource) => free(resource) <= 0));
     const isStarted = (job: OwnedJob) =>
-      this.acceptedIds.has(job.id) || Boolean(job.providerJobId) || started(job);
+      this.acceptedIds.has(job.id) ||
+      Boolean(job.providerJobId) ||
+      started(job) ||
+      (job.status === "cancelled" && job.admittedAt !== undefined);
     // A started set goes ahead of other waiting jobs of the same priority and media kind.
-    const startedSets = new Set(
-      all.filter((job) => job.queueSet && isStarted(job)).map((job) => job.queueSet),
-    );
+    for (const job of all) if (job.queueSet && isStarted(job)) startedSets.add(job.queueSet);
     const rank = (job: OwnedJob) =>
       mediaRank(job) - (job.queueSet && startedSets.has(job.queueSet) ? 0.25 : 0);
-    this.rebalance(all, occupied, rank, held);
+    this.rebalance(all, occupied, rank, held, finishedBatches);
     const waitingNow = (item: OwnedJob, isHeld = held) =>
       ["queued", "waiting"].includes(item.status) && !isStarted(item) && !isHeld(item);
     const ownWaiting = all.filter((item) => waitingNow(item) && tier(item) < queuePriority.dream);
@@ -1175,6 +1176,7 @@ export class GenerationQueue {
     occupied: Set<string>,
     rank: (job: OwnedJob) => number,
     held: (job: OwnedJob) => boolean,
+    finishedBatches: ReadonlySet<string>,
   ) {
     if (!this.adapter.alternatives) return;
     const pending = (job: OwnedJob) =>
@@ -1217,7 +1219,9 @@ export class GenerationQueue {
       // keep that worker unless it can't take them.
       if (
         job.queueBatch &&
-        (job.id !== members[0].id || (members.length < batch.length && !stranded(job)))
+        (job.id !== members[0].id ||
+          ((members.length < batch.length || finishedBatches.has(job.queueBatch)) &&
+            !stranded(job)))
       )
         continue;
       const targets = this.adapter
