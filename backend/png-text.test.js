@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import zlib from "node:zlib";
 
 import sharp from "sharp";
 
@@ -28,7 +29,14 @@ test("text chunks are written before IEND and read back, Latin-1 and not", async
 });
 
 test("writing a keyword again replaces it instead of adding a second", () => {
-  const once = withPngText(png, "parameters", "first");
+  const type = Buffer.from("zTXt");
+  const data = Buffer.concat([Buffer.from("parameters\0\0"), zlib.deflateSync("first")]);
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(zlib.crc32(data, zlib.crc32(type)));
+  const once = Buffer.concat([png.subarray(0, -12), length, type, data, crc, png.subarray(-12)]);
+  assert.equal(readImageMetadata(once).text.parameters, "first");
   const twice = withPngText(once, "parameters", "second");
   assert.equal(readImageMetadata(twice).text.parameters, "second");
   assert.equal(twice.toString("latin1").split("parameters").length - 1, 1);

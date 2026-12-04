@@ -19,6 +19,8 @@
 
 import zlib from "node:zlib";
 
+import { isPngTextType, pngKeyword, pngSignature } from "./gallery/png-text.ts";
+
 type ContainerMetadata = {
   width: number;
   height: number;
@@ -111,7 +113,6 @@ export function comfySampling(samplerName: unknown = "", scheduleName: unknown =
 
 /* ----------------------------------------------------------- Containers */
 
-const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const maxText = 4 * 1024 * 1024;
 
 /** png, webp or jpeg from the first bytes; null for anything else. */
@@ -137,11 +138,7 @@ function pngMetadata(buffer: Buffer) {
     if (type === "IHDR" && length >= 8) {
       info.width = buffer.readUInt32BE(start);
       info.height = buffer.readUInt32BE(start + 4);
-    } else if (
-      (type === "tEXt" || type === "zTXt" || type === "iTXt") &&
-      remaining &&
-      length <= maxText
-    ) {
+    } else if (isPngTextType(type) && remaining && length <= maxText) {
       const text = pngText(type, buffer.subarray(start, start + length), remaining);
       if (text && text.value.length <= remaining) {
         remaining -= text.value.length;
@@ -154,9 +151,9 @@ function pngMetadata(buffer: Buffer) {
 }
 
 function pngText(type: string, data: Buffer, maxOutputLength: number) {
-  const zero = data.indexOf(0);
-  if (zero < 1) return null;
-  const keyword = data.subarray(0, zero).toString("latin1");
+  const keyword = pngKeyword(data);
+  if (keyword === null) return null;
+  const zero = keyword.length;
   try {
     if (type === "tEXt") return { keyword, value: data.subarray(zero + 1).toString("latin1") };
     if (type === "zTXt")
