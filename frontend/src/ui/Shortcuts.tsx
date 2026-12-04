@@ -43,12 +43,14 @@ export function ShortcutList({ shortcuts }: { shortcuts: Shortcut[] }) {
 
 /** A surface's Shortcuts button and popover, which `?` also toggles. */
 export function ShortcutsPopover({
+  id,
   shortcuts,
   opened,
   setOpened,
   position,
   variant = "subtle",
 }: {
+  id: string;
   shortcuts: Shortcut[];
   opened: boolean;
   setOpened: (opened: boolean) => void;
@@ -56,7 +58,7 @@ export function ShortcutsPopover({
   variant?: "default" | "subtle";
 }) {
   return (
-    <Popover position={position} width={300} opened={opened} onChange={setOpened}>
+    <Popover id={id} position={position} width={300} opened={opened} onChange={setOpened}>
       <PopupTooltip label="Shortcuts (?)">
         <Popover.Target>
           <ActionIcon

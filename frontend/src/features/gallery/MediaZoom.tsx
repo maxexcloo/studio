@@ -6,6 +6,7 @@ import type { ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 import { useMotionDuration } from "../../ui/Appearance";
 import { icons } from "../../ui/icons";
 import { useFlash } from "../../ui/useFlash";
+import { useSurfaceKeys } from "../../ui/useSurfaceKeys";
 
 import classes from "./MediaZoom.module.css";
 
@@ -128,21 +129,9 @@ export function useMediaZoom({
     layout(modeRef.current, 0);
     return () => observer.disconnect();
   }, [disabled, width, height, fitAtTop]);
-  // Before paint: a key pressed as soon as the loaded image shows must not reach the stale
-  // listener that still sees it as loading.
-  useLayoutEffect(() => {
-    function key(event: KeyboardEvent) {
-      if (
-        disabled ||
-        event.defaultPrevented ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        (event.target as Element).closest(
-          'input,textarea,select,[contenteditable="true"],[role="slider"]',
-        )
-      )
-        return;
+  useSurfaceKeys(viewport, {
+    enabled: !disabled,
+    onKey: (event) => {
       if (["+", "=", "-"].includes(event.key)) {
         event.preventDefault();
         zoom(event.key === "-" ? -1 : 1);
@@ -152,10 +141,8 @@ export function useMediaZoom({
         layout("Fit");
         revealControls();
       }
-    }
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, [disabled, duration, fitAtTop]);
+    },
+  });
 
   function onTransform(_: unknown, state: { scale: number }) {
     if (percentage.current) percentage.current.textContent = `${Math.round(state.scale * 100)}%`;

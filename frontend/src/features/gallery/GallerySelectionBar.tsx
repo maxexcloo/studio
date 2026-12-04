@@ -2,7 +2,7 @@ import { Button, Divider, Menu, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 import { maxCharacterImages } from "../../../../shared/characters";
@@ -17,10 +17,10 @@ import {
   useActionMenuBounds,
 } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
-import { layerAbove } from "../../ui/popupClicks";
 import { SelectAll } from "../../ui/SelectAll";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
+import { useSurfaceKeys } from "../../ui/useSurfaceKeys";
 import { useGroupFeature } from "../auth/AccountGate";
 import { SavePersonDialog } from "../characters/SavePersonDialog";
 import { assistMenu } from "../generation/AskChange";
@@ -454,27 +454,19 @@ export function GallerySelectionBar({
       }),
   ];
   const actions = itemActionGroups(selectionActions);
-  useEffect(() => {
-    if (confirm || pending) return;
-    const keys = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement;
-      // Typing belongs to the field, and Escape to a layer stacked over the gallery.
-      if (
-        event.defaultPrevented ||
-        layerAbove(null, event) ||
-        target.closest("input, textarea, [contenteditable]")
-      )
-        return;
-      if (event.key === "Escape") selection.end();
-      else if ((event.key === "Delete" || event.key === "Backspace") && deletable.length) {
+  useSurfaceKeys(null, {
+    enabled: !confirm && !pending,
+    onEscape: (event) => {
+      event.preventDefault();
+      selection.end();
+    },
+    onKey: (event) => {
+      if ((event.key === "Delete" || event.key === "Backspace") && deletable.length) {
         event.preventDefault();
         setConfirm(true);
       }
-    };
-    // On the document: an open tooltip's Escape stops it there, short of the window.
-    document.addEventListener("keydown", keys);
-    return () => document.removeEventListener("keydown", keys);
-  }, [confirm, pending, selection.end, deletable.length]);
+    },
+  });
   const quick = [
     {
       label: "Failed",

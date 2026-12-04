@@ -1739,11 +1739,15 @@ test("Dream's media alone keeps Like available and hides the regular controls", 
   const picture = current(page).getByRole("img", { name: "Dream prompt one", exact: true });
   const caption = current(page).getByRole("group", { name: "Result Caption", exact: true });
   const actions = page.getByRole("group", { name: "Dream Actions", exact: true });
+  const foreground = page.getByRole("dialog", { name: "Dream Full Screen", exact: true });
+  const modes = page.getByRole("navigation", { name: "Creative Modes", exact: true });
   await expect(picture).toBeVisible();
   const height = (await current(page).boundingBox())!.height;
   await (isMobile ? picture.tap() : picture.click());
   await expect(actions).toBeHidden();
   await expect(caption).toBeHidden();
+  await expect(foreground).toBeVisible();
+  await expect.poll(() => modes.evaluate((nav) => Boolean(nav.closest("[inert]")))).toBe(true);
   await expect
     .poll(async () => (await current(page).boundingBox())!.height)
     .toBeGreaterThan(height);
@@ -1753,6 +1757,8 @@ test("Dream's media alone keeps Like available and hides the regular controls", 
   await page.keyboard.press("c");
   await expect(actions).toBeHidden();
   await page.keyboard.press("Escape");
+  await expect(foreground).toBeHidden();
+  await expect(modes).toBeVisible();
   await expect(actions).toBeVisible();
   if (!isMobile) {
     await page.getByRole("button", { name: "Media Alone", exact: true }).click();

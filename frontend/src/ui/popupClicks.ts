@@ -1,11 +1,14 @@
 import type { PopoverContextValue } from "@mantine/core";
 
+import themeClasses from "../theme.module.css";
+
 // A click outside an open popup (popover, menu or dropdown, marked `data-popup` by the theme) only
 // closes the topmost layer through its Mantine state owner. The press keeps focus where it is,
 // and its release and click never reach what lies beneath. A popup's own trigger still toggles it.
 
 /** Matches every popup dropdown, including kept-mounted hidden and closing ones. */
 export const popupLayer = "[data-popup]";
+const customScreen = "[data-full-screen-layer]";
 let closing = false;
 let managedPress = false;
 const popups = new WeakMap<HTMLElement, PopoverContextValue>();
@@ -32,7 +35,12 @@ export const closingPopup = () => closing;
 // has been seen open, and otherwise still waiting to fade in.
 const seenOpen = new WeakSet<HTMLElement>();
 const shown = (layer: HTMLElement) => {
-  if (layer.hasAttribute("data-hidden") || !layer.getClientRects().length) return false;
+  if (
+    layer.hasAttribute("data-hidden") ||
+    layer.classList.contains(themeClasses.closedLayer) ||
+    !layer.getClientRects().length
+  )
+    return false;
   if (layer.hasAttribute("data-action-submenu")) {
     const parent = layer.parentElement?.closest<HTMLElement>(popupLayer);
     if (parent && !shown(parent)) return false;
@@ -47,7 +55,7 @@ const shown = (layer: HTMLElement) => {
 const openLayers = () =>
   [
     ...document.querySelectorAll<HTMLElement>(
-      `${popupLayer}, .mantine-Modal-content, .mantine-Drawer-content`,
+      `${popupLayer}, .mantine-Modal-content, .mantine-Drawer-content, ${customScreen}`,
     ),
   ].filter(shown);
 
@@ -89,17 +97,19 @@ window.addEventListener(
  * Escape handlers leave it alone. Layers portal to the end of the page as they open, so one above
  * `owner` follows it there, and the layer `owner` sits in does not count. A key handler passes its
  * event, and the layers open as that key went down decide: Escape belongs to any layer above, other
- * keys only to the one they were pressed in, so a key straight after closing a layer is not lost
- * while it fades.
+ * keys only to the one they were pressed in unless the handler is scoped to the whole surface.
+ * Closing layers no longer receive the next key while they fade.
  */
 export const layerAbove = (
   owner: Element | null = null,
   key?: KeyboardEvent | React.KeyboardEvent,
+  { all = false, ignore = null }: { all?: boolean; ignore?: Element | null } = {},
 ) => {
   const event = key && "nativeEvent" in key ? key.nativeEvent : key;
-  const target = key && key.key !== "Escape" ? key.target : undefined;
+  const target = key && !all && key.key !== "Escape" ? key.target : undefined;
   return (event && pressed?.event === event ? pressed.layers : openLayers()).some(
     (layer) =>
+      layer !== ignore &&
       !layer.contains(owner) &&
       (target === undefined || layer.contains(target as Node | null)) &&
       (!owner || owner.compareDocumentPosition(layer) & Node.DOCUMENT_POSITION_FOLLOWING),

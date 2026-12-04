@@ -17,7 +17,7 @@ import { DeckMedia } from "./DeckMedia";
 import type { useDreamPlayback } from "./DreamVideo";
 import { dreamSource } from "./DreamWhy";
 import { dreamShortcuts } from "./shortcuts";
-import type { useCardSwipe } from "./useCardSwipe";
+import type { useDreamCardMotion } from "./useDreamCardMotion";
 import { type DeckVerdict, memberName } from "./verdicts";
 
 import classes from "./DreamPage.module.css";
@@ -198,7 +198,7 @@ export function DreamCard({
   /** A recreated image's source, offered beside it. */
   original?: MediaItem;
   showOriginal?: { shown: boolean; set: (shown: boolean) => void };
-  swipe?: ReturnType<typeof useCardSwipe>;
+  swipe?: ReturnType<typeof useDreamCardMotion>;
   playback?: ReturnType<typeof useDreamPlayback>;
   extras?: ReactNode;
   hint?: ReactNode;
@@ -424,16 +424,19 @@ export function DreamCard({
 /** The desktop caption row's own controls: the shortcuts and media alone. */
 export function CardExtras({
   toggleBare,
+  shortcutsId,
   shortcuts,
   setShortcuts,
 }: {
   toggleBare: () => void;
+  shortcutsId: string;
   shortcuts: boolean;
   setShortcuts: (opened: boolean) => void;
 }) {
   return (
     <Group gap={2} wrap="nowrap" data-no-swipe>
       <ShortcutsPopover
+        id={shortcutsId}
         shortcuts={dreamShortcuts}
         opened={shortcuts}
         setOpened={setShortcuts}

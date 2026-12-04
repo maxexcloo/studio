@@ -1572,6 +1572,13 @@ test("One key runs a viewer action: R runs again, P opens the composer", async (
   // The keys act through the bar's own actions, so wait for it.
   await expect(viewer.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
   await viewer.getByRole("img", { name: "An amber bird", exact: true }).focus();
+  const shortcuts = page.getByRole("dialog", { name: "Shortcuts", exact: true });
+  await page.keyboard.press("?");
+  await expect(shortcuts).toBeVisible();
+  await page.keyboard.press("r");
+  expect(state.jobs).toHaveLength(1);
+  await page.keyboard.press("?");
+  await expect(shortcuts).toBeHidden();
   await page.keyboard.press("r");
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1].input).toMatchObject({ seed: "", steps: 28 });
@@ -2552,6 +2559,8 @@ test("Escape leaves the prompt, then closes Details, then the viewer", async ({
   await expect(details).toBeVisible();
   const field = viewer.getByRole("textbox", { name: "Prompt", exact: true });
   await field.fill("An amber bird at dusk");
+  await field.dispatchEvent("keydown", { key: "Escape", isComposing: true, bubbles: true });
+  await expect(field).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(field).not.toBeFocused();
   await expect(field).toHaveValue("An amber bird at dusk");

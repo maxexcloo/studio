@@ -17,7 +17,7 @@ import {
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check } from "lucide-react";
-import { type CSSProperties, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, Suspense, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 import type { MediaItem } from "../../../../shared/media";
@@ -27,9 +27,9 @@ import { api } from "../../api";
 import { darkScheme } from "../../theme";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
-import { layerAbove } from "../../ui/popupClicks";
 import { useFailureBanner } from "../../ui/useFailureBanner";
 import { usePhone } from "../../ui/usePhone";
+import { useSurfaceKeys } from "../../ui/useSurfaceKeys";
 import { useRemembered } from "../auth/useRemembered";
 import { inboxQuery } from "../dream/queries";
 import { itemAction } from "../gallery/itemActions";
@@ -201,23 +201,26 @@ function ComparisonWorkspace({ id }: { id: string }) {
   const compareAgain = useMutation({
     mutationFn: () => stage.again(again, id, { returnToSource: true }),
   });
-  // 1–9 pick that variant as the winner and 0 the tenth (again to clear it), unless typing or a
-  // layer is above.
+  const workspace = useRef<HTMLDivElement>(null);
   const pick = useRef<(index: number) => void>(undefined);
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (!/^\d$/.test(event.key) || event.defaultPrevented || event.isComposing) return;
-      if (event.altKey || event.metaKey || event.ctrlKey) return;
-      const target = event.target as HTMLElement;
-      if (target.closest("input, textarea, select, [contenteditable='true'], [role=slider]"))
-        return;
-      if (layerAbove(null, event)) return;
+  const closeDetails = () => {
+    setDetails(false);
+    detailsButton.current?.focus({ preventScroll: true });
+  };
+  useSurfaceKeys(workspace, {
+    onEscape: (event) => {
+      if (details && !phone) {
+        event.preventDefault();
+        closeDetails();
+      }
+    },
+    onKey: (event) => {
+      // 1–9 pick that variant as the winner and 0 the tenth (again to clear it).
+      if (!/^\d$/.test(event.key)) return;
       event.preventDefault();
       pick.current?.((Number(event.key) + 9) % 10);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+    },
+  });
   const variants = comparison.data?.variants ?? [];
   const sourceId = fromResult?.id ?? comparison.data?.winnerItemId;
   const sourceIndex = sourceId ? variants.findIndex(({ item }) => item?.id === sourceId) : -1;
@@ -289,10 +292,6 @@ function ComparisonWorkspace({ id }: { id: string }) {
   const won = Boolean(item && item.id === winnerItemId);
   const ready = item?.status === "done" && Boolean(item.url);
   const showDetails = () => setDetails(!details);
-  const closeDetails = () => {
-    setDetails(false);
-    detailsButton.current?.focus({ preventScroll: true });
-  };
   const pickSide = (index: number) => {
     const image = splitImages.find((candidate) => candidate.index === index);
     if (layout === "split" && image && image !== first && image !== second)
@@ -392,15 +391,7 @@ function ComparisonWorkspace({ id }: { id: string }) {
   const pickLabel = label && (won ? `Clear Winner ${label}` : `Pick ${label} as Winner`);
   const trophy = <icons.winner size={16} fill={won ? "currentColor" : "none"} />;
   return (
-    <div
-      className={classes.page}
-      onKeyDown={(event) => {
-        if (details && !phone && event.key === "Escape" && !layerAbove(null, event)) {
-          event.preventDefault();
-          closeDetails();
-        }
-      }}
-    >
+    <div ref={workspace} className={classes.page}>
       <div className={classes.header}>
         <Group gap="xs" wrap="nowrap" miw={0} className={classes.identity}>
           <Tooltip label={backLabel}>
