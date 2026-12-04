@@ -1,6 +1,5 @@
-import { ActionIcon, Button, Kbd, Text, Tooltip, useMantineTheme } from "@mantine/core";
+import { Kbd, Text, useMantineTheme } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft } from "lucide-react";
 import {
   type Dispatch,
   type ReactNode,
@@ -15,7 +14,6 @@ import type { DreamPassReason } from "../../../../shared/dream";
 import type { MediaItem } from "../../../../shared/media";
 import { darkScheme } from "../../theme";
 import { ActionBarSurface } from "../../ui/ActionBar";
-import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { layerAbove } from "../../ui/popupClicks";
 import { usePhone, useTouch } from "../../ui/usePhone";
@@ -32,7 +30,7 @@ import { DreamWhy } from "./DreamWhy";
 import { type DreamItem, type DreamMedia } from "./queries";
 import { type Direction, type Fly, useCardSwipe } from "./useCardSwipe";
 import { useJudge, useUndoJudgement } from "./useJudgements";
-import { DeckUndo, VerdictPill } from "./VerdictPill";
+import { DeckUndo, VerdictButton, VerdictPill } from "./VerdictPill";
 import {
   type DeckVerdict,
   type Judgement,
@@ -92,12 +90,11 @@ function verdictDescriptions(card: DeckCard, picked: number[], liked: number[]) 
 
 /**
  * The Dream view: the top card on a black stage, the next one waiting behind it, and the verdict
- * pill floating over it. Buttons, keys and swipes judge the top card; Undo steps back through the session.
+ * pill below. Buttons, keys and swipes judge the top card; Undo steps back through the session.
  * Gallery Review rates existing results through the same view.
  */
 export function DreamDeck({
   items,
-  titleTarget,
   setDecided,
   history,
   setHistory,
@@ -109,7 +106,6 @@ export function DreamDeck({
   empty,
 }: {
   items: DreamItem[];
-  titleTarget?: HTMLElement | null;
   setDecided: Dispatch<SetStateAction<Set<string>>>;
   history: Judgement[];
   setHistory: Dispatch<SetStateAction<Judgement[]>>;
@@ -218,8 +214,8 @@ export function DreamDeck({
     // With the media alone, down brings the card back and up opens Details, which desktop docks
     // beside the card.
     onPull: (direction) => {
-      if (bare && direction === "down") toggleBare();
-      else setDetails(true);
+      if (bare && (direction === "down" || !phone)) setBare(false);
+      if (!bare || direction === "up") setDetails(true);
     },
   });
   // A new top card starts still, the next one hidden behind it.
@@ -258,9 +254,7 @@ export function DreamDeck({
   }
   function toggleBare() {
     // Hiding the chrome removes any focused control in it; the view keeps the shortcuts working.
-    root.current?.focus({ preventScroll: true });
-    setDetails(false);
-    setShortcuts(false);
+    if (!bare) root.current?.focus({ preventScroll: true });
     setBare(!bare);
   }
 
@@ -307,7 +301,7 @@ export function DreamDeck({
   function stepBack() {
     if (details) setDetails(false);
     else if (cardView.solo && !phone) update({ solo: false });
-    else if (bare) toggleBare();
+    else if (bare) setBare(false);
     else return false;
     return true;
   }
@@ -418,18 +412,6 @@ export function DreamDeck({
     toggleBare,
     details: { opened: details, toggle: () => setDetails(!details) },
   };
-  const detailPanel = !phone && details && (
-    <ViewerDetails
-      item={detailsItem}
-      opened={details}
-      phone={false}
-      close={() => setDetails(false)}
-    >
-      {!showingOriginal && (
-        <DreamWhy item={detailsItem} question={top.kind === "pair" ? top.question : undefined} />
-      )}
-    </ViewerDetails>
-  );
   return (
     <DreamVideoSlots.Provider value={slots}>
       <div
@@ -446,7 +428,6 @@ export function DreamDeck({
               <DreamCard
                 key={next.key}
                 card={next}
-                view={{ ...defaultView, bare }}
                 top={false}
                 names={verdictNames(next, 0, [])}
                 label={cardLabel(next, false)}
@@ -469,75 +450,67 @@ export function DreamDeck({
               playback={playback}
               hint={hint}
               extras={
-                !bare && (
+                !phone && (
                   <CardExtras
-                    atTop={!!titleTarget}
-                    phone={phone}
                     toggleBare={toggleBare}
                     shortcuts={shortcuts}
                     setShortcuts={setShortcuts}
                   />
                 )
               }
-              fullScreenActions={
-                bare && (
-                  <ActionBarSurface
-                    aria-label="Full Screen Controls"
-                    className={classes.fullScreenControls}
-                  >
-                    <Button
-                      size="compact-sm"
-                      variant="subtle"
-                      color="gray"
-                      leftSection={<ChevronLeft size={16} />}
-                      onClick={toggleBare}
-                    >
-                      Back to Deck
-                    </Button>
-                    <Tooltip label="Details">
-                      <ActionIcon
-                        variant="subtle"
-                        color="gray"
-                        aria-label="Generation Details"
-                        aria-expanded={details}
-                        onClick={() => setDetails(!details)}
-                      >
-                        <icons.details size={18} />
-                      </ActionIcon>
-                    </Tooltip>
-                    {!phone && <CardExtras shortcuts={shortcuts} setShortcuts={setShortcuts} />}
-                  </ActionBarSurface>
-                )
-              }
-              titleTarget={titleTarget}
               onDisplayed={recordView}
               {...cardProps}
             />
-            <div className={classes.dock}>
-              <VerdictPill
-                card={top}
-                item={shownItem}
-                names={names}
-                descriptions={verdictDescriptions(top, picked, liked)}
-                act={(verdict, reason) => void act(verdict, reason)}
-                undo={undo}
-                canUndo={history.length > 0 || liked.length > 0}
-                takesReason={passTakesReason(top) && !liked.length}
-                assistant={
-                  <DreamSuggestions
-                    card={top}
-                    side={side}
-                    onMore={() => {
-                      // More Like This keeps the result and asks Dream for more of it.
-                      if (top.kind === "dream")
-                        void act("like", undefined, { card: top, verdict: "more" });
-                    }}
-                  />
-                }
-              />
-            </div>
+            {bare && (
+              <ActionBarSurface aria-label="Full Screen Rating" className={classes.bareLike}>
+                <VerdictButton
+                  verdict="like"
+                  label={names.like}
+                  description={verdictDescriptions(top, picked, liked).like}
+                  onClick={() => void act("like")}
+                />
+              </ActionBarSurface>
+            )}
           </div>
-          {detailPanel}
+          {!phone && details && (
+            <ViewerDetails
+              item={detailsItem}
+              opened={details}
+              hidden={bare}
+              phone={false}
+              close={() => setDetails(false)}
+            >
+              {!showingOriginal && (
+                <DreamWhy
+                  item={detailsItem}
+                  question={top.kind === "pair" ? top.question : undefined}
+                />
+              )}
+            </ViewerDetails>
+          )}
+        </div>
+        <div className={classes.dock} hidden={bare}>
+          <VerdictPill
+            card={top}
+            item={shownItem}
+            names={names}
+            descriptions={verdictDescriptions(top, picked, liked)}
+            act={(verdict, reason) => void act(verdict, reason)}
+            undo={undo}
+            canUndo={history.length > 0 || liked.length > 0}
+            takesReason={passTakesReason(top) && !liked.length}
+            assistant={
+              <DreamSuggestions
+                card={top}
+                side={side}
+                onMore={() => {
+                  // More Like This keeps the result and asks Dream for more of it.
+                  if (top.kind === "dream")
+                    void act("like", undefined, { card: top, verdict: "more" });
+                }}
+              />
+            }
+          />
         </div>
       </div>
       {phone && (
