@@ -1,71 +1,137 @@
 .page {
-  --compare-min-height: 12rem;
-  /* The header, prompt, layout row, each variant's label and Use This, and the page's foot. */
-  --compare-chrome: 20rem;
-  padding-bottom: var(--mantine-spacing-xl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  height: calc(100dvh - var(--app-shell-header-offset) - 2 * var(--app-shell-padding));
+}
+
+.header {
+  display: grid;
+  grid-template: "identity layout actions" auto / minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+
+.identity {
+  grid-area: identity;
+}
+
+.layoutSwitch {
+  grid-area: layout;
+  justify-self: center;
+}
+
+.actions {
+  grid-area: actions;
+}
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 19rem;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-xs);
+  padding-bottom: calc(var(--mantine-spacing-xs) + env(safe-area-inset-bottom));
+  overflow: hidden;
+  border-radius: var(--mantine-radius-lg);
+  background: var(--mantine-color-black);
+  color: var(--mantine-color-text);
+}
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-lg);
+}
+
+.grid,
+.track,
+.split {
+  min-height: 0;
+  flex: 1;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-auto-rows: minmax(13rem, 1fr);
+  gap: 2px;
+  overflow: auto;
+  background: var(--mantine-color-dark-7);
+}
+
+.grid .variant {
+  background: var(--mantine-color-black);
+}
+
+.grid .variant[data-active] {
+  box-shadow: inset 0 -2px var(--mantine-primary-color-filled);
+}
+
+.variant {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tile,
+.missing {
+  flex: 1;
+  min-height: 0;
 }
 
 .tile {
-  aspect-ratio: var(--variant-aspect);
-  transition: box-shadow var(--studio-motion-duration) var(--studio-ease-enter);
+  border-radius: 0;
 }
 
-/* Side by Side: every variant in a cell of the tallest one's shape, so labels and actions line up. */
-.grid .tile {
-  aspect-ratio: var(--compare-aspect);
+.tile > button,
+.missing {
+  background: transparent;
 }
 
-.grid .tile > button {
-  background: var(--mantine-color-default-hover);
-}
-
-.grid .tile img {
-  object-fit: contain;
-}
-
-.variant[data-winner] .tile {
-  box-shadow: 0 0 0 2px var(--mantine-primary-color-filled);
-}
-
-.winner {
-  position: absolute;
-  top: var(--mantine-spacing-xs);
-  right: var(--mantine-spacing-xs);
-  box-shadow: var(--mantine-shadow-xs);
+.tile > button:focus-visible {
+  outline-offset: -3px;
 }
 
 .missing {
   display: grid;
   place-items: center;
-  aspect-ratio: 1;
-  border-radius: var(--mantine-radius-lg);
-  background: var(--mantine-color-default);
 }
 
-.grid {
-  width: 100%;
-  margin-inline: auto;
-  max-width: calc(
-    max(var(--compare-min-height), (100dvh - var(--compare-chrome)) / var(--compare-rows)) *
-      var(--compare-aspect) * var(--compare-columns) + (var(--compare-columns) - 1) *
-      var(--mantine-spacing-sm)
-  );
+.caption,
+.captionBar {
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
 }
 
-:where(:root[data-phone]) .page {
-  --compare-chrome: 17rem;
+.captionBar {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  min-height: 3rem;
+  border-top: 1px solid var(--mantine-color-default-border);
 }
 
-:where(:root[data-phone=""]) .grid {
-  max-width: none;
+.activeLabel {
+  flex: 1;
+  min-width: 0;
 }
 
-.track,
-.scrollFooter {
-  --scroll-media-height: max(var(--compare-min-height), 100dvh - var(--compare-chrome));
+.run {
+  overflow-wrap: anywhere;
 }
 
-/* Scroll: one variant per swipe, snapping to each, as large as the viewport's height allows. */
+.winner {
+  flex: none;
+  display: inline-flex;
+  color: var(--mantine-primary-color-filled);
+}
+
 .track {
   display: flex;
   overflow-x: auto;
@@ -76,41 +142,137 @@
 
 .track > * {
   flex: 0 0 100%;
-  min-width: 0;
   scroll-snap-align: start;
-  padding-inline: max(0px, (100% - var(--scroll-media-height) * var(--variant-aspect)) / 2);
 }
 
-.scrollFooter {
-  width: min(100%, max(18rem, var(--scroll-media-height) * var(--variant-aspect)));
-  margin-inline: auto;
+.count,
+.sourceLink {
+  white-space: nowrap;
 }
 
-/* Split: the variant choices and labels span the fitted image's width. */
-.splitColumn {
-  --split-height: max(16rem, 100dvh - 17rem);
-  width: min(100%, var(--split-height) * var(--split-aspect));
-  margin-inline: auto;
+.count {
+  font-variant-numeric: tabular-nums;
 }
 
-:where(:root[data-phone=""]) .splitColumn {
+.sourceLink {
+  margin-inline-start: auto;
+}
+
+.filmstrip {
+  display: flex;
+  flex: none;
+  justify-content: safe center;
+  gap: var(--mantine-spacing-xs);
+  padding: 3px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.filmstripItem {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: var(--mantine-color-default);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.filmstripItem[aria-pressed="true"] {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 1px;
+}
+
+.filmstripItem img {
   width: 100%;
-}
-
-/* Choosing two from more than two variants adds a row of selects below the split. */
-.splitColumn[data-choosing] {
-  --split-height: max(16rem, 100dvh - 21.5rem);
+  height: 100%;
+  object-fit: cover;
 }
 
 .split {
   position: relative;
-  height: var(--split-height);
 }
 
-/* Back, title and layout at the start, the variants' summary centred, rating and actions at the end. */
-.header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+.splitChoices {
+  padding: 0 var(--mantine-spacing-xs) var(--mantine-spacing-xs);
+}
+
+.splitSide {
+  width: 100%;
+  padding: var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-default);
+}
+
+.splitSide[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--mantine-primary-color-filled);
+}
+
+.dock {
+  display: flex;
+  gap: var(--mantine-spacing-xs);
   align-items: center;
-  gap: var(--mantine-spacing-sm);
+  align-self: center;
+  padding: 4px var(--mantine-spacing-xs);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-xl);
+  background: var(--studio-glass-raised);
+  box-shadow: var(--mantine-shadow-md);
+}
+
+:where(:root[data-phone]) .header {
+  grid-template: "identity actions" auto "layout layout" auto / minmax(0, 1fr) auto;
+}
+
+:where(:root[data-phone]) .workspace {
+  margin-inline: calc(-1 * var(--app-shell-padding));
+  border-radius: 0;
+}
+
+:where(:root[data-phone=""]) .grid {
+  grid-template-columns: repeat(min(var(--columns), 2), minmax(0, 1fr));
+}
+
+:where(:root[data-phone=""]) .captionBar {
+  flex-wrap: wrap;
+}
+
+:where(:root[data-phone="sideways"]) .header {
+  grid-template: "identity layout actions" auto / minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+:where(:root[data-phone="sideways"]) .workspace {
+  display: grid;
+  min-height: 12rem;
+  grid-template:
+    "board board board" minmax(0, 1fr)
+    "strip dock ." auto / minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+:where(:root[data-phone="sideways"]) .board {
+  grid-area: board;
+}
+
+:where(:root[data-phone="sideways"]) .dock {
+  grid-area: dock;
+}
+
+:where(:root[data-phone="sideways"]) .filmstrip {
+  grid-area: strip;
+  justify-content: start;
+  align-self: center;
+}
+
+:where(:root[data-phone="sideways"]) .filmstripItem {
+  width: 2rem;
+}
+
+:where(:root[data-phone="sideways"]) .grid {
+  grid-auto-rows: minmax(7rem, 1fr);
+}
+
+:where(:root[data-phone="sideways"]) :is(.caption, .captionBar) {
+  min-height: 0;
+  padding-block: var(--mantine-spacing-xs);
 }

@@ -207,8 +207,10 @@ export function MediaTile({
   label,
   selecting = false,
   selected = false,
+  pressed,
   select,
   hold,
+  holdId,
   caption,
   galleryTile,
   inComparison = false,
@@ -223,14 +225,18 @@ export function MediaTile({
   onKeyDown,
   eager,
   large,
+  fit,
 }: {
   item: MediaItem;
   label?: string;
   selecting?: boolean;
   selected?: boolean;
+  pressed?: boolean;
   /** The gallery selection's actions. */
   select?: SelectionActions;
   hold: ReturnType<typeof useHoldToSelect>;
+  /** Collection tiles can share a cover; their hold belongs to the collection. */
+  holdId?: string;
   /** Hover captions, captions always shown, or none (phones without Tile Captions). */
   caption: "hover" | "pinned" | "none";
   galleryTile?: boolean;
@@ -248,9 +254,12 @@ export function MediaTile({
   eager?: boolean;
   /** Wider than the thumbnail covers: a picture shows its display copy. */
   large?: boolean;
+  /** Shows the whole picture over a dimmed copy of its thumbnail. */
+  fit?: boolean;
 }) {
   // Touch holds use Studio's menu or selection instead of a native drag lift.
   const touch = useTouch();
+  const pressId = holdId ?? item.id;
   // Its Stop takes the caption's place at the foot of the tile.
   const upscaleShown = item.status === "done" && upscaling(item) && !selecting;
   const media = mediaSource(item);
@@ -327,16 +336,18 @@ export function MediaTile({
         delete preview.dataset.previewing;
       }}
       onContextMenu={(event) => {
-        if (hold.held.current === item.id || openMenu(event.clientX, event.clientY))
+        if (hold.held.current === pressId || openMenu(event.clientX, event.clientY))
           event.preventDefault();
       }}
     >
       <UnstyledButton
         className={classes.button}
+        data-fit={fit || undefined}
         data-media-id={item.id}
+        data-hold-id={holdId}
         aria-label={label || `${selecting ? "Select" : "Open"} ${item.type}: ${title}`}
         aria-description={badge?.label}
-        aria-pressed={selecting ? selected : undefined}
+        aria-pressed={selecting ? selected : pressed}
         draggable={item.status === "done" && !touch}
         onKeyDown={(event) => {
           if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
@@ -354,7 +365,7 @@ export function MediaTile({
           );
         }}
         onClick={(event) => {
-          if (hold.consumeHold(item.id)) {
+          if (hold.consumeHold(pressId)) {
             event.preventDefault();
             return;
           }
@@ -363,6 +374,15 @@ export function MediaTile({
           onOpen();
         }}
       >
+        {fit && shown && (
+          <img
+            className={classes.backdrop}
+            src={media.thumbnailUrl || shown.url}
+            alt=""
+            aria-hidden
+            draggable={false}
+          />
+        )}
         {video && media.url && (
           <video
             className={`${classes.media} ${classes.videoPreview}`}

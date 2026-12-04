@@ -57,6 +57,48 @@ const runComparison = async (page: Page) => {
 };
 const prompt = (page: Page) => page.getByRole("textbox", { name: "Prompt", exact: true });
 
+test("Comparisons return to the opened card in the filtered gallery @shared", async ({ page }) => {
+  await fixtures(page);
+  const comparison = {
+    id: "garden-study",
+    title: "Garden Study",
+    createdAt: stamp,
+    seed: "1",
+    variants: ["Backlit", "Overcast"].map((label, index) => ({
+      jobId: `study-job-${index}`,
+      label,
+      item: {
+        id: `study-${index}`,
+        type: "image",
+        status: "done",
+        url: image,
+        thumbnailUrl: image,
+        width: 800,
+        height: 600,
+      },
+    })),
+  };
+  await page.route("**/api/comparisons", (route) =>
+    route.fulfill({ json: { comparisons: [comparison] } }),
+  );
+  await page.route("**/api/comparisons/garden-study", (route) =>
+    route.fulfill({ json: comparison }),
+  );
+
+  await page.goto("/images/comparisons?q=Overcast");
+  const card = page.getByRole("button", { name: "Open Comparison: Garden Study" });
+  await card.click();
+  await expect(page).toHaveURL(/\/compare\/garden-study$/);
+  await expect(page.getByRole("heading", { name: "Garden Study" })).toBeVisible();
+  await page.getByRole("link", { name: "Back to Comparisons" }).click();
+  await expect(page).toHaveURL(/\/images\/comparisons\?q=Overcast$/);
+  await expect(card).toBeFocused();
+  await card.click();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/images\/comparisons\?q=Overcast$/);
+  await expect(card).toBeFocused();
+});
+
 test("A comparison names its blocked variant and only sends each model's compatible LoRAs", async ({
   page,
   isMobile,
@@ -176,10 +218,16 @@ test("Every compared variant runs on the composer's settings, changing only the 
     ["Image Fast · 4 Steps", "image:fast", "A silver fox", ["detail.safetensors"], 1],
   ]);
   expect(run.requests[0].input.seed).toBe(run.requests[1].input.seed);
-  await expect(page.getByRole("radio", { name: "Side by Side", exact: true })).toBeChecked();
+  await expect(
+    page.getByRole("radio", {
+      name: testInfo.project.use.isMobile ? "Scroll" : "Side by Side",
+      exact: true,
+    }),
+  ).toBeChecked();
   await expect(page.getByRole("heading", { name: "Which Model?", exact: true })).toBeVisible();
 
   // Picking the winner likes it without touching the composer; Use This takes one there.
+  await page.getByRole("button", { name: "Show Image Fast · 4 Steps", exact: true }).click();
   await page
     .getByRole("button", { name: "Pick Image Fast · 4 Steps as Winner", exact: true })
     .click();
@@ -498,6 +546,7 @@ test("Compare from a result keeps its seed, and Compare Again brings every varia
     Array(3).fill("A jade bird"),
   );
   expect(state.jobs.every((job: any) => job.parentItemId === "source")).toBe(true);
+  await page.getByRole("button", { name: `Show Seed ${seeds[1]}`, exact: true }).click();
   await page.getByRole("button", { name: `Open Seed ${seeds[1]}`, exact: true }).click();
   const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
   await expect(viewer).toBeVisible();
@@ -602,7 +651,7 @@ test("Compare Selected sets chosen images side by side, number keys pick the win
 
   await expect(page).toHaveURL(/\/compare\/compare-1$/);
   expect(state.comparisons[0].itemIds).toEqual(["batch-0", "batch-1"]);
-  await expect(page.getByText("A tin owl", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show Variant A", exact: true })).toBeVisible();
   // Number keys wait while a vote saves and its views refresh, as its button shows.
   await page.keyboard.press("2");
   await expect(
@@ -708,6 +757,7 @@ test("Details opens the exact comparison variant and keeps the result set access
     vote: null,
   });
   await page.goto("/compare/owl-comparison");
+  await page.getByText("Side by Side", { exact: true }).click();
   // Each run names its model in words, without its folder, extension or quantisation.
   const radiance = page.getByText("Backend: Radiance · Model: Owl", { exact: true });
   const comfyui = page.getByText(
@@ -719,6 +769,17 @@ test("Details opens the exact comparison variant and keeps the result set access
   expect(await comfyui.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
     true,
   );
+  await page.getByRole("button", { name: "Show Variant B", exact: true }).click();
+  const compareDetails = page.getByRole("button", { name: "Generation Details", exact: true });
+  await compareDetails.click();
+  await expect(page.getByText("A glass owl", { exact: true })).toBeVisible();
+  if (test.info().project.use.isMobile) {
+    await page.getByRole("button", { name: "Close Details", exact: true }).click();
+  } else {
+    await page.getByRole("button", { name: "Show Variant A", exact: true }).click();
+    await expect(page.getByText("A tin owl", { exact: true })).toBeVisible();
+    await compareDetails.click();
+  }
   await page.getByText("Split", { exact: true }).click();
   await expect(radiance).toBeVisible();
   await expect(comfyui).toBeVisible();
@@ -974,11 +1035,13 @@ test("Variants of a result show their numbers, the axis they vary and propose a 
   if (testInfo.project.use.isMobile) {
     const viewport = page.viewportSize()!;
     await page.setViewportSize({ width: 740, height: 320 });
-    const first = page.getByRole("button", { name: "Open A · Blue Hour", exact: true });
-    const tileHeight = async () => (await first.boundingBox())?.height ?? 0;
-    await expect.poll(tileHeight).toBeGreaterThan(100);
+    await expect(
+      page.getByRole("region", { name: "Comparison Variants", exact: true }),
+    ).toBeVisible();
     await page.getByText("Side by Side", { exact: true }).click();
-    await expect.poll(tileHeight).toBeGreaterThan(100);
+    await expect(
+      page.getByRole("button", { name: "Show A · Blue Hour", exact: true }),
+    ).toBeVisible();
     await page.getByText("Scroll", { exact: true }).click();
     await page.setViewportSize(viewport);
   }
@@ -999,10 +1062,19 @@ test("Variants of a result show their numbers, the axis they vary and propose a 
   await expect(
     page.getByRole("button", { name: "Use This Image: B · Golden Dusk", exact: true }),
   ).toBeVisible();
+  const filmstrip = page.getByRole("group", { name: "Choose Variant", exact: true });
+  await expect(filmstrip.getByRole("button", { name: "Show B · Golden Dusk" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await filmstrip.getByRole("button", { name: "Show C · Midday" }).click();
+  await expect(page.getByText("Image 3 of 3", { exact: true })).toBeVisible();
 
   await page.getByText("Split", { exact: true }).click();
   await page.getByRole("combobox", { name: "Second Variant", exact: true }).click();
   await page.getByRole("option", { name: "C · Midday", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Pick C · Midday as Winner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use This Image: C · Midday" })).toBeVisible();
   const comparisonImage = page.getByRole("img", { name: "C · Midday", exact: true });
   await comparisonImage.scrollIntoViewIfNeeded();
   const slider = page.getByRole("slider", { name: "Comparison Position", exact: true });
@@ -1028,6 +1100,7 @@ test("Variants of a result show their numbers, the axis they vary and propose a 
     .click();
   await expect(splitVariant).toBeFocused();
   await page.getByText("Side by Side", { exact: true }).click();
+  await page.getByRole("button", { name: "Show B · Golden Dusk", exact: true }).click();
 
   // Picking one proposes it for the chat's project brief in Dream Suggestions.
   await page.getByRole("button", { name: "Pick B · Golden Dusk as Winner", exact: true }).click();
@@ -1102,13 +1175,16 @@ test("A large portrait comparison keeps its controls and detailed images availab
   const again = page.getByRole("button", { name: "Compare Again", exact: true });
   const open = (index: number) =>
     page.getByRole("button", { name: `Open ${variants[index].label}`, exact: true });
+  const show = (index: number) =>
+    page.getByRole("button", { name: `Show ${variants[index].label}`, exact: true });
   const source = (target: ReturnType<typeof open>) =>
     target.evaluate((tile) => {
-      const img = tile.querySelector("img")!;
+      const img = tile.querySelector<HTMLImageElement>("img:not([aria-hidden])")!;
       return { path: new URL(img.currentSrc || img.src).pathname, width: img.naturalWidth };
     });
-  const first = open(0);
-  const second = open(1);
+  await page.getByText("Side by Side", { exact: true }).click();
+  const first = show(0);
+  const second = show(1);
   for (const { label } of variants.slice(0, 2)) {
     await expect(page.getByRole("button", { name: `Like ${label}`, exact: true })).toHaveCount(1);
   }
@@ -1136,7 +1212,7 @@ test("A large portrait comparison keeps its controls and detailed images availab
   await page.getByText("Scroll", { exact: true }).click();
   await page.getByRole("button", { name: "Next Variant", exact: true }).click();
   await expect(page.getByText("Image 2 of 10", { exact: true })).toBeVisible();
-  await expect.poll(() => source(second)).toEqual({ path: "/comfy/thumb", width: 1600 });
+  await expect.poll(() => source(open(1))).toEqual({ path: "/comfy/thumb", width: 1600 });
   expect(originals.size).toBe(0);
 
   await page.getByText("Split", { exact: true }).click();

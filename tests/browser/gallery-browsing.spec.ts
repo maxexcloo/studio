@@ -3006,6 +3006,10 @@ test("Comparisons open all variants and filter by the comparison rating", async 
   // A kept Dream comparison's winner stays fixed when rating the comparison.
   await page.getByRole("button", { name: "Open Comparison: Which Steps?", exact: true }).click();
   await expect(page).toHaveURL(/\/compare\/dream-pair$/);
+  await expect(page.getByRole("button", { name: "Show 30 Steps", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await expect(page.getByRole("button", { name: "Open 30 Steps", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^(Pick|Clear Winner)/ })).toHaveCount(0);
   const dislike = page.getByRole("button", { name: "Dislike Comparison", exact: true });
@@ -3051,8 +3055,10 @@ test("Comparisons open all variants and filter by the comparison rating", async 
   await expect(page.getByRole("button", { name: /^Open (Comparison|image):/ })).toHaveCount(1);
   await card.click();
   await expect(page).toHaveURL(/\/compare\/compare-1$/);
-  for (const label of ["Variant A", "Variant B"])
+  for (const label of ["Variant A", "Variant B"]) {
+    await page.getByRole("button", { name: `Show ${label}`, exact: true }).click();
     await expect(page.getByRole("button", { name: `Open ${label}`, exact: true })).toBeVisible();
+  }
   const like = page.getByRole("button", { name: "Like Comparison", exact: true });
   await like.click();
   await expect(like).toHaveAttribute("aria-pressed", "true");
@@ -3088,6 +3094,7 @@ test("Comparison tiles and their variants open their menus by right-click, the M
     labels: ["Variant A", "Variant B"],
     vote: null,
   });
+  state.comparisons.push({ ...state.comparisons[0], id: "compare-2", axis: "Seed" });
   await page.goto("/images");
   await showGalleryView(page, "Comparisons");
   const card = page.getByRole("button", { name: "Open Comparison: Browse Result 0", exact: true });
@@ -3104,20 +3111,22 @@ test("Comparison tiles and their variants open their menus by right-click, the M
     await expect(menu).toBeVisible();
   };
   await openMenu(card);
+  await expect(menu).toHaveCount(1);
   await expect(menu.getByRole("menuitem")).toHaveText(["Open", "Compare Again", "Like", "Dislike"]);
   await page.getByRole("menuitem", { name: "Like", exact: true }).click();
   await expect.poll(() => state.comparisons[0].rating).toBe("liked");
-  await expect(page.getByRole("button", { name: "Like Comparison", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(
+    page.getByRole("button", { name: "Like Comparison", exact: true, pressed: true }),
+  ).toHaveCount(1);
   await expect(menu).toBeHidden();
   await card.focus();
   await card.press("Shift+F10");
   await menu.getByRole("menuitem", { name: "Open", exact: true }).press("Enter");
   await expect(page).toHaveURL(/\/compare\/compare-1$/);
   // A variant offers the gallery's item menu.
-  await openMenu(page.getByRole("button", { name: "Open Variant A", exact: true }));
+  await openMenu(
+    page.getByRole("button", { name: isMobile ? "Open Variant A" : "Show Variant A", exact: true }),
+  );
   await expect(page.getByRole("menuitem", { name: "Edit", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Open Comparison", exact: true })).toHaveCount(0);

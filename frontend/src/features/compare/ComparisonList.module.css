@@ -1,0 +1,16 @@
+.pairedCover > button > :is(img, video) {
+  width: 50%;
+}
+
+.companion {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 50%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  border-inline-start: 2px solid var(--mantine-color-body);
+  border-start-end-radius: inherit;
+  border-end-end-radius: inherit;
+}
