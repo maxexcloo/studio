@@ -7,8 +7,8 @@ import {
   useRef,
 } from "react";
 
+import type { MediaItem } from "../../../../shared/media";
 import { easing } from "../../theme";
-import type { MediaItem } from "../../types";
 import { useMotionDuration } from "../../ui/Appearance";
 import { mediaSource } from "./mediaSource";
 import { type SwipeDirection, type SwipeGesture, dragAxis, swipeDirection } from "./swipe";

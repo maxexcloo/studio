@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 
+import type { MediaItem } from "../../../../shared/media";
 import { titleCase } from "../../../../shared/titles";
 import {
   type UpscaleEngine,
@@ -21,7 +22,6 @@ import {
   upscaleTargetLabel,
 } from "../../../../shared/upscale";
 import { api, post } from "../../api";
-import type { MediaItem } from "../../types";
 import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { usePhone } from "../../ui/usePhone";

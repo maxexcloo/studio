@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import type { Profile } from "../../frontend/src/types";
+import type { Profile } from "../../shared/profiles";
 import {
   closeLoras,
   closePresets,

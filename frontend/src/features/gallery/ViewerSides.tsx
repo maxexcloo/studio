@@ -1,7 +1,7 @@
 import { Badge } from "@mantine/core";
 import type { CSSProperties } from "react";
 
-import type { MediaItem } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
 import { mediaSource } from "./mediaSource";
 
 import classes from "./MediaViewer.module.css";

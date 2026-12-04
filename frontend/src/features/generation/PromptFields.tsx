@@ -2,8 +2,10 @@ import { ActionIcon, Box, Group, Image } from "@mantine/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, type ReactNode, type Ref, memo, useState } from "react";
 
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { ReferenceAsset } from "../../../../shared/media";
+import type { Profile } from "../../../../shared/profiles";
 import type { ChangeAction, ChangeRequest } from "../../../../shared/suggestions";
-import type { GenerationInput, Profile, ReferenceAsset } from "../../types";
 import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { TextBox } from "../../ui/TextBox";
@@ -43,11 +45,11 @@ export function useDraftChange({
   onChange,
   onOperationChange,
 }: {
-  input: GenerationInput;
+  input: ComposerInput;
   references: ReferenceAsset[];
   operation: Operation;
   scope: string;
-  onChange: (patch: Partial<GenerationInput>) => void;
+  onChange: (patch: Partial<ComposerInput>) => void;
   onOperationChange: (operation: Operation) => void;
 }) {
   const context = draftSuggestionContext(input, references);
@@ -95,7 +97,7 @@ export function useDraftChange({
       ),
   };
 }
-export type RunTemplate = (patch: Partial<GenerationInput>, operation?: Operation) => void;
+export type RunTemplate = (patch: Partial<ComposerInput>, operation?: Operation) => void;
 export type DraftChange = ReturnType<typeof useDraftChange> & { runTemplate?: RunTemplate };
 
 export function useGenerationPromptAssistant({
@@ -137,10 +139,10 @@ export function PromptFields({
   ideas,
   ask,
 }: {
-  input: GenerationInput;
+  input: ComposerInput;
   references: ReferenceAsset[];
   profile?: Profile;
-  onChange: (patch: Partial<GenerationInput>) => void;
+  onChange: (patch: Partial<ComposerInput>) => void;
   assistant: ReturnType<typeof usePromptAssistant>;
   /** Shows the negative prompt, for profiles that use one. */
   negative: boolean;
@@ -311,7 +313,7 @@ const NegativePrompt = memo(function NegativePrompt({
   assistant,
 }: {
   value: string;
-  onChange: (patch: Partial<GenerationInput>) => void;
+  onChange: (patch: Partial<ComposerInput>) => void;
   fill: boolean;
   assistant?: Action;
 }) {

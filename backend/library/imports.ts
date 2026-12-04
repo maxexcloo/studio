@@ -20,7 +20,7 @@
 import crypto from "node:crypto";
 
 import type { ImportedPreset } from "../civitai/library.ts";
-import { imageRecipe, readImageMetadata } from "../image-metadata.ts";
+import { imageRecipe, readImageMetadata } from "../gallery/image-metadata.ts";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { runtimeDatabase } from "../persistence/runtime.ts";
 import { logger } from "../runtime/crash-log.ts";

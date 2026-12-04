@@ -18,8 +18,8 @@ import type { PointerEvent } from "react";
 import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
 import type { ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 
+import type { ReferenceAsset } from "../../../../shared/media";
 import { request } from "../../api";
-import type { ReferenceAsset } from "../../types";
 import { useMotionDuration } from "../../ui/Appearance";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";

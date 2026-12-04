@@ -2,13 +2,13 @@ import { ActionIcon, Menu } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
+import type { MediaItem } from "../../../../shared/media";
 import {
   type ChangeAction,
   type ChangeRequest,
   imageChangeActions,
 } from "../../../../shared/suggestions";
 import { menuWidth } from "../../theme";
-import type { MediaItem } from "../../types";
 import { type Action, ActionMenuItems, useActionMenuBounds } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { PopupTooltip } from "../../ui/PopupTooltip";

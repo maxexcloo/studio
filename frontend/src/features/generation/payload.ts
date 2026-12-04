@@ -1,4 +1,7 @@
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { ReferenceAsset } from "../../../../shared/media";
 import {
+  type Profile,
   activeLora,
   isCloudVideoProfile,
   loraRejection,
@@ -17,13 +20,12 @@ import {
   selectedResolution,
   withResolution,
 } from "../../../../shared/resolution.ts";
-import type { GenerationInput, Profile, ReferenceAsset } from "../../types";
 
 /** Whether `profile` is the one a recorded id names. */
 export const isProfile = (profile: Profile, id: unknown) => profile.id === id;
 
 /** The shared Count limit for a run that can produce variations. */
-export function generationCountLimit(profile: Profile | undefined, kind: GenerationInput["kind"]) {
+export function generationCountLimit(profile: Profile | undefined, kind: ComposerInput["kind"]) {
   return (profile?.capabilities.variations ?? kind === "image")
     ? Math.min(profile?.constraints?.count?.max ?? maxImageCount, maxImageCount)
     : 1;
@@ -69,7 +71,7 @@ export const loraFitsProfile = (file: string, profile?: Profile, info?: LoraMeta
   );
 
 export function generationLoras(
-  input: GenerationInput,
+  input: ComposerInput,
   profile: Profile | undefined,
   hasReferences: boolean,
   metadata: Record<string, LoraMetadata>,
@@ -86,7 +88,7 @@ export const profileName = (profile: Pick<Profile, "displayName" | "label">) =>
 
 export function referenceDetails(
   references: ReferenceAsset[],
-  input: GenerationInput,
+  input: ComposerInput,
   profile?: Profile,
 ) {
   const implicitStart = !profile?.mediaInputs?.length && profile?.capabilities.startImage;
@@ -182,7 +184,7 @@ export function addReference(
 }
 
 export function generationInput(
-  input: GenerationInput,
+  input: ComposerInput,
   listedProfile: Profile | undefined,
   references: ReferenceAsset[],
   loraMetadata?: Record<string, LoraMetadata>,
@@ -238,7 +240,7 @@ export function primaryReference(references: ReferenceAsset[], profile?: Profile
   return profile?.mediaInputs?.length ? undefined : references[0];
 }
 export function referencePatch(
-  input: GenerationInput,
+  input: ComposerInput,
   previous: ReferenceAsset[],
   next: ReferenceAsset[],
   profile?: Profile,

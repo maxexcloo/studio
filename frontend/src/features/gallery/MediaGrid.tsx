@@ -13,7 +13,7 @@ import {
   useState,
 } from "react";
 
-import type { MediaItem } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
 import { DateScrubber, type GallerySection } from "./DateScrubber";
 import { dayHeading, mediaDay } from "./mediaLabels";
 import { mediaIdentity } from "./mediaSource";

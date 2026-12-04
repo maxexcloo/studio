@@ -2,7 +2,7 @@ import { Alert, Button, Stack, TextInput } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import type { MediaItem } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";

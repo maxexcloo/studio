@@ -3,8 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import type { MediaItem } from "../../../../shared/media";
 import { terminalStatuses } from "../../../../shared/queue";
-import type { MediaItem, QueueJob } from "../../types";
+import type { QueueJob } from "../../types";
 import { useMotionDuration } from "../../ui/Appearance";
 import { icons } from "../../ui/icons";
 import { JobProgressBar, jobReason, jobStatus } from "../generation/JobProgress";

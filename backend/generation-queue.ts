@@ -1,15 +1,15 @@
-import type { GenerationInput as MediaInput, MediaItem } from "../frontend/src/types.ts";
+import type { ComposerInput } from "../shared/generation-input.ts";
+import type { MediaItem } from "../shared/media.ts";
 import { activeLora, profileOnBackend, runBackend } from "../shared/profiles.ts";
 import type { GenerationInput } from "../shared/queue.ts";
 import { isResolution, withResolution } from "../shared/resolution.ts";
-import { visibleGenerationProfiles } from "./account-policy.ts";
-import { accountAccessForId } from "./account-store.ts";
-import type { createAssistant } from "./assistant.ts";
+import { visibleGenerationProfiles } from "./account/account-policy.ts";
+import { accountAccessForId } from "./account/account-store.ts";
 import { moveTargets, onWorkerOffline, routeJob } from "./comfy/backends.ts";
 import { comfyOn } from "./comfy/comfy.ts";
+import { jobs, setTerminalJob } from "./comfy/jobs.ts";
 import { cancelPrompt, isTransientComfyError } from "./comfy/queue.ts";
 import { forgetComfyRun } from "./comfy/traces.ts";
-import { customImageBatchSize, getCustomWorkflow, workflowOnBackend } from "./custom-workflows.ts";
 import type { DomainResponse } from "./domain/admission.ts";
 import { createCloudQueueAdapter } from "./domain/cloud-adapter.ts";
 import { localFallbackInput, localFallbackProfile } from "./domain/cloud-fallback.ts";
@@ -26,29 +26,32 @@ import {
 import { type OwnedJob, type Store, queuePriority } from "./domain/store.ts";
 import { createUpscaleQueueAdapter } from "./domain/upscale-adapter.ts";
 import { acceptedWork, workloadQueue } from "./domain/workload-queue.ts";
+import { ingestRunResults, removeComfyFiles } from "./gallery/media-store.ts";
 import { withPngText } from "./gallery/png-text.ts";
 import { storedWritingRecord } from "./gallery/records.ts";
 import { galleryItem, galleryItems, replaceGalleryJob, updateGalleryJob } from "./gallery/store.ts";
-import type { createGenerationSubmission } from "./generation-routes.ts";
-import { jobs, setTerminalJob } from "./jobs.ts";
+import { resultSource } from "./gallery/version-sources.ts";
+import {
+  customImageBatchSize,
+  getCustomWorkflow,
+  workflowOnBackend,
+} from "./generation/custom-workflows.ts";
+import type { createGenerationSubmission } from "./generation/generation-routes.ts";
+import { sameModelPeers } from "./generation/validation.ts";
 import { workflowLoraBase } from "./lora/radiance.ts";
-import { ingestRunResults, removeComfyFiles } from "./media-store.ts";
 import type { createModelCatalogue } from "./model/catalogue.ts";
 import { writeBytesFileAsync } from "./persistence/json-store.ts";
 import { mediaRoot, mediaSubfolder } from "./persistence/media-paths.ts";
-import { recordGenerationPrompts } from "./prompt-history.ts";
-import { writingIssue, writingRequest } from "./prompt-stage.ts";
+import type { createAssistant } from "./prompting/assistant.ts";
+import { recordGenerationPrompts } from "./prompting/prompt-history.ts";
+import { writingIssue, writingRequest } from "./prompting/prompt-stage.ts";
 import type { CliProxyMedia } from "./providers/cliproxy.ts";
 import { providerMediaWriter } from "./providers/media.ts";
 import type { studioCloudProfiles } from "./providers/profiles.ts";
-import { recoverRadianceJob, stopRadianceImage } from "./radiance-jobs.ts";
+import { recoverRadianceJob, stopRadianceImage } from "./providers/radiance-jobs.ts";
 import type { Benchmarks } from "./runtime/benchmarks.ts";
 import type { RuntimeController } from "./runtime/controller.ts";
 import { logEvent, logWarning } from "./runtime/crash-log.ts";
-import { prepareUpscale, runStandaloneUpscale, runUpscaleJob } from "./upscale/jobs.ts";
-import { stopStandalone } from "./upscale/standalone.ts";
-import { sameModelPeers } from "./validation.ts";
-import { resultSource } from "./version-sources.ts";
 import {
   capabilityForProfile,
   defaultWorkerId,
@@ -56,7 +59,9 @@ import {
   isStandaloneUpscaleWorker,
   listWorkers,
   workerById,
-} from "./workers.ts";
+} from "./runtime/workers.ts";
+import { prepareUpscale, runStandaloneUpscale, runUpscaleJob } from "./upscale/jobs.ts";
+import { stopStandalone } from "./upscale/standalone.ts";
 
 type QueueSetup = {
   assistantEngine?: ReturnType<typeof createAssistant>;
@@ -78,7 +83,7 @@ type QueueSetup = {
 );
 
 type QueueInput = GenerationInput &
-  Partial<Pick<MediaInput, "profileId" | "prompt" | "referenceAssets" | "loras">> & {
+  Partial<Pick<ComposerInput, "profileId" | "prompt" | "referenceAssets" | "loras">> & {
     profileBackend?: string;
   };
 

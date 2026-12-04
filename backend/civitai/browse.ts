@@ -5,14 +5,14 @@ import {
   civitaiRatingMask,
   isCivitaiHost,
 } from "../../shared/civitai.ts";
-import { mayUseFeature } from "../account-policy.ts";
+import { mayUseFeature } from "../account/account-policy.ts";
+import { type RouteAccount, type RouteRun, directRoute, failure } from "../domain/direct-route.ts";
+import { localRefusal } from "../http/route-access.ts";
 import {
   type describeExternalImage,
   maxImageBytes,
   promptAssistantOff,
-} from "../assistant-routes.ts";
-import { type RouteAccount, type RouteRun, directRoute, failure } from "../domain/direct-route.ts";
-import { localRefusal } from "../http/route-access.ts";
+} from "../prompting/assistant-routes.ts";
 import { civitaiFetch, civitaiJson, limitedBody } from "./access.ts";
 import {
   type CivitaiSourceImage,

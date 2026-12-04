@@ -2,7 +2,7 @@ import { Alert, Button, Modal, Stack, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 
-import type { MediaItem } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";

@@ -1,8 +1,8 @@
 import { Alert, Button, Group, Loader, Paper, Stack, Text, ThemeIcon } from "@mantine/core";
 import { useState } from "react";
 
+import type { MediaItem } from "../../../../shared/media";
 import { terminalStatuses } from "../../../../shared/queue";
-import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
 import {
   JobProgressBar,

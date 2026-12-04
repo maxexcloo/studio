@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
-import type { MediaItem, MediaKind } from "../../frontend/src/types.ts";
+import type { MediaItem, MediaKind } from "../../shared/media.ts";
 import {
   type Project,
   type ProjectContent,
@@ -14,7 +14,7 @@ import {
 } from "../../shared/projects.ts";
 import { resolutionSize, snapDimension } from "../../shared/resolution.ts";
 import { placeholderTitle } from "../../shared/titles.ts";
-import { type AccountIdentity, recordBelongsToAccount } from "../account-ownership.ts";
+import { type AccountIdentity, recordBelongsToAccount } from "../account/account-ownership.ts";
 import { directRoute } from "../domain/direct-route.ts";
 import { explicitExclusions, mentionsMotif } from "../domain/dream-concepts.ts";
 import type { ModelProfile } from "../model/models.ts";

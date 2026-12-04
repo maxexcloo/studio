@@ -2,7 +2,7 @@ import { Button, FocusTrap, Input, Stack } from "@mantine/core";
 import { useFocusReturn } from "@mantine/hooks";
 import { useId, useRef, useState } from "react";
 
-import type { ReferenceAsset } from "../../types";
+import type { ReferenceAsset } from "../../../../shared/media";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";

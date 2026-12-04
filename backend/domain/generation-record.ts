@@ -5,7 +5,7 @@
 export function generationRecord(extraData?: { studio_generation?: GenerationRecord }) {
   return extraData?.studio_generation || {};
 }
-import type { MediaItem } from "../../frontend/src/types.ts";
+import type { MediaItem } from "../../shared/media.ts";
 
 type GenerationRecord = Partial<
   Pick<

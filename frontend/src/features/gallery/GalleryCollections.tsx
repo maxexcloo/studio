@@ -18,9 +18,8 @@ import {
   type GalleryCollectionSort,
   galleryCollectionSortLabels,
 } from "../../../../shared/gallery-sort";
-import { videoPosterUrl } from "../../../../shared/media";
+import { type MediaKind, videoPosterUrl } from "../../../../shared/media";
 import { plural } from "../../../../shared/plural";
-import type { MediaKind } from "../../types";
 import { formatDateTime } from "../../ui/dates";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";

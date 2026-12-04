@@ -11,10 +11,11 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { profileForRun } from "../../../../shared/profiles.ts";
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { MediaKind, ReferenceAsset } from "../../../../shared/media";
+import { type Models, type Profile, profileForRun } from "../../../../shared/profiles.ts";
 import { profileStartingSize } from "../../../../shared/resolution";
 import { api } from "../../api";
-import type { GenerationInput, MediaKind, Models, Profile, ReferenceAsset } from "../../types";
 import { useRememberedKey } from "../auth/useRemembered";
 import { withLength } from "./length";
 import { setFamilyLabels } from "./modelFamily";
@@ -29,7 +30,7 @@ export const modelsQuery = queryOptions({
   queryKey: ["models"],
   queryFn: () => fetchModels(true),
 });
-export const initialInput: GenerationInput = {
+export const initialInput: ComposerInput = {
   kind: "image",
   profileId: "",
   prompt: "",
@@ -47,8 +48,8 @@ export const initialInput: GenerationInput = {
   referenceAssets: [],
 };
 /** A draft on `profile` at its own starting size and Studio's Video Length, keeping the prompt and references. */
-export function inputForProfile(previous: GenerationInput, profile: Profile): GenerationInput {
-  const input: GenerationInput = {
+export function inputForProfile(previous: ComposerInput, profile: Profile): ComposerInput {
+  const input: ComposerInput = {
     ...initialInput,
     ...profile.defaults,
     ...profileStartingSize(profile),
@@ -75,7 +76,7 @@ export function defaultProfile(models: Models | undefined, kind: MediaKind) {
   );
 }
 export interface Draft {
-  input: GenerationInput;
+  input: ComposerInput;
   references: ReferenceAsset[];
   sessionId: string;
   operation: "image" | "refine" | "animate";
@@ -99,7 +100,7 @@ export interface Draft {
 export type DraftSubmission = { draft: Draft; prepare?: () => Promise<Draft> };
 /** One compared variant's settings, as it runs. */
 export interface Variant {
-  input: GenerationInput;
+  input: ComposerInput;
   references: ReferenceAsset[];
   label?: string;
 }
@@ -123,7 +124,7 @@ export type Comparing =
   | {
       axis?: undefined;
       variants: {
-        changes: Partial<GenerationInput>;
+        changes: Partial<ComposerInput>;
         references?: ReferenceAsset[];
         label?: string;
       }[];
@@ -142,7 +143,7 @@ const empty: Draft = {
 };
 /** Starts from saved input without inheriting a run's lineage or comparison. */
 export function draftForInput(
-  input: GenerationInput,
+  input: ComposerInput,
   selection: Pick<Draft, "presetId" | "presetTitle"> = {},
 ): Draft {
   return {
@@ -210,9 +211,9 @@ const differs = <T extends object>(a: T, b: T, skip: readonly string[]) =>
 function draftStore(initial: Draft) {
   let draft = initial;
   let settled: Draft | undefined;
-  const settledInputs = new WeakSet<GenerationInput>();
+  const settledInputs = new WeakSet<ComposerInput>();
   // A settled input given back is copied, so the draft never holds text that follows another.
-  const plain = (input: GenerationInput) => (settledInputs.has(input) ? { ...input } : input);
+  const plain = (input: ComposerInput) => (settledInputs.has(input) ? { ...input } : input);
   const listeners = new Set<() => void>();
   function settle() {
     if (
@@ -296,7 +297,7 @@ function useGenerationState() {
     [selectedProfile, draft.references, draft.input.referenceAssets],
   );
   const update = useCallback(
-    (patch: Partial<GenerationInput>) =>
+    (patch: Partial<ComposerInput>) =>
       setDraft((previous) => ({ ...previous, input: { ...previous.input, ...patch } })),
     [setDraft],
   );

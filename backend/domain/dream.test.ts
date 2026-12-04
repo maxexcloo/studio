@@ -34,7 +34,7 @@ import type {
 import type { Issue } from "./issues.ts";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-dream-runtime-");
-const { createPromptStyleStore } = await import("../prompt-styles.ts");
+const { createPromptStyleStore } = await import("../prompting/prompt-styles.ts");
 const { createGenerationAdmission } = await import("./admission.ts");
 const { dreamVideoProfile } = await import("./animate-profile.ts");
 const { createChatNotes } = await import("./chat-notes.ts");

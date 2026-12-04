@@ -2,7 +2,7 @@ import { ActionIcon, Badge, Button, Group, Text, Tooltip, UnstyledButton } from 
 import { Check } from "lucide-react";
 import { type ReactNode, Suspense, useRef } from "react";
 
-import type { MediaItem } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
 import { icons } from "../../ui/icons";
 import { ShortcutsPopover } from "../../ui/Shortcuts";
 import { ZoomImage } from "../gallery/lazyMedia";

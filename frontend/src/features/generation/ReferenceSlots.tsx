@@ -12,8 +12,8 @@ import {
 import { ArrowLeft, ArrowRight, GripVertical } from "lucide-react";
 import { type DragEvent, useState } from "react";
 
+import type { ReferenceAsset } from "../../../../shared/media";
 import { menuWidth } from "../../theme";
-import type { ReferenceAsset } from "../../types";
 import { contextMenuHandlers } from "../../ui/contextMenu";
 import { icons } from "../../ui/icons";
 import type { SlotLayout } from "./payload";

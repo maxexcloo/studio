@@ -12,7 +12,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
-import type { ReferenceAsset } from "../../types";
+import type { ReferenceAsset } from "../../../../shared/media";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";

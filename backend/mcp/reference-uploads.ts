@@ -4,7 +4,7 @@ import path from "node:path";
 import sharp, { type Metadata } from "sharp";
 
 import type { mcpOwnership } from "../persistence/mcp-ownership.ts";
-import type { saveUpload } from "../references.ts";
+import type { saveUpload } from "../reference/references.ts";
 import type { McpCredential } from "./studio-requests.ts";
 
 type UploadClaims = {

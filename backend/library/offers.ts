@@ -17,7 +17,7 @@ import {
   civitaiFolder,
   civitaiModelFiles,
 } from "../civitai/import.ts";
-import type { HfFile } from "../hf-access.ts";
+import type { HfFile } from "../model/hf-access.ts";
 import { civitaiAvailability } from "./availability.ts";
 import { type CivitaiModel, civitaiLinks } from "./sources.ts";
 import { nameParts } from "./substitutes.ts";

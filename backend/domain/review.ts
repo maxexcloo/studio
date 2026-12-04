@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { Project, ProjectBrief, Review } from "../../shared/projects.ts";
-import { promptInstruction } from "./../prompt-instructions.ts";
+import { promptInstruction } from "../prompting/prompt-instructions.ts";
 import { type IdleItem, createIdleWork } from "./idle-work.ts";
 import type { ModelImage } from "./model-content.ts";
 import type { PromptWriter } from "./taste.ts";

@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { profileForRun } from "../../../../shared/profiles.ts";
+import type { MediaItem } from "../../../../shared/media";
+import { type Profile, profileForRun } from "../../../../shared/profiles.ts";
 import { post } from "../../api";
-import type { MediaItem, Profile } from "../../types";
 import { inputForProfile, modelsQuery } from "../generation/GenerationProvider";
 import {
   generationInput,

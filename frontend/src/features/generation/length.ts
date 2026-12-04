@@ -1,12 +1,13 @@
-import type { GenerationInput, Profile } from "../../types";
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { Profile } from "../../../../shared/profiles";
 import { controlRange } from "./payload.ts";
 
 /**
  * A video's length choices in seconds, as the profile's own duration or as frames at its FPS on the
- * frame grid the worker accepts (counted from the minimum, as backend/validation.js does), up to
+ * frame grid the worker accepts (counted from the minimum, as backend/generation/validation.ts does), up to
  * the longest it makes.
  */
-export function lengthChoices(input: GenerationInput, profile?: Profile) {
+export function lengthChoices(input: ComposerInput, profile?: Profile) {
   if (input.kind !== "video" || !profile) return null;
   const duration = profile.capabilities.duration === true;
   const range = controlRange(profile, duration ? "duration" : "frames", { min: 1 });
@@ -45,7 +46,7 @@ export function lengthChoices(input: GenerationInput, profile?: Profile) {
  * The input at `seconds` long, on the profile's duration or frame grid; unchanged without a length,
  * or where the profile can't run it, so a length chosen for another profile never breaks this one.
  */
-export function withLength(input: GenerationInput, profile: Profile, seconds?: number | null) {
+export function withLength(input: ComposerInput, profile: Profile, seconds?: number | null) {
   const choices = lengthChoices(input, profile);
   if (!choices || !seconds) return input;
   const fps = choices.key === "duration" ? 1 : input.fps;

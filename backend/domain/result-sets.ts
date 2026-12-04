@@ -1,8 +1,8 @@
 // Variations of a selected image or its set, written by the queue's prompt stage.
 import { randomUUID } from "node:crypto";
 
-import type { MediaItem, Profile } from "../../frontend/src/types.ts";
-import { recreationPrompt } from "../../shared/media.ts";
+import { type MediaItem, recreationPrompt } from "../../shared/media.ts";
+import type { Profile } from "../../shared/profiles.ts";
 import type { GenerationInput } from "../../shared/queue.ts";
 import { recreateSource } from "../gallery/recreate.ts";
 import type { GenerationScope, createGenerationAdmission } from "./admission.ts";

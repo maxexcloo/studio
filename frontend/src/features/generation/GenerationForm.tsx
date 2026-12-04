@@ -13,8 +13,9 @@ import {
   useState,
 } from "react";
 
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { MediaKind, ReferenceAsset } from "../../../../shared/media";
 import { usageWait } from "../../../../shared/usage-statistics";
-import type { GenerationInput, MediaKind, ReferenceAsset } from "../../types";
 import { ClearButton } from "../../ui/ClearButton";
 import { usePhone } from "../../ui/usePhone";
 import { usePersonProfile } from "../characters/people";
@@ -214,7 +215,7 @@ export function GenerationForm({
   const { assistantScope, ask: change, ideas } = useContext(composerPrompt)!;
   const ask = {
     ...change,
-    runTemplate: (patch: Partial<GenerationInput>, operation?: Draft["operation"]) => {
+    runTemplate: (patch: Partial<ComposerInput>, operation?: Draft["operation"]) => {
       if (submit.isPending) return;
       const base = getDraft();
       submit.mutate(

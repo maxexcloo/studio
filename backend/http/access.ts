@@ -1,4 +1,4 @@
-import { accountSession } from "../account-store.ts";
+import { accountSession } from "../account/account-store.ts";
 import { classifyClient } from "./client-trust.ts";
 
 type AccountRequest = NonNullable<Parameters<typeof classifyClient>[0]> & {

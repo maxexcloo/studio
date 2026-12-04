@@ -11,7 +11,7 @@ const outputDir = temporaryFolder("studio-media-");
 process.env.STUDIO_MEDIA_DIR = outputDir;
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-data-");
 const { parametersText, writeCivitaiParameters } = await import("./civitai.ts");
-const { a1111Recipe, readImageMetadata } = await import("../image-metadata.ts");
+const { a1111Recipe, readImageMetadata } = await import("../gallery/image-metadata.ts");
 
 const body = {
   prompt: "a lighthouse at dusk",

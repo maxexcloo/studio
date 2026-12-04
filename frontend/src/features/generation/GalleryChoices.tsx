@@ -13,7 +13,7 @@ import {
 
 import type { GalleryFilterValues } from "../../../../shared/gallery-filters";
 import { type GallerySort, gallerySortGroups } from "../../../../shared/gallery-sort";
-import type { MediaItem } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
 import { SortMenu } from "../../ui/SortMenu";

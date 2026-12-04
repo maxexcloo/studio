@@ -1,8 +1,8 @@
 import { compareVariants, letter } from "../../../../shared/compare.ts";
+import type { ComposerInput } from "../../../../shared/generation-input";
 import { plural } from "../../../../shared/plural.ts";
 import { activeLora } from "../../../../shared/profiles.ts";
 import type { Resolution } from "../../../../shared/resolution.ts";
-import type { GenerationInput } from "../../types";
 import type { Draft, LoraComparison, Variant } from "../generation/GenerationProvider";
 import { referenceAsset } from "../generation/payload.ts";
 
@@ -16,7 +16,7 @@ export function loraVariantCount({ loras, mix, without }: LoraComparison) {
 }
 
 /** One adapter at a time or every strength combination, on the untouched active stack. */
-export function loraInputs(input: GenerationInput, compare: LoraComparison) {
+export function loraInputs(input: ComposerInput, compare: LoraComparison) {
   const count = loraVariantCount(compare);
   if (count > compareVariants.max) return [];
   const { loras, mix, without } = compare;
@@ -24,7 +24,7 @@ export function loraInputs(input: GenerationInput, compare: LoraComparison) {
     (lora) => activeLora(lora) && !loras.some(({ name }) => name === lora.name),
   );
   if (count === Number(without)) return without ? [{ ...input, loras: baseline }] : [];
-  type Stack = GenerationInput["loras"];
+  type Stack = ComposerInput["loras"];
   const choices = loras.map(({ name, strengths }) => {
     const existing = input.loras.find((lora) => lora.name === name);
     return strengths.map((strength) => ({
@@ -66,7 +66,7 @@ const promptLines = (prompt: string) =>
     .filter(Boolean);
 
 /** `input` once per line of its prompt. */
-const promptInputs = (input: GenerationInput) =>
+const promptInputs = (input: ComposerInput) =>
   promptLines(input.prompt).map((prompt) => ({ ...input, prompt }));
 
 /**
@@ -75,9 +75,9 @@ const promptInputs = (input: GenerationInput) =>
  */
 export function draftVariants(
   { input, references, compare }: Pick<Draft, "input" | "references" | "compare">,
-  model: (input: GenerationInput, profileId: string) => GenerationInput | undefined,
+  model: (input: ComposerInput, profileId: string) => ComposerInput | undefined,
 ): Variant[] {
-  const each = (inputs: GenerationInput[]) => inputs.map((one) => ({ input: one, references }));
+  const each = (inputs: ComposerInput[]) => inputs.map((one) => ({ input: one, references }));
   if (!compare) return [{ input, references }];
   switch (compare.axis) {
     case "Seed":
@@ -152,10 +152,10 @@ export function runSeeds(variants: Variant[]) {
  */
 export function variantLabels(
   variants: Variant[],
-  names: { profile: (input: GenerationInput) => string; lora: (name: string) => string },
+  names: { profile: (input: ComposerInput) => string; lora: (name: string) => string },
 ) {
-  const enabled = (input: GenerationInput) => input.loras.filter(activeLora);
-  const strength = (input: GenerationInput, name: string) =>
+  const enabled = (input: ComposerInput) => input.loras.filter(activeLora);
+  const strength = (input: ComposerInput, name: string) =>
     enabled(input).find((lora) => lora.name === name)?.strength;
   const loraNames = [
     ...new Set(variants.flatMap(({ input }) => enabled(input).map((l) => l.name))),

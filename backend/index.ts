@@ -17,14 +17,14 @@ import {
   loraStrengthRange,
   loraStrengthSpread,
 } from "../shared/profiles.ts";
-import { ownerIdForRequest, recordsForRequest } from "./account-ownership.ts";
+import { ownerIdForRequest, recordsForRequest } from "./account/account-ownership.ts";
 import {
   accountRoles,
   mayUseFeature,
   mayUseGenerationProfile,
   promptWriter,
-} from "./account-policy.ts";
-import { accountPreferences } from "./account-preferences.ts";
+} from "./account/account-policy.ts";
+import { accountPreferences } from "./account/account-preferences.ts";
 import {
   accountAccessForId,
   gatewayAccountAccess,
@@ -32,31 +32,24 @@ import {
   listAccounts,
   noteGatewayIdentity,
   verifyAccountMcpToken,
-} from "./account-store.ts";
-import { createAssistantContext } from "./assistant-context.ts";
+} from "./account/account-store.ts";
 import {
-  describeExternalImage,
-  promptAssistantOff,
-  registerAssistantRoutes,
-} from "./assistant-routes.ts";
-import { isTargeted, matchVideoLoras } from "./assistant.ts";
-import { refusal as cardRefusal, listCharacters, registerCardRoutes } from "./cards.ts";
+  accountForRequest,
+  multiUserEnabled,
+  registerMultiUserAuthRoutes,
+} from "./account/multi-user-auth.ts";
+import { enforceMultiUserRequest } from "./account/multi-user-gate.ts";
+import { registerPreferenceRoutes } from "./account/preference-routes.ts";
+import { refusal as cardRefusal, listCharacters, registerCardRoutes } from "./characters/cards.ts";
 import { registerCivitaiBrowseRoutes } from "./civitai/browse.ts";
 import { registerPresetRoutes } from "./civitai/preset-routes.ts";
 import { configuredBackends, setParkedCheck } from "./comfy/backends.ts";
 import { comfy, comfyOn, optionsFor } from "./comfy/comfy.ts";
 import { type RecoveryItem, createJobRecovery } from "./comfy/job-recovery.ts";
+import { jobs, setTerminalJob } from "./comfy/jobs.ts";
 import { registerComfyMediaRoutes } from "./comfy/media-routes.ts";
 import { cancelPrompt } from "./comfy/queue.ts";
 import { forgetComfyRun } from "./comfy/traces.ts";
-import { customImageBatchSize, loadCustomWorkflows, userWorkflowsDir } from "./custom-workflows.ts";
-import { registerDeploymentRoutes } from "./deployment-routes.ts";
-import {
-  dreamLimits,
-  dreamOverrides,
-  dreamTimingMinutes,
-  flagEnabled,
-} from "./deployment-settings.ts";
 import { createGenerationAdmission } from "./domain/admission.ts";
 import { animatedSourceId, dreamVideoProfile } from "./domain/animate-profile.ts";
 import { createCaptioner } from "./domain/captions.ts";
@@ -99,6 +92,8 @@ import { createTitler } from "./domain/titles.ts";
 import { importedImageFile, outputFileSize } from "./gallery/files.ts";
 import { registerGalleryImportRoute } from "./gallery/import.ts";
 import { registerLinkImportRoute } from "./gallery/links.ts";
+import { ingestRecords, noteIngested, removeComfyFiles } from "./gallery/media-store.ts";
+import { startMediaWarmup } from "./gallery/media-warmup.ts";
 import { failedQueueItem, listedRecord, makePendingItems } from "./gallery/records.ts";
 import { registerRecreateRoute } from "./gallery/recreate.ts";
 import {
@@ -140,9 +135,14 @@ import {
 import { registerVideoEditRoutes } from "./gallery/video-edits.ts";
 import { fillVideoMetadata } from "./gallery/video-metadata.ts";
 import { createGenerationQueue } from "./generation-queue.ts";
-import { createGenerationSubmission } from "./generation-routes.ts";
-import { composeWorkflowPrompt } from "./graphs.ts";
-import { hfFetch } from "./hf-access.ts";
+import {
+  customImageBatchSize,
+  loadCustomWorkflows,
+  userWorkflowsDir,
+} from "./generation/custom-workflows.ts";
+import { createGenerationSubmission } from "./generation/generation-routes.ts";
+import { composeWorkflowPrompt } from "./generation/graphs.ts";
+import { filledNegative } from "./generation/validation.ts";
 import { clientOf } from "./http/access.ts";
 import { listenForAgentSignIn } from "./http/agent-sign-in.ts";
 import { listensBeyondThisComputer } from "./http/client-trust.ts";
@@ -150,7 +150,6 @@ import { compressJson, serveApp } from "./http/http-assets.ts";
 import { configuredPort } from "./http/listener.ts";
 import { gatedPath, hostAllowed, requestGuard } from "./http/request-guard.ts";
 import { adminRefusal, requireAdmin, routeErrors } from "./http/route-access.ts";
-import { jobs, setTerminalJob } from "./jobs.ts";
 import { modelFileReferences, profileDefinitions } from "./library/file-users.ts";
 import { importStore } from "./library/imports.ts";
 import { registerLibraryRoutes } from "./library/routes.ts";
@@ -168,8 +167,6 @@ import { loadLoraLibrary } from "./lora/stacks.ts";
 import { registerMcpRoutes } from "./mcp/mcp.ts";
 import { registerChatChoiceRoutes } from "./mcp/project.ts";
 import { createMcpDomainRequest, resolveSignedMcpResult } from "./mcp/studio-requests.ts";
-import { ingestRecords, noteIngested, removeComfyFiles } from "./media-store.ts";
-import { startMediaWarmup } from "./media-warmup.ts";
 import {
   createModelCatalogue,
   dreamCatalogue,
@@ -177,18 +174,19 @@ import {
   withPreferredDefaults,
 } from "./model/catalogue.ts";
 import { registerModelDownloadRoutes } from "./model/download-routes.ts";
+import { hfFetch } from "./model/hf-access.ts";
 import { buildProfile, offlineModelResult, profileModelFiles } from "./model/models.ts";
 import { registerModelRoutes } from "./model/routes.ts";
 import {
-  accountForRequest,
-  multiUserEnabled,
-  registerMultiUserAuthRoutes,
-} from "./multi-user-auth.ts";
-import { enforceMultiUserRequest } from "./multi-user-gate.ts";
+  dedicatedModelLibrary,
+  installedWorkerFiles,
+  refreshWorkerModels,
+} from "./model/worker-models.ts";
 import { appVersion, dataDir, projectRoot } from "./persistence/data-dir.ts";
 import { galleryKey } from "./persistence/gallery-rows.ts";
 import { mcpOwnership } from "./persistence/mcp-ownership.ts";
 import { isMediaUrl, mediaFile, mediaParams } from "./persistence/media-paths.ts";
+import { registerMigrationRoutes } from "./persistence/runtime-migrations.ts";
 import {
   ownerDocumentName,
   readRuntimeDocument,
@@ -196,46 +194,53 @@ import {
   runtimeTransaction,
   writeRuntimeDocument,
 } from "./persistence/runtime.ts";
-import { registerPreferenceRoutes } from "./preference-routes.ts";
 import { registerProfileEditorRoutes, repointProfiles } from "./profile/editor.ts";
 import { draftCheckpointProfile } from "./profile/import-draft.ts";
 import { registerProfileRoutes } from "./profile/routes.ts";
 import { seedSamples } from "./profile/seed.ts";
 import { guideStore, profileStore } from "./profile/store.ts";
-import { registerPromptHistoryRoutes } from "./prompt-history-routes.ts";
-import { createPromptStage } from "./prompt-stage.ts";
-import { promptStyleStore } from "./prompt-styles.ts";
+import { flushWorkflowPreferences } from "./profile/workflow-catalogue.ts";
+import { registerWorkflowRoutes } from "./profile/workflow-routes.ts";
+import { createAssistantContext } from "./prompting/assistant-context.ts";
+import {
+  describeExternalImage,
+  promptAssistantOff,
+  registerAssistantRoutes,
+} from "./prompting/assistant-routes.ts";
+import { isTargeted, matchVideoLoras } from "./prompting/assistant.ts";
+import { registerPromptHistoryRoutes } from "./prompting/prompt-history-routes.ts";
+import { createPromptStage } from "./prompting/prompt-stage.ts";
+import { promptStyleStore } from "./prompting/prompt-styles.ts";
 import { configuredCliProxy } from "./providers/cliproxy.ts";
 import { cloudHeld, configuredCloudUsage } from "./providers/cloud-usage.ts";
 import { studioCloudProfiles } from "./providers/profiles.ts";
+import { drainRadianceImages } from "./providers/radiance-jobs.ts";
 import { createSiglip, siglipVersion } from "./providers/siglip.ts";
-import { drainRadianceImages } from "./radiance-jobs.ts";
-import { registerReferenceRoutes } from "./reference-routes.ts";
+import { registerReferenceRoutes } from "./reference/reference-routes.ts";
 import {
   bytesForReferenceAccount,
   galleryStill,
   referenceAssetForAccount,
   smallImage,
-} from "./references.ts";
-import { registerMigrationRoutes } from "./runtime-migrations.ts";
+} from "./reference/references.ts";
 import { loadRuntime, registerRuntimeStatus } from "./runtime/bootstrap.ts";
 import { servesText } from "./runtime/controller.ts";
 import { logEvent, logWarning } from "./runtime/crash-log.ts";
+import { registerDeploymentRoutes } from "./runtime/deployment-routes.ts";
+import {
+  dreamLimits,
+  dreamOverrides,
+  dreamTimingMinutes,
+  flagEnabled,
+} from "./runtime/deployment-settings.ts";
 import { routeLabel, track, tracked, watchEventLoop } from "./runtime/event-loop.ts";
 import { createLocalText, createServicesObserver, parkedWorkers } from "./runtime/services.ts";
 import { installShutdown } from "./runtime/shutdown.ts";
+import { registerStatusRoutes } from "./runtime/status-routes.ts";
 import {
   createUsageStatistics,
   registerUsageStatisticsRoutes,
 } from "./runtime/usage-statistics.ts";
-import { registerStatusRoutes } from "./status-routes.ts";
-import { registerUpscaleRoutes } from "./upscale/routes.ts";
-import { filledNegative } from "./validation.ts";
-import {
-  dedicatedModelLibrary,
-  installedWorkerFiles,
-  refreshWorkerModels,
-} from "./worker-models.ts";
 import {
   defaultWorker,
   defaultWorkerId,
@@ -245,9 +250,8 @@ import {
   noWorkerMessage,
   useWorkloadWorkers,
   workerById,
-} from "./workers.ts";
-import { flushWorkflowPreferences } from "./workflow-catalogue.ts";
-import { registerWorkflowRoutes } from "./workflow-routes.ts";
+} from "./runtime/workers.ts";
+import { registerUpscaleRoutes } from "./upscale/routes.ts";
 
 let drainServer = async () => {};
 installShutdown({ drain: () => drainServer() });
@@ -1293,7 +1297,7 @@ const dream = createDream({
     const media = mediaParams(item.url);
     const file = media && mediaFile(media.filename, media.subfolder);
     if (!file) return;
-    const { probeVideo } = await import("./video-previews.ts");
+    const { probeVideo } = await import("./gallery/video-previews.ts");
     return (await probeVideo(file))?.durationMs;
   },
   videoProfile: async (_ownerId, account, choice) => {

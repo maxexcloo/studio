@@ -2,9 +2,9 @@ import { Alert, Button, FocusTrap, Stack, TextInput } from "@mantine/core";
 import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
+import type { MediaItem } from "../../../../shared/media";
 import { resultMetadataLimits } from "../../../../shared/result-metadata";
 import { api } from "../../api";
-import type { MediaItem } from "../../types";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";

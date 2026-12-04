@@ -2,6 +2,7 @@ import type { Express, Request, Response } from "express";
 
 import { loraFamilyId } from "../../shared/profiles.ts";
 import { type RouteAccount, directRoute } from "../domain/direct-route.ts";
+import { adminRefusal, fromChat, requireAdmin } from "../http/route-access.ts";
 /**
  * Library › Profiles beyond the JSON editor (profile/editor.ts), administrators only:
  *
@@ -49,11 +50,10 @@ import { type RouteAccount, directRoute } from "../domain/direct-route.ts";
  * Every change is a new version; nothing is deleted. MCP's admin tools (mcp/admin.ts) call these
  * same routes in process: their versions record chat as the origin, and a chat draft stays AI-Drafted.
  */
-import { families as familyCatalogue } from "../family-catalogue.ts";
-import { adminRefusal, fromChat, requireAdmin } from "../http/route-access.ts";
-import { promptInstructionExamples } from "../prompt-instruction-examples.ts";
-import { promptInstructionStore } from "../prompt-instructions.ts";
-import type { promptStyleStore } from "../prompt-styles.ts";
+import { families as familyCatalogue } from "../model/family-catalogue.ts";
+import { promptInstructionExamples } from "../prompting/prompt-instruction-examples.ts";
+import { promptInstructionStore } from "../prompting/prompt-instructions.ts";
+import type { promptStyleStore } from "../prompting/prompt-styles.ts";
 import { backendCandidates, combineBackends } from "./backends.ts";
 import {
   approveEditableProfile,

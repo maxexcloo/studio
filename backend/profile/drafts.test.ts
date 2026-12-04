@@ -5,7 +5,7 @@ import type { Graph } from "../domain/workflow-modes.ts";
 import { temporaryFolder } from "../fixtures/temporary.ts";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-profile-drafts-runtime-");
-const { draftedProfile } = await import("../assistant.ts");
+const { draftedProfile } = await import("../prompting/assistant.ts");
 const { chooseTemplate, draftId, draftProfileFromImport, partsOf, recommendedFromText } =
   await import("./drafts.ts");
 const { validateProfileText } = await import("./editor.ts");

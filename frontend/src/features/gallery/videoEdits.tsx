@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 
+import type { MediaItem } from "../../../../shared/media";
 import { post } from "../../api";
-import type { MediaItem } from "../../types";
 import { queueQuery } from "../generation/Queue";
 import { galleryKey } from "./queries";
 import { useItemMutation } from "./useItemMutation";

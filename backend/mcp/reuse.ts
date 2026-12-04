@@ -2,8 +2,8 @@ import crypto from "node:crypto";
 
 import type { z } from "zod";
 
-import type { MediaItem } from "../../frontend/src/types.ts";
 import type { Preferences } from "../../shared/account-preferences.ts";
+import type { MediaItem } from "../../shared/media.ts";
 import { isCloudProfile } from "../../shared/profiles.ts";
 import { type Project, projectRangeInputs } from "../../shared/projects.ts";
 import { promptWords } from "../../shared/titles.ts";

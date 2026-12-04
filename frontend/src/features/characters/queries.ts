@@ -1,8 +1,8 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type { Character } from "../../../../shared/characters";
+import type { ReferenceAsset } from "../../../../shared/media";
 import { api, post } from "../../api";
-import type { ReferenceAsset } from "../../types";
 
 /** A character as `/api/characters` lists it: its images that still exist, as reference assets. */
 export interface CharacterCard extends Character {

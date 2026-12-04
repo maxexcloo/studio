@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { GenerationInput, MediaItem, Profile } from "../../types";
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { MediaItem } from "../../../../shared/media";
+import type { Profile } from "../../../../shared/profiles";
 import { lengthChoices } from "../generation/length.ts";
 import { generationInput } from "../generation/payload.ts";
 import { animationInput, retainedAnimationProfile } from "./animateLength.ts";
@@ -16,7 +18,7 @@ const input = {
   referenceAssets: [],
   width: 1024,
   height: 1024,
-} as unknown as GenerationInput;
+} as unknown as ComposerInput;
 const local = {
   id: "h3",
   kind: "video",

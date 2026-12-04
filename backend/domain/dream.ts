@@ -60,6 +60,7 @@ import {
 } from "../../shared/resolution.ts";
 import { resultDisplayTitle } from "../../shared/result-metadata.ts";
 import type { DreamActivity } from "../../shared/taste.ts";
+import { validateReferenceSlots } from "../generation/validation.ts";
 import { keptTriggers } from "../lora/prompts.ts";
 import { tierOf } from "../mcp/tiers.ts";
 import {
@@ -67,13 +68,12 @@ import {
   runtimeTransaction,
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
-import { animateTheme } from "../prompt-animate.ts";
-import { promptStyleStore } from "../prompt-styles.ts";
+import { animateTheme } from "../prompting/prompt-animate.ts";
+import { promptInstruction } from "../prompting/prompt-instructions.ts";
+import { promptStyleStore } from "../prompting/prompt-styles.ts";
 import { radianceImageFits } from "../providers/radiance.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { tracked } from "../runtime/event-loop.ts";
-import { validateReferenceSlots } from "../validation.ts";
-import { promptInstruction } from "./../prompt-instructions.ts";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
 import { dreamVideoSlot, frameSize, uncensoredDreamProfile } from "./animate-profile.ts";
 import { captionCharacters } from "./captions.ts";

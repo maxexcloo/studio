@@ -1,5 +1,6 @@
-import { profileForRun } from "../../../../shared/profiles.ts";
-import type { GenerationInput, MediaItem, Profile } from "../../types";
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { MediaItem } from "../../../../shared/media";
+import { type Profile, profileForRun } from "../../../../shared/profiles.ts";
 import { withLength } from "../generation/length.ts";
 import { isProfile, takesReferences } from "../generation/payload.ts";
 
@@ -30,7 +31,7 @@ export function retainedAnimationProfile(
  * The reference mode's timing, shared by menu choices, writing and submission: the length the
  * person last chose in Animate, else Studio's configured video length.
  */
-export function animationInput(input: GenerationInput, listed: Profile, seconds?: number | null) {
+export function animationInput(input: ComposerInput, listed: Profile, seconds?: number | null) {
   const profile = profileForRun(listed, true)!;
   const mode = profile.imageModes?.reference;
   const run = { ...profile, capabilities: { ...profile.capabilities, ...mode?.capabilities } };

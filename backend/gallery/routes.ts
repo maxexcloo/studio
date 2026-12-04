@@ -17,8 +17,8 @@ import {
   ownerIdForRequest,
   recordBelongsToAccount,
   recordsForRequest,
-} from "../account-ownership.ts";
-import { accountPreferences } from "../account-preferences.ts";
+} from "../account/account-ownership.ts";
+import { accountPreferences } from "../account/account-preferences.ts";
 import { type RouteAccount, type RouteRun, directRoute } from "../domain/direct-route.ts";
 import {
   type SimilarStrictness,

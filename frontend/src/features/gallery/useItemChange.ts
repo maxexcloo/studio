@@ -2,8 +2,8 @@ import { notifications } from "@mantine/notifications";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 
+import type { MediaItem } from "../../../../shared/media";
 import type { Change, ChangeAction, ChangeRequest } from "../../../../shared/suggestions";
-import type { MediaItem } from "../../types";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { assistantQuery } from "../generation/PromptAssistant";
 import { askChange } from "../taste/suggestions";

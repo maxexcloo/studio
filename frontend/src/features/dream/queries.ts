@@ -2,10 +2,10 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import type { ChatNote, DreamDigest, DreamResponse, KeepRates } from "../../../../shared/dream";
 import type { Inbox } from "../../../../shared/inbox";
+import type { MediaItem } from "../../../../shared/media";
 import type { Project, ProjectStats } from "../../../../shared/projects";
 import type { DreamActivity } from "../../../../shared/taste";
 import { api } from "../../api";
-import type { MediaItem } from "../../types";
 
 export type DreamMedia = "image" | "video";
 

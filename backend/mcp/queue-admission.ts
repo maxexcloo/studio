@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 
 import sharp from "sharp";
 
-import type { MediaItem } from "../../frontend/src/types.ts";
+import type { MediaItem } from "../../shared/media.ts";
 import {
   isCloudVideoProfile,
   pictureSlots,
@@ -18,9 +18,9 @@ import {
   withResolution,
 } from "../../shared/resolution.ts";
 import { maxMaskBytes } from "../comfy/inpaint.ts";
-import { customImageBatchSize } from "../custom-workflows.ts";
 import { profileAspectSize } from "../domain/generation-defaults.ts";
-import { families } from "../family-catalogue.ts";
+import { customImageBatchSize } from "../generation/custom-workflows.ts";
+import { families } from "../model/family-catalogue.ts";
 import type { ModelProfile } from "../model/models.ts";
 import {
   assertAdjustable,

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { ComposerInput } from "../../../../shared/generation-input";
 import { loadPresetInput } from "../../../../shared/generation-presets.ts";
-import type { GenerationInput } from "../../types";
 import { type Preset, presetReplacesUnsaved } from "./presets.ts";
 
-const defaults: GenerationInput = {
+const defaults: ComposerInput = {
   kind: "image",
   profileId: "default-image",
   model: "default.safetensors",
@@ -28,15 +28,15 @@ const promptOnly: Preset = {
   id: "prompt",
   title: "Prompt",
   parts: ["prompt"],
-  input: { prompt: "A copper bird" } as GenerationInput,
+  input: { prompt: "A copper bird" } as ComposerInput,
 };
-const load = (preset: Preset, current: GenerationInput) => ({
+const load = (preset: Preset, current: ComposerInput) => ({
   ...defaults,
   ...loadPresetInput(preset, current),
 });
 
 test("blank-positive drafts confirm when a full preset overwrites any unsaved content or controls", () => {
-  const changes: Partial<GenerationInput>[] = [
+  const changes: Partial<ComposerInput>[] = [
     { steps: 40 },
     { seed: "42" },
     { profileId: "chosen-image", model: "chosen.safetensors" },
@@ -76,18 +76,18 @@ test("confirmation follows actual overwritten fields, including omitted full-pre
     id: "seed",
     title: "Seed",
     parts: ["settings"],
-    input: { seed: "42" } as GenerationInput,
+    input: { seed: "42" } as ComposerInput,
   };
-  const otherSeed = { ...sameSeed, input: { seed: "7" } as GenerationInput };
+  const otherSeed = { ...sameSeed, input: { seed: "7" } as ComposerInput };
   assert.equal(presetReplacesUnsaved(current, load(sameSeed, current), defaults), false);
   assert.equal(presetReplacesUnsaved(current, load(otherSeed, current), defaults), true);
-  const stepsOnly = { ...sameSeed, input: { steps: 30 } as GenerationInput };
+  const stepsOnly = { ...sameSeed, input: { steps: 30 } as ComposerInput };
   assert.equal(
     presetReplacesUnsaved(current, load(stepsOnly, current), defaults),
     false,
     "declaring Settings does not overwrite an absent seed field",
   );
-  const sparseFull = { ...full, input: { prompt: "A bird" } as GenerationInput };
+  const sparseFull = { ...full, input: { prompt: "A bird" } as ComposerInput };
   assert.equal(
     presetReplacesUnsaved(current, load(sparseFull, current), defaults),
     true,
@@ -104,7 +104,7 @@ test("saved values are safe to replace, while edits outside a partial saved pres
   assert.equal(presetReplacesUnsaved(edited, load(promptOnly, edited), defaults, saved), false);
   const partialSaved: Preset = {
     ...promptOnly,
-    input: { prompt: "A saved owl" } as GenerationInput,
+    input: { prompt: "A saved owl" } as ComposerInput,
   };
   const current = { ...defaults, ...partialSaved.input, negative: "haze" };
   assert.equal(

@@ -25,7 +25,7 @@ test.after(() => {
   hung.close();
 });
 
-const { userWorkflowsDir } = await import("../custom-workflows.ts");
+const { userWorkflowsDir } = await import("../generation/custom-workflows.ts");
 const { loraCatalogue } = await import("../lora/info.ts");
 const {
   createModelCatalogue,

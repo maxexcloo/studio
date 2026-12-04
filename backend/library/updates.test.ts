@@ -10,7 +10,7 @@ import { closeRuntimeDatabase, readRuntimeDocument } from "../persistence/runtim
 import type { CivitaiModel } from "./sources.ts";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-updates-runtime-");
-const { withCatalogueSources } = await import("../catalogue-downloads.ts");
+const { withCatalogueSources } = await import("../model/catalogue-downloads.ts");
 const { modelFiles } = await import("../upscale/weights.ts");
 const { civitaiAvailability } = await import("./availability.ts");
 const { createCatalogueStore } = await import("./catalogue.ts");

@@ -1,9 +1,8 @@
-import { videoPosterUrl } from "../../../../shared/media.ts";
-import type { MediaItem } from "../../types";
+import { type MediaItem, videoPosterUrl } from "../../../../shared/media.ts";
 
 /**
  * Display and transfer the version selected on the saved gallery item. `displayUrl` is what screens
- * show: the server's display copy of a picture of known size (backend/thumbnails.ts; ZoomImage
+ * show: the server's display copy of a picture of known size (backend/gallery/thumbnails.ts; ZoomImage
  * loads the original once zoom passes it), otherwise the original `url`, which downloads, shares
  * and edits always use.
  */

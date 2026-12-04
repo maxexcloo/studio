@@ -1,3 +1,5 @@
+import type { MediaKind } from "./media.ts";
+import type { VideoPreference } from "./resolution.ts";
 import { titleCase } from "./titles.ts";
 
 /** The most LoRAs a stack runs: a loader holds up to this many (rgthree stacks and Radiance take 4). */
@@ -432,3 +434,118 @@ export const isCloudVideoProfile = (
 export const guidingRoles: Readonly<Record<string, string>> = Object.freeze({
   style: "Style",
 });
+
+export interface Profile {
+  id: string;
+  label: string;
+  displayName?: string;
+  kind: MediaKind;
+  model: string;
+  workflow: string;
+  family: string;
+  familyName?: string;
+  baseModel?: string;
+  /** Registered alternate GPU placements of this profile's model. */
+  modelAliases?: string[];
+  variantLabel?: string;
+  recipe?: { modelLabel?: string; label?: string; conditioning?: string };
+  workerIds?: string[];
+  maxLoras?: number;
+  /** How the profile applies optional LoRAs, such as "radiance-tags-v1". */
+  loraAdapter?: string | null;
+  loraBase?: LoraBase | null;
+  provider?: string;
+  ready?: boolean;
+  availability?: "offline" | "parked";
+  uncensored?: boolean;
+  /** Drafted by the assistant and not yet approved; only administrators see it. */
+  aiDrafted?: boolean;
+  /** The provider reported a failed load or the model's recent failure rate is high. */
+  failing?: boolean;
+  /** A combined profile: the backend it runs on now, and every backend it has. */
+  backend?: string;
+  backendOptions?: {
+    id: string;
+    label: string;
+    ready?: boolean;
+    reason?: string;
+    /** How many reference images it takes. */
+    references: number;
+    /** A Radiance backend with a model for runs with LoRAs, so they stay on it. */
+    loras?: boolean;
+    profile?: Omit<Profile, "backendOptions">;
+  }[];
+  /** Why it isn't ready, such as its backend's missing nodes. */
+  readyReason?: string;
+  defaults: Record<string, string | number>;
+  videoPreference?: VideoPreference;
+  capabilities: Record<string, boolean>;
+  /** What a workflow's text-to-image and with-reference modes change (`defaults` is `generate`'s). */
+  imageModes?: Partial<
+    Record<
+      "generate" | "reference",
+      {
+        defaults?: Record<string, string | number>;
+        capabilities?: Record<string, boolean>;
+        loraAdapter?: string | null;
+        loraBase?: LoraBase | null;
+      }
+    >
+  >;
+  mediaInputs?: {
+    id: string;
+    /** A picture, or a Gallery video as a clip or its sound (shared/profiles.ts SlotMedia). */
+    kind?: SlotMedia;
+    label?: string;
+    required?: boolean;
+    max?: number;
+    /** Where it goes (start, end, reference) or what it guides (shared/profiles.ts guidingRoles). */
+    role?: string;
+    follows?: string;
+    /** A guiding slot's strength input, with its range; the default is the graph's saved value. */
+    strength?: { min: number; max: number; step: number; default: number };
+  }[];
+  options?: Record<string, string[]>;
+  encoderSlots?: { slot: string; label: string; options: string[]; default: string }[];
+  encoderBuiltIn?: boolean;
+  aspectPolicy?: "fixed" | "manual" | "reference";
+  aspectDefault?: string;
+  constraints?: Record<string, { min?: number; max?: number; step?: number; offset?: number }>;
+  /** `sizes`: what a model with its own resolutions draws at each (`options.resolutions`). */
+  aspectPresets?: {
+    label: string;
+    w: number;
+    h: number;
+    sizes?: Record<string, { w: number; h: number }>;
+  }[];
+  /** Output sizes the model draws itself: "yes" or "maybe" per 2K/4K. */
+  native?: Partial<Record<"2k" | "4k", "yes" | "maybe">>;
+  /** The family edits with its references; otherwise a reference is an img2img start image. */
+  editReferences?: boolean;
+  /** The family keeps a character's face across new scenes, so characters go to it first. */
+  keepsCharacters?: boolean;
+}
+
+export interface Models {
+  /** Each family's display name, from the catalogue. */
+  familyLabels?: Record<string, string>;
+  profiles: Profile[];
+  /** The account's defaults, on the side its Images and Videos preferences choose. */
+  defaults?: { editModel?: string; imageModel?: string; videoModel?: string };
+  /** Why a default runs on the other side from the account's preference. */
+  defaultNotes?: Partial<Record<MediaKind, string>>;
+  backends?: Record<
+    MediaKind | "upscale",
+    { configured: boolean; available: boolean; parked?: boolean }
+  >;
+  workers?: {
+    id: string;
+    name: string;
+    available: boolean;
+    /** Not answering because its workloads were stopped on purpose. */
+    parked?: boolean;
+    /** The Studio workloads serving it, which an administrator can start. */
+    workloads?: string[];
+    capabilities: string[];
+  }[];
+}

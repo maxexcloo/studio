@@ -1,14 +1,14 @@
+import type { ComposerInput } from "../../../../shared/generation-input";
 import {
   type PresetPart,
   presetInput,
   presetParts,
 } from "../../../../shared/generation-presets.ts";
-import type { GenerationInput } from "../../types";
 
 export interface Preset {
   id: string;
   title: string;
-  input: GenerationInput;
+  input: ComposerInput;
   savedAt?: string;
   /** The parts of the draft it holds, when only some; one saved without holds them all. */
   parts?: PresetPart[];
@@ -40,7 +40,7 @@ const stable = (value: unknown) =>
       : item,
   );
 /** Whether the draft differs from the preset in any part the preset holds. */
-export const presetEdited = (preset: Preset, input: GenerationInput) => {
+export const presetEdited = (preset: Preset, input: ComposerInput) => {
   const draft = presetInput(input, preset.parts) as Record<string, unknown>;
   const saved = preset.input as Record<string, unknown>;
   return Object.keys(saved).some((key) => stable(draft[key]) !== stable(saved[key]));
@@ -53,9 +53,9 @@ export interface PresetSelection {
 
 /** Confirm only when loading changes work that differs from its saved/default baseline. */
 export function presetReplacesUnsaved(
-  current: GenerationInput,
-  loaded: GenerationInput,
-  defaults: GenerationInput,
+  current: ComposerInput,
+  loaded: ComposerInput,
+  defaults: ComposerInput,
   selected?: Preset,
 ) {
   const baseline = {

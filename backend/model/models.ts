@@ -1,18 +1,22 @@
-import type { Profile as ProfileView } from "../../frontend/src/types.ts";
-import { type LoraBase, loraFamilyId, maxLoras, runBackend } from "../../shared/profiles.ts";
+import {
+  type LoraBase,
+  type Profile as ProfileView,
+  loraFamilyId,
+  maxLoras,
+  runBackend,
+} from "../../shared/profiles.ts";
 import { snapDimension } from "../../shared/resolution.ts";
 import { missingNodes, nodeRange, optionsFor, textRange } from "../comfy/comfy.ts";
 import { imageSaves, inpaintNodes } from "../comfy/inpaint.ts";
+import { mediaDefaultProfileKeys } from "../domain/generation-defaults.ts";
+import { isObject } from "../domain/values.ts";
 import {
   loadCustomWorkflows,
   profileBackendLabels,
   usesGrokMedia,
   workflowOnBackend,
   workflowOptionIssues,
-} from "../custom-workflows.ts";
-import { mediaDefaultProfileKeys } from "../domain/generation-defaults.ts";
-import { isObject } from "../domain/values.ts";
-import { families } from "../family-catalogue.ts";
+} from "../generation/custom-workflows.ts";
 import { workflowLoraBase } from "../lora/radiance.ts";
 import {
   radianceDualGpuAliases,
@@ -24,6 +28,7 @@ import {
   radianceVideoNode,
 } from "../providers/radiance.ts";
 import { classifyModel } from "./families.ts";
+import { families } from "./family-catalogue.ts";
 
 type Workflow = ReturnType<typeof workflowOnBackend>;
 type Family = (typeof families)[string];

@@ -9,8 +9,8 @@ import {
 } from "@tanstack/react-query";
 import { useCallback } from "react";
 
+import type { MediaItem, Rating } from "../../../../shared/media";
 import { post } from "../../api";
-import type { MediaItem, Rating } from "../../types";
 import { layerAbove } from "../../ui/popupClicks";
 import { queueQuery } from "../generation/Queue";
 import { galleryItemQuery, galleryKey } from "./queries";

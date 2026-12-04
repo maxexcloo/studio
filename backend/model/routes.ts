@@ -3,7 +3,7 @@ import type { Express, Request } from "express";
 import { animateProfile } from "../domain/animate-profile.ts";
 import { type RouteAccount, directRoute } from "../domain/direct-route.ts";
 import { defaultSides } from "../domain/generation-defaults.ts";
-import { makesSound } from "../prompt-animate.ts";
+import { makesSound } from "../prompting/prompt-animate.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { step } from "../runtime/event-loop.ts";
 import {

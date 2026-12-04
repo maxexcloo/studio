@@ -7,7 +7,7 @@ import test from "node:test";
 import { startFakeComfy } from "../fixtures/fake-comfy.ts";
 import { writeTestWorkflows } from "../fixtures/test-workflows.ts";
 import type { ModelProfile } from "../model/models.ts";
-import { reloadWorkers, workerById } from "../workers.ts";
+import { reloadWorkers, workerById } from "../runtime/workers.ts";
 
 const primaryFiles = new Map<string, Buffer>();
 const videoFiles = new Map<string, Buffer>();
@@ -24,7 +24,7 @@ process.env.STUDIO_WORKERS = bothWorkers;
 process.env.STUDIO_DATA_DIR = temporary;
 writeTestWorkflows(temporary);
 const { mergeWorkerModels, workerUrl } = await import("./backends.ts");
-const { jobs, runJob } = await import("../jobs.ts");
+const { jobs, runJob } = await import("./jobs.ts");
 const { comfy } = await import("./comfy.ts");
 const store = await import("../gallery/store.ts");
 const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.ts");

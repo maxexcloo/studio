@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
 
-import type { MediaKind } from "../../types";
+import type { MediaKind } from "../../../../shared/media";
 import { galleryItemQuery } from "../gallery/queries";
 import { followed, viewerPath } from "../gallery/viewerLink";
 import type { DreamItem } from "./queries";

@@ -1,7 +1,7 @@
-import { draftedProfile } from "../assistant.ts";
-import { catalogueDownloadsForFile } from "../catalogue-downloads.ts";
-import { familyFromName, refinedFamily } from "../family-catalogue.ts";
 import { familiesFromMetadata } from "../lora/info.ts";
+import { catalogueDownloadsForFile } from "../model/catalogue-downloads.ts";
+import { familyFromName, refinedFamily } from "../model/family-catalogue.ts";
+import { draftedProfile } from "../prompting/assistant.ts";
 import { draftProfileFromImport } from "./drafts.ts";
 import {
   createEditableProfile,

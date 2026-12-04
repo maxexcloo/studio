@@ -20,15 +20,15 @@ process.env.STUDIO_WORKERS = JSON.stringify([
     capabilities: ["image", "video", "upscale", "models"],
   },
 ]);
-const { userWorkflowsDir } = await import("../custom-workflows.ts");
+const { userWorkflowsDir } = await import("../generation/custom-workflows.ts");
 const { profileStore, guideStore, createProfileStore } = await import("./store.ts");
 const editor = await import("./editor.ts");
 const { registerProfileRoutes } = await import("./routes.ts");
 const { createPromptInstructionStore, promptInstruction } =
-  await import("../prompt-instructions.ts");
-const { promptStyleStore } = await import("../prompt-styles.ts");
+  await import("../prompting/prompt-instructions.ts");
+const { promptStyleStore } = await import("../prompting/prompt-styles.ts");
 const { buildExport } = await import("./export.ts");
-const { mcpAdminRouteAllowed } = await import("../multi-user-auth.ts");
+const { mcpAdminRouteAllowed } = await import("../account/multi-user-auth.ts");
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const profile = (name: string, extra = {}) =>

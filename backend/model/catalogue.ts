@@ -1,5 +1,5 @@
 import { isCloudProfile } from "../../shared/profiles.ts";
-import { mayUseFeature, visibleGenerationProfiles } from "../account-policy.ts";
+import { mayUseFeature, visibleGenerationProfiles } from "../account/account-policy.ts";
 import {
   allowedProfile,
   forgetWorkerProfiles,
@@ -11,11 +11,14 @@ import {
   workerReachable,
 } from "../comfy/backends.ts";
 import { comfy, noteComfyFetchError, noteComfyReachable, optionsFor } from "../comfy/comfy.ts";
-import { checkedCustomWorkflows, type loadCustomWorkflows } from "../custom-workflows.ts";
 import { type RouteAccount } from "../domain/direct-route.ts";
 import { mediaDefaultProfileKeys, workDefaults } from "../domain/generation-defaults.ts";
 import type { Store } from "../domain/store.ts";
-import { families } from "../family-catalogue.ts";
+import {
+  checkedCustomWorkflows,
+  type loadCustomWorkflows,
+} from "../generation/custom-workflows.ts";
+import { sharedRequests } from "../http/shared-requests.ts";
 import { uncensoredLoraNames } from "../lora/info.ts";
 import { RadianceClient, radianceInfo, retainRadianceSongGuides } from "../providers/radiance.ts";
 import type { loadRuntime } from "../runtime/bootstrap.ts";
@@ -23,14 +26,6 @@ import { logWarning } from "../runtime/crash-log.ts";
 import { step } from "../runtime/event-loop.ts";
 import { parkedWorkers } from "../runtime/services.ts";
 import { recentProfileRuns } from "../runtime/stats.ts";
-import { sharedRequests } from "../shared-requests.ts";
-import { standaloneInfo } from "../upscale/standalone.ts";
-import {
-  dedicatedModelLibrary,
-  installedWorkerFiles,
-  refreshWorkerModels,
-  workerInventory,
-} from "../worker-models.ts";
 import {
   isRadianceWorker,
   isStandaloneUpscaleWorker,
@@ -38,14 +33,22 @@ import {
   modelLibraryWorker,
   noWorkerMessage,
   workerById,
-} from "../workers.ts";
+} from "../runtime/workers.ts";
+import { standaloneInfo } from "../upscale/standalone.ts";
 import { primeModelMetadata } from "./families.ts";
+import { families } from "./family-catalogue.ts";
 import {
   type ModelProfile,
   inferModels,
   offlineModelResult,
   profileWithBackendOptions,
 } from "./models.ts";
+import {
+  dedicatedModelLibrary,
+  installedWorkerFiles,
+  refreshWorkerModels,
+  workerInventory,
+} from "./worker-models.ts";
 
 type NodeInfo = Parameters<typeof inferModels>[0];
 type WorkerStats = NonNullable<Parameters<typeof inferModels>[1]>;

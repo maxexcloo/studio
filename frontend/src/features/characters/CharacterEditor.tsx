@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { maxCardDescription, maxCardName, maxCharacterImages } from "../../../../shared/characters";
-import type { ReferenceAsset } from "../../types";
+import type { ReferenceAsset } from "../../../../shared/media";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { StackedPhoneModal } from "../../ui/StackedPhoneModal";
 import { TextBox } from "../../ui/TextBox";

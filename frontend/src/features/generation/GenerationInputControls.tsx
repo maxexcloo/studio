@@ -2,8 +2,8 @@ import { Button, ComboboxPopover, SegmentedControl, Tooltip } from "@mantine/cor
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, memo } from "react";
 
-import { isCloudVideoProfile, profileForRun } from "../../../../shared/profiles";
-import type { GenerationInput, Profile } from "../../types";
+import type { ComposerInput } from "../../../../shared/generation-input";
+import { type Profile, isCloudVideoProfile, profileForRun } from "../../../../shared/profiles";
 import { icons } from "../../ui/icons";
 import { useDraftPersonProfile } from "../characters/people";
 import { chipProps, iconChipProps } from "./chip";
@@ -64,8 +64,8 @@ function ReferenceRole({
   onChange,
   mask,
 }: {
-  input: GenerationInput;
-  onChange: (patch: Partial<GenerationInput>) => void;
+  input: ComposerInput;
+  onChange: (patch: Partial<ComposerInput>) => void;
   mask?: MaskControl;
 }) {
   const role =
@@ -129,9 +129,9 @@ export const GenerationInputControls = memo(function GenerationInputControls({
   loraSuggestions,
   settings,
 }: {
-  input: GenerationInput;
+  input: ComposerInput;
   profile?: Profile;
-  onChange: (patch: Partial<GenerationInput>) => void;
+  onChange: (patch: Partial<ComposerInput>) => void;
   references?: ReactNode;
   /** Whether references are placed, which enables the Reference Role choice. */
   hasReferences?: boolean;

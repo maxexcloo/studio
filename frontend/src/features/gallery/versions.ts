@@ -1,5 +1,6 @@
+import type { MediaItem } from "../../../../shared/media";
 import { isVersion, resultInput } from "../../../../shared/versions.ts";
-import type { MediaItem, QueueJob } from "../../types";
+import type { QueueJob } from "../../types";
 
 /** A result and the versions made from it (Edit, Prompt, Animate and so on), in tree order. */
 type VersionGroup = MediaItem[];

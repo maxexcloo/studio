@@ -16,7 +16,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
 const { createGuideStore, createProfileStore, livePrompting } = await import("./store.ts");
 const editor = await import("./editor.ts");
 const { loadMcpPrompting, mergedPrompting } = await import("../mcp/prompting.ts");
-const { userWorkflowsDir } = await import("../custom-workflows.ts");
+const { userWorkflowsDir } = await import("../generation/custom-workflows.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 const quiet = { info: () => "", warn: () => "" };
 

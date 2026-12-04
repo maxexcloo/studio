@@ -1,4 +1,13 @@
-import { ActionIcon, Alert, Button, Menu, Text, Tooltip } from "@mantine/core";
+import fontUrl from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
+import {
+  ActionIcon,
+  Alert,
+  Button,
+  Menu,
+  Text,
+  Tooltip,
+  useComputedColorScheme,
+} from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -7,6 +16,7 @@ import { plural } from "../../../../shared/plural";
 import {
   type RedlibFeed,
   type RedlibPlace,
+  type RedlibView,
   isRedlibFeedPath,
   maxRedlibFeeds,
   redlibDefaultViews,
@@ -76,6 +86,39 @@ function placeName(place: RedlibPlace | undefined, post: boolean) {
   return place.base.slice(1);
 }
 
+// Redlib's pages take Studio's colours and font (its bridge applies them), so the frame reads as
+// part of the page and opens listings in the account's views.
+let font: Promise<ArrayBuffer | undefined> | undefined;
+function redlibLook(views: Record<RedlibPlace["kind"], RedlibView>, room: number) {
+  const root = document.documentElement;
+  const style = getComputedStyle(root);
+  const token = (name: string) => style.getPropertyValue(name).trim();
+  font ??= fetch(fontUrl)
+    .then((response) => (response.ok ? response.arrayBuffer() : undefined))
+    .catch(() => undefined);
+  return font.then((data) => ({
+    font: data,
+    // What follows a bare path to open it in its view.
+    views: {
+      front: redlibViewPath({ kind: "front", base: "/" }, views.front),
+      subreddit: redlibViewPath({ kind: "subreddit", base: "" }, views.subreddit),
+      user: redlibViewPath({ kind: "user", base: "" }, views.user),
+    },
+    theme: {
+      scheme: root.dataset.mantineColorScheme ?? "light",
+      accent: token("--mantine-primary-color-filled"),
+      body: token("--mantine-color-body"),
+      border: token("--mantine-color-default-border"),
+      "browser-room": `${room}px`,
+      control: token("--mantine-color-default"),
+      "control-hover": token("--mantine-color-default-hover"),
+      dimmed: token("--mantine-color-dimmed"),
+      surface: token("--studio-glass-solid"),
+      text: token("--mantine-color-text"),
+    },
+  }));
+}
+
 export function GalleryRedlib({
   initialPath,
   origin,
@@ -95,6 +138,7 @@ export function GalleryRedlib({
   const [start] = useState(() => redlibViewed(initialPath, views));
   const [load, setLoad] = useState<{ path: string; subredditFeed?: string }>({ path: start });
   const [loaded, setLoaded] = useState(false);
+  const [room, setRoom] = useState(0);
   const [loading, setLoading] = useState(true);
   const [feedId, setFeedId] = useState<string>();
   const [query, setQuery] = useState("");
@@ -194,6 +238,14 @@ export function GalleryRedlib({
     : bookmark
       ? icons.bookmarkedFeed
       : icons.bookmarkFeed;
+  const scheme = useComputedColorScheme("light");
+  const sendLook = () => {
+    const element = frame.current;
+    if (!element) return;
+    void redlibLook(views, room).then((look) =>
+      element.contentWindow?.postMessage({ type: "studio:redlib:identify", site, ...look }, origin),
+    );
+  };
   const navigate = (next: string, subredditFeed?: string) => {
     setLoad({ path: next, subredditFeed });
     setLoading(true);
@@ -288,6 +340,11 @@ export function GalleryRedlib({
       feeds.filter((feed) => redlibUser(feed.path)),
     ),
   ];
+  // An open page follows Studio between light and dark.
+  useEffect(() => {
+    if (loaded) sendLook();
+  }, [scheme, views, room]);
+
   useEffect(() => {
     const identify = ({ origin: sender, source, data }: MessageEvent) => {
       if (
@@ -319,7 +376,7 @@ export function GalleryRedlib({
       <BrowserFrame
         title="Browse Reddit"
         onHome={place?.kind === "front" ? undefined : home}
-        dockActions
+        onRoomChange={setRoom}
         where={
           subredditFeed ? (
             <ViewMenu
@@ -513,18 +570,7 @@ export function GalleryRedlib({
             setLoading(false);
             setPost(undefined);
             setCurrentPath(undefined);
-            frame.current?.contentWindow?.postMessage(
-              {
-                type: "studio:redlib:identify",
-                site,
-                views: {
-                  front: redlibViewPath({ kind: "front", base: "/" }, views.front),
-                  subreddit: redlibViewPath({ kind: "subreddit", base: "" }, views.subreddit),
-                  user: redlibViewPath({ kind: "user", base: "" }, views.user),
-                },
-              },
-              origin,
-            );
+            sendLook();
           }}
         />
       </BrowserFrame>

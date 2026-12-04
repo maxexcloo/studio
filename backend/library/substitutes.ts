@@ -9,7 +9,7 @@
  *
  * A LoRA is never replaced by a different LoRA. Pure: no files, no network.
  */
-import { fileStem } from "../image-metadata.ts";
+import { fileStem } from "../gallery/image-metadata.ts";
 import { baseModelFolders, baseModelRoles, isBaseModelFolder } from "./catalogue.ts";
 
 type WantedModel = { file?: string; name?: string; folder?: string };

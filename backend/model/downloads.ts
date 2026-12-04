@@ -4,7 +4,7 @@ import { isCivitaiHost } from "../../shared/civitai.ts";
 import { civitaiFetch, civitaiTokenStatus } from "../civitai/access.ts";
 import { digest } from "../domain/values.ts";
 // Every catalogue request goes through Hugging Face access: token and mirror (hf-access.ts).
-import { hfFetch as fetch, hfAccessNote, hfMirrored, hfTokenValue } from "../hf-access.ts";
+import { hfFetch as fetch, hfAccessNote, hfMirrored, hfTokenValue } from "./hf-access.ts";
 import {
   modelLibraryUrl,
   refreshWorkerModels,
@@ -12,7 +12,7 @@ import {
   workerCopy,
   workerInventory,
   workerModelFile,
-} from "../worker-models.ts";
+} from "./worker-models.ts";
 
 /**
  * Streams catalogue files and verified provider files into the worker's model

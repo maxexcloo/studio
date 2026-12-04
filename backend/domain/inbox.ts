@@ -25,7 +25,7 @@ import {
   runtimeTransaction,
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
-import { promptInstruction } from "./../prompt-instructions.ts";
+import { promptInstruction } from "../prompting/prompt-instructions.ts";
 import type { ChatNotes } from "./chat-notes.ts";
 import { failure } from "./direct-route.ts";
 import type { DreamItem } from "./dream.ts";

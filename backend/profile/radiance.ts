@@ -25,11 +25,11 @@ import {
   graphFromJson,
   profileOnBackend,
   sharedProfileFields,
-} from "../custom-workflows.ts";
-import { hfFetch, hfTokenValue } from "../hf-access.ts";
+} from "../generation/custom-workflows.ts";
 import { resolveModelLink } from "../library/downloads.ts";
 import type { CivitaiModel } from "../library/sources.ts";
-import { workerRadiance } from "../worker-models.ts";
+import { hfFetch, hfTokenValue } from "../model/hf-access.ts";
+import { workerRadiance } from "../model/worker-models.ts";
 import { combinedText, graphBackend } from "./backends.ts";
 import { readEditableProfile, saveEditableProfile } from "./editor.ts";
 

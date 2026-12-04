@@ -19,7 +19,7 @@ import express, {
 import type { z } from "zod";
 
 import type { Preferences } from "../../shared/account-preferences.ts";
-import { mayUseFeature } from "../account-policy.ts";
+import { mayUseFeature } from "../account/account-policy.ts";
 import {
   americanEnglish,
   keepDescriptions,
@@ -31,7 +31,7 @@ import {
 import { hostAllowed, hostnameOf } from "../http/request-guard.ts";
 import { appVersion } from "../persistence/data-dir.ts";
 import { livePrompting } from "../profile/store.ts";
-import { promptInstruction } from "../prompt-instructions.ts";
+import { promptInstruction } from "../prompting/prompt-instructions.ts";
 import { gatewaySettings } from "../providers/assistant.ts";
 import { logEvent, logWarning } from "../runtime/crash-log.ts";
 import { timeSteps, track } from "../runtime/event-loop.ts";

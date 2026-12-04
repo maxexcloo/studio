@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { userWorkflowsDir } from "../custom-workflows.ts";
+import { userWorkflowsDir } from "../generation/custom-workflows.ts";
 import { readEditableProfile } from "./editor.ts";
 import { guideStore, profileStore } from "./store.ts";
 

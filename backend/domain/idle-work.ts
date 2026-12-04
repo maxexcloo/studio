@@ -1,5 +1,5 @@
 import { type PassScope, type PassStatus, passScopes } from "../../shared/gallery-pass.ts";
-import type { AccountIdentity } from "../account-ownership.ts";
+import type { AccountIdentity } from "../account/account-ownership.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { tracked } from "../runtime/event-loop.ts";
 /** A gallery record the idle work reads; the work's own fields are the caller's. */

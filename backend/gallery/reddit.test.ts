@@ -8,7 +8,7 @@ import test from "node:test";
 import express from "express";
 import sharp from "sharp";
 
-import type { MediaItem } from "../../frontend/src/types.ts";
+import type { MediaItem } from "../../shared/media.ts";
 import type { RouteAccount, RouteRun } from "../domain/direct-route.ts";
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-reddit-"));

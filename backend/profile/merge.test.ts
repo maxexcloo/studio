@@ -17,9 +17,9 @@ const { duplicateProfiles, mergeDuplicateProfiles } = await import("./merge.ts")
 const { readGalleryRows, writeGalleryRows } = await import("../fixtures/gallery-rows.ts");
 const { runtimeDatabase } = await import("../persistence/runtime.ts");
 const { guideStore, profileStore } = await import("./store.ts");
-const { userWorkflowsDir } = await import("../custom-workflows.ts");
+const { userWorkflowsDir } = await import("../generation/custom-workflows.ts");
 const { loadWorkflowPreferences, saveWorkflowPreferences } =
-  await import("../workflow-catalogue.ts");
+  await import("./workflow-catalogue.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 
 const graph = (model: string) => ({

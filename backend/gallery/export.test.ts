@@ -8,7 +8,7 @@ import test, { after } from "node:test";
 
 import express from "express";
 
-import type { AccountIdentity } from "../account-ownership.ts";
+import type { AccountIdentity } from "../account/account-ownership.ts";
 import { temporaryFolder } from "../fixtures/temporary.ts";
 
 const temporary = temporaryFolder("studio-account-export-");
@@ -17,7 +17,7 @@ process.env.STUDIO_DATA_DIR = path.join(temporary, "data");
 process.env.STUDIO_MEDIA_DIR = output;
 process.env.STUDIO_MULTI_USER = "1";
 const { setGallery } = await import("../fixtures/gallery.ts");
-const { accountOutputSubfolder } = await import("../account-ownership.ts");
+const { accountOutputSubfolder } = await import("../account/account-ownership.ts");
 const { exportFilename, sendGalleryExport } = await import("./export.ts");
 const { registerGalleryHistoryRoutes } = await import("./routes.ts");
 const { updateGalleryJob } = await import("./store.ts");

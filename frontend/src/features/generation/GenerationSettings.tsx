@@ -11,9 +11,9 @@ import {
 } from "@mantine/core";
 import { Fragment, type ReactNode } from "react";
 
-import { isCloudVideoProfile } from "../../../../shared/profiles";
+import type { ComposerInput } from "../../../../shared/generation-input";
+import { type Profile, isCloudVideoProfile } from "../../../../shared/profiles";
 import { titleCase } from "../../../../shared/titles";
-import type { GenerationInput, Profile } from "../../types";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
@@ -36,9 +36,9 @@ export function GenerationSettings({
   opened,
   onOpenedChange,
 }: {
-  input: GenerationInput;
+  input: ComposerInput;
   profile?: Profile;
-  onChange: (patch: Partial<GenerationInput>) => void;
+  onChange: (patch: Partial<ComposerInput>) => void;
   opened: boolean;
   onOpenedChange: (opened: boolean) => void;
 }) {
@@ -53,7 +53,7 @@ export function GenerationSettings({
   // Each setting the profile offers, listed alphabetically, one per row.
   const fields: { label: string; control: ReactNode }[] = [];
   function number(
-    key: keyof GenerationInput & string,
+    key: keyof ComposerInput & string,
     label: string,
     range: ReturnType<typeof controlRange>,
     hint?: string,

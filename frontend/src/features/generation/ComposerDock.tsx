@@ -4,8 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { type CSSProperties, memo, useEffect, useId, useRef, useState } from "react";
 
+import type { MediaKind } from "../../../../shared/media";
 import { failure } from "../../api";
-import type { MediaKind } from "../../types";
 import { useMotionDuration } from "../../ui/Appearance";
 import { closingPopup, layerAbove, popupLayer } from "../../ui/popupClicks";
 import { TextEntrySheet } from "../../ui/TextEntrySheet";

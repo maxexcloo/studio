@@ -7,7 +7,7 @@ import test from "node:test";
 
 import express from "express";
 
-import type { MediaItem } from "../../frontend/src/types.ts";
+import type { MediaItem } from "../../shared/media.ts";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-gallery-job-"));
 process.env.STUDIO_DATA_DIR = dir;

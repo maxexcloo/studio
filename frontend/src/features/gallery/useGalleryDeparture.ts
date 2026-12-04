@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-import type { MediaKind } from "../../types";
+import type { MediaKind } from "../../../../shared/media";
 import { useRememberedKey } from "../auth/useRemembered";
 
 function lastDeparture(key: string) {

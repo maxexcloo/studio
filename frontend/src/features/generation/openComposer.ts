@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "react-router";
 
-import type { MediaKind } from "../../types";
+import type { MediaKind } from "../../../../shared/media";
 import { type GalleryState, galleryKind, galleryPath } from "../gallery/viewerLink";
 
 /** Navigation state asking the gallery composer to open and take focus (`ComposerDock`). */

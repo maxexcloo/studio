@@ -4,12 +4,12 @@ import net from "node:net";
 import { Agent, fetch as undiciFetch } from "undici";
 
 import { mediaMimes } from "../../shared/media.ts";
-import { mayUseFeature } from "../account-policy.ts";
-import { type describeExternalImage, promptAssistantOff } from "../assistant-routes.ts";
+import { mayUseFeature } from "../account/account-policy.ts";
 import { type RouteAccount, directRoute } from "../domain/direct-route.ts";
 import { localRefusal } from "../http/route-access.ts";
 import { detectLink } from "../library/sources.ts";
-import { readStreamUpload, saveUpload } from "../references.ts";
+import { type describeExternalImage, promptAssistantOff } from "../prompting/assistant-routes.ts";
+import { readStreamUpload, saveUpload } from "../reference/references.ts";
 import { logWarning } from "../runtime/crash-log.ts";
 import {
   checkSubreddit,

@@ -2,8 +2,8 @@ import { useMantineTheme } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import type { MediaItem } from "../../../../shared/media";
 import { easing } from "../../theme";
-import type { MediaItem } from "../../types";
 import { useMotionDuration } from "../../ui/Appearance";
 import { usePhone, useSideways } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";

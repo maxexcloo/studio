@@ -2,7 +2,8 @@ import { Alert, Button, Card, Group, Image, Stack, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import type { GenerationInput, Profile } from "../../types";
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { Profile } from "../../../../shared/profiles";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import {
   type Draft,
@@ -93,7 +94,7 @@ export function useLoadInspiration() {
 export function InspirationPreset({ preset }: { preset: LibraryPreset }) {
   const { profiles } = useGeneration();
   const inspiration = useLoadInspiration();
-  const [selection, setSelection] = useState<GenerationInput | null>(null);
+  const [selection, setSelection] = useState<ComposerInput | null>(null);
   const kind = preset.type || "image";
   const exact = profiles.find(
     (profile) =>

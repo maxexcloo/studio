@@ -1,5 +1,6 @@
-import type { MediaItem, Models, Rating } from "../../frontend/src/types.ts";
+import type { MediaItem, Rating } from "../../shared/media.ts";
 import {
+  type Models,
   isCloudProfile,
   loraRejection,
   modelKeyName,

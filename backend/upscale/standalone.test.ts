@@ -11,7 +11,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import express from "express";
 
-import type { MediaItem, QueueJob } from "../../frontend/src/types.ts";
+import type { QueueJob } from "../../frontend/src/types.ts";
+import type { MediaItem } from "../../shared/media.ts";
 import { Store } from "../domain/store.ts";
 import { writeGalleryRows } from "../fixtures/gallery-rows.ts";
 import { closeRuntimeDatabase, runtimeDatabase } from "../persistence/runtime.ts";

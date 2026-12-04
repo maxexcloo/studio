@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { MediaItem, Profile } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
+import type { Profile } from "../../../../shared/profiles";
 import { automaticEditProfile } from "./editProfile.ts";
 
 const editor = (id: string, label: string, family: string, backend = "radiance"): Profile => ({

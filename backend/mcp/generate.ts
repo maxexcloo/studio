@@ -11,7 +11,7 @@ import { compareVariants } from "../../shared/compare.ts";
 import { activeLora, loraStrengthSweep, withReferenceMode } from "../../shared/profiles.ts";
 import type { Project } from "../../shared/projects.ts";
 import { promptWords, shortTitle } from "../../shared/titles.ts";
-import type { shownCharacter } from "../cards.ts";
+import type { shownCharacter } from "../characters/cards.ts";
 import { profileAspectSize } from "../domain/generation-defaults.ts";
 import { recommendedNegative } from "../lora/prompts.ts";
 import type { ModelProfile } from "../model/models.ts";

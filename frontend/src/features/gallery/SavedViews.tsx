@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 
 import type { GalleryFilterValues, SavedGalleryView } from "../../../../shared/gallery-filters";
 import { gallerySortLabels } from "../../../../shared/gallery-sort";
-import type { MediaKind } from "../../types";
+import type { MediaKind } from "../../../../shared/media";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { preferencesQuery, useSavePreferences } from "../settings/accountPreferences";

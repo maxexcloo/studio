@@ -23,8 +23,8 @@ import {
   readRuntimeDocument,
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
+import { promptInstruction } from "../prompting/prompt-instructions.ts";
 import { logWarning } from "../runtime/crash-log.ts";
-import { promptInstruction } from "./../prompt-instructions.ts";
 import type { DomainResponse } from "./admission.ts";
 import { type RouteAccount, directRoute, failure } from "./direct-route.ts";
 import { ruleBans } from "./dream-concepts.ts";

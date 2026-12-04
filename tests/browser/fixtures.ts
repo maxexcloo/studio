@@ -58,7 +58,7 @@ export const image =
   encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><rect width="1024" height="1024" fill="#303036"/><circle cx="512" cy="512" r="190" fill="#ffb31a"/></svg>',
   );
-import type { Profile } from "../../frontend/src/types";
+import type { Profile } from "../../shared/profiles";
 export const profiles: Profile[] = [
   {
     familyName: "Studio Images",

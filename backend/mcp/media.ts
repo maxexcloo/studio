@@ -1,9 +1,9 @@
 // Native port of the Studio MCP media service.
 import crypto from "node:crypto";
 
-import type { MediaItem, MediaKind } from "../../frontend/src/types.ts";
+import type { MediaItem, MediaKind } from "../../shared/media.ts";
 import { activeLora, loraName } from "../../shared/profiles.ts";
-import { accessFeatures } from "../account-policy.ts";
+import { accessFeatures } from "../account/account-policy.ts";
 import type { ComparisonRecord } from "../domain/compare.ts";
 import { topCaptionTags } from "../gallery/filters.ts";
 import type { ModelProfile } from "../model/models.ts";

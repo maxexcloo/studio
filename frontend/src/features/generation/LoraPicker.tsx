@@ -17,9 +17,12 @@ import { useMemo, useState } from "react";
 
 import { keptLabel } from "../../../../shared/dream";
 import { ratingSortLabels } from "../../../../shared/gallery-sort";
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { Rating } from "../../../../shared/media";
 import { plural } from "../../../../shared/plural";
 import {
   type LoraConstraints,
+  type Profile,
   activeLora,
   loraCompatibility,
   loraDefaultStrength,
@@ -32,7 +35,6 @@ import {
   loraTriggerWords,
 } from "../../../../shared/profiles";
 import { api, post } from "../../api";
-import type { GenerationInput, Profile, Rating } from "../../types";
 import { ChipPopup, PopupHeading } from "../../ui/ChipPopup";
 import { compareNames } from "../../ui/DataTable";
 import { EmptyState } from "../../ui/EmptyState";
@@ -83,7 +85,7 @@ interface LoraInfo {
 const loraRankWarning = (rank?: number, limit?: number) =>
   rank && limit && rank > limit ? `Rank ${rank} may reduce to ${limit}` : "";
 
-type Lora = GenerationInput["loras"][number];
+type Lora = ComposerInput["loras"][number];
 export const loraInfoQuery = queryOptions({
   queryKey: ["lora-info"],
   queryFn: () => api<{ loras: Record<string, LoraInfo> }>("/api/loras/info"),
@@ -144,8 +146,8 @@ export function useLoraPicker() {
 }
 export type LoraPickerState = ReturnType<typeof useLoraPicker>;
 interface LoraPickerProps {
-  value?: GenerationInput;
-  onChange?: (input: GenerationInput) => void;
+  value?: ComposerInput;
+  onChange?: (input: ComposerInput) => void;
   picker: LoraPickerState;
 }
 export interface LoraSuggestions {
@@ -603,7 +605,7 @@ function StackPreset(props: LoraPickerProps) {
         presets
           .save({
             title,
-            input: { loras: input.loras } as GenerationInput,
+            input: { loras: input.loras } as ComposerInput,
             parts: ["loras"],
             family,
           })

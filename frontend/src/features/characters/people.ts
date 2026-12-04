@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { characterMentions, characterProfiles, keepsIdentity } from "../../../../shared/characters";
-import type { GenerationInput, Profile } from "../../types";
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { Profile } from "../../../../shared/profiles";
 import type { MentionOption } from "../../ui/MentionList";
 import { useGroupFeature } from "../auth/AccountGate";
 import { defaultProfile, useDraftText, useGeneration } from "../generation/GenerationProvider";
@@ -35,7 +36,7 @@ const possessive = (names: string[]) =>
 export function usePersonProfile() {
   const { profiles, models } = useGeneration();
   const people = usePeople();
-  return (input: GenerationInput, profile?: Profile) => {
+  return (input: ComposerInput, profile?: Profile) => {
     if (input.kind !== "image" || !profile || keepsIdentity(profile)) return undefined;
     const named = characterMentions(input.prompt, people).map(({ character }) => character.name);
     if (!named.length) return undefined;
@@ -64,5 +65,5 @@ export function useDraftPersonProfile(profile?: Profile) {
       .join(" "),
   );
   const kind = useDraftText((draft) => draft.input.kind);
-  return resolve({ kind, prompt } as GenerationInput, profile);
+  return resolve({ kind, prompt } as ComposerInput, profile);
 }

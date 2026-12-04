@@ -143,7 +143,7 @@ test("an Extend is saved joined onto the video it continued", async (context) =>
   assert.ok(fs.existsSync(path.join(outputDir, "extension-clip-joined.mp4")));
   // The extension's own file stays for a retried save or a provider's recorded output.
   assert.ok(fs.existsSync(path.join(outputDir, "extension-clip.mp4")));
-  const { probeVideo } = await import("../video-previews.ts");
+  const { probeVideo } = await import("./video-previews.ts");
   const joined = await probeVideo(path.join(outputDir, "extension-clip-joined.mp4"));
   assert.ok(joined);
   assert.ok(joined.durationMs > 1800, `got ${joined.durationMs} ms`);
@@ -367,7 +367,7 @@ test("a finished image is listed at once, before the folder listing catches up",
 });
 
 test("an image shown upscaled is used upscaled, at the original's size", async () => {
-  const { bytesForReferenceAccount } = await import("../references.ts");
+  const { bytesForReferenceAccount } = await import("../reference/references.ts");
   const png = (width: number, height: number, r: number) =>
     sharp({ create: { width, height, channels: 3, background: { r, g: 0, b: 0 } } })
       .png()
@@ -401,7 +401,7 @@ test("an image shown upscaled is used upscaled, at the original's size", async (
 });
 
 test("Radiance reference settings omit unsupported denoise", async () => {
-  const { useWorkloadWorkers } = await import("../workers.ts");
+  const { useWorkloadWorkers } = await import("../runtime/workers.ts");
   useWorkloadWorkers([
     {
       id: "radiance",

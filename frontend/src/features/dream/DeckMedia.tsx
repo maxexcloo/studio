@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 
-import type { MediaItem } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
 import { mediaSource } from "../gallery/mediaSource";
 import { DreamVideoSlots } from "./DreamVideo";
 
