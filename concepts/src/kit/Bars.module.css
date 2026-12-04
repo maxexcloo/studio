@@ -9,7 +9,8 @@
 .top {
   align-items: center;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  /* Equal sides keep the title centred however wide the actions are. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, 1fr);
   inset-block-start: 0;
   min-block-size: calc(var(--safe-top) + var(--bar-height));
   padding-block-start: var(--safe-top);
