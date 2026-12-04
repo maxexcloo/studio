@@ -170,6 +170,10 @@ test("Returning to Chat keeps the open conversation and draft @shared", async ({
 
   await modes.getByRole("link", { name: "Images", exact: true }).click();
   await expect(page.getByTitle("Chat", { exact: true })).toBeHidden();
+  await openTheme(page);
+  await page.getByText("Dark", { exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-mantine-color-scheme", "dark");
+  await page.keyboard.press("Escape");
   await chat.click();
   await expect(frame.getByRole("heading", { name: "Open Conversation" })).toBeVisible();
   await expect(draft).toHaveValue("An unsent draft");
