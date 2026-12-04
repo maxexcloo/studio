@@ -14,15 +14,14 @@ import {
   ZoomView,
 } from "@/kit";
 import type { MediaItem } from "@/media/catalogue";
-
-import { useItemActions } from "../a/actions";
-import { Compare, comparisonFor } from "../a/Compare";
-import { editsOf, generationOf, lineageOf } from "../a/data";
-import { Details } from "../a/Details";
-import type { ViewerProps } from "../a/gallery";
-import { Shell } from "../a/Shell";
-import { Strip } from "../a/Strip";
-import { VideoBar } from "../a/VideoBar";
+import { useItemActions } from "@/plugins/gallery/viewer/actions";
+import { Compare, comparisonFor } from "@/plugins/gallery/viewer/Compare";
+import { editsOf, generationOf, lineageOf } from "@/plugins/gallery/viewer/data";
+import { Details } from "@/plugins/gallery/viewer/Details";
+import { Shell } from "@/plugins/gallery/viewer/Shell";
+import { Strip } from "@/plugins/gallery/viewer/Strip";
+import type { ViewerProps } from "@/plugins/gallery/viewer/types";
+import { VideoBar } from "@/plugins/gallery/viewer/VideoBar";
 
 import styles from "./Viewer.module.css";
 

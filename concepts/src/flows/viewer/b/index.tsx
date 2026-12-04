@@ -1,6 +1,6 @@
 import { Spaces } from "@/core";
+import { withViewer } from "@/plugins/gallery/viewer/withViewer";
 
-import { withViewer } from "../a/gallery";
 import ViewerB from "./Viewer";
 
 const plugins = withViewer(ViewerB);

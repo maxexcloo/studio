@@ -2,7 +2,7 @@ import { useHost, useRegistry } from "@/core";
 import type { MenuAction } from "@/kit";
 import type { MediaItem } from "@/media/catalogue";
 
-import type { Library } from "./gallery";
+import type { Library } from "./types";
 
 export type ActionId =
   | "animate"

@@ -2,15 +2,15 @@ import { useRef, useState } from "react";
 
 import { BottomBar, Button, IconButton, Stage, TopBar, ZoomView } from "@/kit";
 import type { MediaItem } from "@/media/catalogue";
+import { type ActionId, useItemActions } from "@/plugins/gallery/viewer/actions";
+import { Compare, comparisonFor } from "@/plugins/gallery/viewer/Compare";
+import { generationOf } from "@/plugins/gallery/viewer/data";
+import { Details } from "@/plugins/gallery/viewer/Details";
+import { Shell } from "@/plugins/gallery/viewer/Shell";
+import { Strip } from "@/plugins/gallery/viewer/Strip";
+import type { ViewerProps } from "@/plugins/gallery/viewer/types";
+import { VideoBar } from "@/plugins/gallery/viewer/VideoBar";
 
-import { type ActionId, useItemActions } from "../a/actions";
-import { Compare, comparisonFor } from "../a/Compare";
-import { generationOf } from "../a/data";
-import { Details } from "../a/Details";
-import type { ViewerProps } from "../a/gallery";
-import { Shell } from "../a/Shell";
-import { Strip } from "../a/Strip";
-import { VideoBar } from "../a/VideoBar";
 import { Radial } from "./Radial";
 
 import styles from "./Viewer.module.css";

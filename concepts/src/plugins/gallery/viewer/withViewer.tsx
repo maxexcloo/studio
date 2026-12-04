@@ -6,25 +6,9 @@ import { catalogue, type MediaItem } from "@/media/catalogue";
 import { plugins } from "@/plugins/enabled";
 
 import { Toast, type ToastMessage } from "./Toast";
+import type { Library, ViewerProps } from "./types";
 
-import styles from "./gallery.module.css";
-
-export type Library = {
-  rate: (item: MediaItem, value: -1 | 1) => void;
-  rating: (item: MediaItem) => -1 | 0 | 1;
-  remove: (item: MediaItem) => void;
-};
-
-export type ViewerProps = {
-  index: number;
-  items: MediaItem[];
-  library: Library;
-  notify: (message: string, undo?: () => void) => void;
-  onClosed: () => void;
-  onIndexChange: (index: number) => void;
-  /** The gallery tile for an item, once scrolled into view. */
-  origin: (item: MediaItem) => HTMLElement | null;
-};
+import styles from "./withViewer.module.css";
 
 /** Scrolls the gallery so the item's tile is on screen, rendering it first if virtualised away. */
 function reveal(host: HTMLElement, index: number, count: number) {
