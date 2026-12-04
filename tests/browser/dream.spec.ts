@@ -906,7 +906,9 @@ test("An empty disabled video deck counts no held results, then counts verdicts 
     expect(media.x).toBeGreaterThanOrEqual(header.x + header.width);
     expect(sound.x + sound.width).toBeGreaterThan(cardBox.x + cardBox.width * 0.75);
     expect(sound.y + sound.height).toBeGreaterThan(cardBox.y + cardBox.height * 0.75);
-    expect((await actions.boundingBox())!.y).toBeGreaterThanOrEqual(cardBox.y + cardBox.height);
+    const bar = (await actions.boundingBox())!;
+    expect(bar.y).toBeGreaterThanOrEqual(sound.y + sound.height);
+    expect(bar.y + bar.height).toBeLessThanOrEqual(cardBox.y + cardBox.height);
   }
   await actions.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(view).toHaveAccessibleDescription("0 images and 0 videos waiting");
@@ -1728,7 +1730,7 @@ test("A recreated Dream image shows its liked original from its thumbnails", asy
   await expect.poll(() => verdicts(dream)).toEqual(["POST /api/dream/recreated/keep"]);
 });
 
-test("Dream's media alone keeps Like available and hides the regular controls", async ({
+test("Dream keeps its rating bar and returns to the deck from Media Alone", async ({
   page,
   isMobile,
 }) => {
@@ -1738,48 +1740,49 @@ test("Dream's media alone keeps Like available and hides the regular controls", 
   const picture = current(page).getByRole("img", { name: "Dream prompt one", exact: true });
   const caption = current(page).getByRole("group", { name: "Result Caption", exact: true });
   const actions = page.getByRole("group", { name: "Dream Actions", exact: true });
-  await expect(picture).toBeVisible();
+  const enter = page.getByRole("button", { name: "Media Alone", exact: true });
+  const back = page.getByRole("button", { name: "Back to Deck", exact: true });
   const height = (await current(page).boundingBox())!.height;
   await (isMobile ? picture.tap() : picture.click());
-  await expect(actions).toBeHidden();
+  await expect(back).toBeVisible();
   await expect(caption).toBeHidden();
+  await expect(actions).toBeVisible();
   await expect
     .poll(async () => (await current(page).boundingBox())!.height)
     .toBeGreaterThan(height);
   await page.keyboard.press("c");
-  await expect(actions).toBeVisible();
   await expect(caption).toBeVisible();
   await page.keyboard.press("c");
-  await expect(actions).toBeHidden();
+  await expect(back).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(actions).toBeVisible();
-  if (!isMobile) {
-    await page.getByRole("button", { name: "Media Alone", exact: true }).click();
-    await expect(caption).toBeHidden();
-    await page.keyboard.press("Escape");
-    await expect(caption).toBeVisible();
-  }
-  // With the media alone, a swipe up opens Details and a swipe down brings the card back.
-  await (isMobile ? picture.tap() : picture.click());
-  await expect(caption).toBeHidden();
+  await expect(caption).toBeVisible();
+
+  await enter.click();
+  await back.click();
+  await expect(caption).toBeVisible();
+  await enter.click();
   await drag(page, picture, 0, -height * 0.4);
   const details = isMobile
     ? page.getByRole("button", { name: "Close Details", exact: true })
     : page.getByRole("complementary", { name: "Generation Details", exact: true });
   await expect(details).toBeVisible();
-  if (isMobile) {
-    await details.click();
-    await expect(caption).toBeHidden();
-    await drag(page, picture, 0, height * 0.3);
-    await expect(caption).toBeVisible();
-  } else {
-    await page.keyboard.press("Escape");
-  }
+  if (isMobile) await details.click();
+  else await page.keyboard.press("Escape");
+  await expect(back).toBeVisible();
+  await expect(caption).toBeHidden();
+  await drag(page, picture, 0, height * 0.3);
+  await expect(caption).toBeVisible();
   expect(verdicts(dream)).toEqual([]);
-  await (isMobile ? picture.tap() : picture.click());
-  const fullScreen = page.getByRole("group", { name: "Full Screen Rating", exact: true });
-  await fullScreen.getByRole("button", { name: "Like", exact: true }).click();
+
+  await enter.click();
+  await actions.getByRole("button", { name: "Like", exact: true }).click();
   await expect.poll(() => verdicts(dream)).toEqual(["POST /api/dream/one/super-like"]);
+  await expect(back).toBeVisible();
+  await actions.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(picture).toBeVisible();
+  await expect
+    .poll(() => verdicts(dream))
+    .toEqual(["POST /api/dream/one/super-like", "POST /api/dream/undo"]);
 });
 
 test("Swipes on Dream's media pass, accept and like, and a pull down opens Details", async ({

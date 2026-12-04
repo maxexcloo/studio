@@ -178,6 +178,7 @@ export function DreamCard({
   swipe,
   playback,
   extras,
+  fullScreenActions,
   hint,
   onDisplayed,
   setSide,
@@ -200,6 +201,7 @@ export function DreamCard({
   swipe?: ReturnType<typeof useCardSwipe>;
   playback?: ReturnType<typeof useDreamPlayback>;
   extras?: ReactNode;
+  fullScreenActions?: ReactNode;
   hint?: ReactNode;
   onDisplayed?: (item: MediaItem) => void;
   setSide: (side: number) => void;
@@ -221,7 +223,7 @@ export function DreamCard({
     card.kind === "pair" ? sideLabel(card, index) : `${memberName(card, index)}`;
   const reason = cardReason(card, cardMembers(card)[side]);
   // Docked Details carries the title itself.
-  const showInfo = !view.bare && (!details.opened || phone);
+  const showInfo = !details.opened || phone;
   const pane = (member: MediaItem, index: number) => {
     const current = index === side;
     const visible = !solo || current;
@@ -274,7 +276,7 @@ export function DreamCard({
             onDisplayed={top && visible ? onDisplayed : undefined}
           />
         )}
-        {current && showInfo ? (
+        {current && showInfo && !view.bare ? (
           <div className={classes.info} role="group" aria-label="Result Header">
             <ViewerInfo
               item={member}
@@ -284,7 +286,7 @@ export function DreamCard({
             />
           </div>
         ) : (
-          <VideoDurationBadge duration={videoDuration(member)} />
+          (!current || !showInfo) && <VideoDurationBadge duration={videoDuration(member)} />
         )}
         {multi && (
           <Badge className={classes.label} variant="default" size="lg" radius="sm">
@@ -381,72 +383,95 @@ export function DreamCard({
             </span>
           </>
         )}
+        {fullScreenActions && (
+          <div className={classes.info} role="group" aria-label="Result Header">
+            {showInfo && (
+              <ViewerInfo
+                item={members[side]}
+                variant={card.kind === "pair" ? card.labels?.[side] : undefined}
+                wrap
+                durationBadge
+              />
+            )}
+            {fullScreenActions}
+          </div>
+        )}
         {top && playback?.progress}
         {top && playback?.play && <VideoPlayButton play={playback.play} />}
       </div>
-      <div className={classes.cap} role="group" aria-label="Result Caption">
-        <UnstyledButton
-          className={classes.caption}
-          aria-label="Generation Details"
-          aria-expanded={top ? details.opened : undefined}
-          onClick={details.toggle}
-        >
-          <Group gap={4} wrap="nowrap" miw={0}>
-            <Text size="xs" lh={1.25} fw={700} truncate>
-              {reason.headline}
-            </Text>
-            <icons.details size={14} className={classes.captionIcon} aria-hidden />
-          </Group>
-          {reason.detail && (
-            <Text size="xs" lh={1.25} c="dimmed" lineClamp={2}>
-              {reason.detail}
-            </Text>
+      {(!view.bare || thumbnails || (top && playback?.controls)) && (
+        <div className={classes.cap} role="group" aria-label="Result Caption">
+          {!view.bare && (
+            <UnstyledButton
+              className={classes.caption}
+              aria-label="Generation Details"
+              aria-expanded={top ? details.opened : undefined}
+              onClick={details.toggle}
+            >
+              <Group gap={4} wrap="nowrap" miw={0}>
+                <Text size="xs" lh={1.25} fw={700} truncate>
+                  {reason.headline}
+                </Text>
+                <icons.details size={14} className={classes.captionIcon} aria-hidden />
+              </Group>
+              {reason.detail && (
+                <Text size="xs" lh={1.25} c="dimmed" lineClamp={2}>
+                  {reason.detail}
+                </Text>
+              )}
+            </UnstyledButton>
           )}
-        </UnstyledButton>
-        {top && hint}
-        {top && pickAll && (
-          <Button
-            size="compact-sm"
-            variant="subtle"
-            color="gray"
-            className={classes.pickAll}
-            data-no-swipe
-            onClick={pickAll}
-          >
-            {view.picked.length === members.length ? "Select None" : "Select All"}
-          </Button>
-        )}
-        {thumbnails}
-        {top && playback?.controls}
-        {top && extras}
-      </div>
+          {top && !view.bare && hint}
+          {top && pickAll && (
+            <Button
+              size="compact-sm"
+              variant="subtle"
+              color="gray"
+              className={classes.pickAll}
+              data-no-swipe
+              onClick={pickAll}
+            >
+              {view.picked.length === members.length ? "Select None" : "Select All"}
+            </Button>
+          )}
+          {thumbnails}
+          {top && playback?.controls}
+          {top && extras}
+        </div>
+      )}
     </div>
   );
 }
 
-/** The desktop caption row's own controls: the shortcuts and media alone. */
+/** Shortcuts on desktop, and the entry to Media Alone while the deck is visible. */
 export function CardExtras({
+  phone,
   toggleBare,
   shortcuts,
   setShortcuts,
 }: {
-  toggleBare: () => void;
+  phone?: boolean;
+  toggleBare?: () => void;
   shortcuts: boolean;
   setShortcuts: (opened: boolean) => void;
 }) {
   return (
     <Group gap={2} wrap="nowrap" data-no-swipe>
-      <ShortcutsPopover
-        shortcuts={dreamShortcuts}
-        opened={shortcuts}
-        setOpened={setShortcuts}
-        position="top-end"
-      />
-      <Tooltip label="Media Alone (C)">
-        <ActionIcon variant="subtle" color="gray" aria-label="Media Alone" onClick={toggleBare}>
-          <icons.preview size={18} />
-        </ActionIcon>
-      </Tooltip>
+      {!phone && (
+        <ShortcutsPopover
+          shortcuts={dreamShortcuts}
+          opened={shortcuts}
+          setOpened={setShortcuts}
+          position={toggleBare ? "top-end" : "bottom-end"}
+        />
+      )}
+      {toggleBare && (
+        <Tooltip label="Media Alone (C)">
+          <ActionIcon variant="subtle" color="gray" aria-label="Media Alone" onClick={toggleBare}>
+            <icons.preview size={18} />
+          </ActionIcon>
+        </Tooltip>
+      )}
     </Group>
   );
 }
