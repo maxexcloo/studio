@@ -107,7 +107,12 @@ test("A phone text menu stays a menu and a tap outside returns to the composer u
 test("Chat frames the deployment's chat site edge to edge and offers it in its own tab", async ({
   page,
   isMobile,
+  browserName,
 }) => {
+  if (isMobile && browserName === "chromium") {
+    const device = await page.context().newCDPSession(page);
+    await device.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 34 } });
+  }
   // The site scrolls its own list to the top on Studio's `studio:scroll-top`.
   const site = `<h1>Chat</h1><script>
     addEventListener("message", ({ data }) => {
