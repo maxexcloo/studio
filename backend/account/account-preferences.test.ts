@@ -34,9 +34,16 @@ test("Saved gallery views follow the account and refuse malformed views", () => 
 function preferencePatch() {
   const app = {};
   registerPreferenceRoutes(app);
-  const { run } = findDirectRoute(app, "PATCH", "/api/preferences");
-  return (userId, body) => {
-    const { status, payload } = run({ userId }, { params: {}, query: {}, body });
+  const { run } = findDirectRoute(app, "PATCH", "/api/preferences")!;
+  return (userId: string, body: Record<string, unknown>) => {
+    const { status, payload } = run({ userId } as Parameters<typeof run>[0], {
+      params: {},
+      query: {},
+      body,
+    }) as {
+      status: number;
+      payload: { code?: number; error: string; preferences: ReturnType<typeof accountPreferences> };
+    };
     return status === 200 ? payload : { code: status, ...payload };
   };
 }

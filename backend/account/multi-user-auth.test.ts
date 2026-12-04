@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
 
+import type { Request } from "express";
+
 import { temporaryFolder } from "../fixtures/temporary.ts";
 
 const temporary = temporaryFolder("studio-multi-user-auth-");
@@ -19,52 +21,80 @@ const { registerMultiUserAuthRoutes, accountForRequest, mcpAccount } =
 const { readRuntimeDocument } = await import("../persistence/runtime.ts");
 const { routeErrors } = await import("../http/route-access.ts");
 
-const routes = {};
+type Handler = (request: object, response: object) => unknown;
+const routes: Record<string, Handler> = {};
 registerMultiUserAuthRoutes(
   {
-    get: (route, handler) => {
+    get: (route: string, handler: Handler) => {
       routes[`GET ${route}`] = handler;
     },
-    post: (route, handler) => {
+    post: (route: string, handler: Handler) => {
       routes[`POST ${route}`] = handler;
     },
-    patch: (route, handler) => {
+    patch: (route: string, handler: Handler) => {
       routes[`PATCH ${route}`] = handler;
     },
-    delete: (route, handler) => {
+    delete: (route: string, handler: Handler) => {
       routes[`DELETE ${route}`] = handler;
     },
-  },
+  } as unknown as Parameters<typeof registerMultiUserAuthRoutes>[0],
   { availableProfiles: async () => ["image-fast", "video"] },
 );
 
-function call(handler, req) {
+function call(handler: Handler, req: object) {
   const res = {
-    headers: {},
+    headers: {} as Record<string, string | string[]>,
     statusCode: 200,
-    body: null,
-    setHeader(name, value) {
+    body: null as {
+      account: {
+        id: string;
+        username: string;
+        role: string;
+        accessProfileId: string;
+        disabled?: boolean;
+      };
+      profile: { generationProfiles: string[] };
+      token: string;
+      accounts: { id: string; username: string; accessProfileId: string }[];
+      gateway: {
+        adminTools?: boolean;
+        pending: { identity: string }[];
+        links: { identity: string; accountId: string; linkedAt: string }[];
+      };
+      defaultAccessProfileId: string;
+      ok: boolean;
+      error: string;
+      [key: string]: unknown;
+    } | null,
+    setHeader(name: string, value: string | string[]) {
       this.headers[name] = value;
       return this;
     },
-    getHeader(name) {
+    getHeader(name: string) {
       return this.headers[name];
     },
-    status(code) {
+    status(code: number) {
       this.statusCode = code;
       return this;
     },
-    json(body) {
-      this.body = body;
+    json(body: unknown) {
+      this.body = body as typeof this.body;
       return this;
     },
   };
   // As the gate does before any account route (multi-user-gate.ts).
-  accountForRequest(req);
+  accountForRequest(req as Request);
   // As the app's last handler answers a route's error.
   return Promise.resolve()
     .then(() => handler(req, res))
-    .catch((error) => routeErrors(error, req, res))
+    .catch((error) =>
+      routeErrors(
+        error,
+        req as Parameters<typeof routeErrors>[1],
+        res as unknown as Parameters<typeof routeErrors>[2],
+        () => {},
+      ),
+    )
     .then(() => res);
 }
 
@@ -85,27 +115,31 @@ test("only the local machine can bootstrap the first recovery administrator, onc
     local({ username: "recovery", password: "short" }),
   );
   assert.equal(short.statusCode, 400);
-  assert.match(short.body.error, /at least 8 characters/);
+  assert.match(short.body!.error, /at least 8 characters/);
 
   const created = await call(
     routes["POST /api/accounts/bootstrap"],
     local({ username: "recovery", password: "a secure recovery password" }),
   );
   assert.equal(created.statusCode, 201);
-  assert.equal(created.body.account.role, "administrator");
-  const cookie = [].concat(created.headers["Set-Cookie"])[0].split(";")[0];
+  assert.equal(created.body!.account.role, "administrator");
+  const cookie = ([] as string[]).concat(created.headers["Set-Cookie"])[0].split(";")[0];
   const signedIn = { ...local(), headers: { ...local().headers, cookie } };
-  assert.equal(accountForRequest(signedIn).role, "administrator");
+  assert.equal(accountForRequest(signedIn)!.role, "administrator");
   const status = await call(routes["GET /api/accounts/status"], signedIn);
-  assert.equal(status.body.account.id, accountForRequest(signedIn).userId);
-  assert.equal(status.body.account.username, "recovery");
+  assert.equal(status.body!.account.id, accountForRequest(signedIn)!.userId);
+  assert.equal(status.body!.account.username, "recovery");
 
   const repeated = await call(
     routes["POST /api/accounts/bootstrap"],
     local({ username: "second", password: "a secure second password" }),
   );
   assert.equal(repeated.statusCode, 409);
-  assert.equal(readRuntimeDocument(path.join(temporary, "data"), "accounts").accounts.length, 1);
+  assert.equal(
+    (readRuntimeDocument(path.join(temporary, "data"), "accounts") as { accounts: object[] })
+      .accounts.length,
+    1,
+  );
 });
 
 test("local password sign-in sets an HttpOnly session and sign-out revokes it", async () => {
@@ -114,13 +148,13 @@ test("local password sign-in sets an HttpOnly session and sign-out revokes it", 
     local({ username: "RECOVERY", password: "a secure recovery password" }),
   );
   assert.equal(signedIn.statusCode, 200);
-  const cookie = [].concat(signedIn.headers["Set-Cookie"])[0];
+  const cookie = ([] as string[]).concat(signedIn.headers["Set-Cookie"])[0];
   assert.match(cookie, /HttpOnly/);
   assert.match(cookie, /SameSite=Strict/);
   assert.match(cookie, /Max-Age=34560000/);
-  const token = cookie.match(/studio_account=([^;]+)/)[1];
+  const token = cookie.match(/studio_account=([^;]+)/)![1];
   const req = { ...local(), headers: { ...local().headers, cookie: `studio_account=${token}` } };
-  assert.equal(accountForRequest(req).role, "administrator");
+  assert.equal(accountForRequest(req)!.role, "administrator");
 
   await call(routes["POST /api/accounts/sign-out"], req);
   assert.equal(
@@ -137,7 +171,7 @@ test("only an authenticated administrator can create profiles and ordinary accou
     routes["POST /api/accounts/sign-in"],
     local({ username: "recovery", password: "a secure recovery password" }),
   );
-  const cookie = [].concat(signedIn.headers["Set-Cookie"])[0].split(";")[0];
+  const cookie = ([] as string[]).concat(signedIn.headers["Set-Cookie"])[0].split(";")[0];
   const admin = { ...local(), headers: { ...local().headers, cookie } };
 
   const createdProfile = await call(routes["POST /api/accounts/profiles"], {
@@ -149,17 +183,17 @@ test("only an authenticated administrator can create profiles and ordinary accou
       features: { loras: true },
     },
   });
-  assert.deepEqual(createdProfile.body.profile.generationProfiles, ["image-fast"]);
+  assert.deepEqual(createdProfile.body!.profile.generationProfiles, ["image-fast"]);
   const createdUser = await call(routes["POST /api/accounts/users"], {
     ...admin,
     body: { username: "artist", password: "an approved user password", accessProfileId: "artists" },
   });
   assert.equal(createdUser.statusCode, 201);
-  assert.equal(createdUser.body.account.role, "user");
-  assert.equal(createdUser.body.account.accessProfileId, "artists");
+  assert.equal(createdUser.body!.account.role, "user");
+  assert.equal(createdUser.body!.account.accessProfileId, "artists");
 
   // A group is deleted only once it has no members and isn't the default.
-  const remove = (id) =>
+  const remove = (id: string) =>
     call(routes["DELETE /api/accounts/profiles/:id"], { ...admin, params: { id } });
   assert.equal((await remove("artists")).statusCode, 400);
   await call(routes["POST /api/accounts/profiles"], {
@@ -191,23 +225,23 @@ test("only an authenticated administrator can create profiles and ordinary accou
     protocol: "https",
     get: () => "studio.example.test",
   });
-  assert.equal(endpoint.body.endpoint, "https://studio.example.test/mcp");
+  assert.equal(endpoint.body!.endpoint, "https://studio.example.test/mcp");
   const createdToken = await call(routes["POST /api/accounts/mcp-token"], admin);
-  const token = createdToken.body.token;
-  const bearer = (method, routePath) => ({
+  const token = createdToken.body!.token;
+  const bearer = (method: string, routePath: string) => ({
     ...local(),
     method,
     path: routePath,
     headers: { ...local().headers, authorization: `Bearer ${token}` },
   });
   assert.equal(
-    accountForRequest(bearer("GET", "/api/models")).userId,
-    accountForRequest(admin).userId,
+    accountForRequest(bearer("GET", "/api/models"))!.userId,
+    accountForRequest(admin)!.userId,
   );
   // Search reads the account's own gallery.
   assert.equal(
-    accountForRequest(bearer("GET", "/api/gallery")).userId,
-    accountForRequest(admin).userId,
+    accountForRequest(bearer("GET", "/api/gallery"))!.userId,
+    accountForRequest(admin)!.userId,
   );
   // A personal MCP token is not a general API or administrator credential.
   assert.equal(accountForRequest(bearer("POST", "/api/accounts/gateway-admin")), null);
@@ -216,7 +250,7 @@ test("only an authenticated administrator can create profiles and ordinary accou
   const { canAdmin } = await import("../http/access.ts");
   assert.equal(canAdmin(bearer("GET", "/comfy/view")), false);
   const revoked = await call(routes["POST /api/accounts/mcp-token/revoke"], admin);
-  assert.equal(revoked.body.enabled, false);
+  assert.equal(revoked.body!.enabled, false);
   assert.equal(accountForRequest(bearer("GET", "/api/models")), null);
 });
 
@@ -229,7 +263,7 @@ test("ordinary accounts keep stored profile grants and explicit administration c
     ...local(),
     headers: {
       ...local().headers,
-      cookie: [].concat(signedIn.headers["Set-Cookie"])[0].split(";")[0],
+      cookie: ([] as string[]).concat(signedIn.headers["Set-Cookie"])[0].split(";")[0],
     },
   };
   const userSignIn = await call(routes["POST /api/accounts/sign-in"], {
@@ -237,16 +271,17 @@ test("ordinary accounts keep stored profile grants and explicit administration c
     socket: { remoteAddress: "192.168.1.20" },
   });
   assert.equal(userSignIn.statusCode, 200);
-  const userCookie = [].concat(userSignIn.headers["Set-Cookie"])[0].split(";")[0];
+  const userCookie = ([] as string[]).concat(userSignIn.headers["Set-Cookie"])[0].split(";")[0];
   const user = accountForRequest({
     ...local(),
     headers: { ...local().headers, cookie: userCookie },
   });
+  assert.ok(user);
   // Runtime access must not drop grants for lack of a discovery list.
   assert.deepEqual(user.generationProfiles, ["image-fast"]);
 
   const list = await call(routes["GET /api/accounts/admin"], admin);
-  const artist = list.body.accounts.find((account) => account.username === "artist");
+  const artist = list.body!.accounts.find((account) => account.username === "artist")!;
   const empty = await call(routes["PATCH /api/accounts/users/:id"], {
     ...admin,
     params: { id: artist.id },
@@ -258,7 +293,7 @@ test("ordinary accounts keep stored profile grants and explicit administration c
     params: { id: artist.id },
     body: { disabled: true },
   });
-  assert.equal(disabled.body.account.disabled, true);
+  assert.equal(disabled.body!.account.disabled, true);
   const typo = await call(routes["PATCH /api/accounts/users/:id"], {
     ...admin,
     params: { id: artist.id },
@@ -292,7 +327,7 @@ test("ordinary accounts keep stored profile grants and explicit administration c
       name: "Artists",
       generationProfiles: ["image-fast", "new-unknown"],
       features: { gallery: true },
-    },
+    } as Parameters<typeof saveAccessProfile>[0],
     [],
   );
   assert.deepEqual(saved.generationProfiles, ["image-fast"]);
@@ -303,7 +338,7 @@ test("session cookies are Secure behind a TLS-terminating proxy", async () => {
     ...local({ username: "recovery", password: "a secure recovery password" }),
     headers: { host: "studio.example.test", "x-forwarded-proto": "https" },
   });
-  assert.match([].concat(signedIn.headers["Set-Cookie"])[0], /; Secure/);
+  assert.match(([] as string[]).concat(signedIn.headers["Set-Cookie"])[0], /; Secure/);
 });
 
 test("gateway identities map to accounts only through administrator links, and Studio's own MCP credential reaches only MCP's routes", async () => {
@@ -316,17 +351,17 @@ test("gateway identities map to accounts only through administrator links, and S
     ...local(),
     headers: {
       ...local().headers,
-      cookie: [].concat(signedIn.headers["Set-Cookie"])[0].split(";")[0],
+      cookie: ([] as string[]).concat(signedIn.headers["Set-Cookie"])[0].split(";")[0],
     },
   };
-  const artist = (await call(routes["GET /api/accounts/admin"], admin)).body.accounts.find(
+  const artist = (await call(routes["GET /api/accounts/admin"], admin)).body!.accounts.find(
     (account) => account.username === "artist",
-  );
+  )!;
 
   assert.equal(gatewayAccountAccess("librechat-user-1"), null);
   noteGatewayIdentity("librechat-user-1");
   assert.deepEqual(
-    (await call(routes["GET /api/accounts/admin"], admin)).body.gateway.pending.map(
+    (await call(routes["GET /api/accounts/admin"], admin)).body!.gateway.pending.map(
       (item) => item.identity,
     ),
     ["librechat-user-1"],
@@ -341,20 +376,21 @@ test("gateway identities map to accounts only through administrator links, and S
     body: { identity: "librechat-user-1", accountId: artist.id },
   });
   assert.deepEqual(
-    linked.body.gateway.links.map((item) => [item.identity, item.accountId]),
+    linked.body!.gateway.links.map((item) => [item.identity, item.accountId]),
     [["librechat-user-1", artist.id]],
   );
-  assert.deepEqual(linked.body.gateway.pending, []);
+  assert.deepEqual(linked.body!.gateway.pending, []);
   const access = gatewayAccountAccess("librechat-user-1");
+  assert.ok(access);
   assert.equal(access.userId, artist.id);
   assert.equal(access.credential, "mcp-token");
 
-  const internal = (method, routePath) =>
+  const internal = (method: string, routePath: string) =>
     mcpAccount(artist.id, { internal: true }, method, routePath);
-  assert.equal(internal("POST", "/api/generate").userId, artist.id);
-  assert.equal(internal("POST", "/api/jobs/job-1/cancel").userId, artist.id);
+  assert.equal(internal("POST", "/api/generate")!.userId, artist.id);
+  assert.equal(internal("POST", "/api/jobs/job-1/cancel")!.userId, artist.id);
   // generate's character reads the account's characters.
-  assert.equal(internal("GET", "/api/characters").userId, artist.id);
+  assert.equal(internal("GET", "/api/characters")!.userId, artist.id);
   // status, generate's estimate, the prompt assistant, the cards tool, variants and result numbers.
   for (const [method, routePath] of [
     ["GET", "/api/comparisons"],
@@ -393,7 +429,7 @@ test("gateway identities map to accounts only through administrator links, and S
     ...admin,
     body: { identity: "librechat-user-1" },
   });
-  assert.deepEqual(unlinked.body.gateway.links, []);
+  assert.deepEqual(unlinked.body!.gateway.links, []);
   assert.equal(gatewayAccountAccess("librechat-user-1"), null);
 });
 
@@ -407,16 +443,16 @@ test("a forwarded gateway email links its identity to the enabled account with t
     ...local(),
     headers: {
       ...local().headers,
-      cookie: [].concat(signedIn.headers["Set-Cookie"])[0].split(";")[0],
+      cookie: ([] as string[]).concat(signedIn.headers["Set-Cookie"])[0].split(";")[0],
     },
   };
-  const create = async (username) =>
+  const create = async (username: string) =>
     (
       await call(routes["POST /api/accounts/users"], {
         ...admin,
         body: { username, password: "an approved user password", accessProfileId: "artists" },
       })
-    ).body.account;
+    ).body!.account;
   const painter = await create("Painter@Example.test");
   const retired = await create("retired@example.test");
   await call(routes["PATCH /api/accounts/users/:id"], {
@@ -424,41 +460,42 @@ test("a forwarded gateway email links its identity to the enabled account with t
     params: { id: retired.id },
     body: { disabled: true },
   });
-  const accounts = (await call(routes["GET /api/accounts/admin"], admin)).body.accounts.length;
+  const accounts = (await call(routes["GET /api/accounts/admin"], admin)).body!.accounts.length;
 
   // Case-insensitive, and recorded like an administrator's link.
   assert.equal(
-    gatewayAccountAccess("librechat-painter", "painter@EXAMPLE.test").userId,
+    gatewayAccountAccess("librechat-painter", "painter@EXAMPLE.test")!.userId,
     painter.id,
   );
-  assert.equal(gatewayAccountAccess("librechat-painter").userId, painter.id);
-  const gateway = (await call(routes["GET /api/accounts/admin"], admin)).body.gateway;
+  assert.equal(gatewayAccountAccess("librechat-painter")!.userId, painter.id);
+  const gateway = (await call(routes["GET /api/accounts/admin"], admin)).body!.gateway;
   assert.deepEqual(
     gateway.links
       .filter((item) => item.identity === "librechat-painter")
       .map((item) => item.accountId),
     [painter.id],
   );
-  assert.ok(gateway.links.find((item) => item.identity === "librechat-painter").linkedAt);
+  assert.ok(gateway.links.find((item) => item.identity === "librechat-painter")!.linkedAt);
 
   // A disabled account is not linked; an unknown email becomes a new account on the default group.
   assert.equal(gatewayAccountAccess("librechat-retired", "retired@example.test"), null);
   noteGatewayIdentity("librechat-retired");
   const stranger = gatewayAccountAccess("librechat-stranger", "stranger@example.test");
+  assert.ok(stranger);
   const after = (await call(routes["GET /api/accounts/admin"], admin)).body;
-  assert.equal(after.accounts.length, accounts + 1);
+  assert.equal(after!.accounts.length, accounts + 1);
   assert.equal(
-    after.accounts.find((item) => item.id === stranger.userId).accessProfileId,
-    after.defaultAccessProfileId,
+    after!.accounts.find((item) => item.id === stranger.userId)!.accessProfileId,
+    after!.defaultAccessProfileId,
   );
   assert.deepEqual(
-    after.gateway.links
+    after!.gateway.links
       .filter((item) => ["librechat-retired", "librechat-stranger"].includes(item.identity))
       .map((item) => item.accountId),
     [stranger.userId],
   );
   assert.deepEqual(
-    after.gateway.pending
+    after!.gateway.pending
       .map((item) => item.identity)
       .filter((identity) => identity !== "librechat-user-1")
       .sort(),
@@ -466,7 +503,7 @@ test("a forwarded gateway email links its identity to the enabled account with t
   );
   // An email never overrides an existing link.
   assert.equal(
-    gatewayAccountAccess("librechat-painter", "stranger@example.test").userId,
+    gatewayAccountAccess("librechat-painter", "stranger@example.test")!.userId,
     painter.id,
   );
 });
@@ -481,11 +518,11 @@ test("administrators can dismiss a pending gateway identity, which returns only 
     ...local(),
     headers: {
       ...local().headers,
-      cookie: [].concat(signedIn.headers["Set-Cookie"])[0].split(";")[0],
+      cookie: ([] as string[]).concat(signedIn.headers["Set-Cookie"])[0].split(";")[0],
     },
   };
   const pending = async () =>
-    (await call(routes["GET /api/accounts/admin"], admin)).body.gateway.pending.map(
+    (await call(routes["GET /api/accounts/admin"], admin)).body!.gateway.pending.map(
       (item) => item.identity,
     );
   noteGatewayIdentity("librechat-probe");
@@ -502,9 +539,9 @@ test("administrators can dismiss a pending gateway identity, which returns only 
     ...admin,
     body: { identity: "librechat-probe" },
   });
-  assert.equal(dismissed.body.ok, true);
+  assert.equal(dismissed.body!.ok, true);
   assert.equal(
-    dismissed.body.gateway.pending.some((item) => item.identity === "librechat-probe"),
+    dismissed.body!.gateway.pending.some((item) => item.identity === "librechat-probe"),
     false,
   );
   assert.equal((await pending()).includes("librechat-probe"), false);
@@ -531,20 +568,20 @@ test("MCP admin routes take only an administrator's own token, or a gateway-link
     ...local(),
     headers: {
       ...local().headers,
-      cookie: [].concat(signedIn.headers["Set-Cookie"])[0].split(";")[0],
+      cookie: ([] as string[]).concat(signedIn.headers["Set-Cookie"])[0].split(";")[0],
     },
   };
-  const adminId = accountForRequest(admin).userId;
-  const artist = (await call(routes["GET /api/accounts/admin"], admin)).body.accounts.find(
+  const adminId = accountForRequest(admin)!.userId;
+  const artist = (await call(routes["GET /api/accounts/admin"], admin)).body!.accounts.find(
     (account) => account.username === "artist",
-  );
-  const bearer = (token, method, routePath) => ({
+  )!;
+  const bearer = (token: string, method: string, routePath: string) => ({
     ...local(),
     method,
     path: routePath,
     headers: { ...local().headers, authorization: `Bearer ${token}` },
   });
-  const internal = (accountId, method, routePath) =>
+  const internal = (accountId: string, method: string, routePath: string) =>
     mcpAccount(accountId, { internal: true }, method, routePath);
 
   assert.equal(mcpAdminRouteAllowed("POST", "/api/library/imports"), true);
@@ -565,8 +602,9 @@ test("MCP admin routes take only an administrator's own token, or a gateway-link
   ])
     assert.equal(mcpAdminRouteAllowed(method, routePath), false, `${method} ${routePath}`);
 
-  const adminToken = (await call(routes["POST /api/accounts/mcp-token"], admin)).body.token;
+  const adminToken = (await call(routes["POST /api/accounts/mcp-token"], admin)).body!.token;
   const asAdmin = accountForRequest(bearer(adminToken, "POST", "/api/library/imports"));
+  assert.ok(asAdmin);
   assert.equal(asAdmin.credential, "mcp-admin");
   assert.equal(canAdmin({ studioAccount: asAdmin }), true);
   assert.equal(fromChat(asAdmin), true);
@@ -576,25 +614,28 @@ test("MCP admin routes take only an administrator's own token, or a gateway-link
     ...bearer(adminToken, "DELETE", `/api/accounts/users/${adminId}`),
     params: { id: adminId },
   });
-  assert.equal(own.statusCode, 400, own.body.error);
-  assert.equal(accountForRequest(bearer(adminToken, "GET", "/api/models")).credential, "mcp-token");
+  assert.equal(own.statusCode, 400, own.body!.error);
+  assert.equal(
+    accountForRequest(bearer(adminToken, "GET", "/api/models"))!.credential,
+    "mcp-token",
+  );
   assert.equal(
     (
       await call(
         routes["GET /api/accounts/status"],
         bearer(adminToken, "GET", "/api/accounts/status"),
       )
-    ).body.account.role,
+    ).body!.account.role,
     "administrator",
     "MCP's access() reads the account's own role and features",
   );
   assert.equal(
-    accountForRequest(bearer(adminToken, "GET", "/api/reference-assets/asset-1/media")).credential,
+    accountForRequest(bearer(adminToken, "GET", "/api/reference-assets/asset-1/media"))!.credential,
     "mcp-token",
     "an upload's pixels, for its owner",
   );
   assert.equal(
-    accountForRequest(bearer(adminToken, "POST", "/api/gallery/import")).credential,
+    accountForRequest(bearer(adminToken, "POST", "/api/gallery/import"))!.credential,
     "mcp-token",
     "a scripted import into the account's own uploads",
   );
@@ -660,11 +701,11 @@ test("MCP admin routes take only an administrator's own token, or a gateway-link
 
   // The switch is off by default: a gateway-linked administrator's MCP calls stay out.
   assert.equal(
-    (await call(routes["GET /api/accounts/admin"], admin)).body.gateway.adminTools,
+    (await call(routes["GET /api/accounts/admin"], admin)).body!.gateway.adminTools,
     false,
   );
   assert.equal(internal(adminId, "POST", "/api/library/imports"), null);
-  assert.equal(internal(adminId, "POST", "/api/generate").credential, "mcp-token");
+  assert.equal(internal(adminId, "POST", "/api/generate")!.credential, "mcp-token");
   const refused = await call(routes["POST /api/accounts/gateway-admin"], {
     ...local({ on: true }),
     socket: { remoteAddress: "192.168.1.30" },
@@ -676,18 +717,18 @@ test("MCP admin routes take only an administrator's own token, or a gateway-link
     400,
   );
   assert.equal(
-    (await call(routes["POST /api/accounts/gateway-admin"], { ...admin, body: { on: true } })).body
+    (await call(routes["POST /api/accounts/gateway-admin"], { ...admin, body: { on: true } })).body!
       .adminTools,
     true,
   );
-  assert.equal(internal(adminId, "POST", "/api/library/imports").credential, "mcp-admin");
+  assert.equal(internal(adminId, "POST", "/api/library/imports")!.credential, "mcp-admin");
   assert.equal(internal(artist.id, "POST", "/api/library/imports"), null);
   await call(routes["POST /api/accounts/gateway-admin"], { ...admin, body: { on: false } });
   assert.equal(internal(adminId, "POST", "/api/library/imports"), null);
 });
 
 test("behind the proxy, one client's wrong passwords lock out only that client", async () => {
-  const via = (client, password) => ({
+  const via = (client: string, password: string) => ({
     socket: { remoteAddress: "10.42.0.7" },
     headers: {
       host: "studio.example.test",
@@ -707,11 +748,11 @@ test("behind the proxy, one client's wrong passwords lock out only that client",
     routes["POST /api/accounts/sign-in"],
     via("198.51.100.2", "a secure recovery password"),
   );
-  assert.equal(other.statusCode, 200, other.body.error);
+  assert.equal(other.statusCode, 200, other.body!.error);
 });
 
 test("tailnet clients are never locked out, even behind one proxy address", async () => {
-  const via = (headers, password) => ({
+  const via = (headers: Record<string, unknown>, password: string) => ({
     socket: { remoteAddress: "10.42.0.7" },
     headers: { host: "studio.example.test", ...headers },
     body: { username: "recovery", password },
@@ -727,7 +768,7 @@ test("tailnet clients are never locked out, even behind one proxy address", asyn
       routes["POST /api/accounts/sign-in"],
       via(headers, "a secure recovery password"),
     );
-    assert.equal(signedIn.statusCode, 200, signedIn.body.error);
+    assert.equal(signedIn.statusCode, 200, signedIn.body!.error);
   }
   // Cloudflare naming a tailnet-looking address is still someone on the internet.
   const internet = { "x-forwarded-for": "100.64.0.9", "cf-connecting-ip": "100.64.0.9" };
@@ -745,7 +786,8 @@ test("MCP's in-process calls meet the gate a request with the same credential me
   const { directRoute } = await import("../domain/direct-route.ts");
   const { registerSuggestionRoutes } = await import("../domain/suggestions.ts");
   const { createMcpDomainRequest } = await import("../mcp/studio-requests.ts");
-  const artist = listAccounts().find((account) => account.username === "artist");
+  const artist = listAccounts().find((account) => account.username === "artist")!;
+  assert.ok(artist);
   const token = rotateAccountMcpToken(artist.id).token;
   const app = {};
   const reviewedRoutes = [
@@ -784,25 +826,37 @@ test("MCP's in-process calls meet the gate a request with the same credential me
   ])
     directRoute(app, method, route, (account, { params, query, body }) => ({
       status: 200,
-      payload: { owner: account.userId, params, query: { ...query }, body },
+      payload: { owner: account!.userId, params, query: { ...query }, body },
     }));
   let assistantOn = true;
-  const assistantCalls = [];
+  const assistantCalls: {
+    action: string;
+    owner: string;
+    body: Record<string, unknown>;
+    signal?: AbortSignal;
+  }[] = [];
   const answer =
-    (action) =>
-    async (owner, body, { signal }) => {
+    (action: string) =>
+    async (
+      owner: string,
+      body: Record<string, unknown>,
+      { signal }: { signal?: AbortSignal } = {},
+    ) => {
       assistantCalls.push({ action, owner, body, signal });
       return { action, owner };
     };
   registerSuggestionRoutes(app, {
-    suggestions: { inspect: answer("inspect"), suggest: answer("suggest") },
+    suggestions: {
+      inspect: answer("inspect"),
+      suggest: answer("suggest"),
+    } as unknown as Parameters<typeof registerSuggestionRoutes>[1]["suggestions"],
     refusal: () => (assistantOn ? "" : "The prompt assistant is off for this account."),
   });
-  const generated = [];
+  const generated: { input: unknown; owner: string; scope: unknown; origin: unknown }[] = [];
   const call = createMcpDomainRequest({
     app,
     admit: async (input, account, scope, origin) => {
-      generated.push({ input, owner: account.userId, scope, origin });
+      generated.push({ input, owner: account!.userId, scope, origin });
       return { status: 200, payload: {} };
     },
     ownsItem: (owner, id) => owner === artist.id && id === "artist-result-2",
@@ -829,7 +883,8 @@ test("MCP's in-process calls meet the gate a request with the same credential me
     for (const credential of [{ token }, { internal: true }]) {
       const answer = await call(method, route, { title: "Study" }, artist.id, credential);
       assert.equal(answer.status, 200, `${method} ${route}`);
-      assert.equal(answer.payload.owner, artist.id);
+      assert.ok("payload" in answer);
+      assert.equal((answer.payload as { owner: string }).owner, artist.id);
     }
   }
   const body = { jobId: "job-1", itemId: "item-2" };

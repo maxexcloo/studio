@@ -11,9 +11,12 @@ import sharp from "sharp";
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-references-"));
 process.env.STUDIO_DATA_DIR = temporary;
-const referenceAssets = await import(`./references.ts?test=${Date.now()}`);
+const referenceAssets = (await import(
+  `./references.ts?test=${Date.now()}`
+)) as typeof import("./references.ts");
 const { pageGallery } = await import("../gallery/store.ts");
-const upload = async (...args) => (await referenceAssets.saveUpload(...args)).asset;
+const upload = async (...args: Parameters<typeof referenceAssets.saveUpload>) =>
+  (await referenceAssets.saveUpload(...args)).asset;
 
 test("an upload becomes its owner's uploaded gallery image, listed only under Uploads", async () => {
   const buffer = await sharp({
@@ -37,11 +40,11 @@ test("an upload becomes its owner's uploaded gallery image, listed only under Up
   assert.equal(asset.width, 32);
   assert.equal(asset.height, 24);
   assert.equal(
-    pageGallery({}).items.some((listed) => listed.id === item.id),
+    pageGallery({}).items!.some((listed) => listed.id === item.id),
     false,
   );
   assert.deepEqual(
-    pageGallery({ uploads: true }).items.map((listed) => listed.id),
+    pageGallery({ uploads: true }).items!.map((listed) => listed.id),
     [item.id],
   );
   assert.deepEqual(
@@ -76,7 +79,7 @@ test("uploaded images and byte reads are limited to their account owner", async 
 });
 
 test("text tools share a prepared still for the same result, account and rendition", async () => {
-  const save = async (background) => {
+  const save = async (background: string) => {
     const buffer = await sharp({ create: { width: 750, height: 500, channels: 3, background } })
       .png()
       .toBuffer();
@@ -92,6 +95,7 @@ test("text tools share a prepared still for the same result, account and renditi
   assert.equal(await referenceAssets.smallImage(item, true), null);
   const image = await original;
   const variant = await referenceAssets.smallImage(withUpscale, true);
+  assert.ok(image && variant);
   assert.equal(image.mime, "image/jpeg");
   assert.equal((await sharp(Buffer.from(image.data, "base64")).metadata()).width, 512);
   assert.notEqual(variant.data, image.data);
@@ -108,13 +112,11 @@ test("an unseen Dream result is its owner's reference, as Dream animates it", as
     { buffer, name: "dream.png", mime: "image/png" },
     "dreamer",
   );
-  item.dream = { state: "unseen" };
+  (item as typeof item & { dream?: { state: string } }).dream = { state: "unseen" };
   const owner = { userId: "dreamer", role: "user" };
   assert.equal(referenceAssets.referenceAssetForAccount(owner, item.id).galleryItemId, item.id);
-  assert.equal(
-    referenceAssets.referenceExistsForAccount({ userId: "someone", role: "user" }, item.id),
-    false,
-  );
+  const other = { userId: "someone", role: "user" };
+  assert.equal(referenceAssets.referenceExistsForAccount(other, item.id), false);
 });
 
 test("a multipart upload streams to disk and its temporary file is moved into place", async () => {
@@ -134,8 +136,14 @@ test("a multipart upload streams to disk and its temporary file is moved into pl
   const req = Object.assign(Readable.from([body]), {
     headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
   });
-  const upload = await referenceAssets.readMultipartUpload(req);
-  assert.equal(upload.buffer, undefined, "the upload is not held in memory");
+  const upload = await referenceAssets.readMultipartUpload(
+    req as Parameters<typeof referenceAssets.readMultipartUpload>[0],
+  );
+  assert.equal(
+    "buffer" in upload ? upload.buffer : undefined,
+    undefined,
+    "the upload is not held in memory",
+  );
   assert.deepEqual(fs.readFileSync(upload.file), image);
   const { asset } = await referenceAssets.saveUpload(upload, "account-s");
   assert.equal(fs.existsSync(upload.file), false);
@@ -172,9 +180,10 @@ test("staging resizes every slot before upload, keeps originals, and reuses cont
     name: "portrait.png",
     mime: "image/png",
   });
-  const uploads = [];
-  t.mock.method(globalThis, "fetch", async (_url, init) => {
+  const uploads: { name: string; buffer: Buffer }[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: { body: FormData }) => {
     const file = init.body.get("image");
+    assert.ok(file instanceof File);
     uploads.push({ name: file.name, buffer: Buffer.from(await file.arrayBuffer()) });
     return new Response(JSON.stringify({ name: file.name }), {
       headers: { "content-type": "application/json" },
@@ -191,6 +200,7 @@ test("staging resizes every slot before upload, keeps originals, and reuses cont
   assert.equal(staged.length, 2);
   assert.equal(staged[0].comfyName, staged[1].comfyName, "content-named resized uploads");
   for (const item of staged) {
+    assert.ok(item.width && item.height);
     assert.equal(item.temporary, undefined);
     assert.ok(item.width * item.height <= 1024 ** 2);
     assert.equal(item.width % 8, 0);
@@ -211,19 +221,19 @@ test("staging resizes every slot before upload, keeps originals, and reuses cont
     },
   );
   assert.equal(off[0].temporary, undefined);
-  assert.deepEqual(uploads.at(-1).buffer, source);
+  assert.deepEqual(uploads.at(-1)!.buffer, source);
   await referenceAssets.stageReferenceAssetsForAccount("primary", undefined, refs.slice(0, 1));
-  assert.deepEqual(uploads.at(-1).buffer, source, "upscale operations keep full resolution");
+  assert.deepEqual(uploads.at(-1)!.buffer, source, "upscale operations keep full resolution");
 
   await referenceAssets.stageReferenceAssetsForAccount("primary", undefined, refs, {
     generation: { ...generation, inpaint: { mask: "painted" } },
   });
   assert.deepEqual(
-    uploads.at(-2).buffer,
+    uploads.at(-2)!.buffer,
     source,
     "inpaint source and mask retain their coordinate system",
   );
-  assert.notDeepEqual(uploads.at(-1).buffer, source, "additional references still resize");
+  assert.notDeepEqual(uploads.at(-1)!.buffer, source, "additional references still resize");
   const owned = await referenceAssets.stageReferenceAssetsForAccount("primary", undefined, refs, {
     generation,
     unique: true,
@@ -290,7 +300,7 @@ test("a video's last frame is referenced only by its owner and only for finished
       clip: true,
     });
     assert.equal(clip.galleryItemId, "extend-video");
-    const exists = (account, id, kind) =>
+    const exists = (account: typeof owner, id: string, kind: string) =>
       referenceAssets.referenceExistsForAccount(account.studioAccount, id, kind);
     assert.equal(exists(owner, "extend-video", "video"), true);
     assert.equal(exists(owner, clip.id, "audio"), true);
@@ -337,9 +347,9 @@ test("a video upload is an uploaded gallery video, used by its first frame and r
   assert.equal(item.type, "video");
   assert.equal(item.uploaded, true);
   assert.equal(item.mime, "video/mp4");
-  assert.match(item.outputName, /\.mp4$/);
+  assert.match(item.outputName!, /\.mp4$/);
   assert.deepEqual([item.width, item.height], [64, 48]);
-  assert.ok(item.durationMs >= 900);
+  assert.ok(item.durationMs! >= 900);
   assert.match(asset.id, /^gallery:.+:frame-0$/);
   assert.equal(asset.mime, "image/png");
   const owner = { studioAccount: { userId: "account-v", role: "user" } };

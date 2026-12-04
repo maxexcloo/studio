@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
+import type { ImageChangeAction } from "../../shared/suggestions.ts";
 import { temporaryFolder } from "../fixtures/temporary.ts";
 import { seedStyles } from "./assistant-presets.ts";
 import { createPromptStyleStore } from "./prompt-styles.ts";
@@ -20,7 +21,7 @@ test("a folder without styles has the seed until the first save records it", () 
     style.id === "concise" ? { ...style, label: "Short", enabled: false } : style,
   );
   const saved = styles.save(next, { by: "admin", baseHash: seeded.hash });
-  assert.equal(saved.meta.version, 2);
+  assert.equal(saved.meta!.version, 2);
   assert.deepEqual(
     styles.versions().map(({ version, origin }) => [version, origin]),
     [
@@ -30,8 +31,8 @@ test("a folder without styles has the seed until the first save records it", () 
   );
   // A disabled style leaves the menu and rewrites; Custom stays last.
   assert.equal(styles.style("improve", "concise"), null);
-  assert.equal(styles.usable("improve").at(-1).id, "custom");
-  assert.equal(styles.list().styles.find((style) => style.id === "concise").label, "Short");
+  assert.equal(styles.usable("improve").at(-1)!.id, "custom");
+  assert.equal(styles.list().styles.find((style) => style.id === "concise")!.label, "Short");
 });
 
 test("a stale edit is refused, and revert restores an earlier version as a new one", () => {
@@ -41,7 +42,7 @@ test("a stale edit is refused, and revert restores an earlier version as a new o
   assert.throws(() => styles.save(seed, { baseHash: hash }), { status: 409 });
   const reverted = styles.revert(1, { baseHash: styles.list().hash });
   assert.equal(reverted.styles.length, seed.length);
-  assert.equal(reverted.meta.version, 3);
+  assert.equal(reverted.meta!.version, 3);
 });
 
 test("each kind sorts enabled labels before Custom, and the default falls back to the first style", () => {
@@ -49,8 +50,9 @@ test("each kind sorts enabled labels before Custom, and the default falls back t
   const { styles: seed } = styles.list();
   const enhance = seed.find((style) => style.id === "enhance");
   const rest = seed.filter((style) => style !== enhance);
-  styles.save([...rest].reverse().concat({ ...enhance, enabled: false }));
-  const ids = (kind) => styles.usable(kind).map((style) => style.id);
+  styles.save([...rest].reverse().concat({ ...enhance!, enabled: false }));
+  const ids = (kind: Parameters<typeof styles.usable>[0]) =>
+    styles.usable(kind).map((style) => style.id);
   assert.deepEqual(ids("improve"), [
     ...rest.filter((style) => style.kind === "improve").map((style) => style.id),
     "guide",
@@ -88,7 +90,7 @@ test("each kind sorts enabled labels before Custom, and the default falls back t
     "wider",
   ]);
   // An ID may repeat across kinds: cinematic identifies both a rewrite style and a motion theme.
-  assert.equal(styles.style("animate", "cinematic").label, "Motivated Camera Move");
+  assert.equal(styles.style("animate", "cinematic")!.label, "Motivated Camera Move");
   assert.equal(styles.defaultId(), rest[0].id);
 });
 
@@ -110,6 +112,7 @@ test("system styles are always offered, in order before Custom, and are never st
   );
   for (const id of ["guide", "structure"]) {
     const style = styles.style("improve", id);
+    assert.ok(style);
     assert.equal(style.system, true);
     assert.ok(style.label && style.description && style.instruction);
     assert.equal(
@@ -132,7 +135,7 @@ test("a modifier is not listed as a theme, resolves by ID, and must be animate",
     modifier: true,
   };
   const saved = styles.save([...seed, modifier], { baseHash: hash });
-  assert.equal(saved.styles.find((style) => style.id === "slow-burn").modifier, true);
+  assert.equal(saved.styles.find((style) => style.id === "slow-burn")!.modifier, true);
   assert.equal(
     styles.usable("animate").some((style) => style.id === "slow-burn"),
     false,
@@ -141,18 +144,18 @@ test("a modifier is not listed as a theme, resolves by ID, and must be animate",
     styles.modifiers().map((style) => style.id),
     ["slow-burn"],
   );
-  assert.equal(styles.style("animate", "slow-burn").label, "Slow Burn");
+  assert.equal(styles.style("animate", "slow-burn")!.label, "Slow Burn");
   // A change style never keeps the flag.
   const unchanged = styles.save(
     [...saved.styles, { ...modifier, id: "slow-change", kind: "change", actions: ["edit"] }],
     { baseHash: saved.hash },
   );
-  assert.equal(unchanged.styles.find((style) => style.id === "slow-change").modifier, undefined);
+  assert.equal(unchanged.styles.find((style) => style.id === "slow-change")!.modifier, undefined);
 });
 
 test("change templates send a complete request for the actions they target", () => {
   const styles = store();
-  const allows = (action) =>
+  const allows = (action: ImageChangeAction) =>
     styles.usable("change").filter((style) => style.actions?.includes(action));
   assert.ok(allows("edit").some(({ id }) => id === "repair-detail"));
   assert.ok(allows("recreate").some(({ id }) => id === "new-angle"));
@@ -172,8 +175,8 @@ test("a chat draft stays AI-Drafted until approved", () => {
   const { styles: seed, hash: seedHash } = styles.list();
   const draft = styles.save(seed.slice(0, 2), { origin: "chat", aiDrafted: true });
   assert.throws(() => styles.approve({ by: "admin", baseHash: seedHash }), { status: 409 });
-  assert.equal(styles.list().meta.aiDrafted, true);
-  assert.equal(styles.approve({ by: "admin", baseHash: draft.hash }).meta.aiDrafted, false);
+  assert.equal(styles.list().meta!.aiDrafted, true);
+  assert.equal(styles.approve({ by: "admin", baseHash: draft.hash }).meta!.aiDrafted, false);
 });
 
 test("styles need a kind, their own IDs, a name, a brief, an instruction and one audience", () => {

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { MediaItem } from "../../shared/media.ts";
 import { temporaryFolder } from "../fixtures/temporary.ts";
 
 // Each test file runs in its own process, so this folder stays here.
-process.env.STUDIO_DATA_DIR = temporaryFolder("studio-dream-gallery-");
+const dataDir = temporaryFolder("studio-dream-gallery-");
+process.env.STUDIO_DATA_DIR = dataDir;
 const {
   filterVisibleGallery,
   galleryItems,
@@ -23,13 +25,13 @@ const { Store } = await import("../domain/store.ts");
 const queue = new Store(openDatabase(":memory:"));
 
 const mark = { prompt: "a fox at dawn", why: "You star foxes.", at: new Date().toISOString() };
-const item = (id, dream) => ({
+const item = (id: string, dream?: NonNullable<MediaItem["dream"]>["state"]) => ({
   id,
   url: `/media/${id}.png`,
   jobId: `job-${id}`,
   ownerId: "alice",
-  type: "image",
-  status: "done",
+  type: "image" as const,
+  status: "done" as const,
   prompt: id,
   createdAt: new Date().toISOString(),
   ...(dream ? { dream: { ...mark, state: dream } } : {}),
@@ -43,9 +45,9 @@ test("Dream results stay out of the gallery, its delta and MCP job reads until k
     ownerId: "alice",
     dream: { ...mark, state: "unseen" },
   });
-  assert.equal(pending.dream.state, "unseen");
+  assert.equal(pending.dream!.state, "unseen");
   setGallery([item("mine"), item("unseen", "unseen"), item("gone", "discarded"), pending]);
-  const shown = () => pageGallery({}).items.map((entry) => entry.id);
+  const shown = () => pageGallery({}).items!.map((entry) => entry.id);
   assert.deepEqual(shown(), ["mine"]);
   assert.deepEqual(
     filterVisibleGallery([item("a", "unseen"), item("b", "kept"), item("c")]).map(
@@ -55,7 +57,12 @@ test("Dream results stay out of the gallery, its delta and MCP job reads until k
   );
   // Captions still read Dream's pool, so a discard teaches what it showed.
   assert.ok(hasGalleryMedia(item("d", "discarded")));
-  const alice = { userId: "alice", role: "user", authenticated: true, features: { gallery: true } };
+  const alice = {
+    userId: "alice",
+    role: "user" as const,
+    authenticated: true,
+    features: { gallery: true },
+  };
   assert.deepEqual(galleryJobResponse(queue, alice, "job-unseen").payload.items, []);
 
   // A change to an unkept result keeps it out of the gallery.
@@ -96,12 +103,15 @@ test("An explicit Dream source is finished, unseen and owned by the caller", () 
   for (const id of ["draft", "gone", "running"]) {
     assert.equal(unseenDreamItem("alice", id), undefined);
   }
-  assert.deepEqual(pageGallery({ ownerId: "alice" }).items, []);
+  assert.deepEqual(
+    pageGallery({ ownerId: "alice" } as Parameters<typeof pageGallery>[0]).items,
+    [],
+  );
 });
 
 test("Dream reads its results, an owner's liked items and a chat's items by query", () => {
   const projectItem = item("kept", "kept");
-  projectItem.dream.projectId = "coast";
+  Object.assign(projectItem.dream!, { projectId: "coast" });
   setGallery([
     item("plain"),
     { ...item("liked"), rating: "liked" },
@@ -112,7 +122,7 @@ test("Dream reads its results, an owner's liked items and a chat's items by quer
     { ...item("bobs"), ownerId: "bob", rating: "liked" },
     { ...item("bobs-kept", "kept"), ownerId: "bob" },
   ]);
-  const ids = (query) =>
+  const ids = (query: Record<string, unknown>) =>
     galleryItems({ ownerId: "alice", ...query })
       .map((entry) => entry.id)
       .sort();
@@ -136,7 +146,7 @@ test("A gallery rating rolls back with its enclosing judgement", () => {
   const rating = () => galleryItems({ ids: [saved.id] })[0].rating;
   assert.throws(
     () =>
-      runtimeTransaction(process.env.STUDIO_DATA_DIR, () => {
+      runtimeTransaction(dataDir, () => {
         assert.equal(setGalleryRatings([saved.id], "liked", "alice").length, 1);
         assert.equal(rating(), "liked");
         throw new Error("Judgement could not be saved.");
