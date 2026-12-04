@@ -318,21 +318,6 @@ function Browser({
               label: search.view === "models" ? "Search Civitai" : "Search Creators",
               value: text,
               onChange: setText,
-              view: search.view === "models" && (
-                <BrowserViewMenu
-                  label="Search View"
-                  iconOnly
-                  position="bottom-end"
-                  sorts={sorts}
-                  periods={civitaiPeriods}
-                  timed={timed}
-                  value={views.search}
-                  onChange={(view) => {
-                    remember("search", view);
-                    if (search.query) change(view);
-                  }}
-                />
-              ),
             }
       }
       actions={

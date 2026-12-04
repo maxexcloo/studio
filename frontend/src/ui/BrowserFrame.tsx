@@ -63,7 +63,6 @@ export function BrowserFrame({
     onChange: (value: string) => void;
     /** Enter runs the search, where typing alone doesn't. */
     onSubmit?: () => void;
-    view?: ReactNode;
   };
   headerActions?: ReactNode;
   actions?: ReactNode;
@@ -187,10 +186,7 @@ export function BrowserFrame({
             )}
           </Modal.Title>
           {searchOpen ? (
-            <>
-              {field}
-              {search?.view}
-            </>
+            field
           ) : (
             <>
               <Group gap="xs" wrap="nowrap" flex={1} miw={0}>
@@ -230,10 +226,7 @@ export function BrowserFrame({
                     </ActionIcon>
                   </Tooltip>
                 ) : (
-                  <Group gap={4} wrap="nowrap" flex={1} miw={0} maw={360} justify="flex-end">
-                    {field}
-                    {search.view}
-                  </Group>
+                  field
                 ))}
             </>
           )}
