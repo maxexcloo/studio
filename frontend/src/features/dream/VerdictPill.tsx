@@ -147,11 +147,7 @@ function PassButton({
   );
 }
 
-/**
- * The verdicts in one floating pill at the same place for every card: Undo and Report, then Pass,
- * Like and Accept with their live names, then Animate and AI, the four flanking controls one size.
- * Nothing folds into a menu; small screens shrink the controls instead.
- */
+/** The same fitted rating bar on the deck and in Media Alone. */
 export function VerdictPill({
   card,
   item,
@@ -163,7 +159,7 @@ export function VerdictPill({
   takesReason,
   assistant,
 }: {
-  card?: DeckCard;
+  card: DeckCard;
   item?: MediaItem;
   names: Record<DeckVerdict, string>;
   descriptions: Record<DeckVerdict, string>;
@@ -177,48 +173,40 @@ export function VerdictPill({
   return (
     <div
       role="group"
-      aria-label={card?.kind === "library" ? "Rating Actions" : "Dream Actions"}
+      aria-label={card.kind === "library" ? "Rating Actions" : "Dream Actions"}
       className={classes.pill}
     >
-      <div className={classes.supporting} data-side="lead">
-        <DeckUndo disabled={!canUndo} onClick={undo} />
-        {item && <DreamReport key={`report:${item.id}`} item={item} />}
-      </div>
-      {card && (
-        <div className={classes.answers}>
-          {takesReason ? (
-            <PassButton
-              cardKey={card.key}
-              label={names.pass}
-              description={descriptions.pass}
-              act={act}
-            />
-          ) : (
-            <VerdictButton
-              verdict="pass"
-              label={names.pass}
-              description={descriptions.pass}
-              onClick={() => act("pass")}
-            />
-          )}
-          <VerdictButton
-            verdict="like"
-            label={names.like}
-            description={descriptions.like}
-            onClick={() => act("like")}
-          />
-          <VerdictButton
-            verdict="accept"
-            label={names.accept}
-            description={descriptions.accept}
-            onClick={() => act("accept")}
-          />
-        </div>
+      <DeckUndo disabled={!canUndo} onClick={undo} />
+      {item && <DreamReport key={`report:${item.id}`} item={item} />}
+      {takesReason ? (
+        <PassButton
+          cardKey={card.key}
+          label={names.pass}
+          description={descriptions.pass}
+          act={act}
+        />
+      ) : (
+        <VerdictButton
+          verdict="pass"
+          label={names.pass}
+          description={descriptions.pass}
+          onClick={() => act("pass")}
+        />
       )}
-      <div className={classes.supporting} data-side="trail">
-        {item && <DreamAnimate key={`animate:${item.id}`} item={item} />}
-        {assistant}
-      </div>
+      <VerdictButton
+        verdict="like"
+        label={names.like}
+        description={descriptions.like}
+        onClick={() => act("like")}
+      />
+      <VerdictButton
+        verdict="accept"
+        label={names.accept}
+        description={descriptions.accept}
+        onClick={() => act("accept")}
+      />
+      {item && <DreamAnimate key={`animate:${item.id}`} item={item} />}
+      {assistant}
     </div>
   );
 }

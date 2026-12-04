@@ -1,15 +1,12 @@
-import { ActionIcon, Button, Group, Progress, Stack, Text } from "@mantine/core";
+import { Group, Menu, Progress, Stack, Text } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 
 import { dreamLimitReached } from "../../../../shared/dream";
 import { post } from "../../api";
-import { ChipPopup } from "../../ui/ChipPopup";
 import { icons } from "../../ui/icons";
 import { type Dream, type DreamMedia, dreamQuery, dreamQuota } from "./queries";
 
 export function DreamAllocation({ dream }: { dream: Dream }) {
-  const [opened, setOpened] = useState(false);
   const client = useQueryClient();
   const reset = useMutation({
     mutationFn: (kind: DreamMedia) => post<Dream>("/api/dream/reset-limit", { kind }),
@@ -51,37 +48,28 @@ export function DreamAllocation({ dream }: { dream: Dream }) {
         capped: dreamLimitReached(settings, usage, kind),
       };
     });
-  if (!settings.enabled || !allocations.some(({ capped, hardCapped }) => capped || hardCapped))
-    return null;
+  if (!settings.enabled || !allocations.length) return null;
+  const reached = allocations.some(({ capped, hardCapped }) => capped || hardCapped);
 
   return (
-    <ChipPopup
-      title="Daily Dream Allocation"
-      actions={
+    <>
+      <Menu.Label>
+        <Group gap="xs" wrap="nowrap">
+          <icons.details
+            size={16}
+            color={reached ? "var(--mantine-color-yellow-text)" : undefined}
+            aria-hidden
+          />
+          Daily Quota
+        </Group>
+      </Menu.Label>
+      <Stack gap="xs" px="sm" pb="xs">
         <Text size="xs" c="dimmed">
           {dreamQuota(dream)}
         </Text>
-      }
-      floating
-      tooltip="Daily Dream Limit Reached"
-      position="bottom-end"
-      opened={opened}
-      onOpenedChange={setOpened}
-      target={
-        <ActionIcon
-          variant="subtle"
-          color="yellow"
-          aria-label="Dream Allocation"
-          onClick={() => setOpened(!opened)}
-        >
-          <icons.details size={18} />
-        </ActionIcon>
-      }
-    >
-      <Stack gap="sm">
-        {allocations.map(({ kind, label, limit, used, capped, hardCapped }) => (
+        {allocations.map(({ kind, label, limit, used, hardCapped }) => (
           <Stack key={kind} gap={4}>
-            <Text size="sm">{label}</Text>
+            <Text size="xs">{label}</Text>
             <Progress
               size="xs"
               value={hardCapped ? 100 : Math.min(100, (used / limit) * 100)}
@@ -92,23 +80,23 @@ export function DreamAllocation({ dream }: { dream: Dream }) {
                 Administrator's daily ceiling reached.
               </Text>
             )}
-            {capped && !hardCapped && (
-              <Group justify="flex-end">
-                <Button
-                  size="compact-sm"
-                  variant="default"
-                  aria-label={kind === "image" ? "Reset Image Limit" : "Reset Video Limit"}
-                  loading={reset.isPending && reset.variables === kind}
-                  disabled={reset.isPending && reset.variables !== kind}
-                  onClick={() => reset.mutate(kind)}
-                >
-                  Reset Limit
-                </Button>
-              </Group>
-            )}
           </Stack>
         ))}
       </Stack>
-    </ChipPopup>
+      {allocations
+        .filter(({ capped, hardCapped }) => capped && !hardCapped)
+        .map(({ kind }) => (
+          <Menu.Item
+            key={kind}
+            closeMenuOnClick={false}
+            disabled={reset.isPending}
+            leftSection={<icons.reset size={16} />}
+            onClick={() => reset.mutate(kind)}
+          >
+            {kind === "image" ? "Reset Image Limit" : "Reset Video Limit"}
+          </Menu.Item>
+        ))}
+      <Menu.Divider />
+    </>
   );
 }
