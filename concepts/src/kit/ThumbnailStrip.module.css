@@ -1,9 +1,13 @@
+/* Full width whatever the item count, so it never changes size; few items sit centred. */
 .strip {
   display: flex;
   gap: var(--space-1);
+  inline-size: 100%;
+  justify-content: safe center;
   overflow: auto hidden;
   overscroll-behavior-x: contain;
   padding: var(--space-1) var(--space-2);
+  position: relative;
   scrollbar-width: none;
 }
 

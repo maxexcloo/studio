@@ -68,8 +68,14 @@ export function useSnapIndex({
     place(element, axis, index, !first);
   }, [scroller, axis, index]);
 
-  // Items were added or removed around the index: snap back to the index's own pane at once.
-  useLayoutEffect(() => {
-    if (scroller.current) place(scroller.current, axis, current.current, false);
-  }, [scroller, axis, layoutKey]);
+  // Items were added or removed around an unchanged index: snap back to its own pane at once.
+  // When the index itself moved (a swipe), the browser is already there; re-placing would cut
+  // the momentum short and skip panes.
+  const placed = useRef(index);
+  const replace = useEffectEvent(() => {
+    const moved = placed.current !== index;
+    placed.current = index;
+    if (!moved && scroller.current) place(scroller.current, axis, index, false);
+  });
+  useLayoutEffect(() => replace(), [layoutKey]);
 }

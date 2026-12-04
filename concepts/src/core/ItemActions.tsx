@@ -1,4 +1,4 @@
-import { IconButton, Menu } from "@/kit";
+import { actionProps, IconButton, Menu } from "@/kit";
 import type { MediaItem } from "@/media/catalogue";
 
 import { runItemAction, useRegistry } from "./registry";
@@ -35,7 +35,7 @@ export function ItemActions({ item, onLeave, tone = "media" }: ItemActionsProps)
         if (action) void runItemAction(action, item, scoped);
       }}
     >
-      <IconButton icon="more" label="Item Actions" tone={tone} />
+      <IconButton {...actionProps("more")} tone={tone} />
     </Menu>
   );
 }

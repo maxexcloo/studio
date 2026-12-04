@@ -37,11 +37,10 @@
   max-block-size: calc(var(--touch) * 5);
 }
 
-/* Options float above the pill on their own glass layer, covering what is behind them, and
+/* Options float above the pill on their own solid layer, covering what is behind them, and
    never change the bar's height, so nothing shifts. */
 .options {
-  backdrop-filter: var(--glass-filter);
-  background: var(--color-glass);
+  background: var(--color-surface-raised);
   border-radius: calc(var(--touch) / 2 + var(--space-1));
   box-shadow: var(--shadow-raised);
   display: flex;

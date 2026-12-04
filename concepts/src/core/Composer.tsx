@@ -1,9 +1,9 @@
 import { type ReactNode, useEffect, useRef } from "react";
 
-import { IconButton, Menu, PromptBar } from "@/kit";
+import { actionProps, IconButton, Menu, PromptBar } from "@/kit";
 
 import { useRegistry } from "./registry";
-import { useComposerSlots, useHost } from "./Spaces";
+import { useComposerSlots, useDraft, useHost } from "./Spaces";
 
 type ComposerProps = {
   label: string;
@@ -13,11 +13,12 @@ type ComposerProps = {
   placeholder: string;
 };
 
-/** The shared composer: one prompt across spaces, with every plugin's composer tools. */
+/** The composer: its space's own draft, with every plugin's composer tools. */
 export function Composer({ label, onSubmit, options, pending, placeholder }: ComposerProps) {
   const { composerTools } = useRegistry();
-  const host = useHost();
-  const { prompt, setPrompt } = host;
+  const [prompt, setPrompt] = useDraft();
+  // Tools see this space's draft, even when another space is current.
+  const host = { ...useHost(), prompt, setPrompt };
   const slots = useComposerSlots();
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -52,6 +53,7 @@ export function Composer({ label, onSubmit, options, pending, placeholder }: Com
       tools={
         composerTools.length > 0 && (
           <Menu
+            placement="top start"
             actions={composerTools.map((tool) => ({
               icon: tool.icon,
               id: tool.id,
@@ -59,7 +61,7 @@ export function Composer({ label, onSubmit, options, pending, placeholder }: Com
             }))}
             onAction={(id) => void runTool(id)}
           >
-            <IconButton icon="plus" label="Composer Tools" />
+            <IconButton {...actionProps("add")} />
           </Menu>
         )
       }

@@ -1,5 +1,7 @@
 // The kit's public surface. Concepts and plugins import from here only.
 export { useKey } from "@/gesture/hooks";
+export { ACTIONS, type ActionId, actionProps, menuAction } from "./actions";
+export { type Appearance, setAppearance, useAppearance } from "@/platform/environment";
 export { back, navigate, useRoute } from "@/platform/router";
 export { BottomBar, Toolbar, TopBar } from "./Bars";
 export { Button, IconButton, IconToggle } from "./Button";

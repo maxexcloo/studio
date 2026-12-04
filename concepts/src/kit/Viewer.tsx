@@ -88,6 +88,7 @@ export function Viewer(props: ViewerProps) {
         void flip(media, rect, "in");
         void fade(backdrop.current, "in");
       }
+      return { animate: false, offset: element.clientHeight };
     },
   });
 

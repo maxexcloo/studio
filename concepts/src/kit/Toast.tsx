@@ -19,11 +19,17 @@ export type ToastMessage = {
   title: string;
 };
 
-const queue = new ToastQueue<ToastMessage>({ maxVisibleToasts: 3 });
+const queue = new ToastQueue<ToastMessage>({ maxVisibleToasts: 1 });
+let shown: string | undefined;
 
-/** Shows a brief, explained message at the top of the screen; returns a dismiss function. */
+/**
+ * Shows a brief, explained message below the top bar; returns a dismiss function. One toast
+ * shows at a time: a new one replaces the last, so messages never stack or repeat.
+ */
 export function toast(content: ToastMessage) {
+  if (shown) queue.close(shown);
   const key = queue.add(content, { timeout: content.action ? 8000 : 4000 });
+  shown = key;
   return () => queue.close(key);
 }
 

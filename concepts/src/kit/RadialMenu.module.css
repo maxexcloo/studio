@@ -3,6 +3,7 @@
   -webkit-touch-callout: none;
   block-size: 100%;
   display: block;
+  position: relative;
   user-select: none;
 }
 
@@ -57,13 +58,29 @@
   color: var(--color-danger);
 }
 
-.label {
+/* One label in the middle names the action under the finger, so labels never overlap. */
+.caption {
+  backdrop-filter: var(--glass-filter);
   background: var(--color-glass);
   border-radius: var(--radius-full);
-  font-size: var(--text-caption);
-  inset-block-start: 100%;
-  margin-block-start: var(--space-1);
-  padding: var(--space-px) var(--space-2);
+  color: var(--color-text);
+  font-size: var(--text-footnote);
+  font-weight: var(--weight-semibold);
+  padding: var(--space-1) var(--space-3);
   position: absolute;
+  translate: -50% -50%;
   white-space: nowrap;
+}
+
+/* The accessible path: invisible until focused, then a More button in the corner. */
+.access {
+  inset: var(--space-2) var(--space-2) auto auto;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+}
+
+.access:focus-within {
+  opacity: 1;
+  pointer-events: auto;
 }

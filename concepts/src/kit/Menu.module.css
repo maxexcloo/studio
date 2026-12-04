@@ -1,6 +1,6 @@
+/* Solid, so nothing behind an open menu shows through its items. */
 .popover {
-  backdrop-filter: var(--glass-filter);
-  background: var(--color-glass);
+  background: var(--color-surface-raised);
   border-radius: var(--radius-m);
   box-shadow: var(--shadow-raised);
   min-inline-size: calc(var(--space-16) * 3.5);

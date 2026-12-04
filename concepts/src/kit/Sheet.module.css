@@ -149,3 +149,29 @@
 .sheet[data-fit] .body {
   overflow-y: auto;
 }
+
+/* Desktop: a centred panel rather than a sheet from the bottom edge, with no drag handle; it
+   opens fully, scrolls inside, and still closes from the backdrop, Close or Escape. */
+@media (width >= 900px) and (height >= 600px) {
+  .overlay {
+    --panel-height: min(80dvh, var(--panel-max));
+  }
+
+  .sheet,
+  .sheet[data-fit] {
+    block-size: var(--panel-height);
+    border-radius: var(--radius-sheet);
+    box-shadow: var(--shadow-raised);
+    margin-block-end: calc((100dvh - var(--panel-height)) / 2);
+    scroll-margin-block-end: calc((100dvh - var(--panel-height)) / 2);
+  }
+
+  .grabber,
+  .detent {
+    display: none;
+  }
+
+  .sheet .body {
+    overflow-y: auto;
+  }
+}

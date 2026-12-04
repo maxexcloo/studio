@@ -6,7 +6,7 @@ import { meter } from "./meter";
 
 import styles from "./DebugOverlay.module.css";
 
-/** Input Hz, main-thread frame rate, worker canvas rate and long tasks, measured each second. */
+/** Input Hz (sensor samples, pointer and scroll events), main-thread frame rate, worker canvas rate and long tasks, measured each second. */
 export function DebugOverlay() {
   const on = useDebug();
   const output = useRef<HTMLOutputElement>(null);
@@ -39,7 +39,15 @@ export function DebugOverlay() {
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    // Native scrolling (pager, stages, sheets) counts as input too, one sample per scroll event.
+    const onScroll = () => {
+      meter.input += 1;
+    };
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("scroll", onScroll, { capture: true });
+    };
   }, [on]);
 
   if (!on) return null;

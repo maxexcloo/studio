@@ -1,8 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 
-import { snapTo } from "@/gesture/snapDismiss";
-
 import { IconButton } from "./Button";
 import { usePresentedSnap } from "./presented";
 import { useScheme } from "./scheme";
@@ -52,13 +50,13 @@ export function Sheet({
     isOpen,
     onOpenChange,
     onPresent: (element, body) => {
-      element.scrollTop = 0;
       const marker = body.querySelector<HTMLElement>("[data-detent]");
       const end = body.offsetTop + body.offsetHeight - element.clientHeight;
-      const first = marker ? body.offsetTop + marker.offsetTop - element.clientHeight : end;
+      const first = marker?.offsetParent
+        ? body.offsetTop + marker.offsetTop - element.clientHeight
+        : end;
       element.style.setProperty("--first-detent", `${Math.max(1, first)}px`);
-      // Next frame, so the scroll animates from the closed position the browser has just laid out.
-      requestAnimationFrame(() => snapTo(element, first));
+      return { animate: true, offset: first };
     },
   });
 

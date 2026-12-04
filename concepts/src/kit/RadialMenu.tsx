@@ -10,21 +10,23 @@ import { createPortal } from "react-dom";
 
 import { useKey } from "@/gesture/hooks";
 
+import { actionProps } from "./actions";
+import { IconButton } from "./Button";
 import { Icon } from "./Icon";
-import type { MenuAction } from "./Menu";
+import { Menu, type MenuAction } from "./Menu";
 import { useScheme } from "./scheme";
 
 import styles from "./RadialMenu.module.css";
 
 const HOLD_MS = 380;
 const SLOP = 8;
-const RADIUS = 76;
+const RADIUS = 92;
 const DEAD_ZONE = 28;
 
 type Open = { pointer: boolean; x: number; y: number };
 
 type RadialMenuProps = {
-  /** Up to six actions, placed clockwise from the top. */
+  /** Up to six actions, clockwise from the top; destructive ones are placed last, apart. */
   actions: MenuAction[];
   children: ReactNode;
   label: string;
@@ -34,8 +36,13 @@ type RadialMenuProps = {
 /**
  * A long-press radial menu: hold, slide to an action and release. Releasing near the centre
  * keeps it open for a tap. Right-click and the context-menu key open it too; Escape closes.
+ * The action named in the centre is the one under the finger. Keyboard and assistive tech get
+ * the same actions as a standard menu through a More button that shows when focused.
  */
-export function RadialMenu({ actions, children, label, onAction }: RadialMenuProps) {
+export function RadialMenu({ actions: given, children, label, onAction }: RadialMenuProps) {
+  const actions = given.toSorted(
+    (a, b) => Number(Boolean(a.destructive)) - Number(Boolean(b.destructive)),
+  );
   const scheme = useScheme();
   const trigger = useRef<HTMLDivElement>(null);
   const press = useRef({ timer: 0, x: 0, y: 0 });
@@ -126,6 +133,11 @@ export function RadialMenu({ actions, children, label, onAction }: RadialMenuPro
         role="group"
       >
         {children}
+        <span className={styles.access}>
+          <Menu actions={actions} onAction={onAction}>
+            <IconButton {...actionProps("more")} tone="media" />
+          </Menu>
+        </span>
       </div>
       {open &&
         createPortal(
@@ -136,19 +148,26 @@ export function RadialMenu({ actions, children, label, onAction }: RadialMenuPro
               role="menu"
               style={{ "--x": `${open.x}px`, "--y": `${open.y}px` } as CSSProperties}
             >
+              <span aria-hidden="true" className={styles.caption}>
+                {(hover === undefined ? undefined : actions[hover]?.label) ?? label}
+              </span>
               {actions.map((action, index) => {
                 const angle = (index / actions.length) * 2 * Math.PI;
                 return (
                   <button
+                    aria-label={action.label}
                     autoFocus={index === 0 && !open.pointer}
                     className={styles.item}
                     data-destructive={action.destructive || undefined}
                     data-hover={hover === index || undefined}
                     key={action.id}
+                    onBlur={() => setHover(undefined)}
                     onClick={(event) => {
                       event.stopPropagation();
                       choose(index);
                     }}
+                    onFocus={() => setHover(index)}
+                    onPointerEnter={() => setHover(index)}
                     role="menuitem"
                     style={
                       {
@@ -159,7 +178,6 @@ export function RadialMenu({ actions, children, label, onAction }: RadialMenuPro
                     type="button"
                   >
                     {action.icon && <Icon name={action.icon} />}
-                    <span className={styles.label}>{action.label}</span>
                   </button>
                 );
               })}

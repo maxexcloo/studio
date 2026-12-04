@@ -15,10 +15,12 @@ export type Host = {
   go: (spaceId: string) => void;
   /** Every plugin this host was given, with whether it is on. */
   plugins: { description?: string; enabled: boolean; id: string; title: string }[];
+  /** The current space's composer draft. Each space keeps its own. */
   prompt: string;
   /** Turns a plugin on or off; its contributions appear or disappear at once. */
   setPluginEnabled: (id: string, enabled: boolean) => void;
-  setPrompt: (prompt: string) => void;
+  /** Sets a space's draft: the current space unless one is named, e.g. before `go`. */
+  setPrompt: (prompt: string, spaceId?: string) => void;
 };
 
 type Contribution = {

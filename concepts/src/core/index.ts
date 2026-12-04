@@ -12,4 +12,4 @@ export {
 } from "./plugin";
 export { renderSection, useRegistry } from "./registry";
 export { LibrarySheet, SettingsSheet } from "./Sheets";
-export { Spaces, useHost } from "./Spaces";
+export { Spaces, useDraft, useHost } from "./Spaces";

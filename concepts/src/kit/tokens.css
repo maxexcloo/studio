@@ -25,6 +25,8 @@
   --measure-wide: 960px;
   --sidebar: 320px;
   --panel: 360px;
+  --panel-max: 720px;
+  --toolbar-max: 448px;
   --phone-width: 390px;
   --phone-height: 844px;
   --switch-width: 51px;
@@ -127,6 +129,10 @@
 
 [data-scheme="dark"] {
   color-scheme: dark;
+}
+
+[data-scheme="light"] {
+  color-scheme: light;
 }
 
 @media (prefers-reduced-motion: reduce) {

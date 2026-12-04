@@ -18,7 +18,7 @@ Raw values live only in `src/kit/tokens.css`.
 
 - **Spacing**: 4 px scale, `--space-1` (4) to `--space-16` (64). `Stack` lays out with steps of that scale.
 - **Type**: iOS text styles: `--text-caption` 12, `footnote` 13, `subhead` 15, `body` 17, `title3` 20, `title2` 22, `title1` 28, `large` 34. With a fine pointer, body and subhead drop to 15 and 13. Inputs never go below 16 px (iOS zoom).
-- **Colour**: `light-dark()` pairs that follow the system scheme. Edge-to-edge media surfaces and the Viewer force dark with `data-scheme="dark"`, which also sets the text colour; overlays they open (sheets, menus, dialogs) keep that scheme through `useScheme`. Never override colours per component.
+- **Colour**: `light-dark()` pairs that follow the system scheme. Edge-to-edge media surfaces and the Viewer force dark with `data-scheme="dark"`, which also sets the text colour; overlays they open (sheets, menus, dialogs) keep that scheme through `useScheme`. Never override colours per component. Settings › Appearance (`setAppearance`) forces light or dark on the whole document, or follows the system.
 - **Grouped rows**: rows and fields use `--color-row`, one step above what they sit on; sheets (`--color-sheet`) raise it again.
 - **Surfaces**: glass (`--color-glass` + `--glass-filter`) only for bars, menus and controls floating over content; solid (`--color-bg`, `--color-surface`) for everything else.
 - **Radii**: `s` 8, `m` 12, `l` 20, `sheet` 28, `full`.
@@ -36,7 +36,7 @@ Raw values live only in `src/kit/tokens.css`.
 
 ## Spaces
 
-Studio's top level is one horizontal native scroll-snap `Pager` of spaces, in plugin order: Chats, Chat, Imagine, Gallery, then Dream (its placement is under comparison). Spaces are edge to edge, rubber-band at the ends and show a quiet dot indicator that tracks the finger. `[` and `]` step on desktop, as do trackpad swipes.
+Studio's top level is one horizontal native scroll-snap `Pager` of spaces, in plugin order: Chats, Chat, Imagine, Gallery, then Dream (its placement is under comparison). Spaces are edge to edge, rubber-band at the ends and show a quiet dot indicator that tracks the finger. On desktop the arrow keys (and `[` `]`), trackpad swipes and mouse drags step one space; every dot is a full-height hit target. One flick moves one space, never two. On a pushed page the Pager stops paging and a swipe right goes Back.
 
 - The Pager owns horizontal swipes. Media inside a space steps vertically (`Stage axis="y"`); the full-screen `Viewer`, which covers the Pager, steps horizontally.
 - On phones the indicator replaces each space's top bar title; a pushed page (`onBack`) keeps its title and the indicator steps aside. Desktop keeps the same pager; whether it should show spaces as panes is open.
@@ -59,12 +59,19 @@ A plugin is `src/plugins/<id>/plugin.ts`, default-exporting `definePlugin({ id, 
 - `component` and `run` are `() => import(...)`, so code loads on first use; `renderSection` renders any section. `run` and `useHost()` give the `Host`: `go`, `prompt`, `setPrompt`, `focusComposer`, `plugins` and `setPluginEnabled`. A plugin's `description` is its line on the Plugins page; settings groups come from `SETTINGS_GROUPS`.
 - Only plugins imported in `src/plugins/enabled.ts` enter the bundle. A concept passes its own plugin list to `Spaces`. Turning a plugin off or on (Settings › Plugins) removes or restores its contributions at once; `Spaces off={[...]}` starts plugins switched off.
 
+## Names & Icons
+
+- Every action takes its label and icon from `ACTIONS` in `src/kit/actions.ts` (`actionProps`, `menuAction`): one name per action everywhere (Upscale, never Enlarge; More for every ⋯ button) and one meaning per icon. A new action is added there first, never relabelled locally.
+- Navigation rows and sections use their own icons, never an action's: no icon stands for two things.
+- Labels are Title Case; sentences (descriptions, toasts, hints) are sentence case.
+- Each space keeps its own composer draft (`useDraft`); `setPrompt(text, spaceId)` hands text to another space on purpose.
+
 ## Components
 
 - **Buttons**: one filled `primary` per state; others `secondary` or `plain`. Labels never wrap. Icon-only buttons always carry a `label`; `IconToggle` holds an on/off state. Press feedback is immediate (`--duration-instant`), release eases back.
-- **Sheets**: bottom sheets on a native scroll-snap container with detents (fractions of full height, or `"fit"`). Swipe down or tap above to dismiss; content scrolls only at the largest detent. `onBack` and `actions` navigate inside a sheet; `size="wide"` for tables.
-- **Menus**: pull-down `Menu` anchored to its trigger on every screen size; destructive items last, after a separator. `RadialMenu` is the long-press shortcut over media, never the only way to an action.
-- **Dialogs and toasts**: `ConfirmDialog` asks once before anything destructive or irreversible. `toast()` reports a result at the top with at most one action (Undo, Retry).
+- **Sheets**: bottom sheets on a native scroll-snap container with detents (fractions of full height, or `"fit"`). Swipe down or tap above to dismiss; content scrolls only at the largest detent. `onBack` and `actions` navigate inside a sheet; `size="wide"` for tables. On desktop a sheet is a centred panel with no drag handle. Opening and closing in quick succession always ends in the requested state.
+- **Menus**: pull-down `Menu` anchored to its trigger on every screen size; destructive items last, after a separator. Menus are solid, so nothing shows through them; composer menus open upwards. `RadialMenu` is the long-press shortcut over media, never the only way to an action: it names the action under the finger in its centre and offers the same actions as a More menu to keyboards and assistive tech. `Toolbar` keeps its actions in a compact centred group.
+- **Dialogs and toasts**: `ConfirmDialog` asks once before anything irreversible; what can be undone is not confirmed but offered Undo. `toast()` reports a result below the top bar with at most one action (Undo, Retry); one shows at a time, a new one replacing the last. A screen offering Undo inline does not toast it too.
 - **States**: `State` for empty, loading, paused, failed and offline, page or inline. Every non-ready state is visible, says what happened and what happens next, and offers at most one action. Nothing is blank or silent.
 - **Forms**: `Field` (single or `multiline`), `SearchField`, `Segmented`, `Slider`, `FormGroup`, `FormRow` (leading icon or thumbnail, selection check), `Switch` (with description). `Table` for tabular data.
 - **Composer**: `PromptBar` is always present where creation happens; focus or text shows its options floating above it, so expanding never moves content. Enter sends with a hardware keyboard.

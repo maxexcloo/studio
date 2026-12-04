@@ -2,7 +2,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  inset-block-start: calc(var(--safe-top) + var(--space-2));
+
+  /* Clear of the top bar, so its title and actions stay visible and usable. */
+  inset-block-start: calc(var(--safe-top) + var(--bar-height) + var(--space-2));
   inset-inline: calc(var(--safe-left) + var(--space-2)) calc(var(--safe-right) + var(--space-2));
   margin-inline: auto;
   max-inline-size: calc(var(--measure) * 0.7);

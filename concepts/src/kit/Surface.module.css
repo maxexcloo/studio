@@ -24,3 +24,11 @@
 .surface[data-edge] .body {
   padding: var(--space-0);
 }
+
+/* On short landscape screens the bars would cover a third of the media, so media sits
+   between them instead of under them. */
+@media (orientation: landscape) and (height <= 500px) {
+  .surface[data-edge] .body {
+    padding-block-end: var(--surface-bottom, var(--space-0));
+  }
+}

@@ -36,22 +36,39 @@ export function useOnline() {
   return useSyncExternalStore(subscribeOnline, () => navigator.onLine);
 }
 
-const debugListeners = new Set<() => void>();
-let debug =
-  new URLSearchParams(location.search).has("debug") || localStorage.getItem("studio-debug") === "1";
-
-export function setDebug(on: boolean) {
-  debug = on;
-  localStorage.setItem("studio-debug", on ? "1" : "0");
-  for (const listener of debugListeners) listener();
-}
-
-export function useDebug() {
-  return useSyncExternalStore(
-    (listener) => {
-      debugListeners.add(listener);
-      return () => debugListeners.delete(listener);
+/** A setting kept in this browser, readable from React and applied as it changes. */
+function storedSetting<T extends string>(key: string, initial: T, apply?: (value: T) => void) {
+  const listeners = new Set<() => void>();
+  let value = (localStorage.getItem(key) as T | null) ?? initial;
+  apply?.(value);
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+  return {
+    set: (next: T) => {
+      value = next;
+      localStorage.setItem(key, next);
+      apply?.(next);
+      for (const listener of listeners) listener();
     },
-    () => debug,
-  );
+    use: () => useSyncExternalStore(subscribe, () => value),
+  };
 }
+
+const debug = storedSetting<"off" | "on">("studio-debug", "off");
+if (new URLSearchParams(location.search).has("debug")) debug.set("on");
+
+export const setDebug = (on: boolean) => debug.set(on ? "on" : "off");
+export const useDebug = () => debug.use() === "on";
+
+export type Appearance = "dark" | "light" | "system";
+
+/** Light, dark or following the system; forces the scheme on the whole document. */
+const appearance = storedSetting<Appearance>("studio-appearance", "system", (value) => {
+  if (value === "system") delete document.documentElement.dataset.scheme;
+  else document.documentElement.dataset.scheme = value;
+});
+
+export const setAppearance = appearance.set;
+export const useAppearance = appearance.use;

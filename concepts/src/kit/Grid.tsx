@@ -18,19 +18,42 @@ type Placed = {
 };
 type Layout = { cells: Placed[]; height: number };
 
-/** Masonry: each item goes into the shortest column, at its own aspect ratio. */
+/** How far the last tile of a column may grow (cropping) so the columns end level. */
+const EVEN_ENDS = 0.4;
+
+/**
+ * Masonry: each item goes into the shortest column, at its own aspect ratio. The last tile of
+ * each column then grows to the longest column's end when that crops little, so the grid ends
+ * on a straight edge instead of ragged columns.
+ */
 function layout(items: MediaItem[], width: number, minColumn: number, gap: number): Layout {
   const columns = Math.max(1, Math.floor((width + gap) / (minColumn + gap)));
   const columnWidth = (width - gap * (columns - 1)) / columns;
   const heights = Array.from({ length: columns }, () => 0);
+  const last: Placed[] = [];
   const cells = items.map((item, index) => {
     const column = heights.indexOf(Math.min(...heights));
     const height = Math.round((columnWidth * item.height) / item.width);
     const top = heights[column] ?? 0;
     heights[column] = top + height + gap;
-    return { height, index, item, left: column * (columnWidth + gap), top, width: columnWidth };
+    const cell = {
+      height,
+      index,
+      item,
+      left: column * (columnWidth + gap),
+      top,
+      width: columnWidth,
+    };
+    last[column] = cell;
+    return cell;
   });
-  return { cells, height: Math.max(0, ...heights) - gap };
+  const end = Math.max(0, ...heights) - gap;
+  for (const cell of last) {
+    if (!cell) continue;
+    const grow = end - (cell.top + cell.height);
+    if (grow > 0 && grow <= cell.height * EVEN_ENDS) cell.height += grow;
+  }
+  return { cells, height: end };
 }
 
 export type GridHandle = {

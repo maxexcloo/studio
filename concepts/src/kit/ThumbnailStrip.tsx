@@ -14,14 +14,24 @@ type ThumbnailStripProps = {
   onIndexChange: (index: number) => void;
 };
 
-/** A row of small tiles under a Stage; the current one is marked and kept in view. */
+/**
+ * A row of small tiles under a Stage, full width and centred; the current one is marked and
+ * kept in the middle.
+ */
 export function ThumbnailStrip({ index, items, label, onIndexChange }: ThumbnailStripProps) {
   const strip = useRef<HTMLDivElement>(null);
 
+  // Centres the current tile by scrolling the strip only, never the page around it; the first
+  // placement is instant.
+  const placed = useRef(false);
   useEffect(() => {
-    if (index === undefined) return;
-    const tile = strip.current?.children[index];
-    tile?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+    const element = strip.current;
+    const tile =
+      index === undefined ? undefined : (element?.children[index] as HTMLElement | undefined);
+    if (!element || !tile) return;
+    const left = tile.offsetLeft - (element.clientWidth - tile.offsetWidth) / 2;
+    element.scrollTo({ behavior: placed.current ? "smooth" : "instant", left });
+    placed.current = true;
   }, [index]);
 
   return (

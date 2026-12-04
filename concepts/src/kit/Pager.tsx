@@ -1,7 +1,8 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useKey } from "@/gesture/hooks";
 
+import { attachPagerInput } from "./pagerInput";
 import { PaneContext } from "./pane";
 import { useSnapIndex } from "./snap";
 
@@ -34,8 +35,23 @@ export function Pager({ index, label, onIndexChange, spaces }: PagerProps) {
 
   const layoutKey = `${spaces.length}:${spaces[index]?.id}`;
   useSnapIndex({ axis: "x", index, layoutKey, onIndexChange, scroller });
-  useKey("[", () => onIndexChange(Math.max(0, index - 1)));
-  useKey("]", () => onIndexChange(Math.min(spaces.length - 1, index + 1)));
+  const step = (delta: number) =>
+    onIndexChange(Math.min(spaces.length - 1, Math.max(0, index + delta)));
+  useKey("ArrowLeft", () => step(-1));
+  useKey("ArrowRight", () => step(1));
+  useKey("[", () => step(-1));
+  useKey("]", () => step(1));
+
+  const currentIndex = useEffectEvent(() => index);
+  const changed = useEffectEvent(onIndexChange);
+  useEffect(() => {
+    if (!scroller.current) return;
+    return attachPagerInput({
+      current: () => currentIndex(),
+      onIndexChange: (next) => changed(next),
+      track: scroller.current,
+    });
+  }, []);
 
   return (
     <div className={styles.pager} data-single={spaces.length === 1 || undefined}>

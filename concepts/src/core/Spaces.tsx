@@ -7,6 +7,17 @@ import { createRegistry, RegistryContext, renderSection } from "./registry";
 
 const HostContext = createContext<Host | null>(null);
 const ComposerSlots = createContext<Set<HTMLTextAreaElement> | null>(null);
+const SpaceContext = createContext<string | null>(null);
+const DraftsContext = createContext<Record<string, string>>({});
+
+/** The composer draft of the space this component renders in, and its setter. */
+export function useDraft() {
+  const space = use(SpaceContext);
+  const drafts = use(DraftsContext);
+  const { setPrompt } = useHost();
+  if (!space) throw new Error("useDraft needs Spaces");
+  return [drafts[space] ?? "", (prompt: string) => setPrompt(prompt, space)] as const;
+}
 
 /** The host API inside spaces: the shared composer, space navigation and plugin toggles. */
 export function useHost() {
@@ -37,7 +48,7 @@ type SpacesProps = {
 export function Spaces({ initial, off = [], plugins }: SpacesProps) {
   const [disabled, setDisabled] = useState<ReadonlySet<string>>(() => new Set(off));
   const [current, setCurrent] = useState(initial);
-  const [prompt, setPrompt] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [composers] = useState(() => new Set<HTMLTextAreaElement>());
 
   const registry = createRegistry(plugins.filter((plugin) => !disabled.has(plugin.id)));
@@ -59,14 +70,14 @@ export function Spaces({ initial, off = [], plugins }: SpacesProps) {
       id,
       title,
     })),
-    prompt,
+    prompt: drafts[current] ?? "",
     setPluginEnabled: (id, enabled) => {
       const next = new Set(disabled);
       if (enabled) next.delete(id);
       else next.add(id);
       setDisabled(next);
     },
-    setPrompt,
+    setPrompt: (prompt, spaceId = current) => setDrafts({ ...drafts, [spaceId]: prompt }),
   };
 
   const spaces = registry.spaces.map((space) => ({
@@ -80,7 +91,7 @@ export function Spaces({ initial, off = [], plugins }: SpacesProps) {
           />
         }
       >
-        {renderSection(space)}
+        <SpaceContext value={space.id}>{renderSection(space)}</SpaceContext>
       </Suspense>
     ),
     id: space.id,
@@ -90,14 +101,16 @@ export function Spaces({ initial, off = [], plugins }: SpacesProps) {
   return (
     <RegistryContext value={registry}>
       <HostContext value={host}>
-        <ComposerSlots value={composers}>
-          <Pager
-            index={index}
-            label="Spaces"
-            onIndexChange={(next) => setCurrent(registry.spaces[next]?.id ?? current)}
-            spaces={spaces}
-          />
-        </ComposerSlots>
+        <DraftsContext value={drafts}>
+          <ComposerSlots value={composers}>
+            <Pager
+              index={index}
+              label="Spaces"
+              onIndexChange={(next) => setCurrent(registry.spaces[next]?.id ?? current)}
+              spaces={spaces}
+            />
+          </ComposerSlots>
+        </DraftsContext>
       </HostContext>
     </RegistryContext>
   );

@@ -10,17 +10,19 @@
 
   /* The index decides what shows, not the browser's scroll anchoring. */
   overflow-anchor: none;
-  overscroll-behavior: contain;
   scrollbar-width: none;
 }
 
+/* Contained on its own axis only, so a swipe across it reaches its parent (Viewer dismissal). */
 .track[data-axis="x"] {
   overflow: auto hidden;
+  overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
 }
 
 .track[data-axis="y"] {
   flex-direction: column;
+  overscroll-behavior-y: contain;
   overflow: hidden auto;
   scroll-snap-type: y mandatory;
 }
