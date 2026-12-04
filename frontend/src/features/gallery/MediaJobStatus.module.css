@@ -5,10 +5,10 @@
   width: 28rem;
   min-width: 0;
   max-height: calc(
-    100% - 2 * (var(--mantine-spacing-xl) + var(--mantine-spacing-md) + env(safe-area-inset-top))
+    100% - 2 * (var(--mantine-spacing-xl) + var(--mantine-spacing-md) + var(--studio-safe-top))
   );
-  margin-inline: calc(var(--mantine-spacing-md) + env(safe-area-inset-left))
-    calc(var(--mantine-spacing-md) + env(safe-area-inset-right));
+  margin-inline: calc(var(--mantine-spacing-md) + var(--studio-safe-left))
+    calc(var(--mantine-spacing-md) + var(--studio-safe-right));
 }
 
 .panel > :not(.reason) {

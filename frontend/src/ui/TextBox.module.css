@@ -10,7 +10,7 @@
 .body:not(:has(.toolbar)) {
   padding-bottom: max(
     calc(var(--keyboard-inset, 0px) + var(--mantine-spacing-md)),
-    var(--text-editor-safe-bottom, env(safe-area-inset-bottom))
+    var(--text-editor-safe-bottom, var(--studio-safe-bottom))
   );
 }
 
@@ -37,7 +37,7 @@
   padding-block: var(--mantine-spacing-sm)
     max(
       var(--mantine-spacing-md),
-      var(--text-editor-safe-bottom, env(safe-area-inset-bottom)),
+      var(--text-editor-safe-bottom, var(--studio-safe-bottom)),
       calc(var(--keyboard-inset, 0px) + var(--mantine-spacing-xs))
     );
   border-top: 1px solid var(--mantine-color-default-border);

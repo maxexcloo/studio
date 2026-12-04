@@ -3,8 +3,8 @@
 }
 /* A phone held sideways keeps the logo and menu clear of the notch. */
 .header {
-  padding-inline: max(var(--mantine-spacing-lg), env(safe-area-inset-left))
-    max(var(--mantine-spacing-lg), env(safe-area-inset-right));
+  padding-inline: max(var(--mantine-spacing-lg), var(--studio-safe-left))
+    max(var(--mantine-spacing-lg), var(--studio-safe-right));
 }
 .modes {
   position: absolute;
@@ -59,8 +59,8 @@
 }
 
 :where(:root[data-phone]) .header {
-  padding-inline: max(var(--mantine-spacing-sm), env(safe-area-inset-left))
-    max(var(--mantine-spacing-sm), env(safe-area-inset-right));
+  padding-inline: max(var(--mantine-spacing-sm), var(--studio-safe-left))
+    max(var(--mantine-spacing-sm), var(--studio-safe-right));
 }
 
 :where(:root[data-phone]) .home {

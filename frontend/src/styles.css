@@ -1,7 +1,3 @@
-:root {
-  --studio-composer-gap: 1rem;
-  --studio-header-height: calc(4.25rem * var(--mantine-scale) + env(safe-area-inset-top));
-}
 html,
 body {
   overscroll-behavior-x: none;
@@ -83,26 +79,13 @@ select {
 [data-popup][data-position^="right"] {
   transform-origin: left;
 }
-/* A popup kept inside another glass surface (not portalled) can blur only that surface, not the
-   media behind it, so it takes the solid raised colour to stay readable. */
-:not([data-portal]) > [data-popup] {
-  background: var(--studio-glass-solid) !important;
-  backdrop-filter: none !important;
-}
-/* The installed app draws under the status bar and, held sideways, beside the notch; full-screen
-   dialogs and sheets keep their content clear of both (their footers clear the home indicator). */
-:where(.mantine-Modal-content[data-full-screen]) {
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
-}
 .mantine-Notifications-root[data-position="top-right"] {
   top: calc(var(--studio-header-height) + var(--mantine-spacing-xs));
-  right: calc(var(--mantine-spacing-xs) + env(safe-area-inset-right));
+  right: calc(var(--mantine-spacing-xs) + var(--studio-safe-right));
   width: fit-content;
   max-width: min(
     20rem,
-    calc(
-      100% - var(--mantine-spacing-xs) * 2 - env(safe-area-inset-left) - env(safe-area-inset-right)
-    )
+    calc(100% - var(--mantine-spacing-xs) * 2 - var(--studio-safe-left) - var(--studio-safe-right))
   );
   overflow-wrap: anywhere;
 }
@@ -111,9 +94,6 @@ select {
 }
 :root[data-phone] .mantine-Notifications-notification {
   touch-action: pan-x;
-}
-:root[data-phone] {
-  --studio-composer-gap: 0.5rem;
 }
 
 /* The shared entrance (`animation: global(studio-enter)` in a CSS module): a fade, moving from any

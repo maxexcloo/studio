@@ -3,7 +3,6 @@
    still at its end, where they don't fit beside it; phones keep one row that scrolls sideways from
    the count. */
 .header {
-  display: flex;
   flex-wrap: wrap;
   align-items: center;
   column-gap: 8px;
@@ -14,10 +13,10 @@
 
 /* The band's own inline padding on phones. */
 :root[data-phone] .header {
-  margin-inline: calc(-1 * max(var(--app-shell-padding), env(safe-area-inset-left)))
-    calc(-1 * max(var(--app-shell-padding), env(safe-area-inset-right)));
-  padding-inline: max(var(--app-shell-padding), env(safe-area-inset-left))
-    max(var(--app-shell-padding), env(safe-area-inset-right));
+  margin-inline: calc(-1 * max(var(--app-shell-padding), var(--studio-safe-left)))
+    calc(-1 * max(var(--app-shell-padding), var(--studio-safe-right)));
+  padding-inline: max(var(--app-shell-padding), var(--studio-safe-left))
+    max(var(--app-shell-padding), var(--studio-safe-right));
 }
 
 .count {
@@ -45,7 +44,7 @@
 }
 
 /* One gap between every control, the toolbar's own, so the icons line up with its buttons above. */
-:root[data-phone] :is(.header, .quick, .actions > *) {
+:root[data-phone] :is(.header, .quick) {
   column-gap: var(--mantine-spacing-xs);
 }
 
@@ -54,27 +53,7 @@
   max-width: none;
 }
 
-:root[data-phone] .actions > * {
-  width: auto;
-  max-width: none;
-  margin-inline: auto 0;
-  overflow-x: visible;
-}
-
-/* The shared phone bar's controls share its width; on this row, sized to its content, they would
-   collapse onto their icons, so each is as wide as its touch target is tall. A width rather than a
-   flex basis, so WebKit counts it when sizing the row. */
-:root[data-phone]
-  .header
-  .actions
-  :is(:global(.mantine-ActionIcon-root), :global(.mantine-Button-root)) {
-  flex: none;
-  width: var(--ai-size, var(--button-height));
-}
-
-/* Every divider as tall as the row's icons and text, spaced only by the row's gap. */
-.divider,
-:root[data-phone] .header .actions :global(.mantine-Divider-root) {
+.divider {
   align-self: stretch;
   flex-shrink: 0;
   margin: var(--mantine-spacing-xs) 0;

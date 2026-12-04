@@ -1,13 +1,6 @@
 .controls {
-  position: absolute;
-  right: calc(var(--mantine-spacing-sm) + env(safe-area-inset-right));
-  bottom: var(--mantine-spacing-sm);
-  z-index: 3;
-  padding: 2px;
-  border: 1px solid var(--mantine-color-default-border);
-  border-radius: var(--mantine-radius-xl);
-  background: var(--studio-glass-raised);
-  backdrop-filter: var(--studio-glass-filter);
+  composes: stageControls from "../../theme.module.css";
+  --stage-controls-right-inset: var(--studio-safe-right);
 }
 /* The zoom level keeps one width as it changes. */
 .percentage {

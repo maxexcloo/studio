@@ -46,6 +46,9 @@
   border-radius: 0;
 }
 .row {
+  display: flex;
+  flex: 1;
+  min-width: 0;
   min-height: 0;
 }
 .stage {
@@ -65,8 +68,8 @@
 .bareLike {
   position: absolute;
   z-index: 2;
-  inset-inline-end: max(var(--mantine-spacing-sm), env(safe-area-inset-right));
-  inset-block-start: max(var(--mantine-spacing-sm), env(safe-area-inset-top));
+  inset-inline-end: max(var(--mantine-spacing-sm), var(--studio-safe-right));
+  inset-block-start: max(var(--mantine-spacing-sm), var(--studio-safe-top));
   background: var(--studio-glass-raised);
 }
 .card {
@@ -202,15 +205,14 @@
   display: grid;
   place-items: center;
 }
-.pick > span {
+.pickMark {
+  composes: glass from "../../theme.module.css";
   width: 30px;
   height: 30px;
   display: grid;
   place-items: center;
   border-radius: 50%;
   border: 2px solid rgb(255 255 255 / 0.55);
-  background: var(--studio-glass-raised);
-  backdrop-filter: var(--studio-glass-filter);
   color: transparent;
 }
 .pick[aria-pressed="true"] > span {
@@ -394,8 +396,7 @@
   flex: none;
   display: grid;
   place-items: center;
-  padding: 6px var(--mantine-spacing-xs)
-    calc(var(--mantine-spacing-xs) + env(safe-area-inset-bottom));
+  padding: 6px var(--mantine-spacing-xs) calc(var(--mantine-spacing-xs) + var(--studio-safe-bottom));
 }
 .dock[hidden] {
   display: none;
@@ -404,6 +405,7 @@
   container-type: inline-size;
 }
 .pill {
+  composes: glass from "../../theme.module.css";
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   column-gap: var(--mantine-spacing-md);
@@ -413,9 +415,6 @@
   padding: 4px 8px;
   border-radius: 999px;
   border: 1px solid var(--mantine-color-default-border);
-  background: var(--studio-glass-raised);
-  backdrop-filter: var(--studio-glass-filter);
-  -webkit-backdrop-filter: var(--studio-glass-filter);
   box-shadow: var(--mantine-shadow-md);
 }
 .supporting {
@@ -518,7 +517,7 @@
 .emptyUndo {
   display: flex;
   justify-content: center;
-  padding-bottom: calc(var(--mantine-spacing-xs) + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--mantine-spacing-xs) + var(--studio-safe-bottom));
 }
 /* A segment keeps the width of its name with a two-digit count, so it stays put as the count loads
    or changes; the name and count stay centred together. */

@@ -113,36 +113,20 @@ export const fullScreenRise = {
 };
 export type Rounding = Appearance["rounding"];
 
-// Translucent blurred surface for custom chrome (viewer controls, docks) that is not a Mantine
-// surface. Mantine surfaces receive it through the component defaults below.
-export const glass = {
-  background: "var(--studio-glass-raised)",
-  backdropFilter: "var(--studio-glass-filter)",
-  WebkitBackdropFilter: "var(--studio-glass-filter)",
-  borderColor: "var(--mantine-color-default-border)",
-} satisfies CSSProperties;
-// Header and navigation bars sit directly on the page background.
-const chrome = { ...glass, background: "var(--studio-glass-chrome)" } satisfies CSSProperties;
 const dropdown = {
-  ...glass,
+  borderColor: "var(--mantine-color-default-border)",
   "--popover-border-color": "var(--mantine-color-default-border)",
   boxShadow: "var(--mantine-shadow-lg)",
 } as CSSProperties;
-// Menus and wide chip popups (References, LoRAs) take the solid raised surface centred dialogs use.
-export const solidSurface = {
-  background: "var(--studio-glass-solid)",
-  backdropFilter: "none",
-  WebkitBackdropFilter: "none",
-} satisfies CSSProperties;
 // Title rows sit on their surface; dialogs scroll only their body beneath them.
 const overlayHeader = { background: "transparent" } satisfies CSSProperties;
 const overlayTitle = { fontWeight: 600 } satisfies CSSProperties;
 // A drawer that reaches the top of the screen keeps clear of the status bar in the installed app,
 // and one at a side clear of the notch when the phone is held sideways.
 const drawerInsets = ({ position = "left", size }: DrawerRootProps): CSSProperties => ({
-  ...((position !== "bottom" || size === "100%") && { paddingTop: "env(safe-area-inset-top)" }),
-  ...(position === "left" && { paddingLeft: "env(safe-area-inset-left)" }),
-  ...(position === "right" && { paddingRight: "env(safe-area-inset-right)" }),
+  ...((position !== "bottom" || size === "100%") && { paddingTop: "var(--studio-safe-top)" }),
+  ...(position === "left" && { paddingLeft: "var(--studio-safe-left)" }),
+  ...(position === "right" && { paddingRight: "var(--studio-safe-right)" }),
 });
 // A closing dialog or drawer lets presses through to what it reveals while it fades out.
 const fading = (opened: boolean): CSSProperties => (opened ? {} : { pointerEvents: "none" });
@@ -268,14 +252,16 @@ export function studioTheme({
         }),
       }),
       AppShell: AppShell.extend({
-        classNames: { header: classes.shellHeader },
+        classNames: {
+          header: classes.shellHeader,
+          aside: classes.chromeGlass,
+          footer: classes.chromeGlass,
+          navbar: classes.chromeGlass,
+        },
         styles: {
           root: {
             "--app-shell-border-color": "var(--mantine-color-default-border)",
           } as CSSProperties,
-          aside: chrome,
-          footer: chrome,
-          navbar: chrome,
         },
       }),
       // Status pills are light; filled colour is for the one primary action in a view. Labels keep
@@ -373,9 +359,9 @@ export function studioTheme({
           transitionProps: popupTransition,
           middlewares: { ...popupMiddlewares, size: { padding: 12 } },
         },
-        classNames: { dropdown: classes.menuDropdown },
+        classNames: { dropdown: `${classes.menuDropdown} ${classes.solidSurface}` },
         styles: {
-          dropdown: { ...dropdown, ...solidSurface },
+          dropdown,
           item: { minHeight: touch ? bar : 36 },
         },
       }),
@@ -459,8 +445,9 @@ export function studioTheme({
       }),
       // Paper also renders Card, Dialog, ActionBar and Modal/Drawer content.
       Paper: Paper.extend({
+        classNames: { root: classes.glass },
         styles: {
-          root: { ...glass, "--paper-border-color": "var(--mantine-color-default-border)" },
+          root: { "--paper-border-color": "var(--mantine-color-default-border)" },
         },
       }),
       // Popover also renders Menu and Combobox dropdowns (Select, Autocomplete and similar).
@@ -479,6 +466,7 @@ export function studioTheme({
           middlewares: popupMiddlewares,
           transitionProps: popupTransition,
         },
+        classNames: { dropdown: classes.glass },
         styles: { dropdown },
       }),
       // Every popover, menu and combobox dropdown renders PopoverDropdown; `data-popup` marks them
@@ -577,12 +565,11 @@ export function studioTheme({
       }),
       // A tapped tooltip lingers on touch, so touch screens show none, whatever a call's `disabled`.
       Tooltip: Tooltip.extend({
-        classNames: touch ? { tooltip: classes.touchTooltip } : {},
+        classNames: { tooltip: touch ? classes.touchTooltip : classes.glass },
         // Above every layer, the bare viewer over dialogs included.
         defaultProps: { transitionProps, disabled: touch, zIndex: getDefaultZIndex("max") },
         styles: {
           tooltip: {
-            ...glass,
             "--tooltip-bg": "var(--studio-glass-raised)",
             "--tooltip-color": "var(--mantine-color-text)",
             border: "1px solid var(--mantine-color-default-border)",

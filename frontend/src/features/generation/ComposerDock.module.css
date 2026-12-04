@@ -1,12 +1,5 @@
 .dock {
-  --composer-bottom: max(var(--studio-composer-gap), env(safe-area-inset-bottom));
-  position: fixed;
-  /* Above the header, which the open panel reaches on a short screen with the keyboard up. */
-  z-index: var(--studio-z-dock);
-  left: 50%;
-  bottom: calc(var(--composer-bottom) + var(--dock-keyboard-inset, 0px));
-  transform: translateX(-50%);
-  width: min(var(--studio-composer-width), calc(100% - 2 * var(--studio-composer-gap)));
+  composes: floatingDock from "../../theme.module.css";
 }
 
 .dock textarea {
@@ -23,27 +16,4 @@
 
 .compactSurface {
   padding: 0.5rem;
-}
-
-@media (display-mode: standalone) {
-  :where(:root[data-phone=""]) .dock {
-    --composer-bottom: var(--studio-composer-gap);
-  }
-}
-
-.dock[data-reference-drop] > .surface {
-  outline: 2px solid var(--mantine-primary-color-filled);
-  outline-offset: 3px;
-}
-
-.compactPrompt {
-  flex: 1;
-  min-width: 0;
-}
-
-.compactPrompt textarea {
-  min-height: 0;
-  line-height: 1.5rem;
-  padding-block: calc(var(--mantine-spacing-xs) - 1px);
-  padding-inline-start: calc(var(--mantine-spacing-xs) - 1px);
 }

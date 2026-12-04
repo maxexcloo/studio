@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { MediaItem } from "../../../../shared/media";
+import { ActionBarRow } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { useGenerationActions } from "../generation/GenerationProvider";
 import {
@@ -131,14 +132,10 @@ export function ViewerChrome({
 }) {
   if (hidden) return null;
   return (
-    <Group
+    <ActionBarRow
       className={classes.topBar}
       data-chrome
-      role="group"
       aria-label="Viewer Header"
-      justify="space-between"
-      align="flex-start"
-      wrap="nowrap"
       onClick={(event) => event.stopPropagation()}
     >
       <Group gap={6} wrap="nowrap" miw={0}>
@@ -174,6 +171,6 @@ export function ViewerChrome({
           </ActionIcon>
         </Tooltip>
       </Group>
-    </Group>
+    </ActionBarRow>
   );
 }

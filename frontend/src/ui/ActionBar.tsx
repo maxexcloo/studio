@@ -761,6 +761,7 @@ export function ActionBarGroups({
   menuPosition = "top",
   fit = false,
   stacked = false,
+  scroll = false,
   equal = false,
 }: {
   groups: ActionGroups;
@@ -769,6 +770,8 @@ export function ActionBarGroups({
   fit?: boolean;
   /** Groups phone controls compactly, stacking any retained names. */
   stacked?: boolean;
+  /** Keep controls at their touch width in a bar that scrolls as a whole. */
+  scroll?: boolean;
   /** Give every named choice the same share of the row. */
   equal?: boolean;
 }) {
@@ -779,7 +782,7 @@ export function ActionBarGroups({
   latest.current = new Map(actions.map((action) => [action.id, action]));
   const named = actions.filter((action) => (!phone || equal) && labelled.includes(action.id));
   // Removing a label can shrink the bar. Try the full labels again when the room grows.
-  const key = `${phone}:${actions.map((action) => `${action.id}:${action.label}`).join()}`;
+  const key = `${phone}:${named.map((action) => action.id).join()}:${actions.map((action) => `${action.id}:${action.label}`).join()}`;
   // A bar remounted with the same actions (the viewer's next item) starts from the last fit, rather
   // than laying out once per dropped name again.
   const [fitted, setFitted] = useState(() =>
@@ -833,6 +836,7 @@ export function ActionBarGroups({
       data-tight={tight || undefined}
       data-wrap={wrap || undefined}
       data-stacked={stacked || undefined}
+      data-scroll-row={scroll || undefined}
       data-equal={equal || undefined}
     >
       <BarTooltip value={tooltip}>
@@ -876,17 +880,24 @@ function BarTip({ setTip }: { setTip: { current: SetTip } }) {
   ) : null;
 }
 
-/** The viewer's floating bar surface. */
+type BarProps = ComponentProps<"div"> & { "aria-label": string };
+
+export function ActionBarRow({ className, ...props }: BarProps) {
+  return <div role="group" className={`${classes.row} ${className ?? ""}`} {...props} />;
+}
+
 export function ActionBarSurface({
   className,
+  dock,
   ...props
-}: PaperProps & ComponentProps<"div"> & { "aria-label": string }) {
+}: PaperProps & BarProps & { dock?: boolean }) {
   return (
     <Paper
       role="group"
       withBorder
       radius="xl"
       shadow="lg"
+      data-dock={dock || undefined}
       className={`${classes.bar} ${className ?? ""}`}
       {...props}
     />

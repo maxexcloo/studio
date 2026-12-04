@@ -10,7 +10,7 @@
     75dvh,
     850px,
     calc(
-      var(--dock-room, 100dvh) - 2 * var(--studio-composer-gap, 0px) - 2 * var(--mantine-spacing-md)
+      var(--dock-room, 100dvh) - 2 * var(--studio-floating-gap, 0px) - 2 * var(--mantine-spacing-md)
     )
   );
 }
