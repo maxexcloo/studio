@@ -996,6 +996,11 @@ test("Library › Presets lists what each preset holds, renames with unique name
     },
     { times: 1 },
   );
+  await page.route(
+    "**/api/user-presets/detail",
+    (route) => route.fulfill({ status: 409, json: { error: "Couldn't delete Fine Detail." } }),
+    { times: 1 },
+  );
   await page.goto("/library#presets");
   const table = page.getByRole("table", { name: "Presets", exact: true });
   await expect(table.getByRole("row", { name: /Heron/ })).toContainText("Prompt");
@@ -1018,10 +1023,12 @@ test("Library › Presets lists what each preset holds, renames with unique name
   await expect.poll(() => state.presets[0].title).toBe("Grey Heron");
   await page.getByRole("button", { name: "Actions for Fine Detail", exact: true }).click();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Delete Preset", exact: true })
-    .getByRole("button", { name: "Delete", exact: true })
-    .click();
+  const confirm = page.getByRole("dialog", { name: "Delete Preset", exact: true });
+  const remove = confirm.getByRole("button", { name: "Delete", exact: true });
+  await remove.click();
+  await expect(confirm.getByText("Couldn't delete Fine Detail.", { exact: true })).toBeVisible();
+  await remove.click();
+  await expect(confirm).toBeHidden();
   await expect.poll(() => state.presets.map((preset) => preset.id)).toEqual(["heron"]);
   await page.getByRole("button", { name: "Edit Grey Heron in Composer", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
