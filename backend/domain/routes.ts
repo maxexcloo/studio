@@ -6,6 +6,7 @@ import {
   type QueueRetryResponse,
   type UnfinishedJob,
   pendingStatuses,
+  queueCursorHeader,
   queuePromptGroup,
 } from "../../shared/queue.ts";
 import { logEvent, logWarning } from "../runtime/crash-log.ts";
@@ -135,11 +136,9 @@ export function registerQueueRoutes(
       origin?: QueueOrigin,
     ) => Promise<DomainResponse>;
     /**
-     * The owner's gallery records of a job. A job's own results are what its adapter reported (a
-     * cloud provider's bare files, or a snapshot taken on completion), so the queue shows the
-     * gallery's records instead: each with its prompt, settings, title and rating.
+     * The owner's gallery records in output order, with current prompts, settings, titles and ratings.
      */
-    media: (ownerId: string, jobId: string) => QueueMedia[];
+    media: (ownerId: string, jobIds: string[]) => (QueueMedia & { jobId?: string })[];
     /** Whether a job's own result is still there: not deleted, its file present. */
     hasMedia?: (item: QueueMedia) => boolean;
     failedItem?: (job: OwnedJob) => QueueMedia | undefined;
@@ -149,12 +148,24 @@ export function registerQueueRoutes(
     removeRetryTiles?: (ownerId: string, jobIds: ReadonlySet<string>) => void;
   },
 ) {
-  const shown = (ownerId: string, jobs: OwnedJob[]) =>
-    jobs.map((job) => {
-      const records = media(ownerId, job.id);
+  const shown = (ownerId: string, jobs: OwnedJob[]) => {
+    if (!jobs.length) return [];
+    const mediaByJob = Map.groupBy(
+      media(
+        ownerId,
+        jobs.map((job) => job.id),
+      ),
+      (item) => item.jobId,
+    );
+    const missing = jobs.filter((job) => !job.items && !mediaByJob.get(job.id)?.length);
+    const wholeJobs = new Map(
+      store.jobsById(missing.map((job) => job.id)).map((job) => [job.id, job]),
+    );
+    return jobs.map((job) => {
+      const records = mediaByJob.get(job.id);
       if (records?.length) return publicJob({ ...job, items: records });
       // A record listed without its results (Store.queueJobs) is read whole only when needed.
-      const whole = job.items ? job : store.job(ownerId, job.id)!;
+      const whole = wholeJobs.get(job.id) ?? job;
       const items = whole.items.filter(hasMedia);
       const failure = items.length ? undefined : failedItem(whole);
       return publicJob({
@@ -163,6 +174,7 @@ export function registerQueueRoutes(
         outputs: whole.outputs.filter(hasMedia),
       });
     });
+  };
   // Polled while work runs: a job with gallery records drops the adapter's copies of them, which
   // every reader passes over for the records.
   const queued = (ownerId: string, jobs: OwnedJob[]) =>
@@ -269,7 +281,7 @@ export function registerQueueRoutes(
       payload: { jobId: job.id, sessionId: job.sessionId, status: job.status, job: publicJob(job) },
     };
   });
-  // With `since` (an `updatedAt`), only the jobs changed since then, and every listed job's ID.
+  // With `since`, only changed jobs carry records. Older callers can still pass an updatedAt.
   directRoute(app, "GET", "/api/queue", (account, { query }) => {
     const started = performance.now();
     const ownerId = ownerOf(account);
@@ -316,6 +328,7 @@ export function registerQueueRoutes(
     return {
       status: 200,
       payload,
+      headers: { [queueCursorHeader]: store.queueCursor },
       onJsonSent(jsonSendMs: number) {
         pollProfile.requests += 1;
         if (since) pollProfile.deltaRequests += 1;

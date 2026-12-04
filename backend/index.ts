@@ -937,9 +937,10 @@ registerQueueRoutes(app, {
   admit: admitGeneration,
   workerName: (resource) =>
     resource.startsWith("worker:") ? workerById(resource.slice("worker:".length))?.name : undefined,
-  media: (ownerId, jobId) =>
-    galleryJobItems(jobId)
-      .filter((item) => (item.ownerId || "") === ownerId && !isGalleryHidden(item))
+  media: (ownerId, jobIds) =>
+    galleryItems({ ownerId, jobIds })
+      .filter((item) => !isGalleryHidden(item))
+      .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
       .map(listedRecord),
   hasMedia: hasGalleryMedia,
   failedItem: failedQueueItem,

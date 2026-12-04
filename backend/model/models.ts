@@ -391,11 +391,13 @@ export function inferModels(
     includeUnavailableBackends = false,
     loras = optionsFor<string>(info, "LoraLoader", "lora_name"),
     profileBackends = {},
+    workflows,
   }: {
     configuredOnly?: boolean;
     includeUnavailableBackends?: boolean;
     loras?: string[];
     profileBackends?: Partial<Record<string, string>>;
+    workflows?: ReturnType<typeof loadCustomWorkflows>;
   } = {},
 ) {
   const missingCoreImageNodes = missingNodes(info, [
@@ -708,7 +710,7 @@ export function inferModels(
     return profile;
   };
 
-  for (const listed of loadCustomWorkflows()) {
+  for (const listed of workflows ?? loadCustomWorkflows()) {
     if (usesGrokMedia(listed)) continue;
     if (incomplete && !listed.backendIds?.length) continue;
     const variants = new Map(

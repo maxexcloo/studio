@@ -690,9 +690,9 @@ let checkedWorkflows: { revision: string | null; workflows: CheckedWorkflow[] } 
   workflows: [],
 };
 
-export function loadCustomWorkflows() {
+export function checkedCustomWorkflows() {
   const revision = customWorkflowsRevision();
-  if (checkedWorkflows.revision === revision) return checkedWorkflows.workflows;
+  if (checkedWorkflows.revision === revision) return checkedWorkflows;
   const workflows = allCustomWorkflowRecords().filter((workflow): workflow is CheckedWorkflow => {
     try {
       validateGraph(workflow.graph);
@@ -702,8 +702,10 @@ export function loadCustomWorkflows() {
     }
   });
   checkedWorkflows = { revision, workflows };
-  return workflows;
+  return checkedWorkflows;
 }
+
+export const loadCustomWorkflows = () => checkedCustomWorkflows().workflows;
 
 /** The workflow a profile id names, on `backend` when it is one of the profile's. */
 export function getCustomWorkflow(profileId: unknown, backend = "") {

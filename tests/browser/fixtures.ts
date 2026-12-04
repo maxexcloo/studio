@@ -18,6 +18,7 @@ import {
   type QueueRetryResponse,
   pausedReason,
   pendingStatuses,
+  queueCursorHeader,
   queuePromptGroup,
   queueSetGroup,
   terminalStatuses,
@@ -539,15 +540,20 @@ export async function fixtures(page: Page) {
       const failedSets = new Set(
         listed.filter((job) => job.queueSet && job.status === "failed").map((job) => job.queueSet),
       );
-      return respond({
-        jobs: listed,
-        queueMoveGroups: Object.fromEntries(listed.map((job) => [job.id, moveGroup(job)])),
-        clearableFailedSets: [...failedSets].filter((set) =>
-          jobs.every((job) => job.queueSet !== set || ["failed", "cancelled"].includes(job.status)),
-        ),
-        ...(url.searchParams.has("since") ? { ids: listed.map((job) => job.id) } : {}),
-        paused: queuePause,
-        pausedGroups: [...pausedGroups],
+      return route.fulfill({
+        headers: { [queueCursorHeader]: "fixture" },
+        json: {
+          jobs: listed,
+          queueMoveGroups: Object.fromEntries(listed.map((job) => [job.id, moveGroup(job)])),
+          clearableFailedSets: [...failedSets].filter((set) =>
+            jobs.every(
+              (job) => job.queueSet !== set || ["failed", "cancelled"].includes(job.status),
+            ),
+          ),
+          ...(url.searchParams.has("since") ? { ids: listed.map((job) => job.id) } : {}),
+          paused: queuePause,
+          pausedGroups: [...pausedGroups],
+        },
       });
     }
     const pause = /^\/api\/queue\/(pause|resume)(-all)?$/.exec(path);

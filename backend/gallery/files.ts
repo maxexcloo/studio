@@ -6,6 +6,7 @@ import sharp from "sharp";
 import { dataDir } from "../persistence/data-dir.ts";
 import { galleryKey } from "../persistence/gallery-rows.ts";
 import { mediaParams, mediaPath } from "../persistence/media-paths.ts";
+import { sharedRequests } from "../shared-requests.ts";
 
 export type GalleryFile = NonNullable<Parameters<typeof galleryKey>[0]> & { type?: unknown };
 type FolderListing = {
@@ -33,40 +34,54 @@ const listingMaxAgeMs = 60_000;
 const caseInsensitiveFs = process.platform === "darwin" || process.platform === "win32";
 const listedName = (name: string) => (caseInsensitiveFs ? name.toLowerCase() : name);
 
-function folderListing(dir: string) {
+const shareListing = sharedRequests<string, Set<string> | null>();
+
+function folderListing(dir: string, cooperative: boolean) {
   const now = Date.now();
   const cached = folderListings.get(dir);
   if (cached && now - cached.statAt < listingRecheckMs) return cached.names;
+  const remember = (mtimeMs: number, files: string[] | null) => {
+    const latest = folderListings.get(dir);
+    if (latest && latest !== cached) return latest.names;
+    const names = files && new Set(caseInsensitiveFs ? files.map(listedName) : files);
+    if (folderListings.size > 500) folderListings.clear();
+    folderListings.set(dir, { statAt: now, readAt: now, mtimeMs, names });
+    return names;
+  };
+  const unchanged = (stat: fs.Stats) => {
+    // A listing read within 2 s of the folder's last change may predate another write in that tick.
+    if (
+      cached &&
+      cached.mtimeMs === stat.mtimeMs &&
+      cached.readAt - stat.mtimeMs > 2000 &&
+      now - cached.readAt < listingMaxAgeMs
+    ) {
+      cached.statAt = now;
+      return true;
+    }
+    return false;
+  };
+  if (cooperative)
+    return shareListing(dir, async () => {
+      const stat = await fs.promises.stat(dir).catch(() => null);
+      if (!stat?.isDirectory()) return remember(-1, null);
+      if (cached && unchanged(stat)) return cached.names;
+      const files = await fs.promises.readdir(dir).catch(() => null);
+      return remember(stat.mtimeMs, files);
+    });
   let stat;
   try {
     stat = fs.statSync(dir);
   } catch {
-    stat = null;
+    return remember(-1, null);
   }
-  if (!stat?.isDirectory()) {
-    folderListings.set(dir, { statAt: now, readAt: now, mtimeMs: -1, names: null });
-    return null;
-  }
-  // A listing read within 2 s of the folder's last change may predate a write in
-  // the same mtime tick (FAT/exFAT round to 2 s), so it is only reused after that.
-  if (
-    cached &&
-    cached.mtimeMs === stat.mtimeMs &&
-    cached.readAt - stat.mtimeMs > 2000 &&
-    now - cached.readAt < listingMaxAgeMs
-  ) {
-    cached.statAt = now;
-    return cached.names;
-  }
-  let names: Set<string> | null = null;
+  if (!stat.isDirectory()) return remember(-1, null);
+  if (cached && unchanged(stat)) return cached.names;
+  let files: string[] | null = null;
   try {
-    names = new Set(fs.readdirSync(dir).map(listedName));
-  } catch {
-    names = null;
-  }
-  if (folderListings.size > 500) folderListings.clear();
-  folderListings.set(dir, { statAt: now, readAt: now, mtimeMs: stat.mtimeMs, names });
-  return names;
+    files = fs.readdirSync(dir);
+  } catch {}
+  return remember(stat.mtimeMs, files);
 }
 
 // Outputs this server just recorded as finished. A folder listing can lag
@@ -86,16 +101,25 @@ export function markFreshOutputs(items: Iterable<GalleryFile>) {
     for (const [key, at] of freshOutputs) if (now - at > freshOutputMs) freshOutputs.delete(key);
 }
 
-export function hasExistingOutputFile(item?: GalleryFile | null) {
+export function hasExistingOutputFile(item?: GalleryFile | null): boolean;
+export function hasExistingOutputFile(
+  item: GalleryFile | null | undefined,
+  cooperative: boolean,
+): boolean | Promise<boolean>;
+export function hasExistingOutputFile(item?: GalleryFile | null, cooperative = false) {
   if (!item || typeof item !== "object") return true;
   const media = mediaParams(item.url);
   // Anything but a media URL is ComfyUI's to serve; Studio cannot see it.
   if (!media) return true;
   const file = mediaPath(media.filename, media.subfolder);
   if (!file) return false;
-  if (folderListing(path.dirname(file))?.has(listedName(path.basename(file)))) return true;
-  const freshAt = freshOutputs.get(galleryKey(item));
-  return Boolean(freshAt && Date.now() - freshAt < freshOutputMs && fs.existsSync(file));
+  const listed = (names: Set<string> | null) => {
+    if (names?.has(listedName(path.basename(file)))) return true;
+    const freshAt = freshOutputs.get(galleryKey(item));
+    return Boolean(freshAt && Date.now() - freshAt < freshOutputMs && fs.existsSync(file));
+  };
+  const names = folderListing(path.dirname(file), cooperative);
+  return names instanceof Promise ? names.then(listed) : listed(names);
 }
 
 /** A saved output's own size, read from its file (sharp for an image, ffmpeg otherwise); null when unreadable. */
