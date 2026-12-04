@@ -20,7 +20,6 @@ const { addGalleryItems, hideGalleryItems, setGalleryRatings } =
   await import("../gallery/store.ts");
 const { mediaPath, mediaSubfolder, mediaUrls } = await import("../persistence/media-paths.ts");
 const { openDatabase } = await import("../persistence/runtime.ts");
-const { runtimeMigrations } = await import("../persistence/runtime-migrations.ts");
 const { McpMedia } = await import("./media.ts");
 const { publicResultPage } = await import("./public-pages.ts");
 const { registerResultTools } = await import("./results.ts");
@@ -206,85 +205,29 @@ test("MCP reads current ratings through the production gallery route without exp
   await assert.rejects(media.download(alice.id, jobId, 1), /available output/);
 
   const legacyJob = "legacy-job-22";
-  const { index: _firstIndex, ...first } = output(10, { jobId: legacyJob, id: legacyJob });
-  const { index: _secondIndex, ...second } = output(11, { jobId: legacyJob, id: `${legacyJob}-2` });
-  const current = output(12, { jobId: legacyJob, index: 3 });
-  addGalleryItems([first, second, current]);
+  const migrated = [
+    output(10, { jobId: legacyJob, id: legacyJob, index: 0 }),
+    output(11, { jobId: legacyJob, id: `${legacyJob}-2`, index: 2 }),
+    output(12, { jobId: legacyJob, index: 3 }),
+  ];
+  addGalleryItems(migrated);
   media.adopt(alice.id, scope, { jobs: [legacyJob] });
-  const legacyRead = (): Promise<GalleryPage> =>
-    media.request("GET", `/api/gallery/jobs/${legacyJob}`, undefined, alice.id);
-  const before = (await legacyRead()).items;
-  const knownIndexes = new Map([
-    [first.id, 0],
-    [second.id, 2],
-    [current.id, 3],
-  ]);
-  assert.deepEqual(
-    before.map(({ index }) => index),
-    [undefined, undefined, 3],
+  const claimsForJob = { audience: media.publicUrl, owner: alice.id, jobId: legacyJob };
+  const old = media.links.claims(media.links.seal("v2", { ...claimsForJob, index: 2 }));
+  assert.ok(old.jobId !== undefined && old.index !== undefined);
+  assert.equal(
+    (await media.signedResult(old.owner, old.jobId, old.index)).file,
+    mediaPath("feedback-11.png", mediaSubfolder(alice.id)),
   );
-
-  const link = (index: number) =>
-    media.links.seal("v2", {
-      audience: media.publicUrl,
-      owner: alice.id,
-      jobId: legacyJob,
-      index,
-    });
-  const open = (token: string) => {
-    const { owner, jobId, index } = media.links.claims(token);
-    assert.ok(jobId !== undefined && index !== undefined);
-    return media.signedResult(owner, jobId, index);
-  };
-  const working = link(3);
-  const old = link(2);
-  const original = await open(working);
-  const legacyOutput = await open(old);
-  assert.equal(legacyOutput.file, mediaPath("feedback-11.png", mediaSubfolder(alice.id)));
   assert.equal(
     (await media.galleryJob(legacyJob, alice.id)).outputs?.[2]?.galleryItemId,
-    second.id,
+    migrated[1].id,
   );
-  assert.equal((await media.finishedOutput(alice.id, legacyJob, 2))?.id, second.id);
-  const watch = media.links.seal("p2", {
-    audience: media.publicUrl,
-    owner: alice.id,
-    jobId: legacyJob,
-    page: true,
-  });
-  const watchClaims = media.links.claims(watch);
-  const legacyPage = await publicResultPage(media, watchClaims, { internal: true });
-  const legacyHrefs = (page: string) =>
-    [...page.matchAll(/<a href="([^"]+)"><img/g)].map(([, href]) => href);
-  assert.equal(legacyHrefs(legacyPage).length, 3);
-
-  const step = "gallery-output-indexes-v1";
-  const plan = (await runtimeMigrations(dataDir, { online: true }))[step];
-  assert.deepEqual(plan, { missing: 2, updates: 2, conflicts: [], applied: false });
-  assert.deepEqual((await legacyRead()).items, before);
-  assert.deepEqual((await runtimeMigrations(dataDir, { apply: true, online: true }))[step], {
-    ...plan,
-    applied: true,
-  });
-  const after = (await legacyRead()).items;
-  const outputSlots = (items: GalleryPage["items"]) =>
-    items.map(({ id, index, url }) => ({ id, index, url }));
+  assert.equal((await media.finishedOutput(alice.id, legacyJob, 2))?.id, migrated[1].id);
+  const watch = media.links.claims(media.links.seal("p2", { ...claimsForJob, page: true }));
+  const page = await publicResultPage(media, watch, { internal: true });
   assert.deepEqual(
-    outputSlots(after),
-    outputSlots(before.map((item) => ({ ...item, index: knownIndexes.get(item.id) }))).sort(
-      (a, b) => a.index! - b.index!,
-    ),
+    [...page.matchAll(/<a href="([^"]+)"><img/g)].map(([, href]) => href),
+    migrated.map(({ index }) => media.url(alice.id, legacyJob, index)),
   );
-  assert.deepEqual(await open(working), original);
-  assert.deepEqual(await open(old), legacyOutput);
-  assert.deepEqual(
-    legacyHrefs(await publicResultPage(media, watchClaims, { internal: true })).sort(),
-    legacyHrefs(legacyPage).sort(),
-  );
-  assert.deepEqual((await runtimeMigrations(dataDir, { apply: true, online: true }))[step], {
-    missing: 0,
-    updates: 0,
-    conflicts: [],
-    applied: false,
-  });
 });

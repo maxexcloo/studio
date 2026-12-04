@@ -1,5 +1,4 @@
 import { directRoute } from "../domain/direct-route.ts";
-import { migrateGalleryOutputIndexes } from "../gallery/output-index-migration.ts";
 import type { adminRefusal as requireAdministrator } from "../http/route-access.ts";
 import { logger } from "../runtime/crash-log.ts";
 
@@ -27,15 +26,7 @@ type MigrationStep = {
  * and cannot reload, so it needs Studio stopped.
  */
 // Applied steps are removed once the live data folder has them; Git history keeps them.
-const steps: MigrationStep[] = [
-  {
-    name: "gallery-output-indexes-v1",
-    online: true,
-    run: migrateGalleryOutputIndexes,
-    changes: (plan) => Number(plan.updates),
-    reload: async () => (await import("../gallery/store.ts")).invalidateGallery(),
-  },
-];
+const steps: MigrationStep[] = [];
 
 const stopped =
   "Needs Studio stopped: run migrate-runtime against the data folder (CONFIGURATION.md, Data & Migrations).";

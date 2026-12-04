@@ -54,16 +54,6 @@ const pause = (milliseconds: number, signal?: AbortSignal) =>
     signal?.addEventListener("abort", stop, { once: true });
   });
 
-/**
- * Reads the historical output slot until gallery-output-indexes-v1 can finish.
- * Older IDs are `<jobId>-<n>`, or just the job ID for a single output.
- */
-export function outputIndex(item: { id?: string; index?: number; jobId?: string }) {
-  if (item.index !== undefined && Number.isInteger(item.index)) return item.index;
-  const suffix = /-(\d+)$/.exec(String(item.id || "").slice(String(item.jobId || "").length));
-  return suffix ? Number(suffix[1]) : 0;
-}
-
 /** Images the account's unfinished MCP jobs are expected to make. */
 export async function pendingOutputs(this: McpMedia, owner: string, signal?: AbortSignal) {
   const {
@@ -182,10 +172,12 @@ export async function galleryJob(
   const outputs = new Map<number, JobOutput>();
   let kind: MediaKind | undefined, profileId: string | undefined, prompt: string | undefined;
   for (const item of items) {
-    const index = outputIndex(item);
+    const { index } = item;
     if (
       item.jobId === jobId &&
       item.status === "done" &&
+      index !== undefined &&
+      Number.isInteger(index) &&
       index >= 0 &&
       index < 1000 &&
       mcpOutputPath(item.url)
