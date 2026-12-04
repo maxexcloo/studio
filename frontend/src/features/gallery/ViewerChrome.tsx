@@ -1,4 +1,4 @@
-import { ActionIcon, Group, Paper, Text, type TextProps, Tooltip } from "@mantine/core";
+import { ActionIcon, Box, Group, Paper, Text, type TextProps, Tooltip } from "@mantine/core";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -13,6 +13,7 @@ import {
   videoDuration,
 } from "./mediaLabels";
 import { mediaSource } from "./mediaSource";
+import { VideoDurationBadge } from "./VideoDurationBadge";
 
 import classes from "./MediaViewer.module.css";
 
@@ -86,17 +87,23 @@ export function ViewerInfo({
   item,
   variant,
   wrap,
-  showDuration,
+  durationBadge,
 }: {
   item: MediaItem;
   variant?: string;
   wrap?: boolean;
-  showDuration?: boolean;
+  durationBadge?: boolean;
 }) {
+  const duration = durationBadge ? videoDuration(item) : "";
   return (
     <Paper withBorder radius="md" px="sm" py={4} miw={0}>
-      <ViewerTitle item={item} {...(wrap ? { lineClamp: 2 } : { truncate: true })} />
-      <ViewerMetadata item={item} variant={variant} full={wrap} showDuration={showDuration} />
+      <Group gap="xs" wrap="nowrap">
+        <VideoDurationBadge duration={duration} inline />
+        <Box miw={0}>
+          <ViewerTitle item={item} {...(wrap ? { lineClamp: 2 } : { truncate: true })} />
+          <ViewerMetadata item={item} variant={variant} full={wrap} showDuration={!durationBadge} />
+        </Box>
+      </Group>
     </Paper>
   );
 }

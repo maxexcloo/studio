@@ -216,11 +216,12 @@ export function DreamCard({
   const members = shownOriginal ? [original!] : cardMembers(card);
   const solo = phone || view.solo || members.length === 1;
   const side = multi ? Math.min(view.side, members.length - 1) : 0;
-  const item = members[side];
   const pickTimer = useRef(0);
   const memberLabel = (index: number) =>
     card.kind === "pair" ? sideLabel(card, index) : `${memberName(card, index)}`;
   const reason = cardReason(card, cardMembers(card)[side]);
+  // Docked Details carries the title itself.
+  const showInfo = !view.bare && (!details.opened || phone);
   const pane = (member: MediaItem, index: number) => {
     const current = index === side;
     const visible = !solo || current;
@@ -272,6 +273,18 @@ export function DreamCard({
             hostVideo={top}
             onDisplayed={top && visible ? onDisplayed : undefined}
           />
+        )}
+        {current && showInfo ? (
+          <div className={classes.info} role="group" aria-label="Result Header">
+            <ViewerInfo
+              item={member}
+              variant={card.kind === "pair" ? card.labels?.[index] : undefined}
+              wrap
+              durationBadge
+            />
+          </div>
+        ) : (
+          <VideoDurationBadge duration={videoDuration(member)} />
         )}
         {multi && (
           <Badge className={classes.label} variant="default" size="lg" radius="sm">
@@ -367,22 +380,6 @@ export function DreamCard({
               {names.like}
             </span>
           </>
-        )}
-        {/* Docked Details carries the title itself. */}
-        {!(details.opened && !phone) && (
-          <div
-            className={classes.info}
-            data-duration={!!videoDuration(solo ? item : members[0]) || undefined}
-            role="group"
-            aria-label="Result Header"
-          >
-            <ViewerInfo
-              item={item}
-              variant={card.kind === "pair" ? card.labels?.[side] : undefined}
-              wrap
-              showDuration={false}
-            />
-          </div>
         )}
         {top && playback?.progress}
         {top && playback?.play && <VideoPlayButton play={playback.play} />}
