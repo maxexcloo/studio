@@ -43,7 +43,12 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	}
 	s := &service{Services: deps, embedder: deps.Radiance, model: cfg.EmbeddingModel, captionModel: cfg.CaptionModel, wake: make(chan struct{}, 1)}
 	migrations, _ := fs.Sub(schema, "migrations")
+	wake := func(int64, any) { s.signal() }
 	return plugin.Contribution{
+		Observe: map[string]func(int64, any){
+			"media.created": wake, "media.updated": wake, "media.restored": wake,
+			"media.verdict": wake, "taste.changed": wake, "dream.card": s.dreamChanged, "legacy.imported": wake,
+		},
 		Migrations: migrations,
 		Events:     []string{"changed", "vectors"},
 		Tasks:      []func(context.Context){s.worker},
@@ -70,4 +75,10 @@ func (s sample) text() string {
 		return s.prompt
 	}
 	return strings.TrimSpace(strings.Join([]string{s.title, s.tags}, " "))
+}
+
+func (s *service) dreamChanged(_ int64, value any) {
+	if payload, ok := value.(map[string]any); ok && payload["tasteChanged"] == true {
+		s.signal()
+	}
 }

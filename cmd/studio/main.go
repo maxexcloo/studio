@@ -60,10 +60,16 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	return serve(ctx, cfg, store.Open)
+}
+
+func serve(ctx context.Context, cfg config.Config, open func(context.Context, string) (*store.Store, error)) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return err
 	}
-	db, err := store.Open(ctx, filepath.Join(cfg.DataDir, "studio.sqlite"))
+	db, err := open(ctx, filepath.Join(cfg.DataDir, "studio.sqlite"))
 	if err != nil {
 		return err
 	}
@@ -104,6 +110,9 @@ func run() error {
 	})
 	var tasks sync.WaitGroup
 	tasks.Go(func() { files.Reap(ctx) })
+	if cfg.Plugins["taste"].Enabled {
+		tasks.Go(func() { watchImports(ctx, cfg.DataDir, hub) })
+	}
 	for _, part := range enabled {
 		for _, task := range part.Tasks {
 			tasks.Go(func() { task(ctx) })

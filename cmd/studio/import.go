@@ -37,6 +37,11 @@ func importLegacy(ctx context.Context, args []string, out, progress io.Writer) e
 	if err != nil {
 		return err
 	}
+	if !*dry {
+		if err := notifyImport(target); err != nil {
+			fmt.Fprintln(progress, "Taste will pick up the imported data when Studio next starts:", err)
+		}
+	}
 	stats.Report(out, *dry)
 	return nil
 }

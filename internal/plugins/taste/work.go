@@ -140,41 +140,62 @@ func (s *service) next(ctx context.Context) (int64, []embedding, error) {
 }
 
 func (s *service) worker(ctx context.Context) {
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
+	timer := time.NewTimer(time.Hour)
+	timer.Stop()
+	defer timer.Stop()
 	for ctx.Err() == nil {
-		worked, err := s.cycle(ctx)
+		worked, next, err := s.cycle(ctx)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("Taste background work", "error", err)
+			next = time.Now().Add(5 * time.Second)
 		}
 		if worked && err == nil {
 			continue
+		}
+		var due <-chan time.Time
+		if !next.IsZero() {
+			timer.Reset(time.Until(next))
+			due = timer.C
 		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-s.wake:
-		case <-ticker.C:
+		case <-due:
 		}
+		timer.Stop()
 	}
 }
 
-func (s *service) cycle(ctx context.Context) (bool, error) {
+func (s *service) cycle(ctx context.Context) (bool, time.Time, error) {
 	staged, err := s.stage(ctx)
 	if err != nil {
-		return false, err
+		return false, time.Time{}, err
 	}
 	account, batch, err := s.next(ctx)
-	if err != nil || len(batch) == 0 {
-		return staged, err
+	if err != nil {
+		return staged, time.Time{}, err
+	}
+	if len(batch) == 0 {
+		if staged {
+			return true, time.Time{}, nil
+		}
+		var due *int64
+		err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, "SELECT min(due) FROM taste_work").Scan(&due)
+		})
+		if err != nil || due == nil {
+			return false, time.Time{}, err
+		}
+		return false, time.UnixMilli(*due), nil
 	}
 	request, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	if err := s.fill(request, account, batch); err == nil {
 		s.Publish(account, "vectors", nil)
-		return true, nil
+		return true, time.Time{}, nil
 	}
-	return true, s.Store.Write(ctx, func(tx *sql.Tx) error {
+	return true, time.Time{}, s.Store.Write(ctx, func(tx *sql.Tx) error {
 		for _, item := range batch {
 			due := time.Now().Add(time.Second << min(item.attempts+1, 8)).UnixMilli()
 			if _, err := tx.ExecContext(ctx, `UPDATE taste_work SET attempts=attempts+1,due=? WHERE account_id=? AND key=?`,
