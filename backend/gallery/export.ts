@@ -30,12 +30,11 @@ function* archiveEntries(req: GalleryExport["req"], ids: GalleryExport["ids"]) {
   const items = eachGalleryItem({
     ...query,
     status: "done",
-    unlisted: false,
-    ...(ids && { named: [...ids] }),
+    ...(ids ? { named: [...ids] } : { unlisted: false }),
   });
   for (const item of items) {
     if (req && !recordsForRequest([item], req).length) continue;
-    if (!filterVisibleGallery([item]).length) continue;
+    if (!filterVisibleGallery([item], { disliked: Boolean(ids) }).length) continue;
     if (ids && ![item.id, item.url].some((key) => ids.has(String(key)))) continue;
     if (item.status !== "done") continue;
     const upscaleUrl = item.upscaleActive && item.upscale?.url;
