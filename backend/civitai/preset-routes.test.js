@@ -15,9 +15,9 @@ process.env.STUDIO_DATA_DIR = dir;
 process.env.STUDIO_ENV_FILE = path.join(dir, ".env");
 delete process.env.CIVITAI_API_TOKEN;
 const { registerPresetRoutes } = await import("./preset-routes.ts");
-const { downloadPresetImage } = await import("./civitai/library.ts");
-const { readImageMetadata } = await import("./image-metadata.ts");
-const { routeErrors } = await import("./http/route-access.ts");
+const { downloadPresetImage } = await import("./library.ts");
+const { readImageMetadata } = await import("../image-metadata.ts");
+const { routeErrors } = await import("../http/route-access.ts");
 const bytes = Buffer.from("model");
 const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
 let online = true;
@@ -27,10 +27,10 @@ const image = await sharp({
   .png()
   .toBuffer();
 const queued = [];
-const { importedImageFile } = await import("./gallery/files.ts");
-const store = await import("./gallery/store.ts");
-const { setGallery, gallery: galleryRows } = await import("./fixtures/gallery.ts");
-const references = await import("./references.ts");
+const { importedImageFile } = await import("../gallery/files.ts");
+const store = await import("../gallery/store.ts");
+const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.ts");
+const references = await import("../references.ts");
 let validImage = true;
 let sourcePrompt = "a landscape";
 let sourceType = "image";

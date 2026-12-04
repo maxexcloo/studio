@@ -8,9 +8,9 @@ import {
   isUsageEvent,
   usageDays,
   usageStatisticsSetting,
-} from "../shared/usage-statistics.ts";
-import { flagEnabled } from "./deployment-settings.ts";
-import { requireAdmin } from "./http/route-access.ts";
+} from "../../shared/usage-statistics.ts";
+import { flagEnabled } from "../deployment-settings.ts";
+import { requireAdmin } from "../http/route-access.ts";
 
 const dayMs = 86_400_000;
 

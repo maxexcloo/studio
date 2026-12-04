@@ -13,9 +13,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { settingWords } from "./assistant-presets.ts";
-import { type Lora, createAssistant } from "./assistant.ts";
-import { animateFiller, writeAnimatePrompt } from "./prompt-animate.ts";
+import { settingWords } from "../assistant-presets.ts";
+import { type Lora, createAssistant } from "../assistant.ts";
+import { animateFiller, writeAnimatePrompt } from "../prompt-animate.ts";
 
 type Fixture = { id: string; recorded?: string };
 type PromptFixture = Fixture & { prompt: string };
@@ -74,6 +74,7 @@ type ScoredOutput<T> = { id: string; ok: boolean; checks: Check[]; output: T };
 
 export const evalsDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
+  "..",
   "fixtures",
   "assistant-evals",
 );

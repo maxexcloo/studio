@@ -36,6 +36,7 @@ import sharp from "sharp";
 import { withCatalogueSources } from "../catalogue-downloads.ts";
 import { civitaiJson } from "../civitai/access.ts";
 import { type CivitaiVersion, versionResource } from "../civitai/import.ts";
+import type { registerPresetRoutes } from "../civitai/preset-routes.ts";
 import { type RouteAccount, type RouteRun, directRoute } from "../domain/direct-route.ts";
 import type { ModelImage } from "../domain/model-content.ts";
 import { familyFromName } from "../family-catalogue.ts";
@@ -47,7 +48,6 @@ import { forgetLora } from "../lora/stacks.ts";
 import { downloadState } from "../model/downloads.ts";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { writeBytesFileAsync } from "../persistence/json-store.ts";
-import type { registerPresetRoutes } from "../preset-routes.ts";
 import { logWarning } from "../runtime/crash-log.ts";
 import {
   modelLibraryUrl,

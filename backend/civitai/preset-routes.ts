@@ -3,27 +3,27 @@ import fs from "node:fs";
 import type { Application, Request, RequestHandler, Response } from "express";
 import sharp from "sharp";
 
-import { civitaiFetch, civitaiJson, limitedBody } from "./civitai/access.ts";
-import { importCivitaiImage, matchResources } from "./civitai/import.ts";
+import { importedImageFile } from "../gallery/files.ts";
+import {
+  deleteGalleryFiles,
+  forgetGalleryItems,
+  galleryItem,
+  visibleGallery,
+} from "../gallery/store.ts";
+import { requireLocal } from "../http/route-access.ts";
+import { libraryDownloadAccess, startLibraryDownload } from "../library/downloads.ts";
+import { presetGrade } from "../library/grade.ts";
+import { getFileThumbnail } from "../thumbnails.ts";
+import { getFileVideoPoster, getFileVideoPreview, sendVideoPreview } from "../video-previews.ts";
+import { civitaiFetch, civitaiJson, limitedBody } from "./access.ts";
+import { importCivitaiImage, matchResources } from "./import.ts";
 import {
   type ImportedPreset,
   type ImportedPresetItem,
   downloadPresetImage,
   presetFromGallery,
   refreshImportedItem,
-} from "./civitai/library.ts";
-import { importedImageFile } from "./gallery/files.ts";
-import {
-  deleteGalleryFiles,
-  forgetGalleryItems,
-  galleryItem,
-  visibleGallery,
-} from "./gallery/store.ts";
-import { requireLocal } from "./http/route-access.ts";
-import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads.ts";
-import { presetGrade } from "./library/grade.ts";
-import { getFileThumbnail } from "./thumbnails.ts";
-import { getFileVideoPoster, getFileVideoPreview, sendVideoPreview } from "./video-previews.ts";
+} from "./library.ts";
 
 type PresetRequest = Request<{ id: string }>;
 type PresetOptions = {

@@ -42,16 +42,10 @@ import {
 import { isTargeted, matchVideoLoras } from "./assistant.ts";
 import { refusal as cardRefusal, listCharacters, registerCardRoutes } from "./cards.ts";
 import { registerCivitaiBrowseRoutes } from "./civitai/browse.ts";
+import { registerPresetRoutes } from "./civitai/preset-routes.ts";
 import { configuredBackends, setParkedCheck } from "./comfy/backends.ts";
-import {
-  comfy,
-  comfyOn,
-  host,
-  networkListening,
-  optionsFor,
-  port,
-  setListeningPort,
-} from "./comfy/comfy.ts";
+import { comfy, comfyOn, optionsFor } from "./comfy/comfy.ts";
+import { type RecoveryItem, createJobRecovery } from "./comfy/job-recovery.ts";
 import { registerComfyMediaRoutes } from "./comfy/media-routes.ts";
 import { cancelPrompt } from "./comfy/queue.ts";
 import { forgetComfyRun } from "./comfy/traces.ts";
@@ -149,12 +143,13 @@ import { createGenerationQueue } from "./generation-queue.ts";
 import { createGenerationSubmission } from "./generation-routes.ts";
 import { composeWorkflowPrompt } from "./graphs.ts";
 import { hfFetch } from "./hf-access.ts";
-import { compressJson, serveApp } from "./http-assets.ts";
 import { clientOf } from "./http/access.ts";
 import { listenForAgentSignIn } from "./http/agent-sign-in.ts";
+import { listensBeyondThisComputer } from "./http/client-trust.ts";
+import { compressJson, serveApp } from "./http/http-assets.ts";
+import { configuredPort } from "./http/listener.ts";
 import { gatedPath, hostAllowed, requestGuard } from "./http/request-guard.ts";
 import { adminRefusal, requireAdmin, routeErrors } from "./http/route-access.ts";
-import { type RecoveryItem, createJobRecovery } from "./job-recovery.ts";
 import { jobs, setTerminalJob } from "./jobs.ts";
 import { modelFileReferences, profileDefinitions } from "./library/file-users.ts";
 import { importStore } from "./library/imports.ts";
@@ -202,7 +197,6 @@ import {
   writeRuntimeDocument,
 } from "./persistence/runtime.ts";
 import { registerPreferenceRoutes } from "./preference-routes.ts";
-import { registerPresetRoutes } from "./preset-routes.ts";
 import { registerProfileEditorRoutes, repointProfiles } from "./profile/editor.ts";
 import { draftCheckpointProfile } from "./profile/import-draft.ts";
 import { registerProfileRoutes } from "./profile/routes.ts";
@@ -230,9 +224,12 @@ import { logEvent, logWarning } from "./runtime/crash-log.ts";
 import { routeLabel, track, tracked, watchEventLoop } from "./runtime/event-loop.ts";
 import { createLocalText, createServicesObserver, parkedWorkers } from "./runtime/services.ts";
 import { installShutdown } from "./runtime/shutdown.ts";
+import {
+  createUsageStatistics,
+  registerUsageStatisticsRoutes,
+} from "./runtime/usage-statistics.ts";
 import { registerStatusRoutes } from "./status-routes.ts";
 import { registerUpscaleRoutes } from "./upscale/routes.ts";
-import { createUsageStatistics, registerUsageStatisticsRoutes } from "./usage-statistics.ts";
 import { filledNegative } from "./validation.ts";
 import {
   dedicatedModelLibrary,
@@ -283,6 +280,9 @@ app.use((req, res, next) => {
   next();
 });
 // Before anything reads a body: other websites and rebound hostnames stop here (request-guard.ts).
+const host = process.env.HOST || "127.0.0.1";
+const networkListening = listensBeyondThisComputer(host);
+let boundPort = configuredPort;
 app.use(requestGuard({ network: networkListening }));
 // Once per start and safe to repeat: the samples seed an empty data folder, then the catalogue
 // takes in the model manifest (profile/seed.ts, library/catalogue.ts).
@@ -351,7 +351,7 @@ const mcp = registerMcpRoutes(app, {
       })
     ).workers ?? [],
   gatewayAdminTools,
-  baseUrl: () => `http://127.0.0.1:${port}`,
+  baseUrl: () => `http://127.0.0.1:${boundPort}`,
   allowedHost: (req) => hostAllowed(req.headers.host, { network: networkListening }),
   accountMode: multiUserEnabled,
   authenticateAccountToken: verifyAccountMcpToken,
@@ -1589,7 +1589,7 @@ server.headersTimeout = 121_000;
 server.once("error", (error) => {
   console.error(
     "code" in error && error.code === "EADDRINUSE"
-      ? `\n  Port ${port} is already in use. Stop what uses it, or set another PORT.\n`
+      ? `\n  Port ${configuredPort} is already in use. Stop what uses it, or set another PORT.\n`
       : `\n  Studio couldn't start: ${error.message}\n`,
   );
   process.exit(1);
@@ -1600,12 +1600,11 @@ let warmup: ReturnType<typeof setTimeout> | undefined;
 let galleryRecovery: ReturnType<typeof setTimeout> | undefined;
 let jobRecovery: ReturnType<typeof setInterval> | undefined;
 let stopMediaWarmup: ReturnType<typeof startMediaWarmup> | undefined;
-server.listen(Number(port), host, () => {
+server.listen(configuredPort, host, () => {
   const address = server.address();
   if (!address || typeof address === "string") return;
   const listening = address.port;
-  // Phone links in Settings use the bound address.
-  setListeningPort(listening);
+  boundPort = listening;
   // localhost rather than 127.0.0.1: same server, but browsers only allow passkeys
   // on a name, never on an address.
   const shownHost =
