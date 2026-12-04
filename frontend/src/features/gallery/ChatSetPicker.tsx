@@ -2,7 +2,7 @@ import { Badge } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import type { MediaKind } from "../../types";
+import type { MediaKind } from "../../../../shared/media";
 import { formatDateTime } from "../../ui/dates";
 import { ChipOption, ChipSelect } from "../generation/ChipSelect";
 import { galleryChatSetsQuery } from "./queries";

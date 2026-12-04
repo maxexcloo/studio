@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { Profile } from "../../../../shared/profiles";
 import {
   availableResolutions,
   profileStartingSize,
@@ -8,7 +10,6 @@ import {
   selectedResolution,
   withResolution,
 } from "../../../../shared/resolution.ts";
-import type { GenerationInput, Profile } from "../../types";
 import { generationInput } from "./payload.ts";
 
 const profile = {
@@ -152,7 +153,7 @@ test("new image drafts select a supported preset for their profile", () => {
   assert.ok(flexible.width < flexible.height);
 });
 
-const draft: GenerationInput = {
+const draft: ComposerInput = {
   ...input,
   kind: "image",
   profileId: listedProfile.id,
@@ -203,7 +204,7 @@ test("generation payload retains provider enum sizing despite a remembered pixel
     options: { resolutions: ["1k", "2k"] },
     defaults: { resolution: "2k", width: 2048, height: 2048 },
   };
-  const result: GenerationInput = generationInput(
+  const result: ComposerInput = generationInput(
     { ...draft, ...provider.defaults, resolutionTier: "1K" },
     provider,
     [],

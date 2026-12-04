@@ -10,7 +10,8 @@ import {
 import { ChevronDown, RectangleHorizontal, RectangleVertical, Square } from "lucide-react";
 import { useState } from "react";
 
-import { isCloudVideoProfile } from "../../../../shared/profiles";
+import type { ComposerInput } from "../../../../shared/generation-input";
+import { type Profile, isCloudVideoProfile } from "../../../../shared/profiles";
 import {
   availableResolutions,
   grokPinnedResolutions,
@@ -21,7 +22,6 @@ import {
   resolutionSize,
   selectedResolution,
 } from "../../../../shared/resolution";
-import type { GenerationInput, Profile } from "../../types";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { ChosenMark } from "../../ui/NameWithFlags";
 import { chipProps } from "./chip";
@@ -34,9 +34,9 @@ export function SizePicker({
   profile,
   onChange,
 }: {
-  input: GenerationInput;
+  input: ComposerInput;
   profile?: Profile;
-  onChange: (patch: Partial<GenerationInput>) => void;
+  onChange: (patch: Partial<ComposerInput>) => void;
 }) {
   const presets = orderedAspects(profile?.aspectPresets || []);
   const cloudVideo = isCloudVideoProfile(profile);

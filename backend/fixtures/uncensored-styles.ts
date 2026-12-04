@@ -3,7 +3,7 @@
 // deployment and never belongs in this repository; these four placeholders exist only so tests
 // that need an uncensored preset/theme to resolve have one, each short, generic and obviously not
 // the real house text. Kept to the ids some tests already read ("uncensored").
-import { createPromptStyleStore } from "../prompt-styles.ts";
+import { createPromptStyleStore } from "../prompting/prompt-styles.ts";
 
 const uncensoredStyleFixtures = Object.freeze([
   {

@@ -1,8 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { type Location, useNavigate } from "react-router";
 
+import type { MediaItem } from "../../../../shared/media";
 import { post } from "../../api";
-import type { MediaItem } from "../../types";
 import { useAccount } from "../auth/AccountGate";
 
 /** Studio's page for a chat site path (`/c/new?prompt=…`), as `/chat/c/new?prompt=…`. */

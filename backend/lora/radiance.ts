@@ -1,6 +1,6 @@
 import { loraCompatibility, loraFamilyId } from "../../shared/profiles.ts";
 import type { Graph, NodeId } from "../domain/workflow-modes.ts";
-import { familyFromName, refinedFamily } from "../family-catalogue.ts";
+import { familyFromName, refinedFamily } from "../model/family-catalogue.ts";
 import { isFastH3, isRadianceNode } from "../providers/radiance.ts";
 import { catalogueLoraInfo, loraCatalogue } from "./info.ts";
 

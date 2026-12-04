@@ -10,7 +10,7 @@ import { z } from "zod";
 import { maxContextNotes } from "../../shared/characters.ts";
 import { maxPromptCharacters } from "../../shared/queue.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
-import { promptStyleStore } from "../prompt-styles.ts";
+import { promptStyleStore } from "../prompting/prompt-styles.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { mcpJson } from "./media-replies.ts";
 import type { McpMedia } from "./media.ts";

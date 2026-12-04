@@ -32,9 +32,10 @@ import {
 import { comparisonMemberIds } from "../../../../shared/compare";
 import type { GalleryFilterValues } from "../../../../shared/gallery-filters";
 import type { GallerySort } from "../../../../shared/gallery-sort";
+import type { MediaItem, MediaKind } from "../../../../shared/media";
 import { terminalStatuses } from "../../../../shared/queue";
 import { failure } from "../../api";
-import type { MediaItem, MediaKind, QueueJob } from "../../types";
+import type { QueueJob } from "../../types";
 import { EmptyState } from "../../ui/EmptyState";
 import { lazyLoaded } from "../../ui/lazyLoaded";
 import { LoadingState } from "../../ui/LoadingState";

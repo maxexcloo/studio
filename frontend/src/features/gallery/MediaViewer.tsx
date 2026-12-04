@@ -11,7 +11,8 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-import type { MediaItem, QueueJob } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
+import type { QueueJob } from "../../types";
 import {
   type Action,
   ActionBarSurface,

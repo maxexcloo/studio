@@ -1,6 +1,5 @@
 // Gallery records built from a run: its pending tiles, recorded settings and what ComfyUI's history
 // says it made. Pure functions, so code that only builds records never loads the gallery (store.ts).
-import type { MediaItem } from "../../frontend/src/types.ts";
 import { animationModifierIds } from "../../shared/animate.ts";
 import {
   type ResultContext,
@@ -8,14 +7,14 @@ import {
   maxCardName,
   maxContextNotes,
 } from "../../shared/characters.ts";
-import { videoPosterUrl } from "../../shared/media.ts";
+import { type MediaItem, videoPosterUrl } from "../../shared/media.ts";
 import { activeLora } from "../../shared/profiles.ts";
 import type { GenerationInput } from "../../shared/queue.ts";
 import { titleCase } from "../../shared/titles.ts";
 import { hasReferenceImage } from "../domain/workflow-modes.ts";
 import { keptTriggers } from "../lora/prompts.ts";
 import { videoPattern } from "../persistence/media-paths.ts";
-import { defaultWorkerId, isRadianceWorker, workerById } from "../workers.ts";
+import { defaultWorkerId, isRadianceWorker, workerById } from "../runtime/workers.ts";
 
 type Value = Record<string, unknown>;
 type FileOutput = { filename?: string; type?: string; subfolder?: string };
@@ -316,7 +315,7 @@ export function generationSettings(body: RecordBody) {
     ...(!grok
       ? {
           ...(steps > 0 && { steps }),
-          // A distilled profile takes no CFG (backend/validation.ts), so none is recorded for it.
+          // A distilled profile takes no CFG (backend/generation/validation.ts), so none is recorded for it.
           ...(body.cfg !== undefined && body.cfg !== null ? { cfg: Number(body.cfg || 0) } : {}),
           sampler: body.sampler || "",
           scheduler: body.scheduler || "",

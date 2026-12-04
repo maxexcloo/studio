@@ -3,15 +3,17 @@ import { notifications } from "@mantine/notifications";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import type { ComposerInput } from "../../../../shared/generation-input";
 import {
   type PresetPart,
   loadPresetInput,
   presetInput,
   presetParts,
 } from "../../../../shared/generation-presets";
+import type { ReferenceAsset } from "../../../../shared/media";
 import { plural } from "../../../../shared/plural";
+import type { Profile } from "../../../../shared/profiles";
 import { api, failure } from "../../api";
-import type { GenerationInput, Profile, ReferenceAsset } from "../../types";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
@@ -155,7 +157,7 @@ export function usePresets(enabled = true, inlineError = false) {
       change.mutateAsync({ method: "POST", value }).then(({ preset }) => preset!),
     rename: (preset: Preset, title: string) =>
       change.mutateAsync({ id: preset.id, method: "PATCH", value: { title } }),
-    update: (preset: Preset, input: GenerationInput) =>
+    update: (preset: Preset, input: ComposerInput) =>
       change.mutateAsync({ id: preset.id, method: "PATCH", value: { input } }),
     remove: (preset: Preset) =>
       deletion.mutate([preset], {
@@ -179,12 +181,12 @@ export function PresetPicker({
   onSelectionChange,
   onLoad,
 }: {
-  input: GenerationInput;
+  input: ComposerInput;
   references: ReferenceAsset[];
   profile?: Profile;
   selection: PresetSelection;
   onSelectionChange: (selection: PresetSelection) => void;
-  onLoad: (input: GenerationInput, selection: PresetSelection) => void;
+  onLoad: (input: ComposerInput, selection: PresetSelection) => void;
 }) {
   const [opened, setOpened] = useState(false);
   const { draftForKind, models, profiles } = useGeneration();

@@ -8,10 +8,10 @@ import {
 } from "@tanstack/react-query";
 
 import { maxModifiers } from "../../../../shared/animate";
+import type { MediaItem, ReferenceAsset } from "../../../../shared/media";
 import { isCloudProfile, pictureSlots, profileForRun } from "../../../../shared/profiles";
 import { profileStartingSize } from "../../../../shared/resolution";
 import { api, post } from "../../api";
-import type { MediaItem, ReferenceAsset } from "../../types";
 import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import {
@@ -519,7 +519,7 @@ export function useIterate() {
         profile,
         draft.references,
       ),
-      // The queue item writes the motion prompt first (backend/prompt-stage.ts), then animates; a
+      // The queue item writes the motion prompt first (backend/prompting/prompt-stage.ts), then animates; a
       // reviewed prompt was written already and keeps its record.
       ...(written
         ? {
@@ -564,7 +564,7 @@ interface AnimateReview extends WrittenPrompt {
 
 /**
  * Writes Animate's motion prompt without queuing it, for Review Prompt: the same writer as the
- * queue's writing stage (backend/prompt-animate.ts), from the same frame and video model.
+ * queue's writing stage (backend/prompting/prompt-animate.ts), from the same frame and video model.
  */
 export function useAnimateWriter(item: MediaItem) {
   const client = useQueryClient();

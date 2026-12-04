@@ -11,7 +11,9 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
-import type { MediaItem, Models, QueueJob } from "../../frontend/src/types.ts";
+import type { QueueJob } from "../../frontend/src/types.ts";
+import type { MediaItem } from "../../shared/media.ts";
+import type { Models } from "../../shared/profiles.ts";
 import { fixtureObjectInfo, startFakeComfy } from "../fixtures/fake-comfy.ts";
 import { writeGalleryRows } from "../fixtures/gallery-rows.ts";
 import { writeTestWorkflows } from "../fixtures/test-workflows.ts";

@@ -4,7 +4,7 @@ import type { ProjectContent } from "../../shared/projects.ts";
 import { maxPromptCharacters } from "../../shared/queue.ts";
 import { menuBrief } from "../../shared/suggestions.ts";
 import { replyTitle, titleRule } from "../../shared/titles.ts";
-import { promptInstruction } from "../prompt-instructions.ts";
+import { promptInstruction } from "../prompting/prompt-instructions.ts";
 import {
   boilerplate,
   clean,

@@ -1,9 +1,9 @@
-import type { GenerationInput } from "../../frontend/src/types.ts";
+import type { ComposerInput } from "../../shared/generation-input.ts";
 import { pausedReason } from "../../shared/queue.ts";
 import { upscaleQualities } from "../../shared/upscale.ts";
-import { jobs, queueClearsAt } from "../jobs.ts";
+import { jobs, queueClearsAt } from "../comfy/jobs.ts";
+import { listWorkers } from "../runtime/workers.ts";
 import { upscalePlan } from "../upscale/graph.ts";
-import { listWorkers } from "../workers.ts";
 import { listSchedule } from "./eta.ts";
 import { type GenerationQueue, mediaRank } from "./queue.ts";
 import type { OwnedJob } from "./store.ts";
@@ -15,7 +15,7 @@ import { upscaleWork } from "./upscale-timing.ts";
  * until the estimates are trusted. `warm` says whether its model is already loaded.
  */
 export function runEstimate(
-  input: Partial<GenerationInput>,
+  input: Partial<ComposerInput>,
   { now = Date.now(), warm }: { now?: number; warm?: boolean } = {},
 ) {
   const estimate = generationEstimate(input, { now, warm });

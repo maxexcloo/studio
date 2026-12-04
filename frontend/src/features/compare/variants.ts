@@ -1,7 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { compareVariants, letter } from "../../../../shared/compare";
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { MediaItem } from "../../../../shared/media";
 import {
+  type Models,
+  type Profile,
   activeLora,
   isCloudProfile,
   loraName,
@@ -11,7 +15,6 @@ import {
 } from "../../../../shared/profiles";
 import { selectedResolution } from "../../../../shared/resolution";
 import { post } from "../../api";
-import type { GenerationInput, MediaItem, Models, Profile } from "../../types";
 import { useRemembered } from "../auth/useRemembered";
 import { galleryKey } from "../gallery/queries";
 import { mediaDraft } from "../gallery/useMediaAction";
@@ -57,7 +60,7 @@ const fitsComparison = (count: number) =>
  * `input` on `profile` with that profile's own settings, keeping the seed and, where the profile
  * offers the same size tier, the size.
  */
-function modelInput(input: GenerationInput, profile: Profile): GenerationInput {
+function modelInput(input: ComposerInput, profile: Profile): ComposerInput {
   const tier = selectedResolution(input, profile);
   return {
     ...inputForProfile(input, profile),
@@ -114,7 +117,7 @@ function describeComparison(
   models: Models | undefined,
   lora: NonNullable<Parameters<typeof compatibleLoras>[1]>,
 ) {
-  const listedProfileOf = (input: GenerationInput) =>
+  const listedProfileOf = (input: ComposerInput) =>
     input.profileId
       ? profiles.find((profile) => isProfile(profile, input.profileId))
       : defaultProfile(models, input.kind);
@@ -126,7 +129,7 @@ function describeComparison(
     );
     return { ...variant, input: { ...input, loras } };
   });
-  const profileOf = (input: GenerationInput) =>
+  const profileOf = (input: ComposerInput) =>
     profileForRun(listedProfileOf(input), Boolean(input.referenceAssets?.length));
   const labels = variantLabels(variants, {
     profile: (input) => {

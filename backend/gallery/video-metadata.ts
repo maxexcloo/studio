@@ -2,9 +2,9 @@ import { setImmediate as yieldToServer } from "node:timers/promises";
 
 import { galleryKey } from "../persistence/gallery-rows.ts";
 import { mediaFile, mediaParams } from "../persistence/media-paths.ts";
-import { probeVideo } from "../video-previews.ts";
 import { importedImageFile } from "./files.ts";
 import { galleryItems, putGalleryItems } from "./store.ts";
+import { probeVideo } from "./video-previews.ts";
 
 type GalleryVideo = ReturnType<typeof galleryItems>[number];
 type VideoInfo = NonNullable<Awaited<ReturnType<typeof probeVideo>>>;

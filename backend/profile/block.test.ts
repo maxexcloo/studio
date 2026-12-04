@@ -14,12 +14,12 @@ process.env.STUDIO_WORKERS = JSON.stringify([
   },
 ]);
 const { allCustomWorkflowRecords, metadataFromJson, userWorkflowsDir, saveImportedWorkflow } =
-  await import("../custom-workflows.ts");
+  await import("../generation/custom-workflows.ts");
 const { validateProfileText, createEditableProfile, approveEditableProfile } =
   await import("./editor.ts");
-const { draftedProfile } = await import("../assistant.ts");
+const { draftedProfile } = await import("../prompting/assistant.ts");
 const { effectiveAccountAccess, mayUseGenerationProfile, visibleGenerationProfiles } =
-  await import("../account-policy.ts");
+  await import("../account/account-policy.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 
 const graph = {

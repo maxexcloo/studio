@@ -1,9 +1,9 @@
 import { workerReachable } from "../comfy/backends.ts";
 import { comfy } from "../comfy/comfy.ts";
-import { families as modelFamilies } from "../family-catalogue.ts";
 import { catalogueStore } from "../library/catalogue.ts";
-import { workerInventory } from "../worker-models.ts";
-import { isRadianceWorker, workerById } from "../workers.ts";
+import { families as modelFamilies } from "../model/family-catalogue.ts";
+import { workerInventory } from "../model/worker-models.ts";
+import { isRadianceWorker, workerById } from "../runtime/workers.ts";
 import {
   type LoraInfo,
   enrichLocalLoraInfo,

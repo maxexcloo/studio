@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { maxCardDescription, maxCardName, maxCharacterImages } from "../../../../shared/characters";
+import type { MediaItem } from "../../../../shared/media";
 import { post } from "../../api";
-import type { MediaItem } from "../../types";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";

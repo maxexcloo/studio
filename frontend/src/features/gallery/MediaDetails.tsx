@@ -18,7 +18,9 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router";
 
 import type { ResultContext } from "../../../../shared/characters";
+import type { MediaItem } from "../../../../shared/media";
 import {
+  type Profile,
   guidingRoles,
   pictureSlots,
   profileForRun,
@@ -27,7 +29,6 @@ import {
 import type { FallbackFrom } from "../../../../shared/queue";
 import { titleCase } from "../../../../shared/titles";
 import { upscaleEngines } from "../../../../shared/upscale";
-import type { MediaItem, Profile } from "../../types";
 import { formatBytes } from "../../ui/bytes";
 import { useCopy } from "../../ui/clipboard";
 import { compareNames } from "../../ui/DataTable";
@@ -704,7 +705,7 @@ function Section({
 
 /**
  * The result a reference was taken from, when it is among `items`: a gallery reference's ID holds
- * its result's address (backend/references.ts), before any frame suffix.
+ * its result's address (backend/reference/references.ts), before any frame suffix.
  */
 function galleryReference(id: string, items: MediaItem[]) {
   const encoded = /^gallery:([\w-]+)/.exec(id)?.[1];
@@ -848,7 +849,7 @@ function LineageFlow({
   );
 }
 
-/** A frame reference's ID ends with its frame (backend/references.ts), and comes from a video. */
+/** A frame reference's ID ends with its frame (backend/reference/references.ts), and comes from a video. */
 const isFrameReference = (id: string) => /:(?:last-frame|frame-\d+)$/.test(id);
 
 /**

@@ -1,9 +1,9 @@
 import { queryOptions } from "@tanstack/react-query";
 
 import type { ComparisonRating } from "../../../../shared/compare";
+import type { MediaItem } from "../../../../shared/media";
 import { titleCase } from "../../../../shared/titles";
 import { api } from "../../api";
-import type { MediaItem } from "../../types";
 import { mediaTitle } from "../gallery/mediaLabels";
 import { finished } from "../gallery/MediaTile";
 

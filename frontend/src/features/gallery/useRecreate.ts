@@ -1,5 +1,5 @@
+import type { MediaItem } from "../../../../shared/media";
 import { post } from "../../api";
-import type { MediaItem } from "../../types";
 import type { Action } from "../../ui/ActionBar";
 import { useGenerationActions } from "../generation/GenerationProvider";
 import { useOpenComposer } from "../generation/openComposer";

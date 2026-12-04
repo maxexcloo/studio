@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
 import { mediaTitle } from "../../frontend/src/features/gallery/mediaLabels";
-import type { Profile } from "../../frontend/src/types";
 import { formatDateTime } from "../../frontend/src/ui/dates";
+import type { Profile } from "../../shared/profiles";
 import {
   closeLoras,
   closeTextEditor,

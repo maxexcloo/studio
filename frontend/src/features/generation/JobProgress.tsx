@@ -1,8 +1,9 @@
 import { Progress } from "@mantine/core";
 
+import type { MediaItem } from "../../../../shared/media";
 import { type QueueStatus, activeStatuses, pendingStatuses } from "../../../../shared/queue";
 import { titleCase } from "../../../../shared/titles";
-import type { MediaItem, QueueJob } from "../../types";
+import type { QueueJob } from "../../types";
 import { useMotionDuration } from "../../ui/Appearance";
 
 type JobState = {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { MediaItem } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
 import { MediaViewer } from "./lazyMedia";
 
 /** An image without a gallery record (a card's), as an item the preview shows, named by `name`. */

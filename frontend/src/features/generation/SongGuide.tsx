@@ -2,13 +2,13 @@ import { Alert, Button, NumberInput, Stack } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 
-import type { GenerationInput } from "../../types";
+import type { ComposerInput } from "../../../../shared/generation-input";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { chipProps } from "./chip";
 import { GalleryChoices } from "./GalleryChoices";
 import { useReferenceBrowser } from "./useReferenceBrowser";
 
-type Guide = GenerationInput["audioGuide"];
+type Guide = ComposerInput["audioGuide"];
 
 export function SongGuide({
   guide,

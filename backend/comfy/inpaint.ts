@@ -1,7 +1,7 @@
 import sharp, { type Sharp } from "sharp";
 
 import type { RouteAccount } from "../domain/direct-route.ts";
-import { bytesForReferenceAccount, uploadBufferToComfy } from "../references.ts";
+import { bytesForReferenceAccount, uploadBufferToComfy } from "../reference/references.ts";
 
 /**
  * Inpainting: change only the part of a reference image the user painted.

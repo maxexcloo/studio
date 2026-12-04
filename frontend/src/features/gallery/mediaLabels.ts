@@ -1,5 +1,6 @@
 import { isComparisonSet } from "../../../../shared/compare";
-import type { MediaItem, Profile } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
+import type { Profile } from "../../../../shared/profiles";
 import { dateFormat, formatDate, formatShortDate, formatTime } from "../../ui/dates";
 import { isProfile, profileName, shownProfileName } from "../generation/payload";
 

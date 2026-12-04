@@ -3,8 +3,8 @@ import { Check, X } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 
 import type { DreamPassReason } from "../../../../shared/dream";
+import type { MediaItem } from "../../../../shared/media";
 import { menuWidth } from "../../theme";
-import type { MediaItem } from "../../types";
 import { useActionMenuBounds } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { useHold } from "../../ui/useHold";

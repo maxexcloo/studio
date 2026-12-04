@@ -15,7 +15,7 @@ const [{ registerVideoEditRoutes }, { Store }, media, previews] = await Promise.
   import("./video-edits.ts"),
   import("../domain/store.ts"),
   import("../persistence/media-paths.ts"),
-  import("../video-previews.ts"),
+  import("./video-previews.ts"),
 ]);
 const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.ts");
 after(() => fs.rmSync(temporary, { recursive: true, force: true }));

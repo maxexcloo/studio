@@ -20,7 +20,7 @@ import { GenerationQueue, type JobObservation } from "./queue.ts";
 import { registerMaintenanceRoutes, registerQueueRoutes } from "./routes.ts";
 import { Store, everyone, listedFinishedJobs, queuePriority } from "./store.ts";
 const { enforceMultiUserRequest } = await import(
-  new URL("../multi-user-gate.ts", import.meta.url).href
+  new URL("../account/multi-user-gate.ts", import.meta.url).href
 );
 
 /** What a test that sends no generations gives the routes. */

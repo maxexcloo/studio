@@ -15,14 +15,11 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import express, { type Request, type RequestHandler } from "express";
 import sharp from "sharp";
 
-import type {
-  GenerationInput as ImageInput,
-  MediaItem,
-  ReferenceAsset,
-} from "../../frontend/src/types.ts";
 import type { Preferences } from "../../shared/account-preferences.ts";
 import type { Character } from "../../shared/characters.ts";
 import { compareVariants, letter } from "../../shared/compare.ts";
+import type { ComposerInput as ImageInput } from "../../shared/generation-input.ts";
+import type { MediaItem, ReferenceAsset } from "../../shared/media.ts";
 import type { Project, ProjectConstraints } from "../../shared/projects.ts";
 import { type GenerationInput, type QueueResponse, pausedReason } from "../../shared/queue.ts";
 import { registerQueueRoutes } from "../domain/routes.ts";
@@ -534,7 +531,7 @@ async function fixture(
   );
   app.get("/api/reference-assets/:id/media", (_req, res) => res.type("png").send(png));
   app.post("/api/reference-assets/:id/subject-mask", (_req, res) => res.type("png").send(png));
-  // The account's characters (backend/cards.ts), set by a test.
+  // The account's characters (backend/characters/cards.ts), set by a test.
   const characters: (Partial<Pick<Character, "createdAt" | "updatedAt">> &
     Pick<Character, "id" | "name" | "description" | "referenceIds"> & {
       references?: { id: string }[];

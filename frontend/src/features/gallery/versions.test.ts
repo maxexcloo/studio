@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { MediaItem, QueueJob } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
+import type { QueueJob } from "../../types";
 import { derivations, versionGroups, versionSources, versionTree } from "./versions.ts";
 
 const result = (id: string, minute: number, parentItemId?: string, derived?: boolean) =>

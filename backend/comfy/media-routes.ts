@@ -4,10 +4,12 @@ import { pipeline } from "node:stream/promises";
 
 import type { Express, Request } from "express";
 
-import { type AccountIdentity, outputFilenameBelongsToRequest } from "../account-ownership.ts";
+import {
+  type AccountIdentity,
+  outputFilenameBelongsToRequest,
+} from "../account/account-ownership.ts";
 import type { RouteRun } from "../domain/direct-route.ts";
-import { mediaType, outputMediaPattern, videoPattern } from "../persistence/media-paths.ts";
-import { getThumbnail } from "../thumbnails.ts";
+import { getThumbnail } from "../gallery/thumbnails.ts";
 import {
   getComfyVideoGif,
   getComfyVideoPlayback,
@@ -16,7 +18,8 @@ import {
   getInstantVideoPreview,
   sendVideoPoster,
   sendVideoPreview,
-} from "../video-previews.ts";
+} from "../gallery/video-previews.ts";
+import { mediaType, outputMediaPattern, videoPattern } from "../persistence/media-paths.ts";
 import {
   comfyFileUrl,
   inDotFolder,

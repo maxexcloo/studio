@@ -1,5 +1,5 @@
 import { type QueueStatus, pausedReason } from "../../shared/queue.ts";
-import { ownerIdForRequest } from "../account-ownership.ts";
+import { ownerIdForRequest } from "../account/account-ownership.ts";
 import { type RouteAccount, directRoute } from "./direct-route.ts";
 import { queueSchedule } from "./queue-eta.ts";
 import type { GenerationQueue } from "./queue.ts";

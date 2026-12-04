@@ -2,8 +2,8 @@ import { ActionIcon, Group, Menu, getDefaultZIndex } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
+import type { ReferenceAsset } from "../../../../shared/media";
 import { menuWidth } from "../../theme";
-import type { ReferenceAsset } from "../../types";
 import { type Action, ActionMenuItems } from "../../ui/ActionBar";
 import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";

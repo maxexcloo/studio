@@ -87,7 +87,7 @@ MCP clients reach `/mcp` in one of three ways:
 
 `STUDIO_MCP_PUBLIC_URL` is the internet-facing host: it takes only personal tokens, and signed result, upload and export links use it. The shared keys work only on the other allowed hosts, such as the in-cluster service name.
 
-`node backend/chat-uploads.ts`, run beside LibreChat, saves each image a person attaches in chat as their Upload. It watches `STUDIO_CHAT_IMAGES_DIR` and sends new images to `STUDIO_MCP_URL` with `STUDIO_MCP_API_KEY`. Automatic attachment import requires the chat integration. A direct client can call `upload_link` and pass the returned asset IDs when generating.
+`node backend/commands/chat-uploads.ts`, run beside LibreChat, saves each image a person attaches in chat as their Upload. It watches `STUDIO_CHAT_IMAGES_DIR` and sends new images to `STUDIO_MCP_URL` with `STUDIO_MCP_API_KEY`. Automatic attachment import requires the chat integration. A direct client can call `upload_link` and pass the returned asset IDs when generating.
 
 Every MCP action calls the route its UI action calls with the caller's own credential, so ownership, group features and administrator checks apply as in the app.
 
@@ -147,7 +147,7 @@ node backend/commands/migrate-runtime.ts --data-dir /path/to/studio-data
 node backend/commands/migrate-runtime.ts --data-dir /path/to/studio-data --apply
 ```
 
-The dry run reports mappings, counts and conflicts; a conflict stops the apply and the command exits non-zero. For the Civitai preset step, any failed source downloads stay in the report and their recipes remain available for a later retry. A step is removed once the live data folder has applied it, so an older folder needs `migrate-runtime` from each release that still had its pending steps; Git history keeps them. `backend/runtime-migrations.ts` lists the pending steps; each step's module says what it changes.
+The dry run reports mappings, counts and conflicts; a conflict stops the apply and the command exits non-zero. For the Civitai preset step, any failed source downloads stay in the report and their recipes remain available for a later retry. A step is removed once the live data folder has applied it, so an older folder needs `migrate-runtime` from each release that still had its pending steps; Git history keeps them. `backend/persistence/runtime-migrations.ts` lists the pending steps; each step's module says what it changes.
 
 ## Settings
 

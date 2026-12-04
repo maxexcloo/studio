@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { profileOnBackend } from "../../../../shared/profiles.ts";
-import type { GenerationInput, Profile } from "../../types.ts";
+import type { ComposerInput } from "../../../../shared/generation-input.ts";
+import { type Profile, profileOnBackend } from "../../../../shared/profiles.ts";
 import { generationInput } from "./payload.ts";
 
 test("A generation omits incompatible LoRAs without changing the staged stack", () => {
@@ -22,7 +22,7 @@ test("A generation omits incompatible LoRAs without changing the staged stack", 
     id: "image:wash",
     family: "wash",
   };
-  const draft: GenerationInput = {
+  const draft: ComposerInput = {
     kind: "image",
     profileId: compatible.id,
     width: 1024,

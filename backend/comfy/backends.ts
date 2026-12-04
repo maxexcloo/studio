@@ -1,5 +1,5 @@
-import { getCustomWorkflow } from "../custom-workflows.ts";
 import { mediaDefaultProfileKeys } from "../domain/generation-defaults.ts";
+import { getCustomWorkflow } from "../generation/custom-workflows.ts";
 import type { ModelProfile } from "../model/models.ts";
 import { radianceImageNode, radianceVideoNode } from "../providers/radiance.ts";
 import { logWarning } from "../runtime/crash-log.ts";
@@ -12,7 +12,7 @@ import {
   noWorkerMessage,
   pickWorker,
   workerById,
-} from "../workers.ts";
+} from "../runtime/workers.ts";
 
 type Worker = ReturnType<typeof listWorkers>[number];
 type Capability = Parameters<typeof pickWorker>[0];

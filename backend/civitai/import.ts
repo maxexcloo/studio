@@ -1,11 +1,11 @@
 import path from "node:path";
 
 import { civitaiRatingMask, isCivitaiHost } from "../../shared/civitai.ts";
-import { a1111Samplers, a1111Schedules } from "../image-metadata.ts";
+import { a1111Samplers, a1111Schedules } from "../gallery/image-metadata.ts";
 import { type UnavailabilityReason, civitaiAvailability } from "../library/availability.ts";
 import { civitaiLinks } from "../library/sources.ts";
 import { type ModelProfile, profileModelFiles } from "../model/models.ts";
-import { modelLibraryUrl, refreshWorkerModels, workerModelFile } from "../worker-models.ts";
+import { modelLibraryUrl, refreshWorkerModels, workerModelFile } from "../model/worker-models.ts";
 import { civitaiAssetUrl, civitaiGenerationData, civitaiJson } from "./access.ts";
 import { sameResourceFilename, workflowModelSources } from "./workflow.ts";
 

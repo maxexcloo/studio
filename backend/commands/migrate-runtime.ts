@@ -10,7 +10,7 @@ const { values } = parseArgs({
 if (!values["data-dir"]) throw new Error("Provide --data-dir for an offline migration.");
 
 process.env.STUDIO_DATA_DIR = path.resolve(values["data-dir"]);
-const { runtimeMigrations } = await import("../runtime-migrations.ts");
+const { runtimeMigrations } = await import("../persistence/runtime-migrations.ts");
 const result = await runtimeMigrations(process.env.STUDIO_DATA_DIR, {
   apply: values.apply,
 });

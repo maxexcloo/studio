@@ -1,7 +1,7 @@
 import type { Express, Request } from "express";
 
 import { recreationPrompt } from "../../shared/media.ts";
-import { recordsForRequest } from "../account-ownership.ts";
+import { recordsForRequest } from "../account/account-ownership.ts";
 import type { RouteAccount } from "../domain/direct-route.ts";
 import type { Store } from "../domain/store.ts";
 import { requireLocal } from "../http/route-access.ts";

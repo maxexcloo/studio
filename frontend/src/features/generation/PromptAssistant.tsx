@@ -3,7 +3,9 @@ import { notifications } from "@mantine/notifications";
 import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { maxLoras } from "../../../../shared/profiles";
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { ReferenceAsset } from "../../../../shared/media";
+import { type Profile, maxLoras } from "../../../../shared/profiles";
 import {
   type ChangeRequest,
   type ImageChangeAction,
@@ -11,7 +13,6 @@ import {
   isAestheticPreset,
 } from "../../../../shared/suggestions";
 import { api, failure, request } from "../../api";
-import type { GenerationInput, Profile, ReferenceAsset } from "../../types";
 import type { Action as ToolAction } from "../../ui/ActionBar";
 import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
@@ -119,9 +120,9 @@ export function usePromptAssistant({
   scopeKey = "",
   change,
 }: {
-  input: GenerationInput;
+  input: ComposerInput;
   profile?: Profile;
-  onChange: (patch: Partial<GenerationInput>) => void;
+  onChange: (patch: Partial<ComposerInput>) => void;
   onNegativeWritten?: () => void;
   references?: ReferenceAsset[];
   scopeKey?: string;
@@ -207,7 +208,7 @@ export function usePromptAssistant({
   const lorasOffered = Boolean(
     info?.loras && loraProfile?.capabilities.lora && loraProfile.options?.loras?.length,
   );
-  function applyChange(message: string, patch: Partial<GenerationInput>) {
+  function applyChange(message: string, patch: Partial<ComposerInput>) {
     const before = latest.current.input;
     const epoch = scope.current;
     latest.current.onChange(patch);
@@ -225,7 +226,7 @@ export function usePromptAssistant({
               undoNotifications.current.delete(notification);
               if (!mounted.current || scope.current !== epoch) return;
               const current = latest.current.input;
-              const restore: Partial<GenerationInput> = {};
+              const restore: Partial<ComposerInput> = {};
               for (const [key, value] of Object.entries(patch)) {
                 if (key === "loras") {
                   const added = patch.loras!.filter(
@@ -319,7 +320,7 @@ export function usePromptAssistant({
           failure("The assistant returned an empty prompt.");
           return;
         }
-        const patch: Partial<GenerationInput> = {
+        const patch: Partial<ComposerInput> = {
           prompt: result.prompt,
           // Improving again keeps what was first typed.
           originalPrompt: current.input.originalPrompt ?? source.prompt,

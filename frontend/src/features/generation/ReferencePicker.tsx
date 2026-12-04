@@ -4,8 +4,9 @@ import { type ClipboardEvent, type DragEvent, useState } from "react";
 
 import { startImageSlot } from "../../../../shared/characters";
 import type { GallerySort } from "../../../../shared/gallery-sort";
-import { slotCapacity } from "../../../../shared/profiles";
-import type { GenerationInput, Profile, ReferenceAsset } from "../../types";
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { ReferenceAsset } from "../../../../shared/media";
+import { type Profile, slotCapacity } from "../../../../shared/profiles";
 import { ChipPopup, PopupHeading } from "../../ui/ChipPopup";
 import { icons } from "../../ui/icons";
 import { usePhone } from "../../ui/usePhone";
@@ -57,9 +58,9 @@ export function ReferencePicker({
   value: ReferenceAsset[];
   onChange: (references: ReferenceAsset[]) => void;
   profile?: Profile;
-  input: GenerationInput;
+  input: ComposerInput;
   /** Changes the editor's own input, such as the denoise an img2img start image's Strength sets. */
-  onInputChange: (patch: Partial<GenerationInput>) => void;
+  onInputChange: (patch: Partial<ComposerInput>) => void;
   opened: boolean;
   onOpenedChange: (opened: boolean) => void;
 }) {

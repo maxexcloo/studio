@@ -3,14 +3,14 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { type UpscaleQuality, upscaleQualities, upscaleTargets } from "../../shared/upscale.ts";
-import { catalogueDownload } from "../catalogue-downloads.ts";
 import { comfy, localOutputFile, optionsFor } from "../comfy/comfy.ts";
-import type { getCustomWorkflow } from "../custom-workflows.ts";
 import { outputFolderName } from "../domain/data-names.ts";
 import { digest } from "../domain/values.ts";
 import type { Graph } from "../domain/workflow-modes.ts";
-import { families } from "../family-catalogue.ts";
+import type { getCustomWorkflow } from "../generation/custom-workflows.ts";
+import { catalogueDownload } from "../model/catalogue-downloads.ts";
 import { classifyModel } from "../model/families.ts";
+import { families } from "../model/family-catalogue.ts";
 import { videoPattern } from "../persistence/media-paths.ts";
 import { seedVR2Nodes } from "./seedvr2.ts";
 import { modelFiles, vaeFile } from "./weights.ts";

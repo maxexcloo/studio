@@ -1,7 +1,7 @@
 import { Box } from "@mantine/core";
 import { Fragment, type RefObject } from "react";
 
-import type { MediaItem } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
 import {
   type Action,
   ActionBarGroups,

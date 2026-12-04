@@ -1,5 +1,5 @@
 import { type ResultMetadata, resultMetadataLimits } from "../../shared/result-metadata.ts";
-import { promptInstruction } from "../prompt-instructions.ts";
+import { promptInstruction } from "../prompting/prompt-instructions.ts";
 
 /**
  * Studio's prompt-writing standard: the lines every assistant surface that writes or changes a

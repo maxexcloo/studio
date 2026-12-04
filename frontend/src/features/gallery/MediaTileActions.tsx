@@ -1,8 +1,8 @@
 import { ActionIcon, Group, Menu, Tooltip } from "@mantine/core";
 import { useState } from "react";
 
+import type { MediaItem } from "../../../../shared/media";
 import { menuWidth } from "../../theme";
-import type { MediaItem } from "../../types";
 import { useActionMenuBounds } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { PopupTooltip } from "../../ui/PopupTooltip";

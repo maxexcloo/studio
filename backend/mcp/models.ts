@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { isCloudProfile, pictureSlots, runBackend, slotMedia } from "../../shared/profiles.ts";
 import { selectedResolution, withResolution } from "../../shared/resolution.ts";
-import { accessFeatures } from "../account-policy.ts";
+import { accessFeatures } from "../account/account-policy.ts";
 import { profileAspectSize } from "../domain/generation-defaults.ts";
 import type { ModelProfile } from "../model/models.ts";
 import { type registerAssistantTools, templateCataloguePath } from "./assistant.ts";

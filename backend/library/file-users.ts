@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { userWorkflowsDir } from "../custom-workflows.ts";
+import { userWorkflowsDir } from "../generation/custom-workflows.ts";
 import { type ModelProfile, profileModelFiles } from "../model/models.ts";
 import { dataDir } from "../persistence/data-dir.ts";
 import { runtimeDatabase } from "../persistence/runtime.ts";

@@ -16,7 +16,7 @@ import type { QueueJob, QueueStatus } from "../../shared/queue.ts";
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-mcp-cancel-"));
 process.env.STUDIO_DATA_DIR = dataDir;
 process.env.STUDIO_MULTI_USER = "1";
-const { accountAccessForId, createLocalAccount } = await import("../account-store.ts");
+const { accountAccessForId, createLocalAccount } = await import("../account/account-store.ts");
 const { GenerationQueue } = await import("../domain/queue.ts");
 const { registerQueueRoutes, unconfirmedCancel } = await import("../domain/routes.ts");
 const { Store, queuePriority } = await import("../domain/store.ts");

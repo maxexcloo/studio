@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { editsReferences } from "../../../../shared/characters";
+import type { MediaKind } from "../../../../shared/media";
 import { profileForRun } from "../../../../shared/profiles.ts";
-import type { MediaKind } from "../../types";
 import type { Action } from "../../ui/ActionBar";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { takesReferences } from "../generation/payload";

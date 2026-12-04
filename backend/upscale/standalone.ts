@@ -9,6 +9,7 @@ import sharp from "sharp";
 
 import { workerReachable } from "../comfy/backends.ts";
 import { isTransientComfyError } from "../comfy/queue.ts";
+import { probeVideo } from "../gallery/video-previews.ts";
 import { writeBytesFileAsync } from "../persistence/json-store.ts";
 import {
   mediaFile,
@@ -18,10 +19,9 @@ import {
   mediaUrls,
   videoPattern,
 } from "../persistence/media-paths.ts";
-import { referenceImageBytes } from "../references.ts";
+import { referenceImageBytes } from "../reference/references.ts";
 import { parkedWorkers } from "../runtime/services.ts";
-import { probeVideo } from "../video-previews.ts";
-import { listWorkers, pickWorker, workerById, workerTokenHeader } from "../workers.ts";
+import { listWorkers, pickWorker, workerById, workerTokenHeader } from "../runtime/workers.ts";
 import { seedVR2Nodes } from "./seedvr2.ts";
 import { vaeFile } from "./weights.ts";
 

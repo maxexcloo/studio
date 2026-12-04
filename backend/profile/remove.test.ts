@@ -9,7 +9,7 @@ process.env.STUDIO_DATA_DIR = temporary;
 const { removeProfile } = await import("./remove.ts");
 const { profileStore } = await import("./store.ts");
 const { readEditableProfile } = await import("./editor.ts");
-const { userWorkflowsDir } = await import("../custom-workflows.ts");
+const { userWorkflowsDir } = await import("../generation/custom-workflows.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 
 test("removing a profile keeps its history and refuses a stale hash", () => {

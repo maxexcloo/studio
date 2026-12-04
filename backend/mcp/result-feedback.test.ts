@@ -11,7 +11,7 @@ import sharp from "sharp";
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-result-feedback-"));
 process.env.STUDIO_DATA_DIR = dataDir;
 process.env.STUDIO_MULTI_USER = "1";
-const { createLocalAccount } = await import("../account-store.ts");
+const { createLocalAccount } = await import("../account/account-store.ts");
 const { directRoute } = await import("../domain/direct-route.ts");
 const { Store } = await import("../domain/store.ts");
 const { setGallery } = await import("../fixtures/gallery.ts");
@@ -20,7 +20,7 @@ const { addGalleryItems, hideGalleryItems, setGalleryRatings } =
   await import("../gallery/store.ts");
 const { mediaPath, mediaSubfolder, mediaUrls } = await import("../persistence/media-paths.ts");
 const { openDatabase } = await import("../persistence/runtime.ts");
-const { runtimeMigrations } = await import("../runtime-migrations.ts");
+const { runtimeMigrations } = await import("../persistence/runtime-migrations.ts");
 const { McpMedia } = await import("./media.ts");
 const { publicResultPage } = await import("./public-pages.ts");
 const { registerResultTools } = await import("./results.ts");

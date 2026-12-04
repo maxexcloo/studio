@@ -1,8 +1,8 @@
 import { notifications } from "@mantine/notifications";
 import { useEffect, useState } from "react";
 
+import type { MediaItem } from "../../../../shared/media";
 import { failure } from "../../api";
-import type { MediaItem } from "../../types";
 import { usePhone } from "../../ui/usePhone";
 import { mediaDownload } from "./download";
 import { useItemState } from "./useItemState";

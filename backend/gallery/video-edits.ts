@@ -2,12 +2,12 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { recordBelongsToAccount } from "../account-ownership.ts";
+import { recordBelongsToAccount } from "../account/account-ownership.ts";
 import { directRoute } from "../domain/direct-route.ts";
 import type { Store } from "../domain/store.ts";
 import { mediaFile, mediaParams, mediaPath, mediaUrls } from "../persistence/media-paths.ts";
-import { editClip, probeVideo, videoEditKinds } from "../video-previews.ts";
 import { addGalleryItems, galleryItem } from "./store.ts";
+import { editClip, probeVideo, videoEditKinds } from "./video-previews.ts";
 
 /**
  * The Edit menu's video edits (Reverse, …): ffmpeg writes the edited clip beside the original, which

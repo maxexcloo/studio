@@ -2,7 +2,7 @@ import { ActionIcon, Menu } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 
-import type { MediaItem } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
 import { type Action, OptionsMenu } from "../../ui/ActionBar";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { AnimateDialog } from "../gallery/AnimateDialog";

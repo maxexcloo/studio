@@ -3,7 +3,7 @@ import type { Express } from "express";
 import { directRoute } from "../domain/direct-route.ts";
 import { isObject } from "../domain/values.ts";
 import { localRefusal } from "../http/route-access.ts";
-import { readMultipartUpload, saveUpload } from "../references.ts";
+import { readMultipartUpload, saveUpload } from "../reference/references.ts";
 import { logWarning } from "../runtime/crash-log.ts";
 import { promptTitle } from "./records.ts";
 

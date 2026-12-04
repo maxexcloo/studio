@@ -13,7 +13,7 @@ import { useId, useState } from "react";
 import { Link, useLocation } from "react-router";
 
 import type { GallerySort } from "../../../../shared/gallery-sort";
-import type { MediaKind } from "../../types";
+import type { MediaKind } from "../../../../shared/media";
 import { AppearanceMenu, useAppearance } from "../../ui/Appearance";
 import { icons } from "../../ui/icons";
 import { scrollToTop } from "../../ui/scrollTop";

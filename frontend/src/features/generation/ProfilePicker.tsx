@@ -2,10 +2,15 @@ import { Badge, Text } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
+import type { ComposerInput } from "../../../../shared/generation-input";
 import { plural } from "../../../../shared/plural";
-import { isCloudProfile, slotCapacity } from "../../../../shared/profiles";
+import {
+  type Models,
+  type Profile,
+  isCloudProfile,
+  slotCapacity,
+} from "../../../../shared/profiles";
 import { failure } from "../../api";
-import type { GenerationInput, Models, Profile } from "../../types";
 import { compareNames } from "../../ui/DataTable";
 import { AiFlag } from "../../ui/NameWithFlags";
 import { useIsAdmin } from "../auth/AccountGate";
@@ -188,8 +193,8 @@ export function ProfilePicker({
   startParked = false,
   person,
 }: {
-  value?: GenerationInput;
-  onChange?: (value: GenerationInput) => void;
+  value?: ComposerInput;
+  onChange?: (value: ComposerInput) => void;
   /** An administrator choosing a parked profile also starts its worker. */
   startParked?: boolean;
   /** The model the run uses instead while the prompt names people (characters/people.ts). */

@@ -19,6 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { profileNameParts } from "../../shared/profiles.ts";
+import { renameTimingKeys } from "../domain/timings.ts";
 import {
   type StudioDocument,
   backendIdsOf,
@@ -27,11 +28,10 @@ import {
   profileBackendLabels,
   sharedProfileFields,
   userWorkflowsDir,
-} from "../custom-workflows.ts";
-import { renameTimingKeys } from "../domain/timings.ts";
-import { repointWorkflowPreferences } from "../workflow-catalogue.ts";
+} from "../generation/custom-workflows.ts";
 import { createEditableProfile, listEditableProfiles, readEditableProfile } from "./editor.ts";
 import { conflict, guideStore, hashOf, profileStore } from "./store.ts";
+import { repointWorkflowPreferences } from "./workflow-catalogue.ts";
 
 type Backend = "radiance" | "comfyui";
 type PairMember = { id: string; name: string; hash: string };

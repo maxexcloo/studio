@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
 
+import type { MediaItem } from "../../../../shared/media";
 import type { QueueRetryResponse } from "../../../../shared/queue";
 import { failure, post } from "../../api";
-import type { MediaItem } from "../../types";
 import { queueActionKey, queueQuery } from "../generation/Queue";
 import { mediaTitle } from "./mediaLabels";
 import { galleryKey } from "./queries";

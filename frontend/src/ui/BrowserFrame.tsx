@@ -12,6 +12,7 @@ import { ChevronLeft, ChevronRight, Home, Search } from "lucide-react";
 import {
   type ComponentPropsWithRef,
   type ReactNode,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -38,7 +39,7 @@ export function BrowserFrame({
   onBack,
   onForward,
   onHome,
-  dockActions = false,
+  onRoomChange,
   search,
   headerActions,
   actions,
@@ -55,7 +56,7 @@ export function BrowserFrame({
   onBack?: () => void;
   onForward?: () => void;
   onHome?: () => void;
-  dockActions?: boolean;
+  onRoomChange?: (room: number) => void;
   search?: {
     label: string;
     value: string;
@@ -87,6 +88,7 @@ export function BrowserFrame({
   // The room the floating controls need: the taller one and its margin each side.
   const [rooms, setRooms] = useState<Record<string, number>>({});
   const room = Math.max(0, ...Object.values(rooms));
+  useEffect(() => onRoomChange?.(room), [onRoomChange, room]);
   const [measureRefresh, measureActions] = useMemo(
     () =>
       ["refresh", "actions"].map((key) => (element: HTMLElement | null) => {
@@ -233,36 +235,30 @@ export function BrowserFrame({
         </Modal.Header>
         <Modal.Body ref={body} style={{ ["--studio-browser-room" as string]: `${room}px` }}>
           {children}
-          <div className={dockActions ? classes.dock : classes.controls}>
-            {onRefresh && (
-              <ActionBarSurface
-                ref={dockActions ? undefined : measureRefresh}
-                aria-label="Refresh"
-                className={classes.refresh}
-              >
-                <Tooltip label="Refresh">
-                  <ActionIcon
-                    variant="subtle"
-                    color="gray"
-                    aria-label="Refresh"
-                    disabled={refreshing}
-                    onClick={onRefresh}
-                  >
-                    <icons.refresh size={18} />
-                  </ActionIcon>
-                </Tooltip>
-              </ActionBarSurface>
-            )}
-            {actions && (
-              <ActionBarSurface
-                ref={dockActions ? undefined : measureActions}
-                aria-label={`${title} Actions`}
-                className={classes.actions}
-              >
-                {actions}
-              </ActionBarSurface>
-            )}
-          </div>
+          {onRefresh && (
+            <ActionBarSurface ref={measureRefresh} aria-label="Refresh" className={classes.refresh}>
+              <Tooltip label="Refresh">
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
+                  aria-label="Refresh"
+                  disabled={refreshing}
+                  onClick={onRefresh}
+                >
+                  <icons.refresh size={18} />
+                </ActionIcon>
+              </Tooltip>
+            </ActionBarSurface>
+          )}
+          {actions && (
+            <ActionBarSurface
+              ref={measureActions}
+              aria-label={`${title} Actions`}
+              className={classes.actions}
+            >
+              {actions}
+            </ActionBarSurface>
+          )}
         </Modal.Body>
       </Modal.Content>
     </Modal.Root>
@@ -276,6 +272,7 @@ export function BrowserDocument({
 }: ComponentPropsWithRef<"iframe"> & {
   label: string;
   pending: boolean;
+  reserveActions?: boolean;
 }) {
   return (
     <div className={classes.document}>

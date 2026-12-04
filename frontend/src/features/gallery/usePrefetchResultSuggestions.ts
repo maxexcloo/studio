@@ -1,7 +1,7 @@
 import { type QueryKey, hashKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
-import type { MediaItem } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
 import { assistantQuery } from "../generation/PromptAssistant";
 import {
   cacheResultMenus,

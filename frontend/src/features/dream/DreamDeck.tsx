@@ -11,8 +11,8 @@ import {
 } from "react";
 
 import type { DreamPassReason } from "../../../../shared/dream";
+import type { MediaItem } from "../../../../shared/media";
 import { darkScheme } from "../../theme";
-import type { MediaItem } from "../../types";
 import { ActionBarSurface } from "../../ui/ActionBar";
 import { LoadingState } from "../../ui/LoadingState";
 import { layerAbove } from "../../ui/popupClicks";

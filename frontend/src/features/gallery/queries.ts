@@ -17,8 +17,8 @@ import {
   type GallerySort,
   seededReviewSort,
 } from "../../../../shared/gallery-sort";
+import type { MediaItem, MediaKind } from "../../../../shared/media";
 import { api, post } from "../../api";
-import type { MediaItem, MediaKind } from "../../types";
 import { emptyGalleryFilters } from "./GalleryFilters";
 import { type GalleryState, isResultNumber } from "./viewerLink";
 

@@ -1,5 +1,7 @@
 import { type QueryClient, type QueryKey, queryOptions } from "@tanstack/react-query";
 
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { MediaItem, ReferenceAsset } from "../../../../shared/media";
 import {
   type Change,
   type ChangeAction,
@@ -13,10 +15,9 @@ import {
   maxSuggestionReferences,
 } from "../../../../shared/suggestions.ts";
 import { post } from "../../api.ts";
-import type { GenerationInput, MediaItem, ReferenceAsset } from "../../types";
 
 export function draftSuggestionContext(
-  { kind, profileId }: Pick<GenerationInput, "kind" | "profileId">,
+  { kind, profileId }: Pick<ComposerInput, "kind" | "profileId">,
   references: ReferenceAsset[],
 ) {
   return {

@@ -1,6 +1,6 @@
 import { letter } from "../../../../shared/compare.ts";
 import { dreamSet } from "../../../../shared/dream.ts";
-import type { MediaItem } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
 import { mediaSource, playbackUrl } from "../gallery/mediaSource.ts";
 import type { DreamItem, DreamMedia } from "./queries";
 

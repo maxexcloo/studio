@@ -2,7 +2,7 @@ import { ActionIcon, Group, Paper, Text, type TextProps, Tooltip } from "@mantin
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { MediaItem } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
 import { icons } from "../../ui/icons";
 import { useGenerationActions } from "../generation/GenerationProvider";
 import {

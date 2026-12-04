@@ -4,10 +4,10 @@ import path from "node:path";
 import type { DatabaseSync, SQLInputValue, StatementSync } from "node:sqlite";
 import { setImmediate as yieldTurn } from "node:timers/promises";
 
-import type { MediaItem } from "../../frontend/src/types.ts";
+import type { MediaItem } from "../../shared/media.ts";
 import type { QueueMedia } from "../../shared/queue.ts";
 import { placeholderTitle, replyTitle } from "../../shared/titles.ts";
-import { recordBelongsToAccount } from "../account-ownership.ts";
+import { recordBelongsToAccount } from "../account/account-ownership.ts";
 import { localOutputFile } from "../comfy/comfy.ts";
 import type { DreamItem } from "../domain/dream.ts";
 import { generationRecord } from "../domain/generation-record.ts";
@@ -1855,12 +1855,12 @@ export async function replaceGalleryJob(
         );
         if (file && item.type === "image") size = await outputFileSize(file, item.type);
         else if (file) {
-          const { joinClips } = await import("../video-previews.ts");
+          const { joinClips } = await import("./video-previews.ts");
           // An Extend (a run started from a video's frame) is saved joined onto that video, so each
           // one makes it longer; it never saves as a clip of its own. Only the first reference is
           // what the run was made from (shared/versions.ts). The extension's own file stays, so a
           // retried save or a provider's recorded output still finds it.
-          const { frameSourceFile } = await import("../references.ts");
+          const { frameSourceFile } = await import("../reference/references.ts");
           const from =
             status === "done" && frameSourceFile(body.referenceAssets?.[0]?.assetId ?? "", ownerId);
           if (from && from.at !== 0) {

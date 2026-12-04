@@ -1,6 +1,6 @@
 import { createContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import type { MediaItem } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
 import { mediaSource, playbackUrl } from "../gallery/mediaSource";
 import { useVideoSound } from "../gallery/useVideoSound";
 import { videoLifecycle } from "../gallery/videoPlayback";

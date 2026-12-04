@@ -5,8 +5,8 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import type { GalleryFilterValues } from "../../../../shared/gallery-filters";
 import { type GallerySort, gallerySortGroups } from "../../../../shared/gallery-sort";
+import type { MediaKind } from "../../../../shared/media";
 import { plural } from "../../../../shared/plural";
-import type { MediaKind } from "../../types";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { FilterButton } from "../../ui/FilterButton";
 import { icons } from "../../ui/icons";

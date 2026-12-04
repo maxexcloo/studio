@@ -1,8 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
 
-import { maxLoras } from "../../../../shared/profiles";
+import type { ComposerInput } from "../../../../shared/generation-input";
+import { type Profile, maxLoras } from "../../../../shared/profiles";
 import { api } from "../../api";
-import type { GenerationInput, Profile } from "../../types";
 import { inputForProfile } from "./GenerationProvider";
 
 /**
@@ -136,9 +136,9 @@ export const inspirationQuery = queryOptions({
  */
 export function inspirationInput(
   preset: LibraryPreset,
-  input: GenerationInput,
+  input: ComposerInput,
   profile?: Profile,
-): GenerationInput {
+): ComposerInput {
   const fit = compatibleSettings(preset, profile);
   if (!profile || fit.blockers.length || (preset.type || "image") !== profile.kind)
     return { ...input, prompt: preset.prompt };

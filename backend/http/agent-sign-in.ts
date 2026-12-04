@@ -2,7 +2,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 
-import { createEmailSession } from "../account-store.ts";
+import { createEmailSession } from "../account/account-store.ts";
 import { agentSignInSocketName } from "../domain/data-names.ts";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { logEvent } from "../runtime/crash-log.ts";

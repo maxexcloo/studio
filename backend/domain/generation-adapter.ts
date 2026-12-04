@@ -1,5 +1,5 @@
 import type { QueueMedia } from "../../shared/queue.ts";
-import type { accountAccessForId } from "../account-store.ts";
+import type { accountAccessForId } from "../account/account-store.ts";
 import type { RouteAccount } from "./direct-route.ts";
 import {
   type JobObservation,

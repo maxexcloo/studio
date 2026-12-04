@@ -1,9 +1,9 @@
 import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import type { MediaItem } from "../../../../shared/media";
 import { plural } from "../../../../shared/plural";
 import { post } from "../../api";
-import type { MediaItem } from "../../types";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { comparisonsQuery } from "../compare/queries";
 import { queueQuery } from "../generation/Queue";

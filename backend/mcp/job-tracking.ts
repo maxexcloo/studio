@@ -1,4 +1,4 @@
-import type { MediaItem, MediaKind } from "../../frontend/src/types.ts";
+import type { MediaItem, MediaKind } from "../../shared/media.ts";
 import type { QueueProgress } from "../../shared/queue.ts";
 import type { QueuedSubmission } from "./generation-results.ts";
 import { finished, mcpOutputPath } from "./media-output.ts";

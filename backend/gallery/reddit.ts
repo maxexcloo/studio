@@ -4,13 +4,18 @@ import { rm, stat, writeFile } from "node:fs/promises";
 import { imageMimes } from "../../shared/media.ts";
 import { maxPromptCharacters } from "../../shared/queue.ts";
 import { redlibPostId, subredditName } from "../../shared/redlib.ts";
-import type { describeExternalImage } from "../assistant-routes.ts";
 import { readLimitedBody } from "../http/limited-body.ts";
-import { imageRecipe, readImageMetadata } from "../image-metadata.ts";
-import { maxUploadBytes, maxVideoBytes, readStreamUpload, saveUpload } from "../references.ts";
-import { muxMp4Audio } from "../video-previews.ts";
+import type { describeExternalImage } from "../prompting/assistant-routes.ts";
+import {
+  maxUploadBytes,
+  maxVideoBytes,
+  readStreamUpload,
+  saveUpload,
+} from "../reference/references.ts";
+import { imageRecipe, readImageMetadata } from "./image-metadata.ts";
 import { storedResultSet } from "./records.ts";
 import { findGalleryItem } from "./store.ts";
+import { muxMp4Audio } from "./video-previews.ts";
 
 type RedlibOptions = { fetch?: typeof fetch; stop?: AbortSignal };
 type RedlibImage = { path?: string; caption?: string };

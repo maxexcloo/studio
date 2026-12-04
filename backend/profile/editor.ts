@@ -3,6 +3,7 @@ import path from "node:path";
 
 import type { Express } from "express";
 
+import { type RouteAccount, type RouteRun, directRoute } from "../domain/direct-route.ts";
 import {
   type StudioDocument,
   backendIdsOf,
@@ -12,8 +13,7 @@ import {
   userWorkflowsDir,
   validateGraph,
   workflowMissingFiles,
-} from "../custom-workflows.ts";
-import { type RouteAccount, type RouteRun, directRoute } from "../domain/direct-route.ts";
+} from "../generation/custom-workflows.ts";
 import { adminRefusal, fromChat } from "../http/route-access.ts";
 import { writeBytesFile } from "../persistence/json-store.ts";
 import { isRadianceNode } from "../providers/radiance.ts";

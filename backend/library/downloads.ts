@@ -7,10 +7,10 @@ import {
   versionResource,
 } from "../civitai/import.ts";
 import { civitaiModelVersion } from "../civitai/model-version.ts";
-import { hfFetch, hfRevision } from "../hf-access.ts";
 import { loraCatalogue } from "../lora/info.ts";
 import { downloadState, existingCopy, startDownload } from "../model/downloads.ts";
-import { refreshWorkerModels, workerInventory, workerModelFile } from "../worker-models.ts";
+import { hfFetch, hfRevision } from "../model/hf-access.ts";
+import { refreshWorkerModels, workerInventory, workerModelFile } from "../model/worker-models.ts";
 import { civitaiAvailability } from "./availability.ts";
 
 type CatalogueEntry = {

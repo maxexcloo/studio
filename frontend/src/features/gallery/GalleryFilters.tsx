@@ -11,9 +11,9 @@ import {
   galleryFacets,
 } from "../../../../shared/gallery-filters";
 import { galleryOrigins } from "../../../../shared/gallery-origin";
-import { loraName, profileNameParts } from "../../../../shared/profiles";
+import type { MediaKind } from "../../../../shared/media";
+import { type Profile, loraName, profileNameParts } from "../../../../shared/profiles";
 import { api } from "../../api";
-import type { MediaKind, Profile } from "../../types";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";

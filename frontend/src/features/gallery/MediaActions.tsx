@@ -3,11 +3,10 @@ import { Check, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
-import { recreationPrompt } from "../../../../shared/media";
+import { type MediaItem, recreationPrompt } from "../../../../shared/media";
 import { profileForRun } from "../../../../shared/profiles.ts";
 import type { ChangeRequest } from "../../../../shared/suggestions";
 import { post } from "../../api";
-import type { MediaItem } from "../../types";
 import { type Action, type ActionGroups, ActionMenuItems } from "../../ui/ActionBar";
 import { copyText } from "../../ui/clipboard";
 import { compareNames } from "../../ui/DataTable";

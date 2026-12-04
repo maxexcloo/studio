@@ -1,5 +1,5 @@
 import type { GalleryFilterValues } from "../../../../shared/gallery-filters";
-import type { MediaKind } from "../../types";
+import type { MediaKind } from "../../../../shared/media";
 
 /** Generated outputs use their permanent account number; uploads already have short IDs. */
 export const viewerItemId = (item: { id: string; number?: number }) =>

@@ -2,8 +2,8 @@ import { Button, FocusTrap, Modal, ScrollArea, Stack } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId, useRef } from "react";
 
+import type { MediaItem } from "../../../../shared/media";
 import { fullScreenRise, motionTransition } from "../../theme";
-import type { MediaItem } from "../../types";
 import { useMotionDuration } from "../../ui/Appearance";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { closeWhenTop } from "../../ui/popupClicks";

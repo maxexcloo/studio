@@ -18,11 +18,15 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { type StudioDocument, graphFromJson, userWorkflowsDir } from "../custom-workflows.ts";
 import { isObject } from "../domain/values.ts";
-import { repointWorkflowPreferences } from "../workflow-catalogue.ts";
+import {
+  type StudioDocument,
+  graphFromJson,
+  userWorkflowsDir,
+} from "../generation/custom-workflows.ts";
 import { listEditableProfiles, readEditableProfile } from "./editor.ts";
 import { guideStore, hashOf, profileStore } from "./store.ts";
+import { repointWorkflowPreferences } from "./workflow-catalogue.ts";
 
 type DefinitionParts = Record<string, string>;
 type Member = {

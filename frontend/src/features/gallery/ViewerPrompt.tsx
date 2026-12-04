@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
+import type { MediaItem } from "../../../../shared/media";
 import type { ChangeRequest, ImageChangeAction } from "../../../../shared/suggestions";
-import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
 import { TextBox } from "../../ui/TextBox";
 import { useRemembered } from "../auth/useRemembered";

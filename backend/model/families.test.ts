@@ -31,7 +31,7 @@ test("model files are placed by their names", () => {
 });
 
 test("MiniMax-H3-Image's files are the MiniMax H3 Image family, not H3 video", async () => {
-  const { refinedFamily } = await import("../family-catalogue.ts");
+  const { refinedFamily } = await import("./family-catalogue.ts");
   const found = classifyModel("unet", "minimax_h3_image_pruned_int8_convrot.safetensors");
   assert.equal(
     classifyModel("unet", "minimax_h3_fl2va_pruned_int8_convrot.safetensors").family,
@@ -47,7 +47,7 @@ test("MiniMax-H3-Image's files are the MiniMax H3 Image family, not H3 video", a
 /* ------------------------------------------------------------ profiles */
 
 test("an imported workflow's missing file gets a download only for that exact catalogue file", async () => {
-  const { catalogueDownloadsForFile } = await import("../catalogue-downloads.ts");
+  const { catalogueDownloadsForFile } = await import("./catalogue-downloads.ts");
   const [vae] = catalogueDownloadsForFile("flux2-vae.safetensors", "vae");
   assert.deepEqual([vae.id, vae.label, vae.folder], ["vae:flux2:0", "Flux.2 VAE", "vae"]);
   assert.equal(
@@ -86,7 +86,7 @@ test("Qwen-Image 2.1 is read from its weights or its name", () => {
 
 test("Qwen-Image 2.1 metadata takes precedence over the generic Qwen family", async (t) => {
   const previous = process.env.STUDIO_WORKERS;
-  const { reloadWorkers } = await import("../workers.ts");
+  const { reloadWorkers } = await import("../runtime/workers.ts");
   process.env.STUDIO_WORKERS = JSON.stringify([
     { id: "metadata", url: "http://127.0.0.1:1", capabilities: ["image"] },
   ]);

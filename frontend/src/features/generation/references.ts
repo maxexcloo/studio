@@ -11,8 +11,10 @@ import { useRef } from "react";
 
 import type { GalleryFilterValues } from "../../../../shared/gallery-filters";
 import type { GallerySort } from "../../../../shared/gallery-sort";
-import { mediaMimes } from "../../../../shared/media";
+import type { ComposerInput } from "../../../../shared/generation-input";
+import { type MediaItem, type ReferenceAsset, mediaMimes } from "../../../../shared/media";
 import {
+  type Profile,
   type SlotMedia,
   guidingRoles,
   profileForRun,
@@ -21,7 +23,6 @@ import {
 } from "../../../../shared/profiles";
 import { titleCase } from "../../../../shared/titles";
 import { api, post } from "../../api";
-import type { GenerationInput, MediaItem, Profile, ReferenceAsset } from "../../types";
 import { galleryKey, galleryQuery } from "../gallery/queries";
 import { defaultProfile, useDraft, useGeneration } from "./GenerationProvider";
 import {
@@ -181,7 +182,7 @@ export function useReferenceList({
   value?: ReferenceAsset[];
   onChange?: (references: ReferenceAsset[]) => void;
   profile?: Profile;
-  input?: GenerationInput;
+  input?: ComposerInput;
 } = {}) {
   const { getDraft, setDraft, profile: draftProfile } = useGeneration();
   // References belong to the backend a run with them uses.

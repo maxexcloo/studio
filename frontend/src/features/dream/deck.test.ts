@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { MediaItem } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
 import { deckCards, deckPrefetch } from "./deck.ts";
 import type { DreamItem } from "./queries";
 

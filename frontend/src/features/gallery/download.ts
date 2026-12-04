@@ -1,4 +1,4 @@
-import type { MediaItem } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
 import { mediaSource } from "./mediaSource";
 
 /** Single-result actions save the displayed media; only bulk selection uses ZIP. */
@@ -17,7 +17,7 @@ export function mediaDownload(item: MediaItem) {
   };
 }
 
-/** A Studio video as the looping GIF backend/video-previews.ts exports; null for anything else. */
+/** A Studio video as the looping GIF backend/gallery/video-previews.ts exports; null for anything else. */
 export function videoGif(item: MediaItem) {
   const { href, download } = mediaDownload(item);
   if (item.type !== "video" || !href.startsWith("/comfy/view?")) return null;

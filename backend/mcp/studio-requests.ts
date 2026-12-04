@@ -1,16 +1,16 @@
 import querystring from "node:querystring";
 
 import type { GenerationInput } from "../../shared/queue.ts";
-import { outputFilenameBelongsToRequest } from "../account-ownership.ts";
-import { accountAccessForId } from "../account-store.ts";
+import { outputFilenameBelongsToRequest } from "../account/account-ownership.ts";
+import { accountAccessForId } from "../account/account-store.ts";
+import { mcpAccount, multiUserEnabled } from "../account/multi-user-auth.ts";
+import { multiUserRefusal, publicAccountPaths } from "../account/multi-user-gate.ts";
 import { comfyFile, inDotFolder, localOutputFile } from "../comfy/comfy.ts";
 import { comfyView, outputMime, ownerMediaTypes } from "../comfy/media-routes.ts";
 import type { createGenerationAdmission } from "../domain/admission.ts";
 import { type RouteAccount, findDirectRoute } from "../domain/direct-route.ts";
 import { type QueueOrigin, queuePriority } from "../domain/store.ts";
 import { filterVisibleGallery, galleryJobItems } from "../gallery/store.ts";
-import { mcpAccount, multiUserEnabled } from "../multi-user-auth.ts";
-import { multiUserRefusal, publicAccountPaths } from "../multi-user-gate.ts";
 import { mediaType, outputMediaPattern } from "../persistence/media-paths.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { routeLabel, step } from "../runtime/event-loop.ts";

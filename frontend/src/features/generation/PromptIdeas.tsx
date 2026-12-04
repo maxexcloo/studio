@@ -1,8 +1,9 @@
 import { hashKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { ReferenceAsset } from "../../../../shared/media";
 import { maxSuggestions } from "../../../../shared/suggestions";
-import type { GenerationInput, ReferenceAsset } from "../../types";
 import type { Action } from "../../ui/ActionBar";
 import { compareNames } from "../../ui/DataTable";
 import { useGroupFeature } from "../auth/AccountGate";
@@ -18,7 +19,7 @@ export function usePromptIdeas({
   onChange,
   enabled,
 }: {
-  input: GenerationInput;
+  input: ComposerInput;
   references: ReferenceAsset[];
   onChange: (value: string) => void;
   enabled: boolean;

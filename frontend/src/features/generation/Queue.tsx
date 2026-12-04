@@ -25,8 +25,9 @@ import { type ReactNode, Suspense, useCallback, useEffect, useId, useState } fro
 import { Link } from "react-router";
 
 import type { ModelDownload } from "../../../../shared/library";
+import type { MediaItem, ReferenceAsset } from "../../../../shared/media";
 import { plural } from "../../../../shared/plural";
-import { loraName } from "../../../../shared/profiles";
+import { type Profile, loraName } from "../../../../shared/profiles";
 import {
   type FallbackFrom,
   type QueueCancelAllResponse,
@@ -43,7 +44,7 @@ import {
 } from "../../../../shared/queue";
 import { queueJobTitle, queueSetTitle } from "../../../../shared/queue-labels";
 import { api, post, request } from "../../api";
-import type { MediaItem, Profile, QueueJob, ReferenceAsset } from "../../types";
+import type { QueueJob } from "../../types";
 import { formatBytes } from "../../ui/bytes";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { EmptyState } from "../../ui/EmptyState";

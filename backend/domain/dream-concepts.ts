@@ -1,4 +1,4 @@
-import { promptInstruction } from "../prompt-instructions.ts";
+import { promptInstruction } from "../prompting/prompt-instructions.ts";
 
 /**
  * Dream's latest this many image results set its diversity budget: a profile or LoRA weighs less by

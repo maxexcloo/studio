@@ -2,9 +2,9 @@ import { Alert, Button, Chip, Group, Stack, Text } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
+import type { MediaItem } from "../../../../shared/media";
 import { type ImageInspection, reportPromptRequest } from "../../../../shared/suggestions";
 import { failure } from "../../api";
-import type { MediaItem } from "../../types";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
 import { PhoneModal } from "../../ui/PhoneModal";

@@ -7,7 +7,6 @@
  */
 import { z } from "zod";
 
-import type { MediaItem, ReferenceAsset } from "../../frontend/src/types.ts";
 import type { Preferences } from "../../shared/account-preferences.ts";
 import {
   type Character,
@@ -28,6 +27,7 @@ import {
 } from "../../shared/dream.ts";
 import { loadPresetInput, presetParts } from "../../shared/generation-presets.ts";
 import { type Accepted, type Inbox, maxDismissReason } from "../../shared/inbox.ts";
+import type { MediaItem, ReferenceAsset } from "../../shared/media.ts";
 import { resultDisplayTitle, resultMetadataLimits } from "../../shared/result-metadata.ts";
 import {
   type Change,
@@ -36,7 +36,7 @@ import {
   reportPromptRequest,
 } from "../../shared/suggestions.ts";
 import type { Store } from "../domain/store.ts";
-import { videoEditKinds } from "../video-previews.ts";
+import { videoEditKinds } from "../gallery/video-previews.ts";
 import { clip } from "./controls.ts";
 import { outputIndex } from "./job-tracking.ts";
 import { mcpJson } from "./media-replies.ts";

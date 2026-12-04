@@ -1,13 +1,13 @@
 import { comfy } from "../comfy/comfy.ts";
+import { dataDir } from "../persistence/data-dir.ts";
+import { readRuntimeDocument } from "../persistence/runtime.ts";
 import {
   families,
   familyFromName,
   quantFromName,
   refinedFamily,
   variantFor,
-} from "../family-catalogue.ts";
-import { dataDir } from "../persistence/data-dir.ts";
-import { readRuntimeDocument } from "../persistence/runtime.ts";
+} from "./family-catalogue.ts";
 
 /**
  * Which family (and variant) a model file belongs to. Studio never reads the

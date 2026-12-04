@@ -34,7 +34,7 @@ import { usageStatisticsSetting } from "../../shared/usage-statistics.ts";
 import type { OwnedJob } from "../domain/store.ts";
 import type { createUpdateChecker } from "../library/updates.ts";
 import { lineDiff } from "../profile/line-diff.ts";
-import { promptInstruction } from "../prompt-instructions.ts";
+import { promptInstruction } from "../prompting/prompt-instructions.ts";
 import { mcpJson } from "./media-replies.ts";
 import type { registerResultTools } from "./results.ts";
 

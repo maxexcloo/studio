@@ -9,8 +9,8 @@ import {
   useState,
 } from "react";
 
+import type { MediaItem } from "../../../../shared/media";
 import { finishedItemStatuses, terminalStatuses } from "../../../../shared/queue";
-import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
 import { useTouch } from "../../ui/usePhone";
 import {

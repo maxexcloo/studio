@@ -6,7 +6,7 @@ import { activeLora, maxLoras } from "../../shared/profiles.ts";
 import { resolutions, videoResolutions } from "../../shared/resolution.ts";
 import { upscaleEngines, upscaleQualities, upscaleTargets } from "../../shared/upscale.ts";
 import { maxResultCaption } from "../gallery/records.ts";
-import { promptStyleStore } from "../prompt-styles.ts";
+import { promptStyleStore } from "../prompting/prompt-styles.ts";
 import { logWarning } from "../runtime/crash-log.ts";
 import { maxGenerationImages, maxJobsPerCall, mcpGenerationCount } from "./controls.ts";
 import { type SetEntry, type createGenerationResults, outputCount } from "./generation-results.ts";

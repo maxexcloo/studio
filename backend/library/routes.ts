@@ -33,29 +33,29 @@ import path from "node:path";
 import type { Express, Request } from "express";
 import sharp from "sharp";
 
-import { withCatalogueSources } from "../catalogue-downloads.ts";
 import { civitaiJson } from "../civitai/access.ts";
 import { type CivitaiVersion, versionResource } from "../civitai/import.ts";
 import type { registerPresetRoutes } from "../civitai/preset-routes.ts";
 import { type RouteAccount, type RouteRun, directRoute } from "../domain/direct-route.ts";
 import type { ModelImage } from "../domain/model-content.ts";
-import { familyFromName } from "../family-catalogue.ts";
-import { hfFetch, hfRevision } from "../hf-access.ts";
+import { fileStem } from "../gallery/image-metadata.ts";
 import { fromChat, localRefusal } from "../http/route-access.ts";
-import { fileStem } from "../image-metadata.ts";
 import type { LoraInfo } from "../lora/catalogue.ts";
 import { forgetLora } from "../lora/stacks.ts";
+import { withCatalogueSources } from "../model/catalogue-downloads.ts";
 import { downloadState } from "../model/downloads.ts";
-import { currentDataDir } from "../persistence/data-dir.ts";
-import { writeBytesFileAsync } from "../persistence/json-store.ts";
-import { logWarning } from "../runtime/crash-log.ts";
+import { familyFromName } from "../model/family-catalogue.ts";
+import { hfFetch, hfRevision } from "../model/hf-access.ts";
 import {
   modelLibraryUrl,
   refreshWorkerModels,
   verifyWorkerFiles,
   workerInventory,
   workerModelFile,
-} from "../worker-models.ts";
+} from "../model/worker-models.ts";
+import { currentDataDir } from "../persistence/data-dir.ts";
+import { writeBytesFileAsync } from "../persistence/json-store.ts";
+import { logWarning } from "../runtime/crash-log.ts";
 import {
   baseModelFolders,
   baseModelRoles,

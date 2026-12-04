@@ -13,7 +13,7 @@ import sharp from "sharp";
 
 import type { QueueJob } from "../../shared/queue.ts";
 const { imageRecipe, readImageMetadata } = await import(
-  new URL("../image-metadata.ts", import.meta.url).href
+  new URL("../gallery/image-metadata.ts", import.meta.url).href
 );
 
 test(

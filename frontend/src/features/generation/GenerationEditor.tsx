@@ -12,8 +12,15 @@ import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { ArrowUp } from "lucide-react";
 import { type ReactNode, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { activeLora, maxLoras, profileForRun, slotCapacity } from "../../../../shared/profiles";
-import type { GenerationInput, MediaKind, Profile, ReferenceAsset } from "../../types";
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { MediaKind, ReferenceAsset } from "../../../../shared/media";
+import {
+  type Profile,
+  activeLora,
+  maxLoras,
+  profileForRun,
+  slotCapacity,
+} from "../../../../shared/profiles";
 import { ClearButton } from "../../ui/ClearButton";
 import { icons } from "../../ui/icons";
 import { keepFocus } from "../../ui/keepFocus";
@@ -51,7 +58,7 @@ export function useSubmitState({
   operation,
   comparison,
 }: {
-  input: GenerationInput;
+  input: ComposerInput;
   profile?: Profile;
   references: ReferenceAsset[];
   operation?: string;
@@ -90,7 +97,7 @@ export function submitBlockedReason({
   references,
   loraMetadata,
 }: {
-  input: GenerationInput;
+  input: ComposerInput;
   profile?: Profile;
   references: ReferenceAsset[];
   loraMetadata: Parameters<typeof generationLoras>[3];
@@ -188,10 +195,10 @@ export function GenerationEditor({
   onNegativeWritten,
   ideas,
 }: {
-  input: GenerationInput;
+  input: ComposerInput;
   references: ReferenceAsset[];
   profile?: Profile;
-  onChange: (patch: Partial<GenerationInput>) => void;
+  onChange: (patch: Partial<ComposerInput>) => void;
   onReferencesChange: (references: ReferenceAsset[]) => void;
   /** Receives the profile the gallery would choose for that output, if any. */
   onKindChange: (kind: MediaKind, profile?: Profile) => void;

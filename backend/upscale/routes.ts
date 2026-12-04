@@ -9,15 +9,18 @@ import {
   upscaleQualities,
   upscaleTargets,
 } from "../../shared/upscale.ts";
-import { recordBelongsToAccount } from "../account-ownership.ts";
+import { recordBelongsToAccount } from "../account/account-ownership.ts";
 import { isDefaultBackend, workerReachable } from "../comfy/backends.ts";
-import { getCustomWorkflow } from "../custom-workflows.ts";
 import type { DomainResponse } from "../domain/admission.ts";
 import { type RouteAccount, directRoute } from "../domain/direct-route.ts";
 import type { GenerationQueue } from "../domain/queue.ts";
 import { type Store, queuePriority } from "../domain/store.ts";
 import { galleryItems, galleryRevisionValue, updateGalleryJob } from "../gallery/store.ts";
-import { referenceAssetForAccount, stageReferenceAssetsForAccount } from "../references.ts";
+import { getCustomWorkflow } from "../generation/custom-workflows.ts";
+import {
+  referenceAssetForAccount,
+  stageReferenceAssetsForAccount,
+} from "../reference/references.ts";
 import type { RuntimeController } from "../runtime/controller.ts";
 import {
   isStandaloneUpscaleWorker,
@@ -25,7 +28,7 @@ import {
   noWorkerMessage,
   pickWorker,
   workerById,
-} from "../workers.ts";
+} from "../runtime/workers.ts";
 import { normalizeQuality, uploadUpscaleVideoSource, upscaleStatus } from "./graph.ts";
 import { findUpscaleTarget, prepareUpscale } from "./jobs.ts";
 import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./standalone.ts";

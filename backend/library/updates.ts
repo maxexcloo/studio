@@ -23,7 +23,7 @@ import {
   civitaiFileSpec,
   civitaiModelFiles,
 } from "../civitai/import.ts";
-import type { hfRevision } from "../hf-access.ts";
+import type { hfRevision } from "../model/hf-access.ts";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { logger } from "../runtime/crash-log.ts";

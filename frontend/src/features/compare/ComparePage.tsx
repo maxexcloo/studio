@@ -20,11 +20,11 @@ import { ArrowLeft, Check } from "lucide-react";
 import { type CSSProperties, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
+import type { MediaItem } from "../../../../shared/media";
 import { plural } from "../../../../shared/plural";
 import { modelKeyName } from "../../../../shared/profiles";
 import { api } from "../../api";
 import { darkScheme } from "../../theme";
-import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { layerAbove } from "../../ui/popupClicks";

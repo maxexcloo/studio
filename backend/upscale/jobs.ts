@@ -3,19 +3,19 @@ import { setTimeout as delay } from "node:timers/promises";
 import { type UpscaleEngine, upscaleEngines } from "../../shared/upscale.ts";
 import { workerUrl } from "../comfy/backends.ts";
 import { comfy, comfyOn, normalizeComfyError } from "../comfy/comfy.ts";
+import { jobs, setTerminalJob, trackUpscale } from "../comfy/jobs.ts";
 import { cancelPrompt, promptTracker } from "../comfy/queue.ts";
 import { forgetComfyRun } from "../comfy/traces.ts";
-import type { getCustomWorkflow } from "../custom-workflows.ts";
 import type { OwnedJob } from "../domain/store.ts";
 import { recordUpscale, upscaleEstimate } from "../domain/timings.ts";
 import { upscaleWork } from "../domain/upscale-timing.ts";
+import { ingestRunResults, removeComfyFiles } from "../gallery/media-store.ts";
 import { outputsFrom } from "../gallery/records.ts";
 import { deleteGalleryFiles, findGalleryItem, updateGalleryJob } from "../gallery/store.ts";
-import { nameSavesForRun, saveIntoStudioFolder } from "../graphs.ts";
-import { jobs, setTerminalJob, trackUpscale } from "../jobs.ts";
-import { ingestRunResults, removeComfyFiles } from "../media-store.ts";
-import type { referenceImageBytes } from "../references.ts";
-import { workerById } from "../workers.ts";
+import type { getCustomWorkflow } from "../generation/custom-workflows.ts";
+import { nameSavesForRun, saveIntoStudioFolder } from "../generation/graphs.ts";
+import type { referenceImageBytes } from "../reference/references.ts";
+import { workerById } from "../runtime/workers.ts";
 import {
   availableUpscaleModel,
   faceDetailSource,

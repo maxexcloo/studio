@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 
+import type { Rating } from "../../../../shared/media";
 import { api } from "../../api";
-import type { Rating } from "../../types";
 
 export interface LoraLibrary {
   ratings?: Record<string, Rating>;

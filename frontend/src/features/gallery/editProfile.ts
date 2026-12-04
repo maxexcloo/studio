@@ -1,11 +1,17 @@
-import { activeLora, isCloudProfile, profileForRun } from "../../../../shared/profiles.ts";
-import type { GenerationInput, MediaItem, Profile } from "../../types";
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { MediaItem } from "../../../../shared/media";
+import {
+  type Profile,
+  activeLora,
+  isCloudProfile,
+  profileForRun,
+} from "../../../../shared/profiles.ts";
 import { isProfile, takesReferences } from "../generation/payload.ts";
 
 /** The LoRAs a result was made with, as its settings recorded them. */
 export const enabledLoras = (settings: MediaItem["settings"]) =>
   Array.isArray(settings?.loras)
-    ? (settings.loras as GenerationInput["loras"]).filter((lora) => lora?.name && activeLora(lora))
+    ? (settings.loras as ComposerInput["loras"]).filter((lora) => lora?.name && activeLora(lora))
     : undefined;
 
 export function referenceProfilePriority(profile: Profile) {

@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 
+import type { MediaItem } from "../../../../shared/media";
 import { failure } from "../../api";
-import type { MediaItem } from "../../types";
 import { mediaIdentity } from "./mediaSource";
 import type { GalleryQuickSelect } from "./queries";
 

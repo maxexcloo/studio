@@ -1,5 +1,5 @@
-import type { StudioDocument } from "../custom-workflows.ts";
 import { isObject } from "../domain/values.ts";
+import type { StudioDocument } from "../generation/custom-workflows.ts";
 /**
  * A checkpoint or diffusion model import becomes an AI-drafted profile and guide (design §4,
  * "Checkpoint or diffusion model"; Phase 5):

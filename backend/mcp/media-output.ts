@@ -1,7 +1,6 @@
 import sharp from "sharp";
 
-import type { MediaItem } from "../../frontend/src/types.ts";
-import { imageMimes } from "../../shared/media.ts";
+import { type MediaItem, imageMimes } from "../../shared/media.ts";
 import { frameSize } from "../domain/animate-profile.ts";
 import type { ModelProfile } from "../model/models.ts";
 import type { McpMedia } from "./media.ts";

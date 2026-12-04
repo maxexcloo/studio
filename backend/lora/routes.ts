@@ -1,6 +1,6 @@
 import { directRoute } from "../domain/direct-route.ts";
 import { accountMayUseLoras, loraAllowed } from "../model/catalogue.ts";
-import { defaultWorkerId } from "../workers.ts";
+import { defaultWorkerId } from "../runtime/workers.ts";
 import { loraInfos } from "./info.ts";
 import { applyLoraOps, loadLoraLibrary } from "./stacks.ts";
 

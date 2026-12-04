@@ -1,11 +1,11 @@
-import { catalogueDownload } from "../catalogue-downloads.ts";
 import { type RouteRun, directRoute } from "../domain/direct-route.ts";
 import { adminRefusal } from "../http/route-access.ts";
 import { libraryDownload } from "../library/downloads.ts";
-import { dedicatedModelLibrary, modelLibraryUrl, refreshWorkerModels } from "../worker-models.ts";
-import { defaultWorkerId } from "../workers.ts";
+import { defaultWorkerId } from "../runtime/workers.ts";
+import { catalogueDownload } from "./catalogue-downloads.ts";
 import type { createModelCatalogue } from "./catalogue.ts";
 import { cancelDownload, discardDownload, downloadState, startDownload } from "./downloads.ts";
+import { dedicatedModelLibrary, modelLibraryUrl, refreshWorkerModels } from "./worker-models.ts";
 
 export function registerModelDownloadRoutes(
   app: object,

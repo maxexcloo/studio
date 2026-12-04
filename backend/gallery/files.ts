@@ -3,10 +3,10 @@ import path from "node:path";
 
 import sharp from "sharp";
 
+import { sharedRequests } from "../http/shared-requests.ts";
 import { dataDir } from "../persistence/data-dir.ts";
 import { galleryKey } from "../persistence/gallery-rows.ts";
 import { mediaParams, mediaPath } from "../persistence/media-paths.ts";
-import { sharedRequests } from "../shared-requests.ts";
 
 export type GalleryFile = NonNullable<Parameters<typeof galleryKey>[0]> & { type?: unknown };
 type FolderListing = {
@@ -128,6 +128,6 @@ export async function outputFileSize(file: string, type?: string) {
     return sharp(file)
       .metadata()
       .catch(() => null);
-  const { probeVideo } = await import("../video-previews.ts");
+  const { probeVideo } = await import("./video-previews.ts");
   return probeVideo(file);
 }

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { GenerationInput, Profile, ReferenceAsset } from "../../types";
+import type { ComposerInput } from "../../../../shared/generation-input";
+import type { ReferenceAsset } from "../../../../shared/media";
+import type { Profile } from "../../../../shared/profiles";
 import type { Draft } from "../generation/GenerationProvider";
 import { generationInput } from "../generation/payload.ts";
 import {
@@ -12,7 +14,7 @@ import {
   variantLabels,
 } from "./inputs.ts";
 
-const input: GenerationInput = {
+const input: ComposerInput = {
   kind: "image",
   profileId: "custom:exact",
   prompt: "A fox",
@@ -110,8 +112,8 @@ test("comparison names list active LoRAs only, with a title for the baseline", (
 });
 
 test("every variant runs on the draft's settings, changing only what is compared", () => {
-  const model = (from: GenerationInput, profileId: string) => ({ ...from, profileId, steps: 4 });
-  const draft = (changed: Partial<GenerationInput>, compare: object) => ({
+  const model = (from: ComposerInput, profileId: string) => ({ ...from, profileId, steps: 4 });
+  const draft = (changed: Partial<ComposerInput>, compare: object) => ({
     input: { ...input, ...changed },
     references: [],
     compare: compare as never,

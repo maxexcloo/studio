@@ -1,10 +1,9 @@
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { recreationPrompt } from "../../../../shared/media";
+import { type MediaItem, recreationPrompt } from "../../../../shared/media";
 import { plural } from "../../../../shared/plural";
 import { post } from "../../api";
-import type { MediaItem } from "../../types";
 import { useDraft, useGeneration } from "../generation/GenerationProvider";
 import { generationInput } from "../generation/payload";
 import { queueQuery } from "../generation/Queue";

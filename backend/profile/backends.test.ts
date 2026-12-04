@@ -6,13 +6,13 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import type { GenerationInput } from "../../frontend/src/types.ts";
+import type { ComposerInput } from "../../shared/generation-input.ts";
 import { runBackend } from "../../shared/profiles.ts";
-import type { StudioDocument } from "../custom-workflows.ts";
 import type { Graph } from "../domain/workflow-modes.ts";
 import { startFakeComfy } from "../fixtures/fake-comfy.ts";
+import type { StudioDocument } from "../generation/custom-workflows.ts";
 import { radianceInfo } from "../providers/radiance.ts";
-import { listWorkers, reloadWorkers, workerById } from "../workers.ts";
+import { listWorkers, reloadWorkers, workerById } from "../runtime/workers.ts";
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-profile-backends-"));
 process.env.STUDIO_DATA_DIR = temporary;
@@ -23,12 +23,12 @@ process.env.STUDIO_WORKERS = JSON.stringify([
 const { backendCandidates, combineBackends } = await import("./backends.ts");
 const { guideStore, profileStore } = await import("./store.ts");
 const { getCustomWorkflow, metadataFromJson, userWorkflowsDir } =
-  await import("../custom-workflows.ts");
+  await import("../generation/custom-workflows.ts");
 const { Store } = await import("../domain/store.ts");
 const { runtimeDatabase } = await import("../persistence/runtime.ts");
 const { inferModels } = await import("../model/models.ts");
 const { createModelCatalogue } = await import("../model/catalogue.ts");
-const { createGenerationSubmission } = await import("../generation-routes.ts");
+const { createGenerationSubmission } = await import("../generation/generation-routes.ts");
 const { putGalleryItems } = await import("../gallery/store.ts");
 const { mergeWorkerModels, moveTargets, noteWorkerProfiles, noteWorkerReachable, routeJob } =
   await import("../comfy/backends.ts");
@@ -38,7 +38,7 @@ const { generationSettings } = await import("../gallery/records.ts");
 const { timingKey } = await import("../domain/generation-timing.ts");
 const { generationEstimate, recordGeneration } = await import("../domain/timings.ts");
 const { loadWorkflowPreferences, saveWorkflowPreferences } =
-  await import("../workflow-catalogue.ts");
+  await import("./workflow-catalogue.ts");
 const { McpMedia } = await import("../mcp/media.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 
@@ -460,7 +460,7 @@ test("combined admission queues parked variants and keeps worker, reference and 
 
   configure(workers.slice(0, 2));
   parked = new Set(["comfy"]);
-  const alternate = (referenceAssets: GenerationInput["referenceAssets"]) =>
+  const alternate = (referenceAssets: ComposerInput["referenceAssets"]) =>
     request({ profileBackend: "comfyui", referenceAssets });
   assert.deepEqual(
     await routes.validateInput(alternate([{ slot: "comfy-reference", assetId: "owned" }]), artist),

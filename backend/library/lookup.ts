@@ -11,8 +11,8 @@
 import { loraCompatibility } from "../../shared/profiles.ts";
 import type { civitaiJson } from "../civitai/access.ts";
 import { civitaiLink } from "../civitai/import.ts";
-import type { HfRequest } from "../hf-access.ts";
-import type { workerInventory } from "../worker-models.ts";
+import type { HfRequest } from "../model/hf-access.ts";
+import type { workerInventory } from "../model/worker-models.ts";
 import { civitaiAvailability } from "./availability.ts";
 import { catalogueKinds, splitCatalogueKey } from "./catalogue.ts";
 import {

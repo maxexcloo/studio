@@ -9,7 +9,9 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import type { MediaItem, Models, Profile, QueueJob } from "../../frontend/src/types.ts";
+import type { QueueJob } from "../../frontend/src/types.ts";
+import type { MediaItem } from "../../shared/media.ts";
+import type { Models, Profile } from "../../shared/profiles.ts";
 import { fixtureObjectInfo, startFakeComfy } from "../fixtures/fake-comfy.ts";
 import { testImageProfile, writeTestWorkflows } from "../fixtures/test-workflows.ts";
 

@@ -1,4 +1,4 @@
-import type { MediaItem } from "../../types";
+import type { MediaItem } from "../../../../shared/media";
 import { mediaTitle } from "./mediaLabels";
 
 // Work without a time yet is the newest.
