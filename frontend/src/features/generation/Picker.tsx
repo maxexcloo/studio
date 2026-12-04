@@ -311,6 +311,7 @@ export function PickerTile({
   onToggle,
   disabled = false,
   image,
+  mediaOverlay,
   placeholder: Placeholder,
   aspect = "1",
   title,
@@ -325,6 +326,7 @@ export function PickerTile({
   onToggle: () => void;
   disabled?: boolean;
   image?: string;
+  mediaOverlay?: ReactNode;
   placeholder?: LucideIcon;
   /** The picture's aspect ratio, such as "4 / 3". */
   aspect?: string;
@@ -422,6 +424,7 @@ export function PickerTile({
               onError={() => setState("failed")}
             />
           )}
+          {mediaOverlay}
           <span className={classes.check} aria-hidden>
             <Check size={14} strokeWidth={3} />
           </span>

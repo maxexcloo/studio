@@ -380,6 +380,10 @@ export function galleryCollections(
     count: number;
     url: string;
     thumbnailUrl: string | null;
+    playbackDurationMs: number | null;
+    duration: number | string | null;
+    fps: number | string | null;
+    frames: number | string | null;
     title: string;
     subject: string | null;
     total: number;
@@ -402,12 +406,17 @@ export function galleryCollections(
          CASE WHEN json_extract(value, '$.upscaleActive') THEN
            coalesce(json_extract(value, '$.upscale.thumbnailUrl'), json_extract(value, '$.thumbnailUrl'))
            ELSE json_extract(value, '$.thumbnailUrl') END AS thumbnailUrl,
+         json_extract(value, '$.playbackDurationMs') AS playbackDurationMs,
+         json_extract(value, '$.settings.duration') AS duration,
+         json_extract(value, '$.settings.fps') AS fps,
+         json_extract(value, '$.settings.frames') AS frames,
          coalesce(ranked.title, ?) AS title,
          coalesce(${coverSubject}, ${setTitle}) AS subject
        FROM ranked JOIN studio_gallery USING (key)
        WHERE position = 1 AND count > 0
      )
-     SELECT id, at, count, url, thumbnailUrl, title, nullif(subject, title) AS subject,
+     SELECT id, at, count, url, thumbnailUrl, playbackDurationMs, duration, fps, frames,
+       title, nullif(subject, title) AS subject,
        count(*) OVER () AS total
      FROM collections
      WHERE instr(lower(title || ' ' || coalesce(subject, '')), lower(?)) > 0
@@ -421,7 +430,17 @@ export function galleryCollections(
     offset,
   );
   return {
-    collections: rows.slice(0, limit).map(({ total: _total, ...row }) => row),
+    collections: rows
+      .slice(0, limit)
+      .map(({ total: _total, duration, fps, frames, playbackDurationMs, ...row }) =>
+        type === "video"
+          ? {
+              ...row,
+              playbackDurationMs: playbackDurationMs ?? undefined,
+              settings: { duration, fps, frames },
+            }
+          : row,
+      ),
     total: rows[0]?.total ?? 0,
     nextOffset: rows.length > limit ? offset + limit : null,
   };

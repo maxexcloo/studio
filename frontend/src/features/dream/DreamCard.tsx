@@ -6,8 +6,9 @@ import type { MediaItem } from "../../../../shared/media";
 import { icons } from "../../ui/icons";
 import { ShortcutsPopover } from "../../ui/Shortcuts";
 import { ZoomImage } from "../gallery/lazyMedia";
-import { mediaTitle } from "../gallery/mediaLabels";
+import { mediaTitle, videoDuration } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
+import { VideoDurationBadge } from "../gallery/VideoDurationBadge";
 import { VideoPlayButton } from "../gallery/VideoPlayButton";
 import { ViewerInfo } from "../gallery/ViewerChrome";
 import { type DeckCard, cardMembers, sideLabel } from "./deck";
@@ -88,6 +89,7 @@ function Thumbnails({
       }}
     >
       {members.map((item, index) => {
+        const duration = videoDuration(item);
         const isPicked = picked?.includes(index) ?? false;
         const isLiked = liked?.includes(index) ?? false;
         return (
@@ -96,6 +98,7 @@ function Thumbnails({
             type="button"
             role="tab"
             className={classes.thumb}
+            data-duration={!!duration || undefined}
             data-thumb={index}
             data-picked={isPicked || undefined}
             aria-selected={index === side}
@@ -107,6 +110,7 @@ function Thumbnails({
             }}
           >
             <img src={mediaSource(item).thumbnailUrl} alt="" draggable={false} />
+            <VideoDurationBadge duration={duration} compact />
             <span className={classes.thumbName} aria-hidden>
               {card.kind === "set" || card.kind === "pair" ? memberName(card, index) : ""}
             </span>
@@ -366,11 +370,17 @@ export function DreamCard({
         )}
         {/* Docked Details carries the title itself. */}
         {!(details.opened && !phone) && (
-          <div className={classes.info} role="group" aria-label="Result Header">
+          <div
+            className={classes.info}
+            data-duration={!!videoDuration(solo ? item : members[0]) || undefined}
+            role="group"
+            aria-label="Result Header"
+          >
             <ViewerInfo
               item={item}
               variant={card.kind === "pair" ? card.labels?.[side] : undefined}
               wrap
+              showDuration={false}
             />
           </div>
         )}

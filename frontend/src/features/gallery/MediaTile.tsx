@@ -29,7 +29,7 @@ import { upscaling, useStopUpscale } from "./UpscaleControls";
 import type { useHoldToSelect } from "./useGalleryLayout";
 import type { SelectionActions } from "./useGallerySelection";
 import { useMediaAction } from "./useMediaAction";
-import { VideoDurationBadge } from "./VideoPlayButton";
+import { VideoDurationBadge } from "./VideoDurationBadge";
 
 import classes from "./MediaTile.module.css";
 
@@ -445,7 +445,7 @@ export function MediaTile({
           : null}
         {(duration || timestamp || badge) && (
           <span className={classes.metadata}>
-            <VideoDurationBadge duration={duration} />
+            <VideoDurationBadge duration={duration} inline />
             {badge && (
               <span className={classes.sourceBadge} title={badge.label} aria-hidden>
                 <badge.icon size={12} />

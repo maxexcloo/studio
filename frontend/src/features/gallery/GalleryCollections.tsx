@@ -30,9 +30,11 @@ import { chatConversationPath } from "../chat/links";
 import { CollectionCard } from "./CollectionCard";
 import { GalleryFilterPanel, emptyGalleryFilters, useActiveFilters } from "./GalleryFilters";
 import { GalleryToolbar } from "./GalleryToolbar";
+import { videoDuration } from "./mediaLabels";
 import { MorePages } from "./MorePages";
 import { type CollectionGroup, type GalleryCollection, galleryCollectionsQuery } from "./queries";
 import { useGalleryColumns } from "./useGalleryLayout";
+import { VideoDurationBadge } from "./VideoDurationBadge";
 import { type GalleryState, galleryPath } from "./viewerLink";
 
 import toolbarClasses from "../../ui/PageToolbar.module.css";
@@ -162,6 +164,7 @@ export function GalleryCollections({
                     href={`${galleryPath(kind)}?${new URLSearchParams(scope)}`}
                     aria-label={group === "chats" ? `View Results for ${title}` : title}
                     display="block"
+                    pos="relative"
                     onClick={(event) => {
                       if (
                         event.button ||
@@ -188,6 +191,7 @@ export function GalleryCollections({
                         </Center>
                       )}
                     </AspectRatio>
+                    <VideoDurationBadge duration={videoDuration({ ...collection, type: kind })} />
                   </Anchor>
                 }
               />

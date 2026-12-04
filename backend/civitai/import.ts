@@ -139,6 +139,23 @@ function number(value: unknown, min: number, max: number) {
   return Number.isFinite(result) && result >= min && result <= max ? result : undefined;
 }
 
+function sourceMetadata(image: CivitaiSourceImage) {
+  const metadata = image.meta && typeof image.meta === "object" ? image.meta : {};
+  return Object.hasOwn(metadata, "meta")
+    ? metadata.meta && typeof metadata.meta === "object"
+      ? (metadata.meta as Record<string, unknown>)
+      : {}
+    : metadata;
+}
+
+export function civitaiVideoSettings(image: CivitaiSourceImage) {
+  const meta = sourceMetadata(image);
+  return {
+    fps: number(meta.fps ?? meta.frameRate, 1, 240),
+    frames: number(meta.frames ?? meta.frameCount, 1, 100000),
+  };
+}
+
 export function imagePreset(image: CivitaiSourceImage) {
   if (
     !image ||
@@ -147,12 +164,7 @@ export function imagePreset(image: CivitaiSourceImage) {
     (image.type && !["image", "video"].includes(image.type))
   )
     throw new Error("Choose an image or video on Civitai.");
-  const metadata = image.meta && typeof image.meta === "object" ? image.meta : {};
-  const meta = Object.hasOwn(metadata, "meta")
-    ? metadata.meta && typeof metadata.meta === "object"
-      ? (metadata.meta as Record<string, unknown>)
-      : {}
-    : metadata;
+  const meta = sourceMetadata(image);
   const warnings: string[] = [];
   const settings: Record<string, string | number> = {};
   for (const [key, raw, min, max] of [
@@ -166,13 +178,8 @@ export function imagePreset(image: CivitaiSourceImage) {
   }
   const seed = meta.seed ?? meta.Seed;
   if (image.type === "video") {
-    for (const [key, raw, min, max] of [
-      ["fps", meta.fps ?? meta.frameRate, 1, 240],
-      ["frames", meta.frames ?? meta.frameCount, 1, 100000],
-    ] as const) {
-      const value = number(raw, min, max);
+    for (const [key, value] of Object.entries(civitaiVideoSettings(image)))
       if (value !== undefined) settings[key] = value;
-    }
   }
   if (
     /^\d{1,20}$/.test(String(seed ?? "")) &&

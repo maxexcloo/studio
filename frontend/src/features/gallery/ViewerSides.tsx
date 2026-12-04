@@ -2,7 +2,9 @@ import { Badge } from "@mantine/core";
 import type { CSSProperties } from "react";
 
 import type { MediaItem } from "../../../../shared/media";
+import { videoDuration } from "./mediaLabels";
 import { mediaSource } from "./mediaSource";
+import { VideoDurationBadge } from "./VideoDurationBadge";
 
 import classes from "./MediaViewer.module.css";
 
@@ -39,37 +41,44 @@ export function ViewerSides({
       aria-label="Sides"
       style={{ "--sides": items.length, "--total": total } as CSSProperties}
     >
-      {items.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          className={classes.side}
-          data-side
-          aria-label={label(item)}
-          aria-pressed={item.id === current.id}
-          style={{ "--aspect": aspect(item) } as CSSProperties}
-          onClick={(event) => {
-            event.stopPropagation();
-            if (item.id !== current.id) pick(item);
-          }}
-          onDoubleClick={(event) => {
-            event.stopPropagation();
-            solo(item);
-          }}
-        >
-          <img
-            src={
-              item.type === "video" ? mediaSource(item).thumbnailUrl : mediaSource(item).displayUrl
-            }
-            alt={item.prompt || "Generated Image"}
-            onLoad={() => onDisplayed?.(item)}
-            draggable={false}
-          />
-          <Badge className={classes.sideLabel} variant="default" size="lg" radius="sm">
-            {label(item)}
-          </Badge>
-        </button>
-      ))}
+      {items.map((item) => {
+        const duration = videoDuration(item);
+        return (
+          <button
+            key={item.id}
+            type="button"
+            className={classes.side}
+            data-duration={!!duration || undefined}
+            data-side
+            aria-label={label(item)}
+            aria-pressed={item.id === current.id}
+            style={{ "--aspect": aspect(item) } as CSSProperties}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (item.id !== current.id) pick(item);
+            }}
+            onDoubleClick={(event) => {
+              event.stopPropagation();
+              solo(item);
+            }}
+          >
+            <img
+              src={
+                item.type === "video"
+                  ? mediaSource(item).thumbnailUrl
+                  : mediaSource(item).displayUrl
+              }
+              alt={item.prompt || "Generated Image"}
+              onLoad={() => onDisplayed?.(item)}
+              draggable={false}
+            />
+            <VideoDurationBadge duration={duration} />
+            <Badge className={classes.sideLabel} variant="default" size="lg" radius="sm">
+              {label(item)}
+            </Badge>
+          </button>
+        );
+      })}
     </div>
   );
 }

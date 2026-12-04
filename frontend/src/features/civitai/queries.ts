@@ -10,6 +10,7 @@ export interface CivitaiPicture {
   type: "image" | "video";
   width: number;
   height: number;
+  settings?: Record<string, unknown>;
 }
 export interface CivitaiModelSummary {
   id: number;

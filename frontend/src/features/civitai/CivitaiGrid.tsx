@@ -7,7 +7,9 @@ import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { useGridRows } from "../gallery/MediaGrid";
+import { videoDuration } from "../gallery/mediaLabels";
 import { MorePages } from "../gallery/MorePages";
+import { VideoDurationBadge } from "../gallery/VideoDurationBadge";
 import type { CivitaiPicture } from "./queries";
 
 import classes from "./Civitai.module.css";
@@ -34,6 +36,7 @@ export function CivitaiThumbnail({ picture }: { picture?: CivitaiPicture }) {
           referrerPolicy="no-referrer"
         />
       )}
+      {picture && <VideoDurationBadge duration={videoDuration(picture)} />}
       {picture?.type === "video" && (
         <Badge className={classes.badge} variant="default" leftSection={<icons.video size={12} />}>
           Video

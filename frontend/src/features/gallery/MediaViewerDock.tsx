@@ -10,9 +10,10 @@ import { useMotionDuration } from "../../ui/Appearance";
 import { icons } from "../../ui/icons";
 import { JobProgressBar, jobReason, jobStatus } from "../generation/JobProgress";
 import { queueQuery } from "../generation/Queue";
-import { mediaTitle } from "./mediaLabels";
+import { mediaTitle, videoDuration } from "./mediaLabels";
 import { mediaIdentity, mediaSource } from "./mediaSource";
 import { derivation, knownResults, versionGroups, versionSources, versionTree } from "./versions";
+import { VideoDurationBadge } from "./VideoDurationBadge";
 
 import classes from "./MediaViewer.module.css";
 
@@ -285,6 +286,7 @@ function Thumbnail({
 }) {
   const thumbnail =
     result && (mediaSource(result).thumbnailUrl || (result.type === "image" ? result.url : ""));
+  const duration = result?.status === "done" ? videoDuration(result) : "";
   const status = job && [jobStatus(job), jobReason(job)].filter(Boolean).join(" · ");
   return (
     <UnstyledButton
@@ -317,6 +319,7 @@ function Thumbnail({
           aria-hidden
         />
       )}
+      <VideoDurationBadge duration={duration} compact />
       {result?.type === "video" && result.status === "done" && (
         <Play size={14} className={classes.variationBadge} fill="currentColor" />
       )}

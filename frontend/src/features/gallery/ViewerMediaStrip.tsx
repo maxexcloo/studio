@@ -10,8 +10,10 @@ import {
 import type { MediaItem } from "../../../../shared/media";
 import { easing } from "../../theme";
 import { useMotionDuration } from "../../ui/Appearance";
+import { videoDuration } from "./mediaLabels";
 import { mediaSource } from "./mediaSource";
 import { type SwipeDirection, type SwipeGesture, dragAxis, swipeDirection } from "./swipe";
+import { VideoDurationBadge } from "./VideoDurationBadge";
 
 import classes from "./MediaViewer.module.css";
 
@@ -214,6 +216,7 @@ export function Neighbour({ item, side }: { item?: MediaItem; side: "previous" |
         width={source.width}
         height={source.height}
       />
+      <VideoDurationBadge duration={videoDuration(item)} />
     </div>
   );
 }
