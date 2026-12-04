@@ -23,3 +23,4 @@ screenshots
 test-results
 tests
 worker/comfyui/*/test_*.py
+worker/upscale/test_*.py
