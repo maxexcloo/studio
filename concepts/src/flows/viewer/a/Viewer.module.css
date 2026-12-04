@@ -1,0 +1,15 @@
+.media {
+  block-size: 100%;
+  inline-size: 100%;
+}
+
+/* A selected toggle (Like) shows its state in colour; the kit has no pressed IconButton yet. */
+.toggle[data-on] [data-tone] {
+  color: var(--color-danger);
+}
+
+@media (width >= 1024px) {
+  .narrow {
+    display: none;
+  }
+}

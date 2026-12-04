@@ -1,0 +1,8 @@
+.host {
+  padding: var(--space-1);
+}
+
+/* The tile the viewer stands in for stays empty, so the media visibly flies out of it. */
+.host[data-open] [data-viewer-source] {
+  opacity: 0;
+}

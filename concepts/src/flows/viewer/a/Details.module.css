@@ -1,0 +1,14 @@
+.prompt {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  user-select: text;
+}
+
+.strip {
+  padding-inline: var(--space-3);
+}
+
+.value {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}

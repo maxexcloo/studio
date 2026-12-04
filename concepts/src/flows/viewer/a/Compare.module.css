@@ -1,0 +1,44 @@
+.compare {
+  animation: appear var(--duration-base) var(--ease-standard) both;
+  block-size: 100%;
+  display: grid;
+  gap: var(--space-1);
+  grid-template-columns: 1fr 1fr;
+  padding-block: calc(var(--safe-top) + var(--bar-height))
+    calc(var(--safe-bottom) + var(--space-16) * 2);
+}
+
+@media (orientation: portrait) {
+  .compare {
+    grid-template-columns: none;
+    grid-template-rows: 1fr 1fr;
+  }
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-block-size: 0;
+}
+
+.media {
+  align-items: center;
+  container-type: size;
+  display: flex;
+  flex: 1;
+  justify-content: center;
+}
+
+.caption {
+  color: var(--color-on-media-muted);
+  font-size: var(--text-footnote);
+  text-align: center;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
+}

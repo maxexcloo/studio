@@ -1,0 +1,91 @@
+.root {
+  color: var(--color-on-media);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  inset: 0;
+  outline: none;
+  position: fixed;
+  z-index: var(--layer-sheet);
+}
+
+.backdrop {
+  background: var(--color-media);
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+}
+
+.main {
+  min-inline-size: 0;
+  position: relative;
+}
+
+.area {
+  -webkit-touch-callout: none;
+  inset: 0;
+  overflow: hidden;
+  position: absolute;
+  touch-action: pan-x;
+  user-select: none;
+}
+
+.layer {
+  block-size: 100%;
+  inline-size: 100%;
+  transform-origin: 0 0;
+}
+
+/* The backdrop is the viewer's black; the kit Stage paints its own, which would show as a box. */
+.layer div:has(> [aria-roledescription="carousel"]) {
+  background: transparent;
+}
+
+/* While flying between tile and screen, neighbouring slides stay out of sight. */
+.layer[data-animating] [aria-roledescription="slide"][aria-hidden="true"],
+.root[data-dragging] [aria-roledescription="slide"][aria-hidden="true"] {
+  opacity: 0;
+}
+
+.chrome {
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  transition-duration: var(--duration-fast);
+  transition-property: opacity;
+  transition-timing-function: var(--ease-standard);
+}
+
+.chrome > * {
+  pointer-events: auto;
+}
+
+.root[data-chrome="hidden"] .chrome,
+.root[data-dragging] .chrome,
+.root[data-closing] .chrome,
+.root[data-dragging] .aside,
+.root[data-closing] .aside {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.aside {
+  background: var(--color-surface);
+  block-size: 100%;
+  border-inline-start: var(--space-px) solid var(--color-separator);
+  color: var(--color-text);
+  display: none;
+  inline-size: calc(var(--space-16) * 6);
+  overflow: hidden auto;
+  padding-block: calc(var(--safe-top) + var(--space-4)) calc(var(--safe-bottom) + var(--space-4));
+  padding-inline: var(--space-5) calc(var(--safe-right) + var(--space-5));
+  position: relative;
+  transition-duration: var(--duration-fast);
+  transition-property: opacity;
+}
+
+@media (width >= 1024px) {
+  .aside {
+    display: block;
+  }
+}
