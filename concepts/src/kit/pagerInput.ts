@@ -1,5 +1,6 @@
-// Pager input beyond native scrolling: mouse drags on desktop, and a swipe right on a pushed
-// page going Back instead of changing space (the track stops scrolling while a page is pushed).
+// Pager input beyond native scrolling: mouse drags and wheel swipes on desktop, and a swipe
+// right on a pushed page going Back instead of changing space (the track stops scrolling while a
+// page is pushed).
 import { snapTo } from "@/gesture/snapDismiss";
 
 const INTERACTIVE =
@@ -8,6 +9,9 @@ const DRAG_SLOP = 6;
 /** A drag past this fraction of a pane steps one space. */
 const STEP = 0.15;
 const BACK_DISTANCE = 70;
+/** Horizontal wheel travel that steps one space; a gesture steps once until it pauses. */
+const WHEEL_STEP = 40;
+const WHEEL_IDLE_MS = 220;
 
 const pushedBack = (pane: Element | undefined) =>
   pane?.querySelector<HTMLElement>('[data-bar="top"][data-pushed] [data-back] button');
@@ -53,6 +57,33 @@ export function attachPagerInput({ current, onIndexChange, track }: PagerInput) 
     else onIndexChange(next);
   };
 
+  // Horizontal wheel and trackpad swipes step one space per gesture, as a flick does.
+  let wheel = { stepped: false, timer: 0, travel: 0 };
+  // Rows that scroll sideways themselves (strips, tables) keep their wheel.
+  const scrollsSideways = (from: EventTarget | null) => {
+    for (let node = from as HTMLElement | null; node && node !== track; node = node.parentElement) {
+      const { overflowX } = getComputedStyle(node);
+      if ((overflowX === "auto" || overflowX === "scroll") && node.scrollWidth > node.clientWidth) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const onWheel = (event: WheelEvent) => {
+    if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) || scrollsSideways(event.target)) return;
+    event.preventDefault();
+    window.clearTimeout(wheel.timer);
+    wheel.timer = window.setTimeout(() => {
+      wheel = { stepped: false, timer: 0, travel: 0 };
+    }, WHEEL_IDLE_MS);
+    if (wheel.stepped || pushedBack(pane())) return;
+    wheel.travel += event.deltaX;
+    if (Math.abs(wheel.travel) < WHEEL_STEP) return;
+    wheel.stepped = true;
+    const next = current() + Math.sign(wheel.travel);
+    if (next >= 0 && next < track.children.length) onIndexChange(next);
+  };
+
   let touch: { x: number; y: number } | undefined;
   const onTouchStart = (event: TouchEvent) => {
     const point = event.touches[0];
@@ -75,6 +106,7 @@ export function attachPagerInput({ current, onIndexChange, track }: PagerInput) 
   track.addEventListener("pointercancel", onPointerUp);
   track.addEventListener("touchstart", onTouchStart, { passive: true });
   track.addEventListener("touchend", onTouchEnd, { passive: true });
+  track.addEventListener("wheel", onWheel, { passive: false });
   return () => {
     track.removeEventListener("pointerdown", onPointerDown);
     track.removeEventListener("pointermove", onPointerMove);
@@ -82,5 +114,7 @@ export function attachPagerInput({ current, onIndexChange, track }: PagerInput) 
     track.removeEventListener("pointercancel", onPointerUp);
     track.removeEventListener("touchstart", onTouchStart);
     track.removeEventListener("touchend", onTouchEnd);
+    track.removeEventListener("wheel", onWheel);
+    window.clearTimeout(wheel.timer);
   };
 }

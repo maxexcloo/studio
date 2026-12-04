@@ -39,14 +39,16 @@ export function DebugOverlay() {
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    // Native scrolling (pager, stages, sheets) counts as input too, one sample per scroll event.
+    // Native scrolling and wheel or trackpad swipes count as input too, one sample per event.
     const onScroll = () => {
       meter.input += 1;
     };
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    document.addEventListener("wheel", onScroll, { capture: true, passive: true });
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener("scroll", onScroll, { capture: true });
+      document.removeEventListener("wheel", onScroll, { capture: true });
     };
   }, [on]);
 
