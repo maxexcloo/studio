@@ -34,9 +34,10 @@ type Queue struct {
 	hub       *events.Hub
 	providers map[string]Provider
 
-	mu     sync.Mutex
-	active map[int64]*run
-	wg     sync.WaitGroup
+	creating sync.Mutex
+	mu       sync.Mutex
+	active   map[int64]*run
+	wg       sync.WaitGroup
 }
 
 type run struct {
@@ -68,7 +69,7 @@ func (q *Queue) Resume() error {
 			job.Error = fmt.Sprintf("%s generation was interrupted by a Studio restart before a resumable job ID was available", job.Kind)
 			err = q.update(&run{job: job}, job, "job.failed")
 		default:
-			q.launch(job)
+			q.launch(job, false)
 		}
 		if err != nil {
 			return err
@@ -84,12 +85,13 @@ func (q *Queue) Create(ctx context.Context, job store.Job) (store.Job, error) {
 	if err := q.ctx.Err(); err != nil {
 		return job, err
 	}
+	q.creating.Lock()
+	defer q.creating.Unlock()
 	job, err := q.db.CreateJob(ctx, job)
 	if err != nil {
 		return job, err
 	}
-	q.hub.Publish(job.AccountID, "job.queued", job)
-	q.launch(job)
+	q.launch(job, true)
 	return job, nil
 }
 
@@ -116,7 +118,15 @@ func (q *Queue) Preview(account, id int64, index int) (Preview, bool) {
 func (q *Queue) Cancel(ctx context.Context, account, id int64) (store.Job, error) {
 	active := q.activeRun(id)
 	if active == nil {
-		return q.db.Job(ctx, account, id)
+		// A list request can see the queued row while Create is still registering it.
+		q.creating.Lock()
+		active = q.activeRun(id)
+		if active == nil {
+			job, err := q.db.Job(ctx, account, id)
+			q.creating.Unlock()
+			return job, err
+		}
+		q.creating.Unlock()
 	}
 
 	active.mu.Lock()
@@ -164,12 +174,15 @@ func (q *Queue) Drain(ctx context.Context) {
 	}
 }
 
-func (q *Queue) launch(job store.Job) {
+func (q *Queue) launch(job store.Job, announce bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	ctx, cancel := context.WithCancel(q.ctx)
 	active := &run{job: job, cancel: cancel, done: make(chan struct{})}
 	q.active[job.ID] = active
+	if announce {
+		q.hub.Publish(job.AccountID, "job.queued", job)
+	}
 	q.wg.Go(func() {
 		defer cancel()
 		if err := q.process(ctx, active); err != nil && q.ctx.Err() == nil {
