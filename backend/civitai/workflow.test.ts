@@ -95,12 +95,13 @@ test("the public generation page supplies exact associations only for the reques
     },
   };
   const html = `<script type="application/json" id="__NEXT_DATA__">${JSON.stringify(state)}</script>`;
-  const calls = [];
-  const request = async (url) => {
+  const calls: (string | URL)[] = [];
+  const request = async (url: string | URL) => {
     calls.push(url);
     return new Response(html);
   };
-  assert.equal((await civitaiGenerationData(source.id, { request })).resources.length, 2);
+  const data = (await civitaiGenerationData(source.id, { request })) as { resources: object[] };
+  assert.equal(data.resources.length, 2);
   assert.equal(await civitaiGenerationData(42, { request }), null);
   assert.deepEqual(calls, [
     `https://civitai.com/images/${source.id}`,
@@ -127,14 +128,16 @@ test("workflow sources require an allowlisted exact loader file and directory", 
 test("an empty loader model entry does not discard the recorded model source", () => {
   const node = structuredClone(nodes[0]);
   const [model] = node.properties.models;
-  node.properties.models.unshift(null);
-  assert.deepEqual(workflowModelSources({ comfy: { workflow: { nodes: [null, node] } } }), [
-    { file: model.name, folder: model.directory, url: model.url },
-  ]);
+  const { models } = node.properties;
+  const withEmptyEntry = { ...node, properties: { models: [null, ...models] } };
+  assert.deepEqual(
+    workflowModelSources({ comfy: { workflow: { nodes: [null, withEmptyEntry] } } }),
+    [{ file: model.name, folder: model.directory, url: model.url }],
+  );
 });
 
 test("nested ComfyUI import resolves exact source variants, all parts and the associated LoRA strength", async () => {
-  const resolved = [];
+  const resolved: { url: string; folder: string }[] = [];
   const preset = await importCivitaiImage(`https://civitai.red/images/${source.id}`, {
     generation: async () => ({
       resources: [{ modelVersionId: lora.id }, { modelVersionId: model.id }],
@@ -147,7 +150,7 @@ test("nested ComfyUI import resolves exact source variants, all parts and the as
           : model,
     resolveSource: async (url, folder) => {
       resolved.push({ url, folder });
-      const file = url.split("/").at(-1);
+      const file = url.split("/").at(-1)!;
       return {
         id: `hf:${folder}:${file}`,
         file,
@@ -163,17 +166,20 @@ test("nested ComfyUI import resolves exact source variants, all parts and the as
     preset.resources.map((resource) => resource.folder),
     ["diffusion_models", "text_encoders", "vae", "loras"],
   );
-  assert.equal(preset.resources.find((resource) => resource.folder === "loras").weight, 15);
-  assert.equal(preset.resources.find((resource) => resource.folder === "loras").versionId, lora.id);
+  assert.equal(preset.resources.find((resource) => resource.folder === "loras")!.weight, 15);
+  assert.equal(
+    preset.resources.find((resource) => resource.folder === "loras")!.versionId,
+    lora.id,
+  );
   assert.equal(preset.resources[0].file, parts[0][2]);
   assert.ok(!preset.resources.some((resource) => resource.file === "qwen_bf16.safetensors"));
   assert.ok(
-    preset.resources.every((resource) => resource.supported && resource.spec.sha256 === hash),
+    preset.resources.every((resource) => resource.supported && resource.spec!.sha256 === hash),
   );
   assert.ok(
     preset.resources
       .filter((resource) => resource.folder !== "loras")
-      .every((resource) => resource.sourceUrl.includes(`/resolve/${revision}/`)),
+      .every((resource) => resource.sourceUrl!.includes(`/resolve/${revision}/`)),
   );
   assert.ok(!preset.resources.some((resource) => resource.nameOnly));
 });
@@ -194,14 +200,14 @@ test("unavailable source provenance stays explicit and cannot create a speculati
     ),
   );
   assert.ok(preset.warnings.some((warning) => /could not be verified/.test(warning)));
-  assert.equal(preset.resources.find((resource) => resource.folder === "loras").weight, 15);
+  assert.equal(preset.resources.find((resource) => resource.folder === "loras")!.weight, 15);
 });
 
 test("diffusion model versions use the provider file type and correct destination", () => {
   const resource = versionResource(model);
   assert.equal(resource.folder, "diffusion_models");
-  assert.equal(resource.spec.folder, "diffusion_models");
-  assert.equal(new URL(resource.spec.url).searchParams.get("type"), "Diffusion Model");
+  assert.equal(resource.spec!.folder, "diffusion_models");
+  assert.equal(new URL(resource.spec!.url).searchParams.get("type"), "Diffusion Model");
   for (const [type, folder] of [
     ["Diffusion Model", "diffusion_models"],
     ["Text Encoder", "text_encoders"],
@@ -212,8 +218,8 @@ test("diffusion model versions use the provider file type and correct destinatio
       model: { type },
       files: [{ id: 1, type, name: "part.safetensors", hashes: { SHA256: hash } }],
     });
-    assert.equal(typed.spec.folder, folder);
-    assert.equal(new URL(typed.spec.url).searchParams.get("type"), type);
+    assert.equal(typed.spec!.folder, folder);
+    assert.equal(new URL(typed.spec!.url).searchParams.get("type"), type);
   }
 });
 
@@ -226,15 +232,17 @@ test("a recorded workflow never hides an unrelated named or catalogue model", as
       url.startsWith("images?") ? { items: [different] } : { ...model, files: [model.files[0]] },
     resolveSource: async (url, folder) => ({
       id: `hf:${folder}`,
-      file: url.split("/").at(-1),
+      url,
+      file: url.split("/").at(-1)!,
       folder,
       sha256: hash,
     }),
   });
   const linked = preset.resources.find((resource) => resource.versionId === model.id);
+  assert.ok(linked);
   assert.equal(linked.supported, false);
   assert.equal(linked.spec, null);
-  assert.match(linked.note, /does not match/);
+  assert.match(linked.note!, /does not match/);
   assert.ok(
     preset.resources.some(
       (resource) => resource.nameOnly && resource.file === "unrelated.safetensors",

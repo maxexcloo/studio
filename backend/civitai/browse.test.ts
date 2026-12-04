@@ -1,15 +1,32 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { findDirectRoute } from "../domain/direct-route.ts";
+import type {
+  CivitaiImage,
+  CivitaiModel,
+  CivitaiModelSummary,
+} from "../../frontend/src/features/civitai/queries.ts";
+import { type RouteAccount, type RouteRun, findDirectRoute } from "../domain/direct-route.ts";
 import { registerCivitaiBrowseRoutes } from "./browse.ts";
 
 const cdn = "https://image.civitai.com/key";
-const censored = { userId: "viewer", authenticated: true, features: {} };
+const censored = { userId: "viewer", role: "user", authenticated: true, features: {} };
 const uncensored = { ...censored, features: { uncensoredModels: true } };
 
-function setup(reply, options = {}) {
-  const calls = [];
+type Listing<T> = { items: T[]; nextCursor: string | null; installed?: T[] };
+type BrowsePayload<P> = P extends "/api/civitai/models"
+  ? Listing<CivitaiModelSummary>
+  : P extends `/api/civitai/models/${string}`
+    ? { model: CivitaiModel }
+    : P extends "/api/civitai/images" | "/api/civitai/videos"
+      ? Listing<CivitaiImage>
+      : unknown;
+
+function setup(
+  reply: (pathname: string) => unknown,
+  options: Parameters<typeof registerCivitaiBrowseRoutes>[1] = {},
+) {
+  const calls: string[] = [];
   let clock = 0;
   const app = { get() {} };
   registerCivitaiBrowseRoutes(app, {
@@ -20,17 +37,25 @@ function setup(reply, options = {}) {
     },
     now: () => clock,
   });
-  const get = (path, account = censored, query = {}, method = "GET") => {
-    const { run, params } = findDirectRoute(app, method, path);
-    return run(account, { params, query });
+  const get = <P extends string>(
+    path: P,
+    account: RouteAccount = censored,
+    query: Parameters<RouteRun>[1]["query"] = {},
+    method = "GET",
+  ) => {
+    const { run, params } = findDirectRoute(app, method, path)!;
+    return run(account, { params, query }) as Promise<{
+      status: number;
+      payload: BrowsePayload<P>;
+    }>;
   };
-  return { calls, get, wait: (ms) => (clock += ms) };
+  return { calls, get, wait: (ms: number) => (clock += ms) };
 }
 
 test("Civitai recreation describes only still images visible to the account", async () => {
   const account = { ...censored, features: { promptAssistant: true } };
   const url = `${cdn}/example.jpeg`;
-  const downloads = [];
+  const downloads: unknown[][] = [];
   const { calls, get } = setup(
     () => ({
       items: [
@@ -44,7 +69,7 @@ test("Civitai recreation describes only still images visible to the account", as
         downloads.push([url, options]);
         return new Response("image bytes", { headers: { "Content-Type": "image/jpeg" } });
       },
-      describeImage: (owner, { bytes, mime }) => {
+      describeImage: async (owner, { bytes, mime }) => {
         assert.equal(owner, account);
         assert.equal(bytes.toString(), "image bytes");
         assert.equal(mime, "image/jpeg");
@@ -52,10 +77,10 @@ test("Civitai recreation describes only still images visible to the account", as
       },
     },
   );
-  const describe = (id, viewer = account) =>
+  const describe = (id: string | number, viewer: RouteAccount = account) =>
     get(`/api/civitai/images/${id}/describe`, viewer, {}, "POST");
   assert.equal((await describe(1, censored)).status, 403);
-  assert.deepEqual(calls, []);
+  assert.equal(calls.length, 0);
   for (const id of ["1e2", 2, 3, 4]) assert.equal((await describe(id)).status, 404);
   assert.deepEqual(downloads, []);
   assert.deepEqual(await describe(1), {
@@ -236,7 +261,7 @@ test("model browsing pins installed models across remembered sorts and leaves di
   );
   const initial = await get("/api/civitai/models");
   assert.deepEqual(
-    initial.payload.installed.map(({ id, installed }) => [id, installed]),
+    initial.payload.installed!.map(({ id, installed }) => [id, installed]),
     [[4, true]],
   );
   assert.deepEqual(
@@ -248,13 +273,13 @@ test("model browsing pins installed models across remembered sorts and leaves di
     (await get("/api/civitai/models", censored, { cursor: "opaque" })).payload.installed,
     undefined,
   );
-  assert.match(calls.at(-1), /cursor=opaque/);
+  assert.match(calls.at(-1)!, /cursor=opaque/);
   const remembered = await get("/api/civitai/models", censored, { sort: "Newest", period: "Week" });
   assert.deepEqual(
-    remembered.payload.installed.map(({ id, installed }) => [id, installed]),
+    remembered.payload.installed!.map(({ id, installed }) => [id, installed]),
     [[4, true]],
   );
-  const pin = new URLSearchParams(calls.at(-1).split("?")[1]);
+  const pin = new URLSearchParams(calls.at(-1)!.split("?")[1]);
   assert.equal(pin.get("sort"), "Newest");
   assert.equal(pin.get("period"), "AllTime");
   assert.equal(
@@ -286,7 +311,7 @@ test("rating filters narrow Civitai responses within account access and keep the
   const restricted = await get("/api/civitai/models", censored, { rating: "4" });
   assert.deepEqual(restricted.payload, { items: [], nextCursor: null });
   const images = await get("/api/civitai/images", censored, { rating: ["2", "8"], tagId: "11" });
-  const query = new URLSearchParams(calls.at(-1).split("?")[1]);
+  const query = new URLSearchParams(calls.at(-1)!.split("?")[1]);
   assert.deepEqual(
     [query.get("browsingLevel"), query.get("tags"), query.get("withTags")],
     ["2", "11", "true"],
@@ -314,7 +339,7 @@ test("Civitai model samples keep the selected rating and the account's content l
     ],
   }));
   const path = "/api/civitai/models/4";
-  const summaries = async (account, rating) => {
+  const summaries = async (account: RouteAccount, rating?: string | string[]) => {
     const { payload } = await get(path, account, rating ? { rating } : {});
     return [payload.model.image?.url, payload.model.versions[0].images.map(({ url }) => url)];
   };

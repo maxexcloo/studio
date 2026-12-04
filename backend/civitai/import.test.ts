@@ -131,7 +131,7 @@ test("absent and unsupported metadata produce explicit partial imports", () => {
 });
 
 test("exact versions are resolved independently; inaccessible resources remain visible", async () => {
-  const calls = [];
+  const calls: string[] = [];
   const preset = await importCivitaiImage("https://civitai.red/images/42", {
     json: async (url) => {
       calls.push(url);
@@ -142,7 +142,7 @@ test("exact versions are resolved independently; inaccessible resources remain v
     "images?imageId=42&withMeta=true&browsingLevel=31",
     "model-versions/17",
   ]);
-  assert.equal(preset.resources[0].spec.sha256, sha256);
+  assert.equal(preset.resources[0].spec!.sha256, sha256);
   const partial = await importCivitaiImage("https://civitai.com/images/42", {
     json: async (url) => {
       if (url.startsWith("images?")) return { items: [image] };
@@ -153,7 +153,7 @@ test("exact versions are resolved independently; inaccessible resources remain v
 });
 
 test("model downloads require safe formats, supported resource types and full checksums", () => {
-  assert.equal(versionResource(version).spec.folder, "loras");
+  assert.equal(versionResource(version).spec!.folder, "loras");
   assert.equal(versionResource({ ...version, model: { type: "TextualInversion" } }).spec, null);
   assert.equal(
     versionResource({ ...version, files: [{ ...version.files[0], name: "../model.safetensors" }] })
@@ -167,14 +167,17 @@ test("model downloads require safe formats, supported resource types and full ch
 });
 
 test("Civitai authentication stays on its API origin through CDN redirects", async () => {
-  const calls = [];
+  const calls: { host: string; token: string | null }[] = [];
   const response = await civitaiFetch(
     "https://civitai.com/api/download/models/17",
     {},
     {
       token: "test-token",
       transport: async (url, options) => {
-        calls.push({ host: url.hostname, token: options.headers.get("authorization") });
+        calls.push({
+          host: (url as URL).hostname,
+          token: (options!.headers as Headers).get("authorization"),
+        });
         return calls.length === 1
           ? new Response(null, {
               status: 302,
@@ -218,7 +221,7 @@ test("Civitai authentication stays on its API origin through CDN redirects", asy
 });
 
 test("image downloads follow Civitai blob redirects without forwarding credentials", async () => {
-  const hosts = [];
+  const hosts: string[] = [];
   const response = await civitaiFetch(
     "https://image.civitai.com/image.jpeg",
     { headers: { authorization: "Bearer private" } },
@@ -226,8 +229,8 @@ test("image downloads follow Civitai blob redirects without forwarding credentia
       media: true,
       token: "test-token",
       transport: async (url, options) => {
-        hosts.push(url.hostname);
-        assert.equal(options.headers.get("authorization"), null);
+        hosts.push((url as URL).hostname);
+        assert.equal((options!.headers as Headers).get("authorization"), null);
         return hosts.length === 1
           ? new Response(null, {
               status: 301,
@@ -286,7 +289,7 @@ test("Civitai sources and redirects reject private addresses and unrelated hosts
     {},
     {
       transport: async (url) =>
-        url.hostname === "files.civitai.com"
+        (url as URL).hostname === "files.civitai.com"
           ? new Response(null, {
               status: 302,
               headers: { location: "https://models.r2.cloudflarestorage.com/file" },
