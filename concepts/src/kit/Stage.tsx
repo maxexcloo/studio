@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 
 import { useKey } from "@/gesture/hooks";
 import type { MediaItem } from "@/media/catalogue";
@@ -11,6 +11,12 @@ import styles from "./Stage.module.css";
 /** Slides either side of the current one that are rendered, so they are decoded before arrival. */
 const PREFETCH = 2;
 
+export type SlideRenderer = (item: MediaItem, state: { active: boolean }) => ReactNode;
+
+const defaultSlide: SlideRenderer = (item, { active }) => (
+  <Media active={active} fit="contain" item={item} quality="full" />
+);
+
 type StageProps = {
   /** "x" for a full-screen viewer; "y" inside a Pager space, which owns horizontal swipes. */
   axis?: "x" | "y";
@@ -20,6 +26,8 @@ type StageProps = {
   keyboard?: boolean;
   label: string;
   onIndexChange: (index: number) => void;
+  /** Slide content; defaults to the full-resolution media, contained. Slides are size containers. */
+  renderSlide?: SlideRenderer;
 };
 
 /** A media pager on a native scroll-snap container. Only the window around the index renders. */
@@ -30,9 +38,12 @@ export function Stage({
   keyboard = false,
   label,
   onIndexChange,
+  renderSlide = defaultSlide,
 }: StageProps) {
   const scroller = useRef<HTMLDivElement>(null);
-  useSnapIndex({ axis, index, onIndexChange, scroller });
+  // Removing or restoring items re-places the track, so the index always shows its own item.
+  const layoutKey = `${items.length}:${items[index]?.id}`;
+  useSnapIndex({ axis, index, layoutKey, onIndexChange, scroller });
   const step = (delta: number) =>
     onIndexChange(Math.min(items.length - 1, Math.max(0, index + delta)));
   useKey(axis === "x" ? "ArrowLeft" : "ArrowUp", () => step(-1), keyboard);
@@ -49,19 +60,18 @@ export function Stage({
         role="region"
       >
         {items.map((item, position) => {
-          const near = Math.abs(position - index) <= PREFETCH;
+          const active = position === index;
           return (
             <div
-              aria-hidden={position !== index || undefined}
+              aria-hidden={!active || undefined}
               aria-label={`${position + 1} of ${items.length}`}
               aria-roledescription="slide"
               className={styles.slide}
+              data-active={active || undefined}
               key={item.id}
               role="group"
             >
-              {near && (
-                <Media active={position === index} fit="contain" item={item} quality="full" />
-              )}
+              {Math.abs(position - index) <= PREFETCH && renderSlide(item, { active })}
             </div>
           );
         })}

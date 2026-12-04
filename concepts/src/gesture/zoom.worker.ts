@@ -1,12 +1,14 @@
 // Renders a zoomable image on an OffscreenCanvas. Frames pushed from a worker canvas do not
 // wait for the main thread's rendering pass, so pinch and pan can present above 60 Hz.
 /// <reference lib="webworker" />
-import type { ZoomMessage } from "./zoom";
+import type { ZoomMessage, ZoomStart } from "./zoom";
 
 type Transform = { s: number; x: number; y: number };
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 const MAX_SCALE = 8;
+const TOGGLE_SCALE = 2.5;
+let start: ZoomStart | undefined;
 let context: OffscreenCanvasRenderingContext2D | null = null;
 let bitmap: ImageBitmap | undefined;
 let width = 1;
@@ -62,7 +64,7 @@ function frame(time: number) {
     ) {
       current = target;
       target = undefined;
-      scope.postMessage({ animating: false });
+      scope.postMessage({ animating: false, scale: current.s });
     } else {
       schedule();
     }
@@ -89,13 +91,27 @@ function settle(next: Transform) {
   schedule();
 }
 
+/** Scale `s` with the view point (cx, cy) staying where it is at scale 1. */
+function zoomAt(cx: number, cy: number, s: number): Transform {
+  return { s, x: -(cx - width / 2) * (s - 1), y: -(cy - height / 2) * (s - 1) };
+}
+
+/** Zooms in to the requested start point once both the image and the view size are known. */
+function applyStart() {
+  if (!start || !bitmap || width <= 1) return;
+  settle(zoomAt(start.cx, start.cy, start.scale));
+  start = undefined;
+}
+
 scope.onmessage = async (event: MessageEvent<ZoomMessage>) => {
   const message = event.data;
   if (message.type === "init") {
     context = message.canvas.getContext("2d");
+    start = message.start;
     const response = await fetch(message.src);
     bitmap = await createImageBitmap(await response.blob());
     schedule();
+    applyStart();
   } else if (message.type === "size") {
     ({ dpr, height, width } = message);
     if (context) {
@@ -104,6 +120,7 @@ scope.onmessage = async (event: MessageEvent<ZoomMessage>) => {
     }
     current = clamp(current);
     schedule();
+    applyStart();
   } else if (message.type === "move") {
     target = undefined;
     const s = Math.max(0.5, Math.min(MAX_SCALE * 1.5, current.s * message.scale));
@@ -119,8 +136,6 @@ scope.onmessage = async (event: MessageEvent<ZoomMessage>) => {
   } else if (message.type === "release") {
     settle(current);
   } else if (message.type === "toggle") {
-    const px = message.cx - width / 2;
-    const py = message.cy - height / 2;
-    settle(current.s > 1.01 ? { s: 1, x: 0, y: 0 } : { s: 2.5, x: -px * 1.5, y: -py * 1.5 });
+    settle(current.s > 1.01 ? zoomAt(0, 0, 1) : zoomAt(message.cx, message.cy, TOGGLE_SCALE));
   }
 };

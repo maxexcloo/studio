@@ -1,0 +1,45 @@
+/* The zone stays put and owns the input; only the card inside it moves. */
+.zone {
+  block-size: 100%;
+  inline-size: 100%;
+  position: relative;
+  user-select: none;
+}
+
+.card {
+  --lean: 0;
+
+  block-size: 100%;
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-raised);
+  inline-size: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  position: relative;
+  will-change: translate, rotate;
+}
+
+.stamp {
+  border: 3px solid currentcolor;
+  border-radius: var(--radius-m);
+  font-size: var(--text-title2);
+  font-weight: var(--weight-bold);
+  inset-block-start: calc(var(--safe-top) + var(--space-6));
+  padding: var(--space-1) var(--space-3);
+  position: absolute;
+  text-transform: uppercase;
+}
+
+.stamp[data-direction="keep"] {
+  color: var(--color-success);
+  inset-inline-start: var(--space-6);
+  opacity: max(0, var(--lean));
+  rotate: -12deg;
+}
+
+.stamp[data-direction="pass"] {
+  color: var(--color-danger);
+  inset-inline-end: var(--space-6);
+  opacity: max(0, -1 * var(--lean));
+  rotate: 12deg;
+}

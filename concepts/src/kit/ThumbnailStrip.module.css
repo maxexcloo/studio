@@ -1,0 +1,14 @@
+.strip {
+  display: flex;
+  gap: var(--space-1);
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  padding: var(--space-1) var(--space-2);
+  scrollbar-width: none;
+}
+
+.cell {
+  block-size: var(--space-12);
+  flex: none;
+  inline-size: var(--space-10);
+}

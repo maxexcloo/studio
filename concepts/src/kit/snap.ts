@@ -7,6 +7,8 @@ type Axis = "x" | "y";
 type SnapIndexOptions = {
   axis: Axis;
   index: number;
+  /** Changes whenever the panes change (count or the item at the index). */
+  layoutKey?: string;
   onIndexChange: (index: number) => void;
   scroller: RefObject<HTMLElement | null>;
 };
@@ -24,7 +26,13 @@ function place(element: HTMLElement, axis: Axis, index: number, animate: boolean
  * Binds a controlled index to a native scroll-snap container whose children are equal panes.
  * Writes the fractional position to `--snap-position` on the scroller's parent for indicators.
  */
-export function useSnapIndex({ axis, index, onIndexChange, scroller }: SnapIndexOptions) {
+export function useSnapIndex({
+  axis,
+  index,
+  layoutKey,
+  onIndexChange,
+  scroller,
+}: SnapIndexOptions) {
   const current = useRef(index);
   const changed = useEffectEvent(onIndexChange);
 
@@ -59,4 +67,9 @@ export function useSnapIndex({ axis, index, onIndexChange, scroller }: SnapIndex
     element.parentElement?.style.setProperty("--snap-position", String(index));
     place(element, axis, index, !first);
   }, [scroller, axis, index]);
+
+  // Items were added or removed around the index: snap back to the index's own pane at once.
+  useLayoutEffect(() => {
+    if (scroller.current) place(scroller.current, axis, current.current, false);
+  }, [scroller, axis, layoutKey]);
 }

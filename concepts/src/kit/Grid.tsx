@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { Button } from "react-aria-components";
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 import type { MediaItem } from "@/media/catalogue";
 
 import { Media } from "./Media";
 import { useScrollOwner } from "./Surface";
+import { Tile } from "./Tile";
 
 import styles from "./Grid.module.css";
 
@@ -33,20 +33,26 @@ function layout(items: MediaItem[], width: number, minColumn: number, gap: numbe
   return { cells, height: Math.max(0, ...heights) - gap };
 }
 
+export type GridHandle = {
+  /** Scrolls the item into view if it is not, then returns its tile's viewport rect. */
+  reveal: (index: number) => DOMRect | undefined;
+};
+
 type GridProps = {
   items: MediaItem[];
   label: string;
   /** Columns are as many as fit at this width: small for a gallery, large for a single-column feed. */
   minColumnWidth?: number;
-  /** Makes cells pressable, e.g. to open the Viewer. */
+  /** Makes cells pressable tiles, e.g. to open the Viewer. */
   onAction?: (index: number) => void;
+  ref?: Ref<GridHandle>;
 };
 
 /**
  * A virtualised masonry grid inside its Surface's scroller. Every cell's box is reserved from
  * the item's dimensions, so nothing shifts as media loads; only cells near the viewport render.
  */
-export function Grid({ items, label, minColumnWidth = 160, onAction }: GridProps) {
+export function Grid({ items, label, minColumnWidth = 160, onAction, ref }: GridProps) {
   const owner = useScrollOwner();
   const root = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ gap: 0, width: 0 });
@@ -92,6 +98,25 @@ export function Grid({ items, label, minColumnWidth = 160, onAction }: GridProps
     (cell) => cell.top + cell.height >= view.top && cell.top <= view.bottom,
   );
 
+  useImperativeHandle(ref, () => ({
+    reveal: (index) => {
+      const cell = cells[index];
+      const scroller = owner?.current;
+      const element = root.current;
+      if (!cell || !scroller || !element) return undefined;
+      const frame = scroller.getBoundingClientRect();
+      const style = getComputedStyle(scroller);
+      const top = frame.top + (Number.parseFloat(style.scrollPaddingBlockStart) || 0);
+      const bottom = frame.bottom - (Number.parseFloat(style.scrollPaddingBlockEnd) || 0);
+      const cellTop = element.getBoundingClientRect().top + cell.top;
+      if (cellTop < top || cellTop + cell.height > bottom) {
+        scroller.scrollTop += cellTop - (top + bottom - cell.height) / 2;
+      }
+      const grid = element.getBoundingClientRect();
+      return new DOMRect(grid.left + cell.left, grid.top + cell.top, cell.width, cell.height);
+    },
+  }));
+
   return (
     <div
       aria-label={label}
@@ -114,14 +139,7 @@ export function Grid({ items, label, minColumnWidth = 160, onAction }: GridProps
           }}
         >
           {onAction ? (
-            <Button
-              aria-label={cell.item.title}
-              className={styles.press}
-              onPress={() => onAction(cell.index)}
-            >
-              <Media item={cell.item} />
-              {cell.item.kind === "video" && <span className={styles.badge}>Video</span>}
-            </Button>
+            <Tile item={cell.item} onPress={() => onAction(cell.index)} />
           ) : (
             <Media item={cell.item} />
           )}

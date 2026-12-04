@@ -7,6 +7,9 @@
 .track {
   block-size: 100%;
   display: flex;
+
+  /* The index decides what shows, not the browser's scroll anchoring. */
+  overflow-anchor: none;
   overscroll-behavior: contain;
   scrollbar-width: none;
 }

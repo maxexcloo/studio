@@ -1,10 +1,10 @@
 // One tiny React hook per gesture. Handlers are effect events, so callers may pass inline functions.
-import { type RefObject, useEffect, useEffectEvent } from "react";
+import { type RefObject, useEffect, useEffectEvent, useRef } from "react";
 
 import { bindKey } from "./keys";
 import { attachDragSensor, type DragHandlers, type SensorMode } from "./sensor";
 import { attachSnapDismiss } from "./snapDismiss";
-import { attachZoom } from "./zoom";
+import { attachZoom, type ZoomOptions } from "./zoom";
 
 export function useKey(key: string, handler: (event: KeyboardEvent) => void, enabled = true) {
   const onKey = useEffectEvent(handler);
@@ -43,9 +43,16 @@ export function useSnapDismiss(
   }, [scroller, content, active]);
 }
 
-export function useZoom(container: RefObject<HTMLElement | null>, src: string) {
-  useEffect(
-    () => (container.current ? attachZoom(container.current, src) : undefined),
-    [container, src],
-  );
+/** `start` applies when the image attaches; later changes need a new `src`. */
+export function useZoom(
+  container: RefObject<HTMLElement | null>,
+  src: string,
+  { onScale, start }: ZoomOptions = {},
+) {
+  const scaled = useEffectEvent((scale: number) => onScale?.(scale));
+  const initial = useRef(start);
+  useEffect(() => {
+    if (!container.current) return;
+    return attachZoom(container.current, src, { onScale: scaled, start: initial.current });
+  }, [container, src]);
 }

@@ -52,5 +52,48 @@
 }
 
 .content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.main,
+.stage {
+  block-size: 100%;
+  min-inline-size: 0;
   position: relative;
+}
+
+.zoom {
+  inset: 0;
+  position: absolute;
+}
+
+.main [data-bar] {
+  transition-duration: var(--duration-fast);
+  transition-property: opacity, translate;
+}
+
+.main[data-chrome="hidden"] [data-bar] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.panel {
+  background: var(--color-surface);
+  display: none;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: calc(var(--safe-top) + var(--space-4)) calc(var(--safe-right) + var(--space-4))
+    var(--space-4) var(--space-4);
+}
+
+/* The panel shows only where it fits beside the media: desktop and phone landscape. */
+@media (width >= 900px), (orientation: landscape) and (height <= 500px) {
+  .content[data-panel] {
+    grid-template-columns: minmax(0, 1fr) var(--panel);
+  }
+
+  .content[data-panel] .panel {
+    display: block;
+  }
 }

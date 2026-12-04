@@ -1,0 +1,67 @@
+.trigger {
+  -webkit-touch-callout: none;
+  display: block;
+  user-select: none;
+}
+
+.layer {
+  background: var(--color-scrim);
+  inset: 0;
+  position: fixed;
+  z-index: var(--layer-popover);
+}
+
+.ring {
+  inset-block-start: var(--y);
+  inset-inline-start: var(--x);
+  position: absolute;
+}
+
+.item {
+  align-items: center;
+  backdrop-filter: var(--glass-filter);
+  background: var(--color-glass);
+  block-size: calc(var(--touch) + var(--space-2));
+  border: 0;
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-raised);
+  color: var(--color-text);
+  display: flex;
+  inline-size: calc(var(--touch) + var(--space-2));
+  justify-content: center;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  position: absolute;
+  transition-duration: var(--duration-fast);
+  transition-property: scale, background-color, translate;
+  transition-timing-function: var(--ease-spring);
+  translate: calc(var(--dx) * 1px - 50%) calc(var(--dy) * 1px - 50%);
+}
+
+@starting-style {
+  .item {
+    translate: -50% -50%;
+  }
+}
+
+.item[data-hover],
+.item:focus-visible {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  scale: 1.15;
+}
+
+.item[data-destructive] {
+  color: var(--color-danger);
+}
+
+.label {
+  background: var(--color-glass);
+  border-radius: var(--radius-full);
+  font-size: var(--text-caption);
+  inset-block-start: 100%;
+  margin-block-start: var(--space-1);
+  padding: var(--space-px) var(--space-2);
+  position: absolute;
+  white-space: nowrap;
+}

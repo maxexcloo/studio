@@ -1,0 +1,42 @@
+.tile {
+  -webkit-touch-callout: none;
+  background: none;
+  block-size: 100%;
+  border: 0;
+  border-radius: var(--radius-s);
+  display: block;
+  inline-size: 100%;
+  overflow: hidden;
+  padding: var(--space-0);
+  position: relative;
+  transition-duration: var(--duration-fast);
+  transition-property: opacity, scale;
+  transition-timing-function: var(--ease-standard);
+  user-select: none;
+}
+
+.tile[data-pressed] {
+  opacity: 0.8;
+  scale: 0.97;
+  transition-duration: var(--duration-instant);
+}
+
+.tile[data-selected]::after {
+  border: 3px solid var(--color-accent);
+  border-radius: inherit;
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+
+.badge {
+  backdrop-filter: var(--glass-filter);
+  background: var(--color-media-glass);
+  border-radius: var(--radius-full);
+  color: var(--color-on-media);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+  inset: var(--space-2) var(--space-2) auto auto;
+  padding: var(--space-px) var(--space-2);
+  position: absolute;
+}

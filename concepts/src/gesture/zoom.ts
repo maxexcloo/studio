@@ -3,8 +3,17 @@
 import { meter } from "./meter";
 import { holdHighRefresh } from "./refresh";
 
+/** Open already zoomed: scale around a point in view coordinates (CSS pixels). */
+export type ZoomStart = { cx: number; cy: number; scale: number };
+
+export type ZoomOptions = {
+  /** Reports the scale each time the view settles; 1 means fitted. */
+  onScale?: (scale: number) => void;
+  start?: ZoomStart;
+};
+
 export type ZoomMessage =
-  | { canvas: OffscreenCanvas; src: string; type: "init" }
+  | { canvas: OffscreenCanvas; src: string; start?: ZoomStart; type: "init" }
   | { cx: number; cy: number; dx: number; dy: number; scale: number; type: "move" }
   | { cx: number; cy: number; type: "toggle" }
   | { dpr: number; height: number; type: "size"; width: number }
@@ -15,7 +24,7 @@ type Point = { x: number; y: number };
 const DOUBLE_TAP_MS = 280;
 
 /** Renders `src` into a new canvas inside `container`; returns the detach function. */
-export function attachZoom(container: HTMLElement, src: string) {
+export function attachZoom(container: HTMLElement, src: string, options: ZoomOptions = {}) {
   const canvas = document.createElement("canvas");
   Object.assign(canvas.style, { blockSize: "100%", inlineSize: "100%", touchAction: "none" });
   container.append(canvas);
@@ -23,12 +32,15 @@ export function attachZoom(container: HTMLElement, src: string) {
   const worker = new Worker(new URL("./zoom.worker.ts", import.meta.url), { type: "module" });
   const post = (message: ZoomMessage, transfer: Transferable[] = []) =>
     worker.postMessage(message, transfer);
-  post({ canvas: offscreen, src: new URL(src, location.href).href, type: "init" }, [offscreen]);
+  const href = new URL(src, location.href).href;
+  post({ canvas: offscreen, src: href, start: options.start, type: "init" }, [offscreen]);
 
   let animationRelease: (() => void) | undefined;
   let gestureRelease: (() => void) | undefined;
-  worker.onmessage = (event: MessageEvent<{ animating?: boolean; present?: number }>) => {
+  type Report = { animating?: boolean; present?: number; scale?: number };
+  worker.onmessage = (event: MessageEvent<Report>) => {
     if (event.data.present) meter.present += event.data.present;
+    if (event.data.scale !== undefined) options.onScale?.(event.data.scale);
     if (event.data.animating === true) animationRelease ??= holdHighRefresh();
     if (event.data.animating === false) {
       animationRelease?.();

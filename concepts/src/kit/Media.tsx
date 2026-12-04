@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type RefObject, useEffect, useRef, useState } from "react";
 
 import type { MediaItem } from "@/media/catalogue";
 
@@ -29,14 +29,26 @@ type MediaProps = {
   fit?: "contain" | "cover";
   item: MediaItem;
   quality?: "full" | "thumb";
+  /** Plays video with sound; muted by default, as browsers only autoplay muted video. */
+  sound?: boolean;
+  /** The video element, for custom controls such as scrubbing. */
+  videoRef?: RefObject<HTMLVideoElement | null>;
 };
 
 /**
  * One media frame. The thumbnail paints first on a tinted, size-reserved box; full resolution
  * replaces it only once decoded. Video plays only while active.
  */
-export function Media({ active = false, fit = "cover", item, quality = "thumb" }: MediaProps) {
-  const video = useRef<HTMLVideoElement>(null);
+export function Media({
+  active = false,
+  fit = "cover",
+  item,
+  quality = "thumb",
+  sound = false,
+  videoRef,
+}: MediaProps) {
+  const ownVideo = useRef<HTMLVideoElement>(null);
+  const video = videoRef ?? ownVideo;
   const full = useDecoded(item.kind === "image" && quality === "full" ? item.src : undefined);
 
   useEffect(() => {
@@ -44,7 +56,7 @@ export function Media({ active = false, fit = "cover", item, quality = "thumb" }
     if (!element) return;
     if (active) void element.play().catch(() => undefined);
     else element.pause();
-  }, [active]);
+  }, [video, active]);
 
   return (
     <div
@@ -66,7 +78,7 @@ export function Media({ active = false, fit = "cover", item, quality = "thumb" }
         <video
           className={styles.layer}
           loop
-          muted
+          muted={!sound}
           playsInline
           poster={item.thumb}
           preload={active ? "auto" : "metadata"}

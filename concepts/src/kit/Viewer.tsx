@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { Dialog, Modal, ModalOverlay } from "react-aria-components";
 
 import { snapTo } from "@/gesture/snapDismiss";
@@ -6,43 +6,86 @@ import type { MediaItem } from "@/media/catalogue";
 
 import { BottomBar, TopBar } from "./Bars";
 import { IconButton } from "./Button";
+import { fade, flip } from "./flip";
 import { usePresentedSnap } from "./presented";
-import { Stage } from "./Stage";
+import { SchemeContext } from "./scheme";
+import { type SlideRenderer, Stage } from "./Stage";
+import { ZoomView, type ZoomStart } from "./ZoomView";
 
 import styles from "./Viewer.module.css";
 
+const DOUBLE_TAP_MS = 280;
+const ZOOM_SCALE = 2.5;
+
 type ViewerProps = {
-  /** Trailing top bar actions over the media, e.g. a Menu of item actions. */
+  /** Trailing top bar actions over the media, e.g. ItemActions. */
   actions?: (item: MediaItem) => ReactNode;
-  /** Bottom content over the media, e.g. the prompt or a toolbar. */
+  /** Bottom content over the media, e.g. the prompt or a ThumbnailStrip. */
   footer?: (item: MediaItem) => ReactNode;
   index: number;
   isOpen: boolean;
   items: MediaItem[];
   onIndexChange: (index: number) => void;
   onOpenChange: (open: boolean) => void;
+  /** Where the item lives on screen (Grid's `reveal`), for opening from and closing into it. */
+  origin?: (index: number) => DOMRect | undefined;
+  /** Details beside the media where there is room: desktop and phone landscape. */
+  panel?: (item: MediaItem) => ReactNode;
+  renderSlide?: SlideRenderer;
 };
 
 /**
  * Full-screen media viewer: a horizontal Stage inside a vertical snap container. Swiping down
- * scrolls the media away and dismisses; the backdrop fades with the scroll. Escape closes.
+ * dismisses; tap hides the bars; double-tap zooms images; Escape closes. With an `origin`, it
+ * grows from and shrinks back into the tapped tile.
  */
-export function Viewer({
-  actions,
-  footer,
-  index,
-  isOpen,
-  items,
-  onIndexChange,
-  onOpenChange,
-}: ViewerProps) {
+export function Viewer(props: ViewerProps) {
+  const { actions, footer, index, isOpen, items, onIndexChange, onOpenChange } = props;
+  const { origin, panel, renderSlide } = props;
   const item = items[index];
-  // Opens already in place: the media is the thumbnail just tapped, so no entrance motion.
+  const [chrome, setChrome] = useState(true);
+  const [zoom, setZoom] = useState<ZoomStart>();
+  const backdrop = useRef<HTMLDivElement>(null);
+  const tap = useRef({ time: 0, timer: 0 });
+
+  const frame = () => content.current?.querySelector("[data-active] > *") ?? undefined;
   const { close, content, present, scroller } = usePresentedSnap({
+    exit: () => {
+      const rect = origin?.(index);
+      const element = frame();
+      if (!rect || !element || !backdrop.current) return undefined;
+      return Promise.all([flip(element, rect, "out"), fade(backdrop.current, "out")]);
+    },
     isOpen,
-    onOpenChange,
-    onPresent: (element) => snapTo(element, element.clientHeight, { animate: false }),
+    onOpenChange: (open) => {
+      setChrome(true);
+      setZoom(undefined);
+      onOpenChange(open);
+    },
+    onPresent: (element) => {
+      snapTo(element, element.clientHeight, { animate: false });
+      const rect = origin?.(index);
+      const media = frame();
+      if (rect && media && backdrop.current) {
+        void flip(media, rect, "in");
+        void fade(backdrop.current, "in");
+      }
+    },
   });
+
+  // A single tap toggles the bars once it is clear it is not the first of a double tap.
+  const onStageClick = (event: MouseEvent<HTMLDivElement>) => {
+    const now = performance.now();
+    clearTimeout(tap.current.timer);
+    if (now - tap.current.time < DOUBLE_TAP_MS && item?.kind === "image") {
+      const box = event.currentTarget.getBoundingClientRect();
+      setZoom({ cx: event.clientX - box.left, cy: event.clientY - box.top, scale: ZOOM_SCALE });
+      tap.current.time = 0;
+      return;
+    }
+    tap.current.time = now;
+    tap.current.timer = window.setTimeout(() => setChrome((shown) => !shown), DOUBLE_TAP_MS);
+  };
 
   return (
     <ModalOverlay
@@ -51,28 +94,50 @@ export function Viewer({
       onOpenChange={(open) => !open && close()}
     >
       <Modal className={styles.modal}>
-        <Dialog aria-label={item?.title ?? "Viewer"} className={styles.dialog} data-scheme="dark">
-          <div className={styles.scroller} ref={scroller}>
-            <div aria-hidden="true" className={styles.backdrop} />
-            <div aria-hidden="true" className={styles.spacer} />
-            <div className={styles.content} ref={content}>
-              <Stage
-                index={index}
-                items={items}
-                keyboard={present}
-                label="Media"
-                onIndexChange={onIndexChange}
-              />
-              <TopBar
-                actions={item && actions?.(item)}
-                leading={<IconButton icon="close" label="Close" onPress={close} tone="media" />}
-                title={`${index + 1} of ${items.length}`}
-                tone="media"
-              />
-              {item && footer && <BottomBar tone="media">{footer(item)}</BottomBar>}
+        <SchemeContext value="dark">
+          <Dialog aria-label={item?.title ?? "Viewer"} className={styles.dialog} data-scheme="dark">
+            <div className={styles.scroller} ref={scroller}>
+              <div aria-hidden="true" className={styles.backdrop} ref={backdrop} />
+              <div aria-hidden="true" className={styles.spacer} />
+              <div
+                className={styles.content}
+                data-panel={Boolean(panel) || undefined}
+                ref={content}
+              >
+                <div className={styles.main} data-chrome={chrome ? "shown" : "hidden"}>
+                  <div className={styles.stage} onClick={onStageClick}>
+                    <Stage
+                      index={index}
+                      items={items}
+                      keyboard={present && !zoom}
+                      label="Media"
+                      onIndexChange={onIndexChange}
+                      renderSlide={renderSlide}
+                    />
+                    {zoom && item && (
+                      <div className={styles.zoom}>
+                        <ZoomView
+                          label={item.title}
+                          onScale={(scale) => scale <= 1.001 && setZoom(undefined)}
+                          src={item.src}
+                          start={zoom}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <TopBar
+                    actions={item && actions?.(item)}
+                    leading={<IconButton icon="close" label="Close" onPress={close} tone="media" />}
+                    title={`${index + 1} of ${items.length}`}
+                    tone="media"
+                  />
+                  {item && footer && <BottomBar tone="media">{footer(item)}</BottomBar>}
+                </div>
+                {item && panel && <aside className={styles.panel}>{panel(item)}</aside>}
+              </div>
             </div>
-          </div>
-        </Dialog>
+          </Dialog>
+        </SchemeContext>
       </Modal>
     </ModalOverlay>
   );
