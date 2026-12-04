@@ -44,9 +44,8 @@ export function phaseOf(classType = "") {
 }
 
 /** A node id as ComfyUI reports it, back to the graph node it came from (expanded nodes add suffixes). */
-function classOf(graph: ProgressGraph | null | undefined, node: unknown) {
+export function graphNodeClass(graph: ProgressGraph | null | undefined, node: unknown) {
   const id = String(node ?? "");
-  if (!id) return "";
   const own = graph?.[id]?.class_type;
   if (own) return own;
   const base = id.split(/[.:]/)[0];
@@ -78,7 +77,7 @@ export function nextProgress(
     if (node === null || node === undefined) return null;
     const named = namedPhase(graph, node);
     if (named) return { value: 0, max: 0, node: String(node), phase: named, steps: false };
-    const classType = classOf(graph, node);
+    const classType = graphNodeClass(graph, node);
     // A sampler loads its model before the first step; keep a count it already has.
     if (isSampler(classType) && current?.steps && current.node === String(node)) return null;
     return {
@@ -91,12 +90,11 @@ export function nextProgress(
   }
   if (message?.type === "progress") {
     const node = String(data.node ?? "");
-    const classType = classOf(graph, node);
+    const classType = graphNodeClass(graph, node);
     const value = Number(data.value || 0);
     const max = Number(data.max || 0);
     const named = namedPhase(graph, node);
     if (named) return { value, max, node, phase: named, steps: false };
-    // A node the graph does not know (a custom node's inner graph) keeps the old reading.
     if (!classType || isSampler(classType)) return { value, max, node, phase: "Step", steps: true };
     return { value, max, node, phase: phaseOf(classType), steps: false };
   }

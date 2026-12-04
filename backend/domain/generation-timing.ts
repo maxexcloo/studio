@@ -18,7 +18,7 @@
  * stands in until this one has its own), sizes not far outside what it has
  * seen, and recent predictions that landed within about 30%.
  */
-import { isSampler, type nextProgress } from "./progress-phase.ts";
+import { graphNodeClass, isSampler, type nextProgress } from "./progress-phase.ts";
 
 type TimingInput = {
   model?: unknown;
@@ -143,11 +143,6 @@ export class RunTimer {
     this.endNodes = new Set(endNodes.map(String));
   }
 
-  private classOf(node: unknown) {
-    const id = String(node ?? "");
-    return this.graph?.[id]?.class_type || this.graph?.[id.split(/[.:]/)[0]]?.class_type || "";
-  }
-
   note(message: TimingMessage, now = Date.now()) {
     const data = message?.data || {};
     if (message?.type === "execution_start") {
@@ -170,7 +165,7 @@ export class RunTimer {
     if (message?.type !== "progress") return;
     this.runAt ??= now;
     const node = String(data.node ?? "");
-    const classType = this.classOf(node);
+    const classType = graphNodeClass(this.graph, node);
     // A node the graph does not know (a custom node's inner graph) counts as sampling, like the progress line.
     if (classType && !isSampler(classType)) return;
     const value = Number(data.value) || 0;
