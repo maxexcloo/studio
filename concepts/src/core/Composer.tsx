@@ -1,9 +1,9 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 import { IconButton, Menu, PromptBar } from "@/kit";
 
 import { useRegistry } from "./registry";
-import { useHost } from "./Spaces";
+import { useComposerSlots, useHost } from "./Spaces";
 
 type ComposerProps = {
   label: string;
@@ -18,6 +18,17 @@ export function Composer({ label, onSubmit, options, pending, placeholder }: Com
   const { composerTools } = useRegistry();
   const host = useHost();
   const { prompt, setPrompt } = host;
+  const slots = useComposerSlots();
+  const input = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const element = input.current;
+    if (!element) return;
+    slots.add(element);
+    return () => {
+      slots.delete(element);
+    };
+  }, [slots]);
 
   const runTool = async (id: string) => {
     const tool = composerTools.find((candidate) => candidate.id === id);
@@ -37,6 +48,7 @@ export function Composer({ label, onSubmit, options, pending, placeholder }: Com
       options={options}
       pending={pending}
       placeholder={placeholder}
+      ref={input}
       tools={
         composerTools.length > 0 && (
           <Menu

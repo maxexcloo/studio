@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { SettingsSheet, useHost } from "@/core";
+import { LibrarySheet, SettingsSheet, useHost, useRegistry } from "@/core";
 import { FormGroup, FormRow, IconButton, Stack, Surface, TopBar } from "@/kit";
 
 const CHATS = [
@@ -10,18 +10,27 @@ const CHATS = [
   { detail: "Short loops for the intro", title: "Video Loops" },
 ];
 
-/** Placeholder space: the conversation list. */
+/** Placeholder space: the conversation list, with Settings and the Library one step away. */
 export default function ChatsSpace() {
   const { go } = useHost();
-  const [settings, setSettings] = useState(false);
+  const { library } = useRegistry();
+  const [sheet, setSheet] = useState<"library" | "settings">();
+  const close = (open: boolean) => !open && setSheet(undefined);
   return (
     <Surface
       label="Chats"
       top={
         <TopBar
-          actions={<IconButton icon="plus" label="New Chat" onPress={() => go("chat")} />}
+          actions={
+            <>
+              {library.length > 0 && (
+                <IconButton icon="library" label="Library" onPress={() => setSheet("library")} />
+              )}
+              <IconButton icon="plus" label="New Chat" onPress={() => go("chat")} />
+            </>
+          }
           leading={
-            <IconButton icon="settings" label="Settings" onPress={() => setSettings(true)} />
+            <IconButton icon="settings" label="Settings" onPress={() => setSheet("settings")} />
           }
           title="Chats"
         />
@@ -39,7 +48,8 @@ export default function ChatsSpace() {
           ))}
         </FormGroup>
       </Stack>
-      <SettingsSheet isOpen={settings} onOpenChange={setSettings} />
+      <SettingsSheet isOpen={sheet === "settings"} onOpenChange={close} />
+      <LibrarySheet isOpen={sheet === "library"} onOpenChange={close} />
     </Surface>
   );
 }

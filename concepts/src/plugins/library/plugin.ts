@@ -2,8 +2,14 @@ import { definePlugin } from "@/core";
 
 export default definePlugin({
   id: "library",
-  settings: [
-    { component: () => import("./LibrarySettings"), id: "library", order: 10, title: "Library" },
+  library: [
+    {
+      component: () => import("./ModelsSection"),
+      icon: "imagine",
+      id: "models",
+      order: 10,
+      title: "Models",
+    },
   ],
   title: "Library",
 });

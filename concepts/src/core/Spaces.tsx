@@ -3,15 +3,23 @@ import { createContext, Suspense, use, useState } from "react";
 import { Pager, State } from "@/kit";
 
 import type { Host, StudioPlugin } from "./plugin";
-import { createRegistry, RegistryContext, renderContribution } from "./registry";
+import { createRegistry, RegistryContext, renderSection } from "./registry";
 
 const HostContext = createContext<Host | null>(null);
+const ComposerSlots = createContext<Set<HTMLTextAreaElement> | null>(null);
 
-/** The host API inside spaces: the shared composer prompt and space navigation. */
+/** The host API inside spaces: the shared composer, space navigation and plugin toggles. */
 export function useHost() {
   const host = use(HostContext);
   if (!host) throw new Error("useHost needs Spaces");
   return host;
+}
+
+/** Where a Composer registers its input, so `focusComposer` can find the visible one. */
+export function useComposerSlots() {
+  const slots = use(ComposerSlots);
+  if (!slots) throw new Error("useComposerSlots needs Spaces");
+  return slots;
 }
 
 type SpacesProps = {
@@ -20,16 +28,39 @@ type SpacesProps = {
   plugins: StudioPlugin[];
 };
 
-/** The app's top level: every enabled plugin's spaces in one Pager, in contribution order. */
+/**
+ * The app's top level: every enabled plugin's spaces in one Pager, in contribution order.
+ * The current space is kept by id, so turning plugins on or off never moves you.
+ */
 export function Spaces({ initial, plugins }: SpacesProps) {
-  const [registry] = useState(() => createRegistry(plugins));
-  const find = (id: string) =>
-    Math.max(
-      0,
-      registry.spaces.findIndex((space) => space.id === id),
-    );
-  const [index, setIndex] = useState(() => find(initial));
+  const [disabled, setDisabled] = useState<ReadonlySet<string>>(new Set());
+  const [current, setCurrent] = useState(initial);
   const [prompt, setPrompt] = useState("");
+  const [composers] = useState(() => new Set<HTMLTextAreaElement>());
+
+  const registry = createRegistry(plugins.filter((plugin) => !disabled.has(plugin.id)));
+  const index = Math.max(
+    0,
+    registry.spaces.findIndex((space) => space.id === current),
+  );
+
+  const host: Host = {
+    focusComposer: () => {
+      for (const input of composers) {
+        if (!input.closest("[inert]")) input.focus();
+      }
+    },
+    go: setCurrent,
+    plugins: plugins.map(({ id, title }) => ({ enabled: !disabled.has(id), id, title })),
+    prompt,
+    setPluginEnabled: (id, enabled) => {
+      const next = new Set(disabled);
+      if (enabled) next.delete(id);
+      else next.add(id);
+      setDisabled(next);
+    },
+    setPrompt,
+  };
 
   const spaces = registry.spaces.map((space) => ({
     content: (
@@ -42,7 +73,7 @@ export function Spaces({ initial, plugins }: SpacesProps) {
           />
         }
       >
-        {renderContribution(space)}
+        {renderSection(space)}
       </Suspense>
     ),
     id: space.id,
@@ -51,8 +82,15 @@ export function Spaces({ initial, plugins }: SpacesProps) {
 
   return (
     <RegistryContext value={registry}>
-      <HostContext value={{ go: (id) => setIndex(find(id)), prompt, setPrompt }}>
-        <Pager index={index} label="Spaces" onIndexChange={setIndex} spaces={spaces} />
+      <HostContext value={host}>
+        <ComposerSlots value={composers}>
+          <Pager
+            index={index}
+            label="Spaces"
+            onIndexChange={(next) => setCurrent(registry.spaces[next]?.id ?? current)}
+            spaces={spaces}
+          />
+        </ComposerSlots>
       </HostContext>
     </RegistryContext>
   );

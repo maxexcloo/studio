@@ -7,11 +7,17 @@ import type { MediaItem } from "@/media/catalogue";
 
 type Lazy<T> = () => Promise<{ default: T }>;
 
-/** What the host lets a plugin's actions do. */
+/** What the host lets plugins do. */
 export type Host = {
+  /** Focuses the composer in the current space, if it has one. */
+  focusComposer: () => void;
   /** Moves the pager to a space by id. */
   go: (spaceId: string) => void;
+  /** Every plugin this host was given, with whether it is on. */
+  plugins: { enabled: boolean; id: string; title: string }[];
   prompt: string;
+  /** Turns a plugin on or off; its contributions appear or disappear at once. */
+  setPluginEnabled: (id: string, enabled: boolean) => void;
   setPrompt: (prompt: string) => void;
 };
 
@@ -23,17 +29,25 @@ type Contribution = {
   title: string;
 };
 
+/** A lazily loaded screen: a space, a Library section or a Settings section. */
+export type Section = Contribution & { component: Lazy<ComponentType> };
+
 /** A top-level space in the Pager. */
-export type SpaceContribution = Contribution & { component: Lazy<ComponentType> };
+export type SpaceContribution = Section;
+
+/** A Library section: models, styles, LoRAs, guides. */
+export type LibraryContribution = Section;
+
+export type SettingsGroup = "about" | "administration" | "personal";
+
+/** A Settings section, listed under its group. */
+export type SettingsContribution = Section & { group: SettingsGroup };
 
 /** An action on a media item, shown in item menus. */
 export type ItemActionContribution = Contribution & {
   destructive?: boolean;
   run: Lazy<(item: MediaItem, host: Host) => void>;
 };
-
-/** A section in Settings. */
-export type SettingsContribution = Contribution & { component: Lazy<ComponentType> };
 
 /** A tool in the composer's tool menu. */
 export type ComposerToolContribution = Contribution & { run: Lazy<(host: Host) => void> };
@@ -42,6 +56,7 @@ export type StudioPlugin = {
   composerTools?: ComposerToolContribution[];
   id: string;
   itemActions?: ItemActionContribution[];
+  library?: LibraryContribution[];
   settings?: SettingsContribution[];
   spaces?: SpaceContribution[];
   title: string;

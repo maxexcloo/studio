@@ -1,7 +1,14 @@
 // The core's public surface for plugins and concepts.
 export { Composer } from "./Composer";
 export { ItemActions } from "./ItemActions";
-export { definePlugin, type Host, type StudioPlugin } from "./plugin";
-export { useRegistry } from "./registry";
-export { SettingsSheet } from "./SettingsSheet";
+export {
+  definePlugin,
+  type Host,
+  type LibraryContribution,
+  type SettingsContribution,
+  type SettingsGroup,
+  type StudioPlugin,
+} from "./plugin";
+export { renderSection, useRegistry } from "./registry";
+export { LibrarySheet, SettingsSheet } from "./Sheets";
 export { Spaces, useHost } from "./Spaces";

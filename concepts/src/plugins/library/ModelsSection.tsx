@@ -17,8 +17,8 @@ const COLUMNS: TableColumn<Model>[] = [
   { align: "end", id: "size", label: "Size" },
 ];
 
-/** Placeholder settings section: sample models, sortable. */
-export default function LibrarySettings() {
+/** Placeholder Library section: sample models, sortable. */
+export default function ModelsSection() {
   const [sort, setSort] = useState<{ column: keyof Model; direction: "ascending" | "descending" }>({
     column: "name",
     direction: "ascending",

@@ -12,7 +12,14 @@ export default definePlugin({
     },
   ],
   settings: [
-    { component: () => import("./GallerySettings"), id: "gallery", order: 30, title: "Gallery" },
+    {
+      component: () => import("./GallerySettings"),
+      group: "personal",
+      icon: "gallery",
+      id: "gallery",
+      order: 30,
+      title: "Gallery",
+    },
   ],
   spaces: [
     {

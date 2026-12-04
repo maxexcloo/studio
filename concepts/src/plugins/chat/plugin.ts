@@ -11,7 +11,16 @@ export default definePlugin({
     },
   ],
   id: "chat",
-  settings: [{ component: () => import("./ChatSettings"), id: "chat", order: 20, title: "Chat" }],
+  settings: [
+    {
+      component: () => import("./ChatSettings"),
+      group: "personal",
+      icon: "chat",
+      id: "chat",
+      order: 20,
+      title: "Chat",
+    },
+  ],
   spaces: [
     {
       component: () => import("./ChatsSpace"),

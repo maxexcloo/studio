@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { ItemActions } from "@/core";
-import { Grid, Surface, TopBar, Viewer } from "@/kit";
+import { Grid, type GridHandle, Surface, TopBar, Viewer } from "@/kit";
 import { catalogue } from "@/media/catalogue";
 
-/** Placeholder space: everything made, newest first, opening into the viewer. */
+/** Placeholder space: everything made, newest first, opening into the viewer from its tile. */
 export default function GallerySpace() {
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
+  const grid = useRef<GridHandle>(null);
   return (
     <Surface label="Gallery" top={<TopBar title="Gallery" />}>
       <Grid
@@ -17,6 +18,7 @@ export default function GallerySpace() {
           setIndex(next);
           setOpen(true);
         }}
+        ref={grid}
       />
       <Viewer
         actions={(item) => <ItemActions item={item} onLeave={() => setOpen(false)} />}
@@ -25,6 +27,7 @@ export default function GallerySpace() {
         items={catalogue}
         onIndexChange={setIndex}
         onOpenChange={setOpen}
+        origin={(position) => grid.current?.reveal(position)}
       />
     </Surface>
   );
