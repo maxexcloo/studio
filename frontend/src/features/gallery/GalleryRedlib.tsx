@@ -152,7 +152,7 @@ export function GalleryRedlib({
   const [importedSet, setImportedSet] = useState<{ post: string; id: string }>();
   const preferences = useQuery(preferencesQuery);
   const feeds = preferences.data?.preferences.redlibFeeds ?? [];
-  const save = useSavePreferences(undefined, true);
+  const save = useSavePreferences(true);
   const selected = feeds.find(({ id }) => id === feedId);
   const postUrl = postId ? `https://www.reddit.com/comments/${postId}` : "";
   const inspection = useQuery({ ...inspectPost(postUrl, false), enabled: Boolean(postUrl) });

@@ -34,7 +34,9 @@ const matches = (view: SavedGalleryView, shown: Shown) =>
  */
 export function useSavedViews(kind: MediaKind, shown: Shown, counted: boolean) {
   const views = useQuery(preferencesQuery).data?.preferences.galleryViews ?? [];
-  const save = useSavePreferences(views);
+  const save = useSavePreferences();
+  const saveViews = (galleryViews: SavedGalleryView[]) =>
+    save.mutate({ galleryViews, previousGalleryViews: views });
   const counts = useQueries({
     queries: views.map((view) => ({
       ...galleryListingCountQuery({
@@ -88,11 +90,9 @@ export function useSavedViews(kind: MediaKind, shown: Shown, counted: boolean) {
                   label: `Update ${opened.name}`,
                   disabled: !suggested,
                   onClick: () =>
-                    save.mutate({
-                      galleryViews: views.map((view) =>
-                        view.id === opened.id ? { ...view, ...shown } : view,
-                      ),
-                    }),
+                    saveViews(
+                      views.map((view) => (view.id === opened.id ? { ...view, ...shown } : view)),
+                    ),
                 },
               ]
             : []),
@@ -117,12 +117,11 @@ export function useSavedViews(kind: MediaKind, shown: Shown, counted: boolean) {
             )
           }
           onSave={(name) => {
-            save.mutate({
-              galleryViews:
-                naming === "rename"
-                  ? views.map((view) => (view.id === current?.id ? { ...view, name } : view))
-                  : [...views, { id: crypto.randomUUID(), name, ...shown }],
-            });
+            saveViews(
+              naming === "rename"
+                ? views.map((view) => (view.id === current?.id ? { ...view, name } : view))
+                : [...views, { id: crypto.randomUUID(), name, ...shown }],
+            );
             setNaming(null);
           }}
           onClose={() => setNaming(null)}
@@ -133,7 +132,7 @@ export function useSavedViews(kind: MediaKind, shown: Shown, counted: boolean) {
           action="Delete"
           pending={false}
           onConfirm={() => {
-            save.mutate({ galleryViews: views.filter((view) => view.id !== current?.id) });
+            saveViews(views.filter((view) => view.id !== current?.id));
             setDeleting(false);
           }}
           onClose={() => setDeleting(false)}
