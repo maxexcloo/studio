@@ -114,9 +114,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				}})
 			}
 		}
-		reply, err := s.Radiance.Chat(ctx, c.Model, history, offered, func(text string) {
+		deltas := batchDeltas(func(text string) {
 			s.Publish(account, "delta", map[string]string{"conversationId": c.ID, "turn": c.Turn, "text": text})
 		})
+		reply, err := s.Radiance.Chat(ctx, c.Model, history, offered, deltas.add)
+		deltas.close()
 		if err != nil {
 			return nil, err
 		}
