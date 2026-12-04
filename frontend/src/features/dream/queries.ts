@@ -1,13 +1,6 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import type {
-  ChatNote,
-  DreamCounts,
-  DreamDigest,
-  DreamLimits,
-  DreamSettings,
-  KeepRates,
-} from "../../../../shared/dream";
+import type { ChatNote, DreamDigest, DreamResponse, KeepRates } from "../../../../shared/dream";
 import type { Inbox } from "../../../../shared/inbox";
 import type { Project, ProjectStats } from "../../../../shared/projects";
 import type { DreamActivity } from "../../../../shared/taste";
@@ -17,32 +10,12 @@ import type { MediaItem } from "../../types";
 export type DreamMedia = "image" | "video";
 
 export type { DreamSettings } from "../../../../shared/dream";
-type DreamStatus = "off" | "paused" | "waiting" | "generating" | "capped" | "unavailable";
 export type DreamItem = MediaItem;
 /** A comparison's answer: a side, all or none. */
 export { type PairAnswer, dreamPairSides as comparisonVotes } from "../../../../shared/dream";
 export type SetOverride = "like" | "discard";
 export type SetOverrides = Record<string, SetOverride>;
-export interface Dream {
-  settings: DreamSettings;
-  /** The most this account may choose for each amount, which an administrator sets. */
-  limits: DreamLimits;
-  /** Finished results waiting for a verdict, oldest first. */
-  unseen: DreamItem[];
-  /** When the visit before this one ended; null on the first. */
-  since: string | null;
-  /** What Dream has made today. */
-  today: DreamCounts;
-  /** Jobs counted towards the limits, when different from the day's totals. */
-  usage?: DreamCounts;
-  /** Today's admissions counted against an enforced administrator ceiling. */
-  admitted?: DreamCounts;
-  /** The settings an administrator forces on every account, which this one can't change. */
-  locked: (keyof DreamSettings)[];
-  status: DreamStatus;
-  /** Why Dream is waiting or can't run, where the backend says. */
-  reason?: string;
-}
+export type Dream = DreamResponse<DreamItem>;
 
 export const dreamQuery = queryOptions({
   queryKey: ["dream"],
