@@ -10,6 +10,7 @@ import type { DeckCard, PairDeckCard } from "./deck.ts";
 import type { SetOverrides } from "./queries";
 
 export type DeckVerdict = "pass" | "like" | "accept";
+export type MemberRating = { side: number; verdict: DeckVerdict };
 type SingleCard = Exclude<DeckCard, PairDeckCard>;
 
 /** A judgement as the server takes it, with the side, picks and side Likes Undo puts back. */
@@ -22,6 +23,7 @@ export type Judgement = (
   side?: number;
   picked?: number[];
   liked?: number[];
+  memberRatings?: MemberRating[];
 };
 
 /** A comparison's sides go by letter, a set's members by number. */
@@ -55,6 +57,14 @@ export function verdictNames(
     like: `Like ${names(picked.length ? picked : [side])}`,
     accept: `Accept ${picked.length ? names(picked) : every}`,
   };
+}
+
+/** Compile individual choices into the same judgement as a selective set or comparison. */
+export function memberJudgement(card: DeckCard, ratings: MemberRating[]) {
+  const latest = new Map(ratings.map(({ side, verdict }) => [side, verdict]));
+  const picked = [...latest].flatMap(([side, verdict]) => (verdict === "pass" ? [] : [side]));
+  const liked = [...latest].flatMap(([side, verdict]) => (verdict === "like" ? [side] : []));
+  return deckJudgement(card, picked.length ? "accept" : "pass", { picked, liked });
 }
 
 /** Whether Pass on this card can carry a reason (held, or from its menu). */

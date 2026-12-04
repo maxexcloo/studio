@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { DeckCard } from "./deck.ts";
 import type { DreamItem } from "./queries";
-import { deckJudgement, verdictNames } from "./verdicts.ts";
+import { deckJudgement, memberJudgement, verdictNames } from "./verdicts.ts";
 
 const items = (...ids: string[]) => ids.map((id) => ({ id, type: "image" }) as DreamItem);
 const pair: DeckCard = {
@@ -81,4 +81,20 @@ test("Sides liked on their own stay kept and liked, and Pass passes only the res
   assert.deepEqual("overrides" in discard && discard.overrides, { 3: "like" });
   const kept = deckJudgement(set, "accept", { picked: [0], liked: [2] });
   assert.deepEqual("overrides" in kept && kept.overrides, { 2: "discard", 3: "like" });
+});
+
+test("Individual set and comparison ratings preserve accepted and liked members", () => {
+  const ratings = memberJudgement(set, [
+    { side: 0, verdict: "accept" },
+    { side: 1, verdict: "like" },
+    { side: 2, verdict: "pass" },
+  ]);
+  assert.equal(ratings.verdict, "keep");
+  assert.deepEqual("overrides" in ratings && ratings.overrides, { 2: "like", 3: "discard" });
+  const comparison = memberJudgement(pair, [
+    { side: 0, verdict: "like" },
+    { side: 1, verdict: "pass" },
+  ]);
+  assert.equal(comparison.verdict, "a");
+  assert.deepEqual("likedSides" in comparison && comparison.likedSides, ["a"]);
 });

@@ -1,5 +1,5 @@
 import { ActionIcon, Badge, Group, Text, Tooltip, UnstyledButton } from "@mantine/core";
-import { Check } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { type ReactNode, Suspense, useRef } from "react";
 import { createPortal } from "react-dom";
 
@@ -17,9 +17,9 @@ import { type DeckCard, cardMembers, sideLabel } from "./deck";
 import { DeckMedia } from "./DeckMedia";
 import type { useDreamPlayback } from "./DreamVideo";
 import { dreamSource } from "./DreamWhy";
-import { dreamShortcuts } from "./shortcuts";
+import { dreamMemberShortcuts, dreamShortcuts } from "./shortcuts";
 import type { useCardSwipe } from "./useCardSwipe";
-import { type DeckVerdict, memberName } from "./verdicts";
+import { type DeckVerdict, type MemberRating, memberName } from "./verdicts";
 
 import classes from "./DreamPage.module.css";
 
@@ -29,6 +29,7 @@ export interface CardView {
   picked: number[];
   /** Sides liked on their own, in the order liked, so Undo takes the last back. */
   liked: number[];
+  memberRatings: MemberRating[];
   solo: boolean;
   bare: boolean;
   keyboard: boolean;
@@ -38,11 +39,17 @@ const restingView: CardView = {
   side: 0,
   picked: [],
   liked: [],
+  memberRatings: [],
   solo: false,
   bare: false,
   keyboard: false,
 };
 
+const memberMarks = {
+  accept: { label: "Accepted", icon: Check },
+  like: { label: "Liked", icon: icons.like },
+  pass: { label: "Passed", icon: X },
+};
 /** A comparison or set's sides as thumbnails: tap one to show it, the shown one again to pick it, or scrub across. */
 function Thumbnails({
   card,
@@ -50,6 +57,7 @@ function Thumbnails({
   side,
   picked,
   liked,
+  memberRatings,
   names,
   setSide,
   togglePick,
@@ -60,6 +68,7 @@ function Thumbnails({
   side: number;
   picked?: number[];
   liked?: number[];
+  memberRatings?: MemberRating[];
   names: string[];
   setSide: (side: number) => void;
   togglePick?: (side: number) => void;
@@ -94,6 +103,8 @@ function Thumbnails({
         const duration = videoDuration(item);
         const isPicked = picked?.includes(index) ?? false;
         const isLiked = liked?.includes(index) ?? false;
+        const rating = memberRatings?.findLast(({ side }) => side === index)?.verdict;
+        const mark = rating && memberMarks[rating];
         return (
           <button
             key={item.id}
@@ -104,7 +115,7 @@ function Thumbnails({
             data-thumb={index}
             data-picked={isPicked || undefined}
             aria-selected={index === side}
-            aria-label={`${names[index]}${isPicked ? ", Picked" : ""}${isLiked ? ", Liked" : ""}`}
+            aria-label={`${names[index]}${isPicked ? ", Picked" : ""}${isLiked ? ", Liked" : ""}${mark ? `, ${mark.label}` : ""}`}
             onClick={() => {
               if (scrub.current?.moved) return;
               if (index === side && togglePick) togglePick(index);
@@ -116,6 +127,11 @@ function Thumbnails({
             <span className={classes.thumbName} aria-hidden>
               {card.kind === "set" || card.kind === "pair" ? memberName(card, index) : ""}
             </span>
+            {mark && (
+              <span className={classes.thumbRating} data-rating={rating} aria-hidden>
+                <mark.icon size={13} strokeWidth={2.5} />
+              </span>
+            )}
             {isPicked && (
               <span className={classes.thumbTick} aria-hidden>
                 <Check size={11} strokeWidth={3.5} />
@@ -179,6 +195,8 @@ export function DreamCard({
   swipe,
   playback,
   extras,
+  rateEach,
+  ratingMode,
   fullScreenActions,
   titleTarget,
   hint,
@@ -203,6 +221,8 @@ export function DreamCard({
   swipe?: ReturnType<typeof useCardSwipe>;
   playback?: ReturnType<typeof useDreamPlayback>;
   extras?: ReactNode;
+  rateEach?: boolean;
+  ratingMode?: ReactNode;
   fullScreenActions?: ReactNode;
   titleTarget?: HTMLElement | null;
   hint?: ReactNode;
@@ -285,7 +305,7 @@ export function DreamCard({
             {memberLabel(index)}
           </Badge>
         )}
-        {multi && top && (!solo || current) && (
+        {multi && top && !rateEach && (!solo || current) && (
           <UnstyledButton
             className={classes.pick}
             aria-label={`Pick ${memberLabel(index)}`}
@@ -301,7 +321,7 @@ export function DreamCard({
             </span>
           </UnstyledButton>
         )}
-        {multi && top && toggleLike && (!solo || current) && (
+        {multi && top && !rateEach && toggleLike && (!solo || current) && (
           <UnstyledButton
             className={classes.pick}
             data-like
@@ -327,13 +347,14 @@ export function DreamCard({
         card={card}
         members={members}
         side={side}
-        picked={view.picked}
-        liked={view.liked}
+        picked={rateEach ? undefined : view.picked}
+        liked={rateEach ? undefined : view.liked}
+        memberRatings={rateEach ? view.memberRatings : undefined}
         names={members.map((_, index) =>
           card.kind === "pair" ? `Side ${memberName(card, index)}` : memberName(card, index),
         )}
         setSide={setSide}
-        togglePick={togglePick}
+        togglePick={rateEach ? undefined : togglePick}
         label={card.kind === "pair" ? "Sides" : "Members"}
       />
     ) : original && showOriginal ? (
@@ -425,6 +446,7 @@ export function DreamCard({
       </div>
       {((!view.bare && !inToolbar) ||
         thumbnails ||
+        ratingMode ||
         (top && (playback?.controls || (!view.bare && hint) || pickAll))) && (
         <div
           className={classes.cap}
@@ -446,6 +468,7 @@ export function DreamCard({
           )}
           {top && playback?.controls}
           {top && !inToolbar && extras}
+          {ratingMode}
           {thumbnails}
         </div>
       )}
@@ -457,12 +480,14 @@ export function DreamCard({
 export function CardExtras({
   atTop,
   phone,
+  rateEach,
   toggleBare,
   shortcuts,
   setShortcuts,
 }: {
   atTop?: boolean;
   phone?: boolean;
+  rateEach?: boolean;
   toggleBare?: () => void;
   shortcuts: boolean;
   setShortcuts: (opened: boolean) => void;
@@ -471,7 +496,7 @@ export function CardExtras({
     <Group gap={2} wrap="nowrap" data-no-swipe>
       {!phone && (
         <ShortcutsPopover
-          shortcuts={dreamShortcuts}
+          shortcuts={rateEach ? dreamMemberShortcuts : dreamShortcuts}
           opened={shortcuts}
           setOpened={setShortcuts}
           position={atTop || !toggleBare ? "bottom-end" : "top-end"}

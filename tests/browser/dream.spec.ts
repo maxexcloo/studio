@@ -1257,6 +1257,71 @@ test("Dream Set Animate uses the cover or the member shown without a verdict @sh
   expect(verdicts(dream)).toEqual([]);
 });
 
+test("Rate Each advances through a set and Undo steps back one member", async ({
+  page,
+  isMobile,
+}) => {
+  await fixtures(page);
+  const member = (id: string, index: number) =>
+    dreamItem(id, { resultSet: { id: "night-out", index, title: "Night Out", source: "dream" } });
+  const dream = await serveDream(page, {
+    unseen: [member("cover", 0), member("middle", 1), member("last", 2)],
+  });
+  await page.goto("/dream");
+  const set = page.getByRole("group", { name: "Night Out", exact: true });
+  const actions = page.getByRole("group", { name: "Dream Actions", exact: true });
+  const mode = set.getByRole("switch", { name: "Rate Each", exact: true });
+  const thumb = (name: string) => set.getByRole("tab", { name, exact: true });
+  const rate = async (side: string, key: string, dx: number, dy = 0) => {
+    if (isMobile) await drag(page, set.getByRole("region", { name: side, exact: true }), dx, dy);
+    else await page.keyboard.press(key);
+  };
+  await mode.check();
+  await expect(thumb("1")).toHaveAttribute("aria-selected", "true");
+  if (!isMobile) await thumb("1").focus();
+  await rate("1", "ArrowLeft", -145);
+  await expect(thumb("1, Passed")).toBeVisible();
+  await expect(thumb("2")).toHaveAttribute("aria-selected", "true");
+  expect(verdicts(dream)).toEqual([]);
+  await actions.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(thumb("1")).toHaveAttribute("aria-selected", "true");
+
+  await rate("1", "ArrowRight", 145);
+  await expect(thumb("1, Accepted")).toBeVisible();
+  await rate("2", "ArrowUp", 0, -170);
+  await expect(thumb("2, Liked")).toBeVisible();
+  await expect(thumb("3")).toHaveAttribute("aria-selected", "true");
+  await actions.getByRole("button", { name: "Pass", exact: true }).click();
+  await expect.poll(() => verdicts(dream)).toEqual(["POST /api/dream/sets/night-out/answer"]);
+  expect(dream.requests.at(-1)?.body).toEqual({
+    ids: ["cover", "middle", "last"],
+    verdict: "keep",
+    overrides: { middle: "like", last: "discard" },
+  });
+
+  await actions.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(thumb("1, Accepted")).toBeVisible();
+  await expect(thumb("2, Liked")).toBeVisible();
+  await expect(thumb("3")).toHaveAttribute("aria-selected", "true");
+  await mode.uncheck();
+  await expect(actions.getByRole("button", { name: "Accept All", exact: true })).toBeVisible();
+});
+
+test("Rate Each combines comparison votes and likes in one request @shared", async ({ page }) => {
+  await fixtures(page);
+  const dream = await serveDream(page, {
+    unseen: comparison("light", "Which light?", dreamItem("early"), dreamItem("late")),
+  });
+  await page.goto("/dream");
+  await page.getByRole("switch", { name: "Rate Each", exact: true }).check();
+  const actions = page.getByRole("group", { name: "Dream Actions", exact: true });
+  await actions.getByRole("button", { name: "Like", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "Side A, Liked", exact: true })).toBeVisible();
+  await actions.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect.poll(() => verdicts(dream)).toEqual(["POST /api/dream/pairs/light/answer"]);
+  expect(dream.requests.at(-1)?.body).toEqual({ answer: "ab", likedSides: ["a"] });
+});
+
 test("A Dream Set member liked on its own stays liked when the rest are passed @shared", async ({
   page,
 }) => {

@@ -1,4 +1,13 @@
-import { ActionIcon, Button, Kbd, Text, Tooltip, useMantineTheme } from "@mantine/core";
+import {
+  ActionIcon,
+  Button,
+  Group,
+  Kbd,
+  Switch,
+  Text,
+  Tooltip,
+  useMantineTheme,
+} from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import {
@@ -20,6 +29,7 @@ import { LoadingState } from "../../ui/LoadingState";
 import { layerAbove } from "../../ui/popupClicks";
 import { usePhone, useTouch } from "../../ui/usePhone";
 import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
+import { useRemembered } from "../auth/useRemembered";
 import { mediaSource } from "../gallery/mediaSource";
 import { galleryItemQuery, useRecordGalleryView } from "../gallery/queries";
 import { usePrefetchResultSuggestions } from "../gallery/usePrefetchResultSuggestions";
@@ -37,6 +47,7 @@ import {
   type DeckVerdict,
   type Judgement,
   deckJudgement,
+  memberJudgement,
   passTakesReason,
   verdictNames,
 } from "./verdicts";
@@ -58,6 +69,17 @@ const cardLabel = (card: DeckCard, top: boolean) =>
 const directions: Record<DeckVerdict, Direction> = { pass: "left", accept: "right", like: "up" };
 const swipeVerdicts: Record<Direction, DeckVerdict> = { left: "pass", right: "accept", up: "like" };
 const keyVerdicts: Record<string, DeckVerdict> = { x: "pass", f: "like", a: "accept" };
+const arrowVerdicts: Record<string, DeckVerdict> = {
+  arrowleft: "pass",
+  arrowright: "accept",
+  arrowup: "like",
+};
+const memberNames = { pass: "Pass", like: "Like", accept: "Accept" };
+const memberDescriptions = {
+  pass: "Pass This Result",
+  like: "Like & Keep This Result",
+  accept: "Keep This Result Unrated",
+};
 
 /** What each verdict does to the card as it stands, for its tooltip. */
 function verdictDescriptions(card: DeckCard, picked: number[], liked: number[]) {
@@ -131,17 +153,19 @@ export function DreamDeck({
   const [bare, setBare] = useState(false);
   const [details, setDetails] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
+  const [rateMembers, setRateMembers] = useRemembered("dream-rate-each", false);
   const [originalFor, setOriginalFor] = useState<string>();
   const fly = useRef<Fly | null>(null);
   const busy = useRef(false);
   /** Puts a card back on the deck, after a failed verdict or an Undo, with its side and picks. */
   const restore = (judgement: Judgement) => {
-    const { card } = judgement;
+    const { card, memberRatings } = judgement;
     if (card.kind === "library") setRestoredLibrary(card.key);
     setCurrent(card);
     setView({
       key: card.key,
-      side: judgement.side ?? 0,
+      side: memberRatings?.at(-1)?.side ?? judgement.side ?? 0,
+      memberRatings: memberRatings?.slice(0, -1) ?? [],
       picked: judgement.picked ?? [],
       liked: judgement.liked ?? [],
       solo: false,
@@ -183,6 +207,9 @@ export function DreamDeck({
   const side = Math.min(cardView.side, Math.max(0, members.length - 1));
   const picked = cardView.picked;
   const liked = cardView.liked;
+  const memberRatings = cardView.memberRatings;
+  const multi = members.length > 1;
+  const rateEach = multi && rateMembers;
   const sourceItem = top?.kind === "dream" || top?.kind === "library" ? top.item : undefined;
   const sourceId = sourceItem?.type === "image" ? sourceItem.parentItemId : undefined;
   const source = useQuery({
@@ -212,9 +239,15 @@ export function DreamDeck({
   usePrefetchVideos(prefetch.videos, 3);
   const swipe = useCardSwipe({
     enabled: Boolean(top),
-    bare,
+    bare: bare && !rateEach,
     fly,
-    onSwipe: (direction) => void act(swipeVerdicts[direction]),
+    onSwipe: (direction) => {
+      const verdict = swipeVerdicts[direction];
+      if (rateEach) return rateMember(verdict);
+      if (busy.current) return false;
+      void act(verdict);
+      return true;
+    },
     // With the media alone, down brings the card back and up opens Details, which desktop docks
     // beside the card.
     onPull: (direction) => {
@@ -243,7 +276,7 @@ export function DreamDeck({
     update({ picked: next });
   }
   // A two-way comparison keeps one pick, so only sets and three-way comparisons pick every side.
-  const canPickAll = (top?.kind === "pair" || top?.kind === "set") && top.items.length > 2;
+  const canPickAll = !rateEach && members.length > 2;
   /** Picks every side, or none once all are picked. */
   function pickAll() {
     if (!canPickAll || busy.current) return;
@@ -277,6 +310,9 @@ export function DreamDeck({
   /** Takes back the top card's last side Like, or else puts the last judged card back on top. */
   function undo() {
     if (busy.current) return;
+    const lastMember = memberRatings.at(-1);
+    if (lastMember)
+      return update({ side: lastMember.side, memberRatings: memberRatings.slice(0, -1) });
     if (liked.length) return update({ liked: liked.slice(0, -1) });
     const last = history.at(-1);
     if (!last) return;
@@ -303,10 +339,28 @@ export function DreamDeck({
       busy.current = false;
     }
   }
+  function rateMember(verdict: DeckVerdict) {
+    if (!top || busy.current) return false;
+    const ratings = [...memberRatings, { side, verdict }];
+    const rated = new Set(ratings.map((rating) => rating.side));
+    const unrated = members.map((_, index) => index).filter((index) => !rated.has(index));
+    const nextSide = unrated.find((index) => index > side) ?? unrated[0];
+    if (nextSide !== undefined) {
+      update({ side: nextSide, memberRatings: ratings });
+      return false;
+    }
+    void act(verdict, undefined, {
+      ...memberJudgement(top, ratings),
+      picked,
+      liked,
+      memberRatings: ratings,
+    });
+    return true;
+  }
   /** Escape steps back: Details, then one side alone, then media alone. */
   function stepBack() {
     if (details) setDetails(false);
-    else if (cardView.solo && !phone) update({ solo: false });
+    else if (!rateEach && cardView.solo && !phone) update({ solo: false });
     else if (bare) toggleBare();
     else return false;
     return true;
@@ -324,7 +378,6 @@ export function DreamDeck({
       }
       return;
     }
-    const multi = members.length > 1;
     if (key === "escape") {
       if (stepBack()) event.preventDefault();
       return;
@@ -335,22 +388,27 @@ export function DreamDeck({
     if (key === "c") return toggleBare();
     if (key === "d") return setDetails(!details);
     if (!top) return;
-    const verdict = keyVerdicts[key];
+    const verdict = keyVerdicts[key] ?? (rateEach ? arrowVerdicts[key] : undefined);
     if (verdict) {
       event.preventDefault();
-      if (!event.repeat) void act(verdict);
-    } else if (multi && (key === "arrowleft" || key === "arrowright")) {
+      if (!event.repeat) {
+        if (rateEach) rateMember(verdict);
+        else void act(verdict);
+      }
+    } else if (!rateEach && multi && (key === "arrowleft" || key === "arrowright")) {
       event.preventDefault();
       update({
         side: Math.max(0, Math.min(members.length - 1, side + (key === "arrowright" ? 1 : -1))),
         keyboard: true,
       });
-    } else if (multi && /^[1-9]$/.test(key) && Number(key) <= members.length)
-      togglePick(Number(key) - 1);
-    else if (multi && key === " ") {
+    } else if (multi && /^[1-9]$/.test(key) && Number(key) <= members.length) {
+      const index = Number(key) - 1;
+      if (rateEach) setSide(index);
+      else togglePick(index);
+    } else if (!rateEach && multi && key === " ") {
       event.preventDefault();
       togglePick(side);
-    } else if (multi && key === "z" && !phone) update({ solo: !cardView.solo });
+    } else if (!rateEach && multi && key === "z" && !phone) update({ solo: !cardView.solo });
   }
   const respondRef = useRef(respond);
   respondRef.current = respond;
@@ -377,12 +435,11 @@ export function DreamDeck({
         )}
       </>
     );
-  const names = verdictNames(top, side, picked, liked);
-  const multi = members.length > 1;
+  const names = rateEach ? memberNames : verdictNames(top, side, picked, liked);
   const solo = phone || cardView.solo || !multi;
   const count = members.length;
   const hint =
-    !phone && !touch && multi ? (
+    !rateEach && !phone && !touch && multi ? (
       <Text size="xs" c="dimmed" className={classes.hint}>
         {picked.length ? (
           picked.length < count ? (
@@ -457,7 +514,25 @@ export function DreamDeck({
               key={top.key}
               card={top}
               top
-              view={{ ...cardView, side }}
+              view={{ ...cardView, side, solo: rateEach || cardView.solo }}
+              rateEach={rateEach}
+              ratingMode={
+                multi && (
+                  <Group gap="xs" wrap="wrap" ml="auto" data-no-swipe>
+                    <Switch
+                      size="xs"
+                      label="Rate Each"
+                      checked={rateEach}
+                      onChange={(event) => setRateMembers(event.currentTarget.checked)}
+                    />
+                    {rateEach && (
+                      <Text c="dimmed" size="xs">
+                        ← Pass · ↑ Like · → Accept
+                      </Text>
+                    )}
+                  </Group>
+                )
+              }
               names={names}
               label={cardLabel(top, true)}
               original={top.kind === "dream" || top.kind === "library" ? original : undefined}
@@ -474,6 +549,7 @@ export function DreamDeck({
                     atTop={!!titleTarget}
                     phone={phone}
                     toggleBare={toggleBare}
+                    rateEach={rateEach}
                     shortcuts={shortcuts}
                     setShortcuts={setShortcuts}
                   />
@@ -505,7 +581,13 @@ export function DreamDeck({
                         <icons.details size={18} />
                       </ActionIcon>
                     </Tooltip>
-                    {!phone && <CardExtras shortcuts={shortcuts} setShortcuts={setShortcuts} />}
+                    {!phone && (
+                      <CardExtras
+                        rateEach={rateEach}
+                        shortcuts={shortcuts}
+                        setShortcuts={setShortcuts}
+                      />
+                    )}
                   </ActionBarSurface>
                 )
               }
@@ -518,11 +600,16 @@ export function DreamDeck({
                 card={top}
                 item={shownItem}
                 names={names}
-                descriptions={verdictDescriptions(top, picked, liked)}
-                act={(verdict, reason) => void act(verdict, reason)}
+                descriptions={
+                  rateEach ? memberDescriptions : verdictDescriptions(top, picked, liked)
+                }
+                act={(verdict, reason) => {
+                  if (rateEach) rateMember(verdict);
+                  else void act(verdict, reason);
+                }}
                 undo={undo}
-                canUndo={history.length > 0 || liked.length > 0}
-                takesReason={passTakesReason(top) && !liked.length}
+                canUndo={history.length > 0 || liked.length > 0 || memberRatings.length > 0}
+                takesReason={!rateEach && passTakesReason(top) && !liked.length}
                 assistant={
                   <DreamSuggestions
                     card={top}
@@ -567,6 +654,7 @@ const defaultView: CardView = {
   side: 0,
   picked: [],
   liked: [],
+  memberRatings: [],
   solo: false,
   bare: false,
   keyboard: false,

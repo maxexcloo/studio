@@ -36,7 +36,7 @@ export function useCardSwipe({
   enabled: boolean;
   /** Media alone, where up pulls as down does instead of giving a verdict. */
   bare: boolean;
-  onSwipe: (direction: Direction) => void;
+  onSwipe: (direction: Direction) => boolean;
   onPull: (direction: "up" | "down") => void;
   fly: RefObject<Fly | null>;
 }) {
@@ -222,7 +222,7 @@ export function useCardSwipe({
           drag.current = null;
           return settle();
         }
-        onSwipe(direction);
+        if (!onSwipe(direction)) settle();
         drag.current = null;
       },
       onPointerCancel() {
