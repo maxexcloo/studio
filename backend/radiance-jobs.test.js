@@ -587,6 +587,75 @@ test("Radiance dropping its accepted video ID lets the same job resume once with
   assert.deepEqual(submitted, [[id, "412"]]);
 });
 
+test("a disconnected Radiance image resumes under the same ID and seed after idle", async (t) => {
+  const store = new Store(openDatabase(":memory:"));
+  t.after(() => store.close());
+  const id = "image-worker-disconnected";
+  const body = bodyFor(id);
+  const job = store.enqueue(
+    "",
+    store.createSession("").id,
+    body,
+    "image",
+    undefined,
+    "worker:radiance",
+    id,
+  );
+  store.save({
+    ...job,
+    status: "running",
+    admittedAt: Date.now(),
+    providerJobId: `radiance-${id}`,
+  });
+  pending(id, body);
+  let idle = false;
+  const server = http.createServer((req, res) => {
+    if (req.url === "/v1/images/generations") {
+      req.socket.destroy();
+      return;
+    }
+    const answer = req.url.startsWith("/history?")
+      ? { live: { cards: [{ busy: idle ? 0 : 1 }], models: [] } }
+      : { data: [] };
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(answer));
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  await once(server, "listening");
+  const client = new RadianceClient(`http://127.0.0.1:${server.address().port}`, undefined, "");
+  await runRadianceJob(id, body, worker, { store, client });
+  assert.equal(jobs.has(id), false);
+
+  const submitted = [];
+  const queue = new GenerationQueue(
+    store,
+    createGenerationQueueAdapter({
+      jobs,
+      items: () => [],
+      recover: (job) => recoverRadianceJob(job, store, client),
+      submitGeneration: async (job) => {
+        submitted.push([job.id, job.input.seed]);
+        return { status: 200, payload: {} };
+      },
+    }),
+  );
+  await queue.tick();
+  assert.deepEqual(submitted, []);
+  idle = true;
+  await queue.tick();
+  assert.deepEqual(submitted, [[id, body.seed]]);
+  assert.equal(store.job("", id).retried, true);
+
+  await runRadianceJob(id, body, worker, { store, client });
+  await queue.tick();
+  assert.equal(store.job("", id).status, "failed");
+  assert.deepEqual(submitted, [[id, body.seed]]);
+});
+
 test("a restarted Studio resumes an interrupted Radiance image under the same ID after idle", async (t) => {
   const store = new Store(openDatabase(":memory:"));
   t.after(() => store.close());

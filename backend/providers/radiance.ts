@@ -485,6 +485,8 @@ const longFetch = ((url: string, init: object) =>
 /** Covers a cold model load plus queueing and generation. */
 export const radianceWorkMs = 30 * 60_000;
 
+export class RadianceImageConnectionError extends Error {}
+
 function imageTransportError(error: Error, phase: string): never {
   if (!(error instanceof TypeError) && error.name !== "TimeoutError") throw error;
   const cause = error.cause as { code?: unknown } | undefined;
@@ -492,7 +494,8 @@ function imageTransportError(error: Error, phase: string): never {
     typeof cause?.code === "string" && /^[A-Z][A-Z0-9_]{1,39}$/.test(cause.code)
       ? ` (${cause.code})`
       : "";
-  throw new Error(`Radiance: image connection failed ${phase}${code}.`, { cause: error });
+  const TransportError = error instanceof TypeError ? RadianceImageConnectionError : Error;
+  throw new TransportError(`Radiance: image connection failed ${phase}${code}.`, { cause: error });
 }
 
 export class RadianceClient {
