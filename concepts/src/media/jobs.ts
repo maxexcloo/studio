@@ -1,5 +1,5 @@
-// A simulated generation queue that concepts share. Sample data only: one fake worker takes the
-// next job in line, waits for its model, streams partial previews, then finishes or fails.
+// A simulated generation queue that concepts share. Sample data only: up to three runs work at
+// once; each waits for its model, streams partial previews, then finishes or fails on its own.
 import { useSyncExternalStore } from "react";
 
 import { catalogue, type MediaItem } from "./catalogue";
@@ -43,7 +43,7 @@ type Queue = {
   jobs: Job[];
   /** Queued job ids in the order they start. */
   line: string[];
-  /** Nothing new starts while paused; a running job finishes. */
+  /** Nothing new starts while paused; running jobs finish. */
   paused: boolean;
 };
 
@@ -64,6 +64,8 @@ const WAIT_MS = 900;
 const STEP_MS = 450;
 const DRAFT_STEP_MS = 180;
 const STEPS = 6;
+/** Runs that work at once, as on a hosted service; the rest wait in line. */
+const WORKERS = 3;
 /** Every fourth new job fails part-way, so failure states are always on screen. */
 const FAIL_EVERY = 4;
 const ERROR = "The worker stopped responding. Nothing was lost; retry when ready.";
@@ -73,7 +75,8 @@ const results = new Map<string, MediaItem[]>();
 const failing = new Set<string>();
 let queue: Queue = { jobs: [], line: [], paused: false };
 let serial = 0;
-let active: { id: string; timer: number } | undefined;
+/** Timers of the runs in progress, by job id. */
+const active = new Map<string, number>();
 
 function set(change: Partial<Queue>) {
   queue = { ...queue, ...change };
@@ -124,17 +127,22 @@ function create(prompt: string, { draft = false, refs = [], ...request }: JobReq
   };
 }
 
+/** Starts queued runs until every worker is busy. */
 function start() {
+  while (!queue.paused && active.size < WORKERS && queue.line.length > 0) run();
+}
+
+function run() {
   const id = queue.line[0];
   const job = queue.jobs.find((candidate) => candidate.id === id);
-  if (queue.paused || active || !id || !job) return;
+  if (!id || !job) return;
   const media = results.get(id) ?? [];
   const fails = failing.has(id);
   set({ line: queue.line.slice(1) });
   update(id, { error: undefined, media: [], progress: 0, status: "waiting" });
   const finish = (change: Partial<Job>) => {
     update(id, change);
-    active = undefined;
+    active.delete(id);
     start();
   };
   const step = (index: number) => {
@@ -142,12 +150,15 @@ function start() {
     if (index > STEPS) return finish({ media, progress: 1, status: "done" });
     const shown = Math.ceil((media.length * index) / STEPS);
     update(id, { media: media.slice(0, shown), progress: index / STEPS, status: "running" });
-    active = {
+    active.set(
       id,
-      timer: window.setTimeout(() => step(index + 1), job.draft ? DRAFT_STEP_MS : STEP_MS),
-    };
+      window.setTimeout(() => step(index + 1), job.draft ? DRAFT_STEP_MS : STEP_MS),
+    );
   };
-  active = { id, timer: window.setTimeout(() => step(1), job.draft ? 0 : WAIT_MS) };
+  active.set(
+    id,
+    window.setTimeout(() => step(1), job.draft ? 0 : WAIT_MS),
+  );
 }
 
 /** Queues a prompt; returns the job id. */
@@ -173,10 +184,8 @@ export function retryJob(id: string) {
 
 /** Removes a job, stopping it if it is running. */
 export function cancelJob(id: string) {
-  if (active?.id === id) {
-    window.clearTimeout(active.timer);
-    active = undefined;
-  }
+  window.clearTimeout(active.get(id));
+  active.delete(id);
   results.delete(id);
   failing.delete(id);
   set({
