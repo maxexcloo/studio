@@ -2,7 +2,8 @@ import { useEffect, useRef } from "react";
 
 import { Composer, useHost } from "@/core";
 
-import { commit, discard, generate, type Job, runs, say, useJobs } from "./jobs";
+import { say } from "./chat";
+import { commit, discard, generate, type Job, runs, useJobs } from "./jobs";
 import { type ComposerState, Options } from "./Options";
 import { Tile } from "./Tile";
 

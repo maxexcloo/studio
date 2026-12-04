@@ -1,6 +1,6 @@
 // A synthetic job stream shared by the feed concepts: queued → running (partial previews) →
 // done or failed, timed with one-shot timers. Stands in for Radiance's SSE job events.
-import { useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 import type { MediaItem } from "@/media/catalogue";
 
@@ -21,7 +21,14 @@ import {
 export type { Action, Aspect, Entry, Job, Message, Run, Settings } from "./results";
 export { DEFAULTS } from "./results";
 
-type Snapshot = { entries: Entry[]; jobs: Record<string, Job>; paused: boolean; queue: string[] };
+type Snapshot = {
+  entries: Entry[];
+  /** A job to open focused and selected as the source, set by Iterate in Imagine. */
+  focus?: string;
+  jobs: Record<string, Job>;
+  paused: boolean;
+  queue: string[];
+};
 
 const CONCURRENCY = 2;
 const TICK = 240;
@@ -199,39 +206,16 @@ export const clearFailed = () =>
 export const like = (jobId: string) => patch(jobId, { liked: !state.jobs[jobId]?.liked });
 export const upscale = (jobId: string) => patch(jobId, { upscale: true });
 
-const WANTS_MEDIA =
-  /\b(make|draw|show|create|generate|imagine|render|paint|picture|image|video)\b/i;
-
-/**
- * The bar's chat mode: a model that answers and, when asked, generates. The reply's box and its
- * work are placed at once, so nothing moves when the text arrives.
- */
-export function say(text: string, settings: Settings) {
-  const subject =
-    text.replace(WANTS_MEDIA, "").replace(/^\W+/, "").trim() || "a quiet harbour at dawn";
-  const prompt = `${subject}, soft rim light, 35 mm film grain`;
-  const generates = WANTS_MEDIA.test(text);
-  const runId = generates ? generate({ prompt, settings: { ...settings, count: 2 } }) : undefined;
-  const reply: Message = {
-    id: nextId("message"),
-    pending: true,
-    role: "model",
-    text: generates
-      ? `Here are two takes on “${subject}”, one literal and one looser. Tap either to keep going.`
-      : `I would try “${prompt}”. Ask me to make it and I will.`,
-    type: "message",
-  };
-  const user: Message = { id: nextId("message"), role: "user", text, type: "message" };
-  set({ entries: [reply, user, ...state.entries] });
-  setTimeout(() => {
-    set({
-      entries: state.entries.map((entry) =>
-        entry.id === reply.id ? { ...reply, pending: false } : entry,
-      ),
-    });
-  }, 700);
-  return runId;
-}
+/** Adds chat turns, newest first, or replaces those already placed. */
+export const post = (...messages: Message[]) => {
+  const fresh = messages.filter(
+    (message) => !state.entries.some((entry) => entry.id === message.id),
+  );
+  const entries = state.entries.map(
+    (entry) => messages.find((message) => message.id === entry.id) ?? entry,
+  );
+  set({ entries: [...fresh, ...entries] });
+};
 
 /** Brings an existing item (from Gallery) in as a finished job to iterate on. */
 export function adopt(item: MediaItem) {
@@ -248,8 +232,18 @@ export function adopt(item: MediaItem) {
     settings: { ...DEFAULTS, aspect, count: 1, kind: item.kind },
     type: "run",
   };
-  set({ entries: [run, ...state.entries], jobs: { ...state.jobs, [job.id]: job } });
-  return job.id;
+  set({ entries: [run, ...state.entries], focus: job.id, jobs: { ...state.jobs, [job.id]: job } });
+}
+
+/** Hands a focus request to the space once, then clears it. */
+export function useFocusRequest(onFocus: (jobId: string) => void) {
+  const { focus } = useJobs();
+  const handle = useEffectEvent(onFocus);
+  useEffect(() => {
+    if (!focus) return;
+    handle(focus);
+    set({ focus: undefined });
+  }, [focus]);
 }
 
 // History so the feed opens with work in it.

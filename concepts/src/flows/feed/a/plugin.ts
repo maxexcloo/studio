@@ -7,7 +7,7 @@ export default definePlugin({
       icon: "imagine",
       id: "iterate",
       order: 10,
-      run: () => import("./adopt"),
+      run: () => import("@/plugins/imagine/adopt"),
       title: "Iterate in Imagine",
     },
   ],

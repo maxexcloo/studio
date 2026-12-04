@@ -2,17 +2,25 @@ import { useState } from "react";
 
 import { ItemActions } from "@/core";
 import { BottomBar, IconButton, Menu, Stage, State, Surface, TopBar } from "@/kit";
+import { iterate } from "@/plugins/imagine/Actions";
+import { Bar, focusPrompt } from "@/plugins/imagine/Bar";
+import { Bubble } from "@/plugins/imagine/Bubble";
+import {
+  commit,
+  type Job,
+  like,
+  type Message,
+  runs,
+  upscale,
+  useFocusRequest,
+  useJobs,
+} from "@/plugins/imagine/jobs";
+import { useComposer } from "@/plugins/imagine/Options";
+import { Queue } from "@/plugins/imagine/Queue";
+import { Tile } from "@/plugins/imagine/Tile";
 
-import { iterate } from "../a/Actions";
-import { Bar, focusPrompt } from "../a/Bar";
-import { Bubble } from "../a/Bubble";
-import { commit, type Job, like, type Message, runs, upscale, useJobs } from "../a/jobs";
-import { useComposer } from "../a/Options";
-import { Queue } from "../a/Queue";
-import { Tile } from "../a/Tile";
-
-import shared from "../a/feed.module.css";
 import styles from "./focus.module.css";
+import shared from "@/plugins/imagine/feed.module.css";
 
 /**
  * C: one thing at a time. The current result fills the screen; the bar and a side rail act on
@@ -25,6 +33,10 @@ export default function FocusSpace() {
   const [target, setTarget] = useState<string>();
   const [follow, setFollow] = useState<string>();
   const [live, setLive] = useState(true);
+  useFocusRequest((id) => {
+    setCurrent(id);
+    setTarget(id);
+  });
 
   // Oldest first: finished work joins the end of the stack.
   const order = entries.toReversed().flatMap((entry) => (entry.type === "run" ? entry.jobs : []));

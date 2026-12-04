@@ -37,20 +37,6 @@
   font-size: var(--text-caption);
 }
 
-.tiles {
-  align-items: start;
-  display: grid;
-  gap: var(--space-1);
-  grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-16) * 2.5), 1fr));
-}
-
-@media (width >= 900px) {
-  .tiles {
-    gap: var(--space-2);
-    grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-16) * 3.5), 1fr));
-  }
-}
-
 /* A result in any state, in a box reserved from its final size. */
 .tile {
   aspect-ratio: var(--ratio);
@@ -198,15 +184,6 @@
   text-align: center;
 }
 
-.hero {
-  display: grid;
-  justify-items: center;
-}
-
-.hero .tile {
-  inline-size: min(100%, 62svh * var(--ratio));
-}
-
 .actions {
   display: flex;
   gap: var(--space-2);
@@ -224,20 +201,6 @@
   .actions {
     justify-content: center;
   }
-}
-
-.actions[data-layout="rail"] {
-  align-items: stretch;
-  flex-direction: column;
-  overflow: visible;
-  padding: var(--space-0);
-}
-
-.sentinel {
-  color: var(--color-text-muted);
-  font-size: var(--text-footnote);
-  padding: var(--space-6);
-  text-align: center;
 }
 
 .bubble {

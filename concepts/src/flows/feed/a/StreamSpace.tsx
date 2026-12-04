@@ -1,16 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 
 import { BottomBar, IconButton, Surface, TopBar, Viewer } from "@/kit";
+import { Actions } from "@/plugins/imagine/Actions";
+import { Bar, focusPrompt } from "@/plugins/imagine/Bar";
+import { Bubble } from "@/plugins/imagine/Bubble";
+import {
+  extendRun,
+  generate,
+  type Run,
+  runs,
+  snapshot,
+  useFocusRequest,
+  useJobs,
+} from "@/plugins/imagine/jobs";
+import { useComposer } from "@/plugins/imagine/Options";
+import { Queue } from "@/plugins/imagine/Queue";
+import { caption, Tile } from "@/plugins/imagine/Tile";
 
-import { Actions } from "./Actions";
-import { Bar, focusPrompt } from "./Bar";
-import { Bubble } from "./Bubble";
-import { extendRun, generate, type Run, runs, snapshot, useJobs } from "./jobs";
-import { useComposer } from "./Options";
-import { Queue } from "./Queue";
-import { caption, Tile } from "./Tile";
-
-import styles from "./feed.module.css";
+import styles from "./stream.module.css";
+import shared from "@/plugins/imagine/feed.module.css";
 
 /**
  * A: the Grok Imagine stream. Newest work streams in at the top as you type; tap any result
@@ -23,6 +31,10 @@ export default function StreamSpace() {
   const [target, setTarget] = useState<string>();
   const [live, setLive] = useState(true);
   const [viewer, setViewer] = useState(false);
+  useFocusRequest((id) => {
+    setTrail([id]);
+    setTarget(id);
+  });
   const top = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const focus = trail.at(-1);
@@ -70,8 +82,8 @@ export default function StreamSpace() {
   }, [focus, focused, composer.settings]);
 
   const grid = (run: Run) => (
-    <section className={styles.run} key={run.id}>
-      <header className={styles.caption}>
+    <section className={shared.run} key={run.id}>
+      <header className={shared.caption}>
         <strong>{run.draft ? "Live Preview" : run.prompt}</strong>
         <span>{run.draft ? `Follows your typing · ${caption(run)}` : caption(run)}</span>
       </header>
@@ -115,7 +127,7 @@ export default function StreamSpace() {
         />
       }
     >
-      <div className={styles.stream} ref={top}>
+      <div className={shared.stream} ref={top}>
         {focused ? (
           <>
             <div className={styles.hero}>

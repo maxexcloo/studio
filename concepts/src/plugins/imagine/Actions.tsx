@@ -32,7 +32,6 @@ export function iterate(
 
 type ActionsProps = {
   job: Job;
-  layout?: "rail" | "row";
   /** Edit with a prompt: the bar takes the job as its target. */
   onEdit: () => void;
   onIterate?: (runId: string) => void;
@@ -40,19 +39,15 @@ type ActionsProps = {
 };
 
 /** Iterate-in-place verbs for one finished result, plus every plugin's item actions. */
-export function Actions({ job, layout = "row", onEdit, onIterate, onOpen }: ActionsProps) {
+export function Actions({ job, onEdit, onIterate, onOpen }: ActionsProps) {
   const start = (action: Parameters<typeof iterate>[1]) => {
     const runId = iterate(job, action);
     onIterate?.(runId);
   };
   const video = job.item.kind === "video";
   return (
-    <div aria-label="Iterate" className={styles.actions} data-layout={layout} role="toolbar">
-      <Button
-        icon="sparkle"
-        onPress={() => start("vary")}
-        variant={layout === "rail" ? "secondary" : "primary"}
-      >
+    <div aria-label="Iterate" className={styles.actions} role="toolbar">
+      <Button icon="sparkle" onPress={() => start("vary")} variant="primary">
         Vary
       </Button>
       <Button icon="chat" onPress={onEdit}>

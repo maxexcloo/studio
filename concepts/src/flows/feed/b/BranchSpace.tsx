@@ -1,17 +1,16 @@
 import { useState } from "react";
 
 import { BottomBar, Button, Media, Surface, TopBar, Viewer } from "@/kit";
+import { Actions } from "@/plugins/imagine/Actions";
+import { Bar, focusPrompt } from "@/plugins/imagine/Bar";
+import { Bubble } from "@/plugins/imagine/Bubble";
+import { type Run, runs, useFocusRequest, useJobs } from "@/plugins/imagine/jobs";
+import { useComposer } from "@/plugins/imagine/Options";
+import { Queue } from "@/plugins/imagine/Queue";
+import { caption, Tile } from "@/plugins/imagine/Tile";
 
-import { Actions } from "../a/Actions";
-import { Bar, focusPrompt } from "../a/Bar";
-import { Bubble } from "../a/Bubble";
-import { type Run, runs, useJobs } from "../a/jobs";
-import { useComposer } from "../a/Options";
-import { Queue } from "../a/Queue";
-import { caption, Tile } from "../a/Tile";
-
-import shared from "../a/feed.module.css";
 import styles from "./board.module.css";
+import shared from "@/plugins/imagine/feed.module.css";
 
 /** Brings a run's branch into view once it has rendered. */
 const reveal = (runId?: string) =>
@@ -33,6 +32,10 @@ export default function BranchSpace() {
   const [folded, setFolded] = useState<Set<string>>(() => new Set());
   const [live, setLive] = useState(true);
   const [viewer, setViewer] = useState(false);
+  useFocusRequest((id) => {
+    setSelected(id);
+    reveal(jobs[id]?.runId);
+  });
   const all = runs(entries);
   const current = selected ? jobs[selected] : undefined;
 
