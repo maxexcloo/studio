@@ -1,6 +1,8 @@
 // Sample records for every Library and Administration list. Shared by concepts A, B and C so
 // they differ only in their shell. No real data.
 
+import { ADMIN_RECORDS, f, ro } from "./admin-data";
+
 export type RecordField = { edit?: boolean; label: string; value: string };
 
 export type Rec = {
@@ -20,9 +22,6 @@ export type Rec = {
 
 /** What a list calls its records and its delete action. */
 export type Kind = { delete: string; noun: string; plural: string };
-
-const f = (label: string, value: string, edit = true): RecordField => ({ edit, label, value });
-const ro = (label: string, value: string) => f(label, value, false);
 
 export const KINDS: Record<string, Kind> = {
   accounts: { delete: "Remove Account", noun: "Account", plural: "Accounts" },
@@ -44,70 +43,7 @@ export const KINDS: Record<string, Kind> = {
 };
 
 export const RECORDS: Record<string, Rec[]> = {
-  accounts: [
-    {
-      detail: "Admins · signed in with single sign-on",
-      fields: [
-        f("Name", "Max"),
-        f("Email", "max@example.com"),
-        f("Groups", "Admins"),
-        f("Default Model", "Aurora XL"),
-      ],
-      id: "max",
-      switches: [
-        { label: "Administrator", on: true },
-        { label: "Can Sign In", on: true },
-      ],
-      title: "Max",
-    },
-    {
-      detail: "Members · last active yesterday",
-      fields: [
-        f("Name", "Sam"),
-        f("Email", "sam@example.com"),
-        f("Groups", "Members"),
-        f("Default Model", "Aurora XL"),
-      ],
-      id: "sam",
-      switches: [
-        { label: "Administrator", on: false },
-        { label: "Can Sign In", on: true },
-      ],
-      title: "Sam",
-    },
-    {
-      detail: "Guests · invited, not signed in yet",
-      fields: [
-        f("Name", "Guest Viewer"),
-        f("Email", "guest@example.com"),
-        f("Groups", "Guests"),
-        f("Default Model", "Lumen Turbo"),
-      ],
-      id: "guest",
-      primary: "Resend Invite",
-      switches: [
-        { label: "Administrator", on: false },
-        { label: "Can Sign In", on: false },
-      ],
-      title: "Guest Viewer",
-    },
-  ],
-  groups: ["Admins", "Members", "Guests"].map((name, index) => ({
-    detail: `${[1, 4, 2][index]} people · default model Aurora XL`,
-    fields: [
-      f("Name", name),
-      f("Default Model", "Aurora XL"),
-      ro("Members", ["Max", "Sam, Ada, Lee, Kai", "Guest Viewer, Rin"][index] ?? ""),
-    ],
-    id: name.toLowerCase(),
-    switches: ["Video", "Dream", "Chat", "Civitai & Reddit", "Uncensored Styles"].map(
-      (label, flag) => ({
-        label,
-        on: flag < 5 - index * 2,
-      }),
-    ),
-    title: name,
-  })),
+  ...ADMIN_RECORDS,
   guides: [
     {
       detail: "Bound to Aurora XL, Lumen Turbo",
@@ -201,20 +137,6 @@ export const RECORDS: Record<string, Rec[]> = {
       f("Instructions", `Write in American English. ${name}: keep it concrete and under 80 words.`),
     ],
     id: name.toLowerCase().replace(" ", "-"),
-    title: name,
-  })),
-  limits: ["Admins", "Members", "Guests"].map((name, index) => ({
-    detail:
-      index === 0
-        ? "No limits"
-        : `${[0, 200, 20][index]} images, ${[0, 20, 0][index]} videos a day`,
-    fields: [
-      ro("Group", name),
-      f("Images a Day", String([0, 200, 20][index])),
-      f("Videos a Day", String([0, 20, 0][index])),
-      f("Jobs at Once", String([4, 2, 1][index])),
-    ],
-    id: name.toLowerCase(),
     title: name,
   })),
   loras: ["Ember Film Grain", "Soft Focus", "Neon Ink", "Paper Cut"].map((name, index) => ({
