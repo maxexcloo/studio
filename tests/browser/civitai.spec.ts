@@ -1,6 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 
-import { fixtures, section } from "./fixtures";
+import { chooseView, fixtures, section } from "./fixtures";
 
 const picture = (type: "image" | "video" = "image") => ({
   url: "https://image.civitai.test/full.png",
@@ -192,21 +192,52 @@ test("Browse Civitai recreates a promptless image with AI @shared", async ({ pag
   expect(asked).toContain("/images/9/describe");
 });
 
-test("Library › LoRAs browses Civitai's LoRAs @shared", async ({ page }) => {
+test("Library › LoRAs shows the new catalogue entry after a Civitai import @shared", async ({
+  page,
+}) => {
   await fixtures(page);
   const asked = await civitai(page);
+  const record = { id: "import-7", title: "Ink Wash Import", state: "needs-files" };
+  let imported = false;
+  await page.route("**/api/library/imports", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    imported = true;
+    return route.fulfill({ json: { import: record } });
+  });
+  await page.route("**/api/library/imports/import-7", (route) =>
+    route.fulfill({ json: { import: record } }),
+  );
+  await page.route("**/api/library/items", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            key: "loras/detail.safetensors",
+            title: "Detail LoRA",
+            kind: "lora",
+            installed: false,
+          },
+          ...(imported
+            ? [{ key: "loras/ink.safetensors", title: "Ink Wash", kind: "lora", installed: false }]
+            : []),
+        ],
+      },
+    }),
+  );
   await page.goto("/library");
   await section(page, "Library", "LoRAs");
+  await chooseView(page, "LoRAs", "Available");
+  const library = page.getByRole("dialog", { name: "Library" });
+  await expect(library.getByText("Detail LoRA", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Browse Civitai", exact: true }).click();
-  await expect(
-    page.getByRole("dialog", { name: "Browse Civitai" }).getByRole("button", { name: "Ink Wash" }),
-  ).toBeVisible();
+  const browser = page.getByRole("dialog", { name: "Browse Civitai" });
+  await browser.getByRole("button", { name: "Ink Wash", exact: true }).click();
   expect(asked).toContain("/models?types=LORA");
-  await page
-    .getByRole("dialog", { name: "Browse Civitai" })
-    .getByRole("button", { name: "Close" })
-    .click();
-  await expect(page.getByRole("dialog", { name: "Library" })).toBeVisible();
+  await browser.getByRole("button", { name: "Install (2.5 MB)" }).click();
+  const review = page.getByRole("dialog", { name: "Ink Wash Import" });
+  await review.getByRole("button", { name: "Done", exact: true }).click();
+  await browser.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(library.getByText("Ink Wash", { exact: true })).toBeVisible();
 });
 
 test("A model's creator is bookmarked, opened from Lists and removed there", async ({ page }) => {

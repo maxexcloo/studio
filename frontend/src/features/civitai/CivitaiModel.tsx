@@ -1,5 +1,5 @@
 import { Anchor, Button, Group, Select, Stack, Text, Title } from "@mantine/core";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import {
@@ -9,13 +9,12 @@ import {
   civitaiSearch,
   civitaiSiteUrl,
 } from "../../../../shared/civitai";
-import { post } from "../../api";
 import { formatBytes } from "../../ui/bytes";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
-import { type ImportRecord, LibraryImportReview } from "../library/LibraryImportReview";
-import { importsQuery } from "../library/queries";
+import { useImportLink } from "../library/importMutations";
+import { LibraryImportReview } from "../library/LibraryImportReview";
 import { CivitaiThumbnail } from "./CivitaiGrid";
 import { civitaiModelQuery } from "./queries";
 
@@ -36,18 +35,10 @@ export function CivitaiModel({
   admin: boolean;
   onPage: (page: CivitaiPage) => void;
 }) {
-  const client = useQueryClient();
   const query = useQuery(civitaiModelQuery(page));
   const [versionId, setVersionId] = useState<number>();
   const [reviewId, setReviewId] = useState<string | null>(null);
-  const install = useMutation({
-    meta: { inlineError: true },
-    mutationFn: (url: string) => post<{ import: ImportRecord }>("/api/library/imports", { url }),
-    onSuccess: ({ import: record }) => {
-      void client.invalidateQueries({ queryKey: importsQuery.queryKey });
-      setReviewId(record.id);
-    },
-  });
+  const install = useImportLink(setReviewId);
   if (query.isPending) return <LoadingState fill label="Loading Model" />;
   if (query.error)
     return <LoadFailed error={query.error}>The model couldn't be loaded.</LoadFailed>;

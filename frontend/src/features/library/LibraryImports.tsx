@@ -21,7 +21,7 @@ import { icons } from "../../ui/icons";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup } from "../../ui/SettingRows";
 import { usePhone } from "../../ui/usePhone";
-import { inspirationQuery } from "../generation/inspiration";
+import { refreshLibraryImports, useImportLink } from "./importMutations";
 import { LibraryDate } from "./LibraryDate";
 import {
   type ImportRecord,
@@ -32,7 +32,7 @@ import {
   importSubstitute,
   stateLabel,
 } from "./LibraryImportReview";
-import { catalogueQuery, downloadsQuery, importsQuery } from "./queries";
+import { importsQuery } from "./queries";
 
 type Resource = NonNullable<ImportRecord["resources"]>[number];
 
@@ -162,26 +162,13 @@ export function LibraryImports({
     refetchInterval: (query) =>
       active && query.state.data?.imports.some(importBusy) ? 4000 : false,
   });
-  const refresh = () => {
-    for (const queryKey of [
-      importsQuery.queryKey,
-      inspirationQuery.queryKey,
-      catalogueQuery.queryKey,
-      downloadsQuery.queryKey,
-    ])
-      void client.invalidateQueries({ queryKey });
-  };
-  const opened = (result: { import: ImportRecord }) => {
+  const refresh = () => refreshLibraryImports(client);
+  const openReview = (id: string) => {
     setAdding(false);
     setUrl("");
-    setReviewId(result.import.id);
-    refresh();
+    setReviewId(id);
   };
-  const importing = useMutation({
-    meta: { inlineError: true },
-    mutationFn: () => post<{ import: ImportRecord }>("/api/library/imports", { url }),
-    onSuccess: opened,
-  });
+  const importing = useImportLink(openReview);
   const uploading = useMutation({
     meta: { inlineError: true },
     mutationFn: async (file: File) => {
@@ -196,7 +183,10 @@ export function LibraryImports({
         image,
       });
     },
-    onSuccess: opened,
+    onSuccess: ({ import: record }) => {
+      refresh();
+      openReview(record.id);
+    },
   });
   const download = useMutation({
     mutationFn: (id?: string) =>
@@ -424,7 +414,7 @@ export function LibraryImports({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            importing.mutate();
+            importing.mutate(url);
           }}
         >
           <Stack>
