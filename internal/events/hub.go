@@ -127,6 +127,13 @@ func (h *Hub) Subscribe(account int64, session, lastID string) ([]Event, <-chan 
 	}
 }
 
+func (h *Hub) HasConnections(account int64) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	f := h.feeds[account]
+	return !h.closed && f != nil && len(f.connections) > 0
+}
+
 func (h *Hub) Disconnect(session string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

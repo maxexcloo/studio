@@ -1,0 +1,189 @@
+package push
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	webpush "github.com/SherClockHolmes/webpush-go"
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+type Notification struct {
+	Title        string `json:"title"`
+	Body         string `json:"body"`
+	URL          string `json:"url"`
+	ThumbnailURL string `json:"thumbnailUrl,omitempty"`
+}
+
+type PublicKey struct {
+	PublicKey string `json:"publicKey"`
+}
+
+type pending struct {
+	account int64
+	kind    string
+	message Notification
+}
+
+type Sender func(context.Context, store.PushSubscription, Notification) (int, error)
+
+type Service struct {
+	Key        PublicKey
+	db         *store.Store
+	hub        *events.Hub
+	send       Sender
+	pending    chan pending
+	dreamMu    sync.Mutex
+	dreamState map[int64]string
+}
+
+func New(dir, publicURL string, db *store.Store, hub *events.Hub, sender Sender) (*Service, error) {
+	keys, err := loadKeys(dir)
+	if err != nil {
+		return nil, err
+	}
+	if sender == nil {
+		contact := publicURL
+		if !strings.HasPrefix(contact, "https://") {
+			contact = "https://localhost"
+		}
+		sender = transport(keys, contact, &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }})
+	}
+	s := &Service{Key: PublicKey{PublicKey: keys.Public}, db: db, hub: hub, send: sender, pending: make(chan pending, 128), dreamState: make(map[int64]string)}
+	for _, kind := range []string{"job.done", "job.failed"} {
+		hub.Observe(kind, func(account int64, value any) { s.job(account, kind, value) })
+	}
+	hub.Observe("dream.state", s.dream)
+	return s, nil
+}
+
+func transport(keys keys, subject string, httpClient webpush.HTTPClient) Sender {
+	return func(ctx context.Context, sub store.PushSubscription, message Notification) (int, error) {
+		if !validEndpoint(sub.Endpoint) {
+			return http.StatusGone, nil
+		}
+		data, err := json.Marshal(message)
+		if err != nil {
+			return 0, err
+		}
+		res, err := webpush.SendNotificationWithContext(ctx, data, &webpush.Subscription{Endpoint: sub.Endpoint,
+			Keys: webpush.Keys{Auth: sub.Auth, P256dh: sub.P256DH}},
+			&webpush.Options{HTTPClient: httpClient, Subscriber: subject, VAPIDPrivateKey: keys.Private, VAPIDPublicKey: keys.Public,
+				TTL: 600, RecordSize: 1024})
+		if err != nil {
+			return 0, err
+		}
+		res.Body.Close()
+		return res.StatusCode, nil
+	}
+}
+
+func (s *Service) job(account int64, kind string, value any) {
+	job, ok := value.(store.Job)
+	if !ok {
+		return
+	}
+	msg := Notification{Title: "Generation failed", Body: "Open Studio to review this job.", URL: fmt.Sprintf("/jobs/%d", job.ID)}
+	if kind == "job.done" {
+		msg.Title, msg.Body = "Generation finished", "Your generation is ready in Studio."
+		if len(job.ResultIDs) > 0 {
+			msg.ThumbnailURL = fmt.Sprintf("/api/media/%d/thumb", job.ResultIDs[0])
+		}
+	}
+	s.enqueue(pending{account, kind, msg})
+}
+
+func (s *Service) dream(account int64, value any) {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return
+	}
+	var state struct{ Status string }
+	if json.Unmarshal(raw, &state) != nil || state.Status == "" {
+		return
+	}
+	s.dreamMu.Lock()
+	previous := s.dreamState[account]
+	s.dreamState[account] = state.Status
+	s.dreamMu.Unlock()
+	if previous == state.Status {
+		return
+	}
+	switch state.Status {
+	case "quota_reached":
+		s.enqueue(pending{account, "dream.quota_reached", Notification{Title: "Dream quota reached", Body: "Open Dream to check your daily allowance.", URL: "/dream"}})
+	case "paused":
+		s.enqueue(pending{account, "dream.paused", Notification{Title: "Dream paused", Body: "Open Dream to review or resume your stream.", URL: "/dream"}})
+	}
+}
+
+func (s *Service) enqueue(item pending) {
+	if s.hub.HasConnections(item.account) {
+		return
+	}
+	select {
+	case s.pending <- item:
+	default:
+		slog.Warn("Studio Push delivery queue is full")
+	}
+}
+
+func (s *Service) Run(ctx context.Context) {
+	var workers sync.WaitGroup
+	for range 2 {
+		workers.Go(func() {
+			for ctx.Err() == nil {
+				select {
+				case <-ctx.Done():
+					return
+				case item := <-s.pending:
+					s.deliver(ctx, item)
+				}
+			}
+		})
+	}
+	workers.Wait()
+}
+
+func (s *Service) deliver(ctx context.Context, item pending) {
+	if s.hub.HasConnections(item.account) {
+		return
+	}
+	if _, err := s.db.EnabledAccount(ctx, item.account); err != nil {
+		return
+	}
+	prefs, err := s.db.PushPreferences(ctx, item.account)
+	if err != nil {
+		return
+	}
+	on := map[string]bool{"job.done": prefs.JobDone, "job.failed": prefs.JobFailed, "dream.quota_reached": prefs.DreamQuota, "dream.paused": prefs.DreamPaused}
+	if !on[item.kind] {
+		return
+	}
+	devices, err := s.db.PushSubscriptions(ctx, item.account)
+	if err != nil {
+		return
+	}
+	for _, device := range devices {
+		if ctx.Err() != nil || s.hub.HasConnections(item.account) {
+			return
+		}
+		request, cancel := context.WithTimeout(ctx, 8*time.Second)
+		status, err := s.send(request, device, item.message)
+		cancel()
+		if err == nil && (status == http.StatusNotFound || status == http.StatusGone) {
+			if err = s.db.ExpirePushSubscription(ctx, item.account, device); err != nil && ctx.Err() == nil {
+				slog.Warn("Studio could not remove an expired Push subscription")
+			}
+		} else if ctx.Err() == nil && (err != nil || status < 200 || status >= 300) {
+			slog.Warn("Studio Push delivery failed", "status", status)
+		}
+	}
+}

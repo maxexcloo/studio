@@ -10,5 +10,7 @@ node_modules/
 /test-results/
 *.log
 *.tsbuildinfo
+studio-vapid.json
+.studio-vapid-*
 .env
 .env.*

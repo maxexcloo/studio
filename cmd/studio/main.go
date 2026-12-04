@@ -28,6 +28,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/push"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -75,6 +76,10 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	defer db.Close()
 	hub := events.New()
+	pushService, err := push.New(cfg.DataDir, cfg.PublicURL, db, hub, nil)
+	if err != nil {
+		return err
+	}
 	files, err := media.New(filepath.Join(cfg.DataDir, "studio"), db, hub)
 	if err != nil {
 		return err
@@ -106,10 +111,11 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	server := newServer(ctx, cfg.Listen, httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files,
-		Queue: jobs, Radiance: client, PublicURL: cfg.PublicURL, Plugins: enabled,
+		Queue: jobs, Radiance: client, PublicURL: cfg.PublicURL, Plugins: enabled, Push: pushService,
 	})
 	var tasks sync.WaitGroup
 	tasks.Go(func() { files.Reap(ctx) })
+	tasks.Go(func() { pushService.Run(ctx) })
 	if cfg.Plugins["taste"].Enabled {
 		tasks.Go(func() { watchImports(ctx, cfg.DataDir, hub) })
 	}

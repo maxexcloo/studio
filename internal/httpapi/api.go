@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/push"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -28,6 +29,7 @@ type API struct {
 	Radiance  *radiance.Client
 	PublicURL string
 	Plugins   map[string]plugin.Contribution
+	Push      *push.Service
 }
 
 type handler func(http.ResponseWriter, *http.Request, auth.Session)
@@ -83,6 +85,15 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/shares/{token}", a.publicShare)
 	mux.HandleFunc("GET /api/shares/{token}/{part}", a.publicShare)
 	mux.HandleFunc("GET /api/events", a.authenticated(a.stream))
+	if a.Push != nil {
+		mux.HandleFunc("GET /api/push/key", a.authenticated(a.pushKey))
+		mux.HandleFunc("GET /api/push/subscriptions", a.authenticated(a.pushDevices))
+		mux.HandleFunc("POST /api/push/subscriptions", a.authenticated(a.pushDevices))
+		mux.HandleFunc("DELETE /api/push/subscriptions/{id}", a.authenticated(a.pushDevices))
+		mux.HandleFunc("GET /api/settings/notifications", a.authenticated(a.pushPreferences))
+		mux.HandleFunc("PUT /api/settings/notifications", a.authenticated(a.pushPreferences))
+	}
+
 	for id, part := range a.Plugins {
 		for _, mount := range part.Mounts {
 			mux.Handle(mount.Pattern, mount.Handler)
