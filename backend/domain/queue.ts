@@ -1267,7 +1267,7 @@ export class GenerationQueue {
 
   /**
    * A failed save keeps the job saving, to try again, unless its outputs are gone for good: then it
-   * fails with the reason. Stop leaves accepted work to finish saving (AGENTS.md).
+   * fails with the reason. Stop leaves accepted work to finish saving (frontend/AGENTS.md).
    */
   private async saveFailed(job: OwnedJob, error: Error & { gone?: boolean }) {
     const latest = this.store.job(job.ownerId, job.id)!;
