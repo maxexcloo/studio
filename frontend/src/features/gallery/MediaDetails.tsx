@@ -1,19 +1,15 @@
 import {
-  ActionIcon,
   Anchor,
   Badge,
   Button,
   Group,
   Image,
   Stack,
-  Table,
   Text,
-  Title,
   Tooltip,
   UnstyledButton,
 } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { Check } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router";
 
@@ -30,10 +26,9 @@ import type { FallbackFrom } from "../../../../shared/queue";
 import { titleCase } from "../../../../shared/titles";
 import { upscaleEngines } from "../../../../shared/upscale";
 import { formatBytes } from "../../ui/bytes";
-import { useCopy } from "../../ui/clipboard";
 import { compareNames } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
-import { icons } from "../../ui/icons";
+import { CopyDetail, DetailSection, DetailTable, DetailText } from "../../ui/DetailSection";
 import { useAccount, useGroupFeature } from "../auth/AccountGate";
 import { type CharacterCard, charactersQuery } from "../characters/queries";
 import { chatConversationPath } from "../chat/links";
@@ -343,34 +338,6 @@ export function useSettingsText(item: MediaItem) {
       .join("\n");
 }
 
-/** A prompt or caption with its line breaks. */
-function DetailText({ children }: { children: React.ReactNode }) {
-  return (
-    <Text size="sm" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-      {children}
-    </Text>
-  );
-}
-
-function CopyDetail({ title, text }: { title: string; text: string }) {
-  const copier = useCopy();
-  return (
-    <Tooltip label={copier.copied ? "Copied" : `Copy ${title}`}>
-      <ActionIcon
-        size="sm"
-        my={-6}
-        variant="subtle"
-        color="gray"
-        aria-label={`Copy ${title}`}
-        disabled={!text}
-        onClick={() => copier.copy(text)}
-      >
-        {copier.copied ? <Check size={14} /> : <icons.copy size={14} />}
-      </ActionIcon>
-    </Tooltip>
-  );
-}
-
 /** The shown file's size from a one-byte range request; gallery records do not store it. */
 function useMediaSize(url: string) {
   return useQuery({
@@ -385,36 +352,6 @@ function useMediaSize(url: string) {
       return response.status === 200 ? Number(response.headers.get("content-length")) || 0 : 0;
     },
   });
-}
-
-/**
- * One Details section: its heading over its content, shown in full. Prompt and Negative Prompt take
- * a Copy beside the heading, which copies `copy`. Any `after` (the prompt's thinking) follows.
- */
-function DetailSection({
-  title,
-  copy,
-  action,
-  after,
-  children,
-}: {
-  title: string;
-  copy?: string;
-  action?: React.ReactNode;
-  after?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <Stack gap={6}>
-      <Group justify="space-between" wrap="nowrap">
-        <Title order={6}>{title}</Title>
-        {copy !== undefined && <CopyDetail title={title} text={copy} />}
-        {action}
-      </Group>
-      {children}
-      {after}
-    </Stack>
-  );
 }
 
 /** A part's name within its section, such as a card's kind under References. */
@@ -660,46 +597,6 @@ function DetailsPrompt({ item }: { item: MediaItem }) {
         </DetailSection>
       )}
     </>
-  );
-}
-
-/** Label and value rows A–Z by label, unless `inOrder`, the label column dimmed. */
-function Section({
-  title,
-  rows,
-  inOrder = false,
-}: {
-  title: string;
-  rows: [string, React.ReactNode][];
-  inOrder?: boolean;
-}) {
-  if (!rows.length) return null;
-  return (
-    <DetailSection title={title}>
-      <Table
-        variant="vertical"
-        layout="fixed"
-        withRowBorders={false}
-        verticalSpacing={4}
-        horizontalSpacing={0}
-      >
-        <Table.Tbody>
-          {(inOrder ? rows : sortRows(rows)).map(([label, value]) => (
-            <Table.Tr key={label}>
-              <Table.Th w={96} bg="transparent" fw={400} c="dimmed">
-                {label}
-              </Table.Th>
-              <Table.Td
-                c={value === pendingValue ? "dimmed" : undefined}
-                style={{ overflowWrap: "anywhere" }}
-              >
-                {value}
-              </Table.Td>
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-    </DetailSection>
   );
 }
 
@@ -1110,9 +1007,12 @@ export function MediaDetails({
         </DetailSection>
       )}
       {/* Model already names its steps. */}
-      <Section title="Settings" rows={details.settings.filter(([label]) => label !== "Steps")} />
-      <Section title="Output" rows={details.output} />
-      <Section title="Timing" rows={details.timing} inOrder />
+      <DetailTable
+        title="Settings"
+        rows={details.settings.filter(([label]) => label !== "Steps")}
+      />
+      <DetailTable title="Output" rows={details.output} />
+      <DetailTable title="Timing" rows={details.timing} inOrder />
     </Stack>
   );
 }

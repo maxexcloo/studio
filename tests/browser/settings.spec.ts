@@ -923,7 +923,7 @@ test("Workers show the latest benchmark by model and can reveal its history", as
   const models = dialog.getByRole("group", { name: "Text Models", exact: true });
   await models.getByRole("checkbox", { name: "Qwen 3.8 27B", exact: true }).check();
   await expect(benchmark).toBeEnabled();
-  await dialog.getByRole("checkbox", { name: "Select All", exact: true }).check();
+  await dialog.getByRole("button", { name: "Select All", exact: true }).click();
   await expect(models.getByRole("checkbox").first()).toBeChecked();
   await benchmark.click();
   await expect(dialog).toBeHidden();

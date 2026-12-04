@@ -170,8 +170,9 @@ recur across features.
   saying why; an existing tooltip may stay. The gallery selection bar and its
   menu instead show only the actions that apply. Real failures still report.
 - A finished selection action ends the selection, keeping selected only the
-  items it failed for; opening a menu does not. Quick selects take every
-  match, not only loaded pages, and deletion confirms.
+  items it failed for; opening a menu does not. Select All is an icon with a
+  tooltip. Gallery quick selects cover every matching result. Provider quick
+  selects cover loaded matches. Deletion confirms.
 
 ### Layers, Focus & Phones
 

@@ -88,6 +88,7 @@
   place-items: center;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
   background: var(--mantine-color-body);
 }
 
@@ -98,9 +99,17 @@
 }
 
 .viewerDetails {
-  overflow: auto;
+  min-height: 0;
+  overflow: hidden;
   padding: var(--mantine-spacing-md);
+  padding-bottom: var(--studio-browser-room);
   border-inline-start: 1px solid var(--mantine-color-default-border);
+}
+
+.metadata {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 :root[data-phone=""] .viewer {

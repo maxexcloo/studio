@@ -302,9 +302,9 @@ test("Compare ▾ selects all strengths and mixes the chosen LoRAs", async ({ pa
   const detail = setup.getByRole("group", { name: "Detail Slider", exact: true });
   const soft = setup.getByRole("group", { name: "Soft Style", exact: true });
   await expect(detail.getByText("Supports -3 to 10.", { exact: true })).toBeVisible();
-  const detailAll = detail.getByRole("checkbox", { name: "Select All Strengths", exact: true });
-  const softAll = soft.getByRole("checkbox", { name: "Select All Strengths", exact: true });
-  await detailAll.check();
+  const detailAll = detail.getByRole("button", { name: "Select All", exact: true });
+  const softAll = soft.getByRole("button", { name: "Select All", exact: true });
+  await detailAll.click();
   await expect(detail.getByRole("checkbox", { name: "10", exact: true })).toBeChecked();
   await setup.getByRole("checkbox", { name: "Mix Selected LoRAs", exact: true }).check();
   await soft.getByText("0.25", { exact: true }).click();
@@ -312,17 +312,17 @@ test("Compare ▾ selects all strengths and mixes the chosen LoRAs", async ({ pa
   await expectVariantCount(page, 25);
   await expect(submitCompare(page)).not.toHaveAttribute("aria-disabled", "true");
   // An oversized set is visible as selected and stays blocked until enough strengths are removed.
-  await softAll.check();
+  await softAll.click();
   await expect(
     setup.getByText("65 variants · choose 2–26. Everything else follows the composer.", {
       exact: true,
     }),
   ).toBeVisible();
   await expect(submitCompare(page)).toHaveAttribute("aria-disabled", "true");
-  await detailAll.uncheck();
+  await detail.getByRole("button", { name: "Select None", exact: true }).click();
   await detail.getByText("0.8", { exact: true }).click();
   await detail.getByText("2", { exact: true }).click();
-  await softAll.uncheck();
+  await soft.getByRole("button", { name: "Select None", exact: true }).click();
   await soft.getByText("1", { exact: true }).click();
   await done(page);
   await expectVariantCount(page, 3);

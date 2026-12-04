@@ -22,6 +22,7 @@ import { NameWithFlags } from "./NameWithFlags";
 import { PopupTooltip } from "./PopupTooltip";
 import { PreviewList } from "./PreviewList";
 import { selectable } from "./selectable";
+import { SelectAll } from "./SelectAll";
 import { usePhone } from "./usePhone";
 
 import classes from "./DataTable.module.css";
@@ -222,13 +223,12 @@ export function DataTable<T>({
         <Table.Tr>
           {selection && (
             <Table.Th w={1}>
-              <Checkbox
-                size="sm"
-                aria-label={`Select All ${label}`}
-                checked={allSelected}
-                indeterminate={!allSelected && keys.some((key) => selection.selected.has(key))}
+              <SelectAll
+                selected={
+                  allSelected || (keys.some((key) => selection.selected.has(key)) && "mixed")
+                }
                 disabled={selection.disabled}
-                onChange={(event) => selection.onChange(keys, event.currentTarget.checked)}
+                onClick={() => selection.onChange(keys, !allSelected)}
               />
             </Table.Th>
           )}

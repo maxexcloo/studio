@@ -25,9 +25,21 @@ export interface CivitaiModelSummary {
   image?: CivitaiPicture;
   installed?: boolean;
 }
-export interface CivitaiModel extends CivitaiModelSummary {
+export interface CivitaiModel extends Omit<CivitaiModelSummary, "downloads" | "likes"> {
+  downloads?: number;
+  likes?: number;
   description: string;
   tags: string[];
+  rating?: number;
+  ratingCount?: number;
+  browsingLevel?: number;
+  permissions?: {
+    license?: string;
+    commercialUse: string[];
+    derivatives?: boolean;
+    differentLicence?: boolean;
+    withoutCredit?: boolean;
+  };
   versions: {
     id: number;
     name: string;
@@ -35,6 +47,7 @@ export interface CivitaiModel extends CivitaiModelSummary {
     publishedAt: string;
     trainedWords: string[];
     bytes: number;
+    files?: { name: string; bytes: number }[];
     installable: boolean;
     installed?: boolean;
     images: CivitaiPicture[];
@@ -48,6 +61,18 @@ export interface CivitaiImage extends CivitaiPicture {
   /** Shown on civitai.red rather than civitai.com. */
   mature: boolean;
   tags?: { id: number; name: string }[];
+  metadata?: {
+    createdAt?: string;
+    browsingLevel?: number;
+    model?: string;
+    reactions: Partial<
+      Record<"comments" | "cries" | "dislikes" | "hearts" | "laughs" | "likes", number>
+    >;
+    prompt?: string;
+    negative?: string;
+    resources?: CivitaiResource[];
+    settings?: Record<string, string | number>;
+  };
   /** The prompt and settings it was made with, where Civitai has them. */
   recipe: {
     prompt: string;
@@ -55,6 +80,22 @@ export interface CivitaiImage extends CivitaiPicture {
     settings: Record<string, unknown>;
     warnings: string[];
   } | null;
+}
+export interface CivitaiResource {
+  name?: string;
+  type?: string;
+  versionId?: number;
+  hash?: string;
+  weight?: number | null;
+}
+interface CivitaiResourceVersion {
+  id: number;
+  modelId?: number;
+  name?: string;
+  baseModel?: string;
+  model?: string;
+  type?: string;
+  mature: boolean;
 }
 interface Listing<Item> {
   items: Item[];
@@ -98,3 +139,13 @@ export const civitaiModelQuery = (page?: CivitaiModelPage) => {
     staleTime: fresh,
   });
 };
+
+export const civitaiResourceVersionQuery = (id?: number) =>
+  queryOptions({
+    queryKey: ["civitai", "model-versions", id],
+    queryFn: ({ signal }) =>
+      api<{ version: CivitaiResourceVersion }>(`/api/civitai/model-versions/${id}`, { signal }),
+    enabled: id !== undefined,
+    retry: false,
+    staleTime: fresh,
+  });

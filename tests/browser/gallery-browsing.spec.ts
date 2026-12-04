@@ -234,7 +234,7 @@ test("Select All takes every match across pages, and the search and Liked stay w
   await expect(page.getByRole("textbox", { name: "Search Gallery", exact: true })).toHaveValue(
     "Browse",
   );
-  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("button", { name: "Select All", exact: true }).click();
   const status = page.getByRole("group", { name: "Gallery Selection" }).getByRole("status");
   await expect(status).toHaveText("65 Selected");
   const quick = requests.filter((query) => query.has("select"));
@@ -243,12 +243,12 @@ test("Select All takes every match across pages, and the search and Liked stay w
   ]);
   expect(requests.filter((query) => query.get("cursor"))).toEqual([]);
   // The quick selects always show, disabled where they would change nothing.
-  await expect(page.getByRole("button", { name: "All", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Select All", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Failed", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "None", exact: true }).click();
   await expect(status).toHaveText("0 Selected");
   await expect(page.getByRole("button", { name: "None", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("button", { name: "Select All", exact: true }).click();
   await expect(status).toHaveText("65 Selected");
   if (test.info().project.use.isMobile) {
     const selection = page.getByRole("group", { name: "Gallery Selection", exact: true });
@@ -879,7 +879,7 @@ test("Retry Selected deduplicates owned jobs and retains partial failures for an
   try {
     await page.goto("/images");
     await page.getByRole("button", { name: "Select Items", exact: true }).click();
-    await page.getByRole("button", { name: "All", exact: true }).click();
+    await page.getByRole("button", { name: "Select All", exact: true }).click();
     const selection = page.getByRole("group", { name: "Gallery Selection", exact: true });
     await expect(selection.getByRole("status")).toHaveText("5 Selected");
     const retry = selectionAction(page, "Retry");
@@ -1232,7 +1232,7 @@ test("Download takes a selection of any size as one archive", async ({ page }, t
   );
   await page.goto("/images");
   await page.getByRole("button", { name: "Select Items", exact: true }).click();
-  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("button", { name: "Select All", exact: true }).click();
   const status = page.getByRole("group", { name: "Gallery Selection" }).getByRole("status");
   await expect(status).toHaveText("700 Selected");
   const [download] = await Promise.all([
@@ -1383,7 +1383,7 @@ test("Gallery selection stars, downloads and deletes only selected finished reco
   ).toBeVisible();
   await selectionAction(page, "Upscale").click();
   await expect(page.getByRole("menu")).toHaveCount(0);
-  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("button", { name: "Select All", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("3 Selected");
   await expect(selectionAction(page, "Download")).toBeVisible();
   await expect(selectionAction(page, "Share")).toHaveCount(0);
@@ -1392,7 +1392,7 @@ test("Gallery selection stars, downloads and deletes only selected finished reco
   // Each finished action ends the selection.
   await expect(page.getByRole("status")).toHaveCount(0);
   await page.getByRole("button", { name: "Select Items", exact: true }).click();
-  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("button", { name: "Select All", exact: true }).click();
   await selectionAction(page, "Delete").click();
   await page
     .getByRole("dialog", { name: "Delete Items", exact: true })
@@ -2013,7 +2013,7 @@ test("Desktop gallery controls stay available while scrolling and rating changes
     page.getByRole("button", { name: "Open image: Browse Result 0", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Select Items", exact: true }).click();
-  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("button", { name: "Select All", exact: true }).click();
   await expect(
     page.getByRole("group", { name: "Gallery Selection", exact: true }).getByRole("status"),
   ).toHaveText("90 Selected");

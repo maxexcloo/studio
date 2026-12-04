@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { EmptyState } from "./EmptyState";
 import { SearchInput } from "./SearchInput";
+import { SelectAll } from "./SelectAll";
 
 interface ChoiceGroup {
   group?: string;
@@ -44,14 +45,10 @@ export function SelectionList({
       <Stack gap="sm">
         <Group justify="space-between" wrap="nowrap">
           {choices.length > 1 && choices.length <= max ? (
-            <Checkbox
-              label="Select All"
-              checked={all}
-              indeterminate={!all && value.length > 0}
+            <SelectAll
+              selected={all || (value.length > 0 && "mixed")}
               disabled={disabled}
-              onChange={(event) =>
-                onChange(event.currentTarget.checked ? choices.map(({ value }) => value) : [])
-              }
+              onClick={() => onChange(all ? [] : choices.map(({ value }) => value))}
             />
           ) : (
             <Text size="sm" fw={500}>

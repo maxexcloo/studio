@@ -39,7 +39,15 @@ type CivitaiImage = CivitaiSourceImage & {
   url: string;
   browsingLevel?: string | number;
   nsfwLevel?: string | number;
-  stats?: { likeCount?: number; heartCount?: number };
+  createdAt?: string;
+  stats?: {
+    commentCount?: number;
+    cryCount?: number;
+    dislikeCount?: number;
+    heartCount?: number;
+    laughCount?: number;
+    likeCount?: number;
+  };
   tags?: { id: number; name: string }[];
 };
 type CivitaiModel = {
@@ -47,7 +55,12 @@ type CivitaiModel = {
   name?: string;
   type?: string;
   creator?: { username?: string };
-  stats?: { downloadCount?: number; thumbsUpCount?: number };
+  stats?: { downloadCount?: number; rating?: number; ratingCount?: number; thumbsUpCount?: number };
+  allowCommercialUse?: string[] | string;
+  allowDerivatives?: boolean;
+  allowDifferentLicense?: boolean;
+  allowNoCredit?: boolean;
+  license?: string;
   nsfw?: boolean;
   nsfwLevel?: number;
   description?: string;
@@ -129,6 +142,14 @@ function installedModels(files: InstalledFiles, entries: Catalogue, uncensored: 
   return models;
 }
 
+const asText = (value: unknown, limit = 200) =>
+  typeof value === "string" && value.trim() ? value.trim().slice(0, limit) : undefined;
+const asNumber = (value: unknown) =>
+  typeof value === "number" && Number.isFinite(value) ? value : undefined;
+const asBoolean = (value: unknown) => (typeof value === "boolean" ? value : undefined);
+const asDate = (value: unknown) =>
+  typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : undefined;
+
 const picture = (image: CivitaiImage) => ({
   url: image.url,
   thumbnailUrl: thumbnail(image.url, image.type),
@@ -183,6 +204,21 @@ function modelDetail(model: CivitaiModel, uncensored: boolean, ratings?: number)
     ...modelSummary(model, uncensored, ratings),
     description: plainText(model.description),
     tags: (Array.isArray(model.tags) ? model.tags : []).map(String).slice(0, 20),
+    downloads: asNumber(model.stats?.downloadCount),
+    likes: asNumber(model.stats?.thumbsUpCount),
+    rating: asNumber(model.stats?.rating),
+    ratingCount: asNumber(model.stats?.ratingCount),
+    browsingLevel: asNumber(model.nsfwLevel),
+    permissions: {
+      license: asText(model.license),
+      commercialUse: (Array.isArray(model.allowCommercialUse)
+        ? model.allowCommercialUse
+        : [model.allowCommercialUse]
+      ).flatMap((value) => asText(value) ?? []),
+      derivatives: asBoolean(model.allowDerivatives),
+      differentLicence: asBoolean(model.allowDifferentLicense),
+      withoutCredit: asBoolean(model.allowNoCredit),
+    },
     versions: (model.modelVersions || []).map((version) => {
       const typed = { ...version, model: { type: model.type } };
       const files = civitaiModelFiles(typed);
@@ -193,6 +229,11 @@ function modelDetail(model: CivitaiModel, uncensored: boolean, ratings?: number)
         publishedAt: version.publishedAt || "",
         trainedWords: (version.trainedWords || []).map(String).slice(0, 30),
         bytes: Math.round((files[0]?.sizeKB || 0) * 1024),
+        files: (version.files || []).flatMap(({ name, sizeKB }) =>
+          asText(name) && typeof sizeKB === "number" && Number.isFinite(sizeKB) && sizeKB >= 0
+            ? [{ name, bytes: Math.round(sizeKB * 1024) }]
+            : [],
+        ),
         installable: files.some((file) => civitaiFolder(typed, file)),
         images: (version.images || [])
           .filter((image) => modelPreviewAllowed(image, uncensored, ratings))
@@ -204,19 +245,16 @@ function modelDetail(model: CivitaiModel, uncensored: boolean, ratings?: number)
 }
 
 function imageItem(image: CivitaiImage) {
-  let recipe = null;
+  let preset: ReturnType<typeof imagePreset> | undefined;
   try {
-    const preset = imagePreset(image);
-    if (preset.prompt)
-      recipe = {
-        prompt: preset.prompt,
-        negative: preset.negative,
-        settings: preset.settings,
-        warnings: preset.warnings,
-      };
+    preset = imagePreset(image);
   } catch {
     /* An image without readable settings can still be imported. */
   }
+  const meta = preset?.sourceMetadata;
+  const rawSampler = asText(meta?.sampler ?? meta?.Sampler);
+  const rawPrompt = asText(meta?.prompt, 50000);
+  const stats = image.stats;
   return {
     id: image.id,
     ...picture(image),
@@ -229,7 +267,40 @@ function imageItem(image: CivitaiImage) {
         ({ id, name }) => Number.isSafeInteger(id) && id > 0 && typeof name === "string",
       ),
     }),
-    recipe,
+    metadata: {
+      createdAt: asDate(image.createdAt),
+      browsingLevel: mediaLevel(image) || undefined,
+      reactions: {
+        comments: asNumber(stats?.commentCount),
+        cries: asNumber(stats?.cryCount),
+        dislikes: asNumber(stats?.dislikeCount),
+        hearts: asNumber(stats?.heartCount),
+        laughs: asNumber(stats?.laughCount),
+        likes: asNumber(stats?.likeCount),
+      },
+      model: asText(meta?.Model ?? meta?.model),
+      prompt: rawPrompt !== preset?.prompt ? rawPrompt : undefined,
+      negative: !preset?.prompt ? asText(meta?.negativePrompt, 50000) : undefined,
+      settings: preset && {
+        ...(!preset.prompt && preset.settings),
+        ...(rawSampler && { sampler: rawSampler }),
+      },
+      resources: preset?.resources.map(({ versionId, name, type, hash, weight }) => ({
+        versionId: typeof versionId === "number" ? versionId : undefined,
+        name,
+        type,
+        hash,
+        weight,
+      })),
+    },
+    recipe: preset?.prompt
+      ? {
+          prompt: preset.prompt,
+          negative: preset.negative,
+          settings: preset.settings,
+          warnings: preset.warnings,
+        }
+      : null,
   };
 }
 
@@ -435,6 +506,36 @@ export function registerCivitaiBrowseRoutes(
         return owned.length ? { ...listing, installed: owned } : listing;
       }),
     );
+  directRoute(
+    app,
+    "GET",
+    "/api/civitai/model-versions/:id",
+    answer(async ({ params }, uncensored) => {
+      const id = Number(params.id);
+      if (!/^\d+$/.test(params.id) || !Number.isSafeInteger(id) || id < 1) throw unavailable();
+      const pathname = `model-versions/${id}`;
+      const version = await cached(
+        `${pathname} ${uncensored}`,
+        pathname,
+        (item: CivitaiVersion) => {
+          if (item?.id !== id || (!uncensored && item.model?.nsfw !== false)) throw unavailable();
+          return {
+            id,
+            modelId:
+              Number.isSafeInteger(item.modelId) && Number(item.modelId) > 0
+                ? item.modelId
+                : undefined,
+            name: asText(item.name),
+            baseModel: asText(item.baseModel),
+            model: asText(item.model?.name),
+            type: asText(item.model?.type),
+            mature: item.model?.nsfw === true,
+          };
+        },
+      );
+      return { version };
+    }),
+  );
   directRoute(
     app,
     "GET",

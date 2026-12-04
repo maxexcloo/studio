@@ -429,11 +429,105 @@ test("Civitai keeps only failed imports selected @shared", async ({ page }) => {
   const second = browser.getByRole("button", { name: "Image by sketcher" });
   await expect(first).toBeVisible();
   await browser.getByRole("button", { name: "Select Items" }).click();
-  await first.click();
-  await second.click();
+  await browser.getByRole("button", { name: "Select All", exact: true }).click();
   await browser.getByRole("button", { name: "Import", exact: true }).click();
   await expect(browser.getByRole("status").filter({ hasText: "1 Selected" })).toBeVisible();
   await expect(first).toHaveAttribute("aria-pressed", "false");
   await expect(second).toHaveAttribute("aria-pressed", "true");
   expect(requested).toEqual(["https://civitai.com/images/9", "https://civitai.com/images/10"]);
+});
+
+test("Civitai media shows its source settings, copyable prompts and linked resources @shared", async ({
+  page,
+}) => {
+  await fixtures(page);
+  await civitai(page);
+  await page.route("**/api/civitai/images", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            ...picture(),
+            id: 9,
+            creator: "painter",
+            baseModel: "Flux.1 D",
+            metadata: {
+              browsingLevel: 2,
+              createdAt: "2026-11-20T18:30:00Z",
+              prompt: "A heron in ink wash",
+              negative: "blurry drawing",
+              resources: [{ versionId: 70, weight: 0.65 }],
+              reactions: { hearts: 42 },
+              settings: { sampler: "Euler a" },
+            },
+            recipe: {
+              prompt: "A heron in ink wash",
+              negative: "blurry drawing",
+              settings: { cfg: 5, steps: 20, seed: "13374206912800322901" },
+              warnings: [],
+            },
+          },
+        ],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.route("**/api/civitai/model-versions/70", (route) =>
+    route.fulfill({
+      json: {
+        version: { id: 70, modelId: 7, model: "Ink Wash", name: "v2", type: "LORA" },
+      },
+    }),
+  );
+  await page.goto("/images?" + new URLSearchParams({ civitai: "/images" }));
+  await page.getByRole("button", { name: "Image by painter" }).click();
+  const viewer = page.getByRole("dialog", { name: "Image by painter" });
+  await expect(viewer.getByRole("link", { name: "Ink Wash · v2" })).toHaveAttribute(
+    "href",
+    "https://civitai.com/models/7?modelVersionId=70",
+  );
+  await expect(viewer.getByText("0.65", { exact: true })).toBeVisible();
+  await expect(viewer.getByRole("button", { name: "Copy Prompt", exact: true })).toBeVisible();
+  await expect(viewer.getByRole("button", { name: "Copy Negative Prompt" })).toBeVisible();
+  await expect(viewer.getByText("13374206912800322901")).toBeVisible();
+  await expect(viewer.getByText("Euler a")).toBeVisible();
+  await expect(viewer.getByText("PG-13")).toBeVisible();
+  await expect(viewer.getByRole("link", { name: "Open on Civitai" })).toHaveAttribute(
+    "href",
+    "https://civitai.com/images/9",
+  );
+  await expect(viewer.getByRole("button", { name: "Recreate", exact: true })).toBeVisible();
+});
+
+test("Civitai viewer steps with horizontal wheel and arrows and stops at the ends @shared", async ({
+  page,
+}) => {
+  await fixtures(page);
+  await civitai(page);
+  await page.route("**/api/civitai/images", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          { ...picture(), id: 9, creator: "painter", likes: 3 },
+          { ...picture(), id: 10, creator: "sketcher", likes: 2 },
+        ],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.goto("/images?" + new URLSearchParams({ civitai: "/images" }));
+  await page.getByRole("button", { name: "Image by painter" }).click();
+  const first = page.getByRole("dialog", { name: "Image by painter" });
+  await expect(first.getByRole("button", { name: "Previous", exact: true })).toBeDisabled();
+  const stage = first.locator('[data-zoom-mode="Fit"]');
+  await expect(stage).toBeVisible();
+  const { x, y, width, height } = (await stage.boundingBox())!;
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.wheel(80, 0);
+  const last = page.getByRole("dialog", { name: "Image by sketcher" });
+  await expect(last.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
+  await page.keyboard.press("ArrowRight");
+  await expect(last).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(first).toBeVisible();
 });

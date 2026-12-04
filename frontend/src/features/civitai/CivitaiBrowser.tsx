@@ -1,6 +1,12 @@
 import { ActionIcon, Button, Group, Text, Tooltip } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
-import { useInfiniteQuery, useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type UseInfiniteQueryResult,
+  useInfiniteQuery,
+  useIsFetching,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import {
@@ -30,6 +36,7 @@ import { icons } from "../../ui/icons";
 import { ScrollingSegments } from "../../ui/ScrollingSegments";
 import { SearchInput } from "../../ui/SearchInput";
 import { FilterChoices, FilterPopover } from "../../ui/SectionToolbar";
+import { SelectAll } from "../../ui/SelectAll";
 import { usePhone } from "../../ui/usePhone";
 import { ViewMenu } from "../../ui/ViewMenu";
 import { useAccount, useIsAdmin } from "../auth/AccountGate";
@@ -171,9 +178,34 @@ function Browser({
     );
     setText("");
   };
+  const mediaPage = page.view === "images" || page.view === "videos";
+  const mediaListing = useInfiniteQuery({
+    ...civitaiListingQuery<CivitaiImage>(search),
+    enabled: mediaPage,
+  });
+  const loaded = (mediaPage && mediaListing.data?.pages.flatMap((result) => result.items)) || [];
+  const media = needle
+    ? loaded.filter((item) =>
+        [
+          item.creator,
+          item.baseModel,
+          item.recipe?.prompt,
+          ...(item.tags ?? []).map(({ name }) => name),
+        ].some((value) => value?.toLowerCase().includes(needle)),
+      )
+    : loaded;
   const [selection, setSelection] = useState<{ listing: string; ids: Set<number> }>();
   const results = civitaiPath(search);
   const selected = selection?.listing === results ? selection.ids : undefined;
+  const allSelected = media.length > 0 && media.every(({ id }) => selected?.has(id));
+  const selectAll = () => {
+    const ids = new Set(selected);
+    for (const item of media) {
+      if (allSelected) ids.delete(item.id);
+      else ids.add(item.id);
+    }
+    setSelection({ listing: results, ids });
+  };
   const upload = useImportLink();
   const [importing, setImporting] = useState(false);
   const toggle = (id: number) => {
@@ -385,7 +417,7 @@ function Browser({
       actions={
         page.view !== "model" &&
         (selected ? (
-          <Group gap="xs" wrap="nowrap" aria-label="Civitai Selection">
+          <Group gap={2} wrap="nowrap" aria-label="Civitai Selection">
             <ActionIcon
               aria-label="Exit Selection"
               variant="subtle"
@@ -395,7 +427,12 @@ function Browser({
             >
               <icons.clear size={18} />
             </ActionIcon>
-            <Text size="sm" fw={500} role="status" style={{ whiteSpace: "nowrap" }}>
+            <SelectAll
+              selected={allSelected || (media.some(({ id }) => selected.has(id)) && "mixed")}
+              disabled={importing || !media.length}
+              onClick={selectAll}
+            />
+            <Text size="xs" fw={500} role="status" style={{ whiteSpace: "nowrap" }}>
               {selected.size} Selected
             </Text>
             <Button
@@ -442,6 +479,8 @@ function Browser({
       ) : (
         <Media
           page={page}
+          items={media}
+          listing={mediaListing}
           needle={needle}
           columns={zoom.columns}
           positions={positions.current}
@@ -520,6 +559,8 @@ function Models({
 
 function Media({
   page,
+  items,
+  listing,
   needle,
   columns,
   positions,
@@ -530,6 +571,8 @@ function Media({
   onPage,
 }: {
   page: CivitaiSearch;
+  items: CivitaiImage[];
+  listing: UseInfiniteQueryResult;
   needle: string;
   columns: number;
   positions: Map<string, number>;
@@ -539,18 +582,6 @@ function Media({
   admin: boolean;
   onPage: (page: CivitaiPage) => void;
 }) {
-  const listing = useInfiniteQuery(civitaiListingQuery<CivitaiImage>(page));
-  const loaded = listing.data?.pages.flatMap((result) => result.items) ?? [];
-  const items = needle
-    ? loaded.filter((item) =>
-        [
-          item.creator,
-          item.baseModel,
-          item.recipe?.prompt,
-          ...(item.tags ?? []).map(({ name }) => name),
-        ].some((value) => value?.toLowerCase().includes(needle)),
-      )
-    : loaded;
   const label = page.view === "videos" ? "Videos" : "Images";
   const [openId, setOpenId] = useState<number>();
   const opened = items.findIndex(({ id }) => id === openId);
@@ -587,8 +618,9 @@ function Media({
         <CivitaiMedia
           item={items[opened]}
           admin={admin}
-          onPrevious={previous && (() => setOpenId(previous.id))}
-          onNext={next && (() => setOpenId(next.id))}
+          previous={previous}
+          next={next}
+          onMove={setOpenId}
           onPage={(target) => {
             setOpenId(undefined);
             onPage(target);

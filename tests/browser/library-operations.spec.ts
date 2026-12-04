@@ -757,7 +757,7 @@ test("Bulk accepting visible substitutes keeps the failed choice selected for re
     exact: true,
   });
   const accept = page.getByRole("button", { name: "Accept Selected", exact: true });
-  await table.getByRole("checkbox", { name: "Select All Substitutes", exact: true }).check();
+  await table.getByRole("button", { name: "Select All", exact: true }).click();
   await expect(first).toBeChecked();
   await expect(second).toBeChecked();
   await expect(third).toBeHidden();
