@@ -1,0 +1,90 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"path/filepath"
+
+	_ "modernc.org/sqlite"
+)
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+type Store struct {
+	read, write *sql.DB
+}
+
+func Open(ctx context.Context, path string) (*Store, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	dsn := url.URL{Scheme: "file", Path: path}
+	dsn.RawQuery = url.Values{"_pragma": {"foreign_keys(ON)", "busy_timeout(5000)", "synchronous(NORMAL)"}}.Encode()
+	return open(ctx, "sqlite", dsn.String())
+}
+
+func open(ctx context.Context, driver, dsn string) (*Store, error) {
+	write, err := sql.Open(driver, dsn)
+	if err != nil {
+		return nil, err
+	}
+	read, err := sql.Open(driver, dsn)
+	if err != nil {
+		write.Close()
+		return nil, err
+	}
+	write.SetMaxOpenConns(1)
+	read.SetMaxOpenConns(4)
+	s := &Store{read: read, write: write}
+	if err := s.migrate(ctx); err != nil {
+		s.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *Store) Close() {
+	s.read.Close()
+	s.write.Close()
+}
+
+func (s *Store) migrate(ctx context.Context) error {
+	if _, err := s.write.ExecContext(ctx, "PRAGMA journal_mode = WAL"); err != nil {
+		return err
+	}
+	tx, err := s.write.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var version int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	files, err := fs.Glob(migrations, "migrations/*.sql")
+	if err != nil {
+		return err
+	}
+	if version > len(files) {
+		return fmt.Errorf("SQLite schema version %d is newer than this Studio binary", version)
+	}
+	for i, name := range files[version:] {
+		query, err := migrations.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, string(query)); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", version+i+1)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}

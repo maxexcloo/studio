@@ -1,0 +1,25 @@
+# Set STUDIO_CONFIG to the path of your copy of this file.
+listen: "0.0.0.0:8787"
+public-url: http://localhost:8787
+data-dir: /data
+
+auth:
+  # Use single-user only on a trusted local interface. For OIDC, use an HTTPS public-url.
+  mode: single-user
+  # issuer: https://login.example.org
+  # client-id: studio
+  # client-secret-env: STUDIO_OIDC_CLIENT_SECRET
+
+radiance:
+  url: http://radiance:8000
+  api-key-env: RADIANCE_API_KEY
+
+plugins:
+  chat: { enabled: false }
+  civitai: { enabled: false }
+  cloud: { enabled: false }
+  compare: { enabled: false }
+  dream: { enabled: false }
+  library: { enabled: false }
+  mcp: { enabled: false }
+  reddit: { enabled: false }

@@ -1,0 +1,111 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"time"
+)
+
+type Media struct {
+	ID        int64           `json:"id"`
+	AccountID int64           `json:"-"`
+	Kind      string          `json:"kind"`
+	Path      string          `json:"-"`
+	Width     int             `json:"width"`
+	Height    int             `json:"height"`
+	Duration  float64         `json:"duration"`
+	MIME      string          `json:"mime"`
+	Prompt    string          `json:"prompt"`
+	Model     string          `json:"model"`
+	Params    json.RawMessage `json:"params"`
+	ParentID  *int64          `json:"parentId,omitempty"`
+	SetID     string          `json:"setId"`
+	DeletedAt *int64          `json:"deletedAt,omitempty"`
+	CreatedAt int64           `json:"createdAt"`
+}
+
+const mediaColumns = "id, account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, deleted_at"
+
+type scanner interface {
+	Scan(...any) error
+}
+
+func scanMedia(row scanner) (Media, error) {
+	var m Media
+	var params string
+	err := row.Scan(&m.ID, &m.AccountID, &m.Kind, &m.Path, &m.Width, &m.Height, &m.Duration,
+		&m.MIME, &m.Prompt, &m.Model, &params, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt)
+	m.Params = json.RawMessage(params)
+	return m, err
+}
+
+func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
+	m.CreatedAt = time.Now().UnixMilli()
+	return tx.QueryRowContext(ctx, `
+		INSERT INTO media (account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		m.AccountID, m.Kind, m.Path, m.Width, m.Height, m.Duration, m.MIME, m.Prompt, m.Model,
+		string(m.Params), m.ParentID, m.SetID, m.CreatedAt).Scan(&m.ID)
+}
+
+func (s *Store) Media(ctx context.Context, account, id int64) (Media, error) {
+	return scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id = ? AND id = ?", account, id))
+}
+
+func (s *Store) ListMedia(ctx context.Context, account, before int64, limit int, trash bool) ([]Media, error) {
+	rows, err := s.read.QueryContext(ctx, "SELECT "+mediaColumns+
+		" FROM media WHERE account_id = ? AND id < ? AND (deleted_at IS NOT NULL) = ? ORDER BY id DESC LIMIT ?", account, before, trash, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []Media{}
+	for rows.Next() {
+		m, err := scanMedia(rows)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, m)
+	}
+	return list, rows.Err()
+}
+
+func (s *Store) TrashMedia(ctx context.Context, account, id int64) (Media, error) {
+	return scanMedia(s.write.QueryRowContext(ctx, "UPDATE media SET deleted_at = ? WHERE account_id = ? AND id = ? AND deleted_at IS NULL RETURNING "+mediaColumns,
+		time.Now().UnixMilli(), account, id))
+}
+
+func (s *Store) RestoreMedia(ctx context.Context, account, id, oldest int64) (Media, error) {
+	return scanMedia(s.write.QueryRowContext(ctx, "UPDATE media SET deleted_at = NULL WHERE account_id = ? AND id = ? AND deleted_at > ? RETURNING "+mediaColumns,
+		account, id, oldest))
+}
+
+func (s *Store) ExpiredMedia(ctx context.Context, cutoff int64) ([]Media, error) {
+	rows, err := s.read.QueryContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE deleted_at <= ? ORDER BY deleted_at LIMIT 100", cutoff)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Media{}
+	for rows.Next() {
+		m, err := scanMedia(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, m)
+	}
+	return items, rows.Err()
+}
+
+func (s *Store) PurgeMedia(ctx context.Context, account, id, cutoff int64) (string, error) {
+	var path string
+	err := s.write.QueryRowContext(ctx, "DELETE FROM media WHERE account_id = ? AND id = ? AND deleted_at <= ? RETURNING path", account, id, cutoff).Scan(&path)
+	return path, err
+}
+
+func (s *Store) MediaPathInUse(ctx context.Context, path string) (bool, error) {
+	var exists bool
+	err := s.read.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM media WHERE path = ?)", path).Scan(&exists)
+	return exists, err
+}
