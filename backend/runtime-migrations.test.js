@@ -53,6 +53,7 @@ test("the migrations route answers administrators with every step's plan, and lo
     `[migrations] Dry run: ${step}: 0 nothing to do`,
     `[migrations] Apply: ${step}: 0 nothing to do`,
   ]);
+  assert.deepEqual(fs.readdirSync(dataDir), []);
 });
 
 test("a collision with a canonical gallery slot leaves every row untouched", async (t) => {

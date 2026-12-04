@@ -1,6 +1,5 @@
 import { directRoute } from "./domain/direct-route.ts";
 import { migrateGalleryOutputIndexes } from "./gallery/output-index-migration.ts";
-import { invalidateGallery } from "./gallery/store.ts";
 import type { adminRefusal as requireAdministrator } from "./http/route-access.ts";
 import { logger } from "./runtime/crash-log.ts";
 
@@ -15,7 +14,7 @@ type MigrationStep = {
   online?: boolean;
   run(dataDir: string, options?: { apply: boolean }): MigrationResult | Promise<MigrationResult>;
   changes(plan: MigrationResult): number;
-  reload?(dataDir: string): void;
+  reload?(dataDir: string): void | Promise<void>;
 };
 
 /**
@@ -33,7 +32,7 @@ const steps: MigrationStep[] = [
     online: true,
     run: migrateGalleryOutputIndexes,
     changes: (plan) => Number(plan.updates),
-    reload: () => invalidateGallery(),
+    reload: async () => (await import("./gallery/store.ts")).invalidateGallery(),
   },
 ];
 
@@ -55,7 +54,7 @@ export async function runtimeMigrations(dataDir: string, { apply = false, online
         continue;
       }
       results[step.name] = await step.run(dataDir, { apply });
-      if (apply && results[step.name].applied) step.reload?.(dataDir);
+      if (apply && online && results[step.name].applied) await step.reload?.(dataDir);
     } catch (error) {
       throw new Error(`${step.name}: ${(error as Error).message}`, { cause: error });
     }
