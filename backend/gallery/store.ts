@@ -221,7 +221,7 @@ const enrichment = new Set([
   "title",
 ]);
 
-function changed({
+export function invalidateGallery({
   enriched = false,
   items,
 }: { enriched?: boolean; items?: readonly { ownerId?: string }[] } = {}) {
@@ -692,7 +692,7 @@ export function putGalleryItems(items: readonly GalleryWrite[], { enriched = fal
     }
     if (!enriched) markSourcesViewed(items);
   });
-  changed({ enriched, items });
+  invalidateGallery({ enriched, items });
 }
 
 function markViewed(ownerId: string, id: string) {
@@ -743,7 +743,7 @@ export function setGalleryResultMetadata(
     statement(
       "UPDATE studio_gallery SET value = json_remove(value, '$.resultMetadata') WHERE key = ?",
     ).run(key);
-  changed({ items: [item] });
+  invalidateGallery({ items: [item] });
   return hasMetadata ? { ...rest, resultMetadata: metadata } : rest;
 }
 
@@ -759,7 +759,7 @@ export function forgetGalleryItems(items: readonly GalleryWrite[]) {
     );
   });
   for (const key of keys) live.delete(key);
-  changed({ items });
+  invalidateGallery({ items });
 }
 
 /** Each account's result numbers (domain/result-numbers.ts), shown on its gallery items. */
@@ -818,7 +818,7 @@ function persistHiddenMarkers(value: Record<string, unknown>) {
 }
 
 function saveHiddenGalleryIds() {
-  changed();
+  invalidateGallery();
   fs.mkdirSync(dataDir, { recursive: true });
   persistHiddenMarkers(Object.fromEntries(hiddenGalleryIds));
 }

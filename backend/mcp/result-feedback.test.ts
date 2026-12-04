@@ -16,10 +16,13 @@ const { directRoute } = await import("../domain/direct-route.ts");
 const { Store } = await import("../domain/store.ts");
 const { setGallery } = await import("../fixtures/gallery.ts");
 const { registerGalleryReadRoutes } = await import("../gallery/routes.ts");
-const { hideGalleryItems, setGalleryRatings } = await import("../gallery/store.ts");
+const { addGalleryItems, hideGalleryItems, setGalleryRatings } =
+  await import("../gallery/store.ts");
 const { mediaPath, mediaSubfolder, mediaUrls } = await import("../persistence/media-paths.ts");
 const { openDatabase } = await import("../persistence/runtime.ts");
+const { runtimeMigrations } = await import("../runtime-migrations.ts");
 const { McpMedia } = await import("./media.ts");
+const { publicResultPage } = await import("./public-pages.ts");
 const { registerResultTools } = await import("./results.ts");
 const { createMcpDomainRequest, resolveSignedMcpResult } = await import("./studio-requests.ts");
 
@@ -125,7 +128,9 @@ test("MCP reads current ratings through the production gallery route without exp
     resolveOutput: (value, signal) => media.resolve(alice.id, scope, value, { signal }),
     reviewWaitSeconds: 0,
   });
-  type GalleryPage = { items: { index: number; rating?: string; prompt?: string }[] };
+  type GalleryPage = {
+    items: { id: string; index?: number; url: string; rating?: string; prompt?: string }[];
+  };
   const read = (query = ""): Promise<GalleryPage> =>
     media.request("GET", `/api/gallery/jobs/${jobId}${query}`, undefined, alice.id);
   assert.deepEqual(
@@ -199,4 +204,90 @@ test("MCP reads current ratings through the production gallery route without exp
   hideGalleryItems([items[1]]);
   assert.equal(await resolveSignedMcpResult(claims.owner, claims.jobId, claims.index), null);
   await assert.rejects(media.download(alice.id, jobId, 1), /available output/);
+
+  const legacyJob = "legacy-job-22";
+  const { index: _firstIndex, ...first } = output(10, { jobId: legacyJob, id: legacyJob });
+  const { index: _secondIndex, ...second } = output(11, { jobId: legacyJob, id: `${legacyJob}-2` });
+  const current = output(12, { jobId: legacyJob, index: 3 });
+  addGalleryItems([first, second, current]);
+  media.adopt(alice.id, scope, { jobs: [legacyJob] });
+  const legacyRead = (): Promise<GalleryPage> =>
+    media.request("GET", `/api/gallery/jobs/${legacyJob}`, undefined, alice.id);
+  const before = (await legacyRead()).items;
+  const knownIndexes = new Map([
+    [first.id, 0],
+    [second.id, 2],
+    [current.id, 3],
+  ]);
+  assert.deepEqual(
+    before.map(({ index }) => index),
+    [undefined, undefined, 3],
+  );
+
+  const link = (index: number) =>
+    media.links.seal("v2", {
+      audience: media.publicUrl,
+      owner: alice.id,
+      jobId: legacyJob,
+      index,
+    });
+  const open = (token: string) => {
+    const { owner, jobId, index } = media.links.claims(token);
+    assert.ok(jobId !== undefined && index !== undefined);
+    return media.signedResult(owner, jobId, index);
+  };
+  const working = link(3);
+  const old = link(2);
+  const original = await open(working);
+  // Watch pages used the historical indexes. Direct signed reads already required a saved index.
+  await assert.rejects(open(old), /unavailable/);
+  const watch = media.links.seal("p2", {
+    audience: media.publicUrl,
+    owner: alice.id,
+    jobId: legacyJob,
+    page: true,
+  });
+  const watchClaims = media.links.claims(watch);
+  const request = media.request.bind(media);
+  const legacy = t.mock.method(media, "request", async (...args: Parameters<typeof request>) => {
+    const payload = await request(...args);
+    return args[1] === `/api/gallery/jobs/${legacyJob}`
+      ? { items: before.map((item) => ({ ...item, index: knownIndexes.get(item.id) })) }
+      : payload;
+  });
+  const legacyPage = await publicResultPage(media, watchClaims, { internal: true });
+  legacy.mock.restore();
+  const legacyHrefs = (page: string) =>
+    [...page.matchAll(/<a href="([^"]+)"><img/g)].map(([, href]) => href);
+  assert.equal(legacyHrefs(legacyPage).length, 3);
+
+  const step = "gallery-output-indexes-v1";
+  const plan = (await runtimeMigrations(dataDir, { online: true }))[step];
+  assert.deepEqual(plan, { missing: 2, updates: 2, conflicts: [], applied: false });
+  assert.deepEqual((await legacyRead()).items, before);
+  assert.deepEqual((await runtimeMigrations(dataDir, { apply: true, online: true }))[step], {
+    ...plan,
+    applied: true,
+  });
+  const after = (await legacyRead()).items;
+  const outputSlots = (items: GalleryPage["items"]) =>
+    items.map(({ id, index, url }) => ({ id, index, url }));
+  assert.deepEqual(
+    outputSlots(after),
+    outputSlots(before.map((item) => ({ ...item, index: knownIndexes.get(item.id) }))).sort(
+      (a, b) => a.index! - b.index!,
+    ),
+  );
+  assert.deepEqual(await open(working), original);
+  assert.equal((await open(old)).file, mediaPath("feedback-11.png", mediaSubfolder(alice.id)));
+  assert.deepEqual(
+    legacyHrefs(await publicResultPage(media, watchClaims, { internal: true })).sort(),
+    legacyHrefs(legacyPage).sort(),
+  );
+  assert.deepEqual((await runtimeMigrations(dataDir, { apply: true, online: true }))[step], {
+    missing: 0,
+    updates: 0,
+    conflicts: [],
+    applied: false,
+  });
 });

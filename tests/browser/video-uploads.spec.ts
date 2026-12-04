@@ -11,18 +11,19 @@ import {
   showOnly,
   showUploads,
   stamp,
-  videoClip,
   viewerAction,
 } from "./fixtures";
-
-const clip = videoClip();
-test.skip(!clip, "Video encoder unavailable");
+import { readVideoClip } from "./media/video";
 
 test("A video uploads as a reference, and Recreate runs an upload's suggested prompt as its version", async ({
   page,
+  browserName,
   isMobile,
 }) => {
   const state = await fixtures(page);
+  const webm = readVideoClip("chromium");
+  const upload = { name: "clip.webm", mimeType: webm.mimeType, buffer: webm.buffer };
+  const { dataUrl } = readVideoClip(browserName);
   const uploads: string[] = [];
   await page.route("**/api/reference-assets/upload", (route) => {
     uploads.push(route.request().postDataBuffer()?.toString("latin1") || "");
@@ -45,9 +46,7 @@ test("A video uploads as a reference, and Recreate runs an upload's suggested pr
   await create(page);
   const picker = await openReferenceChoices(page);
   await showUploads(page);
-  await picker
-    .locator('input[type="file"]')
-    .setInputFiles({ name: "clip.webm", mimeType: "video/webm", buffer: clip! });
+  await picker.locator('input[type="file"]').setInputFiles(upload);
   await expect.poll(() => uploads.length).toBe(1);
   expect(uploads[0]).toContain("Content-Type: video/webm");
   await expect(page.getByRole("img", { name: "Reference 1", exact: true }).first()).toBeVisible();
@@ -57,17 +56,14 @@ test("A video uploads as a reference, and Recreate runs an upload's suggested pr
     uploaded: true,
     type: "video",
     status: "done",
-    url: "/test-media/clip.webm",
+    url: dataUrl,
     thumbnailUrl: image,
     prompt: "",
     suggestedPrompt: "A lighthouse at dusk, waves breaking",
-    width: 160,
-    height: 90,
+    width: 32,
+    height: 18,
     createdAt: stamp,
   });
-  await page.route("**/test-media/clip.webm", (route) =>
-    route.fulfill({ contentType: "video/webm", body: clip! }),
-  );
   const recreated: unknown[] = [];
   await page.route("**/api/gallery/recreate", (route) => {
     recreated.push(route.request().postDataJSON());
@@ -100,9 +96,7 @@ test("A video uploads as a reference, and Recreate runs an upload's suggested pr
   // This video model starts from a picture: the clip's first frame.
   await openReferenceChoices(page);
   await showUploads(page);
-  await picker
-    .locator('input[type="file"]')
-    .setInputFiles({ name: "clip.webm", mimeType: "video/webm", buffer: clip! });
+  await picker.locator('input[type="file"]').setInputFiles(upload);
   await expect.poll(() => uploads.length).toBe(2);
   // Placing the upload can return phones to the stack by itself.
   await expect(page.getByRole("img", { name: "Reference 1", exact: true }).first()).toBeVisible();

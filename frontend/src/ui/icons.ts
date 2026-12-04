@@ -48,6 +48,7 @@ import {
   ImagePlus,
   ImageUp,
   ImageUpscale,
+  Images,
   Import,
   Info,
   KeyRound,
@@ -211,6 +212,8 @@ export const icons = {
   /** Shared model files: checkpoints, diffusion models, text encoders and VAEs. */
   files: Boxes,
   filter: ListFilter,
+  /** Opening the related results together in the gallery. */
+  gallery: Images,
   /** An access group and the grants it holds. */
   group: Shield,
   /** A prompting guide (Library › Guides). */

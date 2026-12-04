@@ -61,6 +61,22 @@
   object-fit: cover;
 }
 
+.button[data-fit] .media {
+  position: absolute;
+  inset: 0;
+  object-fit: contain;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(20px) brightness(0.48);
+  transform: scale(1.15);
+}
+
 .media[data-replacement] {
   position: absolute;
   inset: 0;

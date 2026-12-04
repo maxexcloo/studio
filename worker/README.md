@@ -23,8 +23,8 @@ switch the model-library deployment image to that tag and keep its service, toke
 ## Standalone Upscale
 
 Run the separate `ghcr.io/maxexcloo/studio-upscale-worker:sha-<commit>` image for one
-engine per worker. It uses AMD's ROCm PyTorch image and starts Studio's HTTP
-worker directly. To build it locally, run
+engine per worker. It bundles ROCm and PyTorch and starts Studio's HTTP worker
+directly. To build it locally, run
 `docker build -f worker/upscale/Dockerfile -t studio-upscale-worker .`.
 To publish a candidate for the current `main` commit, dispatch Upscale Worker
 on `main` in GitHub Actions.

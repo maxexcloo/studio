@@ -1,26 +1,22 @@
 import { expect, test } from "@playwright/test";
 
-import { fixtures, stamp, videoClip, viewerAction } from "./fixtures";
+import { fixtures, stamp, viewerAction } from "./fixtures";
+import { readVideoClip } from "./media/video";
 
-const clip = videoClip();
-test.skip(!clip, "Video encoder unavailable");
-
-test("A video's Edit menu reverses it into a new version", async ({ page }) => {
+test("A video's Edit menu reverses it into a new version", async ({ browserName, page }) => {
   const state = await fixtures(page);
+  const { dataUrl } = readVideoClip(browserName);
   state.gallery.push({
     id: "clip",
     jobId: "job-clip",
     type: "video",
     status: "done",
-    url: "/test-media/clip.webm",
+    url: dataUrl,
     prompt: "A rolling wave",
-    width: 160,
-    height: 90,
+    width: 32,
+    height: 18,
     createdAt: stamp,
   });
-  await page.route("**/test-media/clip.webm", (route) =>
-    route.fulfill({ contentType: "video/webm", body: clip! }),
-  );
   const edits: unknown[] = [];
   await page.route("**/api/gallery/video-edit", (route) => {
     edits.push(route.request().postDataJSON());
@@ -31,6 +27,8 @@ test("A video's Edit menu reverses it into a new version", async ({ page }) => {
   });
   await page.goto("/videos");
   await page.getByRole("button", { name: "Open video: Rolling Wave", exact: true }).click();
+  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
+  await expect(viewer.locator("video")).toHaveJSProperty("videoWidth", 32);
   await viewerAction(page, "Edit");
   await page.getByRole("menuitem", { name: "Reverse", exact: true }).click();
   await expect(

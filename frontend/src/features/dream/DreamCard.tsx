@@ -265,7 +265,7 @@ export function DreamCard({
         ) : (
           <DeckMedia
             item={member}
-            videoSlot={top ? "deck" : undefined}
+            hostVideo={top}
             onDisplayed={top && visible ? onDisplayed : undefined}
           />
         )}

@@ -1,11 +1,12 @@
 import { directRoute } from "./domain/direct-route.ts";
+import { migrateGalleryOutputIndexes } from "./gallery/output-index-migration.ts";
 import type { adminRefusal as requireAdministrator } from "./http/route-access.ts";
 import { logger } from "./runtime/crash-log.ts";
 
 type MigrationResult = Record<string, unknown> & {
   applied?: boolean;
-  conflicts?: unknown[];
-  failed?: unknown[];
+  conflicts?: readonly unknown[];
+  failed?: readonly unknown[];
   refused?: string;
 };
 type MigrationResults = Record<string, MigrationResult>;
@@ -14,7 +15,7 @@ type MigrationStep = {
   online?: boolean;
   run(dataDir: string, options?: { apply: boolean }): MigrationResult | Promise<MigrationResult>;
   changes(plan: MigrationResult): number;
-  reload?(dataDir: string): void;
+  reload?(dataDir: string): void | Promise<void>;
 };
 
 /**
@@ -26,7 +27,15 @@ type MigrationStep = {
  * and cannot reload, so it needs Studio stopped.
  */
 // Applied steps are removed once the live data folder has them; Git history keeps them.
-const steps: MigrationStep[] = [];
+const steps: MigrationStep[] = [
+  {
+    name: "gallery-output-indexes-v1",
+    online: true,
+    run: migrateGalleryOutputIndexes,
+    changes: (plan) => Number(plan.updates),
+    reload: async () => (await import("./gallery/store.ts")).invalidateGallery(),
+  },
+];
 
 const stopped =
   "Needs Studio stopped: run migrate-runtime against the data folder (CONFIGURATION.md, Data & Migrations).";
@@ -46,7 +55,7 @@ export async function runtimeMigrations(dataDir: string, { apply = false, online
         continue;
       }
       results[step.name] = await step.run(dataDir, { apply });
-      if (apply && results[step.name].applied) step.reload?.(dataDir);
+      if (apply && online && results[step.name].applied) await step.reload?.(dataDir);
     } catch (error) {
       throw new Error(`${step.name}: ${(error as Error).message}`, { cause: error });
     }
@@ -62,11 +71,13 @@ function summary(results: MigrationResults, apply: boolean) {
         const count = steps.find((step) => step.name === name)?.changes(result) ?? 0;
         const outcome = result.refused
           ? "refused (needs Studio stopped)"
-          : apply && result.applied && count
-            ? "applied"
-            : count
-              ? "planned"
-              : "nothing to do";
+          : result.conflicts?.length
+            ? `${result.conflicts.length} conflicts`
+            : apply && result.applied && count
+              ? "applied"
+              : count
+                ? "planned"
+                : "nothing to do";
         return `${name}: ${count} ${outcome}`;
       })
       .join("; ") || "no steps pending"

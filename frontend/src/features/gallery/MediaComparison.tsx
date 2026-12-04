@@ -71,7 +71,11 @@ export function MediaComparison({
   };
 
   return (
-    <div className={classes.layout} data-vertical={vertical || undefined}>
+    <div
+      className={classes.layout}
+      data-vertical={vertical || undefined}
+      data-in-page={inPage || undefined}
+    >
       {captions &&
         (vertical ? (
           name(second.label)

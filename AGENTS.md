@@ -9,13 +9,13 @@
 - User-facing text calls generation profiles models; code, APIs and stored data keep `profile`.
 - Keep externally used names stable: MCP tool names (lowercase snake_case with lowercase titles, such as `generate` and `upload_link`), `/api` routes, the profile file format and result links, including the `heiss-mcp-result-link-v2` sealing label.
 - Studio owns live generation profiles, prompting guides, prompt styles and model/LoRA catalogue definitions in its runtime data folder, including uncensored content. Administrators edit and approve them in Studio. Live data is the only source: the samples in `config/profiles/`, the built-in prompt styles and the writer instructions in `backend/prompt-instruction-defaults.ts` seed only a data folder that has never held them, so a changed seed reaches production only once saved in Library, and the seeds stay censored-only with an uncensored style as a flag on administrator data.
-- The whole repository is AGPL-3.0 (`LICENSE`). Keep the MIT notices for HEISS UI, J-AI Studio and MantineHub in `NOTICE`, shipped in both images, and their credits in Settings › About and `README.md`.
+- The whole repository is AGPL-3.0 (`LICENSE`). Keep the MIT notices for HEISS UI, J-AI Studio and MantineHub in `NOTICE`, shipped in every image, and their credits in Settings › About and `README.md`.
 - Read [UI Patterns](#ui-patterns) before UI work. Keep that section to cross-cutting interaction rules and apply each rule everywhere it occurs.
 
 ## Delivery
 
 - The container image on GHCR, built and verified by CI, is the only delivery. There is no `docs/` website, desktop launcher, packaged download, self-updater or release signing; do not add them.
-- Studio builds the app, `studio-worker` and `studio-upscale-worker` images. Deployment configuration belongs to kubelab (`apps/base/studio`). Radiance is the default on both GPUs. Starting a parked ComfyUI workload requires placement approval in Settings › Workers or MCP. Preserve accepted jobs and the administrator's intended placement when workloads swap.
+- Deployment configuration belongs to kubelab (`apps/base/studio`). Radiance is the default on both GPUs. Starting a parked ComfyUI workload requires placement approval in Settings › Workers or MCP. Preserve accepted jobs and the administrator's intended placement when workloads swap.
 - Every green `main` commit publishes images and deploys through kubelab. CI owns versioning and releases: a `main` commit whose tree a pull request run already verified releases that run's image without rebuilding or retesting it, and Release opens kubelab's `studio-release` pull request to bump the Studio and worker tags. Deploy tracks it until Kubelab's Check passes and the pull request merges. If Deploy fails or `KUBELAB_TOKEN` is missing, tick the manual-run box on kubelab's Dependency Dashboard (issue 23) so the hosted Renovate app deploys the release instead.
 - Open a pull request for large changes. Merge only what is ready for production, including any real-model verification it needs.
 - Single-user mode keeps working for local development.
@@ -225,9 +225,7 @@ recur across features.
   `floating`. Their heading (`PopupHeading`, or the sheet's header beside
   Close) is one row: the title and any count, then any saved record's
   `SavedName` combobox filling the row with its Save and ⋯ menu, then compact
-  subtle record actions (Remove). Their footer holds at most one
-  leading action that adds content (Add), then Clear and the primary; choices
-  apply as made, so the footer ends with Done where there is no other primary.
+  subtle record actions (Remove). Choices apply as made.
 - On phones, overlays keep their actions at the bottom and always in sight:
   full-screen dialogs and sheets take the page's solid surface and pin their
   `DialogFooter` above the safe area while the content between scrolls, with
@@ -314,8 +312,8 @@ recur across features.
   an MCP token shows only to its own account, hidden until Show.
 - Typing must not rerender unchanged media or history; shared provider
   commands retain their identity.
-- Account groups own grants. Runtime definition edits retain administrator
-  approval and conflict handling; read back saved changes.
+- Account groups own grants. Runtime definition edits retain conflict handling.
+  Read back saved changes.
 - Failed forms show their mutation error inline. Other failures, including a
   view's background load (`useFailureBanner`), use the `MutationCache` default
   notification; avoid duplicate error surfaces. Alerts are quiet and timed.

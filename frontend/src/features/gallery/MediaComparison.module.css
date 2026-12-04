@@ -55,6 +55,9 @@
   position: absolute;
   inset: 0;
 }
+.layout[data-in-page] .original {
+  background: var(--mantine-color-black);
+}
 .divider {
   position: absolute;
   top: 0;

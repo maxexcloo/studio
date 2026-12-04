@@ -4,6 +4,7 @@ import type { ComparisonRating } from "../../../../shared/compare";
 import { titleCase } from "../../../../shared/titles";
 import { api } from "../../api";
 import type { MediaItem } from "../../types";
+import { mediaTitle } from "../gallery/mediaLabels";
 import { finished } from "../gallery/MediaTile";
 
 export interface ComparisonLocationState {
@@ -61,8 +62,15 @@ export const comparisonTitle = ({
   title,
   axis,
   dream,
-}: Pick<Comparison, "title" | "axis" | "dream">) =>
-  title || dream?.question || (axis ? `Which ${titleCase(axis)}?` : "Compare");
+  variants,
+}: Pick<Comparison, "title" | "axis" | "dream" | "variants">) => {
+  const item = variants.find(({ item }) => item)?.item;
+  return (
+    title ||
+    dream?.question ||
+    (axis ? `Which ${titleCase(axis)}?` : item ? mediaTitle(item) : "Compare")
+  );
+};
 
 /** Compare Again recreates finished images, with the winner first. */
 export const againItems = ({ variants, winnerItemId }: Comparison) =>

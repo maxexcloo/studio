@@ -10,9 +10,8 @@ import { type PairAnswer, comparisonVotes } from "./queries";
 export type Verdict = "discard" | "keep" | "variations" | "like" | "refine" | "more";
 export type ComparisonViewerChoice = PairAnswer | "keep" | "like";
 
-/** One way to judge the top card, as the deck's bar and the viewer's bar both offer it. */
-export interface Choice {
-  choice: Verdict | PairAnswer | "like-all";
+interface ViewerChoice {
+  choice: Verdict | PairAnswer;
   /** The viewer's action id, which its keyboard shortcuts find (E Edit, F Like). */
   id: string;
   label: string;
@@ -23,10 +22,10 @@ export interface Choice {
 }
 
 /**
- * A card's verdicts as every surface names them: Pass dislikes it (Deny All on a set, Dislike when
+ * A viewer's verdict labels: Pass dislikes it (Deny All on a set, Dislike when
  * rating the gallery), Accept keeps it unrated and Like accepts and rates it.
  */
-export function verdictLabels(card: DeckCard) {
+function verdictLabels(card: DeckCard) {
   return {
     discard: card.kind === "library" ? "Dislike" : card.kind === "set" ? "Deny All" : "Pass",
     like: "Like",
@@ -34,16 +33,8 @@ export function verdictLabels(card: DeckCard) {
   };
 }
 
-/**
- * The top card's choices, in groups: a comparison's Pass, sides and Accept; a single card's Edit,
- * Variations and More Like This, then its verdicts. These iteration choices need a Dream image.
- */
-export function dreamChoices(
-  card: DeckCard,
-  singleImageComparison = false,
-  marked = false,
-): Choice[][] {
-  if (card.kind === "pair" && !singleImageComparison && !marked)
+function viewerChoiceGroups(card: DeckCard, singleImageComparison = false): ViewerChoice[][] {
+  if (card.kind === "pair" && !singleImageComparison)
     return [
       [
         { choice: "neither", id: "neither", label: "Pass", icon: icons.passAll },
@@ -57,18 +48,11 @@ export function dreamChoices(
       ],
     ];
   const labels = verdictLabels(card);
-  const ratings: Choice[] = [
+  const ratings: ViewerChoice[] = [
     { choice: "discard", id: "discard", label: labels.discard, icon: icons.dislike, main: true },
     { choice: "like", id: "like", label: labels.like, icon: icons.like, main: true },
     { choice: "keep", id: "keep", label: labels.keep, icon: icons.keep, main: true, primary: true },
   ];
-  if (card.kind === "pair" && marked)
-    return [
-      [
-        { choice: "neither", id: "neither", label: "Pass All", icon: icons.passAll },
-        ...ratings.slice(1).map((choice) => ({ ...choice, label: `${choice.label} Marked` })),
-      ],
-    ];
   // An image comparison in fullscreen judges the image shown, between Pass and Accept for every
   // side at the edges.
   if (card.kind === "pair") {
@@ -94,8 +78,8 @@ export function dreamChoices(
 
 /** A choice as a bar action; `emphasis` sets the ratings apart, Accept filled. */
 const action =
-  (act: (choice: Choice["choice"]) => void, emphasis = false) =>
-  (choice: Choice): Action => ({
+  (act: (choice: ViewerChoice["choice"]) => void, emphasis = false) =>
+  (choice: ViewerChoice): Action => ({
     id: choice.id,
     label: choice.label,
     icon: choice.icon,
@@ -109,7 +93,7 @@ export function comparisonViewerChoices(
   pending: boolean,
 ): ViewerActions {
   const choose = action((choice) => act(choice as ComparisonViewerChoice), true);
-  const groups = dreamChoices(card, card.items[0].type === "image").map((choices) =>
+  const groups = viewerChoiceGroups(card, card.items[0].type === "image").map((choices) =>
     choices
       .filter(({ id }) => id !== "discard")
       .map((choice) => ({ ...choose(choice), disabled: pending })),
@@ -132,7 +116,7 @@ export function viewerChoices(
   pending: boolean,
   animate: Action | null,
 ): ViewerActions {
-  const all = dreamChoices(card).flatMap((group) =>
+  const all = viewerChoiceGroups(card).flatMap((group) =>
     group.map(action((choice) => act(choice as Verdict), true)),
   );
   const pick = (...ids: string[]) => ids.flatMap((id) => all.filter((choice) => choice.id === id));
