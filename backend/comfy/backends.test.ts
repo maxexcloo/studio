@@ -6,10 +6,11 @@ import test from "node:test";
 
 import { startFakeComfy } from "../fixtures/fake-comfy.ts";
 import { writeTestWorkflows } from "../fixtures/test-workflows.ts";
-import { reloadWorkers } from "../workers.ts";
+import type { ModelProfile } from "../model/models.ts";
+import { reloadWorkers, workerById } from "../workers.ts";
 
-const primaryFiles = new Map();
-const videoFiles = new Map();
+const primaryFiles = new Map<string, Buffer>();
+const videoFiles = new Map<string, Buffer>();
 const primary = await startFakeComfy({ outputFiles: primaryFiles });
 const video = await startFakeComfy({ outputFiles: videoFiles });
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-backends-"));
@@ -38,7 +39,7 @@ test.after(async () => {
   fs.rmSync(temporary, { recursive: true, force: true });
 });
 
-const waitFor = async (check) => {
+const waitFor = async (check: () => unknown) => {
   const until = Date.now() + 5000;
   while (!check()) {
     if (Date.now() > until) throw new Error("Timed out waiting for fake ComfyUI");
@@ -46,7 +47,7 @@ const waitFor = async (check) => {
   }
 };
 
-function request(backend) {
+function request(backend: string): Parameters<typeof runJob>[1] {
   const common = {
     prompt: "a red ceramic teapot",
     negative: "",
@@ -83,7 +84,7 @@ function request(backend) {
   };
 }
 
-function queue(id, body) {
+function queue(id: string, body: Parameters<typeof runJob>[1]) {
   const items = makePendingItems(id, body);
   setGallery([...items, ...galleryRows()]);
   jobs.set(id, {
@@ -126,8 +127,8 @@ test(
         type: "progress",
         data: { value: 2, max: 4, prompt_id: videoPrompt.id, node: "1" },
       });
-      await waitFor(() => jobs.get("video-one").progress?.value === 2);
-      assert.notEqual(jobs.get("image-one").progress?.value, 2);
+      await waitFor(() => jobs.get("video-one")!.progress?.value === 2);
+      assert.notEqual(jobs.get("image-one")!.progress?.value, 2);
     }
     primary.finish(imagePrompt.id, {
       outputs: { saved: { images: [{ filename: "image.png", type: "output" }] } },
@@ -136,20 +137,30 @@ test(
       outputs: { saved: { videos: [{ filename: "video.mp4", type: "output" }] } },
     });
     await Promise.all([imageRunning, videoRunning]);
-    assert.equal(jobs.get("image-one").status, "done");
-    assert.equal(jobs.get("video-one").status, "done");
-    assert.equal(jobs.get("video-one").outputs[0].settings.comfyBackend, "video");
-    assert.equal(jobs.get("image-one").outputs[0].type, "image");
-    assert.equal(jobs.get("video-one").outputs[0].type, "video");
-    const history = await comfy("video", "/history");
+    assert.equal(jobs.get("image-one")!.status, "done");
+    assert.equal(jobs.get("video-one")!.status, "done");
+    assert.equal(
+      (jobs.get("video-one")!.outputs![0].settings as { comfyBackend: string }).comfyBackend,
+      "video",
+    );
+    assert.equal(jobs.get("image-one")!.outputs![0].type, "image");
+    assert.equal(jobs.get("video-one")!.outputs![0].type, "video");
+    const history = await comfy<Parameters<typeof store.recordsFromComfyHistory>[1]>(
+      "video",
+      "/history",
+    );
     const recovered = store
       .recordsFromComfyHistory("video", history)
       .find((item) => item.jobId === "video-one");
+    assert.ok(recovered);
     assert.equal(recovered.prompt, videoBody.prompt);
     assert.equal(recovered.width, 512);
-    assert.equal(recovered.settings.comfyBackend, "video");
+    assert.equal(recovered.settings!.comfyBackend, "video");
     assert.equal(recovered.assistant, undefined);
-    const primaryHistory = await comfy("primary", "/history");
+    const primaryHistory = await comfy<Parameters<typeof store.recordsFromComfyHistory>[1]>(
+      "primary",
+      "/history",
+    );
     const rebuilt = store
       .recordsFromComfyHistory("primary", primaryHistory)
       .find((item) => item.jobId === "image-one");
@@ -159,7 +170,7 @@ test(
       source: "chat",
     });
     assert.equal(rebuilt?.originalPrompt, "a cat");
-    assert.equal(jobs.get("image-one").outputs[0].originalPrompt, "a cat");
+    assert.equal(jobs.get("image-one")!.outputs![0].originalPrompt, "a cat");
     assert.deepEqual(makePendingItems("x", imageBody)[0].assistant, imageBody.assistant);
     assert.equal(makePendingItems("x", imageBody)[0].originalPrompt, "a cat");
   },
@@ -171,13 +182,13 @@ test("cancel a video without interrupting primary image work", async () => {
   const queued = video.nextPrompt();
   const running = runJob("video-cancel", body);
   const prompt = await queued;
-  await waitFor(() => jobs.get("video-cancel").promptId);
+  await waitFor(() => jobs.get("video-cancel")!.promptId);
   const before = primary.requests.length;
-  await cancelPrompt(prompt.id, comfyOn(jobs.get("video-cancel").comfyBackend));
+  await cancelPrompt(prompt.id, comfyOn(jobs.get("video-cancel")!.comfyBackend));
   jobs.set("video-cancel", { ...jobs.get("video-cancel"), status: "cancelling" });
   video.drop(prompt.id);
   await running;
-  assert.equal(jobs.get("video-cancel").status, "cancelled");
+  assert.equal(jobs.get("video-cancel")!.status, "cancelled");
   assert.equal(
     primary.requests.slice(before).some((item) => item.pathname === "/interrupt"),
     false,
@@ -197,32 +208,37 @@ test("video failure stays a video failure and is never retried on primary", asyn
   const before = primary.prompts.length;
   video.finish(prompt.id, { error: { exception_message: "test GPU error" } });
   await running;
-  assert.equal(jobs.get("video-error").status, "failed");
+  assert.equal(jobs.get("video-error")!.status, "failed");
   assert.equal(primary.prompts.length, before);
 });
 
-const mergeBackendModels = (primaryModels, videoModels) =>
+type Catalogue = Parameters<typeof mergeWorkerModels>[0][number]["models"];
+const mergeBackendModels = (primaryModels: Catalogue, videoModels: Catalogue) =>
   mergeWorkerModels([
-    { worker: imageWorker, models: primaryModels },
-    { worker: videoWorker, models: videoModels },
+    { worker: workerById(imageWorker.id)!, models: primaryModels },
+    { worker: workerById(videoWorker.id)!, models: videoModels },
   ]);
 
 test("catalogue selects local video models from secondary", () => {
-  const image = { id: "image", kind: "image", family: "sdxl" };
-  const h3 = { id: "h3", kind: "video", family: "minimax_h3" };
-  const recipe = { id: "custom:video-workflow", kind: "video", family: "minimax-h3" };
+  const image = { id: "image", kind: "image", family: "sdxl" } as ModelProfile;
+  const h3 = { id: "h3", kind: "video", family: "minimax_h3" } as ModelProfile;
+  const recipe = {
+    id: "custom:video-workflow",
+    kind: "video",
+    family: "minimax-h3",
+  } as ModelProfile;
   assert.deepEqual(mergeBackendModels({ profiles: [recipe] }, { profiles: [recipe] }).profiles, [
     recipe,
   ]);
   assert.deepEqual(mergeBackendModels({ profiles: [recipe] }, { profiles: [] }).profiles, []);
   for (const family of ["wan21", "hunyuan15", "custom"]) {
-    const localVideo = { id: `video:${family}`, kind: "video", family };
+    const localVideo = { id: `video:${family}`, kind: "video", family } as ModelProfile;
     assert.deepEqual(mergeBackendModels({ profiles: [localVideo] }, { profiles: [] }).profiles, []);
     assert.deepEqual(mergeBackendModels({ profiles: [] }, { profiles: [localVideo] }).profiles, [
       localVideo,
     ]);
   }
-  const other = { id: "secondary-image", kind: "image", family: "sdxl" };
+  const other = { id: "secondary-image", kind: "image", family: "sdxl" } as ModelProfile;
   assert.deepEqual(
     mergeBackendModels({ profiles: [image, h3] }, { profiles: [h3, other] }).profiles,
     [image, h3],
@@ -255,10 +271,11 @@ test("a ComfyUI file is read from the worker its address names", async () => {
   });
   const query = Object.fromEntries(new URLSearchParams(output.url.split("?")[1]));
   assert.equal(query.worker, "video");
-  assert.equal(String((await comfyView(undefined, query)).content), "video");
-  assert.equal(
-    String((await comfyView(undefined, { ...query, worker: "primary" })).content),
-    "primary",
-  );
+  const videoFile = await comfyView(undefined, query);
+  assert.ok("content" in videoFile);
+  assert.equal(String(videoFile.content), "video");
+  const primaryFile = await comfyView(undefined, { ...query, worker: "primary" });
+  assert.ok("content" in primaryFile);
+  assert.equal(String(primaryFile.content), "primary");
   assert.equal((await comfyView(undefined, { ...query, worker: "" })).status, 502);
 });

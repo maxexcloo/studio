@@ -1,6 +1,7 @@
 import "../fixtures/local-worker.ts";
 import assert from "node:assert/strict";
 import http from "node:http";
+import type { AddressInfo } from "node:net";
 import test from "node:test";
 
 import { diagnostics, diagnosticsText } from "../runtime/diagnostics.ts";
@@ -8,7 +9,7 @@ import { setParkedCheck } from "./backends.ts";
 import { isComfyTimeout, noteComfyFetchError, noteComfyReachable } from "./comfy.ts";
 
 /** What a check to `url` throws, cut short after `ms`. */
-async function checkError(url, ms) {
+async function checkError(url: string, ms: number) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
   try {
@@ -23,14 +24,19 @@ async function checkError(url, ms) {
 
 test("a ComfyUI that answers late reads as a timeout, one that has stopped does not", async () => {
   const busy = http.createServer((_req, res) => setTimeout(() => res.end("{}"), 2000));
-  await new Promise((resolve) => busy.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => busy.listen(0, "127.0.0.1", resolve));
   const closed = http.createServer();
-  await new Promise((resolve) => closed.listen(0, "127.0.0.1", resolve));
-  const closedPort = closed.address().port;
+  await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", resolve));
+  const closedPort = (closed.address() as AddressInfo).port;
   await new Promise((resolve) => closed.close(resolve));
   try {
     assert.equal(
-      isComfyTimeout(await checkError(`http://127.0.0.1:${busy.address().port}/system_stats`, 200)),
+      isComfyTimeout(
+        await checkError(
+          `http://127.0.0.1:${(busy.address() as AddressInfo).port}/system_stats`,
+          200,
+        ),
+      ),
       true,
     );
     const refused = await checkError(`http://127.0.0.1:${closedPort}/system_stats`, 2000);
@@ -60,13 +66,13 @@ test("a bug report tells a busy ComfyUI from one that is not answering", () => {
 const logged = () => new Promise((resolve) => setImmediate(resolve));
 
 test("outage logs name the worker, skip busy timeouts and say refused or unreachable", async (t) => {
-  const lines = [];
-  t.mock.method(console, "error", (line) => lines.push(String(line)));
+  const lines: string[] = [];
+  t.mock.method(console, "error", (line: unknown) => lines.push(String(line)));
   noteComfyReachable("primary");
   lines.length = 0;
   // A timed-out check is a busy ComfyUI, not an outage.
   noteComfyFetchError("primary", Object.assign(new Error("timed out"), { name: "TimeoutError" }));
-  assert.deepEqual(lines, []);
+  assert.equal(lines.length, 0);
   // A refusal is one, and the log says which kind.
   const refused = new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
   noteComfyFetchError("primary", refused);
@@ -75,15 +81,15 @@ test("outage logs name the worker, skip busy timeouts and say refused or unreach
   assert.equal(lines.length, 1, "only the change is logged");
   assert.match(lines[0], /Worker stopped answering .*"reason":"ECONNREFUSED"/);
   noteComfyReachable("primary");
-  assert.match(lines.at(-1), /Worker answering again .*"worker"/);
+  assert.match(lines.at(-1)!, /Worker answering again .*"worker"/);
 });
 
 test("a worker stopped on purpose goes quiet without an outage log", async (t) => {
-  const lines = [];
-  t.mock.method(console, "error", (line) => lines.push(String(line)));
+  const lines: string[] = [];
+  t.mock.method(console, "error", (line: unknown) => lines.push(String(line)));
   setParkedCheck(async (id) => id === "parked");
   t.after(() => setParkedCheck(async () => false));
   noteComfyFetchError("parked", new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }));
   await logged();
-  assert.deepEqual(lines, []);
+  assert.equal(lines.length, 0);
 });

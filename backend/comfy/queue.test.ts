@@ -4,13 +4,15 @@ import test from "node:test";
 import { cancelPrompt, isTransientComfyError, promptTracker, queuePlace } from "./queue.ts";
 
 /** A fake ComfyUI: answers by path from a table, records every call. */
-function fakeComfy(routes) {
-  const calls = [];
-  const request = async (pathname, options = {}) => {
+type QueueRequest = Parameters<typeof cancelPrompt>[1];
+
+function fakeComfy(routes: Record<string, object>) {
+  const calls: { pathname: string; method: string; body: unknown }[] = [];
+  const request: QueueRequest = async (pathname, options) => {
     calls.push({
       pathname,
       method: options.method || "GET",
-      body: options.body ? JSON.parse(options.body) : null,
+      body: options.body ? JSON.parse(options.body as string) : null,
     });
     const route = routes[`${options.method || "GET"} ${pathname}`] ?? routes[pathname];
     if (typeof route === "function") return route(options);
@@ -22,7 +24,7 @@ function fakeComfy(routes) {
   return { request, calls };
 }
 
-const entry = (id) => [1, id, {}, {}, []];
+const entry = (id: string): [number, string, ...unknown[]] => [1, id, {}, {}, []];
 const refused = () =>
   Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
 
@@ -58,7 +60,7 @@ test("an older ComfyUI: a pending prompt is only dequeued, never interrupted", a
   assert.equal(await cancelPrompt("p1", request), "pending");
   assert.ok(!calls.some((call) => call.pathname === "/interrupt"), "the other job keeps running");
   assert.deepEqual(
-    calls.find((call) => call.method === "POST" && call.pathname === "/queue").body,
+    calls.find((call) => call.method === "POST" && call.pathname === "/queue")!.body,
     { delete: ["p1"] },
   );
 });
@@ -69,7 +71,7 @@ test("an older ComfyUI: only the prompt that is running gets interrupted, by id"
     "POST /interrupt": {},
   });
   assert.equal(await cancelPrompt("p1", request), "running");
-  assert.deepEqual(calls.find((call) => call.pathname === "/interrupt").body, { prompt_id: "p1" });
+  assert.deepEqual(calls.find((call) => call.pathname === "/interrupt")!.body, { prompt_id: "p1" });
 });
 
 test("a prompt that is neither queued nor running is left alone", async () => {
@@ -138,10 +140,7 @@ test("the tracker gives up after a minute without any sign of life", async () =>
   clock = 80_000;
   assert.equal((await tracker.check()).state, "reconnecting");
   clock = 95_000;
-  await assert.rejects(
-    () => tracker.check(),
-    (error) => error.lostConnection === true,
-  );
+  await assert.rejects(() => tracker.check(), { lostConnection: true });
 });
 
 test("a prompt missing from queue and history after a reconnect fails as dropped", async () => {
@@ -160,10 +159,7 @@ test("a prompt missing from queue and history after a reconnect fails as dropped
   clock = 5000;
   // The first miss could be ComfyUI's unlocked queue read; the second is not.
   assert.equal((await tracker.check()).state, "waiting");
-  await assert.rejects(
-    () => tracker.check(),
-    (error) => error.droppedRun === true,
-  );
+  await assert.rejects(() => tracker.check(), { droppedRun: true });
 });
 
 test("a queued prompt keeps waiting through the periodic check", async () => {
@@ -188,10 +184,7 @@ test("cancellation verifies the own prompt immediately but still needs two confi
   );
   queue.queue_running = [entry("foreign")];
   assert.equal((await tracker.check({ verify: true })).state, "waiting");
-  await assert.rejects(
-    () => tracker.check({ verify: true }),
-    (error) => error.droppedRun === true,
-  );
+  await assert.rejects(() => tracker.check({ verify: true }), { droppedRun: true });
   assert.deepEqual(queue.queue_running, [entry("foreign")]);
   assert.ok(calls.every((call) => call.method === "GET"));
 });
@@ -253,10 +246,7 @@ test("a worker that stays busy and silent past the busy limit is still given up"
   clock = 200_000;
   assert.equal((await tracker.check()).state, "waiting");
   clock = 211_000;
-  await assert.rejects(
-    () => tracker.check(),
-    (error) => error.lostConnection === true,
-  );
+  await assert.rejects(() => tracker.check(), { lostConnection: true });
 });
 
 test("a worker that refuses the connection has nothing to stop", async () => {

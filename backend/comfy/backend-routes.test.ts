@@ -1,22 +1,26 @@
 import assert from "node:assert/strict";
-import { fork } from "node:child_process";
+import { type ChildProcess, fork } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs";
 import { createServer, request as forward } from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import type { MediaItem, Models, Profile, QueueJob } from "../../frontend/src/types.ts";
 import { fixtureObjectInfo, startFakeComfy } from "../fixtures/fake-comfy.ts";
 import { testImageProfile, writeTestWorkflows } from "../fixtures/test-workflows.ts";
 
 const here = path.dirname(fileURLToPath(new URL("../index.ts", import.meta.url)));
 const source = fixtureObjectInfo();
-const imageInfo = structuredClone(source);
+const imageInfo = {
+  ...structuredClone(source),
+  ["Power Lora Loader (rgthree)"]: { input: { required: {} } },
+};
 imageInfo.CheckpointLoaderSimple.input.required.ckpt_name[0] = ["sd_xl_base_1.0.safetensors"];
 imageInfo.UNETLoader.input.required.unet_name[0] = ["krea2-test.safetensors"];
-imageInfo["Power Lora Loader (rgthree)"] = { input: { required: {} } };
 imageInfo.LoraLoader.input.required.lora_name[0] = ["private-lora.safetensors"];
 const videoInfo = structuredClone(source);
 videoInfo.CheckpointLoaderSimple.input.required.ckpt_name[0] = ["minimax_h3_test.safetensors"];
@@ -50,8 +54,8 @@ fs.writeFileSync(
     layers: { definitions: { "loras/private-lora.safetensors": { triggers: ["privfx"] } } },
   }),
 );
-let server;
-let base;
+let server: ChildProcess;
+let base: string;
 
 async function start(useVideo = true, runtimeDir = dataDir) {
   server = fork(path.join(here, "index.ts"), [], {
@@ -78,11 +82,11 @@ async function start(useVideo = true, runtimeDir = dataDir) {
     stdio: ["ignore", "ignore", "pipe", "ipc"],
   });
   let errors = "";
-  server.stderr.on("data", (chunk) => {
+  server.stderr!.on("data", (chunk) => {
     errors += chunk;
   });
-  const message = await new Promise((resolve, reject) => {
-    server.once("message", resolve);
+  const message = await new Promise<{ url: string }>((resolve, reject) => {
+    server.once("message", (message) => resolve(message as { url: string }));
     server.once("exit", (code) => reject(new Error(`Server exited ${code}: ${errors}`)));
   });
   base = message.url.replace("localhost", "127.0.0.1");
@@ -98,15 +102,31 @@ async function restart() {
   await stop();
   await start();
 }
-async function api(route, body, method = body === undefined ? "GET" : "POST") {
+type ResponseBody<R> = R extends "/api/models" | `/api/models?${string}`
+  ? Models
+  : R extends "/api/queue"
+    ? { jobs: QueueJob[] }
+    : R extends `/api/gallery?${string}`
+      ? { items: MediaItem[] }
+      : R extends "/api/generate"
+        ? { jobId: string }
+        : R extends `/api/profiles/editable/${string}`
+          ? { text: string; hash: string; meta: { aiDrafted: boolean } }
+          : unknown;
+
+async function api<R extends string>(
+  route: R,
+  body?: unknown,
+  method = body === undefined ? "GET" : "POST",
+) {
   const response = await fetch(base + route, {
     method,
     headers: { "content-type": "application/json", "X-Studio": "1" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  return { status: response.status, body: await response.json() };
+  return { status: response.status, body: (await response.json()) as ResponseBody<R> };
 }
-const generation = (profile) => ({
+const generation = (profile: Profile) => ({
   ...profile.defaults,
   kind: profile.kind,
   profileId: profile.id,
@@ -127,11 +147,12 @@ test.after(async () => {
 test("the catalogue reports whether the local video worker answered", async () => {
   try {
     let models = (await api("/api/models")).body;
-    assert.deepEqual(models.backends.video, { configured: true, available: true });
+    assert.deepEqual(models.backends!.video, { configured: true, available: true });
     video.setDown(true);
     models = (await api("/api/models")).body;
-    assert.deepEqual(models.backends.video, { configured: true, available: false });
+    assert.deepEqual(models.backends!.video, { configured: true, available: false });
     const offline = models.profiles.find((profile) => profile.family === "minimax_h3");
+    assert.ok(offline);
     assert.equal(offline.availability, "offline");
     assert.equal(offline.ready, undefined);
   } finally {
@@ -150,41 +171,42 @@ test(
     const probes = () => video.requests.filter((entry) => entry.pathname === "/object_info").length;
     try {
       video.setDown(true);
-      assert.deepEqual((await api("/api/models")).body.backends.video, {
+      assert.deepEqual((await api("/api/models")).body.backends!.video, {
         configured: true,
         available: false,
       });
       const before = probes();
-      assert.deepEqual((await api("/api/models")).body.backends.video, {
+      assert.deepEqual((await api("/api/models")).body.backends!.video, {
         configured: true,
         available: false,
       });
-      assert.deepEqual((await api("/api/models?cached=1")).body.backends.video, {
+      assert.deepEqual((await api("/api/models?cached=1")).body.backends!.video, {
         configured: true,
         available: false,
       });
       assert.equal(probes(), before);
-      const accepted = await api("/api/generate", generation(h3));
+      const accepted = await api("/api/generate", generation(h3!));
       assert.equal(accepted.status, 200);
       const recorded = (await api("/api/queue")).body.jobs.find(
         (job) => job.id === accepted.body.jobId,
       );
+      assert.ok(recorded);
       assert.equal(recorded.backend, "video");
       assert.ok(["queued", "waiting"].includes(recorded.status));
       await api(`/api/jobs/${recorded.id}/cancel`, {});
       assert.equal(
-        (await api("/api/queue")).body.jobs.find((job) => job.id === recorded.id).status,
+        (await api("/api/queue")).body.jobs.find((job) => job.id === recorded.id)!.status,
         "cancelled",
       );
       video.setDown(false);
       // Still remembered until Studio asks the worker again.
-      assert.deepEqual((await api("/api/models")).body.backends.video, {
+      assert.deepEqual((await api("/api/models")).body.backends!.video, {
         configured: true,
         available: false,
       });
       await restart();
       const models = (await api("/api/models")).body;
-      assert.deepEqual(models.backends.video, { configured: true, available: true });
+      assert.deepEqual(models.backends!.video, { configured: true, available: true });
       assert.ok(models.profiles.some((profile) => profile.family === "minimax_h3"));
       assert.ok(probes() > before);
     } finally {
@@ -205,22 +227,23 @@ test(
     // The run's tile shows in the gallery while it is in progress only with that preference.
     const shown = await api("/api/preferences", { galleryWork: "running" }, "PATCH");
     assert.equal(shown.status, 200, JSON.stringify(shown.body));
-    const run = async (lora) => {
+    const run = async (lora: { triggers?: boolean | string[]; enabled?: boolean }) => {
       const queued = primary.nextPrompt();
       const accepted = await api("/api/generate", {
-        ...generation(sdxl),
+        ...generation(sdxl!),
         loras: [{ name: "private-lora.safetensors", strength: 0.7, ...lora }],
       });
       assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
       const sent = await queued;
       try {
-        const texts = Object.values(sent.prompt)
+        const texts = Object.values(sent.prompt!)
           .filter((node) => node.class_type === "CLIPTextEncode")
           .map((node) => node.inputs.text);
         const item = (await api("/api/gallery?limit=200")).body.items.find(
           (entry) => entry.jobId === accepted.body.jobId,
         );
         assert.ok(item, "the submitted run is visible before cancellation");
+        assert.ok(item);
         return { texts, prompt: item.prompt, typed: item.settings?.typedPrompt };
       } finally {
         await api(`/api/jobs/${accepted.body.jobId}/cancel`, {});
@@ -245,11 +268,11 @@ test(
     const h3 = models.profiles.find((profile) => profile.family === "minimax_h3");
     assert.ok(h3 && h3.ready !== false, JSON.stringify(h3));
     const videoQueued = video.nextPrompt();
-    const accepted = await api("/api/generate", generation(h3));
+    const accepted = await api("/api/generate", generation(h3!));
     assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
     const h3Prompt = await videoQueued;
     assert.equal(h3Prompt.client_id, accepted.body.jobId);
-    assert.ok(Object.values(h3Prompt.prompt).some((node) => node.class_type === "SaveVideo"));
+    assert.ok(Object.values(h3Prompt.prompt!).some((node) => node.class_type === "SaveVideo"));
     const before = primary.requests.length;
     await api(`/api/jobs/${accepted.body.jobId}/cancel`, {});
     assert.equal(
@@ -269,7 +292,7 @@ test(
       (profile) => profile.family === "minimax_h3",
     );
     const queued = video.nextPrompt();
-    const accepted = await api("/api/generate", generation(h3));
+    const accepted = await api("/api/generate", generation(h3!));
     assert.equal(accepted.status, 200);
     const prompt = await queued;
     await stop();
@@ -287,7 +310,7 @@ test(
     }
     assert.ok(result);
     assert.equal(result.prompt, "a red ceramic teapot");
-    assert.equal(result.settings.comfyBackend, "video");
+    assert.equal(result.settings!.comfyBackend, "video");
     assert.equal(result.type, "video");
   },
 );
@@ -303,13 +326,15 @@ test(
     const count = primary.prompts.length;
     const catalogue = (await api("/api/models")).body;
     const offline = catalogue.profiles.find((profile) => profile.family === "minimax_h3");
+    assert.ok(offline);
     assert.equal(offline.availability, "offline");
     assert.equal(offline.ready, undefined);
-    const response = await api("/api/generate", generation(h3));
+    const response = await api("/api/generate", generation(h3!));
     assert.equal(response.status, 200);
     const queued = (await api("/api/queue")).body.jobs.find(
       (job) => job.id === response.body.jobId,
     );
+    assert.ok(queued);
     assert.equal(queued.backend, "video");
     await api(`/api/jobs/${queued.id}/cancel`, {});
     assert.equal(primary.prompts.length, count);
@@ -332,7 +357,7 @@ test(
     const secondaryCount = video.prompts.length;
     const queued = primary.nextPrompt();
     const accepted = await api("/api/generate", {
-      ...generation(image),
+      ...generation(image!),
       comfyBackend: "video",
     });
     assert.equal(accepted.status, 200);
@@ -352,7 +377,7 @@ test(
     const profile = (await api("/api/models")).body.profiles.find(
       (item) => item.family === "minimax_h3",
     );
-    const body = { ...generation(profile), clientJobId: "animation-retry-once" };
+    const body = { ...generation(profile!), clientJobId: "animation-retry-once" };
     const promptCount = video.requests.filter((request) => request.pathname === "/prompt").length;
     const next = video.nextPrompt();
     const [first, concurrent] = await Promise.all([
@@ -399,7 +424,7 @@ test("cached catalogue reads reflect profile creation, editing, approval and del
     (await api("/api/models?cached=1")).body.profiles.find(
       (item) => item.id === "custom:cache-readback",
     );
-  assert.equal((await selected()).label, "Cached First");
+  assert.equal((await selected())!.label, "Cached First");
   const current = (await api("/api/profiles/editable/cache-readback")).body;
   const raw = JSON.parse(current.text);
   raw.studio.name = "Cached Edited";
@@ -413,11 +438,11 @@ test("cached catalogue reads reflect profile creation, editing, approval and del
     ).status,
     200,
   );
-  assert.equal((await selected()).label, "Cached Edited");
+  assert.equal((await selected())!.label, "Cached Edited");
   const approved = await api("/api/profiles/editable/cache-readback/approve", {});
   assert.equal(approved.status, 200);
   assert.equal(approved.body.meta.aiDrafted, false);
-  assert.equal((await selected()).label, "Cached Edited");
+  assert.equal((await selected())!.label, "Cached Edited");
   assert.equal((await api("/api/workflows/cache-readback", undefined, "DELETE")).status, 200);
   assert.equal(await selected(), undefined);
   assert.equal(primary.requests.filter((item) => item.pathname === "/object_info").length, before);
@@ -435,9 +460,9 @@ test(
       schemaRequests = 0,
       schemaAborted = 0,
       metadataRequests = 0;
-    const closed = [];
+    const closed: (() => void)[] = [];
     const proxy = createServer((request, response) => {
-      const url = new URL(request.url, actual);
+      const url = new URL(request.url!, actual);
       const held =
         (holdSchema && url.pathname === "/object_info") ||
         (holdMetadata && url.pathname.startsWith("/view_metadata/"));
@@ -454,7 +479,7 @@ test(
         url,
         { method: request.method, headers: request.headers },
         (source) => {
-          response.writeHead(source.statusCode, source.headers);
+          response.writeHead(source.statusCode!, source.headers);
           source.pipe(response);
         },
       );
@@ -465,8 +490,8 @@ test(
     proxy.listen(0, "127.0.0.1");
     await once(proxy, "listening");
     await stop();
-    video.url = `http://127.0.0.1:${proxy.address().port}`;
-    let jobId;
+    video.url = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+    let jobId: string | undefined;
     try {
       await start(true, isolatedData);
       const original = (await api("/api/models")).body;
@@ -479,26 +504,28 @@ test(
         api("/api/models"),
       ]);
       assert.equal(schemaRequests, 1, "concurrent explicit refreshes share one worker request");
-      if (!schemaAborted) await new Promise((resolve) => closed.push(resolve));
+      if (!schemaAborted) await new Promise<void>((resolve) => closed.push(resolve));
       assert.equal(schemaAborted, 1, "the worker connection is aborted, not left behind");
       for (const { body } of catalogues) {
         assert.ok(body.profiles.some((item) => item.kind === "image"));
-        const retained = body.profiles.find((item) => item.id === h3.id);
+        const retained: Profile | undefined = body.profiles.find((item) => item.id === h3.id);
+        assert.ok(retained);
         assert.equal(retained.availability, "offline");
         assert.equal(retained.ready, undefined);
-        assert.equal(body.workers.find((item) => item.id === "primary").available, true);
-        assert.equal(body.workers.find((item) => item.id === "video").available, false);
+        assert.equal(body.workers!.find((item) => item.id === "primary")!.available, true);
+        assert.equal(body.workers!.find((item) => item.id === "video")!.available, false);
       }
       const submitted = primary.prompts.length;
-      const accepted = await api("/api/generate", generation(h3));
+      const accepted = await api("/api/generate", generation(h3!));
       assert.equal(accepted.status, 200);
       jobId = accepted.body.jobId;
       let waiting;
       for (let attempt = 0; attempt < 250; attempt++) {
         waiting = (await api("/api/queue")).body.jobs.find((job) => job.id === jobId);
-        if (waiting.status === "waiting") break;
+        if (waiting?.status === "waiting") break;
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
+      assert.ok(waiting);
       assert.equal(waiting.status, "waiting");
       assert.equal(schemaRequests, 1, "admission and eligibility reuse the failed read");
       assert.equal(waiting.backend, "video");
