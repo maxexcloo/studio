@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import express from "express";
 
+import type { GenerationInput } from "../../shared/queue.ts";
 import { fakeStudio } from "../fixtures/fake-studio.ts";
 import { temporaryFolder } from "../fixtures/temporary.ts";
 import { closeRuntimeDatabase, databaseFile, runtimeDatabase } from "../persistence/runtime.ts";
@@ -34,7 +37,10 @@ const profile = {
   options: { loras: ["glow.safetensors"] },
   mediaInputs: [],
 };
-const tokens = {
+type AuthenticateAccount = NonNullable<
+  Parameters<typeof registerMcpRoutes>[1]["authenticateAccountToken"]
+>;
+const tokens: Record<string, ReturnType<AuthenticateAccount>> = {
   "assistant-token-long-enough-for-the-fixture-0001": {
     userId: "with",
     role: "user",
@@ -51,12 +57,12 @@ const tokens = {
   },
 };
 
-async function fixture(t, environment = gateway) {
+async function fixture(t: TestContext, environment: NodeJS.ProcessEnv = gateway) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-mcp-assistant-"));
   const app = express();
   app.use(express.json({ limit: "30mb" }));
-  const asked = [];
-  const submitted = [];
+  const asked: { operation: string; body: GenerationInput; authorization?: string }[] = [];
+  const submitted: GenerationInput[] = [];
   app.get("/api/models", (_req, res) =>
     res.json({ profiles: [profile], defaults: { imageModel: profile.id } }),
   );
@@ -112,26 +118,26 @@ async function fixture(t, environment = gateway) {
   });
   app.get("/api/jobs/:id", (_req, res) => res.json({ status: "running", outputs: [] }));
   app.get("/api/queue", (_req, res) => res.json({ jobs: [] }));
-  let base;
+  let base: string;
   registerMcpRoutes(app, {
     baseUrl: () => base,
     domainRequest: fakeStudio(() => base),
     dataDir,
     environment: { STUDIO_MCP_PUBLIC_URL: "https://studio.example.test", ...environment },
     accountMode: true,
-    authenticateAccountToken: (token) => tokens[token] || null,
+    authenticateAccountToken: (token) => tokens[token ?? ""] || null,
   });
   const server = app.listen(0, "127.0.0.1");
-  await new Promise((resolve) => server.once("listening", resolve));
-  base = `http://127.0.0.1:${server.address().port}`;
-  const clients = [];
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const clients: Client[] = [];
   t.after(async () => {
     await Promise.allSettled(clients.map((client) => client.close()));
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(dataDir, { recursive: true, force: true });
   });
-  const client = async (token) => {
+  const client = async (token: string) => {
     const connected = new Client(
       { name: "assistant-fixture", version: "1.0.0" },
       { capabilities: {} },
@@ -146,12 +152,20 @@ async function fixture(t, environment = gateway) {
   };
   return { asked, submitted, client };
 }
-const names = async (client) => (await client.listTools()).tools.map((tool) => tool.name);
-const data = (result) => {
-  assert.notEqual(result.isError, true, JSON.stringify(result.content));
-  return JSON.parse(result.content.find((item) => item.type === "text").text);
+const names = async (client: Client) => (await client.listTools()).tools.map((tool) => tool.name);
+type AssistantReply = {
+  prompt: string;
+  template?: string;
+  profile_id?: string;
+  unchanged?: boolean;
+  loras: { name: string; triggers: string[] }[];
 };
-const call = (client, name, args) => client.callTool({ name, arguments: args });
+const data = (result: CallToolResult): AssistantReply => {
+  assert.notEqual(result.isError, true, JSON.stringify(result.content));
+  return JSON.parse(result.content.find((item) => item.type === "text")!.text);
+};
+const call = (client: Client, name: string, args: Record<string, unknown>) =>
+  client.callTool({ name, arguments: args }) as Promise<CallToolResult>;
 
 test("the assistant tools are only offered with a gateway and the Prompt Assistant feature", async (t) => {
   const f = await fixture(t);
@@ -202,12 +216,12 @@ test("the tools call the shared engine with the account credential, and Generate
     ).loras.map((item) => [item.name, item.triggers]),
     [["glow.safetensors", ["glowfx"]]],
   );
-  assert.equal(f.asked.at(-1).body.negative, "lit windows");
+  assert.equal(f.asked.at(-1)!.body.negative, "lit windows");
   const fallback = data(
     await call(client, "rewrite_prompt", { prompt: "fail", profile_id: profile.id }),
   );
   assert.equal(fallback.unchanged, true);
-  assert.equal("preset" in f.asked.at(-1).body, false);
+  assert.equal("preset" in f.asked.at(-1)!.body, false);
   assert.equal(fallback.template, "guide");
   await call(client, "generate", {
     prompts: [written.prompt],
@@ -275,9 +289,11 @@ test("what the chat wrote is kept on disk, so a Generate after a restart still r
     .prepare("UPDATE studio_documents SET value = '{ broken' WHERE name = 'mcp-assistant'")
     .run();
   assert.equal(
-    createChatAssistantMemory({ now: () => clock, dataDir, log: {} }).record("owner-a", [
-      "a cabin at dusk.",
-    ]),
+    createChatAssistantMemory({
+      now: () => clock,
+      dataDir,
+      log: { info: () => "", warn: () => "", error: () => "" },
+    }).record("owner-a", ["a cabin at dusk."]),
     null,
     "an unreadable record starts afresh",
   );

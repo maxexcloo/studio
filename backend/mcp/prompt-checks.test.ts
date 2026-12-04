@@ -65,7 +65,7 @@ test("an exact prompt with generation instructions is refused with the count to 
     ["A red fox in snow, a few variations please", 0],
     ["Generate a few variations of the red fox", 0],
     ["A red fox in snow, of this scene", 0],
-  ])
+  ] as const)
     assert.match(
       exactPromptInstructions(prompt),
       count ? new RegExp(`count: ${count} `) : /count \(the number of images\)/,

@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import fs from "node:fs";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { after, test } from "node:test";
+import { type TestContext, after, test } from "node:test";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import express from "express";
+
+import type { QueueJob, QueueStatus } from "../../shared/queue.ts";
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-mcp-cancel-"));
 process.env.STUDIO_DATA_DIR = dataDir;
@@ -37,9 +41,9 @@ after(() => {
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
-async function fixture(t, conversation = "") {
+async function fixture(t: TestContext, conversation = "") {
   const store = new Store(openDatabase(":memory:"));
-  const jobs = {};
+  const jobs: Record<string, NonNullable<ReturnType<typeof store.job>>> = {};
   // pending and confirmed came from chat-a; the rest from elsewhere.
   for (const [name, owner, status, chat] of [
     ["pending", alice.id, "queued", "chat-a"],
@@ -50,7 +54,7 @@ async function fixture(t, conversation = "") {
     ["failed", alice.id, "failed"],
     ["dream", alice.id, "queued"],
     ["foreign", bob.id, "queued", "chat-a"],
-  ]) {
+  ] satisfies [string, string, QueueStatus, string?][]) {
     const session = store.createSession(owner);
     const input = chat ? { chat: { conversationId: chat } } : {};
     const job = store.enqueue(owner, session.id, input, "image", undefined, undefined, name);
@@ -60,9 +64,9 @@ async function fixture(t, conversation = "") {
       ...(status === "running" ? { providerJobId: `provider-${name}` } : {}),
       ...(name === "dream" ? { priority: queuePriority.dream } : {}),
     });
-    jobs[name] = store.job(owner, job.id);
+    jobs[name] = store.job(owner, job.id)!;
   }
-  const providerCalls = [];
+  const providerCalls: string[] = [];
   const queue = new GenerationQueue(store, {
     async submit() {
       throw new Error("This fixture must never submit work.");
@@ -78,25 +82,34 @@ async function fixture(t, conversation = "") {
   queue.stop();
   const app = express();
   app.use(express.json());
+  const admit = async () => {
+    throw new Error("This fixture must never admit work.");
+  };
+  const ownsItem = () => false;
   registerQueueRoutes(app, {
     store,
     queue,
-    admit: async () => {
-      throw new Error("This fixture must never admit work.");
-    },
+    admit,
     media: () => [],
-    ownsItem: () => false,
+    ownsItem,
   });
   registerJobRoutes(app, { store, queue });
-  const requests = [];
-  const domainRequest = createMcpDomainRequest({ app });
+  const domainRequest = createMcpDomainRequest({ app, admit, ownsItem });
+  const requests: {
+    method: string;
+    route: string;
+    answer: Awaited<ReturnType<typeof domainRequest>>;
+  }[] = [];
   let base = "http://127.0.0.1:1";
   const mcp = registerMcpRoutes(app, {
     dataDir,
     baseUrl: () => base,
     environment: { STUDIO_MCP_API_KEY: "fixture-gateway" },
     accountMode: true,
-    authenticateGatewayIdentity: (id) => accountAccessForId(id),
+    authenticateGatewayIdentity: (id) => {
+      const account = accountAccessForId(id);
+      return account?.authenticated === true ? account : null;
+    },
     domainRequest: async (...args) => {
       const answer = await domainRequest(...args);
       requests.push({ method: args[0], route: args[1], answer });
@@ -105,7 +118,7 @@ async function fixture(t, conversation = "") {
   });
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
-  base = `http://127.0.0.1:${server.address().port}`;
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const client = new Client({ name: "cancel-fixture", version: "1.0.0" });
   t.after(async () => {
     mcp.endWaits();
@@ -126,14 +139,22 @@ async function fixture(t, conversation = "") {
       },
     }),
   );
-  const call = (name, args) => client.callTool({ name, arguments: args });
+  const call = (name: string, args: Record<string, unknown>) =>
+    client.callTool({ name, arguments: args }) as Promise<CallToolResult>;
   const rows = mcpOwnership(runtimeDatabase(dataDir));
   return { call, jobs, providerCalls, requests, rows, store };
 }
 
-const data = (reply) => {
+const text = (reply: CallToolResult) => reply.content.find((item) => item.type === "text")!.text;
+const data = (
+  reply: CallToolResult,
+): { jobs: (Pick<QueueJob, "status" | "cancelling"> & { job_id: string })[] } => {
   assert.notEqual(reply.isError, true, JSON.stringify(reply.content));
-  return JSON.parse(reply.content.find((item) => item.type === "text").text);
+  return JSON.parse(text(reply));
+};
+const outcomesOf = (answer: Awaited<ReturnType<ReturnType<typeof createMcpDomainRequest>>>) => {
+  assert.ok("payload" in answer);
+  return answer.payload.outcomes as { job: QueueJob; cancelRequested: boolean; error?: string }[];
 };
 
 test("SDK Cancel All counts a pending cancellation without a requested flag", async (t) => {
@@ -144,7 +165,7 @@ test("SDK Cancel All counts a pending cancellation without a requested flag", as
     scope: "account",
     cancelled: 1,
   });
-  assert.equal(f.requests[0].answer.payload.outcomes[0].cancelRequested, false);
+  assert.equal(outcomesOf(f.requests[0].answer)[0].cancelRequested, false);
   assert.deepEqual(f.providerCalls, []);
 });
 
@@ -161,7 +182,7 @@ test("SDK Stop All distinguishes confirmed stops from requests and provider erro
     f.requests.map(({ method, route }) => [method, route]),
     [["POST", "/api/queue/cancel-all"]],
   );
-  const outcomes = f.requests[0].answer.payload.outcomes;
+  const outcomes = outcomesOf(f.requests[0].answer);
   assert.deepEqual(outcomes.map(({ job }) => job.id).sort(), [
     "confirmed",
     "pending",
@@ -169,12 +190,15 @@ test("SDK Stop All distinguishes confirmed stops from requests and provider erro
     "unconfirmed",
   ]);
   const pending = outcomes.find(({ job }) => job.id === "pending");
+  assert.ok(pending);
   assert.equal(pending.job.status, "cancelled");
   assert.equal(pending.cancelRequested, false);
   const requested = outcomes.find(({ job }) => job.id === "requested");
+  assert.ok(requested);
   assert.equal(requested.job.status, "running");
   assert.equal(requested.cancelRequested, true);
   const unconfirmed = outcomes.find(({ job }) => job.id === "unconfirmed");
+  assert.ok(unconfirmed);
   assert.equal(unconfirmed.job.status, "running");
   assert.equal(unconfirmed.cancelRequested, true);
   assert.equal(unconfirmed.error, unconfirmedCancel);
@@ -205,6 +229,7 @@ test("SDK group Stop reports a running stop request and keeps the job visible", 
     false,
   );
   const running = jobs.find(({ job_id }) => job_id === "requested");
+  assert.ok(running);
   assert.equal(running.status, "running");
   assert.equal(running.cancelling, true);
   assert.deepEqual(f.providerCalls, ["requested"]);
@@ -214,7 +239,7 @@ test("SDK Cancel All stops only the calling chat's work unless asked for the acc
   const unnamed = await fixture(t);
   const refused = await unnamed.call("queue", { action: "cancel_all" });
   assert.equal(refused.isError, true);
-  assert.match(refused.content[0].text, /no conversation id.*scope "account"/);
+  assert.match(text(refused), /no conversation id.*scope "account"/);
   assert.deepEqual(unnamed.requests, []);
 
   const f = await fixture(t, "chat-a");
@@ -223,12 +248,12 @@ test("SDK Cancel All stops only the calling chat's work unless asked for the acc
     cancelled: 2,
   });
   assert.deepEqual(f.providerCalls, ["confirmed"]);
-  assert.equal(f.store.job(alice.id, "pending").status, "cancelled");
+  assert.equal(f.store.job(alice.id, "pending")?.status, "cancelled");
   for (const name of ["requested", "unconfirmed", "completed", "failed", "dream", "foreign"])
     assert.deepEqual(f.store.job(f.jobs[name].ownerId, name), f.jobs[name]);
   const misplaced = await f.call("queue", { action: "list", scope: "account" });
   assert.equal(misplaced.isError, true);
-  assert.match(misplaced.content[0].text, /scope is for cancel_all/);
+  assert.match(text(misplaced), /scope is for cancel_all/);
 });
 
 test("SDK Cancel preserves ownership, stale responses and provider errors with only its mutation route", async (t) => {
@@ -237,23 +262,23 @@ test("SDK Cancel preserves ownership, stale responses and provider errors with o
   data(await f.call("queue", { action: "list" }));
   f.requests.length = 0;
   assert.deepEqual(data(await f.call("cancel", { job_id: "pending" })), { ok: true });
-  assert.equal(f.store.job(alice.id, "pending").status, "cancelled");
+  assert.equal(f.store.job(alice.id, "pending")?.status, "cancelled");
   // Accepted work may still finish, and the reply says so.
   assert.deepEqual(data(await f.call("cancel", { job_id: "requested" })), {
     ok: true,
     status: "running",
     note: "Stop requested, but it was already running: it may still finish and be saved.",
   });
-  assert.equal(f.store.job(alice.id, "requested").status, "running");
-  assert.equal(f.store.job(alice.id, "requested").cancelRequested, true);
+  assert.equal(f.store.job(alice.id, "requested")?.status, "running");
+  assert.equal(f.store.job(alice.id, "requested")?.cancelRequested, true);
   const refused = await f.call("cancel", { job_id: "unconfirmed" });
   assert.equal(refused.isError, true);
-  assert.match(refused.content[0].text, /Cancellation could not be confirmed/);
-  assert.equal(f.requests.at(-1).answer.status, 503);
+  assert.match(text(refused), /Cancellation could not be confirmed/);
+  assert.equal(f.requests.at(-1)?.answer.status, 503);
   const count = f.requests.length;
   const foreign = await f.call("cancel", { job_id: "foreign" });
   assert.equal(foreign.isError, true);
-  assert.match(foreign.content[0].text, /No job "foreign" was found for this account/);
+  assert.match(text(foreign), /No job "foreign" was found for this account/);
   assert.equal(f.requests.length, count);
   // Even stale MCP ownership cannot bypass the mutation route's account check.
   f.rows.setJobOwner("foreign", alice.id);

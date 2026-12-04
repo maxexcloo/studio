@@ -64,7 +64,10 @@ test("a failed job's result says what went wrong, a Radiance LoRA refusal word f
     failure: { title: "A LoRA doesn't fit this model", summary: refusal },
   });
   const result = await media.result("account-7", "job-lora-1");
-  const words = result.content.map((item) => item.text).join("\n");
+  const words = result.content
+    .filter((item) => item.type === "text")
+    .map((item) => item.text)
+    .join("\n");
   assert.match(
     words,
     /failed: loras: none of the adapters' modules is a module of this model \(zimage_style\.safetensors\)/,
@@ -75,7 +78,7 @@ test("a failed job's result says what went wrong, a Radiance LoRA refusal word f
 test("a recovered video with an indexed gallery record keeps its MCP outputs", async (t) => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-status-recovered-"));
   t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
-  const answers = {
+  const answers: Record<string, Record<string, unknown>> = {
     "/api/jobs/job-fl20": {
       status: "done",
       kind: "video",
@@ -94,7 +97,9 @@ test("a recovered video with an indexed gallery record keeps its MCP outputs", a
       ],
     },
   };
-  const domainRequest = async (_method, route) => ({
+  const domainRequest: NonNullable<
+    ConstructorParameters<typeof McpMedia>[0]["domainRequest"]
+  > = async (_method, route) => ({
     status: 200,
     payload: answers[new URL(route, "http://localhost").pathname],
   });
@@ -107,6 +112,6 @@ test("a recovered video with an indexed gallery record keeps its MCP outputs", a
   media.rows.setJobOwner("job-fl20", "account-7");
   const job = await media.job("account-7", "job-fl20");
   assert.equal(job.status, "done");
-  assert.equal(job.outputs.length, 1);
-  assert.match(job.outputs[0].url, /fl20\.mp4/);
+  assert.equal(job.outputs?.length, 1);
+  assert.match(job.outputs![0].url!, /fl20\.mp4/);
 });

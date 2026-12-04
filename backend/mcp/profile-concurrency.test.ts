@@ -6,15 +6,16 @@ import { temporaryFolder } from "../fixtures/temporary.ts";
 const dataDir = temporaryFolder("studio-mcp-profile-concurrency-runtime-");
 process.env.STUDIO_DATA_DIR = dataDir;
 const { McpMedia } = await import("./media.ts");
-const createMedia = (options = {}) => new McpMedia({ dataDir, prompting: () => null, ...options });
+const createMedia = (options: Partial<ConstructorParameters<typeof McpMedia>[0]> = {}) =>
+  new McpMedia({ dataDir, publicUrl: "", prompting: () => null, ...options });
 
 test("concurrent profile discovery shares one scan and refreshes after the cache expires", async () => {
   const media = createMedia({ profileTtl: 0 });
   let reads = 0;
-  let release;
+  let release!: () => void;
   media.request = async () => {
     reads++;
-    await new Promise((resolve) => {
+    await new Promise<void>((resolve) => {
       release = resolve;
     });
     return {
@@ -44,7 +45,7 @@ test("concurrent profile discovery shares one scan and refreshes after the cache
 
 test("cached discovery is per owner, expires after its TTL and is invalidated by model changes", async () => {
   const media = createMedia();
-  const reads = [];
+  const reads: (string | undefined)[] = [];
   media.request = async (_method, _route, _body, owner) => {
     reads.push(owner);
     return {
@@ -71,7 +72,7 @@ test("cached discovery is per owner, expires after its TTL and is invalidated by
   media.invalidateProfiles();
   await media.profiles("all", "alice");
   assert.deepEqual(reads, ["alice", "bob", "alice"]);
-  media.profileCache.get("alice").at -= 60000;
+  media.profileCache.get("alice")!.at -= 60000;
   await media.profiles("all", "alice");
   assert.deepEqual(reads, ["alice", "bob", "alice", "alice"]);
 });

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import type { GenerationInput } from "../../shared/queue.ts";
 import { temporaryFolder } from "../fixtures/temporary.ts";
 import { openDatabase } from "../persistence/runtime.ts";
 
@@ -18,7 +19,7 @@ const { McpMedia } = await import("./media.ts");
 test("MCP generation uses shared durable admission and owned reads without HTTP", async () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), "studio-mcp-domain-"));
   const store = new Store(openDatabase(":memory:"));
-  const submitted = [];
+  const submitted: string[] = [];
   const queue = new GenerationQueue(store, {
     async submit(job) {
       submitted.push(job.id);
@@ -63,18 +64,20 @@ test("MCP generation uses shared durable admission and owned reads without HTTP"
     publicUrl: "http://localhost:1",
     async domainRequest(method, route, input, owner) {
       calls.push([method, route, owner]);
+      assert.ok(owner);
       const account = accounts.get(owner);
-      if (method === "POST") return admit(input, account);
+      if (method === "POST") return admit(input as GenerationInput, account);
       if (!account?.authenticated) return { status: 401, payload: {} };
       const url = new URL(route, "http://localhost");
       if (url.pathname === "/api/queue") {
         const found = findDirectRoute(app, method, url.pathname);
+        assert.ok(found);
         return found.run(account, {
           params: found.params,
           query: Object.fromEntries(url.searchParams),
         });
       }
-      const job = store.job(owner, route.split("/").pop());
+      const job = store.job(owner, route.split("/").pop()!);
       return {
         status: 200,
         payload: route.startsWith("/api/gallery/")
@@ -90,6 +93,7 @@ test("MCP generation uses shared durable admission and owned reads without HTTP"
     assert.deepEqual(generated, httpResult.payload);
     assert.equal(store.jobs("alice").length, 1);
     const sessionId = httpResult.payload.sessionId;
+    assert.ok(typeof sessionId === "string");
     const foreignSession = store.createSession("bob");
     assert.equal(
       (
@@ -118,7 +122,7 @@ test("MCP generation uses shared durable admission and owned reads without HTTP"
     );
     assert.equal(scoped.status, 200);
     assert.equal(scoped.payload.sessionId, sessionId);
-    assert.equal(store.job("alice", "session-turn").parentJobId, input.clientJobId);
+    assert.equal(store.job("alice", "session-turn")?.parentJobId, input.clientJobId);
     const duplicateTurn = await admit(
       { prompt: "Refine", clientJobId: "session-turn" },
       accounts.get("alice"),

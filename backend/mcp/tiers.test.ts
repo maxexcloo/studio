@@ -21,10 +21,15 @@ import {
 
 test("tiers come from default steps, never the name, and a profile without steps is standard", () => {
   const tiers = Object.entries({ 2: "turbo", 4: "turbo", 6: "fast", 16: "fast", 25: "quality" });
-  for (const [steps, tier] of tiers)
-    assert.equal(tierOf({ label: "Model · Quality", defaults: { steps: Number(steps) } }), tier);
-  assert.equal(tierOf({ label: "Grok Imagine Video 1.5", defaults: {} }), "standard");
-  assert.equal(tierOf({ label: "Juggernaut Moss Turbo · Fast · 6 Steps" }), "standard");
+  for (const [steps, tier] of tiers) {
+    const profile = { label: "Model · Quality", defaults: { steps: Number(steps) } };
+    assert.equal(tierOf(profile), tier);
+  }
+  const noSteps: { label: string; defaults?: Record<string, unknown> }[] = [
+    { label: "Grok Imagine Video 1.5", defaults: {} },
+    { label: "Juggernaut Moss Turbo · Fast · 6 Steps" },
+  ];
+  for (const profile of noSteps) assert.equal(tierOf(profile), "standard");
   assert.deepEqual(
     profilesForTier(
       [
@@ -146,11 +151,9 @@ test("a first-frame profile takes precedence and uses the compatible default or 
   ];
   assert.equal(takesFirstFrame(profiles[1]), true);
   assert.equal(takesFirstFrame(profiles[0]), false);
-  assert.equal(
-    takesFirstFrame({ mediaInputs: [{ id: "reference", role: "start", label: "Start image" }] }),
-    true,
-  );
-  const animate = (options) =>
+  const role = { id: "reference", role: "start", label: "Start image" };
+  assert.equal(takesFirstFrame({ mediaInputs: [role] }), true);
+  const animate = (options: Partial<Parameters<typeof chooseProfile>[1]>) =>
     chooseProfile(profiles, { kind: "video", references: 1, firstFrame: true, ...options }).id;
   assert.equal(animate({ defaultId: "text" }), "fl-fast");
   assert.equal(animate({ defaultId: "ref-fast" }), "fl-fast");
@@ -201,7 +204,7 @@ test("without a tier or compatible default the order is Fast, Super Fast, Standa
     { id: "t", label: "T · Super Fast", defaults: { steps: 2 } },
     { id: "f", label: "F · Fast", defaults: { steps: 8 } },
   ];
-  const pick = (list) => chooseProfile(list, { kind: "image" }).id;
+  const pick = (list: typeof profiles) => chooseProfile(list, { kind: "image" }).id;
   assert.equal(pick(profiles), "f");
   assert.equal(pick(profiles.slice(0, 3)), "t");
   assert.equal(pick(profiles.slice(0, 2)), "s");
@@ -253,7 +256,7 @@ test('a family name such as "flux 3" picks its fastest profile, and an exact id 
 });
 
 // The Bento image catalogue as deployed (ai/config/studio/workflows): id, label and family.
-const bento = [
+const bentoRows = [
   [
     "custom:bento-image-boogu-base",
     "Boogu Image Base · Quality · 50 Steps · Text Only · FP8 Scaled",
@@ -422,7 +425,14 @@ const bento = [
     "zimage",
     8,
   ],
-].map(([id, label, family, steps]) => ({ id, label, family, kind: "image", defaults: { steps } }));
+] satisfies [string, string, string, number][];
+const bento = bentoRows.map(([id, label, family, steps]) => ({
+  id,
+  label,
+  family,
+  kind: "image",
+  defaults: { steps },
+}));
 
 test("on the Bento catalogue, turbo lists 4-step and fewer profiles then the distilled Fast ones, and model words find FLUX.3", () => {
   const tiers = Object.fromEntries(
@@ -475,7 +485,7 @@ test("on the Bento catalogue, turbo lists 4-step and fewer profiles then the dis
     "speed words never choose between families",
   );
   assert.match(
-    findProfile(bento, "tesserafine")?.id,
+    findProfile(bento, "tesserafine")!.id,
     /^custom:bento-image-tesserafine-/,
     "one family resolves to one of its Fast profiles",
   );
@@ -511,6 +521,7 @@ test('the family decides and speed words only choose within it: "moss turbo" is 
   );
   // An explicit tier the family lacks takes its nearest tier, with a note; never another family.
   const moss = bento.find((profile) => profile.id === "custom:bento-image-moss-sft");
+  assert.ok(moss);
   const moved = withinFamily(bento, moss, "turbo");
   assert.equal(moved.profile.id, "custom:bento-image-moss-base-dmd8");
   assert.equal(
@@ -528,14 +539,15 @@ test('the family decides and speed words only choose within it: "moss turbo" is 
 });
 
 test('a model named only in the request ("six baby ducks, fast moss") is used when profile_id is missing', () => {
-  const pick = (request, tier) => profileFromRequest(bento, request, tier)?.profile.id;
+  const pick = (request: string, tier?: Parameters<typeof profileFromRequest>[2]) =>
+    profileFromRequest(bento, request, tier)?.profile.id;
   assert.equal(
     pick("six individual photos of baby ducks, fast moss"),
     "custom:bento-image-moss-base-dmd8",
   );
   assert.equal(pick("baby ducks with MOSS", "quality"), "custom:bento-image-moss-sft");
   assert.match(
-    pick("a cat, tesserafine"),
+    pick("a cat, tesserafine")!,
     /^custom:bento-image-tesserafine-/,
     "a model's own name narrows within its family",
   );
@@ -545,7 +557,7 @@ test('a model named only in the request ("six baby ducks, fast moss") is used wh
   assert.equal(pick("flux portrait"), undefined, "FLUX.2 and FLUX.3 are both flux");
   assert.equal(pick("moss or qwen, a pond"), undefined, "two families named");
   assert.match(
-    profileFromRequest(bento, "ducks, moss", "turbo").note,
+    profileFromRequest(bento, "ducks, moss", "turbo")!.note,
     /^Used MOSS Image Base · Fast .*, the model the request names\. MOSS Image Base has no Super Fast profile/,
   );
 });

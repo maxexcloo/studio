@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
-import { anyConstraints } from "../../shared/projects.ts";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+
+import { type Project, anyConstraints } from "../../shared/projects.ts";
 import { temporaryFolder } from "../fixtures/temporary.ts";
 import { closeRuntimeDatabase, writeRuntimeDocument } from "../persistence/runtime.ts";
 
@@ -22,7 +24,7 @@ const {
   withoutTasteExclusions,
 } = await import("./project.ts");
 
-const dataDir = (t) => {
+const dataDir = (t: TestContext) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-project-"));
   t.after(() => {
     closeRuntimeDatabase(dir);
@@ -37,19 +39,19 @@ const project = (constraints = {}, brief = {}) => ({
 });
 const turbo = {
   id: "turbo-image",
-  kind: "image",
+  kind: "image" as const,
   label: "Moss · Super Fast",
   defaults: { steps: 2 },
   mediaInputs: [],
 };
 const quality = {
   id: "quality-image",
-  kind: "image",
+  kind: "image" as const,
   label: "Moss · Quality",
   defaults: { steps: 30 },
-  mediaInputs: [{}],
+  mediaInputs: [{ id: "reference", kind: "image" as const }],
 };
-const video = { id: "video", kind: "video", label: "Video", mediaInputs: [] };
+const video = { id: "video", kind: "video" as const, label: "Video", mediaInputs: [] };
 
 test("a conversation keeps its own LoRAs off, tier and count where a call leaves them out", (t) => {
   const choices = createChatChoices({ dataDir: dataDir(t) });
@@ -140,7 +142,8 @@ test("set names persist per account and conversation while explicit names take p
   assert.equal(keptChoices(reloaded.read("alice", "other"), input).args.title, undefined);
   assert.equal(keptChoices(reloaded.read("bob", "chat"), input).args.title, undefined);
   assert.equal(keptChoices(reloaded.read("alice", ""), input).args.title, undefined);
-  assert.equal(keptChoices({ title: "Kromafine Variety Batch 2" }, input).args.title, undefined);
+  const legacy = { title: "Kromafine Variety Batch 2" } as Parameters<typeof keptChoices>[0];
+  assert.equal(keptChoices(legacy, input).args.title, undefined);
   choices.remember("alice", "snow", {
     title: "Snowy Alley",
     request: "Don\u2019t name the set \u2018Snowy Alley\u2019.",
@@ -191,7 +194,8 @@ test("a project's allowed inputs replace a call's LoRAs, size and numbers, sayin
 
 test("a project runs only its listed profiles of the work's kind", () => {
   const constrained = project({ profiles: [turbo.id, video.id] });
-  const targets = (...profiles) => profiles.map((profile) => ({ profile, note: "" }));
+  const targets = (...profiles: (typeof turbo | typeof quality | typeof video)[]) =>
+    profiles.map((profile) => ({ profile, note: "" }));
   const known = [turbo, quality, video];
   const swapped = projectTargets(constrained, targets(quality), known);
   assert.deepEqual(swapped.targets, targets(turbo));
@@ -246,23 +250,35 @@ test("projectPatch refuses unknown fields and values outside the constraints", (
 });
 
 /** The project tool over a real project store, answering its Studio routes in process. */
-function projectTool(t, chat = "chat-a") {
+function projectTool(t: TestContext, chat = "chat-a") {
   const clock = { now: Date.parse("2026-01-01T00:00:00Z") };
   const directory = dataDir(t);
   const projects = createProjects({
     dataDir: directory,
     now: () => clock.now,
-    characters: (owner) => [{ id: `${owner}-character` }],
+    characters: (owner) => [
+      {
+        id: `${owner}-character`,
+        name: "",
+        description: "",
+        referenceIds: [],
+        createdAt: "",
+        updatedAt: "",
+      },
+    ],
   });
   const owner = "alice";
-  const adopted = [];
+  type Media = Parameters<typeof registerProjectTool>[0]["media"];
+  const adopted: [string, string, Parameters<Media["adopt"]>[2]["jobs"]][] = [];
   const media = {
     profiles: async () => [turbo, quality, video],
     noteNumbers() {},
-    adopt: (account, scope, work) => adopted.push([account, scope, work.jobs]),
-    refOf: (_id, index) => `#${index + 7}`,
-    pageUrl: (_account, id, index) => `https://studio.test/results/${id}/${index}`,
-    async request(method, route, body, account) {
+    adopt: (account: string, scope: string, work: Parameters<Media["adopt"]>[2]) =>
+      adopted.push([account, scope, work.jobs]),
+    refOf: (_id: string, index: number) => `#${index + 7}`,
+    pageUrl: (_account: string, id: string, index: number) =>
+      `https://studio.test/results/${id}/${index}`,
+    async request(method: string, route: string, body: Record<string, string>, account: string) {
       assert.equal(account, owner);
       if (method === "GET" && route === "/api/assistant?templates=1")
         return {
@@ -271,7 +287,7 @@ function projectTool(t, chat = "chat-a") {
             { id: "custom", label: "Custom" },
           ],
         };
-      const [, id, action] = /^\/api\/dream\/projects(?:\/([^/?]+))?(?:\/(\w+))?/.exec(route);
+      const [, id, action] = /^\/api\/dream\/projects(?:\/([^/?]+))?(?:\/(\w+))?/.exec(route)!;
       if (id === "attach") return { project: projects.attach(owner, body.chat, body.projectId) };
       if (id === "activity") return { project: projects.activity(owner, body.chat) };
       if (method === "GET") {
@@ -306,19 +322,24 @@ function projectTool(t, chat = "chat-a") {
       throw new Error(`Unexpected ${method} ${route} ${action}`);
     },
   };
-  let run;
+  type Action = (args: Record<string, unknown>) => Promise<{ content: { text: string }[] }>;
+  let run!: Action;
   registerProjectTool({
-    tool: (_server, _name, _title, _description, _schema, action) => (run = action),
-    server: {},
-    media,
+    tool: (_server, _name, _title, _description, _schema, action) =>
+      (run = action as unknown as Action),
+    server: new McpServer({ name: "project-fixture", version: "1.0.0" }),
+    media: media as unknown as Media,
     owner,
     refs: "project-fixture",
     chat,
     namedInTier: (all, value) => ({
-      profile: all.find((profile) => profile.label === value),
+      profile: all.find((profile) => profile.label === value)!,
     }),
   });
-  const call = async (args) => JSON.parse((await run(args)).content[0].text);
+  const call = async (
+    args: Record<string, unknown>,
+  ): Promise<{ project: Project & Record<string, unknown>; note: string }> =>
+    JSON.parse((await run(args)).content[0].text);
   return { call, projects, owner, clock, adopted, directory };
 }
 
@@ -353,8 +374,8 @@ test("the project tool creates, attaches, updates and shows a chat's project", a
   assert.match(updated.note, /undo/);
   // The chat's change is the one Undo restores on the Dream page.
   const [stored] = projects.list(owner);
-  assert.equal(stored.changes[0].by, "chat");
-  assert.deepEqual(stored.previous.constraints.profiles, [turbo.id]);
+  assert.equal(stored.changes?.[0].by, "chat");
+  assert.deepEqual(stored.previous?.constraints.profiles, [turbo.id]);
   assert.deepEqual((await call({ action: "detach" })).project, null);
   assert.equal((await call({ action: "attach", project: "coast" })).project.name, "Coast");
   await assert.rejects(call({ action: "attach", project: "Harbour" }), /No project "Harbour"/);

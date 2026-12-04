@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import express from "express";
 import sharp from "sharp";
 
@@ -39,11 +40,15 @@ test("MCP reads current ratings through the production gallery route without exp
   const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: "white" } })
     .png()
     .toBuffer();
-  const output = (index, extra = {}) => {
+  const output = (
+    index: number,
+    extra: { ownerId?: string; missing?: boolean } & Record<string, unknown> = {},
+  ) => {
     const ownerId = extra.ownerId || alice.id;
     const filename = `feedback-${index}.png`;
     const subfolder = mediaSubfolder(ownerId);
     const file = mediaPath(filename, subfolder);
+    assert.ok(file);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     if (!extra.missing) fs.writeFileSync(file, png);
     return {
@@ -78,6 +83,8 @@ test("MCP reads current ratings through the production gallery route without exp
   registerGalleryReadRoutes(app, {
     store: new Store(openDatabase(":memory:")),
     near: async () => null,
+    similar: () => assert.fail("No similarity search is expected"),
+    resultLink: () => assert.fail("No gallery link is expected"),
   });
   // Gallery and file reads use production routes; status, catalogue and comparisons are fixtures.
   directRoute(app, "GET", "/api/jobs/:id", () => ({
@@ -93,20 +100,33 @@ test("MCP reads current ratings through the production gallery route without exp
     dataDir,
     publicUrl: "https://studio.example.test",
     signingKey: "fixture-key",
-    domainRequest: createMcpDomainRequest({ app }),
+    domainRequest: createMcpDomainRequest({
+      app,
+      admit: async () => assert.fail("No generation is expected"),
+      ownsItem: () => false,
+    }),
     resolveSignedResult: resolveSignedMcpResult,
   });
   for (const owner of [alice.id, bob.id]) media.credentials.set(owner, { internal: true });
   media.adopt(alice.id, scope, { jobs: [jobId] });
-  const tools = new Map();
+  type RatedOutput = { output_index: number; rating: string; ref: string };
+  type Reply = {
+    content: { text: string }[];
+    structuredContent: { outputs: RatedOutput[]; results: { outputs: RatedOutput[] }[] };
+  };
+  type Action = (args: Record<string, unknown>) => Promise<Reply>;
+  const tools = new Map<string, Action>();
   registerResultTools({
-    tool: (_server, name, _title, _description, _schema, action) => tools.set(name, action),
+    tool: (_server, name, _title, _description, _schema, action) =>
+      tools.set(name, action as unknown as Action),
+    server: new McpServer({ name: "result-feedback", version: "1.0.0" }),
     media,
     actor: { owner: alice.id, refs: scope },
     resolveOutput: (value, signal) => media.resolve(alice.id, scope, value, { signal }),
     reviewWaitSeconds: 0,
   });
-  const read = (query = "") =>
+  type GalleryPage = { items: { index: number; rating?: string; prompt?: string }[] };
+  const read = (query = ""): Promise<GalleryPage> =>
     media.request("GET", `/api/gallery/jobs/${jobId}${query}`, undefined, alice.id);
   assert.deepEqual(
     (await read()).items.map(({ index, rating }) => [index, rating]),
@@ -118,7 +138,7 @@ test("MCP reads current ratings through the production gallery route without exp
   );
   assert.equal((await read()).items[0].prompt, undefined);
   assert.equal((await read("?settings=1")).items[0].prompt, "A harbour");
-  const results = await tools.get("result")({ job_id: jobId, wait_seconds: 0 });
+  const results = await tools.get("result")!({ job_id: jobId, wait_seconds: 0 });
   assert.deepEqual(
     results.structuredContent.outputs.map(({ output_index, rating }) => [output_index, rating]),
     [
@@ -130,14 +150,15 @@ test("MCP reads current ratings through the production gallery route without exp
   const refs = results.structuredContent.outputs.map(({ ref }) => ref);
   assert.equal(new Set(refs).size, 3);
   assert.equal((await media.source(alice.id, jobId, 1)).rating, "disliked");
-  const review = await tools.get("review")({ job_id: jobId, output_index: 1 });
+  const review = await tools.get("review")!({ job_id: jobId, output_index: 1 });
   assert.match(review.content[0].text, /"output_index":1,"rating":"disliked"/);
   const token = media.url(alice.id, jobId, 1).split("/").at(-1);
+  assert.ok(token);
   const claims = media.links.claims(token);
-  assert.deepEqual(
-    fs.readFileSync((await media.signedResult(claims.owner, claims.jobId, claims.index)).file),
-    png,
-  );
+  assert.ok(claims.jobId !== undefined && claims.index !== undefined);
+  const signed = await media.signedResult(claims.owner, claims.jobId, claims.index);
+  assert.ok(signed?.file);
+  assert.deepEqual(fs.readFileSync(signed.file), png);
   assert.deepEqual((await media.download(alice.id, jobId, 1)).content, png);
 
   setGalleryRatings([items[0].id], "disliked");
@@ -146,7 +167,7 @@ test("MCP reads current ratings through the production gallery route without exp
     (await read()).items.map(({ rating }) => rating),
     ["disliked", undefined, undefined],
   );
-  const all = await tools.get("result")({ job_id: "all", wait_seconds: 0 });
+  const all = await tools.get("result")!({ job_id: "all", wait_seconds: 0 });
   assert.deepEqual(
     all.structuredContent.results[0].outputs.map(({ ref, rating }) => [ref, rating]),
     [
@@ -155,7 +176,7 @@ test("MCP reads current ratings through the production gallery route without exp
       [refs[2], "unrated"],
     ],
   );
-  const broad = await media.request("GET", "/api/gallery", undefined, alice.id);
+  const broad: GalleryPage = await media.request("GET", "/api/gallery", undefined, alice.id);
   assert.deepEqual(
     broad.items.map(({ index }) => index),
     [1, 2],
@@ -165,9 +186,9 @@ test("MCP reads current ratings through the production gallery route without exp
     [],
   );
   assert.deepEqual(
-    (await media.request("GET", `/api/gallery/jobs/${jobId}`, undefined, bob.id)).items.map(
-      ({ index }) => index,
-    ),
+    (
+      (await media.request("GET", `/api/gallery/jobs/${jobId}`, undefined, bob.id)) as GalleryPage
+    ).items.map(({ index }) => index),
     [3],
   );
   await assert.rejects(media.result(bob.id, jobId), /this account/);

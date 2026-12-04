@@ -26,7 +26,7 @@ test("MCP variations stay inside a LoRA's narrow strength range", () => {
 const profile = {
   id: "image:sdxl",
   label: "SDXL",
-  kind: "image",
+  kind: "image" as const,
   family: "sdxl",
   workflow: "family:sdxl",
   capabilities: {
@@ -76,7 +76,7 @@ test("adjustable controls omit fixed, single-option and unsupported Generate arg
     defaults: { ...profile.defaults, steps: 8, cfg: 1 },
     options: { ...profile.options, schedulers: ["simple"], loras: [] },
   });
-  for (const key of ["steps", "cfg", "negative_prompt", "sampler", "scheduler", "loras"])
+  for (const key of ["steps", "cfg", "negative_prompt", "sampler", "scheduler", "loras"] as const)
     assert.equal(turbo[key], undefined, key);
   assert.equal(mcpControls({ ...profile, kind: "video" }).upscale_quality, undefined);
 });
@@ -93,16 +93,9 @@ test("Grok's aspects report the size it draws at each resolution, in the standar
   });
   const grok = { ...profile, aspectPresets: presets, options: { resolutions: ["1k", "2k"] } };
   const { aspect } = mcpControls(grok);
-  assert.deepEqual(Object.keys(aspect.options), [
-    "1:1",
-    "4:3",
-    "3:4",
-    "3:2",
-    "2:3",
-    "16:9",
-    "9:16",
-  ]);
-  assert.equal(aspect.options["3:2"], "1248×832 at 1K, 2496×1664 at 2K");
+  const options = aspect?.options as Record<string, string>;
+  assert.deepEqual(Object.keys(options), ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16"]);
+  assert.equal(options["3:2"], "1248×832 at 1K, 2496×1664 at 2K");
   // A video model's sizes are unknown, so its presets keep a megapixel's shape alone.
   assert.equal(aspectPresets("grok-imagine-video-1.5")[0].sizes, undefined);
 });
@@ -162,7 +155,7 @@ test("LoRA discovery indexes compatible optional effects compactly and bounds lo
       title: "Pixel Art Redmond",
       triggers: ["pixel art"],
     },
-    "speed.safetensors": { families: ["sdxl"], role: "acceleration" },
+    "speed.safetensors": { families: ["sdxl"], role: "acceleration" as const },
     "flux.safetensors": { families: ["flux"] },
   };
   const subject = { ...profile, options: { loras: Object.keys(infos) } };
@@ -178,13 +171,17 @@ test("LoRA discovery indexes compatible optional effects compactly and bounds lo
   // Liked lead and disliked trail, each alphabetical.
   const ratings = { "styles/ink.safetensors": "liked", "lora_1234_v2.safetensors": "disliked" };
   assert.deepEqual(
-    mcpLoras(subject, infos, { ratings }).loras.map((line) => line.split(" ")[0]),
+    (mcpLoras(subject, infos, { ratings }).loras as string[]).map((line) => line.split(" ")[0]),
     ["ink", "PixelArtRedmond", "lora_1234_v2"],
   );
   const detailed = mcpLoras(subject, infos, { query: "ink" });
-  assert.equal(detailed.loras[0].description.length, 280);
-  assert.deepEqual(detailed.loras[0].strength, { recommended: 1, min: 0, max: 2 });
-  assert.deepEqual(mcpLoras(subject, infos, { names: ["LORA_1234_V2"] }).loras[0].strength, {
+  const detail = detailed.loras[0];
+  assert.ok(typeof detail === "object");
+  assert.equal(detail.description?.length, 280);
+  assert.deepEqual(detail.strength, { recommended: 1, min: 0, max: 2 });
+  const named = mcpLoras(subject, infos, { names: ["LORA_1234_V2"] }).loras[0];
+  assert.ok(typeof named === "object");
+  assert.deepEqual(named.strength, {
     recommended: 1.1,
     min: 0,
     max: 1.5,
@@ -204,6 +201,7 @@ test("LoRA discovery indexes compatible optional effects compactly and bounds lo
     query: "glow",
   });
   assert.equal(capped.loras.length, 5);
+  assert.ok("more" in capped);
   assert.deepEqual(capped.more, ["glow-5", "glow-6", "glow-7"]);
 });
 
@@ -254,7 +252,7 @@ test("A LoRA for another family becomes this profile's equivalent by name, or is
     "neonGlow_flux.safetensors": { families: ["flux"], base: "FLUX.1" },
   };
   const subject = { ...profile, options: { loras: Object.keys(infos) } };
-  const notes = [];
+  const notes: string[] = [];
   assert.deepEqual(
     prepareLoras(
       subject,
@@ -296,7 +294,7 @@ test("a distilled profile without CFG offers no cfg and leaves one out with a cl
 
 test("reference roles and strengths are listed only where a profile declares them", () => {
   const plain = { ...profile, mediaInputs: [{ id: "image" }] };
-  assert.equal(mcpControls(plain).reference_asset_ids.roles, undefined);
+  assert.equal(mcpControls(plain).reference_asset_ids?.roles, undefined);
   assert.equal(mcpControls(plain).reference_strengths, undefined);
   assert.throws(
     () => assertAdjustable(plain, { reference_strengths: [1] }),
@@ -310,8 +308,8 @@ test("reference roles and strengths are listed only where a profile declares the
       { id: "style", role: "style", strength },
     ],
   });
-  assert.deepEqual(controls.reference_asset_ids.roles, [null, "Style"]);
-  assert.deepEqual(controls.reference_strengths.slots, {
+  assert.deepEqual(controls.reference_asset_ids?.roles, [null, "Style"]);
+  assert.deepEqual(controls.reference_strengths?.slots, {
     style: { min: 0, max: 2, step: 0.05, default: 0.6 },
   });
 });

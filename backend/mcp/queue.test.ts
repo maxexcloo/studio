@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
+import type { GenerationInput } from "../../shared/queue.ts";
 import { temporaryFolder } from "../fixtures/temporary.ts";
 import { openDatabase } from "../persistence/runtime.ts";
 
@@ -13,7 +14,13 @@ const { GenerationQueue } = await import("../domain/queue.ts");
 const { Store } = await import("../domain/store.ts");
 const { McpMedia } = await import("./media.ts");
 
-async function fixture(t, beforeAcknowledgement) {
+type BeforeAcknowledgement = (
+  index: number,
+  body: GenerationInput,
+  owner: string | undefined,
+) => Promise<{ status: number; payload: { error: string } } | void>;
+
+async function fixture(t: TestContext, beforeAcknowledgement: BeforeAcknowledgement) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "studio-mcp-sets-"));
   const filename = path.join(dir, "studio.sqlite");
   let store = new Store(openDatabase(filename));
@@ -47,13 +54,13 @@ async function fixture(t, beforeAcknowledgement) {
       return 0;
     },
   });
-  const requests = [];
+  const requests: { owner?: string; body: GenerationInput }[] = [];
   const prepared = new Set();
-  const allPrepared = Promise.withResolvers();
+  const allPrepared = Promise.withResolvers<void>();
   const media = new McpMedia({
     dataDir: dir,
     publicUrl: "https://studio.example.test",
-    async domainRequest(method, route, body, owner) {
+    async domainRequest(method, route, value, owner) {
       if (method === "GET" && route === "/api/models?cached=1") {
         prepared.add(owner);
         if (prepared.size === 3) allPrepared.resolve();
@@ -76,6 +83,8 @@ async function fixture(t, beforeAcknowledgement) {
       }
       assert.equal(method, "POST");
       assert.equal(route, "/api/generate");
+      assert.ok(owner);
+      const body = value as GenerationInput;
       requests.push({ owner, body });
       const refusal = await beforeAcknowledgement?.(requests.length, body, owner);
       if (refusal) return refusal;
@@ -91,17 +100,25 @@ async function fixture(t, beforeAcknowledgement) {
     requests,
     allPrepared,
     jobs: () => store.jobs(),
-    async execute({ failFirst = false, firstStarted, releaseFirst } = {}) {
+    async execute({
+      failFirst = false,
+      firstStarted,
+      releaseFirst,
+    }: {
+      failFirst?: boolean;
+      firstStarted?: PromiseWithResolvers<void>;
+      releaseFirst?: PromiseWithResolvers<void>;
+    } = {}) {
       store.close();
       store = new Store(openDatabase(filename));
-      const executed = [];
-      const saved = [];
+      const executed: { owner: string; prompt: unknown; seed: unknown }[] = [];
+      const saved: string[] = [];
       queue = new GenerationQueue(store, {
         async submit(job) {
           executed.push({ owner: job.ownerId, prompt: job.input.prompt, seed: job.input.seed });
           if (executed.length === 1 && firstStarted) {
             firstStarted.resolve();
-            await releaseFirst.promise;
+            await releaseFirst!.promise;
           }
           return failFirst && executed.length === 1
             ? { status: "failed", reason: "Provider rejected the first accepted job" }
@@ -119,11 +136,11 @@ async function fixture(t, beforeAcknowledgement) {
   };
 }
 
-const args = (prompt) => ({ profile_id: "chosen", prompts: [prompt], count: 2, seed: 10 });
+const args = (prompt: string) => ({ profile_id: "chosen", prompts: [prompt], count: 2, seed: 10 });
 
 test("parallel MCP sets persist and execute as whole FIFO sets across restart while preparation stays concurrent", async (t) => {
-  const entered = Promise.withResolvers();
-  const acknowledge = Promise.withResolvers();
+  const entered = Promise.withResolvers<void>();
+  const acknowledge = Promise.withResolvers<void>();
   const f = await fixture(t, async (index) => {
     if (index === 1) {
       entered.resolve();
@@ -150,8 +167,8 @@ test("parallel MCP sets persist and execute as whole FIFO sets across restart wh
   );
   for (const [index, job] of f.jobs().entries())
     assert.equal(f.media.rows.jobOwner(job.id), ["alice", "bob", "carol"][Math.floor(index / 2)]);
-  const firstStarted = Promise.withResolvers();
-  const releaseFirst = Promise.withResolvers();
+  const firstStarted = Promise.withResolvers<void>();
+  const releaseFirst = Promise.withResolvers<void>();
   const execution = await f.execute({ firstStarted, releaseFirst });
   await firstStarted.promise;
   assert.equal(execution.executed.length, 1, "a delayed provider holds its resource");
@@ -171,8 +188,8 @@ test("parallel MCP sets persist and execute as whole FIFO sets across restart wh
 
 for (const failureAt of [1, 2])
   test(`MCP set refusal at acknowledgement ${failureAt} releases later sets and durable execution survives first provider failure`, async (t) => {
-    const entered = Promise.withResolvers();
-    const release = Promise.withResolvers();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const f = await fixture(t, async (index) => {
       if (index === 1) {
         entered.resolve();
@@ -190,8 +207,11 @@ for (const failureAt of [1, 2])
     const next = f.media.queue("bob", args("B"));
     release.resolve();
     const [outcome, second] = await Promise.all([first, next]);
-    if (failureAt === 1) assert.match(outcome.error.message, /Fixture submission refused/);
-    else {
+    if (failureAt === 1) {
+      assert.ok("error" in outcome && outcome.error instanceof Error);
+      assert.match(outcome.error.message, /Fixture submission refused/);
+    } else {
+      assert.ok("value" in outcome);
       assert.equal(outcome.value.status, "partially_queued");
       assert.equal(outcome.value.jobs.length, 1);
     }
@@ -215,8 +235,8 @@ for (const failureAt of [1, 2])
   });
 
 test("a failed MCP submission keeps its owned ID and releases the next complete set without resubmitting", async (t) => {
-  const entered = Promise.withResolvers();
-  const release = Promise.withResolvers();
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
   const f = await fixture(t, async (index) => {
     if (index === 1) {
       entered.resolve();
@@ -230,7 +250,9 @@ test("a failed MCP submission keeps its owned ID and releases the next complete 
   release.resolve();
   await assert.rejects(first, /Fixture admission failed/);
   const queued = await next;
-  assert.equal(f.media.rows.jobOwner(f.requests[0].body.clientJobId), "alice");
+  const { clientJobId } = f.requests[0].body;
+  assert.ok(typeof clientJobId === "string");
+  assert.equal(f.media.rows.jobOwner(clientJobId), "alice");
   assert.equal(queued.jobs.length, 2);
   assert.deepEqual(
     f.requests.map(({ body }) => body.prompt),
