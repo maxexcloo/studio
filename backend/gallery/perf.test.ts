@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { temporaryFolder } from "../fixtures/temporary.ts";
+import type { GalleryRecord } from "./store.ts";
 
 const outputDir = temporaryFolder("studio-output-");
 process.env.STUDIO_MEDIA_DIR = outputDir;
@@ -20,7 +21,7 @@ const {
   galleryProfileOutputs,
   galleryRevisionValue,
   hideGalleryItems,
-  pageGallery,
+  pageGallery: page,
   pageGalleryAsync,
   updateGalleryJob,
   visibleForResultMetadata,
@@ -29,10 +30,14 @@ const {
 const { readGalleryRows } = await import("../fixtures/gallery-rows.ts");
 const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.ts");
 
-const output = (name, subfolder = "") => ({
+const pageGallery = page as (
+  ...args: Parameters<typeof page>
+) => Extract<ReturnType<typeof page>, { nextCursor: string }>;
+
+const output = (name: string, subfolder = "") => ({
   id: name,
   status: "done",
-  type: "image",
+  type: "image" as const,
   createdAt: new Date().toISOString(),
   url: `/comfy/view?${new URLSearchParams({ filename: name, subfolder, type: "media" })}`,
 });
@@ -60,13 +65,17 @@ test("an output deleted outside the app drops out of the gallery", async () => {
 });
 
 test("result metadata can be prepared before a saved Dream result reaches the gallery", () => {
-  const unseen = { ...output("dream-metadata.png"), dream: { state: "unseen" } };
+  const dream = { state: "unseen", prompt: "", why: "", at: "" } as const;
+  const unseen = { ...output("dream-metadata.png"), dream };
   fs.writeFileSync(path.join(outputDir, unseen.id), "png");
 
   assert.deepEqual(filterVisibleGallery([unseen]), []);
   assert.equal(visibleForResultMetadata(unseen), true);
-  assert.equal(visibleForResultMetadata({ ...unseen, dream: { state: "kept" } }), true);
-  assert.equal(visibleForResultMetadata({ ...unseen, dream: { state: "discarded" } }), false);
+  assert.equal(visibleForResultMetadata({ ...unseen, dream: { ...dream, state: "kept" } }), true);
+  assert.equal(
+    visibleForResultMetadata({ ...unseen, dream: { ...dream, state: "discarded" } }),
+    false,
+  );
   assert.equal(visibleForResultMetadata({ ...unseen, url: "" }), false);
   assert.equal(
     visibleForResultMetadata({ ...output("missing-metadata.png"), dream: unseen.dream }),
@@ -75,7 +84,7 @@ test("result metadata can be prepared before a saved Dream result reaches the ga
 });
 
 // Not Comfy outputs (no /comfy/view URL), so no file checks: this measures the list work alone.
-const bigGallery = (count) => {
+const bigGallery = (count: number): (Omit<GalleryRecord, "url"> & { jobId: string })[] => {
   const start = Date.parse("2026-01-01T00:00:00Z");
   return Array.from({ length: count }, (_, index) => ({
     id: `local-${index}`,
@@ -133,12 +142,15 @@ test("the timeline yields and retries a list invalidated while it builds", async
     changed = true;
   });
   const result = await pageGalleryAsync(options);
+  assert.ok("days" in result);
   assert.equal(changed, true);
   assert.equal(
     result.days.reduce((sum, day) => sum + day.count, 0),
     items.length - 4,
   );
-  assert.strictEqual((await pageGalleryAsync(options)).days, result.days);
+  const next = await pageGalleryAsync(options);
+  assert.ok("days" in next);
+  assert.strictEqual(next.days, result.days);
 });
 
 test("a walk over every item costs about one read of the gallery, not a sort per batch", () => {
@@ -148,7 +160,7 @@ test("a walk over every item costs about one read of the gallery, not a sort per
     ...(index % 5 === 2 && { dream: { state: "unseen" } }),
   }));
   setGallery(items);
-  const timed = (read) => {
+  const timed = (read: () => GalleryRecord[]) => {
     const started = performance.now();
     const items = read();
     return { ms: performance.now() - started, items };
@@ -163,7 +175,7 @@ test("a walk over every item costs about one read of the gallery, not a sort per
 test("paging through a search serves every match once, testing each item once", () => {
   setGallery(bigGallery(5000));
   let tested = 0;
-  const filter = (item) => {
+  const filter = (item: GalleryRecord) => {
     tested += 1;
     return item.type === "video";
   };
@@ -188,7 +200,7 @@ test("failed selection reuses search and rank membership and reads beyond the fi
   const listing = {
     filter: () => ++tested > 0,
     filterKey: "ranked search",
-    rank: (item) => item.settings.seed,
+    rank: (item: GalleryRecord) => item.settings!.seed as number,
     limit: 60,
   };
   const page = pageGallery(listing);
@@ -206,11 +218,11 @@ test("failed selection reuses search and rank membership and reads beyond the fi
 
 test("sparse failed selection follows the gallery's chronological order", () => {
   const items = bigGallery(500);
-  items[0].resultSet = { id: "set-a" };
-  items[496].resultSet = { id: "set-a" };
+  items[0].resultSet = { id: "set-a", index: 0, title: "Set A" };
+  items[496].resultSet = { id: "set-a", index: 0, title: "Set A" };
   setGallery(items);
   const listing = pageGallery({ selection: "all" });
-  assert.equal(listing.items.at(-4).id, items[0].id);
+  assert.equal(listing.items.at(-4)!.id, items[0].id);
   assert.deepEqual(
     pageGallery({ selection: "failed" }).items.map(({ id }) => id),
     listing.items.filter(({ status }) => status === "failed").map(({ id }) => id),
@@ -224,7 +236,7 @@ test("a change to the gallery shows on the next page request", () => {
   assert.equal(pageGallery({ limit: 5 }).totalApprox, 996, "cancelled items leave the list");
   // A cursor whose item is gone continues after its time instead of starting over.
   const first = pageGallery({ limit: 3 });
-  setGallery(galleryRows().filter((item) => item.id !== first.items.at(-1).id));
+  setGallery(galleryRows().filter((item) => item.id !== first.items.at(-1)!.id));
   const next = pageGallery({ limit: 3, cursor: first.nextCursor });
   assert.equal(
     next.items.some((item) => first.items.some((earlier) => earlier.id === item.id)),
@@ -236,7 +248,7 @@ test("a large gallery keeps every row, and a change writes only its own row", ()
   setGallery(bigGallery(50_001));
   const db = runtimeDatabase(dataDir);
   assert.equal(readGalleryRows(db).length, 50_001, "no record is dropped past 50,000");
-  const changes = () => db.prepare("SELECT total_changes() AS count").get().count;
+  const changes = () => Number(db.prepare("SELECT total_changes() AS count").get()!.count);
   const before = changes();
   updateGalleryJob(galleryRows()[0].id, { prompt: "changed" });
   assert.equal(changes() - before, 1, "only the changed item's row is written");
@@ -248,7 +260,7 @@ test("a live preview reaches other browsers while rendering, and is never saved"
       id: "job-1:0",
       jobId: "job-1",
       status: "pending",
-      type: "image",
+      type: "image" as const,
       createdAt: new Date().toISOString(),
     },
   ]);
@@ -261,7 +273,10 @@ test("a live preview reaches other browsers while rendering, and is never saved"
   assert.equal(galleryRevisionValue(), before, "an unchanged patch does not bump the revision");
   updateGalleryJob("job-1", { progress: { value: 2, max: 4 } });
   assert.equal(pageGallery({}).items[0].preview, "data:image/jpeg;base64,AAAA", "kept over a save");
-  assert.equal(readGalleryRows(runtimeDatabase(dataDir))[0].preview, undefined);
+  assert.equal(
+    (readGalleryRows(runtimeDatabase(dataDir))[0] as { preview?: string }).preview,
+    undefined,
+  );
   updateGalleryJob("job-1", { status: "done" });
   assert.deepEqual(
     pageGallery({}).items.map((item) => [item.status, item.preview]),
@@ -270,30 +285,39 @@ test("a live preview reaches other browsers while rendering, and is never saved"
 });
 
 test("progress shown but not saved goes when the item is saved again or deleted", () => {
-  const tile = (id) => ({
+  const tile = (id: string) => ({
     id,
     jobId: id,
     status: "pending",
-    type: "image",
+    type: "image" as const,
     createdAt: new Date().toISOString(),
   });
   setGallery([tile("saved"), tile("deleted")]);
   for (const id of ["saved", "deleted"])
     updateGalleryJob(id, { progress: { value: 1, max: 4 } }, { persist: false });
   const progress = () =>
-    Object.fromEntries(galleryRows().map((item) => [item.id, item.progress?.value]));
+    Object.fromEntries(
+      galleryRows().map((item) => [
+        item.id,
+        (item as GalleryRecord & { progress?: { value?: number } }).progress?.value,
+      ]),
+    );
   assert.deepEqual(progress(), { saved: 1, deleted: 1 });
   updateGalleryJob("saved", { status: "done", progress: null });
   forgetGalleryItems(galleryRows().filter((item) => item.id === "deleted"));
   assert.deepEqual(progress(), { saved: undefined });
   setGallery([tile("deleted")]);
-  assert.equal(galleryRows()[0].progress, undefined, "a record put back starts without it");
+  assert.equal(
+    (galleryRows()[0] as GalleryRecord & { progress?: unknown }).progress,
+    undefined,
+    "a record put back starts without it",
+  );
 });
 
 test("a search's list is kept across pages and enrichment, and rebuilt when items move", () => {
   setGallery(bigGallery(2000));
   let tested = 0;
-  const filter = (item) => {
+  const filter = (item: GalleryRecord) => {
     tested += 1;
     return item.type === "video";
   };
@@ -310,11 +334,11 @@ test("a search's list is kept across pages and enrichment, and rebuilt when item
 });
 
 test("profile feedback reads recent finished outputs including dislikes, less deleted ones", () => {
-  const at = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
-  const run = (id, fields) => ({
+  const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const run = (id: string, fields?: Record<string, unknown>) => ({
     id,
     jobId: id,
-    type: "image",
+    type: "image" as const,
     status: "done",
     createdAt: at(1),
     settings: { profileId: `profile-${id}` },
@@ -344,7 +368,7 @@ test("profile feedback reads recent finished outputs including dislikes, less de
 });
 
 test("a walk goes newest first and resumes after any record, across the gallery, Dream's pool and uploads", () => {
-  const item = (id, minute, fields) => ({
+  const item = (id: string, minute: number, fields?: Record<string, unknown>) => ({
     ...output(id),
     url: undefined,
     createdAt: `2026-01-01T00:0${minute}:00.000Z`,
@@ -373,12 +397,12 @@ test("Dream draws ready, prompted seeds from the owner's generation records with
   const store = new Store(runtimeDatabase(dataDir));
   const alice = store.createSession("alice").id;
   const bob = store.createSession("bob").id;
-  const job = (owner, session, profileId = "ready", prompt = "harbour") =>
+  const job = (owner: string, session: string, profileId = "ready", prompt = "harbour") =>
     store.enqueue(owner, session, { profileId, prompt }, "image").id;
 
   fs.writeFileSync(path.join(outputDir, "dream-seed.png"), "png");
   const base = { ...output("dream-seed.png"), ownerId: "alice", rating: "liked" };
-  const existing = (id, jobId) => ({ ...base, id, url: undefined, jobId });
+  const existing = (id: string, jobId: string) => ({ ...base, id, url: undefined, jobId });
   setGallery([
     { ...base, jobId: job("alice", alice) },
     existing("wrong-profile", job("alice", alice, "unavailable")),
@@ -405,7 +429,7 @@ test("the Next Steps walk skips prepared items and resumes after a prepared curs
   const menu = { steps: [{ request: "A distinct change" }] };
   const items = bigGallery(12).map((item, i) => ({
     ...item,
-    type: "image",
+    type: "image" as const,
     ...(i % 2 === 1
       ? { nextSteps: menu, editSteps: menu, recreateSteps: menu, motionIdeas: menu }
       : { nextSteps: menu }),
@@ -424,7 +448,7 @@ test("the Next Steps walk skips prepared items and resumes after a prepared curs
   assert.deepEqual(
     [...eachGalleryItem(query, galleryKey(middle))].map((item) => item.id),
     [...eachGalleryItem({}, galleryKey(middle))]
-      .filter((item) => !item.motionIdeas)
+      .filter((item) => !("motionIdeas" in item))
       .map((item) => item.id),
   );
 });

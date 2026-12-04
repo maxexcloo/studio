@@ -3,7 +3,10 @@ import test from "node:test";
 
 import { aspectOf, galleryFiltersTest, sizeBandOf, topCaptionTags } from "./filters.ts";
 
-const matchesGalleryFilters = (item, filters = {}) => galleryFiltersTest(filters)?.(item) ?? true;
+const matchesGalleryFilters = (
+  item: Parameters<NonNullable<ReturnType<typeof galleryFiltersTest>>>[0],
+  filters: Parameters<typeof galleryFiltersTest>[0] = {},
+) => galleryFiltersTest(filters)?.(item) ?? true;
 
 const item = {
   model: "flux.safetensors",
@@ -45,7 +48,12 @@ test("pending jobs remain visible while filtering completed media", () => {
 });
 
 test("size bands follow the long edge without overlap, and aspects are orientations with a square tolerance", async () => {
-  const item = (width, height, extra = {}) => ({ status: "done", width, height, ...extra });
+  const item = (width: number, height: number, extra = {}) => ({
+    status: "done",
+    width,
+    height,
+    ...extra,
+  });
   assert.deepEqual(
     [1024, 1025, 1536, 1537, 2048, 2049].map((edge) => sizeBandOf(item(edge, 512))),
     ["up-to-1k", "1k-1.5k", "1k-1.5k", "1.5k-2k", "1.5k-2k", "over-2k"],
@@ -109,7 +117,7 @@ test("a filter with several values matches any of them, and filters still combin
 });
 
 test("caption tags filter whole, any of them, and the facet lists the most used first", () => {
-  const tagged = (...tags) => ({ status: "done", caption: { text: "", tags } });
+  const tagged = (...tags: string[]) => ({ status: "done", caption: { text: "", tags } });
   assert.equal(matchesGalleryFilters(tagged("beach", "sunset"), { tag: ["sunset", "snow"] }), true);
   assert.equal(matchesGalleryFilters(tagged("sunsets"), { tag: "sunset" }), false);
   assert.equal(matchesGalleryFilters({ status: "done" }, { tag: "beach" }), false);
@@ -134,7 +142,7 @@ test("origins use explicit provenance, match any selected origin and narrow pend
   assert.equal(matchesGalleryFilters(dream, { origin: "dream", model: "wan" }), false);
   assert.equal(
     matchesGalleryFilters(
-      { ...item, prompt: "a dream in a chat", assistant: { source: "ui" } },
+      { ...item, ...{ prompt: "a dream in a chat", assistant: { source: "ui" } } },
       { origin: "dream" },
     ),
     false,

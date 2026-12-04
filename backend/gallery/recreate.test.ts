@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 
+import express from "express";
+
+import type { RouteAccount } from "../domain/direct-route.ts";
 import { openDatabase } from "../persistence/runtime.ts";
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-recreate-"));
@@ -18,39 +22,51 @@ const { setGallery } = await import("../fixtures/gallery.ts");
 after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 
 const store = new Store(openDatabase(":memory:"));
-let recreate;
-const described = [];
+const app = express();
+app.use(express.json());
+app.use((req, _res, next) => {
+  (req as typeof req & { studioAccount?: RouteAccount }).studioAccount = {
+    userId: String(req.headers["x-user"]),
+    authenticated: true,
+    role: "user",
+    features: { gallery: true },
+  };
+  next();
+});
+const described: string[] = [];
 let caption = "A red fox sitting in snow.";
-registerRecreateRoute(
-  { post: (_route, handler) => (recreate = handler) },
-  {
-    store,
-    describe: async (item) => {
-      described.push(item.id);
-      if (!caption) throw new Error("Studio couldn't describe this image.");
-      return caption;
-    },
+registerRecreateRoute(app, {
+  store,
+  describe: async (item) => {
+    described.push(item.id);
+    if (!caption) throw new Error("Studio couldn't describe this image.");
+    return caption;
   },
-);
-async function call(userId, body) {
-  const res = {
-    status(code) {
-      this.code = code;
-      return this;
-    },
-    json(value) {
-      this.body = value;
-      return this;
+});
+const server = app.listen(0, "127.0.0.1");
+await new Promise((resolve) => server.once("listening", resolve));
+after(async () => {
+  server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
+});
+const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+async function call(userId: string, body: { galleryItemId: string; savedPromptOnly?: boolean }) {
+  const response = await fetch(base + "/api/gallery/recreate", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-user": userId },
+    body: JSON.stringify(body),
+  });
+  return {
+    code: response.status,
+    body: (await response.json()) as {
+      jobId: string;
+      sessionId: string;
+      prompt: string;
+      reason: string;
+      error: string;
     },
   };
-  await recreate(
-    {
-      studioAccount: { userId, authenticated: true, role: "user", features: { gallery: true } },
-      body,
-    },
-    res,
-  );
-  return res;
 }
 
 test("Recreate makes an upload the source of its runs, in one Recreate session", async () => {
@@ -71,9 +87,10 @@ test("Recreate makes an upload the source of its runs, in one Recreate session",
   const { sessionId, jobId, prompt } = (await call("alice", { galleryItemId: "upload" })).body;
   assert.equal(prompt, "A lighthouse at dusk");
   const source = store.job("alice", jobId);
+  assert.ok(source);
   assert.equal(source.sessionId, sessionId);
   assert.equal(source.outputs[0].id, "upload");
-  assert.equal(store.session("alice", sessionId).title, "Recreate");
+  assert.equal(store.session("alice", sessionId)!.title, "Recreate");
   assert.deepEqual((await call("alice", { galleryItemId: "upload" })).body, {
     ok: true,
     sessionId,
@@ -81,12 +98,15 @@ test("Recreate makes an upload the source of its runs, in one Recreate session",
     prompt,
   });
   // Any run from it, whatever its model or prompt, is one of its versions.
-  const run = { operation: "image", input: { profileId: "flux", prompt: "Something else" } };
+  const run = {
+    operation: "image" as const,
+    input: { profileId: "flux", prompt: "Something else" },
+  };
   assert.equal(isVersion(run, source), true);
 });
 
 test("Recreate works from what an item without a prompt shows, captioning it only when needed", async () => {
-  const item = (id, extra) => ({
+  const item = (id: string, extra?: Record<string, unknown>) => ({
     id,
     url: `/comfy/view?filename=${id}.png`,
     ownerId: "alice",
@@ -110,7 +130,7 @@ test("Recreate works from what an item without a prompt shows, captioning it onl
   const captioned = (await call("alice", { galleryItemId: "captioned", savedPromptOnly: true }))
     .body;
   assert.equal(captioned.prompt, "Fishing boats in pale fog.");
-  assert.equal(store.job("alice", captioned.jobId).input.prompt, "Fishing boats in pale fog.");
+  assert.equal(store.job("alice", captioned.jobId)!.input.prompt, "Fishing boats in pale fog.");
   assert.deepEqual(described, []);
   const savedOnly = await call("alice", { galleryItemId: "bare", savedPromptOnly: true });
   assert.equal(savedOnly.code, 409);

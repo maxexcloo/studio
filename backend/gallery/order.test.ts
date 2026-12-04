@@ -8,11 +8,15 @@ import { compareGalleryItems } from "./order.ts";
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "studio-gallery-order-"));
 process.env.STUDIO_DATA_DIR = scratch;
-const { galleryChatSets, galleryItems, pageGallery } = await import("./store.ts");
+const { galleryChatSets, galleryItems, pageGallery: page } = await import("./store.ts");
 const { setGallery } = await import("../fixtures/gallery.ts");
 test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
-const item = (id, createdAt, extra = {}) => ({
+const pageGallery = page as (
+  ...args: Parameters<typeof page>
+) => Extract<ReturnType<typeof page>, { nextCursor: string }>;
+
+const item = (id: string, createdAt: string | undefined, extra: Record<string, unknown> = {}) => ({
   id,
   createdAt,
   prompt: "a lantern",
@@ -20,8 +24,8 @@ const item = (id, createdAt, extra = {}) => ({
   type: "image",
   ...extra,
 });
-const ids = (items) => items.map((item) => item.id);
-const sorted = (items) => items.slice().sort(compareGalleryItems);
+const ids = (items: readonly { id?: unknown }[]) => items.map((item) => item.id);
+const sorted = (items: ReturnType<typeof item>[]) => items.slice().sort(compareGalleryItems);
 
 test("imports stay newest first even without source prompts", () => {
   const imported = item("civitai:42", "2026-01-03", { prompt: "", civitai: { imageId: "42" } });
@@ -115,7 +119,7 @@ test("age and rating sorts order individual results before slicing", () => {
     ["oldest", ["old", "liked", "set-peer", "new"]],
     ["liked", ["liked", "new", "set-peer", "old"]],
     ["disliked", ["disliked", "new", "set-peer", "liked", "old"]],
-  ]) {
+  ] as const) {
     const collected = [];
     let cursor = "";
     do {
@@ -189,8 +193,8 @@ test("a ranked page (Find Similar) orders by score, leaves out the unscored and 
     item("c", "2026-01-01"),
     item("pending", "2026-01-04", { status: "pending" }),
   ]);
-  const scores = { a: 0.2, b: 0.9, c: 0.5 };
-  const rank = (entry) => scores[entry.id];
+  const scores: Record<string, number> = { a: 0.2, b: 0.9, c: 0.5 };
+  const rank = (entry: { id: string }) => scores[entry.id];
   const first = pageGallery({ rank, limit: 2 });
   assert.deepEqual(ids(first.items), ["b", "c"]);
   assert.equal(first.totalApprox, 3);
@@ -198,7 +202,7 @@ test("a ranked page (Find Similar) orders by score, leaves out the unscored and 
 });
 
 test("members of a result set interleave with other results by time", () => {
-  const set = (index) => ({ resultSet: { id: "set", title: "Variety Test", index } });
+  const set = (index: number) => ({ resultSet: { id: "set", title: "Variety Test", index } });
   setGallery([
     item("newest", "2026-01-05"),
     item("set-2", "2026-01-04", set(2)),
@@ -223,7 +227,13 @@ test("members of a result set interleave with other results by time", () => {
 });
 
 test("chat sets separate identically titled runs within the owner's conversation and turn", () => {
-  const image = (id, date, setId, turnId, extra = {}) =>
+  const image = (
+    id: string,
+    date: string,
+    setId: string,
+    turnId: string,
+    extra: Record<string, unknown> = {},
+  ) =>
     item(id, date, {
       ownerId: "alice",
       chat: { conversationId: "chat", turnId },
@@ -282,7 +292,7 @@ test("chat sets separate identically titled runs within the owner's conversation
 });
 
 test("paging carries on when the last shown set member is removed and a new one arrives", () => {
-  const set = (index, createdAt) =>
+  const set = (index: number, createdAt: string) =>
     item(`set-${index}`, createdAt, { resultSet: { id: "moving", title: "Moving", index } });
   setGallery([
     item("newest", "2026-02-05"),
@@ -305,7 +315,7 @@ test("paging carries on when the last shown set member is removed and a new one 
 });
 
 test("each owner pages through only its own items", () => {
-  const owned = (ownerId, id, createdAt, set) =>
+  const owned = (ownerId: string, id: string, createdAt: string, set?: number) =>
     item(`${ownerId}-${id}`, createdAt, {
       ownerId,
       ...(set !== undefined && { resultSet: { id: `${ownerId}-set`, index: set } }),
@@ -342,7 +352,8 @@ test("an owner's titled item with the same prompt is found by its prompt", async
     item("bob's", "2026-01-02", { ownerId: "bob", title: "Bob's Lantern" }),
     item("alice's", "2026-01-01", { ownerId: "alice", title: "Lantern" }),
   ]);
-  const titled = (ownerId) => findGalleryItem({ ownerId, prompt: "a lantern", titled: true });
+  const titled = (ownerId: string) =>
+    findGalleryItem({ ownerId, prompt: "a lantern", titled: true });
   assert.equal(titled("alice")?.title, "Lantern");
   assert.equal(titled("carol"), undefined);
 });

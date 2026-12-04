@@ -17,7 +17,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
   },
 ]);
 
-const view = (filename) =>
+const view = (filename: string) =>
   `/comfy/view?${new URLSearchParams({ filename, subfolder: "studio", type: "output" })}`;
 const { readRuntimeDocument } = await import("../persistence/runtime.ts");
 const saved = () => JSON.stringify(readRuntimeDocument(dataDir, "gallery-hidden"));

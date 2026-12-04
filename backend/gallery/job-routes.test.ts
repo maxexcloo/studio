@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
 import express from "express";
+
+import type { MediaItem } from "../../frontend/src/types.ts";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-gallery-job-"));
 process.env.STUDIO_DATA_DIR = dir;
@@ -19,6 +22,9 @@ test("exact job results exclude unrelated and deleted outputs, name their titles
   app.use(express.json());
   registerGalleryReadRoutes(app, {
     store: new Store(openDatabase(":memory:")),
+    near: async () => null,
+    similar: () => null,
+    resultLink: () => "",
   });
   registerGalleryHistoryRoutes(app);
   const server = app.listen(0, "127.0.0.1");
@@ -28,7 +34,7 @@ test("exact job results exclude unrelated and deleted outputs, name their titles
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(dir, { recursive: true, force: true });
   });
-  const item = (name, extra = {}) => ({
+  const item = (name: string, extra: Record<string, unknown> = {}) => ({
     jobId: "chosen",
     id: name,
     index: 0,
@@ -53,7 +59,7 @@ test("exact job results exclude unrelated and deleted outputs, name their titles
     // Made later, so the chosen run's result is numbered first.
     item("unrelated.png", { jobId: "other", createdAt: "2026-01-02T00:00:00Z" }),
   ]);
-  const base = `http://127.0.0.1:${server.address().port}`;
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const response = await fetch(`${base}/api/gallery/jobs/chosen`);
   const result = await response.json();
   // The item's id is what MCP's upscale names, and its number what the chat calls it.
@@ -75,7 +81,9 @@ test("exact job results exclude unrelated and deleted outputs, name their titles
   // A deleted file never falls back to its queue record or another output.
   assert.equal((await fetch(`${base}/api/gallery/results/2`)).status, 404);
   // MCP asks for the prompt and settings only to run a result again.
-  const detailed = await (await fetch(`${base}/api/gallery/jobs/chosen?settings=1`)).json();
+  const detailed = (await (await fetch(`${base}/api/gallery/jobs/chosen?settings=1`)).json()) as {
+    items: MediaItem[];
+  };
   assert.deepEqual(
     detailed.items.map(({ index, prompt }) => ({ index, prompt })),
     [{ index: 0, prompt: "private prompt text" }],
@@ -96,7 +104,8 @@ test("exact job results exclude unrelated and deleted outputs, name their titles
     assert.equal(saved.item.viewed, true);
   });
 
-  const related = (id, extra) => item(id, { jobId: id, url: `/media/${id}.png`, ...extra });
+  const related = (id: string, extra: Record<string, unknown>) =>
+    item(id, { jobId: id, url: `/media/${id}.png`, ...extra });
   setGallery([
     related("source", {}),
     related("focus", { parentItemId: "source", resultSet }),
@@ -108,7 +117,9 @@ test("exact job results exclude unrelated and deleted outputs, name their titles
     related("other-account-set-mate", { resultSet, ownerId: "other" }),
     related("dream", { parentItemId: "focus", dream: { state: "unseen" } }),
   ]);
-  const family = await (await fetch(`${base}/api/gallery/items/focus/related`)).json();
+  const family = (await (await fetch(`${base}/api/gallery/items/focus/related`)).json()) as {
+    items: MediaItem[];
+  };
   assert.deepEqual(family.items.map(({ id }) => id).sort(), [
     "focus",
     "later",

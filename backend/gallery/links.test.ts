@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import sharp from "sharp";
+import { Response } from "undici";
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-links-"));
 process.env.STUDIO_DATA_DIR = temporary;
@@ -28,10 +29,10 @@ test("a direct image link becomes an upload recording its source; other types ar
   const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: "red" } })
     .png()
     .toBuffer();
-  const answer = (body, type) => async () =>
+  const answer = (body: string | Uint8Array<ArrayBuffer>, type: string) => async () =>
     new Response(body, { headers: { "content-type": type } });
   const item = await importMediaLink("https://images.example.test/a%20fox.png", "acct", {
-    fetch: answer(png, "image/png"),
+    fetch: answer(new Uint8Array(png), "image/png"),
   });
   assert.deepEqual(
     [item.source?.url, item.ownerId],

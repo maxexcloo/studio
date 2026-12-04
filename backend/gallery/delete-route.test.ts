@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 
 import express from "express";
+
+import type { RouteAccount } from "../domain/direct-route.ts";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-gallery-delete-"));
 process.env.STUDIO_DATA_DIR = dir;
@@ -19,18 +22,23 @@ const app = express();
 app.use(express.json());
 app.use((req, _res, next) => {
   const userId = String(req.headers["x-user"]);
-  const role = req.headers["x-role"] || "user";
-  req.studioAccount = { userId, role, authenticated: true, features: { gallery: true } };
+  const role = String(req.headers["x-role"] || "user");
+  (req as typeof req & { studioAccount?: RouteAccount }).studioAccount = {
+    userId,
+    role,
+    authenticated: true,
+    features: { gallery: true },
+  };
   next();
 });
-const deleted = [];
+const deleted: [string, (string | undefined)[]][] = [];
 registerGalleryDeleteRoute(app, {
   deleted: (req, items) =>
-    deleted.push([req.studioAccount.userId, items.map((item) => item.jobId)]),
+    deleted.push([req.studioAccount!.userId, items.map((item) => item.jobId)]),
 });
 const server = app.listen(0, "127.0.0.1");
 await new Promise((resolve) => server.once("listening", resolve));
-const base = `http://127.0.0.1:${server.address().port}/api/gallery`;
+const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/gallery`;
 after(async () => {
   server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));
@@ -38,7 +46,7 @@ after(async () => {
 });
 
 /** A finished item with its file: its ID is its URL, with the account's subfolder escaped (`%2F`). */
-function finishedItem(ownerId, name) {
+function finishedItem(ownerId: string, name: string) {
   const subfolder = accountOutputSubfolder(ownerId);
   fs.mkdirSync(path.join(dir, subfolder), { recursive: true });
   const file = path.join(dir, subfolder, `${name}_00001_.png`);
@@ -51,7 +59,7 @@ test("an account deletes its own finished item by its URL ID; another owner's st
   const { file, item } = finishedItem("alice", "mvzvoi1l-cb839ee3-image");
   assert.match(item.url, /%2F/);
   setGallery([item]);
-  const remove = async (user) =>
+  const remove = async (user: string) =>
     (
       await fetch(`${base}/delete`, {
         method: "POST",
@@ -107,7 +115,7 @@ test("only an administrator sees each account's gallery and usage, and deletes a
   });
   Object.assign(disliked.item, { rating: "disliked" });
   setGallery([...alice, bob, disliked].map(({ item }) => item));
-  const as = (user, role = "user") => ({ "x-user": user, "x-role": role });
+  const as = (user: string, role = "user") => ({ "x-user": user, "x-role": role });
 
   const peek = await fetch(`${base}/owners`, { headers: as("bob") });
   assert.equal(peek.status, 403);

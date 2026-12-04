@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 
+import { findDirectRoute } from "../domain/direct-route.ts";
 import { openDatabase } from "../persistence/runtime.ts";
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-video-edits-"));
@@ -27,33 +28,25 @@ try {
 }
 
 const store = new Store(openDatabase(":memory:"));
-let edit;
-registerVideoEditRoutes({ post: (_route, handler) => (edit = handler) }, { store });
-const account = (userId) => ({
+const app = {};
+registerVideoEditRoutes(app, { store });
+const edit = findDirectRoute(app, "POST", "/api/gallery/video-edit")!;
+const account = (userId: string) => ({
   userId,
   authenticated: true,
   role: "user",
   features: { gallery: true },
 });
-async function call(userId, body) {
-  const res = {
-    status(code) {
-      this.code = code;
-      return this;
-    },
-    json(value) {
-      this.body = value;
-      return this;
-    },
-  };
-  await edit({ studioAccount: account(userId), body }, res);
-  return res;
+async function call(userId: string, body: { galleryItemId: string; kind: string }) {
+  const answer = await edit.run(account(userId), { params: {}, query: {}, body });
+  assert.ok("payload" in answer);
+  return { code: answer.status, body: answer.payload };
 }
 
 /** A two-second clip with sound in Alice's media folder, made by a job in her session. */
 function seed() {
   const subfolder = media.mediaSubfolder("alice");
-  const file = media.mediaPath("clip.mp4", subfolder);
+  const file = media.mediaPath("clip.mp4", subfolder)!;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   execFileSync(encoder, [
     ...["-hide_banner", "-loglevel", "error", "-y"],
@@ -81,13 +74,16 @@ function seed() {
 }
 
 /** The clip one of Alice's edits saved. */
-async function edited(url, edit) {
+async function edited(url: string, edit: { kind: string }) {
   const res = await call("alice", { galleryItemId: url, ...edit });
   assert.equal(res.code, 201, JSON.stringify(res.body));
-  const { filename, subfolder } = media.mediaParams(res.body.id);
-  return { id: res.body.id, clip: await previews.probeVideo(media.mediaFile(filename, subfolder)) };
+  const id = res.body.id as string;
+  const { filename, subfolder } = media.mediaParams(id)!;
+  const clip = await previews.probeVideo(media.mediaFile(filename, subfolder)!);
+  assert.ok(clip);
+  return { id, clip };
 }
-const near = (actual, expected) =>
+const near = (actual: number, expected: number) =>
   assert.ok(Math.abs(actual - expected) < 150, `got ${actual} ms, not ${expected}`);
 
 test(
@@ -101,11 +97,12 @@ test(
     assert.equal(denied.code, 404);
     const reversed = await edited(url, { kind: "reverse" });
     const version = galleryRows().find((item) => item.id === reversed.id);
+    assert.ok(version?.jobId);
     assert.deepEqual(
       [version.ownerId, version.prompt, version.rating],
       ["alice", "A wave", undefined],
     );
-    const { parentJobId, parentItemId } = store.job("alice", version.jobId);
+    const { parentJobId, parentItemId } = store.job("alice", version.jobId)!;
     assert.deepEqual([parentJobId, parentItemId], [parent.id, url]);
     near(reversed.clip.durationMs, 2000);
     assert.equal(reversed.clip.audio, true);

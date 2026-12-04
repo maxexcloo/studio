@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { buffer } from "node:stream/consumers";
@@ -7,6 +8,7 @@ import test, { after } from "node:test";
 
 import express from "express";
 
+import type { AccountIdentity } from "../account-ownership.ts";
 import { temporaryFolder } from "../fixtures/temporary.ts";
 
 const temporary = temporaryFolder("studio-account-export-");
@@ -29,34 +31,34 @@ for (const [owner, name] of [
   fs.mkdirSync(path.join(output, folder), { recursive: true });
   fs.writeFileSync(path.join(output, folder, name), owner);
 }
-setGallery(
-  [
-    {
-      id: "a",
-      ownerId: "account-a",
-      status: "done",
-      type: "image",
-      filename: "account-a.png",
-      outputName: "account-a.png",
-      url: `/comfy/view?filename=account-a.png&subfolder=${accountOutputSubfolder("account-a")}&type=media`,
-    },
-    {
-      id: "b",
-      ownerId: "account-b",
-      status: "done",
-      type: "image",
-      filename: "account-b.png",
-      outputName: "account-b.png",
-      url: `/comfy/view?filename=account-b.png&subfolder=${accountOutputSubfolder("account-b")}&type=media`,
-    },
-  ],
-  { persist: false },
-);
+setGallery([
+  {
+    id: "a",
+    ownerId: "account-a",
+    status: "done",
+    type: "image",
+    filename: "account-a.png",
+    outputName: "account-a.png",
+    url: `/comfy/view?filename=account-a.png&subfolder=${accountOutputSubfolder("account-a")}&type=media`,
+  },
+  {
+    id: "b",
+    ownerId: "account-b",
+    status: "done",
+    type: "image",
+    filename: "account-b.png",
+    outputName: "account-b.png",
+    url: `/comfy/view?filename=account-b.png&subfolder=${accountOutputSubfolder("account-b")}&type=media`,
+  },
+]);
 
-async function archive(req, ids = null) {
+async function archive(
+  req: { studioAccount?: AccountIdentity } | null,
+  ids: ReadonlySet<string> | null = null,
+) {
   const response = new PassThrough();
   const body = buffer(response);
-  await sendGalleryExport(response, { req, ids });
+  await sendGalleryExport(response, { req: req ?? undefined, ids });
   return (await body).toString("latin1");
 }
 
@@ -145,14 +147,16 @@ test("a posted selection of any size downloads through a link only its account o
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
-    req.studioAccount = { userId: String(req.headers["x-user"]) };
+    (req as typeof req & { studioAccount?: AccountIdentity }).studioAccount = {
+      userId: String(req.headers["x-user"]),
+    };
     next();
   });
   registerGalleryHistoryRoutes(app);
   const server = app.listen(0, "127.0.0.1");
   after(() => server.close());
   await new Promise((resolve) => server.once("listening", resolve));
-  const base = `http://127.0.0.1:${server.address().port}`;
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   // Far more IDs than a URL could carry.
   const ids = ["a2", "b", ...Array.from({ length: 2000 }, (_, index) => `missing-${index}`)];
   const posted = await fetch(`${base}/api/gallery/export`, {
@@ -164,7 +168,7 @@ test("a posted selection of any size downloads through a link only its account o
   const other = await fetch(base + href, { headers: { "x-user": "account-b" } });
   assert.equal(other.status, 404);
   const own = await fetch(base + href, { headers: { "x-user": "account-a" } });
-  assert.match(own.headers.get("content-disposition"), /studio-selection-/);
+  assert.match(own.headers.get("content-disposition")!, /studio-selection-/);
   const archive = Buffer.from(await own.arrayBuffer()).toString("latin1");
   assert.match(archive, /gallery\/account-a-2\.png/);
   assert.doesNotMatch(archive, /account-b\.png/);

@@ -14,7 +14,7 @@ process.env.STUDIO_DATA_DIR = temporaryFolder("studio-data-");
 const {
   galleryRevisionValue,
   hideGalleryItems,
-  pageGallery,
+  pageGallery: page,
   removeGalleryItems,
   replaceGalleryJob,
 } = await import("./store.ts");
@@ -30,7 +30,11 @@ test("the saved seed keeps zero and marks an unset seed Random", () => {
   assert.equal(generationSettings({ seed: "" }).seed, "Random");
 });
 
-const url = (filename) =>
+const pageGallery = page as (
+  ...args: Parameters<typeof page>
+) => Extract<ReturnType<typeof page>, { nextCursor: string }>;
+
+const url = (filename: string) =>
   `/comfy/view?${new URLSearchParams({ filename, subfolder: "", type: "media" })}`;
 
 test("completed videos use their encoded dimensions instead of requested aspect or resolution", async (context) => {
@@ -83,7 +87,7 @@ test("completed videos use their encoded dimensions instead of requested aspect 
   assert.equal(completed.height, 160);
   assert.equal(completed.settings.duration, 6);
   assert.equal(completed.settings.resolution, "720p");
-  for (const field of ["steps", "cfg", "sampler", "scheduler"])
+  for (const field of ["steps", "cfg", "sampler", "scheduler"] as const)
     assert.equal(completed.settings[field], undefined);
   assert.equal(pageGallery({}).items[0].height, 160);
 });
@@ -96,7 +100,7 @@ test("an Extend is saved joined onto the video it continued", async (context) =>
     context.skip("Video encoder unavailable");
     return;
   }
-  const clip = (filename, colour) =>
+  const clip = (filename: string, colour: string) =>
     execFileSync(encoder, [
       "-hide_banner",
       "-loglevel",
@@ -135,12 +139,13 @@ test("an Extend is saved joined onto the video it continued", async (context) =>
     new Map(),
   );
   assert.equal(completed.outputName, "extension-clip-joined.mp4");
-  assert.match(completed.url, /extension-clip-joined\.mp4/);
+  assert.match(completed.url!, /extension-clip-joined\.mp4/);
   assert.ok(fs.existsSync(path.join(outputDir, "extension-clip-joined.mp4")));
   // The extension's own file stays for a retried save or a provider's recorded output.
   assert.ok(fs.existsSync(path.join(outputDir, "extension-clip.mp4")));
   const { probeVideo } = await import("../video-previews.ts");
   const joined = await probeVideo(path.join(outputDir, "extension-clip-joined.mp4"));
+  assert.ok(joined);
   assert.ok(joined.durationMs > 1800, `got ${joined.durationMs} ms`);
   assert.equal(completed.playbackDurationMs, joined.durationMs);
   assert.equal(completed.durationMs, 0);
@@ -176,7 +181,7 @@ test("an Extend that can't be joined onto its video fails instead of saving apar
     filename: "broken-extension.mp4",
     type: "video",
   };
-  const extend = (assetId) => {
+  const extend = (assetId: string) => {
     const body = {
       kind: "video",
       prompt: "The wave rolls on",
@@ -185,11 +190,11 @@ test("an Extend that can't be joined onto its video fails instead of saving apar
     setGallery([source, ...makePendingItems("broken-extend-job", body)]);
     return replaceGalleryJob("broken-extend-job", [extension], body, new Map());
   };
-  await assert.rejects(extend(`${source.id}:last-frame`), (error) => error.extendFailed);
-  await assert.rejects(
-    extend("gone-video:last-frame"),
-    (error) => error.extendFailed && /no longer in the gallery/.test(error.message),
-  );
+  await assert.rejects(extend(`${source.id}:last-frame`), { extendFailed: true });
+  await assert.rejects(extend("gone-video:last-frame"), {
+    extendFailed: true,
+    message: /no longer in the gallery/,
+  });
   assert.ok(!fs.existsSync(path.join(outputDir, "broken-extension-joined.mp4")));
 });
 
@@ -221,7 +226,7 @@ test("a video that cannot be probed still completes with its requested dimension
 
 test("a finished image records the size its file came out at, not the size asked for", async () => {
   const filename = "reference-framed.png";
-  const square = { width: 40, height: 40, channels: 3, background: "white" };
+  const square = { width: 40, height: 40, channels: 3 as const, background: "white" };
   fs.writeFileSync(
     path.join(outputDir, filename),
     await sharp({ create: square }).png().toBuffer(),
@@ -246,7 +251,8 @@ test("a result keeps the prompt the queue wrote with its model and thinking, not
     kind: "image",
     prompt: "The bird takes flight",
     writing: {
-      kind: "animate",
+      kind: "animate" as const,
+      title: undefined,
       theme: "action",
       source: "An amber bird",
       prompt: "The bird takes flight",
@@ -362,7 +368,7 @@ test("a finished image is listed at once, before the folder listing catches up",
 
 test("an image shown upscaled is used upscaled, at the original's size", async () => {
   const { bytesForReferenceAccount } = await import("../references.ts");
-  const png = (width, height, r) =>
+  const png = (width: number, height: number, r: number) =>
     sharp({ create: { width, height, channels: 3, background: { r, g: 0, b: 0 } } })
       .png()
       .toBuffer();
@@ -404,8 +410,16 @@ test("Radiance reference settings omit unsupported denoise", async () => {
       kind: "image",
       backend: "radiance",
       gpus: 2,
+      namespace: "fixture",
     },
-    { id: "comfyui", label: "ComfyUI", url: "http://comfyui:8188", kind: "image" },
+    {
+      id: "comfyui",
+      label: "ComfyUI",
+      url: "http://comfyui:8188",
+      kind: "image",
+      namespace: "fixture",
+      gpus: 1,
+    },
   ]);
   const reference = {
     kind: "image",

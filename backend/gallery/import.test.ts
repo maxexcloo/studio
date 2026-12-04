@@ -11,7 +11,7 @@ process.env.STUDIO_DATA_DIR = temporary;
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 const { importRecord, importUpload } = await import("./import.ts");
 
-const picture = (background) =>
+const picture = (background: string) =>
   sharp({ create: { width: 24, height: 16, channels: 3, background } })
     .jpeg()
     .toBuffer();

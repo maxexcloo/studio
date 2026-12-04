@@ -5,7 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import express from "express";
 import sharp from "sharp";
+
+import type { MediaItem } from "../../frontend/src/types.ts";
+import type { RouteAccount, RouteRun } from "../domain/direct-route.ts";
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-reddit-"));
 process.env.STUDIO_DATA_DIR = temporary;
@@ -21,29 +25,54 @@ const { mediaFile, mediaParams } = await import("../persistence/media-paths.ts")
 const { withPngText } = await import("./png-text.ts");
 const { openDatabase } = await import("../persistence/runtime.ts");
 
-function setupRoutes(fetchReddit, describeImage) {
-  const app = { get() {} };
-  registerGalleryReadRoutes(app, { near: () => null, store: new Store(openDatabase(":memory:")) });
-  registerLinkImportRoute(app, { fetchReddit, describeImage });
-  return (method, path, user, options = {}) =>
-    findDirectRoute(app, method, path).run(typeof user === "string" ? { userId: user } : user, {
-      params: {},
-      query: {},
-      ...options,
-    });
+type LinkOptions = Parameters<typeof registerLinkImportRoute>[1];
+type Answer = {
+  items: MediaItem[];
+  nextCursor: string;
+  collections: { id: string; count: number; title: string; url: string }[];
+};
+
+function setupRoutes(fetchReddit: typeof fetch, describeImage?: LinkOptions["describeImage"]) {
+  const app = express();
+  registerGalleryReadRoutes(app, {
+    near: async () => null,
+    similar: () => null,
+    store: new Store(openDatabase(":memory:")),
+    resultLink: () => "",
+  });
+  registerLinkImportRoute(app, {
+    importLink: async () => {
+      throw new Error("Expected a Reddit link.");
+    },
+    fetchReddit,
+    describeImage,
+  });
+  return async (
+    method: string,
+    path: string,
+    user: string | RouteAccount,
+    options: Partial<Parameters<RouteRun>[1]> = {},
+  ) => {
+    const result = await findDirectRoute(app, method, path)!.run(
+      typeof user === "string" ? { userId: user, role: "user" } : user,
+      { params: {}, query: {}, ...options },
+    );
+    assert.ok("payload" in result);
+    return result as { status: number; payload: Answer };
+  };
 }
 
 test("subreddit checks read each state from Redlib and never guess from a failure", async () => {
-  const calls = [];
-  let response;
+  const calls: [string, RequestRedirect | undefined][] = [];
+  let response: () => Response;
   const call = setupRoutes(async (url, options) => {
-    calls.push([url.href, options.redirect]);
+    calls.push([(url as URL).href, options?.redirect]);
     return response();
   });
-  const check = (subreddit) =>
+  const check = (subreddit: string) =>
     call("POST", "/api/gallery/import/reddit/status", "viewer", { body: { subreddit } });
   const page =
-    (html, status = 200) =>
+    (html: string, status = 200) =>
     () =>
       new Response(html, { status });
   const cases = [
@@ -60,7 +89,7 @@ test("subreddit checks read each state from Redlib and never guess from a failur
       },
       "unknown",
     ],
-  ];
+  ] as const;
   for (const [reply, status] of cases) {
     response = reply;
     assert.deepEqual(await check("askreddit"), { status: 200, payload: { status } });
@@ -70,11 +99,11 @@ test("subreddit checks read each state from Redlib and never guess from a failur
   assert.equal(calls.length, cases.length);
 });
 
-const picture = (background) =>
+const picture = (background: string) =>
   sharp({ create: { width: 24, height: 16, channels: 3, background } })
     .jpeg()
     .toBuffer();
-const page = (title, media) => `<html><body>
+const page = (title: string, media: string) => `<html><body>
   <h1 class="post_title">
     <a href="/r/pics/search?q=flair" class="post_flair"><span>OC</span></a>
     ${title}
@@ -86,9 +115,10 @@ const page = (title, media) => `<html><body>
 </body></html>`;
 
 /** A stand-in for redlib.example.test: its pages and images by path, and every URL asked for. */
-function fakeRedlib(routes) {
-  const asked = [];
-  const fetch = async (url) => {
+function fakeRedlib(routes: Record<string, string | Uint8Array | Response | (() => Response)>) {
+  const asked: string[] = [];
+  const fetch: typeof globalThis.fetch = async (input) => {
+    const url = input as URL;
     asked.push(String(url));
     const found = routes[url.pathname + url.search];
     if (!found) return new Response("Not found", { status: 404 });
@@ -97,7 +127,7 @@ function fakeRedlib(routes) {
       ? new Response(found, { headers: { "content-type": "text/html" } })
       : found instanceof Response
         ? found
-        : new Response(found, { headers: { "content-type": "image/jpeg" } });
+        : new Response(new Uint8Array(found), { headers: { "content-type": "image/jpeg" } });
   };
   return { fetch, asked };
 }
@@ -164,12 +194,12 @@ test("a gallery retains source order, captions and partial import within the own
   assert.ok(!redlib.asked.some((url) => url.includes("in-a-comment")), "only the post's media");
   const [first, last] = result.items;
   assert.deepEqual(
-    result.items.map(({ resultSet }) => resultSet.index),
+    result.items.map(({ resultSet }) => resultSet!.index),
     [0, 2],
   );
-  assert.equal(first.resultSet.id, last.resultSet.id);
-  assert.equal(first.resultSet.caption, "Near & far");
-  assert.equal(first.source.title, "Three views");
+  assert.equal(first.resultSet!.id, last.resultSet!.id);
+  assert.equal(first.resultSet!.caption, "Near & far");
+  assert.equal(first.source!.title, "Three views");
   const call = setupRoutes(redlib.fetch);
   const repeated = await call("POST", "/api/gallery/import/link", "album-owner", {
     body: { url: "https://embedded-redlib.example.test/gallery/many" },
@@ -180,7 +210,7 @@ test("a gallery retains source order, captions and partial import within the own
     title: "Three views",
     imported: 2,
     failed: result.failed,
-    setId: first.resultSet.id,
+    setId: first.resultSet!.id,
   });
   const counts = await call("GET", "/api/gallery/collections", "album-owner", {
     query: { type: "image" },
@@ -191,10 +221,10 @@ test("a gallery retains source order, captions and partial import within the own
   });
   const [set] = collections.payload.collections;
   assert.equal(set.count, 2);
-  assert.equal(set.id, first.resultSet.id);
+  assert.equal(set.id, first.resultSet!.id);
   assert.equal(set.title, "Three Views");
   assert.equal(set.url, first.url);
-  const forSet = (owner, query = {}) =>
+  const forSet = (owner: string, query = {}) =>
     call("GET", "/api/gallery", owner, {
       query: { type: "image", set: set.id, limit: "1", ...query },
     });
@@ -259,7 +289,7 @@ test("Reddit video imports the packaged MP4 or falls back to the stream with sou
       path.join(temporary, `${track}.m3u8`),
     ]);
   }
-  const track = (name, type) =>
+  const track = (name: string, type: string) =>
     new Response(fs.readFileSync(path.join(temporary, name)), {
       headers: { "content-type": type },
     });
@@ -297,29 +327,29 @@ picture.m3u8
   assert.deepEqual(result.failed, []);
   const [item] = result.items;
   assert.equal(item.type, "video");
-  assert.ok(item.durationMs > 0);
+  assert.ok(item.durationMs! > 0);
   assert.deepEqual(item.source, { url: "https://www.reddit.com/comments/clip", title: "Birdsong" });
   const directResult = await importRedditPost("https://redd.it/direct", "direct-owner", {
     fetch: redlib.fetch,
   });
   const [direct] = directResult.items;
   assert.equal(direct.type, "video");
-  assert.equal(direct.source.title, "Direct Video");
-  const { filename, subfolder } = mediaParams(direct.url);
-  assert.deepEqual(fs.readFileSync(mediaFile(filename, subfolder)), bytes);
+  assert.equal(direct.source!.title, "Direct Video");
+  const { filename, subfolder } = mediaParams(direct.url)!;
+  assert.deepEqual(fs.readFileSync(mediaFile(filename, subfolder)!), bytes);
   const stream = await importRedditPost("https://redd.it/stream", "stream-owner", {
     fetch: redlib.fetch,
   });
   const [imported] = stream.items;
-  const saved = mediaParams(imported.url);
+  const saved = mediaParams(imported.url)!;
   assert.equal(imported.type, "video");
-  assert.equal(imported.source.title, "Stream");
+  assert.equal(imported.source!.title, "Stream");
   execFileSync("ffmpeg", [
     "-v",
     "error",
     "-xerror",
     "-i",
-    mediaFile(saved.filename, saved.subfolder),
+    mediaFile(saved.filename, saved.subfolder)!,
     "-map",
     "0:v:0",
     "-map",
@@ -352,10 +382,10 @@ test("Redlib inspection recognises Comfy metadata and import retains the origina
     "/img/plain.jpeg": await picture("#112233"),
   });
   const link = "https://redd.it/metadata";
-  const call = setupRoutes(redlib.fetch, () => {
+  const call = setupRoutes(redlib.fetch, async () => {
     assert.fail("An embedded prompt already describes the image");
   });
-  const inspect = (checkMetadata) =>
+  const inspect = (checkMetadata: boolean) =>
     call("POST", "/api/gallery/import/reddit/inspect", "metadata-owner", {
       body: { url: link, checkMetadata },
     });
@@ -400,9 +430,9 @@ test("Redlib inspection recognises Comfy metadata and import retains the origina
     items: [saved],
   } = await importRedditPost(link, "metadata-owner", { fetch: redlib.fetch });
   assert.equal(saved.prompt, "A glass lighthouse");
-  assert.equal(saved.settings.steps, 8);
-  const { filename, subfolder } = mediaParams(saved.url);
-  assert.deepEqual(fs.readFileSync(mediaFile(filename, subfolder)), embedded);
+  assert.equal(saved.settings!.steps, 8);
+  const { filename, subfolder } = mediaParams(saved.url)!;
+  assert.deepEqual(fs.readFileSync(mediaFile(filename, subfolder)!), embedded);
 });
 
 test("Reddit Recreate describes only an attached single image for accounts with Prompt Assistant", async () => {
@@ -417,18 +447,19 @@ test("Reddit Recreate describes only an attached single image for accounts with 
   });
   const account = {
     userId: "reddit-recreate",
+    role: "user",
     authenticated: true,
     features: { promptAssistant: true },
   };
   let descriptions = 0;
-  const call = setupRoutes(redlib.fetch, (viewer, image) => {
+  const call = setupRoutes(redlib.fetch, async (viewer, image) => {
     descriptions++;
     assert.strictEqual(viewer, account);
     assert.deepEqual(image.bytes, bytes);
     assert.equal(image.mime, "image/jpeg");
     return { prompt: "Blue ridges at sunrise" };
   });
-  const recreate = (url, viewer = account) =>
+  const recreate = (url: string, viewer: RouteAccount = account) =>
     call("POST", "/api/gallery/import/reddit/recreate", viewer, { body: { url } });
   assert.equal((await recreate("https://redd.it/one", { ...account, features: {} })).status, 403);
   assert.deepEqual(redlib.asked, []);

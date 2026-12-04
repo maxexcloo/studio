@@ -24,7 +24,7 @@ type PostMedia = {
 type PostAttachment = Pick<PostMedia, "images" | "video" | "hls">;
 type Describe = (
   image: Parameters<typeof describeExternalImage>[2],
-) => ReturnType<typeof describeExternalImage>;
+) => Promise<{ prompt: string; negative?: string }>;
 type Recipe = ReturnType<typeof imageRecipe>;
 
 /**

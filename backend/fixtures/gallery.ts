@@ -3,7 +3,9 @@ import { dataDir } from "../persistence/data-dir.ts";
 import { runtimeDatabase } from "../persistence/runtime.ts";
 
 /** Replaces the whole test gallery with `items`. */
-export function setGallery(items: Parameters<typeof putGalleryItems>[0]) {
+type FixtureItem = Parameters<typeof putGalleryItems>[0][number] & Record<string, unknown>;
+
+export function setGallery(items: readonly FixtureItem[]) {
   runtimeDatabase(dataDir).exec("DELETE FROM studio_gallery");
   putGalleryItems(items);
 }

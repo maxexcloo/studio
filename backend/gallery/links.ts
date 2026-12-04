@@ -37,7 +37,7 @@ type LinkOptions = {
   describeImage?: (
     account: RouteAccount,
     image: SourceImage,
-  ) => ReturnType<typeof describeExternalImage>;
+  ) => ReturnType<Parameters<typeof recreateRedditImage>[1]>;
 };
 type AddressFamily = number | string;
 type Lookup = NonNullable<net.TcpNetConnectOpts["lookup"]>;
