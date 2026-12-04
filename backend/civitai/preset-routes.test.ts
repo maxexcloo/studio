@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -26,7 +27,8 @@ const image = await sharp({
 })
   .png()
   .toBuffer();
-const queued = [];
+type Download = NonNullable<NonNullable<Parameters<typeof registerPresetRoutes>[1]>["download"]>;
+const queued: Parameters<Download>[0][] = [];
 const { importedImageFile } = await import("../gallery/files.ts");
 const store = await import("../gallery/store.ts");
 const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.ts");
@@ -34,18 +36,22 @@ const references = await import("../reference/references.ts");
 let validImage = true;
 let sourcePrompt = "a landscape";
 let sourceType = "image";
-let videoBytes;
+let videoBytes: Buffer<ArrayBuffer>;
 const app = express();
 app.use(express.json());
 const presets = registerPresetRoutes(app, {
   models: async () => ({ profiles: [], loras: [] }),
   imageRequest: async () =>
     new Response(
-      validImage ? (sourceType === "video" ? videoBytes : image) : Buffer.from("not an image"),
+      validImage
+        ? sourceType === "video"
+          ? videoBytes
+          : (image as Buffer<ArrayBuffer>)
+        : Buffer.from("not an image"),
     ),
   download: async (spec) => {
     queued.push(spec);
-    return { status: "queued" };
+    return { status: "queued" } as Awaited<ReturnType<Download>>;
   },
   json: async (url) => {
     if (!online) throw new Error("offline");
@@ -79,8 +85,13 @@ const presets = registerPresetRoutes(app, {
 app.use(routeErrors);
 const server = app.listen(0, "127.0.0.1");
 await new Promise((resolve) => server.once("listening", resolve));
-const base = `http://127.0.0.1:${server.address().port}`;
-const api = async (url, body, method = body ? "POST" : "GET", headers = {}) => {
+const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+const api = async (
+  url: string,
+  body?: object | null,
+  method = body ? "POST" : "GET",
+  headers = {},
+) => {
   const response = await fetch(base + url, {
     method,
     headers: { "content-type": "application/json", ...headers },
@@ -97,15 +108,15 @@ test("the import, save, offline reuse and deletion routes retain the recipe", as
   const imported = await presets.importImage("https://civitai.com/images/42");
   assert.equal(imported.settings.seed, "0");
   assert.equal(imported.galleryItemId, "civitai:42");
-  const item = galleryRows().find((item) => item.id === "civitai:42");
+  const item = galleryRows().find((item) => item.id === "civitai:42")!;
   assert.equal(item.prompt, "a landscape");
-  assert.equal(item.settings.seed, "0");
+  assert.equal(item.settings!.seed, "0");
   assert.equal(item.width, 640);
   assert.equal(item.height, 960);
-  assert.deepEqual(item.settings.loras, [
+  assert.deepEqual(item.settings!.loras, [
     { name: "style.safetensors", strength: 0.6, enabled: true },
   ]);
-  assert.equal(item.civitai.resources[0].versionId, 17);
+  assert.equal((item.civitai as { resources: { versionId: number }[] }).resources[0].versionId, 17);
   const media = await fetch(base + item.url);
   assert.equal(media.status, 200);
   const full = Buffer.from(await media.arrayBuffer());
@@ -118,15 +129,19 @@ test("the import, save, offline reuse and deletion routes retain the recipe", as
   assert.deepEqual([webp.format, webp.width, webp.height], ["webp", 512, 768]);
   const status = await new Promise((resolve, reject) => {
     http
-      .get(thumbnailUrl, { headers: { "if-none-match": thumbnail.headers.get("etag") } }, (res) => {
-        res.resume();
-        resolve(res.statusCode);
-      })
+      .get(
+        thumbnailUrl,
+        { headers: { "if-none-match": thumbnail.headers.get("etag")! } },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        },
+      )
       .on("error", reject);
   });
   assert.equal(status, 304);
   assert.match(
-    JSON.stringify(readImageMetadata(fs.readFileSync(importedImageFile(item))).text),
+    JSON.stringify(readImageMetadata(fs.readFileSync(importedImageFile(item)))!.text),
     /a landscape/,
   );
   const asset = references.referenceAssetForAccount(undefined, item.id);
@@ -139,7 +154,10 @@ test("the import, save, offline reuse and deletion routes retain the recipe", as
   assert.equal(saved.body.preset.name, "My Landscape");
   online = false;
   const list = await api("/api/presets");
-  assert.equal(list.body.presets.find((item) => item.id === "42").name, "My Landscape");
+  assert.equal(
+    list.body.presets.find((item: { id: string }) => item.id === "42").name,
+    "My Landscape",
+  );
   const resolved = await presets.resolvePreset("42");
   assert.equal(resolved.prompt, "a landscape");
   assert.equal(resolved.resources[0].weight, 0.6);
@@ -147,19 +165,22 @@ test("the import, save, offline reuse and deletion routes retain the recipe", as
   sourcePrompt = "updated source landscape";
   store.addGalleryItems([
     {
-      ...galleryRows().find((item) => item.id === "civitai:42"),
+      ...galleryRows().find((item) => item.id === "civitai:42")!,
       createdAt: "2025-01-01T00:00:00Z",
     },
   ]);
   const reimported = await presets.importImage("https://civitai.red/images/42");
   assert.equal(reimported.prompt, sourcePrompt);
-  const current = galleryRows().find((item) => item.id === "civitai:42");
-  assert.ok(Date.parse(current.createdAt) > Date.parse("2025-01-01T00:00:00Z"));
+  const current = galleryRows().find((item) => item.id === "civitai:42")!;
+  assert.ok(Date.parse(current.createdAt!) > Date.parse("2025-01-01T00:00:00Z"));
   assert.equal(
-    JSON.parse(readImageMetadata(fs.readFileSync(importedImageFile(current))).text.civitai).prompt,
+    JSON.parse(readImageMetadata(fs.readFileSync(importedImageFile(current)))!.text.civitai).prompt,
     sourcePrompt,
   );
-  assert.equal(current.civitai.sourceMetadata.prompt, sourcePrompt);
+  assert.equal(
+    (current.civitai as { sourceMetadata: { prompt: string } }).sourceMetadata.prompt,
+    sourcePrompt,
+  );
   sourcePrompt = "a landscape";
   setGallery(galleryRows().filter((item) => item.id !== current.id));
   assert.equal((await fetch(base + "/api/presets/42/media")).status, 404);
@@ -170,7 +191,7 @@ test("the import, save, offline reuse and deletion routes retain the recipe", as
   assert.equal(fs.existsSync(importedImageFile(current)), false);
 
   assert.equal(
-    (await api("/api/presets")).body.presets.some((item) => item.id === "42"),
+    (await api("/api/presets")).body.presets.some((item: { id: string }) => item.id === "42"),
     false,
   );
 });
@@ -206,7 +227,7 @@ test("video imports save originals, serve byte ranges and generate thumbnails", 
   try {
     const result = await presets.importImage("https://civitai.red/images/42");
     assert.equal(result.type, "video");
-    const item = galleryRows().find((item) => item.id === "civitai:42");
+    const item = galleryRows().find((item) => item.id === "civitai:42")!;
     assert.equal(item.type, "video");
     assert.equal(item.width, 64);
     assert.equal(item.playbackDurationMs, 1000);
@@ -214,14 +235,14 @@ test("video imports save originals, serve byte ranges and generate thumbnails", 
     const media = await fetch(base + item.url, { headers: { range: "bytes=0-31" } });
     assert.equal(media.status, 206);
     assert.equal((await media.arrayBuffer()).byteLength, 32);
-    assert.match(media.headers.get("content-type"), /video\/mp4/);
+    assert.match(media.headers.get("content-type")!, /video\/mp4/);
     const thumbnail = await fetch(base + item.thumbnailUrl);
     assert.equal(thumbnail.status, 200);
-    assert.match(thumbnail.headers.get("content-type"), /image\/jpeg/);
+    assert.match(thumbnail.headers.get("content-type")!, /image\/jpeg/);
     assert.equal((await sharp(Buffer.from(await thumbnail.arrayBuffer())).metadata()).width, 64);
     const poster = await fetch(base + "/api/presets/42/video-preview?poster=1");
     assert.equal(poster.status, 200);
-    assert.match(poster.headers.get("content-type"), /image\/jpeg/);
+    assert.match(poster.headers.get("content-type")!, /image\/jpeg/);
     assert.equal((await sharp(Buffer.from(await poster.arrayBuffer())).metadata()).width, 64);
   } finally {
     await api("/api/presets/42", null, "DELETE");
@@ -256,7 +277,7 @@ test("thumbnails refuse an id that is not a Civitai image", async () => {
 });
 
 test("split workflow imports queue verified model, encoder, VAE and LoRA files and retain their associations", async () => {
-  const downloads = [];
+  const downloads: Parameters<Download>[0][] = [];
   const resources = [
     ["diffusion_models", "exact-int8.safetensors"],
     ["text_encoders", "exact-encoder.safetensors"],
@@ -298,7 +319,7 @@ test("split workflow imports queue verified model, encoder, VAE and LoRA files a
       imageRequest: async () => new Response(image),
       download: async (spec) => {
         downloads.push(spec);
-        return { status: "queued" };
+        return { status: "queued" } as Awaited<ReturnType<Download>>;
       },
     },
   );
@@ -306,12 +327,12 @@ test("split workflow imports queue verified model, encoder, VAE and LoRA files a
     downloads.map((spec) => spec.folder),
     ["diffusion_models", "text_encoders", "vae", "loras"],
   );
-  const item = galleryRows().find((item) => item.id === "civitai:143425442");
+  const item = galleryRows().find((item) => item.id === "civitai:143425442")!;
   assert.equal(item.model, "exact-int8.safetensors");
-  assert.equal(item.settings.textEncoder, "exact-encoder.safetensors");
-  assert.deepEqual(item.settings.textEncoders, ["exact-encoder.safetensors"]);
-  assert.equal(item.settings.vae, "exact-vae.safetensors");
-  assert.deepEqual(item.settings.loras, [
+  assert.equal(item.settings!.textEncoder, "exact-encoder.safetensors");
+  assert.deepEqual(item.settings!.textEncoders, ["exact-encoder.safetensors"]);
+  assert.equal(item.settings!.vae, "exact-vae.safetensors");
+  assert.deepEqual(item.settings!.loras, [
     { name: "style-slider.safetensors", strength: 15, enabled: true },
   ]);
 });

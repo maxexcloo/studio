@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { fork } from "node:child_process";
+import { type ChildProcess, fork } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
+import type { MediaItem } from "../shared/media.ts";
+import type { Profile } from "../shared/profiles.ts";
 import { fixtureObjectInfo, startFakeComfy } from "./fixtures/fake-comfy.ts";
 import { testVideoProfile, writeTestWorkflows } from "./fixtures/test-workflows.ts";
 
@@ -41,7 +43,7 @@ fs.writeFileSync(
     9: { class_type: "LoadImage", inputs: { image: "" } },
   }),
 );
-let server;
+let server: ChildProcess | undefined;
 let base = "";
 
 test.before(async () => {
@@ -60,12 +62,12 @@ test.before(async () => {
     stdio: ["ignore", "ignore", "pipe", "ipc"],
   });
   let errors = "";
-  server.stderr.on("data", (chunk) => {
+  server.stderr!.on("data", (chunk) => {
     errors += chunk;
   });
-  const message = await new Promise((resolve, reject) => {
-    server.on("message", resolve);
-    server.on("exit", (code) => reject(new Error(`The server exited (${code}): ${errors}`)));
+  const message = await new Promise<{ url: string }>((resolve, reject) => {
+    server!.on("message", resolve);
+    server!.on("exit", (code) => reject(new Error(`The server exited (${code}): ${errors}`)));
   });
   base = message.url.replace("localhost", "127.0.0.1");
 });
@@ -74,7 +76,7 @@ test.after(async () => {
   // SIGTERM saves the gallery before exiting, so wait for that before removing its folder.
   const exited =
     server && server.exitCode === null
-      ? new Promise((resolve) => server.once("exit", resolve))
+      ? new Promise((resolve) => server!.once("exit", resolve))
       : null;
   server?.kill("SIGTERM");
   await exited;
@@ -82,7 +84,10 @@ test.after(async () => {
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
-const api = async (pathname, options = {}) => {
+const api = async (
+  pathname: string,
+  options: Omit<RequestInit, "body"> & { body?: object } = {},
+) => {
   const response = await fetch(`${base}${pathname}`, {
     ...options,
     headers: { "content-type": "application/json", ...options.headers },
@@ -124,7 +129,9 @@ test(
 
 test("a ready profile runs a generate request to the gallery", async () => {
   const models = await api("/api/models");
-  const profile = models.body.profiles.find((item) => item.id === "custom:test-image");
+  const profile = (models.body.profiles as Profile[]).find(
+    (item) => item.id === "custom:test-image",
+  );
   assert.ok(profile, "the profile is offered");
   assert.equal(profile.family, "sdxl");
   const chat = "chat-a".padEnd(256, "a");
@@ -150,7 +157,9 @@ test("a ready profile runs a generate request to the gallery", async () => {
   const jobId = generate.body.jobId;
   const prompt = await queued;
   assert.equal(prompt.client_id, jobId);
-  const save = Object.entries(prompt.prompt).find(([, node]) => node.class_type === "SaveImage")[0];
+  const save = Object.entries(prompt.prompt!).find(
+    ([, node]) => node.class_type === "SaveImage",
+  )![0];
   fake.finish(prompt.id, {
     outputs: {
       [save]: { images: [{ filename: "route_00001_.png", subfolder: "", type: "output" }] },
@@ -166,14 +175,17 @@ test("a ready profile runs a generate request to the gallery", async () => {
   assert.equal(job.status, "done", JSON.stringify(job.failure || job));
   assert.equal(job.progress, undefined);
   const gallery = await api("/api/gallery?limit=20");
-  const item = gallery.body.items.find((entry) => entry.jobId === jobId);
+  const item = (gallery.body.items as MediaItem[]).find(
+    (entry: MediaItem) => entry.jobId === jobId,
+  );
+  assert.ok(item);
   assert.equal(item.status, "done");
   // Moved into Studio's media before the job completed.
   assert.equal(new URL(item.url, base).searchParams.get("type"), "media");
   // `set` keeps one MCP result set's results; this run is in none.
   const set = await api("/api/gallery?limit=20&set=another-set");
   assert.equal(
-    set.body.items.some((entry) => entry.jobId === jobId),
+    (set.body.items as MediaItem[]).some((entry: MediaItem) => entry.jobId === jobId),
     false,
   );
   // `chat` keeps one chat's results and `turn` one turn of it.
@@ -182,24 +194,27 @@ test("a ready profile runs a generate request to the gallery", async () => {
     [`chat=${chat}&turn=${turn}`, true],
     [`chat=${chat}&turn=${turn.slice(0, 200)}`, false],
     [`chat=${chat.slice(0, 200)}`, false],
-  ])
+  ] as const)
     assert.equal(
       (await api(`/api/gallery?limit=20&${query}`)).body.items.some(
-        (entry) => entry.jobId === jobId,
+        (entry: MediaItem) => entry.jobId === jobId,
       ),
       listed,
       query,
     );
   // `before` keeps what was made by then.
-  const older = async (before) =>
+  const older = async (before: string) =>
     (await api(`/api/gallery?limit=20&before=${before}`)).body.items.some(
-      (entry) => entry.jobId === jobId,
+      (entry: MediaItem) => entry.jobId === jobId,
     );
   assert.equal(await older("2000-01-01T00:00:00Z"), false);
   assert.equal(await older("2999-01-01T00:00:00Z"), true);
 
-  const video = models.body.profiles.find((entry) => entry.id === "custom:test-video");
-  assert.ok(video?.mediaInputs.some(({ id }) => id === "start"));
+  const video = (models.body.profiles as Profile[]).find(
+    (entry) => entry.id === "custom:test-video",
+  );
+  assert.ok(video);
+  assert.ok(video.mediaInputs?.some(({ id }) => id === "start"));
   const reference = await api("/api/reference-assets/from-gallery", {
     method: "POST",
     body: { galleryItemId: item.id },
@@ -236,7 +251,10 @@ test("a ready profile runs a generate request to the gallery", async () => {
 
 test("a generate request with no prompt is refused plainly", async () => {
   const models = await api("/api/models");
-  const profile = models.body.profiles.find((item) => item.id === "custom:test-image");
+  const profile = (models.body.profiles as Profile[]).find(
+    (item) => item.id === "custom:test-image",
+  );
+  assert.ok(profile);
   const refused = await api("/api/generate", {
     method: "POST",
     body: {
