@@ -1,4 +1,5 @@
 name: Studio
+run-name: Benchmark Mercury Chromium dispatch
 
 on:
   pull_request:
