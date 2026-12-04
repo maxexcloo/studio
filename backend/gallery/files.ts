@@ -116,7 +116,13 @@ export function hasExistingOutputFile(item?: GalleryFile | null, cooperative = f
   const listed = (names: Set<string> | null) => {
     if (names?.has(listedName(path.basename(file)))) return true;
     const freshAt = freshOutputs.get(galleryKey(item));
-    return Boolean(freshAt && Date.now() - freshAt < freshOutputMs && fs.existsSync(file));
+    if (!freshAt || Date.now() - freshAt >= freshOutputMs) return false;
+    return cooperative
+      ? fs.promises.access(file).then(
+          () => true,
+          () => false,
+        )
+      : fs.existsSync(file);
   };
   const names = folderListing(path.dirname(file), cooperative);
   return names instanceof Promise ? names.then(listed) : listed(names);

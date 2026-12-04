@@ -194,3 +194,35 @@ test("whole walks resume after the records the last one passed over, back at the
   assert.equal(await work.tick(), "done");
   assert.deepEqual(reads, [undefined, "b", "c", undefined]);
 });
+
+test("idle work resumes a bounded scan after foreground requests finish", async () => {
+  const items = Array.from({ length: 450 }, (_, index) => ({ id: String(index), status: "done" }));
+  const ran: string[] = [];
+  let foreground = true;
+  let checked = 0;
+  const work = createIdleWork<(typeof items)[number]>({
+    name: "Test work",
+    enabled: () => true,
+    unavailable: async () => "",
+    idle: () => true,
+    requestsInFlight: () => foreground,
+    allowed: () => true,
+    items: (_since, after) => items.slice(after ? Number(after.id) + 1 : 0),
+    visible: () => true,
+    wanted: (item) => {
+      checked += 1;
+      return item === items.at(-1);
+    },
+    run: async (item) => {
+      ran.push(item.id);
+    },
+  });
+  assert.equal(await work.tick(), "busy");
+  assert.equal(checked, 0);
+  foreground = false;
+  assert.equal(await work.tick(), "busy");
+  assert.ok(checked > 0 && checked < items.length);
+  while (!ran.length && checked < items.length) await work.tick();
+  assert.equal(checked, items.length);
+  assert.deepEqual(ran, ["449"]);
+});

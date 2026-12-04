@@ -86,6 +86,7 @@ export function createReview(options: {
   enabled(): boolean;
   writer: ReviewWriter | null;
   idle(): boolean;
+  requestsInFlight?(): boolean;
   allowed(ownerId: string): boolean;
   items(since?: number): Iterable<ReviewItem>;
   changes?(): number;

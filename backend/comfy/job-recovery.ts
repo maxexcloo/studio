@@ -1,3 +1,5 @@
+import { setImmediate as yieldTurn } from "node:timers/promises";
+
 import type { QueueProgress } from "../../shared/queue.ts";
 import { generationRecord } from "../domain/generation-record.ts";
 import type { ComfyHistoryEntry, GalleryRecord } from "../gallery/store.ts";
@@ -191,14 +193,14 @@ export function createJobRecovery({
   const unfinished = (item: RecoveryItem) =>
     ["pending", "failed"].includes(item.status) ||
     (item.status === "cancelled" && item.jobId && jobs.get(item.jobId)?.recovered);
-  const candidateIds = () =>
+  const candidateIds = (tiles: RecoveryItem[]) =>
     new Set([
       ...cancellations(),
-      ...visible(gallery.tiles().filter(unfinished))
+      ...visible(tiles.filter(unfinished))
         .map((item) => item.jobId)
         .filter((id): id is string => Boolean(id)),
     ]);
-  /** candidateIds().has(id), reading only that job's items rather than every tile. */
+  /** Recheck the candidate after waiting for a worker. */
   const isCandidate = (id: string) => {
     const current = jobs.get(id);
     if (current?.recovered && current.status === "cancelling" && !current.terminalAt) return true;
@@ -230,11 +232,12 @@ export function createJobRecovery({
     );
     // While every unfinished tile belongs to a job its runner follows (any long video), there is nothing to recover:
     // asking each worker for its queue and 500 history entries every few seconds only slows a busy worker down.
-    const candidates = candidateIds();
+    const candidates = candidateIds(tiles);
     if (!untracked.size && [...candidates].every(runnerOwned)) return;
     const configured = backends();
     let scanned = 0;
     for (const backend of configured) {
+      await yieldTurn();
       try {
         // Recovered jobs whose prompts are known are looked up one by one; only an unknown prompt needs the history list.
         const prompts = [...candidates]
@@ -278,6 +281,7 @@ export function createJobRecovery({
           if (id) completed.set(id, { entry, promptId });
         }
         for (const id of candidates) {
+          await yieldTurn();
           // An earlier ingest awaits I/O: another runner may have delivered this job since the snapshot.
           if (!isCandidate(id)) continue;
           // Its runner reports its progress and delivers it; a second writer only races it.

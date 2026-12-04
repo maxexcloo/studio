@@ -176,7 +176,9 @@ export function galleryWhere(query: GalleryQuery = {}) {
     );
   if (query.prompt !== undefined) add("json_extract(value, '$.prompt') = ?", query.prompt);
   if (query.titled) add("json_extract(value, '$.title') IS NOT NULL");
-  if (query.since) {
+  if (query.since && query.rating && query.ownerId !== undefined && query.status === "done") {
+    add("created_ms >= ?", Number(query.since));
+  } else if (query.since) {
     const pending =
       (query.status === undefined || [query.status].flat().includes("pending")) &&
       ![query.notStatus].flat().includes("pending");
@@ -213,7 +215,7 @@ export function galleryWhere(query: GalleryQuery = {}) {
 export function galleryIndex(query: GalleryQuery) {
   if (query.dreamProject !== undefined) return "INDEXED BY studio_gallery_dream_project";
   if (query.dreamState !== undefined) return "INDEXED BY studio_gallery_dream";
-  if (query.ownGeneration && query.rating && !query.ids)
+  if (query.ownerId !== undefined && query.rating && !query.ids)
     return "INDEXED BY studio_gallery_owner_rating";
   const unfinished = query.status !== undefined && ![query.status].flat().includes("done");
   return unfinished ? "INDEXED BY studio_gallery_status" : "";

@@ -66,6 +66,7 @@ import { keptTriggers } from "../lora/prompts.ts";
 import { tierOf } from "../mcp/tiers.ts";
 import {
   readRuntimeDocument,
+  runtimeDatabase,
   runtimeTransaction,
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
@@ -4823,7 +4824,16 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     wake,
     idleWaitForJob: (job: OwnedJob) => idleWait(job.ownerId, kindOf(job.input)),
     idleWait,
-    useLoadedProfile: (ownerId: string) => read(ownerId).settings.useLoadedProfile,
+    useLoadedProfile(ownerId: string) {
+      const override = options.overrides?.().useLoadedProfile;
+      if (override !== undefined) return override;
+      const row = runtimeDatabase(options.dataDir)
+        .prepare(
+          "SELECT json_extract(value, '$.settings.useLoadedProfile') AS enabled FROM studio_documents WHERE name = ?",
+        )
+        .get(name(ownerId));
+      return row?.enabled == null ? dreamDefaults.useLoadedProfile : Boolean(row.enabled);
+    },
     access: (ownerId: string) => options.access(ownerId),
     status(
       ownerId: string,
