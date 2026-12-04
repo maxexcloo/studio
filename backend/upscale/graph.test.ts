@@ -8,13 +8,13 @@ const { faceDetailSource, noteWorkerUpscale, upscaleGraph, upscalePlan, upscaleS
   await import("./graph.ts");
 
 // Shaped like the real /object_info: V3 combos, and offload_device is an optional input.
-const combo = (values) => ["COMBO", { options: values }];
+const combo = (values: string[]) => ["COMBO", { options: values }];
 const infoWith = ({
   dit = [],
   vae = [],
   devices = ["cuda:0"],
   offloads = ["none", "cpu", "cuda:0"],
-} = {}) => ({
+}: Partial<Record<"dit" | "vae" | "devices" | "offloads", string[]>> = {}) => ({
   SeedVR2LoadDiTModel: {
     input: {
       required: { model: combo(dit), device: combo(devices) },
@@ -38,13 +38,13 @@ const registryListing = {
 test("SeedVR2 caches only on a recently used worker with enough reported RAM for its weights", () => {
   const worker = "gpu-one";
   const info = infoWith(registryListing);
-  const ram = (gib, free = gib) => ({
+  const ram = (gib: number, free = gib) => ({
     system: { ram_total: gib * 1024 ** 3, ram_free: free * 1024 ** 3 },
   });
-  const graphFor = (options, quality = "fast") =>
+  const graphFor = (options: Parameters<typeof upscaleGraph>[2], quality = "fast") =>
     upscaleGraph({ width: 1024, height: 1024, quality }, info, { worker, now: 1000, ...options })
       .graph;
-  const caches = (options, quality) => {
+  const caches = (options: Parameters<typeof upscaleGraph>[2], quality?: string) => {
     const graph = graphFor(options, quality);
     return [
       graph.studio_seedvr2_dit.inputs.cache_model,
@@ -187,10 +187,10 @@ test("face detail on an imported workflow's image loads the workflow's model fil
 });
 
 test("without a face detector, Face Detail offers the catalogue's", () => {
-  const detectors = (names) => ({
+  const detectors = (names: string[]) => ({
     UltralyticsDetectorProvider: { input: { required: { model_name: combo(names) } } },
   });
-  assert.equal(upscaleStatus(detectors([])).faceDetail.download.id, "detector:face_yolov8m:0");
+  assert.equal(upscaleStatus(detectors([])).faceDetail.download!.id, "detector:face_yolov8m:0");
   assert.equal(upscaleStatus(detectors(["bbox/face_yolov8m.pt"])).faceDetail.download, undefined);
 });
 
@@ -241,11 +241,10 @@ test("balanced and high upscales decode in smaller tiles without changing the re
     vae: ["ema_vae_fp16.safetensors"],
   });
   for (const quality of ["balanced", "high"]) {
-    const graph = upscaleGraph(
-      { image: "input.png", width: 880, height: 1184, quality },
-      info,
-    ).graph;
+    const input = { image: "input.png", width: 880, height: 1184, quality };
+    const graph = upscaleGraph(input, info).graph;
     const vae = Object.values(graph).find((node) => node.class_type === "SeedVR2LoadVAEModel");
+    assert.ok(vae);
     assert.equal(vae.inputs.encode_tile_size, 512);
     assert.equal(vae.inputs.decode_tile_size, 512);
     assert.equal(vae.inputs.decode_tiled, true);

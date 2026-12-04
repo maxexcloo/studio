@@ -242,7 +242,7 @@ export function upscalePlan({ width, height, quality = "balanced", target = 0 }:
  */
 export function faceDetailSource(
   item: { model?: unknown; settings?: Record<string, unknown> } | null | undefined,
-  workflow: ReturnType<typeof getCustomWorkflow> = null,
+  workflow: Pick<NonNullable<ReturnType<typeof getCustomWorkflow>>, "defaults"> | null = null,
 ) {
   const settings = { ...item?.settings };
   const model = String(item?.model || "");

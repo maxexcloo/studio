@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import type { Graph } from "../domain/workflow-modes.ts";
+
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-run-upscale-"));
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const { modelFiles } = await import("./weights.ts");
@@ -11,7 +13,7 @@ const { dropsAutoUpscale, pairRunOutputs, planRunUpscale } = await import("./com
 const { nextProgress } = await import("../domain/progress-phase.ts");
 const { RunTimer } = await import("../domain/generation-timing.ts");
 
-const combo = (values) => ["COMBO", { options: values }];
+const combo = (values: string[]) => ["COMBO", { options: values }];
 const info = {
   SeedVR2LoadDiTModel: {
     input: {
@@ -29,18 +31,18 @@ const info = {
     input: { required: {}, optional: { offload_device: combo(["none", "cpu"]) } },
   },
 };
-for (const file of ["seedvr2_ema_7b_fp16.safetensors", "ema_vae_fp16.safetensors"]) {
+for (const file of ["seedvr2_ema_7b_fp16.safetensors", "ema_vae_fp16.safetensors"] as const) {
   const handle = fs.openSync(path.join(dir, file), "w");
   fs.ftruncateSync(handle, modelFiles[file].bytes);
   fs.closeSync(handle);
 }
 
-const runGraph = () => ({
+const runGraph = (): Graph => ({
   1: { class_type: "EmptyLatentImage", inputs: { width: 1024, height: 768, batch_size: 2 } },
   8: { class_type: "VAEDecode", inputs: { samples: ["3", 0], vae: ["4", 0] } },
   9: { class_type: "SaveImage", inputs: { images: ["8", 0], filename_prefix: "studio/image" } },
 });
-const body = {
+const body: Parameters<typeof planRunUpscale>[1] = {
   prompt: "a lighthouse",
   seed: "42",
   width: 1024,
@@ -53,6 +55,7 @@ test("Smart upscale goes into the run's own graph, fed by the picture the run sa
   const planned = planRunUpscale(runGraph(), body, info);
   assert.equal(planned.skipped, undefined);
   assert.deepEqual(planned.pairs, [{ base: "9", upscale: "studio_up0_9" }]);
+  assert.ok("graph" in planned);
   const { graph } = planned;
   // The run's own save stays, so a stopped upscale still leaves the picture.
   assert.equal(graph["9"].class_type, "SaveImage");
@@ -65,22 +68,27 @@ test("Smart upscale goes into the run's own graph, fed by the picture the run sa
   );
   assert.deepEqual(graph.studio_up0_9.inputs.images, ["studio_up0_5", 0]);
   assert.equal(graph.studio_up0_1, undefined, "no LoadImage: nothing is staged");
-  assert.equal(graph.studio_up0_5._meta.studioPhase, "Upscaling to 4K");
+  assert.equal(
+    (graph.studio_up0_5 as Graph[string] & { _meta: { studioPhase: string } })._meta.studioPhase,
+    "Upscaling to 4K",
+  );
 });
 
 test("a run whose upscale can't be set up goes ahead and says why", () => {
   const planned = planRunUpscale(runGraph(), body, {});
-  assert.match(planned.skipped, /SeedVR2 nodes/);
+  assert.match(planned.skipped!, /SeedVR2 nodes/);
   const noSave = planRunUpscale(
     { 1: { class_type: "PreviewImage", inputs: { images: ["8", 0] } } },
     body,
     info,
   );
-  assert.match(noSave.skipped, /saves no image/);
+  assert.match(noSave.skipped!, /saves no image/);
 });
 
 test("each saved picture carries its own upscale; upscales are not pictures of their own", () => {
-  const image = (filename) => ({ images: [{ filename, subfolder: "studio", type: "output" }] });
+  const image = (filename: string) => ({
+    images: [{ filename, subfolder: "studio", type: "output" }],
+  });
   const pairs = [{ base: "9", upscale: "studio_up0_9" }];
   const done = pairRunOutputs(
     "primary",
@@ -108,27 +116,33 @@ test("each saved picture carries its own upscale; upscales are not pictures of t
 test("embedded upscales share one set of SeedVR2 loaders", () => {
   const run = runGraph();
   run["10"] = run["9"];
-  const { graph } = planRunUpscale(run, body, info);
+  const planned = planRunUpscale(run, body, info);
+  assert.ok("graph" in planned);
+  const { graph } = planned;
   for (const input of ["dit", "vae"]) {
-    const link = graph.studio_up0_5.inputs[input];
+    const link = graph.studio_up0_5.inputs[input] as [string, number];
     assert.deepEqual(graph.studio_up1_5.inputs[input], link);
     assert.equal(graph[link[0]].inputs.cache_model, false);
   }
 });
 
 test("the upscale reads as part of the run, and its time is not the model's", () => {
-  const { graph } = planRunUpscale(runGraph(), body, info);
+  const planned = planRunUpscale(runGraph(), body, info);
+  assert.ok("graph" in planned);
+  const { graph } = planned;
   const progress = nextProgress(graph, {
     type: "progress",
     data: { node: "studio_up0_5", value: 3, max: 10 },
   });
+  assert.ok(progress);
   assert.equal(progress.phase, "Upscaling to 4K");
   assert.equal(progress.steps, false);
   const timer = new RunTimer(graph, { endNodes: ["9"] });
   timer.note({ type: "execution_start", data: {} }, 1000);
-  timer.note({ type: "executed", data: { node: "9", output: {} } }, 5000);
+  const executed = { type: "executed", data: { node: "9", output: {} } };
+  timer.note(executed, 5000);
   timer.note({ type: "execution_success", data: {} }, 60_000);
-  assert.equal(timer.result().runMs, 4000);
+  assert.equal(timer.result()!.runMs, 4000);
 });
 
 test("a 2K/4K pick drops once a reference or a painted mask decides the size", () => {

@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
-import { fork } from "node:child_process";
+import { type ChildProcess, fork } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
-import net from "node:net";
+import net, { type AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import type { Duplex } from "node:stream";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
+import type { MediaItem, Models, QueueJob } from "../../frontend/src/types.ts";
 import { fixtureObjectInfo, startFakeComfy } from "../fixtures/fake-comfy.ts";
 import { writeGalleryRows } from "../fixtures/gallery-rows.ts";
 import { writeTestWorkflows } from "../fixtures/test-workflows.ts";
@@ -29,14 +31,18 @@ test(
     fs.mkdirSync(modelDir);
     writeTestWorkflows(dataDir);
     const { upscalePlan } = await import("./graph.ts");
-    for (const name of ["seedvr2_ema_3b_fp8_e4m3fn.safetensors", "ema_vae_fp16.safetensors"]) {
+    for (const name of [
+      "seedvr2_ema_3b_fp8_e4m3fn.safetensors",
+      "ema_vae_fp16.safetensors",
+    ] as const) {
       const fd = fs.openSync(path.join(modelDir, name), "w");
       fs.ftruncateSync(fd, modelFiles[name].bytes);
       fs.closeSync(fd);
     }
-    const info = fixtureObjectInfo();
+    const info: ReturnType<typeof fixtureObjectInfo> & Record<string, unknown> =
+      fixtureObjectInfo();
     info.CheckpointLoaderSimple.input.required.ckpt_name[0] = ["sd_xl_base_1.0.safetensors"];
-    const combo = (values) => ["COMBO", { options: values }];
+    const combo = (values: string[]) => ["COMBO", { options: values }];
     info.SeedVR2LoadDiTModel = {
       input: {
         required: {
@@ -56,13 +62,13 @@ test(
       input: { required: {}, optional: { offload_device: combo(["cpu"]) } },
     };
     const fake = await startFakeComfy({ objectInfo: info });
-    const images = new Map();
+    const images = new Map<string, Buffer>();
     for (const [name, width, height] of [
       ["square.png", 640, 640],
       ["landscape.png", 960, 640],
       ["active.png", 1440, 960],
       ["active-original.png", 960, 640],
-    ]) {
+    ] as const) {
       images.set(
         name,
         await sharp({ create: { width, height, channels: 3, background: "#345678" } })
@@ -104,11 +110,11 @@ test(
     writeGalleryRows(runtimeDatabase(dataDir), items);
     closeRuntimeDatabase(dataDir);
     const uploads = [];
-    const viewRequests = [];
+    const viewRequests: (string | null)[] = [];
     let outputAvailable = false;
-    const tunnels = new Set();
+    const tunnels = new Set<Duplex>();
     const proxy = http.createServer(async (req, res) => {
-      const url = new URL(req.url, "http://localhost");
+      const url = new URL(req.url!, "http://localhost");
       if (url.pathname === "/view") {
         viewRequests.push(url.searchParams.get("filename"));
         if (url.searchParams.get("filename") === "upscaled.png" && !outputAvailable) {
@@ -119,7 +125,7 @@ test(
         const buffer = images.get(
           url.searchParams.get("filename") === "upscaled.png"
             ? "square.png"
-            : url.searchParams.get("filename"),
+            : url.searchParams.get("filename")!,
         );
         if (!buffer) {
           res.writeHead(404);
@@ -142,7 +148,7 @@ test(
         fake.url + req.url,
         { method: req.method, headers: req.headers },
         (response) => {
-          res.writeHead(response.statusCode, response.headers);
+          res.writeHead(response.statusCode!, response.headers);
           response.pipe(res);
         },
       );
@@ -174,9 +180,9 @@ test(
       upstream.on("error", () => socket.destroy());
       socket.on("error", () => upstream.destroy());
     });
-    await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve));
-    const comfyUrl = "http://127.0.0.1:" + proxy.address().port;
-    let server;
+    await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    const comfyUrl = "http://127.0.0.1:" + (proxy.address() as AddressInfo).port;
+    let server: ChildProcess;
     async function start() {
       server = fork(path.join(here, "index.ts"), [], {
         cwd: path.join(here, ".."),
@@ -194,11 +200,11 @@ test(
         stdio: ["ignore", "ignore", "pipe", "ipc"],
       });
       let errors = "";
-      server.stderr.on("data", (chunk) => {
+      server.stderr!.on("data", (chunk) => {
         errors += chunk;
       });
-      const message = await new Promise((resolve, reject) => {
-        server.once("message", resolve);
+      const message = await new Promise<{ url: string }>((resolve, reject) => {
+        server.once("message", (message) => resolve(message as { url: string }));
         server.once("exit", (code) => reject(new Error("Server exited " + code + ": " + errors)));
       });
       return message.url.replace("localhost", "127.0.0.1");
@@ -209,10 +215,18 @@ test(
       server.kill("SIGTERM");
       await exited;
     }
-    async function waitFor(base, predicate) {
+    type UpscaleJob = QueueJob & {
+      input: QueueJob["input"] & {
+        upscaleBody: { target: number };
+        upscalePlan: ReturnType<typeof upscalePlan>;
+      };
+    };
+    async function waitFor(base: string, predicate: (job: UpscaleJob) => unknown) {
       const deadline = Date.now() + 15000;
       while (Date.now() < deadline) {
-        const { jobs } = await (await fetch(base + "/api/queue")).json();
+        const { jobs } = (await (await fetch(base + "/api/queue")).json()) as {
+          jobs: UpscaleJob[];
+        };
         const match = jobs.find(predicate);
         if (match) return match;
         await new Promise((resolve) => setTimeout(resolve, 50));
@@ -225,7 +239,7 @@ test(
       assert.equal(status.ready, true, "Unavailable standalone leaves incumbent upscale usable");
       assert.deepEqual(status.qualities, ["fast", "balanced", "high"]);
       assert.deepEqual(status.targets, [2048, 4096]);
-      const chooseVersion = (galleryItemId, active) =>
+      const chooseVersion = (galleryItemId: string, active: boolean) =>
         fetch(base + "/api/upscale/toggle", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -243,12 +257,12 @@ test(
         body: JSON.stringify({ galleryItemId: "square", quality: "fast", target: 8192 }),
       });
       assert.equal(invalid.status, 400);
-      const accepted = [];
+      const accepted: string[] = [];
       for (const [id, width, height, target] of [
         ["square", 640, 640, 4096],
         ["landscape", 960, 640, 2048],
         ["active", 960, 640],
-      ]) {
+      ] as const) {
         const response = await fetch(base + "/api/upscale", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -269,7 +283,7 @@ test(
       );
       // Planning probes bytes without changing the original gallery dimensions.
       const galleryResponse = await fetch(base + "/api/gallery");
-      const gallery = await galleryResponse.json();
+      const gallery = (await galleryResponse.json()) as { items: MediaItem[] };
       const original = gallery.items;
       const originals = original.filter((item) => items.some((source) => source.id === item.id));
       assert.equal(originals.length, 3);
@@ -281,14 +295,14 @@ test(
       assert.equal(first.operation, "upscale");
       assert.equal(first.input.upscaleBody.target, 4096);
       assert.equal(first.input.upscalePlan.estimatedWidth, 4096);
-      assert.equal(fake.prompts[0].prompt["5"].inputs.resolution, 4096);
+      assert.equal(fake.prompts[0].prompt!["5"].inputs.resolution, 4096);
       assert.equal(fake.prompts.length, 1, "conflicting accepted work remains serial");
       await stop();
       base = await start();
       const restored = await waitFor(base, (job) => job.id === first.id && job.providerJobId);
       assert.equal(restored.input.upscaleBody.target, 4096);
       assert.equal(restored.input.upscalePlan.estimatedHeight, 4096);
-      fake.finish(first.providerJobId, {
+      fake.finish(first.providerJobId!, {
         outputs: { 9: { images: [{ filename: "upscaled.png", subfolder: "", type: "output" }] } },
       });
       const saving = await waitFor(base, (job) => job.id === first.id && job.reason);
@@ -310,8 +324,11 @@ test(
         1,
         "restart follows the recorded prompt without submitting again",
       );
-      const reopened = await (await fetch(base + "/api/gallery")).json();
+      const reopened = (await (await fetch(base + "/api/gallery")).json()) as {
+        items: MediaItem[];
+      };
       const square = reopened.items.find((item) => item.id === "square");
+      assert.ok(square?.upscale);
       assert.equal(square.upscaleActive, true);
       assert.equal(square.upscale.url, completed.items[0].url);
       const saved = await fetch(base + square.upscale.url);
@@ -332,24 +349,28 @@ test(
         body: "{}",
       });
       assert.equal(stopping.status, 200);
-      fake.finish(running.providerJobId, { outputs: {} });
+      fake.finish(running.providerJobId!, { outputs: {} });
       await waitFor(base, (job) => job.id === accepted[1] && job.status === "cancelled");
-      const after = (await (await fetch(base + "/api/gallery")).json()).items;
+      const { items: after } = (await (await fetch(base + "/api/gallery")).json()) as {
+        items: MediaItem[];
+      };
       const landscape = after.find((item) => item.id === "landscape");
+      assert.ok(landscape?.upscale);
       assert.equal(landscape.status, "done");
       assert.equal(landscape.url, "/comfy/view?filename=landscape.png&type=output&worker=primary");
       assert.equal(landscape.upscale.status, "cancelled");
       assert.equal(landscape.upscale.url, undefined);
-      assert.equal(landscape.upscale.error, "");
+      assert.equal((landscape.upscale as { error?: string }).error, "");
       // A cancelled new upscale keeps the item's earlier one.
       const active = after.find((item) => item.id === "active");
+      assert.ok(active?.upscale);
       assert.equal(active.status, "done");
       assert.equal(active.upscale.status, "cancelled");
       assert.equal(
         active.upscale.url,
         "/comfy/view?filename=active.png&type=output&worker=primary",
       );
-      const { profiles } = await (await fetch(base + "/api/models")).json();
+      const { profiles } = (await (await fetch(base + "/api/models")).json()) as Models;
       const profile = profiles.find((candidate) => candidate.id === "custom:test-image");
       assert.ok(profile);
       const smart = await fetch(base + "/api/generate", {
@@ -372,7 +393,7 @@ test(
         base,
         (job) => job.id === smartResult.jobId && job.providerJobId,
       );
-      const smartGraph = fake.prompts.find((prompt) => prompt.client_id === smartRun.id).prompt;
+      const smartGraph = fake.prompts.find((prompt) => prompt.client_id === smartRun.id)!.prompt!;
       assert.ok(
         Object.values(smartGraph).some((node) => node.class_type === "SeedVR2VideoUpscaler"),
       );

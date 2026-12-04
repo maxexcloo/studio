@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
-import { fork } from "node:child_process";
+import { type ChildProcess, fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
+import express from "express";
+
+import type { MediaItem, QueueJob } from "../../frontend/src/types.ts";
 import { Store } from "../domain/store.ts";
 import { writeGalleryRows } from "../fixtures/gallery-rows.ts";
 import { closeRuntimeDatabase, runtimeDatabase } from "../persistence/runtime.ts";
@@ -43,7 +47,7 @@ test("Gallery upscales keep the media kind and the Studio or MCP queue priority"
   const { mediaRank } = await import("../domain/queue.ts");
   const { createMcpDomainRequest } = await import("../mcp/studio-requests.ts");
   const { registerUpscaleRoutes } = await import("./routes.ts");
-  const app = { get() {} };
+  const app = express();
   const db = runtimeDatabase(runtime);
   const store = new Store(db);
   const cases = [
@@ -51,7 +55,7 @@ test("Gallery upscales keep the media kind and the Studio or MCP queue priority"
     ["image", true],
     ["video", false],
     ["image", false],
-  ];
+  ] as const;
   writeGalleryRows(
     db,
     cases.map(([kind, fromMcp]) => {
@@ -71,9 +75,15 @@ test("Gallery upscales keep the media kind and the Studio or MCP queue priority"
   registerUpscaleRoutes(app, {
     loadComfyContext: async () => ({ info: { upscaleReady: true } }),
     store,
-    queue: { tick() {} },
+    queue: { async tick() {} },
   });
-  const request = createMcpDomainRequest({ app });
+  const request = createMcpDomainRequest({
+    app,
+    admit: async () => {
+      throw new Error("Expected the upscale route.");
+    },
+    ownsItem: () => false,
+  });
   const route = "/api/upscale";
   const results = [];
   for (const [kind, fromMcp] of cases) {
@@ -81,9 +91,12 @@ test("Gallery upscales keep the media kind and the Studio or MCP queue priority"
     const body = { galleryItemId, engine: engines[kind] };
     const result = fromMcp
       ? await request("POST", route, body, "", undefined)
-      : await findDirectRoute(app, "POST", route).run(undefined, { body });
+      : await findDirectRoute(app, "POST", route)!.run(undefined, { params: {}, query: {}, body });
+    assert.ok("payload" in result);
     assert.equal(result.status, 200, JSON.stringify(result.payload));
-    results.push(store.job("", result.payload.jobId));
+    const job = store.job("", result.payload.jobId as string);
+    assert.ok(job);
+    results.push(job);
   }
   results.sort((a, b) => mediaRank(a) - mediaRank(b));
   assert.deepEqual(
@@ -170,13 +183,13 @@ for (const [mode, engine = "seedvr2", kind = "image"] of [
         );
       }
       const credential = randomUUID();
-      let sent;
+      let sent: URL | undefined;
       let done = false;
       let submissions = 0;
       const route = "/studio/worker/upscale";
       const worker = http.createServer(async (req, res) => {
-        const url = new URL(req.url, "http://localhost");
-        const send = (value) => {
+        const url = new URL(req.url!, "http://localhost");
+        const send = (value: object) => {
           res.setHeader("content-type", "application/json");
           res.end(JSON.stringify(value));
         };
@@ -211,8 +224,8 @@ for (const [mode, engine = "seedvr2", kind = "image"] of [
           send({ status: done ? "done" : "running" });
         }
       });
-      await new Promise((resolve) => worker.listen(0, "127.0.0.1", resolve));
-      let studio;
+      await new Promise<void>((resolve) => worker.listen(0, "127.0.0.1", resolve));
+      let studio: ChildProcess;
       async function stop() {
         if (!studio || studio.exitCode !== null || studio.signalCode !== null) return;
         const exited = new Promise((resolve) => studio.once("exit", resolve));
@@ -235,7 +248,7 @@ for (const [mode, engine = "seedvr2", kind = "image"] of [
             STUDIO_WORKERS: JSON.stringify([
               {
                 id: "standalone",
-                url: "http://127.0.0.1:" + worker.address().port,
+                url: "http://127.0.0.1:" + (worker.address() as AddressInfo).port,
                 backend: engine,
                 capabilities: ["upscale"],
               },
@@ -243,7 +256,7 @@ for (const [mode, engine = "seedvr2", kind = "image"] of [
                 ? [
                     {
                       id: "radiance",
-                      url: "http://127.0.0.1:" + worker.address().port,
+                      url: "http://127.0.0.1:" + (worker.address() as AddressInfo).port,
                       backend: "radiance",
                       capabilities: ["image"],
                     },
@@ -253,8 +266,8 @@ for (const [mode, engine = "seedvr2", kind = "image"] of [
           },
           stdio: ["ignore", "ignore", "ignore", "ipc"],
         });
-        const ready = await new Promise((resolve, reject) => {
-          studio.once("message", resolve);
+        const ready = await new Promise<{ url: string }>((resolve, reject) => {
+          studio.once("message", (message) => resolve(message as { url: string }));
           studio.once("exit", (code) => reject(new Error("Studio exited " + code)));
         });
         return ready.url.replace("localhost", "127.0.0.1");
@@ -298,21 +311,25 @@ for (const [mode, engine = "seedvr2", kind = "image"] of [
           headers: { "content-type": "application/json" },
           body: JSON.stringify(input),
         });
-      let result;
+      let result: { jobId: string };
       if (recorded) result = { jobId: recorded.parent.id };
       else if (!smart && engine === "seedvr2") {
         const responses = await Promise.all([submit(), submit()]);
         assert.deepEqual(responses.map((response) => response.status).sort(), [200, 409]);
-        result = await responses.find((response) => response.ok).json();
+        result = await responses.find((response) => response.ok)!.json();
       } else result = await (await submit()).json();
       assert.ok(result.jobId, JSON.stringify(result));
-      let child = { id: result.jobId };
+      let child: (Pick<QueueJob, "id"> & Partial<Pick<QueueJob, "operation">>) | undefined = {
+        id: result.jobId,
+      };
       if (smart) {
         for (let attempts = 0; attempts < 100; attempts++) {
-          const { jobs } = await (await fetch(base + "/api/queue")).json();
+          const { jobs } = (await (await fetch(base + "/api/queue")).json()) as {
+            jobs: QueueJob[];
+          };
           child = jobs?.find((item) => item.parentJobId === result.jobId);
           if (child) {
-            assert.equal(jobs.find((item) => item.id === result.jobId).status, "completed");
+            assert.equal(jobs.find((item) => item.id === result.jobId)!.status, "completed");
             break;
           }
           await delay(25);
@@ -321,9 +338,10 @@ for (const [mode, engine = "seedvr2", kind = "image"] of [
         if (recorded) assert.equal(child.id, recorded.child.id);
       }
       for (let attempts = 0; !sent && attempts < 100; attempts++) await delay(25);
+      assert.ok(child);
       assert.equal(sent?.pathname, route + "/" + child.id);
       assert.equal(
-        sent.searchParams.get("model"),
+        sent!.searchParams.get("model"),
         engine === "seedvr2" ? "seedvr2_ema_3b_fp8_e4m3fn.safetensors" : engine,
       );
 
@@ -345,7 +363,9 @@ for (const [mode, engine = "seedvr2", kind = "image"] of [
       const output = path.join(scratch, "media", "studio", "upscale-" + child.id + "." + ext);
       let job;
       for (let attempts = 0; attempts < 100; attempts++) {
-        const { jobs } = await (await fetch(studioUrl + "/api/queue")).json();
+        const { jobs } = (await (await fetch(studioUrl + "/api/queue")).json()) as {
+          jobs: QueueJob[];
+        };
         job = jobs?.find((item) => item.id === child.id);
         if (job?.status === terminal) break;
         await delay(25);
@@ -353,7 +373,9 @@ for (const [mode, engine = "seedvr2", kind = "image"] of [
       assert.equal(job?.status, terminal, JSON.stringify(job));
       assert.equal(submissions, 1);
       if (deleting) {
-        const { items } = await (await fetch(studioUrl + "/api/gallery")).json();
+        const { items } = (await (await fetch(studioUrl + "/api/gallery")).json()) as {
+          items: MediaItem[];
+        };
         assert.equal(
           items.some((item) => item.id === source.id),
           false,
@@ -362,12 +384,17 @@ for (const [mode, engine = "seedvr2", kind = "image"] of [
         return;
       }
       if (smart) {
-        const { jobs } = await (await fetch(studioUrl + "/api/queue")).json();
+        const { jobs } = (await (await fetch(studioUrl + "/api/queue")).json()) as {
+          jobs: QueueJob[];
+        };
         assert.equal(jobs.filter((item) => item.parentJobId === result.jobId).length, 1);
       }
+      assert.ok(job);
       assert.equal(job.items[0].url.includes("type=media"), true);
       if (!smart) {
-        const { items } = await (await fetch(studioUrl + "/api/gallery")).json();
+        const { items } = (await (await fetch(studioUrl + "/api/gallery")).json()) as {
+          items: MediaItem[];
+        };
         assert.equal(items.find((item) => item.id === source.id)?.upscale?.engine, engine);
       }
       assert.ok(fs.existsSync(output));
