@@ -9,9 +9,9 @@ import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { compareNames } from "../../ui/DataTable";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
+import { StackedPhoneModal } from "../../ui/StackedPhoneModal";
 import { type SheetTyping, TextEntrySheet } from "../../ui/TextEntrySheet";
 import { usePhone } from "../../ui/usePhone";
-import { CardDialog } from "../characters/CardImages";
 import { modelsQuery } from "../generation/GenerationProvider";
 import type { Verdict } from "./choices";
 import { useJudge } from "./DreamDeck";
@@ -195,9 +195,9 @@ export function DreamProjects({
           {editor}
         </TextEntrySheet>
       ) : (
-        <CardDialog opened={editorOpened} onClose={closeEditor} title={editorTitle}>
+        <StackedPhoneModal opened={editorOpened} onClose={closeEditor} title={editorTitle}>
           {editor()}
-        </CardDialog>
+        </StackedPhoneModal>
       )}
       <ConfirmDialog
         opened={deleting !== null}

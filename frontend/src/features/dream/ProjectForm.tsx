@@ -39,7 +39,6 @@ import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { TextToolsBar } from "../../ui/TextBox";
 import type { SheetTyping } from "../../ui/TextEntrySheet";
 import { useGroupFeature } from "../auth/AccountGate";
-import { CardForm } from "../characters/CardImages";
 import { charactersQuery } from "../characters/queries";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { loraInfoQuery } from "../generation/LoraPicker";
@@ -400,8 +399,12 @@ export function ProjectForm({
     <ProjectPins cards={draft.cards} onChange={(cards) => setDraft({ ...draft, cards })} />
   );
   return (
-    <CardForm
-      onSubmit={() => {
+    <Stack
+      component="form"
+      flex={1}
+      mih={0}
+      onSubmit={(event) => {
+        event.preventDefault();
         if (field) typing?.done();
         else onSubmit({ ...draft, name: draft.name.trim() });
       }}
@@ -450,6 +453,6 @@ export function ProjectForm({
           {footer}
         </>
       )}
-    </CardForm>
+    </Stack>
   );
 }

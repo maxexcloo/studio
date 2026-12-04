@@ -29,12 +29,12 @@ import { icons } from "../../ui/icons";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { SettingGroup } from "../../ui/SettingRows";
+import { StackedPhoneModal } from "../../ui/StackedPhoneModal";
 import { TextBox } from "../../ui/TextBox";
 import { useHold } from "../../ui/useHold";
 import { useTouch } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
-import { CardDialog, CardForm, CardThumbnails } from "../characters/CardImages";
-import { useMediaPreview } from "../gallery/MediaPreview";
+import { pictureItem, useMediaPreview } from "../gallery/MediaPreview";
 import { tasteQuery } from "../taste/queries";
 import { type BriefText, ProjectForm, briefFields } from "./ProjectForm";
 import { type DreamItem, inboxQuery, proposalPath } from "./queries";
@@ -191,7 +191,15 @@ function ProposalEditor({
   const { brief, rule } = change;
   const fields = Object.keys(brief || {}) as BriefText[];
   return (
-    <CardForm onSubmit={() => onAccept(change)}>
+    <Stack
+      component="form"
+      flex={1}
+      mih={0}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onAccept(change);
+      }}
+    >
       {brief &&
         fields.map((key) => (
           <TextBox
@@ -223,7 +231,7 @@ function ProposalEditor({
           Accept
         </Button>
       </DialogFooter>
-    </CardForm>
+    </Stack>
   );
 }
 
@@ -287,6 +295,39 @@ function Drafts({ items, label }: { items: DreamItem[]; label: string }) {
   );
 }
 
+function Evidence({ title, items }: { title: string; items: DreamItem[] }) {
+  const preview = useMediaPreview();
+  const pictures = items.map(({ id, url, thumbnailUrl }, index) => ({
+    id,
+    url,
+    thumbnailUrl,
+    name: `${title} ${index + 1}`,
+  }));
+  return (
+    <Group gap={6} role="group" aria-label={`${title} Evidence`}>
+      {pictures.map((item, index) => (
+        <UnstyledButton
+          key={item.id}
+          aria-label={`Preview ${item.name}`}
+          style={{ flexShrink: 0 }}
+          onClick={() => preview.open(pictures.map(pictureItem), index)}
+        >
+          <Image
+            src={item.thumbnailUrl || item.url}
+            alt={item.name}
+            h={56}
+            w={56}
+            fit="cover"
+            radius="md"
+            fallbackSrc=""
+          />
+        </UnstyledButton>
+      ))}
+      {preview.element}
+    </Group>
+  );
+}
+
 function ProposalCard({
   proposal,
   project,
@@ -315,13 +356,6 @@ function ProposalCard({
     onReason();
   });
   const { change } = proposal;
-  const pictures = (items: DreamItem[]) =>
-    items.map((item, index) => ({
-      key: item.id,
-      src: item.url,
-      thumbnailUrl: item.thumbnailUrl,
-      alt: `${proposal.title} ${index + 1}`,
-    }));
   return (
     <Paper withBorder p="md" radius="md" component="article" aria-label={proposal.title}>
       <Stack gap="xs">
@@ -366,10 +400,7 @@ function ProposalCard({
           <Drafts items={proposal.drafts} label={`${proposal.title} Drafts`} />
         )}
         {proposal.evidence.length > 0 && (
-          <CardThumbnails
-            label={`${proposal.title} Evidence`}
-            images={pictures(proposal.evidence)}
-          />
+          <Evidence title={proposal.title} items={proposal.evidence} />
         )}
         <Group gap="xs" justify="flex-end">
           {editable(proposal) && (
@@ -469,7 +500,7 @@ export function ProposalList({ proposals, projects }: { proposals: Shown[]; proj
       </Stack>
       {!editing && accept.error && <Alert color="red">{accept.error.message}</Alert>}
       {!reasoning && decline.error && <Alert color="red">{decline.error.message}</Alert>}
-      <CardDialog
+      <StackedPhoneModal
         opened={editing !== null}
         title={editing?.title ?? ""}
         onClose={() => setEditing(null)}
@@ -486,7 +517,7 @@ export function ProposalList({ proposals, projects }: { proposals: Shown[]; proj
             onClose={() => setEditing(null)}
           />
         )}
-      </CardDialog>
+      </StackedPhoneModal>
       <DismissDialog
         title="Decline"
         opened={reasoning !== null}

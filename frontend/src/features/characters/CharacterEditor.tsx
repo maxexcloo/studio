@@ -1,10 +1,15 @@
-import { Alert, Button } from "@mantine/core";
+import { Alert, Button, Stack, TextInput } from "@mantine/core";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { maxCharacterImages } from "../../../../shared/characters";
+import { maxCardDescription, maxCardName, maxCharacterImages } from "../../../../shared/characters";
 import type { ReferenceAsset } from "../../types";
 import { DialogFooter } from "../../ui/ConfirmDialog";
-import { CardDialog, CardFields, CardForm } from "./CardImages";
+import { StackedPhoneModal } from "../../ui/StackedPhoneModal";
+import { TextBox } from "../../ui/TextBox";
+import { assistantQuery } from "../generation/PromptAssistant";
+import { CardIdeas } from "./CardIdeas";
+import { CardImages } from "./CardImages";
 import { type CharacterCard, useSaveCharacter } from "./queries";
 
 /**
@@ -21,11 +26,15 @@ export function CharacterEditor({
   onClose: () => void;
 }) {
   return (
-    <CardDialog opened={opened} onClose={onClose} title={character ? "Edit Person" : "New Person"}>
+    <StackedPhoneModal
+      opened={opened}
+      onClose={onClose}
+      title={character ? "Edit Person" : "New Person"}
+    >
       {opened && (
         <CharacterForm key={character?.id || "new"} character={character} onClose={onClose} />
       )}
-    </CardDialog>
+    </StackedPhoneModal>
   );
 }
 
@@ -33,11 +42,16 @@ function CharacterForm({ character, onClose }: { character?: CharacterCard; onCl
   const [name, setName] = useState(character?.name || "");
   const [description, setDescription] = useState(character?.description || "");
   const [images, setImages] = useState<ReferenceAsset[]>(character?.references ?? []);
+  const { data } = useQuery(assistantQuery);
   const save = useSaveCharacter(character?.id);
   const canSave = !save.isPending && name.trim() && images.length;
   return (
-    <CardForm
-      onSubmit={() => {
+    <Stack
+      component="form"
+      flex={1}
+      mih={0}
+      onSubmit={(event) => {
+        event.preventDefault();
         if (!canSave) return;
         save.mutate(
           {
@@ -49,21 +63,38 @@ function CharacterForm({ character, onClose }: { character?: CharacterCard; onCl
         );
       }}
     >
-      <CardFields
-        name={name}
-        onName={setName}
-        description={description}
-        onDescription={setDescription}
-        max={maxCharacterImages}
-        images={images}
-        onImages={setImages}
+      <TextInput
+        label="Name"
+        required
+        maxLength={maxCardName}
+        data-autofocus
+        value={name}
+        onChange={(event) => setName(event.currentTarget.value)}
+        rightSection={
+          data?.available &&
+          data.vision &&
+          images.length > 0 && <CardIdeas images={images} value={name} onChange={setName} />
+        }
+        rightSectionWidth="auto"
+        rightSectionPointerEvents="all"
       />
+      <TextBox
+        label="Visual Description"
+        description="Describe lasting features such as build, hair and skin."
+        placeholder="Red hair, freckles, scar over left eye"
+        autosize
+        minRows={2}
+        maxLength={maxCardDescription}
+        value={description}
+        onChange={setDescription}
+      />
+      <CardImages max={maxCharacterImages} value={images} onChange={setImages} />
       {save.error && <Alert color="red">{save.error.message}</Alert>}
       <DialogFooter pending={save.isPending} onCancel={onClose}>
         <Button type="submit" loading={save.isPending} disabled={!canSave}>
           {character ? "Save" : "Create"}
         </Button>
       </DialogFooter>
-    </CardForm>
+    </Stack>
   );
 }
