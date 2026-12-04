@@ -211,6 +211,7 @@ export function ZoomImage({
       fit: zoom.modeRef.current === "Fit",
       multiple: false,
     };
+    if (gesture.current.touch && gesture.current.fit) swipe?.start?.();
   }
   function move(event: PointerEvent<HTMLDivElement>) {
     const start = gesture.current;
@@ -230,7 +231,7 @@ export function ZoomImage({
     gesture.current = null;
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
-    const direction = swipeDirection(dx, dy);
+    const direction = swipeDirection(dx, dy, start.drag, event.timeStamp - start.at);
     const swiped =
       event.type !== "pointercancel" &&
       start.touch &&
@@ -275,6 +276,10 @@ export function ZoomImage({
       onPointerMoveCapture={move}
       onPointerUpCapture={up}
       onPointerCancelCapture={up}
+      onPointerLeave={(event) => {
+        if (gesture.current?.id === event.pointerId && !gesture.current.touch)
+          gesture.current = null;
+      }}
       // The mousedown a browser emulates after a tap would start the library's mouse pan, which
       // cancels the zoom a double tap has just started.
       onMouseDownCapture={(event) => {
@@ -307,7 +312,10 @@ export function ZoomImage({
         disablePadding
         disabled={zoom.disabled}
         doubleClick={{ disabled: true }}
-        panning={{ velocityDisabled: true, disabled: zoom.resting(zoom.mode) && fill }}
+        panning={{
+          velocityDisabled: true,
+          disabled: (zoom.resting(zoom.mode) && fill) || (zoom.mode === "Fit" && Boolean(swipe)),
+        }}
         zoomAnimation={{ disabled: zoom.duration === 0, animationTime: zoom.duration }}
         autoAlignment={{ animationTime: zoom.duration, velocityAlignmentTime: zoom.duration }}
         onWheelStart={zoom.manualZoom}

@@ -75,9 +75,9 @@ export function useVideoFrame(video: HTMLVideoElement | undefined, target: HTMLE
       const { offsetWidth: width, offsetHeight: height, videoWidth, videoHeight } = video;
       const scale =
         videoWidth && videoHeight ? Math.min(width / videoWidth, height / videoHeight) : 0;
-      const [shownWidth, shownHeight] = scale
-        ? [videoWidth * scale, videoHeight * scale]
-        : [width, height];
+      // Offset sizes are rounded to CSS pixels, so a subpixel difference isn't a letterbox.
+      const shownWidth = scale && width - videoWidth * scale > 1 ? videoWidth * scale : width;
+      const shownHeight = scale && height - videoHeight * scale > 1 ? videoHeight * scale : height;
       const [x, y] = getComputedStyle(video)
         .objectPosition.split(" ")
         .map((value) => (value.endsWith("%") ? parseFloat(value) / 100 : 0.5));

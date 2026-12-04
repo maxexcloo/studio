@@ -104,6 +104,7 @@
   min-height: 0;
   overflow: hidden;
   overscroll-behavior-x: contain;
+  touch-action: none;
   /* It holds focus only for the viewer's keys while navigation replaces the focused media. */
   outline: none;
 }
@@ -111,6 +112,7 @@
 /* The current media between its neighbours, which wait a gap beyond either edge. */
 .mediaStrip {
   position: relative;
+  container-type: size;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -152,6 +154,12 @@
   height: auto;
   object-fit: contain;
   touch-action: none;
+}
+
+.videoLoading {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 /* Over the bottom of the video's own picture, at least 16rem wide around its centre. */

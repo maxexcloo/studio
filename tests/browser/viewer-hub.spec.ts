@@ -71,6 +71,199 @@ async function seed(
   return { state, viewer };
 }
 
+test("Horizontal wheel momentum steps once and leaves vertical zoom available @shared", async ({
+  page,
+}) => {
+  const prompts = ["An amber bird", "A blue bird", "A grey bird"];
+  const { viewer } = await seed(page, {}, async (_page, state) => {
+    for (const [index, prompt] of prompts.slice(1).entries())
+      state.gallery.push({
+        id: `wheel-${index}`,
+        type: "image",
+        status: "done",
+        url: image,
+        thumbnailUrl: image,
+        prompt,
+        createdAt: `2026-01-0${3 - index}T00:00:00.000Z`,
+      });
+  });
+  const zoom = viewer.locator("[data-zoom-mode]");
+  await expect(zoom.getByRole("img", { name: prompts[0], exact: true })).toBeVisible();
+  async function wheel(deltas: number[][], burst: number) {
+    await zoom.locator("img").evaluate(
+      (target, { deltas, burst }) => {
+        for (const [deltaX, deltaY] of deltas) {
+          const event = new WheelEvent("wheel", {
+            deltaX,
+            deltaY,
+            bubbles: true,
+            cancelable: true,
+          });
+          Object.defineProperty(event, "timeStamp", { value: burst * 1000 });
+          target.dispatchEvent(event);
+        }
+      },
+      { deltas, burst },
+    );
+  }
+  await wheel([[-70, 0]], 1);
+  await expect(viewer.getByRole("button", { name: "Previous Generation" })).toBeDisabled();
+  await wheel(
+    [
+      [15, 0],
+      [35, -12],
+      [60, 10],
+      [12, 20],
+      [0, 8],
+    ],
+    2,
+  );
+  await expect(zoom.getByRole("img", { name: prompts[1], exact: true })).toBeVisible();
+  await expect(zoom).toHaveAttribute("data-zoom-mode", "Fit");
+  await wheel([[60, 0]], 3);
+  await expect(zoom.getByRole("img", { name: prompts[2], exact: true })).toBeVisible();
+  await wheel([[65, 0]], 4);
+  await expect(viewer.getByRole("button", { name: "Next Generation" })).toBeDisabled();
+  await wheel([[4, -60]], 5);
+  await expect(zoom).toHaveAttribute("data-zoom-mode", "Custom");
+  await wheel([[-70, 0]], 6);
+  await expect(zoom.getByRole("img", { name: prompts[2], exact: true })).toBeVisible();
+});
+
+test("A reversed drag stays put and quick swipes can step in succession", async ({
+  page,
+}, testInfo) => {
+  test.skip(!testInfo.project.use.isMobile, "Phone touch navigation");
+  const prompts = ["An amber bird", "A blue bird", "A grey bird"];
+  const { viewer } = await seed(page, {}, async (page, state) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.route("**/test-media/swipe-*.svg", (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: decodeURIComponent(image.slice(image.indexOf(",") + 1)),
+      }),
+    );
+    for (const [index, prompt] of prompts.slice(1).entries()) {
+      const url = `/test-media/swipe-${index}.svg`;
+      state.gallery.push({
+        id: `swipe-${index}`,
+        type: "image",
+        status: "done",
+        url,
+        thumbnailUrl: url,
+        prompt,
+        createdAt: `2026-01-0${3 - index}T00:00:00.000Z`,
+      });
+    }
+  });
+  const zoom = viewer.locator("[data-zoom-mode]");
+  await expect(zoom.getByRole("img", { name: prompts[0], exact: true })).toBeVisible();
+  const strip = viewer.locator("[data-side=next] > img");
+  await expect(strip).toHaveAttribute("data-decoded", /swipe-0\.svg$/);
+  await zoom.evaluate((node) => {
+    const stage = node.closest("[data-viewer-stage]")!;
+    const pointer = (target: Element, type: string, id: number, clientX: number) =>
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          isPrimary: true,
+          pointerType: "touch",
+          pointerId: id,
+          clientX,
+          clientY: 160,
+        }),
+      );
+    pointer(node, "pointerdown", 1, 280);
+    pointer(node, "pointermove", 1, 140);
+    pointer(node, "pointermove", 1, 277);
+    pointer(node, "pointerup", 1, 277);
+    pointer(node, "pointerdown", 2, 280);
+    pointer(node, "pointermove", 2, 140);
+    pointer(node, "pointerup", 2, 140);
+    pointer(stage, "pointerdown", 3, 280);
+  });
+  await expect(zoom.getByRole("img", { name: prompts[1], exact: true })).toBeVisible();
+  await zoom.evaluate((node) => {
+    const stage = node.closest("[data-viewer-stage]")!;
+    const touch = {
+      bubbles: true,
+      pointerId: 3,
+      pointerType: "touch",
+      isPrimary: true,
+      clientY: 160,
+    };
+    stage.dispatchEvent(new PointerEvent("pointermove", { ...touch, clientX: 110 }));
+    stage.dispatchEvent(new PointerEvent("pointerup", { ...touch, clientX: 110 }));
+    node.parentElement!.dispatchEvent(
+      new TransitionEvent("transitionend", { propertyName: "transform" }),
+    );
+  });
+  await expect(zoom.getByRole("img", { name: prompts[2], exact: true })).toBeVisible();
+});
+
+test("Video controls stay in place during loading and buffering", async ({ page }, testInfo) => {
+  const state = await fixtures(page);
+  const { browserName } = testInfo.project.use;
+  const format = browserName === "webkit" ? "mp4" : "webm";
+  const clip = readFileSync(new URL(`./media/dream-preview.${format}`, import.meta.url));
+  const src = `/test-media/waiting.${format}`;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**${src}`, async (route) => {
+    await held;
+    const contentType = `video/${format}`;
+    const range = route
+      .request()
+      .headers()
+      .range?.match(/^bytes=(\d+)-(\d*)$/);
+    if (!range) return route.fulfill({ contentType, body: clip });
+    const start = Number(range[1]);
+    const end = Math.min(Number(range[2] || clip.length - 1), clip.length - 1);
+    await route.fulfill({
+      status: 206,
+      contentType,
+      headers: {
+        "content-range": `bytes ${start}-${end}/${clip.length}`,
+        "accept-ranges": "bytes",
+      },
+      body: clip.subarray(start, end + 1),
+    });
+  });
+  state.gallery.push({
+    id: "waiting",
+    type: "video",
+    status: "done",
+    url: src,
+    thumbnailUrl: image,
+    prompt: "A rolling wave",
+    width: 960,
+    height: 540,
+    createdAt: stamp,
+  });
+  await page.goto("/videos");
+  await page.getByRole("button", { name: "Open video: Rolling Wave", exact: true }).click();
+  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
+  const controls = viewer.getByRole("group", { name: "Video Controls", exact: true });
+  const pause = controls.getByRole("button", { name: "Pause", exact: true });
+  const sound = controls.getByRole("button", { name: /^(Mute|Unmute)$/ });
+  const loading = viewer.getByText("Loading Video", { exact: true });
+  await expect(loading).toBeVisible();
+  await expect(pause).toBeVisible();
+  await expect(sound).toBeVisible();
+  const before = await controls.boundingBox();
+  release();
+  const video = viewer.locator("video");
+  await expect(loading).toBeHidden();
+  await expect.poll(() => controls.boundingBox()).toEqual(before);
+  await video.dispatchEvent("waiting");
+  await expect(loading).toBeVisible();
+  await expect(pause).toBeVisible();
+  await expect(sound).toBeVisible();
+  expect(await controls.boundingBox()).toEqual(before);
+  await video.dispatchEvent("playing");
+  await expect(loading).toBeHidden();
+});
+
 test("A finished result saves as a preset without staging a new draft @shared", async ({
   page,
 }) => {
