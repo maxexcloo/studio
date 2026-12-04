@@ -6,7 +6,8 @@ import type { WorkerStatus } from "../../../../shared/services";
 import { LoadingState } from "../../ui/LoadingState";
 import { BenchmarkResults } from "./Benchmarks";
 import { CloudCredits } from "./CloudCredits";
-import { RuntimeHistory, RuntimeWorkloads } from "./RuntimeWorkloads";
+import { RuntimeHistory } from "./RuntimeHistory";
+import { RuntimeWorkloads } from "./RuntimeWorkloads";
 import { activity, healthColour, servicesStatusQuery } from "./ServiceHealth";
 
 const capabilityLabels: Record<string, string> = {
