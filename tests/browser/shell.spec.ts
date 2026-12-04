@@ -124,31 +124,32 @@ test("Chat frames the deployment's chat site edge to edge and offers it in its o
     .getByRole("link", { name: "Chat", exact: true });
   await chat.click();
   await expect(page).toHaveURL(/\/chat$/);
-  await expect(chat).toHaveAttribute("aria-current", "page");
+  const browser = page.getByRole("dialog", { name: "Chat", exact: true });
+  await expect(browser).toBeVisible();
   // The frame follows Studio's colour scheme, here the system's.
   const frame = page.getByTitle("Chat", { exact: true });
   await expect(frame).toHaveAttribute("src", "https://chat.example.test/?theme=system");
   await expect(page.frameLocator('iframe[title="Chat"]').getByRole("heading")).toHaveText("Chat");
-  // A signed-out frame can't sign in, so the header's menu opens the same page at the top level.
-  await page.getByRole("button", { name: "Actions", exact: true }).click();
-  const open = page.getByRole("menuitem", { name: "Open Chat", exact: true });
+  // The header opens the same page at the top level where sign-in is available.
+  const open = browser.getByRole("link", { name: "Open Chat", exact: true });
   await expect(open).toHaveAttribute("href", "https://chat.example.test/");
   await expect(open).toHaveAttribute("target", "_blank");
-  await page.keyboard.press("Escape");
   // The frame fills the page below the header, edge to edge.
   const box = (await frame.boundingBox())!;
-  const header = (await page.getByRole("banner").boundingBox())!;
+  const bar = browser.locator(".mantine-Modal-header");
+  const header = (await bar.boundingBox())!;
   const viewport = page.viewportSize()!;
   expect(box.x).toBe(0);
   expect(box.width).toBe(viewport.width);
   expect(box.y).toBeCloseTo(header.y + header.height, 0);
   expect(box.y + box.height).toBeCloseTo(viewport.height, 0);
   // The empty space in the header takes the framed chat to its top.
-  const bar = page.getByRole("banner");
   const position = { x: viewport.width / 2, y: 2 };
   if (isMobile) await bar.tap({ position });
   else await bar.click({ position });
   await expect(page.frameLocator('iframe[title="Chat"]').getByRole("heading")).toHaveText("Top");
+  await browser.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page).toHaveURL(/\/images$/);
 });
 
 test("Chat applies the configured model only to new chats it frames @shared", async ({ page }) => {
@@ -168,8 +169,8 @@ test("Chat applies the configured model only to new chats it frames @shared", as
     "src",
     "https://chat.example.test/c/new?spec=studio&theme=system",
   );
-  await page.getByRole("button", { name: "Actions", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Open Chat", exact: true })).toHaveAttribute(
+  const browser = page.getByRole("dialog", { name: "Chat", exact: true });
+  await expect(browser.getByRole("link", { name: "Open Chat", exact: true })).toHaveAttribute(
     "href",
     "https://chat.example.test/",
   );
@@ -201,7 +202,7 @@ test("Returning to Chat keeps the open conversation and draft @shared", async ({
         : '<a href="/c/conversation">Open Conversation</a>',
     }),
   );
-  await page.goto("/images");
+  await page.goto("/videos");
   const modes = page.getByRole("navigation", { name: "Creative Modes" });
   const chat = modes.getByRole("link", { name: "Chat", exact: true });
   await chat.click();
@@ -210,7 +211,11 @@ test("Returning to Chat keeps the open conversation and draft @shared", async ({
   const draft = frame.getByRole("textbox", { name: "Message" });
   await draft.fill("An unsent draft");
 
-  await modes.getByRole("link", { name: "Images", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Chat", exact: true })
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/videos$/);
   await expect(page.getByTitle("Chat", { exact: true })).toBeHidden();
   await openTheme(page);
   await page.getByText("Dark", { exact: true }).click();

@@ -24,7 +24,7 @@ import { imageRecipe, readImageMetadata } from "../image-metadata.ts";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { runtimeDatabase } from "../persistence/runtime.ts";
 import { logger } from "../runtime/crash-log.ts";
-import { catalogueKinds } from "./catalogue.ts";
+import { baseModelRoles, catalogueKinds, isBaseModelFolder } from "./catalogue.ts";
 import type { startLibraryDownload } from "./downloads.ts";
 import { gradeImport, presetGrade } from "./grade.ts";
 import { type civitaiOffers, type hfOffers, publicOffers } from "./offers.ts";
@@ -407,8 +407,6 @@ function importState(record: ImportRecord): ImportState {
   return "needs-files";
 }
 
-const modelRoles = new Set(["checkpoint", "diffusion_model"]);
-
 /** Grade a model-file import, a dropped image's recipe or an image described by the assistant. */
 function gradeRecord(record: ImportRecord): ImportRecord["grade"] {
   const resources = (record.resources || []).map((resource) => ({
@@ -431,7 +429,7 @@ function gradeRecord(record: ImportRecord): ImportRecord["grade"] {
   }
   if (record.recipe) {
     const models = resources.filter(
-      (resource) => modelRoles.has(resource.role) && !resource.optional,
+      (resource) => baseModelRoles.has(resource.role) && !resource.optional,
     );
     const model = models.find(
       (resource) => resource.status === "installed" || resource.status === "substitute",
@@ -584,10 +582,9 @@ export function createImportEngine({
         record.resources = [];
         for (const resource of preset.resources || []) {
           const item: ImportResource = {
-            role:
-              resource.folder && ["checkpoints", "diffusion_models"].includes(resource.folder)
-                ? "checkpoint"
-                : catalogueKinds[resource.folder as keyof typeof catalogueKinds] || "model",
+            role: isBaseModelFolder(resource.folder)
+              ? "checkpoint"
+              : catalogueKinds[resource.folder as keyof typeof catalogueKinds] || "model",
             name: resource.name,
             version: resource.version || "",
             ...(resource.folder === "loras" ? { strength: resource.weight ?? null } : {}),
@@ -642,7 +639,7 @@ export function createImportEngine({
               item.status = "substitute";
               item.profileId =
                 stand.profileId ||
-                (modelRoles.has(item.role)
+                (baseModelRoles.has(item.role)
                   ? (await Promise.resolve(profileFor(stand.file)).catch(() => "")) || ""
                   : "");
             }
@@ -692,7 +689,7 @@ export function createImportEngine({
           delete resource.unverified;
           if (resource.want.sha256) resource.verified = resource.want.sha256;
         }
-        if (modelRoles.has(resource.role))
+        if (baseModelRoles.has(resource.role))
           resource.profileId =
             (await Promise.resolve(profileFor(resource.want.file)).catch(() => "")) || "";
       } else if (resource.unavailable) resource.status = "unavailable";
@@ -711,7 +708,7 @@ export function createImportEngine({
           resource.exactInstalled = false;
           resource.accepted = false;
           if (stand.profileId) resource.profileId = stand.profileId;
-          else if (modelRoles.has(resource.role))
+          else if (baseModelRoles.has(resource.role))
             resource.profileId =
               (await Promise.resolve(profileFor(stand.file)).catch(() => "")) || "";
         }
@@ -835,7 +832,7 @@ export function createImportEngine({
   const draftTarget = (record: ImportRecord, index: number | null = null) => {
     const models = (record.resources || [])
       .map((resource, at) => ({ resource, at }))
-      .filter(({ resource }) => ["checkpoint", "diffusion_model"].includes(resource.role));
+      .filter(({ resource }) => baseModelRoles.has(resource.role));
     if (index !== null) return models.find(({ at }) => at === index) || null;
     const required = models.filter(({ resource }) => !resource.optional);
     return required.length === 1 ? required[0] : null;

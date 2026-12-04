@@ -3,13 +3,18 @@ import { useEffect, useRef } from "react";
 
 import type { MediaItem } from "../../types";
 import { assistantQuery } from "../generation/PromptAssistant";
-import { nextStepsQuery, preparedResultMenusQuery, resultMenuKeys } from "../taste/suggestions";
+import {
+  cacheResultMenus,
+  nextStepsQuery,
+  preparedResultMenusQuery,
+  resultMenuKeys,
+} from "../taste/suggestions";
 import { canSuggestChangeForItem } from "./useItemChange";
 
 export const reviewSuggestionCount = 5;
 
 type Prefetch = { key: QueryKey; request: Promise<void> };
-const savedKey = (key: QueryKey) => [...key, "saved"];
+const savedKey = (key: readonly (string | undefined)[]) => [...key, "saved"];
 
 export function usePrefetchResultSuggestions(current?: MediaItem, reviewItems?: MediaItem[]) {
   const client = useQueryClient();
@@ -60,17 +65,18 @@ export function usePrefetchResultSuggestions(current?: MediaItem, reviewItems?: 
           return !state?.data && state?.fetchStatus !== "fetching";
         };
         if (!(keys ? Object.values(keys).some(missing) : missing(query.queryKey))) continue;
-        const preload = [...query.queryKey, "saved"];
+        const preload = savedKey(query.queryKey);
         const entry = {
           key: preload,
           request: client.fetchQuery({ ...query, queryKey: preload }).then(
             (answer) => {
               if (keys && answer.resultMenus) {
-                for (const menu of ["viewer", "edit", "recreate", "animate"] as const) {
-                  const suggestions = answer.resultMenus[menu];
-                  if (suggestions.length && missing(keys[menu]))
-                    client.setQueryData(keys[menu], { suggestions });
-                }
+                cacheResultMenus(
+                  client,
+                  keys,
+                  answer.resultMenus,
+                  (key, suggestions) => !!suggestions.length && missing(key),
+                );
               } else if (!keys && answer.suggestions.length && missing(query.queryKey)) {
                 client.setQueryData(query.queryKey, answer);
               }

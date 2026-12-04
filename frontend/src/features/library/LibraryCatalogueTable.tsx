@@ -2,6 +2,7 @@ import { Alert, Badge, Menu, Stack, Text, type TextProps, Tooltip } from "@manti
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import type { LibraryItem } from "../../../../shared/library";
 import { loraName } from "../../../../shared/profiles";
 import { menuWidth } from "../../theme";
 import { formatBytes } from "../../ui/bytes";
@@ -14,44 +15,6 @@ import { usePhone } from "../../ui/usePhone";
 import { modelFamilyLabel } from "../generation/modelFamily";
 import { LibraryDate } from "./LibraryDate";
 
-export interface LibraryItem {
-  key: string;
-  title?: string;
-  name?: string;
-  file?: string;
-  /** The file's SHA-256, where its source recorded one. */
-  sha256?: string;
-  installed: boolean;
-  installable?: boolean;
-  install?: { state: string; note?: string };
-  note?: string;
-  description?: string;
-  guidance?: string;
-  hidden?: boolean;
-  tags?: string[];
-  bytes?: number;
-  updatedAt?: number;
-  families?: string[];
-  triggers?: string[];
-  type?: string;
-  kind?: string;
-  folder?: string;
-  modelType?: "original" | "finetune";
-  links?: { civitaiCom?: string; civitaiRed?: string; hf?: string };
-  update?: {
-    state: string;
-    checkingCopy?: boolean;
-    note?: string;
-    latest?: UpdateChoice;
-    freeAlternative?: UpdateChoice;
-  };
-  applied?: { state: string; note?: string };
-}
-interface UpdateChoice {
-  name: string;
-  downloadable?: boolean;
-  unavailable?: { reason: string; note?: string };
-}
 const modelKinds: Record<string, string> = {
   checkpoint: "Checkpoint",
   clip_vision: "CLIP Vision",

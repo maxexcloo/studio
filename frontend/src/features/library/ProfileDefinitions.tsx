@@ -4,6 +4,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import type { ProfileRow, ProfileStats } from "../../../../shared/library";
 import { plural } from "../../../../shared/plural";
 import { api, post } from "../../api";
 import { copyText } from "../../ui/clipboard";
@@ -27,13 +28,7 @@ import {
   definitionVersionText,
 } from "./DefinitionEditor";
 import { LibraryDate } from "./LibraryDate";
-import {
-  type ProfileRow,
-  type ProfileStats,
-  definitionsKey,
-  editableProfilesQuery,
-  profileStatsQuery,
-} from "./queries";
+import { definitionsKey, editableProfilesQuery, profileStatsQuery } from "./queries";
 import { VersionsDialog } from "./Versions";
 interface GuideRow {
   packId: string;

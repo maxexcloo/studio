@@ -1,8 +1,8 @@
 import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 
+import type { ImportRecord } from "../../../../shared/library";
 import { post } from "../../api";
 import { inspirationQuery } from "../generation/inspiration";
-import type { ImportRecord } from "./LibraryImportReview";
 import { catalogueQuery, downloadsQuery, importsQuery } from "./queries";
 
 export function refreshLibraryImports(client: QueryClient) {

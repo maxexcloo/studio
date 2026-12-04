@@ -2,6 +2,7 @@ import { SegmentedControl, Select, Stack } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 
 import { editsReferences } from "../../../../shared/characters";
+import type { Setting } from "../../../../shared/deployment";
 import { profileForRun } from "../../../../shared/profiles.ts";
 import { workSettings } from "../../../../shared/work-defaults";
 import { LoadFailed } from "../../ui/LoadFailed";
@@ -11,7 +12,7 @@ import { modelsQuery } from "../generation/GenerationProvider";
 import { takesReferences } from "../generation/payload";
 import { ProfileSelect } from "../generation/ProfilePicker";
 import { TextModelSelect, textModelName } from "../generation/TextModelSelect";
-import { type Setting, deploymentQuery, lockedNote, useDeploymentSetting } from "./deployment";
+import { deploymentQuery, lockedNote, useDeploymentSetting } from "./deployment";
 
 const sides = [
   { value: "cloud", label: "Cloud" },

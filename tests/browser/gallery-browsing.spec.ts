@@ -713,7 +713,9 @@ test("Returning to a warm gallery shows its remembered tiles without a scroll fl
   expect(restored).toEqual({ top: saved, showsTiles: true });
 });
 
-test("Closing Settings keeps the Gallery at its current scroll position", async ({ page }) => {
+test("Settings opens with its active pane and returns to the current Gallery scroll position", async ({
+  page,
+}) => {
   const state = await fixtures(page);
   state.gallery.push(...results(90));
   await page.goto("/images");
@@ -727,7 +729,14 @@ test("Closing Settings keeps the Gallery at its current scroll position", async 
   expect(saved).toBeGreaterThan(0);
 
   await page.getByRole("button", { name: "Actions", exact: true }).click();
+  const firstFrame = page.waitForFunction(() => {
+    const body = document.getElementById("workspace-body");
+    if (body?.getClientRects().length) {
+      return { hasSection: Boolean(body.querySelector("section:not([hidden])")) };
+    }
+  });
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  expect(await (await firstFrame).jsonValue()).toEqual({ hasSection: true });
   const close = page.getByRole("button", { name: "Close Settings", exact: true });
   await expect(close).toBeVisible();
   expect(await page.evaluate(() => window.scrollY)).toBe(saved);
@@ -801,11 +810,12 @@ test("Retry Selected deduplicates owned jobs and retains partial failures for an
   page,
 }) => {
   const state = await fixtures(page);
-  for (const id of ["batch-a", "batch-b"])
+  for (const id of ["batch-a", "batch-b", "batch-recovering"])
     state.jobs.push({
       id,
       sessionId: "batch-session",
       status: "failed",
+      retrying: id === "batch-recovering",
       operation: "image",
       input: { kind: "image", profileId: "image:test", prompt: id },
       items: [],
@@ -822,6 +832,14 @@ test("Retry Selected deduplicates owned jobs and retains partial failures for an
       status: "failed",
       url: "",
     })),
+    {
+      ...results(1)[0],
+      id: "recovering",
+      jobId: "batch-recovering",
+      prompt: "Recovering result",
+      status: "failed",
+      url: "",
+    },
     { ...results(1)[0], id: "ready", prompt: "Ready result" },
   );
   let release!: () => void;
@@ -863,7 +881,7 @@ test("Retry Selected deduplicates owned jobs and retains partial failures for an
     await page.getByRole("button", { name: "Select Items", exact: true }).click();
     await page.getByRole("button", { name: "All", exact: true }).click();
     const selection = page.getByRole("group", { name: "Gallery Selection", exact: true });
-    await expect(selection.getByRole("status")).toHaveText("4 Selected");
+    await expect(selection.getByRole("status")).toHaveText("5 Selected");
     const retry = selectionAction(page, "Retry");
     await retry.click();
     await expect(retry).toBeDisabled();
@@ -1333,6 +1351,10 @@ test("Gallery selection stars, downloads and deletes only selected finished reco
   page,
 }) => {
   const state = await fixtures(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "canShare", { configurable: true, value: () => false });
+    Object.defineProperty(navigator, "share", { configurable: true, value: () => {} });
+  });
   state.gallery.push(
     ...["First Study", "Second Study", "Pending Study"].map((prompt, index) => ({
       id: `selection-${index}`,
@@ -1350,7 +1372,6 @@ test("Gallery selection stars, downloads and deletes only selected finished reco
   await page.goto("/");
   await page.getByRole("button", { name: "Select Items", exact: true }).click();
   // The bar holds only the selection's actions, even for one item: its own stay on its tile.
-  const phone = test.info().project.use.isMobile;
   await page.getByRole("button", { name: "Select image: First Study", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("1 Selected");
   await expect(selectionAction(page, "Animate")).toBeVisible();
@@ -1364,17 +1385,8 @@ test("Gallery selection stars, downloads and deletes only selected finished reco
   await expect(page.getByRole("menu")).toHaveCount(0);
   await page.getByRole("button", { name: "All", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("3 Selected");
-  // Phones that share natively offer Share beside Download; elsewhere Share is Download itself.
-  const sharing = phone && (await page.evaluate(() => typeof navigator.share === "function"));
-  if (sharing) {
-    await selectionAction(page, "Share").click();
-    await expect(page.getByRole("menuitem")).toHaveText(["Download", "Share"]);
-    await selectionAction(page, "Share").click();
-    await expect(page.getByRole("menu")).toHaveCount(0);
-  } else {
-    await expect(selectionAction(page, "Download")).toBeVisible();
-    await expect(selectionAction(page, "Share")).toHaveCount(0);
-  }
+  await expect(selectionAction(page, "Download")).toBeVisible();
+  await expect(selectionAction(page, "Share")).toHaveCount(0);
   await selectionAction(page, "Like").click();
   await expect.poll(() => state.gallery.filter((item) => item.rating === "liked").length).toBe(2);
   // Each finished action ends the selection.

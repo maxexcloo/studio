@@ -144,6 +144,7 @@ import {
   visibleGenerationItems,
 } from "./gallery/store.ts";
 import { registerVideoEditRoutes } from "./gallery/video-edits.ts";
+import { fillVideoMetadata } from "./gallery/video-metadata.ts";
 import { createGenerationQueue } from "./generation-queue.ts";
 import { createGenerationSubmission } from "./generation-routes.ts";
 import { composeWorkflowPrompt } from "./graphs.ts";
@@ -157,7 +158,6 @@ import { type RecoveryItem, createJobRecovery } from "./job-recovery.ts";
 import { jobs, setTerminalJob } from "./jobs.ts";
 import { modelFileReferences, profileDefinitions } from "./library/file-users.ts";
 import { importStore } from "./library/imports.ts";
-import { fillVideoMetadata } from "./library/library.ts";
 import { registerLibraryRoutes } from "./library/routes.ts";
 import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.ts";
 import {

@@ -1,9 +1,11 @@
+import { Alert, Button, Modal, Stack } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import type { RuntimeOperation, RuntimePreview } from "../../../../shared/runtime";
 import { api } from "../../api";
-import { ConfirmDialog } from "../../ui/ConfirmDialog";
+import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
+import { closeWhenTop } from "../../ui/popupClicks";
 import {
   PlacementChanges,
   applyPlacement,
@@ -25,6 +27,7 @@ interface StartRequest {
  */
 export function useWorkloadStart(enabled: boolean) {
   const client = useQueryClient();
+  const retryId = useId();
   const status = useQuery({ ...runtimeStatusQuery, enabled });
   const [request, setRequest] = useState<StartRequest | null>(null);
   const [operationId, setOperationId] = useState("");
@@ -44,7 +47,8 @@ export function useWorkloadStart(enabled: boolean) {
     queryKey: ["runtime-operation", operationId],
     queryFn: () => api<RuntimeOperation>(`/api/runtime/operations/${operationId}`),
     enabled: !!operationId,
-    refetchInterval: (query) => (query.state.data?.status === "running" ? 2000 : false),
+    refetchInterval: (query) =>
+      query.state.status !== "error" && query.state.data?.status === "running" ? 2000 : false,
   });
   const finished = useRef("");
   const outcome = operation.data?.status;
@@ -80,6 +84,10 @@ export function useWorkloadStart(enabled: boolean) {
     (outcome && outcome !== "running" && outcome !== "completed"
       ? operation.data!.error || operation.data!.progress
       : "");
+  const dismiss = () => {
+    setRequest(null);
+    setOperationId("");
+  };
   return {
     status,
     start,
@@ -92,25 +100,39 @@ export function useWorkloadStart(enabled: boolean) {
             error: failure,
           }
         : undefined,
-    dismiss: () => {
-      setRequest(null);
-      setOperationId("");
-    },
+    dismiss,
     dialog: (
-      <ConfirmDialog
-        opened={confirming}
-        title={`Switch to ${request?.label ?? ""}`}
-        action="Switch"
-        pending={apply.isPending}
-        error={apply.error?.message}
-        onConfirm={() => apply.mutate(request!.preview!)}
-        onClose={() => {
-          setRequest(null);
-          apply.reset();
-        }}
-      >
-        {request?.preview && <PlacementChanges preview={request.preview} label={label} />}
-      </ConfirmDialog>
+      <>
+        <ConfirmDialog
+          opened={confirming}
+          title={`Switch to ${request?.label ?? ""}`}
+          action="Switch"
+          pending={apply.isPending}
+          error={apply.error?.message}
+          onConfirm={() => apply.mutate(request!.preview!)}
+          onClose={() => {
+            setRequest(null);
+            apply.reset();
+          }}
+        >
+          {request?.preview && <PlacementChanges preview={request.preview} label={label} />}
+        </ConfirmDialog>
+        <Modal
+          id={retryId}
+          opened={Boolean(operationId && operation.isError)}
+          title="Couldn't Read Placement Status"
+          onClose={closeWhenTop(retryId, dismiss)}
+        >
+          <Stack>
+            <Alert color="red">{operation.error?.message}</Alert>
+            <DialogFooter onCancel={dismiss}>
+              <Button disabled={operation.isFetching} onClick={() => void operation.refetch()}>
+                Retry
+              </Button>
+            </DialogFooter>
+          </Stack>
+        </Modal>
+      </>
     ),
   };
 }

@@ -1,16 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
+import type { DownloadState, ModelDownload } from "../../../../shared/library";
 import { failure, post } from "../../api";
 import { useIsAdmin } from "../auth/AccountGate";
 import { fetchModels, modelsQuery } from "../generation/GenerationProvider";
-import {
-  type DownloadState,
-  type ModelDownload,
-  catalogueQuery,
-  downloadsQuery,
-  importsQuery,
-} from "./queries";
+import { catalogueQuery, downloadsQuery, importsQuery } from "./queries";
 
 const running = (item: ModelDownload) => ["downloading", "queued"].includes(item.status);
 

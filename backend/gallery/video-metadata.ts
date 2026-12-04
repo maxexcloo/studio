@@ -1,25 +1,13 @@
 import { setImmediate as yieldToServer } from "node:timers/promises";
 
-import { localOutputFile } from "../comfy/comfy.ts";
-import { importedImageFile } from "../gallery/files.ts";
-import { galleryItems, putGalleryItems } from "../gallery/store.ts";
 import { galleryKey } from "../persistence/gallery-rows.ts";
+import { mediaFile, mediaParams } from "../persistence/media-paths.ts";
 import { probeVideo } from "../video-previews.ts";
+import { importedImageFile } from "./files.ts";
+import { galleryItems, putGalleryItems } from "./store.ts";
 
 type GalleryVideo = ReturnType<typeof galleryItems>[number];
 type VideoInfo = NonNullable<Awaited<ReturnType<typeof probeVideo>>>;
-
-/** The file on this computer behind a video in the gallery, or null. */
-function videoFileOf(item: GalleryVideo) {
-  if (typeof item.url !== "string" || !item.url.startsWith("/comfy/view?"))
-    return importedImageFile(item) || null;
-  const params = new URLSearchParams(item.url.slice(item.url.indexOf("?") + 1));
-  return localOutputFile(
-    params.get("filename") || "",
-    params.get("subfolder") || "",
-    params.get("type") || "output",
-  );
-}
 
 let filling: Promise<number> | null = null;
 const missingSize = (item: GalleryVideo) => !(Number(item.width) > 0 && Number(item.height) > 0);
@@ -50,7 +38,8 @@ export function fillVideoMetadata() {
       filled += updated.length;
     };
     for (const item of missing) {
-      const file = videoFileOf(item);
+      const media = mediaParams(item.url);
+      const file = media ? mediaFile(media.filename, media.subfolder) : importedImageFile(item);
       const info = file ? await probeVideo(file) : null;
       if (info) batch.set(galleryKey(item), info);
       if (batch.size >= 25) flush();

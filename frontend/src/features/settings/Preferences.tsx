@@ -1,7 +1,8 @@
-import { Button, SegmentedControl, Stack, Switch } from "@mantine/core";
+import { Alert, Button, Group, SegmentedControl, Stack, Switch } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 
 import type { GalleryWorkPreference } from "../../../../shared/account-preferences";
+import { LoadingState } from "../../ui/LoadingState";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useKeepRecentPrompts } from "../generation/PromptHistory";
 import { preferencesQuery, useSavePreferences, useTileCaptions } from "./accountPreferences";
@@ -46,13 +47,49 @@ function GalleryWork() {
   );
 }
 
+function PreferenceLoadFailed({
+  title,
+  error,
+  fetching,
+  retry,
+}: {
+  title: string;
+  error: Error;
+  fetching: boolean;
+  retry: () => void;
+}) {
+  return (
+    <Alert color="red" title={title}>
+      <Group justify="space-between">
+        {error.message}
+        <Button variant="default" disabled={fetching} onClick={retry}>
+          Retry
+        </Button>
+      </Group>
+    </Alert>
+  );
+}
+
 /** Settings › Preferences: how Studio works for this account, saved with it. */
 export function Preferences() {
   const keep = useKeepRecentPrompts(true);
   const [tileCaptions, setTileCaptions] = useTileCaptions();
-  const { data, isSuccess } = useQuery(preferencesQuery);
+  const preferences = useQuery(preferencesQuery);
+  const { data } = preferences;
   const save = useSavePreferences();
-  const access = modelChoices.filter(({ key }) => data?.grants[key]);
+  if (!data)
+    return preferences.error ? (
+      <PreferenceLoadFailed
+        title="Couldn't Load Preferences"
+        error={preferences.error}
+        fetching={preferences.isFetching}
+        retry={() => void preferences.refetch()}
+      />
+    ) : (
+      <LoadingState fill label="Loading Preferences" />
+    );
+  const access = modelChoices.filter(({ key }) => data.grants[key]);
+  const { history } = keep;
   return (
     <Stack gap="lg">
       {/* Settings run A–Z, then Export. */}
@@ -62,10 +99,8 @@ export function Preferences() {
           description="Show each tile's title and details on phones. Desktop shows them on hover."
         >
           <Switch
-            key={isSuccess ? "loaded" : "loading"}
             aria-label="Tile Captions"
             checked={tileCaptions}
-            disabled={!isSuccess}
             onChange={(event) => setTileCaptions(event.currentTarget.checked)}
           />
         </SettingRow>
@@ -85,7 +120,7 @@ export function Preferences() {
           </Button>
         </SettingRow>
       </SettingGroup>
-      {data && access.length > 0 && (
+      {access.length > 0 && (
         <SettingGroup title="Model Access">
           {access.map(({ key, label, description }) => (
             <SettingRow key={key} label={label} description={description}>
@@ -99,19 +134,27 @@ export function Preferences() {
         </SettingGroup>
       )}
       <SettingGroup title="Prompts">
-        <SettingRow
-          label="Keep Recent Prompts"
-          description="Offer your recent prompts in the composer's history. Pinned prompts stay either way."
-        >
-          <Switch
-            // Remounts once loaded so the saved state appears without the thumb sliding.
-            key={keep.history.data ? "loaded" : "loading"}
-            aria-label="Keep Recent Prompts"
-            checked={!!keep.history.data?.enabled}
-            disabled={!keep.history.data}
-            onChange={(event) => keep.change.mutate(event.currentTarget.checked)}
+        {history.data ? (
+          <SettingRow
+            label="Keep Recent Prompts"
+            description="Offer your recent prompts in the composer's history. Pinned prompts stay either way."
+          >
+            <Switch
+              aria-label="Keep Recent Prompts"
+              checked={history.data.enabled}
+              onChange={(event) => keep.change.mutate(event.currentTarget.checked)}
+            />
+          </SettingRow>
+        ) : history.error ? (
+          <PreferenceLoadFailed
+            title="Couldn't Load Prompt Preferences"
+            error={history.error}
+            fetching={history.isFetching}
+            retry={() => void history.refetch()}
           />
-        </SettingRow>
+        ) : (
+          <LoadingState label="Loading Prompt Preferences" />
+        )}
       </SettingGroup>
     </Stack>
   );

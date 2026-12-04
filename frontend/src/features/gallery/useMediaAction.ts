@@ -9,10 +9,9 @@ import {
 
 import { maxModifiers } from "../../../../shared/animate";
 import { isCloudProfile, pictureSlots, profileForRun } from "../../../../shared/profiles";
-import type { StudioSession } from "../../../../shared/queue";
 import { profileStartingSize } from "../../../../shared/resolution";
 import { api, post } from "../../api";
-import type { MediaItem, QueueJob, ReferenceAsset } from "../../types";
+import type { MediaItem, ReferenceAsset } from "../../types";
 import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import {
@@ -34,6 +33,7 @@ import {
 } from "../generation/payload";
 import { assistantQuery } from "../generation/PromptAssistant";
 import { queueJobQuery, queueQuery } from "../generation/Queue";
+import { createGenerationSession, submitGeneration } from "../generation/submission";
 import {
   preferencesQuery,
   useActionSetting,
@@ -519,7 +519,7 @@ export function useIterate() {
         profile,
         draft.references,
       ),
-      // The queue item writes the motion prompt first (backend/prompt-stage.js), then animates; a
+      // The queue item writes the motion prompt first (backend/prompt-stage.ts), then animates; a
       // reviewed prompt was written already and keeps its record.
       ...(written
         ? {
@@ -548,20 +548,11 @@ export function useIterate() {
       parentJobId: draft.parentJobId,
       parentItemId: draft.parentItemId,
     };
-    const session =
-      draft.sessionId || (await post<{ session: StudioSession }>("/api/sessions")).session.id;
-    const result = await post<{ jobId: string; job?: QueueJob }>(
-      `/api/sessions/${session}/generations`,
-      payload,
-    );
-    // The strip shows the new run at once; polling then follows its progress.
-    if (result.job)
-      client.setQueryData(queueQuery.queryKey, (queue) =>
-        queue ? { ...queue, jobs: [...queue.jobs, result.job!] } : queue,
-      );
+    const sessionId = draft.sessionId || (await createGenerationSession());
+    const jobId = await submitGeneration(client, sessionId, payload);
     // The gallery reads its first page when the queue changes.
     void client.invalidateQueries({ queryKey: queueQuery.queryKey });
-    return result.jobId;
+    return jobId;
   };
 }
 
@@ -573,7 +564,7 @@ interface AnimateReview extends WrittenPrompt {
 
 /**
  * Writes Animate's motion prompt without queuing it, for Review Prompt: the same writer as the
- * queue's writing stage (backend/prompt-animate.js), from the same frame and video model.
+ * queue's writing stage (backend/prompt-animate.ts), from the same frame and video model.
  */
 export function useAnimateWriter(item: MediaItem) {
   const client = useQueryClient();

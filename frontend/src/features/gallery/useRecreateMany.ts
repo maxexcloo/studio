@@ -8,6 +8,7 @@ import type { MediaItem } from "../../types";
 import { useDraft, useGeneration } from "../generation/GenerationProvider";
 import { generationInput } from "../generation/payload";
 import { queueQuery } from "../generation/Queue";
+import { submitGeneration } from "../generation/submission";
 import { galleryKey } from "./queries";
 
 /**
@@ -34,7 +35,7 @@ export function useRecreateMany() {
             jobId: string;
             prompt: string;
           }>("/api/gallery/recreate", { galleryItemId: item.id, savedPromptOnly: true });
-          await post(`/api/sessions/${sessionId}/generations`, {
+          await submitGeneration(client, sessionId, {
             ...generationInput(
               {
                 ...base,
@@ -68,6 +69,8 @@ export function useRecreateMany() {
       return { queued, failed, waiting };
     },
     onSuccess: ({ queued, failed, waiting }) => {
+      for (const queryKey of [queueQuery.queryKey, galleryKey])
+        void client.invalidateQueries({ queryKey });
       // Queued recreations show in the gallery; only what didn't queue needs saying.
       if (queued && !failed.length && !waiting) return;
       notifications.show({
@@ -81,8 +84,6 @@ export function useRecreateMany() {
           .filter(Boolean)
           .join(" "),
       });
-      for (const queryKey of [queueQuery.queryKey, galleryKey])
-        void client.invalidateQueries({ queryKey });
     },
   });
 }

@@ -28,7 +28,6 @@ import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { type ComparisonViewerChoice, type Verdict, comparisonViewerChoices } from "./choices";
 import { type PairDeckCard, deckCards } from "./deck";
 import { Thumbnail } from "./DiscardedDreams";
-import { useJudge } from "./DreamDeck";
 import { DreamResultViewer } from "./DreamResultViewer";
 import {
   ProjectEnabled,
@@ -51,6 +50,7 @@ import {
   projectResultsQuery,
   projectsQuery,
 } from "./queries";
+import { useJudge } from "./useJudgements";
 
 const byNames: Record<ChangeBy, string> = { you: "You", chat: "Chat", dream: "Dream" };
 const fieldNames: Record<string, string> = {

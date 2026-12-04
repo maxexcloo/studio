@@ -14,6 +14,8 @@ interface Credential {
   provider?: string;
 }
 
+const dashboardUrl = "https://grok.com/dashboard";
+
 // The Grok CLI's billing call, as CLIProxyAPI's management panel makes it with the account's token.
 const billing = {
   method: "GET",
@@ -57,17 +59,19 @@ export function createCloudUsage({
     }
     return response.json();
   };
-  const unknown = (label: string, reason: string): CloudUsage => ({ label, reason });
+  const unknown = (label: string, reason: string): CloudUsage => ({ label, dashboardUrl, reason });
   const account = async (index: string, label: string): Promise<CloudUsage> => {
     const result = await call("/requests/api-call", { auth_index: index, ...billing });
     if (result.status_code !== 200)
       return unknown(label, `Grok's billing returned HTTP ${result.status_code}.`);
     const config = JSON.parse(result.body).config;
-    const used = Number(config?.creditUsagePercent);
-    if (config?.creditUsagePercent === undefined || !Number.isFinite(used))
+    const percent = config?.creditUsagePercent;
+    const used = typeof percent === "string" && percent.trim() ? Number(percent) : percent;
+    if (typeof used !== "number" || !Number.isFinite(used) || used < 0)
       return unknown(label, "Grok's billing reported no weekly usage.");
     return {
       label,
+      dashboardUrl,
       used,
       reason: "Grok's weekly credits used.",
       ...(config.currentPeriod?.end ? { resetsAt: config.currentPeriod.end } : {}),

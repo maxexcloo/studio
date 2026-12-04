@@ -1,6 +1,7 @@
 import {
   ActionIcon,
   Box,
+  FocusTrap,
   Group,
   Modal,
   Tooltip,
@@ -8,29 +9,34 @@ import {
   useMantineTheme,
 } from "@mantine/core";
 import { Search } from "lucide-react";
-import { type ReactNode, useId, useMemo, useRef, useState } from "react";
+import {
+  type ComponentPropsWithRef,
+  type ReactNode,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { ActionBarSurface } from "./ActionBar";
 import { icons } from "./icons";
-import { closeWhenTop } from "./popupClicks";
+import { LoadingState } from "./LoadingState";
+import { closeWhenTop, layerAbove } from "./popupClicks";
 import { scrollToTop } from "./scrollTop";
 import { SearchInput } from "./SearchInput";
+import { useKeyboard } from "./useKeyboard";
 import { usePhone } from "./usePhone";
 
 import classes from "./BrowserFrame.module.css";
 
-/**
- * A full-screen browser of another site's media (Browse Civitai, Browse Reddit). Its top bar holds
- * only its title, where it is (`where`), search with the view searches open in (`search.view`) and
- * Close, and tapping its bare stretches scrolls the page to its top (`scrollToTop`). Refresh floats
- * at the content's bottom left and the page's actions (`actions`) at its bottom right. The content
- * keeps `--studio-browser-room` free at its end, so they never cover what can't be scrolled past
- * them.
- */
+/** The full-screen shell for browsing a site, with tap-to-top and room for its floating actions. */
 export function BrowserFrame({
   title,
+  opened = true,
+  keepMounted = false,
   where,
   search,
+  headerActions,
   actions,
   onRefresh,
   refreshing = false,
@@ -39,6 +45,8 @@ export function BrowserFrame({
   children,
 }: {
   title: string;
+  opened?: boolean;
+  keepMounted?: boolean;
   where?: ReactNode;
   search?: {
     label: string;
@@ -48,8 +56,9 @@ export function BrowserFrame({
     onSubmit?: () => void;
     view?: ReactNode;
   };
+  headerActions?: ReactNode;
   actions?: ReactNode;
-  onRefresh: () => void;
+  onRefresh?: () => void;
   refreshing?: boolean;
   /** Work that closing would lose is running, so the frame stays open. */
   busy?: boolean;
@@ -62,6 +71,11 @@ export function BrowserFrame({
   const motion = useMantineTheme().other.motionDuration as number;
   const header = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const keyboard = useKeyboard(opened && phone);
+  const focused = document.activeElement;
+  const typing =
+    (focused?.matches("input") && header.current?.contains(focused)) ||
+    (focused?.matches("iframe") && body.current?.contains(focused));
   // The room the floating controls need: the taller one and its margin each side.
   const [rooms, setRooms] = useState<Record<string, number>>({});
   const room = Math.max(0, ...Object.values(rooms));
@@ -118,11 +132,20 @@ export function BrowserFrame({
   return (
     <Modal.Root
       id={id}
-      opened
+      opened={opened}
+      keepMounted={keepMounted}
       fullScreen
       onClose={closeWhenTop(id, onClose)}
       closeOnEscape={!busy}
       classNames={{ header: classes.header, content: classes.content, body: classes.body }}
+      styles={
+        typing && (keyboard.top > 0 || keyboard.inset > 0)
+          ? {
+              inner: { top: keyboard.top, bottom: keyboard.inset },
+              content: { maxHeight: "100%", minHeight: 0 },
+            }
+          : undefined
+      }
     >
       <Modal.Overlay />
       <Modal.Content
@@ -135,14 +158,16 @@ export function BrowserFrame({
             target === event.currentTarget && event.clientY < bar.getBoundingClientRect().top;
           if (
             (topInset || bar.contains(target)) &&
-            !target.closest("a, button, form, input, label, [role=combobox]")
+            !target.closest("a, button, form, input, label, [role=combobox]") &&
+            !layerAbove(body.current)
           )
             scrollToTop(body.current, motion > 0);
         }}
       >
+        <FocusTrap.InitialFocus />
         <Modal.Header ref={header}>
           <Modal.Title className={classes.title}>
-            {phone ? <VisuallyHidden>{title}</VisuallyHidden> : title}
+            {phone && (where || searching) ? <VisuallyHidden>{title}</VisuallyHidden> : title}
           </Modal.Title>
           {phone && searching ? (
             <>
@@ -174,23 +199,26 @@ export function BrowserFrame({
                 ))}
             </>
           )}
+          {headerActions}
           <Modal.CloseButton disabled={busy} aria-label="Close" ms={0} />
         </Modal.Header>
         <Modal.Body ref={body} style={{ ["--studio-browser-room" as string]: `${room}px` }}>
           {children}
-          <ActionBarSurface ref={measureRefresh} aria-label="Refresh" className={classes.refresh}>
-            <Tooltip label="Refresh">
-              <ActionIcon
-                variant="subtle"
-                color="gray"
-                aria-label="Refresh"
-                disabled={refreshing}
-                onClick={onRefresh}
-              >
-                <icons.refresh size={18} />
-              </ActionIcon>
-            </Tooltip>
-          </ActionBarSurface>
+          {onRefresh && (
+            <ActionBarSurface ref={measureRefresh} aria-label="Refresh" className={classes.refresh}>
+              <Tooltip label="Refresh">
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
+                  aria-label="Refresh"
+                  disabled={refreshing}
+                  onClick={onRefresh}
+                >
+                  <icons.refresh size={18} />
+                </ActionIcon>
+              </Tooltip>
+            </ActionBarSurface>
+          )}
           {actions && (
             <ActionBarSurface
               ref={measureActions}
@@ -203,5 +231,18 @@ export function BrowserFrame({
         </Modal.Body>
       </Modal.Content>
     </Modal.Root>
+  );
+}
+
+export function BrowserDocument({
+  label,
+  pending,
+  ...props
+}: ComponentPropsWithRef<"iframe"> & { label: string; pending: boolean }) {
+  return (
+    <div className={classes.document}>
+      {pending && <LoadingState fill label={`Loading ${label}`} />}
+      <iframe {...props} className={classes.frame} aria-busy={pending} />
+    </div>
   );
 }

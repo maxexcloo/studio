@@ -11,6 +11,7 @@
 .content {
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .body {
@@ -21,6 +22,31 @@
   min-height: 0;
   padding: 0;
   padding-bottom: env(safe-area-inset-bottom);
+}
+
+.document {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.document > :not(.frame) {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.frame {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--mantine-color-body);
+}
+
+.frame[aria-busy="true"] {
+  visibility: hidden;
 }
 
 /* Refresh and the page's actions float over the content's bottom corners, above the safe area. */

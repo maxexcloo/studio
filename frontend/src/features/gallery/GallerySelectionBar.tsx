@@ -18,6 +18,7 @@ import { usePhone } from "../../ui/usePhone";
 import { useGroupFeature } from "../auth/AccountGate";
 import { SavePersonDialog } from "../characters/SavePersonDialog";
 import { assistMenu } from "../generation/AskChange";
+import { retryable } from "../generation/JobProgress";
 import { useOpenComposer } from "../generation/openComposer";
 import { queueQuery, useQueueAction } from "../generation/Queue";
 import { useGalleryReference, useReferenceModel } from "../generation/references";
@@ -26,7 +27,7 @@ import { DeleteMediaDialog } from "./DeleteMediaDialog";
 import { mediaDownload } from "./download";
 import { itemAction, itemActionGroups, namedItemActions } from "./itemActions";
 import { useActionProfile } from "./mediaProfiles";
-import { prepareMediaShare } from "./mediaShare";
+import { canShareMedia, prepareMediaShare, shareMediaFiles } from "./mediaShare";
 import { finished } from "./MediaTile";
 import { galleryKey } from "./queries";
 import { RecreateOnDialog } from "./RecreateOnDialog";
@@ -91,15 +92,12 @@ export function GallerySelectionBar({
   const running = selected.filter((item) => !finished(item));
   const deletable = selected.filter(finished);
   const queued = useQuery(queueQuery).data?.jobs;
-  // A permanent failure won't change on a retry, so only Edit offers it again.
   const retryJobs = new Set(
-    selected.flatMap((item) =>
-      item.status === "failed" &&
-      item.jobId &&
-      !queued?.some((job) => job.id === item.jobId && job.permanent)
-        ? [item.jobId]
-        : [],
-    ),
+    selected.flatMap((item) => {
+      if (item.status !== "failed" || !item.jobId) return [];
+      const job = queued?.find(({ id }) => id === item.jobId);
+      return !job || retryable(job) ? [item.jobId] : [];
+    }),
   );
   const runningJobs = [...new Set(running.map((item) => item.jobId).filter(Boolean))] as string[];
   const allRated = (rating: string) =>
@@ -177,21 +175,25 @@ export function GallerySelectionBar({
     },
   });
   // Native sharing needs the tap itself, so the files are prepared first, as for one result.
+  const canShare =
+    phone &&
+    ready.length <= shareLimit &&
+    [...new Set(ready.map(({ type }) => type))].every(canShareMedia);
   const shareKey = ready.map((item) => item.id).join("\n");
   const [shareFiles, setShareFiles] = useState<{ key: string; files: File[] } | null>(null);
   const prepared = shareFiles?.key === shareKey ? shareFiles.files : null;
   const prepare = useMutation({
-    mutationFn: () => Promise.all(ready.map((item) => prepareMediaShare(mediaDownload(item)))),
-    onSuccess: (files) => setShareFiles({ key: shareKey, files }),
+    mutationFn: async () => ({
+      key: shareKey,
+      files: await Promise.all(ready.map((item) => prepareMediaShare(mediaDownload(item)))),
+    }),
+    onSuccess: setShareFiles,
   });
   async function share() {
     if (!prepared) return prepare.mutate();
-    try {
-      await navigator.share({ files: prepared });
-      settle();
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) failure(error);
-    }
+    const result = await shareMediaFiles(prepared);
+    if (result === "shared") settle();
+    if (result === "unavailable") download.mutate();
   }
   async function retrySelected() {
     setBusy("retry");
@@ -235,21 +237,17 @@ export function GallerySelectionBar({
   const referenceModel = useReferenceModel();
   const references = useGalleryReference();
   const referenceImages = ready.filter((item) => item.type === "image");
-  // The images fill the free reference places of a model with room for them all, else the most
-  // room, and the composer opens; what didn't fit is said, and when none could go in, the
-  // selection stays.
   async function placeReferences() {
     setBusy("references");
     try {
       referenceModel.choose(referenceImages.length);
-      const added = await references.addAll(referenceImages);
-      if (!added.length) return settle(referenceImages.map((item) => item.id));
-      const left = referenceImages.length - added.length;
-      if (left)
+      const { placedIds, unplacedIds, full } = await references.addAll(referenceImages);
+      if (full)
         notifications.show({
-          message: `Left out ${plural(left, "image")}: the model has no room for more references.`,
+          message: `Left out ${plural(unplacedIds.length, "image")}: the model has no room for more references.`,
         });
-      settle();
+      settle(unplacedIds);
+      if (!placedIds.length || unplacedIds.length) return;
       const kind = galleryKind(location.pathname);
       if (kind) openComposer(kind, { returnToSource: true });
     } finally {
@@ -377,7 +375,7 @@ export function GallerySelectionBar({
       }),
     // Phones that share natively offer Download and Share; elsewhere Share is Download itself.
     ready.length > 0 &&
-      (phone && typeof navigator.share === "function"
+      (canShare
         ? itemAction("share", {
             loading: download.isPending || prepare.isPending,
             menu: [
@@ -393,7 +391,7 @@ export function GallerySelectionBar({
                   id: "share-file",
                   label: "Share",
                   icon: icons.share,
-                  disabled: !ready.length || ready.length > shareLimit || prepare.isPending,
+                  disabled: prepare.isPending || download.isPending,
                   keepOpen: !prepared,
                   onClick: () => void share(),
                 },

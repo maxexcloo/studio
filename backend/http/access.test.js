@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
 
-import { temporaryFolder } from "./fixtures/temporary.js";
+import { temporaryFolder } from "../fixtures/temporary.js";
 
 const temporary = temporaryFolder("studio-access-");
 process.env.STUDIO_DATA_DIR = path.join(temporary, "data");
@@ -14,7 +14,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
   },
 ]);
 
-const { canAdmin } = await import("./http/access.ts");
+const { canAdmin } = await import("./access.ts");
 
 const request = (address, headers = {}) => ({ socket: { remoteAddress: address }, headers });
 

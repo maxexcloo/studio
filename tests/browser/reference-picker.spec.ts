@@ -303,6 +303,25 @@ test("An image shared to the installed app opens the composer with it as a refer
   await expect(page).toHaveURL(/\/images$/);
 });
 
+test("An incoming shared image can be retried after changing models @shared", async ({ page }) => {
+  await fixtures(page);
+  const unsupported: Profile = {
+    ...profiles[0],
+    id: "image:prompt-only",
+    label: "Video Reference Only",
+    mediaInputs: [{ id: "clip", kind: "video" }],
+  };
+  await serveProfiles(page, [unsupported, profiles[0]]);
+  await page.goto("/images?compose=1&shared=shared-asset");
+  const error = page.getByText("Couldn't Add Shared Image", { exact: true });
+  await expect(error).toBeVisible();
+  await page.getByRole("combobox", { name: "Model", exact: true }).click();
+  await page.getByRole("option", { name: /Image Quality/ }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("img", { name: "Reference 1", exact: true }).first()).toBeVisible();
+  await expect(error).toBeHidden();
+});
+
 test("Pasting a file in References fills the next slot", async ({ page }) => {
   const state = await setup(page);
   const picker = await openReferenceChoices(page);

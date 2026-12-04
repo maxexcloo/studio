@@ -11,7 +11,7 @@ import {
   Stack,
   Text,
 } from "@mantine/core";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
 import { plural } from "../../../../shared/plural";
@@ -26,11 +26,9 @@ import {
 } from "../../../../shared/runtime";
 import { post } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
-import { DataTable, HistoryTable } from "../../ui/DataTable";
-import { formatDateTime } from "../../ui/dates";
+import { DataTable } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
-import { SettingGroup } from "../../ui/SettingRows";
 import { usePhone } from "../../ui/usePhone";
 import { useSettingsSection } from "../settings/SettingsNavigation";
 import { BenchmarkDialog, workloadSuites } from "./Benchmarks";
@@ -41,7 +39,9 @@ import {
   runtimeStatusQuery,
 } from "./placement";
 import { benchmarksQuery, runtimeQueueQuery } from "./queries";
-import { LogDialog, LogText, PodLog, logTime, useRequester } from "./RuntimeLogs";
+import { OperationLog, WorkloadLog, workloadLabel, workloadNames } from "./RuntimeHistory";
+
+const previewKey = ["runtime-placement-preview"];
 
 const phaseColour = (phase: WorkloadPhase) =>
   ({
@@ -61,20 +61,6 @@ const phaseLabel = (phase: WorkloadPhase) =>
     down: "Down",
     unknown: "Unknown",
   })[phase];
-const operationColour = (status: RuntimeOperation["status"]) =>
-  ({
-    running: "blue",
-    completed: "green",
-    failed: "red",
-    interrupted: "yellow",
-  })[status];
-const operationLabel = (status: RuntimeOperation["status"]) =>
-  ({
-    running: "Running",
-    completed: "Completed",
-    failed: "Failed",
-    interrupted: "Interrupted",
-  })[status];
 const holding = (phase: WorkloadPhase) => phase === "running" || phase === "starting";
 const unfinished = (entry?: RuntimeOperation) =>
   entry?.status === "failed" || entry?.status === "interrupted" ? entry : undefined;
@@ -101,127 +87,6 @@ function changePhase(
       return { failed: "Couldn't stop." };
   }
   return {};
-}
-
-/** A change's steps as timestamped lines, then how it ended once it has. */
-function logText(entry: RuntimeOperation) {
-  const time = (at: string) => logTime.format(new Date(at));
-  return [
-    ...entry.steps.map((step) => `${time(step.at)}  ${step.message}`),
-    ...(entry.finishedAt ? [`${time(entry.finishedAt)}  ${entry.error || entry.progress}`] : []),
-  ].join("\n");
-}
-
-/** Workload ids as their names, "None" for none. */
-const workloadNames = (workloads: RuntimeStatus["workloads"]) => (ids: string[]) =>
-  ids.length
-    ? ids.map((id) => workloads.find((item) => item.id === id)?.label ?? id).join(", ")
-    : "None";
-/** What a change did, as "Before → After" or "Restart X". */
-const changeLine = (names: (ids: string[]) => string) => (entry: RuntimeOperation) =>
-  entry.type === "restart"
-    ? `Restart ${names(entry.start)}`
-    : `${names(entry.before)} → ${names(entry.after ?? entry.target)}`;
-
-/** A change's one-line summary: what it did, how it ended, who asked and when. */
-const changeSummary = (
-  entry: RuntimeOperation,
-  change: (entry: RuntimeOperation) => string,
-  who: (requestedBy: string) => string,
-) =>
-  `${change(entry)} · ${operationLabel(entry.status)} · ${who(entry.requestedBy)} · ${formatDateTime(entry.startedAt)}`;
-
-/** A runtime change's log: its steps, then the pods of each workload it started. */
-function OperationLog({
-  entry,
-  change,
-  workloads,
-  onClose,
-}: {
-  entry?: RuntimeOperation;
-  change: (entry: RuntimeOperation) => string;
-  workloads: RuntimeStatus["workloads"];
-  onClose: () => void;
-}) {
-  const who = useRequester();
-  const started = [...new Set([...(entry?.start ?? []), ...(entry?.after ?? [])])];
-  return (
-    <LogDialog
-      title="Runtime Log"
-      opened={Boolean(entry)}
-      onClose={onClose}
-      parts={
-        entry
-          ? [
-              {
-                value: "steps",
-                label: "Steps",
-                content: (
-                  <Stack gap="sm">
-                    <Text size="sm" c="dimmed">
-                      {changeSummary(entry, change, who)}
-                    </Text>
-                    <LogText
-                      text={logText(entry)}
-                      empty="No steps recorded."
-                      label="Change Steps"
-                    />
-                  </Stack>
-                ),
-              },
-              ...started.map((id) => ({
-                value: id,
-                label: workloadNames(workloads)([id]),
-                content: <PodLog path={`/api/runtime/workloads/${encodeURIComponent(id)}/logs`} />,
-              })),
-            ]
-          : []
-      }
-    />
-  );
-}
-
-/** A workload's log: Changes, the steps of every change that touched it; and its pods' tail. */
-function WorkloadLog({
-  workload,
-  history,
-  change,
-  onClose,
-}: {
-  workload?: { id: string; label: string };
-  history: RuntimeOperation[];
-  change: (entry: RuntimeOperation) => string;
-  onClose: () => void;
-}) {
-  const who = useRequester();
-  const id = workload?.id ?? "";
-  const changes = history
-    .filter((entry) => entry.stop.includes(id) || entry.start.includes(id))
-    .reverse()
-    .map((entry) => `# ${changeSummary(entry, change, who)}\n${logText(entry)}`)
-    .join("\n\n");
-  return (
-    <LogDialog
-      title={`${workload?.label ?? ""} Log`}
-      opened={Boolean(workload)}
-      onClose={onClose}
-      initial="pod"
-      parts={[
-        {
-          value: "changes",
-          label: "Changes",
-          content: <LogText text={changes} empty="No changes recorded." label="Change Steps" />,
-        },
-        {
-          value: "pod",
-          label: "Pod",
-          content: workload && (
-            <PodLog path={`/api/runtime/workloads/${encodeURIComponent(id)}/logs`} />
-          ),
-        },
-      ]}
-    />
-  );
 }
 
 /** One feasible placement per GPU count, in configured workload order within each pool. */
@@ -296,14 +161,16 @@ export function RuntimeWorkloads({
       ),
     );
   const previewing = useMutation({
-    mutationFn: (workloads: string[]) => previewPlacement({ workloads }),
+    mutationKey: previewKey,
+    mutationFn: previewPlacement,
     onSuccess: setPreview,
   });
-  // Start one stopped workload beside what runs, making room as a profile's start does.
-  const starting = useMutation({
-    mutationFn: (workload: string) => previewPlacement({ start: [workload] }),
-    onSuccess: setPreview,
-  });
+  const previewingWorkloads =
+    useIsMutating({
+      mutationKey: previewKey,
+      predicate: ({ state: { variables } }) =>
+        typeof variables === "object" && variables !== null && "workloads" in variables,
+    }) > 0;
   const applying = useMutation({
     mutationFn: applyPlacement,
     meta: { inlineError: true },
@@ -366,21 +233,20 @@ export function RuntimeWorkloads({
     const work = live.data?.workloads[item.id];
     return work ? { ...item, ...work } : item;
   });
-  const label = (id: string) => workloads.find((item) => item.id === id)?.label ?? id;
+  const label = workloadLabel(workloads);
   const restartTarget = workloads.find((item) => item.id === restarting);
   // A change waiting for Radiance's work to stop it can stop it now instead.
   const stopsNow = (item: RuntimeStatus["workloads"][number]) =>
     Boolean(
       item.radiance && operation?.stop.includes(item.id) && !operation.start.includes(item.id),
     );
-  const names = workloadNames(workloads);
+  const names = workloadNames(label);
   const running = workloads.filter((item) => holding(item.phase)).map((item) => item.id);
   const placed = status.data.placement ?? running;
   const chosen = selection ?? placed;
   const options = [...gpuPresets(status.data), { label: "Stopped", value: "stopped", target: [] }];
   const preset = options.find(({ target }) => samePlacement(chosen, target));
   const individual = custom || !preset;
-  const change = changeLine(names);
   // One short line for the running change, or for the latest one if it didn't finish.
   const failed = operation ? undefined : unfinished(history[0]);
   const shown = operation ?? failed;
@@ -496,14 +362,16 @@ export function RuntimeWorkloads({
             <Menu.Item
               leftSection={<icons.resume size={16} />}
               disabled={Boolean(operation) || (item.phase !== "parked" && item.phase !== "down")}
-              onClick={() => starting.mutate(item.id)}
+              onClick={() => previewing.mutate({ start: [item.id] })}
             >
               Start
             </Menu.Item>
             <Menu.Item
               leftSection={<icons.stop size={16} />}
               disabled={Boolean(operation) || !running.includes(item.id)}
-              onClick={() => previewing.mutate(running.filter((id) => id !== item.id))}
+              onClick={() =>
+                previewing.mutate({ workloads: running.filter((id) => id !== item.id) })
+              }
             >
               Stop
             </Menu.Item>
@@ -588,9 +456,9 @@ export function RuntimeWorkloads({
                 Boolean(operation) ||
                 !selection ||
                 samePlacement(chosen, placed) ||
-                previewing.isPending
+                previewingWorkloads
               }
-              onClick={() => previewing.mutate(chosen)}
+              onClick={() => previewing.mutate({ workloads: chosen })}
             >
               Preview Changes
             </Button>
@@ -636,14 +504,13 @@ export function RuntimeWorkloads({
       </Group>
       <OperationLog
         entry={history.find((entry) => entry.id === logId)}
-        change={change}
-        workloads={workloads}
+        label={label}
         onClose={() => setLogId("")}
       />
       <WorkloadLog
         workload={workloads.find((item) => item.id === workloadLogId)}
         history={history}
-        change={change}
+        label={label}
         onClose={() => setWorkloadLogId("")}
       />
       <BenchmarkDialog
@@ -710,76 +577,5 @@ export function RuntimeWorkloads({
         The change stops at its next step. Workloads it already stopped or started stay that way.
       </ConfirmDialog>
     </Stack>
-  );
-}
-
-/** Settings › Workers › History: the runtime changes, the latest three until Show All. */
-export function RuntimeHistory() {
-  const status = useQuery(runtimeStatusQuery).data;
-  const [logId, setLogId] = useState("");
-  const who = useRequester();
-  if (!status?.history.length) return null;
-  const { history } = status;
-  const change = changeLine(workloadNames(status.workloads));
-  return (
-    <SettingGroup title="History">
-      <HistoryTable
-        label="Runtime Changes"
-        rows={history}
-        rowKey={(entry) => entry.id}
-        rowName={change}
-        empty="No changes."
-        rowActions={(entry) => (
-          <Menu.Item leftSection={<icons.log size={16} />} onClick={() => setLogId(entry.id)}>
-            View Logs
-          </Menu.Item>
-        )}
-        columns={[
-          {
-            key: "time",
-            header: "Time",
-            cell: (entry) => (
-              <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
-                {formatDateTime(entry.startedAt)}
-              </Text>
-            ),
-          },
-          {
-            key: "change",
-            header: "Change",
-            main: true,
-            cell: (entry) => (
-              <Text
-                size="sm"
-                truncate
-                title={`${entry.error || entry.progress} · ${who(entry.requestedBy)}`}
-              >
-                {change(entry)}
-                {entry.error
-                  ? ` · ${entry.error}`
-                  : // Studio's own changes say why.
-                    entry.requestedBy.startsWith("automatic: ") &&
-                    ` · ${entry.requestedBy.slice("automatic: ".length)}`}
-              </Text>
-            ),
-          },
-          {
-            key: "result",
-            header: "Result",
-            cell: (entry) => (
-              <Badge color={operationColour(entry.status)} miw="max-content">
-                {operationLabel(entry.status)}
-              </Badge>
-            ),
-          },
-        ]}
-      />
-      <OperationLog
-        entry={history.find((entry) => entry.id === logId)}
-        change={change}
-        workloads={status.workloads}
-        onClose={() => setLogId("")}
-      />
-    </SettingGroup>
   );
 }

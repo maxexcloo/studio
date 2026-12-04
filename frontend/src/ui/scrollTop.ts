@@ -9,8 +9,8 @@ export function scrollToTop(root: Element, smooth: boolean) {
   const behavior = smooth ? "smooth" : "instant";
   for (const owner of root.querySelectorAll("[data-scroll-owner]"))
     owner.scrollTo({ top: 0, behavior });
-  for (const frame of root.querySelectorAll("iframe"))
-    if (URL.canParse(frame.src))
+  for (const frame of root.querySelectorAll<HTMLIFrameElement>("iframe[src]"))
+    if (frame.getClientRects().length && URL.canParse(frame.src))
       frame.contentWindow?.postMessage(
         { type: scrollTopMessage, smooth },
         new URL(frame.src).origin,

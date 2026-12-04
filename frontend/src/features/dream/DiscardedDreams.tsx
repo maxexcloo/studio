@@ -7,6 +7,7 @@ import {
   Group,
   ScrollArea,
   SimpleGrid,
+  Stack,
   Text,
   UnstyledButton,
 } from "@mantine/core";
@@ -69,14 +70,23 @@ export function DiscardedDreams({ media }: { media: DreamMedia }) {
       ),
   });
   if (discarded.isPending) return <LoadingState fill label="Loading Discards" />;
-  if (discarded.isError)
+  if (!discarded.data)
     return (
       <Alert color="red" title="Couldn't Load Discards">
-        {discarded.error.message}
+        <Group justify="space-between">
+          {discarded.error?.message}
+          <Button
+            variant="default"
+            disabled={discarded.isFetching}
+            onClick={() => void discarded.refetch()}
+          >
+            Retry
+          </Button>
+        </Group>
       </Alert>
     );
   const items = discarded.data.pages.flatMap((page) => page.items);
-  if (!items.length) return <EmptyState fill>No discards.</EmptyState>;
+  if (!items.length && !discarded.hasNextPage) return <EmptyState fill>No discards.</EmptyState>;
   const current = viewing ? items.find((item) => item.id === viewing) : undefined;
   if (viewing && !current) setViewing(null);
   return (
@@ -134,16 +144,23 @@ export function DiscardedDreams({ media }: { media: DreamMedia }) {
         ))}
       </SimpleGrid>
       {discarded.hasNextPage && (
-        <Center pb="md">
-          <Button
-            variant="default"
-            size="sm"
-            loading={discarded.isFetchingNextPage}
-            onClick={() => void discarded.fetchNextPage()}
-          >
-            {discarded.isFetchNextPageError ? "Retry Loading" : "Load More"}
-          </Button>
-        </Center>
+        <Stack gap="sm" pb="md">
+          {discarded.isFetchNextPageError && (
+            <Alert color="red" title="Couldn't Load More Discards">
+              {discarded.error.message}
+            </Alert>
+          )}
+          <Center>
+            <Button
+              variant="default"
+              size="sm"
+              disabled={discarded.isFetchingNextPage}
+              onClick={() => void discarded.fetchNextPage()}
+            >
+              {discarded.isFetchNextPageError ? "Retry Loading" : "Load More"}
+            </Button>
+          </Center>
+        </Stack>
       )}
       {current && (
         <MediaViewer

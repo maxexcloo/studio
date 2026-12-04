@@ -19,13 +19,16 @@ export function VideoDurationBadge({
 
 export function VideoPlayButton({
   play,
+  retry = false,
   ...swipe
 }: {
   play: () => void;
+  retry?: boolean;
 } & Pick<
   ComponentProps<"button">,
   "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel"
 >) {
+  const Icon = retry ? icons.retry : icons.resume;
   return (
     <Button
       variant="default"
@@ -34,14 +37,14 @@ export function VideoPlayButton({
       top="50%"
       left="50%"
       style={{ translate: "-50% -50%", touchAction: "none", zIndex: 1 }}
-      leftSection={<icons.resume size={18} />}
+      leftSection={<Icon size={18} />}
       onClick={(event) => {
         event.stopPropagation();
         play();
       }}
       {...swipe}
     >
-      Play
+      {retry ? "Retry" : "Play"}
     </Button>
   );
 }

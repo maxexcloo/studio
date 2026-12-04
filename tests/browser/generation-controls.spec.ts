@@ -171,6 +171,11 @@ test("A parked ComfyUI profile asks an administrator before starting its worker"
   await page.route("**/api/runtime/operations/next", (route) =>
     route.fulfill({ json: { id: "next", status: "running", progress: "Starting P." } }),
   );
+  await page.route(
+    "**/api/runtime/operations/next",
+    (route) => route.fulfill({ status: 500, json: { error: "Placement status unavailable." } }),
+    { times: 1 },
+  );
   await create(page);
   const picker = page.getByRole("combobox", { name: "Model", exact: true });
   await picker.click();
@@ -181,7 +186,11 @@ test("A parked ComfyUI profile asks an administrator before starting its worker"
   await expect(confirm).toBeVisible();
   expect(applies).toBe(0);
   await confirm.getByRole("button", { name: "Switch", exact: true }).click();
+  const status = page.getByRole("dialog", { name: "Couldn't Read Placement Status" });
+  await expect(status.getByText("Placement status unavailable.")).toBeVisible();
+  await status.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(picker).toHaveAttribute("title", /Starting: Starting P\./);
+  expect(applies).toBe(1);
   expect(previews).toEqual([{ start: ["image-p"] }]);
 });
 

@@ -2053,20 +2053,22 @@ test("An opened video plays with sound and its scrubber seeks in the viewer", as
   await expect(viewer).toBeVisible();
 });
 
-test("An opened video the browser won't play shows its still and its controls", async ({
+test("An opened video blocked by autoplay policy shows its still and Play", async ({
   page,
-}) => {
+}, testInfo) => {
   await page.addInitScript(() => {
     HTMLMediaElement.prototype.play = () =>
       Promise.reject(new DOMException("Autoplay is off", "NotAllowedError"));
   });
   const state = await fixtures(page);
+  const format = testInfo.project.use.browserName === "webkit" ? "mp4" : "webm";
+  const clip = readFileSync(new URL(`./media/dream-preview.${format}`, import.meta.url), "base64");
   state.gallery.push({
     id: "clip",
     jobId: "job-clip",
     type: "video",
     status: "done",
-    url: "/test-media/clip.mp4",
+    url: `data:video/${format};base64,${clip}`,
     thumbnailUrl: image,
     prompt: "A rolling wave",
     width: 1280,
@@ -2731,6 +2733,10 @@ test("Work still generating and videos take the same swipes as a picture", async
     };
   });
   const state = await fixtures(page);
+  const clip = readFileSync(new URL("./media/dream-preview.webm", import.meta.url));
+  await page.route("**/test-media/clip*.mp4", (route) =>
+    route.fulfill({ contentType: "video/webm", body: clip }),
+  );
   state.gallery.push(
     {
       id: "live",

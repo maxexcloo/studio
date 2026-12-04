@@ -56,7 +56,13 @@ import {
   workerInventory,
   workerModelFile,
 } from "../worker-models.ts";
-import { catalogueKinds, type createCatalogueStore, splitCatalogueKey } from "./catalogue.ts";
+import {
+  baseModelFolders,
+  baseModelRoles,
+  catalogueKinds,
+  type createCatalogueStore,
+  splitCatalogueKey,
+} from "./catalogue.ts";
 import {
   catalogueInstallSource,
   resolveCatalogueInstall,
@@ -187,8 +193,8 @@ export async function matchImageResource(
     json = null,
   }: { installed?: InstalledFiles; entries?: Entries; json?: typeof civitaiJson | null } = {},
 ): Promise<ImageMatch> {
-  const folders = ["checkpoint", "diffusion_model"].includes(item.role)
-    ? ["checkpoints", "diffusion_models"]
+  const folders: readonly string[] = baseModelRoles.has(item.role)
+    ? baseModelFolders
     : [item.folder];
   const label = item.name || item.file;
   const fromEntry = (key: string, matchedBy: string, extra: Pick<ImageMatch, "nameOnly"> = {}) => {

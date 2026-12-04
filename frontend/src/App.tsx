@@ -1,15 +1,16 @@
 import { AppShell, FocusTrap } from "@mantine/core";
-import { type ReactNode, Suspense, useEffect } from "react";
+import { type ReactNode, Suspense, useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 
 import { AccountGate, useGroupFeature } from "./features/auth/AccountGate";
 import { useRemembered } from "./features/auth/useRemembered";
-import { ChatPage } from "./features/chat/ChatPage";
+import { isChatPath } from "./features/chat/links";
 import { GalleryPage } from "./features/gallery/GalleryPage";
 import { viewerPathId } from "./features/gallery/viewerLink";
 import { GenerationProvider } from "./features/generation/GenerationProvider";
 import { LibraryTitle } from "./features/library/LibraryNavigation";
 import { SettingsTitle } from "./features/settings/SettingsNavigation";
+import { SettingsPage } from "./features/settings/SettingsPage";
 import { AppHeader } from "./features/shell/AppHeader";
 import { useAppearance } from "./ui/Appearance";
 import { lazyLoaded } from "./ui/lazyLoaded";
@@ -21,6 +22,9 @@ import { DialogKeyboard } from "./ui/useKeyboard";
 import { useLastWhileClosing } from "./ui/useLastWhileClosing";
 import { usePhone } from "./ui/usePhone";
 import { workspaceModal } from "./ui/workspaceModal";
+const [ChatPage] = lazyLoaded(() =>
+  import("./features/chat/ChatPage").then((module) => module.ChatPage),
+);
 const [CivitaiBrowser] = lazyLoaded(() =>
   import("./features/civitai/CivitaiBrowser").then((module) => module.CivitaiBrowser),
 );
@@ -32,9 +36,6 @@ const [DreamPage] = lazyLoaded(() =>
 );
 const [LibraryPage] = lazyLoaded(() =>
   import("./features/library/LibraryPage").then((module) => module.LibraryPage),
-);
-const [SettingsPage] = lazyLoaded(() =>
-  import("./features/settings/SettingsPage").then((module) => module.SettingsPage),
 );
 const noSections: Partial<Record<"library" | "settings", string>> = {};
 function Workspace() {
@@ -69,7 +70,13 @@ function Workspace() {
     search: "",
     hash: "",
   };
-  const workspaceLocation = overlay ? background : location;
+  const pageLocation = overlay ? background : location;
+  const chatLocation = isChatPath(pageLocation.pathname) ? pageLocation : null;
+  const [chatVisited, setChatVisited] = useState(Boolean(chatLocation));
+  if (chatLocation && !chatVisited) setChatVisited(true);
+  const workspaceLocation = chatLocation
+    ? (chatLocation.state?.chatBackground ?? background)
+    : pageLocation;
   const mode = workspaceLocation.pathname;
   const gallery = /^\/(?:images|videos?)(?:\/|$)/.test(mode);
   // The viewer covers the header, which keeps its last render while the viewer steps.
@@ -94,12 +101,10 @@ function Workspace() {
             maxWidth: appearance.layout === "fixed" ? "var(--studio-workspace-width)" : undefined,
           }}
         >
-          <ChatPage location={workspaceLocation} />
           <Routes location={workspaceLocation}>
             <Route path="/images/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
             <Route path="/videos/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
             <Route path="/video" element={<GalleryPage activeRouteKey={location.key} />} />
-            <Route path="/chat/*" element={null} />
             <Route
               path="/compare/:id"
               element={
@@ -123,6 +128,11 @@ function Workspace() {
           </Routes>
         </div>
       </AppShell.Main>
+      {chatVisited && (
+        <Suspense fallback={null}>
+          <ChatPage location={chatLocation} />
+        </Suspense>
+      )}
       <PhoneModal
         id="workspace"
         opened={!!overlay}
@@ -170,9 +180,7 @@ function Workspace() {
                 <LibraryPage />
               </Suspense>
             ) : (
-              <Suspense fallback={<LoadingState label="Loading Settings" fill />}>
-                <SettingsPage />
-              </Suspense>
+              <SettingsPage />
             ),
           )
         )}

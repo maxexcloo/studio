@@ -6,7 +6,9 @@ import { lazyLoaded } from "../../ui/lazyLoaded";
 import { WorkspaceSections } from "../../ui/WorkspaceSections";
 import { DreamPreferences } from "../dream/DreamSettings";
 import { dreamQuery, keepRatesQuery } from "../dream/queries";
-import { LearntTaste, TasteProfile, tasteQuery } from "../taste/TasteProfile";
+import { LearntTaste } from "../taste/LearntTaste";
+import { tasteQuery } from "../taste/queries";
+import { TasteProfile } from "../taste/TasteProfile";
 import { AboutStudio } from "./AboutStudio";
 import { preferencesQuery } from "./accountPreferences";
 import { accountAdminQuery, ownAccountQuery } from "./accounts";
@@ -24,7 +26,7 @@ import { UsageStatistics, usageStatisticsQuery } from "./UsageStatistics";
 import { UsersAdmin, galleryOwnersQuery } from "./UsersAdmin";
 import { WhereWorkRuns } from "./WhereWorkRuns";
 
-const [WorkerSettings] = lazyLoaded(() =>
+const [WorkerSettings, preloadWorkers] = lazyLoaded(() =>
   import("./WorkerSettings").then((module) => module.WorkerSettings),
 );
 
@@ -38,6 +40,9 @@ export function SettingsPage() {
   const client = useQueryClient();
   const [unfinishedOpen, unfinished] = useDisclosure();
   const showUsers = options.some(({ value }) => value === "users");
+  useEffect(() => {
+    if (admin) void preloadWorkers();
+  }, [admin]);
   useEffect(() => {
     if (admin) prefetchSettingsCounts(client, showUsers);
   }, [admin, client, showUsers]);

@@ -14,13 +14,13 @@ import { usePhone } from "../../ui/usePhone";
 import { CardDialog } from "../characters/CardImages";
 import { modelsQuery } from "../generation/GenerationProvider";
 import type { Verdict } from "./choices";
-import { useJudge } from "./DreamDeck";
 import { DreamResultViewer } from "./DreamResultViewer";
 import { ProjectCard } from "./ProjectCard";
 import { ProjectForm, blankProject, useSaveProject } from "./ProjectForm";
 import { ProjectInbox } from "./ProjectInbox";
 import { ProjectSheet } from "./ProjectSheet";
 import { type DreamItem, dreamQuery, inboxQuery, projectPath, projectsQuery } from "./queries";
+import { useJudge } from "./useJudgements";
 
 /** New Project or Edit for one project, saved by the person. */
 function ProjectEditor({
