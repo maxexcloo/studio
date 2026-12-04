@@ -5,12 +5,16 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 
 import type { ImportedPreset } from "../civitai/library.ts";
-import { createCatalogueStore } from "./catalogue.ts";
-import { createImportEngine, createImportStore, publicImport } from "./imports.ts";
-import { civitaiOffers } from "./offers.ts";
-import { matchImageResource } from "./routes.ts";
-import { detectLink } from "./sources.ts";
-import { findSubstitute } from "./substitutes.ts";
+import { temporaryFolder } from "../fixtures/temporary.ts";
+import { closeRuntimeDatabase } from "../persistence/runtime.ts";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-library-image-imports-runtime-");
+const { createCatalogueStore } = await import("./catalogue.ts");
+const { createImportEngine, createImportStore, publicImport } = await import("./imports.ts");
+const { civitaiOffers } = await import("./offers.ts");
+const { matchImageResource } = await import("./routes.ts");
+const { detectLink } = await import("./sources.ts");
+const { findSubstitute } = await import("./substitutes.ts");
 
 /*
  * Dropped image files through the import engine: metadata becomes a graded preset, files match
@@ -59,7 +63,10 @@ function harness(
   } = {},
 ) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-image-imports-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => {
+    closeRuntimeDatabase(dir);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
   const store = createImportStore({ dataDir: dir, log: quiet });
   const catalogue = createCatalogueStore({ dataDir: dir, log: quiet });
   catalogue.edit(

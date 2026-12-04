@@ -2,9 +2,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-import { type CivitaiVersion, versionResource } from "../civitai/import.ts";
-import { civitaiAvailability } from "./availability.ts";
-import {
+import type { CivitaiVersion } from "../civitai/import.ts";
+import { temporaryFolder } from "../fixtures/temporary.ts";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-library-sources-runtime-");
+const { versionResource } = await import("../civitai/import.ts");
+const { civitaiAvailability } = await import("./availability.ts");
+const {
   civitaiUncensored,
   detectLink,
   hfFolder,
@@ -12,7 +16,7 @@ import {
   plainDescription,
   resolveCivitaiModel,
   resolveHuggingFace,
-} from "./sources.ts";
+} = await import("./sources.ts");
 
 const fixture = JSON.parse(
   fs.readFileSync(new URL("../fixtures/civitai/model-versions.json", import.meta.url), "utf8"),

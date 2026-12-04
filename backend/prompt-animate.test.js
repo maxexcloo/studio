@@ -1,23 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createAssistant } from "./assistant.ts";
 import { temporaryFolder } from "./fixtures/temporary.ts";
-import { seedUncensoredStyles } from "./fixtures/uncensored-styles.ts";
-import { loadMcpPrompting } from "./mcp/prompting.ts";
-import {
+
+// Isolated from the real data folder, with a synthetic Uncensored theme for the restricted-theme
+// cases below: the live deployment's own uncensored wording is not test data.
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-prompt-animate-");
+const { createAssistant } = await import("./assistant.ts");
+const { seedUncensoredStyles } = await import("./fixtures/uncensored-styles.ts");
+const { loadMcpPrompting } = await import("./mcp/prompting.ts");
+const {
   animateClip,
   animateInstructions,
   animateRequest,
   clipName,
   maxModifiers,
   writeAnimatePrompt,
-} from "./prompt-animate.ts";
-import { createPromptStage, writingIssue, writingRequest } from "./prompt-stage.ts";
+} = await import("./prompt-animate.ts");
+const { createPromptStage, writingIssue, writingRequest } = await import("./prompt-stage.ts");
 
-// Isolated from the real data folder, with a synthetic Uncensored theme for the restricted-theme
-// cases below: the live deployment's own uncensored wording is not test data.
-process.env.STUDIO_DATA_DIR = temporaryFolder("studio-prompt-animate-");
 seedUncensoredStyles(process.env.STUDIO_DATA_DIR);
 
 // The three shapes Animate writes for, each with its mode's format rule from the merged guide.

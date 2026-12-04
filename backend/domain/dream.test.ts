@@ -17,23 +17,29 @@ import {
   dreamTimingSettings,
 } from "../../shared/dream.ts";
 import { loraStrengthSpread } from "../../shared/profiles.ts";
+import { temporaryFolder } from "../fixtures/temporary.ts";
 import {
   closeRuntimeDatabase,
   openDatabase,
   readRuntimeDocument,
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
-import { createPromptStyleStore } from "../prompt-styles.ts";
-import { createGenerationAdmission } from "./admission.ts";
-import { dreamVideoProfile } from "./animate-profile.ts";
-import { createChatNotes } from "./chat-notes.ts";
-import { registerDreamRoutes } from "./dream-routes.ts";
-import {
-  type DreamAccess,
-  type DreamInspiration,
-  type DreamItem,
-  type DreamLoraLibrary,
-  type DreamProfile,
+import type {
+  DreamAccess,
+  DreamInspiration,
+  DreamItem,
+  DreamLoraLibrary,
+  DreamProfile,
+} from "./dream.ts";
+import type { Issue } from "./issues.ts";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-dream-runtime-");
+const { createPromptStyleStore } = await import("../prompt-styles.ts");
+const { createGenerationAdmission } = await import("./admission.ts");
+const { dreamVideoProfile } = await import("./animate-profile.ts");
+const { createChatNotes } = await import("./chat-notes.ts");
+const { registerDreamRoutes } = await import("./dream-routes.ts");
+const {
   createDream,
   deckOrder,
   dreamRequest,
@@ -42,14 +48,13 @@ import {
   motionSlot,
   remasterTargets,
   turnShares,
-} from "./dream.ts";
-import { createInbox, ideasFrom } from "./inbox.ts";
-import type { Issue } from "./issues.ts";
-import { createProjects } from "./projects.ts";
-import { GenerationQueue, writtenJob } from "./queue.ts";
-import { registerQueueRoutes } from "./routes.ts";
-import { Store, queuePriority } from "./store.ts";
-import { createTaste, tasteSignal } from "./taste.ts";
+} = await import("./dream.ts");
+const { createInbox, ideasFrom } = await import("./inbox.ts");
+const { createProjects } = await import("./projects.ts");
+const { GenerationQueue, writtenJob } = await import("./queue.ts");
+const { registerQueueRoutes } = await import("./routes.ts");
+const { Store, queuePriority } = await import("./store.ts");
+const { createTaste, tasteSignal } = await import("./taste.ts");
 
 const profiles: DreamProfile[] = [
   {
@@ -204,7 +209,7 @@ function fixture(t: TestContext, catalogue = profiles) {
   };
   const admission = createGenerationAdmission({
     store,
-    queue: { tick: async () => undefined } as unknown as GenerationQueue,
+    queue: { tick: async () => undefined } as unknown as InstanceType<typeof GenerationQueue>,
     validate: async () => ({ status: 200, payload: { ok: true } }),
     resourceFor: async (input) =>
       catalogue.find((profile) => profile.id === input.profileId)?.provider === "cliproxyapi"
@@ -583,7 +588,7 @@ test("Dream waits paused until resumed, queues one hidden job per account only w
       queuePosition: () => undefined,
       cancel: async (ownerId: string, jobId: string) =>
         store.save({ ...store.job(ownerId, jobId)!, status: "cancelled" }),
-    } as unknown as GenerationQueue,
+    } as unknown as InstanceType<typeof GenerationQueue>,
   });
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");

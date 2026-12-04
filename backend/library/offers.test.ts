@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-import { civitaiOffers, fileFits, hfOffers, publicOffers, variantWords } from "./offers.ts";
+import { temporaryFolder } from "../fixtures/temporary.ts";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-library-offers-runtime-");
+const { civitaiOffers, fileFits, hfOffers, publicOffers, variantWords } =
+  await import("./offers.ts");
 
 const { model } = JSON.parse(
   fs.readFileSync(new URL("../fixtures/civitai/model-offers.json", import.meta.url), "utf8"),

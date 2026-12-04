@@ -7,14 +7,19 @@ import { setImmediate } from "node:timers/promises";
 
 import sharp from "sharp";
 
-import { createCloudQueueAdapter } from "../domain/cloud-adapter.ts";
-import { GenerationQueue, type QueueAdapter, routeAdapters } from "../domain/queue.ts";
-import { Store } from "../domain/store.ts";
-import { buildProfile } from "../model/models.ts";
+import type { QueueAdapter } from "../domain/queue.ts";
+import { temporaryFolder } from "../fixtures/temporary.ts";
 import { openDatabase } from "../persistence/runtime.ts";
-import { CliProxyMedia, type CloudRequest } from "./cliproxy.ts";
-import { providerMediaWriter } from "./media.ts";
-import { studioCloudProfiles } from "./profiles.ts";
+import type { CloudRequest } from "./cliproxy.ts";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-cliproxy-runtime-");
+const { createCloudQueueAdapter } = await import("../domain/cloud-adapter.ts");
+const { GenerationQueue, routeAdapters } = await import("../domain/queue.ts");
+const { Store } = await import("../domain/store.ts");
+const { buildProfile } = await import("../model/models.ts");
+const { CliProxyMedia } = await import("./cliproxy.ts");
+const { providerMediaWriter } = await import("./media.ts");
+const { studioCloudProfiles } = await import("./profiles.ts");
 const { writeBytesFileAsync } = await import(
   new URL("../persistence/json-store.ts", import.meta.url).href
 );

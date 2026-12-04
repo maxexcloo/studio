@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { draftedProfile } from "../assistant.ts";
 import type { Graph } from "../domain/workflow-modes.ts";
-import {
-  chooseTemplate,
-  draftId,
-  draftProfileFromImport,
-  partsOf,
-  recommendedFromText,
-} from "./drafts.ts";
-import { validateProfileText } from "./editor.ts";
+import { temporaryFolder } from "../fixtures/temporary.ts";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-profile-drafts-runtime-");
+const { draftedProfile } = await import("../assistant.ts");
+const { chooseTemplate, draftId, draftProfileFromImport, partsOf, recommendedFromText } =
+  await import("./drafts.ts");
+const { validateProfileText } = await import("./editor.ts");
 
 const sha = (char: string) => char.repeat(64);
 const template = (

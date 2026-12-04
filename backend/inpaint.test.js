@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  inpaintFiles,
-  inpaintGeometry,
-  maskBounds,
-  maskBufferFromDataUrl,
-  radianceMask,
-} from "./comfy/inpaint.ts";
+import { temporaryFolder } from "./fixtures/temporary.ts";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-inpaint-runtime-");
+const { inpaintFiles, inpaintGeometry, maskBounds, maskBufferFromDataUrl, radianceMask } =
+  await import("./comfy/inpaint.ts");
 
 test("mask bounds find the painted pixels and ignore faint brush edges", () => {
   const width = 10;

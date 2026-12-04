@@ -3,7 +3,10 @@ import fs from "node:fs";
 import test from "node:test";
 
 import type { CivitaiVersion } from "../civitai/import.ts";
-import { civitaiLicence, libraryPlacement, lookupLibrary } from "./lookup.ts";
+import { temporaryFolder } from "../fixtures/temporary.ts";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-library-lookup-runtime-");
+const { civitaiLicence, libraryPlacement, lookupLibrary } = await import("./lookup.ts");
 
 const { model, versions } = JSON.parse(
   fs.readFileSync(new URL("../fixtures/civitai/model-versions.json", import.meta.url), "utf8"),
