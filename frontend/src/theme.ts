@@ -284,6 +284,15 @@ export function studioTheme({
       Badge: Badge.extend({
         classNames: touch ? { root: classes.touchBadge } : {},
         defaultProps: { variant: "light", tt: "none" },
+        vars: (_theme, { color, variant }) => ({
+          root:
+            color === "green" && variant === "light"
+              ? {
+                  "--badge-color":
+                    "light-dark(var(--mantine-color-green-9), var(--mantine-color-green-light-color))",
+                }
+              : {},
+        }),
       }),
       Button: Button.extend({
         classNames: (_theme, props) => ({

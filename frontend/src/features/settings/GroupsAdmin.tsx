@@ -7,7 +7,6 @@ import {
   FocusTrap,
   Group,
   Menu,
-  Modal,
   MultiSelect,
   Select,
   SimpleGrid,
@@ -27,6 +26,7 @@ import { DataTable } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { NameWithFlags } from "../../ui/NameWithFlags";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
@@ -321,7 +321,7 @@ export function GroupsAdmin({ heading }: { heading: ReactNode }) {
           />
         </SettingRow>
       </SettingGroup>
-      <Modal
+      <PhoneModal
         opened={!!editing}
         onClose={() => setEditing(null)}
         title={edited === "new" ? "New Group" : "Edit Group"}
@@ -350,7 +350,7 @@ export function GroupsAdmin({ heading }: { heading: ReactNode }) {
             }}
           />
         )}
-      </Modal>
+      </PhoneModal>
     </Stack>
   );
 }

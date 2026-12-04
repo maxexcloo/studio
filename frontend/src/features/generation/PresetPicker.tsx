@@ -270,6 +270,7 @@ export function PresetPicker({
                   return (
                     <Menu.Item
                       key={value}
+                      renderRoot={(props) => <button {...props} role="menuitemcheckbox" />}
                       closeMenuOnClick={false}
                       aria-checked={checked}
                       // A preset holds at least one part.

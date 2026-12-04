@@ -298,11 +298,21 @@ test("A group without Dream hides it and leaves its route for Images", async ({ 
 
 test("Administrators save and verify per-user cloud and uncensored access through assigned groups", async ({
   page,
+  isMobile,
 }) => {
   const state = await accountFixture(page);
   await page.goto("/settings");
   await section(page, "Settings", "Groups");
   await page.getByRole("button", { name: "New Group", exact: true }).click();
+  if (isMobile) {
+    const group = page.getByRole("dialog", { name: "New Group", exact: true });
+    await expect(group.getByRole("button", { name: "Cancel", exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(group.getByRole("button", { name: "Create", exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+  }
   await page.getByRole("textbox", { name: "Group Name", exact: true }).fill("Member Cloud");
   // The ID follows the name.
   await expect(page.getByRole("textbox", { name: "Group ID", exact: true })).toHaveValue(
