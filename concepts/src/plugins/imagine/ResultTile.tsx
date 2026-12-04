@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-import { Button, Icon, IconButton, Media, Tile } from "@/kit";
+import { ACTIONS, actionProps, Button, Icon, IconButton, Media, Tile } from "@/kit";
 import { ASPECT_RATIOS, cancelJob, retryJob, useQueue } from "@/media/jobs";
 
 import type { Result } from "./results";
@@ -88,31 +88,24 @@ export function ResultTile({ fill, full, onPress, result, selected }: ResultTile
         <>
           <span className={styles.status}>{status}</span>
           <span className={styles.corner}>
-            <IconButton
-              icon="close"
-              label="Cancel"
-              onPress={() => cancelJob(job.id)}
-              tone="media"
-            />
+            <IconButton {...actionProps("cancel")} onPress={() => cancelJob(job.id)} tone="media" />
           </span>
         </>
       )}
+      {/* Every slot of a failed run says so and retries the whole run; the first explains why. */}
       {job.status === "failed" && (
         <span className={styles.failed} role={lead ? "alert" : undefined}>
-          {lead &&
-            (fill ? (
-              <IconButton
-                icon="warning"
-                label={`Retry: ${job.error}`}
-                onPress={() => retryJob(job.id)}
-                tone="media"
-              />
-            ) : (
-              <>
-                <span>{job.error}</span>
-                <Button onPress={() => retryJob(job.id)}>Retry</Button>
-              </>
-            ))}
+          {fill ? (
+            <IconButton {...actionProps("retry")} onPress={() => retryJob(job.id)} tone="media" />
+          ) : (
+            <>
+              <Icon name="warning" />
+              {lead && <span>{job.error}</span>}
+              <Button icon={ACTIONS.retry.icon} onPress={() => retryJob(job.id)}>
+                {ACTIONS.retry.label}
+              </Button>
+            </>
+          )}
         </span>
       )}
     </div>

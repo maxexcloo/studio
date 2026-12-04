@@ -1,5 +1,5 @@
 import { ItemActions, useHost } from "@/core";
-import { Button, IconButton, IconToggle } from "@/kit";
+import { ACTIONS, actionProps, Button, IconButton, IconToggle } from "@/kit";
 
 import { type Finished, iterate } from "./results";
 import { queueUpscale, toggleLike, useSession } from "./session";
@@ -21,38 +21,40 @@ export function Actions({ onEdit, onIterate, onOpen, result }: ActionsProps) {
   const { item, key } = result;
   const start = (action: Parameters<typeof iterate>[1]) => onIterate?.(iterate(result, action));
   const video = item.kind === "video";
-  const upscaling = upscales.has(key);
   return (
     <div aria-label="Iterate" className={styles.actions} role="toolbar">
-      <Button icon="sparkle" onPress={() => start("vary")} variant="primary">
-        Vary
+      <Button icon={ACTIONS.vary.icon} onPress={() => start("vary")} variant="primary">
+        {ACTIONS.vary.label}
       </Button>
       <Button
-        icon="chat"
+        icon={ACTIONS.edit.icon}
         onPress={() => {
           onEdit?.();
           focusComposer();
         }}
       >
-        Edit
+        {ACTIONS.edit.label}
       </Button>
-      <Button icon="imagine" onPress={() => start(video ? "extend" : "animate")}>
-        {video ? "Extend" : "Animate"}
+      <Button icon={ACTIONS.animate.icon} onPress={() => start(video ? "extend" : "animate")}>
+        {video ? ACTIONS.extend.label : ACTIONS.animate.label}
       </Button>
-      <Button icon="dream" onPress={() => start("remix")}>
-        Remix
+      <Button icon={ACTIONS.remix.icon} onPress={() => start("remix")}>
+        {ACTIONS.remix.label}
       </Button>
-      <Button icon="expand" isDisabled={upscaling} onPress={() => queueUpscale(key)}>
-        {upscaling ? "Upscale Queued" : "Upscale"}
+      <Button
+        icon={ACTIONS.upscale.icon}
+        isDisabled={upscales.has(key)}
+        onPress={() => queueUpscale(key)}
+      >
+        {ACTIONS.upscale.label}
       </Button>
       <IconToggle
-        icon="heart"
+        {...actionProps("love")}
         isSelected={liked.has(key)}
-        label="Like"
         onChange={() => toggleLike(key)}
         tone={liked.has(key) ? "primary" : "plain"}
       />
-      {onOpen && <IconButton icon="expand" label="Full Screen" onPress={onOpen} />}
+      {onOpen && <IconButton {...actionProps("open")} onPress={onOpen} />}
       <ItemActions item={item} tone="plain" />
     </div>
   );

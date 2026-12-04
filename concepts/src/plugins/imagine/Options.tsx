@@ -1,7 +1,8 @@
 import { useState } from "react";
 
-import { useHost } from "@/core";
+import { useDraft } from "@/core";
 import {
+  actionProps,
   Button,
   Field,
   FormGroup,
@@ -122,10 +123,10 @@ export function Options({ composer, live, onClearTarget, target }: OptionsProps)
               />
             </div>
           ))}
-          <IconButton icon="attach" label="Add References" onPress={() => setSheet("refs")} />
+          <IconButton {...actionProps("attach")} onPress={() => setSheet("refs")} />
         </>
       )}
-      <IconButton icon="settings" label="More Options" onPress={() => setSheet("advanced")} />
+      <IconButton {...actionProps("more")} onPress={() => setSheet("advanced")} />
       <ReferenceSheet
         isOpen={sheet === "refs"}
         onClose={() => setSheet(undefined)}
@@ -160,12 +161,8 @@ function ReferenceSheet({
     >
       <Stack gap={4}>
         <Stack direction="row" gap={2}>
-          <Button icon="plus" onPress={() => pick(catalogue[7]!)}>
-            Upload
-          </Button>
-          <Button icon="attach" onPress={() => pick(catalogue[12]!)}>
-            Paste
-          </Button>
+          <Button onPress={() => pick(catalogue[7]!)}>Upload</Button>
+          <Button onPress={() => pick(catalogue[12]!)}>Paste</Button>
         </Stack>
         <div className={styles.picker}>
           {catalogue
@@ -188,7 +185,7 @@ function ReferenceSheet({
 }
 
 function AdvancedSheet({ isOpen, live, onClose }: SheetProps & Pick<OptionsProps, "live">) {
-  const { setPrompt } = useHost();
+  const [, setPrompt] = useDraft();
   return (
     <Sheet
       detents={[0.6, 1]}

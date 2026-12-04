@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { Composer, useHost } from "@/core";
+import { Composer, useDraft } from "@/core";
 import { cancelJob, keepDraft, readQueue, useJobs } from "@/media/jobs";
 
 import { say } from "./chat";
@@ -38,7 +38,7 @@ export function Bar({
   preview,
   target,
 }: BarProps) {
-  const { prompt, setPrompt } = useHost();
+  const [prompt, setPrompt] = useDraft();
   const jobs = useJobs();
   const { mode, refs, settings } = composer;
   const draft = useRef<{ id: string; prompt: string }>(undefined);

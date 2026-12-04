@@ -1,7 +1,17 @@
 import { useState } from "react";
 
 import { ItemActions, useHost } from "@/core";
-import { BottomBar, IconButton, IconToggle, Menu, Stage, State, Surface, TopBar } from "@/kit";
+import {
+  ACTIONS,
+  actionProps,
+  BottomBar,
+  IconButton,
+  IconToggle,
+  Stage,
+  State,
+  Surface,
+  TopBar,
+} from "@/kit";
 import { keepDraft, useJobs } from "@/media/jobs";
 import { Bar } from "@/plugins/imagine/Bar";
 import { Bubble } from "@/plugins/imagine/Bubble";
@@ -30,7 +40,16 @@ export default function FocusSpace() {
   const { liked, messages, upscales } = useSession();
   const { focusComposer } = useHost();
   const composer = useComposer();
-  const [current, setCurrent] = useState<string>();
+  // Newest first: finished work joins the top of the stack and swiping up steps back in time.
+  const order = jobs.flatMap(resultsOf);
+  const done = order.filter((result): result is Finished => finished(result) && !result.job.draft);
+  const recent = new Set(done.slice(0, 8).map((result) => result.key));
+  const tray = order.filter(
+    (result) => result.job.status !== "done" || result.job.draft || recent.has(result.key),
+  );
+  const chat = messages.slice(0, 2).toReversed();
+
+  const [current, setCurrent] = useState(done[0]?.key);
   const [target, setTarget] = useState<string>();
   const [follow, setFollow] = useState<string>();
   const [live, setLive] = useState(true);
@@ -38,15 +57,6 @@ export default function FocusSpace() {
     setCurrent(key);
     setTarget(key);
   });
-
-  // Oldest first: finished work joins the end of the stack.
-  const order = jobs.toReversed().flatMap(resultsOf);
-  const done = order.filter((result): result is Finished => finished(result) && !result.job.draft);
-  const recent = new Set(done.slice(-8).map((result) => result.key));
-  const tray = order
-    .filter((result) => result.job.status !== "done" || result.job.draft || recent.has(result.key))
-    .toReversed();
-  const chat = messages.slice(0, 2).toReversed();
 
   // A job just sent is followed: its first finished result comes to the front, once.
   const arrived = follow && done.find((result) => result.job.id === follow);
@@ -56,9 +66,10 @@ export default function FocusSpace() {
   }
   const index = Math.max(
     0,
-    current ? done.findIndex((result) => result.key === current) : done.length - 1,
+    done.findIndex((result) => result.key === current),
   );
   const result = done[index];
+  const video = result?.item.kind === "video";
 
   const start = (action: Parameters<typeof iterate>[1]) =>
     result && setFollow(iterate(result, action));
@@ -117,10 +128,9 @@ export default function FocusSpace() {
         )}
         {result && (
           <div aria-label="Iterate" className={styles.rail} role="toolbar">
-            <IconButton icon="sparkle" label="Vary" onPress={() => start("vary")} tone="media" />
+            <IconButton {...actionProps("vary")} onPress={() => start("vary")} tone="media" />
             <IconButton
-              icon="chat"
-              label="Edit"
+              {...actionProps("edit")}
               onPress={() => {
                 setTarget(result.key);
                 focusComposer();
@@ -128,31 +138,24 @@ export default function FocusSpace() {
               tone="media"
             />
             <IconButton
-              icon="imagine"
-              label={result.item.kind === "video" ? "Extend" : "Animate"}
-              onPress={() => start(result.item.kind === "video" ? "extend" : "animate")}
+              icon={ACTIONS.animate.icon}
+              label={video ? ACTIONS.extend.label : ACTIONS.animate.label}
+              onPress={() => start(video ? "extend" : "animate")}
+              tone="media"
+            />
+            <IconButton {...actionProps("remix")} onPress={() => start("remix")} tone="media" />
+            <IconButton
+              {...actionProps("upscale")}
+              isDisabled={upscales.has(result.key)}
+              onPress={() => queueUpscale(result.key)}
               tone="media"
             />
             <IconToggle
-              icon="heart"
+              {...actionProps("love")}
               isSelected={liked.has(result.key)}
-              label="Like"
               onChange={() => toggleLike(result.key)}
               tone={liked.has(result.key) ? "primary" : "media"}
             />
-            <Menu
-              actions={[
-                { icon: "dream", id: "remix", label: "Remix" },
-                {
-                  icon: "expand",
-                  id: "upscale",
-                  label: upscales.has(result.key) ? "Upscale Queued" : "Upscale Later",
-                },
-              ]}
-              onAction={(id) => (id === "remix" ? start("remix") : queueUpscale(result.key))}
-            >
-              <IconButton icon="plus" label="More Iterations" tone="media" />
-            </Menu>
             <ItemActions item={result.item} />
           </div>
         )}

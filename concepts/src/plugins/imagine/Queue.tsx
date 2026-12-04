@@ -1,6 +1,19 @@
 import { useState } from "react";
 
-import { Button, FormGroup, FormRow, IconButton, Menu, Sheet, Stack, State, Switch } from "@/kit";
+import {
+  ACTIONS,
+  actionProps,
+  Button,
+  FormGroup,
+  FormRow,
+  IconButton,
+  Menu,
+  menuAction,
+  Sheet,
+  Stack,
+  State,
+  Switch,
+} from "@/kit";
 import { cancelJob, moveJobToFront, pauseJobs, retryJob, useQueue } from "@/media/jobs";
 
 import { findResult } from "./results";
@@ -64,7 +77,7 @@ export function Queue() {
                   key={job.id}
                   label={job.prompt}
                 >
-                  <IconButton icon="close" label="Cancel" onPress={() => cancelJob(job.id)} />
+                  <IconButton {...actionProps("cancel")} onPress={() => cancelJob(job.id)} />
                 </FormRow>
               ))}
             </FormGroup>
@@ -75,18 +88,12 @@ export function Queue() {
                 <FormRow detail={`${index + 1} in line`} key={id} label={prompt(id)}>
                   <Menu
                     actions={[
-                      { icon: "send", id: "front", label: "Move to Front" },
-                      {
-                        destructive: true,
-                        icon: "close",
-                        id: "cancel",
-                        label: "Cancel",
-                        section: true,
-                      },
+                      { id: "front", label: "Move to Front" },
+                      menuAction("cancel", { destructive: true, section: true }),
                     ]}
                     onAction={(action) => (action === "front" ? moveJobToFront(id) : cancelJob(id))}
                   >
-                    <IconButton icon="more" label="Job Actions" />
+                    <IconButton {...actionProps("more")} />
                   </Menu>
                 </FormRow>
               ))}
@@ -96,8 +103,12 @@ export function Queue() {
             <FormGroup title="Failed">
               {failed.map((job) => (
                 <FormRow detail={job.error} key={job.id} label={job.prompt}>
-                  <Button onPress={() => retryJob(job.id)} variant="plain">
-                    Retry
+                  <Button
+                    icon={ACTIONS.retry.icon}
+                    onPress={() => retryJob(job.id)}
+                    variant="plain"
+                  >
+                    {ACTIONS.retry.label}
                   </Button>
                 </FormRow>
               ))}

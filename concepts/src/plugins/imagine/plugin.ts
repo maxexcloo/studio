@@ -1,15 +1,16 @@
 import { definePlugin } from "@/core";
+import { ACTIONS } from "@/kit";
 
 export default definePlugin({
   description: "The composer for images and videos",
   id: "imagine",
   itemActions: [
     {
-      icon: "imagine",
+      icon: ACTIONS.iterate.icon,
       id: "iterate",
       order: 10,
-      run: () => import("./iterate"),
-      title: "Iterate in Imagine",
+      run: () => import("./adopt"),
+      title: ACTIONS.iterate.label,
     },
   ],
   spaces: [

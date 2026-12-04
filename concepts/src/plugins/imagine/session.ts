@@ -14,7 +14,7 @@ export type Message = {
 };
 
 type Session = {
-  /** A result key to open focused and selected, set by Iterate in Imagine. */
+  /** A result key to open focused and selected, set by Iterate. */
   focus?: string;
   liked: ReadonlySet<string>;
   messages: Message[];

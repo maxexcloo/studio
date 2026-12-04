@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { BottomBar, IconButton, Surface, TopBar, useScrollOwner, Viewer } from "@/kit";
+import { BottomBar, Surface, TopBar, useScrollOwner, Viewer } from "@/kit";
 import { type Job, readQueue, useJobs } from "@/media/jobs";
 import { Actions } from "@/plugins/imagine/Actions";
 import { Bar } from "@/plugins/imagine/Bar";
@@ -60,24 +60,31 @@ export default function StreamSpace() {
     setTarget(rest.at(-1));
   };
 
-  // Endless variations: reaching the end of a focused result asks for four more.
+  // Endless variations, once asked for: scrolling to their end asks for four more. The
+  // observer's first report is where the cue already was, not a scroll, so it never starts work.
+  const more = children.length > 0;
   useEffect(() => {
     const element = end.current;
-    if (!element || !finished(focused)) return;
+    if (!element || !focus || !more) return;
+    let reported = false;
     const observer = new IntersectionObserver(([entry]) => {
-      if (!entry?.isIntersecting) return;
-      const busy = readQueue().jobs.some(
+      const first = !reported;
+      reported = true;
+      if (first || !entry?.isIntersecting) return;
+      const queued = readQueue().jobs;
+      const busy = queued.some(
         (job) =>
-          job.parent === focused.key &&
+          job.parent === focus &&
           job.action === "vary" &&
           job.status !== "done" &&
           job.status !== "failed",
       );
-      if (!busy) iterate(focused, "vary");
+      const result = findResult(queued, focus);
+      if (!busy && finished(result)) iterate(result, "vary");
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [focused]);
+  }, [focus, more]);
 
   const grid = (job: Job) => (
     <section className={shared.run} key={job.id}>
@@ -109,7 +116,13 @@ export default function StreamSpace() {
             onClearTarget={() => setTarget(undefined)}
             onLiveChange={setLive}
             preview
-            onSent={() => !focus && setSent(sent + 1)}
+            onSent={() => {
+              // Only an edit of the focused result lands under it; anything else joins the stream.
+              if (focus && target && composer.mode === "imagine") return;
+              setTrail([]);
+              setTarget(undefined);
+              setSent(sent + 1);
+            }}
             target={findResult(jobs, target)}
           />
         </BottomBar>
@@ -119,7 +132,7 @@ export default function StreamSpace() {
       top={
         <TopBar
           actions={<Queue />}
-          leading={focus && <IconButton icon="back" label="Back" onPress={back} />}
+          onBack={focus ? back : undefined}
           title={focused?.item?.title ?? "Imagine"}
         />
       }
@@ -132,9 +145,11 @@ export default function StreamSpace() {
             </div>
             <Actions onEdit={() => setTarget(focused.key)} result={focused} />
             {children.map(grid)}
-            <div className={styles.sentinel} ref={end}>
-              Scroll for more variations
-            </div>
+            {more && (
+              <div className={styles.sentinel} ref={end}>
+                Scroll for more variations
+              </div>
+            )}
             <Viewer
               index={0}
               isOpen={viewer}

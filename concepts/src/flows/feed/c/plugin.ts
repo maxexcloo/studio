@@ -1,14 +1,15 @@
 import { definePlugin } from "@/core";
+import { ACTIONS } from "@/kit";
 
 export default definePlugin({
   id: "imagine",
   itemActions: [
     {
-      icon: "imagine",
+      icon: ACTIONS.iterate.icon,
       id: "iterate",
       order: 10,
       run: () => import("@/plugins/imagine/adopt"),
-      title: "Iterate in Imagine",
+      title: ACTIONS.iterate.label,
     },
   ],
   spaces: [
