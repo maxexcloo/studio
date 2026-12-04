@@ -1,5 +1,3 @@
-import { execFileSync } from "node:child_process";
-
 import { type Locator, type Page, expect } from "@playwright/test";
 import sharp from "sharp";
 
@@ -1930,21 +1928,6 @@ export async function serveDream(
     return route.fulfill({ json: { ok: true, items: [] } });
   });
   return state;
-}
-
-/**
- * A one-second WebM clip the browser can play (WebKit's test builds may not decode it), or
- * undefined when ffmpeg is not installed.
- */
-export function videoClip() {
-  try {
-    return execFileSync("ffmpeg", [
-      ...["-hide_banner", "-loglevel", "error", "-f", "lavfi"],
-      ...["-i", "testsrc=size=160x90:rate=24:duration=1", "-c:v", "libvpx", "-f", "webm", "pipe:1"],
-    ]);
-  } catch {
-    return undefined;
-  }
 }
 
 /** Dream administration with shared default delays and no account overrides. */
