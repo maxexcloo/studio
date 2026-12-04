@@ -11,12 +11,7 @@ import type { DreamItem } from "./queries";
 /** How Dream came to make a result, from its arm (backend `DreamOrigin.arm`). */
 export function dreamSource(arm = "") {
   const [kind, axis] = arm.split(":");
-  if (kind === "explore")
-    return axis === "profile"
-      ? "New ground, trying a model"
-      : axis === "lora"
-        ? "New ground, trying a LoRA"
-        : "New ground";
+  if (kind === "explore") return "New ground";
   if (kind === "continue") return `Varies a liked image's ${axis}`;
   const kinds: Record<string, string> = {
     exploit: "Familiar ground",
@@ -50,7 +45,9 @@ export function DreamWhy({ item, question }: { item: DreamItem; question?: strin
     enabled: Boolean(dream && item.parentItemId && !recorded),
   }).data?.item;
   if (!dream) return null;
-  const from = dream.pair ? "Comparison" : dreamSource(dream.arm);
+  const from = dream.pair
+    ? ["Comparison", dream.pair.label].filter(Boolean).join(" · ")
+    : dreamSource(dream.arm);
   const sourceResult = recorded ?? parent;
   const sourceLink = sourceResult
     ? {

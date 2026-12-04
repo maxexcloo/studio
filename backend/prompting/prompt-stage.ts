@@ -1,6 +1,6 @@
 import type { ComposerInput } from "../../shared/generation-input.ts";
 import type { MediaItem } from "../../shared/media.ts";
-import { profileOnBackend, slotMedia } from "../../shared/profiles.ts";
+import { modelKeyName, profileOnBackend, slotMedia } from "../../shared/profiles.ts";
 import { mayUseFeature, promptWriter } from "../account/account-policy.ts";
 import type { RouteAccount } from "../domain/direct-route.ts";
 import type { DreamWriting } from "../domain/dream-prompt.ts";
@@ -164,7 +164,7 @@ export function createPromptStage({
     });
     if (!job.dream) return written;
     // Dream's card heads a clip with how it was made, as its ideas head theirs with a direction.
-    const made = `${writing.extend ? "Extended" : "Animated"} with ${String(profile.label || profile.id).split(" · ")[0]}`;
-    return { ...written, why: [made, written.why].filter(Boolean).join(" · ") };
+    const made = `${writing.extend ? "Extended" : "Animated"} with ${(profile.label || modelKeyName(profile.id)).split(" · ")[0]}`;
+    return { ...written, why: [made, job.dream.why, written.why].filter(Boolean).join(" · ") };
   };
 }

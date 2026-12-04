@@ -32,6 +32,7 @@ import {
   activeLora,
   isCloudProfile,
   maxLoras,
+  modelKeyName,
   profileOnBackend,
   runBackend,
 } from "../../shared/profiles.ts";
@@ -1558,7 +1559,7 @@ export function createDream(options: {
         judged.keepRate(`profile:${entry.id}`) * ((runs.get(entry.id) || 0) === fewest ? 2 : 1),
       ]),
     )!;
-    const label = profile.label || profile.id;
+    const label = profile.label || modelKeyName(profile.id);
     return {
       profile,
       note: runs.has(profile.id) ? `Exploring ${label}` : `Trying ${label} for the first time`,
@@ -2390,6 +2391,7 @@ export function createDream(options: {
     const [fewest, most] = explore ? tasteDraw.exploreLikes : tasteDraw.likes;
     const drawnLikes = sampled(likes, fewest + random(most - fewest + 1));
     const drawnStyles = sampled(styles, tasteDraw.styles);
+    const style = job.dream?.arm === "explore:prompt" && drawnStyles[0];
     const media = kindOf(profile);
     const { written, idea, conceptMotifs } = await writeDreamPrompt({
       writer,
@@ -2397,6 +2399,9 @@ export function createDream(options: {
       // The writer reads what each LoRA does, so it can keep that in the shot.
       request: {
         ...request,
+        ...(style && {
+          note: [request.note, `Trying ${style}`].filter(Boolean).join(" · "),
+        }),
         loras: request.loras?.map((name) => {
           const about = options.loraDescription(name);
           return `${options.loraName(name)}${about ? ` (${about})` : ""}`;
@@ -2532,8 +2537,15 @@ export function createDream(options: {
     const shown = await shownLoras(ownerId, profile, written.prompt, job.input.negative, loaded);
     const hidden = loaded.filter((name) => !shown.includes(name));
     if (!hidden.length) return written;
+    const omittedTrial = job.dream?.arm === "explore:lora" && request.loras?.[0];
     return {
       ...written,
+      ...(omittedTrial &&
+        hidden.includes(omittedTrial) &&
+        request.note &&
+        written.why?.startsWith(request.note) && {
+          why: `Skipped the ${options.loraName(omittedTrial)} LoRA${written.why.slice(request.note.length)}`,
+        }),
       loras: (job.input.loras as { name: string }[]).filter(({ name }) => !hidden.includes(name)),
       inputs: {
         ...written.inputs,
@@ -2868,7 +2880,7 @@ export function createDream(options: {
       } else if (axis === "lora") {
         loras = [fresh];
         loraWhy = "a LoRA you haven't rated yet";
-        note = `Testing ${options.loraName(fresh.name)}`;
+        note = `Trying the ${options.loraName(fresh.name)} LoRA at ${fresh.strength}`;
       }
       if (
         Boolean(axis) &&
@@ -3055,7 +3067,7 @@ export function createDream(options: {
           priority: queuePriority.dream,
           dream: {
             prompt: "",
-            why: "",
+            why: note,
             at: stamp(),
             ...(uncensored ? { uncensored: true as const } : {}),
             arm: axis ? `explore:${axis}` : seed ? `continue:${vary}` : "exploit",
@@ -3174,7 +3186,7 @@ export function createDream(options: {
           loras: input.loras,
           ...(typeof input.negative === "string" && { negative: input.negative }),
         },
-        why: `Recreated a liked image with ${profile.label || profile.id}`,
+        why: `Recreated a liked image with ${profile.label || modelKeyName(profile.id)}`,
       };
     }
   }
@@ -3209,7 +3221,7 @@ export function createDream(options: {
     if (added)
       return {
         input: { ...input, loras: [...(Array.isArray(input.loras) ? input.loras : []), added] },
-        why: `Recreated a liked image with ${options.loraName(added.name)}`,
+        why: `Recreated a liked image with ${options.loraName(added.name)} at ${added.strength}`,
       };
     for (const [index, lora] of stack.entries()) {
       if (library.ratings[lora.name] === "disliked") continue;
@@ -3740,7 +3752,7 @@ export function createDream(options: {
     return extra
       ? {
           stack: [...stack, extra],
-          tried: `Exploring ${options.loraName(extra.name)} for this shot`,
+          tried: `Trying the ${options.loraName(extra.name)} LoRA at ${extra.strength}`,
         }
       : { stack };
   }
@@ -3929,12 +3941,17 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         priority: queuePriority.dream,
         dream: {
           prompt: "",
-          why: "",
+          why: [
+            !extend && theme && `Using the ${theme.label} theme`,
+            modifier && `With the ${modifier.label} modifier`,
+            tried,
+          ]
+            .filter(Boolean)
+            .join(" · "),
           at: stamp(),
           ...(uncensored || uncensoredContinuation ? { uncensored: true as const } : {}),
           arm: extend ? "extend" : "animate",
           ...(continuation && { videoTotalSeconds: continuation.target }),
-          ...(tried && { inputs: { choice: `${profile.label || profile.id} · ${tried}` } }),
           ...(project?.id || item.dream?.projectId
             ? { projectId: project?.id || item.dream?.projectId }
             : {}),
@@ -4273,7 +4290,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       return settings
         ? [
             {
-              label: candidate.label || candidate.id,
+              label: candidate.label || modelKeyName(candidate.id),
               value: candidate.id,
               profile: candidate,
               loras: fit(candidate, loras),
@@ -4284,7 +4301,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     });
     if (canvas && others.length) {
       const other = others[random(others.length)];
-      const baseline = same(profile.label || profile.id, profile.id, {
+      const baseline = same(profile.label || modelKeyName(profile.id), profile.id, {
         settings: { ...settings, ...canvas },
       });
       const third = others.find(
@@ -4328,6 +4345,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       const first = trials.find((lora) => fits(withLora(lora)));
       if (first) {
         const firstName = options.loraName(first.name);
+        const firstTrial = `${firstName} at ${first.strength}`;
         const stack = withLora(first);
         const blend = (lora: DreamLora) => (active.has(lora.name) ? stack : [...stack, lora]);
         const second = trials.find(
@@ -4338,26 +4356,27 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         );
         if (second && random(3) !== 2) {
           const secondName = options.loraName(second.name);
+          const secondTrial = `${secondName} at ${second.strength}`;
           const mix = blend(second);
           choices.push({
             question: "Which LoRA Mix?",
             axis: "lora",
             trials: [first.name, second.name],
             sides: [
-              same(`With ${firstName}`, first.name, {
+              same(`With ${firstTrial}`, first.name, {
                 loras: mix.filter(({ name }) => name !== second.name),
               }),
-              same(`${firstName} + ${secondName}`, `${first.name} + ${second.name}`, {
+              same(`${firstTrial} + ${secondTrial}`, `${first.name} + ${second.name}`, {
                 loras: mix,
               }),
             ],
-            third: same(`With ${secondName}`, second.name, {
+            third: same(`With ${secondTrial}`, second.name, {
               loras: mix.filter(({ name }) => name !== first.name),
             }),
             wide: true,
           });
         } else {
-          const single = same(`With ${firstName}`, first.name, { loras: stack });
+          const single = same(`With ${firstTrial}`, first.name, { loras: stack });
           const baseline = same(`Without ${firstName}`, "none", {
             loras: loras.filter(({ name }) => name !== first.name),
           });
