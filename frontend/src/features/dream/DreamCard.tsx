@@ -161,7 +161,8 @@ function cardReason(card: DeckCard, item: MediaItem) {
 }
 
 /**
- * One Dream card with its title, caption and thumbnail strip clear of the fitted media.
+ * One Dream card: its media, the title and metadata over its top, the stamps a swipe gives, and
+ * the caption row under the media saying why Dream made it.
  * Desktop shows a comparison or set side by side, where a click picks a side and a double click
  * shows it alone; phones and `solo` show one side at a time, picked on the media or the strip. A
  * single picture shown alone zooms as the viewer's does; a tap shows or hides the chrome.
@@ -178,7 +179,6 @@ export function DreamCard({
   swipe,
   playback,
   extras,
-  fullScreenActions,
   hint,
   onDisplayed,
   setSide,
@@ -201,7 +201,6 @@ export function DreamCard({
   swipe?: ReturnType<typeof useCardSwipe>;
   playback?: ReturnType<typeof useDreamPlayback>;
   extras?: ReactNode;
-  fullScreenActions?: ReactNode;
   hint?: ReactNode;
   onDisplayed?: (item: MediaItem) => void;
   setSide: (side: number) => void;
@@ -223,7 +222,7 @@ export function DreamCard({
     card.kind === "pair" ? sideLabel(card, index) : `${memberName(card, index)}`;
   const reason = cardReason(card, cardMembers(card)[side]);
   // Docked Details carries the title itself.
-  const showInfo = !details.opened || phone;
+  const showInfo = !view.bare && (!details.opened || phone);
   const pane = (member: MediaItem, index: number) => {
     const current = index === side;
     const visible = !solo || current;
@@ -276,7 +275,18 @@ export function DreamCard({
             onDisplayed={top && visible ? onDisplayed : undefined}
           />
         )}
-        {(!current || !showInfo) && <VideoDurationBadge duration={videoDuration(member)} />}
+        {current && showInfo ? (
+          <div className={classes.info} role="group" aria-label="Result Header">
+            <ViewerInfo
+              item={member}
+              variant={card.kind === "pair" ? card.labels?.[index] : undefined}
+              wrap
+              durationBadge
+            />
+          </div>
+        ) : (
+          <VideoDurationBadge duration={videoDuration(member)} />
+        )}
         {multi && (
           <Badge className={classes.label} variant="default" size="lg" radius="sm">
             {memberLabel(index)}
@@ -357,18 +367,6 @@ export function DreamCard({
       inert={!top}
       {...(top && swipe?.handlers)}
     >
-      {(showInfo || fullScreenActions) && (
-        <div className={classes.info} role="group" aria-label="Result Header">
-          {showInfo && (
-            <ViewerInfo
-              item={members[side]}
-              variant={card.kind === "pair" ? card.labels?.[side] : undefined}
-              durationBadge
-            />
-          )}
-          {fullScreenActions}
-        </div>
-      )}
       <div className={classes.media}>
         <div className={classes.panes}>{members.map(pane)}</div>
         {top && (
@@ -387,77 +385,65 @@ export function DreamCard({
         {top && playback?.progress}
         {top && playback?.play && <VideoPlayButton play={playback.play} />}
       </div>
-      {(!view.bare || thumbnails || (top && playback?.controls)) && (
-        <div className={classes.cap} role="group" aria-label="Result Caption">
-          {!view.bare && (
-            <UnstyledButton
-              className={classes.caption}
-              aria-label="Generation Details"
-              aria-expanded={top ? details.opened : undefined}
-              onClick={details.toggle}
-            >
-              <Group gap={4} wrap="nowrap" miw={0}>
-                <Text size="xs" lh={1.25} fw={700} truncate>
-                  {reason.headline}
-                </Text>
-                <icons.details size={14} className={classes.captionIcon} aria-hidden />
-              </Group>
-              {reason.detail && (
-                <Text size="xs" lh={1.25} c="dimmed" lineClamp={2}>
-                  {reason.detail}
-                </Text>
-              )}
-            </UnstyledButton>
+      <div className={classes.cap} role="group" aria-label="Result Caption">
+        <UnstyledButton
+          className={classes.caption}
+          aria-label="Generation Details"
+          aria-expanded={top ? details.opened : undefined}
+          onClick={details.toggle}
+        >
+          <Group gap={4} wrap="nowrap" miw={0}>
+            <Text size="xs" lh={1.25} fw={700} truncate>
+              {reason.headline}
+            </Text>
+            <icons.details size={14} className={classes.captionIcon} aria-hidden />
+          </Group>
+          {reason.detail && (
+            <Text size="xs" lh={1.25} c="dimmed" lineClamp={2}>
+              {reason.detail}
+            </Text>
           )}
-          {top && !view.bare && hint}
-          {top && pickAll && (
-            <SelectAll
-              className={classes.pickAll}
-              data-no-swipe
-              selected={
-                view.picked.length === members.length || (view.picked.length > 0 && "mixed")
-              }
-              onClick={pickAll}
-            />
-          )}
-          {top && playback?.controls}
-          {top && extras}
-          {thumbnails}
-        </div>
-      )}
+        </UnstyledButton>
+        {top && hint}
+        {top && pickAll && (
+          <SelectAll
+            className={classes.pickAll}
+            data-no-swipe
+            selected={view.picked.length === members.length || (view.picked.length > 0 && "mixed")}
+            onClick={pickAll}
+          />
+        )}
+        {thumbnails}
+        {top && playback?.controls}
+        {top && extras}
+      </div>
     </div>
   );
 }
 
-/** Shortcuts on desktop, and the entry to Media Alone while the deck is visible. */
+/** The desktop caption row's own controls: the shortcuts and media alone. */
 export function CardExtras({
-  phone,
   toggleBare,
   shortcuts,
   setShortcuts,
 }: {
-  phone?: boolean;
-  toggleBare?: () => void;
+  toggleBare: () => void;
   shortcuts: boolean;
   setShortcuts: (opened: boolean) => void;
 }) {
   return (
     <Group gap={2} wrap="nowrap" data-no-swipe>
-      {!phone && (
-        <ShortcutsPopover
-          shortcuts={dreamShortcuts}
-          opened={shortcuts}
-          setOpened={setShortcuts}
-          position={toggleBare ? "top-end" : "bottom-end"}
-        />
-      )}
-      {toggleBare && (
-        <Tooltip label="Media Alone (C)">
-          <ActionIcon variant="subtle" color="gray" aria-label="Media Alone" onClick={toggleBare}>
-            <icons.preview size={18} />
-          </ActionIcon>
-        </Tooltip>
-      )}
+      <ShortcutsPopover
+        shortcuts={dreamShortcuts}
+        opened={shortcuts}
+        setOpened={setShortcuts}
+        position="top-end"
+      />
+      <Tooltip label="Media Alone (C)">
+        <ActionIcon variant="subtle" color="gray" aria-label="Media Alone" onClick={toggleBare}>
+          <icons.preview size={18} />
+        </ActionIcon>
+      </Tooltip>
     </Group>
   );
 }

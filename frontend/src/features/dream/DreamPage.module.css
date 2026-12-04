@@ -15,10 +15,9 @@
   min-height: 100%;
 }
 
-/* The card fills a black stage with its controls floating over the media. */
+/* One view on a black stage in either scheme: the cards, then the verdict pill. Nothing in it
+   changes size from side to side or card to card. */
 .view {
-  --dream-dock-bottom: max(var(--mantine-spacing-sm), env(safe-area-inset-bottom));
-  --dream-caption-bottom: calc(var(--dream-dock-bottom) + 74px);
   flex: 1;
   min-height: 0;
   display: flex;
@@ -56,6 +55,20 @@
   min-width: 0;
   min-height: 0;
 }
+/* The card fills the view on desktop; phones keep it inset from the screen's sides. */
+:where(:root[data-phone]) .stage {
+  margin-inline: var(--mantine-spacing-xs);
+}
+.view[data-bare] .stage {
+  margin: 0;
+}
+.bareLike {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: max(var(--mantine-spacing-sm), env(safe-area-inset-right));
+  inset-block-start: max(var(--mantine-spacing-sm), env(safe-area-inset-top));
+  background: var(--studio-glass-raised);
+}
 .card {
   --dream-left: 0;
   --dream-right: 0;
@@ -68,12 +81,9 @@
   border-radius: var(--mantine-radius-lg);
   background: var(--mantine-color-black);
   overflow: hidden;
-  padding-block-end: var(--dream-caption-bottom);
+  touch-action: none;
   -webkit-touch-callout: none;
   will-change: transform;
-}
-:where(:root[data-phone]) .card {
-  border-radius: 0;
 }
 .view[data-bare] .card {
   border: 0;
@@ -89,7 +99,6 @@
 }
 .media {
   position: relative;
-  touch-action: none;
   flex: 1;
   min-height: 0;
 }
@@ -158,32 +167,21 @@
 }
 .fit > .backdrop {
   object-fit: cover;
-  filter: blur(28px) brightness(0.44);
+  filter: blur(20px) brightness(0.64);
   transform: scale(1.15);
 }
 .view[data-bare] .backdrop {
   display: none;
 }
-/* Give the image its own bounds between the title and the review controls. */
+/* The title and metadata over the media's top left, clear of a side's Pick. */
 .info {
+  position: absolute;
+  top: var(--mantine-spacing-sm);
+  left: var(--mantine-spacing-sm);
+  z-index: 4;
   display: flex;
-  flex: none;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--mantine-spacing-xs);
-  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
-}
-.info > :first-child:not(.fullScreenControls) {
-  max-width: 40rem;
-}
-.view[data-bare] .info {
-  padding-block-start: max(var(--mantine-spacing-xs), env(safe-area-inset-top));
-  padding-inline: max(var(--mantine-spacing-sm), env(safe-area-inset-left))
-    max(var(--mantine-spacing-sm), env(safe-area-inset-right));
-}
-.fullScreenControls {
-  flex: none;
-  margin-inline: auto 0;
+  max-width: min(40rem, calc(100% - var(--mantine-spacing-sm) - 52px));
+  pointer-events: none;
 }
 /* A side's name sits on its bottom corner, under the title and above a video's progress. */
 .label {
@@ -227,7 +225,7 @@
 .pick[data-like] > span {
   color: var(--mantine-color-white);
 }
-.view[data-bare] :is(.label, .pick) {
+.view[data-bare] :is(.label, .pick, .cap) {
   display: none;
 }
 /* The answer a swipe will give, fading in with the drag like a stamp. */
@@ -269,26 +267,16 @@
 :where(:root[data-phone]) .stamp {
   font-size: var(--mantine-font-size-xl);
 }
-/* The caption and strip take their own space above the verdicts. */
+/* The caption row under the media: one line on what the card is and up to two on why Dream made
+   it, then the side switcher and video controls, at one height for every card. */
 .cap {
   flex: none;
+  height: 52px;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--mantine-spacing-xs);
-  width: min(40rem, calc(100% - 2 * var(--mantine-spacing-sm)));
-  min-height: 52px;
-  margin: var(--mantine-spacing-xs) var(--mantine-spacing-sm) 0;
-  padding-inline: var(--mantine-spacing-sm) var(--mantine-spacing-xs);
-  border: 1px solid var(--mantine-color-default-border);
-  border-radius: var(--mantine-radius-md);
-  background: var(--studio-glass-raised);
-  backdrop-filter: var(--studio-glass-filter);
-  -webkit-backdrop-filter: var(--studio-glass-filter);
-}
-.view[data-bare] .cap {
-  width: fit-content;
-  max-width: calc(100% - 2 * var(--mantine-spacing-sm));
+  gap: var(--mantine-spacing-sm);
+  padding: 0 var(--mantine-spacing-xs) 0 var(--mantine-spacing-sm);
+  border-top: 1px solid var(--mantine-color-default-border);
 }
 .caption {
   flex: 1;
@@ -312,31 +300,29 @@
   white-space: nowrap;
 }
 .thumbs {
-  --dream-thumb-size: 68px;
+  flex: none;
   display: flex;
-  gap: var(--mantine-spacing-xs);
-  max-width: 100%;
+  gap: 6px;
   padding: 6px 4px;
-  overflow-x: auto;
-  scrollbar-width: thin;
-  touch-action: pan-x;
-}
-:where(:root[data-phone]) .thumbs {
-  --dream-thumb-size: 60px;
-  flex-basis: 100%;
+  touch-action: none;
 }
 .thumb {
   position: relative;
-  flex: 0 0 var(--dream-thumb-size);
-  height: var(--dream-thumb-size);
+  width: 36px;
+  height: 36px;
   border-radius: var(--mantine-radius-sm);
   overflow: hidden;
   outline: 2px solid transparent;
-  outline-offset: 2px;
-  opacity: 0.65;
+  outline-offset: 1px;
+  opacity: 0.55;
   transition:
     opacity var(--studio-motion-duration) var(--studio-ease-enter),
     outline-color var(--studio-motion-duration) var(--studio-ease-enter);
+}
+.still {
+  position: relative;
+  width: 100%;
+  height: 100%;
 }
 .thumb img,
 .still img {
@@ -346,7 +332,7 @@
   pointer-events: none;
 }
 .thumb[aria-selected="true"] {
-  outline-color: var(--mantine-color-white);
+  outline-color: var(--mantine-color-text);
   opacity: 1;
 }
 .thumb[data-picked] {
@@ -398,46 +384,55 @@
   z-index: 2;
   background-position: center bottom;
 }
+/* Media alone puts it on the bottom of the video's own picture. */
 .view[data-bare] .card > .media > .videoProgress {
-  inset-inline: var(--frame-left, 0px) var(--frame-right, 0px);
-  inset-block-end: var(--frame-bottom, 0px);
+  inset: auto var(--frame-right, 0px) var(--frame-bottom, 0px) var(--frame-left, 0px);
   width: auto;
 }
+/* The verdicts: one floating pill at the same place for every card. */
 .dock {
-  position: absolute;
-  z-index: 5;
-  inset: auto 0 var(--dream-dock-bottom);
+  flex: none;
   display: grid;
   place-items: center;
-  padding-inline: max(var(--mantine-spacing-xs), env(safe-area-inset-left))
-    max(var(--mantine-spacing-xs), env(safe-area-inset-right));
-  pointer-events: none;
+  padding: 6px var(--mantine-spacing-xs)
+    calc(var(--mantine-spacing-xs) + env(safe-area-inset-bottom));
+}
+.dock[hidden] {
+  display: none;
+}
+.dock {
   container-type: inline-size;
 }
 .pill {
-  --dream-action-size: 44px;
-  --dream-action-gap: 6px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: flex-start;
-  gap: var(--dream-action-gap);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  column-gap: var(--mantine-spacing-md);
+  align-items: center;
   width: fit-content;
   max-width: 100%;
-  padding: 4px 6px;
+  padding: 4px 8px;
   border-radius: 999px;
   border: 1px solid var(--mantine-color-default-border);
   background: var(--studio-glass-raised);
   backdrop-filter: var(--studio-glass-filter);
   -webkit-backdrop-filter: var(--studio-glass-filter);
   box-shadow: var(--mantine-shadow-md);
-  pointer-events: auto;
 }
-.pill [data-touch-target] {
-  width: var(--dream-action-size);
-  height: var(--dream-action-size);
-  min-width: var(--dream-action-size);
-  min-height: var(--dream-action-size);
+.supporting {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+/* Phones give the pill the screen's width, its sides sharing what the verdicts leave. */
+:where(:root[data-phone]) .pill {
+  width: 100%;
+  column-gap: 0;
+}
+:where(:root[data-phone]) .supporting {
+  gap: 2px;
+}
+.supporting[data-side="trail"] {
+  justify-content: flex-end;
 }
 /* A control with a menu keeps the plain controls' size, its ▾ tucked at its edge. */
 .menuControl {
@@ -448,34 +443,42 @@
   inset-inline-end: -1px;
   bottom: 3px;
 }
-/* Adjacent controls keep separate horizontal tap targets. */
-.pill [data-touch-target]::after {
+/* Adjacent compact controls keep distinct horizontal tap areas. */
+.supporting [data-touch-target]::after {
   inset-inline: 0;
+}
+.answers {
+  display: flex;
+  align-items: flex-start;
 }
 .verdict {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  width: var(--dream-action-size);
+  width: 84px;
+}
+:where(:root[data-phone]) .verdict {
+  width: 76px;
 }
 .answer {
+  --answer-size: 54px;
+  width: var(--answer-size);
+  height: var(--answer-size);
+  min-width: var(--answer-size);
+  min-height: var(--answer-size);
   box-shadow: var(--mantine-shadow-sm);
   transition: transform var(--studio-motion-duration) var(--studio-ease-enter);
-}
-.answer svg {
-  width: 20px;
-  height: 20px;
 }
 .answer:active {
   transform: scale(0.93);
 }
 .verdictLabel {
-  max-width: calc(var(--dream-action-size) + var(--dream-action-gap) + 12px);
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   line-height: 14px;
   color: var(--mantine-color-dimmed);
@@ -483,23 +486,26 @@
 .verdict[data-verdict="accept"] .verdictLabel {
   color: var(--mantine-color-text);
 }
-/* Give the media back some height on a sideways phone. */
-:where(:root[data-phone="sideways"]) .view {
-  --dream-caption-bottom: calc(var(--dream-dock-bottom) + 62px);
-}
+/* A phone held sideways keeps its height for the media: the names go, the buttons shrink. */
 :where(:root[data-phone="sideways"]) .verdictLabel {
   display: none;
 }
-@container (width < 360px) {
-  .pill {
-    --dream-action-gap: 2px;
-    padding-inline: 4px;
-  }
+:where(:root[data-phone="sideways"]) .answer {
+  --answer-size: 44px;
 }
-@container (width < 330px) {
-  .pill {
-    --dream-action-size: clamp(34px, calc((100cqi - 20px) / 7), 40px);
-    padding-inline: 2px;
+/* The smallest phones narrow the verdicts so the pill keeps one row. */
+@container (width < 360px) {
+  .verdict {
+    width: 52px;
+  }
+  .answer {
+    --answer-size: 46px;
+  }
+  .verdictLabel {
+    font-size: 10px;
+  }
+  .supporting button {
+    --ai-size: 30px;
   }
 }
 .passAnchor {

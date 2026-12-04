@@ -17,7 +17,6 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from "react-route
 import { dreamCardCounts } from "../../../../shared/dream";
 import { plural } from "../../../../shared/plural";
 import { post } from "../../api";
-import { menuWidth } from "../../theme";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
@@ -205,6 +204,7 @@ export function DreamPage() {
           {waiting && <VisuallyHidden id={waitingId}>{waiting}</VisuallyHidden>}
           {selector}
           <Group gap={4} wrap="nowrap" ml="auto">
+            {data && <DreamAllocation dream={data} />}
             {data?.settings.enabled && (
               <Tooltip label={data.settings.paused ? "Resume Dream" : "Pause Dream"}>
                 <ActionIcon
@@ -225,7 +225,7 @@ export function DreamPage() {
                 onClick={() => setCreatingProject(true)}
               />
             )}
-            <Menu position="bottom-end" width={menuWidth}>
+            <Menu position="bottom-end">
               <PopupTooltip label="Dream Menu">
                 <Menu.Target>
                   <ActionIcon variant="subtle" color="gray" aria-label="Dream Menu">
@@ -234,11 +234,10 @@ export function DreamPage() {
                 </Menu.Target>
               </PopupTooltip>
               <Menu.Dropdown>
-                {data && <DreamAllocation dream={data} />}
                 {[
-                  { page: "dream", label: "Settings", icon: icons.settings },
-                  { page: "learnt-taste", label: "Learnt Taste", icon: icons.like },
-                  { page: "taste", label: "Taste Preferences", icon: icons.taste },
+                  { page: "dream", label: "Dream Settings", icon: icons.settings },
+                  { page: "learnt-taste", label: "Learnt From Your Ratings", icon: icons.like },
+                  { page: "taste", label: "Taste", icon: icons.taste },
                 ].map(({ page, label, icon: Icon }) => (
                   <Menu.Item
                     key={page}
