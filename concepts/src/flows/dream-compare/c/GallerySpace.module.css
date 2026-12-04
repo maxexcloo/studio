@@ -1,0 +1,98 @@
+.tabs {
+  display: flex;
+  gap: var(--space-1);
+  justify-content: center;
+  padding: var(--space-2) var(--space-4);
+}
+
+.library {
+  padding: var(--space-0) var(--space-2) var(--space-4);
+}
+
+.feed {
+  display: grid;
+  gap: var(--space-4);
+  margin-inline: auto;
+  max-inline-size: calc(var(--measure) * 1.25);
+  padding: var(--space-0) var(--space-4) var(--space-8);
+}
+
+.header {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.phase {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: var(--color-accent);
+  cursor: pointer;
+  display: flex;
+  flex: 1;
+  font: inherit;
+  gap: var(--space-2);
+  min-block-size: var(--touch);
+  min-inline-size: 0;
+  padding: var(--space-0);
+  text-align: start;
+}
+
+.phase > span {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.phase strong {
+  font-size: var(--text-subhead);
+  font-weight: var(--weight-semibold);
+}
+
+.phase span span {
+  color: var(--color-text-muted);
+  font-size: var(--text-footnote);
+}
+
+/* A fixed height per card, so a verdict, an Undo or a late decode never moves the feed. */
+.item {
+  background: var(--color-surface);
+  block-size: min(calc(var(--space-16) * 9), calc(100dvh - var(--space-16) * 2));
+  border-radius: var(--radius-l);
+  padding: var(--space-3);
+  position: relative;
+  transition-duration: var(--duration-fast);
+  transition-property: opacity;
+}
+
+.item[data-verdict="pass"],
+.item[data-verdict="neither"],
+.item[data-verdict="skip"] {
+  opacity: 0.55;
+}
+
+.done {
+  align-items: center;
+  background: var(--color-surface);
+  border-radius: var(--radius-l);
+  color: var(--color-success);
+  display: flex;
+  font-size: var(--text-subhead);
+  font-weight: var(--weight-semibold);
+  gap: var(--space-2);
+  inset: auto var(--space-0) var(--space-0);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  position: absolute;
+}
+
+.body {
+  block-size: 100%;
+}
+
+.done span {
+  flex: 1;
+}
+
+.end {
+  min-block-size: calc(var(--space-16) * 4);
+}
