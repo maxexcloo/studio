@@ -11,18 +11,26 @@ import (
 )
 
 type card struct {
-	ID         int64           `json:"id"`
-	Format     string          `json:"format"`
-	Kind       string          `json:"kind"`
-	Status     string          `json:"status"`
-	Prompt     string          `json:"prompt"`
-	Reason     string          `json:"reason"`
-	Error      string          `json:"error,omitempty"`
-	Verdict    string          `json:"verdict,omitempty"`
-	CreatedAt  int64           `json:"createdAt"`
-	SourceID   *int64          `json:"sourceId,omitempty"`
-	ParentCard *int64          `json:"parentCardId,omitempty"`
-	Jobs       json.RawMessage `json:"jobs"`
+	ID         int64     `json:"id"`
+	Format     string    `json:"format"`
+	Kind       string    `json:"kind"`
+	Status     string    `json:"status"`
+	Prompt     string    `json:"prompt"`
+	Reason     string    `json:"reason"`
+	Error      string    `json:"error,omitempty"`
+	Verdict    string    `json:"verdict,omitempty"`
+	CreatedAt  int64     `json:"createdAt"`
+	SourceID   *int64    `json:"sourceId,omitempty"`
+	ParentCard *int64    `json:"parentCardId,omitempty"`
+	Jobs       []cardJob `json:"jobs"`
+}
+
+type cardJob struct {
+	ID       int64   `json:"id"`
+	Model    string  `json:"model"`
+	Status   string  `json:"status"`
+	Progress int     `json:"progress"`
+	MediaIDs []int64 `json:"mediaIds"`
 }
 
 func (s *service) cards(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -43,7 +51,9 @@ func (s *service) cards(w http.ResponseWriter, r *http.Request, a store.Account)
 			if err := rows.Scan(&c.ID, &c.Format, &c.Kind, &c.Status, &c.Prompt, &c.Reason, &c.Error, &c.Verdict, &c.CreatedAt, &c.SourceID, &c.ParentCard, &jobs); err != nil {
 				return err
 			}
-			c.Jobs = jobs
+			if err := json.Unmarshal(jobs, &c.Jobs); err != nil {
+				return err
+			}
 			result = append(result, c)
 		}
 		return rows.Err()

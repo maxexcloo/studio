@@ -58,9 +58,11 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 	remove := r.Method == http.MethodDelete
 	if !remove {
 		var form struct {
-			Name, Role, Subject string
-			GroupID             *string
-			Disabled            bool
+			Name     string  `json:"name"`
+			Role     string  `json:"role"`
+			Subject  string  `json:"subject,omitempty"`
+			GroupID  *string `json:"groupId,omitempty"`
+			Disabled bool    `json:"disabled,omitempty"`
 		}
 		if !decode(w, r, &form) {
 			return

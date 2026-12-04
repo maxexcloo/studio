@@ -228,11 +228,13 @@ func pageLimit(w http.ResponseWriter, r *http.Request) (int, bool) {
 	return int(n), true
 }
 
+type listPage[T any] struct {
+	Items      []T    `json:"items"`
+	NextCursor string `json:"nextCursor,omitempty"`
+}
+
 func page[T any](w http.ResponseWriter, items []T, limit int, key func(T) int64) {
-	result := struct {
-		Items      []T    `json:"items"`
-		NextCursor string `json:"nextCursor,omitempty"`
-	}{Items: items}
+	result := listPage[T]{Items: items}
 	if len(items) > limit {
 		result.Items = items[:limit]
 		result.NextCursor = strconv.FormatInt(key(items[limit-1]), 10)

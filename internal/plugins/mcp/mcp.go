@@ -48,7 +48,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	return plugin.Contribution{
 		Migrations: files, Init: s.init, Events: []string{"token.changed"},
 		Mounts: []plugin.Mount{
-			{Pattern: "/mcp", Handler: s.authenticate(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.router.ServeHTTP(w, r) }))},
+			{Pattern: "/mcp", Methods: []string{"POST"}, Handler: s.authenticate(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.router.ServeHTTP(w, r) }))},
 			{Pattern: "GET /mcp/media/{id}/{kind}", Handler: http.HandlerFunc(s.asset)},
 		},
 		Routes: []plugin.Route{

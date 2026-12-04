@@ -40,7 +40,10 @@ func (s *service) conversations(w http.ResponseWriter, r *http.Request, a store.
 		return
 	}
 	c := Conversation{ID: rand.Text(), Title: "New Conversation", Status: "idle", UpdatedAt: time.Now().UnixMilli()}
-	var form struct{ Title, Model string }
+	var form struct {
+		Title string `json:"title,omitempty"`
+		Model string `json:"model"`
+	}
 	if !plugin.Decode(w, r, &form) {
 		return
 	}

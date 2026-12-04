@@ -59,6 +59,7 @@ type Contribution struct {
 // Mount supplies a protocol handler with its own authentication.
 type Mount struct {
 	Pattern string
+	Methods []string // Supported methods when the protocol handler dispatches a path-only mount.
 	Handler http.Handler
 }
 

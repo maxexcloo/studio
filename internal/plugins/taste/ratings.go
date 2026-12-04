@@ -14,10 +14,10 @@ import (
 )
 
 type rating struct {
-	WinnerID int64   `json:"winnerId"`
-	OtherID  int64   `json:"otherId"`
-	SetID    string  `json:"setId"`
-	Score    float64 `json:"score"`
+	WinnerID int64   `json:"winnerId,omitempty"`
+	OtherID  int64   `json:"otherId,omitempty"`
+	SetID    string  `json:"setId,omitempty"`
+	Score    float64 `json:"score,omitempty"`
 }
 
 func (s *service) addRating(w http.ResponseWriter, r *http.Request, a store.Account) {

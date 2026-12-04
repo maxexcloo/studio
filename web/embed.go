@@ -1,5 +1,7 @@
 package web
 
+//go:generate go run ../cmd/studiocontract -root ..
+
 import (
 	"embed"
 	"io/fs"

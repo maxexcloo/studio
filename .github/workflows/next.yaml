@@ -7,6 +7,7 @@ on:
       - "**/*.sql"
       - "go.*"
       - "web/dist/**"
+      - "web/src/api/types.gen.ts"
       - "Dockerfile.next*"
       - "config/*.next.yaml"
       - "config/studio.example.yaml"
@@ -17,6 +18,7 @@ on:
       - "**/*.sql"
       - "go.*"
       - "web/dist/**"
+      - "web/src/api/types.gen.ts"
       - "Dockerfile.next*"
       - "config/*.next.yaml"
       - "config/studio.example.yaml"
@@ -44,6 +46,7 @@ jobs:
           cache-dependency-path: |
             go.sum
             .github/workflows/next.yaml
+      - run: go run ./cmd/studiocontract -check
       - run: go vet -race ./...
       - run: go test -race -vet=off ./...
       - run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "${RUNNER_TEMP}/studio" ./cmd/studio

@@ -103,7 +103,10 @@ func (s *service) explain(w http.ResponseWriter, r *http.Request, a store.Accoun
 }
 
 func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var input struct{ Model, Prompt string }
+	var input struct {
+		Model  string `json:"model"`
+		Prompt string `json:"prompt,omitempty"`
+	}
 	if !plugin.Decode(w, r, &input) {
 		return
 	}

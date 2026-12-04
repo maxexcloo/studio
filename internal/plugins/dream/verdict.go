@@ -15,8 +15,8 @@ import (
 
 type feedback struct {
 	Action   string            `json:"action"`
-	WinnerID int64             `json:"winnerId"`
-	Ratings  map[int64]float64 `json:"ratings"`
+	WinnerID int64             `json:"winnerId,omitempty"`
+	Ratings  map[int64]float64 `json:"ratings,omitempty"`
 }
 
 var errVerdict = errors.New("invalid verdict for this Dream card")
