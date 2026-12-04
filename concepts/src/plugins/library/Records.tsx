@@ -17,11 +17,11 @@ import {
 import { catalogue } from "@/media/catalogue";
 
 import { Confirm } from "./Confirm";
-import { KINDS, type Rec } from "./data";
+import type { Kind, Rec } from "./data";
 import { editActions, Frame, Page } from "./frame";
 import { deleteRecord, saveRecord, useRecords } from "./store";
 
-import styles from "./layout.module.css";
+import styles from "./Records.module.css";
 
 const DONE: Record<string, string> = { Approve: "Approved", "Resend Invite": "Invite sent" };
 
@@ -38,10 +38,9 @@ function blank(template: Rec | undefined): Rec {
   };
 }
 
-type RecordsProps = { list: string; open?: string };
+type RecordsProps = { kind: Kind; list: string; open?: string };
 
-export function Records({ list, open: initial }: RecordsProps) {
-  const kind = KINDS[list] ?? { delete: "Delete", noun: "Item", plural: "Items" };
+export function Records({ kind, list, open: initial }: RecordsProps) {
   const records = useRecords(list);
   const [open, setOpen] = useState(initial);
   const [draft, setDraft] = useState<Rec>();

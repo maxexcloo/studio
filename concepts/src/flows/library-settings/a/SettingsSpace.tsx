@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { type Selection, Split } from "./Split";
+import { type Selection, Split } from "@/plugins/settings/Split";
 
 export default function SettingsSpace() {
   const [selection, setSelection] = useState<Selection>();

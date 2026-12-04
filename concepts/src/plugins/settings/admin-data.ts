@@ -1,12 +1,11 @@
 // Sample Administration records: accounts, groups and usage limits.
-import type { Rec, RecordField } from "./data";
+import { f, type Kind, type Rec, ro } from "@/plugins/library/data";
 
-export const f = (label: string, value: string, edit = true): RecordField => ({
-  edit,
-  label,
-  value,
-});
-export const ro = (label: string, value: string) => f(label, value, false);
+export const ADMIN_KINDS: Record<string, Kind> = {
+  accounts: { delete: "Remove Account", noun: "Account", plural: "Accounts" },
+  groups: { delete: "Delete Group", noun: "Group", plural: "Groups" },
+  limits: { delete: "Remove Limit", noun: "Limit", plural: "Usage Limits" },
+};
 
 export const ADMIN_RECORDS: Record<string, Rec[]> = {
   accounts: [

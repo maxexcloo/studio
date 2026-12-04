@@ -12,10 +12,9 @@ import {
   Table,
   type TableColumn,
 } from "@/kit";
-
-import { Confirm } from "./Confirm";
-import { editActions, Frame, Page } from "./frame";
-import { usePlugins } from "./store";
+import { Confirm } from "@/plugins/library/Confirm";
+import { editActions, Frame, Page } from "@/plugins/library/frame";
+import { usePlugins } from "@/plugins/library/store";
 
 /** A row whose value is picked from a menu, applied immediately. */
 export function Choice({

@@ -1,7 +1,4 @@
-// Sample records for every Library and Administration list. Shared by concepts A, B and C so
-// they differ only in their shell. No real data.
-
-import { ADMIN_RECORDS, f, ro } from "./admin-data";
+// Sample records for every Library list. No real data.
 
 export type RecordField = { edit?: boolean; label: string; value: string };
 
@@ -23,9 +20,14 @@ export type Rec = {
 /** What a list calls its records and its delete action. */
 export type Kind = { delete: string; noun: string; plural: string };
 
+export const f = (label: string, value: string, edit = true): RecordField => ({
+  edit,
+  label,
+  value,
+});
+export const ro = (label: string, value: string) => f(label, value, false);
+
 export const KINDS: Record<string, Kind> = {
-  accounts: { delete: "Remove Account", noun: "Account", plural: "Accounts" },
-  groups: { delete: "Delete Group", noun: "Group", plural: "Groups" },
   guides: { delete: "Delete Guide", noun: "Guide", plural: "Prompting Guides" },
   imports: { delete: "Discard Import", noun: "Import", plural: "Imports" },
   inbox: { delete: "Decline", noun: "Proposal", plural: "Inbox" },
@@ -34,7 +36,6 @@ export const KINDS: Record<string, Kind> = {
     noun: "Instruction",
     plural: "Writer Instructions",
   },
-  limits: { delete: "Remove Limit", noun: "Limit", plural: "Usage Limits" },
   loras: { delete: "Remove LoRA", noun: "LoRA", plural: "LoRAs" },
   models: { delete: "Delete Model", noun: "Model", plural: "Models" },
   people: { delete: "Delete Person", noun: "Person", plural: "People" },
@@ -43,7 +44,6 @@ export const KINDS: Record<string, Kind> = {
 };
 
 export const RECORDS: Record<string, Rec[]> = {
-  ...ADMIN_RECORDS,
   guides: [
     {
       detail: "Bound to Aurora XL, Lumen Turbo",

@@ -2,9 +2,8 @@
 import { useState } from "react";
 
 import { Button, Field, FormGroup, FormRow, navigate, Switch } from "@/kit";
-
-import { Frame, Page } from "./frame";
-import { setPlugin, usePlugins } from "./store";
+import { Frame, Page } from "@/plugins/library/frame";
+import { setPlugin, usePlugins } from "@/plugins/library/store";
 
 export const OPTIONAL_PLUGINS = [
   { detail: "Native chat with Radiance chat models", id: "chat", title: "Chat" },

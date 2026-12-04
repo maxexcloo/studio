@@ -3,12 +3,13 @@
 import { Fragment, type ReactNode } from "react";
 
 import { FormGroup, FormRow, Icon, IconButton, Surface, TopBar } from "@/kit";
+import { FrameContext, type FrameProps, Page } from "@/plugins/library/frame";
+import { type Place, PLACES, type Section } from "@/plugins/library/sections";
+import { useAllRecords } from "@/plugins/library/store";
 
-import { FrameContext, type FrameProps, Page } from "./frame";
-import { type Place, PLACES, type Section, useSections } from "./sections";
-import { useAllRecords } from "./store";
+import { useSections } from "./sections";
 
-import styles from "./layout.module.css";
+import styles from "./Split.module.css";
 
 export type Selection = { open?: string; section: string };
 

@@ -1,9 +1,4 @@
-/* Stand-ins for kit pieces this flow needs: a record preview and a split view. */
-.preview {
-  inline-size: calc(var(--space-16) * 2);
-}
-
-/* Split view: one pane on phones, sidebar and detail from tablet width. */
+/* Stand-in until the kit has a split view: one pane on phones, sidebar and detail from tablet width. */
 .split {
   block-size: 100%;
   display: grid;

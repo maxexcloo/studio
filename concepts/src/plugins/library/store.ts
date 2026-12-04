@@ -1,7 +1,8 @@
 // Session state for the sample data, so edits, switches and plugin toggles survive navigation.
+// Each plugin seeds its own lists; the enabled set stands in for the core registry.
 import { useSyncExternalStore } from "react";
 
-import { type Rec, RECORDS } from "./data";
+import type { Rec } from "./data";
 
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
@@ -9,7 +10,12 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-let records = RECORDS;
+let records: Record<string, Rec[]> = {};
+
+/** Adds a plugin's sample lists at load, before anything subscribes. */
+export function seedRecords(lists: Record<string, Rec[]>) {
+  records = { ...records, ...lists };
+}
 /** Optional plugins switched on in Administration › Plugins. */
 let plugins = new Set(["chat", "civitai", "dream", "gallery", "mcp", "reddit"]);
 

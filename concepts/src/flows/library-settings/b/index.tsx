@@ -2,10 +2,10 @@ import { useState } from "react";
 
 import { Grid, IconButton, Surface, TopBar } from "@/kit";
 import { catalogue } from "@/media/catalogue";
+import { FrameContext } from "@/plugins/library/frame";
+import { useSections } from "@/plugins/settings/sections";
+import { paneShell } from "@/plugins/settings/Split";
 
-import { FrameContext } from "../a/frame";
-import { useSections } from "../a/sections";
-import { paneShell } from "../a/Split";
 import { Hub } from "./Hub";
 
 /** Any space stands in here: its top bar carries the profile button that opens the hub. */

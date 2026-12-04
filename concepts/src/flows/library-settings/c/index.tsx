@@ -2,9 +2,10 @@ import { useState } from "react";
 
 import { BottomBar, Button, Field, Grid, IconButton, Surface, Toolbar, TopBar } from "@/kit";
 import { catalogue } from "@/media/catalogue";
+import type { Place } from "@/plugins/library/sections";
+import { useSections } from "@/plugins/settings/sections";
+import { type Selection, Split } from "@/plugins/settings/Split";
 
-import { type Place, useSections } from "../a/sections";
-import { type Selection, Split } from "../a/Split";
 import { Results } from "./Results";
 
 const TABS: { id: string; places: Place[]; title: string }[] = [

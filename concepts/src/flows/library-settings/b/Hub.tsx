@@ -3,10 +3,15 @@
 import { useLayoutEffect, useState } from "react";
 
 import { FormGroup, FormRow, Sheet, Stack } from "@/kit";
-
-import { FrameContext, type FrameProps, leadingFor, Page, PageInset } from "../a/frame";
-import { useSections } from "../a/sections";
-import { SectionList } from "../a/Split";
+import {
+  FrameContext,
+  type FrameProps,
+  leadingFor,
+  Page,
+  PageInset,
+} from "@/plugins/library/frame";
+import { useSections } from "@/plugins/settings/sections";
+import { SectionList } from "@/plugins/settings/Split";
 
 /** A section page inside the sheet: its title becomes the sheet's title. */
 function SheetPage({

@@ -1,8 +1,7 @@
 import { FormGroup, FormRow, State } from "@/kit";
-
-import type { Section } from "../a/sections";
-import type { Selection } from "../a/Split";
-import { useAllRecords } from "../a/store";
+import type { Section } from "@/plugins/library/sections";
+import { useAllRecords } from "@/plugins/library/store";
+import type { Selection } from "@/plugins/settings/Split";
 
 type ResultsProps = {
   onSelect: (selection: Selection) => void;

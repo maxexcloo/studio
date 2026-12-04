@@ -1,0 +1,4 @@
+/* Stand-in until the kit has a record header: a small preview above the details. */
+.preview {
+  inline-size: calc(var(--space-16) * 2);
+}
