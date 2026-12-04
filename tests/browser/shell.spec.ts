@@ -194,12 +194,31 @@ test("Chat applies the configured model only to new chats it frames @shared", as
 
 test("Returning to Chat keeps the open conversation and draft @shared", async ({ page }) => {
   await fixtures(page);
-  await page.route("https://chat.example.test/**", (route) =>
+  const conversation = "/c/00000000-0000-0000-0000-000000000001";
+  await page.context().route("https://chat.example.test/**", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: new URL(route.request().url()).pathname.startsWith("/c/")
-        ? '<h1>Open Conversation</h1><textarea aria-label="Message"></textarea>'
-        : '<a href="/c/conversation">Open Conversation</a>',
+      body: `<h1 hidden>Open Conversation</h1><textarea hidden aria-label="Message"></textarea>
+        <button>Open Conversation</button>
+        <script>
+          let studio;
+          function show() {
+            const opened = location.pathname === ${JSON.stringify(conversation)};
+            document.querySelector("button").hidden = opened;
+            document.querySelector("h1").hidden = !opened;
+            document.querySelector("textarea").hidden = !opened;
+            if (studio) parent.postMessage({ type: "studio:chat:page", path: location.pathname }, studio);
+          }
+          addEventListener("message", ({ source, origin, data }) => {
+            if (source !== parent || data?.type !== "studio:chat:identify") return;
+            studio = origin;
+            show();
+          });
+          navigation.addEventListener("currententrychange", show);
+          document.querySelector("button").onclick = () =>
+            history.pushState(null, "", ${JSON.stringify(conversation)});
+          show();
+        </script>`,
     }),
   );
   await page.goto("/videos");
@@ -215,9 +234,18 @@ test("Returning to Chat keeps the open conversation and draft @shared", async ({
     "https://chat.example.test/?theme=dark",
   );
   const frame = page.frameLocator('iframe[title="Chat"]');
-  await frame.getByRole("link", { name: "Open Conversation" }).click();
+  await frame.getByRole("button", { name: "Open Conversation" }).click();
   const draft = frame.getByRole("textbox", { name: "Message" });
   await draft.fill("An unsent draft");
+
+  const browser = page.getByRole("dialog", { name: "Chat", exact: true });
+  const open = browser.getByRole("link", { name: "Open Chat" });
+  await expect(open).toHaveAttribute("href", "https://chat.example.test" + conversation);
+  const [tab] = await Promise.all([page.waitForEvent("popup"), open.click()]);
+  await tab.waitForURL("https://chat.example.test" + conversation);
+  await tab.close();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(draft).toHaveValue("An unsent draft");
 
   await page
     .getByRole("dialog", { name: "Chat", exact: true })
@@ -232,6 +260,9 @@ test("Returning to Chat keeps the open conversation and draft @shared", async ({
   await chat.click();
   await expect(frame.getByRole("heading", { name: "Open Conversation" })).toBeVisible();
   await expect(draft).toHaveValue("An unsent draft");
+
+  await browser.getByRole("button", { name: "Reload Chat" }).click();
+  await expect(draft).toHaveValue("");
 });
 
 test("Browse Civitai restores the listing on Back and scrolls to the top from its inset @shared", async ({

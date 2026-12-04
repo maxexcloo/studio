@@ -7,6 +7,7 @@ on:
     # The failure-message test reads CONFIGURATION.md.
     paths-ignore:
       - AGENTS.md
+      - frontend/AGENTS.md
       - README.md
       - SECURITY.md
       - config/profiles/README.md
@@ -58,7 +59,7 @@ jobs:
           scope=docs
           while IFS= read -r -d '' path; do
             case "$path" in
-              AGENTS.md|README.md|SECURITY.md|config/profiles/README.md|worker/*.md|screenshots/*) ;;
+              AGENTS.md|frontend/AGENTS.md|README.md|SECURITY.md|config/profiles/README.md|worker/*.md|screenshots/*) ;;
               # Tests, CLI commands and implementations behind mocked APIs. Other backend
               # changes can affect the HTTP contracts or the real server the browser suite starts.
               CONFIGURATION.md|backend/*.test.ts|backend/commands/*|\
