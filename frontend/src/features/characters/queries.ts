@@ -1,7 +1,7 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type { Character } from "../../../../shared/characters";
-import { api } from "../../api";
+import { api, post } from "../../api";
 import type { ReferenceAsset } from "../../types";
 
 /** A character as `/api/characters` lists it: its images that still exist, as reference assets. */
@@ -19,6 +19,20 @@ export const charactersQuery = queryOptions({
   queryKey: ["characters"],
   queryFn: async () => (await api<{ characters: CharacterCard[] }>("/api/characters")).characters,
 });
+
+export function requestPersonIdeas(
+  assetIds: string[],
+  options?: { request?: string; avoid?: string[] },
+) {
+  return post<{ options: string[] }>("/api/assistant/cards/ideas", { assetIds, ...options });
+}
+
+export const personIdeasQuery = (assetIds: string[]) =>
+  queryOptions({
+    queryKey: ["person-ideas", ...assetIds],
+    queryFn: () => requestPersonIdeas(assetIds),
+    staleTime: Infinity,
+  });
 
 export function deleteCharacter(id: string) {
   return api(`/api/characters/${encodeURIComponent(id)}`, { method: "DELETE" });
