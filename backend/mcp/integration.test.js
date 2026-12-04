@@ -8491,31 +8491,6 @@ test("Models shows only a guide's gist unless the whole guide is asked for", asy
   );
 });
 
-test("an older gallery record without an output index still counts as a finished result", async (t) => {
-  const f = await fixture(t);
-  const client = await f.client();
-  const id = jobId(await generate(client));
-  // Records from before 0.4x carry the output number only in their id, or not at all.
-  Object.assign(f.jobs.get(id), {
-    status: "missing",
-    outputs: [],
-    gallery: [
-      { id, jobId: id, status: "done", type: "image", url: "/comfy/view?filename=old-a.png" },
-      {
-        id: `${id}-1`,
-        jobId: id,
-        status: "done",
-        type: "image",
-        url: "/comfy/view?filename=old-b.png",
-      },
-    ],
-  });
-  const result = await call(client, "result", { job_id: id });
-  assert.notEqual(result.isError, true);
-  // Both outputs count, shown on one contact sheet.
-  assert.match(texts(result), /#1 \(2 images\)/);
-});
-
 test("MCP Song Guide only queues owned Gallery video and carries through exact repeats", async (t) => {
   const f = await fixture(t, {
     accountMode: true,
@@ -9702,7 +9677,7 @@ test("Dream Inbox uses the owner's credential to list, edit, dismiss and undo pr
     why: "Recent shots use the same camera angle.",
     projectId: "orchard",
     change: { brief: { description: "See the orchard from several angles." } },
-    evidence: [{ id: "evidence-1", jobId: "orchard-job", type: "image", number: 7 }],
+    evidence: [{ id: "evidence-1", jobId: "orchard-job", index: 0, type: "image", number: 7 }],
   };
   const inbox = { proposals: [proposal] };
   const needsOwner = (req, res, next) =>

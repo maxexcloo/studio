@@ -880,9 +880,9 @@ export function registerMcpRoutes(
     endWaits: () => media.endWaits(),
     /** A saved item's public page, which a chat also takes as the result (Chat About This). */
     resultLink(owner: string, item: { id: string; jobId?: string; index?: number }) {
-      if (!item.jobId) return media.itemUrl(owner, item.id);
+      if (!item.jobId || item.index === undefined) return media.itemUrl(owner, item.id);
       media.adopt(owner, media.referenceScope(owner), { jobs: [item.jobId] });
-      return media.pageUrl(owner, item.jobId, item.index ?? 0);
+      return media.pageUrl(owner, item.jobId, item.index);
     },
   };
 }
