@@ -9,6 +9,7 @@ import { useRoute } from "@/platform/router";
 import { plugins } from "@/plugins/enabled";
 
 import prototype from "./prototype";
+import { Recover } from "./Recover";
 
 const ComparePage = lazy(() => import("./ComparePage"));
 const ConceptsPage = lazy(() => import("./ConceptsPage"));
@@ -48,9 +49,11 @@ function Page() {
 export function App() {
   return (
     <RouterProvider navigate={navigate}>
-      <Suspense fallback={loading}>
-        <Page />
-      </Suspense>
+      <Recover>
+        <Suspense fallback={loading}>
+          <Page />
+        </Suspense>
+      </Recover>
       <Suspense>
         <ToastRegion />
       </Suspense>
