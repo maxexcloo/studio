@@ -4,14 +4,14 @@ import { type Dream, WARM_UP } from "./engine";
 
 export type NoticeCopy = { description: string; title: string };
 
-/** One line on what Dream is doing now, for a status bar or header. */
+/** A few words on what Dream is doing now, for a status line or pill; the Notice explains. */
 export function summary(dream: Dream) {
   return {
     dreaming: dream.phase,
-    failed: "Couldn’t make the next piece; retrying soon",
-    offline: "Offline; verdicts wait on this device",
-    paused: "Paused; nothing new is made",
-    quota: "Today’s limit reached; more at 4:00",
+    failed: "Retrying soon",
+    offline: "Offline",
+    paused: "Paused",
+    quota: "Limit reached",
   }[dream.state];
 }
 

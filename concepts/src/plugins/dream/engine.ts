@@ -147,7 +147,7 @@ export function useDream({ buffer, idea: initialIdea = "" }: DreamOptions) {
 
   const phase =
     learnt < WARM_UP
-      ? `Learning · ${learnt} of ${WARM_UP} verdicts`
+      ? `Learning · ${learnt} of ${WARM_UP}`
       : `Exploring ${pick(THEMES, Math.floor(learnt / 4))}`;
 
   return {

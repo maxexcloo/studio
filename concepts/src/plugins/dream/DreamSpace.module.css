@@ -31,9 +31,7 @@
 
 .status strong,
 .status span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-wrap: balance;
 }
 
 .status strong {

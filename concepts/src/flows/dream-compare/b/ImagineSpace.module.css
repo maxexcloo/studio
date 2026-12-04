@@ -55,9 +55,9 @@
 }
 
 .pill span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding-block: var(--space-1);
+  text-align: start;
+  text-wrap: balance;
 }
 
 .verdict {
