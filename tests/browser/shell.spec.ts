@@ -143,9 +143,11 @@ test("Chat frames the deployment's chat site edge to edge and offers it in its o
   expect(box.width).toBe(viewport.width);
   expect(box.y).toBeCloseTo(header.y + header.height, 0);
   expect(box.y + box.height).toBeCloseTo(viewport.height, 0);
-  // A phone's tap on the header's empty space takes the framed chat to its top.
-  if (!isMobile) return;
-  await page.getByRole("banner").tap({ position: { x: viewport.width / 2, y: 2 } });
+  // The empty space in the header takes the framed chat to its top.
+  const bar = page.getByRole("banner");
+  const position = { x: viewport.width / 2, y: 2 };
+  if (isMobile) await bar.tap({ position });
+  else await bar.click({ position });
   await expect(page.frameLocator('iframe[title="Chat"]').getByRole("heading")).toHaveText("Top");
 });
 

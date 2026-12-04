@@ -2,6 +2,7 @@ import {
   ActionIcon,
   Button,
   Group,
+  Menu,
   ScrollArea,
   SegmentedControl,
   Stack,
@@ -11,7 +12,7 @@ import {
 } from "@mantine/core";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type SetStateAction, useEffect, useId, useRef, useState } from "react";
-import { Navigate, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 
 import { dreamCardCounts } from "../../../../shared/dream";
 import { plural } from "../../../../shared/plural";
@@ -20,6 +21,7 @@ import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
+import { PopupTooltip } from "../../ui/PopupTooltip";
 import { ToolbarAction } from "../../ui/SectionToolbar";
 import { useFailureBanner } from "../../ui/useFailureBanner";
 import { usePhone } from "../../ui/usePhone";
@@ -107,6 +109,7 @@ const mediaLabels = { image: "Images", video: "Videos" };
 /** Dream's unseen results and comparisons and their related views. Review opens Gallery Review. */
 export function DreamPage() {
   const phone = usePhone();
+  const location = useLocation();
   const [media, setMedia] = useRemembered<DreamMedia>("dream-media", "image");
   const [dreamDecided, setDreamDecided] = useState<Set<string>>(() => new Set());
   const [returned, setReturned] = useState<DreamItem[]>([]);
@@ -221,6 +224,32 @@ export function DreamPage() {
                 onClick={() => setCreatingProject(true)}
               />
             )}
+            <Menu position="bottom-end">
+              <PopupTooltip label="Dream Menu">
+                <Menu.Target>
+                  <ActionIcon variant="subtle" color="gray" aria-label="Dream Menu">
+                    <icons.more size={18} />
+                  </ActionIcon>
+                </Menu.Target>
+              </PopupTooltip>
+              <Menu.Dropdown>
+                {[
+                  { page: "dream", label: "Dream Settings", icon: icons.settings },
+                  { page: "learnt-taste", label: "Learnt From Your Ratings", icon: icons.like },
+                  { page: "taste", label: "Taste", icon: icons.taste },
+                ].map(({ page, label, icon: Icon }) => (
+                  <Menu.Item
+                    key={page}
+                    component={Link}
+                    to={`/settings#${page}`}
+                    state={{ backgroundLocation: location }}
+                    leftSection={<Icon size={16} />}
+                  >
+                    {label}
+                  </Menu.Item>
+                ))}
+              </Menu.Dropdown>
+            </Menu>
           </Group>
         </Group>
       </div>

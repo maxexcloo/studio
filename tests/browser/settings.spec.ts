@@ -25,8 +25,10 @@ test("Settings follow the settled section order and run maintenance and worker r
     if (new URL(request.url()).pathname === "/api/services/status") statusReads++;
   });
   await page.goto("/settings");
-  // Personal, then Administration, each by name, with About last.
+  // Insights, Personal and Administration, each by name, with About last.
   const order = [
+    "Learnt From Your Ratings",
+    "Usage Statistics",
     "Account",
     "Dream",
     "Preferences",
@@ -37,6 +39,7 @@ test("Settings follow the settled section order and run maintenance and worker r
     "Users",
     "Where Work Runs",
     "Workers",
+    "Keyboard Shortcuts",
     "About",
   ];
   if ((page.viewportSize()?.width || 1440) < 768) {
@@ -50,7 +53,7 @@ test("Settings follow the settled section order and run maintenance and worker r
   if ((page.viewportSize()?.width || 1440) >= 768)
     await expect(
       page.getByRole("group", { name: "Administration", exact: true }).getByRole("link"),
-    ).toHaveText(order.slice(4, -1));
+    ).toHaveText(order.slice(6, -2));
   await section(page, "Settings", "Studio");
   const danger = page.getByRole("region", { name: "Danger Zone", exact: true });
   const owners = danger.getByRole("combobox", { name: "Whose Failed Items", exact: true });
@@ -75,6 +78,10 @@ test("Settings follow the settled section order and run maintenance and worker r
   const before = statusReads;
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await expect.poll(() => statusReads).toBeGreaterThan(before);
+  await section(page, "Settings", "Keyboard Shortcuts");
+  for (const label of ["Compare", "Composer", "Dream", "Gallery", "Viewer"]) {
+    await expect(page.getByRole("region", { name: label, exact: true })).toBeVisible();
+  }
 });
 
 test("Gallery Captions in Settings › Studio catches up, shows its progress and stops", async ({

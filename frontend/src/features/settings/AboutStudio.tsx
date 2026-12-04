@@ -1,6 +1,5 @@
-import { Anchor, Group, Kbd, Stack, Text } from "@mantine/core";
+import { Anchor, Group, Stack, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { Fragment } from "react";
 
 import { homepage as repository } from "../../../../package.json";
 import { plural } from "../../../../shared/plural";
@@ -8,11 +7,7 @@ import { api } from "../../api";
 import { CopyButton } from "../../ui/CopyButton";
 import { icons } from "../../ui/icons";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
-import { type Shortcut, mod } from "../../ui/Shortcuts";
 import { StudioLogo } from "../../ui/StudioLogo";
-import { usePhone } from "../../ui/usePhone";
-import { dreamShortcuts } from "../dream/shortcuts";
-import { sideShortcuts, viewerShortcuts } from "../gallery/shortcuts";
 
 // Studio's lineage first, then what it runs on.
 const credits = [
@@ -42,17 +37,6 @@ const credits = [
     url: "https://hub.docker.com/r/stilldeadcode/radiance",
   },
 ];
-// Grouped by where each key works: the gallery, composer, the viewer, then Dream and Compare.
-const shortcuts: Shortcut[] = [
-  { keys: [["/"], [mod, "F"]], action: "Search the Gallery" },
-  { keys: [[mod, "Enter"]], action: "Generate" },
-  ...[...viewerShortcuts, ...sideShortcuts].map(({ keys, action }) => ({
-    keys,
-    action: `${action} in the Viewer`,
-  })),
-  ...dreamShortcuts.map(({ keys, action }) => ({ keys, action: `${action} in Dream` })),
-  { keys: [["1–9"], ["0"]], action: "Pick a Compare Winner" },
-];
 const link = (href: string, label: string) => (
   <Anchor href={href} target="_blank" rel="noopener noreferrer" size="sm">
     <Group gap={4} wrap="nowrap" component="span">
@@ -62,9 +46,8 @@ const link = (href: string, label: string) => (
   </Anchor>
 );
 
-/** Bug-report help, and on desktop the keyboard shortcuts; phones have no keyboard to use them with. */
+/** Bug-report help. */
 function Help() {
-  const phone = usePhone();
   // Read ahead so copying stays inside the tap, which Safari requires for the clipboard.
   const diagnostics = useQuery({
     queryKey: ["diagnostics"],
@@ -72,47 +55,21 @@ function Help() {
     staleTime: 60_000,
   });
   return (
-    <>
-      <SettingGroup title="Help">
-        <SettingRow
-          label="Copy Diagnostics"
-          description="Versions, system and GPU for a bug report; no prompts, images or file names."
-        >
-          <CopyButton
-            size="compact-sm"
-            text={diagnostics.data?.text || ""}
-            disabled={diagnostics.isPending}
-          />
-        </SettingRow>
-        <SettingRow label="Troubleshooting" description="Common errors and how to fix them.">
-          {link(`${repository}/blob/main/CONFIGURATION.md#troubleshooting`, "Troubleshooting")}
-        </SettingRow>
-      </SettingGroup>
-      {phone || (
-        <SettingGroup title="Keyboard Shortcuts">
-          {shortcuts.map((shortcut) => (
-            <SettingRow key={shortcut.action} label={shortcut.action}>
-              {shortcut.keys.map((combo, index) => (
-                <Fragment key={combo.join("+")}>
-                  {index > 0 && (
-                    <Text span size="xs" c="dimmed">
-                      or
-                    </Text>
-                  )}
-                  <Group gap={2} wrap="nowrap">
-                    {combo.map((key) => (
-                      <Kbd key={key} size="xs">
-                        {key}
-                      </Kbd>
-                    ))}
-                  </Group>
-                </Fragment>
-              ))}
-            </SettingRow>
-          ))}
-        </SettingGroup>
-      )}
-    </>
+    <SettingGroup title="Help">
+      <SettingRow
+        label="Copy Diagnostics"
+        description="Versions, system and GPU for a bug report; no prompts, images or file names."
+      >
+        <CopyButton
+          size="compact-sm"
+          text={diagnostics.data?.text || ""}
+          disabled={diagnostics.isPending}
+        />
+      </SettingRow>
+      <SettingRow label="Troubleshooting" description="Common errors and how to fix them.">
+        {link(`${repository}/blob/main/CONFIGURATION.md#troubleshooting`, "Troubleshooting")}
+      </SettingRow>
+    </SettingGroup>
   );
 }
 

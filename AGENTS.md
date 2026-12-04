@@ -253,7 +253,7 @@ recur across features.
 - Scope shortcuts to the active surface; do not capture typing, composition or
   another overlay. On desktop, Dream and the gallery viewer list their keys in
   a Shortcuts popover that ? also opens (`ShortcutsPopover`), from the lists
-  Settings › About shows. Right-click, the Menu key and Shift+F10 open the same
+  Settings › Keyboard Shortcuts shows. Right-click, the Menu key and Shift+F10 open the same
   context menu. Holds cancel on movement and their release opens nothing.
 
 ### Generation & Media

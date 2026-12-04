@@ -1,6 +1,6 @@
 import type { Shortcut } from "../../ui/Shortcuts";
 
-/** The keys the gallery viewer answers, as its shortcuts popover and Settings › About list them. */
+/** The keys the gallery viewer answers, as its shortcuts popover and Settings › Keyboard Shortcuts list them. */
 export const viewerShortcuts: Shortcut[] = [
   { keys: [["←"], ["→"]], action: "Previous or Next" },
   { keys: [["C"]], action: "Media Alone" },

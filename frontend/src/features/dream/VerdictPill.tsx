@@ -45,7 +45,7 @@ export function DeckUndo({ disabled, onClick }: { disabled: boolean; onClick: ()
 }
 
 /** A round verdict with its live name under it. */
-function VerdictButton({
+export function VerdictButton({
   verdict,
   label,
   description,

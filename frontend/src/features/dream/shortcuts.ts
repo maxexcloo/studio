@@ -1,7 +1,7 @@
 import { type Shortcut, mod } from "../../ui/Shortcuts";
 import { sideShortcuts } from "../gallery/shortcuts";
 
-/** The keys the Dream view answers, as its shortcuts popover and Settings › About list them. */
+/** The keys the Dream view answers, as its shortcuts popover and Settings › Keyboard Shortcuts list them. */
 export const dreamShortcuts: Shortcut[] = [
   { keys: [["X"]], action: "Pass" },
   { keys: [["F"]], action: "Like" },

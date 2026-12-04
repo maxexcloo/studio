@@ -14,6 +14,7 @@ import type { DreamPassReason } from "../../../../shared/dream";
 import { failure, post } from "../../api";
 import { darkScheme } from "../../theme";
 import type { MediaItem } from "../../types";
+import { ActionBarSurface } from "../../ui/ActionBar";
 import { LoadingState } from "../../ui/LoadingState";
 import { layerAbove } from "../../ui/popupClicks";
 import { usePhone, useTouch } from "../../ui/usePhone";
@@ -47,7 +48,7 @@ import {
   setAnswerPath,
 } from "./queries";
 import { type Direction, type Fly, useCardSwipe } from "./useCardSwipe";
-import { DeckUndo, VerdictPill } from "./VerdictPill";
+import { DeckUndo, VerdictButton, VerdictPill } from "./VerdictPill";
 import {
   type DeckVerdict,
   type Judgement,
@@ -594,6 +595,16 @@ export function DreamDeck({
               onDisplayed={recordView}
               {...cardProps}
             />
+            {bare && (
+              <ActionBarSurface aria-label="Full Screen Rating" className={classes.bareLike}>
+                <VerdictButton
+                  verdict="like"
+                  label={names.like}
+                  description={verdictDescriptions(top, picked, liked).like}
+                  onClick={() => void act("like")}
+                />
+              </ActionBarSurface>
+            )}
           </div>
           {!phone && details && (
             <ViewerDetails

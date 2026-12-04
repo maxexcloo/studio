@@ -184,7 +184,12 @@ export function AppHeader({ mode }: { mode: string }) {
       onClick={(event) => {
         const target = event.target as Element;
         // Clicks in the header's popups bubble here through their portals.
-        if (phone && event.currentTarget.contains(target) && !target.closest("a, button")) toTop();
+        if (
+          (phone || isChatPath(mode)) &&
+          event.currentTarget.contains(target) &&
+          !target.closest("a, button")
+        )
+          toTop();
       }}
     >
       <FinishedAway />
@@ -206,6 +211,7 @@ export function AppHeader({ mode }: { mode: string }) {
       </Group>
       <ModeSwitcher mode={mode} />
       <Group gap={phone ? 0 : "xs"} wrap="nowrap" className={classes.end}>
+        <AppearanceMenu />
         {/* Phones keep Library in the ⋯ menu. */}
         {!phone && (
           <Tooltip label="Library">
@@ -221,7 +227,6 @@ export function AppHeader({ mode }: { mode: string }) {
             </ActionIcon>
           </Tooltip>
         )}
-        <AppearanceMenu />
         <HeaderOptions />
       </Group>
     </Group>
