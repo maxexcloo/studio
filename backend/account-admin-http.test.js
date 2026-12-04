@@ -1,20 +1,18 @@
 import assert from "node:assert/strict";
-import { fork } from "node:child_process";
-import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
+
+import { startStudio } from "./fixtures/studio-process.ts";
 
 // An administrator and members of a group that grants Cloud Models, LoRAs and Uncensored Models.
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), "studio-account-admin-"));
-let child;
-let base = "";
+let studio;
 let admin = "";
 
 async function call(route, { method = "GET", body, cookie = "" } = {}) {
-  const response = await fetch(base + route, {
+  const response = await fetch(studio.url + route, {
     method,
     headers: { "content-type": "application/json", "x-studio": "1", cookie },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -51,26 +49,11 @@ before(async () => {
   sample.studio = { ...sample.studio, id: "uncensored", name: "Uncensored", uncensored: true };
   fs.mkdirSync(path.join(directory, "workflows"));
   fs.writeFileSync(path.join(directory, "workflows", "uncensored.json"), JSON.stringify(sample));
-  child = fork(fileURLToPath(new URL("./index.ts", import.meta.url)), [], {
-    env: {
-      PATH: process.env.PATH,
-      PORT: "0",
-      HOST: "127.0.0.1",
-      STUDIO_ENV_FILE: "/dev/null",
-      STUDIO_DATA_DIR: directory,
-      STUDIO_IMAGE_SEARCH: "0",
-      STUDIO_MULTI_USER: "1",
-      STUDIO_WORKERS: "[]",
-    },
-    stdio: ["ignore", "ignore", "ignore", "ipc"],
+  studio = await startStudio({
+    STUDIO_DATA_DIR: directory,
+    STUDIO_MULTI_USER: "1",
+    STUDIO_WORKERS: "[]",
   });
-  const [ready] = await Promise.race([
-    once(child, "message"),
-    once(child, "exit").then(() => {
-      throw new Error("The fixture exited before readiness.");
-    }),
-  ]);
-  base = ready.url.replace("localhost", "127.0.0.1");
   admin = (
     await call("/api/accounts/bootstrap", {
       method: "POST",
@@ -91,14 +74,12 @@ before(async () => {
 });
 
 after(async () => {
-  const stopped = child.exitCode === null ? once(child, "exit") : undefined;
-  child.kill("SIGTERM");
-  await stopped;
+  await studio?.stop();
   fs.rmSync(directory, { recursive: true, force: true });
 });
 
 test("a signed-out request is refused before its body is read", async () => {
-  const response = await fetch(base + "/api/preferences", {
+  const response = await fetch(studio.url + "/api/preferences", {
     method: "PATCH",
     headers: { "content-type": "application/json", "x-studio": "1" },
     body: "{ not json",

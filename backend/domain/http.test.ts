@@ -1,19 +1,40 @@
 import assert from "node:assert/strict";
-import { type ChildProcess, spawn } from "node:child_process";
-import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
-import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 
 import type { QueueJob } from "../../shared/queue.ts";
+import { startStudio } from "../fixtures/studio-process.ts";
+
 const { startDemoWorker } = await import(
   new URL("../fixtures/demo-worker.js", import.meta.url).href
 );
 
-const projectRoot = fileURLToPath(new URL("../../", import.meta.url));
+test("HTTP fixtures start on independent ports without a startup log", async (t) => {
+  const start = async () => {
+    const dataDir = mkdtempSync(path.join(os.tmpdir(), "studio-http-"));
+    let studio: Awaited<ReturnType<typeof startStudio>> | undefined;
+    t.after(async () => {
+      await studio?.stop();
+      rmSync(dataDir, { recursive: true, force: true });
+    });
+    studio = await startStudio({
+      NODE_ENV: "production",
+      STUDIO_DATA_DIR: dataDir,
+      STUDIO_MULTI_USER: "",
+      STUDIO_WORKERS: "[]",
+    });
+    return studio.url;
+  };
+  const [first, second] = await Promise.all([start(), start()]);
+  assert.notEqual(first, second);
+  for (const root of [first, second]) {
+    const response = await fetch(root + "/api/gallery");
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).items, []);
+  }
+});
 
 test(
   "HTTP generation admission saves a related image/refine/animate session and reopens after restart",
@@ -21,50 +42,18 @@ test(
   async () => {
     const dataDir = mkdtempSync(path.join(os.tmpdir(), "studio-http-"));
     const worker = await startDemoWorker(dataDir);
-    const reservation = net.createServer();
-    reservation.listen(0, "127.0.0.1");
-    await once(reservation, "listening");
-    const port = (reservation.address() as net.AddressInfo).port;
-    await new Promise<void>((resolve) => reservation.close(() => resolve()));
-    let child: ChildProcess | undefined;
-    const root = `http://127.0.0.1:${port}`;
-    async function start() {
-      child = spawn(process.execPath, ["backend/index.ts"], {
-        cwd: projectRoot,
-        env: {
-          ...process.env,
-          NODE_TEST_CONTEXT: "studio-http",
-          PORT: String(port),
-          STUDIO_ENV_FILE: "/dev/null",
-          STUDIO_DATA_DIR: dataDir,
-          STUDIO_IMAGE_SEARCH: "0",
-          STUDIO_WORKERS: JSON.stringify([
-            { id: "demo", url: worker.url, capabilities: ["image", "video"] },
-          ]),
-          STUDIO_MULTI_USER: "",
-        },
-        stdio: ["ignore", "pipe", "pipe"],
+    let studio: Awaited<ReturnType<typeof startStudio>> | undefined;
+    const start = () =>
+      startStudio({
+        NODE_TEST_CONTEXT: "studio-http",
+        STUDIO_DATA_DIR: dataDir,
+        STUDIO_WORKERS: JSON.stringify([
+          { id: "demo", url: worker.url, capabilities: ["image", "video"] },
+        ]),
+        STUDIO_MULTI_USER: "",
       });
-      await new Promise<void>((resolve, reject) => {
-        let output = "";
-        child!.stdout!.on("data", (chunk: Buffer) => {
-          output += chunk.toString();
-          if (output.includes(`http://localhost:${port}`)) resolve();
-        });
-        child!.once("error", reject);
-        child!.once("exit", (code) =>
-          reject(new Error(`Fixture exited before readiness (${code}).`)),
-        );
-      });
-    }
-    async function stop() {
-      if (!child || child.exitCode !== null) return;
-      const exit = once(child, "exit");
-      child.kill("SIGTERM");
-      await exit;
-    }
     async function api(route: string, method = "GET", body?: unknown): Promise<any> {
-      const response = await fetch(root + route, {
+      const response = await fetch(studio!.url + route, {
         method,
         headers: { "content-type": "application/json" },
         ...(body ? { body: JSON.stringify(body) } : {}),
@@ -92,7 +81,7 @@ test(
     // The demo worker's test workflows: each profile names its own workflow and model.
     const profile = (id: string) => ({ profileId: id, workflow: id, model: id });
     try {
-      await start();
+      studio = await start();
       const { session } = await api("/api/sessions", "POST", { title: "Image → Refine → Animate" });
       let parentJobId: string | undefined;
       let parentItemId: string | undefined;
@@ -131,8 +120,8 @@ test(
       assert.equal(legacy.jobId, "legacy-http-fixture");
       assert.equal(legacy.items.length, 1);
       await completed(legacy.jobId);
-      await stop();
-      await start();
+      await studio.stop();
+      studio = await start();
       const reopened = await Promise.all(
         ids.map(async (id) => ((await api(`/api/queue/${id}`)) as { job: QueueJob }).job),
       );
@@ -146,7 +135,7 @@ test(
         3,
       );
     } finally {
-      await stop();
+      await studio?.stop();
       await worker.close();
       rmSync(dataDir, { recursive: true, force: true });
     }

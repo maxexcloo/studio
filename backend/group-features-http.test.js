@@ -1,21 +1,19 @@
 import assert from "node:assert/strict";
-import { fork } from "node:child_process";
-import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
+
+import { startStudio } from "./fixtures/studio-process.ts";
 
 // A member of a group saved without Dream or Prompt Assistant settings, as groups were before they
 // existed, and a member of a group that turns both off.
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), "studio-group-features-"));
-let child;
-let base = "";
+let studio;
 const cookies = { member: "", limited: "" };
 
 async function call(route, { method = "GET", body, cookie = "" } = {}) {
-  const response = await fetch(base + route, {
+  const response = await fetch(studio.url + route, {
     method,
     headers: { "content-type": "application/json", cookie },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -25,26 +23,11 @@ async function call(route, { method = "GET", body, cookie = "" } = {}) {
 }
 
 before(async () => {
-  child = fork(fileURLToPath(new URL("./index.ts", import.meta.url)), [], {
-    env: {
-      PATH: process.env.PATH,
-      PORT: "0",
-      HOST: "127.0.0.1",
-      STUDIO_ENV_FILE: "/dev/null",
-      STUDIO_DATA_DIR: directory,
-      STUDIO_IMAGE_SEARCH: "0",
-      STUDIO_MULTI_USER: "1",
-      STUDIO_WORKERS: "[]",
-    },
-    stdio: ["ignore", "ignore", "ignore", "ipc"],
+  studio = await startStudio({
+    STUDIO_DATA_DIR: directory,
+    STUDIO_MULTI_USER: "1",
+    STUDIO_WORKERS: "[]",
   });
-  const [ready] = await Promise.race([
-    once(child, "message"),
-    once(child, "exit").then(() => {
-      throw new Error("The fixture exited before readiness.");
-    }),
-  ]);
-  base = ready.url.replace("localhost", "127.0.0.1");
   const { cookie: admin } = await call("/api/accounts/bootstrap", {
     method: "POST",
     body: { username: "administrator", password: "fixture administrator password" },
@@ -84,9 +67,7 @@ before(async () => {
 });
 
 after(async () => {
-  const stopped = child.exitCode === null ? once(child, "exit") : undefined;
-  child.kill("SIGTERM");
-  await stopped;
+  await studio?.stop();
   fs.rmSync(directory, { recursive: true, force: true });
 });
 
