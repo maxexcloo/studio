@@ -97,6 +97,7 @@ function verdictDescriptions(card: DeckCard, picked: number[], liked: number[]) 
  */
 export function DreamDeck({
   items,
+  titleTarget,
   setDecided,
   history,
   setHistory,
@@ -108,6 +109,7 @@ export function DreamDeck({
   empty,
 }: {
   items: DreamItem[];
+  titleTarget?: HTMLElement | null;
   setDecided: Dispatch<SetStateAction<Set<string>>>;
   history: Judgement[];
   setHistory: Dispatch<SetStateAction<Judgement[]>>;
@@ -469,6 +471,7 @@ export function DreamDeck({
               extras={
                 !bare && (
                   <CardExtras
+                    atTop={!!titleTarget}
                     phone={phone}
                     toggleBare={toggleBare}
                     shortcuts={shortcuts}
@@ -506,6 +509,7 @@ export function DreamDeck({
                   </ActionBarSurface>
                 )
               }
+              titleTarget={titleTarget}
               onDisplayed={recordView}
               {...cardProps}
             />
