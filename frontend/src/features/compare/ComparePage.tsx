@@ -32,6 +32,7 @@ import { useFailureBanner } from "../../ui/useFailureBanner";
 import { usePhone } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
 import { inboxQuery } from "../dream/queries";
+import { itemAction } from "../gallery/itemActions";
 import type { ComparisonImage } from "../gallery/MediaComparison";
 import { mediaSource } from "../gallery/mediaSource";
 import { MediaTile } from "../gallery/MediaTile";
@@ -96,7 +97,7 @@ function variantRuns(variants: Comparison["variants"]) {
 
 /**
  * A compare set side by side, labelled by what sets each variant apart: pick the winner (liking it), take one
- * into the composer (Use This), or bring them all back to change one (Compare Again).
+ * into the composer (Recreate in Composer), or bring them all back to change one (Compare Again).
  */
 export function ComparePage() {
   const { id } = useParams();
@@ -147,6 +148,7 @@ function ComparisonWorkspace({ id }: { id: string }) {
   const [pair, setPair] = useState<[string, string]>();
   const track = useRef<HTMLDivElement>(null);
   const open = useRef<HTMLButtonElement>(null);
+  const openedFromDock = useRef(false);
   const detailsButton = useRef<HTMLButtonElement>(null);
   const scrollToVariant = (index: number) => {
     const row = track.current;
@@ -348,7 +350,10 @@ function ComparisonWorkspace({ id }: { id: string }) {
           pressed={layout === "side" ? active === index : undefined}
           onOpen={() => {
             if (layout === "side") select(index);
-            else if (item.status === "done" && item.url) setPreview(item);
+            else if (item.status === "done" && item.url) {
+              openedFromDock.current = false;
+              setPreview(item);
+            }
           }}
           onTryAgain={(failed) => tryAgain([failed.jobId || ""]).then(() => undefined)}
           onMenu={() => {
@@ -381,7 +386,9 @@ function ComparisonWorkspace({ id }: { id: string }) {
       )}
     </div>
   );
-  const useLabel = item?.type === "video" ? "Use This Video" : "Use This Image";
+  const recreate = itemAction("prompt-composer");
+  const pickLabel = label && (won ? `Clear Winner ${label}` : `Pick ${label} as Winner`);
+  const trophy = <icons.winner size={16} fill={won ? "currentColor" : "none"} />;
   return (
     <div
       className={classes.page}
@@ -458,7 +465,7 @@ function ComparisonWorkspace({ id }: { id: string }) {
                 color="gray"
                 aria-label="Show in Gallery"
               >
-                {kind === "video" ? <icons.video size={18} /> : <icons.image size={18} />}
+                <icons.gallery size={18} />
               </ActionIcon>
             </Tooltip>
           )}
@@ -664,41 +671,51 @@ function ComparisonWorkspace({ id }: { id: string }) {
               <icons.details size={18} />
             </ActionIcon>
           </Tooltip>
-          {layout !== "scroll" && (
+          <Tooltip label="Open">
             <Button
               ref={open}
               variant="subtle"
               color="gray"
               size="sm"
-              aria-label={label && `Open ${label}`}
+              px={phone ? "xs" : undefined}
+              aria-label="Open"
+              aria-description={label}
               disabled={!ready}
-              onClick={() => item && setPreview(item)}
+              onClick={() => {
+                if (!item) return;
+                openedFromDock.current = true;
+                setPreview(item);
+              }}
             >
-              Open
+              {phone ? <icons.preview size={18} /> : "Open"}
             </Button>
-          )}
+          </Tooltip>
           <Button
             variant="default"
             size="sm"
-            aria-label={label && `${useLabel}: ${label}`}
+            px={phone ? "xs" : undefined}
+            aria-description={label}
             disabled={!ready || use.isPending}
             onClick={() => item && use.mutate(item)}
           >
-            {phone ? (item?.type === "video" ? "Use Video" : "Use Image") : useLabel}
+            {recreate.label}
           </Button>
           {!dream && (
-            <Button
-              size="sm"
-              radius="xl"
-              leftSection={<icons.winner size={16} fill={won ? "currentColor" : "none"} />}
-              variant={won ? "light" : "filled"}
-              aria-label={label && (won ? `Clear Winner ${label}` : `Pick ${label} as Winner`)}
-              aria-pressed={won}
-              disabled={!ready || choose.isPending}
-              onClick={() => item && choose.mutate(item)}
-            >
-              {won ? "Winner" : "Pick"}
-            </Button>
+            <Tooltip label={pickLabel}>
+              <Button
+                size="sm"
+                px={phone ? "xs" : undefined}
+                radius="xl"
+                leftSection={phone ? undefined : trophy}
+                variant={won ? "light" : "filled"}
+                aria-label={pickLabel ?? "Pick as Winner"}
+                aria-pressed={won}
+                disabled={!ready || choose.isPending}
+                onClick={() => item && choose.mutate(item)}
+              >
+                {phone ? trophy : won ? "Winner" : "Pick"}
+              </Button>
+            </Tooltip>
           )}
         </div>
       </div>
@@ -718,7 +735,9 @@ function ComparisonWorkspace({ id }: { id: string }) {
               const tile = track.current?.querySelector<HTMLElement>(
                 `[data-media-id="${CSS.escape(item.id)}"]`,
               );
-              (tile ?? open.current)?.focus({ preventScroll: true });
+              (openedFromDock.current ? open.current : (tile ?? open.current))?.focus({
+                preventScroll: true,
+              });
             });
           }}
         />

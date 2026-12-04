@@ -70,7 +70,16 @@
 }
 
 .grid .variant[data-active] {
-  box-shadow: inset 0 -2px var(--mantine-primary-color-filled);
+  position: relative;
+}
+
+.grid .variant[data-active]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 2px solid var(--mantine-primary-color-filled);
+  pointer-events: none;
 }
 
 .variant {
@@ -223,6 +232,10 @@
 
 :where(:root[data-phone]) .header {
   grid-template: "identity actions" auto "layout layout" auto / minmax(0, 1fr) auto;
+}
+
+:where(:root[data-phone]) .dock {
+  gap: 4px;
 }
 
 :where(:root[data-phone]) .workspace {

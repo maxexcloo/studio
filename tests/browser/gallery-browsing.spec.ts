@@ -3010,7 +3010,8 @@ test("Comparisons open all variants and filter by the comparison rating", async 
     "aria-pressed",
     "true",
   );
-  await expect(page.getByRole("button", { name: "Open 30 Steps", exact: true })).toBeVisible();
+  const openVariant = page.getByRole("button", { name: "Open", exact: true });
+  await expect(openVariant).toHaveAccessibleDescription("30 Steps");
   await expect(page.getByRole("button", { name: /^(Pick|Clear Winner)/ })).toHaveCount(0);
   const dislike = page.getByRole("button", { name: "Dislike Comparison", exact: true });
   await dislike.click();
@@ -3057,7 +3058,7 @@ test("Comparisons open all variants and filter by the comparison rating", async 
   await expect(page).toHaveURL(/\/compare\/compare-1$/);
   for (const label of ["Variant A", "Variant B"]) {
     await page.getByRole("button", { name: `Show ${label}`, exact: true }).click();
-    await expect(page.getByRole("button", { name: `Open ${label}`, exact: true })).toBeVisible();
+    await expect(openVariant).toHaveAccessibleDescription(label);
   }
   const like = page.getByRole("button", { name: "Like Comparison", exact: true });
   await like.click();
