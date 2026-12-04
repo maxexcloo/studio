@@ -99,6 +99,7 @@ export default function StreamSpace() {
             live={live && !focus}
             onClearTarget={() => setTarget(undefined)}
             onLiveChange={setLive}
+            preview
             onSent={() => !focus && toTop()}
             target={target ? jobs[target] : undefined}
           />
@@ -146,7 +147,11 @@ export default function StreamSpace() {
           </>
         ) : (
           entries.map((entry) =>
-            entry.type === "run" ? grid(entry) : <Bubble key={entry.id} message={entry} />,
+            entry.type === "message" ? (
+              <Bubble key={entry.id} message={entry} />
+            ) : entry.draft ? null : (
+              grid(entry)
+            ),
           )
         )}
       </div>

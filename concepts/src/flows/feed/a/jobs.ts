@@ -2,75 +2,31 @@
 // done or failed, timed with one-shot timers. Stands in for Radiance's SSE job events.
 import { useSyncExternalStore } from "react";
 
-import { catalogue, type MediaItem } from "@/media/catalogue";
+import type { MediaItem } from "@/media/catalogue";
 
-export type Aspect = "landscape" | "portrait" | "square" | "wide";
-export type Settings = { aspect: Aspect; count: number; kind: "image" | "video"; model: string };
-export type Action = "animate" | "create" | "edit" | "extend" | "remix" | "vary";
-export type Job = {
-  error?: string;
-  id: string;
-  item: MediaItem;
-  liked?: boolean;
-  progress: number;
-  retried?: boolean;
-  runId: string;
-  status: "done" | "failed" | "running" | "waiting";
-  upscale?: boolean;
-};
-export type Run = {
-  action: Action;
-  draft?: boolean;
-  id: string;
-  jobs: string[];
-  /** The job this run iterates on. */
-  parent?: string;
-  prompt: string;
-  refs: MediaItem[];
-  settings: Settings;
-  type: "run";
-};
-export type Message = { id: string; role: "model" | "user"; text: string; type: "message" };
-export type Entry = Message | Run;
+import {
+  type Action,
+  type Aspect,
+  ASPECTS,
+  DEFAULTS,
+  type Entry,
+  hash,
+  type Job,
+  type Message,
+  pick,
+  type Run,
+  type Settings,
+} from "./results";
+
+export type { Action, Aspect, Entry, Job, Message, Run, Settings } from "./results";
+export { DEFAULTS } from "./results";
+
 type Snapshot = { entries: Entry[]; jobs: Record<string, Job>; paused: boolean; queue: string[] };
 
 const CONCURRENCY = 2;
 const TICK = 240;
-const ASPECTS: Record<Aspect, (ratio: number) => boolean> = {
-  landscape: (ratio) => Math.abs(ratio - 3 / 2) < 0.01,
-  portrait: (ratio) => Math.abs(ratio - 2 / 3) < 0.01,
-  square: (ratio) => ratio === 1,
-  wide: (ratio) => Math.abs(ratio - 16 / 9) < 0.01,
-};
-export const DEFAULTS: Settings = {
-  aspect: "portrait",
-  count: 4,
-  kind: "image",
-  model: "Flux Dev",
-};
-
 let serial = 0;
 const nextId = (prefix: string) => `${prefix}-${++serial}`;
-const hash = (text: string) =>
-  [...text].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) >>> 0, 7);
-
-/** Distinct results for a run: matching kind and aspect, near the source's colours if any. */
-function pick(settings: Settings, seed: string, count: number, near?: MediaItem) {
-  const kind = catalogue.filter((item) => item.kind === settings.kind);
-  const sized = kind.filter((item) => ASPECTS[settings.aspect](item.width / item.height));
-  let pool = settings.kind === "image" && sized.length > 0 ? sized : kind;
-  if (near) {
-    const distance = (item: MediaItem) => {
-      const delta = Math.abs(item.hues[0] - near.hues[0]) % 360;
-      return Math.min(delta, 360 - delta);
-    };
-    pool = pool.filter((item) => item.id !== near.id).toSorted((a, b) => distance(a) - distance(b));
-    pool = pool.slice(0, Math.max(count + 2, 6));
-  }
-  const start = hash(seed);
-  return Array.from({ length: count }, (_, index) => pool[(start + index) % pool.length]!);
-}
-
 let state: Snapshot = { entries: [], jobs: {}, paused: false, queue: [] };
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -194,8 +150,9 @@ export function extendRun(runId: string, count: number) {
   set({ entries, jobs, queue: [...state.queue, ...ids] });
 }
 
-/** Removes a run (a replaced live draft) and its unfinished work. */
+/** Removes a live draft that was replaced; a draft that was kept stays. */
 export function discard(runId: string) {
+  if (!runs(state.entries).some((run) => run.id === runId && run.draft)) return;
   const queue = state.queue.filter((id) => state.jobs[id]?.runId !== runId);
   const jobs = Object.fromEntries(
     Object.entries(state.jobs).filter(([, job]) => job.runId !== runId),
@@ -245,30 +202,35 @@ export const upscale = (jobId: string) => patch(jobId, { upscale: true });
 const WANTS_MEDIA =
   /\b(make|draw|show|create|generate|imagine|render|paint|picture|image|video)\b/i;
 
-/** The bar's chat mode: a model that answers and, when asked, generates. */
+/**
+ * The bar's chat mode: a model that answers and, when asked, generates. The reply's box and its
+ * work are placed at once, so nothing moves when the text arrives.
+ */
 export function say(text: string, settings: Settings) {
-  set({
-    entries: [{ id: nextId("message"), role: "user", text, type: "message" }, ...state.entries],
-  });
-  setTimeout(() => {
-    const subject =
-      text.replace(WANTS_MEDIA, "").replace(/^\W+/, "").trim() || "a quiet harbour at dawn";
-    const generates = WANTS_MEDIA.test(text);
-    const reply = generates
+  const subject =
+    text.replace(WANTS_MEDIA, "").replace(/^\W+/, "").trim() || "a quiet harbour at dawn";
+  const prompt = `${subject}, soft rim light, 35 mm film grain`;
+  const generates = WANTS_MEDIA.test(text);
+  const runId = generates ? generate({ prompt, settings: { ...settings, count: 2 } }) : undefined;
+  const reply: Message = {
+    id: nextId("message"),
+    pending: true,
+    role: "model",
+    text: generates
       ? `Here are two takes on “${subject}”, one literal and one looser. Tap either to keep going.`
-      : `I would try “${subject}, soft rim light, 35 mm film grain”. Ask me to make it and I will.`;
+      : `I would try “${prompt}”. Ask me to make it and I will.`,
+    type: "message",
+  };
+  const user: Message = { id: nextId("message"), role: "user", text, type: "message" };
+  set({ entries: [reply, user, ...state.entries] });
+  setTimeout(() => {
     set({
-      entries: [
-        { id: nextId("message"), role: "model", text: reply, type: "message" },
-        ...state.entries,
-      ],
+      entries: state.entries.map((entry) =>
+        entry.id === reply.id ? { ...reply, pending: false } : entry,
+      ),
     });
-    if (generates)
-      generate({
-        prompt: `${subject}, soft rim light, 35 mm film grain`,
-        settings: { ...settings, count: 2 },
-      });
   }, 700);
+  return runId;
 }
 
 /** Brings an existing item (from Gallery) in as a finished job to iterate on. */

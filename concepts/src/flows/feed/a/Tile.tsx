@@ -21,7 +21,7 @@ function status(job: Job) {
 
 type TileProps = {
   job: Job;
-  /** Fills its box instead of reserving the item's ratio (rails, trays). */
+  /** Fills its box instead of reserving the item's ratio, with compact controls (trays). */
   fill?: boolean;
   /** Full resolution, and video plays: for the one result in focus. */
   full?: boolean;
@@ -76,16 +76,36 @@ export function Tile({ fill, full, job, label, onPress, selected }: TileProps) {
       {(job.status === "waiting" || job.status === "running") && (
         <>
           <span className={styles.meter} />
-          <span className={styles.status}>{text}</span>
-          <span className={styles.corner}>
-            <IconButton icon="close" label="Cancel" onPress={() => cancel(job.id)} tone="media" />
-          </span>
+          {!fill && (
+            <>
+              <span className={styles.status}>{text}</span>
+              <span className={styles.corner}>
+                <IconButton
+                  icon="close"
+                  label="Cancel"
+                  onPress={() => cancel(job.id)}
+                  tone="media"
+                />
+              </span>
+            </>
+          )}
         </>
       )}
       {job.status === "failed" && (
         <span className={styles.failed} role="alert">
-          <span>{job.error}</span>
-          <Button onPress={() => retry(job.id)}>Retry</Button>
+          {fill ? (
+            <IconButton
+              icon="warning"
+              label={`Retry: ${job.error}`}
+              onPress={() => retry(job.id)}
+              tone="media"
+            />
+          ) : (
+            <>
+              <span>{job.error}</span>
+              <Button onPress={() => retry(job.id)}>Retry</Button>
+            </>
+          )}
         </span>
       )}
     </div>

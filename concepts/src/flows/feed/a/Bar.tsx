@@ -2,8 +2,9 @@ import { useEffect, useRef } from "react";
 
 import { Composer, useHost } from "@/core";
 
-import { commit, discard, generate, type Job, say } from "./jobs";
+import { commit, discard, generate, type Job, runs, say, useJobs } from "./jobs";
 import { type ComposerState, Options } from "./Options";
+import { Tile } from "./Tile";
 
 import styles from "./feed.module.css";
 
@@ -19,12 +20,23 @@ type BarProps = {
   onLiveChange?: (live: boolean) => void;
   /** Called with the new run's id, or undefined for a chat message. */
   onSent?: (runId?: string) => void;
+  /** Shows the live draft in a strip above the bar, out of the feed's flow, so nothing shifts. */
+  preview?: boolean;
   target?: Job;
 };
 
 /** The always-present prompt bar: imagine, edit a target, or chat with a model that generates. */
-export function Bar({ composer, live, onClearTarget, onLiveChange, onSent, target }: BarProps) {
-  const { prompt } = useHost();
+export function Bar({
+  composer,
+  live,
+  onClearTarget,
+  onLiveChange,
+  onSent,
+  preview,
+  target,
+}: BarProps) {
+  const { prompt, setPrompt } = useHost();
+  const { entries, jobs } = useJobs();
   const { mode, refs, settings } = composer;
   const draft = useRef<{ id: string; prompt: string }>(undefined);
   const sent = useRef(onSent);
@@ -52,8 +64,7 @@ export function Bar({ composer, live, onClearTarget, onLiveChange, onSent, targe
 
   const submit = (text: string) => {
     if (mode === "chat") {
-      say(text, settings);
-      onSent?.();
+      onSent?.(say(text, settings));
       return;
     }
     let runId: string;
@@ -74,15 +85,38 @@ export function Bar({ composer, live, onClearTarget, onLiveChange, onSent, targe
     onSent?.(runId);
   };
 
+  const strip =
+    runs(entries)
+      .find((run) => run.draft)
+      ?.jobs.flatMap((id) => jobs[id] ?? []) ?? [];
+  const keep = () => {
+    submit(prompt.trim());
+    setPrompt("");
+  };
+
   const placeholder =
     mode === "chat"
-      ? "Message Qwen; it can generate too"
+      ? "Message Qwen"
       : target
         ? "Describe a change"
         : "Describe anything to imagine";
 
   return (
     <div className={styles.contents} data-feed-bar>
+      {preview && strip.length > 0 && (
+        <div aria-label="Live Preview" className={styles.tray} role="list">
+          {strip.map((job) => (
+            <div className={styles.thumb} key={job.id} role="listitem">
+              <Tile
+                fill
+                job={job}
+                label={`Keep ${job.item.title}`}
+                onPress={job.status === "done" ? keep : undefined}
+              />
+            </div>
+          ))}
+        </div>
+      )}
       <Composer
         label={mode === "chat" ? "Message" : "Prompt"}
         onSubmit={submit}

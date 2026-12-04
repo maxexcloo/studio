@@ -68,9 +68,13 @@
   inline-size: 100%;
 }
 
-.tile[data-selected] {
-  outline: calc(var(--space-px) * 3) solid var(--color-accent);
-  outline-offset: calc(var(--space-px) * -3);
+.tile[data-selected]::after {
+  border: calc(var(--space-px) * 3) solid var(--color-accent);
+  border-radius: inherit;
+  content: "";
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
 }
 
 .press {
@@ -246,6 +250,26 @@
   padding: var(--space-2) var(--space-4);
 }
 
+.bubble[data-pending] {
+  position: relative;
+}
+
+.bubble span {
+  transition-duration: var(--duration-base);
+  transition-property: opacity;
+}
+
+.bubble[data-pending] span {
+  opacity: 0;
+}
+
+.bubble[data-pending]::after {
+  color: var(--color-text-muted);
+  content: "Thinking…";
+  inset: var(--space-2) var(--space-4);
+  position: absolute;
+}
+
 .bubble[data-role="user"] {
   background: var(--color-fill-strong);
   justify-self: end;
@@ -270,4 +294,36 @@
   display: grid;
   gap: var(--space-1);
   grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-16) * 1.5), 1fr));
+}
+
+.tile[data-fill] .failed {
+  padding: var(--space-0);
+}
+
+/* Work in a compact contained row above the bar: the live preview, or C's tray. */
+.tray {
+  display: flex;
+  gap: var(--space-1);
+  margin-inline: auto;
+  max-inline-size: var(--measure);
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  padding-inline: var(--space-2);
+  scrollbar-width: none;
+}
+
+.tray:empty {
+  display: none;
+}
+
+.thumb {
+  aspect-ratio: 3 / 4;
+  block-size: var(--space-16);
+  flex: none;
+}
+
+@media (height <= 500px) {
+  .thumb {
+    block-size: var(--space-10);
+  }
 }
