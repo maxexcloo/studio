@@ -34,8 +34,9 @@ const fineKeyboard = () => matchMedia("(pointer: fine)").matches;
 
 /**
  * The always-present composer. Collapsed it is one line; focused or holding text it shows its
- * options floating above it, so expanding never moves content. Send is the state's one filled
- * primary. Enter sends with a hardware keyboard.
+ * options floating above it, so expanding never moves content. Sending hides them again until
+ * the next keystroke. Send is the state's one filled primary. Enter sends with a hardware
+ * keyboard.
  */
 export function PromptBar({
   label,
@@ -48,13 +49,15 @@ export function PromptBar({
   tools,
   value,
 }: PromptBarProps) {
-  const [focused, setFocused] = useState(false);
-  const expanded = focused || value.length > 0;
+  const [open, setOpen] = useState(false);
+  const expanded = open || value.length > 0;
   const canSend = value.trim().length > 0 && !pending;
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (canSend) onSubmit(value.trim());
+    if (!canSend) return;
+    setOpen(false);
+    onSubmit(value.trim());
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Enter" && !event.shiftKey && fineKeyboard()) submit(event);
@@ -72,8 +75,8 @@ export function PromptBar({
     <form
       className={styles.bar}
       data-expanded={expanded || undefined}
-      onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && setFocused(false)}
-      onFocus={() => setFocused(true)}
+      onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && setOpen(false)}
+      onFocus={() => setOpen(true)}
       onSubmit={submit}
     >
       {/* Pressing an option keeps focus (and the keyboard) in the input. */}
@@ -88,7 +91,15 @@ export function PromptBar({
       )}
       <div className={styles.pill}>
         {tools}
-        <TextField aria-label={label} className={styles.field} onChange={onChange} value={value}>
+        <TextField
+          aria-label={label}
+          className={styles.field}
+          onChange={(next) => {
+            setOpen(true);
+            onChange(next);
+          }}
+          value={value}
+        >
           <TextArea
             className={styles.input}
             onKeyDown={onKeyDown}
