@@ -1,4 +1,4 @@
-import { Button, Icon, IconButton } from "@/kit";
+import { Button, Icon, IconToggle } from "@/kit";
 import { describe } from "@/plugins/dream/cards";
 import { CardView } from "@/plugins/dream/CardView";
 import type { Dream } from "@/plugins/dream/engine";
@@ -13,7 +13,6 @@ type ForYouProps = { dream: Dream; onTaste: () => void };
  * more arrive. A verdict stays on its card with its own Undo; the card never changes size.
  */
 export function ForYou({ dream, onTaste }: ForYouProps) {
-  const paused = dream.state === "paused";
   const headline = {
     dreaming: dream.phase,
     failed: "Couldn’t make the next piece",
@@ -35,10 +34,12 @@ export function ForYou({ dream, onTaste }: ForYouProps) {
             </span>
           </span>
         </button>
-        <IconButton
-          icon={paused ? "dream" : "pause"}
-          label={paused ? "Resume Dream" : "Pause Dream"}
-          onPress={paused ? dream.resume : dream.pause}
+        <IconToggle
+          icon="pause"
+          isSelected={dream.state !== "paused"}
+          label="Dreaming"
+          onChange={(on) => (on ? dream.resume() : dream.pause())}
+          selectedIcon="dream"
         />
       </div>
       {dream.stream.map((card) => {

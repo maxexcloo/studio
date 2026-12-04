@@ -34,6 +34,7 @@
 
 .tile {
   align-items: center;
+  block-size: 100%;
   container-type: size;
   display: flex;
   justify-content: center;

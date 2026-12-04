@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { ItemActions } from "@/core";
-import { Button, Grid, IconButton, Menu, Surface, TopBar, Viewer } from "@/kit";
+import { Grid, IconButton, Menu, Segmented, Surface, TopBar, Viewer } from "@/kit";
 import { catalogue } from "@/media/catalogue";
 import { useDream } from "@/plugins/dream/engine";
 import { dreamMenu, runDreamMenu } from "@/plugins/dream/menu";
@@ -11,7 +11,10 @@ import { ForYou } from "./ForYou";
 
 import styles from "./GallerySpace.module.css";
 
-type Tab = "foryou" | "library";
+const TABS = [
+  { id: "foryou", label: "For You" },
+  { id: "library", label: "Library" },
+];
 
 /**
  * Gallery with Dream as a For You feed beside the Library. What you keep in For You lands at
@@ -19,7 +22,7 @@ type Tab = "foryou" | "library";
  */
 export default function GallerySpace() {
   const dream = useDream({ buffer: 3 });
-  const [tab, setTab] = useState<Tab>("foryou");
+  const [tab, setTab] = useState("foryou");
   const [sheet, setSheet] = useState<SheetId>();
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
@@ -47,16 +50,8 @@ export default function GallerySpace() {
         />
       }
     >
-      <div className={styles.tabs} role="group" aria-label="Gallery View">
-        <Button onPress={() => setTab("foryou")} variant={tab === "foryou" ? "secondary" : "plain"}>
-          For You
-        </Button>
-        <Button
-          onPress={() => setTab("library")}
-          variant={tab === "library" ? "secondary" : "plain"}
-        >
-          Library
-        </Button>
+      <div className={styles.tabs}>
+        <Segmented label="Gallery View" onChange={setTab} segments={TABS} value={tab} />
       </div>
       {tab === "foryou" ? (
         <ForYou dream={dream} onTaste={() => setSheet("taste")} />

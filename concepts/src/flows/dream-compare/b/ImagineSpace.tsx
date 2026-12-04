@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Composer } from "@/core";
-import { BottomBar, Button, Icon, IconButton, Menu, Surface, TopBar } from "@/kit";
+import { BottomBar, Button, Icon, IconButton, IconToggle, Menu, Surface, TopBar } from "@/kit";
 import { describe } from "@/plugins/dream/cards";
 import { CardView } from "@/plugins/dream/CardView";
 import { useDream } from "@/plugins/dream/engine";
@@ -34,7 +34,7 @@ const WINDOW = 2;
  * moves on by itself. A new prompt re-centres Dream on the new idea.
  */
 export default function ImagineSpace() {
-  const dream = useDream({ buffer: 2, idea: IDEA });
+  const dream = useDream({ announce: true, buffer: 2, idea: IDEA });
   const [sheet, setSheet] = useState<SheetId>();
   const feed = useRef<HTMLDivElement>(null);
   const target = useRef<number>(undefined);
@@ -103,10 +103,12 @@ export default function ImagineSpace() {
             </Menu>
           }
           leading={
-            <IconButton
-              icon={on ? "pause" : "dream"}
-              label={on ? "Turn Dream Off" : "Turn Dream On"}
-              onPress={on ? dream.pause : dream.resume}
+            <IconToggle
+              icon="pause"
+              isSelected={on}
+              label={TOGGLE.label}
+              onChange={(next) => (next ? dream.resume() : dream.pause())}
+              selectedIcon="dream"
               tone="media"
             />
           }
@@ -146,9 +148,8 @@ export default function ImagineSpace() {
         <div className={styles.status}>
           <button className={styles.pill} onClick={() => setSheet("taste")} type="button">
             <Icon name="dream" size="small" />
-            <span data-toast={dream.toast ? "" : undefined} key={dream.toast?.id}>
-              {dream.toast?.text ??
-                (on ? `${dream.phase} · ${dream.made} of ${dream.limit} today` : "Dream is off")}
+            <span>
+              {on ? `${dream.phase} · ${dream.made} of ${dream.limit} today` : "Dream is off"}
             </span>
           </button>
           {dream.canUndo && (

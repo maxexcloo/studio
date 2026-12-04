@@ -1,6 +1,8 @@
 // A simulated Dream engine: an append-only stream of cards, optimistic verdicts with undo, a
 // daily quota and every non-ready state. No network.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import { toast } from "@/kit";
 
 import {
   type Card,
@@ -15,21 +17,21 @@ import {
 
 export type Status = "dreaming" | "failed" | "offline" | "paused" | "quota";
 export type Preview = "exploring" | "learning" | Status;
-export type Toast = { id: number; text: string };
 
 const MAKE_MS = 1800;
-const TOAST_MS = 5000;
 /** Verdicts before Dream starts exploring beyond what you keep. */
 export const WARM_UP = 5;
 
 type DreamOptions = {
+  /** Reports each verdict in a toast with Undo, where the verdict is not shown in place. */
+  announce?: boolean;
   /** Unrated cards Dream keeps ready after the current position before it pauses making. */
   buffer: number;
   /** Starts from your own piece on this idea instead of Dream's first picks. */
   idea?: string;
 };
 
-export function useDream({ buffer, idea: initialIdea = "" }: DreamOptions) {
+export function useDream({ announce = false, buffer, idea: initialIdea = "" }: DreamOptions) {
   const [idea, setIdea] = useState(initialIdea);
   const [stream, setStream] = useState<Card[]>(() =>
     initialIdea
@@ -45,7 +47,7 @@ export function useDream({ buffer, idea: initialIdea = "" }: DreamOptions) {
   const [limit, setLimit] = useState(40);
   const [status, setStatus] = useState<Status>("dreaming");
   const [learnt, setLearnt] = useState(0);
-  const [toast, setToast] = useState<Toast>();
+  const dismiss = useRef<() => void>(undefined);
 
   const state: Status = status === "dreaming" && made >= limit ? "quota" : status;
   const ahead = stream.slice(index + 1).filter((card) => !verdicts[card.id]).length;
@@ -61,12 +63,6 @@ export function useDream({ buffer, idea: initialIdea = "" }: DreamOptions) {
     return () => window.clearTimeout(timer);
   }, [making, made, idea]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(undefined), TOAST_MS);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
-
   /** What verdicts put in the Library, newest first. */
   const kept = history.flatMap((card) => {
     const outcome = verdicts[card.id];
@@ -79,7 +75,14 @@ export function useDream({ buffer, idea: initialIdea = "" }: DreamOptions) {
     setVerdicts((current) => ({ ...current, [card.id]: outcome }));
     setHistory((current) => [card, ...current.filter((candidate) => candidate !== card)]);
     setLearnt((count) => count + 1);
-    setToast({ id: Date.now(), text: describe(outcome) });
+    if (announce) {
+      dismiss.current?.();
+      dismiss.current = toast({
+        action: { label: "Undo", onAction: () => undo(card) },
+        kind: "success",
+        title: describe(outcome),
+      });
+    }
     if (outcome.type === "love") {
       setStream((current) => {
         const at = current.indexOf(card);
@@ -98,7 +101,7 @@ export function useDream({ buffer, idea: initialIdea = "" }: DreamOptions) {
       current.filter((candidate) => candidate.id !== variations || verdicts[variations]),
     );
     setLearnt((count) => Math.max(0, count - 1));
-    setToast(undefined);
+    dismiss.current?.();
   };
 
   /** A new prompt re-centres Dream: your piece comes next and Dream continues around it. */
@@ -118,7 +121,7 @@ export function useDream({ buffer, idea: initialIdea = "" }: DreamOptions) {
 
   /** Puts the engine in a state on demand, so every state can be seen; learning is a first run. */
   const preview = (next: Preview) => {
-    setToast(undefined);
+    dismiss.current?.();
     if (next === "learning") {
       setLearnt(0);
       setStream([]);
@@ -155,7 +158,6 @@ export function useDream({ buffer, idea: initialIdea = "" }: DreamOptions) {
     setIndex,
     state,
     stream,
-    toast,
     undo,
     verdict,
     verdicts,

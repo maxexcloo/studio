@@ -60,11 +60,6 @@
   white-space: nowrap;
 }
 
-.pill span[data-toast] {
-  animation: arrive var(--duration-base) var(--ease-spring);
-  color: var(--color-success);
-}
-
 .verdict {
   align-items: center;
   backdrop-filter: var(--glass-filter);
@@ -98,11 +93,4 @@
   margin-inline: auto;
   max-inline-size: var(--measure);
   position: absolute;
-}
-
-@keyframes arrive {
-  from {
-    opacity: 0;
-    translate: 0 var(--space-1);
-  }
 }

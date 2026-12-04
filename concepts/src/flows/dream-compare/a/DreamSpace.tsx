@@ -1,45 +1,22 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 
-import { BottomBar, Button, IconButton, Menu, Surface, TopBar } from "@/kit";
-import type { Rating } from "@/plugins/dream/cards";
+import { BottomBar, Button, IconButton, IconToggle, Menu, Surface, TopBar } from "@/kit";
 import { CardView } from "@/plugins/dream/CardView";
 import { useDream } from "@/plugins/dream/engine";
 import { dreamMenu, runDreamMenu } from "@/plugins/dream/menu";
 import { Notice } from "@/plugins/dream/Notice";
 import { type SheetId, Sheets } from "@/plugins/dream/Sheets";
 
-import { SwipeCard } from "./SwipeCard";
-
 import styles from "./DreamSpace.module.css";
 
-const HINTS = {
-  pair: { down: { icon: "close", label: "Neither" }, up: { icon: "check", label: "Tie" } },
-  set: { down: { icon: "close", label: "Skip Set" }, up: { icon: "check", label: "Next" } },
-  single: { down: { icon: "close", label: "Pass" }, up: { icon: "heart", label: "Keep" } },
-} as const;
-
 /**
- * Dream as its own space, right of Gallery: one full-screen card at a time. The Pager owns
- * horizontal swipes, so verdicts are vertical: throw a card up to keep it, down to pass.
+ * Dream as its own space, right of Gallery: one full-screen card at a time. Throw a single right
+ * to keep it or left to pass; pairs and sets take a tap.
  */
 export default function DreamSpace() {
-  const dream = useDream({ buffer: 3 });
+  const dream = useDream({ announce: true, buffer: 3 });
   const [sheet, setSheet] = useState<SheetId>();
-  const ratings = useRef<Record<string, Rating>>({});
   const card = dream.stream.find((candidate) => !dream.verdicts[candidate.id]);
-  const paused = dream.state === "paused";
-
-  const swipe = (direction: "down" | "up") => {
-    if (!card) return;
-    const up = direction === "up";
-    if (card.kind === "single") dream.verdict(card, { type: up ? "keep" : "pass" });
-    else if (card.kind === "pair") dream.verdict(card, { type: up ? "tie" : "neither" });
-    else {
-      const rated = up && Object.keys(ratings.current).length > 0;
-      dream.verdict(card, rated ? { ratings: ratings.current, type: "rated" } : { type: "skip" });
-    }
-    ratings.current = {};
-  };
 
   return (
     <Surface
@@ -47,9 +24,7 @@ export default function DreamSpace() {
         <BottomBar tone="media">
           <div className={styles.footer}>
             <button className={styles.status} onClick={() => setSheet("taste")} type="button">
-              <strong data-toast={dream.toast ? "" : undefined} key={dream.toast?.id}>
-                {dream.toast?.text ?? dream.phase}
-              </strong>
+              <strong>{dream.phase}</strong>
               <span>
                 {dream.made} of {dream.limit} today · {dream.kept.length} kept
                 {dream.making ? " · making the next one" : ""}
@@ -71,10 +46,12 @@ export default function DreamSpace() {
             </Menu>
           }
           leading={
-            <IconButton
-              icon={paused ? "dream" : "pause"}
-              label={paused ? "Resume Dream" : "Pause Dream"}
-              onPress={paused ? dream.resume : dream.pause}
+            <IconToggle
+              icon="pause"
+              isSelected={dream.state !== "paused"}
+              label="Dreaming"
+              onChange={(on) => (on ? dream.resume() : dream.pause())}
+              selectedIcon="dream"
               tone="media"
             />
           }
@@ -85,24 +62,15 @@ export default function DreamSpace() {
     >
       <div className={styles.stream}>
         {card ? (
-          <SwipeCard
-            hints={HINTS[card.kind]}
-            key={card.id}
-            label={`${card.reason}: ${card.idea}`}
-            onSwipe={swipe}
-          >
-            <div className={styles.card}>
-              <CardView
-                active
-                card={card}
-                onRatingsChange={(next) => (ratings.current = next)}
-                onVerdict={(outcome) => {
-                  dream.verdict(card, outcome);
-                  ratings.current = {};
-                }}
-              />
-            </div>
-          </SwipeCard>
+          <div className={styles.card}>
+            <CardView
+              active
+              card={card}
+              key={card.id}
+              onVerdict={(outcome) => dream.verdict(card, outcome)}
+              swipeable
+            />
+          </div>
         ) : (
           <div className={styles.empty}>
             <Notice dream={dream} variant="page" />
