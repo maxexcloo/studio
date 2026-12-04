@@ -1,10 +1,10 @@
 import { concepts, FLOWS, SLOTS } from "@/flows/registry";
-import { back, FormGroup, FormRow, navigate, Stack, Surface, TopBar } from "@/kit";
+import { FormGroup, FormRow, navigate, Stack, Surface, TopBar } from "@/kit";
 
 /** Every flow with its concept slots; empty slots say so. */
 export default function ConceptsPage() {
   return (
-    <Surface label="Concepts" top={<TopBar onBack={() => back()} title="Concepts" />}>
+    <Surface label="Concepts" top={<TopBar title="Studio Concepts" />}>
       <Stack gap={6} measure padding={4}>
         <FormGroup
           footer="The default demo is the Spaces pager with placeholder plugins."
@@ -13,7 +13,7 @@ export default function ConceptsPage() {
           <FormRow
             detail="Chats, Chat, Imagine, Gallery, Dream"
             label="Spaces"
-            onPress={() => navigate("/")}
+            onPress={() => navigate("/spaces")}
           />
           <FormRow
             detail="Every component and gesture"

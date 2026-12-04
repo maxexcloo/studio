@@ -1,24 +1,28 @@
-import { useState } from "react";
-
 import { Composer } from "@/core";
-import { BottomBar, FormGroup, FormRow, Stack, State, Surface, TopBar } from "@/kit";
+import { actionProps, BottomBar, IconButton, Stack, State, Surface, TopBar } from "@/kit";
 
-/** Placeholder space: one conversation with the composer. */
+import { newConversation, send, useConversations } from "./conversations";
+
+import styles from "./Chat.module.css";
+
+/** Placeholder space: the open conversation with the composer. */
 export default function ChatSpace() {
-  const [messages, setMessages] = useState<string[]>([]);
+  const { current } = useConversations();
+  const messages = current?.messages ?? [];
   return (
     <Surface
       bottom={
         <BottomBar>
-          <Composer
-            label="Message"
-            onSubmit={(text) => setMessages([...messages, text])}
-            placeholder="Ask, plan or describe an image"
-          />
+          <Composer label="Message" onSubmit={send} placeholder="Ask, plan or describe an image" />
         </BottomBar>
       }
       label="Chat"
-      top={<TopBar title="New Chat" />}
+      top={
+        <TopBar
+          actions={<IconButton {...actionProps("newChat")} onPress={newConversation} />}
+          title={current?.title ?? "New Chat"}
+        />
+      }
     >
       {messages.length === 0 ? (
         <State
@@ -27,15 +31,12 @@ export default function ChatSpace() {
           title="Start a Conversation"
         />
       ) : (
-        <Stack measure padding={4}>
-          <FormGroup
-            footer="Placeholder: replies and generated media appear inline here."
-            title="Sent"
-          >
-            {messages.map((message, index) => (
-              <FormRow key={index} label={message} />
-            ))}
-          </FormGroup>
+        <Stack gap={2} measure padding={4}>
+          {messages.map((message, index) => (
+            <p className={styles.message} data-from={message.from} key={index}>
+              {message.text}
+            </p>
+          ))}
         </Stack>
       )}
     </Surface>

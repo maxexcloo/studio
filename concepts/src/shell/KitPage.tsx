@@ -5,6 +5,8 @@ import {
   BottomBar,
   Button,
   ConfirmDialog,
+  actionProps,
+  menuAction,
   FormGroup,
   FormRow,
   IconButton,
@@ -30,10 +32,11 @@ import { KitSection } from "./KitSection";
 
 import styles from "./KitPage.module.css";
 
+// The same actions, names and icons as the viewers' More menus.
 const MENU: MenuAction[] = [
-  { icon: "download", id: "download", label: "Download" },
-  { icon: "share", id: "share", label: "Share" },
-  { destructive: true, icon: "trash", id: "delete", label: "Delete", section: true },
+  menuAction("download"),
+  menuAction("share"),
+  menuAction("delete", { destructive: true, section: true }),
 ];
 
 /** Every kit component and gesture, with the performance overlay toggle. */
@@ -45,6 +48,8 @@ export default function KitPage() {
   const [confirm, setConfirm] = useState(false);
   const [liked, setLiked] = useState(false);
   const [lastAction, setLastAction] = useState("None yet");
+  const onMenu = (id: string) =>
+    setLastAction(MENU.find((action) => action.id === id)?.label ?? id);
   const closeSheet = (open: boolean) => !open && setSheet(undefined);
 
   return (
@@ -68,7 +73,7 @@ export default function KitPage() {
       top={
         <TopBar
           actions={
-            <Menu actions={MENU} onAction={setLastAction}>
+            <Menu actions={MENU} onAction={onMenu}>
               <IconButton icon="more" label="More" />
             </Menu>
           }
@@ -94,11 +99,11 @@ export default function KitPage() {
             <Button isDisabled>Disabled</Button>
           </Stack>
           <Stack direction="row" gap={2}>
-            <IconToggle icon="like" isSelected={liked} label="Like" onChange={setLiked} />
-            <IconButton icon="sparkle" label="Glass" tone="glass" />
-            <IconButton icon="send" label="Send" tone="primary" />
-            <Menu actions={MENU} onAction={setLastAction}>
-              <Button icon="more">Menu</Button>
+            <IconToggle {...actionProps("like")} isSelected={liked} onChange={setLiked} />
+            <IconButton {...actionProps("enhance")} tone="glass" />
+            <IconButton {...actionProps("send")} tone="primary" />
+            <Menu actions={MENU} onAction={onMenu}>
+              <Button icon="more">More</Button>
             </Menu>
           </Stack>
           <p className={styles.note}>Last menu action: {lastAction}</p>
@@ -207,13 +212,13 @@ export default function KitPage() {
         )}
       </Sheet>
       <ConfirmDialog
-        confirmLabel="Delete"
-        description="This removes the image from every device. You can't undo this."
+        confirmLabel="Empty Trash"
+        description="This permanently deletes everything in Trash. You can't undo this."
         destructive
         isOpen={confirm}
-        onConfirm={() => toast({ kind: "success", title: "Deleted" })}
+        onConfirm={() => toast({ kind: "success", title: "Trash emptied" })}
         onOpenChange={setConfirm}
-        title="Delete This Image?"
+        title="Empty Trash?"
       />
     </Surface>
   );

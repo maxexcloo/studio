@@ -1,21 +1,21 @@
 import { useState } from "react";
 
 import { LibrarySheet, SettingsSheet, useHost, useRegistry } from "@/core";
-import { FormGroup, FormRow, IconButton, Stack, Surface, TopBar } from "@/kit";
+import { actionProps, FormGroup, FormRow, IconButton, Stack, Surface, TopBar } from "@/kit";
 
-const CHATS = [
-  { detail: "Moodboard for the harbour series", title: "Harbour Mornings" },
-  { detail: "Iterating on the lunar garden prompt", title: "Lunar Garden" },
-  { detail: "Which upscaler suits film grain", title: "Upscaler Notes" },
-  { detail: "Short loops for the intro", title: "Video Loops" },
-];
+import { newConversation, openConversation, useConversations } from "./conversations";
 
 /** Placeholder space: the conversation list, with Settings and the Library one step away. */
 export default function ChatsSpace() {
   const { go } = useHost();
   const { library } = useRegistry();
+  const { current, recent } = useConversations();
   const [sheet, setSheet] = useState<"library" | "settings">();
   const close = (open: boolean) => !open && setSheet(undefined);
+  const open = (id: string) => {
+    openConversation(id);
+    go("chat");
+  };
   return (
     <Surface
       label="Chats"
@@ -24,26 +24,31 @@ export default function ChatsSpace() {
           actions={
             <>
               {library.length > 0 && (
-                <IconButton icon="library" label="Library" onPress={() => setSheet("library")} />
+                <IconButton {...actionProps("library")} onPress={() => setSheet("library")} />
               )}
-              <IconButton icon="plus" label="New Chat" onPress={() => go("chat")} />
+              <IconButton
+                {...actionProps("newChat")}
+                onPress={() => {
+                  newConversation();
+                  go("chat");
+                }}
+              />
             </>
           }
-          leading={
-            <IconButton icon="settings" label="Settings" onPress={() => setSheet("settings")} />
-          }
+          leading={<IconButton {...actionProps("settings")} onPress={() => setSheet("settings")} />}
           title="Chats"
         />
       }
     >
       <Stack measure padding={4}>
         <FormGroup title="Recent">
-          {CHATS.map((chat) => (
+          {recent.map((conversation) => (
             <FormRow
-              detail={chat.detail}
-              key={chat.title}
-              label={chat.title}
-              onPress={() => go("chat")}
+              detail={conversation.messages.at(-1)?.text}
+              isSelected={conversation.id === current?.id}
+              key={conversation.id}
+              label={conversation.title}
+              onPress={() => open(conversation.id)}
             />
           ))}
         </FormGroup>

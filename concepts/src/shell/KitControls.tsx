@@ -43,10 +43,10 @@ export default function KitControls() {
       <KitSection title="Fields">
         <Field description="Used in shared links." label="Display Name" placeholder="Your name" />
         <Field
-          errorMessage="A seed is a whole number."
-          isInvalid
+          description="Leave empty for a random seed."
           label="Seed"
           placeholder="Random"
+          validate={(value) => (value && !/^\d+$/.test(value) ? "A seed is a whole number." : null)}
         />
         <Field label="Negative Prompt" multiline placeholder="Things to avoid" />
         <SearchField label="Search Media" onChange={setQuery} placeholder="Search" value={query} />

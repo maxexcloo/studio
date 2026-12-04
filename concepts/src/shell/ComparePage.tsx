@@ -1,23 +1,23 @@
 import { useLayoutEffect, useRef } from "react";
 
-import { concepts } from "@/flows/registry";
+import { concepts, FLOWS } from "@/flows/registry";
 import { back, Button, Menu, navigate, Surface, TopBar, useRoute } from "@/kit";
 
 import styles from "./ComparePage.module.css";
 
 const TARGETS = [
-  { id: "/", label: "Spaces" },
+  { id: "/spaces", label: "Spaces" },
   { id: "/kit", label: "Kit" },
   ...concepts.map((concept) => ({
     id: concept.path,
-    label: `${concept.flow} ${concept.id.toUpperCase()}: ${concept.title}`,
+    label: `${FLOWS.find((flow) => flow.id === concept.flow)?.title ?? concept.flow} ${concept.id.toUpperCase()}: ${concept.title}`,
   })),
 ];
 
 /** Two concepts side by side in phone-sized frames, scaled to fit the window. */
 export default function ComparePage() {
   const { params } = useRoute();
-  const sides = [params.get("a") ?? "/", params.get("b") ?? "/kit"];
+  const sides = [params.get("a") ?? "/spaces", params.get("b") ?? "/kit"];
   const stage = useRef<HTMLDivElement>(null);
 
   // Scaled before first paint, then on resize, so the frames never jump.
@@ -43,7 +43,7 @@ export default function ComparePage() {
   }, []);
 
   const choose = (side: number, target: string) => {
-    const next = new URLSearchParams({ a: sides[0] ?? "/", b: sides[1] ?? "/kit" });
+    const next = new URLSearchParams({ a: sides[0] ?? "/spaces", b: sides[1] ?? "/kit" });
     next.set(side === 0 ? "a" : "b", target);
     navigate(`/compare?${next}`);
   };

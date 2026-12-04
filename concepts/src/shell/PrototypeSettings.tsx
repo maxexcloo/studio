@@ -8,7 +8,7 @@ export default function PrototypeSettings() {
       footer="Sample data only. The overlay measures input and frame rates on this device."
       title="Prototype"
     >
-      <FormRow label="Concepts" onPress={() => navigate("/concepts")} />
+      <FormRow label="Concepts" onPress={() => navigate("/")} />
       <FormRow label="Kit" onPress={() => navigate("/kit")} />
       <FormRow label="Compare" onPress={() => navigate("/compare")} />
       <Switch isSelected={debug} label="Performance Overlay" onChange={setDebug} />

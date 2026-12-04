@@ -1,14 +1,15 @@
 import { definePlugin } from "@/core";
+import { ACTIONS } from "@/kit";
 
 export default definePlugin({
   description: "Native chat with Radiance chat models",
   composerTools: [
     {
-      icon: "sparkle",
+      ...ACTIONS.enhance,
       id: "enhance",
       order: 10,
       run: () => import("./enhance"),
-      title: "Enhance Prompt",
+      title: ACTIONS.enhance.label,
     },
   ],
   id: "chat",

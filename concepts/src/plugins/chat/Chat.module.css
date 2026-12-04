@@ -1,0 +1,12 @@
+.message {
+  align-self: flex-start;
+  background: var(--color-row);
+  border-radius: var(--radius-l);
+  max-inline-size: 85%;
+  padding: var(--space-2) var(--space-4);
+}
+
+.message[data-from="you"] {
+  align-self: flex-end;
+  background: var(--color-fill-strong);
+}

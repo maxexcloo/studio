@@ -30,8 +30,8 @@ const loading = (
 
 function Page() {
   const { path } = useRoute();
-  if (path === "/") return <Spaces initial="chat" plugins={[...plugins, prototype]} />;
-  if (path === "/concepts") return <ConceptsPage />;
+  if (path === "/") return <ConceptsPage />;
+  if (path === "/spaces") return <Spaces initial="chat" plugins={[...plugins, prototype]} />;
   if (path === "/kit") return <KitPage />;
   if (path === "/compare") return <ComparePage />;
   return (
