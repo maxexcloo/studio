@@ -1,3 +1,5 @@
+ARG STUDIO_BINARY_STAGE=build
+
 FROM docker.io/library/golang:1.27.4-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -6,14 +8,19 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 COPY web/ web/
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /runtime/studio ./cmd/studio && mkdir /runtime/data
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /studio ./cmd/studio && mkdir -p /data
 
+FROM scratch AS prebuilt
+COPY --chmod=755 .studio-next-ci/studio /studio
+COPY .studio-next-ci/data /data
+
+FROM ${STUDIO_BINARY_STAGE} AS studio-binary
 FROM docker.io/mwader/static-ffmpeg:9.0.2-1 AS ffmpeg
 
 FROM scratch
-COPY --from=build /runtime/studio /studio
-COPY --from=build --chown=1000:1000 /runtime/data /data
-COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=studio-binary /studio /studio
+COPY --from=studio-binary --chown=1000:1000 /data /data
+COPY --from=ffmpeg /etc/ssl/cert.pem /etc/ssl/certs/ca-certificates.crt
 COPY --from=ffmpeg /ffmpeg /usr/local/bin/ffmpeg
 COPY LICENSE NOTICE /
 ENV PATH=/usr/local/bin

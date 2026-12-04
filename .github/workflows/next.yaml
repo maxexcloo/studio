@@ -41,23 +41,33 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.sum
+          cache-dependency-path: |
+            go.sum
+            .github/workflows/next.yaml
       - run: go vet -race ./...
       - run: go test -race -vet=off ./...
-      - run: CGO_ENABLED=0 go build ./cmd/studio
+      - run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "${RUNNER_TEMP}/studio" ./cmd/studio
+      - uses: actions/upload-artifact@v7
+        with:
+          name: studio-next-binary
+          path: ${{ runner.temp }}/studio
+          if-no-files-found: error
+          retention-days: 1
 
   container:
     name: Container
+    needs: go
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/build-push-action@v7
+      - uses: actions/download-artifact@v8
         with:
-          context: .
-          file: Dockerfile.next
-          cache-from: type=gha,scope=studio-next
-          cache-to: type=gha,scope=studio-next,mode=max
+          name: studio-next-binary
+          path: .studio-next-ci
+      - name: Assemble Studio Image
+        run: |
+          mkdir .studio-next-ci/data
+          docker build --file Dockerfile.next --build-arg STUDIO_BINARY_STAGE=prebuilt --tag studio-next:ci .

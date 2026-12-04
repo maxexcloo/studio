@@ -1,4 +1,7 @@
 **
+!.studio-next-ci/
+!.studio-next-ci/studio
+!.studio-next-ci/data/
 !cmd/
 !cmd/studio/
 !cmd/studio/*.go
