@@ -1,0 +1,76 @@
+.branch {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.head {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+  min-block-size: var(--touch);
+}
+
+.head > span {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.origin {
+  aspect-ratio: 1;
+  background: none;
+  block-size: var(--space-8);
+  border: 0;
+  border-radius: var(--radius-s);
+  flex: none;
+  overflow: hidden;
+  padding: var(--space-0);
+}
+
+/* A run's results in one contained row; it wraps where there is room. */
+.row {
+  display: flex;
+  gap: var(--space-1);
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.cell {
+  block-size: calc(var(--space-16) * 3);
+  flex: none;
+}
+
+.cell > * {
+  block-size: 100%;
+}
+
+/* Iterations hang off their source with a connecting rule. */
+.children {
+  border-inline-start: calc(var(--space-px) * 2) solid var(--color-separator);
+  display: grid;
+  gap: var(--space-5);
+  margin-inline-start: var(--space-4);
+  padding-block-start: var(--space-2);
+  padding-inline-start: var(--space-3);
+}
+
+.branch[data-depth="3"] .children {
+  margin-inline-start: var(--space-0);
+}
+
+@media (width >= 900px) {
+  .row {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .cell {
+    block-size: calc(var(--space-16) * 4);
+  }
+
+  .children {
+    margin-inline-start: var(--space-8);
+    padding-inline-start: var(--space-6);
+  }
+}
