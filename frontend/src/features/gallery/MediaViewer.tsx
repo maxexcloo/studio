@@ -48,7 +48,13 @@ import { VideoControls, VideoPlayButton } from "./VideoPlayButton";
 import { VideoProgress } from "./VideoProgress";
 import { ViewerChrome } from "./ViewerChrome";
 import { ViewerDetails, dismissViewer } from "./ViewerDetails";
-import { Neighbour, useStageRecenter, useStrip, useTouchSwipe } from "./ViewerMediaStrip";
+import {
+  Neighbour,
+  useStageRecenter,
+  useStrip,
+  useTouchSwipe,
+  useViewerWheel,
+} from "./ViewerMediaStrip";
 import { ViewerSides } from "./ViewerSides";
 
 import classes from "./MediaViewer.module.css";
@@ -128,6 +134,7 @@ function ViewerVideo({
   const [silent, setSilent] = useState(false);
   const silentFallback = useRef(false);
   const [paused, setPaused] = useState(false);
+  const [waiting, setWaiting] = useState(true);
   const stopPlayback = useRef<() => void>(undefined);
   const preferredMute = useRef(muted);
   preferredMute.current = muted;
@@ -156,6 +163,8 @@ function ViewerVideo({
   // WebKit grants audible playback to the element, so reuse the player when changing clips.
   useLayoutEffect(() => {
     setPlaybackFailure(undefined);
+    setWaiting(true);
+    setPaused(false);
     play();
     return () => stopPlayback.current?.();
   }, [id, src, play]);
@@ -193,13 +202,25 @@ function ViewerVideo({
           }
           onVolumeChange(event);
         }}
-        onLoadedData={onDisplayed}
-        onPlaying={() => setPlaybackFailure(undefined)}
+        onLoadedData={() => {
+          setWaiting(false);
+          onDisplayed?.();
+        }}
+        onWaiting={(event) => {
+          if (!event.currentTarget.paused) setWaiting(true);
+        }}
+        onPlaying={() => {
+          setWaiting(false);
+          setPlaybackFailure(undefined);
+        }}
         onError={(event) => {
           if (event.currentTarget.error) setPlaybackFailure("media");
         }}
         onPlay={() => setPaused(false)}
-        onPause={() => setPaused(true)}
+        onPause={() => {
+          setPaused(true);
+          setWaiting(false);
+        }}
         data-media-id={id}
         src={src}
         poster={poster}
@@ -209,6 +230,14 @@ function ViewerVideo({
         loop
         playsInline
         className={classes.video}
+        style={
+          width && height
+            ? {
+                width: `min(${width}px, 100cqw, calc(100cqh * ${width / height}))`,
+                aspectRatio: width / height,
+              }
+            : undefined
+        }
         onPointerMove={(event) => {
           if (event.pointerType !== "touch") reveal();
           swipe.onPointerMove(event);
@@ -225,7 +254,12 @@ function ViewerVideo({
         onFocus={reveal}
         onClick={(event) => event.stopPropagation()}
       />
-      {playbackFailure && (
+      {waiting && !playbackFailure && (
+        <div className={classes.videoLoading}>
+          <LoadingState label="Loading Video" fill />
+        </div>
+      )}
+      {(playbackFailure === "media" || (hideControls && playbackFailure === "autoplay")) && (
         <VideoPlayButton
           {...swipe}
           retry={playbackFailure === "media"}
@@ -238,7 +272,7 @@ function ViewerVideo({
           }}
         />
       )}
-      {!hideControls && playbackFailure !== "media" && (
+      {!hideControls && (
         <div
           ref={setPlayback}
           className={classes.playback}
@@ -250,10 +284,10 @@ function ViewerVideo({
         >
           <VideoProgress video={video} className={classes.playbackProgress} />
           <VideoControls
-            paused={paused}
+            paused={paused || Boolean(playbackFailure)}
             onPlayPause={() => {
               const media = player.current;
-              if (media?.paused) play();
+              if (media?.paused || playbackFailure) play();
               else media?.pause();
             }}
             muted={muted || silent}
@@ -586,11 +620,6 @@ export function MediaViewer({
   };
   function swipe(direction: SwipeDirection) {
     if (deleting || layerAbove(stage.current)) return false;
-    // A swipe replaces the media before its compatibility click arrives.
-    gestureClick.current = true;
-    requestAnimationFrame(() => {
-      gestureClick.current = false;
-    });
     if (direction === "down") close();
     else if (direction === "up") showDetails();
     else return Boolean(move(direction === "left" ? 1 : -1));
@@ -598,10 +627,14 @@ export function MediaViewer({
   }
   const previous = canNavigate ? viewable[currentIndex - 1] : undefined;
   const next = canNavigate ? viewable[currentIndex + 1] : undefined;
-  const strip = useStrip({ previous: Boolean(previous), next: Boolean(next) }, swipe);
+  const strip = useStrip({ previous: Boolean(previous), next: Boolean(next) }, swipe, () => {
+    // Safari can click on release even when the finger dragged or the picture changed.
+    gestureClick.current = true;
+  });
   const retryPrevious = !previous && Boolean(pageRetry?.previous);
   const retryNext = !next && Boolean(pageRetry?.next);
   const showNavigation = canNavigate || retryPrevious || retryNext;
+  useViewerWheel(stageNode, showNavigation && !compare && !sheet && !deleting, move);
   const moveButton = (direction: -1 | 1) => {
     const backwards = direction === -1;
     const available = backwards ? previous : next;
@@ -628,7 +661,7 @@ export function MediaViewer({
       </Tooltip>
     );
   };
-  useLayoutEffect(() => strip.arrived(), [item.id]);
+  useLayoutEffect(() => strip.arrived(), [item.id, showTogether]);
   useStageRecenter(stageNode, strip.ref);
   const onRetried = (job: string) => {
     if (shownId.current === item.id && !strip.settling.current)
@@ -789,6 +822,9 @@ export function MediaViewer({
           className={classes.layout}
           // A press anywhere but the prompt leaves it, keeping its edit: the zoom library cancels
           // mouse down to pan, and touch and WebKit presses on a button leave focus in the text.
+          onPointerDownCapture={() => {
+            gestureClick.current = false;
+          }}
           onPointerDown={(event) => {
             const target = event.target as Element;
             if (
@@ -801,7 +837,7 @@ export function MediaViewer({
               stage.current?.focus({ preventScroll: true });
           }}
           onClickCapture={(event) => {
-            if (!gestureClick.current) return;
+            if (!gestureClick.current || event.detail === 0) return;
             event.preventDefault();
             event.stopPropagation();
             gestureClick.current = false;

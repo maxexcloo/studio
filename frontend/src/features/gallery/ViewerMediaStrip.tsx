@@ -63,10 +63,14 @@ export function useTouchSwipe(swipe: SwipeGesture) {
   } | null>(null);
   return {
     onPointerDown(event: PointerEvent) {
-      start.current =
-        event.pointerType === "touch"
-          ? { id: event.pointerId, at: event.timeStamp, x: event.clientX, y: event.clientY }
-          : null;
+      if (event.pointerType !== "touch" || !event.isPrimary) return;
+      swipe.start();
+      start.current = {
+        id: event.pointerId,
+        at: event.timeStamp,
+        x: event.clientX,
+        y: event.clientY,
+      };
     },
     onPointerMove(event: PointerEvent) {
       const from = start.current;
@@ -78,13 +82,13 @@ export function useTouchSwipe(swipe: SwipeGesture) {
     },
     onPointerUp(event: PointerEvent) {
       const from = start.current;
-      start.current = null;
       if (from?.id !== event.pointerId) return false;
+      start.current = null;
       const dx = event.clientX - from.x;
       const dy = event.clientY - from.y;
-      const direction = swipeDirection(dx, dy);
+      const direction = swipeDirection(dx, dy, from.drag, event.timeStamp - from.at);
       if (direction || from.drag) swipe.release(direction);
-      return !direction && Math.hypot(dx, dy) < 10 && event.timeStamp - from.at < 500;
+      return !direction && !from.drag && Math.hypot(dx, dy) < 10 && event.timeStamp - from.at < 500;
     },
     onPointerCancel(event: PointerEvent) {
       if (start.current?.id !== event.pointerId) return;
@@ -92,6 +96,63 @@ export function useTouchSwipe(swipe: SwipeGesture) {
       start.current = null;
     },
   };
+}
+
+/** A trackpad burst shares one axis and can step once, including through its momentum. */
+export function useViewerWheel(
+  stage: HTMLElement | null,
+  enabled: boolean,
+  step: (direction: -1 | 1) => void,
+) {
+  const latest = useRef({ enabled, step });
+  latest.current = { enabled, step };
+  useEffect(() => {
+    if (!stage) return;
+    let burst: { at: number; horizontal: boolean; delta: number; stepped: boolean } | undefined;
+    const wheel = (event: WheelEvent) => {
+      if (
+        !latest.current.enabled ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.shiftKey
+      ) {
+        burst = undefined;
+        return;
+      }
+      const target = event.target as Element;
+      const zoom = target.closest<HTMLElement>("[data-zoom-mode]");
+      if (
+        (zoom && zoom.dataset.zoomMode !== "Fit") ||
+        target.closest('[data-zoom-controls], input, textarea, select, [role="slider"]')
+      ) {
+        burst = undefined;
+        return;
+      }
+      const mode = event.deltaMode;
+      const { deltaX, deltaY, timeStamp } = event;
+      if (!deltaX && !deltaY) return;
+      if (!burst || timeStamp - burst.at > 160)
+        burst = {
+          at: timeStamp,
+          horizontal: Math.abs(deltaX) > Math.abs(deltaY),
+          delta: 0,
+          stepped: false,
+        };
+      burst.at = timeStamp;
+      if (!burst.horizontal) return;
+      // Capture before the zoom library interprets the diagonal part of a horizontal swipe.
+      event.preventDefault();
+      event.stopPropagation();
+      if (burst.stepped) return;
+      burst.delta += deltaX * (mode === 1 ? 16 : mode === 2 ? stage.clientWidth : 1);
+      if (Math.abs(burst.delta) < 48) return;
+      burst.stepped = true;
+      latest.current.step(burst.delta < 0 ? -1 : 1);
+    };
+    stage.addEventListener("wheel", wheel, { capture: true, passive: false });
+    return () => stage.removeEventListener("wheel", wheel, true);
+  }, [stage]);
 }
 
 /**
@@ -103,14 +164,15 @@ export function useTouchSwipe(swipe: SwipeGesture) {
 export function useStrip(
   ends: { previous: boolean; next: boolean },
   swipe: (direction: SwipeDirection) => boolean,
+  onRelease: () => void,
 ) {
   const ref = useRef<HTMLDivElement>(null);
   const motion = useMotionDuration();
-  const latest = useRef({ ends, swipe, motion });
-  latest.current = { ends, swipe, motion };
+  const latest = useRef({ ends, swipe, motion, onRelease });
+  latest.current = { ends, swipe, motion, onRelease };
   const frame = useRef(0);
   const settling = useRef(false);
-  const landed = useRef(false);
+  const finish = useRef<(advance: boolean) => void>(undefined);
   const place = (transform: string, animate: boolean) => {
     const node = ref.current;
     if (!node) return;
@@ -119,6 +181,9 @@ export function useStrip(
   };
   const gesture = useMemo<SwipeGesture>(
     () => ({
+      start() {
+        finish.current?.(true);
+      },
       move(dx, dy) {
         if (settling.current) return;
         cancelAnimationFrame(frame.current);
@@ -136,6 +201,7 @@ export function useStrip(
         });
       },
       release(direction) {
+        latest.current.onRelease();
         cancelAnimationFrame(frame.current);
         if (settling.current) return;
         const { ends, swipe, motion } = latest.current;
@@ -154,18 +220,21 @@ export function useStrip(
           }
           settling.current = true;
           let timer = 0;
-          const settled = (event?: TransitionEvent) => {
-            if (event && event.target !== node) return;
+          const complete = (advance: boolean) => {
             node.removeEventListener("transitionend", settled);
             clearTimeout(timer);
+            finish.current = undefined;
             settling.current = false;
             if (!node.isConnected) return;
-            landed.current = swipe(direction!);
-            if (!landed.current) place("", true);
+            if (!advance || !latest.current.swipe(direction!)) place("", false);
           };
+          const settled = (event: TransitionEvent) => {
+            if (event.target === node && event.propertyName === "transform") complete(true);
+          };
+          finish.current = complete;
           node.addEventListener("transitionend", settled);
           // A transform that hardly moves may end without the event.
-          timer = window.setTimeout(settled, motion + 100);
+          timer = window.setTimeout(() => complete(true), motion + 100);
           place(
             `translateX(calc(${side === "next" ? "-100% - " : "100% + "}var(--mantine-spacing-md)))`,
             true,
@@ -181,11 +250,17 @@ export function useStrip(
     }),
     [],
   );
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
-  /** Once the neighbour it settled on is the current item, the strip returns to centre unseen. */
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(frame.current);
+      finish.current?.(false);
+    },
+    [],
+  );
+  /** Navigation also cancels a pending swipe when a key or thumbnail already changed the item. */
   const arrived = () => {
-    if (!landed.current) return;
-    landed.current = false;
+    cancelAnimationFrame(frame.current);
+    finish.current?.(false);
     place("", false);
   };
   return { ref, gesture, arrived, settling };
