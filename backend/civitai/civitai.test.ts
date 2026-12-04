@@ -42,6 +42,7 @@ test("the text reads the way AUTOMATIC1111 writes it", () => {
     /^Steps: 30, Sampler: DPM\+\+ 2M, Schedule type: Karras, CFG scale: 5\.5, Seed: 424242, Size: 832x1216, Model hash: 0123456789, Model: juggernautXL_v9/,
   );
   const parsed = a1111Recipe(text);
+  assert.ok(parsed);
   assert.equal(parsed.prompt, "a lighthouse at dusk");
   assert.equal(parsed.negative, "blurry");
   assert.equal(parsed.settings.seed, "424242");
@@ -65,9 +66,10 @@ test("a finished PNG in Studio media always carries it", async () => {
     },
   ];
 
-  assert.equal(readImageMetadata(fs.readFileSync(file)).text.parameters, undefined);
+  assert.equal(readImageMetadata(fs.readFileSync(file))!.text.parameters, undefined);
   assert.equal(await writeCivitaiParameters(outputs, body), 1);
   const info = readImageMetadata(fs.readFileSync(file));
+  assert.ok(info);
   assert.match(info.text.parameters, /Size: 8x6/, "the file's own size, not the one asked for");
   assert.equal((await sharp(file).metadata()).width, 8);
 });
