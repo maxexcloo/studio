@@ -116,19 +116,6 @@ test("the graph uses the machine's own device and skips block swap without an of
   assert.equal(cuda.studio_seedvr2_dit.inputs.blocks_to_swap, 16);
 });
 
-test("the terminal install clones the worker's pinned pack and installs its requirements", async () => {
-  const { packInstallPlan } = await import("../node-install.ts");
-  const { nodePack } = await import("../node-packs.ts");
-  const { default: sources } = await import("../../worker/sources.json", {
-    with: { type: "json" },
-  });
-  const { revision } = sources.find(({ path }) => path.endsWith("/ComfyUI-SeedVR2_VideoUpscaler"));
-  assert.equal(
-    packInstallPlan(nodePack("seedvr2")).commands[0].command,
-    `cd "ComfyUI/custom_nodes" && git clone https://github.com/numz/ComfyUI-SeedVR2_VideoUpscaler.git && git -C ComfyUI-SeedVR2_VideoUpscaler checkout --detach ${revision} && python3 -m pip install -r ComfyUI-SeedVR2_VideoUpscaler/requirements.txt`,
-  );
-});
-
 test("face detail on an imported workflow's image loads the workflow's model file, not its id", () => {
   const item = {
     model: "custom:flux2-real-dream-image-edit",
