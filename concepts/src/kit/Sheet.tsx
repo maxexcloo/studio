@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 
+import { actionProps } from "./actions";
 import { IconButton } from "./Button";
 import { usePresentedSnap } from "./presented";
 import { useScheme } from "./scheme";
@@ -99,14 +100,14 @@ export function Sheet({
             <div aria-hidden="true" className={styles.grabber} />
             <header className={styles.header} data-nested={onBack ? true : undefined}>
               <div className={styles.leading}>
-                {onBack && <IconButton icon="back" label="Back" onPress={onBack} />}
+                {onBack && <IconButton {...actionProps("back")} onPress={onBack} />}
               </div>
               <Heading className={styles.title} slot="title">
                 {title}
               </Heading>
               <div className={styles.trailing}>
                 {actions}
-                <IconButton icon="close" label="Close" onPress={close} tone="glass" />
+                <IconButton {...actionProps("close")} onPress={close} tone="filled" />
               </div>
             </header>
             <div className={styles.body}>{children}</div>

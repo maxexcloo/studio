@@ -64,7 +64,7 @@ export default function KitPage() {
               <Button key={option}>{option}</Button>
             ))}
             placeholder="PromptBar: focus to expand"
-            tools={<IconButton icon="attach" label="Attach" />}
+            tools={<IconButton {...actionProps("add")} />}
             value={prompt}
           />
         </BottomBar>

@@ -11,7 +11,8 @@ import { Icon, type IconName } from "./Icon";
 import styles from "./Button.module.css";
 
 export type ButtonVariant = "danger" | "plain" | "primary" | "secondary";
-export type IconTone = "glass" | "media" | "plain" | "primary";
+/** `filled`: a quiet solid circle, as for Close on every sheet in either scheme. */
+export type IconTone = "filled" | "glass" | "media" | "plain" | "primary";
 
 type ButtonProps = Omit<AriaButtonProps, "children" | "className" | "style"> & {
   children: ReactNode;

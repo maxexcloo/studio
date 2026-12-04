@@ -36,7 +36,8 @@ type RadialMenuProps = {
 /**
  * A long-press radial menu: hold, slide to an action and release. Releasing near the centre
  * keeps it open for a tap. Right-click and the context-menu key open it too; Escape closes.
- * The action named in the centre is the one under the finger. Keyboard and assistive tech get
+ * Every action is labelled just outside the ring; the one under the finger is also named in
+ * the centre. Keyboard and assistive tech get
  * the same actions as a standard menu through a More button that shows when focused.
  */
 export function RadialMenu({ actions: given, children, label, onAction }: RadialMenuProps) {
@@ -148,9 +149,11 @@ export function RadialMenu({ actions: given, children, label, onAction }: Radial
               role="menu"
               style={{ "--x": `${open.x}px`, "--y": `${open.y}px` } as CSSProperties}
             >
-              <span aria-hidden="true" className={styles.caption}>
-                {(hover === undefined ? undefined : actions[hover]?.label) ?? label}
-              </span>
+              {hover !== undefined && (
+                <span aria-hidden="true" className={styles.caption}>
+                  {actions[hover]?.label}
+                </span>
+              )}
               {actions.map((action, index) => {
                 const angle = (index / actions.length) * 2 * Math.PI;
                 return (
@@ -178,6 +181,9 @@ export function RadialMenu({ actions: given, children, label, onAction }: Radial
                     type="button"
                   >
                     {action.icon && <Icon name={action.icon} />}
+                    <span aria-hidden="true" className={styles.label}>
+                      {action.label}
+                    </span>
                   </button>
                 );
               })}

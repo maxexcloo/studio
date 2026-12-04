@@ -86,6 +86,12 @@
   transition-property: opacity, scale;
 }
 
+.icon[data-tone="filled"] .iconFace {
+  background: var(--color-fill-strong);
+  block-size: var(--space-8);
+  inline-size: var(--space-8);
+}
+
 .icon[data-tone="glass"] .iconFace {
   backdrop-filter: var(--glass-filter);
   background: var(--color-glass);
