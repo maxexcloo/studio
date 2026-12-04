@@ -1,6 +1,6 @@
 import { AppShell, FocusTrap } from "@mantine/core";
-import { type ReactNode, Suspense, useEffect, useState } from "react";
-import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
+import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type Location, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 
 import { AccountGate, useGroupFeature } from "./features/auth/AccountGate";
 import { useRemembered } from "./features/auth/useRemembered";
@@ -80,6 +80,17 @@ function Workspace() {
   const workspaceLocation = previousPage ?? pageLocation;
   const mode = workspaceLocation.pathname;
   const gallery = /^\/(?:images|videos?)(?:\/|$)/.test(mode);
+  const immersiveDream = redesign && /^\/dream(?:\/|$)/.test(mode);
+  const dreamSource = useRef<Location>(null);
+  useLayoutEffect(() => {
+    if (redesign && !/^\/dream(?:\/|$)/.test(pageLocation.pathname)) {
+      dreamSource.current = pageLocation;
+    }
+  }, [pageLocation]);
+  const closeDream = () => {
+    const source = dreamSource.current;
+    navigate(source ?? "/images", { replace: true, state: source?.state });
+  };
   // The viewer covers the header, which keeps its last render while the viewer steps.
   const header = useHeldWhile(
     <AppHeader mode={mode} />,
@@ -89,17 +100,20 @@ function Workspace() {
   return (
     <AppShell
       // The installed app draws under the status bar, so the header grows by its inset.
-      header={{ height: "var(--studio-header-height)" }}
-      padding={{ base: "sm", md: "lg" }}
+      header={{ height: immersiveDream ? 0 : "var(--studio-header-height)" }}
+      padding={immersiveDream ? 0 : { base: "sm", md: "lg" }}
       // The header and the page's sticky controls follow one inset in the same frame.
       transitionDuration={0}
     >
-      <AppShell.Header withBorder={!gallery}>{header}</AppShell.Header>
+      {!immersiveDream && <AppShell.Header withBorder={!gallery}>{header}</AppShell.Header>}
       <AppShell.Main>
         <div
           className="studio-page studio-content"
           style={{
-            maxWidth: appearance.layout === "fixed" ? "var(--studio-workspace-width)" : undefined,
+            maxWidth:
+              !immersiveDream && appearance.layout === "fixed"
+                ? "var(--studio-workspace-width)"
+                : undefined,
           }}
         >
           <Routes location={workspaceLocation}>
@@ -121,7 +135,7 @@ function Workspace() {
                 path={path}
                 element={
                   <Suspense fallback={<LoadingState fill label="Loading Dream" />}>
-                    <DreamPage />
+                    <DreamPage onClose={immersiveDream ? closeDream : undefined} />
                   </Suspense>
                 }
               />

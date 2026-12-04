@@ -11,6 +11,7 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { X } from "lucide-react";
 import { type SetStateAction, useEffect, useId, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 
@@ -21,6 +22,7 @@ import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
+import { ChosenMark } from "../../ui/NameWithFlags";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { ToolbarAction } from "../../ui/SectionToolbar";
 import { useFailureBanner } from "../../ui/useFailureBanner";
@@ -108,9 +110,10 @@ const views = [
 const mediaLabels = { image: "Images", video: "Videos" };
 
 /** Dream's unseen results and comparisons and their related views. Review opens Gallery Review. */
-export function DreamPage() {
+export function DreamPage({ onClose }: { onClose?: () => void }) {
   const phone = usePhone();
   const location = useLocation();
+  const [titleTarget, setTitleTarget] = useState<HTMLDivElement | null>(null);
   const [media, setMedia] = useRemembered<DreamMedia>("dream-media", "image");
   const [dreamDecided, setDreamDecided] = useState<Set<string>>(() => new Set());
   const [returned, setReturned] = useState<DreamItem[]>([]);
@@ -188,24 +191,48 @@ export function DreamPage() {
       }))}
     />
   );
+  const openView = (name: (typeof views)[number][number]["value"]) =>
+    navigate(name === "dream" ? "/dream" : `/dream/${name}`);
+  const quota = onClose && data?.settings.enabled ? dreamQuota(data) : "";
   if (reviewing) return <Navigate to={galleryViewPath(media, "review")} replace />;
   return (
-    <div className={classes.page}>
+    <div className={classes.page} data-compact-dream={onClose ? true : undefined}>
       <VisuallyHidden component="h1">{viewLabel}</VisuallyHidden>
-      <div className={toolbarClasses.band}>
+      <div className={onClose ? classes.compactHeader : toolbarClasses.band}>
         <Group role="group" aria-label="Dream Toolbar" gap="xs" mih={44} wrap="nowrap">
-          <ViewMenu
-            label="Dream View"
-            value={view}
-            groups={views}
-            describedBy={waiting ? waitingId : undefined}
-            onChange={(name) => navigate(name === "dream" ? "/dream" : `/dream/${name}`)}
-          />
+          {onClose ? (
+            <>
+              <Tooltip label="Close Dream">
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
+                  aria-label="Close Dream"
+                  onClick={onClose}
+                >
+                  <X size={18} />
+                </ActionIcon>
+              </Tooltip>
+              <div className={classes.compactTitle}>
+                <div ref={setTitleTarget} />
+                <Text className={classes.fallbackTitle} fw={600} truncate>
+                  {viewLabel}
+                </Text>
+              </div>
+            </>
+          ) : (
+            <ViewMenu
+              label="Dream View"
+              value={view}
+              groups={views}
+              describedBy={waiting ? waitingId : undefined}
+              onChange={openView}
+            />
+          )}
           {waiting && <VisuallyHidden id={waitingId}>{waiting}</VisuallyHidden>}
-          {selector}
+          {!onClose && selector}
           <Group gap={4} wrap="nowrap" ml="auto">
-            {data && <DreamAllocation dream={data} />}
-            {data?.settings.enabled && (
+            {!onClose && data && <DreamAllocation dream={data} />}
+            {!onClose && data?.settings.enabled && (
               <Tooltip label={data.settings.paused ? "Resume Dream" : "Pause Dream"}>
                 <ActionIcon
                   variant="subtle"
@@ -233,7 +260,49 @@ export function DreamPage() {
                   </ActionIcon>
                 </Menu.Target>
               </PopupTooltip>
-              <Menu.Dropdown>
+              <Menu.Dropdown
+                mah={onClose ? "75dvh" : undefined}
+                style={onClose ? { overflowY: "auto" } : undefined}
+              >
+                {onClose && (
+                  <>
+                    {quota && <Menu.Label>{quota}</Menu.Label>}
+                    {data?.settings.enabled && (
+                      <Menu.Item
+                        disabled={save.isPending}
+                        onClick={() => save.mutate({ paused: !data.settings.paused })}
+                      >
+                        {data.settings.paused ? "Resume Dream" : "Pause Dream"}
+                      </Menu.Item>
+                    )}
+                    {data && <DreamAllocation dream={data} />}
+                    {selector && (
+                      <>
+                        <Menu.Divider />
+                        {(["image", "video"] as const).map((kind) => (
+                          <Menu.Item
+                            key={kind}
+                            rightSection={<ChosenMark chosen={media === kind} />}
+                            onClick={() => setMedia(kind)}
+                          >
+                            {mediaLabels[kind]}
+                          </Menu.Item>
+                        ))}
+                      </>
+                    )}
+                    <Menu.Divider />
+                    {views.flat().map(({ value, label }) => (
+                      <Menu.Item
+                        key={value}
+                        rightSection={<ChosenMark chosen={view === value} />}
+                        onClick={() => openView(value)}
+                      >
+                        {label}
+                      </Menu.Item>
+                    ))}
+                    <Menu.Divider />
+                  </>
+                )}
                 {[
                   { page: "dream", label: "Dream Settings", icon: icons.settings },
                   { page: "learnt-taste", label: "Learnt From Your Ratings", icon: icons.like },
@@ -278,6 +347,7 @@ export function DreamPage() {
       ) : (
         <DreamDeck
           key={deckKey}
+          titleTarget={onClose ? titleTarget : undefined}
           media={media}
           items={deckUnseen}
           setDecided={setDreamDecided}

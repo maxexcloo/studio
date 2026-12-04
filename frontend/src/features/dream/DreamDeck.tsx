@@ -1,4 +1,4 @@
-import { Kbd, Text, useMantineTheme } from "@mantine/core";
+import { Kbd, Text, UnstyledButton, useMantineTheme } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import {
   type Dispatch,
@@ -9,15 +9,18 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 
 import type { DreamPassReason } from "../../../../shared/dream";
 import type { MediaItem } from "../../../../shared/media";
 import { darkScheme } from "../../theme";
 import { ActionBarSurface } from "../../ui/ActionBar";
+import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { layerAbove } from "../../ui/popupClicks";
 import { usePhone, useTouch } from "../../ui/usePhone";
 import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
+import { mediaTitle } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
 import { galleryItemQuery, useRecordGalleryView } from "../gallery/queries";
 import { usePrefetchResultSuggestions } from "../gallery/usePrefetchResultSuggestions";
@@ -104,6 +107,7 @@ export function DreamDeck({
   libraryWaiting,
   media,
   empty,
+  titleTarget,
 }: {
   items: DreamItem[];
   setDecided: Dispatch<SetStateAction<Set<string>>>;
@@ -115,6 +119,7 @@ export function DreamDeck({
   libraryWaiting?: boolean;
   media: DreamMedia;
   empty: ReactNode;
+  titleTarget?: HTMLElement | null;
 }) {
   const phone = usePhone();
   const touch = useTouch();
@@ -402,6 +407,7 @@ export function DreamDeck({
       </Text>
     ) : undefined;
   const detailsItem = (showingOriginal ? original! : shownItem!) as DreamItem;
+  const title = mediaTitle(detailsItem);
   const cardProps = {
     phone,
     setSide,
@@ -410,10 +416,27 @@ export function DreamDeck({
     toggleLike,
     setSolo: (index: number) => update({ side: index, solo: true }),
     toggleBare,
+    compactHeader: titleTarget !== undefined,
     details: { opened: details, toggle: () => setDetails(!details) },
   };
   return (
     <DreamVideoSlots.Provider value={slots}>
+      {titleTarget &&
+        !bare &&
+        createPortal(
+          <UnstyledButton
+            className={classes.detailsTitle}
+            aria-label={`Details for ${title}`}
+            aria-expanded={details}
+            onClick={() => setDetails(!details)}
+          >
+            <Text component="span" fw={600} truncate>
+              {title}
+            </Text>
+            <icons.details size={16} aria-hidden />
+          </UnstyledButton>,
+          titleTarget,
+        )}
       <div
         ref={root}
         tabIndex={-1}

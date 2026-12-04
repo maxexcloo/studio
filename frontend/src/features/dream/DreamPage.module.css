@@ -8,6 +8,50 @@
   min-height: 0;
   margin-bottom: calc(-1 * var(--app-shell-padding, 1rem));
 }
+
+.page[data-compact-dream] {
+  height: 100dvh;
+  gap: 0;
+}
+
+.compactHeader {
+  z-index: var(--studio-z-sticky);
+  flex: none;
+  padding-block-start: env(safe-area-inset-top);
+  padding-inline: max(var(--mantine-spacing-sm), env(safe-area-inset-left))
+    max(var(--mantine-spacing-sm), env(safe-area-inset-right));
+  background: var(--studio-glass-chrome);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.compactTitle {
+  flex: 1;
+  min-width: 0;
+}
+
+.compactTitle > :first-child:not(:empty) + .fallbackTitle {
+  display: none;
+}
+
+.detailsTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  min-height: 44px;
+  max-width: 100%;
+}
+
+.detailsTitle svg {
+  flex: none;
+}
+
+.page[data-compact-dream] .cap {
+  justify-content: flex-end;
+}
+
+:where(:root[data-phone]) .page[data-compact-dream] .view {
+  margin: 0;
+}
 /* Mantine's scroll content is an inline table. Let loading and empty states fill the body. */
 .workspace > div {
   display: flex !important;

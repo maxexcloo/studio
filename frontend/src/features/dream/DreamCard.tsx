@@ -188,6 +188,7 @@ export function DreamCard({
   setSolo,
   toggleBare,
   details,
+  compactHeader = false,
 }: {
   card: DeckCard;
   top: boolean;
@@ -211,6 +212,7 @@ export function DreamCard({
   setSolo: (side: number) => void;
   toggleBare: () => void;
   details: { opened: boolean; toggle: () => void };
+  compactHeader?: boolean;
 }) {
   const multi = card.kind === "pair" || card.kind === "set";
   const shownOriginal = Boolean(original && showOriginal?.shown);
@@ -222,7 +224,7 @@ export function DreamCard({
     card.kind === "pair" ? sideLabel(card, index) : `${memberName(card, index)}`;
   const reason = cardReason(card, cardMembers(card)[side]);
   // Docked Details carries the title itself.
-  const showInfo = !view.bare && (!details.opened || phone);
+  const showInfo = !compactHeader && !view.bare && (!details.opened || phone);
   const pane = (member: MediaItem, index: number) => {
     const current = index === side;
     const visible = !solo || current;
@@ -385,38 +387,50 @@ export function DreamCard({
         {top && playback?.progress}
         {top && playback?.play && <VideoPlayButton play={playback.play} />}
       </div>
-      <div className={classes.cap} role="group" aria-label="Result Caption">
-        <UnstyledButton
-          className={classes.caption}
-          aria-label="Generation Details"
-          aria-expanded={top ? details.opened : undefined}
-          onClick={details.toggle}
+      {(!compactHeader ||
+        thumbnails ||
+        (top && (hint || pickAll || playback?.controls || extras))) && (
+        <div
+          className={classes.cap}
+          role="group"
+          aria-label={compactHeader ? "Result Controls" : "Result Caption"}
         >
-          <Group gap={4} wrap="nowrap" miw={0}>
-            <Text size="xs" lh={1.25} fw={700} truncate>
-              {reason.headline}
-            </Text>
-            <icons.details size={14} className={classes.captionIcon} aria-hidden />
-          </Group>
-          {reason.detail && (
-            <Text size="xs" lh={1.25} c="dimmed" lineClamp={2}>
-              {reason.detail}
-            </Text>
+          {!compactHeader && (
+            <UnstyledButton
+              className={classes.caption}
+              aria-label="Generation Details"
+              aria-expanded={top ? details.opened : undefined}
+              onClick={details.toggle}
+            >
+              <Group gap={4} wrap="nowrap" miw={0}>
+                <Text size="xs" lh={1.25} fw={700} truncate>
+                  {reason.headline}
+                </Text>
+                <icons.details size={14} className={classes.captionIcon} aria-hidden />
+              </Group>
+              {reason.detail && (
+                <Text size="xs" lh={1.25} c="dimmed" lineClamp={2}>
+                  {reason.detail}
+                </Text>
+              )}
+            </UnstyledButton>
           )}
-        </UnstyledButton>
-        {top && hint}
-        {top && pickAll && (
-          <SelectAll
-            className={classes.pickAll}
-            data-no-swipe
-            selected={view.picked.length === members.length || (view.picked.length > 0 && "mixed")}
-            onClick={pickAll}
-          />
-        )}
-        {thumbnails}
-        {top && playback?.controls}
-        {top && extras}
-      </div>
+          {top && hint}
+          {top && pickAll && (
+            <SelectAll
+              className={classes.pickAll}
+              data-no-swipe
+              selected={
+                view.picked.length === members.length || (view.picked.length > 0 && "mixed")
+              }
+              onClick={pickAll}
+            />
+          )}
+          {thumbnails}
+          {top && playback?.controls}
+          {top && extras}
+        </div>
+      )}
     </div>
   );
 }
