@@ -192,14 +192,14 @@ const imageAngles = [
   "a rendering style or medium",
 ];
 const openingFrameMotionAngles = [
-  "the subject's action",
-  "a camera move",
-  "an interaction",
-  "a change of expression",
-  "a reveal",
-  "the sound",
-  "a foreground detail moving",
-  "a background element moving",
+  "the subject changing position",
+  "the subject using a prop",
+  "an exchange between subjects",
+  "a physical response to a visible cue",
+  "an action that reveals a detail",
+  "one visible object affecting another",
+  "movement that changes the surroundings",
+  "an obstacle the subject deals with",
 ];
 const motionAngles = [...openingFrameMotionAngles, "the weather or atmosphere", "the pace"];
 /** `count` different angles in random order. */

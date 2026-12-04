@@ -820,7 +820,8 @@ test("Dream stops at today's cap per kind, however much waits unseen, and animat
   // slot it records on the card, knowing what the still was made for, with natural faces.
   const writing = video?.input.writing as Record<string, string>;
   assert.deepEqual([writing.kind, writing.theme, writing.source], ["animate", "custom", "dream 2"]);
-  assert.match(writing.instruction, /something happens/);
+  assert.match(writing.instruction, /one clear physical action with a beginning and an end/);
+  assert.match(writing.instruction, /only if it helps reveal or follow the action/);
   assert.match(writing.instruction, /no slow motion/);
   const motion = video?.dream?.motion;
   assert.ok(motion);

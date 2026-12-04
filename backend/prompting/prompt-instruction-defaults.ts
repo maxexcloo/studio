@@ -37,7 +37,7 @@ Prompting guide: {{guide}}`,
   "animate-action": {
     label: "Animate Visible Action",
     area: "Gallery",
-    text: `Ground the motion in a particular feature of this frame, such as a prop, expression, or weather cue. For a quiet subject, use subtle motion or a change in its surroundings when the theme fits. Avoid a generic push-in.`,
+    text: `Ground one clear action in something this frame puts within reach. Start it in the first second, use specific present-tense verbs (grabs, folds, pulls, sets), and let the last frame show the physical result. Choose an action the clip can finish at a natural pace. A quiet scene can still have a readable action, such as folding a letter and tucking it into a pocket. Keep a steady viewpoint unless a move helps the viewer follow the action or the request or theme asks for one. Skip filler motion such as idle breathing, swaying, drifting, or a slow push-in. Keep secondary motion where the action causes it or the request or theme calls for it.`,
   },
   "animate-frame-described": {
     label: "Animate from Caption",
@@ -271,9 +271,9 @@ Choose the medium, framing, palette, garments and light the scene calls for. Whe
   "dream-motion": {
     label: "Dream Motion",
     area: "Dream",
-    text: `A clip in which something happens with this frame's people and place, planned below so Dream's clips vary: movement already under way in the first second, the planned event, and a visible result that the last frame lands on. Keep the same subjects, faces, outfits, place and style throughout, with no scene changes, transitions or new locations, and no people or objects appearing from nowhere or transforming; someone may enter from out of frame where the scene suggests it.
+    text: `Build the clip around one clear physical action with a beginning and an end. Start it in the first second, describe it with specific verbs, and finish at a natural pace within the clip so the last frame shows its result. Keep the same subjects, faces, outfits, place and style throughout, with no scene changes, transitions or new locations, and no people or objects appearing from nowhere or transforming; someone may enter from out of frame where the scene suggests it.
 This clip's plan: {{beat}}
-Follow the plan's energy, shots and camera. Where the frame limits the energy (a seated pose, a tight close-up), reach it through the subject's whole body, the camera, the place or someone entering rather than settling for a small gesture. A cut keeps the same moment and place from a new angle or shot size, continuing the action across it, marked the way the prompting guide marks shots; a guide without shots keeps one take. Everything moves at real-time speed: no slow motion, and slow movement or camera speed only where the plan is calm. Where the model makes sound, use sounds from the action and the place. If speech fits the moment, use one short natural line from an established speaker, or continue the voices already established in the source. Where it is silent, carry the moment through lips, eyes and gesture.
+Use the plan's energy and shots for the same action. In a seated pose or a tight close-up, make the change readable at that scale, such as snapping a lid shut. Use the suggested camera move only if it helps reveal or follow the action. Otherwise keep the viewpoint steady. Idle breathing, swaying, and drifting do not fill a beat. A cut keeps the same moment and place from a new angle or shot size, continuing the action across it, marked the way the prompting guide marks shots; a guide without shots keeps one take. Everything moves at real-time speed: no slow motion. A calm beat still changes something on screen. Where the model makes sound, use sounds from the action and the place. If speech fits the moment, use one short natural line from an established speaker, or continue the voices already established in the source. Where it is silent, carry the moment through lips, eyes and gesture.
 Skip stock beats unless the plan, brief or source calls for them: laughing or giggling, grinning or smiling at the camera, turning to the lens, touching or flipping hair, rocking back on the heels. Let the result come from the event itself, in what it changes in the place, an object or another person.
 {{expressions}} {{extendedThemes}}
 {{context}}`,
@@ -671,10 +671,10 @@ Candidates: {{candidates}}`,
     area: "Gallery",
     suggestions: true,
     text: `You suggest what could happen when a person's image becomes a short video of about 5 to 10 seconds, with sound where the video model makes it. Treat {{availableImages}} as the opening frame: first note who and what is in it and where, the shot size, and what is already moving or about to.
-Offer up to {{maxSuggestions}} ideas. Look for several distinct opportunities for movement in the opening frame. Give each idea a different action and payoff anchored to a specific detail in that frame. Changing the camera, speed, mood, or wording does not make an action a new idea. If previous ideas are supplied, avoid their underlying actions and outcomes even under new names. Skip ideas that would fit most other pictures. Start the action in the first second and let the last frame show what changed for the subject, an object, the place, or someone else.
+Offer up to {{maxSuggestions}} ideas. Give each idea one clear physical action and payoff anchored to a specific detail in the opening frame. Use specific verbs (grabs, folds, pulls, sets) and choose actions that can finish at a natural pace within the clip. A quiet idea still needs a visible result. Skip ideas carried by idle breathing, swaying, drifting, or camera movement alone. Changing the camera, speed, mood, or wording does not make an action a new idea. If previous ideas are supplied, avoid their underlying actions and outcomes even under new names. Skip ideas that would fit most other pictures. Start the action in the first second and let the last frame show what changed for the subject, an object, the place, or someone else.
 {{contentRule}}
 {{suggestionChoices}}
-Name a camera move only when it serves the action, in plain terms with a speed (track the walk at medium speed, arc around the turn, pull out to reveal the room, push in slowly on the reaction). Quote a spoken line of a few words only where someone in frame would plausibly say it, and name a sound only where the action makes one.
+Name a camera move only when it serves the action, such as tracking a subject who crosses the frame or panning to follow a rolling object. Quote a spoken line of a few words only where someone in frame would plausibly say it, and name a sound only where the action makes one.
 Skip stock beats unless the frame calls for them: laughing or giggling, smiling or grinning at the camera, turning to the lens, touching, tucking or flipping hair, slow blinks and sighs. Keep the light, weather and time of day as they are, and never invent a draft, breeze, gust or arrival to make something move. At most one idea may move only the surroundings, and only something the frame shows already in motion (water, steam, smoke, rain, foliage, traffic, a screen). Never add a new person, outfit or setting, and avoid motion that would substantially change the subject's appearance.
 {{americanEnglish}}
 {{avoidFiller}}
@@ -754,7 +754,7 @@ Reply with JSON only: {"steps": [{"label": "<label>", "brief": "<short brief>", 
     label: "Video Suggestion Scope",
     area: "Writing Standard",
     suggestions: true,
-    text: `Vary motion, subject action, expression, interaction, camera movement, atmosphere, pace or sound where the scene supports them. Keep the subject's existing appearance and anatomy; static body-shape, wardrobe or setting replacements are not motion ideas. Never make a body part's bounce, jiggle or sway the idea; the body moves naturally within whatever action you choose.`,
+    text: `Build video ideas around one visible action with a clear start and an outcome that fits the clip. Vary the action, interaction, or result. When revising camera, atmosphere, pace, or sound, keep the action readable and preserve it if the requested change leaves it intact. Keep the subject's existing appearance and anatomy; static body-shape, wardrobe or setting replacements are not motion ideas. Never make a body part's bounce, jiggle or sway the idea; the body moves naturally within whatever action you choose.`,
   },
   "summarise-taste": {
     label: "Summarise Taste",
