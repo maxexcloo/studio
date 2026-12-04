@@ -1,0 +1,118 @@
+.overlay {
+  --sheet-height: calc(100dvh - var(--safe-top) - var(--space-3));
+
+  inset: 0;
+  position: fixed;
+  z-index: var(--layer-sheet);
+}
+
+.scroller {
+  block-size: 100%;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scroll-timeline: --sheet y;
+  scrollbar-width: none;
+}
+
+.backdrop {
+  background: var(--color-scrim);
+  inset: 0;
+  pointer-events: none;
+  position: fixed;
+}
+
+@supports (animation-timeline: scroll()) {
+  .backdrop {
+    animation: fade-in linear both;
+    animation-range: 0 var(--first-detent, 100%);
+    animation-timeline: --sheet;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* Scrolled to its top, the spacer fills the viewport and the sheet sits just below it. */
+.spacer {
+  block-size: 100%;
+  scroll-snap-align: start;
+}
+
+.sheet {
+  background: var(--color-surface);
+  block-size: var(--sheet-height);
+  border-start-end-radius: var(--radius-sheet);
+  border-start-start-radius: var(--radius-sheet);
+
+  /* Paints below the sheet while rubber-banding past the top without adding scroll extent. */
+  box-shadow: 0 calc(var(--sheet-height) / 2) 0 0 var(--color-surface);
+  margin-inline: auto;
+  max-inline-size: var(--measure);
+  position: relative;
+  scroll-snap-align: end;
+}
+
+.sheet[data-fit] {
+  block-size: auto;
+  max-block-size: var(--sheet-height);
+}
+
+.detent {
+  block-size: var(--space-px);
+  inline-size: 100%;
+  inset-block-start: calc(var(--detent) * var(--sheet-height));
+  position: absolute;
+  scroll-margin-block-start: 100dvh;
+  scroll-snap-align: start;
+}
+
+.dialog {
+  block-size: 100%;
+  display: flex;
+  flex-direction: column;
+  outline: none;
+}
+
+.grabber {
+  align-self: center;
+  background: var(--color-fill-strong);
+  block-size: var(--space-1);
+  border-radius: var(--radius-full);
+  inline-size: var(--space-10);
+  margin-block-start: var(--space-2);
+}
+
+.header {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-0) var(--space-2) var(--space-0) var(--space-5);
+}
+
+.title {
+  flex: 1;
+  font-size: var(--text-title3);
+}
+
+.body {
+  flex: 1;
+  overflow: hidden;
+  overscroll-behavior: auto;
+  padding: var(--space-2) var(--space-5) var(--space-0);
+  padding-block-end: calc(
+    var(--safe-bottom) + var(--space-5) + 100dvh - var(--visual-viewport-height, 100dvh)
+  );
+}
+
+.sheet[data-expanded] .body,
+.sheet[data-fit] .body {
+  overflow-y: auto;
+}

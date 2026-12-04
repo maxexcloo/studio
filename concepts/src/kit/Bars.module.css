@@ -1,0 +1,96 @@
+.top,
+.bottom {
+  inset-inline: 0;
+  padding-inline: calc(var(--safe-left) + var(--space-1)) calc(var(--safe-right) + var(--space-1));
+  position: absolute;
+  z-index: var(--layer-bar);
+}
+
+.top {
+  align-items: center;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  inset-block-start: 0;
+  min-block-size: calc(var(--safe-top) + var(--bar-height));
+  padding-block-start: var(--safe-top);
+}
+
+.bottom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  inset-block-end: 0;
+  padding-block: var(--space-2) max(var(--safe-bottom), var(--space-2));
+  transition-duration: var(--duration-base);
+  transition-property: translate;
+  transition-timing-function: var(--ease-standard);
+  translate: 0 calc(-1 * var(--keyboard-inset));
+}
+
+/* With the keyboard up, the home indicator is covered, so the safe area no longer applies. */
+[data-keyboard] .bottom {
+  padding-block-end: var(--space-2);
+}
+
+.top[data-tone="glass"],
+.bottom[data-tone="glass"] {
+  backdrop-filter: var(--glass-filter);
+  background: var(--color-glass);
+}
+
+.top[data-tone="solid"],
+.bottom[data-tone="solid"] {
+  background: var(--color-bg);
+}
+
+.top[data-tone="glass"] {
+  border-block-end: var(--space-px) solid var(--color-separator);
+}
+
+.bottom[data-tone="glass"] {
+  border-block-start: var(--space-px) solid var(--color-separator);
+}
+
+.top[data-tone="media"],
+.bottom[data-tone="media"] {
+  color: var(--color-on-media);
+}
+
+.side {
+  align-items: center;
+  display: flex;
+  min-inline-size: 0;
+}
+
+.side[data-end] {
+  justify-content: flex-end;
+}
+
+.center {
+  display: flex;
+  justify-content: center;
+  min-inline-size: 0;
+}
+
+.title {
+  background: none;
+  border: 0;
+  cursor: default;
+  min-block-size: var(--touch);
+  overflow: hidden;
+  padding-inline: var(--space-2);
+}
+
+.title h1 {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolbar {
+  align-items: center;
+  display: flex;
+  justify-content: space-around;
+}

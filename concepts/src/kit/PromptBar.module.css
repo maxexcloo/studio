@@ -1,0 +1,62 @@
+.bar {
+  display: grid;
+  gap: var(--space-2);
+  inline-size: 100%;
+  margin-inline: auto;
+  max-inline-size: var(--measure);
+  padding-inline: var(--space-2);
+}
+
+.pill {
+  align-items: end;
+  background: var(--color-fill);
+  border-radius: calc(var(--touch) / 2);
+  display: flex;
+  gap: var(--space-1);
+  min-block-size: var(--touch);
+}
+
+.field {
+  align-self: center;
+  display: flex;
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.input {
+  background: none;
+  border: 0;
+  font-size: var(--text-input);
+  inline-size: 100%;
+  max-block-size: calc(var(--touch) * 3);
+  outline: none;
+  padding: var(--space-2) var(--space-1) var(--space-2) var(--space-4);
+  resize: none;
+}
+
+.bar[data-expanded] .input {
+  max-block-size: calc(var(--touch) * 5);
+}
+
+/* Options stay mounted, so expanding never waits on a render; they fade and rise in. */
+.options {
+  display: flex;
+  gap: var(--space-2);
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  transition-duration: var(--duration-fast);
+  transition-property: opacity, translate;
+  transition-timing-function: var(--ease-standard);
+}
+
+.bar:not([data-expanded]) .options {
+  display: none;
+}
+
+@starting-style {
+  .bar[data-expanded] .options {
+    opacity: 0;
+    translate: 0 var(--space-2);
+  }
+}

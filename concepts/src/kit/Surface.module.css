@@ -1,0 +1,26 @@
+.surface {
+  background: var(--color-bg);
+  block-size: 100%;
+  contain: strict;
+  inline-size: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+.body {
+  block-size: 100%;
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  padding-block: calc(var(--safe-top) + var(--bar-height)) var(--surface-bottom, var(--safe-bottom));
+  padding-inline: var(--safe-left) var(--safe-right);
+  scroll-padding-block: calc(var(--safe-top) + var(--bar-height))
+    var(--surface-bottom, var(--space-0));
+}
+
+.surface[data-edge] {
+  background: var(--color-media);
+}
+
+.surface[data-edge] .body {
+  padding: var(--space-0);
+}

@@ -1,0 +1,110 @@
+.button,
+.icon {
+  align-items: center;
+  border: 0;
+  cursor: default;
+  display: inline-flex;
+  justify-content: center;
+  touch-action: manipulation;
+  transition-duration: var(--duration-fast);
+  transition-property: opacity, scale, background-color;
+  transition-timing-function: var(--ease-standard);
+  user-select: none;
+}
+
+.button {
+  background: var(--color-fill);
+  border-radius: var(--radius-full);
+  color: var(--color-text);
+  font-size: var(--text-subhead);
+  font-weight: var(--weight-semibold);
+  gap: var(--space-2);
+  min-block-size: var(--touch);
+  padding-inline: var(--space-5);
+}
+
+.button[data-variant="primary"] {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.button[data-variant="plain"] {
+  background: transparent;
+  color: var(--color-accent);
+  padding-inline: var(--space-3);
+}
+
+.button[data-variant="danger"] {
+  color: var(--color-danger);
+}
+
+.button[data-wide] {
+  inline-size: 100%;
+}
+
+/* Press feedback is immediate; release eases back. */
+.button[data-pressed],
+.icon[data-pressed] .iconFace {
+  opacity: 0.7;
+  scale: 0.96;
+  transition-duration: var(--duration-instant);
+}
+
+.button[data-disabled],
+.icon[data-disabled] {
+  opacity: 0.35;
+}
+
+.button[data-pending] {
+  opacity: 0.6;
+}
+
+/* The hit area is always 44 px; the visible face can be smaller. */
+.icon {
+  background: transparent;
+  block-size: var(--touch);
+  border-radius: var(--radius-full);
+  color: var(--color-text);
+  inline-size: var(--touch);
+  padding: var(--space-0);
+}
+
+.iconFace {
+  align-items: center;
+  block-size: var(--touch);
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  inline-size: var(--touch);
+  justify-content: center;
+  transition-duration: var(--duration-fast);
+  transition-property: opacity, scale;
+}
+
+.icon[data-tone="glass"] .iconFace {
+  backdrop-filter: var(--glass-filter);
+  background: var(--color-glass);
+  block-size: var(--space-10);
+  inline-size: var(--space-10);
+}
+
+.icon[data-tone="media"] {
+  color: var(--color-on-media);
+}
+
+.icon[data-tone="media"] .iconFace {
+  backdrop-filter: var(--glass-filter);
+  background: var(--color-media-glass);
+  block-size: var(--space-10);
+  inline-size: var(--space-10);
+}
+
+.icon[data-tone="primary"] .iconFace {
+  background: var(--color-primary);
+  block-size: var(--space-8);
+  color: var(--color-on-primary);
+  inline-size: var(--space-8);
+}
+
+.icon[data-tone="plain"][data-hovered] .iconFace {
+  background-color: var(--color-fill);
+}

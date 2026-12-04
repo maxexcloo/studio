@@ -1,0 +1,56 @@
+.popover {
+  backdrop-filter: var(--glass-filter);
+  background: var(--color-glass);
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow-raised);
+  min-inline-size: calc(var(--space-16) * 3.5);
+  overflow: hidden auto;
+  transform-origin: var(--trigger-anchor-point);
+  transition-duration: var(--duration-fast);
+  transition-property: opacity, scale;
+  transition-timing-function: var(--ease-spring);
+  z-index: var(--layer-popover);
+}
+
+.popover[data-entering] {
+  opacity: 0;
+  scale: 0.9;
+}
+
+.popover[data-exiting] {
+  opacity: 0;
+  transition-timing-function: var(--ease-exit);
+}
+
+.menu {
+  outline: none;
+}
+
+.item {
+  align-items: center;
+  cursor: default;
+  display: flex;
+  gap: var(--space-3);
+  justify-content: space-between;
+  min-block-size: var(--touch);
+  outline: none;
+  padding-inline: var(--space-4);
+}
+
+.item + .item {
+  border-block-start: var(--space-px) solid var(--color-separator);
+}
+
+.item[data-focused],
+.item[data-pressed] {
+  background: var(--color-fill);
+}
+
+.item[data-destructive] {
+  color: var(--color-danger);
+}
+
+.separator {
+  background: var(--color-fill);
+  block-size: var(--space-2);
+}

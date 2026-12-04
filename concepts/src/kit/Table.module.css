@@ -1,0 +1,51 @@
+.frame {
+  background: var(--color-surface);
+  border-radius: var(--radius-m);
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+}
+
+.table {
+  border-collapse: collapse;
+  font-size: var(--text-subhead);
+  inline-size: 100%;
+}
+
+.column {
+  color: var(--color-text-muted);
+  cursor: default;
+  font-size: var(--text-footnote);
+  font-weight: var(--weight-medium);
+  outline: none;
+  padding: var(--space-3) var(--space-4);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.cell {
+  border-block-start: var(--space-px) solid var(--color-separator);
+  outline: none;
+  padding: var(--space-3) var(--space-4);
+  white-space: nowrap;
+}
+
+.column[data-align="end"],
+.cell[data-align="end"] {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.row {
+  cursor: default;
+  outline: none;
+}
+
+.row[data-hovered],
+.row[data-pressed] {
+  background: var(--color-fill);
+}
+
+.row[data-focus-visible] {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}

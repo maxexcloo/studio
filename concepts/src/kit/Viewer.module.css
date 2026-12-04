@@ -1,0 +1,56 @@
+.overlay,
+.modal,
+.dialog {
+  block-size: 100%;
+  inline-size: 100%;
+  outline: none;
+}
+
+.overlay {
+  inset: 0;
+  position: fixed;
+  z-index: var(--layer-sheet);
+}
+
+.scroller {
+  block-size: 100%;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scroll-timeline: --viewer y;
+  scrollbar-width: none;
+}
+
+.backdrop {
+  background: var(--color-media);
+  inset: 0;
+  pointer-events: none;
+  position: fixed;
+}
+
+@supports (animation-timeline: scroll()) {
+  .backdrop {
+    animation: reveal linear both;
+    animation-timeline: --viewer;
+  }
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.spacer,
+.content {
+  block-size: 100%;
+  scroll-snap-align: start;
+}
+
+.content {
+  position: relative;
+}

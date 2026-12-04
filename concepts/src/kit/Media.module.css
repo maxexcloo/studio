@@ -1,0 +1,25 @@
+.frame {
+  aspect-ratio: var(--ratio);
+  contain: content;
+  overflow: hidden;
+  position: relative;
+}
+
+.frame[data-fit="cover"] {
+  block-size: 100%;
+  inline-size: 100%;
+}
+
+/* Contained media keeps its ratio inside the nearest size container (a Stage slide). */
+.frame[data-fit="contain"] {
+  inline-size: min(100cqw, 100cqh * var(--ratio));
+}
+
+.layer {
+  block-size: 100%;
+  inline-size: 100%;
+  inset: 0;
+  object-fit: cover;
+  position: absolute;
+  user-select: none;
+}

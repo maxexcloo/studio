@@ -1,0 +1,66 @@
+.state {
+  align-items: center;
+  display: flex;
+  gap: var(--space-3);
+}
+
+.state[data-variant="page"] {
+  block-size: 100%;
+  flex-direction: column;
+  justify-content: center;
+  margin-inline: auto;
+  max-inline-size: calc(var(--space-16) * 5);
+  min-block-size: calc(var(--space-16) * 4);
+  padding: var(--space-8);
+  text-align: center;
+}
+
+.state[data-variant="inline"] {
+  background: var(--color-fill);
+  border-radius: var(--radius-m);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  gap: var(--space-1);
+}
+
+.text p {
+  color: var(--color-text-muted);
+  font-size: var(--text-subhead);
+}
+
+.icon {
+  color: var(--color-text-muted);
+  display: inline-flex;
+}
+
+.state[data-kind="failed"] .icon {
+  color: var(--color-danger);
+}
+
+.state[data-kind="offline"] .icon,
+.state[data-kind="paused"] .icon {
+  color: var(--color-warning);
+}
+
+.spinner {
+  animation: spin var(--duration-loop) linear infinite;
+  block-size: var(--icon);
+  border: 2px solid var(--color-fill-strong);
+  border-block-start-color: var(--color-text);
+  border-radius: var(--radius-full);
+  inline-size: var(--icon);
+}
+
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+.state[data-variant="page"] .text {
+  flex: none;
+}

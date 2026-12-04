@@ -1,0 +1,100 @@
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { TextArea, TextField } from "react-aria-components";
+
+import { IconButton } from "./Button";
+
+import styles from "./PromptBar.module.css";
+
+type PromptBarProps = {
+  label: string;
+  onChange: (value: string) => void;
+  onSubmit: (value: string) => void;
+  /** Shown above the input while expanded: model, aspect, count, attachments, chat context. */
+  options?: ReactNode;
+  /** True while a submission is in flight; the send button shows it and input stays editable. */
+  pending?: boolean;
+  placeholder: string;
+  /** Leading control, usually a Menu of composer tools. */
+  tools?: ReactNode;
+  value: string;
+};
+
+const fineKeyboard = () => matchMedia("(pointer: fine)").matches;
+
+/**
+ * The always-present composer. Collapsed it is one line; focused or holding text it expands to
+ * show its options. Send is the state's one filled primary. Enter sends with a hardware keyboard.
+ */
+export function PromptBar({
+  label,
+  onChange,
+  onSubmit,
+  options,
+  pending,
+  placeholder,
+  tools,
+  value,
+}: PromptBarProps) {
+  const [focused, setFocused] = useState(false);
+  const expanded = focused || value.length > 0;
+  const canSend = value.trim().length > 0 && !pending;
+
+  const submit = (event?: FormEvent) => {
+    event?.preventDefault();
+    if (canSend) onSubmit(value.trim());
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Enter" && !event.shiftKey && fineKeyboard()) submit(event);
+  };
+  // Grows with its content up to a cap set in CSS; the cap then scrolls.
+  const area = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    if (!area.current) return;
+    area.current.style.blockSize = "auto";
+    area.current.style.blockSize = `${area.current.scrollHeight}px`;
+  }, [value]);
+
+  return (
+    <form
+      className={styles.bar}
+      data-expanded={expanded || undefined}
+      onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && setFocused(false)}
+      onFocus={() => setFocused(true)}
+      onSubmit={submit}
+    >
+      {/* Pressing an option keeps focus (and the keyboard) in the input. */}
+      {options && (
+        <div className={styles.options} onMouseDown={(event) => event.preventDefault()}>
+          {options}
+        </div>
+      )}
+      <div className={styles.pill}>
+        {tools}
+        <TextField aria-label={label} className={styles.field} onChange={onChange} value={value}>
+          <TextArea
+            className={styles.input}
+            onKeyDown={onKeyDown}
+            placeholder={placeholder}
+            ref={area}
+            rows={1}
+          />
+        </TextField>
+        <IconButton
+          icon="send"
+          isDisabled={!canSend}
+          isPending={pending}
+          label="Send"
+          tone="primary"
+          type="submit"
+        />
+      </div>
+    </form>
+  );
+}

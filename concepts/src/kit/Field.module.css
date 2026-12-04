@@ -1,0 +1,121 @@
+.field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.label,
+.groupTitle {
+  color: var(--color-text-muted);
+  font-size: var(--text-footnote);
+  padding-inline: var(--space-4);
+}
+
+.groupTitle {
+  font-weight: var(--weight-regular);
+  text-transform: uppercase;
+}
+
+.input {
+  background: var(--color-surface);
+  border: var(--space-px) solid var(--color-separator);
+  border-radius: var(--radius-m);
+  font-size: var(--text-input);
+  min-block-size: var(--touch);
+  outline: none;
+  padding-inline: var(--space-4);
+}
+
+.input[data-focused] {
+  border-color: var(--color-focus);
+}
+
+.input[data-invalid] {
+  border-color: var(--color-danger);
+}
+
+.description,
+.footer {
+  color: var(--color-text-muted);
+  font-size: var(--text-footnote);
+  padding-inline: var(--space-4);
+}
+
+.error {
+  color: var(--color-danger);
+  font-size: var(--text-footnote);
+  padding-inline: var(--space-4);
+}
+
+.group {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.rows {
+  background: var(--color-surface);
+  border-radius: var(--radius-m);
+  overflow: hidden;
+}
+
+.row {
+  align-items: center;
+  background: none;
+  border: 0;
+  cursor: default;
+  display: flex;
+  gap: var(--space-3);
+  inline-size: 100%;
+  min-block-size: var(--touch);
+  padding: var(--space-2) var(--space-4);
+  text-align: start;
+}
+
+.row + .row {
+  border-block-start: var(--space-px) solid var(--color-separator);
+}
+
+button.row[data-pressed] {
+  background: var(--color-fill);
+}
+
+.rowText {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.detail {
+  color: var(--color-text-muted);
+  font-size: var(--text-footnote);
+}
+
+.track {
+  background: var(--color-fill-strong);
+  block-size: var(--switch-height);
+  border-radius: var(--radius-full);
+  flex: none;
+  inline-size: var(--switch-width);
+  padding: var(--switch-inset);
+  transition-duration: var(--duration-fast);
+  transition-property: background-color;
+}
+
+.knob {
+  background: var(--color-on-media);
+  block-size: 100%;
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-raised);
+  display: block;
+  inline-size: calc(var(--switch-height) - 2 * var(--switch-inset));
+  transition-duration: var(--duration-base);
+  transition-property: translate;
+  transition-timing-function: var(--ease-spring);
+}
+
+.row[data-selected] .track {
+  background: var(--color-success);
+}
+
+.row[data-selected] .knob {
+  translate: calc(var(--switch-width) - var(--switch-height)) 0;
+}
