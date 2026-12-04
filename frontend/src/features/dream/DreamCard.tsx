@@ -160,8 +160,7 @@ function cardReason(card: DeckCard, item: MediaItem) {
 }
 
 /**
- * One Dream card: its media, the title and metadata over its top, the stamps a swipe gives, and
- * the caption row under the media saying why Dream made it.
+ * One Dream card with its title, caption and thumbnail strip clear of the fitted media.
  * Desktop shows a comparison or set side by side, where a click picks a side and a double click
  * shows it alone; phones and `solo` show one side at a time, picked on the media or the strip. A
  * single picture shown alone zooms as the viewer's does; a tap shows or hides the chrome.
@@ -276,18 +275,7 @@ export function DreamCard({
             onDisplayed={top && visible ? onDisplayed : undefined}
           />
         )}
-        {current && showInfo && !view.bare ? (
-          <div className={classes.info} role="group" aria-label="Result Header">
-            <ViewerInfo
-              item={member}
-              variant={card.kind === "pair" ? card.labels?.[index] : undefined}
-              wrap
-              durationBadge
-            />
-          </div>
-        ) : (
-          (!current || !showInfo) && <VideoDurationBadge duration={videoDuration(member)} />
-        )}
+        {(!current || !showInfo) && <VideoDurationBadge duration={videoDuration(member)} />}
         {multi && (
           <Badge className={classes.label} variant="default" size="lg" radius="sm">
             {memberLabel(index)}
@@ -368,6 +356,18 @@ export function DreamCard({
       inert={!top}
       {...(top && swipe?.handlers)}
     >
+      {(showInfo || fullScreenActions) && (
+        <div className={classes.info} role="group" aria-label="Result Header">
+          {showInfo && (
+            <ViewerInfo
+              item={members[side]}
+              variant={card.kind === "pair" ? card.labels?.[side] : undefined}
+              durationBadge
+            />
+          )}
+          {fullScreenActions}
+        </div>
+      )}
       <div className={classes.media}>
         <div className={classes.panes}>{members.map(pane)}</div>
         {top && (
@@ -382,19 +382,6 @@ export function DreamCard({
               {names.like}
             </span>
           </>
-        )}
-        {fullScreenActions && (
-          <div className={classes.info} role="group" aria-label="Result Header">
-            {showInfo && (
-              <ViewerInfo
-                item={members[side]}
-                variant={card.kind === "pair" ? card.labels?.[side] : undefined}
-                wrap
-                durationBadge
-              />
-            )}
-            {fullScreenActions}
-          </div>
         )}
         {top && playback?.progress}
         {top && playback?.play && <VideoPlayButton play={playback.play} />}
@@ -434,9 +421,9 @@ export function DreamCard({
               {view.picked.length === members.length ? "Select None" : "Select All"}
             </Button>
           )}
-          {thumbnails}
           {top && playback?.controls}
           {top && extras}
+          {thumbnails}
         </div>
       )}
     </div>

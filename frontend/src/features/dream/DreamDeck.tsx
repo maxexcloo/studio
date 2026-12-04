@@ -435,7 +435,6 @@ export function DreamDeck({
         tabIndex={-1}
         className={classes.view}
         data-bare={bare || undefined}
-        data-review={!!libraryItems || undefined}
         data-mantine-color-scheme="dark"
         style={darkScheme(theme)}
       >
@@ -445,6 +444,7 @@ export function DreamDeck({
               <DreamCard
                 key={next.key}
                 card={next}
+                view={{ ...defaultView, bare }}
                 top={false}
                 names={verdictNames(next, 0, [])}
                 label={cardLabel(next, false)}

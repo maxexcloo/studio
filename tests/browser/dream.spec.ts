@@ -218,28 +218,36 @@ test("The Dream deck judges results with keys, a drag and its buttons", async ({
   await page.goto("/images");
   await page.getByRole("link", { name: "Dream", exact: true }).click();
   await expect(page).toHaveURL(/\/dream$/);
-  // The title and metadata sit over the media; the caption says why Dream made it.
+  // The title and metadata sit above the media; the caption says why Dream made it.
   const header = current(page).getByRole("group", { name: "Result Header", exact: true });
   await expect(header.getByText("Dream Prompt One", { exact: true })).toBeVisible();
   await expect(header.getByText(/1600 × 900/)).toBeVisible();
   const caption = current(page).getByRole("group", { name: "Result Caption", exact: true });
   await expect(caption).toContainText("New idea");
   await expect(caption).toContainText("The harbour at dusk");
-  await expect(
-    current(page).getByRole("img", { name: "Dream prompt one", exact: true }),
-  ).toBeVisible();
+  const image = current(page).getByRole("img", { name: "Dream prompt one", exact: true });
+  await expect(image).toBeVisible();
+  await expect(async () => {
+    const [media, title, description] = await Promise.all([
+      image.boundingBox(),
+      header.boundingBox(),
+      caption.boundingBox(),
+    ]);
+    if (!media || !title || !description)
+      throw new Error("The Dream card has not finished laying out.");
+    expect(title.y + title.height).toBeLessThanOrEqual(media.y + 1);
+    expect(description.y).toBeGreaterThanOrEqual(media.y + media.height - 1);
+  }).toPass();
 
-  // Undo stands before the card’s round verdict buttons.
+  // Undo stands before the card's round verdict buttons.
   const bar = page.getByRole("group", { name: "Dream Actions" });
   await expectActions(bar, ["Undo", "Report", "Pass", "Like", "Accept", "Animate", "AI"]);
-  // The controls either side of the verdicts share one size.
+  // The verdicts and supporting actions share one size.
   const sizes = await bar.getByRole("button").evaluateAll((buttons) =>
-    buttons
-      .filter((button) => !button.closest("[data-verdict]"))
-      .map((button) => {
-        const { width, height } = button.getBoundingClientRect();
-        return `${Math.round(width)}×${Math.round(height)}`;
-      }),
+    buttons.map((button) => {
+      const { width, height } = button.getBoundingClientRect();
+      return `${Math.round(width)}×${Math.round(height)}`;
+    }),
   );
   expect(new Set(sizes).size).toBe(1);
   const undo = page.getByRole("button", { name: "Undo", exact: true });
@@ -1458,6 +1466,8 @@ test("A three-way comparison fits a small phone and keeps or likes the picked si
 
   // The shown thumbnail picks its side on a second tap.
   const sideC = card.getByRole("tab", { name: "Side C", exact: true });
+  await expect(sideC).toBeInViewport();
+  expect((await sideC.boundingBox())!.height).toBeGreaterThanOrEqual(56);
   await sideC.click();
   await expect(
     card.getByRole("group", { name: "Result Header" }).getByText(/^Bold · /),
@@ -1973,16 +1983,14 @@ test("Dream keeps its card, caption and verdicts in place across sides, picks an
   await expectSame(caption, first.caption);
   await expectSame(actions, first.actions);
 
-  // The next comparison, a three-way one, and then a single card keep the same places.
+  // Changing the card and strip keeps the outer card and verdict bar in place.
   await page.keyboard.press("a");
   await expect(page.getByRole("group", { name: "Which Guidance?", exact: true })).toBeVisible();
   await expectSame(card, first.card);
-  await expectSame(caption, first.caption);
   await expectSame(actions, first.actions);
   await page.keyboard.press("a");
   await expect(current(page)).toBeVisible();
   await expectSame(card, first.card);
-  await expectSame(caption, first.caption);
   await expectSame(actions, first.actions);
 });
 
