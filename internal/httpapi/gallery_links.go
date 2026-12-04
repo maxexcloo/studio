@@ -13,7 +13,7 @@ import (
 func (a API) views(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	owner := session.Account.ID
 	switch r.Method {
-	case http.MethodGet:
+	case http.MethodGet, http.MethodHead:
 		views, err := a.DB.Views(r.Context(), owner)
 		if lookup(w, err) {
 			send(w, http.StatusOK, views)
@@ -67,7 +67,7 @@ func (a API) shares(w http.ResponseWriter, r *http.Request, session auth.Session
 	}
 	owner := session.Account.ID
 	switch r.Method {
-	case http.MethodGet:
+	case http.MethodGet, http.MethodHead:
 		if _, err := a.DB.Media(r.Context(), owner, item); !lookup(w, err) {
 			return
 		}

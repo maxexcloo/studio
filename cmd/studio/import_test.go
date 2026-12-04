@@ -60,8 +60,8 @@ func TestImportLegacyFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	account, err := db.SignIn(ctx, "https://id.example owner", "Owner", false)
-	if err != nil || account.Role != store.Administrator || account.Access.Features["loras"] {
+	account, err := db.SignIn(ctx, "https://id.example owner", "Provider Display Name", false)
+	if err != nil || account.Role != store.Administrator || account.Name != "Owner" || account.Access.Features["loras"] {
 		t.Fatalf("account mapping: %+v %v", account, err)
 	}
 	items, err := db.Gallery(ctx, account.ID, store.GalleryFilter{Sort: "oldest"}, nil, 10)

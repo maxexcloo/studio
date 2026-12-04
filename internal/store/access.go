@@ -91,7 +91,7 @@ func (s *Store) SignIn(ctx context.Context, subject, name string, bootstrap bool
 		var id int64
 		err := tx.QueryRowContext(ctx, `INSERT INTO accounts(subject,name,role,group_id)
 			VALUES (?,?,CASE WHEN ? THEN 'administrator' ELSE 'user' END,(SELECT group_id FROM account_defaults))
-			ON CONFLICT(subject) DO UPDATE SET name=excluded.name WHERE accounts.deleted=0 AND accounts.disabled=0
+			ON CONFLICT(subject) DO UPDATE SET subject=excluded.subject WHERE accounts.deleted=0 AND accounts.disabled=0
 			RETURNING id`, subject, name, subject == "local").Scan(&id)
 		if err != nil {
 			return err
