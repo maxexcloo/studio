@@ -40,7 +40,7 @@ export function createPromptSuggester(options: {
   text(ownerId: string): PromptWriter;
   items(since?: number): Iterable<SuggestedPromptItem>;
   changes?(): number;
-  visible(item: SuggestedPromptItem): boolean;
+  visible(item: SuggestedPromptItem): boolean | Promise<boolean>;
   /** A small (≤512 px) copy of the picture, or null when there is none. */
   image(item: SuggestedPromptItem): Promise<ModelImage | null>;
   save(item: SuggestedPromptItem, prompt: string): void;

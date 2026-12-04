@@ -1651,7 +1651,7 @@ export function createNextStepWork(options: {
   allowed(ownerId: string): boolean;
   items(since?: number, after?: SuggestionItem, ownerId?: string): Iterable<SuggestionItem>;
   changes?(): number;
-  visible(item: SuggestionItem): boolean;
+  visible(item: SuggestionItem): boolean | Promise<boolean>;
   now?: () => number;
   log?: { info(message: string): void };
 }) {

@@ -562,3 +562,17 @@ test("recovered jobs with known prompts are looked up one by one, not through th
   assert.deepEqual(asked.sort(), ["/history/one-prompt", "/queue"]);
   assert.equal(jobs.get("one")!.status, "done");
 });
+
+test("recovery continues through a backlog over several ticks", async () => {
+  const s = fixture();
+  const ids = Array.from({ length: 40 }, (_, index) => `job-${index}`);
+  s.gallery = ids.map((id) => tile(id, "pending"));
+  s.snapshots.video.history = Object.fromEntries(ids.map((id) => [`${id}-prompt`, result(id)]));
+
+  await s.recover();
+  const recovered = ids.filter((id) => s.jobs.get(id)?.status === "done").length;
+  assert.ok(recovered > 0 && recovered < ids.length);
+
+  await s.recover();
+  assert.ok(ids.every((id) => s.jobs.get(id)?.status === "done"));
+});

@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { DatabaseSync, SQLInputValue, StatementSync } from "node:sqlite";
+import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 import { setImmediate as yieldTurn } from "node:timers/promises";
 
 import type { MediaItem } from "../../shared/media.ts";
@@ -29,6 +29,7 @@ import {
   videoPattern,
 } from "../persistence/media-paths.ts";
 import {
+  databaseFile,
   readRuntimeDocument,
   runtimeDatabase,
   runtimeTransaction,
@@ -82,6 +83,7 @@ type MediaLookup = Pick<
   Partial<GalleryRecord>,
   "url" | "id" | "filename" | "outputName" | "createdAt"
 >;
+type GalleryVisibility = MediaLookup & Pick<Partial<GalleryRecord>, "dream" | "rating">;
 type GalleryWrite = MediaLookup &
   Pick<
     Partial<GalleryRecord>,
@@ -140,7 +142,8 @@ type RowPosition = {
 type Position = Parameters<typeof compareGalleryKeys>[0];
 type SortableRow = RowPosition & GalleryStatus & { createdAt: string };
 type VarietyRow = RowPosition & RowRecord & { created_ms: number | null; eligible: number };
-type GallerySummary = Record<keyof typeof summaryFields, string | number | null> & {
+const facetFields = ["createdAt", "loras", "model", "modelName", "tags", "thumbnailUrl"] as const;
+type GallerySummary = Record<(typeof facetFields)[number], string | number | null> & {
   key: string;
   createdAt: string;
   loras: string | null;
@@ -570,24 +573,30 @@ export function* eachGalleryItem(query: GalleryQuery = {}, after?: string) {
   }
 }
 
-/**
- * The `summaryFields` of each item the query matches that the gallery lists (filterVisibleGallery),
- * read from the summary index alone. A row's key stands in for its URL: it is the URL where the
- * item has one.
- */
-export function gallerySummaryRows(query: GalleryQuery = {}) {
+/** Keep a read snapshot while yielding, so writes can use the server's regular connection. */
+export async function* gallerySummaryRows(query: GalleryQuery) {
   const { sql, params } = galleryWhere({ ...query, unlisted: false });
-  const columns = Object.entries(summaryFields).map(([name, value]) => `${value} AS ${name}`);
-  return statement<GallerySummary>(
-    `SELECT key, ${columns.join(", ")} FROM studio_gallery INDEXED BY studio_gallery_summary ${sql}`,
-  )
-    .all(...params)
-    .filter((row) => hasGalleryMedia({ url: row.key, createdAt: row.createdAt }))
-    .map((row) => ({
-      ...row,
-      loras: JSON.parse(row.loras ?? "null"),
-      tags: JSON.parse(row.tags ?? "null"),
-    }));
+  const fields = facetFields.map((name) => `${summaryFields[name]} AS ${name}`);
+  const db = new DatabaseSync(databaseFile(dataDir), { readOnly: true });
+  try {
+    const rows = (
+      db.prepare(
+        `SELECT key, ${fields.join(", ")} FROM studio_gallery INDEXED BY studio_gallery_summary ${sql}`,
+      ) as unknown as GalleryStatement<GallerySummary>
+    ).iterate(...params);
+    let count = 0;
+    for (const row of rows) {
+      if (++count % galleryBatchSize === 0) await yieldTurn();
+      if (await checkGalleryMedia({ url: row.key, createdAt: row.createdAt }))
+        yield {
+          ...row,
+          loras: JSON.parse(row.loras ?? "null"),
+          tags: JSON.parse(row.tags ?? "null"),
+        };
+    }
+  } finally {
+    db.close();
+  }
 }
 
 /** Listed, owned records for the storage summary, in batches so it can yield during a rebuild. */
@@ -614,11 +623,15 @@ export async function* galleryOwnedMedia() {
   }
 }
 
+const pageCountColumns = new Set(["ownerId", "uploaded", "unlisted", "type", "notStatus"]);
+
 export function countGalleryItems(query: GalleryQuery = {}) {
   const { sql, params } = galleryWhere(query);
   const index =
     galleryIndex(query) ||
-    (query.uploaded !== undefined && query.unlisted !== undefined
+    (query.uploaded !== undefined &&
+    query.unlisted !== undefined &&
+    Object.keys(query).every((key) => pageCountColumns.has(key))
       ? query.ownerId === undefined
         ? "INDEXED BY studio_gallery_order"
         : "INDEXED BY studio_gallery_owner_order"
@@ -928,11 +941,19 @@ export function filterVisibleGallery<
   );
 }
 
+export const checkListedGalleryMedia = (item: GalleryVisibility) =>
+  !isUnlisted(item) && checkGalleryMedia(item);
+
 /** Metadata can also be prepared for unseen results while they are in the Dream deck. */
-export function visibleForResultMetadata(item: GalleryRecord) {
+export function visibleForResultMetadata(item: GalleryVisibility): boolean;
+export function visibleForResultMetadata(
+  item: GalleryVisibility,
+  cooperative: true,
+): boolean | Promise<boolean>;
+export function visibleForResultMetadata(item: GalleryVisibility, cooperative = false) {
   return (
     (item.dream?.state === "unseen" ? Boolean(item.url) : !isUnlisted(item)) &&
-    hasGalleryMedia(item)
+    galleryMediaExists(item, cooperative)
   );
 }
 
