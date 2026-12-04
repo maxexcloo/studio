@@ -475,7 +475,7 @@ export function registerMcpRoutes(
       if (upload) {
         const item = await media.galleryUpload(owner, upload, signal);
         if (item.type !== "image") throw new Error("Choose an image upload as a reference.");
-        const [hit] = await media.uploadHits(owner, [item], 1, signal);
+        const [hit] = await media.uploadHits(owner, [item], signal);
         if (!hit) throw new Error(`No available reference for "${value}".`);
         return hit.assetId;
       }
