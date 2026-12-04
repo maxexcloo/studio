@@ -33,6 +33,24 @@ func legacySamples(ctx context.Context, tx *sql.Tx, account int64) ([]sample, er
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return nil, err
 	}
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT j.value->>'itemId' FROM json_each(?1,'$.signals') j
+		WHERE EXISTS (SELECT 1 FROM media WHERE account_id=?2 AND
+			(legacy_item_id=j.value->>'itemId' OR legacy_key=j.value->>'itemId'))`, string(raw), account)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	imported := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		imported[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	var out []sample
 	seen := map[string]bool{}
 	for _, signal := range data.Signals {
@@ -51,16 +69,8 @@ func legacySamples(ctx context.Context, tx *sql.Tx, account int64) ([]sample, er
 			if key != "" {
 				seen[key] = true
 			}
-			if weight != 0 && signal.ItemID != "" {
-				var imported bool
-				err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media
-					WHERE account_id=? AND (legacy_item_id=? OR legacy_key=?))`, account, signal.ItemID, signal.ItemID).Scan(&imported)
-				if err != nil {
-					return nil, err
-				}
-				if imported {
-					continue
-				}
+			if imported[signal.ItemID] {
+				continue
 			}
 		}
 		if weight == 0 {

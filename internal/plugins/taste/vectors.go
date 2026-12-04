@@ -19,91 +19,76 @@ import (
 var errProvider = errors.New("Taste provider unavailable")
 
 type embedding struct {
-	sample
-	key    string
-	vector []float64
-	media  store.Media
+	key, text, path string
+	attempts        int
+}
+
+func (s *service) entry(item sample) embedding {
+	var path string
+	if s.captionModel != "" && item.kind == "image" {
+		path = item.path
+	}
+	key := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{"1", s.model, s.captionModel, path, item.text()}, "\x00"))))
+	return embedding{key: key, text: item.text(), path: path}
 }
 
 func (s *service) vectors(ctx context.Context, account int64, samples []sample) ([][]float64, error) {
-	order := make([]*embedding, len(samples))
-	items := map[string]*embedding{}
-	var unique []*embedding
-	media := map[int64]store.Media{}
+	entries := make([]embedding, len(samples))
+	keys := make([]string, len(samples))
 	for i, item := range samples {
-		entry := embedding{sample: item}
-		if s.captionModel != "" && item.id != 0 {
-			m, found := media[item.id]
-			if !found {
-				var err error
-				m, err = s.Store.Media(ctx, account, item.id)
-				if err != nil {
-					return nil, err
-				}
-				media[item.id] = m
-			}
-			if m.Kind == "image" {
-				entry.media = m
-			}
-		}
-		entry.key = fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{"1", s.model, s.captionModel, entry.media.Path, item.text()}, "\x00"))))
-		if existing, ok := items[entry.key]; ok {
-			order[i] = existing
-			continue
-		}
-		items[entry.key] = &entry
-		order[i] = &entry
-		unique = append(unique, &entry)
+		entries[i] = s.entry(item)
+		keys[i] = entries[i].key
 	}
-	var missing []*embedding
+	list, _ := json.Marshal(keys)
+	values := map[string][]float64{}
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		for _, entry := range unique {
-			var raw []byte
-			err := tx.QueryRowContext(ctx, "SELECT value FROM taste_vectors WHERE account_id=? AND key=?", account, entry.key).Scan(&raw)
-			if err == sql.ErrNoRows {
-				missing = append(missing, entry)
-				continue
-			}
-			if err != nil {
-				return err
-			}
-			if err := json.Unmarshal(raw, &entry.vector); err != nil {
-				return err
-			}
+		rows, err := tx.QueryContext(ctx, `SELECT key,value FROM taste_vectors
+			WHERE account_id=? AND key IN (SELECT value FROM json_each(?))`, account, string(list))
+		if err != nil {
+			return err
 		}
-		return nil
+		defer rows.Close()
+		for rows.Next() {
+			var key string
+			var raw []byte
+			var vector []float64
+			if err := rows.Scan(&key, &raw); err != nil {
+				return err
+			}
+			if err := json.Unmarshal(raw, &vector); err != nil {
+				return err
+			}
+			values[key] = vector
+		}
+		return rows.Err()
 	}); err != nil {
 		return nil, err
 	}
-	batchSize := 16
-	if s.captionModel != "" {
-		batchSize = 4
+	out := make([][]float64, len(keys))
+	var missing []embedding
+	for i, key := range keys {
+		if v, ok := values[key]; ok {
+			out[i] = v
+		} else {
+			missing = append(missing, entries[i])
+		}
 	}
-	for batch := range slices.Chunk(missing, batchSize) {
-		if err := s.fill(ctx, account, batch); err != nil {
+	if len(missing) > 0 {
+		err := s.Store.Write(ctx, func(tx *sql.Tx) error { return s.enqueue(ctx, tx, account, missing) })
+		if err != nil {
 			return nil, err
 		}
-	}
-	out := make([][]float64, len(order))
-	var dimensions int
-	for i, entry := range order {
-		out[i] = entry.vector
-		if dimensions == 0 {
-			dimensions = len(entry.vector)
-		}
-		if len(entry.vector) != dimensions {
-			return nil, errProvider
-		}
+		s.signal()
 	}
 	return out, nil
 }
 
-func (s *service) fill(ctx context.Context, account int64, batch []*embedding) error {
+func (s *service) fill(ctx context.Context, account int64, batch []embedding) error {
 	inputs := make([]string, 0, len(batch))
 	for _, entry := range batch {
-		text := truncate(strings.TrimSpace(entry.text()), 1200)
-		if entry.media.ID != 0 {
-			caption, err := s.caption(ctx, entry.media)
+		text := truncate(strings.TrimSpace(entry.text), 1200)
+		if entry.path != "" {
+			caption, err := s.caption(ctx, store.Media{Path: entry.path})
 			if err != nil {
 				return err
 			}
@@ -137,10 +122,20 @@ func (s *service) fill(ctx context.Context, account int64, batch []*embedding) e
 			if err != nil {
 				return errProvider
 			}
+			saved, err := tx.ExecContext(ctx, "DELETE FROM taste_work WHERE account_id=? AND key=?", account, entry.key)
+			if err != nil {
+				return err
+			}
+			n, err := saved.RowsAffected()
+			if err != nil {
+				return err
+			}
+			if n == 0 {
+				continue
+			}
 			if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO taste_vectors VALUES (?, ?, ?)", account, entry.key, raw); err != nil {
 				return err
 			}
-			entry.vector = vector
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM taste_vectors WHERE rowid IN (
 			SELECT rowid FROM taste_vectors WHERE account_id=? ORDER BY rowid DESC LIMIT -1 OFFSET 2048)`, account)
@@ -168,23 +163,35 @@ func (s *service) caption(ctx context.Context, image store.Media) (string, error
 
 func (s *service) scores(ctx context.Context, account int64, training, candidates []sample) ([]float64, error) {
 	scores := make([]float64, len(candidates))
-	if len(training) == 0 || len(candidates) == 0 {
-		return scores, nil
-	}
 	all := append(slices.Clone(training), candidates...)
 	vectors, err := s.vectors(ctx, account, all)
 	if err != nil {
 		return nil, err
 	}
-	centroid := make([]float64, len(vectors[0]))
+	var centroid []float64
 	var total float64
 	for i, item := range training {
+		if len(vectors[i]) == 0 {
+			continue
+		}
+		if centroid == nil {
+			centroid = make([]float64, len(vectors[i]))
+		}
+		if len(vectors[i]) != len(centroid) {
+			continue
+		}
 		total += math.Abs(item.weight)
 		for j, v := range vectors[i] {
 			centroid[j] += v * item.weight
 		}
 	}
+	if total == 0 {
+		return scores, nil
+	}
 	for i, vector := range vectors[len(training):] {
+		if len(vector) != len(centroid) {
+			continue
+		}
 		for j, v := range vector {
 			scores[i] += v * centroid[j] / total
 		}

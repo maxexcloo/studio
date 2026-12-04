@@ -88,6 +88,9 @@ func (s *service) reset(w http.ResponseWriter, r *http.Request, a store.Account)
 		if _, err := tx.ExecContext(ctx, "DELETE FROM taste_ratings WHERE account_id=?", a.ID); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM taste_work WHERE account_id=?", a.ID); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM taste_vectors WHERE account_id=?", a.ID); err != nil {
 			return err
 		}
@@ -122,16 +125,16 @@ func (s *service) training(ctx context.Context, account int64) ([]sample, error)
 	var samples []sample
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `
-			WITH owned AS (SELECT id,prompt,title,model,verdict,created_at FROM media
+			WITH owned AS (SELECT id,prompt,title,model,verdict,created_at,kind,path FROM media
 			    WHERE account_id=?1 AND deleted_at IS NULL),
 			state AS (SELECT verdict_cursor FROM taste_resets WHERE account_id=?1)
 			SELECT m.id,m.prompt,m.title,m.model,coalesce(nullif(
 			       (SELECT created_at FROM media_verdicts WHERE media_id=m.id ORDER BY id DESC LIMIT 1),0),m.created_at),
-			       CASE m.verdict WHEN 'like' THEN 1.0 ELSE -1.0 END AS weight
+			       CASE m.verdict WHEN 'like' THEN 1.0 ELSE -1.0 END AS weight,m.kind,m.path
 			  FROM owned m WHERE m.verdict != 'neutral' AND (NOT EXISTS(SELECT 1 FROM state)
 			  OR EXISTS(SELECT 1 FROM media_verdicts WHERE media_id=m.id AND id>(SELECT verdict_cursor FROM state)))
 			UNION ALL
-			SELECT m.id,m.prompt,m.title,m.model,r.created_at,c.weight
+			SELECT m.id,m.prompt,m.title,m.model,r.created_at,c.weight,m.kind,m.path
 			  FROM taste_choices c JOIN taste_ratings r ON r.id=c.rating_id
 			  JOIN owned m ON m.id=c.media_id WHERE r.account_id=?1
 			ORDER BY 5 DESC, 1 DESC LIMIT 160`, account)
@@ -142,7 +145,7 @@ func (s *service) training(ctx context.Context, account int64) ([]sample, error)
 		for rows.Next() {
 			var item sample
 			var at int64
-			if err := rows.Scan(&item.id, &item.prompt, &item.title, &item.model, &at, &item.weight); err != nil {
+			if err := rows.Scan(&item.id, &item.prompt, &item.title, &item.model, &at, &item.weight, &item.kind, &item.path); err != nil {
 				return err
 			}
 			samples = append(samples, item)

@@ -3,7 +3,6 @@ package taste
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -33,21 +32,9 @@ func (s *service) rank(w http.ResponseWriter, r *http.Request, a store.Account) 
 	if !respond(w, err) {
 		return
 	}
-	candidates := make([]sample, 0, len(input.IDs))
-	seen := map[int64]bool{}
-	for _, id := range input.IDs {
-		if seen[id] {
-			continue
-		}
-		seen[id] = true
-		m, err := s.Store.Media(ctx, a.ID, id)
-		if err == nil && m.DeletedAt != nil {
-			err = sql.ErrNoRows
-		}
-		if !respond(w, err) {
-			return
-		}
-		candidates = append(candidates, sample{id: id, prompt: m.Prompt, title: m.Title, model: m.Model})
+	candidates, err := s.candidates(ctx, a.ID, input.IDs)
+	if !respond(w, err) {
+		return
 	}
 	scores, err := s.scores(ctx, a.ID, training, candidates)
 	if !respond(w, err) {

@@ -8,8 +8,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/media"
@@ -21,6 +23,9 @@ import (
 func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	fakeFFmpeg(t)
 	var embeddingCalls, captions atomic.Int64
+	started, release := make(chan struct{}), make(chan struct{})
+	var unblock sync.Once
+	defer unblock.Do(func() { close(release) })
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/embeddings":
@@ -61,7 +66,14 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 					http.Error(w, "caption request missing thumbnail", 400)
 					return
 				}
-				captions.Add(1)
+				if captions.Add(1) == 1 {
+					close(started)
+				}
+				select {
+				case <-release:
+				case <-r.Context().Done():
+					return
+				}
 				io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"soft light"}}]}`)
 			case "fixture-chat":
 				if len(body.Messages) != 2 || !strings.Contains(string(body.Messages[1].Content), "forest") {
@@ -76,7 +88,7 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}))
-	defer upstream.Close()
+	defer func() { unblock.Do(func() { close(release) }); upstream.Close() }()
 
 	base := "/api/plugins/taste"
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"taste": taste.Plugin{}}, map[string]config.Plugin{
@@ -145,13 +157,23 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 		}](t,
 			request(t, f, "POST", base+"/rank", fmt.Sprintf(`{"ids":[%d,%d]}`, city.ID, forest.ID), nil, 200)).Items
 	}
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("background caption did not start")
+	}
+	if list := rank(); len(list) != 2 || list[0].ID != city.ID || list[0].Score != 0 || list[1].Score != 0 {
+		t.Fatalf("rank did not return neutral with the provider blocked: %+v", list)
+	}
+	if captions.Load() != 1 || embeddingCalls.Load() != 0 {
+		t.Fatal("a rank request called the blocked provider")
+	}
+	unblock.Do(func() { close(release) })
+	for range 3 {
+		eventOf(t, events, "taste.vectors")
+	}
 	if list := rank(); len(list) != 2 || list[0].ID != forest.ID || list[0].Score <= 0 || list[1].Score >= 0 {
 		t.Fatalf("unexpected ranking: %+v", list)
-	}
-	cached := embeddingCalls.Load()
-	rank()
-	if n := embeddingCalls.Load(); n == 0 || n != cached || captions.Load() != 2 {
-		t.Fatalf("rank did not use cached captions and embeddings: calls=%d captions=%d", n, captions.Load())
 	}
 	suggestion := readJSON[struct{ Text string }](t, request(t, f, "POST", base+"/prompts", `{"model":"fixture-chat"}`, nil, 200))
 	if !strings.Contains(suggestion.Text, "forest") {

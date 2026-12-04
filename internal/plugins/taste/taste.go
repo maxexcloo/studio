@@ -24,6 +24,7 @@ type service struct {
 	embedder
 	model        string
 	captionModel string
+	wake         chan struct{}
 }
 
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
@@ -40,11 +41,12 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	if strings.TrimSpace(cfg.EmbeddingModel) == "" {
 		return plugin.Contribution{}, errors.New("embedding-model is required")
 	}
-	s := &service{Services: deps, embedder: deps.Radiance, model: cfg.EmbeddingModel, captionModel: cfg.CaptionModel}
+	s := &service{Services: deps, embedder: deps.Radiance, model: cfg.EmbeddingModel, captionModel: cfg.CaptionModel, wake: make(chan struct{}, 1)}
 	migrations, _ := fs.Sub(schema, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations,
-		Events:     []string{"changed"},
+		Events:     []string{"changed", "vectors"},
+		Tasks:      []func(context.Context){s.worker},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/explain", Handler: s.explain},
 			{Method: "POST", Path: "/prompts", Handler: s.prompts},
@@ -59,6 +61,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 type sample struct {
 	id                         int64
 	prompt, title, model, tags string
+	kind, path                 string
 	weight                     float64
 }
 
