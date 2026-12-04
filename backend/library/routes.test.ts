@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
 import express from "express";
 
+import type { CivitaiVersion } from "../civitai/import.ts";
+import type { RouteAccount } from "../domain/direct-route.ts";
 import { createCatalogueStore } from "./catalogue.ts";
-import { createImportStore } from "./imports.ts";
+import { createImportStore, type publicImport } from "./imports.ts";
 import {
   imageFromUpload,
   knownInstalled,
@@ -16,11 +19,27 @@ import {
   registerLibraryRoutes,
 } from "./routes.ts";
 
+type LibraryOptions = Parameters<typeof registerLibraryRoutes>[1];
+type Entry = NonNullable<Parameters<typeof libraryItems>[0]["entries"]>[string];
+type ImageResource = Parameters<typeof matchImageResource>[0];
+const imageResource = (
+  data: Partial<ImageResource> & Pick<ImageResource, "role" | "folder">,
+): ImageResource => ({
+  file: "",
+  name: "",
+  hash: "",
+  strength: null,
+  versionId: 0,
+  ...data,
+});
+
 test("installed files join the catalogue, and catalogued files that are not installed still list", () => {
   const items = libraryItems({
     installed: { loras: ["style.safetensors"], vae: ["ae.safetensors"] },
     entries: {
       "loras/style.safetensors": {
+        file: "style.safetensors",
+        folder: "loras",
         kind: "lora",
         title: "Style",
         version: "V2",
@@ -30,7 +49,13 @@ test("installed files join the catalogue, and catalogued files that are not inst
         triggers: [],
         description: "x".repeat(900),
       },
-      "loras/later.safetensors": { kind: "lora", title: "Later", origin: "seed" },
+      "loras/later.safetensors": {
+        file: "later.safetensors",
+        folder: "loras",
+        kind: "lora",
+        title: "Later",
+        origin: "seed",
+      },
     },
     loraInfo: {
       "style.safetensors": {
@@ -50,6 +75,7 @@ test("installed files join the catalogue, and catalogued files that are not inst
     ],
   );
   const style = items.find((item) => item.key === "loras/style.safetensors");
+  assert.ok(style);
   assert.deepEqual(
     [
       style.title,
@@ -58,11 +84,11 @@ test("installed files join the catalogue, and catalogued files that are not inst
       style.families,
       style.triggers,
       style.origin,
-      style.source.provider,
+      style.source!.provider,
     ],
     ["Style", "effect", "Krea 2", ["krea2"], ["wtrclr"], "import", "civitai"],
   );
-  assert.equal(style.description.length, 600, "descriptions are cut short for the list");
+  assert.equal(style.description!.length, 600, "descriptions are cut short for the list");
 });
 
 test("an import from chat goes through the same pipeline, records chat as its origin and shows in the history; catalogue edits undo", async (t) => {
@@ -73,25 +99,39 @@ test("an import from chat goes through the same pipeline, records chat as its or
   const { model, versions } = JSON.parse(
     fs.readFileSync(new URL("../fixtures/civitai/model-versions.json", import.meta.url), "utf8"),
   );
-  const json = async (pathname) =>
+  const json = async (pathname: string) =>
     pathname === "models/9"
       ? model
-      : Object.values(versions).find((item) => item.id === Number(pathname.split("/")[1]));
-  const catalogue = createCatalogueStore({ dataDir, log: {} });
+      : Object.values(versions as Record<string, CivitaiVersion>).find(
+          (item) => item.id === Number(pathname.split("/")[1]),
+        );
+  const catalogue = createCatalogueStore({ dataDir, log: { info: () => "" } });
   const app = express();
   app.use(express.json());
   // MCP's admin tools arrive with the administrator's MCP credential (multi-user-auth.ts).
   app.use((req, _res, next) => {
     if (req.headers["x-test-chat"])
-      req.studioAccount = { id: "admin-1", role: "administrator", credential: "mcp-admin" };
+      (req as typeof req & { studioAccount?: RouteAccount }).studioAccount = {
+        id: "admin-1",
+        userId: "admin-1",
+        role: "administrator",
+        credential: "mcp-admin",
+      };
     next();
   });
-  const forgotten = [];
-  const started = [];
+  const forgotten: string[] = [];
+  const started: Parameters<NonNullable<LibraryOptions["startDownload"]>>[0][] = [];
   let inventoryUnknown = false;
-  const store = createImportStore({ dataDir, log: {} });
+  const store = createImportStore({ dataDir, log: { warn: () => "" } });
   registerLibraryRoutes(app, {
-    presets: {},
+    presets: {
+      importImage: async () => {
+        throw new Error("Expected a fixture import.");
+      },
+      resolvePreset: async () => {
+        throw new Error("Expected a fixture import.");
+      },
+    },
     installed: async () => ({}),
     latestInstalled: async () => {
       if (inventoryUnknown) throw new Error("No installed-file inventory");
@@ -120,7 +160,7 @@ test("an import from chat goes through the same pipeline, records chat as its or
           : [],
     removeFile: async ({ file }) => {
       if (file === "failed.safetensors") throw new Error("Worker unavailable");
-      if (file.startsWith("parked-")) return { removed: false, reachable: false };
+      if (file!.startsWith("parked-")) return { removed: false, reachable: false };
       return { removed: true };
     },
     forget: (file) => forgotten.push(file),
@@ -131,8 +171,26 @@ test("an import from chat goes through the same pipeline, records chat as its or
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   });
-  const base = `http://127.0.0.1:${server.address().port}`;
-  const call = async (method, route, body, chat = true) =>
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  type Answer = {
+    import: NonNullable<ReturnType<typeof publicImport>>;
+    imports: NonNullable<ReturnType<typeof publicImport>>[];
+    items: ReturnType<typeof libraryItems>;
+    ok: boolean;
+    entry: NonNullable<Entry>;
+    error: string;
+    status: string;
+    previous: object;
+    note: string;
+    fileRemoved: boolean;
+    users: string[];
+  };
+  const call = async (
+    method: string,
+    route: string,
+    body?: unknown,
+    chat = true,
+  ): Promise<Answer> =>
     (
       await fetch(`${base}${route}`, {
         method,
@@ -166,7 +224,7 @@ test("an import from chat goes through the same pipeline, records chat as its or
   assert.equal(ui.import.origin, "ui");
   const key = "loras/watercolour-v2.safetensors";
   const listed = await call("GET", "/api/library/items");
-  assert.equal(listed.items.find((item) => item.key === key).installable, true);
+  assert.equal(listed.items.find((item) => item.key === key)!.installable, true);
   const install = await call("POST", "/api/library/catalogue/install", { key });
   assert.equal(install.status, "downloading");
   assert.equal(started[0].file, "watercolour-v2.safetensors");
@@ -175,13 +233,13 @@ test("an import from chat goes through the same pipeline, records chat as its or
   await call("PATCH", "/api/library/catalogue", { key, patch: metadata });
   const editedItem = (await call("GET", "/api/library/items")).items.find(
     (item) => item.key === key,
-  );
+  )!;
   assert.deepEqual(
     { hidden: editedItem.hidden, tags: editedItem.tags, guidance: editedItem.guidance },
     metadata,
   );
   await call("PATCH", "/api/library/catalogue", { key, patch: { hidden: null } });
-  const shown = (await call("GET", "/api/library/items")).items.find((item) => item.key === key);
+  const shown = (await call("GET", "/api/library/items")).items.find((item) => item.key === key)!;
   assert.equal(shown.hidden, undefined);
   assert.ok(
     (await call("POST", "/api/library/catalogue/install", { key: "loras/unknown.safetensors" }))
@@ -204,7 +262,7 @@ test("an import from chat goes through the same pipeline, records chat as its or
     "all show in Library › Imports",
   );
   // Clear Stale removes failed records and the picture, whose files no provider gives; Remove takes one.
-  store.put({ ...store.get(ui.import.id), state: "failed", error: "HTTP 451" });
+  store.put({ ...store.get(ui.import.id)!, state: "failed", error: "HTTP 451" });
   assert.deepEqual(
     [picture.import.audit, picture.import.stale, record.audit, record.stale],
     ["needs-files", true, "needs-files", false],
@@ -217,7 +275,7 @@ test("an import from chat goes through the same pipeline, records chat as its or
     (await call("GET", "/api/library/imports")).imports.map((item) => item.id),
     [record.id],
   );
-  assert.equal(createImportStore({ dataDir, log: {} }).get(ui.import.id), null);
+  assert.equal(createImportStore({ dataDir, log: { warn: () => "" } }).get(ui.import.id), null);
   assert.equal((await call("DELETE", `/api/library/imports/${record.id}`)).ok, true);
   assert.equal((await call("GET", "/api/library/imports")).imports.length, 0);
 
@@ -330,6 +388,8 @@ test("dropped images arrive as data URLs, PNG, WebP or JPEG only", () => {
 test("a recorded file matches its catalogue checksum first, then the exact name, Civitai, then the stem", async () => {
   const entries = {
     "loras/style-v2.safetensors": {
+      file: "style-v2.safetensors",
+      folder: "loras",
       title: "Style",
       version: "V2",
       sha256: `abcdef0123${"0".repeat(54)}`,
@@ -341,21 +401,21 @@ test("a recorded file matches its catalogue checksum first, then the exact name,
     loras: ["style-v2.safetensors", "grain.safetensors"],
     checkpoints: ["base.safetensors"],
   };
-  const calls = [];
-  const json = async (url) => {
+  const calls: string[] = [];
+  const json = async (url: string) => {
     calls.push(url);
     throw new Error("offline");
   };
   const byHash = await matchImageResource(
-    { role: "lora", folder: "loras", name: "renamed", hash: "abcdef0123" },
+    imageResource({ role: "lora", folder: "loras", name: "renamed", hash: "abcdef0123" }),
     { installed, entries, json },
   );
   assert.deepEqual(
-    [byHash.name, byHash.want.file, byHash.matchedBy, byHash.want.source.url],
+    [byHash.name, byHash.want.file, byHash.matchedBy, byHash.want.source!.url],
     ["Style", "style-v2.safetensors", "hash", "https://civitai.com/models/9"],
   );
   const byName = await matchImageResource(
-    { role: "checkpoint", folder: "checkpoints", file: "base.safetensors" },
+    imageResource({ role: "checkpoint", folder: "checkpoints", file: "base.safetensors" }),
     { installed, entries, json },
   );
   assert.deepEqual(
@@ -363,7 +423,7 @@ test("a recorded file matches its catalogue checksum first, then the exact name,
     ["base.safetensors", "name", true],
   );
   const byStem = await matchImageResource(
-    { role: "lora", folder: "loras", name: "Grain", hash: "9999999999" },
+    imageResource({ role: "lora", folder: "loras", name: "Grain", hash: "9999999999" }),
     { installed, entries, json },
   );
   assert.deepEqual(
@@ -372,7 +432,7 @@ test("a recorded file matches its catalogue checksum first, then the exact name,
     "Civitai is asked before a name-only match",
   );
   const none = await matchImageResource(
-    { role: "vae", folder: "vae", name: "mystery-vae" },
+    imageResource({ role: "vae", folder: "vae", name: "mystery-vae" }),
     { installed, entries, json },
   );
   assert.deepEqual([none.unsourced, none.want.folder, none.want.file], [true, "vae", ""]);
@@ -381,10 +441,11 @@ test("a recorded file matches its catalogue checksum first, then the exact name,
 test("a wanted file needs its own folder and filename in the last installed inventory", () => {
   const installed = { loras: ["renamed.safetensors", "other.safetensors"] };
   const entries = {
-    "loras/renamed.safetensors": { sha256: "aa" },
-    "loras/other.safetensors": { sha256: "bb" },
+    "loras/renamed.safetensors": { file: "renamed.safetensors", folder: "loras", sha256: "aa" },
+    "loras/other.safetensors": { file: "other.safetensors", folder: "loras", sha256: "bb" },
   };
-  const status = (want) => knownInstalled(want, { installed, entries }).status;
+  const status = (want: Parameters<typeof knownInstalled>[0]) =>
+    knownInstalled(want, { installed, entries }).status;
   assert.equal(status({ folder: "loras", file: "original.safetensors", sha256: "aa" }), "missing");
   assert.equal(status({ folder: "loras", file: "renamed.safetensors", sha256: "aa" }), "installed");
   assert.equal(status({ folder: "loras", file: "other.safetensors", sha256: "cc" }), "conflict");
@@ -404,7 +465,13 @@ test("uncatalogued model files take their family from the profiles naming them, 
       vae: ["flux2-vae.safetensors", "spare-vae.safetensors"],
       loras: ["unknown.safetensors"],
     },
-    entries: { "diffusion_models/z_image_turbo.safetensors": { families: ["custom"] } },
+    entries: {
+      "diffusion_models/z_image_turbo.safetensors": {
+        file: "z_image_turbo.safetensors",
+        folder: "diffusion_models",
+        families: ["custom"],
+      },
+    },
     profiles: [
       {
         family: "fibo2",

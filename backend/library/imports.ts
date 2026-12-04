@@ -154,7 +154,9 @@ type EngineOptions = {
     options: { verify: boolean },
   ): Promise<{ status: string; unverified?: boolean }>;
   downloads(): { active?: Download | null; queued?: Download[]; recent?: Download[] };
-  startDownload(spec: DownloadSpec): ReturnType<typeof startLibraryDownload>;
+  startDownload(
+    spec: DownloadSpec,
+  ): Promise<Pick<Awaited<ReturnType<typeof startLibraryDownload>>, "id" | "status">>;
   catalogue: {
     edit(
       key: string,

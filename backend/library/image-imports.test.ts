@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
+import type { ImportedPreset } from "../civitai/library.ts";
 import { createCatalogueStore } from "./catalogue.ts";
 import { createImportEngine, createImportStore, publicImport } from "./imports.ts";
 import { civitaiOffers } from "./offers.ts";
@@ -17,12 +18,14 @@ import { findSubstitute } from "./substitutes.ts";
  * without metadata is described by the vision model, and offers download only when chosen.
  */
 
-const quiet = { info: () => {}, warn: () => {} };
-const fixture = (name) => fs.readFileSync(new URL(`../fixtures/images/${name}`, import.meta.url));
+const quiet = { info: () => "", warn: () => "" };
+type EngineOptions = Parameters<typeof createImportEngine>[0];
+const fixture = (name: string) =>
+  fs.readFileSync(new URL(`../fixtures/images/${name}`, import.meta.url));
 const { model: offerModel } = JSON.parse(
   fs.readFileSync(new URL("../fixtures/civitai/model-offers.json", import.meta.url), "utf8"),
 );
-const full = (prefix) => (prefix + "0".repeat(64)).slice(0, 64);
+const full = (prefix: string) => (prefix + "0".repeat(64)).slice(0, 64);
 const dreamshaper8 = {
   id: 128713,
   modelId: 4384,
@@ -43,7 +46,18 @@ const dreamshaper8 = {
   ],
 };
 
-function harness(t, { vision = true, resolveCivitai = null, preset = null } = {}) {
+function harness(
+  t: TestContext,
+  {
+    vision = true,
+    resolveCivitai = null,
+    preset = null,
+  }: {
+    vision?: boolean;
+    resolveCivitai?: (() => Promise<unknown>) | null;
+    preset?: ImportedPreset | null;
+  } = {},
+) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-image-imports-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const store = createImportStore({ dataDir: dir, log: quiet });
@@ -58,7 +72,7 @@ function harness(t, { vision = true, resolveCivitai = null, preset = null } = {}
     },
     { origin: "import", provenance: true },
   );
-  const installed = {
+  const installed: Record<string, string[]> = {
     checkpoints: ["dreamshaper_9.safetensors"],
     loras: ["watercolour-v2.safetensors"],
     diffusion_models: [],
@@ -78,11 +92,15 @@ function harness(t, { vision = true, resolveCivitai = null, preset = null } = {}
       model: "dreamshaper_9.safetensors",
     },
   ];
-  const state = { active: null, queued: [], recent: [] };
-  const started = [];
-  const described = [];
-  const pictures = new Map();
-  const json = async (url) => {
+  const state: Required<ReturnType<EngineOptions["downloads"]>> = {
+    active: null,
+    queued: [],
+    recent: [],
+  };
+  const started: string[] = [];
+  const described: string[] = [];
+  const pictures = new Map<string, Buffer>();
+  const json = async (url: string) => {
     if (url === "model-versions/by-hash/0123456789") return structuredClone(dreamshaper8);
     throw new Error("Not found");
   };
@@ -94,7 +112,7 @@ function harness(t, { vision = true, resolveCivitai = null, preset = null } = {}
     detect: detectLink,
     downloads: () => state,
     resolveCivitai:
-      resolveCivitai ||
+      (resolveCivitai as EngineOptions["resolveCivitai"] | null) ||
       (async () => {
         throw new Error("unused");
       }),
@@ -120,7 +138,7 @@ function harness(t, { vision = true, resolveCivitai = null, preset = null } = {}
     startDownload: async (spec) => {
       started.push(spec.id);
       state.queued.push({ id: spec.id });
-      return { id: spec.id };
+      return { id: spec.id, status: "queued" };
     },
     matchImage: (item) =>
       matchImageResource(item, { installed, entries: catalogue.entries(), json }),
@@ -135,14 +153,20 @@ function harness(t, { vision = true, resolveCivitai = null, preset = null } = {}
         { role: resource.role, family: resource.baseModel === "SD 1.5" ? "sd15" : "", profiles },
       ),
     profileFor: async (file) => profiles.find((item) => item.model === file)?.id || "",
-    versionSpec: async (versionId) => ({ id: `civitai:${versionId}:1` }),
+    versionSpec: async (versionId) => ({
+      id: `civitai:${versionId}:1`,
+      file: "",
+      folder: "",
+      url: "",
+      sha256: "",
+    }),
     pictures: {
       save: async (id, data) => {
         pictures.set(id, data);
         return true;
       },
       copy: async (from, to) => {
-        pictures.set(to, pictures.get(from));
+        pictures.set(to, pictures.get(from)!);
         return true;
       },
     },
@@ -175,8 +199,8 @@ test("a dropped A1111 PNG becomes a graded preset; files match by hash, then Civ
     [record.input.kind, record.input.format, record.title, record.by, record.picture],
     ["image-file", "png", "fox", "admin-1", true],
   );
-  assert.equal(record.preset.prompt, "a watercolour fox in a misty forest, soft light");
-  assert.deepEqual(record.preset.settings, {
+  assert.equal(record.preset!.prompt, "a watercolour fox in a misty forest, soft light");
+  assert.deepEqual(record.preset!.settings, {
     steps: 28,
     cfg: 6.5,
     width: 832,
@@ -191,10 +215,10 @@ test("a dropped A1111 PNG becomes a graded preset; files match by hash, then Civ
     [
       checkpoint.name,
       checkpoint.want.file,
-      checkpoint.matchedBy,
+      (checkpoint as { matchedBy?: string }).matchedBy,
       checkpoint.status,
-      checkpoint.substitute.file,
-      checkpoint.substitute.kind,
+      checkpoint.substitute!.file,
+      checkpoint.substitute!.kind,
       checkpoint.exactInstalled,
       checkpoint.profileId,
     ],
@@ -212,7 +236,12 @@ test("a dropped A1111 PNG becomes a graded preset; files match by hash, then Civ
   assert.ok(checkpoint.spec, "the exact file can be downloaded");
   // The LoRA's AutoV2 hash matched the catalogue entry and the installed file verifies.
   assert.deepEqual(
-    [watercolour.name, watercolour.matchedBy, watercolour.status, watercolour.strength],
+    [
+      watercolour.name,
+      (watercolour as { matchedBy?: string }).matchedBy,
+      watercolour.status,
+      watercolour.strength,
+    ],
     ["Watercolour Style", "hash", "installed", 0.8],
   );
   // No source recorded anywhere: named, missing and not downloadable.
@@ -227,8 +256,8 @@ test("a dropped A1111 PNG becomes a graded preset; files match by hash, then Civ
   ]);
   assert.equal(record.state, "needs-files");
   assert.equal(
-    publicImport(record).resources[0].spec,
-    undefined,
+    "spec" in publicImport(record)!.resources[0],
+    false,
     "download specs stay on the server",
   );
   assert.equal(h.started.length, 0, "nothing downloads on its own");
@@ -244,7 +273,7 @@ test("a substitute lowers the grade to Close until accepted; rejecting it needs 
     "detail-tweaker matched by filename only",
   ]);
   assert.equal(record.state, "ready", "a stand-in counts as there");
-  assert.equal(publicImport(record).audit, "substitute", "until someone accepts it");
+  assert.equal(publicImport(record)!.audit, "substitute", "until someone accepts it");
   // Download Missing skips the stand-in; choosing its row downloads the exact file.
   await assert.rejects(h.engine.downloadMissing(record.id), /Nothing is missing/);
   const expected = {
@@ -260,7 +289,7 @@ test("a substitute lowers the grade to Close until accepted; rejecting it needs 
   );
   const accepted = await h.engine.chooseSubstitute(record.id, 2, true, expected);
   assert.deepEqual(
-    [accepted.resources[0].status, accepted.resources[0].accepted, publicImport(accepted).audit],
+    [accepted.resources[0].status, accepted.resources[0].accepted, publicImport(accepted)!.audit],
     ["substitute", true, "ready"],
   );
   const rejected = await h.engine.chooseSubstitute(record.id, 0, false);
@@ -270,7 +299,7 @@ test("a substitute lowers the grade to Close until accepted; rejecting it needs 
     "a rejected stand-in stays gone",
   );
   assert.deepEqual(
-    [publicImport(rejected).resources[0].downloadable, publicImport(rejected).stale],
+    [publicImport(rejected)!.resources[0].downloadable, publicImport(rejected)!.stale],
     [true, false],
   );
   assert.deepEqual(
@@ -281,17 +310,17 @@ test("a substitute lowers the grade to Close until accepted; rejecting it needs 
   h.installed.checkpoints.push("dreamshaper_8.safetensors");
   const exact = await h.engine.open(record.id);
   assert.deepEqual(
-    [exact.resources[0].status, exact.resources[0].profileId, exact.state],
+    [exact!.resources[0].status, exact!.resources[0].profileId, exact!.state],
     ["installed", "", "ready"],
   );
   assert.ok(
-    exact.grade.reasons.includes("No profile runs the base model"),
+    exact!.grade.reasons.includes("No profile runs the base model"),
     "the exact model has no profile yet",
   );
 });
 
 test("a Civitai image link gets the same stand-ins, and the exact file replaces it once installed", async (t) => {
-  const preset = {
+  const preset: ImportedPreset = {
     id: "civitai-42",
     name: "Misty Fox",
     sourceUrl: "https://civitai.com/images/42",
@@ -324,14 +353,14 @@ test("a Civitai image link gets the same stand-ins, and the exact file replaces 
   const record = await h.engine.create("https://civitai.com/images/42");
   const [checkpoint, watercolour] = record.resources;
   assert.deepEqual(
-    [checkpoint.status, checkpoint.substitute.file, checkpoint.profileId],
+    [checkpoint.status, checkpoint.substitute!.file, checkpoint.profileId],
     ["substitute", "dreamshaper_9.safetensors", "sd15-dreamshaper"],
   );
   assert.deepEqual([watercolour.status, watercolour.strength], ["installed", 0.8]);
   assert.equal(record.grade.value, "close");
   assert.ok(record.grade.reasons.includes("DreamShaper uses a substitute: Version 9 instead of 8"));
   assert.equal(record.state, "ready", "a stand-in counts as there");
-  assert.equal(record.preset.prompt, "a watercolour fox", "Use Prompt and Use Settings apply it");
+  assert.equal(record.preset!.prompt, "a watercolour fox", "Use Prompt and Use Settings apply it");
   // Rejecting the stand-in downloads the exact file through its Civitai version.
   await h.engine.chooseSubstitute(record.id, 0, false);
   const queued = await h.engine.downloadMissing(record.id);
@@ -348,7 +377,7 @@ test("a Civitai image link gets the same stand-ins, and the exact file replaces 
   };
   const exact = await h.engine.open(record.id);
   assert.deepEqual(
-    [exact.resources[0].status, exact.resources[0].substitute],
+    [exact!.resources[0].status, exact!.resources[0].substitute],
     ["installed", undefined],
   );
 });
@@ -368,8 +397,8 @@ test("Studio's own PNG and a ComfyUI WebP import with their full file names", as
   assert.deepEqual(
     [
       byFile["flux1-dev-fp8.safetensors"].status,
-      byFile["flux1-dev-fp8.safetensors"].substitute.file,
-      byFile["flux1-dev-fp8.safetensors"].substitute.kind,
+      byFile["flux1-dev-fp8.safetensors"].substitute!.file,
+      byFile["flux1-dev-fp8.safetensors"].substitute!.kind,
     ],
     ["substitute", "flux1-dev.safetensors", "precision"],
   );
@@ -383,8 +412,8 @@ test("Studio's own PNG and a ComfyUI WebP import with their full file names", as
     data: fixture("studio.png"),
     name: "lighthouse.png",
   });
-  assert.equal(studio.preset.prompt, "a lighthouse at dusk, long exposure");
-  assert.equal(studio.recipe.source, "studio");
+  assert.equal(studio.preset!.prompt, "a lighthouse at dusk, long exposure");
+  assert.equal(studio.recipe!.source, "studio");
 });
 
 test("an image without metadata is described by the vision model and graded Partial", async (t) => {
@@ -395,9 +424,9 @@ test("an image without metadata is described by the vision model and graded Part
     [
       record.input.kind,
       record.state,
-      record.preset.prompt,
-      record.preset.negative,
-      record.suggestion.profileId,
+      record.preset!.prompt,
+      record.preset!.negative,
+      record.suggestion!.profileId,
     ],
     ["described", "ready", "a painted fox in fog", "blurry", "sd15-dreamshaper"],
   );
@@ -444,7 +473,7 @@ test("without a vision model, a bare image says why; Describe on request makes a
     ["described", source.id, true, true],
   );
   assert.equal(
-    h.store.get(source.id).input.kind,
+    h.store.get(source.id)!.input.kind,
     "image-file",
     "the original keeps its recorded settings",
   );
@@ -456,7 +485,7 @@ test("without a vision model, a bare image says why; Describe on request makes a
 
 test("offers download only when chosen, as an optional file; refused ones never queue", async (t) => {
   const version = {
-    ...offerModel.modelVersions.find((item) => item.id === 703),
+    ...offerModel.modelVersions.find((item: { id: number }) => item.id === 703),
     modelId: 70,
     model: { name: offerModel.name, type: offerModel.type },
   };
@@ -500,7 +529,7 @@ test("offers download only when chosen, as an optional file; refused ones never 
   const h = harness(t, { resolveCivitai: async () => structuredClone(resolved) });
   const record = await h.engine.create("https://civitai.com/models/70?modelVersionId=703");
   assert.deepEqual(
-    publicImport(record).offers.map((offer) => [offer.label, offer.relation, offer.downloadable]),
+    publicImport(record)!.offers.map((offer) => [offer.label, offer.relation, offer.downloadable]),
     [
       ["v3", "precision", true],
       ["v3", "format", true],
@@ -508,13 +537,13 @@ test("offers download only when chosen, as an optional file; refused ones never 
       ["v1", "older", true],
     ],
   );
-  assert.equal(publicImport(record).offers[0].spec, undefined);
+  assert.equal("spec" in publicImport(record)!.offers[0], false);
   const before = record.grade;
   const taken = await h.engine.acceptOffer(record.id, 1);
   assert.deepEqual(h.started, ["civitai:703:7033"]);
   const added = taken.record.resources.at(-1);
   assert.deepEqual(
-    [added.want.file, added.optional, added.offered, added.status],
+    [added!.want.file, added!.optional, added!.offered, added!.status],
     ["nightfall-v3-Q4_K_M.gguf", true, "format", "downloading"],
   );
   assert.deepEqual(taken.record.grade, before, "an offer doesn't change the grade");

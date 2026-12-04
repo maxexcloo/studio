@@ -55,7 +55,7 @@ test("another precision of the same model comes first", () => {
   assert.equal(
     findSubstitute({ file: "t5xxl_fp8_e4m3fn.safetensors", folder: "text_encoders" }, installed, {
       role: "text_encoder",
-    }).file,
+    })!.file,
     "t5xxl_fp16.safetensors",
   );
 });
@@ -75,7 +75,7 @@ test("then the nearest other version, newer before older at the same distance", 
   assert.equal(
     findSubstitute({ name: "dreamshaper_6.5", folder: "checkpoints" }, installed, {
       role: "checkpoint",
-    }).file,
+    })!.file,
     "dreamshaper_6.safetensors",
   );
   assert.deepEqual(
@@ -127,7 +127,7 @@ test("a base model of the same family stands in through its profile; a LoRA neve
   assert.equal(
     findSubstitute({ file: "dreamshaper_7.safetensors", folder: "checkpoints" }, installed, {
       role: "checkpoint",
-    }).file,
+    })!.file,
     "dreamshaper_6.safetensors",
     "the exact file itself is never its own substitute",
   );

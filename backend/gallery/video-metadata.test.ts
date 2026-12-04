@@ -18,8 +18,12 @@ test.after(() => {
   for (const folder of [outputDir, dataDir]) fs.rmSync(folder, { recursive: true, force: true });
 });
 
+const pageGallery = store.pageGallery as (
+  ...args: Parameters<typeof store.pageGallery>
+) => Extract<ReturnType<typeof store.pageGallery>, { nextCursor: string }>;
+
 test("search looks through prompts, set titles, models and LoRAs; ratings filter in SQL", () => {
-  const done = (id, extra) => ({
+  const done = (id: string, extra: Record<string, unknown>) => ({
     id,
     url: id,
     status: "done",
@@ -27,35 +31,31 @@ test("search looks through prompts, set titles, models and LoRAs; ratings filter
     createdAt: new Date().toISOString(),
     ...extra,
   });
-  setGallery(
-    [
-      done("s1", { prompt: "a red fox in snow", model: "flux1-dev.safetensors" }),
-      done("s2", {
-        prompt: "a blue owl",
-        model: "sdxl_base.safetensors",
-        settings: { loras: [{ name: "Film Grain.safetensors" }] },
-        resultSet: {
-          id: "set-a",
-          title: "Variety Test",
-          index: 0,
-          variation: "Owl Librarian",
-          character: { id: "chr-mara", name: "Mara" },
-        },
-      }),
-      {
-        id: "s3",
-        url: "",
-        status: "pending",
-        type: "image",
-        prompt: "running now",
-        createdAt: new Date().toISOString(),
+  setGallery([
+    done("s1", { prompt: "a red fox in snow", model: "flux1-dev.safetensors" }),
+    done("s2", {
+      prompt: "a blue owl",
+      model: "sdxl_base.safetensors",
+      settings: { loras: [{ name: "Film Grain.safetensors" }] },
+      resultSet: {
+        id: "set-a",
+        title: "Variety Test",
+        index: 0,
+        variation: "Owl Librarian",
+        character: { id: "chr-mara", name: "Mara" },
       },
-    ],
-    { persist: false },
-  );
-  const ids = (filter) =>
-    store
-      .pageGallery({ filter })
+    }),
+    {
+      id: "s3",
+      url: "",
+      status: "pending",
+      type: "image",
+      prompt: "running now",
+      createdAt: new Date().toISOString(),
+    },
+  ]);
+  const ids = (filter: ReturnType<typeof store.galleryFilter>) =>
+    pageGallery({ filter })
       .items.map((item) => item.id)
       .sort();
   assert.deepEqual(
@@ -71,17 +71,16 @@ test("search looks through prompts, set titles, models and LoRAs; ratings filter
   assert.equal(store.galleryFilter({ q: "  " }), null);
   assert.deepEqual(ids(store.galleryFilter({ model: "sdxl", lora: "grain" })), ["s2", "s3"]);
   assert.deepEqual(ids(store.galleryFilter({ q: "owl", model: "flux" })), ["s3"]);
-  const page = store.pageGallery({ filter: store.galleryFilter({ model: "sdxl" }), limit: 1 });
-  const next = store.pageGallery({
+  const page = pageGallery({ filter: store.galleryFilter({ model: "sdxl" }), limit: 1 });
+  const next = pageGallery({
     filter: store.galleryFilter({ model: "sdxl" }),
     limit: 1,
     cursor: page.nextCursor,
   });
   assert.deepEqual([...page.items, ...next.items].map((item) => item.id).sort(), ["s2", "s3"]);
 
-  const rated = (rating) =>
-    store
-      .pageGallery({ query: { rating } })
+  const rated = (rating: string) =>
+    pageGallery({ query: { rating } })
       .items.map((item) => item.id)
       .sort();
   store.setGalleryRatings(["s2"], "liked");
@@ -97,7 +96,7 @@ test(
   "older videos get their saved playback length even when their dimensions are already recorded",
   { skip: spawnSync("ffmpeg", ["-version"], { stdio: "ignore" }).status !== 0 },
   async () => {
-    const recorded = (filename, fields = {}) => ({
+    const recorded = (filename: string, fields: Record<string, unknown> = {}) => ({
       id: filename,
       ...mediaUrls(filename, "studio"),
       status: "done",
@@ -121,22 +120,23 @@ test(
       mediaPath(missingSize.id, "studio"),
       importedImageFile(imported),
     ]) {
+      assert.ok(file);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.copyFileSync(fixture, file);
     }
     setGallery([joined, missingSize, complete, imported]);
     assert.equal(await fillVideoMetadata(), 3);
-    const savedJoin = store.galleryItem(joined.id);
+    const savedJoin = store.galleryItem(joined.id)!;
     assert.equal(savedJoin.playbackDurationMs, 1000);
     assert.equal(savedJoin.rating, "liked");
     assert.deepEqual(savedJoin.settings, { frames: 12, fps: 24 });
-    const savedSize = store.galleryItem(missingSize.id);
+    const savedSize = store.galleryItem(missingSize.id)!;
     assert.deepEqual(
       [savedSize.width, savedSize.height, savedSize.playbackDurationMs],
       [32, 18, 1000],
     );
-    assert.equal(store.galleryItem(complete.id).playbackDurationMs, 1000);
-    assert.equal(store.galleryItem(imported.id).playbackDurationMs, 1000);
+    assert.equal(store.galleryItem(complete.id)!.playbackDurationMs, 1000);
+    assert.equal(store.galleryItem(imported.id)!.playbackDurationMs, 1000);
     assert.equal(await fillVideoMetadata(), 0);
   },
 );

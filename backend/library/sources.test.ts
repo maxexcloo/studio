@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-import { versionResource } from "../civitai/import.ts";
+import { type CivitaiVersion, versionResource } from "../civitai/import.ts";
 import { civitaiAvailability } from "./availability.ts";
 import {
   civitaiUncensored,
@@ -17,9 +17,9 @@ import {
 const fixture = JSON.parse(
   fs.readFileSync(new URL("../fixtures/civitai/model-versions.json", import.meta.url), "utf8"),
 );
-const { model, versions } = fixture;
+const { model, versions }: { model: object; versions: Record<string, CivitaiVersion> } = fixture;
 const now = Date.parse("2026-10-21T00:00:00Z");
-const file = (version) => version.files[0];
+const file = (version: CivitaiVersion) => version.files![0];
 
 test("Civitai availability: public files download, paid, early-access and restricted ones never do", () => {
   const rows = [
@@ -31,22 +31,23 @@ test("Civitai availability: public files download, paid, early-access and restri
     ["unknownAvailability", false, "licence"],
     ["unreadableEarlyAccess", false, "early-access"],
     ["noChecksum", false, "no-checksum"],
-  ];
+  ] as const;
   for (const [name, available, reason] of rows) {
     const result = civitaiAvailability(versions[name], file(versions[name]), { now });
     assert.equal(result.available, available, name);
-    assert.equal(result.reason, reason, name);
-    if (!available) assert.ok(result.note, `${name} says why`);
+    assert.equal(!result.available ? result.reason : undefined, reason, name);
+    if (!result.available) assert.ok(result.note, `${name} says why`);
   }
-  assert.match(civitaiAvailability(versions.paid, file(versions.paid), { now }).note, /500 Buzz/);
-  assert.equal(
-    civitaiAvailability(
-      { ...versions.public, model: { ...versions.public.model, mode: "TakenDown" } },
-      file(versions.public),
-      { now },
-    ).reason,
-    "licence",
+  const paid = civitaiAvailability(versions.paid, file(versions.paid), { now });
+  assert.ok(!paid.available);
+  assert.match(paid.note, /500 Buzz/);
+  const takenDown = civitaiAvailability(
+    { ...versions.public, model: { ...versions.public.model, mode: "TakenDown" } },
+    file(versions.public),
+    { now },
   );
+  assert.ok(!takenDown.available);
+  assert.equal(takenDown.reason, "licence");
   assert.equal(
     civitaiAvailability({ ...versions.public, status: "Draft" }, file(versions.public), { now })
       .available,
@@ -66,16 +67,16 @@ test("a paid version gets no download spec anywhere, with the reason on the reso
   const paid = versionResource({ ...versions.paid }, 1, { now });
   assert.equal(paid.spec, null);
   assert.equal(paid.supported, false);
-  assert.deepEqual(paid.unavailable.reason, "paid");
+  assert.deepEqual(paid.unavailable!.reason, "paid");
   assert.match(paid.note, /Buzz/);
   assert.ok(paid.bytes > 0, "its size still shows");
   const free = versionResource({ ...versions.public }, 1, { now });
-  assert.equal(free.spec.id, "civitai:20:31");
+  assert.equal(free.spec!.id, "civitai:20:31");
   assert.equal(free.unavailable, undefined);
 });
 
 test("a Civitai LoRA link resolves its version and the catalogue entry, and suggests a free version for a paid one", async () => {
-  const json = async (pathname) => {
+  const json = async (pathname: string) => {
     if (pathname === "models/9") return model;
     const id = Number(pathname.split("/")[1]);
     const version = Object.values(versions).find((item) => item.id === id);
@@ -100,25 +101,25 @@ test("a Civitai LoRA link resolves its version and the catalogue entry, and sugg
     fileId: 31,
     url: "https://civitai.com/models/9?modelVersionId=20",
   });
-  assert.deepEqual(resolved.entry.links, {
+  assert.deepEqual(resolved.entry!.links, {
     civitaiCom: "https://civitai.com/models/9?modelVersionId=20",
     civitaiRed: "https://civitai.red/models/9?modelVersionId=20",
   });
   assert.deepEqual(
     [
-      resolved.entry.title,
-      resolved.entry.version,
-      resolved.entry.baseModel,
-      resolved.entry.uncensored,
+      resolved.entry!.title,
+      resolved.entry!.version,
+      resolved.entry!.baseModel,
+      resolved.entry!.uncensored,
     ],
     ["Watercolour Style", "V2", "Krea 2", false],
   );
-  assert.deepEqual(resolved.entry.triggers, ["wtrclr", "soft wash"]);
-  assert.deepEqual(resolved.entry.strength, { default: 0.8 });
-  assert.match(resolved.entry.description, /Soft watercolour washes\.\n• Use at 0\.8/);
-  assert.match(resolved.entry.description, /Second release\./);
-  assert.equal(resolved.entry.sha256, "a".repeat(64));
-  assert.deepEqual(resolved.entry.source, {
+  assert.deepEqual(resolved.entry!.triggers, ["wtrclr", "soft wash"]);
+  assert.deepEqual(resolved.entry!.strength, { default: 0.8 });
+  assert.match(resolved.entry!.description, /Soft watercolour washes\.\n• Use at 0\.8/);
+  assert.match(resolved.entry!.description, /Second release\./);
+  assert.equal(resolved.entry!.sha256, "a".repeat(64));
+  assert.deepEqual(resolved.entry!.source, {
     provider: "civitai",
     modelId: 9,
     versionId: 20,
@@ -127,7 +128,7 @@ test("a Civitai LoRA link resolves its version and the catalogue entry, and sugg
 
   // No version in the link: the newest, which is paid here, with the newest free one suggested.
   const newest = await resolveCivitaiModel("https://civitai.com/models/9", {
-    json: async (pathname) =>
+    json: async (pathname: string) =>
       pathname === "models/9"
         ? model
         : pathname === "model-versions/30"
@@ -138,8 +139,8 @@ test("a Civitai LoRA link resolves its version and the catalogue entry, and sugg
   const [paid] = newest.resources;
   assert.equal(paid.supported, false);
   assert.equal(paid.spec, null);
-  assert.equal(paid.unavailable.reason, "paid");
-  assert.deepEqual(paid.unavailable.freeAlternative, {
+  assert.equal(paid.unavailable!.reason, "paid");
+  assert.deepEqual(paid.unavailable!.freeAlternative, {
     versionId: 20,
     name: "V2",
     url: "https://civitai.com/models/9?modelVersionId=20",
@@ -150,7 +151,7 @@ test("a Civitai LoRA link resolves its version and the catalogue entry, and sugg
     /another model/,
   );
   const checkpoint = await resolveCivitaiModel("https://civitai.com/models/12?modelVersionId=50", {
-    json: async (pathname) =>
+    json: async (pathname: string) =>
       pathname === "models/12"
         ? {
             id: 12,
@@ -215,7 +216,7 @@ test("links route by provider and shape", () => {
   assert.deepEqual(hfFolder("model-q4.gguf"), { folder: "diffusion_models", guessed: true });
 });
 
-const hfResponse = (body, status = 200) =>
+const hfResponse = (body: unknown, status = 200) =>
   new Response(status === 200 ? JSON.stringify(body) : null, { status });
 const repo = {
   sha: "c".repeat(40),
@@ -230,9 +231,9 @@ const repo = {
 };
 
 test("a Hugging Face file link imports that file; a repository lists its model files as optional", async () => {
-  const urls = [];
-  const request = async (url) => {
-    urls.push(url);
+  const urls: string[] = [];
+  const request = async (url: string | URL) => {
+    urls.push(String(url));
     return hfResponse(repo);
   };
   const single = await resolveHuggingFace(
@@ -246,12 +247,12 @@ test("a Hugging Face file link imports that file; a repository lists its model f
     [resource.role, resource.want.folder, resource.optional, resource.supported],
     ["lora", "loras", false, true],
   );
-  assert.equal(resource.spec.id, `hf:org/repo:${"c".repeat(40)}:style.safetensors`);
+  assert.equal(resource.spec!.id, `hf:org/repo:${"c".repeat(40)}:style.safetensors`);
   assert.equal(
-    resource.spec.url,
+    resource.spec!.url,
     `https://huggingface.co/org/repo/resolve/${"c".repeat(40)}/style.safetensors`,
   );
-  const entry = single.entryFor(resource);
+  const entry = single.entryFor(resource)!;
   assert.deepEqual(
     [entry.baseModel, entry.uncensored, entry.sha256],
     ["black-forest-labs/FLUX.1-dev", true, "d".repeat(64)],
@@ -292,7 +293,7 @@ test("a Hugging Face file link imports that file; a repository lists its model f
 });
 
 /** A safetensors file's opening bytes: the 8-byte header length, then the header. */
-const safetensors = (tensors) => {
+const safetensors = (tensors: string[]) => {
   const header = Buffer.from(
     JSON.stringify({
       __metadata__: { format: "pt" },
@@ -322,7 +323,7 @@ test("a Hugging Face file goes where the file itself says, not where the reposit
     folder: "loras",
     guessed: false,
   });
-  const header = (bytes) => JSON.parse(bytes.subarray(8).toString());
+  const header = (bytes: Buffer) => JSON.parse(bytes.subarray(8).toString());
   assert.deepEqual(hfFolder("model.safetensors", { tags: ["lora"], header: header(modelHeader) }), {
     folder: "diffusion_models",
     guessed: true,
@@ -333,7 +334,7 @@ test("a Hugging Face file goes where the file itself says, not where the reposit
   });
 
   // PrunaAI/P-H3-Image-Comfy: tagged `lora` for its one adapter, beside root files only headers place.
-  const sha = (char) => ({ sha256: char.repeat(64), size: 4096 });
+  const sha = (char: string) => ({ sha256: char.repeat(64), size: 4096 });
   const siblings = [
     ["diffusion_models/p-h3-image_w4a8.safetensors", "a"],
     ["text_encoders/p-h3-image_text_encoder_w4a8.safetensors", "b"],
@@ -342,14 +343,17 @@ test("a Hugging Face file goes where the file itself says, not where the reposit
     ["style.safetensors", "e"],
     ["merged.safetensors", "f"],
   ].map(([rfilename, char]) => ({ rfilename, lfs: sha(char) }));
-  const bodies = { "style.safetensors": adapterHeader, "merged.safetensors": modelHeader };
-  const ranges = [];
-  const request = async (url, init = {}) => {
+  const bodies: Record<string, Buffer<ArrayBuffer>> = {
+    "style.safetensors": adapterHeader,
+    "merged.safetensors": modelHeader,
+  };
+  const ranges: string[] = [];
+  const request = async (url: string | URL, init: RequestInit = {}) => {
     const range = new Headers(init.headers || {}).get("range");
     if (!range) return hfResponse({ sha: "e".repeat(40), tags: ["lora"], cardData: {}, siblings });
-    const file = decodeURIComponent(String(url).split("/").pop());
+    const file = decodeURIComponent(String(url).split("/").pop()!);
     ranges.push(file);
-    const [, start, end] = /bytes=(\d+)-(\d+)/.exec(range).map(Number);
+    const [, start, end] = /bytes=(\d+)-(\d+)/.exec(range)!.map(Number);
     return new Response(bodies[file].subarray(start, end + 1), { status: 206 });
   };
   const listing = await resolveHuggingFace("https://huggingface.co/PrunaAI/P-H3-Image-Comfy", {

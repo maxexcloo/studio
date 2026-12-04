@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
+import type { CivitaiVersion } from "../civitai/import.ts";
 import { civitaiLicence, libraryPlacement, lookupLibrary } from "./lookup.ts";
 
 const { model, versions } = JSON.parse(
   fs.readFileSync(new URL("../fixtures/civitai/model-versions.json", import.meta.url), "utf8"),
 );
-const json = async (pathname) => {
+const json = async (pathname: string) => {
   if (pathname === "models/9")
     return { ...model, allowCommercialUse: ["Image"], allowNoCredit: false };
   if (pathname.startsWith("models?"))
@@ -23,11 +24,13 @@ const json = async (pathname) => {
       ],
     };
   const id = Number(pathname.split("/")[1]);
-  const version = Object.values(versions).find((item) => item.id === id);
+  const version = Object.values(versions as Record<string, CivitaiVersion>).find(
+    (item) => item.id === id,
+  );
   if (!version) throw new Error("That Civitai resource is unavailable.");
   return version;
 };
-const deps = {
+const deps: Parameters<typeof lookupLibrary>[1] = {
   json,
   inspect: async (want) => ({
     status: want.file === "watercolour-v2.safetensors" ? "installed" : "missing",
@@ -44,10 +47,12 @@ test("a lookup lists a Civitai model's versions and files with availability, lic
     { url: "https://civitai.com/models/9?modelVersionId=20" },
     deps,
   );
-  assert.deepEqual(
-    [found.provider, found.modelId, found.title],
-    ["civitai", 9, "Watercolour Style"],
-  );
+  assert.ok("versions" in found);
+  assert.deepEqual("modelId" in found && [found.provider, found.modelId, found.title], [
+    "civitai",
+    9,
+    "Watercolour Style",
+  ]);
   assert.deepEqual(
     found.versions.map((version) => [
       version.versionId,
@@ -66,7 +71,7 @@ test("a lookup lists a Civitai model's versions and files with availability, lic
     [["watercolour-v2.safetensors", "loras", "installed", true]],
   );
   assert.deepEqual(
-    [found.families, found.profiles, found.unverifiedProfiles],
+    [found.families, found.profiles, "unverifiedProfiles" in found && found.unverifiedProfiles],
     [["krea2"], [], ["krea-fast"]],
   );
   assert.deepEqual(found.licence, {
@@ -91,7 +96,7 @@ test("LoRA lookup uses the exact file's policy and the backend's adapter base an
     {
       ...deps,
       profiles: async () => [
-        { id: "edit", backendOptions: [{ ready: true, profile: variant }] },
+        { id: "edit", family: "krea2", backendOptions: [{ ready: true, profile: variant }] },
         { ...variant, id: "wrong-conditioning", recipe: { conditioning: "first-last" } },
         { ...variant, id: "wrong-base", loraBase: { ...variant.loraBase, model: "other-bf16" } },
         { ...variant, id: "parked", backendOptions: [{ ready: false, profile: variant }] },
@@ -111,12 +116,13 @@ test("LoRA lookup uses the exact file's policy and the backend's adapter base an
           : null,
     },
   );
+  assert.ok("versions" in found);
   assert.deepEqual(found.profiles, ["edit"]);
-  assert.deepEqual(found.unverifiedProfiles, ["unknown"]);
+  assert.deepEqual("unverifiedProfiles" in found && found.unverifiedProfiles, ["unknown"]);
 });
 
 test("a search lists Civitai models with each version's availability", async () => {
-  const asked = [];
+  const asked: string[] = [];
   const found = await lookupLibrary(
     { query: "watercolour", type: "lora", baseModel: "Flux.1 D" },
     { ...deps, json: (pathname) => (asked.push(pathname), json(pathname)) },
@@ -129,12 +135,12 @@ test("a search lists Civitai models with each version's availability", async () 
     baseModels: "Flux.1 D",
   });
   assert.equal(
-    found.results[0].versions[0].links.civitaiCom,
+    found.results![0].versions[0].links.civitaiCom,
     `https://civitai.com/models/${model.id}?modelVersionId=20`,
   );
-  assert.equal(found.results.length, 1);
+  assert.equal(found.results!.length, 1);
   assert.deepEqual(
-    found.results[0].versions.map((version) => [version.versionId, version.available]),
+    found.results![0].versions.map((version) => [version.versionId, version.available]),
     [
       [20, true],
       [30, false],
@@ -150,18 +156,28 @@ test("a search lists Civitai models with each version's availability", async () 
 test("placement says where files live on the worker and where one file sits", () => {
   const inventory = () => ({
     files: [
-      { path: "loras/glow.safetensors", size: 10 },
-      { path: "unet/flux.safetensors", size: 20 },
+      { path: "loras/glow.safetensors", size: 10, mtimeMs: 0, fingerprint: "" },
+      { path: "unet/flux.safetensors", size: 20, mtimeMs: 0, fingerprint: "" },
     ],
-    paused: [{}],
-    space: { free: 5 },
+    paused: [
+      {
+        id: "paused",
+        file: "fixture",
+        folder: "loras",
+        label: "Fixture",
+        status: "paused" as const,
+        receivedBytes: 0,
+        totalBytes: 1,
+      },
+    ],
+    space: { folder: { free: 5, disk: "fixture" } },
     writable: true,
   });
   const worker = libraryPlacement({ key: "diffusion_models/flux.safetensors" }, { inventory });
   assert.deepEqual(worker, {
     storage: "worker",
     writable: true,
-    space: { free: 5 },
+    space: { folder: { free: 5, disk: "fixture" } },
     files: { loras: 1, unet: 1 },
     paused: 1,
     file: {
@@ -172,7 +188,7 @@ test("placement says where files live on the worker and where one file sits", ()
     },
   });
   assert.equal(
-    libraryPlacement({ key: "loras/none.safetensors" }, { inventory }).file.found,
+    libraryPlacement({ key: "loras/none.safetensors" }, { inventory }).file!.found,
     false,
   );
   assert.throws(

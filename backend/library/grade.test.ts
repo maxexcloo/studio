@@ -18,7 +18,7 @@ const checkpoint = { name: "Base", role: "checkpoint", status: "installed" };
 const base = { required: true, installed: true, profile: true };
 
 test("the grade table: each rule lands on its grade with its reason", () => {
-  const rows = [
+  const rows: [string, Parameters<typeof gradeImport>[0], string, RegExp][] = [
     [
       "everything verified, prompt complete",
       { resources: [checkpoint], recipe: complete, baseModel: base },

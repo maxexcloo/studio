@@ -27,7 +27,7 @@ const { resolveCatalogueInstall, resolveModelLink } = await import("./downloads.
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 test("an install uses the pinned variant's checksum and preserves the catalogue name", async () => {
-  const file = (id, digest, primary) => ({
+  const file = (id: number, digest: string, primary: boolean) => ({
     id,
     type: "Model",
     name: `source-${id}.safetensors`,

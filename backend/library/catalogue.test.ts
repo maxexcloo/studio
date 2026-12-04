@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import { loraCompatibility, loraDefaultStrength } from "../../shared/profiles.ts";
 import { enrichLocalLoraInfo } from "../lora/catalogue.ts";
@@ -10,18 +10,19 @@ import { strengthRange } from "../lora/policy.ts";
 import { mcpLoras, prepareLoras } from "../mcp/controls.ts";
 import { createCatalogueStore } from "./catalogue.ts";
 
-const hex = (digit) => digit.repeat(64);
-const quiet = { info: () => {}, warn: () => {} };
-const families = ({ base_model: base }) => (/krea/i.test(base) ? ["krea2"] : []);
+const hex = (digit: string) => digit.repeat(64);
+const quiet = { info: () => "", warn: () => "" };
+const families = ({ base_model: base }: Record<string, unknown>) =>
+  /krea/i.test(String(base)) ? ["krea2"] : [];
 
 /**
  * A data folder holding the manifest, a catalogue with saved definitions, a provider download and
  * an administrator's edit, and a retired lora-catalogue.json left behind, which is ignored.
  */
-function fixture(t) {
+function fixture(t: TestContext) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-catalogue-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const write = (name, value) => {
+  const write = (name: string, value: unknown) => {
     fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
     fs.writeFileSync(path.join(dir, name), JSON.stringify(value));
   };
@@ -94,7 +95,7 @@ function fixture(t) {
   };
 }
 
-const snapshot = (dir) =>
+const snapshot = (dir: string) =>
   Object.fromEntries(
     ["lora-catalogue.json", "config/models.json"].map((name) => [
       name,
@@ -144,7 +145,7 @@ test("the catalogue merges every layer by folder/file with provenance, the more 
   assert.equal(entries["loras/seed-only.safetensors"].origin, "seed");
   const vae = entries["vae/ae.safetensors"];
   assert.deepEqual(
-    [vae.kind, vae.origin, vae.sha256, vae.links.hf, vae.source.provider],
+    [vae.kind, vae.origin, vae.sha256, vae.links!.hf, vae.source!.provider],
     [
       "vae",
       "manifest",
@@ -184,13 +185,13 @@ test("a recorded provider download is kept by id and fills its file's entry", (t
   });
   const store = f.store();
   assert.equal(
-    store.download("hf:org/repo:" + "c".repeat(40) + ":dir/new.safetensors").label,
+    store.download("hf:org/repo:" + "c".repeat(40) + ":dir/new.safetensors")!.label,
     "New",
   );
-  assert.equal(store.download("civitai:2:3").label, "Provider Style");
+  assert.equal(store.download("civitai:2:3")!.label, "Provider Style");
   const entry = store.entry("loras/new.safetensors");
   assert.deepEqual(
-    [entry.sha256, entry.bytes, entry.title, entry.source.provider],
+    [entry.sha256, entry.bytes, entry.title, entry.source!.provider],
     [hex("d"), 7, "New", "hf"],
   );
 });
@@ -234,7 +235,7 @@ test("edits are validated, recorded with who made them, undoable and reviewable"
       entry.uncensored,
       entry.note,
       entry.origin,
-      entry.aiDrafted,
+      (entry as { aiDrafted?: boolean }).aiDrafted,
       entry.by,
     ],
     ["Drafted", ["newword"], true, "Use low", "ai", true, "assistant"],
@@ -247,7 +248,7 @@ test("edits are validated, recorded with who made them, undoable and reviewable"
   });
   store.edit("loras/style.safetensors", { title: "Reviewed" }, { by: "admin-1" });
   assert.equal(
-    store.entry("loras/style.safetensors").aiDrafted,
+    (store.entry("loras/style.safetensors") as { aiDrafted?: boolean }).aiDrafted,
     undefined,
     "an administrator's edit clears AI-Drafted",
   );
@@ -264,7 +265,11 @@ test("edits are validated, recorded with who made them, undoable and reviewable"
     { title: "From Chat" },
     { by: "chat", origin: "chat", aiDrafted: true },
   );
-  assert.equal(store.approve("loras/new.safetensors", { by: "admin-1" }).aiDrafted, undefined);
+  assert.equal(
+    (store.approve("loras/new.safetensors", { by: "admin-1" }) as { aiDrafted?: boolean })
+      .aiDrafted,
+    undefined,
+  );
 });
 
 test("the LoRA view keeps the older shapes, with Studio's edits applied", (t) => {
@@ -309,7 +314,7 @@ test("a hidden LoRA stays in the catalogue, marked hidden until shown again", (t
 test("a strength edit is refused when its default or step falls outside its range", (t) => {
   const store = fixture(t).store();
   store.migrate();
-  const edit = (strength) => store.edit("loras/style.safetensors", { strength });
+  const edit = (strength: object) => store.edit("loras/style.safetensors", { strength });
   assert.throws(() => edit({ min: 1, max: 0.5 }), /min must be below/);
   assert.throws(() => edit({ default: 1.5, min: 0, max: 1 }), /default must lie between/);
   assert.throws(() => edit({ min: 0, max: 1, step: 2 }), /step must be above 0/);
@@ -346,10 +351,12 @@ test("LoRA strength recommendations retain known bounds and leave missing bounds
   store.edit("loras/style.safetensors", { strength: examples[2] });
   store.edit("loras/seed-only.safetensors", { strength: examples[2] });
   for (const [name, expected] of [
-    ...examples.map((strength, index) => [`recommended-${index}.safetensors`, strength.default]),
+    ...examples.map(
+      (strength, index) => [`recommended-${index}.safetensors`, strength.default] as const,
+    ),
     ["style.safetensors", 1.5],
     ["seed-only.safetensors", 1.5],
-  ]) {
+  ] as const) {
     const info = enrichLocalLoraInfo(
       { families: [], triggers: [] },
       name,
@@ -362,9 +369,18 @@ test("LoRA strength recommendations retain known bounds and leave missing bounds
       name === "recommended-1.safetensors" ? { min: 1, max: 2, step: 0.05, default: 1 } : null,
     );
     assert.equal(loraDefaultStrength(info), expected, "the browser's initial strength");
-    const profile = { family: "krea2", options: { loras: [name] } };
+    const profile = {
+      id: "krea2",
+      kind: "image" as const,
+      family: "krea2",
+      options: { loras: [name] },
+    };
     assert.equal(
-      mcpLoras(profile, { [name]: info }, { names: [name] }).loras[0].strength.recommended,
+      (
+        mcpLoras(profile, { [name]: info }, { names: [name] }).loras[0] as {
+          strength: { recommended: number };
+        }
+      ).strength.recommended,
       expected,
     );
     assert.equal(prepareLoras(profile, { [name]: info }, [{ name }])[0].strength, expected);
@@ -411,7 +427,7 @@ test("explicit Original/Finetune classification persists and projects through Li
   assert.equal(
     libraryItems({ entries: store.entries() }).find(
       (item) => item.key === "checkpoints/base.safetensors",
-    ).modelType,
+    )!.modelType,
     "original",
   );
   store.edit("checkpoints/base.safetensors", { modelType: "finetune" });

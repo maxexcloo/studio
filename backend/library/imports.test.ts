@@ -2,15 +2,16 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import { closeRuntimeDatabase, runtimeDatabase } from "../persistence/runtime.ts";
 import { createCatalogueStore } from "./catalogue.ts";
 import { createImportEngine, createImportStore, importId, publicImport } from "./imports.ts";
 import { detectLink } from "./sources.ts";
 
-const quiet = { info: () => {}, warn: () => {} };
-const tempDir = (t) => {
+const quiet = { info: () => "", warn: () => "" };
+type EngineOptions = Parameters<typeof createImportEngine>[0];
+const tempDir = (t: TestContext) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-imports-"));
   t.after(() => {
     closeRuntimeDatabase(dir);
@@ -19,14 +20,14 @@ const tempDir = (t) => {
   return dir;
 };
 /** The saved import rows: id → record. */
-const savedImports = (dir) =>
+const savedImports = (dir: string) =>
   Object.fromEntries(
     runtimeDatabase(dir)
       .prepare("SELECT id, value FROM studio_library_imports")
       .all()
-      .map((row) => [row.id, JSON.parse(row.value)]),
+      .map((row) => [row.id, JSON.parse(String(row.value))]),
   );
-const spec = (id, file) => ({
+const spec = (id: string, file: string) => ({
   id,
   file,
   folder: "loras",
@@ -94,22 +95,38 @@ const paid = {
   entry: { ...lora.entry, title: "Paid" },
 };
 
-function harness(t, { resolved = lora, log = quiet, inspect } = {}) {
+function harness(
+  t: TestContext,
+  {
+    resolved = lora,
+    log = quiet,
+    inspect,
+  }: {
+    resolved?: typeof lora | typeof paid;
+    log?: NonNullable<Parameters<typeof createImportStore>[0]>["log"];
+    inspect?: EngineOptions["inspect"];
+  } = {},
+) {
   const dir = tempDir(t);
   const store = createImportStore({ dataDir: dir, log });
   const catalogue = createCatalogueStore({
     dataDir: dir,
-    familiesFromMetadata: ({ base_model: base }) => (/krea/i.test(base) ? ["krea2"] : []),
+    familiesFromMetadata: ({ base_model: base }) => (/krea/i.test(String(base)) ? ["krea2"] : []),
     log: quiet,
   });
   const installed = new Set();
-  const state = { active: null, queued: [], recent: [] };
-  const started = [];
+  const state: Required<ReturnType<EngineOptions["downloads"]>> = {
+    active: null,
+    queued: [],
+    recent: [],
+  };
+  const started: string[] = [];
   const engine = createImportEngine({
     store,
     catalogue,
     detect: detectLink,
-    resolveCivitai: async () => structuredClone(resolved),
+    resolveCivitai: async () =>
+      structuredClone(resolved) as unknown as Awaited<ReturnType<EngineOptions["resolveCivitai"]>>,
     resolveHf: async () => {
       throw new Error("This repository is gated or private.");
     },
@@ -120,7 +137,8 @@ function harness(t, { resolved = lora, log = quiet, inspect } = {}) {
     downloads: () => state,
     startDownload: async (item) => {
       started.push(item.id);
-      state.queued.push({ id: item.id, file: item.file, receivedBytes: 0, totalBytes: item.bytes });
+      const queued = { id: item.id, file: item.file, receivedBytes: 0, totalBytes: item.bytes };
+      state.queued.push(queued);
       return { id: item.id, status: "queued" };
     },
     importImage: async () => {
@@ -145,8 +163,8 @@ test("a LoRA link becomes a durable record with a grade, a catalogue entry and D
   assert.deepEqual(record.grade.reasons, ["Watercolour Style isn't installed"]);
   assert.ok(savedImports(h.dir)[record.id], "a studio_library_imports row");
   assert.equal(
-    publicImport(record).resources[0].spec,
-    undefined,
+    "spec" in publicImport(record)!.resources[0],
+    false,
     "download specs stay on the server",
   );
 
@@ -200,15 +218,14 @@ test("a LoRA link becomes a durable record with a grade, a catalogue entry and D
 
   // Restart: the record is read back from its row.
   const again = createImportStore({ dataDir: h.dir, log: quiet });
-  assert.equal(again.get(record.id).state, "ready");
+  assert.equal(again.get(record.id)!.state, "ready");
   await assert.rejects(h.engine.downloadMissing(record.id), /Nothing is missing/);
 });
 
 test("a file matched by name and size is hashed once in the background, and stays verified", async (t) => {
-  const hashed = [];
-  let h;
-  h = harness(t, {
-    inspect: async (want, { verify } = {}) => {
+  const hashed: string[] = [];
+  const h = harness(t, {
+    inspect: async (want, { verify } = { verify: false }) => {
       if (!h.installed.has(want.file)) return { status: "missing" };
       if (!verify) return { status: "installed", unverified: true };
       hashed.push(want.file);
@@ -220,13 +237,13 @@ test("a file matched by name and size is hashed once in the background, and stay
   assert.equal(record.grade.value, "close");
   // Opening answers from names and sizes at once; the hash follows.
   const opened = await h.engine.open(record.id);
-  assert.equal(publicImport(opened).verifying, true);
-  assert.equal(opened.state, "ready");
-  while (publicImport(h.store.get(record.id)).verifying)
+  assert.equal(publicImport(opened)!.verifying, true);
+  assert.equal(opened!.state, "ready");
+  while (publicImport(h.store.get(record.id))!.verifying)
     await new Promise((resolve) => setImmediate(resolve));
   const [listed] = await h.engine.list();
   assert.deepEqual(
-    [listed.grade.value, listed.resources[0].unverified, publicImport(listed).verifying],
+    [listed.grade.value, listed.resources[0].unverified, publicImport(listed)!.verifying],
     ["exact", undefined, undefined],
   );
   await h.engine.open(record.id);
@@ -237,8 +254,11 @@ test("paid files are listed as unavailable with the reason and never queued", as
   const h = harness(t, { resolved: paid });
   const record = await h.engine.create("https://civitai.com/models/9");
   assert.equal(record.resources[0].status, "unavailable");
-  assert.equal(record.resources[0].unavailable.reason, "paid");
-  assert.deepEqual(record.resources[0].unavailable.freeAlternative, { versionId: 20, name: "V2" });
+  assert.equal(record.resources[0].unavailable!.reason, "paid");
+  assert.deepEqual(
+    (record.resources[0].unavailable as { freeAlternative?: object }).freeAlternative,
+    { versionId: 20, name: "V2" },
+  );
   assert.equal(record.grade.value, "partial");
   assert.deepEqual(record.grade.reasons, ["Watercolour Style is paid on Civitai"]);
   await assert.rejects(h.engine.downloadMissing(record.id), /can't be downloaded/);
@@ -246,11 +266,18 @@ test("paid files are listed as unavailable with the reason and never queued", as
 });
 
 test("a failed resolve is recorded with its reason; an interrupted one fails on the next start", async (t) => {
-  const warnings = [];
-  const h = harness(t, { log: { warn: (line) => warnings.push(line) } });
+  const warnings: string[] = [];
+  const h = harness(t, {
+    log: {
+      warn: (line) => {
+        warnings.push(line);
+        return line;
+      },
+    },
+  });
   const failed = await h.engine.create("https://huggingface.co/org/gated");
   assert.equal(failed.state, "failed");
-  assert.match(failed.error, /gated/);
+  assert.match(failed.error!, /gated/);
   assert.deepEqual(warnings, [`Import ${failed.id} (hf-repo) failed: ${failed.error}`]);
   assert.equal(failed.grade.value, "partial");
   await assert.rejects(
@@ -274,8 +301,8 @@ test("a failed resolve is recorded with its reason; an interrupted one fails on 
     .prepare("INSERT INTO studio_library_imports (id, value) VALUES (?, ?)")
     .run(interrupted.id, JSON.stringify(interrupted));
   const restarted = createImportStore({ dataDir: h.dir, log: quiet });
-  assert.equal(restarted.get(interrupted.id).state, "failed");
-  assert.match(restarted.get(interrupted.id).error, /restarted/);
+  assert.equal(restarted.get(interrupted.id)!.state, "failed");
+  assert.match(restarted.get(interrupted.id)!.error!, /restarted/);
   assert.equal(savedImports(h.dir)[interrupted.id].state, "failed", "and the row says so");
 });
 
@@ -292,6 +319,11 @@ test("only the newest records are kept", (t) => {
       input: { kind: "civitai-model" },
       state: "ready",
       resources: [],
+      by: "",
+      origin: "ui",
+      offers: [],
+      grade: { value: "partial", reasons: [], missingFields: [] },
+      results: { catalogueKeys: [] },
     });
   }
   assert.deepEqual(
@@ -300,12 +332,15 @@ test("only the newest records are kept", (t) => {
   );
   assert.deepEqual(Object.keys(savedImports(dir)).sort(), ids.slice(2).sort());
   assert.equal(store.get("../escape"), null);
-  assert.throws(() => store.put({ id: "bad", state: "ready" }), /valid id/);
+  assert.throws(
+    () => store.put({ id: "bad", state: "ready" } as Parameters<typeof store.put>[0]),
+    /valid id/,
+  );
 });
 
 test("a guessed Hugging Face folder can be changed before the file downloads", async (t) => {
   const h = harness(t);
-  const hfRecord = {
+  const hfRecord: Parameters<typeof h.store.put>[0] = {
     id: importId(),
     createdAt: new Date().toISOString(),
     by: "",
@@ -332,7 +367,7 @@ test("a guessed Hugging Face folder can be changed before the file downloads", a
   assert.deepEqual(
     [
       moved.resources[0].want.folder,
-      moved.resources[0].spec.folder,
+      moved.resources[0].spec!.folder,
       moved.resources[0].role,
       moved.resources[0].folderGuessed,
     ],
