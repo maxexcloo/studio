@@ -33,6 +33,87 @@ const redlibStatusQuery = (subreddit: string) =>
     retry: false,
   });
 
+function feedPath(names: string[]) {
+  const path = redlibFeedPath(names);
+  if (names.length && !isRedlibFeedPath(path))
+    throw new Error("That's too many subreddits for one feed. Split them into another feed.");
+  return path;
+}
+
+export function GalleryRedlibNewFeed({
+  feeds,
+  pending,
+  error,
+  onCreate,
+  onClose,
+}: {
+  feeds: RedlibFeed[];
+  pending: boolean;
+  error?: string;
+  onCreate: (feed: RedlibFeed) => void;
+  onClose: () => void;
+}) {
+  const dialog = useId();
+  const [name, setName] = useState("");
+  const [link, setLink] = useState("");
+  const feedName = name.trim();
+  const nameUsed = feeds.some((feed) => feed.name.toLowerCase() === feedName.toLowerCase());
+  let path: string | undefined;
+  let linkError: string | undefined;
+  try {
+    const names = redlibSubreddits(link);
+    if (names.length) path = feedPath(names);
+  } catch (failure) {
+    linkError = (failure as Error).message;
+  }
+  return (
+    <PhoneModal
+      id={dialog}
+      opened
+      title="New Redlib Feed"
+      onClose={closeWhenTop(dialog, () => !pending && onClose())}
+      closeButtonProps={{ "aria-label": "Close", disabled: pending }}
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (path && feedName && !nameUsed && !pending)
+            onCreate({ id: crypto.randomUUID(), name: feedName, path });
+        }}
+      >
+        <Stack>
+          <TextInput
+            label="Name"
+            value={name}
+            maxLength={80}
+            disabled={pending}
+            required
+            error={nameUsed ? "A feed already uses this name." : undefined}
+            onChange={(event) => setName(event.currentTarget.value)}
+          />
+          <TextInput
+            label="Subreddits"
+            description="Names, r/ links or Redlib feed links."
+            autoComplete="off"
+            autoCapitalize="none"
+            disabled={pending}
+            required
+            value={link}
+            error={linkError}
+            onChange={(event) => setLink(event.currentTarget.value)}
+          />
+          {error && <Alert color="red">{error}</Alert>}
+          <DialogFooter pending={pending} onCancel={onClose}>
+            <Button type="submit" disabled={!path || !feedName || nameUsed || pending}>
+              Create
+            </Button>
+          </DialogFooter>
+        </Stack>
+      </form>
+    </PhoneModal>
+  );
+}
+
 const statusFlags: Partial<Record<RedlibStatus, [label: string, colour: string]>> = {
   banned: ["Banned", "red"],
   private: ["Private", "yellow"],
@@ -85,14 +166,15 @@ export function GalleryRedlibFeed({
   const changed = JSON.stringify(draft) !== JSON.stringify(base);
 
   const update = (id: string, names: string[]) => {
-    const path = redlibFeedPath([...new Set(names)].sort());
-    if (names.length && !isRedlibFeedPath(path)) {
-      setProblem("That's too many subreddits for one feed. Split them into another feed.");
+    try {
+      const path = feedPath([...new Set(names)].sort());
+      setProblem(undefined);
+      setDraft((all) => all.map((item) => (item.id === id ? { ...item, path } : item)));
+      return true;
+    } catch (failure) {
+      setProblem((failure as Error).message);
       return false;
     }
-    setProblem(undefined);
-    setDraft((all) => all.map((item) => (item.id === id ? { ...item, path } : item)));
-    return true;
   };
   const transfer = (target: RedlibFeed, move: boolean) => {
     const names = subreddits.filter((name) => selected.has(name));

@@ -9,7 +9,13 @@ import { useAccount } from "../auth/AccountGate";
 import { chatSitePage } from "./links";
 
 /** Keep LibreChat's conversation and draft mounted while Studio is showing another surface. */
-export function ChatPage({ location }: { location: Location | null }) {
+export function ChatPage({
+  location,
+  background,
+}: {
+  location: Location | null;
+  background: Location | null | undefined;
+}) {
   const chatUrl = useAccount().data?.chatUrl;
   const navigate = useNavigate();
   const scheme = useAppearance().appearance.colourScheme;
@@ -47,7 +53,6 @@ export function ChatPage({ location }: { location: Location | null }) {
 
   if (location && !chatUrl) return <Navigate to="/images" replace />;
   if (!page || page.site !== chatUrl) return null;
-  const background: Location | undefined = location?.state?.chatBackground;
 
   return (
     <BrowserFrame

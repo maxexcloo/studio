@@ -203,9 +203,17 @@ test("Returning to Chat keeps the open conversation and draft @shared", async ({
     }),
   );
   await page.goto("/videos");
+  await openTheme(page);
+  await page.getByText("Dark", { exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-mantine-color-scheme", "dark");
+  await page.keyboard.press("Escape");
   const modes = page.getByRole("navigation", { name: "Creative Modes" });
   const chat = modes.getByRole("link", { name: "Chat", exact: true });
   await chat.click();
+  await expect(page.getByTitle("Chat", { exact: true })).toHaveAttribute(
+    "src",
+    "https://chat.example.test/?theme=dark",
+  );
   const frame = page.frameLocator('iframe[title="Chat"]');
   await frame.getByRole("link", { name: "Open Conversation" }).click();
   const draft = frame.getByRole("textbox", { name: "Message" });
@@ -218,15 +226,17 @@ test("Returning to Chat keeps the open conversation and draft @shared", async ({
   await expect(page).toHaveURL(/\/videos$/);
   await expect(page.getByTitle("Chat", { exact: true })).toBeHidden();
   await openTheme(page);
-  await page.getByText("Dark", { exact: true }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-mantine-color-scheme", "dark");
+  await page.getByText("Light", { exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-mantine-color-scheme", "light");
   await page.keyboard.press("Escape");
   await chat.click();
   await expect(frame.getByRole("heading", { name: "Open Conversation" })).toBeVisible();
   await expect(draft).toHaveValue("An unsent draft");
 });
 
-test("The top inset scrolls Browse Civitai back to its first results @shared", async ({ page }) => {
+test("Browse Civitai restores the listing on Back and scrolls to the top from its inset @shared", async ({
+  page,
+}) => {
   await fixtures(page);
   await page.route("**/api/civitai/models**", (route) =>
     route.fulfill({
@@ -242,6 +252,21 @@ test("The top inset scrolls Browse Civitai back to its first results @shared", a
       },
     }),
   );
+  await page.route("**/api/civitai/models/40**", (route) =>
+    route.fulfill({
+      json: {
+        model: {
+          id: 40,
+          name: "Civitai Model 40",
+          type: "Checkpoint",
+          downloads: 1,
+          likes: 0,
+          tags: [],
+          versions: [],
+        },
+      },
+    }),
+  );
   await page.goto("/images?civitai=%2Fmodels");
   const browser = page.getByRole("dialog", { name: "Browse Civitai" });
   await expect(browser.getByRole("button", { name: "Civitai Model 1", exact: true })).toBeVisible();
@@ -251,6 +276,17 @@ test("The top inset scrolls Browse Civitai back to its first results @shared", a
   const results = browser.locator("[data-scroll-owner]").first();
   await results.evaluate((element) => element.scrollTo(0, element.scrollHeight));
   await expect.poll(() => results.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+
+  const lastModel = browser.getByRole("button", { name: "Civitai Model 40", exact: true });
+  await lastModel.click();
+  const details = browser.getByRole("heading", { name: "Civitai Model 40", exact: true });
+  await expect(details).toBeVisible();
+  await browser.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(lastModel).toBeInViewport();
+  await browser.getByRole("button", { name: "Forward", exact: true }).click();
+  await expect(details).toBeVisible();
+  await browser.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(lastModel).toBeInViewport();
 
   const box = (await browser.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + 6);

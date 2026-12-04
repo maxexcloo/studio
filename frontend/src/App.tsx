@@ -74,9 +74,8 @@ function Workspace() {
   const chatLocation = isChatPath(pageLocation.pathname) ? pageLocation : null;
   const [chatVisited, setChatVisited] = useState(Boolean(chatLocation));
   if (chatLocation && !chatVisited) setChatVisited(true);
-  const workspaceLocation = chatLocation
-    ? (chatLocation.state?.chatBackground ?? background)
-    : pageLocation;
+  const previousPage = useLastWhileClosing(chatLocation ? null : pageLocation);
+  const workspaceLocation = previousPage ?? pageLocation;
   const mode = workspaceLocation.pathname;
   const gallery = /^\/(?:images|videos?)(?:\/|$)/.test(mode);
   // The viewer covers the header, which keeps its last render while the viewer steps.
@@ -105,6 +104,7 @@ function Workspace() {
             <Route path="/images/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
             <Route path="/videos/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
             <Route path="/video" element={<GalleryPage activeRouteKey={location.key} />} />
+            <Route path="/chat/*" element={null} />
             <Route
               path="/compare/:id"
               element={
@@ -130,7 +130,7 @@ function Workspace() {
       </AppShell.Main>
       {chatVisited && (
         <Suspense fallback={null}>
-          <ChatPage location={chatLocation} />
+          <ChatPage location={chatLocation} background={previousPage} />
         </Suspense>
       )}
       <PhoneModal

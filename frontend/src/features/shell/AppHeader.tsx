@@ -89,7 +89,6 @@ function ModeSwitcher({ mode }: { mode: string }) {
             <Button
               component={Link}
               to="/chat"
-              state={{ chatBackground: location }}
               aria-label="Chat"
               variant="subtle"
               color="gray"

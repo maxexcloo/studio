@@ -1,8 +1,6 @@
-import { ActionIcon, Group, Tooltip } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useInfiniteQuery, useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import {
   type CivitaiPage,
@@ -132,15 +130,24 @@ function Browser({
   if (page.view !== "model" && civitaiPath(page) !== civitaiPath(listing)) setListing(page);
   const search = page.view === "model" ? listing : page;
   const [trail, setTrail] = useState<CivitaiPage[]>([]);
+  const [ahead, setAhead] = useState<CivitaiPage[]>([]);
+  const positions = useRef(new Map<string, number>());
   const follow = (next: CivitaiPage) => {
     if (civitaiPath(next) === civitaiPath(page)) return;
     setTrail((pages) => [...pages, page]);
+    setAhead([]);
     onPage(next);
   };
   const followRelated = (next: CivitaiPage) => follow({ ...next, ratings: page.ratings });
   const back = () => {
     onPage(trail.at(-1) ?? listing);
     setTrail((pages) => pages.slice(0, -1));
+    setAhead((pages) => [page, ...pages]);
+  };
+  const forward = (next: CivitaiPage) => {
+    onPage(next);
+    setTrail((pages) => [...pages, page]);
+    setAhead((pages) => pages.slice(1));
   };
   const [text, setText] = useState(searched(search));
   const [textFor, setTextFor] = useState(searched(search));
@@ -166,7 +173,8 @@ function Browser({
   }, [typed, text, page, onPage, views]);
   const [opened, setOpened] = useState<CivitaiImage>();
 
-  const baseModels = useQuery(civitaiEnumsQuery).data?.baseModels ?? [];
+  const baseModels =
+    useQuery({ ...civitaiEnumsQuery, enabled: page.view !== "model" }).data?.baseModels ?? [];
   const creator = useQuery({
     ...civitaiModelQuery(page.view === "model" ? page : undefined),
     enabled: page.view === "model",
@@ -260,34 +268,24 @@ function Browser({
             ratings: search.ratings,
           }),
     );
-  const where = (
-    <Group wrap="nowrap" gap={4}>
-      {(trail.length > 0 || page.view === "model") && (
-        <Tooltip label="Back">
-          <ActionIcon variant="subtle" color="gray" aria-label="Back" onClick={back}>
-            <ChevronLeft size={18} />
-          </ActionIcon>
-        </Tooltip>
-      )}
-      {page.view !== "model" &&
-        (phone ? (
-          <ViewMenu
-            label="Civitai View"
-            value={search.view}
-            groups={[civitaiViews]}
-            onChange={switchView}
-          />
-        ) : (
-          <ScrollingSegments
-            aria-label="Civitai View"
-            radius="xl"
-            data={[...civitaiViews]}
-            value={search.view}
-            onChange={(view) => switchView(view as CivitaiSearch["view"])}
-          />
-        ))}
-    </Group>
-  );
+  const where =
+    page.view !== "model" &&
+    (phone ? (
+      <ViewMenu
+        label="Civitai View"
+        value={search.view}
+        groups={[civitaiViews]}
+        onChange={switchView}
+      />
+    ) : (
+      <ScrollingSegments
+        aria-label="Civitai View"
+        radius="xl"
+        data={[...civitaiViews]}
+        value={search.view}
+        onChange={(view) => switchView(view as CivitaiSearch["view"])}
+      />
+    ));
   // A model page saves its creator.
   const bookmarks = (
     <CivitaiBookmarks
@@ -305,6 +303,13 @@ function Browser({
   return (
     <BrowserFrame
       title="Browse Civitai"
+      onBack={trail.length || page.view === "model" ? back : undefined}
+      onForward={ahead[0] && (() => forward(ahead[0]))}
+      onHome={
+        page.view === "model"
+          ? () => follow(civitaiSearch("models", { ...views.models, ratings: page.ratings }))
+          : undefined
+      }
       where={where}
       search={
         page.view === "model"
@@ -374,9 +379,9 @@ function Browser({
       {page.view === "model" ? (
         <CivitaiModel key={page.id} page={page} admin={admin} onPage={followRelated} />
       ) : page.view === "models" ? (
-        <Models page={page} onPage={follow} />
+        <Models page={page} positions={positions.current} onPage={follow} />
       ) : (
-        <Media page={page} onOpen={setOpened} />
+        <Media page={page} positions={positions.current} onOpen={setOpened} />
       )}
       {opened && (
         <CivitaiMedia
@@ -393,7 +398,15 @@ function Browser({
   );
 }
 
-function Models({ page, onPage }: { page: CivitaiSearch; onPage: (page: CivitaiPage) => void }) {
+function Models({
+  page,
+  positions,
+  onPage,
+}: {
+  page: CivitaiSearch;
+  positions: Map<string, number>;
+  onPage: (page: CivitaiPage) => void;
+}) {
   const listing = useInfiniteQuery(civitaiListingQuery<CivitaiModelSummary>(page));
   const installed = listing.data?.pages[0]?.installed ?? [];
   const installedIds = new Set(installed.map(({ id }) => id));
@@ -408,6 +421,7 @@ function Models({ page, onPage }: { page: CivitaiSearch; onPage: (page: CivitaiP
       label="Models"
       listing={listing}
       results={civitaiPath(page)}
+      positions={positions}
       empty={page.query || civitaiFilterCount(page) ? "No matching models." : "No models."}
       tiles={items.map((model) => ({
         key: model.id,
@@ -428,7 +442,15 @@ function Models({ page, onPage }: { page: CivitaiSearch; onPage: (page: CivitaiP
   );
 }
 
-function Media({ page, onOpen }: { page: CivitaiSearch; onOpen: (item: CivitaiImage) => void }) {
+function Media({
+  page,
+  positions,
+  onOpen,
+}: {
+  page: CivitaiSearch;
+  positions: Map<string, number>;
+  onOpen: (item: CivitaiImage) => void;
+}) {
   const listing = useInfiniteQuery(civitaiListingQuery<CivitaiImage>(page));
   const needle = page.prompt.trim().toLowerCase();
   const loaded = listing.data?.pages.flatMap((result) => result.items) ?? [];
@@ -445,6 +467,7 @@ function Media({ page, onOpen }: { page: CivitaiSearch; onOpen: (item: CivitaiIm
       label={label}
       listing={listing}
       results={civitaiPath(page)}
+      positions={positions}
       manualPaging={Boolean(needle)}
       empty={
         needle

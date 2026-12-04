@@ -1,6 +1,6 @@
 import { Badge, Button, Center, Text, UnstyledButton } from "@mantine/core";
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
@@ -51,6 +51,7 @@ export function CivitaiGrid({
   label,
   listing,
   results,
+  positions,
   tiles,
   empty,
   onOpen,
@@ -60,6 +61,7 @@ export function CivitaiGrid({
   listing: UseInfiniteQueryResult;
   /** The listing's search and filters, which reset a failed page's Retry. */
   results: string;
+  positions: Map<string, number>;
   tiles: CivitaiTile[];
   empty: string;
   onOpen: (index: number) => void;
@@ -67,7 +69,11 @@ export function CivitaiGrid({
 }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const grid = useRef<HTMLDivElement>(null);
-  const { columns, first, last, style } = useGridRows(grid, tiles.length, scroller);
+  const { columns, pitch, first, last, style } = useGridRows(grid, tiles.length, scroller);
+  const measured = pitch > 0;
+  useLayoutEffect(() => {
+    if (measured && scroller) scroller.scrollTop = positions.get(results) ?? 0;
+  }, [measured, positions, results, scroller]);
   const start = first * columns;
   const morePages =
     manualPaging && listing.hasNextPage && !listing.isFetchNextPageError ? (
@@ -93,7 +99,12 @@ export function CivitaiGrid({
     return <LoadFailed error={listing.error}>{label} couldn't be loaded.</LoadFailed>;
   if (!tiles.length) return <EmptyState action={morePages}>{empty}</EmptyState>;
   return (
-    <div ref={setScroller} className={classes.scroller} data-scroll-owner>
+    <div
+      ref={setScroller}
+      className={classes.scroller}
+      data-scroll-owner
+      onScroll={(event) => positions.set(results, event.currentTarget.scrollTop)}
+    >
       <div ref={grid} className={classes.grid} role="list" aria-label={label} style={style}>
         {tiles.slice(start, last * columns).map((tile, offset) => (
           <div key={tile.key} role="listitem">
