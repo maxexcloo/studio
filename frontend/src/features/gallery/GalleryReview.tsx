@@ -13,7 +13,8 @@ import { type GalleryReviewSort, galleryReviewSortLabels } from "../../../../sha
 import { EmptyState } from "../../ui/EmptyState";
 import { FilterChoices } from "../../ui/SectionToolbar";
 import { useRemembered } from "../auth/useRemembered";
-import { DreamDeck, type Judgement } from "../dream/DreamDeck";
+import { DreamDeck } from "../dream/DreamDeck";
+import type { Judgement } from "../dream/verdicts";
 import {
   GalleryFilterPanel,
   ShowToggles,

@@ -30,7 +30,7 @@ import { useRemembered } from "../auth/useRemembered";
 import { galleryViewPath } from "../gallery/viewerLink";
 import { DiscardedDreams } from "./DiscardedDreams";
 import { DreamAllocation } from "./DreamAllocation";
-import { DreamDeck, type Judgement } from "./DreamDeck";
+import { DreamDeck } from "./DreamDeck";
 import { DreamHistory } from "./DreamHistory";
 import { DreamProjects } from "./DreamProjects";
 import { lockedByAdministrator, useDreamSettings } from "./DreamSettings";
@@ -44,6 +44,7 @@ import {
   dreamQuota,
   historyQuery,
 } from "./queries";
+import type { Judgement } from "./verdicts";
 
 import toolbarClasses from "../../ui/PageToolbar.module.css";
 import classes from "./DreamPage.module.css";
