@@ -49,8 +49,8 @@ test("the scorer catches dropped subjects and quotes, setting words, spelling, m
     prompt: 'a sign reading "Open Late" on a bar',
     preset: "portrait",
     expect: { keep: ["bar"] },
-  };
-  const failing = (output) =>
+  } as Parameters<typeof scoreRewrite>[0];
+  const failing = (output: string) =>
     scoreRewrite(item, output)
       .checks.filter((check) => !check.ok)
       .map((check) => check.name);
@@ -82,35 +82,51 @@ test("the scorer catches dropped subjects and quotes, setting words, spelling, m
     ["no preamble"],
   );
   assert.deepEqual(
-    scoreRewrite({ id: "c", prompt: "a cat", preset: "concise" }, "cat ".repeat(50))
+    scoreRewrite(
+      { id: "c", prompt: "a cat", preset: "concise" } as Parameters<typeof scoreRewrite>[0],
+      "cat ".repeat(50),
+    )
       .checks.filter((check) => !check.ok)
       .map((check) => check.name),
     ["at most 45 words"],
   );
   assert.equal(
-    scoreRewrite({ id: "u", prompt: "a cat", preset: "enhance" }, "a cat").ok,
+    scoreRewrite(
+      { id: "u", prompt: "a cat", preset: "enhance" } as Parameters<typeof scoreRewrite>[0],
+      "a cat",
+    ).ok,
     false,
     "unchanged is not a rewrite",
   );
 });
 
 test("the LoRA and negative scorers check expected, forbidden, unused and subjects", () => {
-  const item = { id: "l", expected: ["a"], forbidden: ["b"] };
+  const item = { id: "l", expected: ["a"], forbidden: ["b"] } as Parameters<typeof scoreLoras>[0];
   assert.equal(scoreLoras(item, [{ name: "a" }]).ok, true);
   assert.equal(scoreLoras(item, [{ name: "a" }, { name: "b" }]).ok, false);
   assert.equal(scoreLoras(item, []).ok, false);
   assert.equal(
-    scoreLoras({ id: "n", expected: [], forbidden: [] }, [{ name: "c" }]).ok,
+    scoreLoras(
+      { id: "n", expected: [] as string[], forbidden: [] as string[] } as Parameters<
+        typeof scoreLoras
+      >[0],
+      [{ name: "c" }],
+    ).ok,
     false,
     "nothing expected means nothing suggested",
   );
   assert.equal(
-    scoreNegative({ id: "u", expect: { unused: true } }, { negative: "blurry", unused: false }).ok,
+    scoreNegative({ id: "u", expect: { unused: true } } as Parameters<typeof scoreNegative>[0], {
+      negative: "blurry",
+      unused: false,
+    }).ok,
     false,
   );
   assert.equal(
     scoreNegative(
-      { id: "v", expect: { include: ["blurry"], avoid: ["dog"] } },
+      { id: "v", expect: { include: ["blurry"], avoid: ["dog"] } } as Parameters<
+        typeof scoreNegative
+      >[0],
       { negative: "blurry, dog" },
     ).ok,
     false,
@@ -122,8 +138,8 @@ test("the animate scorer catches labels on a wrapped profile, missing sections, 
     "The camera pushes in slowly as she lifts the cup, steam curling past her face with a soft hiss. ".repeat(
       5,
     );
-  const failing = (expect, output) =>
-    scoreAnimate({ id: "a", expect }, output)
+  const failing = (expect: Parameters<typeof scoreAnimate>[0]["expect"], output: string) =>
+    scoreAnimate({ id: "a", expect } as Parameters<typeof scoreAnimate>[0], output)
       .checks.filter((check) => !check.ok)
       .map((check) => check.name);
   assert.deepEqual(failing({ sections: [] }, body), []);

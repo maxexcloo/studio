@@ -61,7 +61,7 @@ jobs:
               AGENTS.md|README.md|SECURITY.md|config/profiles/README.md|worker/*.md|screenshots/*) ;;
               # Tests, CLI commands and implementations behind mocked APIs. Other backend
               # changes can affect the HTTP contracts or the real server the browser suite starts.
-              CONFIGURATION.md|backend/*.test.js|backend/*.test.ts|backend/commands/*|\
+              CONFIGURATION.md|backend/*.test.ts|backend/commands/*|\
               backend/mcp/generate.ts|backend/mcp/generation-models.ts|\
               backend/mcp/generation-requests.ts|backend/mcp/generation-results.ts|\
               backend/mcp/gpu.ts|backend/mcp/manage.ts|backend/mcp/variants.ts|\

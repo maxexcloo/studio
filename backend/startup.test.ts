@@ -42,17 +42,17 @@ for (const development of [false, true]) {
         fs.rmSync(data, { recursive: true, force: true });
       });
       let output = "";
-      const reported = new Promise((resolve) =>
-        child.stdout.on("data", (chunk) => {
+      const reported = new Promise<void>((resolve) =>
+        child.stdout!.on("data", (chunk) => {
           output += chunk;
           if (output.includes("Open http://localhost:")) resolve();
         }),
       );
       let errors = "";
-      child.stderr.on("data", (chunk) => {
+      child.stderr!.on("data", (chunk) => {
         errors += chunk;
       });
-      const ready = await new Promise((resolve, reject) => {
+      const ready = await new Promise<{ version: string; url: string }>((resolve, reject) => {
         child.once("message", resolve);
         child.once("exit", (code) => reject(new Error(`Startup exited ${code}: ${errors}`)));
       });

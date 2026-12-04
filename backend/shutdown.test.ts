@@ -3,7 +3,7 @@ import { fork, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs";
 import http from "node:http";
-import net from "node:net";
+import net, { type AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -14,16 +14,16 @@ import { readGalleryRows } from "./fixtures/gallery-rows.ts";
 import { writeTestWorkflows } from "./fixtures/test-workflows.ts";
 
 /** The gallery a stopped fixture saved. */
-function savedGallery(data) {
+function savedGallery(data: string) {
   const db = new DatabaseSync(path.join(data, "studio.sqlite"), { readOnly: true });
   try {
-    return readGalleryRows(db);
+    return readGalleryRows(db) as { id: string; status: string; prompt?: string }[];
   } finally {
     db.close();
   }
 }
 
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
   test(
     `${signal} drains an active stream, saves the final gallery and exits explicitly`,
     { timeout: 10000 },
@@ -63,7 +63,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
         await exited;
         fs.rmSync(data, { recursive: true, force: true });
       });
-      const { port } = await new Promise((resolve, reject) => {
+      const { port } = await new Promise<{ port: number }>((resolve, reject) => {
         child.once("message", resolve);
         child.once("exit", () =>
           reject(new Error("The shutdown fixture exited before listening.")),
@@ -73,7 +73,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
       const draining = new Promise((resolve) => child.once("message", resolve));
       child.kill(signal);
       assert.deepEqual(await draining, { type: "draining" });
-      await response.body.cancel();
+      await response.body!.cancel();
       assert.deepEqual(await exited, { code: 0, signal: null });
       const gallery = savedGallery(data);
       assert.equal(gallery[0].id, "shutdown-pending");
@@ -95,11 +95,13 @@ test(
     const worker = await startFakeComfy({ objectInfo });
     t.after(() => worker.close());
     const gateway = http.createServer(async (req, res) => {
-      if (req.url.endsWith("/models")) {
+      if (req.url!.endsWith("/models")) {
         res.setHeader("Content-Type", "application/json");
         return res.end(JSON.stringify({ data: [{ id: "cloud/auto" }] }));
       }
-      await Array.fromAsync(req);
+      for await (const _chunk of req) {
+        /* Drain the request before writing a reply. */
+      }
       res.writeHead(200, { "Content-Type": "text/event-stream" });
       res.write('data: {"choices":[{"delta":{"content":"A cabin"}}]}\n\n');
     });
@@ -119,7 +121,7 @@ test(
         STUDIO_WORKERS: JSON.stringify([
           { id: "chosen", url: worker.url, capabilities: ["image"] },
         ]),
-        STUDIO_ASSISTANT_URL: `http://127.0.0.1:${gateway.address().port}`,
+        STUDIO_ASSISTANT_URL: `http://127.0.0.1:${(gateway.address() as AddressInfo).port}`,
         STUDIO_ASSISTANT_KEY: "fixture-key",
         STUDIO_ASSISTANT_CLOUD_MODEL: "cloud/auto",
       },
@@ -141,7 +143,7 @@ test(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ profileId: "custom:test-image", prompt: "A cabin", stream: true }),
     });
-    assert.match(response.headers.get("Content-Type"), /text\/event-stream/);
+    assert.match(response.headers.get("Content-Type")!, /text\/event-stream/);
 
     const upload = net.connect(Number(new URL(url).port), "127.0.0.1");
     t.after(() => upload.destroy());

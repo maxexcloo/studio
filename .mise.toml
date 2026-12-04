@@ -41,7 +41,7 @@ run = "node dev.ts --demo"
 
 [tasks.test]
 run = '''
-node --test --test-timeout=60000 ${STUDIO_TEST_SHARD:+--test-shard="$STUDIO_TEST_SHARD"} 'backend/**/*.test.{js,ts}' 'frontend/**/*.test.ts' 'shared/**/*.test.ts'
+node --test --test-timeout=60000 ${STUDIO_TEST_SHARD:+--test-shard="$STUDIO_TEST_SHARD"} 'backend/**/*.test.ts' 'frontend/**/*.test.ts' 'shared/**/*.test.ts'
 '''
 
 [tasks."test:browser"]
