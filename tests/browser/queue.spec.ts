@@ -511,6 +511,15 @@ test("Dream groups images and videos into separate queue rows", async ({ page })
     job("dream-c", "Clouds over a valley", "video"),
     job("dream-d", "Rain falling past a window", "video"),
   );
+  let releaseImages!: () => void;
+  const imagesHeld = new Promise<void>((resolve) => {
+    releaseImages = resolve;
+  });
+  const imagesPause = "**/api/queue/groups/dream%3Aimage/pause";
+  await page.route(imagesPause, async (route) => {
+    await imagesHeld;
+    return route.fallback();
+  });
   await page.goto("/");
   await page.getByRole("button", { name: "Open Status", exact: true }).click();
   const queue = page.getByRole("dialog", { name: "Queue", exact: true });
@@ -521,10 +530,19 @@ test("Dream groups images and videos into separate queue rows", async ({ page })
   await expect(videos).toContainText("0 of 2 Done");
   const actions = queue.getByRole("button", { name: "Set Actions", exact: true });
   await expect(actions).toHaveCount(2);
-  await actions.first().click();
-  await page.getByRole("menuitem", { name: "Pause", exact: true }).click();
+  try {
+    const imagesRequest = page.waitForRequest(imagesPause);
+    await actions.first().click();
+    await page.getByRole("menuitem", { name: "Pause", exact: true }).click();
+    await imagesRequest;
+    await actions.last().click();
+    await page.getByRole("menuitem", { name: "Pause", exact: true }).click();
+    await expect(videos).toContainText("Paused");
+    await expect(images).not.toContainText("Paused");
+  } finally {
+    releaseImages();
+  }
   await expect(images).toContainText("Paused");
-  await expect(videos).not.toContainText("Paused");
   await images.click();
   await expect(queue.getByText("A lantern in fog", { exact: true })).toBeVisible();
   await expect(queue.getByText("A tin roof in rain", { exact: true })).toBeVisible();

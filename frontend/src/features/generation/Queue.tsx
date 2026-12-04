@@ -159,6 +159,14 @@ type QueueAction = {
     | "resume-all";
   move?: { beside: string; after: boolean };
 };
+
+function queueActionPath({ id, set, group, action }: QueueAction) {
+  if (group) return `/api/queue/groups/${encodeURIComponent(group)}/${action}`;
+  if (set) return `/api/queue/sets/${encodeURIComponent(set)}/${action}`;
+  if (id) return `/api/queue/${encodeURIComponent(id)}/${action}`;
+  return `/api/queue/${action}`;
+}
+
 export function useQueueAction(jobId?: string) {
   const client = useQueryClient();
   const pending = useIsMutating({
@@ -170,16 +178,10 @@ export function useQueueAction(jobId?: string) {
   });
   const action = useMutation({
     mutationKey: queueActionKey,
-    mutationFn: async ({ id, set, group, action, move }: QueueAction) => {
+    mutationFn: async (value: QueueAction) => {
       const result = await post<{ job?: QueueJob } & Partial<QueueCancelAllResponse>>(
-        group
-          ? `/api/queue/groups/${encodeURIComponent(group)}/${action}`
-          : set
-            ? `/api/queue/sets/${encodeURIComponent(set)}/${action}`
-            : id
-              ? `/api/queue/${encodeURIComponent(id)}/${action}`
-              : `/api/queue/${action}`,
-        move,
+        queueActionPath(value),
+        value.move,
       );
       // Stop All answers per job; one its worker couldn't confirm stopping fails like a row's Stop.
       const unconfirmed = result.outcomes?.find((outcome) => outcome.error);
@@ -218,16 +220,16 @@ export function useQueueAction(jobId?: string) {
     },
   });
   const matching = useCallback(
-    (value: QueueAction) =>
-      client.isMutating({
+    (value: QueueAction) => {
+      const path = queueActionPath(value);
+      return client.isMutating({
         mutationKey: queueActionKey,
         predicate: (mutation) => {
           const pending = mutation.state.variables as QueueAction;
-          return (
-            pending?.id === value.id && pending.set === value.set && pending.action === value.action
-          );
+          return pending !== undefined && queueActionPath(pending) === path;
         },
-      }),
+      });
+    },
     [client],
   );
   const { mutate, mutateAsync } = action;
