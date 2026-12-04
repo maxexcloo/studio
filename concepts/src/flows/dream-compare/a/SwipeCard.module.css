@@ -1,0 +1,65 @@
+.track {
+  block-size: 100%;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scroll-timeline: --swipe y;
+  scrollbar-width: none;
+}
+
+.card,
+.zone {
+  block-size: 100%;
+  scroll-snap-align: start;
+}
+
+.card {
+  scroll-snap-stop: always;
+}
+
+.zone {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-title3);
+  font-weight: var(--weight-semibold);
+  gap: var(--space-2);
+}
+
+.zone[data-zone="down"] {
+  color: var(--color-danger);
+  justify-content: flex-end;
+  padding-block-end: var(--space-8);
+}
+
+.zone[data-zone="up"] {
+  color: var(--color-success);
+  padding-block-start: var(--space-8);
+}
+
+@supports (animation-timeline: scroll()) {
+  .card {
+    animation: tilt linear both;
+    animation-timeline: --swipe;
+  }
+}
+
+@keyframes tilt {
+  0% {
+    opacity: 0.2;
+    rotate: -4deg;
+    scale: 0.8;
+  }
+
+  50% {
+    opacity: 1;
+    rotate: 0deg;
+    scale: 1;
+  }
+
+  100% {
+    opacity: 0.2;
+    rotate: 4deg;
+    scale: 0.8;
+  }
+}
