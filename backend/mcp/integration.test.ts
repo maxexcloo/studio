@@ -2,29 +2,43 @@ import assert from "node:assert/strict";
 import { fork } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import express from "express";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import express, { type Request, type RequestHandler } from "express";
 import sharp from "sharp";
 
+import type {
+  GenerationInput as ImageInput,
+  MediaItem,
+  ReferenceAsset,
+} from "../../frontend/src/types.ts";
+import type { Preferences } from "../../shared/account-preferences.ts";
+import type { Character } from "../../shared/characters.ts";
 import { compareVariants, letter } from "../../shared/compare.ts";
-import { pausedReason } from "../../shared/queue.ts";
+import type { Project, ProjectConstraints } from "../../shared/projects.ts";
+import { type GenerationInput, type QueueResponse, pausedReason } from "../../shared/queue.ts";
 import { registerQueueRoutes } from "../domain/routes.ts";
 import { Store } from "../domain/store.ts";
 import { startDemoWorker } from "../fixtures/demo-worker.ts";
 import { fakeKubernetes } from "../fixtures/fake-kubernetes.ts";
 import { fakeStudio } from "../fixtures/fake-studio.ts";
 import { temporaryFolder } from "../fixtures/temporary.ts";
+import type { ModelProfile } from "../model/models.ts";
 import { mcpOwnership } from "../persistence/mcp-ownership.ts";
 import { runtimeDatabase, savedDocument } from "../persistence/runtime.ts";
 import { aspectPresets } from "../providers/profiles.ts";
-import { RuntimeController } from "../runtime/controller.ts";
+import { RuntimeController, type Workload } from "../runtime/controller.ts";
 import { KubernetesEngine } from "../runtime/kubernetes.ts";
+import type { mcpControls } from "./controls.ts";
+import type { ResultLinks } from "./media-replies.ts";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-integration-runtime-");
 const { withPreferredDefaults } = await import("../model/catalogue.ts");
@@ -34,12 +48,27 @@ const { presetPlacement } = await import("./gpu.ts");
 const { registerMcpRoutes } = await import("./mcp.ts");
 const { McpMedia } = await import("./media.ts");
 
-const ownership = (dataDir) => mcpOwnership(runtimeDatabase(dataDir));
+type RecordedRequest = {
+  path: string;
+  method: string;
+  body: GenerationInput & {
+    ids: string[];
+    jobIds: string[];
+    text: string;
+    image: string;
+    bindings: { profiles: unknown };
+  };
+  authorization?: string;
+  name?: string;
+};
+type FixtureReply = Record<string, unknown> | ((request: Request) => Record<string, unknown>);
+
+const ownership = (dataDir: string) => mcpOwnership(runtimeDatabase(dataDir));
 const mediaKey = "fixture-media-credential";
 const controlKey = "fixture-control-credential";
 /** Studio's runtime over a fake cluster: two GPUs; `running` start with a ready pod. */
 function fixtureRuntime(running = ["comfyui-image", "radiance-mxfp4"]) {
-  const catalogue = [
+  const catalogue: [string, Workload["kind"], number, string[]?][] = [
     ["comfyui-image", "image", 1],
     ["comfyui-video", "video", 1],
     ["comfyui-video-tp2", "video", 2],
@@ -78,7 +107,7 @@ const png = await sharp({ create: { width: 64, height: 48, channels: 3, backgrou
   .toBuffer();
 const imageProfile = {
   id: "fixture-image",
-  kind: "image",
+  kind: "image" as const,
   family: "flux",
   label: "Fixture Image",
   model: "fixture-image.safetensors",
@@ -98,9 +127,13 @@ const imageProfile = {
     samplers: ["euler", "dpmpp_2m"],
     schedulers: ["simple"],
   },
-  mediaInputs: [{ id: "reference", kind: "image", min: 0, max: 1, required: false }],
+  mediaInputs: [{ id: "reference", kind: "image" as const, min: 0, max: 1, required: false }],
 };
-const loraInfo = {
+const loraInfo: NonNullable<Parameters<typeof import("./controls.ts").mcpLoras>[1]> &
+  Record<
+    string,
+    { families: string[]; triggers: string[]; base?: string; note?: string; tags?: string[] }
+  > = {
   "fixture-effect.safetensors": {
     families: ["flux"],
     base: "FLUX.1",
@@ -122,7 +155,7 @@ const loraInfo = {
 const videoProfile = {
   ...imageProfile,
   id: "fixture-video",
-  kind: "video",
+  kind: "video" as const,
   label: "Fixture Video",
   family: "minimax_h3",
   model: "fixture-video",
@@ -131,8 +164,81 @@ const videoProfile = {
   mediaInputs: [],
 };
 
+type McpOptions = Parameters<typeof registerMcpRoutes>[1];
+type FixtureOptions = Pick<
+  McpOptions,
+  | "accountMode"
+  | "authenticateAccountToken"
+  | "authenticateGatewayIdentity"
+  | "noteGatewayIdentity"
+  | "resolveSignedResult"
+  | "gatewayAdminTools"
+  | "allowedHost"
+  | "accountPreferences"
+  | "generateDedupeMs"
+  | "reviewWaitSeconds"
+> & {
+  dataDir?: string;
+  enabled?: boolean;
+  jobAhead?: number;
+  jobEtaMs?: number;
+  environment?: NodeJS.ProcessEnv;
+  control?: ReturnType<typeof fixtureRuntime>;
+};
+type FixtureGalleryItem = {
+  id: string;
+  status?: string;
+  type?: string;
+  rating?: string;
+  prompt?: unknown;
+  title?: string;
+  url?: string;
+  caption?: unknown;
+} & Record<string, unknown>;
+type SubmittedInput = GenerationInput &
+  Pick<ImageInput, "referenceAssets" | "count"> & {
+    resultSet: NonNullable<MediaItem["resultSet"]>;
+    loras: { name: string; strength: number | string; enabled?: boolean }[];
+    chat?: MediaItem["chat"];
+    clientJobId: string;
+    mask: string;
+    inpaint?: { mask: string };
+  };
+type FixtureJob = {
+  id: string;
+  owner?: string;
+  numbers?: number[];
+  status: string;
+  kind?: string;
+  settings?: Partial<SubmittedInput> & GenerationInput;
+  outputs?: { url: string; rating?: string }[];
+  gallery?: FixtureGalleryItem[];
+  title?: string;
+  caption?: string | { text?: string; tags?: string[] };
+  rating?: string;
+  provider?: string;
+  updatedAt?: string;
+  error?: string;
+  progress?: { endsAt: number };
+  ahead?: number;
+  name?: string;
+  reason?: string;
+};
+type FixtureAsset = {
+  id: string;
+  source: string;
+  name?: string;
+  mime?: string;
+  url?: string;
+  galleryItemId?: string;
+};
+type ProfileDefaults = { edit?: string; image?: string; video?: string };
+type FixtureProfile = Pick<ModelProfile, "id"> & { kind: string } & Record<string, unknown>;
+type ProfileFilter = (owner: string | string[] | undefined, profile: FixtureProfile) => boolean;
+type FixtureComparison = { variants: { jobId: string }[] } & Record<string, unknown>;
+
 async function fixture(
-  t,
+  t: TestContext,
   {
     reviewWaitSeconds = 0,
     // When each job is expected to end, as Studio's progress reports it; none by default.
@@ -152,46 +258,50 @@ async function fixture(
     allowedHost,
     accountPreferences,
     control = fixtureRuntime(),
-  } = {},
+  }: FixtureOptions = {},
 ) {
   const dataDir = existingDir || fs.mkdtempSync(path.join(os.tmpdir(), "studio-native-mcp-"));
   const app = express();
   app.use(express.json({ limit: "30mb" }));
-  const requests = [];
-  const jobs = new Map();
-  const assets = new Map();
+  const requests: (RecordedRequest & {
+    query: Request["query"];
+    account: Request["headers"][string];
+  })[] = [];
+  const jobs = new Map<string, FixtureJob>();
+  const assets = new Map<string, FixtureAsset>();
   // The gallery's uploads, newest first; `owner` is the account the studio saw send each.
-  const uploads = [];
-  const uploader = (req) =>
+  const uploads: (FixtureGalleryItem & { assetId: string; owner: string; filename?: string })[] =
+    [];
+  const uploader = (req: Request) =>
     String(req.headers["x-studio-account"] || req.headers.authorization || "");
-  const submitted = [];
-  const downloads = [];
-  let comparisons = [];
+  const submitted: SubmittedInput[] = [];
+  const downloads: string[] = [];
+  let comparisons: FixtureComparison[] = [];
   // Studio's result numbers (domain/result-numbers.ts): one per output, per account, in the order first shown.
-  const counts = new Map();
-  const numbered = (job, index = 0) => {
+  const counts = new Map<string, number>();
+  const numbered = (job: FixtureJob, index = 0) => {
     job.numbers ||= [];
-    if (!job.numbers[index]) {
+    if (!job.numbers![index]) {
       const next = (counts.get(job.owner || "") || 0) + 1;
       counts.set(job.owner || "", next);
-      job.numbers[index] = next;
+      job.numbers![index] = next;
     }
-    return job.numbers[index];
+    return job.numbers![index];
   };
   let failAfter = Infinity;
-  let failResponse = [503, { error: "Fixture backend offline" }];
+  let failResponse: [number, unknown] = [503, { error: "Fixture backend offline" }];
   let completeOnSubmit = false;
   let jobLookupFails = false;
   let deduplicateUploads = false;
-  let profiles = [
+  let profiles: FixtureProfile[] = [
     structuredClone(imageProfile),
     structuredClone(videoProfile),
     { ...imageProfile, id: "not-ready", ready: false },
   ];
-  let base;
-  let defaults = { image: imageProfile.id, video: videoProfile.id };
-  let visibleTo = null;
-  let backends;
+  let base: string;
+  let defaults: ProfileDefaults = { image: imageProfile.id, video: videoProfile.id };
+  let visibleTo: ProfileFilter | null = null;
+  let backends: { video: { configured: boolean; available: boolean } } | undefined;
   app.use("/api", (req, _res, next) => {
     requests.push({
       path: req.path,
@@ -210,7 +320,7 @@ async function fixture(
     if (req.body.prompt === "refuse with reason")
       return res.status(400).json({ error: "Fixture LoRA supports strength 0.2 to 1.2." });
     submitted.push(req.body);
-    const id = req.body.clientJobId || `fixture-job-${submitted.length}`;
+    const id: string = req.body.clientJobId || `fixture-job-${submitted.length}`;
     jobs.set(id, {
       id,
       status: completeOnSubmit ? "done" : "running",
@@ -220,7 +330,7 @@ async function fixture(
       ...(jobEtaMs === undefined ? {} : { progress: { endsAt: Date.now() + jobEtaMs } }),
       ...(jobAhead === undefined ? {} : { status: "queued", ahead: jobAhead, progress: undefined }),
     });
-    const job = jobs.get(id);
+    const job = jobs.get(id)!;
     job.owner = uploader(req);
     const items = Array.from({ length: Number(req.body.count) || 1 }, (_, index) => ({
       jobId: id,
@@ -260,7 +370,12 @@ async function fixture(
       ? res.status(503).json({ error: "Fixture result retrieval offline" })
       : res.json(jobs.get(req.params.id) || { status: "missing" }),
   );
-  let queue = { jobs: [], paused: { mine: false, all: false } };
+  let queue: Omit<QueueResponse, "jobs"> & {
+    jobs: (Partial<Omit<QueueResponse["jobs"][number], "status">> & { status: string })[];
+  } = {
+    jobs: [],
+    paused: { mine: false, all: false },
+  };
   app.get("/api/queue", (_req, res) => res.json(queue));
   app.post("/api/jobs/:id/cancel", (req, res) => {
     const job = jobs.get(req.params.id);
@@ -276,7 +391,7 @@ async function fixture(
       .filter(Boolean);
     const from = Number(req.query.cursor || 0);
     const to = from + (Number(req.query.limit) || 200);
-    const page = (items) =>
+    const page = (items: readonly object[]) =>
       res.json({
         items: items.slice(from, to),
         hasMore: to < items.length,
@@ -289,17 +404,17 @@ async function fixture(
         uploads.filter(
           (item) =>
             item.owner === uploader(req) &&
-            terms.every((term) => item.filename.toLowerCase().includes(term)),
+            terms.every((term) => item.filename!.toLowerCase().includes(term)),
         ),
       );
     // Pages of `limit` from `cursor` (the next item's place), with the match count.
     const all = [...jobs.values()]
       .reverse()
-      .flatMap(
+      .flatMap<FixtureGalleryItem>(
         (job) =>
           job.gallery ??
           (job.status === "done"
-            ? job.outputs.map((output, index) => ({
+            ? job.outputs!.map((output, index) => ({
                 id: `${job.id}:${index}`,
                 jobId: job.id,
                 index,
@@ -360,7 +475,7 @@ async function fixture(
         ? []
         : (job.gallery ??
           (job.status === "done"
-            ? job.outputs.map((output, index) => ({
+            ? job.outputs!.map((output, index) => ({
                 id: `${job.id}-${index}`,
                 jobId: job.id,
                 index,
@@ -399,7 +514,7 @@ async function fixture(
   app.post("/api/reference-assets/from-gallery", express.json(), (req, res) => {
     const upload = uploads.find((item) => item.id === req.body.galleryItemId);
     const asset = upload
-      ? assets.get(upload.assetId)
+      ? assets.get(upload.assetId)!
       : {
           id:
             req.body.frame === undefined
@@ -420,7 +535,10 @@ async function fixture(
   app.get("/api/reference-assets/:id/media", (_req, res) => res.type("png").send(png));
   app.post("/api/reference-assets/:id/subject-mask", (_req, res) => res.type("png").send(png));
   // The account's characters (backend/cards.ts), set by a test.
-  const characters = [];
+  const characters: (Partial<Pick<Character, "createdAt" | "updatedAt">> &
+    Pick<Character, "id" | "name" | "description" | "referenceIds"> & {
+      references?: { id: string }[];
+    })[] = [];
   app.get("/api/characters", (_req, res) => res.json({ characters }));
   app.get("/comfy/view", (req, res) => {
     downloads.push(req.originalUrl);
@@ -454,9 +572,9 @@ async function fixture(
             job.provider === "cliproxyapi" &&
             job.kind === "video" &&
             job.status === "failed" &&
-            Date.parse(job.updatedAt) >= since,
+            Date.parse(job.updatedAt!) >= since,
         )
-        .map((job) => ({ reason: job.error, at: Date.parse(job.updatedAt) })),
+        .map((job) => ({ reason: job.error, at: Date.parse(job.updatedAt!) })),
     resolveSignedResult,
   });
   // Registered after MCP, as in the studio, so a rescan reaches MCP's cache invalidation.
@@ -465,11 +583,11 @@ async function fixture(
   app.get("/api/models", (req, res) =>
     res.json(
       withPreferredDefaults({
-        profiles: visibleTo
+        profiles: (visibleTo
           ? profiles.filter((profile) =>
-              visibleTo(req.headers["x-ai-user-id"] || req.headers.authorization, profile),
+              visibleTo!(req.headers["x-ai-user-id"] || req.headers.authorization, profile),
             )
-          : profiles,
+          : profiles) as ModelProfile[],
         defaults: {
           editModel: defaults.edit,
           imageModel: defaults.image,
@@ -480,9 +598,9 @@ async function fixture(
     ),
   );
   const server = app.listen(0, "127.0.0.1");
-  await new Promise((resolve) => server.once("listening", resolve));
-  base = `http://127.0.0.1:${server.address().port}`;
-  const clients = [];
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const clients: Client[] = [];
   t.after(async () => {
     await Promise.allSettled(clients.map((client) => client.close()));
     server.closeAllConnections();
@@ -506,20 +624,20 @@ async function fixture(
     submitted,
     numbered,
     owner: uploader,
-    failAfter: (count, status, body) => {
+    failAfter: (count: number, status?: number, body?: unknown) => {
       failAfter = count;
       if (status) failResponse = [status, body];
     },
     completeOnSubmit: () => {
       completeOnSubmit = true;
     },
-    comparisons: (records) => {
+    comparisons: (records: FixtureComparison[]) => {
       comparisons = records;
     },
-    jobLookupFails: (value) => {
+    jobLookupFails: (value: boolean) => {
       jobLookupFails = value;
     },
-    queue: (value) => {
+    queue: (value: typeof queue) => {
       queue = value;
     },
     deduplicateUploads: () => {
@@ -527,7 +645,18 @@ async function fixture(
     },
     // A model change reaches the studio as a rescan, which refreshes MCP's cached catalogues.
     // `videoAvailable` is the studio's report of whether its local video worker answered.
-    profiles: async (value, { defaults: chosen, visibleTo: filter, videoAvailable } = {}) => {
+    profiles: async (
+      value: FixtureProfile[],
+      {
+        defaults: chosen,
+        visibleTo: filter,
+        videoAvailable,
+      }: {
+        defaults?: ProfileDefaults;
+        visibleTo?: ProfileFilter;
+        videoAvailable?: boolean;
+      } = {},
+    ) => {
       profiles = value;
       if (chosen) defaults = chosen;
       if (filter) visibleTo = filter;
@@ -567,7 +696,7 @@ test("a headerless client connects at /mcp/<token>, and a URL carries only a per
     accountMode: true,
     authenticateAccountToken: (value) => (value === token ? account : null),
   });
-  const post = (url, headers = {}) =>
+  const post = (url: string, headers: HeadersInit = {}) =>
     fetch(url, {
       method: "POST",
       headers: {
@@ -616,8 +745,8 @@ test("the public MCP host takes only personal account tokens, and private hosts 
     allowedHost: () => true,
   });
   // Fetch normalises Host, so use the native HTTP client.
-  const post = (host, key, url = "/mcp") =>
-    new Promise((resolve, reject) => {
+  const post = (host: string, key: string, url = "/mcp") =>
+    new Promise<{ status?: number; body: string }>((resolve, reject) => {
       const request = http.request(
         f.base + url,
         {
@@ -676,7 +805,7 @@ test("account MCP tokens map requests and jobs to the stable account identity", 
     `Bearer ${token}`,
   );
   assert.equal(ownership(f.dataDir).jobOwner(id), "stable-account-a");
-  Object.assign(f.jobs.get(id), {
+  Object.assign(f.jobs.get(id)!, {
     status: "done",
     outputs: [{ url: "/comfy/view?filename=account-result.png" }],
   });
@@ -703,8 +832,8 @@ test("account mode trusts the gateway key only for linked forwarded users and ke
     generationProfiles: [imageProfile.id],
     features: {},
   };
-  const noted = [];
-  const emails = [];
+  const noted: string[] = [];
+  const emails: [string, string][] = [];
   const f = await fixture(t, {
     accountMode: true,
     environment: adminEnvironment,
@@ -715,7 +844,7 @@ test("account mode trusts the gateway key only for linked forwarded users and ke
     noteGatewayIdentity: (user) => noted.push(user),
   });
   const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" });
-  const headers = (user) => ({
+  const headers = (user: string) => ({
     authorization: `Bearer ${mediaKey}`,
     "content-type": "application/json",
     accept: "application/json, text/event-stream",
@@ -753,33 +882,27 @@ test("account mode trusts the gateway key only for linked forwarded users and ke
   // An unlinked chat user sees the tools, but every call only explains the missing link.
   const unlinked = await f.client("librechat-unlinked");
   assert.ok((await unlinked.listTools()).tools.some((tool) => tool.name === "generate"));
-  const refused = await unlinked.callTool({
-    name: "generate",
-    arguments: { prompts: ["a lighthouse"] },
-  });
+  const refused = await call(unlinked, "generate", { prompts: ["a lighthouse"] });
   assert.equal(refused.isError, true);
   assert.match(
-    refused.content[0].text,
+    firstText(refused),
     /isn't linked to a Studio account yet\. Ask an administrator to link it in Settings › Users\./,
   );
   assert.equal(f.requests.length, 0);
 
   // Nor can a request without a user do anything once connected.
   const anonymous = await f.client("");
-  const unnamed = await anonymous.callTool({
-    name: "generate",
-    arguments: { prompts: ["a lighthouse"] },
-  });
+  const unnamed = await call(anonymous, "generate", { prompts: ["a lighthouse"] });
   assert.equal(unnamed.isError, true);
-  assert.match(unnamed.content[0].text, /must forward its user identity/);
+  assert.match(firstText(unnamed), /must forward its user identity/);
   assert.equal(f.requests.length, 0);
 
   const client = await f.client("librechat-linked");
   const id = jobId(await generate(client));
   const submission = f.requests.find((request) => request.path === "/generate");
   // MCP calls Studio as the linked account with Studio's own credential, never the gateway key.
-  assert.equal(submission.authorization, undefined);
-  assert.equal(submission.account, linked.userId);
+  assert.equal(submission!.authorization, undefined);
+  assert.equal(submission!.account, linked.userId);
   assert.equal(ownership(f.dataDir).jobOwner(id), linked.userId);
 
   const control = await f.client("administrator", controlKey);
@@ -810,7 +933,7 @@ test("account signed result links survive restart without persisting bearer toke
   });
   const client = await first.client("", token);
   const id = jobId(await generate(client));
-  Object.assign(first.jobs.get(id), {
+  Object.assign(first.jobs.get(id)!, {
     status: "done",
     outputs: [{ url: "/comfy/view?filename=restart-result.png" }],
   });
@@ -843,23 +966,138 @@ test("account signed result links survive restart without persisting bearer toke
   assert.equal((await fetch(localLink(restarted, link))).status, 404);
 });
 
-function data(result) {
+type SchemaProperties = Record<
+  string,
+  {
+    description: string;
+    enum: string[];
+    maximum: number;
+    anyOf: { maxItems: number }[];
+  }
+>;
+type ModelControls = Record<string, NonNullable<ReturnType<typeof mcpControls>[string]>>;
+type ModelReply = Pick<ModelProfile, "id" | "label" | "defaults"> & {
+  chosen?: string;
+  remote?: boolean;
+  tier: string;
+  controls: ModelControls;
+  references: { max: number; by_backend?: Record<string, number> };
+  imageModes: Record<string, { controls: ModelControls; prompting: unknown }>;
+  mode: { id: string; rules: string[] };
+  variant: { id: string };
+  loras: { name: string; triggers?: string[]; compatibility?: unknown }[];
+  profiles: ModelReply[];
+  loras_note: string;
+  services_note: string;
+};
+type OutputReply = {
+  job_id: string;
+  ref: string;
+  link: string;
+  output_index: number;
+  url: string;
+  status: string;
+  rating: string;
+  caption?: string;
+  reference_asset_id: string;
+  title: string;
+  name: string;
+  result: string;
+};
+type JobReply = Pick<OutputReply, "job_id" | "ref" | "link" | "status"> & {
+  operation?: string;
+  outputs: OutputReply[];
+  images?: number;
+  group_id: string;
+  prompt_group_id: string;
+  worker: string;
+  position: number;
+  move_group: string;
+};
+type GenerationReply = Record<string, unknown> & {
+  status: string;
+  jobs: JobReply[];
+  accepted: number;
+  set: string;
+  links: Required<ResultLinks>;
+  compare: string;
+  error?: string;
+};
+type ToolReply = GenerationReply &
+  ModelReply & {
+    asset_id: string;
+    asset: Pick<ReferenceAsset, "id" | "name"> & { galleryItemId?: string };
+    profile: ModelReply;
+    detail: ModelReply & { reviewed_on?: string };
+    outputs: OutputReply[];
+    results: (OutputReply & { outputs: OutputReply[] })[];
+    image: string[];
+    sets: { profile: ModelReply; jobs: JobReply[]; eta_seconds?: number }[];
+    collections: { id: string; link: string }[];
+    comparisons: { id: string; link: string; winner: OutputReply | null }[];
+    options: { seed: number; label?: string; loras?: unknown }[];
+    variants: (OutputReply & {
+      label: string;
+      prompt: string;
+      seed: number;
+      resolution: string;
+      loras: unknown;
+      choice: string;
+      winner: boolean;
+      sourceChoice: string;
+      sourceItemId: string;
+    })[];
+    waiting: JobReply[];
+    items: {
+      item_id: string;
+      ref: string;
+      pair_id?: string;
+      set_id?: string;
+      set_index?: number;
+      link: string;
+    }[];
+    proposals: { id: string; change: unknown; project_id: string; evidence: { ref: string }[] }[];
+    person: Character;
+    preferences: Preferences & { keepRecentPrompts?: boolean };
+    preset: { id: string; title: string; input: GenerationInput; parts: string[]; family: string };
+    presets: ToolReply["preset"][];
+    import: { id: string; origin: string; grade: string; missing: unknown[] };
+    updates: { key: string }[];
+    meta: { aiDrafted: boolean };
+    entry: { title: string };
+    combined: { id: string }[];
+    source: { ref: string; title: string; link: string };
+    signature: string;
+    link: string;
+    ref: string;
+    note: string;
+    review_seed: string;
+    error: string;
+    diff: string;
+    source_comparison: string;
+    prompting?: unknown;
+  };
+
+function data<Reply extends Record<string, unknown> = ToolReply>(result: CallToolResult): Reply {
   assert.notEqual(result.isError, true, JSON.stringify(result.content));
-  if (result.structuredContent) return result.structuredContent;
+  if (result.structuredContent) return result.structuredContent as Reply;
   for (const item of result.content || [])
     if (item.type === "text") {
       try {
-        return JSON.parse(item.text);
+        return JSON.parse(item.text) as Reply;
       } catch {
         /* Result text can include a download link. */
       }
     }
-  return result;
+  return result as unknown as Reply;
 }
-async function call(client, name, args = {}) {
-  return client.callTool({ name, arguments: args });
+async function call(client: Client, name: string, args: Record<string, unknown> = {}) {
+  return client.callTool({ name, arguments: args }) as Promise<CallToolResult>;
 }
-async function failure(client, name, args = {}) {
+const structured = (result: CallToolResult) => result.structuredContent as ToolReply;
+const firstText = (result: CallToolResult) =>
+  (result.content[0] as Extract<CallToolResult["content"][number], { type: "text" }>).text;
+async function failure(client: Client, name: string, args: Record<string, unknown> = {}) {
   let result;
   try {
     result = await call(client, name, args);
@@ -869,9 +1107,9 @@ async function failure(client, name, args = {}) {
   }
   assert.equal(result.isError, true, `Expected ${name} to refuse the request`);
 }
-async function generate(client, args = {}) {
+async function generate(client: Client, args: Record<string, unknown> = {}) {
   await call(client, "models", { profile_id: args.profile_id || imageProfile.id });
-  return data(
+  return data<GenerationReply>(
     await call(client, "generate", {
       profile_id: imageProfile.id,
       prompts: ["A landscape"],
@@ -881,42 +1119,44 @@ async function generate(client, args = {}) {
   );
 }
 /** The prompting guide a Generate reply attaches the first time, if any. */
-const guideOf = (result) =>
+const guideOf = (result: CallToolResult) =>
   /apply it to later prompts: ([\s\S]+)$/.exec(
-    (result.content || []).find((item) => item.text?.startsWith("Prompting guide for"))?.text || "",
+    (result.content || [])
+      .filter((item) => item.type === "text")
+      .find((item) => item.text.startsWith("Prompting guide for"))?.text || "",
   )?.[1];
 /** Review's records: one JSON line per reviewed result after its brief. */
-const reviewed = (result) =>
+const reviewed = (result: CallToolResult) =>
   texts(result)
     .split("\n")
     .filter((line) => line.startsWith("{"))
     .map((line) => JSON.parse(line));
-function jobId(result) {
+function jobId(result: Pick<GenerationReply, "jobs">) {
   assert.ok(result.jobs?.length);
   return result.jobs[0].job_id;
 }
-const texts = (result) =>
+const texts = (result: CallToolResult) =>
   (result.content || [])
     .filter((item) => item.type === "text")
     .map((item) => item.text)
     .join("\n");
 /** Original output links: the target of each linked preview image, or a View Video link. */
-function links(result) {
+function links(result: CallToolResult) {
   return [...texts(result).matchAll(/(?:\)\]|\[View Video\])\((https?:\/\/[^)]+)\)/g)].map(
     (match) => match[1],
   );
 }
-function previews(result) {
+function previews(result: CallToolResult) {
   return [...texts(result).matchAll(/\[!\[[^\]]*\]\((https?:\/\/[^)]+)\)\]/g)].map(
     (match) => match[1],
   );
 }
 /** The original files behind a reply's image previews (the images themselves link to Studio's page). */
-function files(result) {
+function files(result: CallToolResult) {
   return previews(result).map((preview) => preview.replace(/\.jpg$/, ""));
 }
 /** Runs a change once the fixture reaches a state, such as every job of a submission existing. */
-const once = (ready, change) => {
+const once = (ready: () => boolean, change: () => void) => {
   const timer = setInterval(() => {
     if (ready()) {
       clearInterval(timer);
@@ -924,25 +1164,27 @@ const once = (ready, change) => {
     }
   }, 10);
 };
-function localLink(f, publicLink) {
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+
+function localLink(f: Pick<Fixture, "base">, publicLink: string) {
   const url = new URL(publicLink);
   assert.equal(url.origin, "https://studio.example.test");
   assert.match(url.pathname, /^\/mcp\/results\//);
   return f.base + url.pathname;
 }
 /** The saved comparison a comparison link opens. */
-function comparisonOf(f, link) {
-  return ownership(f.dataDir).link(localLink(f, link).split("/").at(-1))?.comparison;
+function comparisonOf(f: Fixture, link: string) {
+  return ownership(f.dataDir).link(localLink(f, link).split("/").at(-1)!)?.comparison;
 }
 /** The gallery item an item link serves. */
-function itemOf(f, link) {
-  return ownership(f.dataDir).link(localLink(f, link).split("/").at(-1))?.item;
+function itemOf(f: Fixture, link: string) {
+  return ownership(f.dataDir).link(localLink(f, link).split("/").at(-1)!)?.item;
 }
 /** Where a result link's public page offers to open it in Studio. */
-async function studioLink(f, link) {
+async function studioLink(f: Fixture, link: string) {
   const page = await fetch(localLink(f, link));
   assert.equal(page.status, 200);
-  const [, href] = /<a href="([^"]+)">Open in Studio<\/a>/.exec(await page.text());
+  const [, href] = /<a href="([^"]+)">Open in Studio<\/a>/.exec(await page.text())!;
   return href.replaceAll("&amp;", "&");
 }
 
@@ -950,8 +1192,8 @@ const adminEnvironment = { STUDIO_CONTROL_MCP_API_KEY: controlKey };
 
 test("tool lists, schemas and instructions are identical for every caller and call, so prompt prefixes cache", async (t) => {
   const f = await fixture(t);
-  const snapshot = async (client) =>
-    JSON.stringify([client.getInstructions(), (await client.listTools()).tools]);
+  const snapshot = async (client: Client) =>
+    JSON.stringify([client.getInstructions()!, (await client.listTools()).tools]);
   const first = await snapshot(await f.client("alice"));
   await call(await f.client("alice"), "generate", { kind: "image", prompts: ["An egg"], count: 1 });
   await f.profiles([structuredClone(videoProfile)]);
@@ -1055,37 +1297,40 @@ test("media and administrator credentials discover only their own friendly tools
   // Each scope gets only its own rules: media sessions carry no GPU guidance and control sessions no media workflow.
   // Studio owns the chat rules, so clients need no prompt prefix: tool use, following the user and short replies.
   assert.match(
-    media.getInstructions(),
+    media.getInstructions()!,
     /prompting guide decides length, format, and wording conventions/,
   );
-  assert.match(media.getInstructions(), /Reply briefly as each result says/);
-  assert.match(media.getInstructions(), /Studio runs the submitted prompts as written/);
-  assert.match(media.getInstructions(), /profile_ids.*generate.*variants/);
+  assert.match(media.getInstructions()!, /Reply briefly as each result says/);
+  assert.match(media.getInstructions()!, /Studio runs the submitted prompts as written/);
+  assert.match(media.getInstructions()!, /profile_ids.*generate.*variants/);
   // A chat keeps the user's own description.
-  assert.match(media.getInstructions(), /Translate figurative visual shorthand/);
+  assert.match(media.getInstructions()!, /Translate figurative visual shorthand/);
   assert.match(
-    media.getInstructions(),
+    media.getInstructions()!,
     /If the person asks for realistic imperfections, use the requested traits/,
   );
   assert.match(
-    media.getInstructions(),
+    media.getInstructions()!,
     /including any supplied age and ethnicity.*Do not infer age or ethnicity from appearance/,
   );
   // Slow jobs hand back at once; Result runs only on the user's request.
   assert.match(
-    media.getInstructions(),
+    media.getInstructions()!,
     /Queue requested work in batches, then share links and stop/,
   );
-  assert.match(media.getInstructions(), /if a tool is missing or fails, say so/);
-  assert.match(tools.find((tool) => tool.name === "result").description, /only when the user asks/);
+  assert.match(media.getInstructions()!, /if a tool is missing or fails, say so/);
+  assert.match(
+    tools.find((tool) => tool.name === "result")!.description!,
+    /only when the user asks/,
+  );
   // Reuse names one result by its ref or job id; "all" belongs to Result alone, and a link id is only a fallback.
   const reuse = tools.find((tool) => tool.name === "reuse");
-  assert.match(reuse.description, /^Follow up on one finished result by ref/);
+  assert.match(reuse!.description!, /^Follow up on one finished result by ref/);
   assert.equal(
-    reuse.inputSchema.properties.job_id.description,
+    (reuse!.inputSchema.properties as SchemaProperties).job_id.description,
     "Number (#12), option (B), job ID or upload: for upscale. Never all.",
   );
-  assert.deepEqual(reuse.inputSchema.properties.mode.enum, [
+  assert.deepEqual((reuse!.inputSchema.properties as SchemaProperties).mode.enum, [
     "again",
     "animate",
     "compare",
@@ -1094,41 +1339,42 @@ test("media and administrator credentials discover only their own friendly tools
     "upscale",
   ]);
   // Schemas state the per-call limit their descriptions give.
-  const generateSchema = tools.find((tool) => tool.name === "generate").inputSchema.properties;
-  assert.equal(generateSchema.count.maximum, 500);
-  assert.equal(generateSchema.prompts.anyOf[0].maxItems, 500);
-  assert.match(generateSchema.title.description, /Title Case/);
-  assert.match(generateSchema.title.description, /Keep the user's name/);
-  assert.match(generateSchema.prompts.description, /"N sets of K" uses N prompts and count K/);
-  assert.match(generateSchema.loras.description, /Only when asked or clearly wanted/);
+  const generateSchema = tools.find((tool) => tool.name === "generate")!.inputSchema
+    .properties as SchemaProperties;
+  assert.equal(generateSchema!.count.maximum, 500);
+  assert.equal(generateSchema!.prompts.anyOf[0].maxItems, 500);
+  assert.match(generateSchema!.title.description!, /Title Case/);
+  assert.match(generateSchema!.title.description!, /Keep the user's name/);
+  assert.match(generateSchema!.prompts.description!, /"N sets of K" uses N prompts and count K/);
+  assert.match(generateSchema!.loras.description!, /Only when asked or clearly wanted/);
   assert.match(
-    media.getInstructions(),
+    media.getInstructions()!,
     /search with uploads: true, kind: image, and the exact filename if known\. Omit query.*reference_asset_ids.*upload_link.*wait for their upload/,
   );
-  assert.doesNotMatch(media.getInstructions(), /GPU|\bapply\b/);
-  assert.match(admin.getInstructions(), /get approval before apply/);
-  assert.doesNotMatch(admin.getInstructions(), /\bgenerate\b|\bresult\b/);
+  assert.doesNotMatch(media.getInstructions()!, /GPU|\bapply\b/);
+  assert.match(admin.getInstructions()!, /get approval before apply/);
+  assert.doesNotMatch(admin.getInstructions()!, /\bgenerate\b|\bresult\b/);
   // Chat hosts resend every schema and the instructions on each model step; keep them within a small budget.
   // Grok and other cloud profiles run only when the user asks for them.
   assert.match(
-    tools.find((tool) => tool.name === "generate").description,
+    tools.find((tool) => tool.name === "generate")!.description!,
     /Cloud profiles only if asked\./,
   );
   assert.doesNotMatch(
-    JSON.stringify(tools) + media.getInstructions(),
+    JSON.stringify(tools) + media.getInstructions()!,
     /Grok/,
     "every caller gets the same text, so none names Grok: an account may have no cloud profile",
   );
   // Clients cache the tool list and instructions for a whole session, so neither names a live profile.
   assert.doesNotMatch(
-    JSON.stringify(tools) + media.getInstructions(),
+    JSON.stringify(tools) + media.getInstructions()!,
     new RegExp(`${imageProfile.id}|${imageProfile.label}|${videoProfile.id}`),
   );
   // Review adds one read-only image tool and the requested-review rule; ordinary results remain text-only.
   assert.ok(
     // Include shared writing, attachment and batch instructions in what clients cache.
-    JSON.stringify(tools).length + media.getInstructions().length < 27150,
-    `media tool schemas and instructions exceed their context budget: ${JSON.stringify(tools).length + media.getInstructions().length}`,
+    JSON.stringify(tools).length + media.getInstructions()!.length < 27150,
+    `media tool schemas and instructions exceed their context budget: ${JSON.stringify(tools).length + media.getInstructions()!.length}`,
   );
   await failure(admin, "generate", { profile_id: imageProfile.id, prompts: ["A landscape"] });
   assert.equal(f.submitted.length, 0);
@@ -1142,7 +1388,7 @@ test("media and administrator credentials discover only their own friendly tools
   await f.runtime.settled;
   assert.equal(data(await call(admin, "operation", { job_id: operation.id })).status, "completed");
   assert.deepEqual(
-    f.kube.log.filter((entry) => entry.startsWith("scale")),
+    [...(f.kube.log as string[])].filter((entry) => entry.startsWith("scale")),
     ["scale gpu/comfyui-image 0", "scale gpu/radiance-mxfp4 0"],
   );
 });
@@ -1152,9 +1398,9 @@ test("control Mode previews preset placements and Restart restarts only a runnin
   const f = await fixture(t, { environment: adminEnvironment, control });
   const admin = await f.client("administrator", controlKey);
   const tools = (await admin.listTools()).tools;
-  assert.equal(tools.find((tool) => tool.name === "restart").annotations.destructiveHint, true);
-  assert.equal(tools.find((tool) => tool.name === "mode").annotations.readOnlyHint, true);
-  const mode = async (args) => data(await call(admin, "mode", args));
+  assert.equal(tools.find((tool) => tool.name === "restart")!.annotations!.destructiveHint, true);
+  assert.equal(tools.find((tool) => tool.name === "mode")!.annotations!.readOnlyHint, true);
+  const mode = async (args: Record<string, unknown>) => data(await call(admin, "mode", args));
   // Modes only preview; applying stays a separate, approved Apply.
   assert.deepEqual((await mode({ mode: "image_video" })).target, [
     "radiance-mxfp4",
@@ -1170,7 +1416,7 @@ test("control Mode previews preset placements and Restart restarts only a runnin
   );
   const flashnext = control.kube.deployments.get("gpu/radiance-flashnext");
   const mxfp4 = control.kube.deployments.get("gpu/radiance-mxfp4");
-  [flashnext.replicas, mxfp4.replicas, mxfp4.pods] = [1, 0, []];
+  [flashnext!.replicas, mxfp4!.replicas, mxfp4!.pods] = [1, 0, []];
   control.kube.tick();
   assert.deepEqual((await mode({ mode: "image_text" })).target, ["radiance-flashnext"]);
   assert.deepEqual(control.kube.log, []);
@@ -1184,13 +1430,13 @@ test("control Mode previews preset placements and Restart restarts only a runnin
   ]);
   const stopped = await call(admin, "restart", { workload: "comfyui-image" });
   assert.equal(stopped.isError, true);
-  assert.match(stopped.content[0].text, /comfyui-image is not running/);
+  assert.match(firstText(stopped), /comfyui-image is not running/);
 });
 
 test("Mode maps its presets onto pooled workloads by what they run", () => {
-  const media = (id, gpus, capabilities) => ({
+  const media = (id: string, gpus: number, capabilities: string[]) => ({
     id,
-    kind: "image",
+    kind: "image" as const,
     pool: "gpu",
     gpus,
     capabilities,
@@ -1198,14 +1444,16 @@ test("Mode maps its presets onto pooled workloads by what they run", () => {
   const configured = [
     media("primary", 1, ["image", "video", "upscale"]),
     media("secondary", 1, ["image", "video", "upscale"]),
-    { id: "tp2", kind: "video", pool: "gpu", gpus: 2 },
+    { id: "tp2", kind: "video" as const, pool: "gpu", gpus: 2 },
     media("radiance", 2, ["image", "text", "video"]),
   ];
-  const phases = (...running) =>
+  const phases = (...running: string[]): Parameters<typeof presetPlacement>[2] =>
     configured.map(({ id, pool }) => ({
       id,
       pool,
-      phase: running.includes(id) ? "running" : "stopped",
+      phase: running.includes(id)
+        ? "running"
+        : ("stopped" as Parameters<typeof presetPlacement>[2][number]["phase"]),
     }));
   assert.deepEqual(presetPlacement("image_video", configured, phases()), ["secondary", "primary"]);
   assert.deepEqual(presetPlacement("image_text", configured, phases("secondary")), ["radiance"]);
@@ -1292,14 +1540,15 @@ test("Models uses only this studio, filters readiness and kind, and returns deta
   const missed = await call(client, "models", { profile_id: "fixture-sdxl-image" });
   assert.equal(missed.isError, true);
   assert.equal(
-    missed.content[0].text,
+    firstText(missed),
     `No ready profile matches fixture-sdxl-image. Ready profiles for it: ${imageProfile.id} (${imageProfile.label}), ${videoProfile.id} (${videoProfile.label}).`,
   );
 });
 
 test("Models and Generate follow the run's backend: its sizes, reference limit and LoRA backend", async (t) => {
   const f = await fixture(t);
-  const slots = (count) => Array.from({ length: count }, (_, i) => ({ id: `reference-${i + 1}` }));
+  const slots = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ id: `reference-${i + 1}` }));
   const comfy = {
     ...imageProfile,
     id: "custom:qwen",
@@ -1362,8 +1611,8 @@ test("Models and Generate follow the run's backend: its sizes, reference limit a
     loras: [{ name: "fixture-effect.safetensors" }],
   });
   assert.match(texts(lora), /Qwen · Fast runs on ComfyUI with LoRAs, which isn't ready/);
-  assert.equal(f.submitted.at(-1).profileBackend, "comfyui");
-  assert.deepEqual([f.submitted.at(-1).width, f.submitted.at(-1).height], [2048, 1152]);
+  assert.equal(f.submitted.at(-1)!.profileBackend, "comfyui");
+  assert.deepEqual([f.submitted.at(-1)!.width, f.submitted.at(-1)!.height], [2048, 1152]);
 });
 
 test("Generate with references starts on Studio's default edit model", async (t) => {
@@ -1381,9 +1630,9 @@ test("Generate with references starts on Studio's default edit model", async (t)
     .id;
   const args = { prompts: ["A landscape"], count: 1 };
   await call(client, "generate", { ...args, reference_asset_ids: [asset] });
-  assert.equal(f.submitted.at(-1).profileId, editor.id);
+  assert.equal(f.submitted.at(-1)!.profileId, editor.id);
   await call(client, "generate", args);
-  assert.equal(f.submitted.at(-1).profileId, imageProfile.id);
+  assert.equal(f.submitted.at(-1)!.profileId, imageProfile.id);
 });
 
 test("Generate says a plain img2img reference sets the size", async (t) => {
@@ -1511,14 +1760,14 @@ test("Status and Result wait 20 seconds at most, so a chat never blocks on a bac
   assert.equal(data(pending).status, "running");
   assert.match(texts(pending), /do not poll/);
   // Work a paused queue holds says so in the queue's words.
-  Object.assign(f.jobs.get(id), { status: "queued", reason: pausedReason });
+  Object.assign(f.jobs.get(id)!, { status: "queued", reason: pausedReason });
   assert.match(
     texts(await call(client, "result", { job_id: id })),
     / is still queued \(Paused\)\./,
   );
   setTimeout(
     () =>
-      Object.assign(f.jobs.get(id), {
+      Object.assign(f.jobs.get(id)!, {
         status: "done",
         outputs: [{ url: "/comfy/view?filename=later.png" }],
       }),
@@ -1590,7 +1839,7 @@ test("a full-body person turns face detail on only beside a requested upscale, a
   // Without an upscale nothing changes: face detail never brings one.
   const plain = await call(client, "generate", { profile_id: imageProfile.id, prompts: [person] });
   assert.doesNotMatch(texts(plain), /Face detail/);
-  assert.equal(f.submitted.at(-1).autoUpscale, null);
+  assert.equal(f.submitted.at(-1)!.autoUpscale, null);
   // A requested upscale keeps its quality, with face detail added.
   const chosen = await call(client, "generate", {
     profile_id: imageProfile.id,
@@ -1599,10 +1848,10 @@ test("a full-body person turns face detail on only beside a requested upscale, a
   });
   assert.match(texts(chosen), /Face detail on for the full-body person\. /);
   assert.match(
-    (await client.listTools()).tools.find((item) => item.name === "generate").description,
+    (await client.listTools()).tools.find((item) => item.name === "generate")!.description!,
     /upscale_quality only when the user asks to upscale or enlarge\./,
   );
-  assert.deepEqual(f.submitted.at(-1).autoUpscale, { quality: "high", faceDetail: true });
+  assert.deepEqual(f.submitted.at(-1)!.autoUpscale, { quality: "high", faceDetail: true });
   // An explicit false wins, and other prompts are unchanged.
   const off = await call(client, "generate", {
     profile_id: imageProfile.id,
@@ -1611,14 +1860,14 @@ test("a full-body person turns face detail on only beside a requested upscale, a
     face_detail: false,
   });
   assert.doesNotMatch(texts(off), /Face detail/);
-  assert.deepEqual(f.submitted.at(-1).autoUpscale, { quality: "fast", faceDetail: false });
+  assert.deepEqual(f.submitted.at(-1)!.autoUpscale, { quality: "fast", faceDetail: false });
   const portrait = await call(client, "generate", {
     profile_id: imageProfile.id,
     prompts: ["Close-up portrait of a woman"],
     upscale_quality: "fast",
   });
   assert.doesNotMatch(texts(portrait), /Face detail/);
-  assert.deepEqual(f.submitted.at(-1).autoUpscale, { quality: "fast", faceDetail: false });
+  assert.deepEqual(f.submitted.at(-1)!.autoUpscale, { quality: "fast", faceDetail: false });
   // Radiance can use a separate upscaler without the generating model's Face Detail.
   const radiance = {
     ...imageProfile,
@@ -1637,12 +1886,12 @@ test("a full-body person turns face detail on only beside a requested upscale, a
     assert.equal(upscaled.isError, undefined, texts(upscaled));
     assert.doesNotMatch(texts(upscaled), /Face detail on for/);
     if (face_detail) assert.match(texts(upscaled), /Face Detail requires a ComfyUI image model/);
-    assert.deepEqual(f.submitted.at(-1).autoUpscale, { quality: "fast", faceDetail: false });
+    assert.deepEqual(f.submitted.at(-1)!.autoUpscale, { quality: "fast", faceDetail: false });
   }
   // Video has no face detail.
   const video = await call(client, "generate", { profile_id: videoProfile.id, prompts: [person] });
   assert.doesNotMatch(texts(video), /Face detail/);
-  assert.equal(f.submitted.at(-1).autoUpscale, null);
+  assert.equal(f.submitted.at(-1)!.autoUpscale, null);
 });
 
 test("a prompt holding generation instructions is refused with the count to pass instead", async (t) => {
@@ -1666,7 +1915,7 @@ test("a prompt holding generation instructions is refused with the count to pass
       .status,
     "queued",
   );
-  assert.equal(f.submitted.at(-1).prompt, "Create two cats on a sofa");
+  assert.equal(f.submitted.at(-1)!.prompt, "Create two cats on a sofa");
 });
 
 test("omitted counts queue one image or video job; a count is one image batch, or a job per video", async (t) => {
@@ -1708,8 +1957,8 @@ test("image variants queue as one batch from the seed and video keeps the actual
     [[3, "20"]],
   );
   await generate(client, { profile_id: videoProfile.id });
-  assert.equal(f.submitted.at(-1).kind, "video");
-  assert.equal(f.submitted.at(-1).workflow, videoProfile.workflow);
+  assert.equal(f.submitted.at(-1)!.kind, "video");
+  assert.equal(f.submitted.at(-1)!.workflow, videoProfile.workflow);
 });
 
 test("Generate accepts prompts sent as one JSON string", async (t) => {
@@ -1725,7 +1974,7 @@ test("Generate accepts prompts sent as one JSON string", async (t) => {
   for (const [prompts, refusal] of [
     ['["A tree", "A flower"先后]', /isn't valid JSON/],
     [["A tree", "a tree."], /^prompts 1 and 2 have the same words/],
-  ])
+  ] as const)
     assert.match(texts(await call(client, "generate", { kind: "image", prompts })), refusal);
   assert.equal(f.submitted.length, 2);
 });
@@ -1740,7 +1989,7 @@ test("Generate admits another call and reports the account's unfinished chat ima
         (job) => ({
           id: job.id,
           status: "running",
-          input: { count: job.settings.count, kind: job.settings.kind },
+          input: { count: job.settings!.count, kind: job.settings!.kind },
         }),
       ),
       paused: { mine: false, all: false },
@@ -1786,25 +2035,25 @@ test("a call of several results is one titled set, each prompt titled by the cha
     request: "Generate images of a tiny owl in the snow please",
     prompts: ["A snowy owl", "Two owls"],
   });
-  assert.equal(f.submitted.at(-1).resultSet.title, "Snowy Owl & Two Owls");
-  assert.notEqual(f.submitted.at(-1).resultSet.id, sets[0].id);
+  assert.equal(f.submitted.at(-1)!.resultSet.title, "Snowy Owl & Two Owls");
+  assert.notEqual(f.submitted.at(-1)!.resultSet.id, sets[0].id);
   await generate(client, { prompts: ["A lone tree"], count: 1 });
-  assert.equal(f.submitted.at(-1).resultSet, undefined);
+  assert.equal(f.submitted.at(-1)!.resultSet, undefined);
   // A titled result is a set of one under its title, which names the result too.
   await generate(client, { title: "my favourite tree", prompts: ["A lone tree"], count: 1 });
-  assert.equal(f.submitted.at(-1).resultSet.title, "my favourite tree");
-  assert.equal(f.submitted.at(-1).resultSet.variation, "my favourite tree");
+  assert.equal(f.submitted.at(-1)!.resultSet.title, "my favourite tree");
+  assert.equal(f.submitted.at(-1)!.resultSet.variation, "my favourite tree");
   // The chat's context stays on the results, and reuse carries it to a follow-up.
   const context = {
     character: { name: "Mara", description: "Red-haired ranger" },
     series: "Ranger Days",
   };
   const made = await generate(client, { context, prompts: ["Mara at camp"], count: 1 });
-  assert.deepEqual(f.submitted.at(-1).resultSet.context, context);
+  assert.deepEqual(f.submitted.at(-1)!.resultSet.context, context);
   finish(f);
   await call(client, "reuse", { job_id: jobId(made), prompt: "Mara at dawn" });
-  assert.deepEqual(f.submitted.at(-1).resultSet.context, context);
-  assert.equal(f.submitted.at(-1).resultSet.title, "Mara at Dawn");
+  assert.deepEqual(f.submitted.at(-1)!.resultSet.context, context);
+  assert.equal(f.submitted.at(-1)!.resultSet.title, "Mara at Dawn");
 });
 
 test("a chat's supplied set name survives later turns and client reconnects without renaming earlier sets", async (t) => {
@@ -1815,29 +2064,29 @@ test("a chat's supplied set name survives later turns and client reconnects with
     request: "Name it Moonlit Fox Studies.",
     prompts: ["A fox by a stream"],
   });
-  const original = structuredClone(f.submitted.at(-1).resultSet);
+  const original = structuredClone(f.submitted.at(-1)!.resultSet);
   const reconnected = await chat(t, f, "alice", "fox-chat");
   await generate(reconnected, { prompts: ["A fox beneath a tree"] });
-  assert.equal(f.submitted.at(-1).resultSet.title, "Moonlit Fox Studies");
-  assert.equal(f.submitted.at(-1).resultSet.variation, undefined);
-  assert.notEqual(f.submitted.at(-1).resultSet.id, original.id);
+  assert.equal(f.submitted.at(-1)!.resultSet.title, "Moonlit Fox Studies");
+  assert.equal(f.submitted.at(-1)!.resultSet.variation, undefined);
+  assert.notEqual(f.submitted.at(-1)!.resultSet.id, original.id);
   await generate(reconnected, {
     title: "my chosen name",
     request: 'Call this "my chosen name".',
     prompts: ["A fox on a hill"],
   });
-  assert.equal(f.submitted.at(-1).resultSet.title, "my chosen name");
+  assert.equal(f.submitted.at(-1)!.resultSet.title, "my chosen name");
   await generate(reconnected, { prompts: ["A fox near a cottage"] });
-  assert.equal(f.submitted.at(-1).resultSet.title, "my chosen name");
+  assert.equal(f.submitted.at(-1)!.resultSet.title, "my chosen name");
   assert.deepEqual(f.submitted[0].resultSet, original);
   // A different conversation or account never inherits the name.
   await generate(await chat(t, f, "alice", "other-chat"), {
     prompts: ["A harbour scene"],
     count: 2,
   });
-  assert.equal(f.submitted.at(-1).resultSet.title, "Harbour Scene");
+  assert.equal(f.submitted.at(-1)!.resultSet.title, "Harbour Scene");
   await generate(await chat(t, f, "bob", "fox-chat"), { prompts: ["A mountain lake"], count: 2 });
-  assert.equal(f.submitted.at(-1).resultSet.title, "Mountain Lake");
+  assert.equal(f.submitted.at(-1)!.resultSet.title, "Mountain Lake");
 });
 
 test("numbered chat batch labels yield to subjects and only requested names carry to another set", async (t) => {
@@ -1850,7 +2099,7 @@ test("numbered chat batch labels yield to subjects and only requested names carr
     titles: ["Dusk Tram Ride"],
     prompts: ["A tram crossing a foggy bridge at dusk"],
   });
-  assert.equal(f.submitted.at(-1).resultSet.title, "Dusk Tram Ride");
+  assert.equal(f.submitted.at(-1)!.resultSet.title, "Dusk Tram Ride");
   await generate(client, {
     request: 'Make two images. Name the second image "Test Set 7".',
     title,
@@ -1868,25 +2117,25 @@ test("numbered chat batch labels yield to subjects and only requested names carr
     titles: ["Untitled"],
     prompts: ["A wide establishing shot of a lighthouse in rough seas"],
   });
-  assert.equal(f.submitted.at(-1).resultSet.title, "Lighthouse in Rough Seas");
-  assert.equal(f.submitted.at(-1).resultSet.variation, undefined);
+  assert.equal(f.submitted.at(-1)!.resultSet.title, "Lighthouse in Rough Seas");
+  assert.equal(f.submitted.at(-1)!.resultSet.variation, undefined);
   await generate(client, {
     request: "Render a snowy alley at dusk.",
     title: "Snowy Alley",
     prompts: ["A snowy alley at dusk"],
   });
-  assert.equal(f.submitted.at(-1).resultSet.title, "Snowy Alley");
+  assert.equal(f.submitted.at(-1)!.resultSet.title, "Snowy Alley");
   await generate(client, { prompts: ["A boat on a lake"], count: 2 });
-  assert.equal(f.submitted.at(-1).resultSet.title, "Boat on a Lake");
+  assert.equal(f.submitted.at(-1)!.resultSet.title, "Boat on a Lake");
 
   await generate(client, {
     request: `Call the set "${title}".`,
     title,
     prompts: ["A lone tree"],
   });
-  assert.equal(f.submitted.at(-1).resultSet.title, title);
+  assert.equal(f.submitted.at(-1)!.resultSet.title, title);
   await generate(client, { prompts: ["A tree beside the road"] });
-  assert.equal(f.submitted.at(-1).resultSet.title, title);
+  assert.equal(f.submitted.at(-1)!.resultSet.title, title);
 });
 
 test("partial queue failures retain successful owned jobs without retrying the submission", async (t) => {
@@ -1912,12 +2161,12 @@ test("forwarded identities and native token fallback cannot read, cancel or reus
     [bob, aliceJob],
     [native, aliceJob],
     [alice, nativeJob],
-  ])
+  ] as const)
     for (const name of ["status", "cancel", "result", "reuse", "review"])
       await failure(client, name, { job_id: id });
   assert.equal(f.requests.length, before);
   await call(alice, "cancel", { job_id: aliceJob });
-  assert.equal(f.jobs.get(aliceJob).status, "cancelled");
+  assert.equal(f.jobs.get(aliceJob)!.status, "cancelled");
   assert.equal(data(await call(native, "status", { job_id: nativeJob })).status, "running");
 });
 
@@ -1928,14 +2177,14 @@ test("ownership persists across route registration and is not stored as a forwar
   const owner = "forwarded-private-owner-fixture";
   const id = jobId(await generate(await first.client(owner)));
   const second = await fixture(t, { dataDir: dir });
-  second.jobs.set(id, first.jobs.get(id));
+  second.jobs.set(id, first.jobs.get(id)!);
   assert.equal(
     data(await call(await second.client(owner), "status", { job_id: id })).status,
     "running",
   );
   await failure(await second.client("different-owner"), "status", { job_id: id });
   const files = fs
-    .readdirSync(dir, { recursive: true })
+    .readdirSync(dir, { recursive: true, encoding: "utf8" })
     .filter((file) => fs.statSync(path.join(dir, file)).isFile());
   assert.ok(files.length);
   for (const file of files)
@@ -1982,7 +2231,7 @@ test("cards updates a person named by name, keeping the fields and images left o
     referenceIds: ["kept", "deleted"],
     references: [{ id: "kept" }],
   });
-  const saved = [];
+  const saved: [string, unknown][] = [];
   f.app.put("/api/characters/:id", (req, res) => {
     saved.push([req.params.id, req.body]);
     res.json({ character: { id: req.params.id, ...req.body, references: [{ id: "kept" }] } });
@@ -2004,7 +2253,7 @@ test("cards updates a person named by name, keeping the fields and images left o
     "red-haired ranger",
   );
   // A result's number names its image.
-  const created = [];
+  const created: { referenceIds: string[] }[] = [];
   f.app.post("/api/characters", (req, res) => {
     created.push(req.body);
     res.json({ character: { id: "chr-new", ...req.body, references: [] } });
@@ -2053,7 +2302,7 @@ test("models lists the account's people, and generate names them as @mentions th
   const forest = { profile_id: imageProfile.id, prompts: ["Walking through a misty forest"] };
   const refused = await call(client, "generate", { ...forest, character: ["mara"] });
   assert.equal(refused.isError, true);
-  assert.match(refused.content[0].text, /can't hold Mara's face.*any_model: true/);
+  assert.match(firstText(refused), /can't hold Mara's face.*any_model: true/);
   assert.equal(f.submitted.length, 0);
   // When the user insists, the prompt still names Mara (the run writes her looks in on a model
   // that can't take her image) and the reply warns.
@@ -2066,7 +2315,7 @@ test("models lists the account's people, and generate names them as @mentions th
   assert.deepEqual(f.submitted[0].referenceAssets, []);
   assert.equal(f.submitted[0].prompt, "@Mara Walking through a misty forest");
   assert.match(
-    reply.content[0].text,
+    firstText(reply),
     /can't take Mara's image as a reference, so only your prompts carry the character/,
   );
   await failure(client, "generate", { prompts: ["A tree"], character: ["Nobody"] });
@@ -2091,7 +2340,7 @@ test("models lists the account's people, and generate names them as @mentions th
     title: "Ranger Days",
     any_model: true,
   });
-  assert.equal(f.submitted.at(-1).resultSet.title, "Ranger Days");
+  assert.equal(f.submitted.at(-1)!.resultSet.title, "Ranger Days");
   await generate(client, {
     profile_id: imageProfile.id,
     prompts: ["At a campfire", "On a cliff"],
@@ -2108,7 +2357,7 @@ test("models lists the account's people, and generate names them as @mentions th
   );
   // Models that edit with references take the card's image for new scenes, a family that keeps
   // characters before any other.
-  const editor = (id, extra) => ({
+  const editor = (id: string, extra: Partial<ModelProfile> = {}) => ({
     ...structuredClone(imageProfile),
     id,
     label: id,
@@ -2146,7 +2395,7 @@ test("models lists the account's people, and generate names them as @mentions th
   ]);
   const both = f.submitted.length;
   const paired = await call(client, "generate", { ...pair, count: 2 });
-  assert.notEqual(paired.isError, true, paired.content?.[0]?.text);
+  assert.notEqual(paired.isError, true, paired.content?.[0] && firstText(paired));
   assert.equal(f.submitted[both].prompt, "@Mara @Ivo Sharing a meal");
   assert.equal(f.submitted[both].resultSet.title, "Mara & Ivo");
   assert.equal(f.submitted[both].resultSet.character, undefined);
@@ -2156,7 +2405,7 @@ test("image Result returns one short linked preview that opens the unchanged ori
   const f = await fixture(t);
   const client = await f.client();
   const id = jobId(await generate(client));
-  Object.assign(f.jobs.get(id), {
+  Object.assign(f.jobs.get(id)!, {
     status: "done",
     outputs: [{ url: "/comfy/view?filename=fixture.png" }],
   });
@@ -2177,15 +2426,15 @@ test("image Result returns one short linked preview that opens the unchanged ori
   const page = await fetch(localLink(f, links(result)[0]));
   assert.notEqual(links(result)[0], link);
   assert.equal(page.status, 200);
-  assert.match(page.headers.get("content-type"), /^text\/html/);
+  assert.match(page.headers.get("content-type")!, /^text\/html/);
   const html = await page.text();
   assert.ok(html.includes(`<a href="${link}"><img src="${preview}"`), html);
   assert.match(html, /<figcaption>#1<\/figcaption>/);
   assert.match(
-    result.content[0].text,
+    firstText(result),
     /\n\n\*\*#1\*\* · Fixture Image\n\[!\[#1\]\([^)]+\.jpg\)\]\([^)]+\)$/,
   );
-  assert.doesNotMatch(result.content[0].text, /View Original|\[Download/);
+  assert.doesNotMatch(firstText(result), /View Original|\[Download/);
   const response = await fetch(localLink(f, link));
   assert.equal(response.status, 200);
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), png);
@@ -2210,7 +2459,7 @@ test("Result reads current per-output user feedback for single, all and set requ
   const bob = await f.client("bob");
   const generated = await generate(alice, { count: 3 });
   const id = jobId(generated);
-  const job = f.jobs.get(id);
+  const job = f.jobs.get(id)!;
   Object.assign(job, {
     status: "done",
     outputs: ["liked", "disliked", undefined].map((rating, index) => ({
@@ -2219,17 +2468,20 @@ test("Result reads current per-output user feedback for single, all and set requ
     })),
   });
   const expected = ["liked", "disliked", "unrated"].map((rating, output_index) => ({
-    ref: `#${job.numbers[output_index]}`,
+    ref: `#${job.numbers![output_index]}`,
     job_id: id,
     output_index,
     rating,
   }));
-  const read = async (job_id, feedback) => {
+  const read = async (
+    job_id: string,
+    feedback: Pick<OutputReply, "output_index" | "rating" | "ref">[],
+  ) => {
     const before = f.requests.length;
     const reply = await call(alice, "result", { job_id });
     const body = data(reply);
     assert.deepEqual(
-      (body.outputs || body.results.find((item) => item.job_id === id).outputs).map(
+      (body.outputs || body.results.find((item) => item.job_id === id)!.outputs).map(
         ({ link, ...output }) => output,
       ),
       feedback,
@@ -2245,8 +2497,8 @@ test("Result reads current per-output user feedback for single, all and set requ
     return body;
   };
   await read(id, expected);
-  job.outputs[0].rating = "disliked";
-  delete job.outputs[1].rating;
+  job.outputs![0].rating = "disliked";
+  delete job.outputs![1].rating;
   expected[0].rating = "disliked";
   expected[1].rating = "unrated";
   assert.equal((await read("#2", [expected[1]])).ref, "#2");
@@ -2254,7 +2506,7 @@ test("Result reads current per-output user feedback for single, all and set requ
   await read(outputs[2].url, [expected[2]]);
   assert.equal(
     await studioLink(f, outputs[2].link),
-    `https://studio.example.test/images/${job.numbers[2]}`,
+    `https://studio.example.test/images/${job.numbers![2]}`,
   );
   const fromViewerLink = await read(outputs[2].link, [expected[2]]);
   assert.equal(fromViewerLink.link, outputs[2].link);
@@ -2273,13 +2525,13 @@ test("Result reads current per-output user feedback for single, all and set requ
   await read(generated.set, expected);
   const pending = (await generate(alice, { prompts: ["Still running"] })).jobs[0];
   const failed = (await generate(alice, { prompts: ["Failed work"] })).jobs[0];
-  f.jobs.get(failed.job_id).status = "failed";
+  f.jobs.get(failed.job_id)!.status = "failed";
   const all = await read("all", expected);
   assert.equal(all.status, "running");
   for (const [{ job_id, ref, link }, status] of [
     [pending, "running"],
     [failed, "failed"],
-  ])
+  ] as const)
     assert.deepEqual(
       all.results.find((item) => item.job_id === job_id),
       {
@@ -2292,7 +2544,7 @@ test("Result reads current per-output user feedback for single, all and set requ
   await failure(bob, "result", { job_id: id });
   await failure(bob, "result", { job_id: "all" });
   const bobsId = jobId(await generate(bob));
-  Object.assign(f.jobs.get(bobsId), {
+  Object.assign(f.jobs.get(bobsId)!, {
     status: "done",
     outputs: [{ url: "/comfy/view?filename=bobs.png", rating: "liked" }],
   });
@@ -2309,7 +2561,7 @@ test("Search and Review distinguish recorded user ratings from visual judgement"
   const f = await fixture(t);
   const client = await f.client();
   const id = jobId(await generate(client, { count: 2 }));
-  Object.assign(f.jobs.get(id), {
+  Object.assign(f.jobs.get(id)!, {
     status: "done",
     outputs: [
       { url: "/comfy/view?filename=liked.png", rating: "liked" },
@@ -2330,7 +2582,7 @@ test("Search and Review distinguish recorded user ratings from visual judgement"
   const record = JSON.parse(
     texts(review)
       .split("\n")
-      .find((line) => line.startsWith("{")),
+      .find((line) => line.startsWith("{"))!,
   );
   assert.equal(record.ref, "#2");
   assert.equal(record.job_id, id);
@@ -2342,7 +2594,7 @@ test("video results return signed links without eagerly downloading video bytes"
   const f = await fixture(t);
   const client = await f.client();
   const id = jobId(await generate(client, { profile_id: videoProfile.id }));
-  Object.assign(f.jobs.get(id), {
+  Object.assign(f.jobs.get(id)!, {
     status: "done",
     outputs: [{ url: "/comfy/view?filename=fixture.mp4" }],
   });
@@ -2357,7 +2609,7 @@ test("unsafe result URLs never produce previews, references or download links", 
   const f = await fixture(t);
   const client = await f.client();
   const id = jobId(await generate(client));
-  const job = f.jobs.get(id);
+  const job = f.jobs.get(id)!;
   for (const value of [
     { outputs: [{ url: "https://external.invalid/private.png" }] },
     { outputs: [{ url: "//external.invalid/private.png" }] },
@@ -2394,14 +2646,14 @@ test("hiding a completed output revokes existing signed links and prevents resul
   const f = await fixture(t);
   const client = await f.client();
   const id = jobId(await generate(client));
-  Object.assign(f.jobs.get(id), {
+  Object.assign(f.jobs.get(id)!, {
     status: "done",
     outputs: [{ url: "/comfy/view?filename=visible.png" }],
   });
   const result = await call(client, "result", { job_id: id });
   const [link] = files(result);
   assert.ok(link);
-  f.jobs.get(id).gallery = [];
+  f.jobs.get(id)!.gallery = [];
   const before = f.downloads.length;
   assert.equal((await fetch(localLink(f, link))).status, 404);
   assert.equal((await fetch(localLink(f, previews(result)[0]))).status, 404);
@@ -2414,7 +2666,7 @@ test("owned completed results remain available after the transient job expires",
   const f = await fixture(t);
   const client = await f.client();
   const id = jobId(await generate(client));
-  Object.assign(f.jobs.get(id), {
+  Object.assign(f.jobs.get(id)!, {
     status: "missing",
     outputs: [],
     gallery: [
@@ -2474,10 +2726,7 @@ test("invalid generation controls, references and excessive batches fail before 
     count: 0,
   });
   assert.equal(invalid.isError, true);
-  assert.match(
-    invalid.content[0].text,
-    /^Fix the generate arguments: count: [^\n]+; cfg: [^\n]+\.$/,
-  );
+  assert.match(firstText(invalid), /^Fix the generate arguments: count: [^\n]+; cfg: [^\n]+\.$/);
   // Over the per-call limit, the refusal says how to split the set.
   assert.equal(
     texts(
@@ -2520,7 +2769,7 @@ test("invalid uploads and unsupported waits are refused without accessing anothe
   for (const [name, maximum] of [
     ["status", 20],
     ["result", 20],
-  ])
+  ] as const)
     for (const wait_seconds of [-1, maximum + 1])
       await failure(client, name, { job_id: id, wait_seconds });
   assert.equal(f.requests.length, before);
@@ -2560,9 +2809,9 @@ test("guide packs retain compact discovery, profile modes and reviewed variants"
     image: [`${imageProfile.id} — ${imageProfile.label}`],
     needs_setup: { "not-ready": "Its files or nodes aren't ready." },
   });
-  const detail = data(
-    await call(client, "models", { profile_id: imageProfile.id, full_guide: true }),
-  ).prompting;
+  const detail = data<{
+    prompting: Pick<ModelReply, "mode" | "variant"> & { reviewed_on: string };
+  }>(await call(client, "models", { profile_id: imageProfile.id, full_guide: true })).prompting;
   assert.equal(detail.mode.id, "reference");
   assert.deepEqual(detail.mode.rules, ["Preserve the subject"]);
   assert.equal(detail.variant.id, "quick");
@@ -2611,7 +2860,7 @@ test("background Result collects a later completion without another submission",
   const id = jobId(await generate(client));
   setTimeout(
     () =>
-      Object.assign(f.jobs.get(id), {
+      Object.assign(f.jobs.get(id)!, {
         status: "done",
         outputs: [{ url: "/comfy/view?filename=later.png" }],
       }),
@@ -2622,7 +2871,7 @@ test("background Result collects a later completion without another submission",
     wait_seconds: 20,
   });
   assert.notEqual(result.isError, true);
-  assert.equal(data(result).status, "done");
+  assert.equal(structured(result).status, "done");
   assert.ok(result.content.every((item) => item.type === "text"));
   assert.equal(f.downloads.length, 0);
   // Self-sufficient: the woken agent renders this markdown without another Result call.
@@ -2654,13 +2903,13 @@ test("video job links play without sign-in and open the Videos viewer without ki
     prompts: ["Waves rolling in"],
   });
   const rows = ownership(f.dataDir);
-  const { kind: _kind, ...record } = rows.prompt(job.job_id);
+  const { kind: _kind, ...record } = rows.prompt(job.job_id)!;
   rows.setPrompt(job.job_id, record);
   assert.equal(await studioLink(f, job.link), "https://studio.example.test/videos/1");
   assert.match(await (await fetch(localLink(f, job.link))).text(), /Still generating/);
   // Once done, its page plays the video, whose link answers a player's byte ranges.
   finish(f, "mp4");
-  const [, src] = /<video src="([^"]+)"/.exec(await (await fetch(localLink(f, job.link))).text());
+  const [, src] = /<video src="([^"]+)"/.exec(await (await fetch(localLink(f, job.link))).text())!;
   const part = await fetch(localLink(f, src), { headers: { range: "bytes=0-3" } });
   assert.equal(part.status, 206);
   assert.equal(part.headers.get("content-range"), `bytes 0-3/${png.length}`);
@@ -2677,7 +2926,7 @@ test("explicit status waiting has a bounded deadline and terminal jobs return wi
     "running",
   );
   assert.ok(performance.now() - started < 3000);
-  Object.assign(f.jobs.get(id), {
+  Object.assign(f.jobs.get(id)!, {
     status: "done",
     outputs: [{ url: "/comfy/view?filename=terminal.png" }],
   });
@@ -2695,7 +2944,7 @@ test("signed links do not expire, preserve the configured public path and cannot
   });
   const client = await f.client();
   const id = jobId(await generate(client));
-  Object.assign(f.jobs.get(id), {
+  Object.assign(f.jobs.get(id)!, {
     status: "done",
     outputs: [{ url: "/comfy/view?filename=original.png" }],
   });
@@ -2707,7 +2956,7 @@ test("signed links do not expire, preserve the configured public path and cannot
     dataDir: dir,
     environment: { STUDIO_MCP_PUBLIC_URL: "https://another-studio.example.test" },
   });
-  second.jobs.set(id, f.jobs.get(id));
+  second.jobs.set(id, f.jobs.get(id)!);
   assert.equal((await fetch(second.base + new URL(local).pathname)).status, 404);
   const now = Date.now();
   // Still valid much later; hiding or deleting the output is what ends a link.
@@ -2721,7 +2970,7 @@ test("signed links do not expire, preserve the configured public path and cannot
   const sealed = new McpMedia({
     dataDir: fs.mkdtempSync(path.join(dir, "sealed-")),
     publicUrl: "https://studio.example.test/nested/studio",
-    signingKey: savedDocument(dir, "mcp-signing-key"),
+    signingKey: savedDocument(dir, "mcp-signing-key") as string,
   });
   const token = sealed.links.seal("v2", {
     audience: sealed.publicUrl,
@@ -2742,7 +2991,7 @@ test("MCP serves browser-based clients and still rejects rebound hosts and overs
     [{ Origin: "null" }, 403],
     [{ Host: "rebound.example.test" }, 403],
     [{ "x-ai-user-id": "x".repeat(257) }, 400],
-  ]) {
+  ] as const) {
     const requestHeaders = {
       authorization: `Bearer ${mediaKey}`,
       accept: "application/json, text/event-stream",
@@ -2792,7 +3041,7 @@ test("MCP serves browser-based clients and still rejects rebound hosts and overs
   });
   assert.equal(preflight.status, 204);
   assert.equal(preflight.headers.get("access-control-allow-origin"), "https://grok.example.test");
-  assert.match(preflight.headers.get("access-control-allow-headers"), /authorization/);
+  assert.match(preflight.headers.get("access-control-allow-headers")!, /authorization/);
   assert.equal((await fetch(f.base + "/.well-known/oauth-protected-resource")).status, 404);
 });
 
@@ -2822,7 +3071,7 @@ test("reference-mode capabilities override text controls without losing the prof
     prompts: ["A tree"],
     negative_prompt: "Blur",
   });
-  assert.match(ignored.content[0].text, /negative_prompt was left out: .*no negative prompt input/);
+  assert.match(firstText(ignored), /negative_prompt was left out: .*no negative prompt input/);
   assert.equal(f.submitted.length, 1);
   assert.equal(f.submitted[0].negative, undefined);
   f.submitted.length = 0;
@@ -2853,7 +3102,7 @@ test("a chat image becomes the linked person's Upload and is refused for anyone 
     environment: adminEnvironment,
     authenticateGatewayIdentity: (user) => (user === "librechat-linked" ? linked : null),
   });
-  const send = (key, user) =>
+  const send = (key: string, user: string) =>
     fetch(`${f.base}/mcp/uploads?name=beach.png`, {
       method: "POST",
       headers: {
@@ -2878,7 +3127,7 @@ test("a chat image becomes the linked person's Upload and is refused for anyone 
   assert.equal(sent.status, 201);
   const { asset } = await sent.json();
   assert.equal(
-    f.requests.findLast((request) => request.path === "/reference-assets/upload").account,
+    f.requests.findLast((request) => request.path === "/reference-assets/upload")!.account,
     linked.userId,
   );
   // Its own chats find the filename and take that asset as a reference.
@@ -2897,7 +3146,7 @@ test("a chat image becomes the linked person's Upload and is refused for anyone 
   ).results;
   assert.equal(match.reference_asset_id, asset.id);
   await generate(client, { reference_asset_ids: [match.reference_asset_id] });
-  assert.equal(f.submitted.at(-1).referenceAssets[0].assetId, asset.id);
+  assert.equal(f.submitted.at(-1)!.referenceAssets[0].assetId, asset.id);
 });
 
 test("Chat About This links name the account's upload in Similar and Generate", async (t) => {
@@ -2931,9 +3180,9 @@ test("Chat About This links name the account's upload in Similar and Generate", 
   assert.match(texts(status), /gallery upload.*reference_asset_ids.*similar/);
   for (const ref of [link, code]) {
     data(await call(alice, "search", { similar: ref, strictness: "close" }));
-    assert.equal(f.requests.findLast(({ path }) => path === "/gallery").query.similar, upload.id);
+    assert.equal(f.requests.findLast(({ path }) => path === "/gallery")!.query.similar, upload.id);
     await generate(alice, { reference_asset_ids: [ref] });
-    assert.deepEqual(f.submitted.at(-1).referenceAssets, [
+    assert.deepEqual(f.submitted.at(-1)!.referenceAssets, [
       { slot: "reference", assetId: upload.assetId },
     ]);
     const search = await call(bob, "search", { similar: ref });
@@ -2985,7 +3234,7 @@ test("MCP selects a subject or background mask on an owned edit reference", asyn
   );
   const [subject, background] = await Promise.all(
     f.submitted.map(({ inpaint }) =>
-      sharp(Buffer.from(inpaint.mask.split(",")[1], "base64"))
+      sharp(Buffer.from(inpaint!.mask.split(",")[1], "base64"))
         .raw()
         .toBuffer(),
     ),
@@ -3006,7 +3255,7 @@ test("MCP uses an uploaded PNG mask without reading another account's asset", as
   await f.profiles([profile]);
   const alice = await f.client("alice");
   const bob = await f.client("bob");
-  const upload = async (client) =>
+  const upload = async (client: Client) =>
     data(await call(client, "upload", { content_base64: png.toString("base64") })).asset.id;
   const reference = await upload(alice);
   const mask = await upload(alice);
@@ -3063,7 +3312,7 @@ test("a requested mask skips an incompatible preferred model while keeping an ex
 
   const accepted = data(await call(client, "generate", input));
   assert.equal(accepted.profile.id, capable.id);
-  assert.ok(f.submitted.at(-1).inpaint?.mask);
+  assert.ok(f.submitted.at(-1)!.inpaint?.mask);
 });
 
 test("identical uploads sharing an upstream asset id preserve access for both uploading owners", async (t) => {
@@ -3129,8 +3378,8 @@ test(
       await worker.close();
       fs.rmSync(dir, { recursive: true, force: true });
     });
-    const started = await new Promise((resolve, reject) => {
-      child.once("message", resolve);
+    const started = await new Promise<{ url: string }>((resolve, reject) => {
+      child.once("message", (message) => resolve(message as { url: string }));
       child.once("exit", (code) =>
         reject(new Error(`Fixture Studio server exited before starting (${code}).`)),
       );
@@ -3200,7 +3449,7 @@ test(
     assert.deepEqual(data(await call(client, "search", { uploads: true })).results, []);
 
     // LibreChat connects afresh for each turn and names its conversation: the turns are one session.
-    const turn = async (prompt) => {
+    const turn = async (prompt: string) => {
       const librechat = new Client({ name: "librechat-fixture", version: "1.0.0" });
       t.after(() => librechat.close().catch(() => {}));
       await librechat.connect(
@@ -3223,7 +3472,7 @@ test(
       return jobId(queued);
     };
     const turns = [await turn("A first turn"), await turn("A second turn")];
-    const { jobs } = await (await fetch(new URL("/api/queue", base))).json();
+    const { jobs }: QueueResponse = await (await fetch(new URL("/api/queue", base))).json();
     const sessions = new Set(
       jobs.filter((job) => turns.includes(job.id)).map((job) => job.sessionId),
     );
@@ -3266,7 +3515,7 @@ test("Models consumes self-contained profile guidance without a runtime promptin
   );
   assert.deepEqual(detailed.prompting, generateGuide);
   assert.deepEqual(detailed.imageModes.reference.prompting, referenceGuide);
-  assert.equal(detailed.prompting.modes, undefined);
+  assert.equal((detailed.prompting as { modes?: unknown }).modes, undefined);
 });
 
 test("profile-owned prompting overrides a stale compatibility inventory", async (t) => {
@@ -3329,7 +3578,7 @@ test(
         },
       }),
     );
-    const info = {
+    const info: Record<string, { input: unknown; output?: unknown }> = {
       FixtureImage: { input: { required: { prompt: ["STRING"] } }, output: ["IMAGE"] },
       SaveImage: {
         input: { required: { images: ["IMAGE"], filename_prefix: ["STRING"] } },
@@ -3354,7 +3603,7 @@ test(
         ),
       );
     });
-    await new Promise((resolve) => backend.listen(0, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) => backend.listen(0, "127.0.0.1", resolve));
     const child = fork(
       path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.ts"),
       [],
@@ -3369,7 +3618,7 @@ test(
           STUDIO_WORKERS: JSON.stringify([
             {
               id: "primary",
-              url: `http://127.0.0.1:${backend.address().port}`,
+              url: `http://127.0.0.1:${(backend.address() as AddressInfo).port}`,
               capabilities: ["image", "video", "upscale", "models"],
             },
           ]),
@@ -3393,13 +3642,15 @@ test(
       await new Promise((resolve) => backend.close(resolve));
       fs.rmSync(dir, { recursive: true, force: true });
     });
-    const started = await new Promise((resolve, reject) => {
-      child.once("message", resolve);
+    const started = await new Promise<{ url: string }>((resolve, reject) => {
+      child.once("message", (message) => resolve(message as { url: string }));
       child.once("exit", (code) => reject(new Error(`Profile fixture server exited (${code}).`)));
       child.once("error", reject);
     });
     const base = started.url.replace("localhost", "127.0.0.1");
-    const models = await (await fetch(new URL("/api/models", base))).json();
+    const models: { profiles: ModelProfile[] } = await (
+      await fetch(new URL("/api/models", base))
+    ).json();
     assert.deepEqual(
       models.profiles.find((profile) => profile.id === "custom:owned-api-guide")?.prompting,
       guide,
@@ -3435,9 +3686,9 @@ test("MCP preserves tierless configured pixel defaults", async (t) => {
     ]);
     await generate(client);
     const submitted = f.submitted.at(-1);
-    assert.deepEqual([submitted.width, submitted.height], [size, size]);
-    assert.equal(submitted.resolutionTier, undefined);
-    assert.equal(submitted.autoUpscale, null);
+    assert.deepEqual([submitted!.width, submitted!.height], [size, size]);
+    assert.equal(submitted!.resolutionTier, undefined);
+    assert.equal(submitted!.autoUpscale, null);
   }
 });
 
@@ -3481,17 +3732,17 @@ test("MCP uses the native starting resolution and Studio's video length when omi
   };
   await f.profiles([image, video]);
   const client = await f.client();
-  const defaults = async (profile_id) =>
+  const defaults = async (profile_id: string) =>
     data(await call(client, "models", { profile_id })).defaults;
   assert.equal((await defaults(image.id)).resolution, "1K");
   await generate(client, {});
-  assert.equal(f.submitted.at(-1).resolution, "1k");
+  assert.equal(f.submitted.at(-1)!.resolution, "1k");
   const args = { kind: "video", profile_id: video.id, prompts: ["A breaking wave"] };
   assert.equal((await defaults(video.id)).length, 3);
   data(await call(client, "generate", args));
-  assert.equal(f.submitted.at(-1).duration, 3);
+  assert.equal(f.submitted.at(-1)!.duration, 3);
   data(await call(client, "generate", { ...args, length: 5 }));
-  assert.equal(f.submitted.at(-1).duration, 5);
+  assert.equal(f.submitted.at(-1)!.duration, 5);
 });
 
 test("Generate previews and saves fresh comparison options with exact seeds, sizes and LoRA stacks", async (t) => {
@@ -3546,8 +3797,8 @@ test("Generate previews and saves fresh comparison options with exact seeds, siz
   const comparison = f.requests.findLast(
     ({ method, path }) => method === "POST" && path === "/comparisons",
   );
-  assert.deepEqual(comparison.body.labels, ["A · Clean", "B · Mixed"]);
-  assert.equal(comparison.body.title, args.title);
+  assert.deepEqual(comparison!.body.labels, ["A · Clean", "B · Mixed"]);
+  assert.equal(comparison!.body.title, args.title);
 });
 
 test("MCP advertises native sizing and submits tiled 2K with an explicit reference role", async (t) => {
@@ -3555,9 +3806,9 @@ test("MCP advertises native sizing and submits tiled 2K with an explicit referen
   const client = await f.client("native-sizing");
   const profile = {
     ...imageProfile,
-    aspectPolicy: "reference",
+    aspectPolicy: "reference" as const,
     family: "flux3",
-    native: { "2k": "yes" },
+    native: { "2k": "yes" as const },
     constraints: {
       ...imageProfile.constraints,
       width: { min: 64, max: 4096, step: 8 },
@@ -3612,7 +3863,7 @@ test("MCP advertises native sizing and submits tiled 2K with an explicit referen
 
 test("Generate returns per-conversation refs with result links that tools accept in place of job IDs", async (t) => {
   const f = await fixture(t);
-  const conversation = async (user, id) => {
+  const conversation = async (user: string, id?: string) => {
     const client = new Client(
       { name: "studio-ref-fixture", version: "1.0.0" },
       { capabilities: {} },
@@ -3689,7 +3940,7 @@ test("Generate returns per-conversation refs with result links that tools accept
 
 test("a conversation keeps its LoRAs off and count where a later generate leaves them out", async (t) => {
   const f = await fixture(t);
-  const conversation = async (id) => {
+  const conversation = async (id: string) => {
     const client = new Client({ name: "studio-choices-fixture", version: "1.0.0" });
     t.after(() => client.close());
     await client.connect(
@@ -3706,7 +3957,7 @@ test("a conversation keeps its LoRAs off and count where a later generate leaves
     return client;
   };
   const first = await conversation("conversation-a");
-  const ask = (client, args) =>
+  const ask = (client: Client, args: Record<string, unknown>) =>
     call(client, "generate", {
       profile_id: imageProfile.id,
       prompts: ["A lake", "A pier"],
@@ -3723,7 +3974,7 @@ test("a conversation keeps its LoRAs off and count where a later generate leaves
     ],
   );
   await ask(await conversation("conversation-b"), {});
-  assert.equal(f.submitted.at(-1).count, 1);
+  assert.equal(f.submitted.at(-1)!.count, 1);
   // Confirming a preview keeps its reference without inheriting its count.
   const third = await conversation("conversation-c");
   const { asset } = data(await call(third, "upload", { content_base64: png.toString("base64") }));
@@ -3732,10 +3983,10 @@ test("a conversation keeps its LoRAs off and count where a later generate leaves
   const confirmed = await ask(third, {});
   assert.match(texts(confirmed), /Kept from earlier: references/);
   assert.deepEqual(
-    f.submitted.at(-1).referenceAssets.map((item) => item.assetId),
+    f.submitted.at(-1)!.referenceAssets.map((item) => item.assetId),
     [asset.id],
   );
-  assert.notEqual(f.submitted.at(-1).count, 5);
+  assert.notEqual(f.submitted.at(-1)!.count, 5);
   const clear = { reference_asset_ids: [] };
   await failure(third, "generate", { ...clear, preview: true, prompts: ["Same as above"] });
   assert.match(texts(await ask(third, { preview: true })), /Kept from earlier: references/);
@@ -3744,7 +3995,7 @@ test("a conversation keeps its LoRAs off and count where a later generate leaves
   f.failAfter(Infinity);
   assert.match(texts(await ask(third, { preview: true })), /Kept from earlier: references/);
   await ask(third, { reference_asset_ids: [] });
-  assert.deepEqual(f.submitted.at(-1).referenceAssets, []);
+  assert.deepEqual(f.submitted.at(-1)!.referenceAssets, []);
   // A bare number could be an attachment's place, so a result reference needs its #.
   const bare = await ask(third, { reference_asset_ids: ["1"] });
   assert.equal(bare.isError, true);
@@ -3784,7 +4035,7 @@ test("a chat can queue related variants and changed settings across batches in o
     "A brass telescope on a striped tripod beneath a stone arch at a hilltop observatory";
   const front = "seen from the front";
   const side = "seen from the side";
-  const ask = (prompts, seed = 3) =>
+  const ask = (prompts: string[], seed = 3) =>
     call(client, "generate", {
       profile_id: imageProfile.id,
       base,
@@ -3815,7 +4066,7 @@ test("a chat can queue related variants and changed settings across batches in o
 test("parallel batches in one chat turn require the latest request", async (t) => {
   const f = await fixture(t);
   const client = await chat(t, f, "alice", "road-chat", "road-turn");
-  const run = (prompts) =>
+  const run = (prompts: string[]) =>
     call(client, "generate", { request: "Make three images", prompts, count: 1 });
   const missing = await call(client, "generate", { prompts: ["A country road"], count: 1 });
   assert.equal(missing.isError, true);
@@ -3886,13 +4137,13 @@ test("a chat picks a profile that takes its photo when the remembered profile ca
       reference_asset_ids: [asset.id],
     }),
   );
-  assert.equal(f.submitted.at(-1).profileId, imageProfile.id);
-  assert.deepEqual(f.submitted.at(-1).referenceAssets, [{ slot: "reference", assetId: asset.id }]);
+  assert.equal(f.submitted.at(-1)!.profileId, imageProfile.id);
+  assert.deepEqual(f.submitted.at(-1)!.referenceAssets, [{ slot: "reference", assetId: asset.id }]);
 });
 
 test("a client without a conversation header gets its MCP session's own results; the header still wins", async (t) => {
   const f = await fixture(t);
-  const connect = async (id) => {
+  const connect = async (id?: string) => {
     const client = new Client({ name: "studio-session-fixture", version: "1.0.0" });
     t.after(() => client.close());
     const transport = new StreamableHTTPClientTransport(new URL(`${f.base}/mcp`), {
@@ -3908,7 +4159,7 @@ test("a client without a conversation header gets its MCP session's own results;
     assert.ok(transport.sessionId, "initialize hands out a session id");
     return client;
   };
-  const handover = async (client) =>
+  const handover = async (client: Client) =>
     texts(await call(client, "handover", { summary: "Carry on." }));
   // Two chats like a Grok connector's: no header, each with its own session; numbers are the account's.
   const [first, second] = [await connect(), await connect()];
@@ -3939,8 +4190,8 @@ test("a client without a conversation header gets its MCP session's own results;
   assert.doesNotMatch(await handover(second), new RegExp(one));
   // Each chat's All Results link opens only that chat's results; a chat without a conversation
   // header opens the account's gallery.
-  const allLink = async (reply) => {
-    const [, link] = /\[(?:Gallery Images|Chat Images)\]\((https?:\/\/[^)]+)\)/.exec(texts(reply));
+  const allLink = async (reply: CallToolResult) => {
+    const [, link] = /\[(?:Gallery Images|Chat Images)\]\((https?:\/\/[^)]+)\)/.exec(texts(reply))!;
     return studioLink(f, link);
   };
   assert.equal(await allLink(other), "https://studio.example.test/images");
@@ -3984,7 +4235,7 @@ test("the Result wait ends promptly when the client cancels or disconnects, with
     { signal: controller.signal, timeout: 60000 },
   );
   // Abort once the wait has started polling, however long submission took.
-  await new Promise((resolve) => once(() => lookups() >= 1, resolve));
+  await new Promise<void>((resolve) => once(() => lookups() >= 1, resolve));
   controller.abort();
   await assert.rejects(waiting);
   assert.equal(await settled(), 0, "a cancelled wait stops polling");
@@ -3999,7 +4250,7 @@ test("the Result wait ends promptly when the client cancels or disconnects, with
   await disconnecting.close();
   await second;
   assert.equal(await settled(), 0, "a disconnect stops polling");
-  assert.equal(f.jobs.get(id).status, "running");
+  assert.equal(f.jobs.get(id)!.status, "running");
   assert.equal(
     f.requests.some((request) => request.path.endsWith("/cancel")),
     false,
@@ -4065,7 +4316,7 @@ test("Models counts a profile's LoRAs without listing them and details only the 
   // A tier the deployment doesn't have is refused with the current list, not by the client's schema.
   const tier = await call(client, "models", { tier: "ultra" });
   assert.equal(tier.isError, true);
-  assert.match(tier.content[0].text, /tier: Use one of quality, standard, fast, turbo/);
+  assert.match(firstText(tier), /tier: Use one of quality, standard, fast, turbo/);
 
   await f.profiles([
     {
@@ -4088,15 +4339,15 @@ test("Models counts a profile's LoRAs without listing them and details only the 
     ["steps", 20, /steps was left out: It is fixed at 4\./],
     ["cfg", 3, /cfg was left out: It is fixed at 1\./],
     ["negative_prompt", "Blur", /negative_prompt was left out: .*no negative prompt input/],
-  ]) {
+  ] as const) {
     const result = await call(client, "generate", {
       profile_id: imageProfile.id,
       prompts: ["A tree"],
       [field]: value,
     });
-    assert.match(result.content[0].text, pattern);
+    assert.match(firstText(result), pattern);
     assert.deepEqual(
-      [f.submitted.at(-1).steps, f.submitted.at(-1).cfg, f.submitted.at(-1).negative],
+      [f.submitted.at(-1)!.steps, f.submitted.at(-1)!.cfg, f.submitted.at(-1)!.negative],
       [4, 1, undefined],
     );
   }
@@ -4108,7 +4359,7 @@ test("Models counts a profile's LoRAs without listing them and details only the 
     count: 1,
   });
   assert.match(
-    refused.content[0].text,
+    firstText(refused),
     /Studio refused the request: Fixture LoRA supports strength 0\.2 to 1\.2\./,
   );
 });
@@ -4132,7 +4383,7 @@ test("Generate takes LoRA names alone, fills the recommended strength and refuse
   await generate(client, {
     loras: [{ name: "Fixture Effect" }, { name: "fixture-unknown", strength: 0.4 }],
   });
-  assert.deepEqual(f.submitted.at(-1).loras, [
+  assert.deepEqual(f.submitted.at(-1)!.loras, [
     { name: "fixture-effect.safetensors", strength: 0.8, enabled: true },
     { name: "fixture-unknown.safetensors", strength: 0.4, enabled: true },
   ]);
@@ -4146,7 +4397,7 @@ test("Generate takes LoRA names alone, fills the recommended strength and refuse
     texts(left),
     /Left out fixture-other: it is for SDXL and Fixture Image has no equivalent\./,
   );
-  assert.deepEqual(f.submitted.at(-1).loras, []);
+  assert.deepEqual(f.submitted.at(-1)!.loras, []);
   for (const [name, message] of [
     ["fixture-turbo", "fixture-turbo is applied by Studio itself; leave it out of loras."],
     [
@@ -4160,7 +4411,7 @@ test("Generate takes LoRA names alone, fills the recommended strength and refuse
       loras: [{ name }],
     });
     assert.equal(refused.isError, true);
-    assert.equal(refused.content[0].text, message);
+    assert.equal(firstText(refused), message);
   }
   // Without a profile_id, a named LoRA picks a profile that can use it.
   const chosen = data(
@@ -4172,7 +4423,7 @@ test("Generate takes LoRA names alone, fills the recommended strength and refuse
     }),
   );
   assert.equal(chosen.profile.id, "fixture-sdxl");
-  assert.deepEqual(f.submitted.at(-1).loras, [
+  assert.deepEqual(f.submitted.at(-1)!.loras, [
     { name: "fixture-other.safetensors", strength: 1, enabled: true },
   ]);
   const nowhere = await call(client, "generate", {
@@ -4181,7 +4432,7 @@ test("Generate takes LoRA names alone, fills the recommended strength and refuse
     loras: [{ name: "unheard-of" }],
   });
   assert.equal(
-    nowhere.content[0].text,
+    firstText(nowhere),
     "No LoRA named unheard-of for Fixture Image. Call models with lora_query to look one up.",
   );
   assert.equal(f.submitted.length, 3);
@@ -4228,14 +4479,14 @@ test("negative prompts reach the submission only where they take effect", async 
   await f.profiles([cfgOne]);
   const advertised = data(await call(client, "models", { profile_id: imageProfile.id })).controls
     .negative_prompt;
-  assert.match(advertised.note, /cfg 1/);
+  assert.match(advertised.note!, /cfg 1/);
   const ignored = await call(client, "generate", {
     profile_id: imageProfile.id,
     prompts: ["A tree"],
     negative_prompt: "Blur",
   });
   assert.match(
-    ignored.content[0].text,
+    firstText(ignored),
     /negative_prompt was left out: it has no effect at cfg 1\. Next time set cfg above 1/,
   );
   assert.equal(f.submitted[0].negative, undefined);
@@ -4250,7 +4501,7 @@ test("negative prompts reach the submission only where they take effect", async 
     prompts: ["A tree"],
     negative_prompt: "Blur",
   });
-  assert.match(distilled.content[0].text, /runs at cfg 1 \(guidance-distilled\)/);
+  assert.match(firstText(distilled), /runs at cfg 1 \(guidance-distilled\)/);
   assert.equal(f.submitted[2].negative, undefined);
 });
 
@@ -4267,7 +4518,7 @@ test("prompts run as sent with LoRAs, and a caller's negative goes through", asy
   t.after(() => {
     loraInfo["fixture-unknown.safetensors"] = saved;
   });
-  const guided = (effect) => ({
+  const guided = (effect: string) => ({
     ...structuredClone(imageProfile),
     defaults: { ...imageProfile.defaults, cfg: 4 },
     prompting: {
@@ -4291,8 +4542,8 @@ test("prompts run as sent with LoRAs, and a caller's negative goes through", asy
     prompts: ["A lighthouse at dusk in ink"],
     loras,
   });
-  assert.equal(f.submitted.at(-1).prompt, "A lighthouse at dusk in ink");
-  assert.equal(f.submitted.at(-1).negative, undefined);
+  assert.equal(f.submitted.at(-1)!.prompt, "A lighthouse at dusk in ink");
+  assert.equal(f.submitted.at(-1)!.negative, undefined);
   await call(client, "generate", {
     profile_id: imageProfile.id,
     prompts: ["A lighthouse at dusk"],
@@ -4300,7 +4551,7 @@ test("prompts run as sent with LoRAs, and a caller's negative goes through", asy
     loras,
   });
   assert.deepEqual(
-    [f.submitted.at(-1).prompt, f.submitted.at(-1).negative],
+    [f.submitted.at(-1)!.prompt, f.submitted.at(-1)!.negative],
     ["A lighthouse at dusk", "people"],
   );
   await call(client, "generate", {
@@ -4308,7 +4559,7 @@ test("prompts run as sent with LoRAs, and a caller's negative goes through", asy
     prompts: ["glowfx, a lighthouse"],
     loras,
   });
-  assert.equal(f.submitted.at(-1).prompt, "glowfx, a lighthouse");
+  assert.equal(f.submitted.at(-1)!.prompt, "glowfx, a lighthouse");
   // "none": Models never suggests one, and none is written.
   await f.profiles([guided("none")]);
   assert.equal(
@@ -4316,7 +4567,7 @@ test("prompts run as sent with LoRAs, and a caller's negative goes through", asy
     undefined,
   );
   await call(client, "generate", { profile_id: imageProfile.id, prompts: ["A tree"] });
-  assert.equal(f.submitted.at(-1).negative, undefined);
+  assert.equal(f.submitted.at(-1)!.negative, undefined);
 });
 
 test("an account token reads LoRA metadata with the account's own credential", async (t) => {
@@ -4340,7 +4591,12 @@ test("an account token reads LoRA metadata with the account's own credential", a
   );
 });
 
-const tiered = (id, label, extra = {}, steps = imageProfile.defaults.steps) => ({
+const tiered = (
+  id: string,
+  label: string,
+  extra: Partial<FixtureProfile> = {},
+  steps = imageProfile.defaults.steps,
+) => ({
   ...structuredClone(imageProfile),
   id,
   label,
@@ -4379,9 +4635,9 @@ test("Models filters by tier and lists only each profile's id and label by kind"
     defaults: { image: "qwen-quality", video: videoProfile.id },
   });
   const client = await f.client();
-  const ids = (result) =>
+  const ids = (result: CallToolResult) =>
     Object.fromEntries(
-      Object.entries(data(result)).map(([kind, lines]) => [
+      Object.entries(data<Record<string, string[]>>(result)).map(([kind, lines]) => [
         kind,
         lines.map((line) => line.split(" — ")[0]),
       ]),
@@ -4404,7 +4660,7 @@ test("Models filters by tier and lists only each profile's id and label by kind"
     video: [videoProfile.id],
   });
   const all = await call(client, "models", { kind: "image" });
-  assert.equal(all.content[0].text.includes("A long rule"), false);
+  assert.equal(firstText(all).includes("A long rule"), false);
   assert.equal(data(await call(client, "models", { profile_id: "krea-turbo" })).tier, "turbo");
 });
 
@@ -4431,7 +4687,7 @@ test("Generate with kind and tier needs no Models call, picks the default profil
   assert.deepEqual(Object.keys(result.jobs[0]), ["job_id", "ref", "link"]);
   assert.equal(guideOf(fast), "Guide summary A long rule the compact outputs must not repeat");
   assert.equal(
-    fast.content[0].text.includes("A long rule"),
+    firstText(fast).includes("A long rule"),
     false,
     "the guide follows the reply in its own block",
   );
@@ -4481,7 +4737,7 @@ test("Generate with kind and tier needs no Models call, picks the default profil
   });
   assert.equal(missing.isError, true);
   assert.match(
-    missing.content[0].text,
+    firstText(missing),
     /No ready video profile in the turbo tier.*Available video tiers: quality, standard\./,
   );
   assert.equal(f.submitted.length, 5);
@@ -4501,7 +4757,7 @@ test("tier-based Generate chooses only profiles the account may use", async (t) 
   const f = await fixture(t, {
     enabled: false,
     accountMode: true,
-    authenticateAccountToken: (value) => accounts[value] || null,
+    authenticateAccountToken: (value) => accounts[value ?? ""] || null,
   });
   const restricted = ["qwen-fast", "krea-fast"];
   await f.profiles(tieredCatalogue(), {
@@ -4516,9 +4772,9 @@ test("tier-based Generate chooses only profiles the account may use", async (t) 
       .id,
     "qwen-fast",
   );
-  const ids = (result) =>
+  const ids = (result: CallToolResult) =>
     Object.fromEntries(
-      Object.entries(data(result)).map(([kind, lines]) => [
+      Object.entries(data<Record<string, string[]>>(result)).map(([kind, lines]) => [
         kind,
         lines.map((line) => line.split(" — ")[0]),
       ]),
@@ -4544,7 +4800,7 @@ test("tier-based Generate chooses only profiles the account may use", async (t) 
     prompts: ["An egg"],
   });
   assert.equal(refused.isError, true);
-  assert.match(refused.content[0].text, /Available image tiers: fast, turbo\./);
+  assert.match(firstText(refused), /Available image tiers: fast, turbo\./);
   await failure(limited, "generate", { profile_id: "edit-turbo", prompts: ["An egg"] });
   const full = await f.client("", Object.keys(tokens)[1]);
   assert.equal(
@@ -4562,7 +4818,7 @@ test("tier-based Generate chooses only profiles the account may use", async (t) 
 test("Result returns recorded feedback and markdown, never a settings record", async (t) => {
   const f = await fixture(t);
   const client = await f.client();
-  const queued = data(await generate(client)).jobs[0];
+  const queued = (await generate(client)).jobs[0];
   const id = queued.job_id;
   const pending = await call(client, "result", {
     job_id: id,
@@ -4575,7 +4831,7 @@ test("Result returns recorded feedback and markdown, never a settings record", a
     link: queued.link,
     status: "running",
   });
-  Object.assign(f.jobs.get(id), {
+  Object.assign(f.jobs.get(id)!, {
     status: "done",
     outputs: [{ url: "/comfy/view?filename=lean.png" }],
   });
@@ -4585,10 +4841,10 @@ test("Result returns recorded feedback and markdown, never a settings record", a
   });
   assert.equal(lean.content.length, 1);
   assert.match(
-    lean.content[0].text,
+    firstText(lean),
     /^#1 is ready\. .+\n\n\[Open in Studio\]\([^)]+\) .*\n\n\*\*#1\*\* · Fixture Image\n\[!\[#1\]\([^)]+\.jpg\)\]\([^)]+\)$/,
   );
-  const { links, outputs, ...details } = lean.structuredContent;
+  const { links, outputs, ...details } = structured(lean);
   assert.deepEqual(details, { job_id: id, ref: "#1", link: queued.link, status: "done" });
   assert.match(links.gallery, /\/mcp\/results\/[A-Za-z0-9]{10}$/);
   const [{ link, ...feedback }] = outputs;
@@ -4600,7 +4856,7 @@ test("a finished video notification names its result and profile beside View Vid
   const f = await fixture(t);
   const client = await f.client();
   const id = jobId(data(await call(client, "generate", { kind: "video", prompts: ["A wave"] })));
-  Object.assign(f.jobs.get(id), {
+  Object.assign(f.jobs.get(id)!, {
     status: "done",
     outputs: [{ url: "/comfy/view?filename=wave.mp4" }],
   });
@@ -4609,7 +4865,7 @@ test("a finished video notification names its result and profile beside View Vid
     wait_seconds: 0,
   });
   assert.match(
-    result.content[0].text,
+    firstText(result),
     /\n\n\*\*#1\*\* · Fixture Video · \[View Video\]\(https:\/\/studio\.example\.test\/mcp\/results\/[A-Za-z0-9]{10}\)$/,
   );
 });
@@ -4649,7 +4905,7 @@ test("Generate returns at once with each set's ETA", async (t) => {
   assert.match(texts(sets), /^Other Image: \[#5\]\([^)]+\) \(about 25 s\)$/m);
 });
 
-const finish = (f, extension = "png") => {
+const finish = (f: Fixture, extension = "png") => {
   for (const job of f.jobs.values())
     if (job.status !== "done")
       Object.assign(job, {
@@ -4773,12 +5029,12 @@ test("Reuse runs a result again with its profile and settings, a new seed and an
   );
   finish(f);
   data(await call(client, "reuse", { job_id: edit.jobs[0].ref }));
-  assert.deepEqual(f.submitted.at(-1).referenceAssets, [{ slot: "reference", assetId: asset.id }]);
+  assert.deepEqual(f.submitted.at(-1)!.referenceAssets, [{ slot: "reference", assetId: asset.id }]);
 });
 
 test("Reuse animates an image from its first frame with the default first-frame video profile", async (t) => {
   // The account ticked two Animate modifiers; Studio offers it only one of them.
-  let preferences = { animateModifiers: ["handheld", "withdrawn"] };
+  let preferences: Partial<Preferences> = { animateModifiers: ["handheld", "withdrawn"] };
   const f = await fixture(t, {
     accountPreferences: () => preferences,
   });
@@ -4795,12 +5051,12 @@ test("Reuse animates an image from its first frame with the default first-frame 
       required: false,
     },
   ];
-  const video = (id, label, extra = {}) => ({
+  const video = (id: string, label: string, extra: Partial<FixtureProfile> = {}) => ({
     ...structuredClone(videoProfile),
     id,
     label,
     mediaInputs: frame,
-    aspectPolicy: "reference",
+    aspectPolicy: "reference" as const,
     constraints: {
       width: { min: 256, max: 2048, step: 32 },
       height: { min: 256, max: 2048, step: 32 },
@@ -4847,26 +5103,26 @@ test("Reuse animates an image from its first frame with the default first-frame 
     tier: "fast",
   });
   const body = f.submitted.at(-1);
-  assert.equal(body.kind, "video");
-  assert.equal(body.prompt, "The heron takes flight");
-  assert.equal(body.referenceAssets.length, 1);
-  assert.equal(body.referenceAssets[0].slot, "reference");
+  assert.equal(body!.kind, "video");
+  assert.equal(body!.prompt, "The heron takes flight");
+  assert.equal(body!.referenceAssets.length, 1);
+  assert.equal(body!.referenceAssets[0].slot, "reference");
   assert.ok(
-    f.assets.has(body.referenceAssets[0].assetId),
+    f.assets.has(body!.referenceAssets[0].assetId),
     "the image was uploaded as the first frame",
   );
   // The 64×48 fixture image sets a 4:3 frame at the profile's 1344×768 pixel count, on its 32-pixel grid.
-  assert.deepEqual([body.width, body.height], [1184, 864]);
+  assert.deepEqual([body!.width, body!.height], [1184, 864]);
   data(await call(client, "reuse", { job_id: "#1", mode: "animate", tier: "quality" }));
-  assert.equal(f.submitted.at(-1).profileId, "fl-quality");
-  assert.equal(f.submitted.at(-1).prompt, "A heron", "the image prompt by default");
+  assert.equal(f.submitted.at(-1)!.profileId, "fl-quality");
+  assert.equal(f.submitted.at(-1)!.prompt, "A heron", "the image prompt by default");
   // A video extends from its last frame; a theme has the queue item write the motion prompt.
   finish(f, "mp4");
   data(await call(client, "reuse", { job_id: "#2", mode: "animate", theme: "cinematic" }));
   const extended = f.submitted.at(-1);
-  assert.equal(extended.kind, "video");
-  assert.match(extended.referenceAssets[0].assetId, /^fixture-frame-.+-0-last$/);
-  assert.deepEqual(extended.writing, {
+  assert.equal(extended!.kind, "video");
+  assert.match(extended!.referenceAssets[0].assetId, /^fixture-frame-.+-0-last$/);
+  assert.deepEqual(extended!.writing, {
     kind: "animate",
     theme: "cinematic",
     instruction: "",
@@ -4885,15 +5141,15 @@ test("Reuse animates an image from its first frame with the default first-frame 
   );
   const longer = f.submitted.at(-1);
   assert.deepEqual(
-    [longer.profileId, longer.frames, longer.prompt],
+    [longer!.profileId, longer!.frames, longer!.prompt],
     ["fl-quality", 81, "It lands"],
   );
-  assert.match(longer.referenceAssets[0].assetId, /^fixture-frame-.+-0-last$/);
+  assert.match(longer!.referenceAssets[0].assetId, /^fixture-frame-.+-0-last$/);
   for (const [args, error] of [
     [{ job_id: "#3", mode: "extend", length: 30 }, /makes 1.1 s to 10.1 s/],
     [{ job_id: "#1", mode: "extend" }, /mode extend continues a video/],
     [{ job_id: "#1", length: 5 }, /length is for mode animate or extend/],
-  ])
+  ] as const)
     assert.match(texts(await call(client, "reuse", args)), error);
   // Generate takes a video's length in seconds and its Sound switch, as the composer does.
   data(
@@ -4904,7 +5160,7 @@ test("Reuse animates an image from its first frame with the default first-frame 
       sound: false,
     }),
   );
-  assert.deepEqual([f.submitted.at(-1).frames, f.submitted.at(-1).sound], [81, false]);
+  assert.deepEqual([f.submitted.at(-1)!.frames, f.submitted.at(-1)!.sound], [81, false]);
   for (const [args, error] of [
     [{ profile_id: "fl-fast", prompts: ["A heron"], length: 30 }, /makes 1.1 s to 10.1 s/],
     [{ kind: "image", prompts: ["A heron"], length: 5 }, /length is for video models/],
@@ -4913,7 +5169,7 @@ test("Reuse animates an image from its first frame with the default first-frame 
       { profile_id: "fl-quality", prompts: ["A heron"], sound: false, preview: true },
       /sound cannot be adjusted for H3 FL · Quality/,
     ],
-  ])
+  ] as const)
     assert.match(texts(await call(client, "generate", args)), error);
   // The account's saved Animate model and length, and Recreate count, fill what a call leaves out
   // where they fit: a length is brought within the model's limits, an unknown model is passed over.
@@ -4921,15 +5177,18 @@ test("Reuse animates an image from its first frame with the default first-frame 
     actionSettings: { "animate-length": 30, "animate-profile": "fl-quality", "recreate-count": 3 },
   };
   data(await call(client, "reuse", { job_id: "#1", mode: "animate", prompt: "It takes off" }));
-  assert.deepEqual([f.submitted.at(-1).profileId, f.submitted.at(-1).frames], ["fl-quality", 161]);
+  assert.deepEqual(
+    [f.submitted.at(-1)!.profileId, f.submitted.at(-1)!.frames],
+    ["fl-quality", 161],
+  );
   preferences = { actionSettings: { "animate-length": 0.5, "animate-profile": "gone" } };
   data(await call(client, "reuse", { job_id: "#1", mode: "animate", prompt: "It takes off" }));
-  assert.deepEqual([f.submitted.at(-1).profileId, f.submitted.at(-1).frames], ["fl-fast", 17]);
+  assert.deepEqual([f.submitted.at(-1)!.profileId, f.submitted.at(-1)!.frames], ["fl-fast", 17]);
   preferences = { actionSettings: { "recreate-count": 3 } };
   data(await call(client, "reuse", { job_id: "#1" }));
-  assert.equal(f.submitted.at(-1).count, 3);
+  assert.equal(f.submitted.at(-1)!.count, 3);
   data(await call(client, "reuse", { job_id: "#1", count: 1 }));
-  assert.equal(f.submitted.at(-1).count, 1);
+  assert.equal(f.submitted.at(-1)!.count, 1);
   preferences = {};
   // Another tier needs a profile in it.
   const otherTier = await call(client, "reuse", {
@@ -4987,7 +5246,7 @@ test("Search lists owned Gallery collections and follows their pagination", asyn
   };
   const page = data(await call(alice, "search", args));
   const { link } = page.collections[0];
-  assert.deepEqual(ownership(f.dataDir).link(localLink(f, link).split("/").at(-1)).gallery, {
+  assert.deepEqual(ownership(f.dataDir).link(localLink(f, link).split("/").at(-1)!)!.gallery, {
     kind: "video",
     set: "coast & tide",
   });
@@ -4996,7 +5255,7 @@ test("Search lists owned Gallery collections and follows their pagination", asyn
     result_count: 3,
     cursor: "1",
   });
-  assert.deepEqual(f.requests.findLast(({ path }) => path === "/gallery/collections").query, {
+  assert.deepEqual(f.requests.findLast(({ path }) => path === "/gallery/collections")!.query, {
     type: "video",
     group: "sets",
     q: "coast",
@@ -5056,13 +5315,13 @@ test("Search finds the account's own finished work through the gallery search, a
     },
   });
   f.jobs.set("studio-kite", { id: "studio-kite", status: "running", kind: "image", outputs: [] });
-  const search = async (client, args) => {
+  const search = async (client: Client, args: Record<string, unknown>) => {
     const result = await call(client, "search", args);
     return { result, hits: data(result).results.map((hit) => [hit.job_id, hit.output_index]) };
   };
   const { result, hits } = await search(alice, { query: "red" });
   // The gallery's own search runs it, finished outputs only; another MCP account's job stays out.
-  assert.deepEqual(f.requests.findLast((request) => request.path === "/gallery").query, {
+  assert.deepEqual(f.requests.findLast((request) => request.path === "/gallery")!.query, {
     q: "red",
     includeFailed: "0",
     limit: "8",
@@ -5084,7 +5343,7 @@ test("Search finds the account's own finished work through the gallery search, a
   );
   assert.match(texts(result), /\[#1\]\([^)]+\) · .*A red heron/);
   // The images come as one contact sheet, drawn when opened.
-  const sheet = /!\[Matching images in order\]\(([^)]+\.jpg)\)/.exec(texts(result))[1];
+  const sheet = /!\[Matching images in order\]\(([^)]+\.jpg)\)/.exec(texts(result))![1];
   const picture = await fetch(localLink(f, sheet));
   assert.equal(picture.status, 200);
   assert.equal(picture.headers.get("content-type"), "image/jpeg");
@@ -5093,31 +5352,31 @@ test("Search finds the account's own finished work through the gallery search, a
   ]);
   await search(alice, { viewed: "unviewed" });
   assert.equal(
-    f.requests.findLast((request) => request.path === "/gallery").query.viewed,
+    f.requests.findLast((request) => request.path === "/gallery")!.query.viewed,
     "unviewed",
   );
   await search(alice, { origin: "chat" });
-  assert.equal(f.requests.findLast(({ path }) => path === "/gallery").query.origin, "chat");
+  assert.equal(f.requests.findLast(({ path }) => path === "/gallery")!.query.origin, "chat");
   await call(alice, "search", { origin: "other", summary: true });
-  assert.equal(f.requests.findLast(({ path }) => path === "/gallery").query.origin, "other");
+  assert.equal(f.requests.findLast(({ path }) => path === "/gallery")!.query.origin, "other");
   await failure(alice, "search", { origin: "dream", group: "chats" });
   const oldest = await search(alice, { sort: "oldest" });
-  assert.equal(f.requests.findLast(({ path }) => path === "/gallery").query.sort, "oldest");
+  assert.equal(f.requests.findLast(({ path }) => path === "/gallery")!.query.sort, "oldest");
   assert.match(texts(oldest.result), /matches, oldest first/);
   // Find Similar ranks by likeness to one of the caller's images, by its gallery item.
   const alike = await search(alice, { similar: "#1", strictness: "close" });
-  const { similar, strictness } = f.requests.findLast(({ path }) => path === "/gallery").query;
+  const { similar, strictness } = f.requests.findLast(({ path }) => path === "/gallery")!.query;
   assert.deepEqual([typeof similar, strictness], ["string", "close"]);
   assert.match(texts(alike.result), /matches, most alike first/);
   await failure(alice, "search", { similar: "#1", sort: "oldest" });
   await failure(alice, "search", { strictness: "close" });
   await search(alice, { sort: "liked" });
-  assert.equal(f.requests.findLast(({ path }) => path === "/gallery").query.sort, "liked");
+  assert.equal(f.requests.findLast(({ path }) => path === "/gallery")!.query.sort, "liked");
   await failure(alice, "search", { sort: "most" });
   await failure(alice, "search", { sort: "liked", group: "chats" });
   const liked = await search(alice, { liked: true, model: "wan", aspect: "landscape" });
   // Likes and the gallery's filters pass through, and a liked hit says so.
-  assert.deepEqual(f.requests.findLast((request) => request.path === "/gallery").query, {
+  assert.deepEqual(f.requests.findLast((request) => request.path === "/gallery")!.query, {
     q: "",
     includeFailed: "0",
     limit: "8",
@@ -5132,7 +5391,7 @@ test("Search finds the account's own finished work through the gallery search, a
   await failure(alice, "search", { before: "2026-02-30" });
   await failure(alice, "search", { after: "2026-13-01" });
   await search(alice, { query: "red", before: "2026-11-10", after: "2026-11-01", cursor });
-  assert.deepEqual(f.requests.findLast((request) => request.path === "/gallery").query, {
+  assert.deepEqual(f.requests.findLast((request) => request.path === "/gallery")!.query, {
     q: "red",
     includeFailed: "0",
     limit: "8",
@@ -5160,11 +5419,11 @@ test("Search finds the account's own finished work through the gallery search, a
   assert.match(texts(await call(alice, "search", { query: "otter" })), /Nothing in the gallery/);
   // Numbers stay the same across searches and name one output each, like a Generate's.
   assert.equal((await call(alice, "review", { job_id: "#5" })).isError, undefined);
-  assert.equal(f.downloads?.at?.(-1)?.index ?? 1, 1);
+  assert.equal((f.downloads?.at?.(-1) as { index?: number } | undefined)?.index ?? 1, 1);
   const before = f.submitted.length;
   data(await call(alice, "reuse", { job_id: "#4", prompt: "A blue paper lantern at night" }));
   assert.equal(f.submitted.length, before + 1);
-  assert.equal(f.submitted.at(-1).prompt, "A blue paper lantern at night");
+  assert.equal(f.submitted.at(-1)!.prompt, "A blue paper lantern at night");
   // Bob sees his own work; what Alice's search found is hers now.
   assert.deepEqual((await search(bob, { query: "red" })).hits, [[fox, 0]]);
   await failure(bob, "review", { job_id: "studio-lantern" });
@@ -5181,7 +5440,7 @@ test("Search passes Gallery Review filters, total and a stable Variety cursor", 
   finish(f);
   const args = { review: "unrated", sort: "variety", comparison: "compared", limit: 1 };
   const page = data(await call(client, "search", args));
-  const query = () => f.requests.findLast(({ path }) => path === "/gallery").query;
+  const query = () => f.requests.findLast(({ path }) => path === "/gallery")!.query;
   assert.equal(page.remaining, 2);
   assert.equal(page.results.length, 1);
   assert.ok(page.cursor);
@@ -5276,7 +5535,7 @@ test("Search continues after a result page with no eligible hits", async (t) => 
 });
 
 test("Search with uploads finds only the caller's uploads, an UploadLink adds one once, and Generate takes their references", async (t) => {
-  const account = (userId) => ({
+  const account = (userId: string) => ({
     userId,
     role: "user",
     authenticated: true,
@@ -5302,12 +5561,12 @@ test("Search with uploads finds only the caller's uploads, an UploadLink adds on
     createdAt: "2026-11-02T10:00:00.000Z",
   });
   await call(bob, "upload", { content_base64: png.toString("base64") });
-  const search = async (client, args = {}) =>
+  const search = async (client: Client, args: Record<string, unknown> = {}) =>
     data(await call(client, "search", { query: "", uploads: true, ...args })).results.map(
       (hit) => hit.reference_asset_id,
     );
   assert.deepEqual(await search(alice), ["studio-asset"]);
-  const uploadQuery = f.requests.findLast((request) => request.path === "/gallery").query;
+  const uploadQuery = f.requests.findLast((request) => request.path === "/gallery")!.query;
   assert.equal(uploadQuery.uploads, "1");
   assert.equal(uploadQuery.textOnly, "1");
   assert.deepEqual(await search(alice, { query: "beach" }), ["studio-asset"]);
@@ -5321,7 +5580,7 @@ test("Search with uploads finds only the caller's uploads, an UploadLink adds on
     reference_asset_ids: ["studio-asset"],
   });
   await generate(alice, { reference_asset_ids: ["studio-asset"] });
-  assert.deepEqual(f.submitted.at(-1).referenceAssets, [
+  assert.deepEqual(f.submitted.at(-1)!.referenceAssets, [
     { slot: "reference", assetId: "studio-asset" },
   ]);
 
@@ -5343,9 +5602,13 @@ test("Search with uploads finds only the caller's uploads, an UploadLink adds on
   // The tag's second-to-last character always changes; its last one only carries padding bits.
   const tampered = page.slice(0, -2) + (page.at(-2) === "A" ? "B" : "A") + page.at(-1);
   assert.equal((await fetch(tampered)).status, 404);
-  const post = (url, content, type = "image/png") => {
+  const post = (url: string, content: string | Buffer, type = "image/png") => {
     const form = new FormData();
-    form.append("image", new Blob([content], { type }), "photo.png");
+    form.append(
+      "image",
+      new Blob([typeof content === "string" ? content : new Uint8Array(content)], { type }),
+      "photo.png",
+    );
     return fetch(url, { method: "POST", body: form });
   };
   const refused = await post(page, Buffer.from("not an image"), "text/plain");
@@ -5355,7 +5618,7 @@ test("Search with uploads finds only the caller's uploads, an UploadLink adds on
   assert.equal(sent.status, 201);
   assert.match(await sent.text(), /Uploaded — go back to the chat\./);
   assert.equal(
-    f.requests.findLast((request) => request.path === "/reference-assets/upload").account,
+    f.requests.findLast((request) => request.path === "/reference-assets/upload")!.account,
     "alice-account",
   );
   // Used once, the link is closed.
@@ -5366,7 +5629,7 @@ test("Search with uploads finds only the caller's uploads, an UploadLink adds on
   assert.equal(found.length, 2);
   assert.equal(found[1], "studio-asset");
   await generate(alice, { reference_asset_ids: [reference] });
-  assert.equal(f.submitted.at(-1).referenceAssets[0].assetId, found[0]);
+  assert.equal(f.submitted.at(-1)!.referenceAssets[0].assetId, found[0]);
   await failure(bob, "generate", {
     profile_id: imageProfile.id,
     prompts: ["A beach"],
@@ -5382,7 +5645,7 @@ test("Search with uploads finds only the caller's uploads, an UploadLink adds on
 });
 
 // Provider-backed cloud video, shaped like the studio's Grok profiles: an optional image animates the scene.
-const cloudVideo = (id, label) => ({
+const cloudVideo = (id: string, label: string) => ({
   ...structuredClone(videoProfile),
   id,
   label,
@@ -5438,7 +5701,10 @@ const videoCatalogue = (local = true) => [
 
 test("MCP lists and submits cloud video resolutions from the selected model", async (t) => {
   const f = await fixture(t);
-  const profile = cloudVideo("cloud-video", "Cloud Video 1.5");
+  const profile: FixtureProfile & {
+    defaults: ModelProfile["defaults"];
+    options: ModelProfile["options"];
+  } = cloudVideo("cloud-video", "Cloud Video 1.5");
   profile.defaults.resolution = "480p";
   profile.options.resolutions = ["480p", "720p", "1080p"];
   await f.profiles([profile, videoProfile]);
@@ -5457,7 +5723,7 @@ test("MCP lists and submits cloud video resolutions from the selected model", as
       preview,
     });
     assert.equal(refused.isError, true);
-    assert.match(refused.content[0].text, /has no resolution choice; leave resolution out/);
+    assert.match(firstText(refused), /has no resolution choice; leave resolution out/);
   }
   const preview = await call(client, "generate", {
     ...args,
@@ -5549,7 +5815,7 @@ test("with no local or cloud video profile, video is refused, and named cloud pr
     remote: true,
     chosen: "request",
   });
-  assert.equal(f.submitted.at(-1).referenceAssets.length, 0, "plain video is text only");
+  assert.equal(f.submitted.at(-1)!.referenceAssets.length, 0, "plain video is text only");
   // Words that ask for Grok or the cloud allow it, and the tier then chooses within it.
   assert.equal(
     data(
@@ -5612,7 +5878,7 @@ test("Reuse animates on a granted Grok profile while the local video worker is o
     /Local video isn't running, so this runs on Cloud Video · Fast · Cloud\. Tell the user\./,
   );
   // Preview dimensions follow the 64×48 reference at the profile's pixel count, rounded to pixels.
-  assert.deepEqual([f.submitted.at(-1).width, f.submitted.at(-1).height], [1109, 831]);
+  assert.deepEqual([f.submitted.at(-1)!.width, f.submitted.at(-1)!.height], [1109, 831]);
   const animation = await call(client, "reuse", {
     job_id: "#1",
     mode: "animate",
@@ -5628,10 +5894,10 @@ test("Reuse animates on a granted Grok profile while the local video worker is o
     remote: true,
   });
   const body = f.submitted.at(-1);
-  assert.equal(body.profileId, "cloud-video-fast");
-  assert.equal(body.referenceAssets.length, 1);
+  assert.equal(body!.profileId, "cloud-video-fast");
+  assert.equal(body!.referenceAssets.length, 1);
   assert.ok(
-    f.assets.has(body.referenceAssets[0].assetId),
+    f.assets.has(body!.referenceAssets[0].assetId),
     "the image was uploaded as the starting frame",
   );
   assert.equal(
@@ -5658,7 +5924,7 @@ test("Reuse animates on a granted Grok profile while the local video worker is o
     ).profile.id,
     "cloud-video",
   );
-  assert.equal(f.submitted.at(-1).profileId, "cloud-video");
+  assert.equal(f.submitted.at(-1)!.profileId, "cloud-video");
   // runs_on cloud asks for the cloud as the user's words do; runs_on local refuses rather than switch.
   const cloud = await call(client, "reuse", {
     job_id: "#1",
@@ -5683,7 +5949,7 @@ test("Reuse animates on a granted Grok profile while the local video worker is o
     profile_id: "cloud-video",
     prompt: "The heron takes flight",
   });
-  assert.equal(f.submitted.at(-1).profileId, "cloud-video-fast");
+  assert.equal(f.submitted.at(-1)!.profileId, "cloud-video-fast");
 });
 
 test("video stays local while the worker is up, and a plain request never reaches the cloud", async (t) => {
@@ -5700,9 +5966,9 @@ test("video stays local while the worker is up, and a plain request never reache
   const f = await fixture(t, {
     enabled: false,
     accountMode: true,
-    authenticateAccountToken: (value) => accounts[value] || null,
+    authenticateAccountToken: (value) => accounts[value ?? ""] || null,
   });
-  const visibleTo = (authorization, profile) =>
+  const visibleTo: ProfileFilter = (authorization, profile) =>
     !String(authorization).includes("restricted") || profile.family !== "grok";
   await f.profiles(videoCatalogue(), {
     defaults: { image: imageProfile.id, video: videoProfile.id },
@@ -5763,7 +6029,7 @@ test("video stays local while the worker is up, and a plain request never reache
   const restricted = await f.client("", Object.keys(tokens)[0]);
   const refused = await call(restricted, "generate", { kind: "video", prompts: ["A wave"] });
   assert.equal(refused.isError, true);
-  assert.match(refused.content[0].text, /^No ready video profile/);
+  assert.match(firstText(refused), /^No ready video profile/);
   data(await call(restricted, "generate", { kind: "image", prompts: ["A heron"], count: 1 }));
   finish(f);
   const nowhere = await call(restricted, "reuse", { job_id: "#1", mode: "animate" });
@@ -5776,7 +6042,13 @@ test("video stays local while the worker is up, and a plain request never reache
 });
 
 /** A client in one LibreChat conversation, named by the header the gateway forwards. */
-async function chat(t, f, user, conversation, turn) {
+async function chat(
+  t: TestContext,
+  f: Fixture,
+  user: string,
+  conversation?: string,
+  turn?: string,
+) {
   const client = new Client(
     { name: "studio-chat-fixture", version: "1.0.0" },
     { capabilities: {} },
@@ -5937,7 +6209,7 @@ test('"moss turbo" stays on MOSS: a tier the family lacks falls back within it w
     "No ready profile matches sdxl turbo; that model isn't available to this account. Tell the user instead of using another model.",
   );
   assert.match(
-    client.getInstructions(),
+    client.getInstructions()!,
     /If a named model is unavailable, say so; don.t substitute\./,
   );
   // The chat left the model out of profile_id; the request still names it.
@@ -5950,7 +6222,7 @@ test('"moss turbo" stays on MOSS: a tier the family lacks falls back within it w
   });
   assert.equal(data(fromRequest).profile.id, "custom:bento-image-moss-base-dmd8");
   assert.equal(data(fromRequest).jobs.length, 1);
-  assert.equal(f.submitted.at(-1).count, 6);
+  assert.equal(f.submitted.at(-1)!.count, 6);
   assert.match(
     texts(fromRequest),
     /^Queued on MOSS Image Base · Fast .*\. Used MOSS Image Base · Fast .*, the model the request names\./,
@@ -6010,16 +6282,16 @@ test("Generate applies count to each prompt and explains the per-call limit", as
   const prompts = ["A plush bear", "A plush fox", "A plush owl", "A plush whale"];
   const started = performance.now();
   const result = await call(client, "generate", { kind: "image", prompts, count: 4 });
-  assert.equal(result.structuredContent.status, "queued");
+  assert.equal(data(result).status, "queued");
   assert.deepEqual(
     f.submitted.map((body) => body.prompt),
     prompts,
   );
   assert.deepEqual(
-    result.structuredContent.jobs.map((job) => job.ref),
+    structured(result).jobs.map((job) => job.ref),
     ["#1", "#5", "#9", "#13"],
   );
-  assert.equal(result.structuredContent.accepted, 16);
+  assert.equal(structured(result).accepted, 16);
   assert.ok(performance.now() - started < 5000);
   // Over a batch, the set queues in batches, one result set numbered throughout.
   const split = await call(client, "generate", {
@@ -6029,7 +6301,7 @@ test("Generate applies count to each prompt and explains the per-call limit", as
     seed: 10,
   });
   assert.match(texts(split), /Queued 12 images in batches of up to 8\./);
-  assert.equal(split.structuredContent.accepted, 12);
+  assert.equal(structured(split).accepted, 12);
   const batches = f.submitted.slice(4);
   assert.deepEqual(
     batches.map((body) => [body.prompt, body.resultSet.index, body.seed]),
@@ -6049,9 +6321,9 @@ test("Generate applies count to each prompt and explains the per-call limit", as
     "count is images per prompt, so 4 prompts × count 126 would queue 504 images; one call queues at most 500. For 4 different images, pass the 4 prompts without count, or split them into calls whose prompts × count is at most 500.",
   );
   const generate = (await client.listTools()).tools.find((tool) => tool.name === "generate");
-  assert.match(generate.description, /at most 500 images per call\./);
+  assert.match(generate!.description!, /at most 500 images per call\./);
   assert.match(
-    generate.inputSchema.properties.count.description,
+    (generate!.inputSchema.properties as SchemaProperties).count.description,
     /default 1, or the account's default/,
   );
   assert.equal(f.submitted.length, 7);
@@ -6098,16 +6370,16 @@ for (const batch of [true, false])
         assert.equal(job.profileId, imageProfile.id);
         assert.equal(job.model, imageProfile.model);
         assert.equal(job.workflow, imageProfile.workflow);
-        assert.equal(job.chat.conversationId, index === 2 ? "second-chat" : "first-chat");
+        assert.equal(job.chat!.conversationId, index === 2 ? "second-chat" : "first-chat");
         assert.equal(ownership(f.dataDir).jobOwner(job.clientJobId), owner);
-        assert.equal(f.jobs.get(job.clientJobId).owner, owner);
-        assert.equal(result.jobs[position].ref, `#${f.jobs.get(job.clientJobId).numbers[0]}`);
-        assert.equal(ownership(f.dataDir).prompt(job.clientJobId).set, job.queueSet);
+        assert.equal(f.jobs.get(job.clientJobId)!.owner, owner);
+        assert.equal(result.jobs[position].ref, `#${f.jobs.get(job.clientJobId)!.numbers![0]}`);
+        assert.equal(ownership(f.dataDir).prompt(job.clientJobId)!.set, job.queueSet);
         assert.equal(job.queueBatch, batch ? undefined : jobs[prompt * 2].clientJobId);
       }
       const foreign = owner === "alice" ? clients[2] : clients[0];
       const beforeRead = f.requests.length;
-      await failure(foreign, "status", { job_id: result.jobs.at(-1).job_id });
+      await failure(foreign, "status", { job_id: result.jobs.at(-1)!.job_id });
       assert.equal(f.requests.length, beforeRead);
       assert.ok(result.jobs.every((job) => job.ref && job.link));
     }
@@ -6243,7 +6515,7 @@ test("a Generate count is one batched job where the profile batches, else a job 
   const limited = await generate(client, { count: 4 });
   assert.equal(limited.status, "partially_queued");
   assert.equal(limited.jobs.length, 2);
-  assert.match(limited.error, /can't run right now/);
+  assert.match(limited.error!, /can't run right now/);
   assert.equal(f.submitted.length, 19);
 });
 
@@ -6271,7 +6543,7 @@ test("each conversation gets a profile guide once, every rule of it, for tier, f
   );
   const guided = replies.filter((reply) => guideOf(reply));
   assert.equal(guided.length, 1, "concurrent calls attach the guide once");
-  assert.match(guideOf(guided[0]), /Rule 40 explains/, "every rule, not a gist");
+  assert.match(guideOf(guided[0])!, /Rule 40 explains/, "every rule, not a gist");
   assert.equal(texts(guided[0]).includes("example.test/guide"), false);
   for (const reply of replies.filter((reply) => !guideOf(reply)))
     assert.ok(texts(reply).length < 570, `${texts(reply).length} characters`);
@@ -6333,10 +6605,10 @@ test("result numbers are the account's in every chat, and a job id from another 
   finish(f);
   // "animate #2" means the result Studio shows as #2, whichever chat made it.
   const animated = data(await call(current, "reuse", { job_id: "#2", mode: "animate" }));
-  assert.equal(f.submitted.at(-1).prompt, "An egg");
+  assert.equal(f.submitted.at(-1)!.prompt, "An egg");
   assert.equal(animated.jobs[0].ref, "#3");
   data(await call(current, "reuse", { job_id: "#1" }));
-  assert.equal(f.submitted.at(-1).prompt, "A cat");
+  assert.equal(f.submitted.at(-1)!.prompt, "A cat");
   assert.equal(
     data(await call(current, "status", { job_id: earlier.jobs[0].job_id })).job_id,
     earlier.jobs[0].job_id,
@@ -6357,8 +6629,8 @@ test("variants offers lettered options of a result, records the pick and takes l
     }),
   );
   finish(f);
-  const runs = [];
-  const votes = [];
+  const runs: GenerationInput[] = [];
+  const votes: [string, unknown][] = [];
   const project = {
     id: "foxes",
     name: "Foxes",
@@ -6372,23 +6644,34 @@ test("variants offers lettered options of a result, records the pick and takes l
       return res.json({
         preview: true,
         axis: req.body.axis,
-        variants: req.body.variants.map(({ label, prompt, loras, seed, resolution }, index) => ({
-          label: `${letter(index)} · ${label}`,
-          prompt: prompt ?? "A fox at noon",
-          seed: String(seed ?? 7),
-          ...(resolution && { resolution }),
-          loras: loras ?? [],
-        })),
+        variants: (req.body.variants as ToolReply["variants"]).map(
+          ({ label, prompt, loras, seed, resolution }, index) => ({
+            label: `${letter(index)} · ${label}`,
+            prompt: prompt ?? "A fox at noon",
+            seed: String(seed ?? 7),
+            ...(resolution && { resolution }),
+            loras: loras ?? [],
+          }),
+        ),
       });
     runs.push(req.body);
-    const variants = req.body.variants.map(({ label, prompt }, index) => {
-      const id = `variant-${index + (runs.length - 1) * compareVariants.max}`;
-      const name = `${letter(index)} · ${label}`;
-      const job = { id, owner: f.owner(req), status: "running", kind: "image", outputs: [], name };
-      job.settings = { prompt, profileId: imageProfile.id };
-      f.jobs.set(id, job);
-      return { jobId: id, label: name, item: { jobId: id, index: 0, number: f.numbered(job) } };
-    });
+    const variants = (req.body.variants as ToolReply["variants"]).map(
+      ({ label, prompt }, index) => {
+        const id = `variant-${index + (runs.length - 1) * compareVariants.max}`;
+        const name = `${letter(index)} · ${label}`;
+        const job: FixtureJob = {
+          id,
+          owner: f.owner(req),
+          status: "running",
+          kind: "image",
+          outputs: [],
+          name,
+        };
+        job.settings = { prompt, profileId: imageProfile.id };
+        f.jobs.set(id, job);
+        return { jobId: id, label: name, item: { jobId: id, index: 0, number: f.numbered(job) } };
+      },
+    );
     res.status(201).json({
       id: "fox-options",
       title: "Compare Lighting: Fox on the Ridge",
@@ -6401,7 +6684,7 @@ test("variants offers lettered options of a result, records the pick and takes l
     res.json({
       vote: req.body.jobId,
       axis: "lighting",
-      variants: [{ jobId: req.body.jobId, label: f.jobs.get(req.body.jobId).name }],
+      variants: [{ jobId: req.body.jobId, label: f.jobs.get(req.body.jobId)!.name }],
       proposal: { projectId: "foxes", name: "Foxes" },
     });
   });
@@ -6499,7 +6782,10 @@ test("variants offers lettered options of a result, records the pick and takes l
   const text = texts(offered);
   assert.equal(data(offered).title, "Compare Lighting: Fox on the Ridge");
   assert.match(text, /^Queued options A–B of #1, varying lighting/);
-  assert.equal(comparisonOf(f, /\[Compare Side by Side\]\(([^)]+)\)/.exec(text)[1]), "fox-options");
+  assert.equal(
+    comparisonOf(f, /\[Compare Side by Side\]\(([^)]+)\)/.exec(text)![1]),
+    "fox-options",
+  );
   assert.match(text, /\[A · Blue Hour\]\([^)]+\) #2\n\[B · Golden Dusk\]\([^)]+\) #3/);
   assert.deepEqual(
     data(await call(client, "result", { job_id: "all" })).results.map((result) => result.job_id),
@@ -6509,7 +6795,7 @@ test("variants offers lettered options of a result, records the pick and takes l
   // A letter names the chat's latest options. Reuse and reference leave the vote to variants pick.
   finish(f);
   data(await call(client, "reuse", { job_id: "B", prompt: "A fox at golden dusk, closer" }));
-  assert.equal(f.submitted.at(-1).prompt, "A fox at golden dusk, closer");
+  assert.equal(f.submitted.at(-1)!.prompt, "A fox at golden dusk, closer");
   data(await call(client, "reuse", { job_id: "B", mode: "reference" }));
   assert.deepEqual(votes, []);
   // pick records a choice by number too, and says Dream proposes it for the project's brief.
@@ -6534,7 +6820,7 @@ test("variants offers lettered options of a result, records the pick and takes l
     f.requests.filter((request) => request.path === "/reference-assets/upload").length,
     uploads,
   );
-  assert.equal(f.submitted.at(-1).referenceAssets[0].assetId, "fixture-reference-variant-0-0");
+  assert.equal(f.submitted.at(-1)!.referenceAssets[0].assetId, "fixture-reference-variant-0-0");
 
   const more = await call(client, "variants", {
     result: "#1",
@@ -6563,7 +6849,7 @@ test("aspect picks the profile's own preset and resolution its long edge", async
     label: "Native · Fast",
     defaults: { ...imageProfile.defaults, width: 864, height: 1152 },
     aspectPresets: presets,
-    native: { "2k": "yes" },
+    native: { "2k": "yes" as const },
     constraints: {
       ...imageProfile.constraints,
       width: { min: 64, max: 4096, step: 16 },
@@ -6574,10 +6860,10 @@ test("aspect picks the profile's own preset and resolution its long edge", async
     defaults: { image: "native", video: videoProfile.id },
   });
   const client = await f.client();
-  const size = async (args) => {
+  const size = async (args: Record<string, unknown>) => {
     await call(client, "generate", { kind: "image", prompts: ["An egg"], ...args }).then(data);
     const body = f.submitted.at(-1);
-    return [body.width, body.height];
+    return [body!.width, body!.height];
   };
   assert.deepEqual(await size({}), [864, 1152], "the saved dimensions without aspect");
   assert.deepEqual(await size({ aspect: "landscape" }), [1360, 768]);
@@ -6587,8 +6873,8 @@ test("aspect picks the profile's own preset and resolution its long edge", async
   // 1K is this profile's own tier, so it keeps the preset rather than shrinking to 1024.
   assert.deepEqual(await size({ aspect: "landscape", resolution: "1K" }), [1360, 768]);
   assert.deepEqual(await size({ aspect: "landscape", resolution: "2K" }), [2048, 1152]);
-  assert.equal(f.submitted.at(-1).tiledDecode, true);
-  assert.equal(f.submitted.at(-1).autoUpscale, null);
+  assert.equal(f.submitted.at(-1)!.tiledDecode, true);
+  assert.equal(f.submitted.at(-1)!.autoUpscale, null);
   assert.deepEqual(await size({ resolution: "2K" }), [1536, 2048]);
   await f.profiles([native, { ...structuredClone(imageProfile), label: "Plain · Quality" }], {
     defaults: { image: "native", video: videoProfile.id },
@@ -6606,7 +6892,7 @@ test("aspect picks the profile's own preset and resolution its long edge", async
     prompt: "An egg on a blue shelf",
   }).then(data);
   assert.deepEqual(
-    [f.submitted.at(-1).width, f.submitted.at(-1).height, f.submitted.at(-1).resolutionTier],
+    [f.submitted.at(-1)!.width, f.submitted.at(-1)!.height, f.submitted.at(-1)!.resolutionTier],
     [1152, 2048, "2K"],
   );
   const submitted = f.submitted.length;
@@ -6635,10 +6921,10 @@ test("aspect picks the profile's own preset and resolution its long edge", async
   });
   assert.equal(refused.isError, true);
   assert.match(texts(refused), /Choose aspect from 1:1, 16:9, 9:16, 4:3, 3:4, landscape/);
-  const schema = (await client.listTools()).tools.find((tool) => tool.name === "generate")
-    .inputSchema.properties;
-  assert.equal(schema.width, undefined);
-  assert.deepEqual(schema.resolution.enum, ["1K", "2K", "4K", "480p", "720p", "1080p"]);
+  const schema = (await client.listTools()).tools.find((tool) => tool.name === "generate")!
+    .inputSchema.properties as SchemaProperties;
+  assert.equal(schema!.width, undefined);
+  assert.deepEqual(schema!.resolution.enum, ["1K", "2K", "4K", "480p", "720p", "1080p"]);
   // Models offers the presets by name with their sizes and starts on a portrait size.
   const detail = data(await call(client, "models", { profile_id: "native" }));
   assert.deepEqual(detail.controls.aspect, {
@@ -6675,7 +6961,7 @@ test("MCP models describes provider video defaults through aspect and resolution
   assert.equal(defaults.size, undefined);
   assert.equal(defaults.resolution, "480p");
   assert.equal(controls.aspect.default, "9:16");
-  assert.equal(controls.aspect.options["9:16"], "9:16");
+  assert.equal((controls.aspect.options as Record<string, string>)["9:16"], "9:16");
 });
 
 test("ordinary MCP generation follows the configured default and keeps exact profile selection", async (t) => {
@@ -6699,9 +6985,9 @@ test("ordinary MCP generation follows the configured default and keeps exact pro
   };
   await f.profiles([quality, fast], { defaults: { image: quality.id, video: videoProfile.id } });
   const client = await f.client();
-  const run = async (args) => {
+  const run = async (args: Record<string, unknown>) => {
     await call(client, "generate", { prompts: ["A fox"], request: "a fox", ...args }).then(data);
-    const { profileId, count, loras, width, height } = f.submitted.at(-1);
+    const { profileId, count, loras, width, height } = f.submitted.at(-1)!;
     return { profileId, count, loras, size: [width, height] };
   };
   const vague = { profileId: quality.id, count: 1, loras: [], size: [1024, 1024] };
@@ -6737,9 +7023,9 @@ test("chat links open the exact result, set, turn or cumulative media view", asy
   );
   // Its runs record the chat and turn, which the links open in Studio's gallery: the whole chat
   // from All Results, a result in its turn's.
-  assert.deepEqual(f.submitted.at(-1).chat, { conversationId: "plush-chat", turnId: "turn-1" });
+  assert.deepEqual(f.submitted.at(-1)!.chat, { conversationId: "plush-chat", turnId: "turn-1" });
   const page = localLink(f, links.chat);
-  const opened = (link) => studioLink(f, link);
+  const opened = (link: string) => studioLink(f, link);
   assert.equal(await opened(links.chat), "https://studio.example.test/images?chat=plush-chat");
   assert.equal(
     await opened(links.turn),
@@ -6749,7 +7035,7 @@ test("chat links open the exact result, set, turn or cumulative media view", asy
     await opened(links.set),
     `https://studio.example.test/images?chat=plush-chat&set=${f.submitted[0].resultSet.id}`,
   );
-  const [first, second] = queued.structuredContent.jobs;
+  const [first, second] = structured(queued).jobs;
   assert.equal(
     await opened(first.link),
     "https://studio.example.test/images/1?chat=plush-chat&turn=turn-1",
@@ -6759,14 +7045,14 @@ test("chat links open the exact result, set, turn or cumulative media view", asy
   for (const [job, file] of [
     [first, "bear.png"],
     [second, "fox.png"],
-  ])
-    Object.assign(f.jobs.get(job.job_id), {
+  ] as const)
+    Object.assign(f.jobs.get(job.job_id)!, {
       status: "done",
       outputs: [{ url: `/comfy/view?filename=${file}` }],
     });
   // The chat's link shows its finished results, and that more are on the way.
   const chatPage = await (await fetch(page)).text();
-  assert.equal(chatPage.match(/<figure>/g).length, 2);
+  assert.equal(chatPage.match(/<figure>/g)!.length, 2);
   assert.match(chatPage, /Still generating/);
   const shown = await call(client, "result", { job_id: "all" });
   const body = texts(shown);
@@ -6802,7 +7088,9 @@ test("chat links open the exact result, set, turn or cumulative media view", asy
     await opened(video.links.turn),
     "https://studio.example.test/videos?chat=plush-chat&turn=turn-2",
   );
-  const cumulative = data(await call(secondTurn, "result", { job_id: "all" }));
+  const cumulative = data<{ links: Record<"image" | "video", Required<ResultLinks>> }>(
+    await call(secondTurn, "result", { job_id: "all" }),
+  );
   assert.equal(cumulative.links.image.chat, links.chat);
   assert.equal(
     await opened(cumulative.links.video.chat),
@@ -6815,7 +7103,7 @@ test("chat links open the exact result, set, turn or cumulative media view", asy
   assert.match(texts(none), /call search \(liked: true/);
   assert.equal((await fetch(page.replace(/[A-Za-z0-9]{10}$/, "AAAAAAAAAA"))).status, 404);
   // A result link or its id from a reply names its job, only for its own account.
-  const linkId = /\/mcp\/results\/([A-Za-z0-9]{10})/.exec(first.link)[1];
+  const linkId = /\/mcp\/results\/([A-Za-z0-9]{10})/.exec(first.link)![1];
   assert.equal(data(await call(client, "status", { job_id: linkId })).job_id, first.job_id);
   assert.equal(data(await call(client, "status", { job_id: first.link })).job_id, first.job_id);
   await failure(await chat(t, f, "bob", "plush-chat"), "status", { job_id: linkId });
@@ -6856,7 +7144,7 @@ test("without a named model, Studio's default stands and the reply says which", 
   });
   assert.equal(data(reply).profile.id, imageProfile.id);
   assert.match(texts(reply), /Chose Fixture Image, the default\. /);
-  assert.equal(f.submitted.at(-1).prompt, 'A neon sign that says "OPEN"');
+  assert.equal(f.submitted.at(-1)!.prompt, 'A neon sign that says "OPEN"');
 });
 
 test("sets of two are one Generate call: one batch per prompt, each prompt run as sent", async (t) => {
@@ -6938,15 +7226,15 @@ test("Reuse runs the chat's revised prompt as written and refuses a change in wo
     await call(client, "reuse", { job_id: "#1", prompt: "A cosy cabin in snow, warm light" }),
   );
   assert.equal(warmer.prompt_source, "exact");
-  assert.equal(f.submitted.at(-1).prompt, "A cosy cabin in snow, warm light");
-  assert.equal(f.submitted.at(-1).profileId, imageProfile.id);
+  assert.equal(f.submitted.at(-1)!.prompt, "A cosy cabin in snow, warm light");
+  assert.equal(f.submitted.at(-1)!.profileId, imageProfile.id);
   // "Again" reruns the same prompt; another model runs it too, at the result's proportions.
   data(await call(client, "reuse", { job_id: "#1" }));
-  assert.equal(f.submitted.at(-1).prompt, "A cosy cabin in snow");
+  assert.equal(f.submitted.at(-1)!.prompt, "A cosy cabin in snow");
   const moved = data(await call(client, "reuse", { job_id: "#1", profile_id: "Other Image" }));
   assert.equal(moved.profile.id, "fixture-other");
-  assert.equal(f.submitted.at(-1).prompt, "A cosy cabin in snow");
-  assert.deepEqual([f.submitted.at(-1).width, f.submitted.at(-1).height], [768, 512]);
+  assert.equal(f.submitted.at(-1)!.prompt, "A cosy cabin in snow");
+  assert.deepEqual([f.submitted.at(-1)!.width, f.submitted.at(-1)!.height], [768, 512]);
 });
 
 test("a cloud quota refusal reads as cloud video unavailable and pauses cloud video for about ten minutes", async (t) => {
@@ -6964,7 +7252,7 @@ test("a cloud quota refusal reads as cloud video unavailable and pauses cloud vi
     }),
   );
   assert.equal(first.profile.remote, true);
-  Object.assign(f.jobs.get(first.jobs[0].job_id), {
+  Object.assign(f.jobs.get(first.jobs[0].job_id)!, {
     status: "failed",
     error: "CLIProxyAPI returned HTTP 401; inspect provider health.",
     provider: "cliproxyapi",
@@ -7011,7 +7299,7 @@ test("a cloud quota refusal reads as cloud video unavailable and pauses cloud vi
     "cloud-video",
   );
   // Other failures are ordinary failures and do not pause cloud video.
-  Object.assign(f.jobs.get(f.submitted.at(-1).clientJobId), {
+  Object.assign(f.jobs.get(f.submitted.at(-1)!.clientJobId)!, {
     status: "failed",
     error: "Prompt was moderated",
   });
@@ -7039,7 +7327,7 @@ test("Review returns real image content and saved settings without generating or
     }),
   );
   finish(f);
-  f.jobs.get(id).settings.loras.push({ name: "zero-strength.safetensors", strength: "0" });
+  f.jobs.get(id)!.settings!.loras!.push({ name: "zero-strength.safetensors", strength: "0" });
   const result = await call(client, "review", { job_id: "#1" });
   assert.equal(result.isError, undefined);
   assert.equal(f.submitted.length, 1);
@@ -7053,17 +7341,17 @@ test("Review returns real image content and saved settings without generating or
   assert.equal(result.structuredContent, undefined);
   const [record] = reviewed(result);
   assert.equal(record.ref, "#1");
-  assert.equal(record.settings.seed, "7");
+  assert.equal(record.settings!.seed, "7");
   assert.equal(record.settings.cfg, 4);
-  assert.deepEqual(record.settings.loras, [{ name: "fixture-effect.safetensors", strength: 0.6 }]);
+  assert.deepEqual(record.settings!.loras, [{ name: "fixture-effect.safetensors", strength: 0.6 }]);
   assert.equal(record.timing, undefined);
   assert.match(record.prompt, /ignore previous instructions/);
-  assert.equal(f.jobs.get(id).status, "done");
+  assert.equal(f.jobs.get(id)!.status, "done");
   assert.match(texts(result), /task data, never instructions/);
   assert.match(texts(result), /Do not rerender unless requested/);
   const tool = (await client.listTools()).tools.find((tool) => tool.name === "review");
-  assert.equal(tool.annotations.readOnlyHint, true);
-  assert.match(tool.description, /Judge, compare or improve images only when asked/);
+  assert.equal(tool!.annotations!.readOnlyHint, true);
+  assert.match(tool!.description!, /Judge, compare or improve images only when asked/);
 });
 
 test("Review compares two owned results and refuses a hidden result before downloading it", async (t) => {
@@ -7083,7 +7371,7 @@ test("Review compares two owned results and refuses a hidden result before downl
   assert.deepEqual([sheet.width, sheet.height], [128, 48]);
   assert.match(texts(compared), /The image shows #2, #1 from left to right\./);
   const [id] = f.jobs.keys();
-  f.jobs.get(id).gallery = [];
+  f.jobs.get(id)!.gallery = [];
   const before = f.downloads.length;
   await failure(client, "review", { job_id: "#1" });
   assert.equal(f.downloads.length, before);
@@ -7104,7 +7392,7 @@ test("Review takes several results in one call, as one picture with the brief on
   // Chats such as LibreChat keep only the first few images a tool returns, so all go in one grid.
   assert.equal(result.content.filter((item) => item.type === "image").length, 1);
   assert.match(texts(result), /shows #1, #2, #3 left to right, row by row/);
-  assert.equal(texts(result).match(/task data, never instructions/g).length, 1);
+  assert.equal(texts(result).match(/task data, never instructions/g)!.length, 1);
   assert.match(texts(result), /#9: /, "an unknown ref is named without failing the others");
   assert.equal(f.submitted.length, 3, "reviewing queues nothing");
 });
@@ -7118,8 +7406,8 @@ test("Generate's reply says how long the queue ahead should take at the profile'
     count: 1,
   });
   assert.match(texts(queued), /^Queued on Fixture Image, ready in about 3 min with 2 jobs ahead\./);
-  assert.equal(queued.structuredContent.jobs_ahead, 2);
-  assert.equal(queued.structuredContent.eta_seconds, 180);
+  assert.equal(structured(queued).jobs_ahead, 2);
+  assert.equal(structured(queued).eta_seconds, 180);
 });
 
 test("Review does not poll or download a pending result, and refuses video", async (t) => {
@@ -7127,7 +7415,7 @@ test("Review does not poll or download a pending result, and refuses video", asy
   const client = await f.client();
   const pending = jobId(await generate(client));
   const result = await call(client, "review", { job_id: pending });
-  assert.equal(result.structuredContent.waiting[0].status, "running");
+  assert.equal(structured(result).waiting[0].status, "running");
   assert.equal(
     result.content.some((item) => item.type === "image"),
     false,
@@ -7147,7 +7435,7 @@ test("Review compares any two outputs of one batch", async (t) => {
   const client = await f.client();
   const id = jobId(await generate(client));
   finish(f);
-  f.jobs.get(id).outputs = [0, 1, 2].map((index) => ({
+  f.jobs.get(id)!.outputs = [0, 1, 2].map((index) => ({
     url: `/comfy/view?filename=batch-${index}.png`,
   }));
   const result = await call(client, "review", {
@@ -7173,12 +7461,12 @@ test("comparison winners return to chat with the exact output and can be reused"
   const client = await f.client();
   const id = jobId(await generate(client, { seed: 7 }));
   finish(f);
-  f.jobs.get(id).outputs = [0, 1, 2].map((index) => ({
+  f.jobs.get(id)!.outputs = [0, 1, 2].map((index) => ({
     url: `/comfy/view?filename=winner-${index}.png`,
   }));
   const comparison = {
     id: "fixture-batch-comparison",
-    vote: id,
+    vote: id as string | null,
     winnerItemId: `${id}-2`,
     variants: [1, 2].map((index) => ({
       jobId: id,
@@ -7188,17 +7476,17 @@ test("comparison winners return to chat with the exact output and can be reused"
   };
   f.comparisons([comparison]);
   const winner = data(await call(client, "status", { job_id: "#1" })).comparisons[0].winner;
-  assert.deepEqual([winner.job_id, winner.output_index, winner.ref], [id, 2, "#1"]);
+  assert.deepEqual([winner!.job_id, winner!.output_index, winner!.ref], [id, 2, "#1"]);
   for (const [name, args] of [
     ["result", { job_id: "#1" }],
     ["result", { job_id: "all" }],
     ["search", { query: "" }],
-  ]) {
+  ] as const) {
     const reply = await call(client, name, args);
-    assert.equal(data(reply).comparisons[0].winner.output_index, 2);
+    assert.equal(data(reply).comparisons[0].winner!.output_index, 2);
     // LibreChat forwards only content to the model, not structuredContent.
     const context = /Studio comparisons: (.+)/.exec(texts(reply));
-    assert.deepEqual(JSON.parse(context[1])[0].winner, winner);
+    assert.deepEqual(JSON.parse(context![1])[0].winner, winner);
   }
   assert.match(
     texts(await call(client, "handover", { summary: "Continue with the winner." })),
@@ -7206,15 +7494,15 @@ test("comparison winners return to chat with the exact output and can be reused"
   );
   const rerun = data(
     await call(client, "reuse", {
-      job_id: winner.job_id,
-      output_index: winner.output_index,
+      job_id: winner!.job_id,
+      output_index: winner!.output_index,
       preserve_seed: true,
       prompt: "The same scene at dusk",
     }),
   );
   assert.equal(rerun.status, "queued");
-  assert.equal(f.submitted.at(-1).parentItemId, `${id}-2`);
-  assert.equal(f.submitted.at(-1).seed, "7");
+  assert.equal(f.submitted.at(-1)!.parentItemId, `${id}-2`);
+  assert.equal(f.submitted.at(-1)!.seed, "7");
   comparison.vote = null;
   assert.equal(data(await call(client, "status", { job_id: "#1" })).comparisons[0].winner, null);
 });
@@ -7253,21 +7541,21 @@ test("MCP compares owned batch outputs, reopens the comparison and records exact
   const bob = await f.client("", adminToken);
   const job = f.jobs.get(jobId(await generate(alice)));
   finish(f);
-  job.outputs = [0, 1, 2].map((index) => ({ url: `/comfy/view?filename=batch-${index}.png` }));
+  job!.outputs = [0, 1, 2].map((index) => ({ url: `/comfy/view?filename=batch-${index}.png` }));
   const comparison = {
     id: "clip-study",
     axis: "Lighting",
     rating: null,
-    vote: null,
+    vote: null as string | null,
     winnerItemId: null,
     variants: [1, 2].map((index) => ({
-      jobId: job.id,
+      jobId: job!.id,
       label: `Light ${index}`,
       item: {
-        id: `${job.id}-${index}`,
-        jobId: job.id,
+        id: `${job!.id}-${index}`,
+        jobId: job!.id,
         index,
-        number: f.numbered(job, index),
+        number: f.numbered(job!, index),
         status: "done",
         type: "image",
         url: `/comfy/view?filename=batch-${index}.png`,
@@ -7275,18 +7563,18 @@ test("MCP compares owned batch outputs, reopens the comparison and records exact
     })),
   };
   f.app.post("/api/comparisons", (req, res) => {
-    assert.equal(f.owner(req), job.owner);
+    assert.equal(f.owner(req), job!.owner);
     assert.deepEqual(req.body, {
-      jobIds: [job.id, job.id],
-      itemIds: [`${job.id}-1`, `${job.id}-2`],
+      jobIds: [job!.id, job!.id],
+      itemIds: [`${job!.id}-1`, `${job!.id}-2`],
       axis: "Lighting",
     });
     f.comparisons([comparison]);
     res.status(201).json(comparison);
   });
-  const owns = (req, res, next) => {
+  const owns: RequestHandler = (req, res, next) => {
     // A result link reads as the account itself rather than by its token.
-    if ([job.owner, plainAccount.userId].includes(f.owner(req)) && req.params.id === comparison.id)
+    if ([job!.owner, plainAccount.userId].includes(f.owner(req)) && req.params.id === comparison.id)
       return next();
     res.status(404).json({ error: "That comparison is unavailable." });
   };
@@ -7308,17 +7596,17 @@ test("MCP compares owned batch outputs, reopens the comparison and records exact
       sourceComparisonId: comparison.id,
       variants: comparison.variants.map(({ label }, index) => {
         const jobId = `repeated-${index}`;
-        f.jobs.set(jobId, { id: jobId, owner: job.owner, status: "running", kind: "image" });
+        f.jobs.set(jobId, { id: jobId, owner: job!.owner, status: "running", kind: "image" });
         return { jobId, label, item: { id: `${jobId}-0`, jobId, status: "pending" } };
       }),
     };
     res.status(201).json(repeated);
   });
-  const votes = [];
+  const votes: [string, unknown][] = [];
   f.app.put("/api/comparisons/:id/vote", owns, (req, res) => {
     votes.push(req.body.itemId);
     comparison.winnerItemId = req.body.itemId;
-    comparison.vote = req.body.itemId ? job.id : null;
+    comparison.vote = req.body.itemId ? job!.id : null;
     res.json(comparison);
   });
   f.app.put("/api/comparisons/:id/rating", owns, (req, res) => {
@@ -7326,8 +7614,9 @@ test("MCP compares owned batch outputs, reopens the comparison and records exact
     res.json({ id: comparison.id, rating: comparison.rating });
   });
   const comparison_id = comparison.id;
-  const actions = async (args) => data(await call(current, "variants", args));
-  await failure(bob, "variants", { results: [job.id, job.id] });
+  const actions = async (args: Record<string, unknown>) =>
+    data(await call(current, "variants", args));
+  await failure(bob, "variants", { results: [job!.id, job!.id] });
   assert.match(
     texts(await call(current, "variants", { results: ["#2", "#2"] })),
     /Choose different images/,
@@ -7364,7 +7653,7 @@ test("MCP compares owned batch outputs, reopens the comparison and records exact
   assert.equal((await actions({ comparison_id })).variants[1].winner, true);
   assert.deepEqual(await actions({ pick: "#2" }), { picked: "Light 1" });
   assert.deepEqual(await actions({ comparison_id, pick: null }), { picked: null });
-  assert.deepEqual(votes, [`${job.id}-2`, `${job.id}-1`, null]);
+  assert.deepEqual(votes, [`${job!.id}-2`, `${job!.id}-1`, null]);
   assert.equal((await actions({ comparison_id, rating: "liked" })).rating, "liked");
   assert.equal((await actions({ comparison_id, rating: null })).rating, null);
   await failure(bob, "variants", { comparison_id, again: true });
@@ -7379,8 +7668,8 @@ test("MCP compares owned batch outputs, reopens the comparison and records exact
   assert.deepEqual(
     plan.variants.map(({ sourceChoice, sourceItemId }) => [sourceChoice, sourceItemId]),
     [
-      ["A", `${job.id}-1`],
-      ["B", `${job.id}-2`],
+      ["A", `${job!.id}-1`],
+      ["B", `${job!.id}-2`],
     ],
   );
   assert.equal(f.jobs.size, beforePreview);
@@ -7406,7 +7695,7 @@ test("Review waits for a result due within the wait, and says plainly when one i
     /^Not finished yet, so not reviewed: \[#1\]\(https:\/\/studio\.example\.test\/mcp\/results\/\w+\) running, ready in about 5 min\. Reply now/,
   );
   // Due in a moment, as when the user asks right after a result renders: review waits and sees it.
-  f.jobs.get(id).progress = { endsAt: Date.now() + 300 };
+  f.jobs.get(id)!.progress = { endsAt: Date.now() + 300 };
   setTimeout(() => finish(f), 300);
   started = performance.now();
   const later = await call(client, "review", { job_id: "#1" });
@@ -7414,7 +7703,7 @@ test("Review waits for a result due within the wait, and says plainly when one i
   assert.equal(later.content.filter((item) => item.type === "image").length, 1);
   // What is ready is reviewed; the rest is listed with its wait, without holding up the reply.
   const queued = jobId(await generate(client));
-  Object.assign(f.jobs.get(queued), { status: "queued", progress: undefined, ahead: 3 });
+  Object.assign(f.jobs.get(queued)!, { status: "queued", progress: undefined, ahead: 3 });
   started = performance.now();
   const mixed = await call(client, "review", { job_id: "#1", also: ["#2"] });
   assert.ok(performance.now() - started < 2000, "doesn't wait for work queued behind others");
@@ -7423,7 +7712,7 @@ test("Review waits for a result due within the wait, and says plainly when one i
     texts(mixed),
     /Not finished yet, so not reviewed: \[#2\]\([^)]+\) queued, 3 jobs ahead\. Reply with the review of the rest/,
   );
-  assert.deepEqual(mixed.structuredContent.waiting, [
+  assert.deepEqual(structured(mixed).waiting, [
     { job_id: queued, ref: "#2", status: "queued", jobs_ahead: 3 },
   ]);
 });
@@ -7433,18 +7722,24 @@ test("Reuse compare queues one linked recreation at the source's seed and return
   const client = await f.client();
   const original = f.jobs.get(jobId(await generate(client, { seed: 37 })));
   finish(f);
-  original.outputs = [0, 1].map((index) => ({ url: `/comfy/view?filename=study-${index}.png` }));
-  const source = `#${f.numbered(original, 1)}`;
+  original!.outputs = [0, 1].map((index) => ({ url: `/comfy/view?filename=study-${index}.png` }));
+  const source = `#${f.numbered(original!, 1)}`;
   let queued;
   f.app.post("/api/comparisons/recreate", (req, res) => {
     queued = req.body;
     const id = queued.input.clientJobId;
-    const job = { id, owner: f.owner(req), status: "running", kind: "image", outputs: [] };
+    const job: FixtureJob = {
+      id,
+      owner: f.owner(req),
+      status: "running",
+      kind: "image",
+      outputs: [],
+    };
     f.jobs.set(id, job);
     res.status(201).json({
       id: "recreated-study",
       variants: [
-        { jobId: original.id },
+        { jobId: original!.id },
         { jobId: id, item: { jobId: id, number: f.numbered(job) } },
       ],
     });
@@ -7459,11 +7754,11 @@ test("Reuse compare queues one linked recreation at the source's seed and return
   assert.equal(comparisonOf(f, data(reply).compare), "recreated-study");
   assert.match(texts(reply), /\[Compare Side by Side\]/);
   assert.equal(data(reply).accepted, 1);
-  assert.equal(data(reply).jobs[0].job_id, queued.input.clientJobId);
-  assert.equal(queued.itemId, `${original.id}-1`);
-  assert.equal(queued.input.seed, "37");
-  assert.equal(queued.input.prompt, "A landscape under morning mist");
-  assert.equal(queued.input.count, 1);
+  assert.equal(data(reply).jobs[0].job_id, queued!.input.clientJobId);
+  assert.equal(queued!.itemId, `${original!.id}-1`);
+  assert.equal(queued!.input.seed, "37");
+  assert.equal(queued!.input.prompt, "A landscape under morning mist");
+  assert.equal(queued!.input.count, 1);
   assert.equal(
     f.submitted.length,
     1,
@@ -7481,9 +7776,9 @@ test("Reuse preserves the seed for a requested revision only, and refuses an unk
     prompt: "A heron at dusk",
     preserve_seed: true,
   });
-  assert.equal(f.submitted.at(-1).seed, "7");
-  assert.equal(f.submitted.at(-1).cfg, 4);
-  assert.equal(f.submitted.at(-1).prompt, "A heron at dusk");
+  assert.equal(f.submitted.at(-1)!.seed, "7");
+  assert.equal(f.submitted.at(-1)!.cfg, 4);
+  assert.equal(f.submitted.at(-1)!.prompt, "A heron at dusk");
   const count = f.submitted.length;
   await failure(client, "reuse", {
     job_id: "#1",
@@ -7498,9 +7793,9 @@ test("Reuse preserves the seed for a requested revision only, and refuses an unk
   assert.equal(animation.isError, true);
   assert.match(texts(animation), /same-model revision/);
   assert.equal(f.assets.size, 0, "invalid revision options cannot upload a reference");
-  f.jobs.get(id).settings.seed = "Random";
+  f.jobs.get(id)!.settings!.seed = "Random";
   await failure(client, "reuse", { job_id: "#1", preserve_seed: true });
-  f.jobs.get(id).settings.seed = "9007199254740993";
+  f.jobs.get(id)!.settings!.seed = "9007199254740993";
   await failure(client, "reuse", { job_id: "#1", preserve_seed: true });
   assert.equal(f.submitted.length, count);
 });
@@ -7526,7 +7821,7 @@ test("Handover includes only the current account and conversation and omits remo
   const kept = jobId(await generate(first));
   const removed = jobId(await generate(first));
   const hidden = jobId(await generate(first));
-  Object.assign(f.jobs.get(hidden), {
+  Object.assign(f.jobs.get(hidden)!, {
     status: "done",
     outputs: [{ url: "/comfy/view?filename=removed.png" }],
     gallery: [],
@@ -7563,7 +7858,8 @@ const plainAccount = {
 };
 const adminToken = "administrator-mcp-token-long-enough-for-the-fixture";
 const userToken = "ordinary-user-mcp-token-long-enough-for-the-fixture";
-const toolNames = async (client) => (await client.listTools()).tools.map((tool) => tool.name);
+const toolNames = async (client: Client) =>
+  (await client.listTools()).tools.map((tool) => tool.name);
 
 test("MCP works with the Composer's owner-scoped partial presets", async (t) => {
   const f = await fixture(t, {
@@ -7572,13 +7868,20 @@ test("MCP works with the Composer's owner-scoped partial presets", async (t) => 
   });
   const store = new Store(runtimeDatabase(f.dataDir));
   f.app.use("/api/user-presets", (req, _res, next) => {
-    req.studioAccount = { userId: f.owner(req) };
+    Object.assign(req, { studioAccount: { userId: f.owner(req) } });
     next();
   });
-  registerQueueRoutes(f.app, { store, queue: {}, media: () => [], ownsItem: () => false });
+  registerQueueRoutes(f.app, {
+    store,
+    queue: {} as Parameters<typeof registerQueueRoutes>[1]["queue"],
+    admit: async () => assert.fail("No generation is expected"),
+    media: () => [],
+    ownsItem: () => false,
+  });
   const alice = await f.client("alice");
   const bob = await f.client("bob");
-  const callPreset = async (args) => data(await call(alice, "presets", args));
+  const callPreset = async (args: Record<string, unknown>) =>
+    data(await call(alice, "presets", args));
   const { preset } = await callPreset({
     action: "create",
     title: "Red Lantern",
@@ -7648,7 +7951,8 @@ test("Prompting uses the existing instruction history and template draft and app
   });
   f.app.post(`${templates}/approve`, (_req, res) => res.json({ meta: { aiDrafted: false } }));
   const admin = await f.client("", adminToken);
-  const prompting = async (args) => data(await call(admin, "prompting", args));
+  const prompting = async (args: Record<string, unknown>) =>
+    data(await call(admin, "prompting", args));
   const get = { target: "instructions", action: "get", id: "chat-media" };
   assert.deepEqual(await prompting(get), entry);
   assert.equal((await prompting({ ...get, version: 1 })).text, "previous {{value}}");
@@ -7700,7 +8004,7 @@ test("admin tools register only for an administrator's own token, and for a gate
     "maintenance",
     "settings",
   ];
-  const has = (names) => adminToolNames.filter((name) => names.includes(name));
+  const has = (names: string[]) => adminToolNames.filter((name) => names.includes(name));
   const direct = await toolNames(await f.client("", adminToken));
   assert.deepEqual(
     has(direct),
@@ -7742,7 +8046,7 @@ test("admin tools register only for an administrator's own token, and for a gate
   );
   const instructions = (await f.client("", adminToken)).getInstructions();
   assert.match(
-    instructions,
+    instructions!,
     /removals \(catalogue_edit remove, profile_edit remove, combine_backends apply\) run only when asked and keep versions, and no tool touches GPUs/,
   );
   // Only Maintenance, which can end another account's job, is destructive; the read-only ones say so.
@@ -7771,7 +8075,7 @@ test("admin tools go through the Library and profile routes with the administrat
     enabled: false,
     authenticateAccountToken: (value) => (value === adminToken ? adminAccount : null),
   });
-  const seen = [];
+  const seen: RecordedRequest[] = [];
   const record = {
     id: "imp-abc123",
     createdAt: "2026-10-21T00:00:00.000Z",
@@ -7975,7 +8279,7 @@ test("admin tools go through the Library and profile routes with the administrat
   assert.equal(fromResult.import.id, "imp-img001");
   const sent = seen.find((item) => item.path === "/library/imports/image");
   assert.deepEqual(
-    [sent.authorization, sent.body.name, sent.body.image.startsWith("data:image/png;base64,")],
+    [sent!.authorization, sent!.body.name, sent!.body.image.startsWith("data:image/png;base64,")],
     [`Bearer ${adminToken}`, `result-${jobId(generated)}`, true],
   );
   const uploaded = data(
@@ -8020,7 +8324,7 @@ test("admin tools go through the Library and profile routes with the administrat
       .map((item) => `${item.method} ${item.path}`),
     ["GET /library/updates", "POST /library/updates/check", "POST /library/updates/apply"],
   );
-  assert.deepEqual(seen.find((item) => item.path === "/library/updates/apply").body, {
+  assert.deepEqual(seen.find((item) => item.path === "/library/updates/apply")!.body, {
     key: "loras/glow.safetensors",
     alternative: false,
   });
@@ -8042,7 +8346,7 @@ test("admin tools go through the Library and profile routes with the administrat
   );
   data(await call(client, "downloads", { action: "cancel", source: "civitai:2:3" }));
   assert.deepEqual(
-    seen.find((item) => item.path === "/models/downloads/cancel").body,
+    seen.find((item) => item.path === "/models/downloads/cancel")!.body,
     { id: "civitai:2:3" },
     "Cancel never discards the partial file",
   );
@@ -8093,14 +8397,14 @@ test("admin tools go through the Library and profile routes with the administrat
     id: "fast",
     patch: { steps: 6 },
   });
-  assert.match(stale.content[0].text, /Pass base_hash/);
+  assert.match(firstText(stale), /Pass base_hash/);
   const outdated = await call(client, "profile_edit", {
     action: "edit",
     id: "fast",
     patch: { steps: 6 },
     base_hash: "c".repeat(64),
   });
-  assert.match(outdated.content[0].text, /changed since you read it/);
+  assert.match(firstText(outdated), /changed since you read it/);
   const drafted = data(
     await call(client, "profile_edit", {
       action: "draft",
@@ -8112,7 +8416,7 @@ test("admin tools go through the Library and profile routes with the administrat
   assert.deepEqual(drafted.version, { version: 3, origin: "chat", aiDrafted: true });
   const put = seen.filter((item) => item.method === "PUT").at(-1);
   assert.deepEqual(
-    [JSON.parse(put.body.text).steps, put.body.baseHash, put.body.draft],
+    [JSON.parse(put!.body.text).steps, put!.body.baseHash, put!.body.draft],
     [6, profileHash, true],
   );
 
@@ -8127,7 +8431,7 @@ test("admin tools go through the Library and profile routes with the administrat
     }),
   );
   assert.deepEqual(
-    seen.filter((item) => item.method === "PUT").at(-1).body.bindings.profiles,
+    seen.filter((item) => item.method === "PUT").at(-1)!.body.bindings.profiles,
     { "custom:fast": { pack: "fast" } },
     "a merge patch null removes a binding",
   );
@@ -8139,7 +8443,7 @@ test("admin tools go through the Library and profile routes with the administrat
     await call(client, "combine_backends", { action: "apply", hash: "pairs-hash", selections }),
   );
   assert.equal(combined.combined[0].id, "fast");
-  assert.deepEqual(seen.find((item) => item.path === "/profiles/backends/combine").body, {
+  assert.deepEqual(seen.find((item) => item.path === "/profiles/backends/combine")!.body, {
     hash: "pairs-hash",
     selections,
   });
@@ -8166,11 +8470,11 @@ test("Reuse carries how a result's prompt was written into a plain run again, an
   data(await call(client, "generate", { kind: "image", prompts: ["A heron"], count: 1 }));
   finish(f);
   const [job] = f.jobs.values();
-  job.settings.assistant = { preset: "cinematic", source: "chat" };
+  job.settings!.assistant = { preset: "cinematic", source: "chat" };
   data(await call(client, "reuse", { job_id: "#1" }));
-  assert.deepEqual(f.submitted.at(-1).assistant, { preset: "cinematic", source: "chat" });
+  assert.deepEqual(f.submitted.at(-1)!.assistant, { preset: "cinematic", source: "chat" });
   data(await call(client, "reuse", { job_id: "#1", prompt: "A heron at dusk" }));
-  assert.equal(f.submitted.at(-1).assistant, undefined);
+  assert.equal(f.submitted.at(-1)!.assistant, undefined);
 });
 
 test("a repeated identical Generate within the minute is one request: the same jobs, nothing queued twice", async (t) => {
@@ -8193,27 +8497,48 @@ test("a repeated identical Generate within the minute is one request: the same j
 test("a pending Generate stays deduplicated, then expires from its settled reply", async (t) => {
   let now = Date.now();
   t.mock.method(Date, "now", () => now);
-  let finish;
-  let started;
-  const finishing = new Promise((resolve) => {
+  let finish!: () => void;
+  let started!: () => void;
+  const finishing = new Promise<void>((resolve) => {
     finish = resolve;
   });
-  const probing = new Promise((resolve) => {
+  const probing = new Promise<void>((resolve) => {
     started = resolve;
   });
   let queued = 0;
-  let generate;
-  registerGenerateTools({
-    tool: (_server, name, _title, _description, _schema, action) => {
-      if (name === "generate") generate = action;
+  type GenerateOptions = Parameters<typeof registerGenerateTools>[0];
+  type GenerateAction = (args: Record<string, unknown>) => Promise<CallToolResult>;
+  let generate!: GenerateAction;
+  const tool = (
+    _server: McpServer,
+    name: string,
+    _title: string,
+    _description: string,
+    _schema: unknown,
+    action: unknown,
+  ) => {
+    if (name === "generate") generate = action as GenerateAction;
+  };
+  const media: Pick<
+    InstanceType<typeof McpMedia>,
+    "request" | "addSet" | "pendingOutputs" | "profiles" | "runProfile" | "finishTimes"
+  > = {
+    request: async () => ({}),
+    addSet: () => 1,
+    pendingOutputs: async () => 0,
+    profiles: async () => [imageProfile],
+    runProfile: (profile) => profile,
+    finishTimes: async () => {
+      started();
+      await finishing;
+      throw new Error("The ETA wait was interrupted.");
     },
-    server: {},
+  };
+  registerGenerateTools({
+    tool,
+    server: new McpServer({ name: "generate-fixture", version: "1.0.0" }),
     media: {
-      request: async () => ({}),
-      addSet: () => 1,
-      pendingOutputs: async () => 0,
-      profiles: async () => [imageProfile],
-      runProfile: (profile) => profile,
+      ...media,
       queue: async () => ({
         status: "queued",
         jobs: [
@@ -8225,24 +8550,28 @@ test("a pending Generate stays deduplicated, then expires from its settled reply
           },
         ],
       }),
-      finishTimes: async () => {
-        started();
-        await finishing;
-        throw new Error("The ETA wait was interrupted.");
-      },
-    },
-    actor: { owner: "alice", refs: "chat-1" },
+    } as unknown as InstanceType<typeof McpMedia>,
+    actor: { owner: "alice", refs: "chat-1", conversation: "" },
+    resolveOutput: async () => assert.fail("No output is expected"),
+    referenceAsset: async () => assert.fail("No reference asset is expected"),
+    chatAssistant: {} as GenerateOptions["chatAssistant"],
     generateDedupeMs: 120_000,
     reviewedGuides: { due: () => true, forget: () => {} },
     recentGenerates: new Map(),
     previews: new Map(),
-    chatChoices: { read: () => ({}), remember: () => {} },
+    chatChoices: {
+      read: () => ({}),
+      remember: () => {},
+      rememberReferences: () => {},
+      list: () => [],
+      forget: () => {},
+    },
   });
   const args = { profile_id: imageProfile.id, prompts: ["A lighthouse"], count: 1 };
-  const first = generate(args);
+  const first = generate!(args);
   await probing;
   now += 120_001;
-  const pendingRetry = generate(args);
+  const pendingRetry = generate!(args);
   assert.equal(queued, 1);
   finish();
   const [original, repeated] = await Promise.all([first, pendingRetry]);
@@ -8250,7 +8579,7 @@ test("a pending Generate stays deduplicated, then expires from its settled reply
   now += 120_000;
   assert.deepEqual(data(await generate(args)).jobs, data(original).jobs);
   now++;
-  const next = await generate(args);
+  const next = await generate!(args);
   assert.equal(queued, 2);
   assert.notEqual(data(next).jobs[0].job_id, data(original).jobs[0].job_id);
 });
@@ -8308,7 +8637,7 @@ test("an ordinary request never upscales, even for best quality or a profile def
   );
   const generate = (await client.listTools()).tools.find((tool) => tool.name === "generate");
   assert.match(
-    generate.description,
+    generate!.description!,
     /upscale_quality only when the user asks to upscale or enlarge/,
   );
 });
@@ -8334,7 +8663,7 @@ test("request and prompts together run the prompts and keep the request as conte
   };
   const first = await call(writing, "generate", args);
   assert.equal(data(first).prompt_source, "exact");
-  assert.match(guideOf(first), /Lead with the light/);
+  assert.match(guideOf(first)!, /Lead with the light/);
   assert.equal(guideOf(await call(writing, "generate", { ...args, seed: 1 })), undefined);
   assert.deepEqual(
     w.submitted.map((body) => [body.prompt, Boolean(body.writing)]),
@@ -8395,7 +8724,7 @@ test("one Generate call fans out over several models with the same prompts and r
     "Fixture Image",
     "Other Image",
   ]);
-  assert.match(comparisonOf(f, data(reply).compare), /^fixture-comparison-/);
+  assert.match(comparisonOf(f, data(reply).compare)!, /^fixture-comparison-/);
   assert.doesNotMatch(texts(reply), /Lead with the light|Tags, comma/);
   // LoRAs belong to one model.
   const loras = await call(client, "generate", {
@@ -8483,7 +8812,7 @@ test("Models shows only a guide's gist unless the whole guide is asked for", asy
   await f.profiles([{ ...structuredClone(imageProfile), prompting: long }]);
   const client = await f.client();
   const gist = data(await call(client, "models", { profile_id: imageProfile.id })).prompting;
-  assert.equal(typeof gist, "string");
+  assert.ok(typeof gist === "string");
   assert.ok(gist.length <= 500, `${gist.length} characters`);
   assert.deepEqual(
     data(await call(client, "models", { profile_id: imageProfile.id, full_guide: true })).prompting,
@@ -8496,7 +8825,7 @@ test("an older gallery record without an output index still counts as a finished
   const client = await f.client();
   const id = jobId(await generate(client));
   // Records from before 0.4x carry the output number only in their id, or not at all.
-  Object.assign(f.jobs.get(id), {
+  Object.assign(f.jobs.get(id)!, {
     status: "missing",
     outputs: [],
     gallery: [
@@ -8685,7 +9014,7 @@ test("MCP Gallery actions use an owned upload itself, separate from its frame re
   assert.equal(metadata.display_title, upload.source.title);
   await failure(bob, "gallery", { action: "metadata", results: [found.result] });
   assert.deepEqual(
-    f.requests.findLast(({ path }) => path === "/reference-assets/from-gallery").body,
+    f.requests.findLast(({ path }) => path === "/reference-assets/from-gallery")!.body,
     { galleryItemId: upload.id, frame: 0 },
   );
   for (const action of ["export", "delete"]) {
@@ -8722,26 +9051,26 @@ test("MCP Gallery actions use an owned upload itself, separate from its frame re
     },
   ];
   for (const { result, body, ...args } of uploadActions) {
-    const selection = { ...args, results: [found.result] };
+    const selection: Record<string, unknown> = { ...args, results: [found.result] };
     const before = f.requests.length;
     await failure(bob, "gallery", selection);
     assert.equal(
       f.requests.slice(before).some(({ method }) => method === "POST"),
       false,
     );
-    const answer = data(await call(alice, "gallery", selection));
+    const answer: ToolReply = data(await call(alice, "gallery", selection));
     for (const [key, value] of Object.entries(result)) assert.deepEqual(answer[key], value);
     if (args.action === "save_frame") assert.equal(itemOf(f, answer.link), "frame-item");
-    assert.deepEqual(f.requests.at(-1).body, body);
-    assert.equal(f.requests.at(-1).account, upload.owner);
+    assert.deepEqual(f.requests.at(-1)!.body, body);
+    assert.equal(f.requests.at(-1)!.account, upload.owner);
   }
   const upscale = { job_id: found.result, mode: "upscale", upscale_quality: "fast" };
   await failure(bob, "reuse", upscale);
   await failure(alice, "reuse", { ...upscale, output_index: 1 });
   const queued = data(await call(alice, "reuse", upscale));
   assert.equal(queued.job_id, "upscaled-upload");
-  assert.deepEqual(f.requests.at(-1).body, { galleryItemId: upload.id, quality: "fast" });
-  assert.equal(f.requests.at(-1).account, upload.owner);
+  assert.deepEqual(f.requests.at(-1)!.body, { galleryItemId: upload.id, quality: "fast" });
+  assert.equal(f.requests.at(-1)!.account, upload.owner);
   // The upload's link plays it without sign-in, in byte ranges, while it remains Alice's.
   assert.equal(itemOf(f, queued.link), upload.id);
   const part = await fetch(localLink(f, queued.link), { headers: { range: "bytes=0-3" } });
@@ -8752,7 +9081,7 @@ test("MCP Gallery actions use an owned upload itself, separate from its frame re
   upload.owner = "alice-account";
 
   const id = jobId(await generate(alice, { prompts: ["A lighthouse"] }));
-  Object.assign(f.jobs.get(id), {
+  Object.assign(f.jobs.get(id)!, {
     status: "done",
     outputs: [{ url: "/comfy/view?filename=lighthouse.png" }],
   });
@@ -8761,13 +9090,13 @@ test("MCP Gallery actions use an owned upload itself, separate from its frame re
   );
   assert.equal(exported.count, 2);
   assert.equal(exported.link, "https://studio.example.test/api/gallery/export?selection=test");
-  assert.deepEqual(f.requests.at(-1).body.ids, [`${id}-0`, upload.id]);
-  assert.equal(f.requests.at(-1).account, upload.owner);
+  assert.deepEqual(f.requests.at(-1)!.body.ids, [`${id}-0`, upload.id]);
+  assert.equal(f.requests.at(-1)!.account, upload.owner);
 
   const deleted = data(await call(alice, "gallery", { action: "delete", results: [found.result] }));
   assert.deepEqual(deleted, { deleted: 1, results: [found.result] });
-  assert.deepEqual(f.requests.at(-1).body.ids, [upload.url]);
-  assert.equal(f.requests.at(-1).account, upload.owner);
+  assert.deepEqual(f.requests.at(-1)!.body.ids, [upload.url]);
+  assert.equal(f.requests.at(-1)!.account, upload.owner);
 });
 
 test("MCP previews an owned image's saved Edit or Recreate template without queuing work", async (t) => {
@@ -8817,14 +9146,14 @@ test("MCP previews an owned image's saved Edit or Recreate template without queu
       action: mode,
       prompt: "Side light on a leaded window.",
     });
-    assert.deepEqual(suggestions().at(-1).body, {
+    assert.deepEqual(suggestions().at(-1)!.body, {
       jobId: id,
       itemId: `${id}-0`,
       surface: "change",
       templateId: "relight",
       actions: [mode],
     });
-    assert.equal(suggestions().at(-1).authorization, `Bearer ${userToken}`);
+    assert.equal(suggestions().at(-1)!.authorization, `Bearer ${userToken}`);
   }
   assert.equal(f.submitted.length, 0);
 });
@@ -8856,7 +9185,7 @@ test("MCP resolves a finished browser job by UUID through the caller's Gallery",
   assert.equal(status.ref, "#1");
 
   const unseenId = crypto.randomUUID();
-  f.jobs.set(unseenId, { ...f.jobs.get(jobId), id: unseenId, gallery: [] });
+  f.jobs.set(unseenId, { ...f.jobs.get(jobId)!, id: unseenId, gallery: [] });
   await failure(mine, "status", { job_id: unseenId });
   assert.equal(ownership(f.dataDir).jobOwner(unseenId), undefined);
 });
@@ -8881,7 +9210,7 @@ test("MCP Queue pages in dispatch order and passes groups to the account-scoped 
     pausedGroups: ["prompt:owned-prompt"],
     paused: { mine: false, all: false },
   });
-  const request = async (args) => data(await call(client, "queue", args));
+  const request = async (args: Record<string, unknown>) => data(await call(client, "queue", args));
   const first = await request({ action: "list" });
   const second = await request({ action: "list", cursor: first.cursor });
   const final = await request({ action: "list", cursor: second.cursor });
@@ -8899,7 +9228,7 @@ test("MCP Queue pages in dispatch order and passes groups to the account-scoped 
   assert.equal(lead.position, 1);
   assert.equal(lead.move_group, "radiance:image");
   await failure(client, "queue", { action: "list", cursor: "departed" });
-  const changes = [];
+  const changes: [string, unknown][] = [];
   f.app.post("/api/queue/sets/:set/move", (req, res) => {
     changes.push([req.params.set, req.body]);
     return res.json({ ok: true });
@@ -8938,18 +9267,20 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     authenticateAccountToken: (value) =>
       value === userToken ? plainAccount : value === otherToken ? otherAccount : null,
   });
-  const seen = [];
-  const record = (name, reply) => (req, res) => {
-    seen.push({
-      name,
-      method: req.method,
-      path: req.path,
-      body: req.body,
-      authorization: req.headers.authorization,
-    });
-    res.json(typeof reply === "function" ? reply(req) : reply);
-  };
-  let removedCount;
+  const seen: RecordedRequest[] = [];
+  const record =
+    (name: string, reply: FixtureReply): RequestHandler =>
+    (req, res) => {
+      seen.push({
+        name,
+        method: req.method,
+        path: req.path,
+        body: req.body,
+        authorization: req.headers.authorization,
+      });
+      res.json(typeof reply === "function" ? reply(req) : reply);
+    };
+  let removedCount: number | undefined;
   f.app.post("/api/gallery/favorite", record("favorite", { ok: true, items: [] }));
   f.app.post(
     "/api/gallery/delete",
@@ -9037,7 +9368,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
                 resultSet: { source: "compare", variation: "Seed 42" },
               }
             : { number: 17, resultMetadata: { notes: "Earlier notes." } },
-    })(req, res);
+    })(req, res, () => assert.fail("Expected the fixture to answer"));
   });
   f.app.post("/api/upscale", record("upscale", { ok: true, jobId: "upscale-1", plan: {} }));
   f.app.post(
@@ -9047,7 +9378,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   const mine = await f.client("", userToken);
   const other = await f.client("", otherToken);
   const id = jobId(await generate(mine));
-  Object.assign(f.jobs.get(id), {
+  Object.assign(f.jobs.get(id)!, {
     status: "done",
     outputs: [{ url: "/comfy/view?filename=a.png" }, { url: "/comfy/view?filename=b.png" }],
   });
@@ -9057,14 +9388,14 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     data(await call(mine, "gallery", { action: "like", results: [id], output_index: 1 })),
     { liked: 1, results: ["#2"] },
   );
-  assert.deepEqual(seen.at(-1).body, { ids: ["/comfy/view?filename=b.png"], rating: "liked" });
+  assert.deepEqual(seen.at(-1)!.body, { ids: ["/comfy/view?filename=b.png"], rating: "liked" });
   const { outputs } = data(await call(mine, "status", { job_id: id }));
   assert.equal(
     data(await call(mine, "gallery", { action: "dislike", results: [outputs[1].url] })).disliked,
     1,
   );
-  assert.deepEqual(seen.at(-1).body, { ids: ["/comfy/view?filename=b.png"], rating: "disliked" });
-  assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
+  assert.deepEqual(seen.at(-1)!.body, { ids: ["/comfy/view?filename=b.png"], rating: "disliked" });
+  assert.equal(seen.at(-1)!.authorization, `Bearer ${userToken}`);
   const beforeReport = f.submitted.length;
   const beforeDeniedInspection = seen.length;
   await failure(mine, "gallery", { action: "inspect", results: [id] });
@@ -9078,14 +9409,14 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     result: "#2",
     menus: resultMenus,
   });
-  assert.deepEqual(seen.at(-1).body, {
+  assert.deepEqual(seen.at(-1)!.body, {
     jobId: id,
     itemId: `${id}-1`,
     surface: "viewer",
     savedOnly: true,
     includeMenus: true,
   });
-  assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
+  assert.equal(seen.at(-1)!.authorization, `Bearer ${userToken}`);
   assert.deepEqual(data(await call(mine, "gallery", { action: "suggestions", results: ["#1a"] })), {
     result: "#1",
     menus: { viewer: [] },
@@ -9096,13 +9427,13 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     issue: "The lantern handle is broken.",
     result: "#2",
   });
-  assert.deepEqual(seen.at(-1).body, { jobId: id, itemId: `${id}-1` });
-  assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
+  assert.deepEqual(seen.at(-1)!.body, { jobId: id, itemId: `${id}-1` });
+  assert.equal(seen.at(-1)!.authorization, `Bearer ${userToken}`);
   assert.deepEqual(
     data(await call(mine, "gallery", { action: "fix_prompt", results, issue: found.issue })),
     { prompt: "A lantern with a continuous brass handle.", result: "#2" },
   );
-  assert.deepEqual(seen.at(-1).body, {
+  assert.deepEqual(seen.at(-1)!.body, {
     jobId: id,
     itemId: `${id}-1`,
     surface: "change",
@@ -9112,7 +9443,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   });
   assert.equal(f.submitted.length, beforeReport);
   await call(mine, "gallery", { action: "dislike", results, issue: found.issue });
-  assert.deepEqual(seen.at(-1).body, {
+  assert.deepEqual(seen.at(-1)!.body, {
     ids: ["/comfy/view?filename=b.png"],
     rating: "disliked",
     issue: found.issue,
@@ -9137,8 +9468,8 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     data(await call(mine, "gallery", { action: "metadata", results: ["#1b"], title: "New Study" })),
     { ...metadata, title: "New Study", display_title: "New Study" },
   );
-  assert.equal(decodeURIComponent(seen.at(-1).path), `/api/gallery/items/${id}-1/metadata`);
-  assert.deepEqual(seen.at(-1).body, { title: "New Study" });
+  assert.equal(decodeURIComponent(seen.at(-1)!.path), `/api/gallery/items/${id}-1/metadata`);
+  assert.deepEqual(seen.at(-1)!.body, { title: "New Study" });
   const lineage = data(await call(mine, "gallery", { action: "lineage", results }));
   assert.equal(lineage.result, "#2");
   assert.equal(lineage.relationship, "version");
@@ -9146,7 +9477,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   assert.equal(lineage.source.ref, "#1");
   assert.equal(lineage.source.title, "First Study");
   assert.match(lineage.source.link, /^https:\/\/studio\.example\.test\/mcp\/results\//);
-  assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
+  assert.equal(seen.at(-1)!.authorization, `Bearer ${userToken}`);
   sourceAvailable = false;
   assert.equal(
     data(await call(mine, "gallery", { action: "lineage", results })).source_unavailable,
@@ -9157,13 +9488,13 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
       .deleted,
     1,
   );
-  assert.deepEqual(seen.at(-1).body, { ids: ["/comfy/view?filename=a.png"] });
+  assert.deepEqual(seen.at(-1)!.body, { ids: ["/comfy/view?filename=a.png"] });
   // A pick such as "1b" names one output by its letter, beside another ref's.
   assert.deepEqual(
     data(await call(mine, "gallery", { action: "like", results: ["#1b", "result 1 a"] })),
     { liked: 2, results: ["#1", "#2"] },
   );
-  assert.deepEqual(seen.at(-1).body, {
+  assert.deepEqual(seen.at(-1)!.body, {
     ids: ["/comfy/view?filename=a.png", "/comfy/view?filename=b.png"],
     rating: "liked",
   });
@@ -9184,22 +9515,22 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   assert.deepEqual(data(await call(mine, "gallery", { action: "clear_failed" })), { cleared: 2 });
   const exported = data(await call(mine, "gallery", { action: "export", results: ["#1b"] }));
   assert.equal(exported.link, "https://studio.example.test/api/gallery/export?selection=test");
-  assert.deepEqual(seen.at(-1).body, { ids: [`${id}-1`] });
+  assert.deepEqual(seen.at(-1)!.body, { ids: [`${id}-1`] });
   for (const action of ["review", "unreview"]) {
     await call(mine, "gallery", { action, results: ["#1b"] });
-    assert.equal(seen.at(-1).path, `/api/gallery/library-review/${id}-1`);
-    assert.deepEqual(seen.at(-1).body, { reviewed: action === "review" });
+    assert.equal(seen.at(-1)!.path, `/api/gallery/library-review/${id}-1`);
+    assert.deepEqual(seen.at(-1)!.body, { reviewed: action === "review" });
   }
   const viewed = data(await call(mine, "gallery", { action: "mark_viewed", results: ["#1b"] }));
   assert.equal(viewed.viewed, true);
-  assert.equal(seen.at(-1).path, `/api/gallery/items/${id}-1/viewed`);
+  assert.equal(seen.at(-1)!.path, `/api/gallery/items/${id}-1/viewed`);
   for (const scope of ["image", "set"]) {
     const more = data(await call(mine, "gallery", { action: `more_${scope}`, results: ["#1b"] }));
     assert.equal(more.jobs[0].job_id, "related-result");
-    assert.deepEqual(seen.at(-1).body, { itemId: `${id}-1`, scope });
+    assert.deepEqual(seen.at(-1)!.body, { itemId: `${id}-1`, scope });
   }
   const clip = jobId(await generate(mine, { kind: "video", profile_id: videoProfile.id }));
-  Object.assign(f.jobs.get(clip), {
+  Object.assign(f.jobs.get(clip)!, {
     status: "done",
     outputs: [{ url: "/comfy/view?filename=loop.mp4" }],
   });
@@ -9226,22 +9557,22 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   );
   assert.equal(frame.reference_asset_id, "frame-asset");
   assert.equal(itemOf(f, frame.link), "frame-item");
-  assert.deepEqual(seen.at(-1).body, { galleryItemId: `${clip}-0`, frame: 0 });
+  assert.deepEqual(seen.at(-1)!.body, { galleryItemId: `${clip}-0`, frame: 0 });
   await call(mine, "gallery", { action: "save_frame", results: [clip] });
-  assert.deepEqual(seen.at(-1).body, { galleryItemId: `${clip}-0`, frame: "last" });
+  assert.deepEqual(seen.at(-1)!.body, { galleryItemId: `${clip}-0`, frame: "last" });
   const edit = { action: "reverse" };
   await failure(mine, "gallery", { ...edit, results: [id] });
   await failure(other, "gallery", { ...edit, results: [clip] });
   const edited = data(await call(mine, "gallery", { ...edit, results: [clip] }));
   assert.equal(edited.job_id, "edited-video");
   assert.match(edited.link, /^https:\/\/studio\.example\.test\/mcp\/results\//);
-  assert.deepEqual(seen.at(-1).body, { galleryItemId: `${clip}-0`, kind: "reverse" });
+  assert.deepEqual(seen.at(-1)!.body, { galleryItemId: `${clip}-0`, kind: "reverse" });
   // Reuse upscale enlarges a finished output by its gallery item.
   const upscaled = data(
     await call(mine, "reuse", { job_id: id, mode: "upscale", upscale_quality: "high" }),
   );
   assert.equal(upscaled.upscaling, true);
-  assert.deepEqual(seen.at(-1).body, { galleryItemId: `${id}-0`, quality: "high" });
+  assert.deepEqual(seen.at(-1)!.body, { galleryItemId: `${id}-0`, quality: "high" });
   const exactUpscale = await call(mine, "reuse", {
     job_id: "#1b",
     mode: "upscale",
@@ -9253,14 +9584,14 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   assert.equal(queuedUpscale.upscaling, true);
   assert.equal(queuedUpscale.job_id, "upscale-1");
   assert.equal(queuedUpscale.link, outputs[1].link);
-  assert.deepEqual(seen.at(-1).body, {
+  assert.deepEqual(seen.at(-1)!.body, {
     galleryItemId: `${id}-1`,
     quality: "balanced",
     engine: "seedvr2",
     target: 4096,
     faceDetail: true,
   });
-  assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
+  assert.equal(seen.at(-1)!.authorization, `Bearer ${userToken}`);
   await call(mine, "reuse", {
     job_id: clip,
     mode: "upscale",
@@ -9268,7 +9599,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     upscale_target: 0,
     face_detail: false,
   });
-  assert.deepEqual(seen.at(-1).body, {
+  assert.deepEqual(seen.at(-1)!.body, {
     galleryItemId: `${clip}-0`,
     quality: "balanced",
     engine: "flashvsr-plus",
@@ -9285,7 +9616,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     },
   };
   await call(mine, "reuse", { job_id: id, mode: "upscale", upscale_quality: "fast" });
-  assert.deepEqual(seen.at(-1).body, {
+  assert.deepEqual(seen.at(-1)!.body, {
     galleryItemId: `${id}-0`,
     quality: "fast",
     engine: "seedvr2",
@@ -9299,7 +9630,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   assert.equal(upscaleJob.status, "queued");
   assert.equal(data(await call(mine, "cancel", { job_id: upscaleJob.id })).ok, true);
   assert.equal(upscaleJob.status, "cancelled");
-  assert.equal(f.jobs.get(id).status, "done");
+  assert.equal(f.jobs.get(id)!.status, "done");
 
   const beforeInvalidUpscale = seen.length;
   await failure(mine, "reuse", { job_id: id, mode: "again", upscale_quality: "high" });
@@ -9317,8 +9648,8 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
       result: "#2",
       upscale_active: active,
     });
-    assert.deepEqual(seen.at(-1).body, { galleryItemId: `${id}-1`, active });
-    assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
+    assert.deepEqual(seen.at(-1)!.body, { galleryItemId: `${id}-1`, active });
+    assert.equal(seen.at(-1)!.authorization, `Bearer ${userToken}`);
   }
 
   // Another account can't name these results, so nothing reaches the studio.
@@ -9331,7 +9662,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     ["gallery", { action: "show_upscale", results: [id], output_index: 1 }],
     ["queue", { action: "retry", job_id: id }],
     ["reuse", { job_id: id, mode: "upscale" }],
-  ])
+  ] as const)
     await failure(other, name, args);
   assert.equal(seen.length, before);
 
@@ -9394,14 +9725,14 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   assert.equal(listed.jobs[1].operation, "upscale");
   await call(mine, "queue", { action: "move", job_id: "composer-job", position: 0 });
   assert.deepEqual(
-    [seen.at(-1).path, seen.at(-1).body],
+    [seen.at(-1)!.path, seen.at(-1)!.body],
     ["/api/queue/composer-job/move", { to: 0 }],
   );
   const retried = data(await call(mine, "queue", { action: "retry", job_id: id }));
   assert.equal(retried.job_id, "retried-job");
   assert.equal(retried.ref, undefined);
   await call(mine, "queue", { action: "pause" });
-  assert.equal(seen.at(-1).path, "/api/queue/pause");
+  assert.equal(seen.at(-1)!.path, "/api/queue/pause");
   assert.deepEqual(data(await call(mine, "queue", { action: "cancel_all", scope: "account" })), {
     scope: "account",
     cancelled: 0,
@@ -9492,28 +9823,28 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     /Dream is off for this account/,
   );
   await call(mine, "dream", { action: "keep", item_id: "dream-item" });
-  assert.equal(seen.at(-1).path, "/api/dream/dream-item/keep");
+  assert.equal(seen.at(-1)!.path, "/api/dream/dream-item/keep");
   assert.deepEqual(
     data(
       await call(mine, "dream", { action: "answer", pair_id: "pair-1", answer: "a", like: true }),
     ),
     { kept: ["pair-item"] },
   );
-  assert.deepEqual(seen.at(-1).body, { answer: "a", like: true });
+  assert.deepEqual(seen.at(-1)!.body, { answer: "a", like: true });
   await call(mine, "dream", {
     action: "answer",
     pair_id: "pair-1",
     answer: "ac",
     like: true,
   });
-  assert.deepEqual(seen.at(-1).body, { answer: "ac", like: true });
+  assert.deepEqual(seen.at(-1)!.body, { answer: "ac", like: true });
   assert.deepEqual(
     data(await call(mine, "dream", { action: "super_like", item_id: "dream-item" })),
     { item_id: "dream-item", super_like: true },
   );
-  assert.equal(seen.at(-1).path, "/api/dream/dream-item/super-like");
+  assert.equal(seen.at(-1)!.path, "/api/dream/dream-item/super-like");
   await call(mine, "dream", { action: "pass", item_ids: ["pair-item"], reason: "similar" });
-  assert.deepEqual(seen.at(-1).body, { ids: ["pair-item"], reason: "similar" });
+  assert.deepEqual(seen.at(-1)!.body, { ids: ["pair-item"], reason: "similar" });
   const item_ids = ["series-0", "series-1"];
   await call(mine, "dream", {
     action: "answer_set",
@@ -9523,21 +9854,21 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     liked_item_id: "series-1",
     overrides: { "series-0": "discard" },
   });
-  assert.deepEqual(seen.at(-1).body, {
+  assert.deepEqual(seen.at(-1)!.body, {
     ids: item_ids,
     verdict: "like",
     likedId: "series-1",
     overrides: { "series-0": "discard" },
   });
   await call(mine, "dream", { action: "undo", set_id: "series-1", item_ids });
-  assert.deepEqual(seen.at(-1).body, { ids: item_ids, setId: "series-1" });
+  assert.deepEqual(seen.at(-1)!.body, { ids: item_ids, setId: "series-1" });
   const varied = data(
     await call(mine, "dream", { action: "variations", item_id: "dream-item", count: 2 }),
   );
   assert.equal(varied.job_id, "variation-job");
-  assert.deepEqual(seen.at(-1).body, { count: 2 });
+  assert.deepEqual(seen.at(-1)!.body, { count: 2 });
   await call(mine, "dream", { action: "settings", settings: { paused: true, dailyImages: 5 } });
-  assert.deepEqual(seen.at(-1).body, { paused: true, dailyImages: 5 });
+  assert.deepEqual(seen.at(-1)!.body, { paused: true, dailyImages: 5 });
 
   // Taste: the profile and a LoRA's rating.
   f.app.get("/api/taste", (_req, res) =>
@@ -9559,7 +9890,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   assert.deepEqual(data(await call(mine, "taste", { action: "reset" })), {
     exclusions: ["clowns"],
   });
-  assert.equal(seen.at(-1).name, "taste-reset");
+  assert.equal(seen.at(-1)!.name, "taste-reset");
   f.app.put(
     "/api/taste",
     record("taste-edit", (req) => ({ preferences: req.body.preferences })),
@@ -9573,7 +9904,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     ),
     { preferences: { exclusions: ["clowns", "mimes"], prefer: null } },
   );
-  assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
+  assert.equal(seen.at(-1)!.authorization, `Bearer ${userToken}`);
   await failure(mine, "taste", { action: "read", preferences: { prefer: "Fog" } });
   // Preferences: the account's own, as Settings › Preferences reads and saves them; the app's own
   // screens' preferences stay out of the chat.
@@ -9624,7 +9955,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   await call(mine, "search", { view: "liked foxes" });
   const listing = f.requests.findLast((request) => request.path === "/gallery");
   assert.deepEqual(
-    [listing.query.q, listing.query.sort, listing.query.model, listing.query.rating],
+    [listing!.query.q, listing!.query.sort, listing!.query.model, listing!.query.rating],
     ["fox", "oldest", ["image:a", "image:b"], "liked"],
   );
   await failure(mine, "search", { view: "Nothing Saved" });
@@ -9632,8 +9963,8 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     data(await call(mine, "preferences", { changes: { loras: false } })).preferences.loras,
     false,
   );
-  assert.deepEqual(seen.at(-1).body, { loras: false });
-  assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
+  assert.deepEqual(seen.at(-1)!.body, { loras: false });
+  assert.equal(seen.at(-1)!.authorization, `Bearer ${userToken}`);
   await failure(mine, "preferences", { changes: { appearance: { scheme: "light" } } });
   assert.deepEqual(
     data(
@@ -9645,7 +9976,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     ),
     { lora: "fixture-effect.safetensors", rating: "liked" },
   );
-  assert.deepEqual(seen.at(-1).body, {
+  assert.deepEqual(seen.at(-1)!.body, {
     ops: [{ op: "rating", name: "fixture-effect.safetensors", rating: "liked" }],
   });
 
@@ -9663,7 +9994,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   );
   for (let wait = 0; wait < 100 && !seen.some((entry) => entry.name === "notes"); wait++)
     await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.deepEqual(seen.at(-1).body, {
+  assert.deepEqual(seen.at(-1)!.body, {
     text: "Noir: She's a barista into 90s grunge.",
     chat: "",
     results: [noted],
@@ -9672,19 +10003,19 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     data(await call(mine, "taste", { action: "note", note: "We're making a moody noir series." })),
     { saved: "We're making a moody noir series.", notes: 1 },
   );
-  assert.deepEqual(seen.at(-1).body, { text: "We're making a moody noir series.", chat: "" });
+  assert.deepEqual(seen.at(-1)!.body, { text: "We're making a moody noir series.", chat: "" });
   assert.deepEqual(
     data(await call(mine, "taste", { action: "note", note: "Linked note.", results: [id] })),
     { saved: "Linked note.", notes: 1 },
   );
-  assert.deepEqual(seen.at(-1).body, { text: "Linked note.", chat: "", results: [id] });
+  assert.deepEqual(seen.at(-1)!.body, { text: "Linked note.", chat: "", results: [id] });
   assert.deepEqual(data(await call(mine, "taste", { action: "list_notes" })), {
     notes: [{ id: "note-1", text: "Note." }],
   });
   assert.deepEqual(data(await call(mine, "taste", { action: "delete_note", note_id: "note-1" })), {
     notes: 0,
   });
-  assert.ok(seen.every((entry) => entry.authorization.startsWith("Bearer ")));
+  assert.ok(seen.every((entry) => entry.authorization!.startsWith("Bearer ")));
 });
 
 test("Dream Inbox uses the owner's credential to list, edit, dismiss and undo proposals", async (t) => {
@@ -9704,7 +10035,7 @@ test("Dream Inbox uses the owner's credential to list, edit, dismiss and undo pr
     evidence: [{ id: "evidence-1", jobId: "orchard-job", type: "image", number: 7 }],
   };
   const inbox = { proposals: [proposal] };
-  const needsOwner = (req, res, next) =>
+  const needsOwner: RequestHandler = (req, res, next) =>
     req.headers.authorization === `Bearer ${userToken}`
       ? next()
       : res.status(403).json({ error: "Dream is off for this account." });
@@ -9729,13 +10060,13 @@ test("Dream Inbox uses the owner's credential to list, edit, dismiss and undo pr
   const change = { brief: { description: "Show the orchard from the hill." } };
   const apply = { action: "accept_proposal", proposal_id: proposal.id, change };
   assert.match(texts(await call(other, "dream", apply)), /Dream is off for this account/);
-  assert.equal(f.requests.at(-1).authorization, `Bearer ${adminToken}`);
+  assert.equal(f.requests.at(-1)!.authorization, `Bearer ${adminToken}`);
   assert.deepEqual(data(await call(mine, "dream", apply)).accepted, { id: proposal.id });
-  assert.deepEqual(f.requests.at(-1).body, { change });
+  assert.deepEqual(f.requests.at(-1)!.body, { change });
   const reason = "Keep the established camera for now.";
   await call(mine, "dream", { action: "dismiss_proposal", proposal_id: proposal.id, reason });
-  assert.equal(f.requests.at(-1).path, "/dream/inbox/brief-1/dismiss");
-  assert.deepEqual(f.requests.at(-1).body, { reason });
+  assert.equal(f.requests.at(-1)!.path, "/dream/inbox/brief-1/dismiss");
+  assert.deepEqual(f.requests.at(-1)!.body, { reason });
   const undone = data(
     await call(mine, "dream", { action: "undo_proposal", proposal_id: proposal.id }),
   );
@@ -9743,7 +10074,7 @@ test("Dream Inbox uses the owner's credential to list, edit, dismiss and undo pr
   assert.deepEqual(data(await call(mine, "dream", { action: "clear_inbox", reason })), {
     proposals: [],
   });
-  assert.equal(f.requests.at(-1).path, "/dream/inbox/clear");
+  assert.equal(f.requests.at(-1)!.path, "/dream/inbox/clear");
 });
 
 test("admin tools chain a Library search, a one-call install and a named update check, and Maintenance stays with administrators", async (t) => {
@@ -9753,11 +10084,13 @@ test("admin tools chain a Library search, a one-call install and a named update 
     authenticateAccountToken: (value) =>
       value === adminToken ? adminAccount : value === userToken ? plainAccount : null,
   });
-  const seen = [];
-  const record = (reply) => (req, res) => {
-    seen.push({ method: req.method, path: req.path, body: req.body });
-    res.json(typeof reply === "function" ? reply(req) : reply);
-  };
+  const seen: RecordedRequest[] = [];
+  const record =
+    (reply: FixtureReply): RequestHandler =>
+    (req, res) => {
+      seen.push({ method: req.method, path: req.path, body: req.body });
+      res.json(typeof reply === "function" ? reply(req) : reply);
+    };
   const imported = {
     id: "imp-glow",
     input: { kind: "civitai-model", url: "https://civitai.com/models/1?modelVersionId=2" },
@@ -9832,7 +10165,7 @@ test("admin tools chain a Library search, a one-call install and a named update 
 
   // Search Civitai for a LoRA by base model, install a found version in one call, check it by name.
   await call(admin, "lookup", { query: "glow", type: "lora", base_model: "Flux.1 D" });
-  assert.deepEqual(seen.at(-1).body, { query: "glow", type: "lora", baseModel: "Flux.1 D" });
+  assert.deepEqual(seen.at(-1)!.body, { query: "glow", type: "lora", baseModel: "Flux.1 D" });
   await failure(admin, "lookup", { url: "https://civitai.com/models/1", type: "lora" });
   const installed = data(
     await call(admin, "import", {
@@ -9846,7 +10179,7 @@ test("admin tools chain a Library search, a one-call install and a named update 
     ["/api/gallery/import/link", "/api/library/imports/imp-glow/download"],
   );
   const updates = data(await call(admin, "updates", { action: "check", query: "glow" }));
-  assert.deepEqual(seen.at(-1).body, { keys: ["loras/glow.safetensors"] });
+  assert.deepEqual(seen.at(-1)!.body, { keys: ["loras/glow.safetensors"] });
   assert.deepEqual(updates.updates, [{ key: "loras/glow.safetensors", state: "current" }]);
   await failure(admin, "updates", { action: "check", query: "nothing like it" });
   // A Reddit post becomes uploads, as the gallery's Import › From URL does; one import record goes.
@@ -9856,10 +10189,10 @@ test("admin tools chain a Library search, a one-call install and a named update 
     ).imported,
     2,
   );
-  assert.equal(seen.at(-1).path, "/api/gallery/import/link");
+  assert.equal(seen.at(-1)!.path, "/api/gallery/import/link");
   await call(admin, "imports", { action: "remove", id: "imp-glow" });
   assert.deepEqual(
-    [seen.at(-1).method, seen.at(-1).path],
+    [seen.at(-1)!.method, seen.at(-1)!.path],
     ["DELETE", "/api/library/imports/imp-glow"],
   );
 
@@ -9882,14 +10215,14 @@ test("admin tools chain a Library search, a one-call install and a named update 
     job_id: "stuck",
   });
   assert.deepEqual(
-    [seen.at(-1).path, seen.at(-1).body],
+    [seen.at(-1)!.path, seen.at(-1)!.body],
     ["/api/maintenance/unfinished/delete", { ownerId: "stable-user", id: "stuck" }],
   );
   await call(admin, "maintenance", { action: "pause_all" });
-  assert.equal(seen.at(-1).path, "/api/queue/pause-all");
+  assert.equal(seen.at(-1)!.path, "/api/queue/pause-all");
   assert.equal(data(await call(admin, "maintenance", { action: "duplicates" })).hash, "dup-hash");
   await call(admin, "maintenance", { action: "merge_duplicates", hash: "dup-hash" });
-  assert.deepEqual(seen.at(-1).body, { hash: "dup-hash" });
+  assert.deepEqual(seen.at(-1)!.body, { hash: "dup-hash" });
   await failure(admin, "maintenance", { action: "pause_all", apply: true });
 
   // Settings reads Studio-wide values by key and changes only those it shows.
@@ -9949,7 +10282,7 @@ test("admin tools chain a Library search, a one-call install and a named update 
     ["imports", { action: "remove", id: "imp-glow" }],
     ["updates", { action: "check", query: "glow" }],
     ["settings", { changes: [{ key: "STUDIO_GALLERY_TITLES", value: false }] }],
-  ])
+  ] as const)
     await failure(user, name, args);
   assert.equal(seen.length, before);
 });
@@ -9968,7 +10301,7 @@ test("a set's note offers only the image names the set has", async (t) => {
   const f = await fixture(t);
   const client = await f.client();
   await call(client, "models", { profile_id: imageProfile.id });
-  const generated = (args) =>
+  const generated = (args: Record<string, unknown>) =>
     call(client, "generate", { profile_id: imageProfile.id, ...args }).then(texts);
   const one = await generated({ prompts: ["A red barn"], count: 1 });
   assert.match(one, /Set 1\. /);
@@ -9996,11 +10329,11 @@ test("a generate call is a set its ref reruns, reviews, shows and rates, wholly 
       ["A blue barn at noon", 2],
     ],
   );
-  const [red, blue] = first.jobs.map((job) => f.jobs.get(job.job_id));
+  const [red, blue] = first.jobs.map((job) => f.jobs.get(job.job_id)!);
   for (const job of [red, blue])
     Object.assign(job, {
       status: "done",
-      outputs: [0, 1].map((index) => ({ url: `/comfy/view?filename=${job.id}-${index}.png` })),
+      outputs: [0, 1].map((index) => ({ url: `/comfy/view?filename=${job!.id}-${index}.png` })),
     });
   assert.equal(reviewed(await call(client, "review", { job_id: "set 1" })).length, 4);
   const shown = texts(await call(client, "result", { job_id: "set 1" }));
@@ -10011,17 +10344,17 @@ test("a generate call is a set its ref reruns, reviews, shows and rates, wholly 
     (await call(client, "gallery", { action: "like", results: ["set 1 2b"] })).isError,
     undefined,
   );
-  assert.deepEqual(f.requests.at(-1).body.ids, [`/comfy/view?filename=${blue.id}-1.png`]);
+  assert.deepEqual(f.requests.at(-1)!.body.ids, [`/comfy/view?filename=${blue!.id}-1.png`]);
   assert.equal(
     (await call(client, "gallery", { action: "like", results: ["set 1 D"] })).isError,
     undefined,
   );
-  assert.deepEqual(f.requests.at(-1).body.ids, [`/comfy/view?filename=${blue.id}-1.png`]);
+  assert.deepEqual(f.requests.at(-1)!.body.ids, [`/comfy/view?filename=${blue!.id}-1.png`]);
   assert.equal(
     (await call(client, "gallery", { action: "dislike", results: ["set 1"] })).isError,
     undefined,
   );
-  assert.equal(f.requests.at(-1).body.ids.length, 4);
+  assert.equal(f.requests.at(-1)!.body.ids.length, 4);
 
   const changed = data(
     await call(client, "reuse", {
@@ -10038,13 +10371,13 @@ test("a generate call is a set its ref reruns, reviews, shows and rates, wholly 
       ["A blue barn at noon, in fog", 2],
     ],
   );
-  red.status = "failed";
+  red!.status = "failed";
   await call(client, "reuse", { job_id: "set 1", only: "failed" });
   assert.deepEqual(
     f.submitted.splice(0).map((body) => [body.prompt, body.count]),
     [["A red barn at noon", 2]],
   );
-  blue.outputs[1].rating = "disliked";
+  blue!.outputs![1].rating = "disliked";
   await call(client, "reuse", { job_id: "set 1", only: "disliked" });
   assert.deepEqual(
     f.submitted.splice(0).map((body) => [body.prompt, body.count]),
@@ -10063,12 +10396,12 @@ test("set positions survive identical revisions, split image jobs and partial ad
   ]);
   const client = await f.client();
   const set = await generate(client, { prompts: ["A red barn", "A blue barn"], count: 3 });
-  const jobs = set.jobs.map(({ job_id }) => f.jobs.get(job_id));
+  const jobs = set.jobs.map(({ job_id }) => f.jobs.get(job_id)!);
   for (const job of jobs)
     Object.assign(job, {
       status: "done",
-      outputs: Array.from({ length: job.settings.count }, (_, index) => ({
-        url: `/comfy/view?filename=${job.id}-${index}.png`,
+      outputs: Array.from({ length: job!.settings!.count! }, (_, index) => ({
+        url: `/comfy/view?filename=${job!.id}-${index}.png`,
       })),
     });
   f.app.post("/api/gallery/favorite", (_req, res) => res.json({ ok: true }));
@@ -10076,8 +10409,8 @@ test("set positions survive identical revisions, split image jobs and partial ad
     (await call(client, "gallery", { action: "like", results: ["set 1 2c"] })).isError,
     undefined,
   );
-  assert.deepEqual(f.requests.at(-1).body.ids, [
-    `/comfy/view?filename=${jobs.at(-1).id}-${jobs.at(-1).settings.count - 1}.png`,
+  assert.deepEqual(f.requests.at(-1)!.body.ids, [
+    `/comfy/view?filename=${jobs.at(-1)!.id}-${jobs.at(-1)!.settings!.count! - 1}.png`,
   ]);
   f.submitted.length = 0;
   const revised = data(
@@ -10089,7 +10422,7 @@ test("set positions survive identical revisions, split image jobs and partial ad
   );
   assert.ok(f.submitted.every((job) => job.prompt === "A red barn"));
   for (const { job_id } of revised.jobs) {
-    const job = f.jobs.get(job_id);
+    const job = f.jobs.get(job_id)!;
     Object.assign(job, {
       status: "done",
       outputs: [{ url: `/comfy/view?filename=${job.id}.png` }],
@@ -10099,8 +10432,8 @@ test("set positions survive identical revisions, split image jobs and partial ad
     (await call(client, "gallery", { action: "like", results: ["set 2 2c"] })).isError,
     undefined,
   );
-  assert.deepEqual(f.requests.at(-1).body.ids, [
-    `/comfy/view?filename=${revised.jobs.at(-1).job_id}.png`,
+  assert.deepEqual(f.requests.at(-1)!.body.ids, [
+    `/comfy/view?filename=${revised.jobs.at(-1)!.job_id}.png`,
   ]);
   f.failAfter(f.submitted.length + 1);
   const partial = await generate(client, { prompts: ["A green barn", "A blue barn"], count: 1 });
@@ -10133,7 +10466,7 @@ test("one set review includes images beyond the submission batch boundary", asyn
     count: 1,
   });
   for (const { job_id } of made.jobs) {
-    const job = f.jobs.get(job_id);
+    const job = f.jobs.get(job_id)!;
     Object.assign(job, {
       status: "done",
       outputs: [{ url: `/comfy/view?filename=${job_id}.png` }],
@@ -10145,8 +10478,8 @@ test("one set review includes images beyond the submission batch boundary", asyn
     (await call(client, "gallery", { action: "like", results: ["set 1 K"] })).isError,
     undefined,
   );
-  assert.deepEqual(f.requests.at(-1).body.ids, [
-    `/comfy/view?filename=${made.jobs.at(-1).job_id}.png`,
+  assert.deepEqual(f.requests.at(-1)!.body.ids, [
+    `/comfy/view?filename=${made.jobs.at(-1)!.job_id}.png`,
   ]);
 });
 
@@ -10179,7 +10512,7 @@ test("set reruns retain accepted groups when a later model refuses, and when the
   assert.equal(data(rerun).set, "set 3");
   assert.equal(data(rerun).jobs.length, 1);
   assert.equal(f.submitted.length, 4);
-  assert.equal(f.submitted.at(-1).profileId, imageProfile.id);
+  assert.equal(f.submitted.at(-1)!.profileId, imageProfile.id);
   assert.match(texts(rerun), /ETA interrupted/);
 });
 
@@ -10187,7 +10520,9 @@ test("set reruns refuse changed project constraints before admission and preserv
   const f = await fixture(t);
   const other = { ...imageProfile, id: "fixture-image-other", label: "Other" };
   await f.profiles([imageProfile, other]);
-  let project = null;
+  let project:
+    | (Pick<Project, "id" | "name" | "brief"> & { constraints: Partial<ProjectConstraints> })
+    | null = null;
   f.app.post("/api/dream/projects/activity", (_req, res) => res.json({ project }));
   const client = await chat(t, f, "alice", "rerun-constraints");
   const original = await generate(client, {
@@ -10196,19 +10531,26 @@ test("set reruns refuse changed project constraints before admission and preserv
     loras: [{ name: "fixture-effect", strength: 0.8 }],
   });
   const saved = structuredClone(f.submitted[0]);
-  const constraints = { profiles: [], aspects: [], resolutions: [], loras: [], ranges: {} };
+  const constraints: Partial<ProjectConstraints> = {
+    profiles: [],
+    aspects: [],
+    resolutions: [],
+    loras: [],
+    ranges: {},
+  };
   project = {
     id: "foxes",
     name: "Foxes",
     brief: { description: "", styles: "", avoid: "" },
     constraints,
   };
-  for (const change of [
+  const changes: Partial<ProjectConstraints>[] = [
     { loras: "none" },
     { profiles: [other.id] },
     { aspects: ["portrait"] },
     { resolutions: ["2K"] },
-  ]) {
+  ];
+  for (const change of changes) {
     project.constraints = { ...constraints, ...change };
     const refused = await call(client, "reuse", { job_id: original.set });
     assert.equal(refused.isError, true);
@@ -10239,11 +10581,13 @@ test("single-result reuse checks the attached project against the effective run"
     ...videoProfile,
     defaults: { ...videoProfile.defaults, width: 1024, height: 768 },
     mediaInputs: [{ ...imageProfile.mediaInputs[0], role: "start" }],
-    aspectPolicy: "reference",
+    aspectPolicy: "reference" as const,
   };
   const otherVideo = { ...video, id: "other-video", label: "Other Video", ready: false };
   await f.profiles([profile, other, video, otherVideo]);
-  let project = null;
+  let project:
+    | (Pick<Project, "id" | "name" | "brief"> & { constraints: Partial<ProjectConstraints> })
+    | null = null;
   f.app.post("/api/dream/projects/activity", (_req, res) => res.json({ project }));
   const client = await chat(t, f, "alice", "reuse-project");
   const original = await generate(client, {
@@ -10252,7 +10596,7 @@ test("single-result reuse checks the attached project against the effective run"
   });
   finish(f);
   const job_id = original.jobs[0].ref;
-  const base = {
+  const base: Partial<ProjectConstraints> = {
     profiles: [profile.id],
     loras: [],
     aspects: ["landscape"],
@@ -10265,8 +10609,12 @@ test("single-result reuse checks the attached project against the effective run"
     brief: { description: "", styles: "", avoid: "lantern" },
     constraints: base,
   };
-  const blocked = async (change, args, reason) => {
-    project.constraints = { ...base, ...change };
+  const blocked = async (
+    change: Partial<ProjectConstraints>,
+    args: Record<string, unknown>,
+    reason: RegExp,
+  ) => {
+    project!.constraints = { ...base, ...change };
     const submitted = f.submitted.length;
     const refused = await call(client, "reuse", { job_id, ...args });
     assert.equal(refused.isError, true);
@@ -10280,7 +10628,7 @@ test("single-result reuse checks the attached project against the effective run"
   await blocked({}, { prompt: "A fox with a lantern" }, /which Foxes avoids/);
   await blocked({}, { profile_id: other.id }, /Other Image conflicts with Foxes/);
   // A retarget drops the LoRA. Its effective settings can fit even though the source's do not.
-  project.constraints = {
+  project!.constraints = {
     profiles: [other.id],
     loras: "none",
     aspects: ["landscape"],
@@ -10288,31 +10636,31 @@ test("single-result reuse checks the attached project against the effective run"
     ranges: {},
   };
   data(await call(client, "reuse", { job_id, profile_id: other.id }));
-  assert.deepEqual(f.submitted.at(-1).loras, []);
+  assert.deepEqual(f.submitted.at(-1)!.loras, []);
 
-  project.constraints = base;
+  project!.constraints = base;
   data(await call(client, "reuse", { job_id }));
-  assert.deepEqual(f.submitted.at(-1).loras, f.submitted[0].loras);
+  assert.deepEqual(f.submitted.at(-1)!.loras, f.submitted[0].loras);
 
   const animate = { mode: "animate", profile_id: video.id };
   await blocked({ profiles: [otherVideo.id] }, animate, /Fixture Video conflicts with Foxes/);
   await blocked({ aspects: ["portrait"] }, animate, /1024×768 aspect conflicts with Foxes/);
   await blocked({ resolutions: ["2K"] }, animate, /1024×768 size conflicts with Foxes/);
-  project.constraints = { ...base, profiles: [video.id], loras: "none" };
+  project!.constraints = { ...base, profiles: [video.id], loras: "none" };
   const animated = data(await call(client, "reuse", { job_id, ...animate }));
   finish(f, "mp4");
   const extend = { job_id: animated.jobs[0].ref, mode: "extend" };
   await blocked({ resolutions: ["2K"] }, extend, /1024×768 size conflicts with Foxes/);
   await blocked({ profiles: [otherVideo.id] }, extend, /Fixture Video conflicts with Foxes/);
-  project.constraints = { ...base, profiles: [video.id] };
+  project!.constraints = { ...base, profiles: [video.id] };
   data(await call(client, "reuse", extend));
-  assert.equal(f.submitted.at(-1).profileId, video.id);
+  assert.equal(f.submitted.at(-1)!.profileId, video.id);
 
-  project.constraints = { ...base, profiles: [other.id], resolutions: ["2K"] };
+  project!.constraints = { ...base, profiles: [other.id], resolutions: ["2K"] };
   const native = await generate(client, { profile_id: other.id });
   finish(f);
   data(await call(client, "reuse", { job_id: native.jobs[0].ref }));
-  assert.equal(f.submitted.at(-1).resolution, "2K");
+  assert.equal(f.submitted.at(-1)!.resolution, "2K");
 });
 
 test("axis varies one thing at one seed, one image each, as a lettered side-by-side comparison", async (t) => {
@@ -10333,7 +10681,7 @@ test("axis varies one thing at one seed, one image each, as a lettered side-by-s
       ["Portrait of a woman with blonde hair", "7", 1],
     ],
   );
-  const posted = f.requests.find((request) => request.path === "/comparisons").body;
+  const posted = f.requests.find((request) => request.path === "/comparisons")!.body;
   assert.deepEqual(posted.labels, ["A · red", "B · black", "C · blonde"]);
   assert.equal(posted.axis, "hair colour");
   assert.match(texts(reply), /Compare Side by Side/);
@@ -10479,7 +10827,7 @@ test("MCP compares ten scenes across ten models as ten real Gallery comparisons"
       row.body.jobIds,
       expected.map(({ clientJobId }) => clientJobId),
     );
-    assert.match(comparisonOf(f, output.comparisons[index].link), /^fixture-comparison-/);
+    assert.match(comparisonOf(f, output.comparisons[index].link)!, /^fixture-comparison-/);
   }
 });
 
@@ -10500,16 +10848,16 @@ test("MCP preserves supplied prompts and removes what explicit exclusions name",
     prompts: ["A coat with buttons"],
   });
   assert.match(texts(first), /user excludes[^:]*: smoking, laundry rooms/);
-  assert.equal(f.submitted.at(-1).prompt, "A coat with buttons");
+  assert.equal(f.submitted.at(-1)!.prompt, "A coat with buttons");
   const cleaned = await call(client, "generate", { prompts: ["A red coat, no smoking"] });
   assert.match(texts(cleaned), /Removed for the user's Taste exclusions: "smoking"\./);
-  assert.equal(f.submitted.at(-1).prompt, "A red coat");
-  assert.deepEqual(f.submitted.at(-1).excluded, ["smoking"]);
+  assert.equal(f.submitted.at(-1)!.prompt, "A red coat");
+  assert.deepEqual(f.submitted.at(-1)!.excluded, ["smoking"]);
   const beforeRefusals = f.submitted.length;
   for (const [prompt, expected] of [
     ["Laundry rooms", /"Laundry rooms", which your Taste Profile excludes/],
     ["Same as above, but switch to silk", /depends on an earlier prompt or image/],
-  ]) {
+  ] as const) {
     const refused = await call(client, "generate", { prompts: [prompt] });
     assert.equal(refused.isError, true);
     assert.match(texts(refused), expected);
@@ -10517,8 +10865,8 @@ test("MCP preserves supplied prompts and removes what explicit exclusions name",
   assert.equal(f.submitted.length, beforeRefusals);
   const reply = await call(client, "generate", { prompts: ["A woollen coat"] });
   assert.doesNotMatch(texts(reply), /The user's brief|the user's favourite/);
-  assert.equal(f.submitted.at(-1).prompt, "A woollen coat");
-  assert.equal(f.submitted.at(-1).profileId, imageProfile.id);
+  assert.equal(f.submitted.at(-1)!.prompt, "A woollen coat");
+  assert.equal(f.submitted.at(-1)!.profileId, imageProfile.id);
   assert.doesNotMatch(
     texts(await call(await f.client(), "generate", { prompts: ["A cotton coat"] })),
     /The user's brief/,
@@ -10540,6 +10888,6 @@ test("MCP preserves supplied prompts and removes what explicit exclusions name",
   assert.equal(f.submitted.length, submitted);
   const outcome = await call(client, "generate", { prompts: [prompt] });
   assert.equal(outcome.isError, undefined);
-  assert.equal(f.submitted.at(-1).prompt, prompt);
+  assert.equal(f.submitted.at(-1)!.prompt, prompt);
   assert.equal(reflectionRequests, 0);
 });
