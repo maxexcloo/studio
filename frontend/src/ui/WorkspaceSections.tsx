@@ -15,6 +15,7 @@ import {
   type ReactNode,
   Suspense,
   memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -45,6 +46,7 @@ interface SectionDefinition {
   initial?: boolean;
 }
 type WorkspaceSection = SectionDefinition & { value: string };
+const rememberWorkspaceScroll = "studio:remember-workspace-scroll";
 
 /** Lists the sections the account may open, in definition order. */
 export function visibleSections<Key extends string>(
@@ -89,12 +91,13 @@ export function WorkspaceSectionSelect({
 }) {
   const { location, active } = useWorkspaceSection(sections);
   const navigate = useNavigate();
+  const title = useRef<HTMLDivElement>(null);
   const option = ({ value, label }: WorkspaceSection) => ({ value, label });
   const data = groupSections(sections).flatMap<ComboboxData[number]>(([group, items]) =>
     group ? [{ group, items: items.map(option) }] : items.map(option),
   );
   return (
-    <Group gap="xs" wrap="nowrap">
+    <Group ref={title} gap="xs" wrap="nowrap">
       <Text component="span" size="xl" fw={600}>
         {label}
       </Text>
@@ -103,11 +106,14 @@ export function WorkspaceSectionSelect({
         data={data}
         value={active}
         onChange={(value) => {
-          if (value)
-            navigate(
-              { pathname: location.pathname, search: location.search, hash: `#${value}` },
-              { replace: true, state: location.state },
-            );
+          if (!value) return;
+          title.current
+            ?.closest('[role="dialog"]')
+            ?.dispatchEvent(new Event(rememberWorkspaceScroll));
+          navigate(
+            { pathname: location.pathname, search: location.search, hash: `#${value}` },
+            { replace: true, state: location.state },
+          );
         }}
       />
     </Group>
@@ -148,13 +154,22 @@ export function WorkspaceSections({
   const grid = useRef<HTMLDivElement>(null);
   const places = useRef(new Map<string, number>());
   const shown = useRef(active);
+  // A section change can commit before the browser dispatches the last scroll event.
+  const remember = useCallback(() => {
+    const body = grid.current?.parentElement;
+    if (body) places.current.set(shown.current, body.scrollTop);
+  }, []);
   useEffect(() => {
     const body = grid.current?.parentElement;
     if (!body) return;
-    const remember = () => places.current.set(shown.current, body.scrollTop);
+    const workspace = body.closest('[role="dialog"]');
     body.addEventListener("scroll", remember, { passive: true });
-    return () => body.removeEventListener("scroll", remember);
-  }, []);
+    workspace?.addEventListener(rememberWorkspaceScroll, remember);
+    return () => {
+      body.removeEventListener("scroll", remember);
+      workspace?.removeEventListener(rememberWorkspaceScroll, remember);
+    };
+  }, [remember]);
   useLayoutEffect(() => {
     const body = grid.current?.parentElement;
     if (!body || shown.current === active) return;
@@ -168,6 +183,7 @@ export function WorkspaceSections({
       to={{ pathname: location.pathname, search: location.search, hash: `#${section.value}` }}
       replace
       state={location.state}
+      onClick={remember}
       label={section.label}
       leftSection={<section.icon size={16} />}
       active={section.value === active}

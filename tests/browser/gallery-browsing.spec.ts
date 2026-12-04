@@ -637,18 +637,104 @@ test("Opening phone gallery search keeps active filter chips and their actions",
   test.skip(!isMobile, "The phone opens a separate search field.");
   const state = await fixtures(page);
   state.gallery.push({ ...results(1)[0], rating: "liked" });
+  await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/images");
-  await filterGalleryRating(page, "Liked");
+  await page.getByRole("button", { name: "Gallery Filters", exact: true }).click();
+  const filters = page.getByRole("dialog", { name: "Filter", exact: true });
+  await filters.getByText("Liked", { exact: true }).click();
+  await filters.getByText("Today", { exact: true }).click();
+  await filters.getByText("Viewed", { exact: true }).click();
+  await filters.getByText("Landscape", { exact: true }).click();
+  await filters.getByRole("button", { name: "Done", exact: true }).click();
   const activeFilters = page.getByRole("group", { name: "Active Filters", exact: true });
   const liked = activeFilters.getByRole("button", { name: "Remove Liked Filter", exact: true });
-  await expect(liked).toBeInViewport();
+  await expect(liked).toBeInViewport({ ratio: 1 });
   await page.getByRole("button", { name: "Search Gallery", exact: true }).click();
   const search = page.getByRole("textbox", { name: "Search Gallery", exact: true });
   await search.fill("Browse");
-  await expect(liked).toBeInViewport();
+  await expect(search).toBeInViewport({ ratio: 1 });
+  for (const label of ["Today", "Liked", "Viewed", "Landscape"]) {
+    await expect(
+      activeFilters.getByRole("button", { name: `Remove ${label} Filter`, exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+  }
+  await expect(page.getByRole("button", { name: "Select Items", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
   await liked.click();
   await expect(liked).toHaveCount(0);
   await expect(search).toHaveValue("Browse");
+  await page.getByRole("button", { name: "Close Search", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Search Gallery", exact: true })).toBeFocused();
+});
+
+test("Returning to a warm gallery shows its remembered tiles without a scroll flash @shared", async ({
+  page,
+}) => {
+  const state = await fixtures(page);
+  state.gallery.push(
+    ...results(90),
+    ...results(60).map((item) => ({ ...item, id: `video-${item.id}`, type: "video" })),
+  );
+  await page.setViewportSize({ width: 1280, height: 620 });
+  await page.goto("/images");
+  await expect(
+    page.getByRole("button", { name: "Open image: Browse Result 0", exact: true }),
+  ).toBeVisible();
+  const saved = await page.evaluate(() => {
+    window.scrollTo(0, 2500);
+    return window.scrollY;
+  });
+  expect(saved).toBeGreaterThan(1240);
+  const modes = page.getByRole("navigation", { name: "Creative Modes" });
+  await modes.getByRole("link", { name: "Videos", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Open video: Browse Result 0", exact: true }),
+  ).toBeVisible();
+  const restored = await modes
+    .getByRole("link", { name: "Images", exact: true })
+    .evaluate((images) => {
+      (images as HTMLElement).click();
+      return new Promise<{ top: number; showsTiles: boolean }>((resolve) => {
+        const sample = () => {
+          const tiles = [...document.querySelectorAll('[data-media-id^="browse-"]')];
+          if (!tiles.length) return requestAnimationFrame(sample);
+          resolve({
+            top: window.scrollY,
+            showsTiles: tiles.some((tile) => {
+              const bounds = tile.getBoundingClientRect();
+              return bounds.bottom > 0 && bounds.top < window.innerHeight;
+            }),
+          });
+        };
+        requestAnimationFrame(sample);
+      });
+    });
+  expect(restored).toEqual({ top: saved, showsTiles: true });
+});
+
+test("Closing Settings keeps the Gallery at its current scroll position", async ({ page }) => {
+  const state = await fixtures(page);
+  state.gallery.push(...results(90));
+  await page.goto("/images");
+  await expect(
+    page.getByRole("button", { name: "Open image: Browse Result 0", exact: true }),
+  ).toBeVisible();
+  const saved = await page.evaluate(() => {
+    window.scrollTo(0, 1600);
+    return window.scrollY;
+  });
+  expect(saved).toBeGreaterThan(0);
+
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  const close = page.getByRole("button", { name: "Close Settings", exact: true });
+  await expect(close).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(saved);
+  await close.click();
+  await expect(close).toBeHidden();
+  await expect(page).toHaveURL(/\/images$/);
+  expect(await page.evaluate(() => window.scrollY)).toBe(saved);
 });
 
 test("The installed phone gallery toolbar stays attached when the header inset changes", async ({

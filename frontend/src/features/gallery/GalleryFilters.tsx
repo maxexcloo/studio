@@ -262,43 +262,51 @@ export function FilterChips({
   chips,
   onClear,
   children,
+  wrap = false,
 }: {
   chips: FilterChip[];
   onClear?: () => void;
   children?: ReactNode;
+  wrap?: boolean;
 }) {
-  return (
-    <Scroller className={classes.chips} edgeGradientColor="transparent" controlSize={28}>
-      <Group gap={6} wrap="nowrap" py={4} role="group" aria-label="Active Filters">
-        {chips.map((chip) =>
-          chip.choice ? (
-            <ChoiceChip key={chip.key} chip={chip} choice={chip.choice} />
-          ) : (
-            <Button
-              key={chip.key}
-              {...chipProps}
-              variant="light"
-              aria-label={`Remove ${chip.label} Filter`}
-              rightSection={<X size={14} />}
-              onClick={chip.remove}
-            >
-              {chip.label}
-            </Button>
-          ),
-        )}
-        {children}
-        {onClear && chips.length > 1 && (
+  const contents = (
+    <Group
+      gap={6}
+      wrap={wrap ? "wrap" : "nowrap"}
+      py={4}
+      role="group"
+      aria-label="Active Filters"
+      className={wrap ? classes.wrappedChips : undefined}
+    >
+      {chips.map((chip) =>
+        chip.choice ? (
+          <ChoiceChip key={chip.key} chip={chip} choice={chip.choice} />
+        ) : (
           <Button
+            key={chip.key}
             {...chipProps}
-
-            variant="subtle"
-            color="gray"
-            onClick={onClear}
+            variant="light"
+            aria-label={`Remove ${chip.label} Filter`}
+            rightSection={<X size={14} />}
+            onClick={chip.remove}
           >
-            Clear Filters
+            {chip.label}
           </Button>
-        )}
-      </Group>
+        ),
+      )}
+      {children}
+      {onClear && chips.length > 1 && (
+        <Button {...chipProps} variant="subtle" color="gray" onClick={onClear}>
+          Clear Filters
+        </Button>
+      )}
+    </Group>
+  );
+  return wrap ? (
+    contents
+  ) : (
+    <Scroller className={classes.chips} edgeGradientColor="transparent" controlSize={28}>
+      {contents}
     </Scroller>
   );
 }

@@ -13,13 +13,16 @@
   flex-shrink: 0;
 }
 
-/* A phone's row scrolls sideways where its chips outgrow it, rather than wrapping. Its padding,
-   taken back by the margin, keeps the Filter count and focus rings inside the scroller's clip. */
-:root[data-phone] .mode {
+/* The phone toolbar scrolls sideways until search opens. Padding keeps focus rings in view. */
+:root[data-phone] .mode:not([data-search-open]) {
   margin: -4px;
   padding: 4px;
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+.mode[data-search-open] > :global(.mantine-Button-root) {
+  max-width: 100%;
 }
 
 .searchOpen {
@@ -32,6 +35,17 @@
 .chips {
   flex: 1;
   min-width: 0;
+}
+
+.wrappedChips > *,
+.wrappedChips :global(.mantine-Button-root) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.wrappedChips :global(.mantine-Button-label) {
+  display: block;
+  text-overflow: ellipsis;
 }
 
 .slider {

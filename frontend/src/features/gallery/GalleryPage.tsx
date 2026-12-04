@@ -897,6 +897,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const kindTops = useRef<Partial<Record<MediaKind, number>>>({});
   const shownKind = useRef(kind);
   const kindReturn = useRef<number | null>(null);
+  const measureWindow = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (routeView) return;
     const save = () => (kindTops.current[kind] = window.scrollY);
@@ -904,20 +905,17 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     return () => window.removeEventListener("scroll", save);
   }, [kind, routeView]);
   useLayoutEffect(() => {
-    if (shownKind.current === kind) return;
-    shownKind.current = kind;
-    if (routeView) return;
-    kindReturn.current = kindTops.current[kind] ?? 0;
-    window.scrollTo({ top: 0, behavior: "instant" });
-  }, [kind, routeView]);
-  useEffect(() => {
+    if (shownKind.current !== kind) {
+      shownKind.current = kind;
+      kindReturn.current = routeView ? null : (kindTops.current[kind] ?? 0);
+      if (!routeView && !listingReady) window.scrollTo({ top: 0, behavior: "instant" });
+    }
     if (kindReturn.current === null || !listingReady) return;
-    const frame = requestAnimationFrame(() => {
-      window.scrollTo({ top: kindReturn.current ?? 0, behavior: "instant" });
-      kindReturn.current = null;
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [kind, listingReady]);
+    window.scrollTo({ top: kindReturn.current, behavior: "instant" });
+    // Show tiles at the restored viewport before the native scroll event arrives.
+    measureWindow.current?.();
+    kindReturn.current = null;
+  }, [kind, routeView, listingReady]);
   const leaveView = (keepFilters = false, clearSimilar = false) => {
     if (viewScroll.current) Object.assign(viewScroll.current, { keepFilters, clearSimilar });
     if (state?.viewFrom) void routerNavigate(-1);
@@ -1308,6 +1306,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
             items={loaded}
             comparisonMembers={comparisonMembers}
             results={resultsKey}
+            measureWindow={measureWindow}
             byDay={byDay}
             timeline={timeline.data?.days}
             onDate={jumpToDate}
