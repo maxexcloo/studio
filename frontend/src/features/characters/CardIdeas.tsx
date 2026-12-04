@@ -11,7 +11,7 @@ import { icons } from "../../ui/icons";
 import { assistMenu, proposalUndo, suggested } from "../generation/AskChange";
 import { CustomDialog } from "../generation/CustomDialog";
 
-// Above the card's dialog, which sits over the desktop References popover (CardDialog).
+// Above the card's dialog, which sits over the desktop References popover.
 const zIndex = getDefaultZIndex("overlay") + 1;
 
 /**

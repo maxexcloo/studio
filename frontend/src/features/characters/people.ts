@@ -9,7 +9,7 @@ import { profileName } from "../generation/payload";
 import { charactersQuery } from "./queries";
 
 /** The account's people, while it has People. */
-export function usePeople() {
+function usePeople() {
   const allowed = useGroupFeature("characters");
   return useQuery({ ...charactersQuery, enabled: allowed }).data ?? [];
 }
