@@ -47,6 +47,7 @@ test("Grok usage comes from its weekly credits and is read at most once a minute
   const expected = [
     {
       label: "Grok",
+      dashboardUrl: "https://grok.com/dashboard",
       used: 71,
       reason: "Grok's weekly credits used.",
       resetsAt: "2026-11-29T23:09:36+00:00",
@@ -88,18 +89,45 @@ test("A failed read keeps Grok's last usage until its window resets", async () =
   time = Date.parse(billing.config.currentPeriod.end);
   await usage();
   await setImmediate();
-  assert.deepEqual(await usage(), [{ label: "Grok", reason: "Grok's billing returned HTTP 502." }]);
+  assert.deepEqual(await usage(), [
+    {
+      label: "Grok",
+      dashboardUrl: "https://grok.com/dashboard",
+      reason: "Grok's billing returned HTTP 502.",
+    },
+  ]);
 });
 
 test("Unreadable Grok usage reads as unknown", async () => {
   const { fetchImpl } = management(() => ({ status_code: 401, body: "" }));
   assert.deepEqual(
     await createCloudUsage({ base: "http://cliproxy", managementKey: "management", fetchImpl })(),
-    [{ label: "Grok", reason: "Grok's billing returned HTTP 401." }],
+    [
+      {
+        label: "Grok",
+        dashboardUrl: "https://grok.com/dashboard",
+        reason: "Grok's billing returned HTTP 401.",
+      },
+    ],
   );
   assert.deepEqual(await createCloudUsage({ base: "http://cliproxy", fetchImpl })(), [
-    { label: "Grok", reason: "Set STUDIO_CLIPROXYAPI_MANAGEMENT_KEY to read Grok's usage." },
+    {
+      label: "Grok",
+      dashboardUrl: "https://grok.com/dashboard",
+      reason: "Set STUDIO_CLIPROXYAPI_MANAGEMENT_KEY to read Grok's usage.",
+    },
   ]);
+  const missing = management(() => ({
+    status_code: 200,
+    body: JSON.stringify({ config: { creditUsagePercent: null } }),
+  }));
+  const usage = await createCloudUsage({
+    base: "http://cliproxy",
+    managementKey: "management",
+    fetchImpl: missing.fetchImpl,
+  })();
+  assert.equal(usage[0].used, undefined);
+  assert.equal(usage[0].reason, "Grok's billing reported no weekly usage.");
 });
 
 test("Cloud work holds back only once every account's known usage reaches the limit", () => {

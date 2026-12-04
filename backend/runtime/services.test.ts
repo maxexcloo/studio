@@ -264,6 +264,8 @@ test(
         HOST: "127.0.0.1",
         STUDIO_ENV_FILE: "/dev/null",
         STUDIO_DATA_DIR: join(directory, "data"),
+        STUDIO_ASSISTANT_DASHBOARD_URL: "https://gateway.example.test",
+        STUDIO_CLIPROXYAPI_DASHBOARD_URL: "https://proxy.example.test/management.html",
         STUDIO_KUBERNETES_GPUS: JSON.stringify({ gpu: 1 }),
         STUDIO_KUBERNETES_NAMESPACES: "text",
         STUDIO_KUBERNETES_URL: `http://127.0.0.1:${(kubernetes.address() as AddressInfo).port}`,
@@ -322,6 +324,13 @@ test(
       `${serviceUrl("text", "text", workerUrl)}/health`,
     );
     assert.equal(admin.runtime.configured, true);
+    assert.deepEqual(await api("/api/providers/text-credits"), {
+      dashboards: [
+        { label: "Bifrost", dashboardUrl: "https://gateway.example.test/" },
+        { label: "CLIProxyAPI", dashboardUrl: "https://proxy.example.test/management.html" },
+      ],
+      providers: [],
+    });
     cookie = administratorCookie;
     await api("/api/accounts/profiles", "POST", { id: "observer", name: "Observer" });
     await api("/api/accounts/users", "POST", {
@@ -338,6 +347,9 @@ test(
     assert.deepEqual(Object.keys(observed.services).sort(), Object.keys(admin.services).sort());
     assert.equal(observed.services.text?.state, "healthy");
     assert.equal(observed.services.text?.endpoints[0].endpoint, undefined);
+    const credits = await fetch(base + "/api/providers/text-credits", { headers: { cookie } });
+    assert.equal(credits.status, 403);
+    await credits.body?.cancel();
     assert.equal(
       healthCalls,
       1,

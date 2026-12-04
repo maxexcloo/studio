@@ -16,7 +16,7 @@ import { canAdmin } from "./http/access.ts";
 import { requireAdmin } from "./http/route-access.ts";
 import { appVersion, dataDir, releaseVersion } from "./persistence/data-dir.ts";
 import { cloudHeld, type configuredCloudUsage } from "./providers/cloud-usage.ts";
-import { configuredTextCredits } from "./providers/text-credits.ts";
+import { configuredCloudDashboards, configuredTextCredits } from "./providers/text-credits.ts";
 import type { RuntimeController } from "./runtime/controller.ts";
 import { diagnostics, diagnosticsText } from "./runtime/diagnostics.ts";
 import { type createServicesObserver, parkedWorkers } from "./runtime/services.ts";
@@ -95,10 +95,11 @@ export function registerStatusRoutes(
   });
 
   const textCredits = configuredTextCredits();
+  const dashboards = configuredCloudDashboards();
   app.get("/api/providers/text-credits", async (req, res) => {
     if (!requireAdmin(req, res)) return;
     res.setHeader("Cache-Control", "private, no-store");
-    res.json({ providers: await textCredits() });
+    res.json({ providers: await textCredits(), ...(dashboards.length ? { dashboards } : {}) });
   });
 
   // Liveness, for the container health check and the test servers.

@@ -776,16 +776,27 @@ test("Workers show the latest benchmark by model and can reveal its history", as
       json: {
         services: {},
         runtime: { configured: true, reason: "" },
-        cloud: [{ label: "Grok", used: 35, reason: "" }],
+        cloud: [
+          { label: "Grok", dashboardUrl: "https://grok.com/dashboard", used: 35, reason: "" },
+        ],
       },
     }),
   );
   await page.route("**/api/providers/text-credits", (route) =>
     route.fulfill({
       json: {
+        dashboards: [{ label: "Bifrost", dashboardUrl: "https://bifrost.example.test/" }],
         providers: [
-          { label: "Refuseless", amounts: [{ currency: "USD", available: 5 }] },
-          { label: "DeepSeek", amounts: [{ currency: "USD", available: 10 }] },
+          {
+            label: "Refuseless",
+            dashboardUrl: "https://api.refuseless.com/console",
+            amounts: [{ currency: "USD", available: 5, details: { "spent by key": 3.184211 } }],
+          },
+          {
+            label: "DeepSeek",
+            dashboardUrl: "https://platform.deepseek.com/usage",
+            amounts: [{ currency: "USD", available: 10, details: { granted: 0, "topped up": 10 } }],
+          },
         ],
       },
     }),
@@ -868,8 +879,19 @@ test("Workers show the latest benchmark by model and can reveal its history", as
   });
   await page.goto("/settings");
   await section(page, "Settings", "Workers");
-  const cloud = page.getByRole("region", { name: "Cloud", exact: true });
+  const cloud = page.getByRole("region", { name: "Cloud Credits", exact: true });
   await expect(cloud).toContainText(/DeepSeek.*Grok.*Refuseless/s);
+  await expect(cloud).toContainText(/USD\s+0\.00 granted/);
+  await expect(cloud).toContainText(/USD\s+3\.184211 spent by key/);
+  await expect(cloud).toContainText("65% of Weekly Credits Left");
+  await expect(cloud.getByRole("link", { name: "Open Bifrost Dashboard" })).toHaveAttribute(
+    "href",
+    "https://bifrost.example.test/",
+  );
+  await expect(cloud.getByRole("link", { name: "Open Grok Dashboard" })).toHaveAttribute(
+    "href",
+    "https://grok.com/dashboard",
+  );
   const results = page.getByRole("table", { name: "Benchmarks", exact: true });
   await expect(results.getByRole("row", { name: "Gemma" })).toContainText("61.2 tok/s");
   // Phones leave out the secondary figures.
