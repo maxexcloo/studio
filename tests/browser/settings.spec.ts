@@ -250,14 +250,20 @@ test("Unfinished Items in Settings › Workers retry, stop and clear any account
   await page.reload();
   await unfinished.click();
   await expect(dialog.getByRole("row", { name: "A second owl" })).toBeVisible();
-  await dialog.getByRole("button", { name: "Clear All", exact: true }).click();
+  const header = dialog.locator(".mantine-Modal-header");
+  await expect(header.getByRole("button", { name: "Retry All", exact: true })).toBeVisible();
+  await header.getByRole("button", { name: "Stop All", exact: true }).click();
+  const stopAll = page.getByRole("dialog", { name: "Stop All Unfinished Items", exact: true });
+  await stopAll.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(stopAll).toBeHidden();
+  await header.getByRole("button", { name: "Clear All", exact: true }).click();
   const clearAll = page.getByRole("dialog", { name: "Clear All Unfinished Items", exact: true });
   // Escape closes only the confirmation, leaving the list under it.
   await expect(clearAll).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(clearAll).toBeHidden();
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Clear All", exact: true }).click();
+  await header.getByRole("button", { name: "Clear All", exact: true }).click();
   await clearAll.getByRole("button", { name: "Clear All", exact: true }).click();
   await expect(dialog.getByText("No unfinished items.", { exact: true })).toBeVisible();
   expect(actions).toEqual([
