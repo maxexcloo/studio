@@ -10,6 +10,7 @@
  * A LoRA is never replaced by a different LoRA. Pure: no files, no network.
  */
 import { fileStem } from "../image-metadata.ts";
+import { baseModelFolders, baseModelRoles, isBaseModelFolder } from "./catalogue.ts";
 
 type WantedModel = { file?: string; name?: string; folder?: string };
 type InstalledModel = { file: string; folder: string };
@@ -72,7 +73,6 @@ const words = (parts: ReturnType<typeof nameParts>) =>
   [parts.precision ? parts.precision.toUpperCase() : "", parts.gguf ? "GGUF" : ""]
     .filter(Boolean)
     .join(" ") || "full precision";
-const modelRoles = new Set(["checkpoint", "diffusion_model"]);
 
 /**
  * The best stand-in for `want` ({file, name, folder}) among `installed` files ([{folder, file}]),
@@ -88,10 +88,8 @@ export function findSubstitute(
   const name = want.file || want.name || "";
   const wanted = nameParts(name);
   if (!wanted.stem) return null;
-  const folders =
-    modelRoles.has(role) || want.folder === "checkpoints" || want.folder === "diffusion_models"
-      ? ["checkpoints", "diffusion_models"]
-      : [want.folder];
+  const folders: readonly (string | undefined)[] =
+    baseModelRoles.has(role) || isBaseModelFolder(want.folder) ? baseModelFolders : [want.folder];
   const candidates = installed.filter(
     (item) => folders.includes(item.folder) && item.file && fileStem(item.file) !== wanted.stem,
   );
@@ -132,7 +130,7 @@ export function findSubstitute(
     }
   }
   // A base model of the same family, run by one of its profiles.
-  if (modelRoles.has(role) && family) {
+  if (baseModelRoles.has(role) && family) {
     const profile = profiles.find((item) => item.family === family && item.model);
     if (profile?.model)
       return {
