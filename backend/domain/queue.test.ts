@@ -1869,7 +1869,12 @@ test("a tick reads unfinished work and only the finished jobs it still weighs", 
   const store = new Store(openDatabase(":memory:"));
   try {
     const session = store.createSession("alice");
-    const enqueue = (minute: number, status: string, origin = {}) => {
+    const enqueue = (
+      minute: number,
+      status: OwnedJob["status"],
+      origin = {},
+      admittedAt?: number,
+    ) => {
       const job = store.enqueue(
         "alice",
         session.id,
@@ -1880,15 +1885,21 @@ test("a tick reads unfinished work and only the finished jobs it still weighs", 
         undefined,
         origin,
       );
-      store.save({ ...job, status: status as OwnedJob["status"] });
+      store.save({ ...job, status, admittedAt });
       store.db
         .prepare("UPDATE studio_queue SET created_at = ? WHERE id = ?")
         .run(`2026-11-04T10:0${minute}:00.000Z`, job.id);
       return job.id;
     };
     enqueue(1, "completed");
-    const setDone = enqueue(2, "completed", mcp("a"));
-    const open = enqueue(3, "queued", mcp("a"));
+    const batch = { ...mcp("a"), queueBatch: "split" };
+    enqueue(2, "completed", batch);
+    for (let index = 0; index < 30; index++) enqueue(2, "completed", mcp("a"));
+    const open = enqueue(3, "queued", batch);
+    enqueue(2, "cancelled", mcp("accepted"), 1);
+    const acceptedSibling = enqueue(3, "queued", mcp("accepted"));
+    enqueue(2, "cancelled", mcp("unstarted"));
+    const unstartedSibling = enqueue(3, "queued", mcp("unstarted"));
     const waiting = enqueue(4, "waiting");
     // Started since the oldest waiting job of its tier, but older than the newest two of them.
     enqueue(5, "completed");
@@ -1896,10 +1907,13 @@ test("a tick reads unfinished work and only the finished jobs it still weighs", 
     const newer = enqueue(7, "failed");
     const newest = enqueue(8, "completed");
     const otherTier = enqueue(9, "completed", mcp("b"));
+    const { jobs, startedSets, finishedBatches } = store.schedulable(2);
     assert.deepEqual(
-      store.schedulable(2).map((job) => job.id),
-      [setDone, open, waiting, newer, newest, otherTier],
+      jobs.map((job) => job.id),
+      [open, acceptedSibling, unstartedSibling, waiting, newer, newest, otherTier],
     );
+    assert.deepEqual([...startedSets], ["a", "accepted"]);
+    assert.deepEqual([...finishedBatches], ["split"]);
   } finally {
     store.close();
   }
