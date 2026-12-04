@@ -235,7 +235,7 @@ function galleryTile(item: GalleryItem & { number?: number }, compared: boolean)
 // Summaries of an account's whole gallery cost a walk over it, so each is kept until it changes,
 // and while results keep arriving it is rebuilt at most once a minute: a filter menu a minute behind
 // is fine, a walk after every result is not.
-const summaries = new Map<string, { changes: number; at: number; value: unknown }>();
+const summaries = new Map<string, { changes: number; at: number; value: Promise<unknown> }>();
 const keptSummaries = 20;
 const summaryMs = 60_000;
 
@@ -244,19 +244,32 @@ function ownedSummary<Result>(
   req: AccountRequest,
   name: string,
   query: GalleryQuery,
-  build: (rows: ReturnType<typeof gallerySummaryRows>) => Result,
+  build: (rows: ReturnType<typeof gallerySummaryRows> | []) => Promise<Result>,
 ) {
   const owned = ownedQuery(req.studioAccount);
   const key = JSON.stringify([name, owned, query]);
   const kept = summaries.get(key);
   const changes = galleryChangeCount();
   if (kept && (kept.changes === changes || Date.now() - kept.at < summaryMs))
-    return kept.value as Result;
+    return kept.value as Promise<Result>;
   summaries.delete(key);
   if (summaries.size >= keptSummaries) summaries.delete(summaries.keys().next().value!);
-  const value = build(owned ? gallerySummaryRows({ ...owned, ...query }) : []);
-  summaries.set(key, { changes, at: Date.now(), value });
-  return value;
+  const summary = {
+    changes,
+    at: Infinity,
+    value: build(owned ? gallerySummaryRows({ ...owned, ...query }) : []).then(
+      (value) => {
+        summary.at = Date.now();
+        return value;
+      },
+      (error) => {
+        if (summaries.get(key) === summary) summaries.delete(key);
+        throw error;
+      },
+    ),
+  };
+  summaries.set(key, summary);
+  return summary.value;
 }
 
 export function galleryJobResponse(
@@ -353,22 +366,21 @@ export function registerGalleryReadRoutes(
     galleryJobResponse(store, account, params.id, query.settings === "1"),
   );
 
-  app.get("/api/gallery/filters", (req: GalleryRequest, res) => {
+  app.get("/api/gallery/filters", async (req: GalleryRequest, res) => {
     const type = String(req.query.type || "");
-    const found = ownedSummary(req, "filters", type ? { type } : {}, (rows) => {
+    const found = await ownedSummary(req, "filters", type ? { type } : {}, async (rows) => {
       const models = new Set<unknown>();
-      const names = [];
-      const loras = [];
+      const loras = new Set<string>();
       const tagged = [];
-      for (const row of rows) {
+      for await (const row of rows) {
         models.add(row.model);
-        names.push(row.modelName);
-        loras.push(...galleryLoraNames(row.loras));
+        models.add(row.modelName);
+        for (const lora of galleryLoraNames(row.loras)) loras.add(lora);
         if (row.tags) tagged.push({ caption: { tags: row.tags } });
       }
       return {
-        models: unique([...models, ...names]),
-        loras: unique(loras),
+        models: unique([...models]),
+        loras: unique([...loras]),
         tags: topCaptionTags(tagged, Infinity),
       };
     });
@@ -387,11 +399,11 @@ export function registerGalleryReadRoutes(
 
   // Per LoRA, the newest finished image the account made with it (its picker preview) and how
   // many of its finished images enabled it (the picker's Most Used order).
-  app.get("/api/loras/previews", (req: GalleryRequest, res) => {
-    const found = ownedSummary(req, "lora-previews", { status: "done" }, (rows) => {
+  app.get("/api/loras/previews", async (req: GalleryRequest, res) => {
+    const found = await ownedSummary(req, "lora-previews", { status: "done" }, async (rows) => {
       const newest: Record<string, { time: number; url: string | number }> = {};
       const uses: Record<string, number> = {};
-      for (const row of rows) {
+      for await (const row of rows) {
         const time = Date.parse(row.createdAt || "") || 0;
         for (const name of galleryLoraNames(row.loras)) {
           uses[name] = (uses[name] || 0) + 1;
@@ -952,7 +964,7 @@ const usageDays = 30;
 // Reuse measured files between summaries. A rebuild keeps only the sizes it still needs.
 let fileSizes = new Map<string, number>();
 let ownersSummary:
-  | { at: number; value: Promise<Awaited<ReturnType<typeof summariseOwners>>> }
+  | { at: number; changes: number; value: Promise<Awaited<ReturnType<typeof summariseOwners>>> }
   | undefined;
 async function summariseOwners(since: number) {
   type Item = Awaited<
@@ -972,6 +984,7 @@ async function summariseOwners(since: number) {
     if (stat) measured.set(url, stat.size);
     return stat ? stat.size : 0;
   }
+  const pending: Promise<void>[] = [];
   for await (const item of galleryOwnedMedia()) {
     let owner = owners.get(item.ownerId);
     if (!owner) {
@@ -979,10 +992,21 @@ async function summariseOwners(since: number) {
       owners.set(item.ownerId, owner);
     }
     owner.items += 1;
-    owner.bytes += await size(item.url);
-    if (item.upscaleUrl) owner.bytes += await size(item.upscaleUrl);
     if (Date.parse(item.createdAt || "") >= since) owner.recent.push(item);
+    const totals = owner;
+    pending.push(
+      Promise.all([size(item.url), item.upscaleUrl ? size(item.upscaleUrl) : 0]).then(
+        ([original, upscale]) => {
+          totals.bytes += original + upscale;
+        },
+      ),
+    );
+    if (pending.length >= 16) {
+      await Promise.all(pending);
+      pending.length = 0;
+    }
   }
+  await Promise.all(pending);
   fileSizes = measured;
   return Object.fromEntries(
     [...owners].map(([id, { items, bytes, recent }]) => {
@@ -1003,9 +1027,15 @@ export function registerGalleryDeleteRoute(
     const refusal = adminRefusal(account);
     if (refusal) return refusal;
     const now = Date.now();
-    if (!ownersSummary || now - ownersSummary.at >= summaryMs) {
+    const changes = galleryChangeCount();
+    if (
+      !ownersSummary ||
+      (ownersSummary.at !== Infinity &&
+        (changes !== ownersSummary.changes || now - ownersSummary.at >= summaryMs))
+    ) {
       const summary = {
         at: Infinity,
+        changes,
         value: summariseOwners(now - usageDays * 86_400_000).then(
           (owners) => {
             summary.at = Date.now();

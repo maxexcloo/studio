@@ -113,7 +113,7 @@ export function createIdleWork<Item extends IdleItem>(options: {
   /** Changes to the rules that make an existing result outdated. */
   revision?(): string;
   /** Whether the work takes the record: one in the gallery, or also Dream's pool, with its file present. */
-  visible(item: Item): boolean;
+  visible(item: Item): boolean | Promise<boolean>;
   /** Whether the item still needs the work; `all` and the pass's `target` during a pass. */
   wanted(item: Item, all: boolean, target?: PassTarget): boolean;
   /** Does the work for one item and saves it, unless `signal` aborted first; throws with the reason. */
@@ -186,7 +186,7 @@ export function createIdleWork<Item extends IdleItem>(options: {
         inScope(item, passing?.ownerId) &&
         open(item) &&
         options.wanted(item, !!passing, passing) &&
-        visible(item)
+        (await visible(item))
       )
         yield item;
   }
@@ -229,7 +229,7 @@ export function createIdleWork<Item extends IdleItem>(options: {
         const wanted = passScopes.filter((scope) =>
           options.wanted(item, true, { scope, startedAt }),
         );
-        if (!wanted.length || !visible(item)) continue;
+        if (!wanted.length || !(await visible(item))) continue;
         const owned =
           progress.ownerScopes &&
           (progress.ownerScopes[item.ownerId || ""] ??= { all: 0, outdated: 0, missing: 0 });

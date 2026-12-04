@@ -139,6 +139,7 @@ function restoreRecoveredRecords(
  * as gone: longer than a lost /prompt request could still take to land.
  */
 const promptlessMs = 3 * 60_000;
+const candidatesPerTick = 32;
 
 /**
  * Reattach persisted tiles to their existing prompts; never submit replacement work. `gallery`:
@@ -159,6 +160,7 @@ export function createJobRecovery({
   now = Date.now,
 }: RecoveryOptions) {
   let active: Promise<void> | null = null;
+  let nextCandidate = 0;
   const missing = new Map<string, number>();
   // When each recovered job without a prompt was first found absent from its worker.
   const absentSince = new Map<string, number>();
@@ -218,35 +220,27 @@ export function createJobRecovery({
     if (changed.length) gallery.save(changed);
   }
   async function recover() {
-    const tiles = gallery.tiles();
-    if (!cancellations().length && !tiles.length) return;
-    const untracked = new Set(
-      visible(
-        tiles.filter(
-          (item) =>
-            ["pending", "failed"].includes(item.status) && (!item.jobId || !jobs.has(item.jobId)),
-        ),
-      )
-        .map((item) => item.jobId)
-        .filter((id): id is string => Boolean(id)),
-    );
-    // While every unfinished tile belongs to a job its runner follows (any long video), there is nothing to recover:
-    // asking each worker for its queue and 500 history entries every few seconds only slows a busy worker down.
-    const candidates = candidateIds(tiles);
-    if (!untracked.size && [...candidates].every(runnerOwned)) return;
+    const waiting = [...candidateIds(gallery.tiles())].filter((id) => !runnerOwned(id));
+    if (!waiting.length) return;
+    const start = nextCandidate < waiting.length ? nextCandidate : 0;
+    const candidates = waiting.slice(start, start + candidatesPerTick);
+    nextCandidate = start + candidates.length;
+    // A job absent from memory needs the history list on every worker.
+    const untracked = new Set(candidates.filter((id) => !jobs.has(id)));
     const configured = backends();
     let scanned = 0;
     for (const backend of configured) {
       await yieldTurn();
       try {
         // Recovered jobs whose prompts are known are looked up one by one; only an unknown prompt needs the history list.
-        const prompts = [...candidates]
+        const prompts = candidates
           .filter(
             (id) =>
               !runnerOwned(id) &&
               (!jobs.get(id)?.comfyBackend || jobs.get(id)?.comfyBackend === backend),
           )
           .map((id) => jobs.get(id)?.promptId);
+        if (!prompts.length) continue;
         const knownPrompts = prompts.filter((promptId): promptId is string => Boolean(promptId));
         const listed = untracked.size > 0 || knownPrompts.length !== prompts.length;
         // Both must answer before a missing prompt can count as lost.

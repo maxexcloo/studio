@@ -1046,6 +1046,7 @@ export function createDream(options: {
   const chance = (percent: number) => random(100) < percent;
   const pick = <T>(items: T[]) => items[random(items.length)];
   const name = (ownerId: string) => `dream:${ownerId}`;
+  const loadedProfile = new Map<string, boolean>();
   const limits = () => options.limits?.() ?? defaultDreamLimits;
   function tasteFilter(ownerId: string, projectId?: string) {
     let local: Set<string> | undefined;
@@ -1093,6 +1094,7 @@ export function createDream(options: {
       ...record,
       settings: { ...saved?.settings, ...patch },
     });
+    if (patch?.useLoadedProfile !== undefined) loadedProfile.delete(ownerId);
   };
   const stamp = () => new Date(now()).toISOString();
   // The server's local day.
@@ -4827,12 +4829,17 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     useLoadedProfile(ownerId: string) {
       const override = options.overrides?.().useLoadedProfile;
       if (override !== undefined) return override;
-      const row = runtimeDatabase(options.dataDir)
+      const cached = loadedProfile.get(ownerId);
+      if (cached !== undefined) return cached;
+      const db = runtimeDatabase(options.dataDir);
+      const row = db
         .prepare(
           "SELECT json_extract(value, '$.settings.useLoadedProfile') AS enabled FROM studio_documents WHERE name = ?",
         )
         .get(name(ownerId));
-      return row?.enabled == null ? dreamDefaults.useLoadedProfile : Boolean(row.enabled);
+      const enabled = row?.enabled == null ? dreamDefaults.useLoadedProfile : Boolean(row.enabled);
+      if (!db.isTransaction) loadedProfile.set(ownerId, enabled);
+      return enabled;
     },
     access: (ownerId: string) => options.access(ownerId),
     status(

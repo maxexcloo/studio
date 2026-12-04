@@ -79,7 +79,7 @@ export function createCaptioner(options: {
   text(ownerId: string): PromptWriter;
   items(since?: number, after?: CaptionItem, ownerId?: string): Iterable<CaptionItem>;
   changes?(): number;
-  visible(item: CaptionItem): boolean;
+  visible(item: CaptionItem): boolean | Promise<boolean>;
   /** A small (≤512 px) copy of the image, or null when there is none. */
   image(item: CaptionItem): Promise<ModelImage | null>;
   save(item: CaptionItem, caption: Caption): void;

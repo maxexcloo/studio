@@ -90,7 +90,7 @@ export function createReview(options: {
   allowed(ownerId: string): boolean;
   items(since?: number): Iterable<ReviewItem>;
   changes?(): number;
-  visible(item: ReviewItem): boolean;
+  visible(item: ReviewItem): boolean | Promise<boolean>;
   projects(ownerId: string): Project[];
   /** Whether the owner's results may be read with the uncensored model. */
   explicit(ownerId: string): boolean;

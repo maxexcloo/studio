@@ -105,6 +105,8 @@ import {
 } from "./gallery/routes.ts";
 import {
   type GalleryRatingChange,
+  checkGalleryMedia,
+  checkListedGalleryMedia,
   cleanupGalleryState,
   countGalleryItems,
   deleteOwnedGalleryItems,
@@ -1403,7 +1405,7 @@ const captioner = createCaptioner({
   items: idleItems,
   changes: galleryChangeCount,
   // Dream's pool too, so a Dream verdict's taste signal carries what the image shows.
-  visible: hasGalleryMedia,
+  visible: checkGalleryMedia,
   image: smallImage,
   save: (item, caption) => updateGalleryJob(galleryKey(item), { caption }),
   enrich: (item, signal) => enricher.caption(item, signal),
@@ -1435,7 +1437,7 @@ const selfReview = createReview({
   allowed: promptAssistantOwner,
   items: idleItems,
   changes: galleryChangeCount,
-  visible: hasGalleryMedia,
+  visible: checkGalleryMedia,
   projects: (ownerId) => projects.list(ownerId),
   explicit: explicitFor,
   image: smallImage,
@@ -1452,7 +1454,7 @@ const imageSearch = createImageSearch({
   changes: galleryChangeCount,
   // Dream's repeat check also uses images that have not been shown in the gallery.
   visible: (item) =>
-    "dream" in item && item.dream ? hasGalleryMedia(item) : filterVisibleGallery([item]).length > 0,
+    "dream" in item && item.dream ? checkGalleryMedia(item) : checkListedGalleryMedia(item),
   image: galleryStill,
   load: runtimeLoad("image-search"),
   persist: (document) => writeRuntimeDocument(dataDir, "image-search", document),
@@ -1473,7 +1475,7 @@ const titler = createTitler({
   items: idleItems,
   titled: sameTitle,
   changes: galleryChangeCount,
-  visible: visibleForResultMetadata,
+  visible: (item) => visibleForResultMetadata(item, true),
   save: (item, title) => updateGalleryJob(galleryKey(item), { title }),
   load: runtimeLoad("titles"),
   persist: (document) => writeRuntimeDocument(dataDir, "titles", document),
@@ -1489,7 +1491,7 @@ const suggester = createPromptSuggester({
   allowed: promptWriterOwner,
   items: idleItems,
   changes: galleryChangeCount,
-  visible: (item) => filterVisibleGallery([item]).length > 0,
+  visible: checkListedGalleryMedia,
   image: smallImage,
   save: (item, suggestedPrompt) => updateGalleryJob(galleryKey(item), { suggestedPrompt }),
   explicit: explicitFor,
@@ -1515,7 +1517,7 @@ const nextSteps = createNextStepWork({
       after && galleryKey(after),
     ),
   changes: galleryChangeCount,
-  visible: visibleForResultMetadata,
+  visible: (item) => visibleForResultMetadata(item, true),
 });
 registerIdlePassRoutes(app, "/api/gallery/suggestions", { work: nextSteps, ...idlePassAccess });
 // Enrich (domain/enrich.ts): one image read for the caption, title, review, suggestions and

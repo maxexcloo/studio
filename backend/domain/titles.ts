@@ -35,7 +35,7 @@ export function createTitler(options: {
   /** The title the item's owner already has for the same prompt, if any. */
   titled(item: TitleItem): string | undefined;
   changes?(): number;
-  visible(item: TitleItem): boolean;
+  visible(item: TitleItem): boolean | Promise<boolean>;
   save(item: TitleItem, title: string): void;
   load?(): IdleDocument | null;
   persist?(document: IdleDocument): void;

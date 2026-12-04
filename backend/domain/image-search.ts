@@ -107,7 +107,7 @@ export function createImageSearch(options: {
   requestsInFlight?(): boolean;
   items(since?: number): Iterable<IdleItem>;
   changes?(): number;
-  visible(item: IdleItem): boolean;
+  visible(item: IdleItem): boolean | Promise<boolean>;
   /** The image file's bytes. */
   image(item: IdleItem): Promise<Uint8Array>;
   load(): IdleDocument | null;
