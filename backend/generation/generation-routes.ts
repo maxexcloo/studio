@@ -66,7 +66,11 @@ import {
 } from "../runtime/workers.ts";
 import { dropsAutoUpscale, planRunUpscale } from "../upscale/combined-run.ts";
 import { upscaleStatus } from "../upscale/graph.ts";
-import { standaloneUpscaleWorker, standaloneWorkerInfo } from "../upscale/standalone.ts";
+import {
+  radianceUpscalePlacement,
+  standaloneUpscaleWorker,
+  standaloneWorkerInfo,
+} from "../upscale/standalone.ts";
 import { getCustomWorkflow } from "./custom-workflows.ts";
 import { customWorkflowGraph } from "./graphs.ts";
 import { dualGpuImageModel, sanitizeGenerateBody, validateReferenceSlots } from "./validation.ts";
@@ -510,8 +514,20 @@ export function createGenerationSubmission({
       const twin =
         options?.sameModelOnly &&
         dualGpuImageModel(body, context.stats?.radiance, options.splitBatch);
-      if (twin && (await new RadianceClient(workerById(backend)!.url).onlyBusyWith([twin])))
-        body.modelName = twin;
+      if (twin) {
+        const worker = workerById(backend)!;
+        const sharesUpscale = controller?.workloads.some(
+          (workload) => workload.url === worker.url && workload.upscaleEngines?.length,
+        );
+        const bothCards =
+          !sharesUpscale ||
+          (await radianceUpscalePlacement(worker).then(
+            ({ mode }) => mode === "home",
+            () => false,
+          ));
+        if (bothCards && (await new RadianceClient(worker.url).onlyBusyWith([twin])))
+          body.modelName = twin;
+      }
       const enabledLoras = (body.loras || []).filter(activeLora);
       if (enabledLoras.length) {
         const issue = optionalLoraIssue(

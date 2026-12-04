@@ -24,9 +24,50 @@ test.after(() => {
   fs.rmSync(runtime, { recursive: true, force: true });
 });
 const { standaloneInfo } = await import("./standalone.ts");
+const { reloadWorkers } = await import("../runtime/workers.ts");
 
 test("parked SeedVR2 can be queued without a model library or a ComfyUI worker", async () => {
   assert.deepEqual(await standaloneInfo("seedvr2", { parked: true }), { upscaleReady: true });
+});
+
+test("the upscale menu lists an alternate engine only when its worker is ready", async (t) => {
+  const previous = process.env.STUDIO_WORKERS;
+  const { registerUpscaleRoutes } = await import("./routes.ts");
+  process.env.STUDIO_WORKERS = JSON.stringify(
+    ["flashvsr-plus", "kandinsky-video"].map((engine) => ({
+      id: engine,
+      backend: engine,
+      url: `http://${engine}:8188`,
+      capabilities: ["upscale"],
+    })),
+  );
+  reloadWorkers();
+  t.after(() => {
+    if (previous === undefined) delete process.env.STUDIO_WORKERS;
+    else process.env.STUDIO_WORKERS = previous;
+    reloadWorkers();
+  });
+
+  const app = express();
+  registerUpscaleRoutes(app, {
+    async loadComfyContext(worker) {
+      return { info: { upscaleReady: worker === "flashvsr-plus" } };
+    },
+    store: new Store(runtimeDatabase(runtime)),
+    queue: { async tick() {} },
+  });
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const { port } = server.address() as AddressInfo;
+  const response = await fetch(
+    `http://127.0.0.1:${port}/api/upscale/status?kind=video&engine=kandinsky-video`,
+  );
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.deepEqual(result.engines, ["flashvsr-plus"]);
+  assert.equal(result.engine, "flashvsr-plus");
+  assert.equal(result.ready, true);
 });
 
 test("Gallery upscales keep the media kind and the Studio or MCP queue priority", async (t) => {
@@ -40,9 +81,11 @@ test("Gallery upscales keep the media kind and the Studio or MCP queue priority"
       capabilities: ["upscale"],
     })),
   );
+  reloadWorkers();
   t.after(() => {
     if (previous === undefined) delete process.env.STUDIO_WORKERS;
     else process.env.STUDIO_WORKERS = previous;
+    reloadWorkers();
   });
   const { findDirectRoute } = await import("../domain/direct-route.ts");
   const { mediaRank } = await import("../domain/queue.ts");

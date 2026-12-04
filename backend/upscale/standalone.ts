@@ -54,6 +54,16 @@ export function standaloneUpscaleWorker(engine = "seedvr2") {
   });
 }
 
+export async function radianceUpscalePlacement(worker: { url: string }) {
+  const response = await fetch(`${worker.url}/studio/worker/upscale-placement`, {
+    headers: workerTokenHeader(),
+    redirect: "error",
+    signal: AbortSignal.timeout(1500),
+  });
+  if (!response.ok) throw new Error("Waiting for Radiance's upscale placement to answer.");
+  return (await response.json()) as { mode: "home" | "switching" | "upscaling"; models: string[] };
+}
+
 async function request(
   id: string | undefined,
   endpoint = "",

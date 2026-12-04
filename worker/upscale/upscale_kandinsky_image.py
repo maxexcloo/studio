@@ -1,22 +1,26 @@
 """Run Kandinsky ImageSR on the worker's configured PyTorch environment."""
 
 import argparse
-import os
+import sys
 from pathlib import Path
 
 
 def installed(model):
-    executable = Path(os.environ.get("STUDIO_KANDINSKY_IMAGE_PYTHON", ""))
-    return (
-        (model / "model_index.json").is_file()
-        and executable.is_file()
-        and os.access(executable, os.X_OK)
+    return all(
+        (model / name).is_file()
+        for name in (
+            "model_index.json",
+            "transformer/config.json",
+            "transformer/diffusion_pytorch_model.safetensors",
+            "vae/config.json",
+            "vae/diffusion_pytorch_model.safetensors",
+        )
     )
 
 
 async def restore(source, output, model, settings, run_command):
     await run_command(
-        os.environ["STUDIO_KANDINSKY_IMAGE_PYTHON"],
+        sys.executable,
         str(Path(__file__).resolve()),
         str(source),
         str(output),

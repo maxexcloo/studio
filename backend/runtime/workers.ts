@@ -160,9 +160,32 @@ function defaultName(capabilities: WorkerCapability[]) {
 
 type WorkerWorkload = Pick<
   Workload,
-  "id" | "label" | "kind" | "namespace" | "gpus" | "url" | "worker" | "capabilities" | "backend"
+  | "id"
+  | "label"
+  | "kind"
+  | "namespace"
+  | "gpus"
+  | "url"
+  | "worker"
+  | "capabilities"
+  | "backend"
+  | "upscaleEngines"
 >;
 let workloads: readonly WorkerWorkload[] = [];
+
+export function workloadServesWorker(
+  workload: Pick<WorkerWorkload, "url" | "upscaleEngines">,
+  worker: { url: string; backend?: string },
+) {
+  const url = normalizeWorkerUrl(workload.url);
+  const workerUrl = normalizeWorkerUrl(worker.url);
+  return (
+    workerUrl === url ||
+    (isUpscaleEngine(worker.backend) &&
+      workload.upscaleEngines?.includes(worker.backend) &&
+      workerUrl === `${url}/${worker.backend}`)
+  );
+}
 
 /** The deployment's workers, from `STUDIO_WORKERS`, else from the Kubernetes workloads. */
 export function deploymentWorkers(
@@ -228,6 +251,16 @@ function workloadWorkers(kubernetes: readonly WorkerWorkload[]) {
     // Radiance serves one model per GPU side by side, so it runs a job on each at once.
     if (workload.backend === "radiance") group.slots = Math.max(group.slots ?? 1, workload.gpus);
     groups.set(url, group);
+    for (const engine of workload.upscaleEngines ?? []) {
+      const id = `${workload.worker || workload.id}-${engine}`;
+      groups.set(`${url}/${engine}`, {
+        first: id,
+        id,
+        name: upscaleEngines[engine].label,
+        capabilities: ["upscale"],
+        backend: engine,
+      });
+    }
   }
   const taken = new Set<string>();
   return [...groups].map(([url, group]) =>

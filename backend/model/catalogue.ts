@@ -33,6 +33,7 @@ import {
   modelLibraryWorker,
   noWorkerMessage,
   workerById,
+  workloadServesWorker,
 } from "../runtime/workers.ts";
 import { standaloneInfo } from "../upscale/standalone.ts";
 import { primeModelMetadata } from "./families.ts";
@@ -313,7 +314,7 @@ export function createModelCatalogue({
   function workerWorkloads(worker: Worker | null | undefined) {
     if (!worker || !runtime) return [];
     return runtime.controller.workloads
-      .filter((workload) => workload.url.replace(/\/$/, "") === worker.url.replace(/\/$/, ""))
+      .filter((workload) => workloadServesWorker(workload, worker))
       .map((workload) => workload.id);
   }
 

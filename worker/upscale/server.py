@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import signal
+from contextlib import nullcontext
 from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -39,7 +40,7 @@ async def run_command(*args, cwd=None):
         raise
 
 
-def app_for(web, root, token, engine, runner):
+def app_for(web, root, token, engine, runner, lease=nullcontext):
     routes = web.RouteTableDef()
     tasks = {}
     directory = TemporaryDirectory(prefix="studio-upscale-")
@@ -140,7 +141,8 @@ def app_for(web, root, token, engine, runner):
                 receiving = None
 
             async def upscale():
-                await runner.restore(source, output, root, settings, run_command)
+                async with lease():
+                    await runner.restore(source, output, root, settings, run_command)
                 if not output.is_file() or not output.stat().st_size:
                     raise OSError("The upscale engine did not write a result.")
 
@@ -199,22 +201,47 @@ def app_for(web, root, token, engine, runner):
     return app
 
 
+def runner_for(engine, root):
+    runner = import_module(f".{ENGINES[engine][0]}", __package__)
+    if not runner.installed(root):
+        raise ValueError("The upscale worker needs its model files.")
+    return runner
+
+
 def serve():
     from aiohttp import web
 
-    engine = os.environ["STUDIO_UPSCALE_ENGINE"]
-    root = Path(os.environ["STUDIO_UPSCALE_MODEL_DIR"]).resolve()
     token = os.environ["STUDIO_WORKER_TOKEN"]
-    runner = import_module(f".{ENGINES[engine][0]}", __package__)
-    if not token or not runner.installed(root):
-        raise ValueError(
-            "The upscale worker needs its model files, runner and worker token."
-        )
+    if not token:
+        raise ValueError("The upscale worker needs its worker token.")
+    if "STUDIO_UPSCALE_RADIANCE_DIR" in os.environ:
+        import json
+
+        from .radiance import radiance_proxy
+
+        app = web.Application(client_max_size=MAX_BYTES)
+        radiance = radiance_proxy()
+        for engine, directory in json.loads(
+            os.environ["STUDIO_UPSCALE_MODELS"]
+        ).items():
+            root = Path(directory).resolve()
+            app.add_subapp(
+                "/" + engine,
+                app_for(
+                    web, root, token, engine, runner_for(engine, root), radiance.lease
+                ),
+            )
+        radiance.register(app, token)
+    else:
+        engine = os.environ["STUDIO_UPSCALE_ENGINE"]
+        root = Path(os.environ["STUDIO_UPSCALE_MODEL_DIR"]).resolve()
+        app = app_for(web, root, token, engine, runner_for(engine, root))
     web.run_app(
-        app_for(web, root, token, engine, runner),
+        app,
         host="0.0.0.0",
         port=8188,
         access_log=None,
+        handler_cancellation=True,
     )
 
 

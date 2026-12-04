@@ -1,3 +1,4 @@
+import { isUpscaleEngine } from "../../shared/upscale.ts";
 import type { Workload } from "./controller.ts";
 import type { KubernetesRequest } from "./kubernetes.ts";
 
@@ -125,6 +126,11 @@ function workload(
     .map((item) => item.trim())
     .filter(Boolean);
   const dashboardHost = annotation("dashboard-host");
+  const backend = annotation("backend");
+  const upscaleEngines = annotation("upscale-engines")
+    ?.split(",")
+    .map((item) => item.trim())
+    .filter(isUpscaleEngine);
   return {
     id,
     label: annotation("label") || id,
@@ -142,7 +148,8 @@ function workload(
         }
       : {}),
     ...(annotation("worker") ? { worker: annotation("worker") } : {}),
-    ...(annotation("backend") ? { backend: annotation("backend") } : {}),
+    ...(backend ? { backend } : {}),
+    ...(backend === "radiance" && upscaleEngines?.length ? { upscaleEngines } : {}),
     ...(capabilities?.length ? { capabilities } : {}),
   };
 }

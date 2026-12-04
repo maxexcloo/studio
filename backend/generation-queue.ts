@@ -61,7 +61,7 @@ import {
   workerById,
 } from "./runtime/workers.ts";
 import { prepareUpscale, runStandaloneUpscale, runUpscaleJob } from "./upscale/jobs.ts";
-import { stopStandalone } from "./upscale/standalone.ts";
+import { radianceUpscalePlacement, stopStandalone } from "./upscale/standalone.ts";
 
 type QueueSetup = {
   assistantEngine?: ReturnType<typeof createAssistant>;
@@ -261,6 +261,16 @@ export function createGenerationQueue({
           );
         started = true;
         await loadComfyContext(job.backend);
+        if (isRadianceWorker(worker) && mediaLeases.get(job.id)?.workload.upscaleEngines?.length) {
+          const placement = await radianceUpscalePlacement(worker);
+          if (placement.mode !== "home") {
+            const model =
+              placement.mode === "upscaling" &&
+              (await generationRoutes.radianceModel(job, accountAccessForId(job.ownerId)));
+            if (!model || !placement.models.includes(model))
+              throw new Error("Waiting for the upscale to release Radiance's second GPU.");
+          }
+        }
       } catch (error) {
         releaseLease(job.id);
         // A started worker's timeout or dropped connection reads as it being slow, not a raw error.
