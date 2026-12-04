@@ -175,17 +175,17 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 			case last.Content == "make an image":
 				generation := false
 				for _, tool := range body.Tools {
-					generation = generation || tool.Function.Name == "generate_image"
+					generation = generation || tool.Function.Name == "generate"
 				}
 				if !generation {
 					http.Error(w, "generation unavailable", 400)
 					return
 				}
-				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call1","type":"function","function":{"name":"generate_image","arguments":"{\"model\":\"qwen-image-2.1-iq8r\","}}]}}]}`)
+				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call1","type":"function","function":{"name":"generate","arguments":"{\"kind\":\"image\",\"model\":\"qwen-image-2.1-iq8r\","}}]}}]}`)
 				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"prompt\":\"A gum tree\"}"}}]},"finish_reason":"tool_calls"}]}`)
 			default:
 				for _, tool := range body.Tools {
-					if strings.HasPrefix(tool.Function.Name, "generate_") {
+					if tool.Function.Name == "generate" || tool.Function.Name == "remix" {
 						http.Error(w, "generation offered without consent", 400)
 						return
 					}
@@ -241,7 +241,12 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	replay := stream(t, f, checkpoint)
 	eventOf(t, replay, "job.done")
 	tools := readJSON[map[string]radiance.ToolDefinition](t, request(t, f, "GET", base+"/tools", "", nil, 200))
-	if len(tools) != 6 || tools["generate_video"].Name != "generate_video" {
+	for _, name := range []string{"generate", "job_status", "search_media", "get_media", "remix", "library_lookup", "rewrite_prompt", "suggest_prompt"} {
+		if tools[name].Name != name {
+			t.Fatalf("missing %s in catalogue: %+v", name, tools)
+		}
+	}
+	if len(tools) != 8 {
 		t.Fatalf("unexpected tool catalogue: %+v", tools)
 	}
 	written := readJSON[map[string]string](t, request(t, f, "POST", base+"/tools/rewrite_prompt", `{"model":"chat-fixture","prompt":"rewrite this"}`, nil, 200))

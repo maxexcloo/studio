@@ -30,6 +30,7 @@ type Plugin interface {
 }
 
 type Services struct {
+	Tools    map[string]Tool
 	Context  context.Context
 	Radiance *radiance.Client
 	Queue    *queue.Queue
@@ -63,6 +64,7 @@ type Tool struct {
 
 func Load(ctx context.Context, registered map[string]Plugin, configs map[string]config.Plugin, services Services, hub *events.Hub) (map[string]Contribution, error) {
 	loaded := make(map[string]Contribution)
+	services.Tools = services.studioTools()
 	for _, id := range slices.Sorted(maps.Keys(configs)) {
 		cfg := configs[id]
 		if !cfg.Enabled {
@@ -91,12 +93,20 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 				return nil, err
 			}
 		}
-		if part.Init != nil {
-			if err := part.Init(ctx); err != nil {
+		for name, tool := range part.Tools {
+			if _, exists := services.Tools[name]; exists {
+				return nil, fmt.Errorf("plugin %s registered duplicate tool %s", id, name)
+			}
+			services.Tools[name] = tool
+		}
+		loaded[id] = part
+	}
+	for _, id := range slices.Sorted(maps.Keys(loaded)) {
+		if init := loaded[id].Init; init != nil {
+			if err := init(ctx); err != nil {
 				return nil, fmt.Errorf("initialise plugin %s: %w", id, err)
 			}
 		}
-		loaded[id] = part
 	}
 	return loaded, nil
 }

@@ -136,7 +136,7 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 
 func (s *service) listTools(w http.ResponseWriter, r *http.Request, a store.Account) {
 	out := map[string]radiance.ToolDefinition{}
-	for name, tool := range s.catalogue {
+	for name, tool := range s.Tools {
 		if allowedTool(name, a, true) {
 			out[name] = radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: tool.InputSchema}
 		}
@@ -146,7 +146,7 @@ func (s *service) listTools(w http.ResponseWriter, r *http.Request, a store.Acco
 
 func (s *service) callTool(w http.ResponseWriter, r *http.Request, a store.Account) {
 	name := r.PathValue("tool")
-	tool, ok := s.catalogue[name]
+	tool, ok := s.Tools[name]
 	if !ok {
 		respond(w, sql.ErrNoRows)
 		return
