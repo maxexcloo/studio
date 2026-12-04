@@ -6,6 +6,19 @@
 
 .title {
   flex-shrink: 0;
+  max-width: 45%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.where {
+  overflow: hidden;
+}
+
+:root[data-phone] .header {
+  gap: 3px;
+  padding-inline: var(--mantine-spacing-xs);
 }
 
 .content {
@@ -49,47 +62,22 @@
   visibility: hidden;
 }
 
-.controls {
-  display: contents;
-}
-
-/* Refresh and the page's actions float over the content's bottom corners, above the safe area. */
-.controls > .refresh,
-.controls > .actions {
+/* The content can scroll past the two floating bars. */
+.navigation,
+.actions {
   position: absolute;
   bottom: env(safe-area-inset-bottom);
   margin: var(--mantine-spacing-sm);
-  max-width: calc(100% - 2 * var(--mantine-spacing-sm));
   gap: 2px;
 }
 
-.controls > .refresh {
+.navigation {
   inset-inline-start: 0;
 }
 
-.controls > .actions {
+.actions {
   inset-inline-end: 0;
-  max-width: calc(100% - 5rem);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.dock {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: var(--mantine-spacing-sm);
-  padding: var(--mantine-spacing-sm);
-}
-
-.dock > .refresh {
-  flex-shrink: 0;
-  margin-inline: 0;
-}
-
-.dock > .actions {
-  margin-inline: auto 0;
-  min-width: 0;
+  max-width: calc(100% - var(--studio-browser-navigation-width) - 3 * var(--mantine-spacing-sm));
   overflow-x: auto;
   scrollbar-width: none;
 }

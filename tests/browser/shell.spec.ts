@@ -265,7 +265,7 @@ test("Returning to Chat keeps the open conversation and draft @shared", async ({
   await expect(draft).toHaveValue("");
 });
 
-test("Browse Civitai restores the listing on Back and scrolls to the top from its inset @shared", async ({
+test("Civitai restores the listing on Back and scrolls to the top from its inset @shared", async ({
   page,
 }) => {
   await fixtures(page);
@@ -299,7 +299,7 @@ test("Browse Civitai restores the listing on Back and scrolls to the top from it
     }),
   );
   await page.goto("/images?civitai=%2Fmodels");
-  const browser = page.getByRole("dialog", { name: "Browse Civitai" });
+  const browser = page.getByRole("dialog", { name: "Civitai" });
   await expect(browser.getByRole("button", { name: "Civitai Model 1", exact: true })).toBeVisible();
   await page.addStyleTag({
     content: ".mantine-Modal-content[data-full-screen] { padding-top: 24px !important; }",

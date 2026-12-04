@@ -34,7 +34,7 @@ export interface BrowserList {
 type ListAction = { label: string; color?: "red"; onClick: () => void };
 
 /**
- * A browser's Lists, from its floating actions: the lists, each opening to its entries with
+ * A browser's Lists: the lists, each opening to its entries with
  * Remove and Back to Lists; a list that opens as a whole has Open, here and beside it in the lists.
  * `leading` adds a list (New Feed).
  */
@@ -84,7 +84,7 @@ export function BrowserLists({
         setOpened(next);
         if (!next) setListId(undefined);
       }}
-      position="top-end"
+      position="bottom-end"
       actions={
         list && (
           <>

@@ -317,7 +317,7 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
           actions={
             <>
               <ToolbarAction
-                label="Browse Civitai"
+                label="Civitai"
                 icon={icons.browse}
                 variant="default"
                 onClick={() => civitai.open("models", ["Checkpoint"])}

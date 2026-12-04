@@ -1,13 +1,14 @@
-import { ActionIcon, TextInput, type TextInputProps } from "@mantine/core";
+import { ActionIcon, Group, TextInput, type TextInputProps } from "@mantine/core";
 import { useMergedRef } from "@mantine/hooks";
 import { ArrowLeft, Search } from "lucide-react";
-import { forwardRef, useRef } from "react";
+import { type ReactNode, forwardRef, useRef } from "react";
 
 import { icons } from "./icons";
 
 interface SearchInputProps extends Omit<TextInputProps, "rightSection"> {
   onClear: () => void;
   onClose?: () => void;
+  endAction?: ReactNode;
 }
 
 /**
@@ -15,7 +16,7 @@ interface SearchInputProps extends Omit<TextInputProps, "rightSection"> {
  * values.
  */
 export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(function SearchInput(
-  { value, onClear, onClose, leftSection, ...props },
+  { value, onClear, onClose, leftSection, endAction, ...props },
   forwardedRef,
 ) {
   const input = useRef<HTMLInputElement>(null);
@@ -41,18 +42,21 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
       leftSectionPointerEvents={onClose ? "all" : undefined}
       rightSection={
         hasQuery && (
-          <ActionIcon
-            aria-label="Clear Search"
-            variant="subtle"
-            color="gray"
-            size={30}
-            onClick={() => {
-              onClear();
-              input.current?.focus();
-            }}
-          >
-            <icons.clear size={16} />
-          </ActionIcon>
+          <Group gap={0} wrap="nowrap" justify="flex-end" w="100%" pe={endAction ? "xs" : 0}>
+            <ActionIcon
+              aria-label="Clear Search"
+              variant="subtle"
+              color="gray"
+              size={30}
+              onClick={() => {
+                onClear();
+                input.current?.focus();
+              }}
+            >
+              <icons.clear size={16} />
+            </ActionIcon>
+            {endAction}
+          </Group>
         )
       }
     />

@@ -53,7 +53,10 @@ recur across features.
   `WorkspaceSections` navigation, with scrolling inside a stable body. Mount
   sections on first visit, preserve visited forms and edits, and render a
   section failure inline without taking down the workspace.
-- Embedded browsers share `BrowserFrame` and `BrowserLists`. Keep navigation, search, Close and tap-to-top in the header, with room for content to scroll past the floating actions. Listings use the account's remembered view.
+- Embedded browsers share `BrowserFrame` and `BrowserLists`. Keep lists, search,
+  view controls, Close and tap-to-top in the header. Back and Forward stay
+  visible with Refresh in the bottom-left glass bar. Content scrolls past the
+  floating controls. Listings use the account's remembered view.
 - Use one section heading and toolbar; group further parts with `SettingGroup`.
   Use compact `DataTable` rows for dense records and cards for visual content.
   Phone tables fold secondary information into the main cell. A record's flags

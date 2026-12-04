@@ -49,7 +49,7 @@
 }
 
 .slider {
-  width: 88px;
+  width: var(--studio-tile-slider-width, 88px);
 }
 
 .count {
