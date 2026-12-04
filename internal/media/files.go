@@ -125,14 +125,8 @@ func (f *Files) Commit(ctx context.Context, job store.Job, batch *Batch) (store.
 	for _, item := range batch.items {
 		records = append(records, item.record)
 	}
-	if err := f.db.RecordPendingBlobs(ctx, records); err != nil {
+	if err := f.installPending(ctx, batch, records); err != nil {
 		return job, err
-	}
-	for _, item := range batch.items {
-		if err := f.install(item); err != nil {
-			f.removeUnused(ctx, records)
-			return job, err
-		}
 	}
 	updated, err := f.db.CompleteJob(ctx, job, records)
 	if err != nil {
@@ -143,6 +137,19 @@ func (f *Files) Commit(ctx context.Context, job store.Job, batch *Batch) (store.
 		f.hub.Publish(m.AccountID, "media.created", m)
 	}
 	return updated, nil
+}
+
+func (f *Files) installPending(ctx context.Context, batch *Batch, records []store.Media) error {
+	if err := f.db.RecordPendingBlobs(ctx, records); err != nil {
+		return err
+	}
+	for _, item := range batch.items {
+		if err := f.install(item); err != nil {
+			f.removeUnused(ctx, records)
+			return err
+		}
+	}
+	return nil
 }
 
 func (f *Files) install(item staged) error {

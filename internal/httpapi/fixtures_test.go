@@ -31,6 +31,8 @@ type fixture struct {
 	url    string
 	client *http.Client
 	stop   func()
+	db     *store.Store
+	files  *media.Files
 }
 
 func studio(t *testing.T, dir, upstream string) fixture {
@@ -70,7 +72,7 @@ func studio(t *testing.T, dir, upstream string) fixture {
 		t.Fatal(err)
 	}
 	client := &http.Client{Jar: jar, Timeout: 10 * time.Second}
-	f := fixture{server.URL, client, stop}
+	f := fixture{url: server.URL, client: client, stop: stop, db: db, files: files}
 	request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
 	return f
 }

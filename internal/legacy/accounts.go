@@ -1,0 +1,96 @@
+package legacy
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func importAccounts(ctx context.Context, db *store.Store, data legacyAccounts, local bool) (map[string]int64, error) {
+	owners := map[string]int64{}
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		for id, g := range data.Profiles {
+			if id == "" {
+				continue
+			}
+			features := map[string]bool{"characters": true, "dream": true, "promptAssistant": true}
+			for name, v := range g.Features {
+				features[name] = v
+			}
+			models, _ := json.Marshal(g.GenerationProfiles)
+			flags, _ := json.Marshal(features)
+			if _, err := tx.ExecContext(ctx, `INSERT INTO account_groups VALUES (?,?,?,?,?)
+				ON CONFLICT(id) DO UPDATE SET name=excluded.name,models=excluded.models,all_models=excluded.all_models,features=excluded.features`,
+				id, g.Name, string(models), g.AllModels, string(flags)); err != nil {
+				return err
+			}
+		}
+		group := data.DefaultAccessProfileID
+		if _, ok := data.Profiles[group]; !ok {
+			if _, ok := data.Profiles["user"]; ok {
+				group = "user"
+			} else {
+				if err := tx.QueryRowContext(ctx, "SELECT group_id FROM account_defaults").Scan(&group); err != nil {
+					return err
+				}
+			}
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE account_defaults SET group_id=?", group); err != nil {
+			return err
+		}
+		if local {
+			var id int64
+			if err := tx.QueryRowContext(ctx, `INSERT INTO accounts(subject,name,role) VALUES ('local','Studio','administrator')
+				ON CONFLICT(subject) DO UPDATE SET subject=excluded.subject RETURNING id`).Scan(&id); err != nil {
+				return err
+			}
+			owners[""] = id
+		}
+		for _, a := range data.Accounts {
+			if a.ID == "" {
+				return errors.New("legacy account has no ID")
+			}
+			subject := "legacy:" + a.ID
+			if a.OIDC.Subject != "" && a.OIDC.Issuer != "" {
+				subject = a.OIDC.Issuer + " " + a.OIDC.Subject
+			}
+			role := store.User
+			disabled := a.Disabled
+			var groupID *string
+			if a.Role == store.Administrator {
+				role = store.Administrator
+			} else {
+				id := a.AccessProfileID
+				if _, ok := data.Profiles[id]; !ok {
+					id = group
+					disabled = true
+				}
+				groupID = &id
+			}
+			var id int64
+			err := tx.QueryRowContext(ctx, `SELECT id FROM accounts WHERE legacy_id=? OR (legacy_id IS NULL AND subject=?)
+				ORDER BY legacy_id IS NULL LIMIT 1`, a.ID, subject).Scan(&id)
+			switch {
+			case errors.Is(err, sql.ErrNoRows):
+				err = tx.QueryRowContext(ctx, `INSERT INTO accounts(subject,name,role,group_id,disabled,legacy_id) VALUES(?,?,?,?,?,?)
+					RETURNING id`, subject, a.Username, role, groupID, disabled, a.ID).Scan(&id)
+			case err == nil:
+				_, err = tx.ExecContext(ctx, `UPDATE accounts SET name=?,role=?,group_id=?,disabled=?,legacy_id=?,
+					subject=CASE WHEN subject LIKE 'legacy:%' THEN ? ELSE subject END WHERE id=? AND deleted=0`,
+					a.Username, role, groupID, disabled, a.ID, subject, id)
+			}
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE account_id=? AND EXISTS(SELECT 1 FROM accounts WHERE id=? AND disabled=1)", id, id); err != nil {
+				return err
+			}
+			owners[a.ID] = id
+		}
+		return nil
+	})
+	return owners, err
+}

@@ -35,6 +35,11 @@ func main() {
 }
 
 func run() error {
+	if len(os.Args) > 1 && os.Args[1] == "import-legacy" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return importLegacy(ctx, os.Args[2:], os.Stdout, os.Stderr)
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		return err

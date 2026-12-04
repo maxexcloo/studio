@@ -1,0 +1,35 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+)
+
+func (s *Store) ImportMedia(ctx context.Context, key string, item *Media) (string, error) {
+	var previous string
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, "SELECT path FROM media WHERE legacy_key=?", key).Scan(&previous)
+		if err != nil && err != sql.ErrNoRows {
+			return err
+		}
+		err = tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at,title,notes,verdict,legacy_key)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(legacy_key) DO UPDATE SET
+			account_id=excluded.account_id,kind=excluded.kind,path=excluded.path,width=excluded.width,height=excluded.height,
+			duration=excluded.duration,mime=excluded.mime,prompt=excluded.prompt,model=excluded.model,params=excluded.params,
+			set_id=excluded.set_id,created_at=excluded.created_at,title=excluded.title,notes=excluded.notes,verdict=excluded.verdict
+			RETURNING id`, item.AccountID, item.Kind, item.Path, item.Width, item.Height, item.Duration, item.MIME, item.Prompt, item.Model,
+			string(item.Params), item.SetID, item.CreatedAt, item.Title, item.Notes, item.Verdict, key).Scan(&item.ID)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM media_garbage WHERE path=?", item.Path); err != nil {
+			return err
+		}
+		if previous != "" && previous != item.Path {
+			_, err = tx.ExecContext(ctx, "INSERT OR IGNORE INTO media_garbage VALUES (?)", previous)
+			return err
+		}
+		return nil
+	})
+	return previous, err
+}
