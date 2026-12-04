@@ -16,7 +16,10 @@ process.env.STUDIO_WORKERS = JSON.stringify([
 
 const { canAdmin } = await import("./access.ts");
 
-const request = (address, headers = {}) => ({ socket: { remoteAddress: address }, headers });
+const request = (address: string, headers: Record<string, string> = {}) => ({
+  socket: { remoteAddress: address },
+  headers,
+});
 
 test("single-user admin is this computer only, never another device or a proxy", () => {
   assert.equal(canAdmin(request("127.0.0.1")), true);

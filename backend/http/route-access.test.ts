@@ -3,20 +3,27 @@ import test from "node:test";
 
 import { routeErrors } from "./route-access.ts";
 
-const answer = (error) => {
+const answer = (error: Parameters<typeof routeErrors>[0]) => {
   const res = {
     headersSent: false,
-    status(code) {
+    statusCode: 0,
+    body: null as { error: string } | null,
+    status(code: number) {
       this.statusCode = code;
       return this;
     },
-    json(body) {
+    json(body: { error: string }) {
       this.body = body;
       return this;
     },
   };
-  routeErrors(error, { method: "GET", path: "/api/test" }, res);
-  return [res.statusCode, res.body.error];
+  routeErrors(
+    error,
+    { method: "GET", path: "/api/test" } as Parameters<typeof routeErrors>[1],
+    res as unknown as Parameters<typeof routeErrors>[2],
+    assert.fail,
+  );
+  return [res.statusCode, res.body?.error];
 };
 
 test("a refusal answers with its message, anything unexpected with a plain 500", () => {

@@ -6,7 +6,18 @@ import { classifyClient } from "./client-trust.ts";
 import { hostAllowed, hostnameOf, requestGuard } from "./request-guard.ts";
 
 /** Just enough of an Express request and response for the middleware. */
-function run(guard, { method = "POST", path = "/api/gallery/favorite", headers = {} } = {}) {
+function run(
+  guard: ReturnType<typeof requestGuard>,
+  {
+    method = "POST",
+    path = "/api/gallery/favorite",
+    headers = {},
+  }: {
+    method?: string;
+    path?: string;
+    headers?: Record<string, string>;
+  } = {},
+) {
   const lower = Object.fromEntries(
     Object.entries({ host: "localhost:8787", ...headers }).map(([key, value]) => [
       key.toLowerCase(),
@@ -17,22 +28,22 @@ function run(guard, { method = "POST", path = "/api/gallery/favorite", headers =
     method,
     path,
     headers: lower,
-    is(type) {
+    is(type: string) {
       return String(lower["content-type"] || "").includes(type.split("/")[1]) ? type : false;
     },
   };
-  const result = { status: 0, body: null, passed: false };
+  const result = { status: 0, body: null as { reason: string } | null, passed: false };
   const res = {
-    status(code) {
+    status(code: number) {
       result.status = code;
       return this;
     },
-    json(body) {
+    json(body: { reason: string }) {
       result.body = body;
       return this;
     },
   };
-  guard(req, res, () => {
+  guard(req as Parameters<typeof guard>[0], res as unknown as Parameters<typeof guard>[1], () => {
     result.passed = true;
   });
   return result;
@@ -56,7 +67,7 @@ test("a bodyless POST from another website is refused (the old gallery wipe)", (
   });
   assert.equal(result.passed, false);
   assert.equal(result.status, 403);
-  assert.equal(result.body.reason, "origin");
+  assert.equal(result.body?.reason, "origin");
   // Old browsers without Sec-Fetch-Site still send an Origin that does not match.
   assert.equal(
     run(guard, { headers: { origin: "https://evil.example", "x-studio": "1" } }).passed,
@@ -75,7 +86,7 @@ test("a same-origin request still needs the header or JSON, which only the studi
     headers: { "sec-fetch-site": "same-origin", "content-type": "text/plain" },
   });
   assert.equal(result.passed, false);
-  assert.equal(result.body.reason, "header");
+  assert.equal(result.body?.reason, "header");
   // curl and scripts: no browser headers at all, the studio header is enough.
   assert.ok(run(guard, { headers: { "x-studio": "1" } }).passed);
 });
@@ -103,7 +114,7 @@ test("DNS rebinding: a request naming another host is refused before anything ru
     headers: { host: "rebind.evil.example:8787" },
   });
   assert.equal(result.passed, false);
-  assert.equal(result.body.reason, "host");
+  assert.equal(result.body?.reason, "host");
   assert.equal(
     run(guard, { method: "GET", path: "/api/gallery", headers: { host: "" } }).passed,
     false,
