@@ -38,3 +38,8 @@ plugins:
     enabled: false
     url: https://oauth.reddit.com
     api-token-env: STUDIO_REDDIT_API_TOKEN
+  taste:
+    enabled: false
+    # Set to your Radiance embedding model when enabled.
+    # embedding-model: text-embed
+    # caption-model: vision-chat

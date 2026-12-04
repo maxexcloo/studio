@@ -1,0 +1,95 @@
+package taste
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"strings"
+)
+
+type legacyChoice struct {
+	ItemID, JobID, Prompt, Title, ProfileID, Caption string
+	Tags                                             []string
+}
+
+type legacySignal struct {
+	legacyChoice
+	Kind        string
+	Also, Third legacyChoice
+}
+
+func legacySamples(ctx context.Context, tx *sql.Tx, account int64) ([]sample, error) {
+	var raw []byte
+	err := tx.QueryRowContext(ctx, `SELECT value FROM legacy_import_records
+		WHERE account_id=?1 AND kind='taste' AND NOT EXISTS (SELECT 1 FROM taste_resets WHERE account_id=?1)
+		ORDER BY source_key LIMIT 1`, account).Scan(&raw)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var data struct{ Signals []legacySignal }
+	if err := json.Unmarshal(raw, &data); err != nil {
+		return nil, err
+	}
+	var out []sample
+	seen := map[string]bool{}
+	for _, signal := range data.Signals {
+		if len(out) >= 160 {
+			return out[:160], nil
+		}
+		weight := legacyWeight(signal.Kind)
+		if signal.Kind == "like" || signal.Kind == "dislike" || signal.Kind == "unlike" || signal.Kind == "undislike" {
+			key := signal.ItemID
+			if key == "" {
+				key = signal.JobID
+			}
+			if key != "" && seen[key] {
+				continue
+			}
+			if key != "" {
+				seen[key] = true
+			}
+			if weight != 0 && signal.ItemID != "" {
+				var imported bool
+				err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media
+					WHERE account_id=? AND (legacy_item_id=? OR legacy_key=?))`, account, signal.ItemID, signal.ItemID).Scan(&imported)
+				if err != nil {
+					return nil, err
+				}
+				if imported {
+					continue
+				}
+			}
+		}
+		if weight == 0 {
+			continue
+		}
+		for _, c := range []legacyChoice{signal.legacyChoice, signal.Also, signal.Third} {
+			prompt := c.Prompt
+			if prompt == "" {
+				prompt = c.Caption
+			}
+			if prompt != "" || c.Title != "" || c.ProfileID != "" || len(c.Tags) > 0 {
+				out = append(out, sample{prompt: prompt, title: c.Title, model: c.ProfileID,
+					tags: strings.Join(c.Tags, " "), weight: weight})
+			}
+		}
+	}
+	return out[:min(len(out), 160)], nil
+}
+
+func legacyWeight(kind string) float64 {
+	switch kind {
+	case "like", "preferred", "compare", "keep":
+		return 1
+	case "pair-both", "iterate", "calibrate-like":
+		return .5
+	case "dislike", "delete", "report":
+		return -1
+	case "pair-neither", "discard", "calibrate-pass":
+		return -.5
+	}
+	return 0
+}
