@@ -450,51 +450,44 @@ export class McpMedia {
     { signal }: SignalOptions = {},
   ) {
     const filters = galleryFilters(search);
-    if (uploads)
-      return {
-        uploads: true as const,
-        hits: await this.uploadHits(
-          owner,
-          (
-            await this.galleryPage(
-              owner,
-              { ...filters, uploads: "1", textOnly: "1" },
-              200,
-              "",
-              signal,
-            )
-          ).items,
-          limit,
-          signal,
-        ),
-      };
-    // Unfinished work fills a page's places without a hit, so a short page reads on, a few at most.
-    const hits: (MediaItem & { jobId: string })[] = [];
+    const matches = uploads
+      ? { uploads: true as const, hits: [] as (MediaItem & { assetId: string })[] }
+      : { uploads: false as const, hits: [] as SearchHit[] };
+    // Read only as many items as can still be returned so the cursor never skips a hit.
     let page: GalleryPage | undefined;
-    for (let read = 0; read < 3 && hits.length < limit && (!page || page.nextCursor); read++) {
+    for (
+      let read = 0;
+      read < 3 && matches.hits.length < limit && (!page || page.nextCursor);
+      read++
+    ) {
       page = await this.galleryPage(
         owner,
-        filters,
-        limit - hits.length,
+        uploads ? { ...filters, uploads: "1", textOnly: "1" } : filters,
+        limit - matches.hits.length,
         page ? page.nextCursor : cursor,
         signal,
       );
-      hits.push(
-        ...page.items.filter(
-          (item): item is MediaItem & { jobId: string } =>
+      if (matches.uploads) {
+        matches.hits.push(...(await this.uploadHits(owner, page.items, signal)));
+      } else {
+        for (const item of page.items) {
+          if (
             item.status === "done" &&
             typeof item.jobId === "string" &&
-            Boolean(item.jobId) &&
+            item.jobId &&
             mcpOutputPath(item.url) &&
-            [undefined, owner].includes(this.rows.jobOwner(item.jobId)),
-        ),
-      );
+            [undefined, owner].includes(this.rows.jobOwner(item.jobId))
+          )
+            matches.hits.push({ ...item, jobId: item.jobId, index: outputIndex(item) });
+        }
+      }
     }
-    this.adopt(owner, scope, { jobs: [...new Set(hits.map((item) => item.jobId))] });
-    this.noteNumbers(hits);
+    if (!matches.uploads) {
+      this.adopt(owner, scope, { jobs: [...new Set(matches.hits.map((item) => item.jobId))] });
+      this.noteNumbers(matches.hits);
+    }
     return {
-      uploads: false as const,
-      hits: hits.map((item): SearchHit => ({ ...item, index: outputIndex(item) })),
+      ...matches,
       ...(Number.isFinite(page?.totalApprox) ? { total: page?.totalApprox } : {}),
       ...(page?.nextCursor ? { cursor: page.nextCursor } : {}),
     };
@@ -574,10 +567,9 @@ export class McpMedia {
    * frame, as the composer takes it) as `assetId`, which Generate then takes. A reference another
    * MCP owner uploaded is left out.
    */
-  async uploadHits(owner: string, items: MediaItem[], limit: number, signal?: AbortSignal) {
+  async uploadHits(owner: string, items: MediaItem[], signal?: AbortSignal) {
     const hits = [];
     for (const item of items) {
-      if (hits.length >= limit) break;
       if (!item.uploaded || item.status !== "done" || !item.id) continue;
       const { asset }: { asset?: { id: string } } = await this.request(
         "POST",

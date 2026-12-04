@@ -274,15 +274,24 @@ async function fixture(
       .toLowerCase()
       .split(/\s+/)
       .filter(Boolean);
+    const from = Number(req.query.cursor || 0);
+    const to = from + (Number(req.query.limit) || 200);
+    const page = (items) =>
+      res.json({
+        items: items.slice(from, to),
+        hasMore: to < items.length,
+        nextCursor: to < items.length ? String(to) : "",
+        totalApprox: items.length,
+      });
     // Uploads alone, the caller's own, by file name.
     if (req.query.uploads === "1")
-      return res.json({
-        items: uploads.filter(
+      return page(
+        uploads.filter(
           (item) =>
             item.owner === uploader(req) &&
             terms.every((term) => item.filename.toLowerCase().includes(term)),
         ),
-      });
+      );
     // Pages of `limit` from `cursor` (the next item's place), with the match count.
     const all = [...jobs.values()]
       .reverse()
@@ -315,14 +324,7 @@ async function fixture(
               `${item.title || ""} ${item.prompt || ""}`.toLowerCase().includes(term),
             )),
       );
-    const from = Number(req.query.cursor || 0);
-    const to = from + (Number(req.query.limit) || 200);
-    res.json({
-      items: all.slice(from, to),
-      hasMore: to < all.length,
-      nextCursor: to < all.length ? String(to) : "",
-      totalApprox: all.length,
-    });
+    page(all);
   });
   app.get("/api/gallery/jobs/:id", (req, res) => {
     const job = jobs.get(req.params.id);
@@ -5213,6 +5215,64 @@ test("Search passes Gallery Review filters, total and a stable Variety cursor", 
   assert.equal(query().comparison, "standalone");
   assert.equal(query().size, "1024x1024");
   assert.equal(query().unreviewed, undefined);
+});
+
+test("Search pages through uploads without skipping any", async (t) => {
+  const f = await fixture(t);
+  const client = await f.client("alice");
+  for (const id of ["first", "second", "third"]) {
+    f.assets.set(id, { id, source: "upload" });
+    f.uploads.push({
+      id: `upload-${id}`,
+      assetId: id,
+      owner: "",
+      uploaded: true,
+      status: "done",
+      type: "image",
+      filename: `${id}.png`,
+    });
+  }
+  const uploadArgs = { uploads: true, limit: 2 };
+  const firstUploads = await call(client, "search", uploadArgs);
+  const firstPage = data(firstUploads);
+  assert.deepEqual(
+    firstPage.results.map((hit) => hit.reference_asset_id),
+    ["first", "second"],
+  );
+  assert.equal(firstPage.total, 3);
+  assert.ok(firstPage.cursor);
+  assert.match(texts(firstUploads), /pass cursor "2" for more/i);
+  const lastPage = data(await call(client, "search", { ...uploadArgs, cursor: firstPage.cursor }));
+  assert.deepEqual(
+    lastPage.results.map((hit) => hit.reference_asset_id),
+    ["third"],
+  );
+  assert.equal(lastPage.cursor, undefined);
+});
+
+test("Search continues after a result page with no eligible hits", async (t) => {
+  const f = await fixture(t);
+  const client = await f.client("alice");
+  f.jobs.set("studio-image", {
+    id: "studio-image",
+    status: "done",
+    kind: "image",
+    outputs: [{ url: "/comfy/view?filename=image.png" }],
+  });
+  for (const id of ["pending-1", "pending-2", "pending-3"])
+    f.jobs.set(id, { id, status: "running", kind: "image" });
+  const emptyResults = await call(client, "search", { limit: 1 });
+  const emptyPage = data(emptyResults);
+  assert.deepEqual(emptyPage.results, []);
+  assert.equal(emptyPage.total, 4);
+  assert.ok(emptyPage.cursor);
+  assert.match(texts(emptyResults), /pass cursor "3" for more/i);
+  const continued = data(await call(client, "search", { limit: 1, cursor: emptyPage.cursor }));
+  assert.deepEqual(
+    continued.results.map((hit) => hit.job_id),
+    ["studio-image"],
+  );
+  assert.equal(continued.cursor, undefined);
 });
 
 test("Search with uploads finds only the caller's uploads, an UploadLink adds one once, and Generate takes their references", async (t) => {
