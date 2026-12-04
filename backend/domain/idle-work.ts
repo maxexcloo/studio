@@ -1,3 +1,4 @@
+import { type PassScope, type PassStatus, passScopes } from "../../shared/gallery-pass.ts";
 import type { AccountIdentity } from "../account-ownership.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { tracked } from "../runtime/event-loop.ts";
@@ -28,12 +29,6 @@ type IdleTick =
   | "yielded"
   | "failed";
 
-/**
- * What a pass redoes: every item, items whose work is missing or from older rules, or only missing
- * ones. The work's `wanted` decides what each means for it.
- */
-export type PassScope = "all" | "outdated" | "missing";
-const passScopes: PassScope[] = ["all", "outdated", "missing"];
 /** The pass an item is weighed for: its scope, and when it started (for `all`). */
 interface PassTarget {
   scope: PassScope;
@@ -52,31 +47,6 @@ interface IdlePass extends PassTarget {
 export interface IdleDocument {
   pass?: IdlePass;
   trickle?: { day: string; count: number };
-}
-interface IdleStatus {
-  state: "ready" | "running" | "waiting" | "stopped" | "finished" | "unavailable";
-  /** Whether a pass is under way (also while it waits or is unavailable). */
-  active: boolean;
-  /** Another pass is using the worker. */
-  blocked?: boolean;
-  /** Why the work can't run now; empty when it can. */
-  reason: string;
-  done: number;
-  failed: number;
-  remaining: number;
-  total: number;
-  /** The scope of the latest pass, which `remaining` counts. */
-  scope: PassScope;
-  /** Items each scope's pass would take now. */
-  scopes: Record<PassScope, number>;
-  /** The same counts by account when reading the all-account pass. */
-  ownerScopes?: Record<string, Record<PassScope, number>>;
-  /** Items a minute over the pass's recent ones, 0 until there are two. */
-  perMinute: number;
-  /** Seconds left at that rate, null while unknown. */
-  etaSeconds: number | null;
-  startedAt: string;
-  endedAt: string;
 }
 
 /** Items in flight at once during a pass. */
@@ -221,7 +191,7 @@ export function createIdleWork<Item extends IdleItem>(options: {
     {
       state: string;
       at: number;
-      progress: Pick<IdleStatus, "scopes" | "remaining" | "ownerScopes">;
+      progress: Pick<PassStatus, "scopes" | "remaining" | "ownerScopes">;
     }
   >();
   async function scopeCounts(ownerId: string | undefined, shownPass: IdlePass | undefined) {
@@ -237,7 +207,7 @@ export function createIdleWork<Item extends IdleItem>(options: {
       : shownPass?.state === "running"
         ? shownPass.startedAt
         : stamp();
-    const progress: Pick<IdleStatus, "scopes" | "remaining" | "ownerScopes"> = {
+    const progress: Pick<PassStatus, "scopes" | "remaining" | "ownerScopes"> = {
       scopes: { all: 0, outdated: 0, missing: 0 },
       remaining: 0,
       ...(ownerId === undefined && { ownerScopes: Object.create(null) }),
@@ -540,7 +510,7 @@ export function createIdleWork<Item extends IdleItem>(options: {
       persist();
       for (const work of inflight.values()) if (work.pass === current) work.controller.abort();
     },
-    async status(ownerId?: string): Promise<IdleStatus> {
+    async status(ownerId?: string): Promise<PassStatus> {
       const unavailableReason = await unavailable();
       const shownPass = pass?.ownerId === ownerId ? pass : undefined;
       const active = Boolean(options.continuous || shownPass?.state === "running");

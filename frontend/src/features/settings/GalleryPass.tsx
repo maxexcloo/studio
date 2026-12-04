@@ -2,10 +2,10 @@ import { Button, Progress, Select, Text } from "@mantine/core";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import type { PassScope, PassStatus } from "../../../../shared/gallery-pass";
 import { api, post } from "../../api";
 import { SettingRow } from "../../ui/SettingRows";
 
-type PassScope = "all" | "outdated" | "missing";
 type GalleryPassProps = {
   route: string;
   label: string;
@@ -45,24 +45,6 @@ export const galleryPasses: Record<string, Omit<GalleryPassProps, "label" | "use
   },
 };
 
-/** An administrator's pass over idle gallery work (backend/domain/idle-work.ts). */
-interface PassStatus {
-  state: "ready" | "running" | "waiting" | "stopped" | "finished" | "unavailable";
-  active: boolean;
-  blocked?: boolean;
-  reason: string;
-  done: number;
-  failed: number;
-  remaining: number;
-  total: number;
-  /** The latest pass's scope, which `remaining` counts. */
-  scope: PassScope;
-  /** Items each scope's pass would take now. */
-  scopes: Record<PassScope, number>;
-  ownerScopes?: Record<string, Record<PassScope, number>>;
-  perMinute: number;
-  etaSeconds: number | null;
-}
 const ownerQuery = (owner: string) => (owner === "all" ? "" : `?${new URLSearchParams({ owner })}`);
 const passQuery = (route: string, owner: string) =>
   queryOptions({
