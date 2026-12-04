@@ -1,8 +1,7 @@
-import { readFileSync } from "node:fs";
-
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
 import { dreamItem, fixtures, section, serveDream, stamp } from "./fixtures";
+import { readVideoClip } from "./media/video";
 
 /** Opens a route-backed Dream view from its menu. */
 async function showView(page: Page, name: string | RegExp) {
@@ -2500,12 +2499,11 @@ test("Dream autoplays silently when sound is blocked and plays sound from the si
     };
   });
   await fixtures(page);
-  const format = testInfo.project.use.browserName === "webkit" ? "mp4" : "webm";
-  const clip = readFileSync(new URL(`./media/dream-preview.${format}`, import.meta.url), "base64");
+  const { dataUrl } = readVideoClip(testInfo.project.use.browserName);
   const video = (id: string) =>
     dreamItem(id, {
       type: "video",
-      url: `data:video/${format};base64,${clip}#${id}`,
+      url: `${dataUrl}#${id}`,
       width: 32,
       height: 18,
     });
@@ -2544,8 +2542,7 @@ for (const surface of ["Gallery", "Gallery Review"] as const) {
     page,
   }, testInfo) => {
     const state = await fixtures(page);
-    const format = testInfo.project.use.browserName === "webkit" ? "mp4" : "webm";
-    const clip = readFileSync(new URL(`./media/dream-preview.${format}`, import.meta.url));
+    const { format, mimeType, buffer } = readVideoClip(testInfo.project.use.browserName);
     const url = `/test-media/review-retry.${format}`;
     state.gallery.push({
       ...dreamItem("review-retry", { type: "video", url, width: 32, height: 18 }),
@@ -2555,18 +2552,17 @@ for (const surface of ["Gallery", "Gallery Review"] as const) {
     await page.route(`**${url}`, (route) => {
       if (!available) return route.abort("failed");
       const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? "");
-      const contentType = `video/${format}`;
-      if (!range) return route.fulfill({ contentType, body: clip });
+      if (!range) return route.fulfill({ contentType: mimeType, body: buffer });
       const start = Number(range[1]);
-      const end = Math.min(Number(range[2] || clip.length - 1), clip.length - 1);
+      const end = Math.min(Number(range[2] || buffer.length - 1), buffer.length - 1);
       return route.fulfill({
         status: 206,
-        contentType,
+        contentType: mimeType,
         headers: {
-          "content-range": `bytes ${start}-${end}/${clip.length}`,
+          "content-range": `bytes ${start}-${end}/${buffer.length}`,
           "accept-ranges": "bytes",
         },
-        body: clip.subarray(start, end + 1),
+        body: buffer.subarray(start, end + 1),
       });
     });
     const review = surface === "Gallery Review";
@@ -2593,11 +2589,10 @@ test("Dream keeps the player when a video poster and description arrive", async 
 }, testInfo) => {
   await page.clock.install();
   await fixtures(page);
-  const format = testInfo.project.use.browserName === "webkit" ? "mp4" : "webm";
-  const clip = readFileSync(new URL(`./media/dream-preview.${format}`, import.meta.url), "base64");
+  const { dataUrl } = readVideoClip(testInfo.project.use.browserName);
   const item = dreamItem("updated-video-metadata", {
     type: "video",
-    url: `data:video/${format};base64,${clip}`,
+    url: dataUrl,
     width: 32,
     height: 18,
   });
@@ -2639,12 +2634,11 @@ test("Dream keeps Images and Videos separate through the view, history and disca
   isMobile,
 }, testInfo) => {
   await fixtures(page);
-  const format = testInfo.project.use.browserName === "webkit" ? "mp4" : "webm";
-  const clip = readFileSync(new URL(`./media/dream-preview.${format}`, import.meta.url), "base64");
+  const { dataUrl } = readVideoClip(testInfo.project.use.browserName);
   const video = (id: string) =>
     dreamItem(id, {
       type: "video",
-      url: `data:video/${format};base64,${clip}#${id}`,
+      url: `${dataUrl}#${id}`,
       width: 32,
       height: 18,
       title: id === "video-a" ? "River at Dawn" : "River at Dusk",
