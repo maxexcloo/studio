@@ -1,6 +1,4 @@
 **/.env*
-**/.studio-vapid-*
-**/studio-vapid.json
 **/*.test.js
 **/*.test.ts
 *.log

@@ -16,3 +16,5 @@
 !LICENSE
 !NOTICE
 **/*_test.go
+**/studio-vapid.json
+**/.studio-vapid-*
