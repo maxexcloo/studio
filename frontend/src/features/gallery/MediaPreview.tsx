@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import type { MediaItem } from "../../types";
-import { MediaViewer } from "./MediaViewer";
+import { MediaViewer } from "./lazyMedia";
 
 /** An image without a gallery record (a card's), as an item the preview shows, named by `name`. */
 export const pictureItem = (picture: {

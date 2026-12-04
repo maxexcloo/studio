@@ -28,7 +28,7 @@ const [WorkerSettings] = lazyLoaded(() =>
   import("./WorkerSettings").then((module) => module.WorkerSettings),
 );
 
-export function prefetchSettingsCounts(client: QueryClient, showUsers: boolean) {
+function prefetchSettingsCounts(client: QueryClient, showUsers: boolean) {
   for (const query of galleryMaintenanceQueries) void client.prefetchQuery(query);
   if (showUsers) void client.prefetchQuery(galleryOwnersQuery);
 }

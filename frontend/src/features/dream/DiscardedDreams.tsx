@@ -18,8 +18,8 @@ import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
+import { MediaViewer } from "../gallery/lazyMedia";
 import { mediaSource } from "../gallery/mediaSource";
-import { MediaViewer } from "../gallery/MediaViewer";
 import { galleryKey } from "../gallery/queries";
 import {
   type DreamItem,
