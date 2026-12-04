@@ -20,9 +20,11 @@ import {
   civitaiSearch,
   civitaiViewKind,
   civitaiViews,
+  maxCivitaiBaseModels,
 } from "../../../../shared/civitai";
 import { BrowserFrame } from "../../ui/BrowserFrame";
 import { type BrowserView, BrowserViewMenu } from "../../ui/BrowserViewMenu";
+import { compareNames } from "../../ui/DataTable";
 import { ScrollingSegments } from "../../ui/ScrollingSegments";
 import { SearchInput } from "../../ui/SearchInput";
 import { FilterChoices, FilterPopover } from "../../ui/SectionToolbar";
@@ -174,16 +176,20 @@ function Browser({
   const change = (patch: Partial<CivitaiSearch>) => onPage({ ...search, ...patch });
   const remember = (kind: CivitaiViewKind | undefined, view: BrowserView) =>
     kind && setViews({ ...views, [kind]: view });
+  const baseModelOptions = [...new Set([...baseModels, ...search.baseModels])].sort(compareNames);
   const filters: ReactNode[] = [
-    <FilterChoices
-      key="base"
-      label="Base Model"
-      multiple
-      searchable
-      data={[...new Set([...search.baseModels, ...baseModels])].sort()}
-      value={search.baseModels}
-      onChange={(baseModels) => change({ baseModels })}
-    />,
+    baseModelOptions.length > 0 && (
+      <FilterChoices
+        key="base"
+        label="Base Model"
+        multiple
+        searchable
+        choiceLimit={maxCivitaiBaseModels}
+        data={baseModelOptions}
+        value={search.baseModels}
+        onChange={(baseModels) => change({ baseModels })}
+      />
+    ),
     search.modelVersionId && (
       <FilterChoices
         key="version"

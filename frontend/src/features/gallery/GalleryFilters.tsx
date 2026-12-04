@@ -100,7 +100,7 @@ const galleryFacetsQuery = (kind?: MediaKind) =>
         loras: string[];
         sizes: GalleryFilterOption[];
         aspects: GalleryFilterOption[];
-        /** The most used caption tags, with counts. */
+        /** Caption tags, with counts. */
         tags: GalleryFilterOption[];
       }>(`/api/gallery/filters?type=${kind || ""}`),
   });
@@ -397,6 +397,15 @@ export function ShowToggles({
   );
 }
 
+function withSelected(options: GalleryFilterOption[], selected: string[]) {
+  return [
+    ...options,
+    ...selected
+      .filter((value) => !options.some((option) => option.value === value))
+      .map((value) => ({ value, label: value })),
+  ];
+}
+
 /**
  * The gallery's Filter popup and the reference picker share the Show toggles, date and facets,
  * sorted by name; the picker adds a rating, which turns Uploads off.
@@ -421,14 +430,11 @@ export function GalleryFilterPanel({
   comparison?: boolean;
 }) {
   const { facets, options } = useFacetOptions(kind, value);
-  // Tags list by name, each with its count, and keep a chosen tag no longer among them.
-  const counts = new Map(options.tag.map((option) => [option.value, option.count]));
   const lists = {
     ...options,
-    tag: [
-      ...[...options.tag].sort((a, b) => compareNames(a.label, b.label)),
-      ...value.tag.filter((tag) => !counts.has(tag)).map((tag) => ({ value: tag, label: tag })),
-    ],
+    aspect: withSelected(options.aspect, value.aspect),
+    size: withSelected(options.size, value.size),
+    tag: withSelected(options.tag, value.tag).sort((a, b) => compareNames(a.label, b.label)),
   };
   // A clean name stands for all its recorded values; searching any part of it finds it.
   const many = (key: GalleryFacet, label: string, searchable = false) => (
@@ -436,10 +442,7 @@ export function GalleryFilterPanel({
       multiple
       searchable={searchable}
       label={label}
-      data={lists[key].map((option) => ({
-        ...option,
-        count: key === "tag" ? counts.get(option.value) : undefined,
-      }))}
+      data={lists[key]}
       value={lists[key]
         .filter((option) => keysOf(option).some((item) => value[key].includes(item)))
         .map((option) => option.value)}
@@ -454,7 +457,7 @@ export function GalleryFilterPanel({
     />
   );
   const sections: { key: string; node: ReactNode }[] = [];
-  if (mediaFacets && options.aspect.length > 0)
+  if (mediaFacets && lists.aspect.length > 0)
     sections.push({ key: "Aspect Ratio", node: many("aspect", "Aspect Ratio") });
   if (comparison)
     sections.push({
@@ -481,10 +484,10 @@ export function GalleryFilterPanel({
       />
     ),
   });
-  if (mediaFacets) {
+  if (mediaFacets && lists.lora.length > 0)
     sections.push({ key: "LoRAs", node: many("lora", "LoRAs", true) });
+  if (mediaFacets && lists.model.length > 0)
     sections.push({ key: "Models", node: many("model", "Models", true) });
-  }
   if (rating)
     sections.push({
       key: "Rating",
@@ -503,7 +506,7 @@ export function GalleryFilterPanel({
       ),
     });
   if (toggles) sections.push({ key: "Origin", node: toggles });
-  if (mediaFacets && options.size.length > 0)
+  if (mediaFacets && lists.size.length > 0)
     sections.push({ key: "Size", node: many("size", "Size") });
   if (mediaFacets && lists.tag.length > 0)
     sections.push({ key: "Tags", node: many("tag", "Tags", true) });

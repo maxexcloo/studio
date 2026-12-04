@@ -10,6 +10,7 @@ import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
+import { useListFilters } from "../../ui/useListFilters";
 
 export const usageStatisticsQuery = queryOptions({
   queryKey: ["usage-statistics"],
@@ -46,11 +47,18 @@ const waits = {
 
 export function UsageStatistics({ heading }: { heading: ReactNode }) {
   const statistics = useQuery(usageStatisticsQuery);
+  const { rows, toolbar } = useListFilters(statistics.data?.totals ?? [], {
+    Action: (row) => actions[row.action],
+    Outcome: (row) => outcomes[row.outcome],
+    Wait: (row) => (waits[row.wait] === "—" ? "No Wait Recorded" : waits[row.wait]),
+    Where: (row) => surfaces[row.surface],
+  });
   return (
     <Stack gap="lg">
       <SectionHeader heading={heading}>
         <SectionToolbar
           label="Usage Statistics"
+          {...toolbar}
           actions={
             <ToolbarAction
               label="Refresh"
@@ -73,7 +81,7 @@ export function UsageStatistics({ heading }: { heading: ReactNode }) {
       {statistics.data && (
         <DataTable
           label="Usage Statistics"
-          rows={statistics.data.totals}
+          rows={rows}
           rowKey={(row) => [row.action, row.surface, row.outcome, row.wait].join(":")}
           rowName={(row) =>
             `${actions[row.action]}, ${surfaces[row.surface]}, ${outcomes[row.outcome]}, ${waits[row.wait]}`

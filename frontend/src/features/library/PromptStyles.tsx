@@ -20,13 +20,9 @@ import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { PhoneModal } from "../../ui/PhoneModal";
-import {
-  FilterChoices,
-  SectionHeader,
-  SectionToolbar,
-  ToolbarAction,
-} from "../../ui/SectionToolbar";
+import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { TextBox } from "../../ui/TextBox";
+import { useListFilters } from "../../ui/useListFilters";
 import { usePhone } from "../../ui/usePhone";
 import { useReturnFocus } from "../../ui/useReturnFocus";
 import { assistantQuery } from "../generation/PromptAssistant";
@@ -255,7 +251,6 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
   const client = useQueryClient();
   const list = useQuery(promptStylesQuery);
   const [query, setQuery] = useState("");
-  const [menu, setMenu] = useState<string | null>(null);
   const [versionsFrom, setVersionsFrom] = useState<string>();
   const [restoring, setRestoring] = useState<{ version: number; baseHash: string }>();
   const [editing, setEditing] = useState<{ style: PromptStyle | null; list: PromptStyleList }>();
@@ -263,12 +258,14 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
   const { save, refresh } = useSaveStyles();
   const styles = list.data?.styles || [];
   const phone = usePhone();
-  const includedMenus = menus.filter(({ value }) =>
-    styles.some((style) => usedIn(style).includes(value)),
-  );
-  const menuFilter =
-    includedMenus.length > 1 && includedMenus.some(({ value }) => value === menu) ? menu : null;
-  const visibleStyles = styles.filter((style) => !menuFilter || usedIn(style).includes(menuFilter));
+  const {
+    rows: visibleStyles,
+    toolbar,
+    values,
+  } = useListFilters(styles, {
+    Enabled: (style) => (style.enabled ? "Enabled" : "Disabled"),
+    "Used By": (style) => menus.filter(({ value }) => usedIn(style).includes(value)),
+  });
   // Switches apply at once, showing the change before the save answers.
   const apply = useMutation({
     mutationFn: ({ styles: next, hash }: PromptStyleList) => save(next, hash),
@@ -317,18 +314,7 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
           label="Templates"
           query={query}
           onQueryChange={setQuery}
-          filters={
-            includedMenus.length > 1 && (
-              <FilterChoices
-                label="Used By"
-                data={includedMenus}
-                value={menuFilter}
-                onChange={setMenu}
-              />
-            )
-          }
-          filterCount={Number(Boolean(menuFilter))}
-          onClearFilters={() => setMenu(null)}
+          {...toolbar}
           actions={
             <>
               <ToolbarAction
@@ -466,7 +452,7 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
       {editing && (
         <StyleEditor
           style={editing.style}
-          menu={menuFilter}
+          menu={values["Used By"] ?? null}
           list={editing.list}
           close={() => setEditing(undefined)}
         />

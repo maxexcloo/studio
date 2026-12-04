@@ -8,8 +8,9 @@ import { DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord, compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { PhoneModal } from "../../ui/PhoneModal";
-import { FilterChoices, SectionHeader, SectionToolbar } from "../../ui/SectionToolbar";
+import { SectionHeader, SectionToolbar } from "../../ui/SectionToolbar";
 import { TextBox } from "../../ui/TextBox";
+import { useListFilters } from "../../ui/useListFilters";
 import { usePhone } from "../../ui/usePhone";
 import { useReturnFocus } from "../../ui/useReturnFocus";
 import { LibraryDate } from "./LibraryDate";
@@ -239,9 +240,6 @@ export function PromptInstructions({ heading }: { heading: ReactNode }) {
   const label = "Instructions";
   const list = useQuery(promptInstructionsQuery);
   const [query, setQuery] = useState("");
-  const [selectedArea, setArea] = useState<string | null>(null);
-  const [suggests, setSuggests] = useState<string | null>(null);
-  const [edited, setEdited] = useState<string | null>(null);
   const [editing, setEditing] = useState<{
     instruction: PromptInstruction;
     restored?: string;
@@ -250,24 +248,16 @@ export function PromptInstructions({ heading }: { heading: ReactNode }) {
   const available = (list.data?.instructions ?? []).filter(
     ({ id, version }) => workflows.has(id) || version !== null,
   );
-  const areas = [...new Set(available.map(({ area }) => area))].sort(compareNames);
-  const area =
-    areas.length > 1 && selectedArea && areas.includes(selectedArea) ? selectedArea : null;
-  const inArea = area ? available.filter((instruction) => instruction.area === area) : available;
-  // Writes is a filter and a column only where the page holds both kinds.
-  const mixed = new Set(inArea.map(({ suggestions }) => Boolean(suggestions))).size > 1;
+  const areas = new Set(available.map(({ area }) => area));
+  const mixed = new Set(available.map(({ suggestions }) => Boolean(suggestions))).size > 1;
   const writes = ({ suggestions }: PromptInstruction) =>
     suggestions ? "Suggestions" : "Prompts & Text";
-  const edits = new Set(inArea.map(({ isDefault }) => isDefault)).size > 1;
-  const instructions = inArea
-    .filter(
-      (instruction) =>
-        (!mixed ||
-          !suggests ||
-          Boolean(instruction.suggestions) === (suggests === "suggestions")) &&
-        (!edits || !edited || instruction.isDefault === (edited === "default")),
-    )
-    .sort((a, b) => compareNames(a.label, b.label));
+  const filtered = useListFilters(available, {
+    Version: (instruction) => (instruction.isDefault ? "Default" : "Edited"),
+    Workflow: (instruction) => instruction.area,
+    Writes: writes,
+  });
+  const instructions = filtered.rows.sort((a, b) => compareNames(a.label, b.label));
   const phone = usePhone();
   const withUpdated = instructions.some(({ editedAt }) => Boolean(editedAt));
   return (
@@ -277,46 +267,7 @@ export function PromptInstructions({ heading }: { heading: ReactNode }) {
           label={label}
           query={query}
           onQueryChange={setQuery}
-          {...((mixed || edits || areas.length > 1) && {
-            filters: (
-              <>
-                {edits && (
-                  <FilterChoices
-                    label="Version"
-                    data={[
-                      { value: "default", label: "Default" },
-                      { value: "edited", label: "Edited" },
-                    ]}
-                    value={edited}
-                    onChange={setEdited}
-                  />
-                )}
-                {areas.length > 1 && (
-                  <FilterChoices label="Workflow" data={areas} value={area} onChange={setArea} />
-                )}
-                {mixed && (
-                  <FilterChoices
-                    label="Writes"
-                    data={[
-                      { value: "prompts", label: "Prompts & Text" },
-                      { value: "suggestions", label: "Suggestions" },
-                    ]}
-                    value={suggests}
-                    onChange={setSuggests}
-                  />
-                )}
-              </>
-            ),
-            filterCount:
-              Number(area !== null) +
-              Number(mixed && suggests !== null) +
-              Number(edits && edited !== null),
-            onClearFilters: () => {
-              setArea(null);
-              setSuggests(null);
-              setEdited(null);
-            },
-          })}
+          {...filtered.toolbar}
         />
       </SectionHeader>
       {list.error ? (
@@ -353,7 +304,7 @@ export function PromptInstructions({ heading }: { heading: ReactNode }) {
                 />
               ),
             },
-            ...(areas.length > 1
+            ...(areas.size > 1
               ? [
                   {
                     key: "workflow",

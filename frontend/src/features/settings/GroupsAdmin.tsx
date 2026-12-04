@@ -30,6 +30,7 @@ import { PhoneModal } from "../../ui/PhoneModal";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
+import { useListFilters } from "../../ui/useListFilters";
 import { useGenerationActions } from "../generation/GenerationProvider";
 import { profileName } from "../generation/payload";
 import {
@@ -200,6 +201,15 @@ export function GroupsAdmin({ heading }: { heading: ReactNode }) {
     onSuccess: () => setDeleting(null),
     onSettled: refresh,
   });
+  const [query, setQuery] = useState("");
+  const permissions = (group: AccessGroup) =>
+    features.filter(([feature]) => group.features[feature]);
+  const { rows, toolbar } = useListFilters(admin.data?.accessProfiles ?? [], {
+    Permissions: (group) => {
+      const granted = permissions(group);
+      return granted.length ? granted.map(([, { label }]) => label) : "None";
+    },
+  });
   if (admin.isPending) return <LoadingState label="Loading Groups" fill />;
   if (admin.error) return <Alert color="red">{admin.error.message}</Alert>;
   const data = admin.data;
@@ -210,6 +220,9 @@ export function GroupsAdmin({ heading }: { heading: ReactNode }) {
       <SectionHeader heading={heading}>
         <SectionToolbar
           label="Groups"
+          query={query}
+          onQueryChange={setQuery}
+          {...toolbar}
           actions={
             <ToolbarAction label="New Group" icon={icons.add} onClick={() => setEditing("new")} />
           }
@@ -217,7 +230,9 @@ export function GroupsAdmin({ heading }: { heading: ReactNode }) {
       </SectionHeader>
       <DataTable
         label="Access Groups"
-        rows={data.accessProfiles}
+        rows={rows}
+        query={query}
+        searchText={(group) => [group.name]}
         rowKey={(group) => group.id}
         rowName={(group) => group.name}
         initialSort={{ key: "group", descending: false }}
@@ -261,7 +276,7 @@ export function GroupsAdmin({ heading }: { heading: ReactNode }) {
             header: "Permissions",
             hideOnPhone: true,
             cell: (group) => {
-              const granted = features.filter(([feature]) => group.features[feature]);
+              const granted = permissions(group);
               return granted.length ? (
                 <Group gap={4}>
                   {granted.map(([feature, { label }]) => (

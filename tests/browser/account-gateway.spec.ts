@@ -343,6 +343,15 @@ test("Administrators save and verify per-user cloud and uncensored access throug
   await expect(
     member.getByRole("combobox", { name: "Access Group for member@example.test", exact: true }),
   ).toHaveValue("Member Cloud");
+  const filter = page.getByRole("button", { name: "Filter Users", exact: true });
+  await filter.click();
+  const groups = page.getByRole("radiogroup", { name: "Access Group", exact: true });
+  await groups.getByText("Member Cloud", { exact: true }).click();
+  const users = page.getByRole("table", { name: "User Accounts", exact: true });
+  await expect(users.getByRole("row")).toHaveCount(2);
+  await expect(member).toBeVisible();
+  await groups.getByText("All", { exact: true }).click();
+  await page.keyboard.press("Escape");
   // Desktop toolbars spell their actions out; phones show their icons alone, on the description's line.
   await expect(page.getByRole("button", { name: "New User", exact: true })).toBeVisible();
   await member

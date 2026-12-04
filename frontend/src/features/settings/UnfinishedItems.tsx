@@ -10,7 +10,8 @@ import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
-import { ToolbarAction } from "../../ui/SectionToolbar";
+import { FilterPopover, ToolbarAction } from "../../ui/SectionToolbar";
+import { useListFilters } from "../../ui/useListFilters";
 import { useAccount } from "../auth/AccountGate";
 import { galleryKey } from "../gallery/queries";
 import { statusLabels } from "../generation/JobProgress";
@@ -62,6 +63,13 @@ export function UnfinishedItems({ opened, onClose }: { opened: boolean; onClose:
     },
   });
   const jobs = unfinished.data?.jobs || [];
+  const { rows, toolbar } = useListFilters(jobs, {
+    Status: (job) => statusLabels[job.status],
+    ...(multiUser &&
+      accounts.data && {
+        Account: (job: UnfinishedJob) => ({ value: job.ownerId, label: ownerName(job) }),
+      }),
+  });
   const actAll = useMutation({
     mutationFn: (action: Bulk) =>
       post(`/api/maintenance/unfinished/${action}`, {
@@ -82,23 +90,39 @@ export function UnfinishedItems({ opened, onClose }: { opened: boolean; onClose:
         onClose={closeWhenTop("unfinished", onClose)}
         size="xl"
         headerActions={
-          jobs.length > 0 &&
-          (Object.keys(bulk) as Bulk[]).map((key) => {
-            const shared = {
-              variant: "subtle",
-              color: key === "delete-all" ? "red" : "gray",
-              disabled: actAll.isPending,
-              onClick: () => (key === "retry-all" ? actAll.mutate(key) : setConfirming(key)),
-            } as const;
-            return (
-              <ToolbarAction key={key} label={bulk[key].label} icon={bulk[key].icon} {...shared} />
-            );
-          })
+          <>
+            {toolbar.filters && (
+              <FilterPopover
+                label="Filter Unfinished Items"
+                count={toolbar.filterCount}
+                onClear={toolbar.onClearFilters}
+              >
+                {toolbar.filters}
+              </FilterPopover>
+            )}
+            {jobs.length > 0 &&
+              (Object.keys(bulk) as Bulk[]).map((key) => {
+                const shared = {
+                  variant: "subtle",
+                  color: key === "delete-all" ? "red" : "gray",
+                  disabled: actAll.isPending,
+                  onClick: () => (key === "retry-all" ? actAll.mutate(key) : setConfirming(key)),
+                } as const;
+                return (
+                  <ToolbarAction
+                    key={key}
+                    label={bulk[key].label}
+                    icon={bulk[key].icon}
+                    {...shared}
+                  />
+                );
+              })}
+          </>
         }
       >
         <DataTable
           label="Unfinished Items"
-          rows={jobs}
+          rows={rows}
           rowKey={(job) => `${job.ownerId}/${job.id}`}
           rowName={title}
           loading={unfinished.isPending && "Loading Unfinished Items"}

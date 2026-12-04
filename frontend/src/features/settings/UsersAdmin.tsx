@@ -29,6 +29,7 @@ import { NameWithFlags } from "../../ui/NameWithFlags";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { useFailureBanner } from "../../ui/useFailureBanner";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
+import { useListFilters } from "../../ui/useListFilters";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount } from "../auth/AccountGate";
 import { type Administration, accountAdminQuery, useAdministration } from "./accounts";
@@ -280,6 +281,13 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
     onSuccess: () => setActing(null),
     onSettled: () => client.invalidateQueries({ queryKey: galleryOwnersQuery.queryKey }),
   });
+  const { rows, toolbar } = useListFilters(admin.data?.accounts ?? [], {
+    "Access Group": (account) => {
+      if (account.role !== "user") return "All Groups";
+      const group = admin.data?.accessProfiles.find(({ id }) => id === account.accessProfileId);
+      return group ? { value: `group:${group.id}`, label: group.name } : "No Group";
+    },
+  });
   if (admin.isPending) return <LoadingState label="Loading Users" fill />;
   const data = admin.data;
   if (!data) return <Alert color="red">{admin.error?.message}</Alert>;
@@ -321,6 +329,7 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
           label="Users"
           query={query}
           onQueryChange={setQuery}
+          {...toolbar}
           actions={
             <ToolbarAction label="New User" icon={icons.add} onClick={() => setCreating(true)} />
           }
@@ -328,7 +337,7 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
       </SectionHeader>
       <DataTable
         label="User Accounts"
-        rows={data.accounts}
+        rows={rows}
         rowKey={(account) => account.id}
         rowName={(account) => account.username}
         query={query}
