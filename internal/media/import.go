@@ -5,7 +5,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func (f *Files) Import(ctx context.Context, key string, input Input) (int64, error) {
+func (f *Files) Import(ctx context.Context, key, legacyID string, input Input) (int64, error) {
 	batch, err := f.NewBatch()
 	if err != nil {
 		input.Body.Close()
@@ -21,7 +21,7 @@ func (f *Files) Import(ctx context.Context, key string, input Input) (int64, err
 	if err := f.installPending(ctx, batch, []store.Media{item.record}); err != nil {
 		return 0, err
 	}
-	previous, err := f.db.ImportMedia(ctx, key, &item.record)
+	previous, err := f.db.ImportMedia(ctx, key, legacyID, &item.record)
 	if err != nil {
 		_ = f.cleanBlob(context.WithoutCancel(ctx), item.record.Path)
 		return 0, err

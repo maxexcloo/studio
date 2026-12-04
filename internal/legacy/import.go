@@ -199,7 +199,7 @@ func (i *importer) addItem(ctx context.Context, key string, item legacyItem) err
 	}
 	record := item.record(owner, mime)
 	if !i.dry {
-		n, err = i.files.Import(ctx, key, media.Input{Record: record, Body: file})
+		n, err = i.files.Import(ctx, key, item.ID, media.Input{Record: record, Body: file})
 		if err != nil {
 			return fmt.Errorf("copy and thumbnail legacy media record %d: %w", i.stats.Media+1, err)
 		}

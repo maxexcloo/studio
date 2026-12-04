@@ -95,6 +95,10 @@ func TestImportLegacyFixture(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	localVerdict := "dislike"
+	if _, err := db.Verdict(ctx, account.ID, base.ID, &localVerdict); err != nil {
+		t.Fatal(err)
+	}
 	source, err := sql.Open("sqlite", filepath.Join(from, "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
@@ -105,7 +109,7 @@ func TestImportLegacyFixture(t *testing.T) {
 	source.Close()
 	run()
 	items, err = db.Gallery(ctx, account.ID, store.GalleryFilter{Search: "Updated", Sort: "oldest"}, nil, 10)
-	if err != nil || len(items) != 1 || items[0].ID != base.ID || items[0].Title != "Updated Artwork" {
+	if err != nil || len(items) != 1 || items[0].ID != base.ID || items[0].Title != "Updated Artwork" || items[0].Verdict != localVerdict {
 		t.Fatalf("rerun did not update in place: %+v %v", items, err)
 	}
 }

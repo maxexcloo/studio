@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"strings"
+	"time"
 )
 
 type GalleryFilter struct {
@@ -137,7 +138,7 @@ func (s *Store) Verdict(ctx context.Context, account, id int64, verdict *string)
 			if next == item.Verdict {
 				return nil
 			}
-			if _, err := tx.ExecContext(ctx, "INSERT INTO media_verdicts(media_id,previous) VALUES (?,?)", id, item.Verdict); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO media_verdicts(media_id,previous,created_at) VALUES (?,?,?)", id, item.Verdict, time.Now().UnixMilli()); err != nil {
 				return err
 			}
 		}
