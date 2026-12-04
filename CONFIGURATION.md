@@ -93,6 +93,8 @@ Every MCP action calls the route its UI action calls with the caller's own crede
 
 `STUDIO_CHAT_URL` (such as `https://chat.example.com`) adds a Chat page that frames that chat site, with Open Chat for its own tab, and Chat About This on results; unset, there is none. The chat site must allow Studio's origin in its `frame-ancestors` and keep its sessions long enough, since a framed page cannot sign in again.
 
+You can add LibreChat model selection parameters (`agent_id`, `assistant_id`, `endpoint`, `model` or `spec`) to `STUDIO_CHAT_URL` to preselect a model when Studio opens a new chat in the frame. Direct conversation links, links with their own model selection and Open Chat in its own tab keep their original settings.
+
 `STUDIO_REDLIB_URL` (such as `https://reddit.example.com`) is the [Redlib](https://github.com/redlib-org/redlib) front end that importing a Reddit post reads from; unset, that import is refused.
 
 `STUDIO_REDLIB_EMBED_URL` adds **Import › Browse Reddit**. Use a private, separate browser origin that permits the exact Studio origin as a frame ancestor and implements the Studio post selection bridge. Keep the ordinary Redlib origin and its frame policy separate.

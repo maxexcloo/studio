@@ -22,7 +22,7 @@ export function ChatPage({ location }: { location: Location }) {
   const [page, setPage] = useState<{ site: string; href: string; key: string }>();
   // Only set the frame URL when opening a page. Changing it reloads the current conversation.
   if (chatUrl && active && (page?.site !== chatUrl || (explicit && page.key !== key))) {
-    const framed = chatSitePage(chatUrl, location);
+    const framed = chatSitePage(chatUrl, location, true);
     framed.searchParams.set("theme", scheme === "auto" ? "system" : scheme);
     setPage({ site: chatUrl, href: framed.href, key });
   }

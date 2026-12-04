@@ -151,6 +151,46 @@ test("Chat frames the deployment's chat site edge to edge and offers it in its o
   await expect(page.frameLocator('iframe[title="Chat"]').getByRole("heading")).toHaveText("Top");
 });
 
+test("Chat applies the configured model only to new chats it frames @shared", async ({ page }) => {
+  await fixtures(page);
+  await page.route("**/api/accounts/status", (route) =>
+    route.fulfill({
+      json: { mode: "single-user", chatUrl: "https://chat.example.test/?spec=studio" },
+    }),
+  );
+  await page.route("https://chat.example.test/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Chat</h1>" }),
+  );
+  const frame = page.getByTitle("Chat", { exact: true });
+
+  await page.goto("/chat");
+  await expect(frame).toHaveAttribute(
+    "src",
+    "https://chat.example.test/c/new?spec=studio&theme=system",
+  );
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Open Chat", exact: true })).toHaveAttribute(
+    "href",
+    "https://chat.example.test/",
+  );
+
+  await page.goto("/chat/c/new?prompt=Make+a+sketch");
+  await expect(frame).toHaveAttribute(
+    "src",
+    "https://chat.example.test/c/new?prompt=Make+a+sketch&spec=studio&theme=system",
+  );
+  await page.goto("/chat/c/new?endpoint=Local&model=other");
+  await expect(frame).toHaveAttribute(
+    "src",
+    "https://chat.example.test/c/new?endpoint=Local&model=other&theme=system",
+  );
+  await page.goto("/chat/c/conversation");
+  await expect(frame).toHaveAttribute(
+    "src",
+    "https://chat.example.test/c/conversation?theme=system",
+  );
+});
+
 test("Returning to Chat keeps the open conversation and draft @shared", async ({ page }) => {
   await fixtures(page);
   await page.route("https://chat.example.test/**", (route) =>
