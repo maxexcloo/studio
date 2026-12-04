@@ -10,14 +10,14 @@ export function refreshLibraryImports(client: QueryClient) {
     void client.invalidateQueries({ queryKey: query.queryKey });
 }
 
-export function useImportLink(onOpen: (id: string) => void) {
+export function useImportLink(onOpen?: (id: string) => void) {
   const client = useQueryClient();
   return useMutation({
     meta: { inlineError: true },
     mutationFn: (url: string) => post<{ import: ImportRecord }>("/api/library/imports", { url }),
     onSuccess: ({ import: record }) => {
       refreshLibraryImports(client);
-      onOpen(record.id);
+      onOpen?.(record.id);
     },
   });
 }

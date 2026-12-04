@@ -33,9 +33,10 @@ import { FilterChoices, FilterPopover } from "../../ui/SectionToolbar";
 import { usePhone } from "../../ui/usePhone";
 import { ViewMenu } from "../../ui/ViewMenu";
 import { useAccount, useIsAdmin } from "../auth/AccountGate";
-import { useGalleryUpload } from "../gallery/GalleryImport";
+import { galleryKey } from "../gallery/queries";
 import { useGalleryColumns } from "../gallery/useGalleryLayout";
 import { ZoomSlider } from "../gallery/ZoomSlider";
+import { useImportLink } from "../library/importMutations";
 import { preferencesQuery } from "../settings/accountPreferences";
 import { CivitaiBookmarks } from "./CivitaiBookmarks";
 import { CivitaiGrid } from "./CivitaiGrid";
@@ -173,7 +174,7 @@ function Browser({
   const [selection, setSelection] = useState<{ listing: string; ids: Set<number> }>();
   const results = civitaiPath(search);
   const selected = selection?.listing === results ? selection.ids : undefined;
-  const upload = useGalleryUpload(() => {});
+  const upload = useImportLink();
   const [importing, setImporting] = useState(false);
   const toggle = (id: number) => {
     const ids = new Set(selected);
@@ -187,12 +188,13 @@ function Browser({
     const failed = new Set<number>();
     for (const id of selected) {
       try {
-        const result = await upload.link.mutateAsync(civitaiSiteUrl(`/images/${id}`));
-        if (!result.imported || result.failed?.length) failed.add(id);
+        const { import: record } = await upload.mutateAsync(civitaiSiteUrl(`/images/${id}`));
+        if (record.state === "failed") failed.add(id);
       } catch {
         failed.add(id);
       }
     }
+    if (failed.size < selected.size) void client.invalidateQueries({ queryKey: galleryKey });
     if (failed.size) failure(`Couldn't import ${failed.size} of ${selected.size} selected items.`);
     setSelection((current) =>
       current?.ids === selected

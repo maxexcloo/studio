@@ -399,3 +399,41 @@ test("Civitai searches prompts and tags already loaded and follows a media tag @
   ).toBeChecked();
   expect(asked.every((path) => !path.includes("prompt="))).toBe(true);
 });
+
+test("Civitai keeps only failed imports selected @shared", async ({ page }) => {
+  await fixtures(page);
+  await civitai(page);
+  await page.route("**/api/civitai/images", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          { ...picture(), id: 9, creator: "painter", likes: 3 },
+          { ...picture(), id: 10, creator: "sketcher", likes: 2 },
+        ],
+        nextCursor: null,
+      },
+    }),
+  );
+  const requested: string[] = [];
+  await page.route("**/api/library/imports", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const { url } = route.request().postDataJSON();
+    requested.push(url);
+    return route.fulfill({
+      json: { import: { id: url, state: url.endsWith("/9") ? "needs-files" : "failed" } },
+    });
+  });
+  await page.goto("/images?" + new URLSearchParams({ civitai: "/images" }));
+  const browser = page.getByRole("dialog", { name: "Civitai" });
+  const first = browser.getByRole("button", { name: "Image by painter" });
+  const second = browser.getByRole("button", { name: "Image by sketcher" });
+  await expect(first).toBeVisible();
+  await browser.getByRole("button", { name: "Select Items" }).click();
+  await first.click();
+  await second.click();
+  await browser.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(browser.getByRole("status").filter({ hasText: "1 Selected" })).toBeVisible();
+  await expect(first).toHaveAttribute("aria-pressed", "false");
+  await expect(second).toHaveAttribute("aria-pressed", "true");
+  expect(requested).toEqual(["https://civitai.com/images/9", "https://civitai.com/images/10"]);
+});
