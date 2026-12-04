@@ -713,7 +713,9 @@ test("Returning to a warm gallery shows its remembered tiles without a scroll fl
   expect(restored).toEqual({ top: saved, showsTiles: true });
 });
 
-test("Closing Settings keeps the Gallery at its current scroll position", async ({ page }) => {
+test("Settings opens with its active pane and returns to the current Gallery scroll position", async ({
+  page,
+}) => {
   const state = await fixtures(page);
   state.gallery.push(...results(90));
   await page.goto("/images");
@@ -727,7 +729,14 @@ test("Closing Settings keeps the Gallery at its current scroll position", async 
   expect(saved).toBeGreaterThan(0);
 
   await page.getByRole("button", { name: "Actions", exact: true }).click();
+  const firstFrame = page.waitForFunction(() => {
+    const body = document.getElementById("workspace-body");
+    if (body?.getClientRects().length) {
+      return { hasSection: Boolean(body.querySelector("section:not([hidden])")) };
+    }
+  });
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  expect(await (await firstFrame).jsonValue()).toEqual({ hasSection: true });
   const close = page.getByRole("button", { name: "Close Settings", exact: true });
   await expect(close).toBeVisible();
   expect(await page.evaluate(() => window.scrollY)).toBe(saved);

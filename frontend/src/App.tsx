@@ -10,6 +10,7 @@ import { viewerPathId } from "./features/gallery/viewerLink";
 import { GenerationProvider } from "./features/generation/GenerationProvider";
 import { LibraryTitle } from "./features/library/LibraryNavigation";
 import { SettingsTitle } from "./features/settings/SettingsNavigation";
+import { SettingsPage } from "./features/settings/SettingsPage";
 import { AppHeader } from "./features/shell/AppHeader";
 import { useAppearance } from "./ui/Appearance";
 import { lazyLoaded } from "./ui/lazyLoaded";
@@ -35,9 +36,6 @@ const [DreamPage] = lazyLoaded(() =>
 );
 const [LibraryPage] = lazyLoaded(() =>
   import("./features/library/LibraryPage").then((module) => module.LibraryPage),
-);
-const [SettingsPage] = lazyLoaded(() =>
-  import("./features/settings/SettingsPage").then((module) => module.SettingsPage),
 );
 const noSections: Partial<Record<"library" | "settings", string>> = {};
 function Workspace() {
@@ -182,9 +180,7 @@ function Workspace() {
                 <LibraryPage />
               </Suspense>
             ) : (
-              <Suspense fallback={<LoadingState label="Loading Settings" fill />}>
-                <SettingsPage />
-              </Suspense>
+              <SettingsPage />
             ),
           )
         )}
