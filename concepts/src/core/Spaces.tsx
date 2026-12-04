@@ -1,6 +1,6 @@
 import { createContext, Suspense, use, useState } from "react";
 
-import { Pager, State } from "@/kit";
+import { Pager, setParams, State, useRoute } from "@/kit";
 
 import type { Host, StudioPlugin } from "./plugin";
 import { createRegistry, RegistryContext, renderSection } from "./registry";
@@ -34,7 +34,7 @@ export function useComposerSlots() {
 }
 
 type SpacesProps = {
-  /** The space shown first. */
+  /** The space shown first, until the URL names one (`?space=`). */
   initial: string;
   /** Plugins that start switched off; they can be turned on in Settings › Plugins. */
   off?: string[];
@@ -43,11 +43,13 @@ type SpacesProps = {
 
 /**
  * The app's top level: every enabled plugin's spaces in one Pager, in contribution order.
- * The current space is kept by id, so turning plugins on or off never moves you.
+ * The current space is kept by id in the URL, so turning plugins on or off never moves you
+ * and a reload or app launch comes back to it.
  */
 export function Spaces({ initial, off = [], plugins }: SpacesProps) {
   const [disabled, setDisabled] = useState<ReadonlySet<string>>(() => new Set(off));
-  const [current, setCurrent] = useState(initial);
+  const current = useRoute().params.get("space") ?? initial;
+  const setCurrent = (space: string) => setParams({ space });
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [composers] = useState(() => new Set<HTMLTextAreaElement>());
 

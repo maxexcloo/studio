@@ -14,12 +14,12 @@ import {
   Menu,
   SearchField,
   Segmented,
+  setParams,
   State,
   useRoute,
 } from "@/kit";
 import { catalogue } from "@/media/catalogue";
 
-import { setParams } from "./frame";
 import { saveRecord } from "./store";
 
 type Source = {

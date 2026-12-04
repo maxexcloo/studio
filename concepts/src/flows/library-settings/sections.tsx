@@ -15,6 +15,7 @@ import {
   FormGroup,
   FormRow,
   Icon,
+  setParams,
   SplitView,
   Stack,
   State,
@@ -22,7 +23,6 @@ import {
   TopBar,
   useRoute,
 } from "@/kit";
-import { setParams } from "@/plugins/library/frame";
 import { useAllRecords } from "@/plugins/library/store";
 
 import { FRAMED, SOURCES } from "./plugins";

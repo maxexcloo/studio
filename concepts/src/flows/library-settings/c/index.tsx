@@ -7,13 +7,13 @@ import {
   Grid,
   IconButton,
   SearchField,
+  setParams,
   Surface,
   Toolbar,
   TopBar,
   useRoute,
 } from "@/kit";
 import { catalogue } from "@/media/catalogue";
-import { setParams } from "@/plugins/library/frame";
 
 import { managed } from "../plugins";
 import { SectionPane, useGroups } from "../sections";

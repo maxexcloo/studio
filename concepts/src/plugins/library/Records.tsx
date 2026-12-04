@@ -13,6 +13,7 @@ import {
   Media,
   Menu,
   SearchField,
+  setParams,
   Stack,
   State,
   Switch,
@@ -23,7 +24,7 @@ import { catalogue } from "@/media/catalogue";
 
 import { Confirm } from "./Confirm";
 import type { Kind, Rec } from "./data";
-import { editActions, setParams } from "./frame";
+import { editActions } from "./frame";
 import { deleteRecord, saveRecord, useRecords } from "./store";
 
 const DONE: Record<string, string> = { Approve: "Approved", "Resend Invite": "Invite sent" };

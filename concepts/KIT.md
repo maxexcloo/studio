@@ -97,8 +97,8 @@ A plugin is `src/plugins/<id>/plugin.ts`, default-exporting `definePlugin({ id, 
 
 ## Navigation & PWA
 
-- Routes go through `navigate` and `back`; `useRoute` reads the path and query, so a section or record lives in the URL (`navigate(to, { replace: true })` for selection). Installed or framed, the app never pushes history; back is the app's own stack.
-- The service worker loads pages from the network (the cached shell when offline or after 3 s), keeps hashed assets and media cache-first and leaves video to the network, so every load runs the newest build. It checks for a new build on start and on returning to the foreground and takes over at once; an open page swaps to it on its next navigation, never mid-gesture or mid-edit. The previous build's shell stays cached so a running page can still load its chunks; a chunk that is gone anyway reloads the page once, and a page that still fails shows a failed State with Retry. The app is never blank.
+- Routes go through `navigate` and `back`; `useRoute` reads the path and query, so a section or record lives in the URL (`navigate(to, { replace: true })` for selection). Installed or framed, the app never pushes history; back is the app's own stack. The current space (`?space=`), an open record and the Gallery viewer item (`?item=`) live there too (`setParams`), so a reload resumes where you were; the installed app launching at its start URL resumes the last location on this device. First run opens on Imagine.
+- The service worker loads pages from the network (the cached shell when offline or after 3 s), keeps hashed assets and media cache-first and leaves video to the network, so every load runs the newest build. It checks for a new build on start and on returning to the foreground and takes over at once; an open page swaps to it on its next navigation (not a query update), never mid-gesture or mid-edit. The previous build's shell stays cached so a running page can still load its chunks; a chunk that is gone anyway reloads the page once, and a page that still fails shows a failed State with Retry. The app is never blank.
 
 ## Lint
 
