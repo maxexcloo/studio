@@ -25,10 +25,13 @@ const api: ProxyOptions = {
   target: `http://127.0.0.1:${process.env.STUDIO_DEV_API_PORT}`,
 };
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   root: fileURLToPath(new URL(".", import.meta.url)),
   build: { outDir: "../dist", emptyOutDir: true },
   plugins: [react(), precompress()],
+  define: {
+    __STUDIO_REDESIGN__: command === "serve" && process.env.STUDIO_REDESIGN === "1",
+  },
   server: {
     host: "127.0.0.1",
     // dev.ts picks a free port.
@@ -39,4 +42,4 @@ export default defineConfig({
       "/comfy": api,
     },
   },
-});
+}));

@@ -32,15 +32,21 @@ import {
 } from "../gallery/viewerLink";
 import { FinishedAway } from "./FinishedAway";
 import { HeaderOptions } from "./HeaderOptions";
+import { redesign } from "./redesign";
 import { StatusAction } from "./ServiceStatus";
 
 import classes from "./AppHeader.module.css";
 
-const modes = [
-  { to: "/dream", label: "Dream", icon: icons.dream },
-  { to: "/images", label: "Images", icon: icons.image },
-  { to: "/videos", label: "Videos", icon: icons.video },
-];
+const modes = redesign
+  ? [
+      { to: "/images", label: "Gallery", icon: icons.image },
+      { to: "/dream", label: "Dream", icon: icons.dream },
+    ]
+  : [
+      { to: "/dream", label: "Dream", icon: icons.dream },
+      { to: "/images", label: "Images", icon: icons.image },
+      { to: "/videos", label: "Videos", icon: icons.video },
+    ];
 function ModeSwitcher({ mode }: { mode: string }) {
   const phone = usePhone();
   const location = useLocation();
@@ -72,6 +78,25 @@ function ModeSwitcher({ mode }: { mode: string }) {
     kind
       ? prefetchGalleryHome(client, kind, sort, linkedGallery)
       : void client.prefetchQuery(dreamQuery);
+  const chatLink = chatUrl && (
+    <Tooltip label="Chat" disabled={!phone || redesign}>
+      <Box component="span" display="inline-flex">
+        <Button
+          component={Link}
+          to="/chat"
+          aria-label="Chat"
+          variant="subtle"
+          color="gray"
+          className={classes.mode}
+          px={phone ? 8 : 12}
+          size="sm"
+          radius="xl"
+        >
+          {phone && !redesign ? <icons.chat size={20} /> : "Chat"}
+        </Button>
+      </Box>
+    </Tooltip>
+  );
   return (
     <Group
       ref={setRoot}
@@ -82,31 +107,15 @@ function ModeSwitcher({ mode }: { mode: string }) {
       wrap="nowrap"
     >
       <FloatingIndicator target={selected} parent={root} className={classes.indicator} />
-      {/* People chat on the deployment's chat site (LibreChat), which reaches Studio over MCP. */}
-      {chatUrl && (
-        <Tooltip label="Chat" disabled={!phone}>
-          <Box component="span" display="inline-flex">
-            <Button
-              component={Link}
-              to="/chat"
-              aria-label="Chat"
-              variant="subtle"
-              color="gray"
-              className={classes.mode}
-              px={phone ? 8 : 12}
-              size="sm"
-              radius="xl"
-            >
-              {phone ? <icons.chat size={20} /> : "Chat"}
-            </Button>
-          </Box>
-        </Tooltip>
-      )}
+      {!redesign && chatLink}
       {modes
         .filter((item) => shown[item.to as keyof typeof shown] !== false)
         .map((item) => {
           const kind = galleryKind(item.to);
-          const active = mode.startsWith(item.to) || (comparing && kind === "image");
+          const active =
+            mode.startsWith(item.to) ||
+            (comparing && kind === "image") ||
+            (redesign && kind === "image" && Boolean(galleryKind(mode)));
           const count = item.to === "/dream" ? unseen : 0;
           const warm = active || browsingCollections ? undefined : () => prefetch(kind);
           return (
@@ -143,12 +152,13 @@ function ModeSwitcher({ mode }: { mode: string }) {
                   size="sm"
                   radius="xl"
                 >
-                  {phone ? <item.icon size={20} /> : item.label}
+                  {phone && !redesign ? <item.icon size={20} /> : item.label}
                 </Button>
               </Indicator>
             </Tooltip>
           );
         })}
+      {redesign && chatLink}
     </Group>
   );
 }
@@ -172,6 +182,7 @@ export function AppHeader({ mode }: { mode: string }) {
       wrap="nowrap"
       w="100%"
       className={`${classes.bar} ${classes.header}`}
+      data-redesign-header={redesign || undefined}
       mx="auto"
       maw={appearance.layout === "fixed" ? "var(--studio-workspace-width)" : undefined}
       onClick={(event) => {
@@ -195,13 +206,14 @@ export function AppHeader({ mode }: { mode: string }) {
         >
           <StudioLogo order={2} />
         </Link>
-        <StatusAction />
+        {redesign ? <ModeSwitcher mode={mode} /> : <StatusAction />}
       </Group>
-      <ModeSwitcher mode={mode} />
+      {!redesign && <ModeSwitcher mode={mode} />}
       <Group gap={phone ? 0 : "xs"} wrap="nowrap" className={classes.end}>
+        {redesign && <StatusAction />}
         <AppearanceMenu />
         {/* Phones keep Library in the ⋯ menu. */}
-        {!phone && (
+        {!phone && !redesign && (
           <Tooltip label="Library">
             <ActionIcon
               component={Link}

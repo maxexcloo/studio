@@ -1,5 +1,5 @@
-import { Box } from "@mantine/core";
-import { Fragment, type RefObject } from "react";
+import { Box, Button, Group, Menu } from "@mantine/core";
+import { Fragment, type RefObject, useState } from "react";
 
 import type { MediaItem } from "../../../../shared/media";
 import {
@@ -7,8 +7,13 @@ import {
   ActionBarGroups,
   ActionBarSurface,
   type ActionGroups,
+  ActionMenuItems,
+  findAction,
 } from "../../ui/ActionBar";
+import { icons } from "../../ui/icons";
+import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
+import { redesign } from "../shell/redesign";
 import { namedItemActions } from "./itemActions";
 import { useMediaActions, useMediaDialogs } from "./MediaActions";
 import { useMediaTransfer } from "./mediaShare";
@@ -108,6 +113,7 @@ function ItemActions({
     dialogs,
   } = useMediaDialogs(item, iterate, onQueued);
   const prompt = useViewerPrompt(item, iterate, promptDrafts, proposals);
+  const [promptOpen, setPromptOpen] = useState(false);
   const groups = useMediaActions(item, {
     transfer,
     compare,
@@ -122,17 +128,52 @@ function ItemActions({
     retryInStage: !item.url,
   });
   if (shortcuts) shortcuts.current = groups;
+  const hasPrompt = Boolean(item.jobId || prompt.ask.available);
+  const edit = findAction(groups, "edit-image");
+  const primary = edit && !edit.disabled ? edit : findAction(groups, "prompt-composer");
   return (
     <>
-      {(item.jobId || prompt.ask.available) && (
+      {hasPrompt && (!redesign || promptOpen) && (
         <Box className={classes.promptRow} miw={0}>
           <ViewerPrompt state={prompt} iterate={iterate} pending={pending} />
         </Box>
       )}
-      <ViewerActionGroups
-        groups={lead ? [[lead], ...groups] : groups}
-        labelled={lead ? [lead.id, ...namedItemActions] : namedItemActions}
-      />
+      {redesign ? (
+        <Group gap="xs" justify="center" wrap="nowrap" p={4}>
+          {hasPrompt && (
+            <Button
+              variant="subtle"
+              color="gray"
+              aria-expanded={promptOpen}
+              onClick={() => setPromptOpen(!promptOpen)}
+            >
+              Prompt
+            </Button>
+          )}
+          <Menu position="top-end">
+            <PopupTooltip label="Result Actions">
+              <Menu.Target>
+                <Button variant="subtle" color="gray" leftSection={<icons.more size={18} />}>
+                  Actions
+                </Button>
+              </Menu.Target>
+            </PopupTooltip>
+            <Menu.Dropdown>
+              <ActionMenuItems groups={lead ? [[lead], ...groups] : groups} />
+            </Menu.Dropdown>
+          </Menu>
+          {primary?.onClick && (
+            <Button disabled={primary.disabled || primary.loading} onClick={primary.onClick}>
+              {primary.label}
+            </Button>
+          )}
+        </Group>
+      ) : (
+        <ViewerActionGroups
+          groups={lead ? [[lead], ...groups] : groups}
+          labelled={lead ? [lead.id, ...namedItemActions] : namedItemActions}
+        />
+      )}
       <Fragment key={item.id}>{dialogs}</Fragment>
     </>
   );

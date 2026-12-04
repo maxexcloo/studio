@@ -55,6 +55,7 @@ import { useGenerationActions } from "../generation/GenerationProvider";
 import type { OpenComposerState } from "../generation/openComposer";
 import { queueQuery } from "../generation/Queue";
 import { preferencesQuery } from "../settings/accountPreferences";
+import { redesign } from "../shell/redesign";
 import { ChatSetPicker } from "./ChatSetPicker";
 import { type CollectionReturn, GalleryCollections } from "./GalleryCollections";
 import { ShowToggles, emptyGalleryFilters } from "./GalleryFilters";
@@ -991,7 +992,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   }).data?.comparisons;
   const comparisonMembers = useMemo(() => comparisonMemberIds(comparisons ?? []), [comparisons]);
   const view = (
-    <ViewMenu<GalleryView>
+    <ViewMenu<GalleryView | "images" | "videos">
       label="Gallery View"
       ref={viewButton}
       onOpen={() => setCountsWanted(true)}
@@ -1001,7 +1002,16 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
       }
       groups={[
         [
-          { value: "gallery", label: "Gallery", count: counts?.gallery },
+          {
+            value: "gallery",
+            label: redesign ? (kind === "video" ? "Videos" : "Images") : "Gallery",
+            count: counts?.gallery,
+          },
+          ...(redesign
+            ? kind === "video"
+              ? [{ value: "images" as const, label: "Images" }]
+              : [{ value: "videos" as const, label: "Videos" }]
+            : []),
           { value: "uploads", label: "Uploads", count: counts?.uploads },
         ],
         [
@@ -1018,7 +1028,13 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
         ...(saved.choices.length ? [saved.choices] : []),
       ]}
       actions={routeView ? [] : saved.actions}
-      onChange={showView}
+      onChange={(next) => {
+        if (next === "images" || next === "videos") {
+          switchKind(next === "images" ? "image" : "video");
+        } else {
+          showView(next);
+        }
+      }}
     />
   );
   const collectionBack = collection && !chatCollection && (

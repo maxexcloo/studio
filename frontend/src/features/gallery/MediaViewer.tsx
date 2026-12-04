@@ -28,6 +28,7 @@ import { usePhone } from "../../ui/usePhone";
 import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
 import { useRemembered } from "../auth/useRemembered";
 import { queueQuery } from "../generation/Queue";
+import { redesign } from "../shell/redesign";
 import { DeleteMediaDialog } from "./DeleteMediaDialog";
 import { MediaComparison, ZoomImage } from "./lazyMedia";
 import { MediaJobStatus } from "./MediaJobStatus";
@@ -708,10 +709,10 @@ export function MediaViewer({
         fullScreen
         variant="viewer"
         classNames={{
-          content: classes.content,
+          content: redesign ? `${classes.content} ${classes.redesignContent}` : classes.content,
           body: classes.body,
           header: classes.header,
-          overlay: classes.overlay,
+          overlay: redesign ? `${classes.overlay} ${classes.redesignOverlay}` : classes.overlay,
         }}
         onKeyDownCapture={(event) => {
           // A hovered control's open tooltip would otherwise take the first Escape for itself.

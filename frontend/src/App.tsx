@@ -12,6 +12,7 @@ import { LibraryTitle } from "./features/library/LibraryNavigation";
 import { SettingsTitle } from "./features/settings/SettingsNavigation";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { AppHeader } from "./features/shell/AppHeader";
+import { redesign } from "./features/shell/redesign";
 import { useAppearance } from "./ui/Appearance";
 import { lazyLoaded } from "./ui/lazyLoaded";
 import { LoadingState } from "./ui/LoadingState";
@@ -53,6 +54,7 @@ function Workspace() {
   // Library or Settings keeps showing where it was while it fades out.
   const panelLocation = useLastWhileClosing(overlay ? location : null) ?? location;
   const panel = panelLocation.pathname === "/library" ? "library" : "settings";
+  const settingsWorkspace = redesign && panel === "settings";
   const atPanel = (element: ReactNode) => (
     <Routes location={panelLocation}>
       <Route path="*" element={element} />
@@ -152,9 +154,10 @@ function Workspace() {
           "aria-label": `Close ${panel === "library" ? "Library" : "Settings"}`,
         }}
         size={workspaceModal.size}
+        {...(settingsWorkspace ? { fullScreen: true } : {})}
         styles={{
           content: {
-            height: phone ? "100dvh" : workspaceModal.height,
+            height: phone || settingsWorkspace ? "100dvh" : workspaceModal.height,
             display: "flex",
             flexDirection: "column",
           },
@@ -162,7 +165,13 @@ function Workspace() {
           // A step above its sections' headings.
           title: { fontSize: "var(--mantine-h3-font-size)" },
           // The size container WorkspaceSections' navigation fills.
-          body: { flex: 1, minHeight: 0, overflowY: "auto", containerType: "size" },
+          body: {
+            flex: 1,
+            minHeight: 0,
+            overflowY: "auto",
+            containerType: "size",
+            ...(settingsWorkspace && { width: "100%", maxWidth: "75rem", marginInline: "auto" }),
+          },
         }}
       >
         {/* Initial focus lands here, so the close button doesn't show a focus ring on open. */}

@@ -10,6 +10,7 @@ import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount } from "../auth/AccountGate";
 import { AccountMenuContent } from "../auth/AccountMenu";
+import { redesign } from "./redesign";
 
 export function HeaderOptions() {
   const location = useLocation();
@@ -24,9 +25,13 @@ export function HeaderOptions() {
   return (
     <>
       <Menu position="bottom-end" width={menuWidth}>
-        <PopupTooltip label="Actions">
+        <PopupTooltip label={redesign ? "Studio Menu" : "Actions"}>
           <Menu.Target>
-            <ActionIcon aria-label="Actions" variant="subtle" color="gray">
+            <ActionIcon
+              aria-label={redesign ? "Studio Menu" : "Actions"}
+              variant="subtle"
+              color="gray"
+            >
               <icons.more size={20} />
             </ActionIcon>
           </Menu.Target>
@@ -42,7 +47,7 @@ export function HeaderOptions() {
               </Menu.Item>
             )}
             {/* Wider screens open Library from its header icon. */}
-            {phone && (
+            {(phone || redesign) && (
               <Menu.Item
                 component={Link}
                 to="/library"
@@ -54,7 +59,7 @@ export function HeaderOptions() {
             )}
             <Menu.Item
               component={Link}
-              to="/settings"
+              to={redesign ? "/settings#preferences" : "/settings"}
               state={{ backgroundLocation: location }}
               leftSection={<icons.settings size={16} />}
             >
