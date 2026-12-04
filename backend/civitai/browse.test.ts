@@ -128,7 +128,13 @@ test("listings follow the account's Uncensored switch and filters, shared while 
               type: "video",
               browsingLevel: 1,
               username: "bob",
-              meta: { prompt: "a fox <lora:fur:0.8>", steps: 20, Sampler: "Euler a" },
+              meta: {
+                prompt: "a fox <lora:fur:0.8>",
+                steps: 20,
+                Sampler: "Euler a",
+                fps: 24,
+                frames: 120,
+              },
             },
             { id: 8, url: `${cdn}/x/original=true/x.jpeg`, browsingLevel: 8, meta: {} },
           ],
@@ -178,13 +184,22 @@ test("listings follow the account's Uncensored switch and filters, shared while 
   await get("/api/civitai/videos", censored, { username: "bob" });
   assert.match(calls[3], /^images\?.*type=video.*username=bob/);
   assert.deepEqual(
-    images.payload.items.map(({ id, thumbnailUrl, recipe }) => [
+    images.payload.items.map(({ id, thumbnailUrl, recipe, settings }) => [
       id,
       thumbnailUrl,
       recipe?.prompt,
       recipe?.settings.steps,
+      settings,
     ]),
-    [[7, `${cdn}/v/anim=false,transcode=true,width=450/v.jpeg`, "a fox", 20]],
+    [
+      [
+        7,
+        `${cdn}/v/anim=false,transcode=true,width=450/v.jpeg`,
+        "a fox",
+        20,
+        { fps: 24, frames: 120 },
+      ],
+    ],
   );
   // Uncensored accounts also see mature images, which Civitai shows on civitai.red.
   assert.deepEqual(

@@ -24,10 +24,11 @@ import {
   useActiveFilters,
 } from "../gallery/GalleryFilters";
 import { useGridRows } from "../gallery/MediaGrid";
-import { mediaTitle } from "../gallery/mediaLabels";
+import { mediaTitle, videoDuration } from "../gallery/mediaLabels";
 import { useMediaPreview } from "../gallery/MediaPreview";
 import { MorePages } from "../gallery/MorePages";
 import { versionGroups } from "../gallery/versions";
+import { VideoDurationBadge } from "../gallery/VideoDurationBadge";
 import { PickerGrid, PickerHeader, PickerTile } from "./Picker";
 import { queueQuery } from "./Queue";
 import { galleryReferenceType, useGalleryMedia } from "./references";
@@ -298,6 +299,7 @@ const ChoiceTile = memo(function ChoiceTile({
       onToggle={() => latest.current.tile(item, title).onToggle()}
       title={uploads ? item.source?.title || item.filename || title : undefined}
       image={item.thumbnailUrl || (kind === "image" ? item.url : undefined)}
+      mediaOverlay={<VideoDurationBadge duration={videoDuration(item)} />}
       drag={[galleryReferenceType, JSON.stringify({ id: item.id, type: item.type })]}
       preview={{
         // A result's title names its tile already.

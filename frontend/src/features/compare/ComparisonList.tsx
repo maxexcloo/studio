@@ -30,9 +30,11 @@ import { CollectionCard } from "../gallery/CollectionCard";
 import { ratingChoices } from "../gallery/GalleryFilters";
 import { GalleryToolbar } from "../gallery/GalleryToolbar";
 import { itemAction } from "../gallery/itemActions";
+import { videoDuration } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
 import { MediaTile } from "../gallery/MediaTile";
 import { useGalleryColumns, useHoldToSelect } from "../gallery/useGalleryLayout";
+import { VideoDurationBadge } from "../gallery/VideoDurationBadge";
 import { ComparisonRatingButtons, useRateComparison } from "./ComparisonRatingButtons";
 import {
   type Comparison,
@@ -104,9 +106,10 @@ export function ComparisonList({ view }: { view: ReactNode }) {
       .filter((item) => item.id !== cover.id && item.status === "done")
       .map((item) => {
         const source = mediaSource(item);
-        return source.thumbnailUrl || (item.type === "image" ? source.displayUrl : undefined);
+        const url = source.thumbnailUrl || (item.type === "image" ? source.displayUrl : undefined);
+        return { url, item };
       })
-      .find(Boolean);
+      .find(({ url }) => url);
     return [{ comparison, cover: { ...cover, rating: undefined }, companion, title }];
   });
   cards.sort((left, right) => {
@@ -236,14 +239,16 @@ export function ComparisonList({ view }: { view: ReactNode }) {
                     actions={
                       <>
                         {companion && (
-                          <img
-                            src={companion}
-                            alt=""
-                            className={classes.companion}
-                            loading="lazy"
-                            decoding="async"
-                            draggable={false}
-                          />
+                          <div className={classes.companion}>
+                            <img
+                              src={companion.url}
+                              alt=""
+                              loading="lazy"
+                              decoding="async"
+                              draggable={false}
+                            />
+                            <VideoDurationBadge duration={videoDuration(companion.item)} />
+                          </div>
                         )}
                         <ComparisonActions
                           comparison={comparison}

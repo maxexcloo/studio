@@ -20,8 +20,10 @@ import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { MediaViewer } from "../gallery/lazyMedia";
+import { videoDuration } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
 import { galleryKey } from "../gallery/queries";
+import { VideoDurationBadge } from "../gallery/VideoDurationBadge";
 import {
   type DreamItem,
   type DreamMedia,
@@ -32,17 +34,21 @@ import {
 
 import classes from "./DreamPage.module.css";
 
-export function Thumbnail({ item }: { item: DreamItem }) {
+export function Thumbnail({ item, compact }: { item: DreamItem; compact?: boolean }) {
   const source = mediaSource(item);
   const [failed, setFailed] = useState(false);
-  return failed ? null : (
-    <img
-      className={classes.thumb}
-      src={source.thumbnailUrl || source.url}
-      alt={item.prompt || "Dream Result"}
-      loading="lazy"
-      onError={() => setFailed(true)}
-    />
+  return (
+    <div className={classes.still}>
+      {!failed && (
+        <img
+          src={source.thumbnailUrl || source.url}
+          alt={item.prompt || "Dream Result"}
+          loading="lazy"
+          onError={() => setFailed(true)}
+        />
+      )}
+      <VideoDurationBadge duration={videoDuration(item)} compact={compact} />
+    </div>
   );
 }
 

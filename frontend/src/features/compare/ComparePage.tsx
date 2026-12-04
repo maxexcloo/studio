@@ -35,6 +35,7 @@ import { inboxQuery } from "../dream/queries";
 import { itemAction } from "../gallery/itemActions";
 import { MediaComparison, MediaViewer } from "../gallery/lazyMedia";
 import type { ComparisonImage } from "../gallery/MediaComparison";
+import { videoDuration } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
 import { MediaTile } from "../gallery/MediaTile";
 import { MediaTileActions } from "../gallery/MediaTileActions";
@@ -42,6 +43,7 @@ import { galleryKey } from "../gallery/queries";
 import { useHoldToSelect } from "../gallery/useGalleryLayout";
 import { useRate } from "../gallery/useMediaRating";
 import { useTryAgain } from "../gallery/useTryAgain";
+import { VideoDurationBadge } from "../gallery/VideoDurationBadge";
 import { ViewerDetails } from "../gallery/ViewerDetails";
 import { type GalleryState, galleryPath, galleryViewPath } from "../gallery/viewerLink";
 import { backendLabel } from "../generation/payload";
@@ -642,6 +644,7 @@ function ComparisonWorkspace({ id }: { id: string }) {
                 <UnstyledButton
                   key={item?.id ?? jobId}
                   className={classes.filmstripItem}
+                  pos="relative"
                   aria-label={`Show ${label}`}
                   aria-pressed={index === active}
                   title={label}
@@ -652,6 +655,10 @@ function ComparisonWorkspace({ id }: { id: string }) {
                   ) : (
                     index + 1
                   )}
+                  <VideoDurationBadge
+                    duration={item?.status === "done" ? videoDuration(item) : ""}
+                    compact
+                  />
                 </UnstyledButton>
               );
             })}

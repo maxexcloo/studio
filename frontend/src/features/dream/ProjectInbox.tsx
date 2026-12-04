@@ -34,7 +34,9 @@ import { TextBox } from "../../ui/TextBox";
 import { useHold } from "../../ui/useHold";
 import { useTouch } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
-import { pictureItem, useMediaPreview } from "../gallery/MediaPreview";
+import { videoDuration } from "../gallery/mediaLabels";
+import { useMediaPreview } from "../gallery/MediaPreview";
+import { VideoDurationBadge } from "../gallery/VideoDurationBadge";
 import { tasteQuery } from "../taste/queries";
 import { type BriefText, ProjectForm, briefFields } from "./ProjectForm";
 import { type DreamItem, inboxQuery, proposalPath } from "./queries";
@@ -275,6 +277,7 @@ function Drafts({ items, label }: { items: DreamItem[]; label: string }) {
       {items.map((item, index) => (
         <Stack key={item.id} gap={2} align="center">
           <UnstyledButton
+            pos="relative"
             aria-label={`Preview Draft ${index + 1}`}
             onClick={() => preview.open(items, index)}
           >
@@ -286,6 +289,7 @@ function Drafts({ items, label }: { items: DreamItem[]; label: string }) {
               radius="md"
               loading="lazy"
             />
+            <VideoDurationBadge duration={videoDuration(item)} />
           </UnstyledButton>
           <Badge color="gray">Draft</Badge>
         </Stack>
@@ -297,30 +301,27 @@ function Drafts({ items, label }: { items: DreamItem[]; label: string }) {
 
 function Evidence({ title, items }: { title: string; items: DreamItem[] }) {
   const preview = useMediaPreview();
-  const pictures = items.map(({ id, url, thumbnailUrl }, index) => ({
-    id,
-    url,
-    thumbnailUrl,
-    name: `${title} ${index + 1}`,
-  }));
+  const pictures = items.map((item, index) => ({ ...item, title: `${title} ${index + 1}` }));
   return (
     <Group gap={6} role="group" aria-label={`${title} Evidence`}>
       {pictures.map((item, index) => (
         <UnstyledButton
           key={item.id}
-          aria-label={`Preview ${item.name}`}
+          aria-label={`Preview ${item.title}`}
+          pos="relative"
           style={{ flexShrink: 0 }}
-          onClick={() => preview.open(pictures.map(pictureItem), index)}
+          onClick={() => preview.open(pictures, index)}
         >
           <Image
             src={item.thumbnailUrl || item.url}
-            alt={item.name}
+            alt=""
             h={56}
             w={56}
             fit="cover"
             radius="md"
             fallbackSrc=""
           />
+          <VideoDurationBadge duration={videoDuration(item)} compact />
         </UnstyledButton>
       ))}
       {preview.element}

@@ -500,7 +500,9 @@ test("Suggest can queue a variation of a library import without a job or prompt 
   );
 });
 
-test("A video shows its recorded playback duration in Gallery and Dream", async ({ page }) => {
+test("Video duration sits in the top-left corner of Gallery, Dream and Discards", async ({
+  page,
+}) => {
   const state = await fixtures(page);
   const video = dreamItem("duration-video", {
     type: "video",
@@ -509,18 +511,40 @@ test("A video shows its recorded playback duration in Gallery and Dream", async 
     settings: { profileId: "video:test", duration: 5 },
     playbackDurationMs: 10460,
   });
+  const discarded = {
+    ...video,
+    id: "long-video",
+    jobId: "job-long-video",
+    prompt: "A long video",
+    playbackDurationMs: 65000,
+  };
   state.gallery.push({ ...video, dream: undefined });
-  await serveDream(page, { unseen: [video] });
+  await serveDream(page, { unseen: [video], discarded: [discarded] });
+
+  async function expectTopLeft(card: Locator, label: string) {
+    const badge = card.getByText(label, { exact: true });
+    await expect(badge).toBeVisible();
+    await expect
+      .poll(async () => {
+        const [frame, duration] = await Promise.all([card.boundingBox(), badge.boundingBox()]);
+        if (!frame || !duration) return false;
+        const x = duration.x - frame.x;
+        const y = duration.y - frame.y;
+        return x >= 0 && x < 24 && y >= 0 && y < 24;
+      })
+      .toBe(true);
+  }
+
   await page.goto("/videos");
-  const tile = page.getByRole("button", {
-    name: "Open video: Joined Clockmaker Video",
-    exact: true,
-  });
-  await expect(tile.getByText("10.5 s", { exact: true })).toBeVisible();
+  await expectTopLeft(
+    page.getByRole("button", { name: "Open video: Joined Clockmaker Video", exact: true }),
+    "10.5 s",
+  );
   await page.goto("/dream");
   await showMedia(page, "Videos");
-  const header = current(page).getByRole("group", { name: "Result Header", exact: true });
-  await expect(header.getByText(/10\.5 s$/)).toBeVisible();
+  await expectTopLeft(current(page), "10.5 s");
+  await showView(page, "Discards");
+  await expectTopLeft(page.getByRole("button", { name: "View A long video", exact: true }), "1:05");
 });
 
 test("Dream video Suggestions can stage an extension from the current clip @shared", async ({

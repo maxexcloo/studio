@@ -72,7 +72,7 @@ export const galleryChatSetsQuery = (type: MediaKind, chat: string, turn: string
   });
 
 export type CollectionGroup = "chats" | "sets";
-export interface GalleryCollection {
+export interface GalleryCollection extends Pick<MediaItem, "playbackDurationMs" | "settings"> {
   id: string;
   title: string;
   subject: string | null;

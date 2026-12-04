@@ -19,6 +19,7 @@ import {
   type CivitaiVersion,
   civitaiFolder,
   civitaiModelFiles,
+  civitaiVideoSettings,
   imagePreset,
 } from "./import.ts";
 
@@ -134,6 +135,7 @@ const picture = (image: CivitaiImage) => ({
   type: image.type === "video" ? "video" : "image",
   width: image.width || 0,
   height: image.height || 0,
+  ...(image.type === "video" && { settings: civitaiVideoSettings(image) }),
 });
 
 function plainText(html?: string) {

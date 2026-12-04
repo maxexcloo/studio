@@ -306,7 +306,7 @@ export function ProjectCard({
                 }}
                 onClick={() => (waiting ? onView(item) : open())}
               >
-                <Thumbnail item={item} />
+                <Thumbnail item={item} compact />
               </UnstyledButton>
             ))}
           </Group>

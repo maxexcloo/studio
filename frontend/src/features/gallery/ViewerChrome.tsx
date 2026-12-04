@@ -24,9 +24,11 @@ export function ViewerMetadata({
   item,
   full,
   variant,
+  showDuration = true,
 }: {
   item: MediaItem;
   full?: boolean;
+  showDuration?: boolean;
   variant?: string;
 }) {
   const { profiles } = useGenerationActions();
@@ -38,7 +40,7 @@ export function ViewerMetadata({
       variant ?? comparisonVariant(item),
       ...summary.split(" · "),
       width && height ? `${width} × ${height}` : "",
-      videoDuration(item),
+      showDuration ? videoDuration(item) : "",
     ]),
   ]
     .filter(Boolean)
@@ -84,15 +86,17 @@ export function ViewerInfo({
   item,
   variant,
   wrap,
+  showDuration,
 }: {
   item: MediaItem;
   variant?: string;
   wrap?: boolean;
+  showDuration?: boolean;
 }) {
   return (
     <Paper withBorder radius="md" px="sm" py={4} miw={0}>
       <ViewerTitle item={item} {...(wrap ? { lineClamp: 2 } : { truncate: true })} />
-      <ViewerMetadata item={item} variant={variant} full={wrap} />
+      <ViewerMetadata item={item} variant={variant} full={wrap} showDuration={showDuration} />
     </Paper>
   );
 }

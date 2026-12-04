@@ -1,7 +1,9 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import type { MediaItem } from "../../../../shared/media";
+import { videoDuration } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
+import { VideoDurationBadge } from "../gallery/VideoDurationBadge";
 import { DreamVideoSlots } from "./DreamVideo";
 
 import classes from "./DreamPage.module.css";
@@ -57,6 +59,7 @@ export function DeckMedia({
           onError={() => setFailedImage(still)}
         />
       )}
+      <VideoDurationBadge duration={videoDuration(item)} />
     </div>
   );
 }
