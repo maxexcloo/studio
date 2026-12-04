@@ -1,0 +1,17 @@
+.overlay {
+  backdrop-filter: var(--glass-filter);
+  background: var(--color-media-glass);
+  border: 0;
+  border-radius: var(--radius-m);
+  color: var(--color-on-media);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  inset-block-start: calc(var(--safe-top) + var(--space-12));
+  inset-inline-end: calc(var(--safe-right) + var(--space-2));
+  padding: var(--space-2) var(--space-3);
+  pointer-events: auto;
+  position: fixed;
+  text-align: start;
+  white-space: pre;
+  z-index: var(--layer-debug);
+}

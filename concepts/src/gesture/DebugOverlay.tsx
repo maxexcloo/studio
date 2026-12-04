@@ -1,0 +1,56 @@
+import { useEffect, useRef } from "react";
+
+import { setDebug, useDebug } from "@/platform/environment";
+
+import { meter } from "./meter";
+
+import styles from "./DebugOverlay.module.css";
+
+/** Input Hz, main-thread frame rate, worker canvas rate and long tasks, measured each second. */
+export function DebugOverlay() {
+  const on = useDebug();
+  const output = useRef<HTMLOutputElement>(null);
+
+  useEffect(() => {
+    if (!on) return;
+    let frame = 0;
+    let frames = 0;
+    let since = performance.now();
+    let input = meter.input;
+    let present = meter.present;
+    const tick = (now: number) => {
+      frames += 1;
+      if (now - since >= 1000 && output.current) {
+        const seconds = (now - since) / 1000;
+        const longTasks = PerformanceObserver.supportedEntryTypes?.includes("longtask")
+          ? `${meter.longTasks} (max ${Math.round(meter.longestTask)} ms)`
+          : "n/a";
+        output.current.textContent = [
+          `Input ${Math.round((meter.input - input) / seconds)} Hz`,
+          `Frames ${Math.round(frames / seconds)} fps`,
+          `Canvas ${Math.round(meter.present - present)} fps`,
+          `Long tasks ${longTasks}`,
+        ].join("\n");
+        frames = 0;
+        since = now;
+        input = meter.input;
+        present = meter.present;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [on]);
+
+  if (!on) return null;
+  return (
+    <button
+      aria-label="Hide Performance Overlay"
+      className={styles.overlay}
+      onClick={() => setDebug(false)}
+      type="button"
+    >
+      <output ref={output}>Measuring…</output>
+    </button>
+  );
+}
