@@ -93,7 +93,7 @@ func TestOIDCCookieSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewTLSServer(httpapi.API{Auth: service, Events: events.New(), PublicURL: "https://studio.example"}.Handler())
+	server := httptest.NewTLSServer(httpapi.API{Auth: service, DB: db, Events: events.New(), PublicURL: "https://studio.example"}.Handler())
 	defer server.Close()
 	client := server.Client()
 	client.Jar, err = cookiejar.New(nil)
@@ -128,6 +128,8 @@ func TestOIDCCookieSession(t *testing.T) {
 	if member.ID == 0 || member.Name != "Studio Member" {
 		t.Fatalf("unexpected signed-in user: %+v", member)
 	}
+	request(t, f, "GET", "/api/admin", "", nil, 403).Body.Close()
+	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture","request":{"loras":{"adapter":1},"LoRAs":null}}`, nil, 403).Body.Close()
 	request(t, f, "POST", "/api/auth/logout", "", nil, 204).Body.Close()
 	f.client.Jar = nil
 	request(t, f, "GET", "/api/me", "", map[string]string{"Cookie": session.Name + "=" + session.Value}, 401).Body.Close()

@@ -6,17 +6,16 @@ import (
 )
 
 type Account struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID      int64   `json:"id"`
+	Name    string  `json:"name"`
+	Role    string  `json:"role"`
+	GroupID *string `json:"groupId"`
+	Local   bool    `json:"-"`
+	Access  Access  `json:"access"`
 }
 
 func (s *Store) Account(ctx context.Context, subject, name string) (Account, error) {
-	var a Account
-	err := s.write.QueryRowContext(ctx, `
-		INSERT INTO accounts (subject, name) VALUES (?, ?)
-		ON CONFLICT (subject) DO UPDATE SET name = excluded.name
-		RETURNING id, name`, subject, name).Scan(&a.ID, &a.Name)
-	return a, err
+	return s.SignIn(ctx, subject, name, false)
 }
 
 func (s *Store) SaveSession(ctx context.Context, account int64, hash string, expires time.Time) error {
@@ -35,11 +34,9 @@ func (s *Store) SaveSession(ctx context.Context, account int64, hash string, exp
 }
 
 func (s *Store) Session(ctx context.Context, hash string) (Account, error) {
-	var a Account
-	err := s.read.QueryRowContext(ctx, `
-		SELECT a.id, a.name FROM sessions s JOIN accounts a ON a.id = s.account_id
-		WHERE s.token_hash = ? AND s.expires_at > ?`, hash, time.Now().Unix()).Scan(&a.ID, &a.Name)
-	return a, err
+	return scanAccount(s.read.QueryRowContext(ctx, "SELECT "+accountFields+`
+		FROM sessions s JOIN accounts a ON a.id=s.account_id LEFT JOIN account_groups g ON g.id=a.group_id
+		WHERE s.token_hash=? AND s.expires_at>? AND `+enabledAccount, hash, time.Now().Unix()))
 }
 
 func (s *Store) DeleteSession(ctx context.Context, hash string) error {

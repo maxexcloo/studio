@@ -5,7 +5,6 @@ package store
 import (
 	"context"
 	"fmt"
-	"math"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -58,7 +57,7 @@ func benchmarkSQLite(b *testing.B, driver string, concurrent bool) {
 		for range 4 {
 			readers.Go(func() {
 				for range 100 {
-					if _, err := s.ListMedia(ctx, a.ID, math.MaxInt64, 100, false); err != nil {
+					if _, err := s.Gallery(ctx, a.ID, GalleryFilter{}, nil, 100); err != nil {
 						errors <- err
 						return
 					}
@@ -81,7 +80,7 @@ func benchmarkSQLite(b *testing.B, driver string, concurrent bool) {
 			b.Fatal(err)
 		}
 	}
-	list, err := s.ListMedia(ctx, a.ID, math.MaxInt64, 10_000, false)
+	list, err := s.Gallery(ctx, a.ID, GalleryFilter{}, nil, 10_000)
 	readers.Wait()
 	close(errors)
 	b.StopTimer()

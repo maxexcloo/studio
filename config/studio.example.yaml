@@ -7,6 +7,7 @@ auth:
   # Use single-user only on a trusted local interface. For OIDC, use an HTTPS public-url.
   mode: single-user
   # issuer: https://login.example.org
+  # admin-subject: the trusted OIDC subject that can bootstrap the first administrator
   # client-id: studio
   # client-secret-env: STUDIO_OIDC_CLIENT_SECRET
 

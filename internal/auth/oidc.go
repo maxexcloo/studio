@@ -2,6 +2,8 @@ package auth
 
 import (
 	"crypto/subtle"
+	"database/sql"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -12,7 +14,7 @@ import (
 const loginCookie = "studio_oidc"
 
 func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
-	if s.local != nil {
+	if s.local {
 		if _, err := s.Authenticate(w, r); err != nil {
 			http.Error(w, "Could not start session", http.StatusInternalServerError)
 			return
@@ -71,7 +73,11 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = id.Subject
 	}
-	account, err := s.db.Account(ctx, id.Issuer+" "+id.Subject, name)
+	account, err := s.db.SignIn(ctx, s.Identity(id.Subject), name, id.Subject == s.adminSubject)
+	if errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, denied, http.StatusForbidden)
+		return
+	}
 	if err == nil {
 		if old, cookieErr := r.Cookie(sessionCookie); cookieErr == nil {
 			err = s.db.DeleteSession(ctx, hash(old.Value))

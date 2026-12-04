@@ -22,10 +22,13 @@ type Media struct {
 	ParentID  *int64          `json:"parentId,omitempty"`
 	SetID     string          `json:"setId"`
 	DeletedAt *int64          `json:"deletedAt,omitempty"`
+	Title     string          `json:"title"`
+	Notes     string          `json:"notes"`
+	Verdict   string          `json:"verdict"`
 	CreatedAt int64           `json:"createdAt"`
 }
 
-const mediaColumns = "id, account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, deleted_at"
+const mediaColumns = "id, account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, deleted_at, title, notes, verdict"
 
 type scanner interface {
 	Scan(...any) error
@@ -35,40 +38,23 @@ func scanMedia(row scanner) (Media, error) {
 	var m Media
 	var params string
 	err := row.Scan(&m.ID, &m.AccountID, &m.Kind, &m.Path, &m.Width, &m.Height, &m.Duration,
-		&m.MIME, &m.Prompt, &m.Model, &params, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt)
+		&m.MIME, &m.Prompt, &m.Model, &params, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict)
 	m.Params = json.RawMessage(params)
 	return m, err
 }
 
 func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 	m.CreatedAt = time.Now().UnixMilli()
+	m.Verdict = "neutral"
 	return tx.QueryRowContext(ctx, `
-		INSERT INTO media (account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		INSERT INTO media (account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, title, notes)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
 		m.AccountID, m.Kind, m.Path, m.Width, m.Height, m.Duration, m.MIME, m.Prompt, m.Model,
-		string(m.Params), m.ParentID, m.SetID, m.CreatedAt).Scan(&m.ID)
+		string(m.Params), m.ParentID, m.SetID, m.CreatedAt, m.Title, m.Notes).Scan(&m.ID)
 }
 
 func (s *Store) Media(ctx context.Context, account, id int64) (Media, error) {
 	return scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id = ? AND id = ?", account, id))
-}
-
-func (s *Store) ListMedia(ctx context.Context, account, before int64, limit int, trash bool) ([]Media, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT "+mediaColumns+
-		" FROM media WHERE account_id = ? AND id < ? AND (deleted_at IS NOT NULL) = ? ORDER BY id DESC LIMIT ?", account, before, trash, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	list := []Media{}
-	for rows.Next() {
-		m, err := scanMedia(rows)
-		if err != nil {
-			return nil, err
-		}
-		list = append(list, m)
-	}
-	return list, rows.Err()
 }
 
 func (s *Store) TrashMedia(ctx context.Context, account, id int64) (Media, error) {

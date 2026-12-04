@@ -20,12 +20,14 @@ const sessionCookie = "studio_session"
 const sessionAge = 30 * 24 * time.Hour
 
 type Service struct {
-	db       *store.Store
-	local    *store.Account
-	secure   bool
-	client   *http.Client
-	oauth    oauth2.Config
-	verifier *oidc.IDTokenVerifier
+	db           *store.Store
+	adminSubject string
+	issuer       string
+	local        bool
+	secure       bool
+	client       *http.Client
+	oauth        oauth2.Config
+	verifier     *oidc.IDTokenVerifier
 }
 
 type Session struct {
@@ -34,10 +36,10 @@ type Session struct {
 }
 
 func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string) (*Service, error) {
-	s := &Service{db: db, secure: strings.HasPrefix(publicURL, "https://")}
+	s := &Service{db: db, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject, secure: strings.HasPrefix(publicURL, "https://")}
 	if cfg.Mode == "single-user" {
-		account, err := db.Account(ctx, "local", "Studio")
-		s.local = &account
+		_, err := db.Account(ctx, "local", "Studio")
+		s.local = true
 		return s, err
 	}
 	s.client = &http.Client{Timeout: 10 * time.Second}
@@ -58,19 +60,26 @@ func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session,
 	if cookie, err := r.Cookie(sessionCookie); err == nil && cookie.Value != "" {
 		key := hash(cookie.Value)
 		account, err := s.db.Session(r.Context(), key)
-		if err == nil || !errors.Is(err, sql.ErrNoRows) || s.local == nil {
-			return Session{Account: account, Key: key}, err
+		if err == nil && account.Local == s.local {
+			return Session{Account: account, Key: key}, nil
+		}
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return Session{}, err
 		}
 	}
-	if s.local == nil {
+	if !s.local {
 		return Session{}, sql.ErrNoRows
 	}
-	return s.start(w, r, *s.local)
+	account, err := s.db.Account(r.Context(), "local", "Studio")
+	if err != nil {
+		return Session{}, err
+	}
+	return s.start(w, r, account)
 }
 
 func (s *Service) Active(ctx context.Context, session Session) bool {
-	_, err := s.db.Session(ctx, session.Key)
-	return err == nil
+	a, err := s.db.Session(ctx, session.Key)
+	return err == nil && a.Local == s.local
 }
 
 func (s *Service) Logout(w http.ResponseWriter, r *http.Request) error {
@@ -111,4 +120,11 @@ func (s *Service) SessionKey(r *http.Request) string {
 		return ""
 	}
 	return hash(cookie.Value)
+}
+
+func (s *Service) Identity(subject string) string {
+	if s.issuer == "" || subject == "" {
+		return ""
+	}
+	return s.issuer + " " + subject
 }

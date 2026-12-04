@@ -23,6 +23,7 @@ type Plugin struct {
 
 type Auth struct {
 	Mode            string `yaml:"mode"`
+	AdminSubject    string `yaml:"admin-subject"`
 	Issuer          string `yaml:"issuer"`
 	ClientID        string `yaml:"client-id"`
 	ClientSecretEnv string `yaml:"client-secret-env"`
@@ -35,7 +36,7 @@ type Radiance struct {
 	APIKey    string `yaml:"-"`
 }
 
-func Load() (Config, error) {
+func read() (Config, error) {
 	var c Config
 	path, err := secret("STUDIO_CONFIG")
 	if err != nil {
@@ -51,6 +52,22 @@ func Load() (Config, error) {
 	if err := decoder.Decode(&c); err != nil {
 		// YAML type errors can include values from the file.
 		return c, fmt.Errorf("STUDIO_CONFIG: expected a Studio YAML configuration matching config/studio.example.yaml")
+	}
+	return c, nil
+}
+
+func DataDirectory() (string, error) {
+	c, err := read()
+	if err == nil && c.DataDir == "" {
+		err = fmt.Errorf("data-dir is required")
+	}
+	return c.DataDir, err
+}
+
+func Load() (Config, error) {
+	c, err := read()
+	if err != nil {
+		return c, err
 	}
 	type field struct{ name, value string }
 	fields := []field{

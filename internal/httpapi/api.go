@@ -56,6 +56,32 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/media/{id}/purge", a.authenticated(a.purgeMedia))
 	mux.HandleFunc("GET /api/media/{id}/file", a.authenticated(a.file(false)))
 	mux.HandleFunc("GET /api/media/{id}/thumb", a.authenticated(a.file(true)))
+	mux.HandleFunc("PATCH /api/media/{id}", a.authenticated(a.editMedia))
+	mux.HandleFunc("PUT /api/media/{id}/verdict", a.authenticated(a.verdict))
+	mux.HandleFunc("DELETE /api/media/{id}/verdict", a.authenticated(a.verdict))
+	mux.HandleFunc("GET /api/media/{id}/versions", a.authenticated(a.versions))
+	mux.HandleFunc("GET /api/sets", a.authenticated(a.listSets))
+	mux.HandleFunc("GET /api/sets/{set}/media", a.authenticated(a.listMedia))
+	mux.HandleFunc("GET /api/gallery/views", a.authenticated(a.views))
+	mux.HandleFunc("POST /api/gallery/views", a.authenticated(a.views))
+	mux.HandleFunc("PUT /api/gallery/views/{view}", a.authenticated(a.views))
+	mux.HandleFunc("DELETE /api/gallery/views/{view}", a.authenticated(a.views))
+	mux.HandleFunc("GET /api/media/{id}/shares", a.authenticated(a.shares))
+	mux.HandleFunc("POST /api/media/{id}/shares", a.authenticated(a.shares))
+	mux.HandleFunc("DELETE /api/media/{id}/shares/{share}", a.authenticated(a.shares))
+	mux.HandleFunc("GET /api/admin", a.authenticated(a.admin))
+	mux.HandleFunc("POST /api/admin/accounts", a.authenticated(a.adminAccount))
+	mux.HandleFunc("PUT /api/admin/accounts/{id}", a.authenticated(a.adminAccount))
+	mux.HandleFunc("DELETE /api/admin/accounts/{id}", a.authenticated(a.adminAccount))
+	mux.HandleFunc("POST /api/admin/groups", a.authenticated(a.adminGroup))
+	mux.HandleFunc("PUT /api/admin/groups/{group}", a.authenticated(a.adminGroup))
+	mux.HandleFunc("DELETE /api/admin/groups/{group}", a.authenticated(a.adminGroup))
+	mux.HandleFunc("PUT /api/admin/default-group", a.authenticated(a.adminDefault))
+	mux.HandleFunc("PUT /api/admin/model-policy", a.authenticated(a.adminModelPolicy))
+	mux.HandleFunc("PUT /api/me/features", a.authenticated(a.personalFeatures))
+	mux.HandleFunc("GET /share/{token}", a.sharePage)
+	mux.HandleFunc("GET /api/shares/{token}", a.publicShare)
+	mux.HandleFunc("GET /api/shares/{token}/{part}", a.publicShare)
 	mux.HandleFunc("GET /api/events", a.authenticated(a.stream))
 	for id, part := range a.Plugins {
 		for _, route := range part.Routes {
@@ -71,6 +97,9 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("/", serveWeb)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if strings.HasPrefix(r.URL.Path, "/share/") {
+			w.Header().Set("Referrer-Policy", "no-referrer")
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Cache-Control", "no-store")
 		}
@@ -168,15 +197,21 @@ func pagination(w http.ResponseWriter, r *http.Request) (before int64, limit int
 			return 0, 0, false
 		}
 	}
-	if raw := r.URL.Query().Get("limit"); raw != "" {
-		n, err := positive(raw)
-		if err != nil || n > 100 {
-			problem(w, http.StatusBadRequest, "Limit must be between 1 and 100")
-			return 0, 0, false
-		}
-		limit = int(n)
+	limit, ok = pageLimit(w, r)
+	return before, limit, ok
+}
+
+func pageLimit(w http.ResponseWriter, r *http.Request) (int, bool) {
+	raw := r.URL.Query().Get("limit")
+	if raw == "" {
+		return 50, true
 	}
-	return before, limit, true
+	n, err := positive(raw)
+	if err != nil || n > 100 {
+		problem(w, http.StatusBadRequest, "Limit must be between 1 and 100")
+		return 0, false
+	}
+	return int(n), true
 }
 
 func page[T any](w http.ResponseWriter, items []T, limit int, key func(T) int64) {

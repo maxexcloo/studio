@@ -11,17 +11,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	before, limit, ok := pagination(w, r)
-	if !ok {
-		return
-	}
-	items, err := a.DB.ListMedia(r.Context(), session.Account.ID, before, limit+1, r.URL.Query().Get("trash") == "true")
-	if lookup(w, err) {
-		page(w, items, limit, func(item store.Media) int64 { return item.ID })
-	}
-}
-
 func (a API) getMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	n, ok := id(w, r)
 	if !ok {
@@ -66,25 +55,31 @@ func (a API) file(thumb bool) handler {
 		if !lookup(w, err) {
 			return
 		}
-		file, err := a.Media.Open(item, thumb)
-		if errors.Is(err, os.ErrNotExist) {
-			problem(w, http.StatusNotFound, "Media file not found")
-			return
-		}
-		if err != nil {
-			internal(w, err)
-			return
-		}
-		defer file.Close()
-		name, mime := filepath.Base(item.Path), item.MIME
-		if thumb {
-			name += ".webp"
-			mime = "image/webp"
-		}
-		w.Header().Set("Content-Type", mime)
+		a.serveMedia(w, r, item, thumb, false)
+	}
+}
+
+func (a API) serveMedia(w http.ResponseWriter, r *http.Request, item store.Media, thumb, public bool) {
+	file, err := a.Media.Open(item, thumb)
+	if errors.Is(err, os.ErrNotExist) {
+		problem(w, http.StatusNotFound, "Media file not found")
+		return
+	}
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	defer file.Close()
+	name, mime := filepath.Base(item.Path), item.MIME
+	if thumb {
+		name += ".webp"
+		mime = "image/webp"
+	}
+	w.Header().Set("Content-Type", mime)
+	if !public {
 		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 		w.Header().Set("Vary", "Cookie")
-		w.Header().Set("ETag", `"`+name+`"`)
-		http.ServeContent(w, r, name, time.Time{}, file)
 	}
+	w.Header().Set("ETag", `"`+name+`"`)
+	http.ServeContent(w, r, name, time.Time{}, file)
 }

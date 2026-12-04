@@ -137,3 +137,13 @@ func (h *Hub) Close() {
 		}
 	}
 }
+
+func (h *Hub) DisconnectAccount(account int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if f := h.feeds[account]; f != nil {
+		for id := range f.connections {
+			f.disconnect(id)
+		}
+	}
+}
