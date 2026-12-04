@@ -41,3 +41,16 @@
 :root[data-phone] .toolbar:not([data-pinned]) {
   position: static;
 }
+
+.selectionLayer {
+  composes: chromeGlass toolbarGlass from "../../theme.module.css";
+  position: absolute;
+  inset: 100% 0 auto;
+  padding: 0 var(--app-shell-padding) var(--mantine-spacing-xs);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+:root[data-phone] .selectionLayer {
+  padding-inline: max(var(--app-shell-padding), var(--studio-safe-left))
+    max(var(--app-shell-padding), var(--studio-safe-right));
+}

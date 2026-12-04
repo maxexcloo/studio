@@ -40,6 +40,18 @@ const results = (count: number) =>
     createdAt: stamp,
   }));
 
+const completedElsewhere = (id: string) => ({
+  id,
+  sessionId: "s",
+  operation: "image",
+  status: "completed",
+  input: { prompt: "", profileId: "image:test" },
+  items: [],
+  outputs: [],
+  createdAt: stamp,
+  updatedAt: stamp,
+});
+
 test("Gallery continues near the bottom and retains loaded results when the next page needs retry", async ({
   page,
 }) => {
@@ -1099,10 +1111,7 @@ test("New results wait behind a pill while the gallery is scrolled, keeping the 
     );
   const scrolled = await page.evaluate(() => window.scrollY);
   state.gallery.unshift({ ...results(1)[0], id: "fresh", prompt: "Fresh Result" });
-  // Returning to the tab reads the newest results.
-  await page.evaluate(() =>
-    document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
-  );
+  state.jobs.push(completedElsewhere("fresh"));
   const pill = page.getByRole("button", { name: "New Results", exact: true });
   await expect(pill).toBeVisible();
   const fresh = page.getByRole("button", { name: "Open image: Fresh Result", exact: true });
@@ -1903,18 +1912,7 @@ test("A result of work started elsewhere shows as soon as its job finishes @shar
     page.getByRole("button", { name: "Open image: Browse Result 0", exact: true }),
   ).toBeVisible();
   // An MCP client's job, finished between the idle queue's checks.
-  state.jobs.push({
-    id: "elsewhere",
-    sessionId: "s",
-    operation: "image",
-    status: "completed",
-    reason: "",
-    input: { prompt: "Made Elsewhere", profileId: "image:test" },
-    items: [],
-    outputs: [],
-    createdAt: stamp,
-    updatedAt: stamp,
-  });
+  state.jobs.push(completedElsewhere("elsewhere"));
   state.gallery.unshift({
     ...results(1)[0],
     id: "elsewhere-0",
@@ -1926,7 +1924,7 @@ test("A result of work started elsewhere shows as soon as its job finishes @shar
   ).toBeVisible();
 });
 
-test("Returning to the tab reads the gallery's newest results at once", async ({ page }) => {
+test("Returning to the tab waits for the queue to announce new results", async ({ page }) => {
   const state = await fixtures(page);
   state.gallery.push(...results(1));
   await page.goto("/images");
@@ -1942,10 +1940,23 @@ test("Returning to the tab reads the gallery's newest results at once", async ({
       Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
       document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
     }, hidden);
+  const firstPageReads = () =>
+    state.galleryRequests.filter((search) => {
+      const params = new URLSearchParams(search);
+      return (
+        params.get("type") === "image" && params.get("limit") === "60" && !params.get("cursor")
+      );
+    }).length;
+  const before = firstPageReads();
   await visibility(true);
-  // Saved from another app while Studio was hidden: no job announces it.
   state.gallery.unshift({ ...results(1)[0], id: "away-0", prompt: "Saved While Away" });
+  const queueRead = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/queue",
+  );
   await visibility(false);
+  await (await queueRead).finished();
+  expect(firstPageReads()).toBe(before);
+  state.jobs.push(completedElsewhere("away"));
   await expect(
     page.getByRole("button", { name: "Open image: Saved While Away", exact: true }),
   ).toBeVisible();
@@ -2166,7 +2177,11 @@ test("Incoming results wait behind New Results while scrolled, keeping loaded pa
   await expect(
     page.getByRole("button", { name: "Open image: Browse Result 0", exact: true }),
   ).toBeVisible();
+  const grid = page.locator("[data-gallery-view]");
+  const beforeSelection = (await grid.boundingBox())!.y;
   await page.getByRole("button", { name: "Select Items", exact: true }).click();
+  await expect(page.getByRole("group", { name: "Gallery Selection", exact: true })).toBeVisible();
+  expect((await grid.boundingBox())!.y).toBe(beforeSelection);
   const firstHeight = await page
     .locator("[data-gallery-view]")
     .evaluate((host) => host.style.height);
@@ -2205,17 +2220,7 @@ test("Incoming results wait behind New Results while scrolled, keeping loaded pa
     id: `incoming-${index}`,
     prompt: `Incoming ${index}`,
   }));
-  state.jobs.push({
-    id: "incoming",
-    sessionId: "s",
-    operation: "image",
-    status: "completed",
-    input: { prompt: "Incoming", profileId: "image:test" },
-    items: [],
-    outputs: [],
-    createdAt: stamp,
-    updatedAt: stamp,
-  });
+  state.jobs.push(completedElsewhere("incoming"));
   await expect.poll(() => requests.length).toBeGreaterThan(previousReads);
   const pill = page.getByRole("button", { name: "New Results", exact: true });
   const selection = page.getByRole("group", { name: "Gallery Selection", exact: true });
