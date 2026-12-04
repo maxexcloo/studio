@@ -22,6 +22,7 @@ import { fakeStudio } from "../fixtures/fake-studio.js";
 import { temporaryFolder } from "../fixtures/temporary.js";
 import { mcpOwnership } from "../persistence/mcp-ownership.ts";
 import { runtimeDatabase, savedDocument } from "../persistence/runtime.ts";
+import { aspectPresets } from "../providers/profiles.ts";
 import { RuntimeController } from "../runtime/controller.ts";
 import { KubernetesEngine } from "../runtime/kubernetes.ts";
 
@@ -6589,6 +6590,25 @@ test("aspect picks the profile's own preset and resolution its long edge", async
     data(await call(client, "models", { profile_id: "native" })).defaults.size,
     "880×1184",
   );
+});
+
+test("MCP models describes provider video defaults through aspect and resolution", async (t) => {
+  const f = await fixture(t);
+  const model = "grok-imagine-video-1.5";
+  const video = {
+    ...videoProfile,
+    model,
+    aspectPresets: aspectPresets(model),
+    defaults: { ...videoProfile.defaults, resolution: "480p" },
+    options: { ...videoProfile.options, resolutions: ["480p", "720p", "1080p"] },
+  };
+  await f.profiles([video]);
+  const client = await f.client();
+  const { defaults, controls } = data(await call(client, "models", { profile_id: video.id }));
+  assert.equal(defaults.size, undefined);
+  assert.equal(defaults.resolution, "480p");
+  assert.equal(controls.aspect.default, "9:16");
+  assert.equal(controls.aspect.options["9:16"], "9:16");
 });
 
 test("ordinary MCP generation follows the configured default and keeps exact profile selection", async (t) => {
