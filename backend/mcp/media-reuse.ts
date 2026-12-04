@@ -15,7 +15,6 @@ import type { ModelProfile } from "../model/models.ts";
 import { mcpControls, savedVideoLength, videoLength } from "./controls.ts";
 import type { GenerateInput } from "./generation-requests.ts";
 import type { QueuePlan } from "./generation-results.ts";
-import { outputIndex } from "./job-tracking.ts";
 import { shortPattern } from "./link-claims.ts";
 import type { McpMedia } from "./media.ts";
 import { uploadResultPrefix } from "./reference-uploads.ts";
@@ -129,7 +128,7 @@ export async function finishedOutput(
     owner,
     { signal },
   );
-  return items.find((item) => outputIndex(item) === index && item.status === "done");
+  return items.find((item) => item.index === index && item.status === "done");
 }
 /** A finished, visible output's gallery record with its prompt and settings, for Reuse to run it again or animate it. */
 export async function source(
