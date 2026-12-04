@@ -1,3 +1,37 @@
+.media {
+  align-items: center;
+  block-size: 100%;
+  container-type: size;
+  display: flex;
+  inline-size: 100%;
+  justify-content: center;
+  position: relative;
+}
+
+/* Held, Made From shows what the item was made from in its place; let go to return. */
+.peek {
+  align-items: center;
+  animation: swap var(--duration-fast) var(--ease-standard) both;
+  background: var(--color-media);
+  container-type: size;
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  position: absolute;
+}
+
+@keyframes swap {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Under the top bar, clear of the composer and versions at the bottom. */
+.hold {
+  inset: calc(var(--safe-top) + var(--bar-height) + var(--space-2)) auto auto var(--space-3);
+  position: absolute;
+}
+
 .versions,
 .narrow,
 .wide {

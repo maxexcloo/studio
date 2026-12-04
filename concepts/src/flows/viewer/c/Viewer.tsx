@@ -1,11 +1,13 @@
 import { type KeyboardEvent, useState } from "react";
 
 import {
+  ACTIONS,
   type ActionId,
   actionProps,
   Button,
   IconButton,
   IconToggle,
+  Media,
   Menu,
   menuAction,
   PromptBar,
@@ -40,6 +42,7 @@ export default function ViewerC(props: ViewerProps) {
   const viewer = useViewer(props);
   const { actions, item } = viewer;
   const [kind, setKind] = useState<Kind>("edit");
+  const [peek, setPeek] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const generation = generationOf(item);
@@ -151,7 +154,29 @@ export default function ViewerC(props: ViewerProps) {
           {viewer.details(false)}
         </div>
       )}
-      renderSlide={viewer.slide}
+      renderSlide={(entry, state) => (
+        <div className={styles.media}>
+          {viewer.slide(entry, state)}
+          {state.active && generation.parent && (
+            <>
+              {peek && (
+                <div className={styles.peek}>
+                  <Media active fit="contain" item={generation.parent} quality="full" />
+                </div>
+              )}
+              <span className={styles.hold}>
+                <Button
+                  icon={ACTIONS.madeFrom.icon}
+                  onPressEnd={() => setPeek(false)}
+                  onPressStart={() => setPeek(true)}
+                >
+                  {ACTIONS.madeFrom.label}
+                </Button>
+              </span>
+            </>
+          )}
+        </div>
+      )}
     />
   );
 }
