@@ -207,8 +207,8 @@ test("The Dream deck judges results with keys, a drag and its buttons", async ({
       dreamItem("five", {
         dream: {
           ...dreamItem("five").dream,
-          arm: "exploit",
-          why: "A familiar scene in quieter light.",
+          arm: "explore:lora",
+          why: "Testing Ink Wash · A familiar scene in quieter light.",
           brief: "Mist on the harbour's edge",
           inputs: { tasteOff: true },
         },
@@ -308,7 +308,8 @@ test("The Dream deck judges results with keys, a drag and its buttons", async ({
   // Details shows the card's full text, and the pill still judges it.
   const preview = page.locator("body");
   const details = await previewDetails(preview, isMobile);
-  await expect(details).toContainText("A familiar scene in quieter light.");
+  await expect(details).toContainText("New ground");
+  await expect(details).toContainText("Testing Ink Wash · A familiar scene in quieter light.");
   await expect(details).toContainText("Taste was off when this idea was written.");
   await expect(details.getByRole("link", { name: "View Taste" })).toHaveAttribute(
     "href",

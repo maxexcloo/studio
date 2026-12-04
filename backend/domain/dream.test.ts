@@ -145,6 +145,7 @@ function fixture(t: TestContext, catalogue = profiles) {
     }[],
     calls: [] as { model: string; system: string; user: string }[],
     logs: [] as string[],
+    loraTitles: {} as Record<string, string>,
     loras: {} as Record<string, DreamLoraLibrary>,
     inspiration: [] as DreamInspiration[],
     /** Rolls for the next chance draws (out of 100); every other draw is 0. */
@@ -350,7 +351,7 @@ function fixture(t: TestContext, catalogue = profiles) {
         })),
     // A LoRA without a published range: 0 to 2, as the Library's default.
     loraStrengths: (_name, current) => loraStrengthSpread({}, current),
-    loraName: (name) => name.replace(/\.safetensors$/, ""),
+    loraName: (name) => state.loraTitles[name] ?? name.replace(/\.safetensors$/, ""),
     matchVideoLoras: (_profile, prompt, avoid, names) =>
       state.videoLoraMatches(prompt, avoid, names),
     loraDescription: (name) => state.descriptions[name],
@@ -834,7 +835,7 @@ test("Dream stops at today's cap per kind, however much waits unseen, and animat
 });
 
 test("Dream draws a ready profile by its taste, explores concepts alongside profiles and LoRAs and keeps Uncensored to accounts with Uncensored Models", async (t) => {
-  const { dream, state, taste, dreamOnce, generated } = fixture(t);
+  const { dataDir, dream, state, taste, dreamOnce, generated } = fixture(t);
   const liked = (id: string, profileId: string) => {
     generated({
       id,
@@ -918,9 +919,14 @@ test("Dream draws a ready profile by its taste, explores concepts alongside prof
   state.loras = {};
   state.rolls = [99];
   await dreamOnce();
+  learn(dataDir, "alice", { styles: ["documentary photography"] });
   state.rolls = [99];
   const beyond = await dreamOnce();
   assert.deepEqual([beyond?.input.profileId, beyond?.dream?.arm], ["qwen", "explore:prompt"]);
+  assert.equal(
+    beyond?.dream?.why,
+    "Exploring new ground · Trying documentary photography · You like foxes.",
+  );
   assert.doesNotMatch(state.calls.at(-1)!.user, /Inspiration/);
   assert.match(state.calls.at(-1)!.system, /Explore fresh ground/);
 });
@@ -2926,13 +2932,23 @@ test("Dream loads a LoRA drawn by taste and like, at its learnt strength, and ex
   assert.match(state.calls.at(-1)!.user, /stays clearly visible: film \(Analogue film grain\)$/m);
   // An explored idea tries an unrated LoRA no result has taught yet, and the why line says so.
   delete state.loras.alice.ratings["ink.safetensors"];
+  state.loraTitles["ink.safetensors"] = "Ink Wash";
   state.rolls = [99];
   const tried = (await dreamOnce())!;
   assert.deepEqual(loras(tried), [["ink.safetensors", 1]]);
   assert.equal(tried.dream?.arm, "explore:lora");
   assert.match(state.calls.at(-1)!.system, /change at least two/i);
   assert.equal((tried.input.writing as { explore?: boolean }).explore, true);
-  assert.match(String(tried.dream?.why), /^Testing ink · /);
+  assert.equal(tried.dream?.why, "Trying the Ink Wash LoRA at 1 · You like foxes.");
+  state.targeted.add("ink.safetensors");
+  state.visibleLoras = async () => [];
+  const skippedTrial = await dream.write(tried, {
+    signal: new AbortController().signal,
+    onThinking() {},
+    onDelta() {},
+  });
+  assert.deepEqual(skippedTrial.loras, []);
+  assert.equal(skippedTrial.why, "Skipped the Ink Wash LoRA · You like foxes.");
   // A slider or concept whose target the written shot doesn't show is left out before it runs.
   state.targeted.add("film.safetensors");
   const checked: string[] = [];
@@ -3218,7 +3234,7 @@ test("Dream mostly compares models and LoRAs, rarely steps or guidance, and step
   // Model 35, LoRA 30, Strength 25, Wording 5, Steps 3, Guidance 2, of every hundred.
   assert.deepEqual(await asked(0), ["Which Model?", "FLUX", "Qwen"]);
   assert.deepEqual(await asked(340_000), ["Which Model?", "FLUX", "Qwen"]);
-  assert.deepEqual(await asked(360_000), ["Which LoRA?", "With fox", "Without fox"]);
+  assert.deepEqual(await asked(360_000), ["Which LoRA?", "With fox at 1", "Without fox"]);
   // Strength spreads across the LoRA's range, three ways when the day has room, in any order.
   const [strengthQuestion, ...strengthSides] = await asked(700_000);
   assert.equal(strengthQuestion, "Which LoRA Strength?");
@@ -3227,12 +3243,16 @@ test("Dream mostly compares models and LoRAs, rarely steps or guidance, and step
   assert.deepEqual(await asked(960_000), ["Which Steps?", "20 Steps", "10 Steps"]);
   assert.deepEqual(await asked(990_000), ["Which Guidance?", "Guidance 3.5", "Guidance 5.5"]);
   // Without a LoRA, it tries one the account has not rated.
-  assert.deepEqual(await asked(600_000, { loras: [] }), ["Which LoRA?", "Without fox", "With fox"]);
+  assert.deepEqual(await asked(600_000, { loras: [] }), [
+    "Which LoRA?",
+    "Without fox",
+    "With fox at 1",
+  ]);
   const checks: unknown[] = [];
   const caption = "The fox looks towards the camera with both eyes visible.";
   assert.deepEqual(await asked(360_000, { slider: { caption, visible: true, checks } }), [
     "Which LoRA?",
-    "With fox",
+    "With fox at 1",
     "Without fox",
   ]);
   assert.deepEqual(checks.splice(0), [
@@ -4551,7 +4571,7 @@ test("Dream tries only a fitting and relevant video LoRA and respects the projec
   still("coast", coast.id);
   const job = await dreamOnce();
   assert.deepEqual(job?.input.loras, [{ name: "film.safetensors", enabled: true, strength: 0.6 }]);
-  assert.match(job!.dream!.inputs!.choice!, /Exploring film/);
+  assert.equal(job?.dream?.why, "Trying the film LoRA at 0.6");
   assert.equal(await dream.queuedProfileIssue(job!), undefined);
   projects.update("alice", coast.id, { constraints: { loras: "none" } }, "you");
   assert.match((await dream.queuedProfileIssue(job!))!, /project no longer allows/);
@@ -4584,7 +4604,9 @@ test("Dream sometimes animates with an account's checked modifiers without chang
     assert.ok(job);
     return (job.input.writing as { modifiers?: string[] }).modifiers;
   };
-  assert.deepEqual(modifiersOf(await dreamOnce()), ["slow"]);
+  const modified = await dreamOnce();
+  assert.deepEqual(modifiersOf(modified), ["slow"]);
+  assert.equal(modified?.dream?.why, "With the Slow modifier");
   assert.equal(modifiersOf(await dreamOnce("bob")), undefined);
   generated({
     id: "second",
@@ -4693,6 +4715,7 @@ test("A project makes a series within the image quota and animates only its like
   const writing = clip.input.writing as { theme: string; modifiers?: string[] };
   assert.equal(writing.theme, "reaction");
   assert.equal(writing.modifiers, undefined);
+  assert.equal(clip.dream?.why, "Using the Notice & Respond theme");
   assert.equal(await dreamOnce(), undefined);
 });
 
@@ -5496,7 +5519,10 @@ test("Dream remasters a kept or liked clip once, larger or on a stronger tier", 
   assert.equal(remaster?.dream?.arm, "remaster");
   assert.equal(remaster.parentItemId, "quick");
   assert.equal(remaster.dream.projectId, "beach");
-  assert.match(remaster.dream.why, /^Remaster · Clip quick · LTX · 30 Steps at \d+×\d+$/);
+  assert.match(
+    remaster.dream.why,
+    /^Remaster · Clip quick · LTX · 30 Steps at \d+×\d+ · Trying the motion LoRA at 1$/,
+  );
   assert.equal(remaster.input.profileId, "ltx-quality");
   assert.equal(remaster.input.prompt, "the camera follows quick");
   assert.equal((remaster.input.writing as { title?: string }).title, "Clip quick");
@@ -5507,7 +5533,6 @@ test("Dream remasters a kept or liked clip once, larger or on a stronger tier", 
     { name: "film.safetensors", strength: 0.5, enabled: true },
     { name: "motion.safetensors", strength: 1, enabled: true },
   ]);
-  assert.match(remaster.dream.inputs!.choice!, /Exploring motion/);
   assert.deepEqual(remaster.input.referenceAssets, [
     { assetId: "asset-quick", source: "gallery", slot: "ltx-quality-start" },
   ]);
