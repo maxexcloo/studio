@@ -22,6 +22,7 @@ import { writeBytesFileAsync } from "./persistence/json-store.ts";
 import { mediaPath, mediaSubfolder, mediaUrls } from "./persistence/media-paths.ts";
 import {
   RadianceClient,
+  RadianceImageConnectionError,
   fixedVideoSteps,
   imageRequest,
   radianceImageNode,
@@ -587,6 +588,10 @@ async function runRadiance(
   } catch (cause) {
     const error = cause as ProviderError;
     if (ended(id)) return;
+    if (error instanceof RadianceImageConnectionError && store?.job(ownerId, id)) {
+      jobs.delete(id);
+      return;
+    }
     if (error.status === 404 && record?.videoId && !record.outputs?.length) {
       const job = store?.job(ownerId, id);
       if (job?.cancelRequested || job?.stallTimeout || stopping(id)) {
@@ -678,7 +683,7 @@ export async function recoverRadianceJob(
     return {
       status: "queued",
       restartInterrupted: /^\d+$/.test(String(seed ?? "")) ? { seed: String(seed) } : {},
-      reason: "Studio restarted during this job's last run.",
+      reason: "The Radiance generation was interrupted before it could save.",
     };
   }
   jobs.set(job.id, {
