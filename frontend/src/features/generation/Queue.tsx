@@ -24,6 +24,7 @@ import { ChevronDown, GripVertical, type LucideIcon } from "lucide-react";
 import { type ReactNode, Suspense, useCallback, useEffect, useId, useState } from "react";
 import { Link } from "react-router";
 
+import type { ModelDownload } from "../../../../shared/library";
 import { plural } from "../../../../shared/plural";
 import { loraName } from "../../../../shared/profiles";
 import {
@@ -56,7 +57,6 @@ import { galleryKey } from "../gallery/queries";
 import { useMediaAction } from "../gallery/useMediaAction";
 import { useTryAgain } from "../gallery/useTryAgain";
 import { followed, viewerPath } from "../gallery/viewerLink";
-import type { ModelDownload } from "../library/queries";
 import { downloadActions, useDownloadAction } from "../library/useModelDownloads";
 import { useGenerationActions } from "./GenerationProvider";
 import {

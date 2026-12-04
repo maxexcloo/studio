@@ -2,6 +2,7 @@ import { Alert, Box, Button, Code, Flex, Group, Menu, Stack, Tabs, Text } from "
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
+import type { PromptInstruction } from "../../../../shared/library";
 import { promptVariable, promptVariables } from "../../../../shared/prompt-variables";
 import { api } from "../../api";
 import { DialogFooter } from "../../ui/ConfirmDialog";
@@ -14,7 +15,7 @@ import { useListFilters } from "../../ui/useListFilters";
 import { usePhone } from "../../ui/usePhone";
 import { useReturnFocus } from "../../ui/useReturnFocus";
 import { LibraryDate } from "./LibraryDate";
-import { type PromptInstruction, promptInstructionsPath, promptInstructionsQuery } from "./queries";
+import { promptInstructionsPath, promptInstructionsQuery } from "./queries";
 import { VersionTitle, VersionsDialog } from "./Versions";
 
 const animateVariables: Record<string, string> = {

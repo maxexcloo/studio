@@ -15,6 +15,7 @@ import {
 import { useForm } from "@mantine/form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import type { LibraryItem } from "../../../../shared/library";
 import { loraRoles, loraTypes } from "../../../../shared/profiles";
 import { titleCase } from "../../../../shared/titles";
 import { api, post } from "../../api";
@@ -26,7 +27,7 @@ import { useReturnFocus } from "../../ui/useReturnFocus";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { loraInfoQuery } from "../generation/LoraPicker";
 import { modelFamilyLabel } from "../generation/modelFamily";
-import { type LibraryItem, libraryItemCategory } from "./LibraryCatalogueTable";
+import { libraryItemCategory } from "./LibraryCatalogueTable";
 import { catalogueQuery } from "./queries";
 interface CatalogueItem extends LibraryItem {
   baseModel?: string;

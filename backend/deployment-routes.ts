@@ -1,3 +1,4 @@
+import type { Deployment } from "../shared/deployment.ts";
 import {
   type DreamOverride,
   dreamHardCeilingKey,
@@ -169,7 +170,7 @@ export function registerDeploymentRoutes(
         catalogue: catalogueFlags.map(describeFlag),
         dream: describeDreamPolicy(),
         work: describeWork(),
-      },
+      } satisfies Deployment & { ok: true },
     };
   });
 

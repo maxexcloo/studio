@@ -2,6 +2,7 @@ import { Alert } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
+import type { LibraryItem } from "../../../../shared/library";
 import { failure, post } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { WorkspaceSections, useWorkspaceSection } from "../../ui/WorkspaceSections";
@@ -14,12 +15,7 @@ import { loraLibraryQuery } from "../generation/loraLibrary";
 import { loraInfoQuery } from "../generation/LoraPicker";
 import { presetsQuery } from "../generation/PresetPicker";
 import { CatalogueEditor } from "./CatalogueEditor";
-import {
-  LibraryCatalogueTable,
-  type LibraryItem,
-  freeUpdate,
-  libraryItemCategory,
-} from "./LibraryCatalogueTable";
+import { LibraryCatalogueTable, freeUpdate, libraryItemCategory } from "./LibraryCatalogueTable";
 import { LibraryImports } from "./LibraryImports";
 import { librarySections, useLibraryNavigation } from "./LibraryNavigation";
 import { LibraryPresets } from "./LibraryPresets";

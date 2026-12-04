@@ -16,6 +16,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
 
+import type { ImportRecord, ImportVision } from "../../../../shared/library";
 import { titleCase } from "../../../../shared/titles";
 import { api, failure, post } from "../../api";
 import { DialogFooter } from "../../ui/ConfirmDialog";
@@ -32,83 +33,6 @@ import { InspirationPreset } from "./InspirationPreset";
 import { FileName } from "./LibraryCatalogueTable";
 import { catalogueQuery, editableProfilesQuery, importsQuery } from "./queries";
 
-interface Availability {
-  note?: string;
-  reason: string;
-  freeAlternative?: { name: string; url?: string };
-}
-export interface ImportRecord {
-  id: string;
-  title?: string;
-  name?: string;
-  state: string;
-  createdAt?: string;
-  updatedAt?: string;
-  /** Where it stands in Library › Imports. */
-  audit: "busy" | "failed" | "needs-files" | "ready" | "substitute";
-  /** Failed, or waiting on a file no provider gives: Clear Stale removes it. */
-  stale?: boolean;
-  /** Its name-and-size matches are being hashed in the background. */
-  verifying?: boolean;
-  input?: { url?: string; kind?: string; fileName?: string };
-  modelType?: string;
-  baseModel?: string;
-  grade?: { value: string; reasons: string[] };
-  error?: string;
-  warnings?: string[];
-  picture?: boolean;
-  links?: { civitaiCom?: string; civitaiRed?: string; hf?: string };
-  preset?: {
-    prompt: string;
-    negative?: string;
-    settings: Record<string, unknown>;
-    warnings?: string[];
-  };
-  suggestion?: { model?: string; profileId?: string };
-  recipe?: { source?: string };
-  resources?: {
-    name: string;
-    status: string;
-    role?: string;
-    optional?: boolean;
-    supported?: boolean;
-    unsourced?: boolean;
-    note?: string;
-    downloadError?: string;
-    unavailable?: Availability;
-    strength?: number | null;
-    profileId?: string;
-    folderGuessed?: boolean;
-    exactInstalled?: boolean;
-    /** The substitute was accepted for good. */
-    accepted?: boolean;
-    /** Download Missing can fetch it. */
-    downloadable?: boolean;
-    localName?: string;
-    substitute?: { file: string; folder?: string; reason: string; profileId?: string };
-    want?: { file: string; folder: string; sha256?: string; source?: { url?: string } };
-    progress?: { receivedBytes: number; totalBytes: number };
-  }[];
-  offers?: {
-    key: string;
-    file: string;
-    label: string;
-    relation: string;
-    variant?: string;
-    url?: string;
-    downloadable: boolean;
-    taken?: boolean;
-    unavailable?: Availability;
-    note?: string;
-  }[];
-  results?: { presetId?: string; profileId?: string };
-  image?: { name?: string; thumbnailUrl?: string };
-  prompt?: string;
-}
-export interface ImportVision {
-  available: boolean;
-  reason: string;
-}
 export function importSubstitute(resource: NonNullable<ImportRecord["resources"]>[number]) {
   return {
     file: `${resource.want?.folder || ""}/${resource.want?.file || resource.name}`,

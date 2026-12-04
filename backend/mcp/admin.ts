@@ -19,16 +19,16 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { z } from "zod";
 
-import type { LibraryItem } from "../../frontend/src/features/library/LibraryCatalogueTable.tsx";
-import type { ImportRecord } from "../../frontend/src/features/library/LibraryImportReview.tsx";
+import type { Deployment } from "../../shared/deployment.ts";
 import type {
   DownloadState,
+  ImportRecord,
+  LibraryItem,
   ModelDownload,
   ProfileRow,
   PromptInstruction,
   PromptStyleList,
-} from "../../frontend/src/features/library/queries.ts";
-import type { Deployment } from "../../frontend/src/features/settings/deployment.ts";
+} from "../../shared/library.ts";
 import { imageMimes } from "../../shared/media.ts";
 import { usageStatisticsSetting } from "../../shared/usage-statistics.ts";
 import type { OwnedJob } from "../domain/store.ts";
