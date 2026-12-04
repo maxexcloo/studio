@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { routeErrors } from "./http/route-access.ts";
+import { routeErrors } from "./route-access.ts";
 
 const answer = (error) => {
   const res = {
