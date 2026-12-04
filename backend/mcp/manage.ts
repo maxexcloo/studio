@@ -7,7 +7,6 @@
  */
 import { z } from "zod";
 
-import type { Dream } from "../../frontend/src/features/dream/queries.ts";
 import type { MediaItem, ReferenceAsset } from "../../frontend/src/types.ts";
 import type { Preferences } from "../../shared/account-preferences.ts";
 import {
@@ -20,6 +19,7 @@ import {
 } from "../../shared/characters.ts";
 import {
   type ChatNote,
+  type DreamResponse,
   dreamMixChoices,
   dreamPairVerdicts,
   dreamPassReasons,
@@ -706,7 +706,7 @@ export function registerManageTools({
           ),
         );
       }
-      const show = (dream: Dream) => ({
+      const show = (dream: DreamResponse<MediaItem>) => ({
         status: dream.status,
         ...(dream.reason ? { reason: dream.reason } : {}),
         settings: dream.settings,
@@ -716,7 +716,9 @@ export function registerManageTools({
         items: dreamItems(dream.unseen || []),
       });
       if (action === "status")
-        return mcpJson(show(await api<Dream>("GET", "/api/dream", undefined, signal)));
+        return mcpJson(
+          show(await api<DreamResponse<MediaItem>>("GET", "/api/dream", undefined, signal)),
+        );
       if (action === "discarded") {
         const { items = [] } = await api<GalleryItems>(
           "GET",
@@ -729,7 +731,9 @@ export function registerManageTools({
       if (action === "settings") {
         if (!settings || !Object.keys(settings).length)
           throw new Error("Pass settings: the Dream settings to change.");
-        return mcpJson(show(await api<Dream>("PUT", "/api/dream/settings", settings, signal)));
+        return mcpJson(
+          show(await api<DreamResponse<MediaItem>>("PUT", "/api/dream/settings", settings, signal)),
+        );
       }
       if (action === "answer") {
         if (!pair_id || !answer)

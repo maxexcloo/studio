@@ -181,6 +181,29 @@ export const dreamLimitSettings = {
 export const dreamHardCeilingKey = "STUDIO_DREAM_HARD_DAILY_CEILING";
 export type DreamLimit = keyof typeof dreamLimitSettings;
 export type DreamLimits = Record<DreamLimit, number> & { hardCeiling: boolean };
+export type DreamStatus = "off" | "paused" | "waiting" | "generating" | "capped" | "unavailable";
+
+export interface DreamResponse<Item> {
+  settings: DreamSettings;
+  /** The most this account may choose for each amount, which an administrator sets. */
+  limits: DreamLimits;
+  /** Finished results waiting for a verdict, oldest first. */
+  unseen: Item[];
+  /** When the visit before this one ended; null on the first. */
+  since: string | null;
+  /** What Dream has made today. */
+  today: DreamCounts;
+  /** Jobs counted towards the limits, when different from the day's totals. */
+  usage?: DreamCounts;
+  /** Today's admissions counted against an enforced administrator ceiling. */
+  admitted?: DreamCounts;
+  /** The settings an administrator forces on every account, which this one can't change. */
+  locked: (keyof DreamSettings)[];
+  status: DreamStatus;
+  /** Why Dream is waiting or can't run, where the backend says. */
+  reason?: string;
+}
+
 export const defaultDreamLimits: DreamLimits = {
   dailyImages: dreamLimitSettings.dailyImages.defaultValue,
   dailyVideos: dreamLimitSettings.dailyVideos.defaultValue,

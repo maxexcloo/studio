@@ -220,7 +220,7 @@ export function registerUpscaleRoutes(
       return {
         status: 400,
         payload: {
-          error: "Choose an upscale target of 2048 or 4096, or 0 for automatic sizing.",
+          error: `Choose an upscale target of ${upscaleTargets.join(" or ")}, or 0 for automatic sizing.`,
         },
       };
     }

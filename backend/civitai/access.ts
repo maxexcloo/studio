@@ -1,4 +1,5 @@
 import { isCivitaiDomain, isCivitaiHost } from "../../shared/civitai.ts";
+import { readLimitedBody } from "../http/limited-body.ts";
 
 type Request = (input: string | URL, init?: RequestInit) => Promise<Response>;
 type FetchOptions = { transport?: Request; token?: string; media?: boolean };
@@ -54,16 +55,11 @@ export async function civitaiFetch(
   throw new Error("Civitai redirected too many times.");
 }
 
-export async function limitedBody(response: Response, limit: number) {
-  if (!response.body) throw new Error("The provider returned an empty response.");
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.length;
-    if (size > limit) throw new Error("The provider response is too large.");
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks);
+export function limitedBody(response: Response, limit: number) {
+  return readLimitedBody(response, limit, {
+    empty: "The provider returned an empty response.",
+    tooLarge: "The provider response is too large.",
+  });
 }
 
 /** `limit` caps the answer's size; a page of explicit models with their versions runs to 6 MB. */

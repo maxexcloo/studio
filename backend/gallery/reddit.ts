@@ -5,6 +5,7 @@ import { imageMimes } from "../../shared/media.ts";
 import { maxPromptCharacters } from "../../shared/queue.ts";
 import { redlibPostId, subredditName } from "../../shared/redlib.ts";
 import type { describeExternalImage } from "../assistant-routes.ts";
+import { readLimitedBody } from "../http/limited-body.ts";
 import { imageRecipe, readImageMetadata } from "../image-metadata.ts";
 import { maxUploadBytes, maxVideoBytes, readStreamUpload, saveUpload } from "../references.ts";
 import { muxMp4Audio } from "../video-previews.ts";
@@ -158,21 +159,11 @@ function redditPostMedia(html: string): PostMedia {
   };
 }
 
-/** Reads a response's body, refusing one longer than `limit` bytes as it arrives. */
-async function cappedBody(response: Response, limit: number, tooLarge: string) {
-  if (Number(response.headers.get("content-length") || 0) > limit) {
-    await response.body?.cancel();
-    throw new Error(tooLarge);
-  }
-  if (!response.body) throw new Error("Redlib returned an empty response.");
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.length;
-    if (size > limit) throw new Error(tooLarge);
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks);
+function cappedBody(response: Response, limit: number, tooLarge: string) {
+  return readLimitedBody(response, limit, {
+    empty: "Redlib returned an empty response.",
+    tooLarge,
+  });
 }
 
 const tagAttributes = String.raw`(?:[^<>"']|"[^"]*"|'[^']*')*`;
