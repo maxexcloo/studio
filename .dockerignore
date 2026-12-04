@@ -15,6 +15,7 @@ backend/assistant-evals.ts
 backend/commands/assistant-eval.ts
 backend/commands/browser-sign-in.ts
 backend/fixtures
+concepts
 data
 node_modules
 private

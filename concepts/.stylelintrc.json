@@ -1,0 +1,43 @@
+{
+  "extends": ["stylelint-config-standard"],
+  "rules": {
+    "color-named": "never",
+    "color-no-hex": true,
+    "declaration-property-unit-disallowed-list": {
+      "/^(gap|row-gap|column-gap|inset|top|right|bottom|left|margin|padding)/": ["px", "rem", "em"],
+      "/^(border-radius|font-size|line-height)$/": ["px", "rem", "em"],
+      "/^(transition|animation)/": ["ms", "s"]
+    },
+    "declaration-property-value-allowed-list": {
+      "transition-property": [
+        "/^(opacity|transform|translate|scale|rotate|color|background-color|border-color|filter)(, ?(opacity|transform|translate|scale|rotate|color|background-color|border-color|filter))*$/"
+      ],
+      "z-index": ["/^var\\(--layer-/", "0", "1"]
+    },
+    "function-disallowed-list": [
+      "rgb",
+      "rgba",
+      "hsl",
+      "hsla",
+      "hwb",
+      "lab",
+      "lch",
+      "oklab",
+      "oklch",
+      "color"
+    ],
+    "no-descending-specificity": null,
+    "property-disallowed-list": ["transition"],
+    "selector-class-pattern": "^[a-z][a-zA-Z0-9]*$"
+  },
+  "overrides": [
+    {
+      "files": ["src/kit/tokens.css"],
+      "rules": {
+        "color-no-hex": null,
+        "declaration-property-unit-disallowed-list": null,
+        "function-disallowed-list": null
+      }
+    }
+  ]
+}

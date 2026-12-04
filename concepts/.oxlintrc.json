@@ -1,0 +1,104 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "import", "oxc", "react", "typescript", "unicorn"],
+  "env": { "browser": true, "es2024": true },
+  "ignorePatterns": ["dist", "public/generated"],
+  "rules": {
+    "eslint/max-lines": ["error", { "max": 300 }],
+    "eslint/no-console": "error",
+    "eslint/no-restricted-globals": [
+      "error",
+      {
+        "name": "setInterval",
+        "message": "No polling: subscribe to events or schedule one-shot work."
+      }
+    ],
+    "eslint/no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "group": [
+              "@mantine/*",
+              "@emotion/*",
+              "styled-components",
+              "tailwindcss",
+              "framer-motion",
+              "motion"
+            ],
+            "message": "The kit is React Aria Components plus CSS modules only."
+          }
+        ]
+      }
+    ],
+    "eslint/no-restricted-properties": [
+      "error",
+      { "object": "window", "property": "setInterval", "message": "No polling." },
+      {
+        "object": "window",
+        "property": "addEventListener",
+        "message": "Global listeners live in src/gesture or src/platform."
+      },
+      {
+        "object": "document",
+        "property": "addEventListener",
+        "message": "Global listeners live in src/gesture or src/platform."
+      },
+      {
+        "object": "history",
+        "property": "pushState",
+        "message": "Navigate through src/platform/router."
+      }
+    ],
+    "eslint/no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+    "react/no-danger": "error"
+  },
+  "overrides": [
+    {
+      "files": ["src/gesture/**", "src/platform/**"],
+      "rules": {
+        "eslint/no-restricted-properties": [
+          "error",
+          { "object": "window", "property": "setInterval" }
+        ]
+      }
+    },
+    {
+      "files": ["src/flows/**", "src/plugins/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "react-aria-components",
+                  "@/gesture/*",
+                  "@/platform/*",
+                  "@/shell/*",
+                  "../../../*"
+                ],
+                "message": "Concepts and plugins compose @/kit, @/core, @/media and plugin manifests only."
+              },
+              {
+                "group": [
+                  "@mantine/*",
+                  "@emotion/*",
+                  "styled-components",
+                  "tailwindcss",
+                  "framer-motion",
+                  "motion"
+                ],
+                "message": "The kit is React Aria Components plus CSS modules only."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["scripts/**", "vite.config.ts"],
+      "env": { "node": true }
+    }
+  ]
+}
