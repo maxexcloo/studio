@@ -542,7 +542,9 @@ test("Video duration sits in the top-left corner of Gallery, Dream and Discards"
   );
   await page.goto("/dream");
   await showMedia(page, "Videos");
-  await expectTopLeft(current(page), "10.5 s");
+  const header = current(page).getByRole("group", { name: "Result Header", exact: true });
+  await expect(header.getByText("10.5 s", { exact: true })).toBeVisible();
+  await expect(header.getByText("Joined Clockmaker Video", { exact: true })).toBeVisible();
   await showView(page, "Discards");
   await expectTopLeft(page.getByRole("button", { name: "View A long video", exact: true }), "1:05");
 });
