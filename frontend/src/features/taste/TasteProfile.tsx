@@ -174,7 +174,7 @@ function TextForm({
 function TasteEnabled() {
   const status = useQuery(preferencesQuery).data;
   const save = useSavePreferences();
-  const saveGuidance = useSavePreferences(undefined, true);
+  const saveGuidance = useSavePreferences(true);
   const [editing, setEditing] = useState<TasteArea | null>(null);
   const areas = tasteAreasOf(status?.preferences.tasteAreas);
   const changed = (area: TasteArea, setting: Partial<TasteAreaSetting>) => ({

@@ -29,6 +29,7 @@ const saveKey = ["save-preferences"] as const;
 /** A list saved whole names the copy it replaces, so a change made elsewhere isn't lost. */
 type PreferencePatch = Partial<Preferences> & {
   previousCivitaiBookmarks?: CivitaiBookmark[];
+  previousGalleryViews?: SavedGalleryView[];
   previousRedlibFeeds?: RedlibFeed[];
 };
 
@@ -36,7 +37,7 @@ type PreferencePatch = Partial<Preferences> & {
  * Saves preferences at once; a failure refetches the saved ones and reports through the default
  * notification, or `inlineError` where a dialog shows it.
  */
-export function useSavePreferences(previousGalleryViews?: SavedGalleryView[], inlineError = false) {
+export function useSavePreferences(inlineError = false) {
   const client = useQueryClient();
   const owner = useAccount().data?.account?.id;
   const sameAccount = () => client.getQueryData(accountQuery.queryKey)?.account?.id === owner;
@@ -48,10 +49,15 @@ export function useSavePreferences(previousGalleryViews?: SavedGalleryView[], in
       if (!sameAccount()) throw new DOMException("The account changed.", "AbortError");
       return api<PreferencesStatus>("/api/preferences", {
         method: "PATCH",
-        body: JSON.stringify(previousGalleryViews ? { ...patch, previousGalleryViews } : patch),
+        body: JSON.stringify(patch),
       });
     },
-    onMutate: ({ previousCivitaiBookmarks: _bookmarks, previousRedlibFeeds: _feeds, ...patch }) =>
+    onMutate: ({
+      previousCivitaiBookmarks: _bookmarks,
+      previousGalleryViews: _views,
+      previousRedlibFeeds: _feeds,
+      ...patch
+    }) =>
       client.setQueryData(
         preferencesQuery.queryKey,
         (status) =>
