@@ -40,6 +40,7 @@ import { loraAllowed } from "./model/catalogue.ts";
 import type { ModelProfile as Profile } from "./model/models.ts";
 import { recordGenerationPrompts } from "./prompt-history.ts";
 import { RadianceClient, isRadianceNode, radianceSizeStep } from "./providers/radiance.ts";
+import { runRadianceJob } from "./radiance-jobs.ts";
 import {
   audioGuideSourceForAccount,
   referenceExistsForAccount,
@@ -771,14 +772,16 @@ export function createGenerationSubmission({
       items,
       startedAt: body.startedAt,
     });
-    setTimeout(
-      () =>
-        runJob(id, body, {
-          store,
-          prepare: body.autoUpscale ? (graph) => smartUpscalePrepare(graph, body) : null,
-        }).catch(() => null),
-      0,
-    );
+    setTimeout(() => {
+      const placement = workerById(body.comfyBackend);
+      const run =
+        placement && isRadianceWorker(placement)
+          ? runRadianceJob(id, body, placement, { store })
+          : runJob(id, body, {
+              prepare: body.autoUpscale ? (graph) => smartUpscalePrepare(graph, body) : null,
+            });
+      void run.catch(() => null);
+    }, 0);
     return { status: 200, payload: { jobId: id, items, revision: galleryRevisionValue() } };
   }
 
