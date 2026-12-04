@@ -7,22 +7,15 @@ import path from "node:path";
 
 import { isCivitaiHost } from "../../shared/civitai.ts";
 import { civitaiJson, limitedBody } from "../civitai/access.ts";
-import { type CivitaiVersion, civitaiLink, versionResource } from "../civitai/import.ts";
+import { versionResource } from "../civitai/import.ts";
+import { type CivitaiModel, civitaiModelVersion } from "../civitai/model-version.ts";
 import { type HfFile, type HfRequest, hfFetch, hfRevision } from "../hf-access.ts";
 import { civitaiAvailability } from "./availability.ts";
 import { catalogueKinds } from "./catalogue.ts";
 import { civitaiOffers, hfOffers } from "./offers.ts";
 
-export type CivitaiModel = {
-  description?: string;
-  id?: number;
-  mode?: string;
-  modelVersions?: CivitaiVersion[];
-  name?: string;
-  nsfw?: boolean;
-  nsfwLevel?: number;
-  type?: string;
-};
+export type { CivitaiModel } from "../civitai/model-version.ts";
+
 type CivitaiOptions = {
   familiesOf?: (base: string) => readonly string[];
   gguf?: boolean;
@@ -110,26 +103,7 @@ export async function resolveCivitaiModel(
     gguf = false,
   }: CivitaiOptions = {},
 ) {
-  const { id, versionId } = civitaiLink(value, "models");
-  const model = (await json(`models/${id}`)) as CivitaiModel | null;
-  if (!model || Number(model.id) !== id) throw new Error("That Civitai model is unavailable.");
-  const versions = Array.isArray(model.modelVersions) ? model.modelVersions : [];
-  const chosenId = versionId || versions[0]?.id;
-  if (!chosenId) throw new Error("This model has no available versions.");
-  const fetched = (await json(`model-versions/${chosenId}`)) as CivitaiVersion;
-  if (Number(fetched?.modelId ?? id) !== id)
-    throw new Error("That version belongs to another model. Check the link.");
-  const version = {
-    ...fetched,
-    modelId: id,
-    model: {
-      ...fetched?.model,
-      name: fetched?.model?.name || model.name,
-      type: fetched?.model?.type || model.type,
-      mode: model.mode ?? fetched?.model?.mode,
-      nsfw: model.nsfw ?? fetched?.model?.nsfw,
-    },
-  };
+  const { id, model, version, versions } = await civitaiModelVersion(value, json);
   const resource = versionResource(version, null, { now });
   let freeAlternative;
   if (resource.unavailable && ["paid", "early-access"].includes(resource.unavailable.reason)) {

@@ -1,18 +1,17 @@
 import { isCivitaiHost } from "../../shared/civitai.ts";
 import { civitaiJson } from "../civitai/access.ts";
 import {
-  type CivitaiVersion,
   civitaiFileSpec,
   civitaiLink,
   civitaiModelFiles,
   versionResource,
 } from "../civitai/import.ts";
+import { civitaiModelVersion } from "../civitai/model-version.ts";
 import { hfFetch, hfRevision } from "../hf-access.ts";
 import { loraCatalogue } from "../lora/info.ts";
 import { downloadState, existingCopy, startDownload } from "../model/downloads.ts";
 import { refreshWorkerModels, workerInventory, workerModelFile } from "../worker-models.ts";
 import { civitaiAvailability } from "./availability.ts";
-import type { CivitaiModel } from "./sources.ts";
 
 type CatalogueEntry = {
   file: string;
@@ -87,18 +86,7 @@ export async function resolveModelLink(
     throw new Error("Paste a Civitai model or Hugging Face file link.");
   }
   if (isCivitaiHost(url.hostname)) {
-    const { id, versionId } = civitaiLink(value, "models");
-    let version: CivitaiVersion | undefined;
-    if (versionId) version = (await json(`model-versions/${versionId}`)) as CivitaiVersion;
-    else {
-      const model = (await json(`models/${id}`)) as CivitaiModel;
-      const first = model.modelVersions?.[0];
-      if (first)
-        version = { ...first, modelId: model.id, model: { name: model.name, type: model.type } };
-    }
-    if (!version) throw new Error("This model has no available versions.");
-    if (Number(version.modelId) !== id)
-      throw new Error("That version belongs to another model. Check the link.");
+    const { version } = await civitaiModelVersion(value, json);
     if (exact) {
       const files = civitaiModelFiles(version);
       const file = exact.sha256

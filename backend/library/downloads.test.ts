@@ -1,30 +1,10 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import test from "node:test";
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-library-downloads-"));
-process.env.STUDIO_DATA_DIR = path.join(dir, "data");
-fs.mkdirSync(path.join(dir, "data", "library"), { recursive: true });
-fs.writeFileSync(
-  path.join(dir, "data", "library", "catalogue.json"),
-  JSON.stringify({
-    version: 1,
-    layers: {
-      provider: {
-        "civitai:17:3": {
-          id: "civitai:17:3",
-          file: "style.safetensors",
-          folder: "loras",
-          url: "https://civitai.com/api/download/models/17",
-        },
-      },
-    },
-  }),
-);
+import { temporaryFolder } from "../fixtures/temporary.ts";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-library-downloads-");
 const { resolveCatalogueInstall, resolveModelLink } = await import("./downloads.ts");
-test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 test("an install uses the pinned variant's checksum and preserves the catalogue name", async () => {
   const file = (id: number, digest: string, primary: boolean) => ({
@@ -40,12 +20,10 @@ test("an install uses the pinned variant's checksum and preserves the catalogue 
     sha256: "b".repeat(64),
     links: { civitaiCom: "https://civitai.com/models/9?modelVersionId=17" },
   };
-  const json = async () => ({
-    id: 17,
-    modelId: 9,
-    model: { type: "LORA" },
-    files: [file(3, "a", true), file(4, "b", false)],
-  });
+  const json = async (pathname: string) =>
+    pathname === "models/9"
+      ? { id: 9, type: "LORA" }
+      : { id: 17, modelId: 9, files: [file(3, "a", true), file(4, "b", false)] };
   const spec = await resolveCatalogueInstall(entry, { json });
   assert.equal(spec.id, "civitai:17:4");
   assert.equal(spec.file, entry.file);
@@ -82,28 +60,41 @@ test("Hugging Face preview pins a revision and requires the published checksum",
     await assert.rejects(resolveModelLink(url), /without credentials/);
 });
 
+const model = { id: 9, name: "Style", type: "LORA", modelVersions: [{ id: 17 }] };
+const version = {
+  id: 17,
+  modelId: 9,
+  files: [{ id: 3, type: "Model", name: "style.safetensors", hashes: { SHA256: "c".repeat(64) } }],
+};
+
 test("Civitai alternate-domain model pages resolve their latest version with model type intact", async () => {
   const result = await resolveModelLink("https://civitai.red/models/9", "vae", {
-    json: async () => ({
-      id: 9,
-      name: "Style",
-      type: "LORA",
-      modelVersions: [
-        {
-          id: 17,
-          files: [
-            { id: 3, type: "Model", name: "style.safetensors", hashes: { SHA256: "c".repeat(64) } },
-          ],
-        },
-      ],
-    }),
+    json: async (pathname) => {
+      if (pathname === "models/9") return model;
+      assert.equal(pathname, "model-versions/17");
+      return version;
+    },
   });
   assert.equal(result.folder, "loras");
   assert.match(result.url, /models\/17\?/);
   await assert.rejects(
     resolveModelLink("https://civitai.com/models/9?modelVersionId=18", "loras", {
-      json: async () => ({ id: 18, modelId: 10 }),
+      json: async (pathname) => (pathname === "models/9" ? model : { id: 18, modelId: 10 }),
     }),
     /another model/,
   );
+});
+
+test("Civitai model links refuse archived models with or without a pinned version", async () => {
+  for (const query of ["", "?modelVersionId=17"]) {
+    await assert.rejects(
+      resolveModelLink(`https://civitai.com/models/9${query}`, "loras", {
+        json: async (pathname) =>
+          pathname === "models/9"
+            ? { ...model, mode: "Archived", modelVersions: [version] }
+            : { ...version, model: { type: "LORA" } },
+      }),
+      /creator archived this model/,
+    );
+  }
 });

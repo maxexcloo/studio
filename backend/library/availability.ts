@@ -5,7 +5,7 @@
  */
 export type UnavailabilityReason = "paid" | "early-access" | "licence" | "no-checksum";
 type DownloadModel = { mode?: string };
-export type DownloadVersion = {
+type DownloadVersion = {
   availability?: unknown;
   earlyAccessConfig?: { chargeForDownload?: boolean; downloadPrice?: unknown } | null;
   earlyAccessDeadline?: unknown;
@@ -16,7 +16,7 @@ export type DownloadVersion = {
   status?: string;
   usageControl?: string | null;
 };
-export type DownloadFile = { hashes?: { SHA256?: string } | null };
+type DownloadFile = { hashes?: { SHA256?: string } | null };
 type Availability =
   | { available: true }
   | { available: false; reason: UnavailabilityReason; note: string };
