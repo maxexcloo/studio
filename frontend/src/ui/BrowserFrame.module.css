@@ -37,6 +37,10 @@
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+.body:has(> .document):not(:has(> .navigation, > .actions)) {
+  padding-bottom: 0;
+}
+
 .document {
   position: relative;
   display: flex;
