@@ -18,13 +18,8 @@
 
 .origin {
   aspect-ratio: 1;
-  background: none;
   block-size: var(--space-8);
-  border: 0;
-  border-radius: var(--radius-s);
   flex: none;
-  overflow: hidden;
-  padding: var(--space-0);
 }
 
 /* A run's results in one contained row; it wraps where there is room. */

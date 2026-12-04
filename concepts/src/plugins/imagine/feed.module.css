@@ -7,6 +7,16 @@
   white-space: nowrap;
 }
 
+/* Start-aligned in a fixed box, so the summary changing never moves anything in the bar. */
+.summary {
+  display: flex;
+  inline-size: calc(var(--space-16) * 2);
+}
+
+.summary > * {
+  justify-content: flex-start;
+}
+
 .stream {
   color: var(--color-text);
   display: grid;
@@ -54,34 +64,8 @@
   inline-size: 100%;
 }
 
-.tile[data-selected]::after {
-  border: calc(var(--space-px) * 3) solid var(--color-accent);
-  border-radius: inherit;
-  content: "";
-  inset: 0;
-  pointer-events: none;
-  position: absolute;
-}
-
-.press {
-  background: none;
-  block-size: 100%;
-  border: 0;
-  display: block;
-  inline-size: 100%;
-  padding: var(--space-0);
-  transition-duration: var(--duration-fast);
-  transition-property: opacity, scale;
-  transition-timing-function: var(--ease-standard);
-}
-
-.press:enabled:active {
-  opacity: 0.85;
-  scale: 0.97;
-  transition-duration: var(--duration-instant);
-}
-
 /* Placeholder breathing until the first partial arrives, then partials sharpen in steps. */
+.tile[data-status="queued"]::before,
 .tile[data-status="waiting"]::before,
 .tile[data-status="running"]::before {
   animation: breathe var(--duration-loop) var(--ease-standard) infinite alternate;
@@ -141,9 +125,7 @@
   transition-timing-function: linear;
 }
 
-.status,
-.badge,
-.liked {
+.status {
   background: var(--color-media-glass);
   border-radius: var(--radius-full);
   font-size: var(--text-caption);
@@ -153,16 +135,6 @@
   padding: var(--space-px) var(--space-2);
   pointer-events: none;
   position: absolute;
-}
-
-.badge {
-  inset: var(--space-2) auto auto var(--space-2);
-}
-
-.liked {
-  display: flex;
-  inset: var(--space-2) var(--space-2) auto auto;
-  padding: var(--space-1);
 }
 
 .corner {
@@ -241,12 +213,7 @@
 .chip,
 .pick {
   aspect-ratio: 1;
-  background: none;
-  border: 0;
-  border-radius: var(--radius-s);
   flex: none;
-  overflow: hidden;
-  padding: var(--space-0);
 }
 
 .chip {

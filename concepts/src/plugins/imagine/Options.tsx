@@ -6,16 +6,19 @@ import {
   Field,
   FormGroup,
   FormRow,
+  Icon,
   IconButton,
-  Media,
   Menu,
+  Segmented,
   Sheet,
   Stack,
   Switch,
+  Tile,
 } from "@/kit";
 import { catalogue, type MediaItem } from "@/media/catalogue";
+import { type Aspect, JOB_DEFAULTS, type JobSettings } from "@/media/jobs";
 
-import { type Aspect, DEFAULTS, type Job, type Settings } from "./jobs";
+import type { Result } from "./results";
 
 import styles from "./feed.module.css";
 
@@ -24,7 +27,7 @@ export type Mode = "chat" | "imagine";
 /** Composer state shared by the bar and its options. */
 export function useComposer() {
   const [mode, setMode] = useState<Mode>("imagine");
-  const [settings, setSettings] = useState<Settings>(DEFAULTS);
+  const [settings, setSettings] = useState<JobSettings>(JOB_DEFAULTS);
   const [refs, setRefs] = useState<MediaItem[]>([]);
   return { mode, refs, setMode, setRefs, setSettings, settings };
 }
@@ -50,23 +53,26 @@ type OptionsProps = {
   composer: ComposerState;
   live?: { enabled: boolean; onChange: (enabled: boolean) => void };
   onClearTarget?: () => void;
-  target?: Job;
+  target?: Result;
 };
 
 /** The bar's options, shown while it is expanded: every generation setting one step away. */
 export function Options({ composer, live, onClearTarget, target }: OptionsProps) {
   const { mode, refs, setMode, setRefs, setSettings, settings } = composer;
   const [sheet, setSheet] = useState<"advanced" | "refs">();
-  const update = (change: Partial<Settings>) => setSettings({ ...settings, ...change });
+  const update = (change: Partial<JobSettings>) => setSettings({ ...settings, ...change });
 
   return (
     <div className={styles.contents} data-nowrap>
-      <Button
-        icon={mode === "chat" ? "chat" : "imagine"}
-        onPress={() => setMode(mode === "chat" ? "imagine" : "chat")}
-      >
-        {mode === "chat" ? "Chat" : "Imagine"}
-      </Button>
+      <Segmented
+        label="Mode"
+        onChange={(next) => setMode(next as Mode)}
+        segments={[
+          { icon: "imagine", id: "imagine", label: "Imagine" },
+          { icon: "chat", id: "chat", label: "Chat" },
+        ]}
+        value={mode}
+      />
       {mode === "chat" ? (
         <Menu
           actions={[{ icon: "check", id: "qwen", label: "Qwen 3 · Can Generate" }]}
@@ -78,7 +84,7 @@ export function Options({ composer, live, onClearTarget, target }: OptionsProps)
         <>
           {target && (
             <Button icon="close" onPress={onClearTarget}>
-              {`Editing ${target.item.title}`}
+              {`Editing ${target.item?.title}`}
             </Button>
           )}
           <Menu
@@ -107,15 +113,14 @@ export function Options({ composer, live, onClearTarget, target }: OptionsProps)
             <Button>{`×${settings.count}`}</Button>
           </Menu>
           {refs.map((item) => (
-            <button
-              aria-label={`Remove reference ${item.title}`}
-              className={styles.chip}
-              key={item.id}
-              onClick={() => setRefs(refs.filter((ref) => ref !== item))}
-              type="button"
-            >
-              <Media item={item} />
-            </button>
+            <div className={styles.chip} key={item.id}>
+              <Tile
+                badge={<Icon name="close" size="small" />}
+                item={item}
+                label={`Remove reference ${item.title}`}
+                onPress={() => setRefs(refs.filter((ref) => ref !== item))}
+              />
+            </div>
           ))}
           <IconButton icon="attach" label="Add References" onPress={() => setSheet("refs")} />
         </>
@@ -167,15 +172,14 @@ function ReferenceSheet({
             .filter((item) => item.kind === "image")
             .slice(0, 24)
             .map((item) => (
-              <button
-                aria-label={item.title}
-                className={styles.pick}
-                key={item.id}
-                onClick={() => pick(item)}
-                type="button"
-              >
-                <Media item={item} />
-              </button>
+              <div className={styles.pick} key={item.id}>
+                <Tile
+                  badge={null}
+                  item={item}
+                  label={`Select ${item.title}`}
+                  onPress={() => pick(item)}
+                />
+              </div>
             ))}
         </div>
       </Stack>

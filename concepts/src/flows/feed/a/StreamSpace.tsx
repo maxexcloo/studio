@@ -1,103 +1,100 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { BottomBar, IconButton, Surface, TopBar, Viewer } from "@/kit";
+import { BottomBar, IconButton, Surface, TopBar, useScrollOwner, Viewer } from "@/kit";
+import { type Job, readQueue, useJobs } from "@/media/jobs";
 import { Actions } from "@/plugins/imagine/Actions";
-import { Bar, focusPrompt } from "@/plugins/imagine/Bar";
+import { Bar } from "@/plugins/imagine/Bar";
 import { Bubble } from "@/plugins/imagine/Bubble";
-import {
-  extendRun,
-  generate,
-  type Run,
-  runs,
-  snapshot,
-  useFocusRequest,
-  useJobs,
-} from "@/plugins/imagine/jobs";
 import { useComposer } from "@/plugins/imagine/Options";
 import { Queue } from "@/plugins/imagine/Queue";
-import { caption, Tile } from "@/plugins/imagine/Tile";
+import { caption, findResult, finished, iterate, resultsOf } from "@/plugins/imagine/results";
+import { ResultTile } from "@/plugins/imagine/ResultTile";
+import { timeline, useFocusRequest, useSession } from "@/plugins/imagine/session";
 
 import styles from "./stream.module.css";
 import shared from "@/plugins/imagine/feed.module.css";
+
+type StreamProps = { children: ReactNode; focus?: string; sent: number };
+
+/** The stream's content: it returns to the top when the focus changes or new work is sent. */
+function Stream({ children, focus, sent }: StreamProps) {
+  const owner = useScrollOwner();
+  useEffect(() => {
+    owner?.current?.scrollTo({ top: 0 });
+  }, [owner, focus]);
+  useEffect(() => {
+    owner?.current?.scrollTo({ behavior: "smooth", top: 0 });
+  }, [owner, sent]);
+  return <div className={shared.stream}>{children}</div>;
+}
 
 /**
  * A: the Grok Imagine stream. Newest work streams in at the top as you type; tap any result
  * to focus it in place, iterate with one tap, and scroll for endless variations.
  */
 export default function StreamSpace() {
-  const { entries, jobs } = useJobs();
+  const jobs = useJobs();
+  const { messages } = useSession();
   const composer = useComposer();
   const [trail, setTrail] = useState<string[]>([]);
   const [target, setTarget] = useState<string>();
   const [live, setLive] = useState(true);
   const [viewer, setViewer] = useState(false);
-  useFocusRequest((id) => {
-    setTrail([id]);
-    setTarget(id);
+  const [sent, setSent] = useState(0);
+  useFocusRequest((key) => {
+    setTrail([key]);
+    setTarget(key);
   });
-  const top = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const focus = trail.at(-1);
-  const focused = focus ? jobs[focus] : undefined;
-  const children = runs(entries)
-    .filter((run) => focus && run.parent === focus)
-    .toReversed();
+  const focused = findResult(jobs, focus);
+  const children = jobs.filter((job) => focus && job.parent === focus).toReversed();
 
-  const open = (id: string) => {
-    setTrail([...trail, id]);
-    setTarget(id);
+  const open = (key: string) => {
+    setTrail([...trail, key]);
+    setTarget(key);
   };
   const back = () => {
     const rest = trail.slice(0, -1);
     setTrail(rest);
     setTarget(rest.at(-1));
   };
-  const toTop = () =>
-    top.current?.closest("[data-scroll-owner]")?.scrollTo({ behavior: "smooth", top: 0 });
-  useEffect(() => {
-    top.current?.closest("[data-scroll-owner]")?.scrollTo({ top: 0 });
-  }, [focus]);
 
   // Endless variations: reaching the end of a focused result asks for four more.
   useEffect(() => {
     const element = end.current;
-    if (!element || !focus) return;
+    if (!element || !finished(focused)) return;
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry?.isIntersecting) return;
-      const now = snapshot();
-      const vary = runs(now.entries).find((run) => run.parent === focus && run.action === "vary");
-      const busy = vary?.jobs.some((id) => now.jobs[id]?.status !== "done");
-      if (busy || !focused || focused.status !== "done") return;
-      if (vary) extendRun(vary.id, 4);
-      else
-        generate({
-          action: "vary",
-          parent: focus,
-          prompt: focused.item.title,
-          settings: composer.settings,
-        });
+      const busy = readQueue().jobs.some(
+        (job) =>
+          job.parent === focused.key &&
+          job.action === "vary" &&
+          job.status !== "done" &&
+          job.status !== "failed",
+      );
+      if (!busy) iterate(focused, "vary");
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [focus, focused, composer.settings]);
+  }, [focused]);
 
-  const grid = (run: Run) => (
-    <section className={shared.run} key={run.id}>
+  const grid = (job: Job) => (
+    <section className={shared.run} key={job.id}>
       <header className={shared.caption}>
-        <strong>{run.draft ? "Live Preview" : run.prompt}</strong>
-        <span>{run.draft ? `Follows your typing · ${caption(run)}` : caption(run)}</span>
+        <strong>{job.draft ? "Live Preview" : job.prompt}</strong>
+        <span>
+          {job.draft ? `Follows your typing · ${caption(job, jobs)}` : caption(job, jobs)}
+        </span>
       </header>
       <div className={styles.tiles}>
-        {run.jobs.map(
-          (id) =>
-            jobs[id] && (
-              <Tile
-                job={jobs[id]}
-                key={id}
-                onPress={jobs[id].status === "done" ? () => open(id) : undefined}
-              />
-            ),
-        )}
+        {resultsOf(job).map((result) => (
+          <ResultTile
+            key={result.key}
+            onPress={finished(result) ? () => open(result.key) : undefined}
+            result={result}
+          />
+        ))}
       </div>
     </section>
   );
@@ -112,8 +109,8 @@ export default function StreamSpace() {
             onClearTarget={() => setTarget(undefined)}
             onLiveChange={setLive}
             preview
-            onSent={() => !focus && toTop()}
-            target={target ? jobs[target] : undefined}
+            onSent={() => !focus && setSent(sent + 1)}
+            target={findResult(jobs, target)}
           />
         </BottomBar>
       }
@@ -123,28 +120,17 @@ export default function StreamSpace() {
         <TopBar
           actions={<Queue />}
           leading={focus && <IconButton icon="back" label="Back" onPress={back} />}
-          title={focused ? focused.item.title : "Imagine"}
+          title={focused?.item?.title ?? "Imagine"}
         />
       }
     >
-      <div className={shared.stream} ref={top}>
-        {focused ? (
+      <Stream focus={focus} sent={sent}>
+        {finished(focused) ? (
           <>
             <div className={styles.hero}>
-              <Tile
-                full
-                job={focused}
-                label={`${focused.item.title}, open full screen`}
-                onPress={() => setViewer(true)}
-              />
+              <ResultTile full onPress={() => setViewer(true)} result={focused} />
             </div>
-            <Actions
-              job={focused}
-              onEdit={() => {
-                setTarget(focused.id);
-                focusPrompt();
-              }}
-            />
+            <Actions onEdit={() => setTarget(focused.key)} result={focused} />
             {children.map(grid)}
             <div className={styles.sentinel} ref={end}>
               Scroll for more variations
@@ -158,15 +144,15 @@ export default function StreamSpace() {
             />
           </>
         ) : (
-          entries.map((entry) =>
-            entry.type === "message" ? (
+          timeline(jobs, messages).map((entry) =>
+            "role" in entry ? (
               <Bubble key={entry.id} message={entry} />
             ) : entry.draft ? null : (
               grid(entry)
             ),
           )
         )}
-      </div>
+      </Stream>
     </Surface>
   );
 }

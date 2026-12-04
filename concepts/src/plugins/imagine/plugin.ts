@@ -1,6 +1,7 @@
 import { definePlugin } from "@/core";
 
 export default definePlugin({
+  description: "The composer for images and videos",
   id: "imagine",
   itemActions: [
     {

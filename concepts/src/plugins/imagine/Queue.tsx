@@ -1,44 +1,44 @@
 import { useState } from "react";
 
 import { Button, FormGroup, FormRow, IconButton, Menu, Sheet, Stack, State, Switch } from "@/kit";
+import { cancelJob, moveJobToFront, pauseJobs, retryJob, useQueue } from "@/media/jobs";
 
-import {
-  cancel,
-  cancelWaiting,
-  clearFailed,
-  moveToFront,
-  retry,
-  type Run,
-  setPaused,
-  useJobs,
-} from "./jobs";
+import { findResult } from "./results";
+import { useSession } from "./session";
+
+import styles from "./feed.module.css";
 
 /**
  * The queue's summary where the work appears (a quiet pill in the top bar) and its full
  * controls one step away in a sheet: pause, reorder, cancel, retry and clear.
  */
 export function Queue() {
-  const { entries, jobs, paused, queue } = useJobs();
+  const { jobs, line, paused } = useQueue();
+  const { upscales } = useSession();
   const [open, setOpen] = useState(false);
-  const all = Object.values(jobs);
-  const running = all.filter((job) => job.status === "running");
-  const failed = all.filter((job) => job.status === "failed");
-  const upscales = all.filter((job) => job.upscale);
-  const prompt = (runId: string) =>
-    entries.find((entry): entry is Run => entry.id === runId)?.prompt ?? "Untitled";
+  const running = jobs.filter((job) => job.status === "running" || job.status === "waiting");
+  const failed = jobs.filter((job) => job.status === "failed");
+  const prompt = (id: string) => jobs.find((job) => job.id === id)?.prompt ?? "Untitled";
   const label = paused
     ? "Paused"
-    : running.length + queue.length > 0
-      ? `${running.length + queue.length} in Progress`
+    : running.length + line.length > 0
+      ? `${running.length + line.length} in Progress`
       : failed.length > 0
         ? `${failed.length} Failed`
         : "Queue";
 
   return (
     <>
-      <Button icon={paused ? "pause" : undefined} onPress={() => setOpen(true)} variant="plain">
-        {label}
-      </Button>
+      <span className={styles.summary}>
+        <Button
+          icon={paused ? "pause" : undefined}
+          onPress={() => setOpen(true)}
+          variant="plain"
+          wide
+        >
+          {label}
+        </Button>
+      </span>
       <Sheet detents={[0.6, 1]} isOpen={open} onOpenChange={setOpen} title="Queue">
         <Stack gap={6}>
           <FormGroup
@@ -46,9 +46,9 @@ export function Queue() {
               paused ? "Nothing new starts until you resume; running work finishes." : undefined
             }
           >
-            <Switch isSelected={paused} label="Pause All" onChange={setPaused} />
+            <Switch isSelected={paused} label="Pause All" onChange={pauseJobs} />
           </FormGroup>
-          {running.length + queue.length + failed.length === 0 && (
+          {running.length + line.length + failed.length === 0 && (
             <State
               description="New work appears here and where it will land in the feed."
               kind="empty"
@@ -60,19 +60,19 @@ export function Queue() {
             <FormGroup title="Running">
               {running.map((job) => (
                 <FormRow
-                  detail={`${Math.round(job.progress * 100)}% · ${job.item.kind}`}
+                  detail={`${Math.round(job.progress * 100)}% · ${job.kind}`}
                   key={job.id}
-                  label={prompt(job.runId)}
+                  label={job.prompt}
                 >
-                  <IconButton icon="close" label="Cancel" onPress={() => cancel(job.id)} />
+                  <IconButton icon="close" label="Cancel" onPress={() => cancelJob(job.id)} />
                 </FormRow>
               ))}
             </FormGroup>
           )}
-          {queue.length > 0 && (
+          {line.length > 0 && (
             <FormGroup title="Waiting">
-              {queue.map((id, index) => (
-                <FormRow detail={`${index + 1} in line`} key={id} label={prompt(jobs[id]!.runId)}>
+              {line.map((id, index) => (
+                <FormRow detail={`${index + 1} in line`} key={id} label={prompt(id)}>
                   <Menu
                     actions={[
                       { icon: "send", id: "front", label: "Move to Front" },
@@ -84,7 +84,7 @@ export function Queue() {
                         section: true,
                       },
                     ]}
-                    onAction={(action) => (action === "front" ? moveToFront(id) : cancel(id))}
+                    onAction={(action) => (action === "front" ? moveJobToFront(id) : cancelJob(id))}
                   >
                     <IconButton icon="more" label="Job Actions" />
                   </Menu>
@@ -95,33 +95,40 @@ export function Queue() {
           {failed.length > 0 && (
             <FormGroup title="Failed">
               {failed.map((job) => (
-                <FormRow detail={job.error} key={job.id} label={prompt(job.runId)}>
-                  <Button onPress={() => retry(job.id)} variant="plain">
+                <FormRow detail={job.error} key={job.id} label={job.prompt}>
+                  <Button onPress={() => retryJob(job.id)} variant="plain">
                     Retry
                   </Button>
                 </FormRow>
               ))}
             </FormGroup>
           )}
-          {upscales.length > 0 && (
+          {upscales.size > 0 && (
             <FormGroup
               footer="Upscales start once Radiance supports them; nothing is lost meanwhile."
               title="Upscales"
             >
-              {upscales.map((job) => (
+              {[...upscales].map((key) => (
                 <FormRow
                   detail="Waiting for Radiance upscales"
-                  key={job.id}
-                  label={job.item.title}
+                  key={key}
+                  label={findResult(jobs, key)?.item?.title ?? "Removed"}
                 />
               ))}
             </FormGroup>
           )}
           <Stack direction="row" gap={2} wrap>
-            <Button isDisabled={queue.length === 0} onPress={cancelWaiting} variant="danger">
+            <Button
+              isDisabled={line.length === 0}
+              onPress={() => line.forEach(cancelJob)}
+              variant="danger"
+            >
               Cancel Waiting
             </Button>
-            <Button isDisabled={failed.length === 0} onPress={clearFailed}>
+            <Button
+              isDisabled={failed.length === 0}
+              onPress={() => failed.forEach((job) => cancelJob(job.id))}
+            >
               Clear Failed
             </Button>
           </Stack>

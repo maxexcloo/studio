@@ -1,4 +1,4 @@
-import type { Message } from "./jobs";
+import type { Message } from "./session";
 
 import styles from "./feed.module.css";
 

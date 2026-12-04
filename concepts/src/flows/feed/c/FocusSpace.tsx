@@ -1,23 +1,22 @@
 import { useState } from "react";
 
-import { ItemActions } from "@/core";
-import { BottomBar, IconButton, Menu, Stage, State, Surface, TopBar } from "@/kit";
-import { iterate } from "@/plugins/imagine/Actions";
-import { Bar, focusPrompt } from "@/plugins/imagine/Bar";
+import { ItemActions, useHost } from "@/core";
+import { BottomBar, IconButton, IconToggle, Menu, Stage, State, Surface, TopBar } from "@/kit";
+import { keepDraft, useJobs } from "@/media/jobs";
+import { Bar } from "@/plugins/imagine/Bar";
 import { Bubble } from "@/plugins/imagine/Bubble";
-import {
-  commit,
-  type Job,
-  like,
-  type Message,
-  runs,
-  upscale,
-  useFocusRequest,
-  useJobs,
-} from "@/plugins/imagine/jobs";
 import { useComposer } from "@/plugins/imagine/Options";
 import { Queue } from "@/plugins/imagine/Queue";
-import { Tile } from "@/plugins/imagine/Tile";
+import {
+  findResult,
+  type Finished,
+  finished,
+  iterate,
+  type Result,
+  resultsOf,
+} from "@/plugins/imagine/results";
+import { ResultTile } from "@/plugins/imagine/ResultTile";
+import { queueUpscale, toggleLike, useFocusRequest, useSession } from "@/plugins/imagine/session";
 
 import styles from "./focus.module.css";
 import shared from "@/plugins/imagine/feed.module.css";
@@ -27,68 +26,60 @@ import shared from "@/plugins/imagine/feed.module.css";
  * it, new work gathers in a tray above the bar, and finished work joins the stack you swipe.
  */
 export default function FocusSpace() {
-  const { entries, jobs } = useJobs();
+  const jobs = useJobs();
+  const { liked, messages, upscales } = useSession();
+  const { focusComposer } = useHost();
   const composer = useComposer();
   const [current, setCurrent] = useState<string>();
   const [target, setTarget] = useState<string>();
   const [follow, setFollow] = useState<string>();
   const [live, setLive] = useState(true);
-  useFocusRequest((id) => {
-    setCurrent(id);
-    setTarget(id);
+  useFocusRequest((key) => {
+    setCurrent(key);
+    setTarget(key);
   });
 
   // Oldest first: finished work joins the end of the stack.
-  const order = entries.toReversed().flatMap((entry) => (entry.type === "run" ? entry.jobs : []));
-  const drafts = new Set(
-    runs(entries)
-      .filter((run) => run.draft)
-      .map((run) => run.id),
-  );
-  const done = order
-    .map((id) => jobs[id])
-    .filter((job): job is Job => job?.status === "done" && !drafts.has(job.runId));
+  const order = jobs.toReversed().flatMap(resultsOf);
+  const done = order.filter((result): result is Finished => finished(result) && !result.job.draft);
+  const recent = new Set(done.slice(-8).map((result) => result.key));
   const tray = order
-    .map((id) => jobs[id]!)
-    .filter((job) => job.status !== "done" || drafts.has(job.runId) || done.slice(-8).includes(job))
+    .filter((result) => result.job.status !== "done" || result.job.draft || recent.has(result.key))
     .toReversed();
-  const messages = entries
-    .filter((entry): entry is Message => entry.type === "message")
-    .slice(0, 2)
-    .toReversed();
+  const chat = messages.slice(0, 2).toReversed();
 
-  // A run just sent is followed: its first finished result comes to the front, once.
-  const arrived = follow && done.find((job) => job.runId === follow);
+  // A job just sent is followed: its first finished result comes to the front, once.
+  const arrived = follow && done.find((result) => result.job.id === follow);
   if (arrived) {
     setFollow(undefined);
-    setCurrent(arrived.id);
+    setCurrent(arrived.key);
   }
   const index = Math.max(
     0,
-    current ? done.findIndex((job) => job.id === current) : done.length - 1,
+    current ? done.findIndex((result) => result.key === current) : done.length - 1,
   );
-  const job = done[index];
+  const result = done[index];
 
-  const start = (action: Parameters<typeof iterate>[1]) => job && setFollow(iterate(job, action));
+  const start = (action: Parameters<typeof iterate>[1]) =>
+    result && setFollow(iterate(result, action));
   // A live preview result joins the stack once chosen.
-  const keep = (item: Job) => {
-    const run = runs(entries).find((candidate) => candidate.id === item.runId);
-    if (run?.draft) commit(run.id, run.prompt);
-    setCurrent(item.id);
+  const keep = ({ job, key }: Result) => {
+    if (job.draft) keepDraft(job.id);
+    setCurrent(key);
   };
 
   return (
     <Surface
       bottom={
         <BottomBar>
-          <div className={shared.tray} role="list" aria-label="Recent Work">
+          <div aria-label="Recent Work" className={shared.tray} role="list">
             {tray.map((item) => (
-              <div className={shared.thumb} key={item.id} role="listitem">
-                <Tile
+              <div className={shared.thumb} key={item.key} role="listitem">
+                <ResultTile
                   fill
-                  job={item}
-                  onPress={item.status === "done" ? () => keep(item) : undefined}
-                  selected={item.id === job?.id}
+                  onPress={finished(item) ? () => keep(item) : undefined}
+                  result={item}
+                  selected={item.key === result?.key}
                 />
               </div>
             ))}
@@ -98,24 +89,24 @@ export default function FocusSpace() {
             live={live}
             onClearTarget={() => setTarget(undefined)}
             onLiveChange={setLive}
-            onSent={(runId) => runId && setFollow(runId)}
-            target={target ? jobs[target] : undefined}
+            onSent={(jobId) => jobId && setFollow(jobId)}
+            target={findResult(jobs, target)}
           />
         </BottomBar>
       }
       edgeToEdge
       label="Imagine"
-      top={<TopBar actions={<Queue />} title={job?.item.title ?? "Imagine"} tone="media" />}
+      top={<TopBar actions={<Queue />} title={result?.item.title ?? "Imagine"} tone="media" />}
     >
       <div className={styles.focus}>
-        {job ? (
+        {result ? (
           <Stage
             axis="y"
             index={index}
-            items={done.map((result) => ({ ...result.item, id: result.id }))}
+            items={done.map(({ item, key }) => ({ ...item, id: key }))}
             keyboard
             label="Results"
-            onIndexChange={(next) => setCurrent(done[next]?.id)}
+            onIndexChange={(next) => setCurrent(done[next]?.key)}
           />
         ) : (
           <State
@@ -124,29 +115,30 @@ export default function FocusSpace() {
             title="Nothing Yet"
           />
         )}
-        {job && (
+        {result && (
           <div aria-label="Iterate" className={styles.rail} role="toolbar">
             <IconButton icon="sparkle" label="Vary" onPress={() => start("vary")} tone="media" />
             <IconButton
               icon="chat"
               label="Edit"
               onPress={() => {
-                setTarget(job.id);
-                focusPrompt();
+                setTarget(result.key);
+                focusComposer();
               }}
               tone="media"
             />
             <IconButton
               icon="imagine"
-              label={job.item.kind === "video" ? "Extend" : "Animate"}
-              onPress={() => start(job.item.kind === "video" ? "extend" : "animate")}
+              label={result.item.kind === "video" ? "Extend" : "Animate"}
+              onPress={() => start(result.item.kind === "video" ? "extend" : "animate")}
               tone="media"
             />
-            <IconButton
+            <IconToggle
               icon="heart"
-              label={job.liked ? "Unlike" : "Like"}
-              onPress={() => like(job.id)}
-              tone={job.liked ? "primary" : "media"}
+              isSelected={liked.has(result.key)}
+              label="Like"
+              onChange={() => toggleLike(result.key)}
+              tone={liked.has(result.key) ? "primary" : "media"}
             />
             <Menu
               actions={[
@@ -154,19 +146,19 @@ export default function FocusSpace() {
                 {
                   icon: "expand",
                   id: "upscale",
-                  label: job.upscale ? "Upscale Queued" : "Upscale Later",
+                  label: upscales.has(result.key) ? "Upscale Queued" : "Upscale Later",
                 },
               ]}
-              onAction={(id) => (id === "remix" ? start("remix") : upscale(job.id))}
+              onAction={(id) => (id === "remix" ? start("remix") : queueUpscale(result.key))}
             >
               <IconButton icon="plus" label="More Iterations" tone="media" />
             </Menu>
-            <ItemActions item={job.item} />
+            <ItemActions item={result.item} />
           </div>
         )}
-        {composer.mode === "chat" && messages.length > 0 && (
+        {composer.mode === "chat" && chat.length > 0 && (
           <div className={styles.messages}>
-            {messages.map((message) => (
+            {chat.map((message) => (
               <Bubble key={message.id} message={message} />
             ))}
           </div>

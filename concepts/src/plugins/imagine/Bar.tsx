@@ -1,17 +1,19 @@
 import { useEffect, useRef } from "react";
 
 import { Composer, useHost } from "@/core";
+import { cancelJob, keepDraft, readQueue, useJobs } from "@/media/jobs";
 
 import { say } from "./chat";
-import { commit, discard, generate, type Job, runs, useJobs } from "./jobs";
 import { type ComposerState, Options } from "./Options";
-import { Tile } from "./Tile";
+import { generate, type Result, resultsOf } from "./results";
+import { ResultTile } from "./ResultTile";
 
 import styles from "./feed.module.css";
 
-/** Focuses the feed's prompt, for Edit: the keyboard comes up with the target already set. */
-export const focusPrompt = () =>
-  document.querySelector<HTMLTextAreaElement>("[data-feed-bar] textarea")?.focus();
+/** Removes a live draft that was replaced; a draft that was kept stays. */
+const discard = (id: string) => {
+  if (readQueue().jobs.some((job) => job.id === id && job.draft)) cancelJob(id);
+};
 
 type BarProps = {
   composer: ComposerState;
@@ -19,11 +21,11 @@ type BarProps = {
   live?: boolean;
   onClearTarget?: () => void;
   onLiveChange?: (live: boolean) => void;
-  /** Called with the new run's id, or undefined for a chat message. */
-  onSent?: (runId?: string) => void;
+  /** Called with the new job's id, or undefined for a chat message. */
+  onSent?: (jobId?: string) => void;
   /** Shows the live draft in a strip above the bar, out of the feed's flow, so nothing shifts. */
   preview?: boolean;
-  target?: Job;
+  target?: Result;
 };
 
 /** The always-present prompt bar: imagine, edit a target, or chat with a model that generates. */
@@ -37,7 +39,7 @@ export function Bar({
   target,
 }: BarProps) {
   const { prompt, setPrompt } = useHost();
-  const { entries, jobs } = useJobs();
+  const jobs = useJobs();
   const { mode, refs, settings } = composer;
   const draft = useRef<{ id: string; prompt: string }>(undefined);
   const sent = useRef(onSent);
@@ -57,7 +59,7 @@ export function Bar({
     if (draft.current?.prompt === text) return;
     const timer = setTimeout(() => {
       if (draft.current) discard(draft.current.id);
-      draft.current = { id: generate({ draft: true, prompt: text, refs, settings }), prompt: text };
+      draft.current = { id: generate(text, { ...settings, draft: true, refs }), prompt: text };
       sent.current?.(draft.current.id);
     }, 700);
     return () => clearTimeout(timer);
@@ -68,28 +70,25 @@ export function Bar({
       onSent?.(say(text, settings));
       return;
     }
-    let runId: string;
+    let jobId: string;
     if (draft.current?.prompt === text) {
-      runId = draft.current.id;
-      commit(runId, text);
+      jobId = draft.current.id;
+      keepDraft(jobId);
     } else {
       if (draft.current) discard(draft.current.id);
-      runId = generate({
+      jobId = generate(text, {
+        ...settings,
         action: target ? "edit" : "create",
-        parent: target?.id,
-        prompt: text,
+        near: target?.item,
+        parent: target?.key,
         refs,
-        settings,
       });
     }
     draft.current = undefined;
-    onSent?.(runId);
+    onSent?.(jobId);
   };
 
-  const strip =
-    runs(entries)
-      .find((run) => run.draft)
-      ?.jobs.flatMap((id) => jobs[id] ?? []) ?? [];
+  const strip = jobs.find((job) => job.draft);
   const keep = () => {
     submit(prompt.trim());
     setPrompt("");
@@ -103,16 +102,15 @@ export function Bar({
         : "Describe anything to imagine";
 
   return (
-    <div className={styles.contents} data-feed-bar>
-      {preview && strip.length > 0 && (
+    <div className={styles.contents}>
+      {preview && strip && (
         <div aria-label="Live Preview" className={styles.tray} role="list">
-          {strip.map((job) => (
-            <div className={styles.thumb} key={job.id} role="listitem">
-              <Tile
+          {resultsOf(strip).map((result) => (
+            <div className={styles.thumb} key={result.key} role="listitem">
+              <ResultTile
                 fill
-                job={job}
-                label={`Keep ${job.item.title}`}
-                onPress={job.status === "done" ? keep : undefined}
+                onPress={strip.status === "done" ? keep : undefined}
+                result={result}
               />
             </div>
           ))}
