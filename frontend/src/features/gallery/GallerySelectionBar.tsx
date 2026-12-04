@@ -18,6 +18,7 @@ import { usePhone } from "../../ui/usePhone";
 import { useGroupFeature } from "../auth/AccountGate";
 import { SavePersonDialog } from "../characters/SavePersonDialog";
 import { assistMenu } from "../generation/AskChange";
+import { retryable } from "../generation/JobProgress";
 import { useOpenComposer } from "../generation/openComposer";
 import { queueQuery, useQueueAction } from "../generation/Queue";
 import { useGalleryReference, useReferenceModel } from "../generation/references";
@@ -91,15 +92,12 @@ export function GallerySelectionBar({
   const running = selected.filter((item) => !finished(item));
   const deletable = selected.filter(finished);
   const queued = useQuery(queueQuery).data?.jobs;
-  // A permanent failure won't change on a retry, so only Edit offers it again.
   const retryJobs = new Set(
-    selected.flatMap((item) =>
-      item.status === "failed" &&
-      item.jobId &&
-      !queued?.some((job) => job.id === item.jobId && job.permanent)
-        ? [item.jobId]
-        : [],
-    ),
+    selected.flatMap((item) => {
+      if (item.status !== "failed" || !item.jobId) return [];
+      const job = queued?.find(({ id }) => id === item.jobId);
+      return !job || retryable(job) ? [item.jobId] : [];
+    }),
   );
   const runningJobs = [...new Set(running.map((item) => item.jobId).filter(Boolean))] as string[];
   const allRated = (rating: string) =>

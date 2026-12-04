@@ -801,11 +801,12 @@ test("Retry Selected deduplicates owned jobs and retains partial failures for an
   page,
 }) => {
   const state = await fixtures(page);
-  for (const id of ["batch-a", "batch-b"])
+  for (const id of ["batch-a", "batch-b", "batch-recovering"])
     state.jobs.push({
       id,
       sessionId: "batch-session",
       status: "failed",
+      retrying: id === "batch-recovering",
       operation: "image",
       input: { kind: "image", profileId: "image:test", prompt: id },
       items: [],
@@ -822,6 +823,14 @@ test("Retry Selected deduplicates owned jobs and retains partial failures for an
       status: "failed",
       url: "",
     })),
+    {
+      ...results(1)[0],
+      id: "recovering",
+      jobId: "batch-recovering",
+      prompt: "Recovering result",
+      status: "failed",
+      url: "",
+    },
     { ...results(1)[0], id: "ready", prompt: "Ready result" },
   );
   let release!: () => void;
@@ -863,7 +872,7 @@ test("Retry Selected deduplicates owned jobs and retains partial failures for an
     await page.getByRole("button", { name: "Select Items", exact: true }).click();
     await page.getByRole("button", { name: "All", exact: true }).click();
     const selection = page.getByRole("group", { name: "Gallery Selection", exact: true });
-    await expect(selection.getByRole("status")).toHaveText("4 Selected");
+    await expect(selection.getByRole("status")).toHaveText("5 Selected");
     const retry = selectionAction(page, "Retry");
     await retry.click();
     await expect(retry).toBeDisabled();
