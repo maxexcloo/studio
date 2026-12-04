@@ -8,6 +8,13 @@ import { useAccount } from "../auth/AccountGate";
 /** Studio's page for a chat site path (`/c/new?prompt=…`), as `/chat/c/new?prompt=…`. */
 export const chatPath = (path: string) => `/chat${path}`;
 
+/** MCP session and placeholder IDs are not LibreChat conversation addresses. */
+export function chatConversationPath(conversation?: string) {
+  return conversation && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(conversation)
+    ? chatPath(`/c/${conversation}`)
+    : null;
+}
+
 export const isChatPath = (pathname: string) => /^\/chat(?:\/|$)/.test(pathname);
 
 /** The chat site's page for a Studio chat link. */

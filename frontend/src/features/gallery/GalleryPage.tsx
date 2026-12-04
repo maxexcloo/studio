@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Stack, VisuallyHidden } from "@mantine/core";
+import { Alert, Button, Group, Stack, Title, VisuallyHidden } from "@mantine/core";
 import { useDebouncedCallback } from "@mantine/hooks";
 import {
   type InfiniteData,
@@ -19,6 +19,7 @@ import {
   useState,
 } from "react";
 import {
+  Link,
   type Location,
   Navigate,
   type NavigateFunction,
@@ -42,7 +43,9 @@ import { useFailureBanner } from "../../ui/useFailureBanner";
 import { useHeldWhile } from "../../ui/useHeldWhile";
 import { usePhone } from "../../ui/usePhone";
 import { ViewMenu } from "../../ui/ViewMenu";
+import { useAccount } from "../auth/AccountGate";
 import { useRemembered } from "../auth/useRemembered";
+import { chatConversationPath } from "../chat/links";
 import { ComparisonList } from "../compare/ComparisonList";
 import { comparisonMembersQuery } from "../compare/queries";
 import { chipProps, iconChipProps } from "../generation/chip";
@@ -262,6 +265,8 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   // An MCP result link shows that chat's turn, or the whole chat (`show` "chat"), until its chip
   // is removed.
   const chat = state?.chat || "";
+  const chatCollection = chat ? collection : undefined;
+  const chatAddress = useAccount().data?.chatUrl && chatConversationPath(chat);
   const chatTurn = state?.turn || "";
   const turn = state?.show === "chat" ? "" : chatTurn;
   const showWork =
@@ -1018,7 +1023,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
       onChange={showView}
     />
   );
-  const collectionBack = collection && (
+  const collectionBack = collection && !chatCollection && (
     <Button
       variant="subtle"
       color="gray"
@@ -1026,17 +1031,35 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
       leftSection={<ArrowLeft size={14} />}
       onClick={() => void routerNavigate(-1)}
     >
-      Back to {chat ? "Chats" : "Sets"}
+      Back to Sets
     </Button>
+  );
+  const chatSets = chat && (
+    <ChatSetPicker
+      kind={kind}
+      chat={chat}
+      turn={turn}
+      setId={setId}
+      onChange={(id) => {
+        if ((id || "") === setId) return;
+        void routerNavigate(base, {
+          replace: true,
+          state: { ...latest.current.state, set: id } satisfies PageState,
+        });
+        window.scrollTo({ top: 0 });
+      }}
+    />
   );
   // The viewer covers the toolbar, which keeps its last render while the viewer steps.
   const toolbarControls = useHeldWhile(
     <GalleryMediaToolbar
       view={
-        <>
-          {phone && collectionBack}
-          {view}
-        </>
+        !chatCollection && (
+          <>
+            {phone && collectionBack}
+            {view}
+          </>
+        )
       }
       query={query}
       onQueryChange={setQuery}
@@ -1050,24 +1073,8 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
         window.scrollTo({ top: 0 });
       }}
       count={gallery.data?.pages.at(-1)?.totalApprox}
-      chipTools={
-        chat && (
-          <ChatSetPicker
-            kind={kind}
-            chat={chat}
-            turn={turn}
-            setId={setId}
-            onChange={(id) => {
-              if ((id || "") === setId) return;
-              void routerNavigate(base, {
-                replace: true,
-                state: { ...latest.current.state, set: id } satisfies PageState,
-              });
-              window.scrollTo({ top: 0 });
-            }}
-          />
-        )
-      }
+      chipTools={!chatCollection && chatSets}
+      filterTools={chatCollection && chatSets}
       extraChips={[
         ...(similar
           ? [
@@ -1093,15 +1100,11 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
               },
             ]
           : []),
-        ...(chat
+        ...(chat && !chatCollection
           ? [
               {
                 key: "chat",
-                label: turn
-                  ? "This Turn"
-                  : collection && !setId
-                    ? `Chat: ${collection}`
-                    : "This Chat",
+                label: turn ? "This Turn" : "This Chat",
                 remove: () => {
                   dropState("show");
                   dropState("turn");
@@ -1132,10 +1135,12 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
             ]
           : []),
       ]}
-      toggles={<ShowToggles label="Origin" value={filters} onChange={setFilters} />}
+      toggles={
+        !chatCollection && <ShowToggles label="Origin" value={filters} onChange={setFilters} />
+      }
       actions={
         <>
-          <GalleryImport upload={upload} />
+          {!chatCollection && <GalleryImport upload={upload} />}
           {/* Select stays in place, pressed while selecting; pressing it again ends selection. */}
           <SelectToggle
             chip
@@ -1231,9 +1236,11 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
         void droppedFiles(event.dataTransfer).then(upload.upload);
       }}
     >
-      <VisuallyHidden component="h1">
-        {results.uploads ? "Uploads" : kind === "video" ? "Videos" : "Images"}
-      </VisuallyHidden>
+      {!chatCollection && (
+        <VisuallyHidden component="h1">
+          {results.uploads ? "Uploads" : kind === "video" ? "Videos" : "Images"}
+        </VisuallyHidden>
+      )}
       {/* The search and filters stay in place while selecting; the selection bar follows them.
           Phones keep them in sight only while a search, filter or selection applies. */}
       <div
@@ -1243,6 +1250,32 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
           selection.selecting || Boolean(query || setId || chat) || hasFilters || undefined
         }
       >
+        {chatCollection && (
+          <Group justify="space-between" gap="xs" wrap="nowrap" mb="xs">
+            <Group gap="xs" wrap="nowrap" miw={0}>
+              <Button
+                component={Link}
+                to={galleryViewPath(kind, "chats")}
+                replace
+                variant="subtle"
+                color="gray"
+                size="compact-sm"
+                aria-label="Back to Chats"
+                leftSection={<ArrowLeft size={14} />}
+              >
+                Chats
+              </Button>
+              <Title order={1} size="h3" lineClamp={2} title={chatCollection}>
+                {chatCollection}
+              </Title>
+            </Group>
+            {chatAddress && (
+              <Button component={Link} to={chatAddress} variant="light" size="compact-sm">
+                Open Chat
+              </Button>
+            )}
+          </Group>
+        )}
         {!phone && collectionBack}
         {toolbarControls}
         {selectionBar}

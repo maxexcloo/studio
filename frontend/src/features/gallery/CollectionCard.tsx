@@ -1,5 +1,6 @@
-import { Group, Stack, Text } from "@mantine/core";
+import { Anchor, Group, Stack, Text } from "@mantine/core";
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 
 /**
  * A collection in the gallery (set, chat or comparison): its cover, then the title and details
@@ -8,11 +9,13 @@ import type { ReactNode } from "react";
 export function CollectionCard({
   cover,
   title,
+  titleLink,
   details,
   trailing,
 }: {
   cover: ReactNode;
   title: string;
+  titleLink?: string | null;
   details: ReactNode[];
   trailing?: ReactNode;
 }) {
@@ -21,9 +24,15 @@ export function CollectionCard({
       {cover}
       <Group justify="space-between" gap="xs" wrap="nowrap">
         <Stack gap={0} miw={0}>
-          <Text size="sm" fw={500} truncate title={title}>
-            {title}
-          </Text>
+          {titleLink ? (
+            <Anchor component={Link} to={titleLink} size="sm" fw={500} truncate title={title}>
+              {title}
+            </Anchor>
+          ) : (
+            <Text size="sm" fw={500} truncate title={title}>
+              {title}
+            </Text>
+          )}
           {details.map((detail, index) => (
             <Text key={index} size="xs" c="dimmed" truncate>
               {detail}

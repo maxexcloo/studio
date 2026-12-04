@@ -36,6 +36,7 @@ export function GalleryMediaToolbar({
   onSortChange,
   extraChips,
   chipTools,
+  filterTools,
   toggles,
   view,
   count,
@@ -50,7 +51,8 @@ export function GalleryMediaToolbar({
   onSortChange: (sort: GallerySort) => void;
   extraChips: FilterChip[];
   chipTools?: ReactNode;
-  toggles: ReactNode;
+  filterTools?: ReactNode;
+  toggles?: ReactNode;
   view: ReactNode;
   count?: number;
   actions: ReactNode;
@@ -79,15 +81,18 @@ export function GalleryMediaToolbar({
           for (const chip of extraChips) chip.remove();
         },
         panel: (
-          <GalleryFilterPanel
-            kind={kind}
-            value={value}
-            onChange={onChange}
-            toggles={toggles}
-            viewed
-            comparison
-            rating
-          />
+          <>
+            {filterTools}
+            <GalleryFilterPanel
+              kind={kind}
+              value={value}
+              onChange={onChange}
+              toggles={toggles}
+              viewed
+              comparison
+              rating
+            />
+          </>
         ),
       }}
     />
