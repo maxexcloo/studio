@@ -40,11 +40,20 @@ export function useDreamSettings() {
   });
 }
 
-const mixLabels = {
-  mixComparisons: "Comparisons",
-  mixExisting: "Existing Work",
-  mixNew: "New Ideas",
-} satisfies Record<DreamMixKey, string>;
+const mixRows = {
+  mixComparisons: {
+    label: "Comparisons",
+    description: "Compare how models or settings handle the same prompt.",
+  },
+  mixExisting: {
+    label: "Existing Work",
+    description: "Recreate, vary or build a series from images you've kept or liked.",
+  },
+  mixNew: {
+    label: "New Ideas",
+    description: "Create images from fresh prompts shaped by your taste.",
+  },
+} satisfies Record<DreamMixKey, { label: string; description: string }>;
 
 /** The account's own Dream preferences. */
 export function DreamPreferences() {
@@ -116,10 +125,14 @@ export function DreamPreferences() {
       </SettingGroup>
       <SettingGroup title="Mix">
         {dreamMixKeys.map((key) => (
-          <SettingRow key={key} label={mixLabels[key]} description={note(key).trim()}>
+          <SettingRow
+            key={key}
+            label={mixRows[key].label}
+            description={mixRows[key].description + note(key)}
+          >
             <NumberSetting
               key={settings[key]}
-              label={mixLabels[key]}
+              label={mixRows[key].label}
               value={settings[key]}
               min={0}
               max={dreamMixBudget - dreamMixTotal(settings) + settings[key]}
