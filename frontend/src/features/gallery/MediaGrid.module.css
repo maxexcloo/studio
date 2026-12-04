@@ -18,7 +18,7 @@
   z-index: var(--studio-z-float);
   right: 2px;
   top: calc(var(--app-shell-header-height) + var(--mantine-spacing-md));
-  bottom: calc(6rem + env(safe-area-inset-bottom));
+  bottom: calc(6rem + var(--studio-safe-bottom));
   width: min(28px, calc(var(--app-shell-padding) - 2px));
   pointer-events: none;
   opacity: 0;

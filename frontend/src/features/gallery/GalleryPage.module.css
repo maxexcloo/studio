@@ -14,11 +14,8 @@
 
 /* New results stay in view below any sticky controls without moving the tiles. */
 .incoming {
-  position: sticky;
-  top: calc(
-    var(--app-shell-header-offset, var(--app-shell-header-height)) + var(--mantine-spacing-sm) +
-      var(--gallery-pinned-height, 0px)
-  );
+  composes: stickyBar from "../../theme.module.css";
+  --studio-sticky-offset: calc(var(--mantine-spacing-sm) + var(--gallery-pinned-height, 0px));
   z-index: var(--studio-z-float);
   display: flex;
   justify-content: center;
@@ -37,11 +34,10 @@
 /* The toolbar and any selection bar under it, sticky on desktop, and on phones while a search,
    filter or selection applies. */
 .toolbar {
+  composes: stickyBar from "../../theme.module.css";
   composes: band from "../../ui/PageToolbar.module.css";
 }
 
-:root:not([data-phone]) .toolbar,
-.toolbar[data-pinned] {
-  position: sticky;
-  top: var(--app-shell-header-offset, var(--app-shell-header-height));
+:root[data-phone] .toolbar:not([data-pinned]) {
+  position: static;
 }

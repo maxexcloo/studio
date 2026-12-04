@@ -1,12 +1,39 @@
+.row {
+  display: flex;
+}
+
 /* The viewer's floating bar: compact controls in divided groups. */
 .bar {
   display: flex;
   align-items: center;
   gap: 2px;
   width: fit-content;
-  max-width: calc(100% - 2 * var(--studio-composer-gap, 0px));
+  max-width: calc(100% - 2 * var(--studio-floating-gap, 0px));
   margin-inline: auto;
   padding: 4px;
+}
+
+/* The prompt field sits above the centred action row. */
+.bar[data-dock] {
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: min(100%, var(--studio-composer-width));
+  max-width: none;
+}
+
+:where(:root:not([data-phone])) .bar[data-dock] {
+  width: max-content;
+  max-width: min(100%, var(--studio-composer-width));
+}
+
+:where(:root[data-phone]) .bar[data-dock] {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding-inline: max(4px, var(--studio-safe-left)) max(4px, var(--studio-safe-right));
+  padding-bottom: max(4px, calc(var(--studio-safe-bottom) - var(--mantine-spacing-xs)));
 }
 
 /* Other bars' actions scroll sideways when they outgrow the bar; trailing controls stay put. */
@@ -186,4 +213,22 @@
   flex: 1 1 0;
   width: 0;
   min-width: 0 !important;
+}
+
+.actions[data-scroll-row] {
+  width: auto;
+  max-width: none;
+  margin-inline: auto 0;
+  column-gap: var(--mantine-spacing-xs);
+  overflow-x: visible;
+}
+
+/* A width rather than a flex basis, so WebKit counts it when sizing the scrolling row. */
+.actions[data-stacked][data-scroll-row] .action {
+  flex: none;
+  width: var(--ai-size, var(--button-height));
+}
+
+.actions[data-scroll-row] .divider {
+  margin: var(--mantine-spacing-xs) 0;
 }

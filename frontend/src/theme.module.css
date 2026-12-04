@@ -1,8 +1,119 @@
+:root {
+  --studio-safe-top: env(safe-area-inset-top, 0px);
+  --studio-safe-right: env(safe-area-inset-right, 0px);
+  --studio-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --studio-safe-left: env(safe-area-inset-left, 0px);
+  --studio-floating-gap: 1rem;
+  --studio-floating-bar-inset: var(--mantine-spacing-sm);
+  --studio-header-height: calc(4.25rem * var(--mantine-scale) + var(--studio-safe-top));
+}
+
 :root[data-phone] {
+  --studio-floating-gap: 0.5rem;
   --studio-overlay-rise: 8px;
   --studio-overlay-scale: 1;
 }
 
+.glass {
+  background: var(--studio-glass-raised);
+}
+
+.chromeGlass,
+.shellHeader::after {
+  background: var(--studio-glass-chrome);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background: var(--studio-glass-solid);
+  }
+
+  .chromeGlass,
+  .shellHeader::after {
+    background: var(--mantine-color-body);
+  }
+}
+
+.glass,
+.chromeGlass,
+.shellHeader::after {
+  -webkit-backdrop-filter: var(--studio-glass-filter);
+  backdrop-filter: var(--studio-glass-filter);
+}
+
+.solidSurface {
+  background: var(--studio-glass-solid);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:where(:root[data-phone][data-standalone]) .toolbarGlass {
+  background: var(--mantine-color-body);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.mediaBackdrop.mediaBackdrop {
+  -webkit-backdrop-filter: blur(8px) !important;
+  backdrop-filter: blur(8px) !important;
+}
+
+.stickyBar {
+  --studio-shell-sticky-top: var(--app-shell-header-offset, var(--app-shell-header-height));
+  position: sticky;
+  top: calc(var(--studio-shell-sticky-top) + var(--studio-sticky-offset, 0px));
+}
+
+.floatingBar {
+  position: absolute;
+  bottom: var(--studio-safe-bottom);
+  margin: var(--studio-floating-bar-inset);
+  gap: 2px;
+}
+
+/* The dock clears the home indicator and moves up with its own keyboard. */
+.floatingDock {
+  --dock-bottom: max(var(--studio-floating-gap), var(--studio-safe-bottom));
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--dock-bottom) + var(--dock-keyboard-inset, 0px));
+  z-index: var(--studio-z-dock);
+  transform: translateX(-50%);
+  width: min(var(--studio-composer-width), calc(100% - 2 * var(--studio-floating-gap)));
+}
+
+@media (display-mode: standalone) {
+  :where(:root[data-phone=""]) .floatingDock {
+    --dock-bottom: var(--studio-floating-gap);
+  }
+}
+
+.stageControls {
+  composes: glass;
+  position: absolute;
+  right: calc(
+    var(--stage-controls-inset, var(--studio-floating-bar-inset)) +
+      var(--stage-controls-right-inset, 0px)
+  );
+  bottom: var(--stage-controls-inset, var(--studio-floating-bar-inset));
+  z-index: 3;
+  padding: 2px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-xl);
+}
+
+/* A popup kept inside another glass surface (not portalled) can blur only that surface, not the
+   media behind it, so it takes the solid raised colour to stay readable. */
+:not(:global([data-portal])) > :global([data-popup]) {
+  background: var(--studio-glass-solid) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* The installed app draws under the status bar and, held sideways, beside the notch; full-screen
+   dialogs and sheets keep their content clear of both (their footers clear the home indicator). */
+:where(:global(.mantine-Modal-content)[data-full-screen]) {
+  padding: var(--studio-safe-top) var(--studio-safe-right) 0 var(--studio-safe-left);
+}
 /* Disabled controls keep their normal look at 40% opacity, instead of Mantine's grey fill. */
 .button:where(:disabled, [data-disabled]):not([data-loading]) {
   opacity: 0.4;
@@ -60,6 +171,7 @@
 .dialogContent:not([data-full-screen]) {
   max-height: 100% !important;
   background: var(--studio-glass-solid) !important;
+  -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
 
@@ -68,6 +180,7 @@
 .dialogContent[data-full-screen],
 .fullScreen {
   background: var(--mantine-color-body) !important;
+  -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
 
@@ -76,6 +189,7 @@
 .fullScreenOverlay {
   inset: -100vh 0 !important;
   background: var(--mantine-color-body) !important;
+  -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
 
@@ -121,7 +235,7 @@
   z-index: 1;
   margin-top: auto;
   padding: var(--mantine-spacing-sm) var(--mb-padding, var(--mantine-spacing-md))
-    calc(var(--mantine-spacing-md) + env(safe-area-inset-bottom));
+    calc(var(--mantine-spacing-md) + var(--studio-safe-bottom));
   border-top: 1px solid var(--mantine-color-default-border);
   background: var(--mantine-color-body);
 }
@@ -222,7 +336,7 @@
 /* The status bar sits over a solid inset, above the glass header row. */
 .shellHeader {
   background: transparent;
-  padding-top: env(safe-area-inset-top);
+  padding-top: var(--studio-safe-top);
 }
 
 .shellHeader::before,
@@ -236,14 +350,12 @@
 
 .shellHeader::before {
   top: 0;
-  height: env(safe-area-inset-top);
+  height: var(--studio-safe-top);
   background: var(--mantine-color-body);
 }
 
 .shellHeader::after {
-  inset-block: env(safe-area-inset-top) 0;
-  background: var(--studio-glass-chrome);
-  backdrop-filter: var(--studio-glass-filter);
+  inset-block: var(--studio-safe-top) 0;
 }
 
 :where(:root[data-phone][data-standalone]) .shellHeader {

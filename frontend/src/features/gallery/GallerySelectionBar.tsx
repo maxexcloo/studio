@@ -10,7 +10,12 @@ import { compareVariants } from "../../../../shared/compare";
 import { plural } from "../../../../shared/plural";
 import { failure, post } from "../../api";
 import { menuWidth } from "../../theme";
-import { ActionBarGroups, ActionMenuItems, useActionMenuBounds } from "../../ui/ActionBar";
+import {
+  ActionBarGroups,
+  ActionBarRow,
+  ActionMenuItems,
+  useActionMenuBounds,
+} from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { layerAbove } from "../../ui/popupClicks";
 import { SelectAll } from "../../ui/SelectAll";
@@ -485,7 +490,7 @@ export function GallerySelectionBar({
   ];
   return (
     <>
-      <div className={classes.header} role="group" aria-label="Gallery Selection">
+      <ActionBarRow className={classes.header} aria-label="Gallery Selection">
         <Text size="sm" fw={500} role="status" className={classes.count}>
           {selected.length} Selected
         </Text>
@@ -515,10 +520,11 @@ export function GallerySelectionBar({
             groups={actions}
             labelled={namedItemActions}
             stacked={phone}
+            scroll={phone}
             menuPosition="bottom-end"
           />
         </div>
-      </div>
+      </ActionBarRow>
       <Menu
         {...menuBounds}
         opened={menu !== null}

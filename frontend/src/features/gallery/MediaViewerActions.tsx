@@ -2,12 +2,7 @@ import { Box } from "@mantine/core";
 import { Fragment, type RefObject } from "react";
 
 import type { MediaItem } from "../../../../shared/media";
-import {
-  type Action,
-  ActionBarGroups,
-  ActionBarSurface,
-  type ActionGroups,
-} from "../../ui/ActionBar";
+import { type Action, ActionBarGroups, type ActionGroups } from "../../ui/ActionBar";
 import { usePhone } from "../../ui/usePhone";
 import { namedItemActions } from "./itemActions";
 import { useMediaActions, useMediaDialogs } from "./MediaActions";
@@ -72,21 +67,7 @@ interface ItemActionsProps {
  * the item (`useItemState`, drafts and proposals by item), so a draft or a pending change stays
  * with the item it began on, and each item's dialogs start afresh.
  */
-export function MediaViewerActions(props: ItemActionsProps) {
-  return (
-    <ActionBarSurface
-      aria-label="Generation Actions"
-      data-viewer-actions
-      radius="lg"
-      className={classes.actions}
-      onClick={(event) => event.stopPropagation()}
-    >
-      <ItemActions {...props} />
-    </ActionBarSurface>
-  );
-}
-
-function ItemActions({
+export function MediaViewerActions({
   item,
   compare,
   iterate,

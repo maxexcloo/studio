@@ -32,7 +32,7 @@
   min-height: 19rem;
   gap: var(--mantine-spacing-xs);
   padding: var(--mantine-spacing-xs);
-  padding-bottom: calc(var(--mantine-spacing-xs) + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--mantine-spacing-xs) + var(--studio-safe-bottom));
   overflow: hidden;
   border-radius: var(--mantine-radius-lg);
   background: var(--mantine-color-black);

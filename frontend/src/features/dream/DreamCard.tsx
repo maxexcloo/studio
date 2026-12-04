@@ -303,7 +303,7 @@ export function DreamCard({
             }}
             onDoubleClick={(event) => event.stopPropagation()}
           >
-            <span>
+            <span className={classes.pickMark}>
               <Check size={16} strokeWidth={3} />
             </span>
           </UnstyledButton>
@@ -320,7 +320,7 @@ export function DreamCard({
             }}
             onDoubleClick={(event) => event.stopPropagation()}
           >
-            <span>
+            <span className={classes.pickMark}>
               <icons.like size={15} />
             </span>
           </UnstyledButton>

@@ -39,7 +39,6 @@ import {
   verdictNames,
 } from "./verdicts";
 
-import viewerClasses from "../gallery/MediaViewer.module.css";
 import classes from "./DreamPage.module.css";
 
 const cardLabel = (card: DeckCard, top: boolean) =>
@@ -422,7 +421,7 @@ export function DreamDeck({
         data-mantine-color-scheme="dark"
         style={darkScheme(theme)}
       >
-        <div className={`${viewerClasses.layout} ${classes.row}`}>
+        <div className={classes.row}>
           <div className={classes.stage}>
             {next && (
               <DreamCard

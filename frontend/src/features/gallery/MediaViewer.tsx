@@ -13,13 +13,7 @@ import { flushSync } from "react-dom";
 
 import type { MediaItem } from "../../../../shared/media";
 import type { QueueJob } from "../../types";
-import {
-  type Action,
-  ActionBarSurface,
-  type ActionGroups,
-  findAction,
-  usualAction,
-} from "../../ui/ActionBar";
+import { type Action, type ActionGroups, findAction, usualAction } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { closingPopup, layerAbove } from "../../ui/popupClicks";
@@ -1019,20 +1013,14 @@ export function MediaViewer({
                     setCompare(false);
                     navigate?.(next);
                   }}
+                  actionsLabel={actions?.label}
                   actions={
                     actions ? (
-                      <ActionBarSurface
-                        aria-label={actions.label}
-                        radius="lg"
-                        className={classes.actions}
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        <ViewerActionGroups
-                          groups={sides ? [[sideBySideAction], ...actions.groups] : actions.groups}
-                          labelled={[...actions.labelled, "side-by-side"]}
-                          equal={actions.equal}
-                        />
-                      </ActionBarSurface>
+                      <ViewerActionGroups
+                        groups={sides ? [[sideBySideAction], ...actions.groups] : actions.groups}
+                        labelled={[...actions.labelled, "side-by-side"]}
+                        equal={actions.equal}
+                      />
                     ) : (
                       <MediaViewerActions
                         item={displayed}

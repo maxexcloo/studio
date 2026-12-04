@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { MediaItem } from "../../../../shared/media";
 import { terminalStatuses } from "../../../../shared/queue";
 import type { QueueJob } from "../../types";
+import { ActionBarSurface } from "../../ui/ActionBar";
 import { useMotionDuration } from "../../ui/Appearance";
 import { icons } from "../../ui/icons";
 import { JobProgressBar, jobReason, jobStatus } from "../generation/JobProgress";
@@ -113,6 +114,7 @@ export function MediaViewerDock({
   showThumbnails,
   choose,
   actions,
+  actionsLabel,
 }: {
   item: MediaItem;
   family: Entry[];
@@ -122,6 +124,7 @@ export function MediaViewerDock({
   showThumbnails: boolean;
   choose?: (item: MediaItem) => void;
   actions: React.ReactNode;
+  actionsLabel?: string;
 }) {
   // Only variations that arrive while this family is shown animate in, not those present on open.
   const root = family.at(-1)?.key;
@@ -182,7 +185,14 @@ export function MediaViewerDock({
           choose={choose}
         />
       )}
-      {actions}
+      <ActionBarSurface
+        dock
+        aria-label={actionsLabel ?? "Generation Actions"}
+        data-viewer-actions={actionsLabel === undefined || undefined}
+        radius="lg"
+      >
+        {actions}
+      </ActionBarSurface>
     </div>
   );
 }

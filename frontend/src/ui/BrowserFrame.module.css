@@ -34,7 +34,7 @@
   flex-direction: column;
   min-height: 0;
   padding: 0;
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: var(--studio-safe-bottom);
 }
 
 .body:has(> .document):not(:has(> .navigation, > .actions)) {
@@ -67,21 +67,17 @@
 }
 
 /* The content can scroll past the two floating bars. */
-.navigation,
-.actions {
-  position: absolute;
-  bottom: env(safe-area-inset-bottom);
-  margin: var(--mantine-spacing-sm);
-  gap: 2px;
-}
-
 .navigation {
+  composes: floatingBar from "../theme.module.css";
   inset-inline-start: 0;
 }
 
 .actions {
+  composes: floatingBar from "../theme.module.css";
   inset-inline-end: 0;
-  max-width: calc(100% - var(--studio-browser-navigation-width) - 3 * var(--mantine-spacing-sm));
+  max-width: calc(
+    100% - var(--studio-browser-navigation-width) - 3 * var(--studio-floating-bar-inset)
+  );
   overflow-x: auto;
   scrollbar-width: none;
 }
