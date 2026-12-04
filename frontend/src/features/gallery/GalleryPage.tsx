@@ -1054,7 +1054,9 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const toolbarControls = useHeldWhile(
     <GalleryMediaToolbar
       view={
-        !chatCollection && (
+        chatCollection ? (
+          chatSets
+        ) : (
           <>
             {phone && collectionBack}
             {view}
@@ -1074,7 +1076,6 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
       }}
       count={gallery.data?.pages.at(-1)?.totalApprox}
       chipTools={!chatCollection && chatSets}
-      filterTools={chatCollection && chatSets}
       extraChips={[
         ...(similar
           ? [
