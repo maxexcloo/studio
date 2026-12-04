@@ -9,7 +9,6 @@ import sharp from "sharp";
 
 import { workerReachable } from "../comfy/backends.ts";
 import { isTransientComfyError } from "../comfy/queue.ts";
-import { nodePacks } from "../node-packs.ts";
 import { writeBytesFileAsync } from "../persistence/json-store.ts";
 import {
   mediaFile,
@@ -23,6 +22,7 @@ import { referenceImageBytes } from "../references.ts";
 import { parkedWorkers } from "../runtime/services.ts";
 import { probeVideo } from "../video-previews.ts";
 import { listWorkers, pickWorker, workerById, workerTokenHeader } from "../workers.ts";
+import { seedVR2Nodes } from "./seedvr2.ts";
 import { vaeFile } from "./weights.ts";
 
 const route = "/studio/worker/upscale";
@@ -97,7 +97,7 @@ export async function standaloneInfo(
     /^seedvr2_ema_[37]b[-\w]+\.(safetensors|gguf)$/i.test(name),
   );
   const vae = dit.length > 0 ? [vaeFile] : [];
-  const info = Object.fromEntries(nodePacks.seedvr2.nodes.map((node) => [node, {}]));
+  const info = Object.fromEntries(seedVR2Nodes.map((node) => [node, {}]));
   info.SeedVR2LoadDiTModel = { input: { required: { model: [dit] } } };
   info.SeedVR2LoadVAEModel = { input: { required: { model: [vae] } } };
   return info;

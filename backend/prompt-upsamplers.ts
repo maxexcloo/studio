@@ -1,8 +1,7 @@
 /**
  * System prompts for prompt upsamplers: small language models some image
  * models are meant to run behind, which turn a short request into the long,
- * literal caption the model was trained on (see `upsampler` in the family
- * catalogue). The defaults use the makers' wording.
+ * literal caption the model was trained on. The defaults use the makers' wording.
  */
 
 import { promptInstruction } from "./prompt-instructions.ts";
