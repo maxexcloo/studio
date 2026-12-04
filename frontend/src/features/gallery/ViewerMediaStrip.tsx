@@ -64,7 +64,7 @@ export function useTouchSwipe(swipe: SwipeGesture) {
   return {
     onPointerDown(event: PointerEvent) {
       if (event.pointerType !== "touch" || !event.isPrimary) return;
-      swipe.start();
+      swipe.start?.();
       start.current = {
         id: event.pointerId,
         at: event.timeStamp,

@@ -207,7 +207,7 @@ export function ZoomImage({
       fit: zoom.modeRef.current === "Fit",
       multiple: false,
     };
-    if (gesture.current.touch && gesture.current.fit) swipe?.start();
+    if (gesture.current.touch && gesture.current.fit) swipe?.start?.();
   }
   function move(event: PointerEvent<HTMLDivElement>) {
     const start = gesture.current;

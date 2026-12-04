@@ -23,7 +23,7 @@ export function dragAxis(dx: number, dy: number): "x" | "y" | undefined {
 
 /** The viewer's media following a finger: `move` as it drags, `release` once it lifts. */
 export type SwipeGesture = {
-  start(): void;
+  start?(): void;
   move(dx: number, dy: number): void;
   release(direction?: SwipeDirection): void;
 };
