@@ -51,13 +51,20 @@ export interface ServiceStatus {
 
 export interface TextCredits {
   label: string;
-  amounts?: { currency: string; available: number }[];
+  dashboardUrl: string;
+  amounts?: { currency: string; available: number; details?: Record<string, number | undefined> }[];
   reason?: string;
+}
+
+export interface TextCreditsStatus {
+  providers: TextCredits[];
+  dashboards?: { label: string; dashboardUrl: string }[];
 }
 
 /** A cloud account's use of its current quota window; `used` is absent while unreadable. */
 export interface CloudUsage {
   label: string;
+  dashboardUrl?: string;
   /** Percent of the window used. */
   used?: number;
   /** When the window resets. */
