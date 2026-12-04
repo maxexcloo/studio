@@ -611,14 +611,6 @@ test("a generation records the preset, model, source and only the chosen LoRAs i
   assert.equal(assistantRecord(null), null);
 });
 
-function deferred() {
-  let resolve;
-  const promise = new Promise((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
-
 async function listen(t, app) {
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -632,8 +624,8 @@ async function listen(t, app) {
 test("stopping prompt assistance disconnects the actual gateway request without falling back", async (t) => {
   for (const operation of ["rewrite", "negative", "loras"])
     await t.test(operation, async (t) => {
-      const started = deferred();
-      const disconnected = deferred();
+      const started = Promise.withResolvers();
+      const disconnected = Promise.withResolvers();
       const warnings = [];
       const upstream = http.createServer(async (req, res) => {
         const chunks = [];
@@ -687,9 +679,9 @@ test("stopping prompt assistance disconnects the actual gateway request without 
 });
 
 test("stopping during profile discovery does not start a rewrite after discovery finishes", async (t) => {
-  const discovering = deferred();
-  const discovery = deferred();
-  const closed = deferred();
+  const discovering = Promise.withResolvers();
+  const discovery = Promise.withResolvers();
+  const closed = Promise.withResolvers();
   let completions = 0;
   const app = express();
   app.use(express.json());

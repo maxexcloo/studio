@@ -1,3 +1,5 @@
+/// <reference lib="es2024.promise" />
+
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
@@ -15,14 +17,6 @@ import {
   unreachableCancelReason,
 } from "./queue.ts";
 import { type OwnedJob, Store, everyone, listedFinishedJobs, queuePriority } from "./store.ts";
-
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 
 function fixture(filename = ":memory:") {
   const store = new Store(openDatabase(filename));
@@ -63,8 +57,8 @@ test("a held provider observation cannot delay admission on another resource", a
     const session = store.createSession("alice", "Images");
     const first = store.enqueue("alice", session.id, {}, "image", undefined, "primary");
     await queue.tick();
-    const observed = deferred();
-    const release = deferred();
+    const observed = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     adapter.observe = async () => {
       observed.resolve();
       await release.promise;
@@ -311,8 +305,8 @@ test("Readiness yields its worker lease to newly queued work with higher priorit
   ] as const) {
     await t.test(name, async () => {
       const { store, queue, adapter, submitted, observations } = fixture();
-      const checking = deferred();
-      const available = deferred();
+      const checking = Promise.withResolvers<void>();
+      const available = Promise.withResolvers<void>();
       const released: string[] = [];
       const session = store.createSession("alice");
       const enqueue = (kind: "image" | "video", priority: number, resource = "worker:shared") =>
@@ -378,8 +372,8 @@ test("Readiness yields its worker lease to newly queued work with higher priorit
 
 test("Waiting positions reflect the spare slot's reordered list during eligibility", async () => {
   const { store, queue, adapter, submitted } = fixture();
-  const checking = deferred();
-  const allow = deferred();
+  const checking = Promise.withResolvers<void>();
+  const allow = Promise.withResolvers<void>();
   adapter.slots = () => 2;
   const session = store.createSession("alice");
   const add = (model: string) =>
@@ -416,8 +410,8 @@ test("A worker restart keeps work ended when an in-flight provider response arri
     const session = store.createSession("alice");
     const job = store.enqueue("alice", session.id, {}, "image");
     if (stage === "observe") await queue.tick();
-    const requested = deferred();
-    const respond = deferred();
+    const requested = Promise.withResolvers<void>();
+    const respond = Promise.withResolvers<void>();
     adapter[stage] = async () => {
       requested.resolve();
       await respond.promise;
@@ -495,8 +489,8 @@ test("Dream readiness yields to newly queued foreground work on another worker",
           { priority },
         );
       const dream = enqueue("worker:dream", queuePriority.dream);
-      const checking = deferred();
-      const ready = deferred();
+      const checking = Promise.withResolvers<void>();
+      const ready = Promise.withResolvers<void>();
       const released: string[] = [];
       adapter.eligible = async (job) => {
         if (job.id !== dream.id) return;
@@ -1628,8 +1622,8 @@ test("work routed to a worker that can't take it moves to one that can, and Drea
 
 test("a job is not observed while its submission is in flight, and a cancel then reaches it", async () => {
   const { store, queue, adapter, submitted } = fixture();
-  const started = deferred();
-  const release = deferred();
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
   const observed: string[] = [];
   const cancelled: string[] = [];
   try {
@@ -1825,8 +1819,8 @@ test("beside a running video, a worker's other slot takes only work for the vide
 
 test("a lower-tier video cannot take the next slot when the running clip finishes during admission", async () => {
   const { store, adapter, submitted, observations } = fixture();
-  const checked = deferred();
-  const release = deferred();
+  const checked = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
   const queue = new GenerationQueue(store, { ...adapter, slots: () => 2 });
   try {
     const session = store.createSession("alice").id;
@@ -2110,8 +2104,8 @@ test("a manual retry and Radiance recovery share one durable replacement in eith
 
 test("a slow submission does not block a later independent resource or duplicate acceptance", async () => {
   const { store, queue, adapter, submitted } = fixture();
-  const started = deferred();
-  const release = deferred();
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
   try {
     const session = store.createSession("alice");
     const cloud = store.enqueue("alice", session.id, {}, "image", undefined, "cloud");
@@ -2139,8 +2133,8 @@ test("a slow submission does not block a later independent resource or duplicate
 
 test("cancellation while readiness is pending releases its acquired runtime admission", async () => {
   const { store, queue, adapter, events, submitted } = fixture();
-  const checking = deferred();
-  const ready = deferred();
+  const checking = Promise.withResolvers<void>();
+  const ready = Promise.withResolvers<void>();
   try {
     const session = store.createSession("alice");
     const job = store.enqueue("alice", session.id, {}, "image");
@@ -2165,8 +2159,8 @@ test("cancellation while readiness is pending releases its acquired runtime admi
 
 test("stopping while readiness is pending leaves the job queued for restart", async () => {
   const { store, queue, adapter, submitted } = fixture();
-  const checking = deferred();
-  const ready = deferred();
+  const checking = Promise.withResolvers<void>();
+  const ready = Promise.withResolvers<void>();
   try {
     const session = store.createSession("alice");
     const job = store.enqueue("alice", session.id, {}, "image");
@@ -2190,8 +2184,8 @@ test("stopping while readiness is pending leaves the job queued for restart", as
 
 test("stopping while a spare slot is checked skips worker admission", async () => {
   const { store, queue, adapter, submitted } = fixture();
-  const checking = deferred();
-  const ready = deferred();
+  const checking = Promise.withResolvers<void>();
+  const ready = Promise.withResolvers<void>();
   try {
     const session = store.createSession("alice");
     adapter.slots = () => 2;
@@ -2252,7 +2246,7 @@ test("editable user presets are independent from profiles and owner scoped", () 
 
 test("the writing stage streams into the item, then queues the written prompt", async () => {
   const { store, adapter, submitted } = fixture();
-  const step = deferred();
+  const step = Promise.withResolvers<void>();
   const queue = new GenerationQueue(store, adapter, async (_job, { onThinking }) => {
     onThinking("A slow ");
     onThinking("push-in suits it.");
@@ -2296,9 +2290,9 @@ test("the writing stage streams into the item, then queues the written prompt", 
 
 test("at most two prompts are written at once; the next waits in order", async () => {
   const { store, adapter } = fixture();
-  const steps = new Map<string, ReturnType<typeof deferred>>();
+  const steps = new Map<string, PromiseWithResolvers<void>>();
   const queue = new GenerationQueue(store, adapter, async (job) => {
-    const step = deferred();
+    const step = Promise.withResolvers<void>();
     steps.set(job.id, step);
     await step.promise;
     return { prompt: "Written.", thinking: "", model: "local/text" };
