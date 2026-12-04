@@ -6,6 +6,7 @@ import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
+import { useListFilters } from "../../ui/useListFilters";
 import { PickerGrid } from "../generation/Picker";
 import { LibraryCard } from "./CardImages";
 import { CharacterMenu, useCharacterDialogs } from "./CharacterDialogs";
@@ -23,8 +24,11 @@ export function LibraryCards({
 }) {
   const listing = useQuery(charactersQuery);
   const dialogs = useCharacterDialogs();
+  const { rows, toolbar } = useListFilters(listing.data ?? [], {
+    References: (card) => (card.references.length ? "With References" : "Without References"),
+  });
   const words = query.trim().toLocaleLowerCase();
-  const cards = (listing.data ?? [])
+  const cards = rows
     .filter(
       (card) => !words || `${card.name} ${card.description}`.toLocaleLowerCase().includes(words),
     )
@@ -36,6 +40,7 @@ export function LibraryCards({
           label="People"
           query={query}
           onQueryChange={onQueryChange}
+          {...toolbar}
           actions={
             <ToolbarAction label="New Person" icon={icons.add} onClick={() => dialogs.edit()} />
           }

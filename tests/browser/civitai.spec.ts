@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 
+import { civitaiPath, civitaiSearch, maxCivitaiBaseModels } from "../../shared/civitai";
 import { chooseView, fixtures, section } from "./fixtures";
 
 const picture = (type: "image" | "video" = "image") => ({
@@ -98,6 +99,37 @@ async function civitai(page: Page, { missingPrompt = false } = {}) {
   });
   return asked;
 }
+
+test("Civitai base models stop at the supported filter limit @shared", async ({ page }) => {
+  await fixtures(page);
+  const asked = await civitai(page);
+  const baseModels = Array.from(
+    { length: maxCivitaiBaseModels + 1 },
+    (_, index) => `Base ${index}`,
+  );
+  await page.route("**/api/civitai/enums", (route) => route.fulfill({ json: { baseModels } }));
+  const url = new URLSearchParams({
+    civitai: civitaiPath(civitaiSearch("models", { baseModels: baseModels.slice(0, -2) })),
+  });
+  await page.goto(`/images?${url}`);
+  await page.getByRole("button", { name: "Filter Civitai", exact: true }).click();
+  const choices = page.getByRole("group", { name: "Base Model", exact: true });
+  const lastAllowed = baseModels.at(-2)!;
+  const replacement = baseModels.at(-1)!;
+  await choices.getByText(lastAllowed, { exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Remove one" })).toBeVisible();
+  await expect(choices.getByRole("checkbox", { name: replacement, exact: true })).toBeDisabled();
+  await choices.getByText(lastAllowed, { exact: true }).click();
+  await choices.getByText(replacement, { exact: true }).click();
+  await expect
+    .poll(() =>
+      asked.some((path) => {
+        const selected = new URL(path, "https://civitai.test").searchParams.getAll("baseModels");
+        return selected.length === maxCivitaiBaseModels && selected.includes(replacement);
+      }),
+    )
+    .toBe(true);
+});
 
 test("Browse Civitai searches and filters models, opens one and installs a version through Library", async ({
   page,
@@ -353,5 +385,13 @@ test("Civitai searches prompts and tags already loaded and follows a media tag @
   await expect(browser.getByText("No matches in loaded results.")).toBeVisible();
   await page.getByRole("group", { name: "Rating" }).getByText("PG-13", { exact: true }).click();
   await expect.poll(() => asked.at(-1)).toContain("rating=2");
+  await page.getByRole("button", { name: "Clear Search", exact: true }).click();
+  await expect(browser.getByRole("button", { name: "Image by painter" })).toBeVisible();
+  await expect(
+    page.getByRole("group", { name: "Rating" }).getByRole("checkbox", { name: "PG-13" }),
+  ).toBeChecked();
+  await expect(
+    page.getByRole("radiogroup", { name: "Tag" }).getByRole("radio", { name: "wildlife" }),
+  ).toBeChecked();
   expect(asked.every((path) => !path.includes("prompt="))).toBe(true);
 });

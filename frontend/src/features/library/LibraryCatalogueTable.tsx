@@ -8,12 +8,8 @@ import { formatBytes } from "../../ui/bytes";
 import { copyText } from "../../ui/clipboard";
 import { DataTable, TableRecord, compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
-import {
-  FilterChoices,
-  SectionHeader,
-  SectionToolbar,
-  ToolbarAction,
-} from "../../ui/SectionToolbar";
+import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
+import { useListFilters } from "../../ui/useListFilters";
 import { usePhone } from "../../ui/usePhone";
 import { modelFamilyLabel } from "../generation/modelFamily";
 import { LibraryDate } from "./LibraryDate";
@@ -133,7 +129,6 @@ function statusOf(item: LibraryItem, inventoryError?: string): { label: string; 
   if (item.install?.state === "failed") return { label: "Install Failed", color: "red" };
   return { label: inventoryError ? "Unknown" : "Not Installed" };
 }
-const unique = (values: string[]) => [...new Set(values)].sort(compareNames);
 const views = [
   { value: "installed", label: "Installed" },
   { value: "available", label: "Available" },
@@ -184,9 +179,6 @@ export function LibraryCatalogueTable({
   const phone = usePhone();
   const [view, setView] = useState("installed");
   const [query, setQuery] = useState("");
-  const [selectedFamily, setFamily] = useState<string | null>(null);
-  const [selectedType, setType] = useState<string | null>(null);
-  const [selectedModelType, setModelType] = useState<string | null>(null);
   const models = label === "Files";
   const nameOf = (item: LibraryItem) =>
     models
@@ -211,62 +203,25 @@ export function LibraryCatalogueTable({
   const inView = items.filter((item) =>
     view === "outdated" ? updating(item) : item.installed === (view === "installed"),
   );
-  const families = unique(inView.flatMap(familiesOf));
-  const types = unique(inView.map(resourceType));
-  const modelTypesFound = unique(inView.map((item) => item.modelType || "unclassified"));
-  const family =
-    families.length > 1 && families.includes(selectedFamily ?? "") ? selectedFamily : null;
-  const type = types.length > 1 && types.includes(selectedType ?? "") ? selectedType : null;
-  const modelType =
-    modelTypesFound.length > 1 && selectedModelType && modelTypesFound.includes(selectedModelType)
-      ? selectedModelType
-      : null;
+  const status = (item: LibraryItem) => statusOf(item, inventoryError).label;
+  const filtered = useListFilters(inView, {
+    Family: familiesOf,
+    ...(withModelType && {
+      "Model Type": (item: LibraryItem) => modelTypes[item.modelType || ""] || "Unclassified",
+    }),
+    Status: status,
+    ...(withType && { Type: resourceType }),
+  });
   // Where every row reads Installed, the column says nothing.
-  const withStatus = inView.some((item) => statusOf(item, inventoryError).label !== "Installed");
+  const withStatus = inView.some((item) => status(item) !== "Installed");
   const withUpdated = inView.some((item) => item.updatedAt !== undefined);
   // Sorted by type, family and name first, so the stable sort on the first column keeps that order.
-  const rows = inView
-    .filter(
-      (item) =>
-        (!family || familiesOf(item).includes(family)) &&
-        (!type || resourceType(item) === type) &&
-        (!modelType || (item.modelType || "unclassified") === modelType),
-    )
-    .sort(
-      (a, b) =>
-        compareNames(typeLabel(a), typeLabel(b)) ||
-        compareNames(familySummary(a), familySummary(b)) ||
-        compareNames(nameOf(a), nameOf(b)),
-    );
-  const filterCount = Number(!!family) + Number(!!type) + Number(!!modelType);
-  // A filter shows only where its choices would narrow the list.
-  const filterChoices = [
-    families.length > 1 && (
-      <FilterChoices
-        key="family"
-        label="Family"
-        data={families}
-        value={family}
-        onChange={setFamily}
-      />
-    ),
-    withModelType && modelTypesFound.length > 1 && (
-      <FilterChoices
-        key="model-type"
-        label="Model Type"
-        data={[
-          { value: "finetune", label: "Fine-Tune" },
-          { value: "original", label: "Original" },
-          { value: "unclassified", label: "Unclassified" },
-        ].filter(({ value }) => modelTypesFound.includes(value))}
-        value={modelType}
-        onChange={setModelType}
-      />
-    ),
-    withType && types.length > 1 && (
-      <FilterChoices key="type" label="Type" data={types} value={type} onChange={setType} />
-    ),
-  ].filter(Boolean);
+  const rows = filtered.rows.sort(
+    (a, b) =>
+      compareNames(typeLabel(a), typeLabel(b)) ||
+      compareNames(familySummary(a), familySummary(b)) ||
+      compareNames(nameOf(a), nameOf(b)),
+  );
   const unclassified = items.filter((item) => libraryItemCategory(item) === "unclassified").length;
   return (
     <Stack gap="md">
@@ -278,13 +233,7 @@ export function LibraryCatalogueTable({
           onViewChange={setView}
           query={query}
           onQueryChange={setQuery}
-          filters={filterChoices.length ? filterChoices : undefined}
-          filterCount={filterCount}
-          onClearFilters={() => {
-            setFamily(null);
-            setType(null);
-            setModelType(null);
-          }}
+          {...filtered.toolbar}
           actions={
             <>
               {onBrowse && (

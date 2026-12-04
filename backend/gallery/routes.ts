@@ -272,7 +272,7 @@ export function registerGalleryReadRoutes(
       return {
         models: unique([...models, ...names]),
         loras: unique(loras),
-        tags: topCaptionTags(tagged),
+        tags: topCaptionTags(tagged, Infinity),
       };
     });
     res.json({

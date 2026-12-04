@@ -24,6 +24,7 @@ export const civitaiModelTypes = [
 ];
 export const civitaiModelSorts = ["Highest Rated", "Most Downloaded", "Most Liked", "Newest"];
 export const civitaiImageSorts = ["Most Comments", "Most Reactions", "Newest"];
+export const maxCivitaiBaseModels = 10;
 export const civitaiRatings = [
   { value: "1", label: "PG" },
   { value: "2", label: "PG-13" },
@@ -182,7 +183,7 @@ export function civitaiPage(value: unknown): CivitaiPage | undefined {
     (view !== "models" && search.tag && !search.tagId) ||
     search.types.length > civitaiModelTypes.length ||
     !search.types.every((type) => civitaiModelTypes.some(({ value }) => value === type)) ||
-    search.baseModels.length > 10 ||
+    search.baseModels.length > maxCivitaiBaseModels ||
     !search.baseModels.every((name) => /^[\w .+-]{1,60}$/.test(name)) ||
     !(view === "models" ? civitaiModelSorts : civitaiImageSorts).includes(search.sort) ||
     !civitaiPeriods.some(({ value }) => value === search.period) ||

@@ -807,7 +807,7 @@ test("Catalogue views, sorting, search and filters order and narrow the list", a
     route.fulfill({
       json: {
         items: [
-          model("xl", "XL Base", ["sdxl"]),
+          { ...model("xl", "XL Base", ["sdxl"]), applied: { state: "downloading" } },
           model("Flux", "Flux Base", ["flux2_dev"]),
           model("later", "Later Model", ["sdxl"], false),
         ],
@@ -845,6 +845,12 @@ test("Catalogue views, sorting, search and filters order and narrow the list", a
   await expect(table.getByRole("row")).toHaveCount(3);
   await page.getByRole("button", { name: "Filter Files", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Filter Files", exact: true })).toBeHidden();
+  await page.getByRole("button", { name: "Filter Files", exact: true }).click();
+  const status = page.getByRole("radiogroup", { name: "Status", exact: true });
+  await status.getByText("Updating", { exact: true }).click();
+  await expect(names).toHaveText(["XL Base"]);
+  await status.getByText("All", { exact: true }).click();
+  await page.keyboard.press("Escape");
   await (await toolbarSearch(page, "Files")).fill("flux");
   await expect(table.getByRole("row")).toHaveCount(2);
   // Escape leaves search, keeping the query and the Library open.
@@ -1003,6 +1009,13 @@ test("Library › Presets lists what each preset holds, renames with unique name
   if (!test.info().project.use.isMobile)
     await expect(table.getByRole("row", { name: /Heron/ })).toContainText(/\d+ Oct 2026/);
   await expect(table.getByRole("row", { name: /Fine Detail/ })).toContainText("LoRAs");
+  await page.getByRole("button", { name: "Filter Presets", exact: true }).click();
+  const holds = page.getByRole("radiogroup", { name: "Holds", exact: true });
+  await holds.getByText("Prompt", { exact: true }).click();
+  await expect(table.getByRole("row", { name: /Heron/ })).toBeVisible();
+  await expect(table.getByRole("row", { name: /Fine Detail/ })).toHaveCount(0);
+  await holds.getByText("All", { exact: true }).click();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Actions for Heron", exact: true }).click();
   await page.getByRole("menuitem", { name: "Rename…", exact: true }).click();
   const rename = page.getByRole("dialog", { name: "Rename Preset", exact: true });

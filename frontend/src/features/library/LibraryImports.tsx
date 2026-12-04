@@ -21,6 +21,7 @@ import { DataTable, TableRecord, filterTableRows } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup } from "../../ui/SettingRows";
+import { useListFilters } from "../../ui/useListFilters";
 import { usePhone } from "../../ui/usePhone";
 import { refreshLibraryImports, useImportLink } from "./importMutations";
 import { LibraryDate } from "./LibraryDate";
@@ -262,8 +263,11 @@ export function LibraryImports({
   const view =
     chosenView ?? (records.some((record) => record.audit === "busy") ? "busy" : "action");
   const inView = records.filter((record) => viewOf(record) === view);
+  const { rows: filteredImports, toolbar } = useListFilters(inView, {
+    Status: (record) => importStatus(record).label,
+  });
   const failed = importing.error || uploading.error;
-  const offered = records
+  const offered = filteredImports
     .filter((record) => record.audit === "substitute")
     .flatMap((record) =>
       (record.resources || []).flatMap((resource, index) =>
@@ -387,6 +391,7 @@ export function LibraryImports({
           onViewChange={setView}
           query={query}
           onQueryChange={setQuery}
+          {...toolbar}
           actions={
             <>
               {view === "action" && stale > 0 && (
@@ -472,10 +477,10 @@ export function LibraryImports({
           columns={[]}
         />
       ) : view !== "action" ? (
-        importTable("In Progress", inView)
+        importTable("In Progress", filteredImports)
       ) : (
         actionGroups.map(({ audit, title }) => {
-          const rows = inView.filter((record) => groupOf(record) === audit);
+          const rows = filteredImports.filter((record) => groupOf(record) === audit);
           if (!rows.length) return null;
           if (audit === "substitute")
             return (
