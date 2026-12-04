@@ -24,7 +24,7 @@ import { UsageStatistics, usageStatisticsQuery } from "./UsageStatistics";
 import { UsersAdmin, galleryOwnersQuery } from "./UsersAdmin";
 import { WhereWorkRuns } from "./WhereWorkRuns";
 
-const [WorkerSettings] = lazyLoaded(() =>
+const [WorkerSettings, preloadWorkers] = lazyLoaded(() =>
   import("./WorkerSettings").then((module) => module.WorkerSettings),
 );
 
@@ -38,6 +38,9 @@ export function SettingsPage() {
   const client = useQueryClient();
   const [unfinishedOpen, unfinished] = useDisclosure();
   const showUsers = options.some(({ value }) => value === "users");
+  useEffect(() => {
+    if (admin) void preloadWorkers();
+  }, [admin]);
   useEffect(() => {
     if (admin) prefetchSettingsCounts(client, showUsers);
   }, [admin, client, showUsers]);
