@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { playVideo, videoLifecycle } from "./videoPlayback.ts";
+import { type PlaybackFailure, playVideo, videoLifecycle } from "./videoPlayback.ts";
 
-test("opened video keeps sound when autoplay is refused, then pauses and releases on close", async (t) => {
+test("opened video reports a media failure, then pauses and releases on close", async (t) => {
   const page = Object.assign(new EventTarget(), { hidden: false });
   const previous = globalThis.document;
   Object.assign(globalThis, { document: page });
   t.after(() => Object.assign(globalThis, { document: previous }));
-  let refused = false;
+  let failure: PlaybackFailure | undefined;
   let pauses = 0;
   let loads = 0;
   const media = {
     muted: false,
     src: "sample.webm",
-    play: () => Promise.reject(new Error("User gesture required")),
+    play: () => Promise.reject(new DOMException("Invalid file", "NotSupportedError")),
     pause: () => pauses++,
     removeAttribute: () => {
       media.src = "";
@@ -24,13 +24,13 @@ test("opened video keeps sound when autoplay is refused, then pauses and release
   const close = videoLifecycle(media as unknown as HTMLVideoElement);
   playVideo(
     media as unknown as HTMLVideoElement,
-    () => {
-      refused = true;
+    (reason) => {
+      failure = reason;
     },
     () => assert.fail("an unrelated playback error cannot change mute"),
   );
   await Promise.resolve();
-  assert.equal(refused, true);
+  assert.equal(failure, "media");
   assert.equal(media.muted, false);
   page.hidden = true;
   page.dispatchEvent(new Event("visibilitychange"));

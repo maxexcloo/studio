@@ -3,7 +3,6 @@ import { type ReactNode, useState } from "react";
 
 import { loadPresetInput, presetParts } from "../../../../shared/generation-presets";
 import { plural } from "../../../../shared/plural";
-import { failure } from "../../api";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord, compareNames } from "../../ui/DataTable";
 import { EmptyState } from "../../ui/EmptyState";
@@ -24,7 +23,7 @@ import {
 import { modelFamilyLabel } from "../generation/modelFamily";
 import { useOpenComposer } from "../generation/openComposer";
 import { generationInput, profileName } from "../generation/payload";
-import { useDeletePresets, usePresets, useRenamePreset } from "../generation/PresetPicker";
+import { usePresets, useRenamePreset } from "../generation/PresetPicker";
 import { type Preset, presetHolds, presetReplacesUnsaved } from "../generation/presets";
 import { LibraryDate } from "./LibraryDate";
 
@@ -38,7 +37,8 @@ const kindOf = (preset: Preset) => kindLabels[preset.input.kind || "image"];
 export function LibraryPresets({ heading }: { heading: ReactNode }) {
   const phone = usePhone();
   const presets = usePresets();
-  const bulkDelete = useDeletePresets();
+  const { deletion } = presets;
+  const deleteFailures = deletion.data?.failed;
   const renamePreset = useRenamePreset();
   const { setDraft, draftForKind, profiles, models } = useGeneration();
   const openComposer = useOpenComposer();
@@ -123,9 +123,9 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
           actions={
             <SelectToggle
               selecting={selection !== null}
-              disabled={(!selection && !presets.records.length) || bulkDelete.isPending}
+              disabled={(!selection && !presets.records.length) || deletion.isPending}
               onClick={() => {
-                bulkDelete.reset();
+                deletion.reset();
                 setSelection(selection ? null : new Set());
               }}
             />
@@ -133,13 +133,13 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
         />
       </SectionHeader>
       {selection && (
-        <SelectionBar label="Preset Selection" count={selected.length} busy={bulkDelete.isPending}>
+        <SelectionBar label="Preset Selection" count={selected.length} busy={deletion.isPending}>
           <ToolbarAction
             label="Delete"
             icon={icons.delete}
             color="red"
             variant="subtle"
-            disabled={!selected.length || bulkDelete.isPending}
+            disabled={!selected.length || deletion.isPending}
             onClick={() => setDeleting("selected")}
           />
         </SelectionBar>
@@ -177,7 +177,7 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
             selection
               ? {
                   selected: selection,
-                  disabled: bulkDelete.isPending,
+                  disabled: deletion.isPending,
                   onChange: (ids, checked) =>
                     setSelection((previous) => {
                       const next = new Set(previous);
@@ -319,23 +319,29 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
           deleting === "selected" && selected.length !== 1 ? "Delete Presets" : "Delete Preset"
         }
         action="Delete"
-        pending={bulkDelete.isPending}
+        pending={deletion.isPending}
+        error={
+          deleteFailures?.length === 1
+            ? deleteFailures[0].message
+            : deleteFailures?.length
+              ? `Couldn't delete ${plural(deleteFailures.length, "preset")}.`
+              : undefined
+        }
         disabled={deleting === "selected" && !selected.length}
         onConfirm={() => {
-          if (deleting === "selected") {
-            bulkDelete.mutate(selected, {
-              onSuccess: ({ failed }) => {
-                setSelection(failed.length ? new Set(failed.map(({ id }) => id)) : null);
-                setDeleting(null);
-                if (failed.length) failure(`Couldn't delete ${plural(failed.length, "preset")}.`);
-              },
-            });
-          } else if (deleting) {
-            presets.remove(deleting);
-            setDeleting(null);
-          }
+          if (!deleting) return;
+          const batch = deleting === "selected";
+          deletion.mutate(batch ? selected : [deleting], {
+            onSuccess: ({ failed }) => {
+              if (batch) setSelection(failed.length ? new Set(failed.map(({ id }) => id)) : null);
+              if (!failed.length) setDeleting(null);
+            },
+          });
         }}
-        onClose={() => setDeleting(null)}
+        onClose={() => {
+          deletion.reset();
+          setDeleting(null);
+        }}
       >
         {deleting === "selected"
           ? `Delete ${plural(selected.length, "preset")}? Drafts made from them stay as they are.`

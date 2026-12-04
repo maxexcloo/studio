@@ -71,7 +71,7 @@ test("gallery exports include only the signed-in account outputs in account mode
   assert.doesNotMatch(anonymous, /account-[ab]\.png/);
 });
 
-test("a selection exports only its own items, still within the account", async () => {
+test("an explicit selection includes disliked items within the account", async () => {
   setGallery(
     [
       {
@@ -90,6 +90,7 @@ test("a selection exports only its own items, still within the account", async (
         type: "image",
         filename: "account-a.png",
         outputName: "account-a-2.png",
+        rating: "disliked",
         url: `/comfy/view?filename=account-a.png&subfolder=${accountOutputSubfolder("account-a")}&type=media&copy=2`,
       },
       {
@@ -104,6 +105,7 @@ test("a selection exports only its own items, still within the account", async (
     ],
     { persist: false },
   );
+  assert.doesNotMatch(await archive(ownerA), /account-a-2\.png/);
   const picked = await archive(ownerA, new Set(["a2", "b"]));
   assert.match(picked, /gallery\/account-a-2\.png/);
   assert.doesNotMatch(picked, /gallery\/account-a\.png/);

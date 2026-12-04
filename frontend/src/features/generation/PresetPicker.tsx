@@ -10,7 +10,7 @@ import {
   presetParts,
 } from "../../../../shared/generation-presets";
 import { plural } from "../../../../shared/plural";
-import { api } from "../../api";
+import { api, failure } from "../../api";
 import type { GenerationInput, Profile, ReferenceAsset } from "../../types";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { EmptyState } from "../../ui/EmptyState";
@@ -86,13 +86,16 @@ export function useDeletePresets() {
   return useMutation({
     mutationFn: async (presets: Preset[]) => {
       const deleted: Preset[] = [];
-      const failed: Preset[] = [];
+      const failed: { id: string; message: string }[] = [];
       for (const preset of presets) {
         try {
           await writePreset("DELETE", preset.id);
           deleted.push(preset);
-        } catch {
-          failed.push(preset);
+        } catch (error) {
+          failed.push({
+            id: preset.id,
+            message: error instanceof Error ? error.message : String(error),
+          });
         }
       }
       return { deleted, failed };
@@ -128,6 +131,7 @@ export function useRenamePreset() {
 export function usePresets(enabled = true, inlineError = false) {
   const client = useQueryClient();
   const presets = useQuery({ ...presetsQuery, enabled });
+  const deletion = useDeletePresets();
   const change = useMutation({
     meta: { inlineError },
     mutationFn: ({
@@ -136,18 +140,16 @@ export function usePresets(enabled = true, inlineError = false) {
       value,
     }: {
       id?: string;
-      method: "POST" | "PATCH" | "DELETE";
+      method: "POST" | "PATCH";
       value?: Partial<Preset>;
-      deleted?: Preset;
     }) => writePreset(method, id, value),
-    onSuccess: (_, { deleted }) => {
+    onSuccess: () => {
       void client.invalidateQueries({ queryKey: presetsQuery.queryKey });
-      if (deleted)
-        showPresetUndo(1, () => change.mutate({ method: "POST", value: presetToRestore(deleted) }));
     },
   });
   return {
     ...presets,
+    deletion,
     records: (presets.data?.presets || []).map((preset) => ({ ...preset, name: preset.title })),
     save: (value: Omit<Preset, "id" | "savedAt">) =>
       change.mutateAsync({ method: "POST", value }).then(({ preset }) => preset!),
@@ -155,7 +157,12 @@ export function usePresets(enabled = true, inlineError = false) {
       change.mutateAsync({ id: preset.id, method: "PATCH", value: { title } }),
     update: (preset: Preset, input: GenerationInput) =>
       change.mutateAsync({ id: preset.id, method: "PATCH", value: { input } }),
-    remove: (preset: Preset) => change.mutate({ id: preset.id, method: "DELETE", deleted: preset }),
+    remove: (preset: Preset) =>
+      deletion.mutate([preset], {
+        onSuccess: ({ failed }) => {
+          if (failed.length) failure(failed[0].message);
+        },
+      }),
   };
 }
 

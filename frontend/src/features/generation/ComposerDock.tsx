@@ -1,4 +1,4 @@
-import { Button, Paper, Transition } from "@mantine/core";
+import { Alert, Button, Group, Paper, Transition } from "@mantine/core";
 import { useClickOutside, useDisclosure, useMergedRef } from "@mantine/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
@@ -12,6 +12,7 @@ import { TextEntrySheet } from "../../ui/TextEntrySheet";
 import { useKeyboard, useTypingIn } from "../../ui/useKeyboard";
 import { usePhone, useTouch } from "../../ui/usePhone";
 import { ComposerPromptProvider, GenerationForm } from "./GenerationForm";
+import { useGeneration } from "./GenerationProvider";
 import {
   galleryReferenceType,
   referenceAssetQuery,
@@ -46,6 +47,7 @@ export const ComposerDock = memo(function ComposerDock({
   onCompared: (comparisonId: string) => void;
 }) {
   const client = useQueryClient();
+  const modelsPending = useGeneration().models.isPending;
   const [opened, { open, close }] = useDisclosure(compose);
   // The compact bar stays under the expanded panel until it has slid in, so nothing blinks and
   // keystrokes typed meanwhile land in the shared draft.
@@ -130,15 +132,38 @@ export const ComposerDock = memo(function ComposerDock({
     );
     return () => cancelAnimationFrame(frame);
   }, [opening]);
-  // An image shared to the installed app (POST /share) arrives as a reference to place.
+  const [shareAttempt, setShareAttempt] = useState(0);
+  const [shareError, setShareError] = useState("");
+  // Keep the shared asset in the route until it reaches the draft.
   useEffect(() => {
-    if (!shared) return;
+    setShareError("");
+    if (!shared || modelsPending) return;
+    let active = true;
     void client
       .fetchQuery(referenceAssetQuery(shared))
-      .then((asset) => placement.place(asset))
-      .catch(failure);
-    onDropState("shared");
-  }, [shared]);
+      .then((asset) => {
+        if (!active) return;
+        if (placement.place(asset) === undefined)
+          throw new Error("Choose a model with a free image reference slot, then retry.");
+        onDropState("shared");
+      })
+      .catch((error: Error) => {
+        if (active) setShareError(error.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [shared, shareAttempt, modelsPending]);
+  const shareRetry = shared && shareError && (
+    <Alert color="red" title="Couldn't Add Shared Image">
+      <Group justify="space-between">
+        {shareError}
+        <Button variant="default" size="compact-sm" onClick={() => setShareAttempt((n) => n + 1)}>
+          Retry
+        </Button>
+      </Group>
+    </Alert>
+  );
   function collapse(restoreFocus = true) {
     returningFocus.current = restoreFocus;
     close();
@@ -291,6 +316,7 @@ export const ComposerDock = memo(function ComposerDock({
               open();
             }}
           >
+            {!opened && shareRetry}
             {!opened && back}
             <GenerationForm
               compact
@@ -324,6 +350,7 @@ export const ComposerDock = memo(function ComposerDock({
                   aria-hidden={handingOver || !opened || undefined}
                   inert={!opened}
                 >
+                  {shareRetry}
                   {back}
                   <GenerationForm
                     onSubmitted={submitted}
@@ -353,16 +380,19 @@ export const ComposerDock = memo(function ComposerDock({
           onExitTransitionEnd={focusCompact}
         >
           {({ field, done }) => (
-            <GenerationForm
-              fill
-              onDone={done}
-              onNegativeWritten={() => {
-                if (field === "prompt") done();
-              }}
-              onSubmitted={submitted}
-              onKindChange={onKindChange}
-              onCompared={onCompared}
-            />
+            <>
+              {shareRetry}
+              <GenerationForm
+                fill
+                onDone={done}
+                onNegativeWritten={() => {
+                  if (field === "prompt") done();
+                }}
+                onSubmitted={submitted}
+                onKindChange={onKindChange}
+                onCompared={onCompared}
+              />
+            </>
           )}
         </TextEntrySheet>
       )}
