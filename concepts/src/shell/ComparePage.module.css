@@ -1,0 +1,25 @@
+.stage {
+  align-items: center;
+  block-size: 100%;
+  display: flex;
+  gap: var(--space-6);
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+/* The slot reserves the scaled size; the frame renders at true phone size and scales down. */
+.slot {
+  block-size: calc(var(--phone-height) * var(--frame-scale, 1));
+  flex: none;
+  inline-size: calc(var(--phone-width) * var(--frame-scale, 1));
+}
+
+.frame {
+  block-size: var(--phone-height);
+  border: var(--space-px) solid var(--color-separator);
+  border-radius: var(--radius-sheet);
+  box-shadow: var(--shadow-raised);
+  inline-size: var(--phone-width);
+  scale: var(--frame-scale, 1);
+  transform-origin: 0 0;
+}

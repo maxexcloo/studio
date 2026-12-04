@@ -1,0 +1,38 @@
+.section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.heading {
+  font-size: var(--text-title3);
+}
+
+.note {
+  color: var(--color-text-muted);
+  font-size: var(--text-footnote);
+}
+
+.stage,
+.pad,
+.zoom {
+  block-size: calc(var(--space-16) * 5);
+  border-radius: var(--radius-l);
+  overflow: hidden;
+}
+
+.pad {
+  background: var(--color-surface);
+  position: relative;
+}
+
+.dot {
+  background: var(--color-accent);
+  block-size: var(--space-12);
+  border-radius: var(--radius-full);
+  inline-size: var(--space-12);
+  inset: 0;
+  margin: auto;
+  pointer-events: none;
+  position: absolute;
+  translate: var(--x, 0) var(--y, 0);
+}
