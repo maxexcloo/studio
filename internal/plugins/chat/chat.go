@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -24,12 +23,12 @@ var embedded embed.FS
 type Plugin struct{}
 type service struct {
 	plugin.Services
-	catalogue map[string]plugin.Tool
-	mu        sync.Mutex
-	stopping  bool
-	wg        sync.WaitGroup
+	mu       sync.Mutex
+	stopping bool
+	wg       sync.WaitGroup
 }
 
+var errInput = errors.New("invalid Chat input")
 var errModel = errors.New("choose an available Radiance chat model")
 var errRunning = errors.New("a reply is already running in this conversation")
 
@@ -41,10 +40,9 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 		return plugin.Contribution{}, errors.New("Chat requires storage, Radiance and the generation queue")
 	}
 	s := &service{Services: deps}
-	s.catalogue = s.tools()
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
-		Migrations: migrations, Init: s.initial, Tools: s.catalogue,
+		Migrations: migrations, Init: s.initial, Tools: s.tools(),
 		Events: []string{"conversation.changed", "conversation.deleted", "message", "delta", "turn"},
 		Tasks:  []func(context.Context){s.shutdown},
 		Routes: []plugin.Route{
@@ -91,7 +89,7 @@ func respond(w http.ResponseWriter, err error) bool {
 		return true
 	case errors.Is(err, sql.ErrNoRows):
 		plugin.Problem(w, 404, "Chat record not found")
-	case errors.Is(err, errModel), errors.Is(err, errInput):
+	case errors.Is(err, errModel), errors.Is(err, errInput), errors.Is(err, plugin.ErrToolArguments):
 		plugin.Problem(w, 400, err.Error())
 	case errors.Is(err, errRunning):
 		plugin.Problem(w, 409, err.Error())
@@ -158,7 +156,7 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 }
 
 func allowedTool(name string, a store.Account, allowGeneration bool) bool {
-	if strings.HasPrefix(name, "generate_") {
+	if generationTool(name) {
 		return allowGeneration
 	}
 	if name == "rewrite_prompt" || name == "suggest_prompt" {
@@ -166,3 +164,5 @@ func allowedTool(name string, a store.Account, allowGeneration bool) bool {
 	}
 	return true
 }
+
+func generationTool(name string) bool { return name == "generate" || name == "remix" }

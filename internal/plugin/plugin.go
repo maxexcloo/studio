@@ -75,7 +75,7 @@ type Tool struct {
 
 func Load(ctx context.Context, registered map[string]Plugin, configs map[string]config.Plugin, services Services, hub *events.Hub) (map[string]Contribution, error) {
 	loaded := make(map[string]Contribution)
-	services.Tools = make(map[string]Tool)
+	services.Tools = services.studioTools()
 	services.Enabled = func(id string) bool { return configs[id].Enabled }
 	for _, id := range slices.Sorted(maps.Keys(configs)) {
 		cfg := configs[id]

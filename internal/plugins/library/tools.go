@@ -16,7 +16,7 @@ func (l library) tools() map[string]plugin.Tool {
 			Call: func(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 				var args struct{ Kind, Query string }
 				if json.Unmarshal(raw, &args) != nil || len(args.Query) > 512 {
-					return nil, errInvalid
+					return nil, plugin.ErrToolArguments
 				}
 				owner, ok := scope(args.Kind, a)
 				if !ok {

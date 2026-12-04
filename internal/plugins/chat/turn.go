@@ -103,11 +103,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		offered := []radiance.ChatTool{}
 		usable := map[string]plugin.Tool{}
 		if modelTools {
-			for _, name := range slices.Sorted(maps.Keys(s.catalogue)) {
+			for _, name := range slices.Sorted(maps.Keys(s.Tools)) {
 				if !allowedTool(name, a, allowGeneration) {
 					continue
 				}
-				tool := s.catalogue[name]
+				tool := s.Tools[name]
 				usable[name] = tool
 				offered = append(offered, radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{
 					Name: name, Description: tool.Description, Parameters: tool.InputSchema,
@@ -134,7 +134,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			name := call.Function.Name
 			result := any(map[string]string{"error": "This tool is unavailable"})
 			if tool, ok := usable[name]; ok && allowedTool(name, a, allowGeneration) {
-				generation := strings.HasPrefix(name, "generate_")
+				generation := generationTool(name)
 				if generation && mutations >= 4 {
 					result = map[string]string{"error": "This reply reached its generation limit"}
 				} else {
@@ -144,7 +144,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					result, err = tool.Call(ctx, a, json.RawMessage(call.Function.Arguments))
 					if err != nil {
 						message := "Studio could not complete this tool"
-						if errors.Is(err, errInput) || errors.Is(err, store.ErrModelAccess) || errors.Is(err, store.ErrForbidden) {
+						if errors.Is(err, plugin.ErrToolArguments) || errors.Is(err, store.ErrModelAccess) || errors.Is(err, store.ErrForbidden) {
 							message = err.Error()
 						}
 						result = map[string]string{"error": message}

@@ -46,7 +46,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	s := &service{Services: deps, key: []byte(key)}
 	files, _ := fs.Sub(schema, "migrations")
 	return plugin.Contribution{
-		Migrations: files, Init: s.init, Events: []string{"token.changed"}, Tools: s.tools(),
+		Migrations: files, Init: s.init, Events: []string{"token.changed"},
 		Mounts: []plugin.Mount{
 			{Pattern: "/mcp", Handler: s.authenticate(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.router.ServeHTTP(w, r) }))},
 			{Pattern: "GET /mcp/media/{id}/{kind}", Handler: http.HandlerFunc(s.asset)},
@@ -70,7 +70,7 @@ func (s *service) init(context.Context) error {
 				}
 				value, err := tool.Call(ctx, p.account, request.Params.Arguments)
 				if err != nil {
-					if errors.Is(err, queue.ErrDailyLimit) || errors.Is(err, queue.ErrInvalidJob) || errors.Is(err, store.ErrModelAccess) || errors.Is(err, store.ErrForbidden) || errors.Is(err, errArguments) {
+					if errors.Is(err, queue.ErrDailyLimit) || errors.Is(err, queue.ErrInvalidJob) || errors.Is(err, store.ErrModelAccess) || errors.Is(err, store.ErrForbidden) || errors.Is(err, plugin.ErrToolArguments) {
 						return toolError(err.Error()), nil
 					}
 					return toolError("Studio could not complete this tool"), nil
