@@ -118,6 +118,7 @@ export default function BranchSpace() {
             live={live && !selected}
             onClearTarget={() => setSelected(undefined)}
             onLiveChange={setLive}
+            preview
             onSent={reveal}
             target={current}
           />
@@ -143,7 +144,7 @@ export default function BranchSpace() {
         {entries.map((entry) =>
           entry.type === "message" ? (
             <Bubble key={entry.id} message={entry} />
-          ) : entry.parent ? null : (
+          ) : entry.parent || entry.draft ? null : (
             branch(entry, 0)
           ),
         )}

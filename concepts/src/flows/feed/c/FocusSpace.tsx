@@ -6,11 +6,12 @@ import { BottomBar, IconButton, Menu, Stage, State, Surface, TopBar } from "@/ki
 import { iterate } from "../a/Actions";
 import { Bar, focusPrompt } from "../a/Bar";
 import { Bubble } from "../a/Bubble";
-import { type Job, like, type Message, upscale, useJobs } from "../a/jobs";
+import { commit, type Job, like, type Message, runs, upscale, useJobs } from "../a/jobs";
 import { useComposer } from "../a/Options";
 import { Queue } from "../a/Queue";
 import { Tile } from "../a/Tile";
 
+import shared from "../a/feed.module.css";
 import styles from "./focus.module.css";
 
 /**
@@ -27,10 +28,17 @@ export default function FocusSpace() {
 
   // Oldest first: finished work joins the end of the stack.
   const order = entries.toReversed().flatMap((entry) => (entry.type === "run" ? entry.jobs : []));
-  const done = order.map((id) => jobs[id]).filter((job): job is Job => job?.status === "done");
+  const drafts = new Set(
+    runs(entries)
+      .filter((run) => run.draft)
+      .map((run) => run.id),
+  );
+  const done = order
+    .map((id) => jobs[id])
+    .filter((job): job is Job => job?.status === "done" && !drafts.has(job.runId));
   const tray = order
     .map((id) => jobs[id]!)
-    .filter((job) => job.status !== "done" || done.slice(-8).includes(job))
+    .filter((job) => job.status !== "done" || drafts.has(job.runId) || done.slice(-8).includes(job))
     .toReversed();
   const messages = entries
     .filter((entry): entry is Message => entry.type === "message")
@@ -50,18 +58,24 @@ export default function FocusSpace() {
   const job = done[index];
 
   const start = (action: Parameters<typeof iterate>[1]) => job && setFollow(iterate(job, action));
+  // A live preview result joins the stack once chosen.
+  const keep = (item: Job) => {
+    const run = runs(entries).find((candidate) => candidate.id === item.runId);
+    if (run?.draft) commit(run.id, run.prompt);
+    setCurrent(item.id);
+  };
 
   return (
     <Surface
       bottom={
         <BottomBar>
-          <div className={styles.tray} role="list" aria-label="Recent Work">
+          <div className={shared.tray} role="list" aria-label="Recent Work">
             {tray.map((item) => (
-              <div className={styles.thumb} key={item.id} role="listitem">
+              <div className={shared.thumb} key={item.id} role="listitem">
                 <Tile
                   fill
                   job={item}
-                  onPress={item.status === "done" ? () => setCurrent(item.id) : undefined}
+                  onPress={item.status === "done" ? () => keep(item) : undefined}
                   selected={item.id === job?.id}
                 />
               </div>
@@ -103,7 +117,7 @@ export default function FocusSpace() {
             <IconButton icon="sparkle" label="Vary" onPress={() => start("vary")} tone="media" />
             <IconButton
               icon="chat"
-              label="Edit with a Prompt"
+              label="Edit"
               onPress={() => {
                 setTarget(job.id);
                 focusPrompt();
