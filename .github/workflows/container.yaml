@@ -10,6 +10,7 @@ on:
       - README.md
       - SECURITY.md
       - config/profiles/README.md
+      - screenshots/**
       - worker/**/*.md
   workflow_dispatch:
     inputs:
@@ -35,19 +36,49 @@ env:
   PUBLISH: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
 
 jobs:
-  candidate:
-    name: Find Verified Image
-    if: github.event_name != 'pull_request'
+  plan:
+    name: Plan Verification
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      scope: ${{ steps.scope.outputs.scope }}
       verified: ${{ steps.image.outputs.verified }}
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
           persist-credentials: false
+      - name: Check Changed Paths
+        id: scope
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          # Compare the tested merge tree to its first parent, including both sides of renames.
+          git diff --no-renames --name-only -z HEAD^1 HEAD > "$RUNNER_TEMP/studio-paths"
+          scope=docs
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              AGENTS.md|README.md|SECURITY.md|config/profiles/README.md|worker/*.md|screenshots/*) ;;
+              # Tests, CLI commands and implementations behind mocked APIs. Other backend
+              # changes can affect the HTTP contracts or the real server the browser suite starts.
+              CONFIGURATION.md|backend/*.test.js|backend/*.test.ts|backend/commands/*|\
+              backend/mcp/generate.ts|backend/mcp/generation-models.ts|\
+              backend/mcp/generation-requests.ts|backend/mcp/generation-results.ts|\
+              backend/mcp/gpu.ts|backend/mcp/manage.ts|backend/mcp/variants.ts|\
+              backend/providers/onnx.ts|backend/providers/onnx-worker.ts|\
+              backend/providers/siglip.ts|backend/providers/subject-mask.ts)
+                scope=app
+                ;;
+              *)
+                scope=full
+                break
+                ;;
+            esac
+          done < "$RUNNER_TEMP/studio-paths"
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
       - name: Find Verified Image
         id: image
+        if: github.event_name != 'pull_request'
         run: |
           tree="$(git rev-parse 'HEAD^{tree}')"
           if digest="$(docker buildx imagetools inspect "$IMAGE_NAME:tree-$tree" --format '{{.Manifest.Digest}}' 2>/dev/null)"; then
@@ -56,14 +87,15 @@ jobs:
 
   prepare:
     name: Prepare Frontend
-    needs: candidate
-    if: ${{ !cancelled() && (needs.candidate.result == 'skipped' || (needs.candidate.result == 'success' && (github.event_name != 'push' || !needs.candidate.outputs.verified))) }}
+    needs: plan
+    if: needs.plan.outputs.scope != 'docs' && (github.event_name != 'push' || !needs.plan.outputs.verified)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       browser-image: ${{ steps.browser-image.outputs.image }}
+      chromium-run: ${{ steps.remote-ready.outputs.chromium }}
       tree: ${{ steps.tree.outputs.tree }}
-      webkit-run: ${{ steps.webkit-ready.outputs.run }}
+      webkit-run: ${{ steps.remote-ready.outputs.webkit }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -73,28 +105,36 @@ jobs:
         run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - name: Resolve Browser Image
         id: browser-image
+        if: needs.plan.outputs.scope != 'app' && !inputs.skip_checks && !needs.plan.outputs.verified
         run: |
           version="$(jq -er '.packages["node_modules/@playwright/test"].version' package-lock.json)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "image=mcr.microsoft.com/playwright:v$version-noble" >> "$GITHUB_OUTPUT"
-      - name: Start WebKit On Studio CI
-        id: webkit
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.STUDIO_EXTERNAL_WEBKIT != 'false'
+      - name: Start Remote Browser Shards
+        id: remote
+        if: steps.browser-image.outputs.version && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
+          CHROMIUM: ${{ vars.STUDIO_KUBELAB_BROWSER == 'true' }}
           GH_TOKEN: ${{ secrets.STUDIO_CI_TOKEN }}
           PLAYWRIGHT: ${{ steps.browser-image.outputs.version }}
           PR: ${{ github.event.pull_request.number }}
+          WEBKIT: ${{ vars.STUDIO_EXTERNAL_WEBKIT != 'false' }}
         run: |
           if [[ -z "$GH_TOKEN" ]]; then
             exit 0
           fi
-          if ! run="$(gh api --method POST -H "X-GitHub-Api-Version: 2026-03-10" "repos/$STUDIO_CI_REPOSITORY/actions/workflows/webkit.yaml/dispatches" \
-              -f ref=main -f 'inputs[revision]='"$GITHUB_SHA" -f 'inputs[playwright]='"$PLAYWRIGHT" \
-              -f 'inputs[pull-request]='"$PR" --jq '.workflow_run_id // empty')"; then
-            echo "::warning::Studio CI could not start WebKit. Using GitHub runners."
-            exit 0
-          fi
-          echo "run=$run" >> "$GITHUB_OUTPUT"
+          dispatch() {
+            local browser=$1 run
+            if run="$(gh api --method POST -H "X-GitHub-Api-Version: 2026-03-10" "repos/$STUDIO_CI_REPOSITORY/actions/workflows/$browser.yaml/dispatches" \
+                -f ref=main -f 'inputs[revision]='"$GITHUB_SHA" -f 'inputs[playwright]='"$PLAYWRIGHT" \
+                -f 'inputs[pull-request]='"$PR" --jq '.workflow_run_id // empty')"; then
+              echo "$browser=$run" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning::Studio CI could not start $browser. Using GitHub runners."
+            fi
+          }
+          if [[ "$WEBKIT" == true ]]; then dispatch webkit; fi
+          if [[ "$CHROMIUM" == true ]]; then dispatch chromium; fi
       - name: Set Up Shared Tools & Tasks
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
@@ -109,38 +149,58 @@ jobs:
           name: frontend
           path: dist
           retention-days: 1
-      - name: Check WebKit Runner Availability
-        id: webkit-ready
-        if: steps.webkit.outputs.run
+      - name: Check Remote Runner Availability
+        id: remote-ready
+        if: steps.remote.outputs.webkit || steps.remote.outputs.chromium
         env:
+          CHROMIUM: ${{ steps.remote.outputs.chromium }}
           GH_TOKEN: ${{ secrets.STUDIO_CI_TOKEN }}
-          RUN: ${{ steps.webkit.outputs.run }}
+          WEBKIT: ${{ steps.remote.outputs.webkit }}
         run: |
           # Allow runners to start while the frontend builds. Keep a bounded fallback for free quotas.
+          declare -A runs=( [chromium]="$CHROMIUM" [webkit]="$WEBKIT" )
+          declare -A jobs=( [chromium]=2 [webkit]=3 )
+          fallback() {
+            gh run cancel "$run" --repo "$STUDIO_CI_REPOSITORY" || true
+            echo "::notice::Studio CI $browser runners did not all start. Using GitHub runners."
+          }
           for _ in {1..6}; do
-            admission="$(gh api "repos/$STUDIO_CI_REPOSITORY/actions/runs/$RUN/jobs" --jq '
-              def started: .status == "in_progress" or .conclusion == "success" or (.runner_name // "") != "";
-              if any(.jobs[]; .status == "completed" and (started | not)) then "unavailable"
-              elif (.jobs | length) == 3 and all(.jobs[]; started) then "ready"
-              else "waiting" end
-            ')" || admission=
-            case "$admission" in
-              unavailable) break ;;
-              ready)
-                echo "run=$RUN" >> "$GITHUB_OUTPUT"
-                echo "[WebKit on Studio CI](https://github.com/$STUDIO_CI_REPOSITORY/actions/runs/$RUN)" >> "$GITHUB_STEP_SUMMARY"
-                exit 0
-                ;;
-            esac
+            waiting=false
+            for browser in chromium webkit; do
+              run=${runs[$browser]}
+              [[ -n "$run" ]] || continue
+              admission="$(gh api "repos/$STUDIO_CI_REPOSITORY/actions/runs/$run/jobs" --jq "
+                def started: .status == \"in_progress\" or .conclusion == \"success\" or (.runner_name // \"\") != \"\";
+                if any(.jobs[]; .status == \"completed\" and (started | not)) then \"unavailable\"
+                elif (.jobs | length) == ${jobs[$browser]} and all(.jobs[]; started) then \"ready\"
+                else \"waiting\" end
+              ")" || admission=
+              case "$admission" in
+                unavailable)
+                  fallback
+                  runs[$browser]=
+                  ;;
+                ready)
+                  echo "$browser=$run" >> "$GITHUB_OUTPUT"
+                  echo "[$browser on Studio CI](https://github.com/$STUDIO_CI_REPOSITORY/actions/runs/$run)" >> "$GITHUB_STEP_SUMMARY"
+                  runs[$browser]=
+                  ;;
+                *) waiting=true ;;
+              esac
+            done
+            if [[ "$waiting" == false ]]; then exit 0; fi
             sleep 5
           done
-          gh run cancel "$RUN" --repo "$STUDIO_CI_REPOSITORY" || true
-          echo "::notice::Studio CI WebKit runners did not all start. Using GitHub runners."
+          for browser in chromium webkit; do
+            run=${runs[$browser]}
+            [[ -n "$run" ]] || continue
+            fallback
+          done
 
   check:
     name: Check (${{ matrix.name }})
-    needs: candidate
-    if: ${{ !cancelled() && !inputs.skip_checks && (needs.candidate.result == 'skipped' || (needs.candidate.result == 'success' && (github.event_name != 'push' || !needs.candidate.outputs.verified))) }}
+    needs: plan
+    if: needs.plan.outputs.scope != 'docs' && !inputs.skip_checks && (github.event_name != 'push' || !needs.plan.outputs.verified)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -179,8 +239,8 @@ jobs:
 
   browser:
     name: Browser
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && !inputs.skip_checks && !needs.candidate.outputs.verified }}
-    needs: [candidate, prepare]
+    if: needs.prepare.outputs.browser-image
+    needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -189,13 +249,7 @@ jobs:
       matrix:
         project: ${{ fromJSON(needs.prepare.outputs.webkit-run && '["desktop"]' || '["desktop","phone-webkit"]') }}
         shard: ${{ fromJSON(needs.prepare.outputs.webkit-run && '["1/5","2/5","3/5","4/5","5/5"]' || '["1/4","2/4","3/4","4/4"]') }}
-        include:
-          - project: phone
-            shard: 1/3
-          - project: phone
-            shard: 2/3
-          - project: phone
-            shard: 3/3
+        include: ${{ fromJSON(needs.prepare.outputs.chromium-run && '[{"project":"phone","shard":"3/3"}]' || '[{"project":"phone","shard":"1/3"},{"project":"phone","shard":"2/3"},{"project":"phone","shard":"3/3"}]') }}
     container:
       image: ${{ needs.prepare.outputs.browser-image }}
       options: --init --ipc=host
@@ -229,8 +283,8 @@ jobs:
   # skips checks.
   image:
     name: Image
-    needs: [candidate, prepare]
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && !needs.candidate.outputs.verified }}
+    needs: [plan, prepare]
+    if: "!needs.plan.outputs.verified"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -310,7 +364,7 @@ jobs:
 
   verified:
     name: Verified
-    needs: [browser, check, image, prepare]
+    needs: [browser, check, image, plan, prepare]
     if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -320,22 +374,38 @@ jobs:
       - name: Check Required Results
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS" > /dev/null
-      - name: Wait For Studio CI WebKit
-        if: needs.prepare.outputs.webkit-run
-        env:
-          GH_TOKEN: ${{ secrets.STUDIO_CI_TOKEN }}
-          RUN: ${{ needs.prepare.outputs.webkit-run }}
         run: |
+          jq -e '
+            .plan.result == "success" and
+            (.plan.outputs.scope as $scope | (["docs", "app", "full"] | index($scope)) != null
+              and .browser.result == (if $scope == "full" then "success" else "skipped" end)
+              and all(.check, .image, .prepare; .result == (if $scope == "docs" then "skipped" else "success" end)))
+          ' <<< "$RESULTS" > /dev/null
+      - name: Wait For Remote Browser Shards
+        if: needs.prepare.outputs.chromium-run || needs.prepare.outputs.webkit-run
+        env:
+          CHROMIUM: ${{ needs.prepare.outputs.chromium-run }}
+          GH_TOKEN: ${{ secrets.STUDIO_CI_TOKEN }}
+          WEBKIT: ${{ needs.prepare.outputs.webkit-run }}
+        run: |
+          runs=()
+          if [[ -n "$CHROMIUM" ]]; then runs+=("$CHROMIUM"); fi
+          if [[ -n "$WEBKIT" ]]; then runs+=("$WEBKIT"); fi
           for _ in {1..120}; do
-            result="$(gh api "repos/$STUDIO_CI_REPOSITORY/actions/runs/$RUN" --jq '.conclusion // empty')" || result=
-            case "$result" in
-              success) exit 0 ;;
-              "") sleep 5 ;;
-              *) echo "::error::Studio CI WebKit concluded with $result."; exit 1 ;;
-            esac
+            pending=()
+            for run in "${runs[@]}"; do
+              result="$(gh api "repos/$STUDIO_CI_REPOSITORY/actions/runs/$run" --jq '.conclusion // empty')" || result=
+              case "$result" in
+                success) ;;
+                "") pending+=("$run") ;;
+                *) echo "::error::Studio CI run $run concluded with $result."; exit 1 ;;
+              esac
+            done
+            if (( ${#pending[@]} == 0 )); then exit 0; fi
+            runs=("${pending[@]}")
+            sleep 5
           done
-          echo "::error::Studio CI WebKit did not finish in time."
+          echo "::error::Studio CI browser shards did not finish in time."
           exit 1
       - name: Log In to GHCR
         if: needs.image.outputs.digest
@@ -353,13 +423,13 @@ jobs:
 
   release:
     name: Release
-    needs: [browser, candidate, check, image, prepare]
+    needs: [browser, check, image, plan, prepare]
     if: >-
-      ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.candidate.result == 'success' &&
-        (needs.prepare.result == 'success' || (github.event_name == 'push' && needs.candidate.outputs.verified)) &&
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.plan.result == 'success' &&
+        (needs.prepare.result == 'success' || (github.event_name == 'push' && needs.plan.outputs.verified)) &&
         (needs.check.result == 'success' || inputs.skip_checks ||
-          (github.event_name == 'push' && needs.candidate.outputs.verified)) &&
-        (needs.candidate.outputs.verified ||
+          (github.event_name == 'push' && needs.plan.outputs.verified)) &&
+        (needs.plan.outputs.verified ||
           (needs.image.result == 'success' && (needs.browser.result == 'success' || inputs.skip_checks))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -408,7 +478,7 @@ jobs:
         id: tag
         if: steps.version.outputs.version
         env:
-          CANDIDATE: ${{ needs.candidate.outputs.verified || format('{0}:sha-{1}', env.IMAGE_NAME, github.sha) }}
+          CANDIDATE: ${{ needs.plan.outputs.verified || format('{0}:sha-{1}', env.IMAGE_NAME, github.sha) }}
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
