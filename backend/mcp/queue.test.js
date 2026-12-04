@@ -13,14 +13,6 @@ const { GenerationQueue } = await import("../domain/queue.ts");
 const { Store } = await import("../domain/store.ts");
 const { McpMedia } = await import("./media.ts");
 
-function deferred() {
-  let resolve;
-  const promise = new Promise((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
-
 async function fixture(t, beforeAcknowledgement) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "studio-mcp-sets-"));
   const filename = path.join(dir, "studio.sqlite");
@@ -57,7 +49,7 @@ async function fixture(t, beforeAcknowledgement) {
   });
   const requests = [];
   const prepared = new Set();
-  const allPrepared = deferred();
+  const allPrepared = Promise.withResolvers();
   const media = new McpMedia({
     dataDir: dir,
     publicUrl: "https://studio.example.test",
@@ -130,8 +122,8 @@ async function fixture(t, beforeAcknowledgement) {
 const args = (prompt) => ({ profile_id: "chosen", prompts: [prompt], count: 2, seed: 10 });
 
 test("parallel MCP sets persist and execute as whole FIFO sets across restart while preparation stays concurrent", async (t) => {
-  const entered = deferred();
-  const acknowledge = deferred();
+  const entered = Promise.withResolvers();
+  const acknowledge = Promise.withResolvers();
   const f = await fixture(t, async (index) => {
     if (index === 1) {
       entered.resolve();
@@ -158,8 +150,8 @@ test("parallel MCP sets persist and execute as whole FIFO sets across restart wh
   );
   for (const [index, job] of f.jobs().entries())
     assert.equal(f.media.rows.jobOwner(job.id), ["alice", "bob", "carol"][Math.floor(index / 2)]);
-  const firstStarted = deferred();
-  const releaseFirst = deferred();
+  const firstStarted = Promise.withResolvers();
+  const releaseFirst = Promise.withResolvers();
   const execution = await f.execute({ firstStarted, releaseFirst });
   await firstStarted.promise;
   assert.equal(execution.executed.length, 1, "a delayed provider holds its resource");
@@ -179,8 +171,8 @@ test("parallel MCP sets persist and execute as whole FIFO sets across restart wh
 
 for (const failureAt of [1, 2])
   test(`MCP set refusal at acknowledgement ${failureAt} releases later sets and durable execution survives first provider failure`, async (t) => {
-    const entered = deferred();
-    const release = deferred();
+    const entered = Promise.withResolvers();
+    const release = Promise.withResolvers();
     const f = await fixture(t, async (index) => {
       if (index === 1) {
         entered.resolve();
@@ -223,8 +215,8 @@ for (const failureAt of [1, 2])
   });
 
 test("a failed MCP submission keeps its owned ID and releases the next complete set without resubmitting", async (t) => {
-  const entered = deferred();
-  const release = deferred();
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
   const f = await fixture(t, async (index) => {
     if (index === 1) {
       entered.resolve();
