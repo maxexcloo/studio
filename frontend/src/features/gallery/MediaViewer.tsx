@@ -691,6 +691,7 @@ export function MediaViewer({
   ];
   // Running, failed and cancelled work and videos take the same touch swipes as a picture at Fit.
   const touchSwipe = useTouchSwipe(strip.gesture);
+  const stageSwipe = useTouchSwipe(strip.gesture);
   return (
     <>
       <Modal
@@ -890,6 +891,20 @@ export function MediaViewer({
               className={`${classes.stage} ${classes.viewerStage}`}
               data-viewer-stage
               tabIndex={-1}
+              onPointerDown={(event) => {
+                if (compare || showTogether) return;
+                const target = event.target as HTMLElement;
+                // When the strip moves away under a second touch, the stationary stage owns it.
+                if (
+                  target === event.currentTarget ||
+                  target === strip.ref.current ||
+                  target.classList.contains(classes.viewerPlaceholder)
+                )
+                  stageSwipe.onPointerDown(event);
+              }}
+              onPointerMove={stageSwipe.onPointerMove}
+              onPointerUp={stageSwipe.onPointerUp}
+              onPointerCancel={stageSwipe.onPointerCancel}
             >
               {showTogether ? (
                 <ViewerSides

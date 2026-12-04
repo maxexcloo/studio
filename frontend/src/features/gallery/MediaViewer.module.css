@@ -104,6 +104,7 @@
   min-height: 0;
   overflow: hidden;
   overscroll-behavior-x: contain;
+  touch-action: none;
   /* It holds focus only for the viewer's keys while navigation replaces the focused media. */
   outline: none;
 }

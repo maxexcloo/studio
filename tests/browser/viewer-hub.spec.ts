@@ -161,10 +161,9 @@ test("A reversed drag stays put and quick swipes can step in succession", async 
   const strip = viewer.locator("[data-side=next] > img");
   await expect(strip).toHaveAttribute("data-decoded", /swipe-0\.svg$/);
   await zoom.evaluate((node) => {
-    // The test delivers transition completion as an event, independently of animation duration.
-    node.parentElement!.style.transitionProperty = "none";
-    const pointer = (type: string, id: number, clientX: number) =>
-      node.dispatchEvent(
+    const stage = node.closest("[data-viewer-stage]")!;
+    const pointer = (target: Element, type: string, id: number, clientX: number) =>
+      target.dispatchEvent(
         new PointerEvent(type, {
           bubbles: true,
           isPrimary: true,
@@ -174,17 +173,18 @@ test("A reversed drag stays put and quick swipes can step in succession", async 
           clientY: 160,
         }),
       );
-    pointer("pointerdown", 1, 280);
-    pointer("pointermove", 1, 140);
-    pointer("pointermove", 1, 277);
-    pointer("pointerup", 1, 277);
-    pointer("pointerdown", 2, 280);
-    pointer("pointermove", 2, 140);
-    pointer("pointerup", 2, 140);
-    pointer("pointerdown", 3, 280);
+    pointer(node, "pointerdown", 1, 280);
+    pointer(node, "pointermove", 1, 140);
+    pointer(node, "pointermove", 1, 277);
+    pointer(node, "pointerup", 1, 277);
+    pointer(node, "pointerdown", 2, 280);
+    pointer(node, "pointermove", 2, 140);
+    pointer(node, "pointerup", 2, 140);
+    pointer(stage, "pointerdown", 3, 280);
   });
   await expect(zoom.getByRole("img", { name: prompts[1], exact: true })).toBeVisible();
   await zoom.evaluate((node) => {
+    const stage = node.closest("[data-viewer-stage]")!;
     const touch = {
       bubbles: true,
       pointerId: 3,
@@ -192,8 +192,8 @@ test("A reversed drag stays put and quick swipes can step in succession", async 
       isPrimary: true,
       clientY: 160,
     };
-    node.dispatchEvent(new PointerEvent("pointermove", { ...touch, clientX: 110 }));
-    node.dispatchEvent(new PointerEvent("pointerup", { ...touch, clientX: 110 }));
+    stage.dispatchEvent(new PointerEvent("pointermove", { ...touch, clientX: 110 }));
+    stage.dispatchEvent(new PointerEvent("pointerup", { ...touch, clientX: 110 }));
     node.parentElement!.dispatchEvent(
       new TransitionEvent("transitionend", { propertyName: "transform" }),
     );
