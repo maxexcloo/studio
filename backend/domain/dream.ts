@@ -419,8 +419,7 @@ type Kind = "image" | "video";
  * relative to their sum) over its latest `deckWindow` cards (a comparison or set is one card): new
  * ideas (exploring or exploiting by `exploreShare`), comparisons of a liked or kept image's prompt,
  * and existing work (recreations, variations and series of liked results). The kind furthest below
- * its share goes next (`deckOrder`), falling back to the next where it can't; a kind with no share
- * comes only as a fallback.
+ * its share goes next (`deckOrder`), falling back to the next enabled kind where it can't.
  */
 const deckWindow = 50;
 type DeckKind = "new" | "comparison" | "existing";
@@ -430,15 +429,12 @@ export function deckOrder(
   { mixNew, mixComparisons, mixExisting }: DreamSettings = dreamDefaults,
 ): DeckKind[] {
   const mix = { new: mixNew, comparison: mixComparisons, existing: mixExisting };
-  const sum = mix.new + mix.comparison + mix.existing || 1;
+  const sum = mix.new + mix.comparison + mix.existing;
   const total = counts.new + counts.comparison + counts.existing;
   const deficit = (kind: DeckKind) => mix[kind] / sum - (total ? counts[kind] / total : 0);
   return (["new", "comparison", "existing"] as const)
-    .slice()
-    .sort(
-      (a, b) =>
-        Number(mix[b] > 0) - Number(mix[a] > 0) || deficit(b) - deficit(a) || mix[b] - mix[a],
-    );
+    .filter((kind) => mix[kind] > 0)
+    .sort((a, b) => deficit(b) - deficit(a) || mix[b] - mix[a]);
 }
 
 /**
@@ -495,9 +491,7 @@ const disliking = (reason: DreamPassReason) => reason === "taste" || reason === 
 /** Fresh ideas Dream draws for one job before setting it aside when each is unusable. */
 const ideaDraws = 3;
 /** Percent of Dream's images that start a series, where the account has a liked or kept image. */
-const seriesShare = 2;
-/** Percent of videos that extend one of the account's videos rather than animate a still. */
-const extendShare = 35;
+const seriesShare = { off: 0, occasional: 2, moreOften: 8 };
 /** A Dream video's source keeps its set, job and prompt resting this long (`busyLineages`). */
 const sourceRestMs = 86_400_000;
 /** Percent of standalone still animations that try a checked modifier when one is available. */
@@ -1409,17 +1403,26 @@ export function createDream(options: {
     );
   }
   /** The kinds still due today and whether images reached their cap. */
-  function kinds(settings: DreamSettings, counts: ReturnType<typeof daily>) {
+  function kinds(
+    { settings, series, projectSeries, steer, continuations }: DreamRecord,
+    counts: ReturnType<typeof daily>,
+  ) {
     const image = settings.images && remaining("image", settings, counts) > 0;
     const video = settings.videos && remaining("video", settings, counts) > 0;
+    const newWork = dreamMixTotal(settings) > 0;
+    const videoDue = video && (newWork || continuations?.length);
     const due: Kind[] = [];
     const videoFirst =
       counts.usage.images >= imagesBeforeVideoTurn &&
       counts.usage.videos * settings.dailyImages < counts.usage.images * settings.dailyVideos;
-    if (video && videoFirst) due.push("video");
-    if (image) due.push("image");
-    if (video && !videoFirst) due.push("video");
-    return { due, imagesDone: settings.dailyImages > 0 && settings.images && !image };
+    if (videoDue && videoFirst) due.push("video");
+    if (image && (newWork || series || projectSeries || steer?.remaining)) due.push("image");
+    if (videoDue && !videoFirst) due.push("video");
+    return {
+      due,
+      imagesDone: settings.dailyImages > 0 && settings.images && !image,
+      exhausted: newWork ? capped : mixOff,
+    };
   }
   /** A recently admitted request still holds off this kind of background work. */
   function idleWait(ownerId: string, kind: Kind) {
@@ -1439,6 +1442,7 @@ export function createDream(options: {
     return null;
   }
   const capped = { status: "capped" as const, reason: "Dream has made today's share." };
+  const mixOff = { status: "waiting" as const, reason: "All Dream Mix sources are off." };
   const videoWaitingForWork = "Dream videos wait until other work finishes.";
   const capReason = (reason: string | undefined, imagesDone?: boolean) =>
     reason && imagesDone ? `Dream has made today's images. ${reason}` : reason;
@@ -1645,7 +1649,7 @@ export function createDream(options: {
       (items) => likeUses.order(ownerId, "animate", items, random),
     ).map((source) => ({ ...source, extend: false }));
     const remaining =
-      video && chance(extendShare)
+      video && chance(record.settings.clipContinuationChance)
         ? [{ ...video, extend: true, reason: `extend-${video.reason}` }, ...sources]
         : sources;
     return [
@@ -1678,8 +1682,10 @@ export function createDream(options: {
       delete latest.series;
       write(ownerId, latest);
     }
+    const share = seriesShare[record.settings.imageSeries];
+    if (!record.settings.mixExisting || !share) return null;
     const seed = await seedPick(ownerId, record, profiles);
-    if (!seed || !chance(seriesShare)) return null;
+    if (!seed || !chance(share)) return null;
     const outing = pick(seriesOutings);
     const places = [...outing.places];
     const first = random(outing.times.length - dreamSeriesLength + 1);
@@ -2075,7 +2081,7 @@ export function createDream(options: {
    * The account's explore share (`exploreShare`): each side's keep rate counts from one kept of two,
    * so a side with few verdicts stays near the start.
    */
-  function exploring(ownerId: string) {
+  function exploring(ownerId: string, bias = read(ownerId).settings.exploration) {
     const { start, low, high, window } = exploreShare;
     const decided = options
       .gallery(ownerId, {
@@ -2093,7 +2099,10 @@ export function createDream(options: {
       );
       return (side.filter((item) => item.dream!.state === "kept").length + 1) / (side.length + 2);
     };
-    return Math.min(high, Math.max(low, (start * rate(true)) / rate(false)));
+    const adaptive = Math.min(high, Math.max(low, (start * rate(true)) / rate(false)));
+    if (bias === "familiar") return (adaptive + low) / 2;
+    if (bias === "adventurous") return (adaptive + high) / 2;
+    return adaptive;
   }
 
   /**
@@ -2572,8 +2581,8 @@ export function createDream(options: {
         reason: `Dream waits while ${unseenLimit} cards are unseen; judge some to continue.`,
       };
     const counts = daily(ownerId, record);
-    const { due, imagesDone } = kinds(record.settings, counts);
-    if (!due.length) return capped;
+    const { due, imagesDone, exhausted } = kinds(record, counts);
+    if (!due.length) return exhausted;
     if (now() < (failures.get(ownerId)?.until ?? 0))
       return {
         status: "waiting",
@@ -2630,6 +2639,8 @@ export function createDream(options: {
         }
         const key = [
           backend,
+          record.settings.clipContinuationChance,
+          record.settings.videoRemasters,
           ...(await options.catalogue(ownerId, access.account)).profiles
             .filter(
               (profile) =>
@@ -2722,11 +2733,17 @@ export function createDream(options: {
       }
       // The deck mix decides the card; existing work recreates or varies a liked result, taking
       // turns, and a liked concept or handed-off project to vary is written below.
-      let existing: Awaited<ReturnType<typeof seedPick>> = null;
-      let familiar = false;
       const deck = steer || series ? null : deckCounts(ownerId);
+      let existing: Awaited<ReturnType<typeof seedPick>> = null;
+      let chatProject: Project | undefined;
+      let chatSeed: Awaited<ReturnType<typeof seedFor>> = null;
+      let newIdea = false;
+      const turnShare = shareOf(ownerId);
       for (const card of deck ? deckOrder(deck, record.settings) : []) {
-        if (card === "new") break;
+        if (card === "new") {
+          newIdea = true;
+          break;
+        }
         if (card === "comparison") {
           const room = remaining("image", record.settings, counts);
           if (delay || room < 2) continue;
@@ -2739,10 +2756,26 @@ export function createDream(options: {
           recreate(ownerId, record, access, catalogue.profiles, deck!.recreated);
         if (recreateFirst && (await recreated())) return { status: "generating" };
         existing = await seedPick(ownerId, record, catalogue.profiles, !recreateFirst);
-        familiar =
-          Boolean(existing) || projects.some((project) => !project.cards && handedOff(project));
-        if (familiar) break;
+        if (existing) break;
+        const handoffs = projects.filter(
+          (project) =>
+            !project.cards &&
+            handedOff(project) &&
+            projectProfiles(ownerId, project, catalogue.profiles).length,
+        );
+        chatProject = handoffs.length
+          ? drawn(handoffs.map((project) => [project, turnShare(project)]))
+          : undefined;
+        chatSeed = chatProject ? await seedFor(ownerId, chatProject, record) : null;
+        if (chatSeed) break;
+        chatProject = undefined;
         if (!recreateFirst && (await recreated())) return { status: "generating" };
+      }
+      if (deck && !newIdea && !existing && !chatSeed) {
+        idle = dreamMixTotal(record.settings)
+          ? "Dream is waiting for an enabled Mix source."
+          : mixOff.reason;
+        continue;
       }
       const taste = options.taste.read(ownerId);
       const judged = judgement(ownerId);
@@ -2764,16 +2797,21 @@ export function createDream(options: {
       const open = [...(otherProfile ? ["profile"] : []), ...(fresh ? ["lora"] : []), "prompt"];
       const made = (arm: string) =>
         options.count(ownerId, { dreamState: poolStates, dreamArm: arm, dreamPair: false });
-      const share = Math.round(exploring(ownerId) * 100);
+      const share = Math.round(exploring(ownerId, record.settings.exploration) * 100);
       let axis =
-        !steer && !familiar && !chance(100 - share) ? open[made("explore:") % open.length] : "";
+        !steer && !existing && !chatSeed && !chance(100 - share)
+          ? open[made("explore:") % open.length]
+          : "";
       // A proposed project's sample comes before the projects' turns.
-      const draft = steer || series ? null : draftWanted(ownerId, catalogue.profiles);
-      const turnShare = shareOf(ownerId);
+      const draft =
+        steer || series || !record.settings.mixNew
+          ? null
+          : draftWanted(ownerId, catalogue.profiles);
       const project =
         draft || steer || existing
           ? undefined
-          : (continuing ??
+          : (chatProject ??
+            continuing ??
             drawn(
               projects
                 .filter((entry) => projectProfiles(ownerId, entry, catalogue.profiles).length)
@@ -2786,13 +2824,8 @@ export function createDream(options: {
       const character = target && pinnedCharacter(ownerId, target.cards);
       // Familiar images continue a handed-off project's chat work, else a drawn liked or kept
       // image, changing one thing in turn.
-      familiar &&= !draft;
-      const chatSeed =
-        familiar && project && !project.cards && handedOff(project)
-          ? await seedFor(ownerId, project, record)
-          : null;
-      const likedSeed = familiar && !project ? existing : null;
-      const seed = chatSeed ?? likedSeed;
+      const likedSeed = !draft && !project ? existing : null;
+      const seed = draft ? null : (chatSeed ?? likedSeed);
       let vary = "";
       if (seed) {
         const axes = Object.keys(continueAxes);
@@ -3538,13 +3571,17 @@ export function createDream(options: {
         return null;
       }
     };
+    const newWork = dreamMixTotal(record.settings) > 0;
     if (
       (await continueVideo(ownerId, record, access, key)) ||
-      (await remaster(ownerId, record, access))
+      (newWork &&
+        record.settings.videoRemasters === "whenEligible" &&
+        (await remaster(ownerId, record, access)))
     ) {
       videoMisses.delete(ownerId);
       return "";
     }
+    if (!newWork) return mixOff.reason;
     let extensionRefusal = "";
     // A source deleted or hidden since it was chosen counts as used, so the next one is tried.
     for (const source of await videoSources(ownerId, record)) {
@@ -4423,8 +4460,17 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     const base = await pairBase(ownerId, record, profiles);
     if (!base) return null;
     const choices = pairOptions(ownerId, base, profiles);
-    const draw = (offered: typeof choices) =>
-      drawn(offered.map((choice) => [choice, choice.weight ?? pairWeights[choice.axis]]))!;
+    const { comparisonSize } = record.settings;
+    const preferThree = roomForThree && comparisonSize === "preferThree";
+    const draw = (offered: typeof choices) => {
+      const triples = preferThree ? offered.filter(({ third }) => third) : [];
+      return drawn(
+        (triples.length ? triples : offered).map((choice) => [
+          choice,
+          choice.weight ?? pairWeights[choice.axis],
+        ]),
+      )!;
+    };
     let picked = draw(choices);
     const trials = picked.trials ?? [];
     if (trials.some(options.loraTargeted)) {
@@ -4440,7 +4486,10 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     }
     const { question, axis, sides, third, wide } = picked;
     const ordered =
-      third && roomForThree && (wide || random(tripleEvery) === tripleEvery - 1)
+      third &&
+      roomForThree &&
+      comparisonSize !== "two" &&
+      (preferThree || wide || random(tripleEvery) === tripleEvery - 1)
         ? shuffled([...sides, third])
         : random(2)
           ? [sides[1], sides[0]]
@@ -4769,8 +4818,8 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       const record = read(ownerId);
       const blocked = blockedBySettings(ownerId, record);
       if (blocked) return blocked;
-      const { due, imagesDone } = kinds(record.settings, counts ?? daily(ownerId, record));
-      if (!due.length) return capped;
+      const { due, imagesDone, exhausted } = kinds(record, counts ?? daily(ownerId, record));
+      if (!due.length) return exhausted;
       const onlyVideo = !due.includes("image");
       if (onlyVideo ? busy() : pressed())
         return {

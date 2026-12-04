@@ -5,7 +5,7 @@ import {
   type DreamLimit,
   type DreamMixKey,
   dreamMixBudget,
-  dreamMixKeys,
+  type dreamMixChoices,
   dreamMixTotal,
   dreamVideoTotals,
 } from "../../../../shared/dream";
@@ -40,21 +40,6 @@ export function useDreamSettings() {
   });
 }
 
-const mixRows = {
-  mixComparisons: {
-    label: "Comparisons",
-    description: "Compare how models or settings handle the same prompt.",
-  },
-  mixExisting: {
-    label: "Existing Work",
-    description: "Recreate, vary or build a series from images you've kept or liked.",
-  },
-  mixNew: {
-    label: "New Ideas",
-    description: "Create images from fresh prompts shaped by your taste.",
-  },
-} satisfies Record<DreamMixKey, { label: string; description: string }>;
-
 /** The account's own Dream preferences. */
 export function DreamPreferences() {
   const dream = useQuery(dreamQuery);
@@ -80,21 +65,47 @@ export function DreamPreferences() {
     </SettingRow>
   );
   const number = (
-    key: DreamLimit,
+    key: DreamLimit | DreamMixKey | "clipContinuationChance",
     label: string,
     description: string,
     disabled: boolean,
     max: number,
   ) => (
-    <SettingRow label={label} description={description}>
+    <SettingRow label={label} description={description + note(key)}>
       <NumberSetting
         key={settings[key]}
         label={label}
         value={settings[key]}
         min={key === "pauseAfterUnseen" && max > 0 ? 1 : 0}
         max={max}
-        disabled={disabled}
+        disabled={disabled || locked(key)}
         onSave={(value) => save.mutate({ [key]: value })}
+      />
+    </SettingRow>
+  );
+  const source = (key: DreamMixKey, label: string, description: string) =>
+    number(
+      key,
+      label,
+      `${description} Set 0 to turn it off.`,
+      !settings.images && !settings.videos,
+      dreamMixBudget - dreamMixTotal(settings) + settings[key],
+    );
+  const choice = <K extends keyof typeof dreamMixChoices>(
+    key: K,
+    label: string,
+    description: string,
+    labels: Record<DreamSettings[K], string>,
+    disabled: boolean,
+  ) => (
+    <SettingRow wide label={label} description={description + note(key)}>
+      <SegmentedControl
+        fullWidth
+        aria-label={label}
+        value={settings[key]}
+        disabled={disabled || locked(key)}
+        data={Object.entries<string>(labels).map(([value, label]) => ({ value, label }))}
+        onChange={(value) => save.mutate({ [key]: value })}
       />
     </SettingRow>
   );
@@ -108,6 +119,13 @@ export function DreamPreferences() {
           </Text>
         )}
         {toggle("enabled", "Dream", "Make new media while Studio is idle.")}
+        {toggle(
+          "images",
+          "Make Images",
+          "Generate still images while Studio is idle.",
+          "Enable Dream Images",
+        )}
+        {toggle("videos", "Make Videos", "Animate images you keep or like.", "Enable Dream Videos")}
         {number(
           "pauseAfterUnseen",
           "Pause After Unseen",
@@ -124,31 +142,57 @@ export function DreamPreferences() {
         )}
       </SettingGroup>
       <SettingGroup title="Mix">
-        {dreamMixKeys.map((key) => (
-          <SettingRow
-            key={key}
-            label={mixRows[key].label}
-            description={mixRows[key].description + note(key)}
-          >
-            <NumberSetting
-              key={settings[key]}
-              label={mixRows[key].label}
-              value={settings[key]}
-              min={0}
-              max={dreamMixBudget - dreamMixTotal(settings) + settings[key]}
-              disabled={!settings.images || locked(key)}
-              onSave={(value) => save.mutate({ [key]: value })}
-            />
-          </SettingRow>
-        ))}
+        <Text size="xs" c="dimmed">
+          Set all three sources to 0 to stop Dream from starting new work.
+        </Text>
+        {number(
+          "clipContinuationChance",
+          "Clip Continuations",
+          "Chance (%) to extend an eligible clip without a Target Length. Set 0 to turn it off.",
+          !settings.videos,
+          100,
+        )}
+        {choice(
+          "comparisonSize",
+          "Comparison Size",
+          "Choose how many sides Dream compares when there's room.",
+          { auto: "Auto", two: "Two Sides", preferThree: "Prefer Three" },
+          !settings.images || !settings.mixComparisons,
+        )}
+        {source(
+          "mixComparisons",
+          "Comparisons",
+          "Compare how models or settings handle the same prompt.",
+        )}
+        {source(
+          "mixExisting",
+          "Existing Work",
+          "Recreate, vary or build a series from images you've kept or liked.",
+        )}
+        {choice(
+          "exploration",
+          "Exploration",
+          "Bias New Ideas towards familiar territory or trying something different.",
+          { adaptive: "Adaptive", familiar: "Familiar", adventurous: "Adventurous" },
+          !settings.images || !settings.mixNew,
+        )}
+        {choice(
+          "imageSeries",
+          "Image Series",
+          "Choose how often Dream starts a four-image outing from existing work.",
+          { off: "Off", occasional: "Occasional", moreOften: "More Often" },
+          !settings.images || !settings.mixExisting,
+        )}
+        {source("mixNew", "New Ideas", "Create images from fresh prompts shaped by your taste.")}
+        {choice(
+          "videoRemasters",
+          "Video Remasters",
+          "Let Dream remaster kept or liked clips once on eligible models.",
+          { never: "Never", whenEligible: "When Eligible" },
+          !settings.videos,
+        )}
       </SettingGroup>
       <SettingGroup title="Images">
-        {toggle(
-          "images",
-          "Make Images",
-          "Generate still images while Studio is idle.",
-          "Enable Dream Images",
-        )}
         {number(
           "dailyImages",
           "Daily Images",
@@ -158,7 +202,6 @@ export function DreamPreferences() {
         )}
       </SettingGroup>
       <SettingGroup title="Videos">
-        {toggle("videos", "Make Videos", "Animate images you keep or like.", "Enable Dream Videos")}
         {number(
           "dailyVideos",
           "Daily Videos",

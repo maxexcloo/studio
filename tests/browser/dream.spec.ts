@@ -751,9 +751,10 @@ test("Dream explains itself while off and saves its settings in Settings @shared
   await expect(reuse).toBeChecked();
   await reuse.click({ force: true });
   await expect.poll(() => dream.settings.useLoadedProfile).toBe(false);
+  const general = settings.getByRole("region", { name: "General", exact: true });
   const imagesGroup = settings.getByRole("region", { name: "Images", exact: true });
   const videosGroup = settings.getByRole("region", { name: "Videos", exact: true });
-  const videos = videosGroup.getByRole("switch", { name: "Enable Dream Videos", exact: true });
+  const videos = general.getByRole("switch", { name: "Enable Dream Videos", exact: true });
   const videoAmount = videosGroup.getByRole("textbox", { name: "Daily Videos", exact: true });
   await expect(videoAmount).toBeEnabled();
   await videos.click({ force: true });
@@ -763,6 +764,10 @@ test("Dream explains itself while off and saves its settings in Settings @shared
   await images.fill("180");
   await images.press("Enter");
   await expect.poll(() => dream.settings.dailyImages).toBe(180);
+  const comparisonSize = settings.getByRole("radiogroup", { name: "Comparison Size", exact: true });
+  await expect(comparisonSize.getByRole("radio", { name: "Auto", exact: true })).toBeChecked();
+  await comparisonSize.getByText("Two Sides", { exact: true }).click();
+  await expect.poll(() => dream.settings.comparisonSize).toBe("two");
   await expect
     .poll(() => dream.requests.map((request) => request.body))
     .toEqual([
@@ -771,8 +776,9 @@ test("Dream explains itself while off and saves its settings in Settings @shared
       { useLoadedProfile: false },
       { videos: false },
       { dailyImages: 180 },
+      { comparisonSize: "two" },
     ]);
-  await imagesGroup
+  await general
     .getByRole("switch", { name: "Enable Dream Images", exact: true })
     .click({ force: true });
   await expect(images).toBeDisabled();

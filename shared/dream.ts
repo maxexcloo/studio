@@ -1,8 +1,19 @@
 export const dreamVideoTotals = [0, 20, 30] as const;
+export const dreamMixChoices = {
+  comparisonSize: ["auto", "two", "preferThree"],
+  exploration: ["adaptive", "familiar", "adventurous"],
+  imageSeries: ["off", "occasional", "moreOften"],
+  videoRemasters: ["never", "whenEligible"],
+} as const;
+type DreamMixChoice<K extends keyof typeof dreamMixChoices> = (typeof dreamMixChoices)[K][number];
 
 /** Each account's Dream settings until it saves its own choice. */
 export const dreamDefaults = {
+  comparisonSize: "auto" as DreamMixChoice<"comparisonSize">,
+  clipContinuationChance: 35,
   enabled: true,
+  exploration: "adaptive" as DreamMixChoice<"exploration">,
+  imageSeries: "occasional" as DreamMixChoice<"imageSeries">,
   paused: true,
   dailyImages: 200,
   dailyVideos: 100,
@@ -14,6 +25,7 @@ export const dreamDefaults = {
   useLoadedProfile: true,
   imageBackend: "local" as "local" | "cloud",
   videoBackend: "local" as "local" | "cloud",
+  videoRemasters: "whenEligible" as DreamMixChoice<"videoRemasters">,
   /** The image deck's mix: relative shares of new ideas, comparisons and existing work. */
   mixNew: 40,
   mixComparisons: 30,
@@ -190,6 +202,17 @@ export function dreamSettingError(
   value: unknown,
   limits: DreamLimits = defaultDreamLimits,
 ): string {
+  if (Object.hasOwn(dreamMixChoices, key)) {
+    const choices = dreamMixChoices[key as keyof typeof dreamMixChoices];
+    return choices.some((choice) => choice === value)
+      ? ""
+      : `Choose ${choices.join(", ")} for ${key}.`;
+  }
+  if (key === "clipContinuationChance") {
+    return Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 100
+      ? ""
+      : "Set Clip Continuations to a whole percentage from 0 to 100.";
+  }
   if (key === "imageBackend" || key === "videoBackend")
     return value === "local" || value === "cloud" ? "" : `Choose Local or Cloud for ${key}.`;
   if (key === "videoTotalSeconds")

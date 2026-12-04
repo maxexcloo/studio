@@ -1939,11 +1939,27 @@ test("Dream Mix caps the combined share and keeps older weights editable", async
   assert.deepEqual(mix(filled.body.settings), [10, 40, 50]);
   assert.equal(filled.body.settings.dailyImages, 25);
 
+  const choices = {
+    clipContinuationChance: 0,
+    comparisonSize: "preferThree",
+    exploration: "familiar",
+    imageSeries: "moreOften",
+    videoRemasters: "never",
+  };
+  const updated = await request("/settings", choices, "PUT");
+  assert.equal(updated.status, 200);
+  for (const [key, value] of Object.entries(choices)) {
+    assert.equal(updated.body.settings[key], value);
+  }
+  assert.equal((await request("/settings", { imageSeries: "daily" }, "PUT")).status, 400);
+  assert.equal((await request("/settings", { clipContinuationChance: 101 }, "PUT")).status, 400);
+
   writeRuntimeDocument(fx.dataDir, "dream:bob", {
     settings: { mixComparisons: 100, mixExisting: 100, mixNew: 1 },
   });
   const bob = await request("", undefined, "GET", "bob");
   assert.equal(bob.body.settings.mixNew, 1);
+  assert.equal(bob.body.settings.imageSeries, dreamDefaults.imageSeries);
   assert.equal(
     mix(bob.body.settings).reduce((sum, value) => sum + value, 0),
     100,
@@ -2046,10 +2062,37 @@ test("The deck converges on 40% new ideas, 30% comparisons and 30% existing work
     new: 60,
     comparison: 45,
     existing: 45,
-  }); // An account's own mix is relative; a kind without a share comes only as a fallback.
+  });
+  // An account's own mix is relative and excludes sources set to zero.
   const mix = { ...dreamDefaults, mixNew: 1, mixComparisons: 0, mixExisting: 1 };
-  assert.deepEqual(deckOrder({ new: 0, comparison: 0, existing: 0 }, mix).at(-1), "comparison");
+  assert.deepEqual(deckOrder({ new: 0, comparison: 0, existing: 0 }, mix), ["new", "existing"]);
   assert.deepEqual(deckOrder({ new: 3, comparison: 0, existing: 1 }, mix)[0], "existing");
+});
+
+test("Dream never falls back to Mix sources set to zero", async (t) => {
+  const { dream, dreamOnce } = fixture(t);
+  await dream.save("alice", {
+    enabled: true,
+    videos: false,
+    mixComparisons: 100,
+    mixExisting: 0,
+    mixNew: 0,
+  });
+  assert.equal(await dreamOnce(), undefined, "no source image for a comparison");
+  await dream.save("alice", { mixComparisons: 60, mixNew: 40 });
+  assert.ok(await dreamOnce(), "an enabled New Ideas source is available as a fallback");
+});
+
+test("Dream starts no new work when every Mix source is off", async (t) => {
+  const { dream, dreamOnce, live, state } = fixture(t);
+  await dream.save("alice", { enabled: true });
+  const made = await dreamOnce();
+  state.items.find((item) => item.jobId === made!.id)!.rating = "liked";
+
+  await dream.save("alice", { mixComparisons: 0, mixExisting: 0, mixNew: 0 });
+  assert.equal(await dreamOnce(), undefined);
+  assert.deepEqual(live("alice"), []);
+  assert.equal(dream.status("alice").reason, "All Dream Mix sources are off.");
 });
 
 test("A recreation-heavy deck varies one liked result before returning to an active project", async (t) => {
@@ -3475,6 +3518,51 @@ test("Dream compares two compatible LoRAs alone and mixed, even with one dislike
   );
 });
 
+test("Dream comparison size follows the account's preference and remaining quota", async (t) => {
+  for (const { size, quota, expected } of [
+    { size: "two", quota: 3, expected: 2 },
+    { size: "preferThree", quota: 3, expected: 3 },
+    { size: "preferThree", quota: 2, expected: 2 },
+  ] as const) {
+    await t.test(`${size} with room for ${quota}`, async (t) => {
+      const { dream, state, store, live } = fixture(t, [
+        ...profiles,
+        { id: "sdxl", kind: "image", label: "SDXL" },
+      ]);
+      const session = store.createSession("alice", "Gallery").id;
+      const prompt = "A fox in snow";
+      const job = store.enqueue(
+        "alice",
+        session,
+        { kind: "image", profileId: "flux", prompt },
+        "image",
+      );
+      store.save({ ...job, status: "completed" });
+      state.items.push({
+        id: "base",
+        jobId: job.id,
+        ownerId: "alice",
+        type: "image",
+        status: "done",
+        rating: "liked",
+        prompt,
+      });
+      await dream.save("alice", {
+        enabled: true,
+        videos: false,
+        dailyImages: quota,
+        comparisonSize: size,
+        mixComparisons: 100,
+        mixExisting: 0,
+        mixNew: 0,
+      });
+      state.draws[4] = [0, 3];
+      await dream.tick();
+      assert.equal(live("alice").filter((queued) => queued.dream?.pair).length, expected);
+    });
+  }
+});
+
 test("Three-way Dream comparisons settle together, teach one choice and fall back to singles on failure", async (t) => {
   const fx = fixture(t, [...profiles, { id: "sdxl", kind: "image", label: "SDXL" }]);
   const { dream, state, store, taste, finish, live, dreamOnce } = fx;
@@ -4252,7 +4340,20 @@ test("A series follows a Super Liked concept through drawn places and times", as
   for (let index = 0; index < 4; index++) {
     jobs.push((await dreamOnce())!);
     assert.equal(dream.unseen("alice").length, index === 3 ? 4 : 0);
+    if (index === 0)
+      await dream.save("alice", {
+        imageSeries: "off",
+        mixComparisons: 0,
+        mixExisting: 0,
+        mixNew: 0,
+      });
   }
+  await dream.save("alice", {
+    imageSeries: dreamDefaults.imageSeries,
+    mixComparisons: dreamDefaults.mixComparisons,
+    mixExisting: dreamDefaults.mixExisting,
+    mixNew: dreamDefaults.mixNew,
+  });
   const sets = jobs.map(
     (job) => job.input.resultSet as { id: string; title: string; index: number },
   );
@@ -5200,6 +5301,12 @@ const dreamVideo = (id: string, playbackDurationMs?: number): DreamItem => ({
 
 test("long Dream videos progress from the latest kept clip, one segment per verdict, within the existing frame grid", async (t) => {
   const { dream, state, generated, dreamOnce } = await longerVideoFixture(t);
+  await dream.save("alice", {
+    clipContinuationChance: 0,
+    mixComparisons: 0,
+    mixExisting: 0,
+    mixNew: 0,
+  });
   const film = [{ name: "film.safetensors", strength: 0.5, enabled: true, triggers: false }];
   state.loras.alice = { ratings: { "film.safetensors": "disliked" } };
   const opening = dreamVideo("opening", 8_290);
@@ -5372,7 +5479,13 @@ test("Dream remasters a kept or liked clip once, larger or on a stronger tier", 
   clip("quick", "ltx-fast", 1024, {
     dream: { prompt: "", why: "", at: "", state: "kept", arm: "animate", projectId: "beach" },
   });
-  await fx.dream.save("alice", { videoSeconds: 8 });
+  await fx.dream.save("alice", {
+    videoSeconds: 8,
+    clipContinuationChance: 0,
+    videoRemasters: "never",
+  });
+  assert.equal(await fx.dreamOnce(), undefined);
+  await fx.dream.save("alice", { videoRemasters: "whenEligible" });
   const remaster = await fx.dreamOnce();
   assert.equal(remaster?.dream?.arm, "remaster");
   assert.equal(remaster.parentItemId, "quick");
