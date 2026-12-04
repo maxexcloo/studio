@@ -1,4 +1,4 @@
-import type { MenuAction } from "@/kit";
+import { menuAction, type MenuAction } from "@/kit";
 
 import type { Dream, Preview } from "./engine";
 import type { SheetId } from "./Sheets";
@@ -14,9 +14,9 @@ const PREVIEWS: { id: Preview; label: string }[] = [
 
 /** Dream's menu: settings, taste, undo, then a preview of every state. */
 export const dreamMenu: MenuAction[] = [
-  { icon: "settings", id: "settings", label: "Dream Settings" },
-  { icon: "sparkle", id: "taste", label: "Learnt From You" },
-  { id: "undo", label: "Undo Last Verdict" },
+  menuAction("settings"),
+  { icon: "dream", id: "taste", label: "Learnt From You" },
+  menuAction("undo"),
   ...PREVIEWS.map((preview, index) => ({
     id: preview.id,
     label: `Preview: ${preview.label}`,

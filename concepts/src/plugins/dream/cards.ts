@@ -13,7 +13,8 @@ export type Card = {
 };
 export type Rating = "keep" | "pass";
 export type Outcome =
-  | { type: "keep" | "love" | "neither" | "pass" | "skip" | "tie" }
+  | { type: "keep" | "neither" | "pass" | "skip" | "tie" }
+  | { loved: Variant; type: "love" }
   | { ratings: Record<string, Rating>; type: "rated" }
   | { type: "winner"; winner: Variant };
 
@@ -51,12 +52,14 @@ export function makeCard(n: number, idea = ""): Card {
   };
 }
 
-/** A set of variations Dream makes next after you love a card. */
-export function variationsOf(card: Card): Card {
-  const base = card.variants[0]?.item ?? pick(catalogue, 0);
+export const variationsId = (card: Card) => `${card.id}-variations`;
+
+/** A set of variations on the loved variant, which Dream makes next. */
+export function variationsOf(card: Card, loved: Variant): Card {
+  const base = loved.item;
   const at = catalogue.indexOf(base);
   return {
-    id: `${card.id}-variations`,
+    id: variationsId(card),
     idea: `Variations of ${base.title}`,
     kind: "set",
     reason: "You loved this, so these come first",
@@ -67,8 +70,24 @@ export function variationsOf(card: Card): Card {
   };
 }
 
-/** Outcomes that put something in the Library. */
-export const keeps = (outcome: Outcome) => ["keep", "love", "tie", "winner"].includes(outcome.type);
+/** What a verdict puts in the Library. */
+export function keptItems(card: Card, outcome: Outcome): MediaItem[] {
+  switch (outcome.type) {
+    case "keep":
+    case "tie":
+      return card.variants.map((variant) => variant.item);
+    case "love":
+      return [outcome.loved.item];
+    case "rated":
+      return card.variants
+        .filter((variant) => outcome.ratings[variant.item.id] === "keep")
+        .map((variant) => variant.item);
+    case "winner":
+      return [outcome.winner.item];
+    default:
+      return [];
+  }
+}
 
 export function describe(outcome: Outcome) {
   switch (outcome.type) {

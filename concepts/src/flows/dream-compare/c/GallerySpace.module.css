@@ -43,6 +43,13 @@
   min-inline-size: 0;
 }
 
+.phase strong,
+.phase span span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .phase strong {
   font-size: var(--text-subhead);
   font-weight: var(--weight-semibold);

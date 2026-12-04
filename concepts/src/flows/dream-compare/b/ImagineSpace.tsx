@@ -1,12 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Composer } from "@/core";
-import { BottomBar, Button, Icon, IconButton, IconToggle, Menu, Surface, TopBar } from "@/kit";
+import {
+  ACTIONS,
+  actionProps,
+  BottomBar,
+  Button,
+  Icon,
+  IconButton,
+  Menu,
+  Surface,
+  TopBar,
+} from "@/kit";
 import { describe } from "@/plugins/dream/cards";
 import { CardView } from "@/plugins/dream/CardView";
 import { useDream } from "@/plugins/dream/engine";
 import { dreamMenu, runDreamMenu } from "@/plugins/dream/menu";
-import { Notice, type NoticeCopy } from "@/plugins/dream/Notice";
+import { Notice, type NoticeCopy, RunButton, summary } from "@/plugins/dream/Notice";
 import { type SheetId, Sheets } from "@/plugins/dream/Sheets";
 
 import styles from "./ImagineSpace.module.css";
@@ -14,10 +24,9 @@ import styles from "./ImagineSpace.module.css";
 const IDEA = "Amber Dune at first light";
 /** In Imagine, pausing Dream turns the auto mode off. */
 const OFF: NoticeCopy = {
-  action: "Turn On",
   description:
-    "Imagine makes only what you ask for. Turned on, Dream keeps adding pieces around your last prompt as you react.",
-  title: "Dream Is Off",
+    "Imagine makes only what you ask for. Resumed, Dream keeps adding pieces around your last prompt as you react.",
+  title: "Dream Is Paused",
 };
 const TOGGLE = {
   footer:
@@ -34,13 +43,13 @@ const WINDOW = 2;
  * moves on by itself. A new prompt re-centres Dream on the new idea.
  */
 export default function ImagineSpace() {
-  const dream = useDream({ announce: true, buffer: 2, idea: IDEA });
+  const dream = useDream({ buffer: 2, idea: IDEA });
   const [sheet, setSheet] = useState<SheetId>();
   const feed = useRef<HTMLDivElement>(null);
   const target = useRef<number>(undefined);
   const on = dream.state !== "paused";
   const slides = dream.stream.length + 1;
-  const { setIndex } = dream;
+  const { index, setIndex } = dream;
 
   // The current slide is the one filling most of the feed; the browser reports it, no scroll math.
   useEffect(() => {
@@ -58,17 +67,21 @@ export default function ImagineSpace() {
     return () => observer.disconnect();
   }, [slides, setIndex]);
 
+  // Snapping holds the end slide in view as a piece arrives above it; the piece takes its place.
+  useLayoutEffect(() => {
+    const root = feed.current;
+    if (!root || target.current !== undefined) return;
+    if (Math.round(root.scrollTop / root.clientHeight) > index) {
+      root.scrollTo({ behavior: "instant", top: index * root.clientHeight });
+    }
+  }, [slides, index]);
+
   useLayoutEffect(() => {
     const root = feed.current;
     if (!root || target.current === undefined) return;
     root.scrollTo({ behavior: "smooth", top: target.current * root.clientHeight });
     target.current = undefined;
   });
-
-  const verdictAndNext: typeof dream.verdict = (card, outcome) => {
-    dream.verdict(card, outcome);
-    target.current = dream.stream.indexOf(card) + 1;
-  };
 
   return (
     <Surface
@@ -77,14 +90,10 @@ export default function ImagineSpace() {
           <Composer
             label="Prompt"
             onSubmit={(prompt) => {
-              dream.create(prompt);
-              target.current = dream.index + 1;
+              target.current = dream.create(prompt);
             }}
             options={
               <>
-                <Button icon="dream" onPress={on ? dream.pause : dream.resume}>
-                  {on ? "Dream On" : "Dream Off"}
-                </Button>
                 <Button>Image</Button>
                 <Button>Square</Button>
               </>
@@ -99,19 +108,10 @@ export default function ImagineSpace() {
         <TopBar
           actions={
             <Menu actions={dreamMenu} onAction={(id) => runDreamMenu(id, dream, setSheet)}>
-              <IconButton icon="more" label="Imagine Menu" tone="media" />
+              <IconButton {...actionProps("more")} tone="media" />
             </Menu>
           }
-          leading={
-            <IconToggle
-              icon="pause"
-              isSelected={on}
-              label={TOGGLE.label}
-              onChange={(next) => (next ? dream.resume() : dream.pause())}
-              selectedIcon="dream"
-              tone="media"
-            />
-          }
+          leading={<RunButton dream={dream} tone="media" />}
           title="Imagine"
           tone="media"
         />
@@ -128,7 +128,9 @@ export default function ImagineSpace() {
                     <CardView
                       active={position === dream.index}
                       card={card}
-                      onVerdict={(next) => verdictAndNext(card, next)}
+                      onVerdict={(next) => {
+                        target.current = dream.verdict(card, next);
+                      }}
                     />
                     {outcome && (
                       <span className={styles.verdict} data-type={outcome.type}>
@@ -142,27 +144,22 @@ export default function ImagineSpace() {
             );
           })}
           <div className={styles.slide} data-index={dream.stream.length} data-end>
-            <Notice dream={dream} paused={OFF} variant="page" />
+            <Notice dream={dream} paused={OFF} />
           </div>
         </div>
         <div className={styles.status}>
           <button className={styles.pill} onClick={() => setSheet("taste")} type="button">
             <Icon name="dream" size="small" />
             <span>
-              {on ? `${dream.phase} · ${dream.made} of ${dream.limit} today` : "Dream is off"}
+              {summary(dream)} · {dream.made} of {dream.limit} today
             </span>
           </button>
           {dream.canUndo && (
-            <Button onPress={() => dream.undo()} variant="plain">
-              Undo
+            <Button icon={ACTIONS.undo.icon} onPress={() => dream.undo()} variant="plain">
+              {ACTIONS.undo.label}
             </Button>
           )}
         </div>
-        {["failed", "offline", "quota"].includes(dream.state) && dream.ahead > 0 && (
-          <div className={styles.notice}>
-            <Notice dream={dream} variant="inline" />
-          </div>
-        )}
       </div>
       <Sheets dream={dream} onClose={() => setSheet(undefined)} open={sheet} toggle={TOGGLE} />
     </Surface>

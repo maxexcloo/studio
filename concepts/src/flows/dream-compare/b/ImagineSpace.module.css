@@ -83,14 +83,3 @@
 .verdict[data-type="skip"] {
   color: var(--color-on-media-muted);
 }
-
-.notice {
-  backdrop-filter: var(--glass-filter);
-  background: var(--color-media-glass);
-  border-radius: var(--radius-m);
-  inset-block-start: calc(var(--safe-top) + var(--bar-height) + var(--status-height));
-  inset-inline: calc(var(--safe-left) + var(--space-3)) calc(var(--safe-right) + var(--space-3));
-  margin-inline: auto;
-  max-inline-size: var(--measure);
-  position: absolute;
-}

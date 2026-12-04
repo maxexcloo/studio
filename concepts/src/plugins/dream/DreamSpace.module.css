@@ -1,29 +1,11 @@
-.stream {
+.page {
   block-size: 100%;
   color: var(--color-text);
-  position: relative;
-}
-
-.card,
-.empty {
-  block-size: 100%;
   margin-inline: auto;
   max-inline-size: calc(var(--measure) * 2);
   padding-block: calc(var(--safe-top) + var(--bar-height) + var(--space-2))
     calc(var(--surface-bottom) + var(--space-3));
   padding-inline: calc(var(--safe-left) + var(--space-4)) calc(var(--safe-right) + var(--space-4));
-}
-
-.notice {
-  backdrop-filter: var(--glass-filter);
-  background: var(--color-media-glass);
-  border-radius: var(--radius-m);
-  inset-block-start: calc(var(--safe-top) + var(--bar-height) + var(--space-2));
-  inset-inline: calc(var(--safe-left) + var(--space-3)) calc(var(--safe-right) + var(--space-3));
-  margin-inline: auto;
-  max-inline-size: var(--measure);
-  position: absolute;
-  z-index: var(--layer-content);
 }
 
 .footer {

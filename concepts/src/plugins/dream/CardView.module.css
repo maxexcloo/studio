@@ -6,27 +6,22 @@
   gap: var(--space-3);
 }
 
-/* The swipe card holds the whole grid of variants, so a throw takes them together. */
-.deck {
+/* The long-press ring and, on a swipeable card, the throw take all the variants together. */
+.media {
   flex: 1;
   min-block-size: 0;
-}
-
-.deck .variants {
-  block-size: 100%;
-}
-
-.tile[data-focused] .frame {
-  outline: 3px solid var(--color-accent);
-  outline-offset: 2px;
 }
 
 .variants {
+  block-size: 100%;
   display: grid;
-  flex: 1;
   gap: var(--space-2);
   grid-template: 1fr / 1fr;
-  min-block-size: 0;
+}
+
+/* Room inside the swipe card, which clips, for the focused variant's ring. */
+.card[data-swipeable] .variants {
+  padding: var(--space-2);
 }
 
 .variants[data-count="2"] {
@@ -55,6 +50,11 @@
   justify-content: center;
   min-block-size: 0;
   position: relative;
+}
+
+.tile[data-focused] .frame {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .press {
@@ -96,9 +96,13 @@
   font-weight: var(--weight-semibold);
   inset-block-start: var(--space-2);
   inset-inline-start: var(--space-2);
+  max-inline-size: calc(100% - var(--touch) - var(--space-4));
+  overflow: hidden;
   padding: var(--space-1) var(--space-3);
   pointer-events: none;
   position: absolute;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .corner {
@@ -120,14 +124,19 @@
   align-items: center;
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   gap: var(--space-2);
+  justify-content: flex-end;
 }
 
+/* Its own line above the buttons, so neither wraps. */
 .hint {
   color: var(--color-text-muted);
-  flex: 1;
+  flex-basis: 100%;
   font-size: var(--text-subhead);
-  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .caption {
@@ -142,9 +151,13 @@
   font-weight: var(--weight-semibold);
 }
 
+.caption strong,
 .caption span {
-  color: var(--color-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.caption span {
+  color: var(--color-text-muted);
 }

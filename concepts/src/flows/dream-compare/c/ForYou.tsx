@@ -1,8 +1,8 @@
-import { Button, Icon, IconToggle } from "@/kit";
+import { ACTIONS, Button, Icon } from "@/kit";
 import { describe } from "@/plugins/dream/cards";
 import { CardView } from "@/plugins/dream/CardView";
 import type { Dream } from "@/plugins/dream/engine";
-import { Notice } from "@/plugins/dream/Notice";
+import { Notice, RunButton, summary } from "@/plugins/dream/Notice";
 
 import styles from "./GallerySpace.module.css";
 
@@ -13,13 +13,6 @@ type ForYouProps = { dream: Dream; onTaste: () => void };
  * more arrive. A verdict stays on its card with its own Undo; the card never changes size.
  */
 export function ForYou({ dream, onTaste }: ForYouProps) {
-  const headline = {
-    dreaming: dream.phase,
-    failed: "Couldn’t make the next piece",
-    offline: "Offline; verdicts wait on this device",
-    paused: "Dream is paused",
-    quota: "Today’s limit reached",
-  }[dream.state];
   const firstOpen = dream.stream.find((card) => !dream.verdicts[card.id]);
 
   return (
@@ -28,19 +21,13 @@ export function ForYou({ dream, onTaste }: ForYouProps) {
         <button className={styles.phase} onClick={onTaste} type="button">
           <Icon name="dream" size="small" />
           <span>
-            <strong>{headline}</strong>
+            <strong>{summary(dream)}</strong>
             <span>
               {dream.made} of {dream.limit} today · {dream.ahead} to rate
             </span>
           </span>
         </button>
-        <IconToggle
-          icon="pause"
-          isSelected={dream.state !== "paused"}
-          label="Dreaming"
-          onChange={(on) => (on ? dream.resume() : dream.pause())}
-          selectedIcon="dream"
-        />
+        <RunButton dream={dream} />
       </div>
       {dream.stream.map((card) => {
         const outcome = dream.verdicts[card.id];
@@ -62,8 +49,8 @@ export function ForYou({ dream, onTaste }: ForYouProps) {
               <div className={styles.done}>
                 <Icon name="check" size="small" />
                 <span>{describe(outcome)}</span>
-                <Button onPress={() => dream.undo(card)} variant="plain">
-                  Undo
+                <Button icon={ACTIONS.undo.icon} onPress={() => dream.undo(card)} variant="plain">
+                  {ACTIONS.undo.label}
                 </Button>
               </div>
             )}
@@ -71,7 +58,7 @@ export function ForYou({ dream, onTaste }: ForYouProps) {
         );
       })}
       <div className={styles.end}>
-        <Notice dream={dream} variant="page" />
+        <Notice dream={dream} />
       </div>
     </div>
   );

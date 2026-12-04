@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { ItemActions } from "@/core";
-import { Grid, IconButton, Menu, Segmented, Surface, TopBar, Viewer } from "@/kit";
+import { actionProps, Grid, IconButton, Menu, Segmented, Surface, TopBar, Viewer } from "@/kit";
 import { catalogue } from "@/media/catalogue";
 import { useDream } from "@/plugins/dream/engine";
 import { dreamMenu, runDreamMenu } from "@/plugins/dream/menu";
@@ -43,7 +43,7 @@ export default function GallerySpace() {
                 runDreamMenu(id, dream, setSheet);
               }}
             >
-              <IconButton icon="more" label="Gallery Menu" />
+              <IconButton {...actionProps("more")} />
             </Menu>
           }
           title="Gallery"
