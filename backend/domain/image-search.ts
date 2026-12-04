@@ -1,13 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import type { PassScope } from "../../shared/gallery-pass.ts";
 import { logger } from "../runtime/crash-log.ts";
-import {
-  type IdleDocument,
-  type IdleItem,
-  type PassScope,
-  createIdleWork,
-  pictured,
-} from "./idle-work.ts";
+import { type IdleDocument, type IdleItem, createIdleWork, pictured } from "./idle-work.ts";
 
 /** The SigLIP 2 encoders (providers/siglip.ts). */
 export interface ImageEncoder {
