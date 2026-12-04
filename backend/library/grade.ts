@@ -1,4 +1,5 @@
 import type { UnavailabilityReason } from "./availability.ts";
+import { isBaseModelFolder } from "./catalogue.ts";
 
 /**
  * How faithfully a Library import can be recreated (design §2.4): Exact, Close or Partial, with
@@ -159,8 +160,6 @@ export function gradeImport({
   };
 }
 
-const modelFolders = new Set<string | undefined>(["checkpoints", "diffusion_models"]);
-
 /** The grade for a saved Civitai image (a preset after matchResources). */
 export function presetGrade(preset: Preset = {}, { cfgUsed = true } = {}) {
   const warnings = Array.isArray(preset.warnings) ? preset.warnings : [];
@@ -185,7 +184,7 @@ export function presetGrade(preset: Preset = {}, { cfgUsed = true } = {}) {
     ...(resource.substitute ? { substitute: resource.substitute } : {}),
   }));
   const checkpoints = (preset.resources || []).filter((resource) =>
-    modelFolders.has(resource.folder),
+    isBaseModelFolder(resource.folder),
   );
   const installed = checkpoints.find(
     (resource) => resource.status === "installed" || resource.status === "substitute",

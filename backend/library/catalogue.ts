@@ -33,6 +33,15 @@ export const catalogueKinds = Object.freeze({
   SEEDVR2: "upscaler",
   ultralytics_bbox: "detector",
 });
+export const baseModelFolders = ["checkpoints", "diffusion_models"] as const;
+export const baseModelRoles: ReadonlySet<string> = new Set(
+  baseModelFolders.map((folder) => catalogueKinds[folder]),
+);
+
+export function isBaseModelFolder(folder: string | undefined) {
+  return baseModelFolders.some((candidate) => candidate === folder);
+}
+
 const editOrigins = new Set(["admin", "import", "ai", "chat"]);
 const historyLimit = 20;
 type Links = { civitaiCom?: string; civitaiRed?: string; hf?: string };
