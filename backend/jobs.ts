@@ -7,7 +7,6 @@ import { forgetComfyRun } from "./comfy/traces.ts";
 import { describeFailure } from "./domain/failures.ts";
 import { RunTimer, completedTiming, remainingMs, slowSteps } from "./domain/generation-timing.ts";
 import { nextProgress } from "./domain/progress-phase.ts";
-import type { Store } from "./domain/store.ts";
 import {
   generationEstimate,
   generationWarm,
@@ -27,7 +26,7 @@ import {
   temporaryInputFiles,
 } from "./media-store.ts";
 import { warmNewOutputs } from "./media-warmup.ts";
-import { runRadianceJob } from "./radiance-jobs.ts";
+import type { runRadianceJob } from "./radiance-jobs.ts";
 import {
   missedUpscaleState,
   pairRunOutputs,
@@ -35,7 +34,7 @@ import {
   runUpscaleState,
 } from "./upscale/combined-run.ts";
 import { noteWorkerUpscale } from "./upscale/graph.ts";
-import { defaultWorkerId, isRadianceWorker, workerById } from "./workers.ts";
+import { defaultWorkerId } from "./workers.ts";
 import { markWorkflowUsed } from "./workflow-catalogue.ts";
 
 type Job = Record<string, unknown> & {
@@ -53,7 +52,7 @@ type Job = Record<string, unknown> & {
   recovered?: boolean;
 };
 type Body = Parameters<typeof runRadianceJob>[1] & { comfyBackend: string };
-type JobOptions = { prepare?: ((graph: Graph) => Promise<PreparedUpscale>) | null; store?: Store };
+type JobOptions = { prepare?: ((graph: Graph) => Promise<PreparedUpscale>) | null };
 type Pair = { base: string; upscale: string };
 type PreparedUpscale = ReturnType<typeof planRunUpscale> | { skipped: string; quality?: string };
 type RunResult = ReturnType<typeof pairRunOutputs>[number];
@@ -570,11 +569,8 @@ function showReconnecting(id: string, run: WorkerRun, on: boolean) {
  * upscale (upscale/combined-run.ts) returns the graph with its upscale and which save
  * node each upscale belongs to, or `{ skipped }` saying why there is none.
  */
-async function runJob(id: string, body: Body, { prepare = null, store }: JobOptions = {}) {
+async function runJob(id: string, body: Body, { prepare = null }: JobOptions = {}) {
   const worker = body.comfyBackend;
-  const placement = workerById(worker);
-  if (placement && isRadianceWorker(placement))
-    return runRadianceJob(id, body, placement, { store });
   jobBodies.set(id, body);
   const timing: Timing = { timer: null, estimate: generationEstimate(body), warm: false };
   runTimings.set(id, timing);
