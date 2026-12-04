@@ -5,7 +5,7 @@ import compression from "compression";
 import type { Application, Request } from "express";
 import staticGzip from "express-static-gzip";
 
-import { isInside } from "./domain/paths.ts";
+import { isInside } from "../domain/paths.ts";
 
 const immutable = "public, max-age=31536000, immutable";
 const revalidate = "no-cache";

@@ -1,6 +1,6 @@
-import type { QueueProgress } from "../shared/queue.ts";
-import { generationRecord } from "./domain/generation-record.ts";
-import type { ComfyHistoryEntry, GalleryRecord } from "./gallery/store.ts";
+import type { QueueProgress } from "../../shared/queue.ts";
+import { generationRecord } from "../domain/generation-record.ts";
+import type { ComfyHistoryEntry, GalleryRecord } from "../gallery/store.ts";
 
 type GenerationData = Parameters<typeof generationRecord>[0];
 type Prompt = [unknown, string, unknown, GenerationData?];

@@ -1,6 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import { listensBeyondThisComputer } from "../http/client-trust.ts";
 import { mediaFile, mediaType } from "../persistence/media-paths.ts";
 import { noteWorkerReachable, workerReachable, workerUrl } from "./backends.ts";
 
@@ -33,17 +32,6 @@ type NodeFailure = {
   }[];
 };
 
-export const host = process.env.HOST || "127.0.0.1";
-export const networkListening = listensBeyondThisComputer(host);
-
-/** The port asked for (PORT, else 8787). */
-const requestedPort = Number(process.env.PORT || 8787);
-// A live binding: PORT=0 (tests) listens on whichever port the system gives.
-export let port = requestedPort;
-export function setListeningPort(value: number) {
-  port = Number(value) || requestedPort;
-  return port;
-}
 /**
  * A subfolder with a dot folder anywhere in it, kept out of sight. Never
  * served, whether from Studio media or through ComfyUI.
