@@ -3,10 +3,10 @@ import net from "node:net";
 
 import { Agent, fetch as undiciFetch } from "undici";
 
+import { mediaMimes } from "../../shared/media.ts";
 import { mayUseFeature } from "../account-policy.ts";
 import { type describeExternalImage, promptAssistantOff } from "../assistant-routes.ts";
 import { type RouteAccount, directRoute } from "../domain/direct-route.ts";
-import { imageMimes } from "../domain/reference-names.ts";
 import { localRefusal } from "../http/route-access.ts";
 import { detectLink } from "../library/sources.ts";
 import { readStreamUpload, saveUpload } from "../references.ts";
@@ -42,7 +42,6 @@ type LinkOptions = {
 type AddressFamily = number | string;
 type Lookup = NonNullable<net.TcpNetConnectOpts["lookup"]>;
 
-const mediaMimes = [...imageMimes, "video/mp4", "video/webm"];
 const redirects = 3;
 
 const blocked = new net.BlockList();

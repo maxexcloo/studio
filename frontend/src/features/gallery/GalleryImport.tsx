@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 
+import { mediaMimes } from "../../../../shared/media";
 import { plural } from "../../../../shared/plural";
 import { redlibPagePath } from "../../../../shared/redlib";
 import { api, failure, post } from "../../api";
@@ -19,7 +20,6 @@ import { usePhone } from "../../ui/usePhone";
 import { useAccount } from "../auth/AccountGate";
 import { useCivitaiLink } from "../civitai/useCivitaiLink";
 import { chipProps } from "../generation/chip";
-import { uploadTypes } from "../generation/references";
 import { GalleryRedlib } from "./GalleryRedlib";
 import { galleryKey } from "./queries";
 
@@ -91,7 +91,7 @@ export function useGalleryUpload(onUploaded: () => void) {
     },
   });
   async function upload(files: File[]) {
-    const chosen = files.filter((file) => uploadTypes.includes(file.type));
+    const chosen = files.filter((file) => mediaMimes.includes(file.type));
     const skipped = files.length - chosen.length;
     if (!chosen.length) {
       failure("Choose PNG, JPEG or WebP images, or MP4 or WebM videos.");
@@ -152,7 +152,7 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
     const files = [...(list || [])];
     if (files.length) void upload.upload(files);
   };
-  const filesDialog = useFileDialog({ accept: uploadTypes.join(","), onChange: take });
+  const filesDialog = useFileDialog({ accept: mediaMimes.join(","), onChange: take });
   const folderDialog = useFileDialog({ directory: true, onChange: take });
   const paste = () =>
     void readClipboard().then(({ files, text }) => {

@@ -1,8 +1,5 @@
 import { digest } from "./values.ts";
 
-/** The image types Studio takes as references and reuses as results. */
-export const imageMimes = ["image/png", "image/jpeg", "image/webp"];
-
 /** A stored upload's or reference's file extension. */
 export function mimeExtension(mime = "") {
   if (mime === "image/jpeg") return "jpg";

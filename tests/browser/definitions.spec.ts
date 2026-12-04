@@ -518,8 +518,8 @@ test("Each profile and guide downloads as its own JSON file from its row menu", 
     const menu = page.getByRole("menu", { name: `Actions for ${row}`, exact: true });
     const entries =
       part === "Models"
-        ? ["Edit", "Versions…", "Copy ID", "Download", "Duplicate…", "Delete"]
-        : ["Edit", "Versions…", "Copy ID", "Download", "Delete"];
+        ? ["Edit", "Copy ID", "Download", "Duplicate…", "Versions…", "Delete"]
+        : ["Edit", "Copy ID", "Download", "Versions…", "Delete"];
     await expect(menu.getByRole("menuitem")).toHaveText(entries);
     const download = page.waitForEvent("download");
     await page.getByRole("menuitem", { name: item, exact: true }).click();

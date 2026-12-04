@@ -1,8 +1,8 @@
 import type { CallToolResult, TextContent } from "@modelcontextprotocol/sdk/types.js";
 import sharp from "sharp";
 
+import { imageMimes } from "../../shared/media.ts";
 import { activeLora } from "../../shared/profiles.ts";
-import { imageMimes } from "../domain/reference-names.ts";
 import { type JobOptions, type job, terminal } from "./job-tracking.ts";
 import { finished, mcpOutputPath } from "./media-output.ts";
 import type { McpMedia } from "./media.ts";

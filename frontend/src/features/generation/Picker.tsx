@@ -31,6 +31,7 @@ import {
   useState,
 } from "react";
 
+import { mediaMimes } from "../../../../shared/media";
 import { menuWidth } from "../../theme";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { compareNames } from "../../ui/DataTable";
@@ -43,7 +44,6 @@ import { ScrollingSegments } from "../../ui/ScrollingSegments";
 import { SearchInput } from "../../ui/SearchInput";
 import { useFlash } from "../../ui/useFlash";
 import { usePhone, useTouch } from "../../ui/usePhone";
-import { uploadTypes } from "./references";
 
 import classes from "./Picker.module.css";
 
@@ -283,7 +283,7 @@ export function UploadTile({
   onFiles: (files: File[]) => void;
 }) {
   return (
-    <FileButton accept={uploadTypes.join(",")} multiple onChange={onFiles}>
+    <FileButton accept={mediaMimes.join(",")} multiple onChange={onFiles}>
       {({ onClick }) => (
         <PickerTile
           label={label}

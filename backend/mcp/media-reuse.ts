@@ -1,6 +1,7 @@
 import sharp from "sharp";
 
 import type { MediaItem } from "../../frontend/src/types.ts";
+import { imageMimes } from "../../shared/media.ts";
 import {
   activeLora,
   isCloudProfile,
@@ -10,7 +11,6 @@ import {
 } from "../../shared/profiles.ts";
 import { animateProfile, frameSize } from "../domain/animate-profile.ts";
 import { profileAspectSize } from "../domain/generation-defaults.ts";
-import { imageMimes } from "../domain/reference-names.ts";
 import { compatibleLoras } from "../lora/policy.ts";
 import type { ModelProfile } from "../model/models.ts";
 import { mcpControls, savedVideoLength, videoLength } from "./controls.ts";

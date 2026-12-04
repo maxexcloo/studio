@@ -29,8 +29,8 @@ import type {
   PromptStyleList,
 } from "../../frontend/src/features/library/queries.ts";
 import type { Deployment } from "../../frontend/src/features/settings/deployment.ts";
+import { imageMimes } from "../../shared/media.ts";
 import { usageStatisticsSetting } from "../../shared/usage-statistics.ts";
-import { imageMimes } from "../domain/reference-names.ts";
 import type { OwnedJob } from "../domain/store.ts";
 import type { createUpdateChecker } from "../library/updates.ts";
 import { lineDiff } from "../profile/line-diff.ts";
