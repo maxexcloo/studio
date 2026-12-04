@@ -9,7 +9,7 @@ import { closeRuntimeDatabase } from "../persistence/runtime.ts";
  * A new folder under the system temporary folder, removed after the test that made it (or its
  * file, when made outside a test) once `close` has run and its runtime databases are closed.
  */
-export function temporaryFolder(prefix, close) {
+export function temporaryFolder(prefix: string, close?: () => unknown) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   after(async () => {
     await close?.();

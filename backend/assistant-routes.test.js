@@ -23,7 +23,7 @@ const { builtInAccessProfile, effectiveAccountAccess } = await import("./account
 const { findDirectRoute } = await import("./domain/direct-route.ts");
 // A synthetic Uncensored preset/theme, so an account with Uncensored Models has one to see: the
 // live deployment's own uncensored wording is not test data.
-const { seedUncensoredStyles } = await import("./fixtures/uncensored-styles.js");
+const { seedUncensoredStyles } = await import("./fixtures/uncensored-styles.ts");
 const styleStore = seedUncensoredStyles(dir);
 
 const environment = {

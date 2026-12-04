@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
-import { startDemoWorker } from "./fixtures/demo-worker.js";
+import { startDemoWorker } from "./fixtures/demo-worker.ts";
 
 test(
   "exact reference metadata restores owned uploads and generated aliases",

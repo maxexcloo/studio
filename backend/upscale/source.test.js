@@ -10,9 +10,9 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
-import { fixtureObjectInfo, startFakeComfy } from "../fixtures/fake-comfy.js";
+import { fixtureObjectInfo, startFakeComfy } from "../fixtures/fake-comfy.ts";
 import { writeGalleryRows } from "../fixtures/gallery-rows.ts";
-import { writeTestWorkflows } from "../fixtures/test-workflows.js";
+import { writeTestWorkflows } from "../fixtures/test-workflows.ts";
 import { closeRuntimeDatabase, runtimeDatabase } from "../persistence/runtime.ts";
 import { modelFiles } from "./weights.ts";
 

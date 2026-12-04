@@ -6,8 +6,8 @@ import test, { type TestContext } from "node:test";
 import express from "express";
 
 import { type Change, maxMenuBrief, maxSuggestions } from "../../shared/suggestions.ts";
-import { temporaryFolder } from "../fixtures/temporary.js";
-import { seedUncensoredStyles } from "../fixtures/uncensored-styles.js";
+import { temporaryFolder } from "../fixtures/temporary.ts";
+import { seedUncensoredStyles } from "../fixtures/uncensored-styles.ts";
 import type { userContent } from "./model-content.ts";
 import { createNextStepWork, createSuggestions, registerSuggestionRoutes } from "./suggestions.ts";
 import type { TasteRecord, TasteWriter } from "./taste.ts";

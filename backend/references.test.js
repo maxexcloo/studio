@@ -1,4 +1,4 @@
-import "./fixtures/local-worker.js";
+import "./fixtures/local-worker.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";

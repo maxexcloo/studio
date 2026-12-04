@@ -1,4 +1,4 @@
-import "../fixtures/sample-profiles.js";
+import "../fixtures/sample-profiles.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 

@@ -4,8 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { startFakeComfy } from "../fixtures/fake-comfy.js";
-import { writeTestWorkflows } from "../fixtures/test-workflows.js";
+import { startFakeComfy } from "../fixtures/fake-comfy.ts";
+import { writeTestWorkflows } from "../fixtures/test-workflows.ts";
 import { reloadWorkers } from "../workers.ts";
 
 const primaryFiles = new Map();
@@ -26,7 +26,7 @@ const { mergeWorkerModels, workerUrl } = await import("./backends.ts");
 const { jobs, runJob } = await import("../jobs.ts");
 const { comfy } = await import("./comfy.ts");
 const store = await import("../gallery/store.ts");
-const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.js");
+const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.ts");
 const { makePendingItems, outputsFrom } = await import("../gallery/records.ts");
 const { comfyView } = await import("./media-routes.ts");
 const { cancelPrompt } = await import("./queue.ts");

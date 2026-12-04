@@ -9,7 +9,7 @@ import { compareGalleryItems } from "./order.ts";
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "studio-gallery-order-"));
 process.env.STUDIO_DATA_DIR = scratch;
 const { galleryChatSets, galleryItems, pageGallery } = await import("./store.ts");
-const { setGallery } = await import("../fixtures/gallery.js");
+const { setGallery } = await import("../fixtures/gallery.ts");
 test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
 const item = (id, createdAt, extra = {}) => ({

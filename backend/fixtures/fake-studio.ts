@@ -3,14 +3,16 @@
  * test's fake Studio routes at `base()`. Each call names its credential as the fakes read it: a
  * personal token as its bearer, Studio's own credential as the account it acts for.
  */
-export function fakeStudio(base) {
+import type { createMcpDomainRequest } from "../mcp/studio-requests.ts";
+
+export function fakeStudio(base: () => string): ReturnType<typeof createMcpDomainRequest> {
   return async (method, route, body, owner, credential) => {
     const response = await fetch(new URL(route, base()), {
       method,
       headers: {
         "Content-Type": "application/json",
         ...(credential?.token ? { Authorization: `Bearer ${credential.token}` } : {}),
-        ...(credential?.internal ? { "X-Studio-Account": owner } : {}),
+        ...(credential?.internal ? { "X-Studio-Account": owner! } : {}),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });

@@ -4,6 +4,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import type { Graph } from "../domain/workflow-modes.ts";
+
 const controls = {
   prompt: { node: "2", input: "text" },
   negative: { node: "3", input: "text" },
@@ -16,7 +18,7 @@ const controls = {
   sampler: { node: "5", input: "sampler_name" },
   scheduler: { node: "5", input: "scheduler" },
 };
-const graph = (checkpoint, latent) => ({
+const graph = (checkpoint: string, latent: Graph[string]) => ({
   1: { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: checkpoint } },
   2: { class_type: "CLIPTextEncode", inputs: { text: "", clip: ["1", 1] } },
   3: { class_type: "CLIPTextEncode", inputs: { text: "", clip: ["1", 1] } },
@@ -72,7 +74,7 @@ export const testVideoProfile = {
   8: { class_type: "SaveVideo", inputs: { video: ["7", 0], filename_prefix: "studio" } },
 };
 
-export function writeTestWorkflows(dataDir) {
+export function writeTestWorkflows(dataDir: string) {
   const dir = path.join(dataDir, "workflows");
   fs.mkdirSync(dir, { recursive: true });
   for (const profile of [testImageProfile, testVideoProfile])

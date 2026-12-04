@@ -5,10 +5,29 @@
  */
 import crypto from "node:crypto";
 import http from "node:http";
+import type { AddressInfo, Socket } from "node:net";
+import type { Duplex } from "node:stream";
+
+import type { Graph } from "../domain/workflow-modes.ts";
+
+type PromptBody = {
+  prompt_id?: string;
+  client_id?: string;
+  extra_data?: Record<string, unknown>;
+  prompt?: Graph;
+};
+type QueuedPrompt = PromptBody & { id: string };
+type FakeComfyOptions = {
+  objectInfo?: object;
+  systemStats?: object;
+  version?: string;
+  outputFiles?: ReadonlyMap<string, Buffer>;
+  acknowledgePrompt?: (prompt: QueuedPrompt) => boolean | Promise<boolean>;
+};
 
 /** The node classes and option lists used by the test workflows. */
 export function fixtureObjectInfo() {
-  const emptyOptions = () => [/** @type {string[]} */ ([])];
+  const emptyOptions = () => [[] as string[]];
   return {
     CheckpointLoaderSimple: { input: { required: { ckpt_name: emptyOptions() } } },
     CLIPTextEncode: {},
@@ -32,7 +51,7 @@ export function fixtureObjectInfo() {
   };
 }
 
-function frame(text) {
+function frame(text: string) {
   const payload = Buffer.from(text);
   const length = payload.length;
   const header =
@@ -57,26 +76,27 @@ export async function startFakeComfy({
   version = "0.34.1",
   outputFiles = new Map(),
   acknowledgePrompt,
-} = {}) {
-  const prompts = [];
-  const requests = [];
-  const uploads = [];
-  const history = {};
-  const sockets = new Map();
-  const connections = new Set();
-  const waiting = new Map();
+}: FakeComfyOptions = {}) {
+  const prompts: QueuedPrompt[] = [];
+  const requests: { method: string | undefined; pathname: string }[] = [];
+  const uploads: Buffer[] = [];
+  const history: Record<string, object> = {};
+  const sockets = new Map<string, Duplex>();
+  const connections = new Set<Socket>();
+  const waiting = new Map<string, () => void>();
+  let promptWaiting: ((prompt: QueuedPrompt) => void) | undefined;
   // Runs that left the queue: finished (into history) or dropped (a restart).
-  const ended = new Set();
-  const deleted = [];
+  const ended = new Set<string>();
+  const deleted: string[] = [];
   let down = false;
   let count = 0;
 
-  const json = (res, status, value) => {
+  const json = (res: http.ServerResponse, status: number, value: unknown) => {
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(value));
   };
-  const readBody = (req) =>
-    new Promise((resolve) => {
+  const readBody = <T>(req: http.IncomingMessage) =>
+    new Promise<T>((resolve) => {
       let text = "";
       req.on("data", (chunk) => {
         text += chunk;
@@ -85,23 +105,23 @@ export async function startFakeComfy({
         try {
           resolve(JSON.parse(text || "{}"));
         } catch {
-          resolve({});
+          resolve({} as T);
         }
       });
     });
 
   const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, "http://localhost");
+    const url = new URL(req.url!, "http://localhost");
     requests.push({ method: req.method, pathname: url.pathname });
     // Out of reach, the way a proxy in front of a stopped ComfyUI answers.
     if (down) return json(res, 503, { error: "down" });
     if (
       req.method === "GET" &&
       url.pathname === "/view" &&
-      outputFiles.has(url.searchParams.get("filename"))
+      outputFiles.has(url.searchParams.get("filename")!)
     ) {
       res.writeHead(200, { "content-type": "image/png" });
-      return res.end(outputFiles.get(url.searchParams.get("filename")));
+      return res.end(outputFiles.get(url.searchParams.get("filename")!));
     }
     if (req.method === "POST" && url.pathname === "/upload/image") {
       const chunks = [];
@@ -110,17 +130,18 @@ export async function startFakeComfy({
       return json(res, 200, { name: `fixture-input-${uploads.length}.png` });
     }
     if (req.method === "POST" && url.pathname === "/prompt") {
-      const body = await readBody(req);
+      const body = await readBody<PromptBody>(req);
       count += 1;
       // A current ComfyUI takes the id the client chose.
       const id = body.prompt_id || `prompt-${count}`;
-      prompts.push({ id, ...body });
-      if (acknowledgePrompt && !(await acknowledgePrompt(prompts.at(-1)))) {
+      const prompt = { id, ...body };
+      prompts.push(prompt);
+      if (acknowledgePrompt && !(await acknowledgePrompt(prompt))) {
         res.destroy();
         return;
       }
       json(res, 200, { prompt_id: id, number: count, node_errors: {} });
-      waiting.get("prompt")?.(prompts.at(-1));
+      promptWaiting?.(prompts.at(-1)!);
       return;
     }
     if (req.method === "GET" && url.pathname.startsWith("/history/")) {
@@ -137,7 +158,7 @@ export async function startFakeComfy({
       );
     }
     if (req.method === "POST" && url.pathname === "/history") {
-      const body = await readBody(req);
+      const body = await readBody<{ delete?: string[] }>(req);
       for (const id of body.delete || []) {
         deleted.push(id);
         delete history[id];
@@ -179,7 +200,7 @@ export async function startFakeComfy({
     socket.on("close", () => connections.delete(socket));
   });
   server.on("upgrade", (req, socket) => {
-    const url = new URL(req.url, "http://localhost");
+    const url = new URL(req.url!, "http://localhost");
     const accept = crypto
       .createHash("sha1")
       .update(`${req.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
@@ -203,8 +224,8 @@ export async function startFakeComfy({
     waiting.get(`socket:${clientId}`)?.();
   });
 
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const url = `http://127.0.0.1:${server.address().port}`;
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
   return {
     url,
@@ -212,35 +233,41 @@ export async function startFakeComfy({
     uploads,
     requests,
     /** Resolves with the next prompt queued (or the last one, if one already came). */
-    nextPrompt: () => new Promise((resolve) => waiting.set("prompt", resolve)),
+    nextPrompt: () =>
+      new Promise<QueuedPrompt>((resolve) => {
+        promptWaiting = resolve;
+      }),
     /** Resolves once the job's progress socket is connected. */
-    socketFor: (clientId) =>
-      new Promise((resolve) =>
+    socketFor: (clientId: string) =>
+      new Promise<void>((resolve) =>
         sockets.has(clientId) ? resolve() : waiting.set(`socket:${clientId}`, resolve),
       ),
-    connected: (clientId) => sockets.has(clientId),
+    connected: (clientId: string) => sockets.has(clientId),
     /** Stops (or resumes) answering: every route fails with 503 meanwhile. */
-    setDown(value) {
+    setDown(value: boolean) {
       down = Boolean(value);
     },
     /** History entries Studio asked ComfyUI to delete. */
     deleted,
     /** Forgets a run without a result, as a ComfyUI restart does. */
-    drop(promptId) {
+    drop(promptId: string) {
       ended.add(promptId);
     },
-    send(clientId, message) {
+    send(clientId: string, message: unknown) {
       sockets.get(clientId)?.write(frame(JSON.stringify(message)));
     },
     /** Records the run's result, the way ComfyUI's /history reports it. */
-    finish(promptId, { outputs = {}, error = null } = {}) {
-      const queued = prompts.find((item) => item.id === promptId) || {};
+    finish(
+      promptId: string,
+      { outputs = {}, error = null }: { outputs?: object; error?: object | null } = {},
+    ) {
+      const queued = prompts.find((item) => item.id === promptId);
       // [number, prompt_id, graph, extra_data, outputs to run], as ComfyUI keeps it.
       const prompt = [
         0,
         promptId,
-        queued.prompt || {},
-        { ...queued.extra_data, client_id: queued.client_id },
+        queued?.prompt || {},
+        { ...queued?.extra_data, client_id: queued?.client_id },
         [],
       ];
       ended.add(promptId);
@@ -258,7 +285,7 @@ export async function startFakeComfy({
     },
     close() {
       for (const socket of connections) socket.destroy();
-      return new Promise((resolve) => server.close(resolve));
+      return new Promise<Error | undefined>((resolve) => server.close(resolve));
     },
   };
 }

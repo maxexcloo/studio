@@ -5,7 +5,7 @@ import test from "node:test";
 
 import sharp from "sharp";
 
-import { temporaryFolder } from "../fixtures/temporary.js";
+import { temporaryFolder } from "../fixtures/temporary.ts";
 
 const outputDir = temporaryFolder("studio-media-");
 process.env.STUDIO_MEDIA_DIR = outputDir;

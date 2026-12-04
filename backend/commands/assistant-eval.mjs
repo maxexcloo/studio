@@ -16,7 +16,7 @@ const [{ evalsDir, loadEvals, runEvals }, { gatewaySettings }, { seedUncensoredS
   await Promise.all([
     import("../assistant-evals.ts"),
     import("../providers/assistant.ts"),
-    import("../fixtures/uncensored-styles.js"),
+    import("../fixtures/uncensored-styles.ts"),
   ]);
 seedUncensoredStyles(directory);
 

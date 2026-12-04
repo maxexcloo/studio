@@ -14,7 +14,7 @@ const [{ registerRecreateRoute }, { Store }, { isVersion }] = await Promise.all(
   import("../domain/store.ts"),
   import("../../shared/versions.ts"),
 ]);
-const { setGallery } = await import("../fixtures/gallery.js");
+const { setGallery } = await import("../fixtures/gallery.ts");
 after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 
 const store = new Store(openDatabase(":memory:"));

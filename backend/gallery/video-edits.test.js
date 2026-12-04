@@ -16,7 +16,7 @@ const [{ registerVideoEditRoutes }, { Store }, media, previews] = await Promise.
   import("../persistence/media-paths.ts"),
   import("../video-previews.ts"),
 ]);
-const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.js");
+const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.ts");
 after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 const encoder = "ffmpeg";
 let available = true;

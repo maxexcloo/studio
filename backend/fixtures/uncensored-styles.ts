@@ -47,7 +47,7 @@ const uncensoredStyleFixtures = Object.freeze([
 ]);
 
 /** Saves the four placeholder uncensored styles into `dataDir`'s prompt style store, alongside the seed. */
-export function seedUncensoredStyles(dataDir) {
+export function seedUncensoredStyles(dataDir: string) {
   const store = createPromptStyleStore({ dataDir });
   const { styles } = store.list();
   store.save([...styles, ...uncensoredStyleFixtures]);

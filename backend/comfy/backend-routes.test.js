@@ -8,8 +8,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { fixtureObjectInfo, startFakeComfy } from "../fixtures/fake-comfy.js";
-import { testImageProfile, writeTestWorkflows } from "../fixtures/test-workflows.js";
+import { fixtureObjectInfo, startFakeComfy } from "../fixtures/fake-comfy.ts";
+import { testImageProfile, writeTestWorkflows } from "../fixtures/test-workflows.ts";
 
 const here = path.dirname(fileURLToPath(new URL("../index.ts", import.meta.url)));
 const source = fixtureObjectInfo();

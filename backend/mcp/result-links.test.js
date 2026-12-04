@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { temporaryFolder } from "../fixtures/temporary.js";
+import { temporaryFolder } from "../fixtures/temporary.ts";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-result-links-runtime-");
 const { McpMedia } = await import("./media.ts");
