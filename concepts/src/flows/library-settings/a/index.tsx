@@ -1,31 +1,43 @@
-import { definePlugin, Spaces } from "@/core";
+import { Spaces } from "@/core";
 import chat from "@/plugins/chat/plugin";
-import dream from "@/plugins/dream/plugin";
 import gallery from "@/plugins/gallery/plugin";
 import imagine from "@/plugins/imagine/plugin";
 
+import { dream, managed } from "../plugins";
+import { SectionPane, useGroups } from "../sections";
+
+function LibrarySpace() {
+  return <SectionPane groups={useGroups().library} param="library" title="Library" />;
+}
+
+function SettingsSpace() {
+  return <SectionPane groups={useGroups().settings} param="settings" title="Settings" />;
+}
+
 // Library and Settings join the pager as its last two spaces, after Gallery and Dream.
-const manage = definePlugin({
-  id: "manage",
-  spaces: [
+const plugins = [
+  chat,
+  imagine,
+  gallery,
+  dream,
+  ...managed([
     {
-      component: () => import("./LibrarySpace"),
-      icon: "list",
+      component: async () => ({ default: LibrarySpace }),
+      icon: "library",
       id: "library",
       order: 60,
       title: "Library",
     },
     {
-      component: () => import("./SettingsSpace"),
+      component: async () => ({ default: SettingsSpace }),
       icon: "settings",
       id: "settings",
       order: 70,
       title: "Settings",
     },
-  ],
-  title: "Library & Settings",
-});
+  ]),
+];
 
 export default function SpacesConcept() {
-  return <Spaces initial="library" plugins={[chat, imagine, gallery, dream, manage]} />;
+  return <Spaces initial="library" off={["cloud"]} plugins={plugins} />;
 }

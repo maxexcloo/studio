@@ -27,22 +27,6 @@ export const f = (label: string, value: string, edit = true): RecordField => ({
 });
 export const ro = (label: string, value: string) => f(label, value, false);
 
-export const KINDS: Record<string, Kind> = {
-  guides: { delete: "Delete Guide", noun: "Guide", plural: "Prompting Guides" },
-  imports: { delete: "Discard Import", noun: "Import", plural: "Imports" },
-  inbox: { delete: "Decline", noun: "Proposal", plural: "Inbox" },
-  instructions: {
-    delete: "Delete Instruction",
-    noun: "Instruction",
-    plural: "Writer Instructions",
-  },
-  loras: { delete: "Remove LoRA", noun: "LoRA", plural: "LoRAs" },
-  models: { delete: "Delete Model", noun: "Model", plural: "Models" },
-  people: { delete: "Delete Person", noun: "Person", plural: "People" },
-  styles: { delete: "Delete Style", noun: "Style", plural: "Prompt Styles" },
-  templates: { delete: "Delete Template", noun: "Template", plural: "Templates" },
-};
-
 export const RECORDS: Record<string, Rec[]> = {
   guides: [
     {

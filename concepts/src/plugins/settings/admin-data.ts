@@ -1,11 +1,5 @@
 // Sample Administration records: accounts, groups and usage limits.
-import { f, type Kind, type Rec, ro } from "@/plugins/library/data";
-
-export const ADMIN_KINDS: Record<string, Kind> = {
-  accounts: { delete: "Remove Account", noun: "Account", plural: "Accounts" },
-  groups: { delete: "Delete Group", noun: "Group", plural: "Groups" },
-  limits: { delete: "Remove Limit", noun: "Limit", plural: "Usage Limits" },
-};
+import { f, type Rec, ro } from "@/plugins/library/data";
 
 export const ADMIN_RECORDS: Record<string, Rec[]> = {
   accounts: [

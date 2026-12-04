@@ -1,44 +1,48 @@
-// A section page's chrome comes from the shell around it (a Surface in a pane, or a sheet), so
-// one section renders the same in every concept. Sections only say title, back and actions.
+// A section page's chrome comes from the shell around it, so one section renders the same in a
+// concept's pane and in a sheet. Sections only say title, back and actions.
 import { createContext, type ReactNode, use } from "react";
 
-import { Button, IconButton, Stack } from "@/kit";
+import { Button, IconButton, navigate, Stack, useRoute } from "@/kit";
 
 export type FrameProps = {
   actions?: ReactNode;
-  /** Back to the previous page in the section; at a section's root the shell supplies its own. */
-  back?: { label: string; onPress: () => void };
+  /** Back to the previous page inside the section; the shell supplies the way out of it. */
+  back?: () => void;
   children: ReactNode;
   /** Replaces back, e.g. Cancel while editing. */
   leading?: ReactNode;
   title: string;
 };
 
-export const FrameContext = createContext<((props: FrameProps) => ReactNode) | null>(null);
-
-export function Frame(props: FrameProps) {
-  const shell = use(FrameContext);
-  if (!shell) throw new Error("Frame needs a FrameContext from the concept's shell");
-  return shell(props);
+/** The leading control a page asks for: Cancel, Back or nothing. */
+export function frameLeading({ back, leading }: FrameProps) {
+  return leading ?? (back && <IconButton icon="back" label="Back" onPress={back} />);
 }
 
-/** The standard leading control for a frame: Cancel, back or nothing. */
-export function leadingFor({ back, leading }: FrameProps, rootBack?: FrameProps["back"]) {
-  if (leading) return leading;
-  const target = back ?? rootBack;
-  return target && <IconButton icon="back" label={target.label} onPress={target.onPress} />;
-}
-
-/** Whether pages pad themselves; a sheet already pads its body. */
-export const PageInset = createContext<0 | 4>(4);
-
-/** Standard page content: the reading measure with iOS Settings spacing. */
-export function Page({ children }: { children: ReactNode }) {
+/** Inside a sheet, whose header already has the title and the way back to the section list. */
+export function InlineFrame(frame: FrameProps) {
+  const leading = frameLeading(frame);
   return (
-    <Stack gap={6} measure padding={use(PageInset)}>
-      {children}
+    <Stack gap={4}>
+      {(leading || frame.actions) && (
+        <Stack direction="row" gap={2}>
+          {leading}
+          {frame.actions}
+        </Stack>
+      )}
+      <Stack gap={6} measure>
+        {frame.children}
+      </Stack>
     </Stack>
   );
+}
+
+export const FrameContext = createContext<(frame: FrameProps) => ReactNode>((frame) => (
+  <InlineFrame {...frame} />
+));
+
+export function Frame(props: FrameProps) {
+  return use(FrameContext)(props);
 }
 
 /** Cancel and Save for a text edit; Save stays disabled until something changed. */
@@ -55,4 +59,19 @@ export function editActions(dirty: boolean, onCancel: () => void, onSave: () => 
       </Button>
     ),
   };
+}
+
+/** The query, and a setter that replaces the given keys (undefined removes one). */
+export function useParams() {
+  const { params, path } = useRoute();
+  const setParams = (next: Record<string, string | undefined>) => {
+    const query = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(next)) {
+      if (value === undefined) query.delete(key);
+      else query.set(key, value);
+    }
+    const search = query.toString();
+    navigate(search ? `${path}?${search}` : path, { replace: true });
+  };
+  return [params, setParams] as const;
 }

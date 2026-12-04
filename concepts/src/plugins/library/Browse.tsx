@@ -1,21 +1,21 @@
 // Civitai and Reddit as plugin sources: the same browse → detail → import pattern for both.
-import { useState } from "react";
+import { type ComponentType, useState } from "react";
 
 import {
   Button,
-  Field,
   FormGroup,
   FormRow,
   Grid,
   IconButton,
   Media,
   Menu,
-  Stack,
+  SearchField,
+  Segmented,
   State,
 } from "@/kit";
 import { catalogue } from "@/media/catalogue";
 
-import { Frame, Page } from "./frame";
+import { Frame, useParams } from "./frame";
 import { saveRecord } from "./store";
 
 type Source = {
@@ -29,7 +29,7 @@ type Source = {
   title: string;
 };
 
-export const SOURCES: Record<string, Source> = {
+const SOURCES: Record<"civitai" | "reddit", Source> = {
   civitai: {
     info: (title, index) => [
       ["Creator", ["lumenlab", "grainhaus", "inkwell"][index % 3] ?? ""],
@@ -59,13 +59,19 @@ export const SOURCES: Record<string, Source> = {
   },
 };
 
-export function Browse({ source: id }: { source: string }) {
-  const source = SOURCES[id] ?? SOURCES.civitai!;
+/** The section for one source. Its open item lives in the URL as `?<source>=<item id>`. */
+export function browseSource(id: "civitai" | "reddit"): ComponentType {
+  return function BrowseSource() {
+    return <Browse id={id} source={SOURCES[id]} />;
+  };
+}
+
+function Browse({ id, source }: { id: string; source: Source }) {
+  const [params, setParams] = useParams();
   const [tab, setTab] = useState(source.tabs[0]);
   const [list, setList] = useState(source.lists[0] ?? "");
   const [sort, setSort] = useState(source.sorts[0] ?? "");
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState<number>();
   const [saved, setSaved] = useState(() => new Set<string>());
   const [bookmarks, setBookmarks] = useState(() => new Set<string>());
 
@@ -74,9 +80,10 @@ export function Browse({ source: id }: { source: string }) {
     .filter((item) => (tab === "Videos" ? item.kind === "video" : item.kind === "image"))
     .filter((item) => list !== "Bookmarks" || bookmarks.has(item.id))
     .filter((item) => item.title.toLowerCase().includes(needle));
-  const item = open === undefined ? undefined : items[open];
+  const open = items.findIndex((candidate) => candidate.id === params.get(id));
+  const item = items[open];
 
-  if (item && open !== undefined) {
+  if (item) {
     const done = saved.has(item.id);
     const marked = bookmarks.has(item.id);
     return (
@@ -88,48 +95,42 @@ export function Browse({ source: id }: { source: string }) {
             onPress={() => setBookmarks((current) => toggled(current, item.id))}
           />
         }
-        back={{ label: source.title, onPress: () => setOpen(undefined) }}
+        back={() => setParams({ [id]: undefined })}
         title={item.title}
       >
-        <Page>
-          <Media item={item} />
-          <Button
-            isDisabled={done}
-            onPress={() => {
-              setSaved((current) => toggled(current, item.id));
-              if (id === "civitai")
-                saveRecord("imports", {
-                  actions: ["Describe"],
-                  detail: `From Civitai · ${tab ?? ""} · ready to review`,
-                  fields: [
-                    { label: "File", value: `${item.id}.safetensors` },
-                    { label: "Source", value: "Civitai" },
-                  ],
-                  id: `civitai-${item.id}`,
-                  primary: "Draft Model",
-                  title: item.title,
-                });
-            }}
-            variant={done ? "secondary" : "primary"}
-            wide
-          >
-            {done
-              ? id === "civitai"
-                ? "In Library › Imports"
-                : "Sent to Imagine"
-              : source.primary}
-          </Button>
-          <FormGroup title="Details">
-            {source.info(item.title, open).map(([label, value]) => (
-              <FormRow key={label} label={label}>
-                {value}
-              </FormRow>
-            ))}
-          </FormGroup>
-          <Button variant="plain" wide>
-            {source.secondary}
-          </Button>
-        </Page>
+        <Media item={item} />
+        <Button
+          isDisabled={done}
+          onPress={() => {
+            setSaved((current) => toggled(current, item.id));
+            if (id === "civitai")
+              saveRecord("imports", {
+                actions: ["Describe"],
+                detail: `From Civitai · ${tab ?? ""} · ready to review`,
+                fields: [
+                  { label: "File", value: `${item.id}.safetensors` },
+                  { label: "Source", value: "Civitai" },
+                ],
+                id: `civitai-${item.id}`,
+                primary: "Draft Model",
+                title: item.title,
+              });
+          }}
+          variant={done ? "secondary" : "primary"}
+          wide
+        >
+          {done ? (id === "civitai" ? "In Library › Imports" : "Sent to Imagine") : source.primary}
+        </Button>
+        <FormGroup title="Details">
+          {source.info(item.title, open).map(([label, value]) => (
+            <FormRow key={label} label={label}>
+              {value}
+            </FormRow>
+          ))}
+        </FormGroup>
+        <Button variant="plain" wide>
+          {source.secondary}
+        </Button>
       </Frame>
     );
   }
@@ -162,46 +163,38 @@ export function Browse({ source: id }: { source: string }) {
       }
       title={source.title}
     >
-      <Page>
-        {source.tabs.length > 0 && (
-          <Stack direction="row" gap={2} wrap>
-            {source.tabs.map((each) => (
-              <Button
-                key={each}
-                onPress={() => setTab(each)}
-                variant={each === tab ? "secondary" : "plain"}
-              >
-                {each}
-              </Button>
-            ))}
-          </Stack>
-        )}
-        <Field
-          label={`${list} · ${sort}`}
-          onChange={setQuery}
-          placeholder={`Search ${source.title}`}
-          type="search"
-          value={query}
+      {tab && (
+        <Segmented
+          label="Kind"
+          onChange={setTab}
+          segments={source.tabs.map((each) => ({ id: each, label: each }))}
+          value={tab}
         />
-        {items.length === 0 ? (
-          <State
-            description={
-              list === "Bookmarks"
-                ? "Bookmark something from its detail page and it shows here."
-                : "Nothing matches. Clear the search or pick another list."
-            }
-            kind="empty"
-            title={list === "Bookmarks" ? "No Bookmarks Yet" : "No Results"}
-          />
-        ) : (
-          <Grid
-            items={items}
-            label={`${source.title} ${tab ?? list}`}
-            minColumnWidth={150}
-            onAction={setOpen}
-          />
-        )}
-      </Page>
+      )}
+      <SearchField
+        label={`Search ${source.title}`}
+        onChange={setQuery}
+        placeholder={`Search ${list} · ${sort}`}
+        value={query}
+      />
+      {items.length === 0 ? (
+        <State
+          description={
+            list === "Bookmarks"
+              ? "Bookmark something from its detail page and it shows here."
+              : "Nothing matches. Clear the search or pick another list."
+          }
+          kind="empty"
+          title={list === "Bookmarks" ? "No Bookmarks Yet" : "No Results"}
+        />
+      ) : (
+        <Grid
+          items={items}
+          label={`${source.title} ${tab ?? list}`}
+          minColumnWidth={150}
+          onAction={(index) => setParams({ [id]: items[index]?.id })}
+        />
+      )}
     </Frame>
   );
 }

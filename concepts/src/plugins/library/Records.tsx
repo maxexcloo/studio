@@ -1,6 +1,6 @@
 // One pattern for every list in Library and Administration: list with search and one New,
 // detail with switches that apply at once, edit that saves explicitly, delete that asks first.
-import { useState } from "react";
+import { type ComponentType, useState } from "react";
 
 import {
   Button,
@@ -10,20 +10,23 @@ import {
   IconButton,
   Media,
   Menu,
+  SearchField,
   Stack,
   State,
   Switch,
+  toast,
 } from "@/kit";
 import { catalogue } from "@/media/catalogue";
 
 import { Confirm } from "./Confirm";
 import type { Kind, Rec } from "./data";
-import { editActions, Frame, Page } from "./frame";
+import { editActions, Frame, useParams } from "./frame";
 import { deleteRecord, saveRecord, useRecords } from "./store";
 
-import styles from "./Records.module.css";
-
 const DONE: Record<string, string> = { Approve: "Approved", "Resend Invite": "Invite sent" };
+
+/** Values longer than this read and edit as paragraphs. */
+const long = (value = "") => value.length > 28;
 
 function blank(template: Rec | undefined): Rec {
   return {
@@ -38,15 +41,25 @@ function blank(template: Rec | undefined): Rec {
   };
 }
 
-type RecordsProps = { kind: Kind; list: string; open?: string };
+function thumbnail({ media }: Rec) {
+  const item = media === undefined ? undefined : catalogue[media];
+  return item && <Media fit="cover" item={item} quality="thumb" />;
+}
 
-export function Records({ kind, list, open: initial }: RecordsProps) {
+/** The section for one record list. Its open record lives in the URL as `?<list>=<id>`. */
+export function recordList(kind: Kind, list: string): ComponentType {
+  return function RecordList() {
+    return <Records kind={kind} list={list} />;
+  };
+}
+
+function Records({ kind, list }: { kind: Kind; list: string }) {
   const records = useRecords(list);
-  const [open, setOpen] = useState(initial);
+  const [params, setParams] = useParams();
   const [draft, setDraft] = useState<Rec>();
   const [query, setQuery] = useState("");
-  const [notice, setNotice] = useState<string>();
-  const record = records.find((candidate) => candidate.id === open);
+  const setOpen = (id?: string) => setParams({ [list]: id });
+  const record = records.find((candidate) => candidate.id === params.get(list));
 
   if (draft) {
     const isNew = !records.some((candidate) => candidate.id === draft.id);
@@ -63,30 +76,29 @@ export function Records({ kind, list, open: initial }: RecordsProps) {
         title={isNew ? `New ${kind.noun}` : `Edit ${kind.noun}`}
         {...editActions(dirty, () => setDraft(undefined), save)}
       >
-        <Page>
-          {draft.fields.map((field, index) =>
-            field.edit ? (
-              <Field
-                autoFocus={index === 0}
-                key={field.label}
-                label={field.label}
-                onChange={(value) =>
-                  setDraft({
-                    ...draft,
-                    fields: draft.fields.map((each, at) =>
-                      at === index ? { ...each, value } : each,
-                    ),
-                  })
-                }
-                value={field.value}
-              />
-            ) : (
-              <FormGroup key={field.label}>
-                <FormRow label={field.label}>{field.value || "Set by Studio"}</FormRow>
-              </FormGroup>
-            ),
-          )}
-        </Page>
+        {draft.fields.map((field, index) =>
+          field.edit ? (
+            <Field
+              autoFocus={index === 0}
+              key={field.label}
+              label={field.label}
+              multiline={long(records[0]?.fields[index]?.value)}
+              onChange={(value) =>
+                setDraft({
+                  ...draft,
+                  fields: draft.fields.map((each, at) =>
+                    at === index ? { ...each, value } : each,
+                  ),
+                })
+              }
+              value={field.value}
+            />
+          ) : (
+            <FormGroup key={field.label}>
+              <FormRow label={field.label}>{field.value || "Set by Studio"}</FormRow>
+            </FormGroup>
+          ),
+        )}
       </Frame>
     );
   }
@@ -101,9 +113,11 @@ export function Records({ kind, list, open: initial }: RecordsProps) {
       if (action === "Duplicate") {
         saveRecord(list, { ...record, id: `${record.id}-copy`, title: `${record.title} Copy` });
         setOpen(`${record.id}-copy`);
-      } else setNotice(`${action}: sample only, nothing changes in the prototype.`);
+      } else
+        toast({ description: "Sample only; nothing changes in the prototype.", title: action });
     };
     const primary = record.primary;
+    const preview = thumbnail(record);
     return (
       <Frame
         actions={
@@ -121,80 +135,72 @@ export function Records({ kind, list, open: initial }: RecordsProps) {
             )}
           </>
         }
-        back={{ label: kind.plural, onPress: () => setOpen(undefined) }}
+        back={() => setOpen(undefined)}
         title={record.title}
       >
-        <Page>
-          {record.media !== undefined && catalogue[record.media] && (
-            <div className={styles.preview}>
-              <Media item={catalogue[record.media]!} />
-            </div>
-          )}
-          {notice && (
-            <State
-              action={<Button onPress={() => setNotice(undefined)}>OK</Button>}
-              description={notice}
-              kind="paused"
-              title="Prototype"
-              variant="inline"
-            />
-          )}
-          {primary && (
-            <Button
-              onPress={() => {
-                if (list === "inbox") {
-                  deleteRecord(list, record.id);
-                  setOpen(undefined);
-                } else
-                  saveRecord(list, {
-                    ...record,
-                    detail: DONE[primary] ?? `${primary} started`,
-                    primary: undefined,
-                  });
-              }}
-              variant="primary"
-              wide
-            >
-              {primary}
-            </Button>
-          )}
-          <FormGroup title="Details">
-            {record.fields.map((field) =>
-              field.value.length > 28 ? (
-                <FormRow detail={field.value} key={field.label} label={field.label} />
-              ) : (
-                <FormRow key={field.label} label={field.label}>
-                  {field.value || "None"}
-                </FormRow>
-              ),
-            )}
+        {preview && (
+          <FormGroup>
+            <FormRow detail={record.detail} label={record.title} leading={preview} />
           </FormGroup>
-          {record.switches && (
-            <FormGroup footer="Switches apply immediately." title="Options">
-              {record.switches.map((option, index) => (
-                <Switch
-                  isSelected={option.on}
-                  key={option.label}
-                  label={option.label}
-                  onChange={(on) => toggle(index, on)}
-                />
-              ))}
-            </FormGroup>
-          )}
-          <Confirm
-            action={kind.delete}
-            description={
-              list === "inbox"
-                ? "The proposal is dismissed."
-                : "Moves to Trash for 30 days, then it is gone."
-            }
-            onConfirm={() => {
-              deleteRecord(list, record.id);
-              setOpen(undefined);
+        )}
+        {primary && (
+          <Button
+            onPress={() => {
+              if (list === "inbox") {
+                deleteRecord(list, record.id);
+                setOpen(undefined);
+              } else
+                saveRecord(list, {
+                  ...record,
+                  detail: DONE[primary] ?? `${primary} started`,
+                  primary: undefined,
+                });
             }}
-            subject={record.title}
-          />
-        </Page>
+            variant="primary"
+            wide
+          >
+            {primary}
+          </Button>
+        )}
+        <FormGroup title="Details">
+          {record.fields.map((field) =>
+            long(field.value) ? (
+              <FormRow detail={field.value} key={field.label} label={field.label} />
+            ) : (
+              <FormRow key={field.label} label={field.label}>
+                {field.value || "None"}
+              </FormRow>
+            ),
+          )}
+        </FormGroup>
+        {record.switches && (
+          <FormGroup footer="Switches apply immediately." title="Options">
+            {record.switches.map((option, index) => (
+              <Switch
+                isSelected={option.on}
+                key={option.label}
+                label={option.label}
+                onChange={(on) => toggle(index, on)}
+              />
+            ))}
+          </FormGroup>
+        )}
+        <Confirm
+          action={kind.delete}
+          description={
+            list === "inbox"
+              ? "The proposal is dismissed."
+              : "Moves to Trash for 30 days, then it is gone."
+          }
+          onConfirm={() => {
+            deleteRecord(list, record.id);
+            setOpen(undefined);
+            toast({
+              action: { label: "Undo", onAction: () => saveRecord(list, record) },
+              title: `${kind.delete}: ${record.title}`,
+            });
+          }}
+        />
       </Frame>
     );
   }
@@ -216,48 +222,46 @@ export function Records({ kind, list, open: initial }: RecordsProps) {
       }
       title={kind.plural}
     >
-      <Page>
-        {records.length === 0 ? (
-          <State
-            description={
-              list === "inbox"
-                ? "Proposals from Radiance, Dream and other people appear here."
-                : `Add one with New ${kind.noun}.`
-            }
-            kind="empty"
-            title={list === "inbox" ? "Inbox Is Clear" : `No ${kind.plural}`}
+      {records.length === 0 ? (
+        <State
+          description={
+            list === "inbox"
+              ? "Proposals from Radiance, Dream and other people appear here."
+              : `Add one with New ${kind.noun}.`
+          }
+          kind="empty"
+          title={list === "inbox" ? "Inbox Is Clear" : `No ${kind.plural}`}
+        />
+      ) : (
+        <Stack gap={4}>
+          <SearchField
+            label={`Search ${kind.plural}`}
+            onChange={setQuery}
+            placeholder={`Search ${kind.plural}`}
+            value={query}
           />
-        ) : (
-          <Stack gap={4}>
-            <Field
-              label="Search"
-              onChange={setQuery}
-              placeholder={`Search ${kind.plural}`}
-              type="search"
-              value={query}
+          {shown.length === 0 ? (
+            <State
+              description={`Nothing matches “${query.trim()}”. Clear the search to see everything.`}
+              kind="empty"
+              title="No Results"
+              variant="inline"
             />
-            {shown.length === 0 ? (
-              <State
-                description={`Nothing matches “${query.trim()}”. Clear the search to see everything.`}
-                kind="empty"
-                title="No Results"
-                variant="inline"
-              />
-            ) : (
-              <FormGroup>
-                {shown.map((candidate) => (
-                  <FormRow
-                    detail={candidate.detail}
-                    key={candidate.id}
-                    label={candidate.title}
-                    onPress={() => setOpen(candidate.id)}
-                  />
-                ))}
-              </FormGroup>
-            )}
-          </Stack>
-        )}
-      </Page>
+          ) : (
+            <FormGroup>
+              {shown.map((candidate) => (
+                <FormRow
+                  detail={candidate.detail}
+                  key={candidate.id}
+                  label={candidate.title}
+                  leading={thumbnail(candidate)}
+                  onPress={() => setOpen(candidate.id)}
+                />
+              ))}
+            </FormGroup>
+          )}
+        </Stack>
+      )}
     </Frame>
   );
 }

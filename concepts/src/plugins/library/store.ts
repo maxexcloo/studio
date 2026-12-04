@@ -1,8 +1,9 @@
-// Session state for the sample data, so edits, switches and plugin toggles survive navigation.
-// Each plugin seeds its own lists; the enabled set stands in for the core registry.
+// Session state for the sample records, so edits and switches survive navigation.
 import { useSyncExternalStore } from "react";
 
-import type { Rec } from "./data";
+import { ADMIN_RECORDS } from "@/plugins/settings/admin-data";
+
+import { type Rec, RECORDS } from "./data";
 
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
@@ -10,14 +11,7 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-let records: Record<string, Rec[]> = {};
-
-/** Adds a plugin's sample lists at load, before anything subscribes. */
-export function seedRecords(lists: Record<string, Rec[]>) {
-  records = { ...records, ...lists };
-}
-/** Optional plugins switched on in Administration › Plugins. */
-let plugins = new Set(["chat", "civitai", "dream", "gallery", "mcp", "reddit"]);
+let records: Record<string, Rec[]> = { ...RECORDS, ...ADMIN_RECORDS };
 
 function emit() {
   for (const listener of listeners) listener();
@@ -25,6 +19,11 @@ function emit() {
 
 export function useRecords(list: string) {
   return useSyncExternalStore(subscribe, () => records[list] ?? []);
+}
+
+/** Every list, keyed by its section id, for counts and search. */
+export function useAllRecords() {
+  return useSyncExternalStore(subscribe, () => records);
 }
 
 export function saveRecord(list: string, record: Rec) {
@@ -41,20 +40,5 @@ export function saveRecord(list: string, record: Rec) {
 
 export function deleteRecord(list: string, id: string) {
   records = { ...records, [list]: (records[list] ?? []).filter((record) => record.id !== id) };
-  emit();
-}
-
-export function useAllRecords() {
-  return useSyncExternalStore(subscribe, () => records);
-}
-
-export function usePlugins() {
-  return useSyncExternalStore(subscribe, () => plugins);
-}
-
-export function setPlugin(id: string, on: boolean) {
-  plugins = new Set(plugins);
-  if (on) plugins.add(id);
-  else plugins.delete(id);
   emit();
 }

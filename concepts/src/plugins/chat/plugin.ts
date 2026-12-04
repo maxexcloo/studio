@@ -1,6 +1,7 @@
 import { definePlugin } from "@/core";
 
 export default definePlugin({
+  description: "Native chat with Radiance chat models",
   composerTools: [
     {
       icon: "sparkle",

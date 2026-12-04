@@ -1,25 +1,27 @@
 import { useState } from "react";
 
-import { BottomBar, Button, Field, Grid, IconButton, Surface, Toolbar, TopBar } from "@/kit";
+import { Spaces } from "@/core";
+import { BottomBar, Button, Grid, IconButton, SearchField, Surface, Toolbar, TopBar } from "@/kit";
 import { catalogue } from "@/media/catalogue";
-import type { Place } from "@/plugins/library/sections";
-import { useSections } from "@/plugins/settings/sections";
-import { type Selection, Split } from "@/plugins/settings/Split";
+import { useParams } from "@/plugins/library/frame";
 
+import { managed } from "../plugins";
+import { SectionPane, useGroups } from "../sections";
 import { Results } from "./Results";
 
-const TABS: { id: string; places: Place[]; title: string }[] = [
-  { id: "library", places: ["library", "sources"], title: "Library" },
-  { id: "settings", places: ["personal", "admin", "about"], title: "Settings" },
-];
+const TABS = [
+  { icon: "library", id: "library", title: "Library" },
+  { icon: "settings", id: "settings", title: "Settings" },
+] as const;
 
 /** A workspace that replaces the pager while you manage things, with its own tabs and search. */
-export default function WorkspaceConcept() {
-  const sections = useSections();
+function Workspace() {
+  const groups = useGroups();
+  const [params, setParams] = useParams();
   const [open, setOpen] = useState(true);
-  const [tab, setTab] = useState(TABS[0]!);
-  const [selection, setSelection] = useState<Selection>();
   const [query, setQuery] = useState("");
+  const tab = TABS.find((candidate) => candidate.id === params.get("tab")) ?? TABS[0];
+  const sections = [...groups.library, ...groups.settings].flatMap((group) => group.sections);
 
   if (!open)
     return (
@@ -29,7 +31,7 @@ export default function WorkspaceConcept() {
           <TopBar
             actions={
               <IconButton
-                icon="list"
+                icon="library"
                 label="Library & Settings"
                 onPress={() => setOpen(true)}
                 tone="glass"
@@ -43,27 +45,24 @@ export default function WorkspaceConcept() {
       </Surface>
     );
 
-  const select = (next?: Selection) => {
-    const place = sections.find((section) => section.id === next?.section)?.place;
-    const owner = TABS.find((candidate) => place && candidate.places.includes(place));
-    if (owner) setTab(owner);
+  const select = (section: string, record?: string) => {
+    const owner = groups.settings.some((group) => group.sections.some(({ id }) => id === section))
+      ? "settings"
+      : "library";
     setQuery("");
-    setSelection(next);
+    setParams({ section, tab: owner, ...(record && { [section]: record }) });
   };
 
   return (
-    <Split
+    <SectionPane
       bottom={
         <BottomBar>
           <Toolbar label="Workspace">
             {TABS.map((candidate) => (
               <Button
-                icon={candidate.id === "library" ? "list" : "settings"}
+                icon={candidate.icon}
                 key={candidate.id}
-                onPress={() => {
-                  setTab(candidate);
-                  setSelection(undefined);
-                }}
+                onPress={() => setParams({ section: undefined, tab: candidate.id })}
                 variant={candidate.id === tab.id ? "secondary" : "plain"}
               >
                 {candidate.title}
@@ -72,12 +71,12 @@ export default function WorkspaceConcept() {
           </Toolbar>
         </BottomBar>
       }
+      groups={groups[tab.id]}
       header={
-        <Field
-          label="Search"
+        <SearchField
+          label="Search Library & Settings"
           onChange={setQuery}
           placeholder="Search Library & Settings"
-          type="search"
           value={query}
         />
       }
@@ -89,10 +88,25 @@ export default function WorkspaceConcept() {
       list={
         query.trim() ? <Results onSelect={select} query={query} sections={sections} /> : undefined
       }
-      onSelect={select}
-      places={tab.places}
-      selection={selection}
+      param="section"
       title={tab.title}
     />
   );
+}
+
+const plugins = managed(
+  [
+    {
+      component: async () => ({ default: Workspace }),
+      icon: "library",
+      id: "workspace",
+      order: 0,
+      title: "Library & Settings",
+    },
+  ],
+  { standalone: true },
+);
+
+export default function WorkspaceConcept() {
+  return <Spaces initial="workspace" off={["cloud"]} plugins={plugins} />;
 }

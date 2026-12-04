@@ -1,10 +1,10 @@
 import { FormGroup, FormRow, State } from "@/kit";
-import type { Section } from "@/plugins/library/sections";
 import { useAllRecords } from "@/plugins/library/store";
-import type { Selection } from "@/plugins/settings/Split";
+
+import type { Section } from "../sections";
 
 type ResultsProps = {
-  onSelect: (selection: Selection) => void;
+  onSelect: (section: string, record?: string) => void;
   query: string;
   sections: Section[];
 };
@@ -16,7 +16,7 @@ export function Results({ onSelect, query, sections }: ResultsProps) {
   const matches = (text: string) => text.toLowerCase().includes(needle);
   const found = sections.filter((section) => matches(section.title));
   const hits = sections.flatMap((section) =>
-    (section.list ? (records[section.list] ?? []) : [])
+    (records[section.id] ?? [])
       .filter((record) => matches(`${record.title} ${record.detail}`))
       .map((record) => ({ record, section })),
   );
@@ -36,11 +36,7 @@ export function Results({ onSelect, query, sections }: ResultsProps) {
       {found.length > 0 && (
         <FormGroup title="Sections">
           {found.map((section) => (
-            <FormRow
-              key={section.id}
-              label={section.title}
-              onPress={() => onSelect({ section: section.id })}
-            />
+            <FormRow key={section.id} label={section.title} onPress={() => onSelect(section.id)} />
           ))}
         </FormGroup>
       )}
@@ -51,7 +47,7 @@ export function Results({ onSelect, query, sections }: ResultsProps) {
               detail={`${section.title} · ${record.detail}`}
               key={`${section.id}:${record.id}`}
               label={record.title}
-              onPress={() => onSelect({ open: record.id, section: section.id })}
+              onPress={() => onSelect(section.id, record.id)}
             />
           ))}
         </FormGroup>
