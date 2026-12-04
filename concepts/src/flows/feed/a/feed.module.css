@@ -1,0 +1,273 @@
+/* Shared by the feed concepts: results in every state, chat turns and composer pieces. */
+.contents {
+  display: contents;
+}
+
+.contents[data-nowrap] {
+  white-space: nowrap;
+}
+
+.stream {
+  color: var(--color-text);
+  display: grid;
+  gap: var(--space-6);
+  padding-block: calc(var(--safe-top) + var(--bar-height) + var(--space-3))
+    calc(var(--surface-bottom) + var(--space-6));
+  padding-inline: calc(var(--safe-left) + var(--space-2)) calc(var(--safe-right) + var(--space-2));
+}
+
+.run {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.caption {
+  display: grid;
+  gap: var(--space-px);
+  padding-inline: var(--space-2);
+}
+
+.caption strong {
+  font-size: var(--text-subhead);
+  font-weight: var(--weight-semibold);
+}
+
+.caption span {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+}
+
+.tiles {
+  align-items: start;
+  display: grid;
+  gap: var(--space-1);
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-16) * 2.5), 1fr));
+}
+
+@media (width >= 900px) {
+  .tiles {
+    gap: var(--space-2);
+    grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-16) * 3.5), 1fr));
+  }
+}
+
+/* A result in any state, in a box reserved from its final size. */
+.tile {
+  aspect-ratio: var(--ratio);
+  background: var(--color-fill);
+  border-radius: var(--radius-m);
+  color: var(--color-on-media);
+  contain: layout paint;
+  overflow: hidden;
+  position: relative;
+}
+
+.tile[data-fill] {
+  aspect-ratio: auto;
+  block-size: 100%;
+  inline-size: 100%;
+}
+
+.tile[data-selected] {
+  outline: calc(var(--space-px) * 3) solid var(--color-accent);
+  outline-offset: calc(var(--space-px) * -3);
+}
+
+.press {
+  background: none;
+  block-size: 100%;
+  border: 0;
+  display: block;
+  inline-size: 100%;
+  padding: var(--space-0);
+  transition-duration: var(--duration-fast);
+  transition-property: opacity, scale;
+  transition-timing-function: var(--ease-standard);
+}
+
+.press:enabled:active {
+  opacity: 0.85;
+  scale: 0.97;
+  transition-duration: var(--duration-instant);
+}
+
+/* Placeholder breathing until the first partial arrives, then partials sharpen in steps. */
+.tile[data-status="waiting"]::before,
+.tile[data-status="running"]::before {
+  animation: breathe var(--duration-loop) var(--ease-standard) infinite alternate;
+  background: var(--color-fill-strong);
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.2;
+  }
+
+  to {
+    opacity: 0.7;
+  }
+}
+
+.partial {
+  display: block;
+  inset: 0;
+  opacity: 0;
+  position: absolute;
+  scale: 1.15;
+  transition-duration: var(--duration-slow);
+  transition-property: opacity, scale;
+  transition-timing-function: var(--ease-standard);
+}
+
+.partial[data-step="1"] {
+  filter: blur(var(--space-6));
+  opacity: 0.55;
+}
+
+.partial[data-step="2"] {
+  filter: blur(var(--space-3));
+  opacity: 0.8;
+  scale: 1.08;
+}
+
+.partial[data-step="3"] {
+  filter: blur(var(--space-1));
+  opacity: 1;
+  scale: 1.02;
+}
+
+.meter {
+  background: var(--color-on-media);
+  block-size: var(--space-1);
+  inset: auto 0 0;
+  position: absolute;
+  scale: var(--progress) 1;
+  transform-origin: left;
+  transition-duration: var(--duration-base);
+  transition-property: scale;
+  transition-timing-function: linear;
+}
+
+.status,
+.badge,
+.liked {
+  background: var(--color-media-glass);
+  border-radius: var(--radius-full);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semibold);
+  inset: auto auto var(--space-3) var(--space-2);
+  padding: var(--space-px) var(--space-2);
+  pointer-events: none;
+  position: absolute;
+}
+
+.badge {
+  inset: var(--space-2) auto auto var(--space-2);
+}
+
+.liked {
+  display: flex;
+  inset: var(--space-2) var(--space-2) auto auto;
+  padding: var(--space-1);
+}
+
+.corner {
+  inset: 0 0 auto auto;
+  position: absolute;
+}
+
+.failed {
+  align-items: center;
+  background: var(--color-scrim);
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-footnote);
+  gap: var(--space-2);
+  inset: 0;
+  justify-content: center;
+  padding: var(--space-3);
+  position: absolute;
+  text-align: center;
+}
+
+.hero {
+  display: grid;
+  justify-items: center;
+}
+
+.hero .tile {
+  inline-size: min(100%, 62svh * var(--ratio));
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  padding-inline: var(--space-2);
+  scrollbar-width: none;
+}
+
+.actions > * {
+  flex: none;
+}
+
+@media (width >= 900px) {
+  .actions {
+    justify-content: center;
+  }
+}
+
+.actions[data-layout="rail"] {
+  align-items: stretch;
+  flex-direction: column;
+  overflow: visible;
+  padding: var(--space-0);
+}
+
+.sentinel {
+  color: var(--color-text-muted);
+  font-size: var(--text-footnote);
+  padding: var(--space-6);
+  text-align: center;
+}
+
+.bubble {
+  background: var(--color-fill);
+  border-radius: var(--radius-l);
+  font-size: var(--text-subhead);
+  justify-self: start;
+  line-height: var(--leading-body);
+  max-inline-size: min(85%, var(--measure));
+  padding: var(--space-2) var(--space-4);
+}
+
+.bubble[data-role="user"] {
+  background: var(--color-fill-strong);
+  justify-self: end;
+}
+
+.chip,
+.pick {
+  aspect-ratio: 1;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-s);
+  flex: none;
+  overflow: hidden;
+  padding: var(--space-0);
+}
+
+.chip {
+  block-size: var(--touch);
+}
+
+.picker {
+  display: grid;
+  gap: var(--space-1);
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-16) * 1.5), 1fr));
+}
