@@ -425,7 +425,10 @@ test("Animate's ideas and a draft's changes asked again offer different ones fro
   const { calls, suggestions } = fixture();
   await suggestions.suggest("alice", { surface: "animate", jobId: "job-a" });
   await suggestions.suggest("alice", { surface: "animate", jobId: "job-a", fresh: true });
-  assert.match(calls[0][0].content, /different action and payoff anchored to a specific detail/);
+  assert.match(
+    calls[0][0].content,
+    /one clear physical action and payoff anchored to a specific detail/,
+  );
   assert.match(calls[1][1].content, /Already suggested \(offer different ones\): Warmer Light/);
   await suggestions.suggest("alice", { surface: "draft", kind: "image", prompt: "A fox" });
   const draft = calls.at(-1)![1].content;
@@ -540,7 +543,11 @@ test("Animate saves its own image-grounded motion instructions", async () => {
     prompt: "crop closer",
   });
   assert.match(calls[0][0].content, /becomes a short video/);
+  assert.match(calls[0][0].content, /one clear physical action and payoff/);
   assert.match(calls[0][0].content, /let the last frame show what changed/);
+  const sampledAngles = calls[0][0].content.match(/Sampled motion angles: ([^.]+)\./)?.[1];
+  assert.ok(sampledAngles);
+  assert.doesNotMatch(sampledAngles, /camera move|expression|sound/);
   assert.match(calls[0][0].content, /Skip stock beats/);
   assert.match(calls[0][1].content, /Prompt: A harbour at dawn/);
   assert.match(calls[0][1].content, /What it shows: Fishing boats moored in pale fog/);
@@ -807,7 +814,7 @@ test("all creative suggestion surfaces share context and variety while motion ke
       if (surface === "animate") {
         assert.match(system.content, /let the last frame show what changed/);
       } else if (kind === "video") {
-        assert.match(system.content, /Vary motion, subject action/);
+        assert.match(system.content, /one visible action with a clear start and an outcome/);
         assert.doesNotMatch(system.content, /one or two non-graphic body alternatives/);
       } else {
         assert.match(system.content, /one or two non-graphic body alternatives/);
