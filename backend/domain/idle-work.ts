@@ -1,5 +1,8 @@
+import { setImmediate as yieldTurn } from "node:timers/promises";
+
 import { type PassScope, type PassStatus, passScopes } from "../../shared/gallery-pass.ts";
 import type { AccountIdentity } from "../account/account-ownership.ts";
+import { sharedRequests } from "../http/shared-requests.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { tracked } from "../runtime/event-loop.ts";
 /** A gallery record the idle work reads; the work's own fields are the caller's. */
@@ -64,6 +67,7 @@ const turnMs = 10;
 const backoffMs = 60_000;
 const rateWindow = 20;
 const priorityLimit = 64;
+const scanLimit = 200;
 
 /** The items, giving the event loop a turn every `turnMs`: a large gallery takes a while to walk. */
 async function* turns<Item>(items: Iterable<Item>) {
@@ -71,7 +75,7 @@ async function* turns<Item>(items: Iterable<Item>) {
   for (const item of items) {
     yield item;
     if (performance.now() - since < turnMs) continue;
-    await new Promise((resolve) => setImmediate(resolve));
+    await yieldTurn();
     since = performance.now();
   }
 }
@@ -94,6 +98,7 @@ export function createIdleWork<Item extends IdleItem>(options: {
   /** Why the work can't run now ("" when it can), such as a model that can't do it. */
   unavailable(): Promise<string>;
   idle(): boolean;
+  requestsInFlight?(): boolean;
   allowed(ownerId: string): boolean;
   /**
    * Every gallery record newest first, or only those made from `since` (ms) and pending ones, or
@@ -121,6 +126,7 @@ export function createIdleWork<Item extends IdleItem>(options: {
   log?: { info(message: string): void };
 }) {
   const { now = Date.now, log = logger } = options;
+  const canSelect = () => !options.requestsInFlight?.() && options.idle();
   const key = (item: Item) => item.url || item.id || "";
   const day = (time: number) => new Date(time).toDateString();
   const stamp = () => new Date(now()).toISOString();
@@ -194,41 +200,49 @@ export function createIdleWork<Item extends IdleItem>(options: {
       progress: Pick<PassStatus, "scopes" | "remaining" | "ownerScopes">;
     }
   >();
+  const shareCounts = sharedRequests<
+    string,
+    Pick<PassStatus, "scopes" | "remaining" | "ownerScopes">
+  >();
   async function scopeCounts(ownerId: string | undefined, shownPass: IdlePass | undefined) {
     // Work done outside the gallery (an image's search vector) moves the pass and trickle counts.
     const state = `${options.changes?.()}|${options.revision?.()}|${shownPass?.state}|${shownPass?.startedAt}|${shownPass?.done}|${trickle.count}|${failed.size}|${direct.size}`;
     const last = counted.get(ownerId);
     if (options.changes && state === last?.state && now() - last.at <= recheckMs)
       return last.progress;
-    const active = options.continuous || shownPass?.state === "running";
-    const currentScope = shownPass?.scope || "outdated";
-    const startedAt = options.continuous
-      ? defaultTarget.startedAt
-      : shownPass?.state === "running"
-        ? shownPass.startedAt
-        : stamp();
-    const progress: Pick<PassStatus, "scopes" | "remaining" | "ownerScopes"> = {
-      scopes: { all: 0, outdated: 0, missing: 0 },
-      remaining: 0,
-      ...(ownerId === undefined && { ownerScopes: Object.create(null) }),
-    };
-    const visible = shown();
-    for await (const item of turns(options.items(undefined, undefined, ownerId))) {
-      if (!inScope(item, ownerId) || !open(item, !active)) continue;
-      const wanted = passScopes.filter((scope) => options.wanted(item, true, { scope, startedAt }));
-      if (!wanted.length || !visible(item)) continue;
-      const owned =
-        progress.ownerScopes &&
-        (progress.ownerScopes[item.ownerId || ""] ??= { all: 0, outdated: 0, missing: 0 });
-      for (const scope of wanted) {
-        progress.scopes[scope] += 1;
-        if (owned) owned[scope] += 1;
+    return shareCounts(JSON.stringify([ownerId, state]), async () => {
+      const active = options.continuous || shownPass?.state === "running";
+      const currentScope = shownPass?.scope || "outdated";
+      const startedAt = options.continuous
+        ? defaultTarget.startedAt
+        : shownPass?.state === "running"
+          ? shownPass.startedAt
+          : stamp();
+      const progress: Pick<PassStatus, "scopes" | "remaining" | "ownerScopes"> = {
+        scopes: { all: 0, outdated: 0, missing: 0 },
+        remaining: 0,
+        ...(ownerId === undefined && { ownerScopes: Object.create(null) }),
+      };
+      const visible = shown();
+      for await (const item of turns(options.items(undefined, undefined, ownerId))) {
+        if (!inScope(item, ownerId) || !open(item, !active)) continue;
+        const wanted = passScopes.filter((scope) =>
+          options.wanted(item, true, { scope, startedAt }),
+        );
+        if (!wanted.length || !visible(item)) continue;
+        const owned =
+          progress.ownerScopes &&
+          (progress.ownerScopes[item.ownerId || ""] ??= { all: 0, outdated: 0, missing: 0 });
+        for (const scope of wanted) {
+          progress.scopes[scope] += 1;
+          if (owned) owned[scope] += 1;
+        }
+        // A fresh pass retries failures. The current pass has already counted them.
+        if (wanted.includes(currentScope) && !failed.has(key(item))) progress.remaining += 1;
       }
-      // A fresh pass retries failures. The current pass has already counted them.
-      if (wanted.includes(currentScope) && !failed.has(key(item))) progress.remaining += 1;
-    }
-    counted.set(ownerId, { state, at: now(), progress });
-    return progress;
+      counted.set(ownerId, { state, at: now(), progress });
+      return progress;
+    });
   }
 
   /** Runs `tick` in the background; `settled` waits for every such run. */
@@ -284,7 +298,7 @@ export function createIdleWork<Item extends IdleItem>(options: {
     const ownerId = passing?.ownerId;
     const samePass = () => running() === all && activePass() === current;
     if (inflight.size >= (all ? passConcurrency : 1)) return "busy";
-    if (!options.idle()) return "busy";
+    if (!canSelect()) return "busy";
     const time = now();
     if (time < backoff.until) return "failing";
     if (!all) {
@@ -298,7 +312,7 @@ export function createIdleWork<Item extends IdleItem>(options: {
       return "unavailable";
     }
     // Choosing and claiming happen together, so parallel ticks never take the same item.
-    if (!options.idle() || !samePass()) return "busy";
+    if (!canSelect() || !samePass()) return "busy";
     if (inflight.size >= (all ? passConcurrency : 1)) return "busy";
     let item: Item | null = null;
     const changes = options.changes?.();
@@ -309,11 +323,21 @@ export function createIdleWork<Item extends IdleItem>(options: {
     const recent = !whole && changes !== nothing.changes;
     const walk = whole || recent;
     const finishedBefore = finished;
-    if (whole && (!options.changes || resume.state !== passState || now() - resume.at > recheckMs))
+    if (
+      whole &&
+      (resume.state !== passState || (nothing !== cleared && now() - resume.at > recheckMs))
+    )
       resume = { state: passState, at: now(), after: undefined };
     let passed: Item | undefined;
-    function* noting(items: Iterable<Item>) {
+    let paused = false;
+    function* bounded(items: Iterable<Item>) {
+      let scanned = 0;
       for (const item of items) {
+        if (scanned >= scanLimit || options.requestsInFlight?.()) {
+          paused = true;
+          break;
+        }
+        scanned += 1;
         yield item;
         passed = item;
       }
@@ -326,21 +350,29 @@ export function createIdleWork<Item extends IdleItem>(options: {
     const prioritised = Boolean(item);
     if (!item && walk)
       for await (const candidate of eligible(
-        recent
-          ? options.items(nothing.at - recentMs, undefined, ownerId)
-          : noting(options.items(undefined, resume.after, ownerId)),
+        bounded(
+          recent
+            ? options.items(nothing.at - recentMs, undefined, ownerId)
+            : options.items(undefined, resume.after, ownerId),
+        ),
         passing,
       ))
         if (!inflight.has(key(candidate))) {
           item = candidate;
           break;
         }
+    if (paused) {
+      nothing = cleared;
+      if (whole && passed) resume = { ...resume, after: passed };
+      else if (recent) resume = top;
+      return "busy";
+    }
     // The walk gave other work turns: what it checked first may have changed meanwhile.
-    if (finished !== finishedBefore || !options.idle() || !samePass()) return "busy";
+    if (finished !== finishedBefore || !canSelect() || !samePass()) return "busy";
     if (inflight.size >= (all ? passConcurrency : 1)) return "busy";
     if (item && inflight.has(key(item))) return "busy";
     if (!item) {
-      if (!inflight.size && walk) nothing = { state, changes, at: whole ? resume.at : nothing.at };
+      if (!inflight.size && walk) nothing = { state, changes, at: whole ? now() : nothing.at };
       if (current && !inflight.size) {
         pass = { ...current, state: "finished", endedAt: stamp() };
         persist();

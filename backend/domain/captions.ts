@@ -73,6 +73,7 @@ export function createCaptioner(options: {
   enabled(): boolean;
   writer: CaptionWriter | null;
   idle(): boolean;
+  requestsInFlight?(): boolean;
   allowed(ownerId: string): boolean;
   /** The owner's text writer (account-policy.ts `promptWriter`). */
   text(ownerId: string): PromptWriter;

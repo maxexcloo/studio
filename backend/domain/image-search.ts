@@ -104,6 +104,7 @@ export function createImageSearch(options: {
   encoder: ImageEncoder;
   vectors: ImageVectors;
   idle(): boolean;
+  requestsInFlight?(): boolean;
   items(since?: number): Iterable<IdleItem>;
   changes?(): number;
   visible(item: IdleItem): boolean;

@@ -590,33 +590,41 @@ export function gallerySummaryRows(query: GalleryQuery = {}) {
     }));
 }
 
-/**
- * Each listed item with an owner and its media (as gallerySummaryRows): its URL, upscale URL and
- * what galleryStats reads, read from the summary index alone.
- */
-export function galleryOwnedMedia() {
+/** Listed, owned records for the storage summary, in batches so it can yield during a rebuild. */
+export async function* galleryOwnedMedia() {
   const { createdAt, durationMs, elapsedMs, model, profileId, runMs, upscaleUrl } = summaryFields;
-  return statement<OwnedMedia>(
-    `SELECT owner_id AS ownerId, key AS url, item_id AS id, job_id AS jobId, status, type,
+  const read = statement<OwnedMedia & { rowid: number; unlisted: number }>(
+    `SELECT rowid, owner_id AS ownerId, key AS url, item_id AS id, job_id AS jobId, status, type,
        ${createdAt} AS createdAt, ${durationMs} AS durationMs, ${elapsedMs} AS elapsedMs,
        ${model} AS model, ${profileId} AS profileId, ${runMs} AS runMs,
-       ${upscaleUrl} AS upscaleUrl
-     FROM studio_gallery INDEXED BY studio_gallery_summary WHERE owner_id <> '' AND unlisted = 0`,
-  )
-    .all()
-    .filter(hasGalleryMedia)
-    .map((item) =>
-      Object.assign(item, {
-        settings: { profileId: item.profileId },
-        timing: { runMs: item.runMs },
-      }),
-    );
+       ${upscaleUrl} AS upscaleUrl, unlisted
+     FROM studio_gallery WHERE rowid IN (
+       SELECT rowid FROM studio_gallery WHERE rowid > ? ORDER BY rowid LIMIT ?
+     ) ORDER BY rowid`,
+  );
+  let after = 0;
+  for (;;) {
+    const rows = read.all(after, galleryBatchSize);
+    for (const item of rows)
+      if (item.ownerId && !item.unlisted && (await checkGalleryMedia(item)))
+        yield { ...item, settings: { profileId: item.profileId }, timing: { runMs: item.runMs } };
+    if (rows.length < galleryBatchSize) return;
+    after = rows[rows.length - 1].rowid;
+    await yieldTurn();
+  }
 }
 
 export function countGalleryItems(query: GalleryQuery = {}) {
   const { sql, params } = galleryWhere(query);
+  const index =
+    galleryIndex(query) ||
+    (query.uploaded !== undefined && query.unlisted !== undefined
+      ? query.ownerId === undefined
+        ? "INDEXED BY studio_gallery_order"
+        : "INDEXED BY studio_gallery_owner_order"
+      : "");
   return statement<{ count: number }>(
-    `SELECT count(*) AS count FROM studio_gallery ${galleryIndex(query)} ${sql}`,
+    `SELECT count(*) AS count FROM studio_gallery ${index} ${sql}`,
   ).get(...params)!.count;
 }
 
@@ -636,9 +644,19 @@ export function findGalleryItem(query: GalleryQuery) {
   return row ? parse(row) : undefined;
 }
 
+export function galleryItemByKey(key: string) {
+  const row = statement("SELECT value FROM studio_gallery WHERE key = ?").get(key);
+  return row ? parse(row) : undefined;
+}
+
 /** The item with an id, hidden or not; with `ownerId`, only that owner's. */
-export const galleryItem = (id: unknown, ownerId?: string) =>
-  findGalleryItem({ ids: [String(id ?? "")], ...(ownerId !== undefined && { ownerId }) });
+export function galleryItem(id: unknown, ownerId?: string) {
+  const row = statement(
+    `SELECT value FROM studio_gallery INDEXED BY studio_gallery_item
+     WHERE item_id = ? ${ownerId === undefined ? "" : "AND owner_id = ?"} ORDER BY ${order} LIMIT 1`,
+  ).get(String(id ?? ""), ...(ownerId === undefined ? [] : [ownerId]));
+  return row ? parse(row) : undefined;
+}
 
 /** The saved versions joined by the source links, in both directions. */
 export function galleryVersions(ownerId: string, itemId: string) {
@@ -647,21 +665,24 @@ export function galleryVersions(ownerId: string, itemId: string) {
        ancestors(id) AS (
          SELECT ?
          UNION
-         SELECT item.parent_item_id FROM studio_gallery AS item
-         JOIN ancestors ON ancestors.id = item.item_id
+         SELECT item.parent_item_id FROM ancestors
+         CROSS JOIN studio_gallery AS item INDEXED BY studio_gallery_item
+           ON item.item_id = ancestors.id
          WHERE item.owner_id = ? AND item.status = 'done' AND item.parent_item_id IS NOT NULL
            AND json_extract(item.value, '$.derived') IS NOT 1
        ),
        versions(id) AS (
          SELECT id FROM ancestors
          UNION
-         SELECT child.item_id FROM studio_gallery AS child
-         JOIN versions ON versions.id = child.parent_item_id
+         SELECT child.item_id FROM versions
+         CROSS JOIN studio_gallery AS child INDEXED BY studio_gallery_parent
+           ON child.parent_item_id = versions.id
          WHERE child.owner_id = ? AND child.status = 'done' AND child.parent_item_id IS NOT NULL
            AND json_extract(child.value, '$.derived') IS NOT 1
        )
        SELECT item.value FROM versions
-       JOIN studio_gallery AS item ON item.item_id = versions.id
+       CROSS JOIN studio_gallery AS item INDEXED BY studio_gallery_item
+         ON item.item_id = versions.id
        WHERE item.owner_id = ? AND item.status = 'done'`,
   )
     .all(itemId, ownerId, ownerId, ownerId)
@@ -886,6 +907,8 @@ const isUnlisted = (item: Pick<Partial<GalleryRecord>, "dream" | "rating">) =>
 export function hasGalleryMedia(item: MediaLookup) {
   return galleryMediaExists(item, false);
 }
+
+export const checkGalleryMedia = (item: MediaLookup) => galleryMediaExists(item, true);
 
 function galleryMediaExists(item: MediaLookup, cooperative: false): boolean;
 function galleryMediaExists(item: MediaLookup, cooperative: boolean): boolean | Promise<boolean>;
@@ -1542,7 +1565,10 @@ function* galleryPageSteps(
   const items: GalleryRecord[] = [];
   let nextCursor = "";
   let previous = null;
-  for (const { row, item } of visibleRows(sql, null, readCursor(cursor))) {
+  for (const row of galleryRows(sql, readCursor(cursor))) {
+    const item = parse(row);
+    const exists = galleryMediaExists(item, cooperative);
+    if (!(exists instanceof Promise ? yield exists : exists)) continue;
     if (items.length === safeLimit) {
       nextCursor = cursorFor(rowKey(previous!));
       break;

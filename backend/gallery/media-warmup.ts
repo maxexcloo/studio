@@ -7,7 +7,7 @@ import { logWarning } from "../runtime/crash-log.ts";
 import { tracked } from "../runtime/event-loop.ts";
 import {
   eachGalleryItem,
-  findGalleryItem,
+  galleryItemByKey,
   galleryRevisionValue,
   isGalleryHidden,
 } from "./store.ts";
@@ -63,7 +63,7 @@ function itemMedia(item?: GalleryMedia | null): Media[] {
 
 /** Whether an item still shows a file: one deleted meanwhile is never built. */
 function stillShown(item: GalleryMedia, { filename, subfolder, type }: Media) {
-  return itemMedia(findGalleryItem({ named: [galleryKey(item)] })).some(
+  return itemMedia(galleryItemByKey(galleryKey(item))).some(
     (media) => media.filename === filename && media.subfolder === subfolder && media.type === type,
   );
 }

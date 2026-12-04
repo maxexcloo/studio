@@ -37,6 +37,7 @@ import type { GalleryQuery } from "./queries.ts";
 import { failedQueueItem, listedRecord, makePendingItems, storedChatRecord } from "./records.ts";
 import type { GalleryRatingChange } from "./store.ts";
 import {
+  checkGalleryMedia,
   cleanupGalleryState,
   filterVisibleGallery,
   forgetGalleryItems,
@@ -594,9 +595,9 @@ export function registerGalleryReadRoutes(
   // One item in full, as Details shows it: the gallery's pages leave out its prompt's thinking.
   // Like a result number, it opens any of the account's items with media, listed or not (a Dream
   // result another was made from).
-  directRoute(app, "GET", "/api/gallery/items/:id", (account, { params }) => {
-    const item = galleryItem(params.id);
-    if (item && hasGalleryMedia(item) && recordBelongsToAccount(item, account))
+  directRoute(app, "GET", "/api/gallery/items/:id", async (account, { params }) => {
+    const item = galleryItem(params.id, ownedQuery(account)?.ownerId);
+    if (item && recordBelongsToAccount(item, account) && (await checkGalleryMedia(item)))
       return { status: 200, payload: { item: resultNumbers.numbered([item])[0] } };
     // A failure still opens from the queue, including when its job never recorded an item.
     const ownerId = account?.userId || "";
@@ -838,20 +839,47 @@ function ownedGalleries() {
 }
 
 const usageDays = 30;
-// Saved files never change, so each media URL's file is measured once.
-const fileSizes = new Map<string, number>();
-async function measure(url: string) {
-  const media = mediaParams(url);
-  const file = media && mediaPath(media.filename, media.subfolder);
-  const stat = file && (await fs.promises.stat(file).catch(() => null));
-  if (stat) fileSizes.set(url, stat.size);
-}
-
-/** The bytes galleryOwnedMedia items' files take on disk: each saved file and its upscale. */
-async function storedBytes(items: ReturnType<typeof galleryOwnedMedia>) {
-  const urls = items.flatMap((item) => (item.upscaleUrl ? [item.url, item.upscaleUrl] : item.url));
-  await Promise.all(urls.filter((url) => !fileSizes.has(url)).map(measure));
-  return urls.reduce((sum, url) => sum + (fileSizes.get(url) ?? 0), 0);
+// Reuse measured files between summaries. A rebuild keeps only the sizes it still needs.
+let fileSizes = new Map<string, number>();
+let ownersSummary:
+  | { at: number; value: Promise<Awaited<ReturnType<typeof summariseOwners>>> }
+  | undefined;
+async function summariseOwners(since: number) {
+  type Item = Awaited<
+    ReturnType<typeof galleryOwnedMedia> extends AsyncIterable<infer T> ? T : never
+  >;
+  const owners = new Map<string, { items: number; bytes: number; recent: Item[] }>();
+  const measured = new Map<string, number>();
+  async function size(url: string) {
+    const cached = measured.get(url) ?? fileSizes.get(url);
+    if (cached !== undefined) {
+      measured.set(url, cached);
+      return cached;
+    }
+    const media = mediaParams(url);
+    const file = media && mediaPath(media.filename, media.subfolder);
+    const stat = file && (await fs.promises.stat(file).catch(() => null));
+    if (stat) measured.set(url, stat.size);
+    return stat ? stat.size : 0;
+  }
+  for await (const item of galleryOwnedMedia()) {
+    let owner = owners.get(item.ownerId);
+    if (!owner) {
+      owner = { items: 0, bytes: 0, recent: [] };
+      owners.set(item.ownerId, owner);
+    }
+    owner.items += 1;
+    owner.bytes += await size(item.url);
+    if (item.upscaleUrl) owner.bytes += await size(item.upscaleUrl);
+    if (Date.parse(item.createdAt || "") >= since) owner.recent.push(item);
+  }
+  fileSizes = measured;
+  return Object.fromEntries(
+    [...owners].map(([id, { items, bytes, recent }]) => {
+      const { images, videos, cloudJobs, gpuMs } = galleryStats(recent);
+      return [id, { items, bytes, images, videos, cloudJobs, gpuMs }];
+    }),
+  );
 }
 
 /** `deleted(req, items)` hears which items a person deleted from their own gallery. */
@@ -864,23 +892,31 @@ export function registerGalleryDeleteRoute(
   directRoute(app, "GET", "/api/gallery/owners", async (account) => {
     const refusal = adminRefusal(account);
     if (refusal) return refusal;
-    const since = Date.now() - usageDays * 86_400_000;
-    const owned = Map.groupBy(galleryOwnedMedia(), (item) => item.ownerId);
-    const owners = await Promise.all(
-      [...owned].map(async ([owner, items]) => {
-        const recent = items.filter((item) => Date.parse(item.createdAt || "") >= since);
-        const { images, videos, cloudJobs, gpuMs } = galleryStats(recent);
-        const bytes = await storedBytes(items);
-        return [owner, { items: items.length, images, videos, cloudJobs, gpuMs, bytes }];
-      }),
-    );
-    return { status: 200, payload: { ok: true, owners: Object.fromEntries(owners) } };
+    const now = Date.now();
+    if (!ownersSummary || now - ownersSummary.at >= summaryMs) {
+      const summary = {
+        at: Infinity,
+        value: summariseOwners(now - usageDays * 86_400_000).then(
+          (owners) => {
+            summary.at = Date.now();
+            return owners;
+          },
+          (error) => {
+            if (ownersSummary === summary) ownersSummary = undefined;
+            throw error;
+          },
+        ),
+      };
+      ownersSummary = summary;
+    }
+    return { status: 200, payload: { ok: true, owners: await ownersSummary.value } };
   });
   directRoute(app, "DELETE", "/api/gallery/owners/:id", (account, { params }) => {
     const refusal = adminRefusal(account);
     if (refusal) return refusal;
     const removed = ownedGalleries().get(params.id) || [];
     const files = removeGalleryItems(removed);
+    ownersSummary = undefined;
     return { status: 200, payload: { ok: true, removed: removed.length, files } };
   });
   // Many items in one request: one store change and one save, however many there are.

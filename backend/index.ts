@@ -257,6 +257,8 @@ let drainServer = async () => {};
 installShutdown({ drain: () => drainServer() });
 
 watchEventLoop();
+let requestsInFlight = 0;
+const foregroundBusy = () => requestsInFlight > 0;
 // libvips' operation cache keeps recent images for reuse Studio's one-off resizes never get.
 sharp.cache(false);
 const app = express();
@@ -271,10 +273,14 @@ app.use((req, res, next) => {
       .status(503)
       .set({ Connection: "close", "Retry-After": "1" })
       .json({ error: "Studio is stopping." });
-  res.once(
-    "close",
-    track(() => routeLabel(req.method, req.originalUrl)),
-  );
+  const done = track(() => routeLabel(req.method, req.originalUrl));
+  const foreground =
+    req.path.startsWith("/api/") && !["/api/ready", "/api/ping"].includes(req.path);
+  if (foreground) requestsInFlight += 1;
+  res.once("close", () => {
+    done();
+    if (foreground) requestsInFlight -= 1;
+  });
   // Defaults a route may tighten (result links send no referrer and allow no framing).
   res.set({
     "Content-Security-Policy": "frame-ancestors 'self'",
@@ -1379,6 +1385,7 @@ const captioner = createCaptioner({
   writer: assistantEngine,
   text: textWriter,
   idle: studioIdle,
+  requestsInFlight: foregroundBusy,
   allowed: promptAssistantOwner,
   items: idleItems,
   changes: galleryChangeCount,
@@ -1411,6 +1418,7 @@ const selfReview = createReview({
   writer: assistantEngine,
   text: textWriter,
   idle: studioIdle,
+  requestsInFlight: foregroundBusy,
   allowed: promptAssistantOwner,
   items: idleItems,
   changes: galleryChangeCount,
@@ -1426,6 +1434,7 @@ const imageSearch = createImageSearch({
   encoder: createSiglip({ dataDir, fetch: hfFetch }),
   vectors: createImageVectors(runtimeDatabase(dataDir), siglipVersion),
   idle: studioIdle,
+  requestsInFlight: foregroundBusy,
   items: idleItems,
   changes: galleryChangeCount,
   // Dream's repeat check also uses images that have not been shown in the gallery.
@@ -1446,6 +1455,7 @@ const titler = createTitler({
   writer: assistantEngine,
   text: textWriter,
   idle: studioIdle,
+  requestsInFlight: foregroundBusy,
   allowed: promptAssistantOwner,
   items: idleItems,
   titled: sameTitle,
@@ -1462,6 +1472,7 @@ const suggester = createPromptSuggester({
   writer: assistantEngine,
   text: textWriter,
   idle: studioIdle,
+  requestsInFlight: foregroundBusy,
   allowed: promptWriterOwner,
   items: idleItems,
   changes: galleryChangeCount,
@@ -1476,6 +1487,7 @@ const nextSteps = createNextStepWork({
   enabled: () => Boolean(assistantEngine) && flagEnabled("STUDIO_NEXT_STEPS"),
   suggestions,
   idle: studioIdle,
+  requestsInFlight: foregroundBusy,
   allowed: promptWriterOwner,
   items: (since, after, ownerId) =>
     eachGalleryItem(
@@ -1631,7 +1643,9 @@ server.listen(configuredPort, host, () => {
   // Tells a parent process (the server tests) where this one listens.
   process.send?.({ type: "ready", version: appVersion, url: `http://${shownHost}:${pagePort}` });
   for (const work of backgroundWork) work.start();
-  jobRecovery = setInterval(() => void tracked("Job recovery", recoverRunningJobs), 5000).unref();
+  jobRecovery = setInterval(() => {
+    if (!foregroundBusy()) void tracked("Job recovery", recoverRunningJobs);
+  }, 5000).unref();
   galleryRecovery = setTimeout(
     () =>
       recoverGalleryFromHistory()
@@ -1642,11 +1656,14 @@ server.listen(configuredPort, host, () => {
   ).unref();
   stopMediaWarmup = startMediaWarmup();
   // Allow initial requests through before building the worker catalogues.
-  if (listWorkers().length)
-    warmup = setTimeout(
-      () => void tracked("Catalogue warm-up", () => catalogue.mediaModels()).catch(() => {}),
-      1000,
-    ).unref();
+  function warmCatalogue() {
+    if (foregroundBusy()) {
+      warmup = setTimeout(warmCatalogue, 1000).unref();
+      return;
+    }
+    void tracked("Catalogue warm-up", () => catalogue.mediaModels()).catch(() => {});
+  }
+  if (listWorkers().length) warmup = setTimeout(warmCatalogue, 1000).unref();
 });
 
 drainServer = async () => {
