@@ -112,7 +112,7 @@ let saved: Record<string, string> = {};
 const applied = new Set<string>();
 
 /** Reads the saved settings again, as after migrate-runtime renames one. */
-export function reloadDeploymentSettings() {
+function reloadDeploymentSettings() {
   for (const key of applied) delete process.env[key];
   applied.clear();
   // Keys Studio no longer saves are dropped as the document is read. Reading alone never creates

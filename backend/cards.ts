@@ -76,7 +76,7 @@ function cleanCharacter(account: RouteAccount, body?: CharacterFields | null) {
 }
 
 /** Saves a new character for the account from `fields` and returns it; a CardError answers 400. */
-export function createCharacter(account: RouteAccount, fields?: CharacterFields | null) {
+function createCharacter(account: RouteAccount, fields?: CharacterFields | null) {
   const ownerId = account?.userId || "";
   const characters = listCharacters(ownerId);
   if (characters.length >= maxCards) throw new CardError(`An account can keep ${maxCards} people.`);
@@ -92,7 +92,7 @@ export function createCharacter(account: RouteAccount, fields?: CharacterFields 
 }
 
 /** Saves `fields` over the account's character `id` and returns it, undefined when it's gone. */
-export function editCharacter(account: RouteAccount, id: string, fields?: CharacterFields | null) {
+function editCharacter(account: RouteAccount, id: string, fields?: CharacterFields | null) {
   const ownerId = account?.userId || "";
   const characters = listCharacters(ownerId);
   const index = characters.findIndex((character) => character.id === id);

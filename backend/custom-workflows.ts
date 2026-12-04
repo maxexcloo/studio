@@ -665,7 +665,7 @@ export const usesGrokMedia = (workflow: { graph?: StoredGraph | null }) =>
  * replace files (json-store.ts) or remove them, so any write by any path moves it; a stat per file
  * is far cheaper than reading and checking every profile again.
  */
-export function customWorkflowsRevision() {
+function customWorkflowsRevision() {
   let names;
   try {
     names = fs.readdirSync(userWorkflowsDir).sort();
