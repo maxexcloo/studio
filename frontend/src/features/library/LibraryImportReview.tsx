@@ -269,6 +269,18 @@ export function LibraryImportReview({
         record?.title || record?.name || record?.input?.fileName || record?.input?.url || "Import"
       }
       size="xl"
+      headerActions={
+        canDraft && (
+          <Button
+            size="compact-sm"
+            variant="default"
+            disabled={action.isPending}
+            onClick={() => run("draft-profile")}
+          >
+            Draft Model
+          </Button>
+        )
+      }
     >
       <Stack>
         {query.isPending ? (
@@ -314,15 +326,6 @@ export function LibraryImportReview({
             </Group>
             {record.error && <Alert color="red">{record.error}</Alert>}
             {action.error && <Alert color="red">{action.error.message}</Alert>}
-            {canDraft && (
-              <Button
-                variant="default"
-                disabled={action.isPending}
-                onClick={() => run("draft-profile")}
-              >
-                Draft Model
-              </Button>
-            )}
             {record.results?.profileId && (
               <Text size="sm" c="dimmed">
                 Model drafted. Review it in Library › Models.

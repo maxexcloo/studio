@@ -714,14 +714,18 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
           </Button>
         </SettingRow>
       </SettingGroup>
+      <ChatChoices
+        opened={chatContext === "Chat Choices"}
+        onClose={() => setChatContext(undefined)}
+      />
       <TasteEditDialog
-        id="taste-chat-context"
-        title={chatContext ?? ""}
-        opened={chatContext !== undefined}
+        id="taste-chat-notes"
+        title="Chat Notes"
+        opened={chatContext === "Chat Notes"}
         onClose={() => setChatContext(undefined)}
       >
         <Stack>
-          {chatContext === "Chat Choices" ? <ChatChoices /> : <ChatNotes />}
+          <ChatNotes />
           <DialogFooter>
             <Button onClick={() => setChatContext(undefined)}>Done</Button>
           </DialogFooter>

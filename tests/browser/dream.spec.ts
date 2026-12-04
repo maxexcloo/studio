@@ -994,7 +994,10 @@ test("Settings separates learnt ratings from the person's own Taste rules", asyn
   await expect(
     choices.getByText(/^Images: any Super Fast model · 2 of each prompt · /),
   ).toBeVisible();
-  await choices.getByRole("button", { name: "Clear All", exact: true }).click();
+  await choices
+    .locator(".mantine-Modal-header")
+    .getByRole("button", { name: "Clear All", exact: true })
+    .click();
   const confirm = page.getByRole("dialog", { name: "Clear All Chat Choices", exact: true });
   await confirm.getByRole("button", { name: "Clear All", exact: true }).click();
   await expect(choices.getByText("No chat choices.", { exact: true })).toBeVisible();
