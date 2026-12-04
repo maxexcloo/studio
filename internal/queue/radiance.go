@@ -57,19 +57,19 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	completed := 0
 	seen := make(map[int]bool)
 	err = p.client.Images(ctx, endpoint, body, func(image radiance.Image) error {
-		record, err := result(job, request, "image", "image/"+image.Format, image.Size, 0, image.Seed)
-		if err != nil {
-			return err
-		}
+		mime := "image/" + image.Format
 		if strings.HasSuffix(image.Type, ".partial_image") {
-			reporter.Partial(struct {
-				MIME   string `json:"mime"`
-				Base64 string `json:"base64"`
-				Index  int    `json:"index"`
-				Step   int    `json:"step"`
-			}{record.MIME, image.Base64, image.Index, image.Step})
+			data, err := base64.StdEncoding.DecodeString(image.Base64)
+			if err != nil {
+				return err
+			}
+			reporter.Partial(image.Index, image.Step, Preview{MIME: mime, Data: data})
 			// Radiance counts previews per image, starting at one.
 			return reporter.Progress(100 * (image.Index*(previews+1) + image.Step) / max(1, n*(previews+1)))
+		}
+		record, err := result(job, request, "image", mime, image.Size, 0, image.Seed)
+		if err != nil {
+			return err
 		}
 		if seen[image.Index] {
 			return errors.New("Radiance repeated a completed image")

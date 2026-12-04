@@ -17,6 +17,9 @@ import (
 
 func TestImageWorkflowAndTrash(t *testing.T) {
 	fakeFFmpeg(t)
+	firstPreviewFetched := make(chan struct{})
+	secondPreviewFetched := make(chan struct{})
+	var imageRequests atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer fixture-key" {
 			http.Error(w, "bad fixture key", 401)
@@ -35,11 +38,26 @@ func TestImageWorkflowAndTrash(t *testing.T) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprintf(w, "event: image_generation.partial_image\ndata: {\"type\":\"image_generation.partial_image\",\"b64_json\":%q,\"size\":\"1x1\",\"output_format\":\"png\",\"partial_image_index\":1}\n\n", png)
 		w.(http.Flusher).Flush()
+		if imageRequests.Add(1) == 1 {
+			select {
+			case <-firstPreviewFetched:
+			case <-r.Context().Done():
+				return
+			}
+			fmt.Fprintf(w, "event: image_generation.partial_image\ndata: {\"type\":\"image_generation.partial_image\",\"b64_json\":%q,\"size\":\"1x1\",\"output_format\":\"png\",\"partial_image_index\":2}\n\n", png)
+			w.(http.Flusher).Flush()
+			select {
+			case <-secondPreviewFetched:
+			case <-r.Context().Done():
+				return
+			}
+		}
 		fmt.Fprintf(w, "event: image_generation.completed\ndata: {\"type\":\"image_generation.completed\",\"b64_json\":%q,\"size\":\"1x1\",\"output_format\":\"png\",\"seed\":18446744073709551615}\n\n", png)
 	}))
 	defer upstream.Close()
 
 	f := studio(t, t.TempDir(), upstream.URL)
+	defer f.stop()
 	models := readJSON[struct{ Data []struct{ ID string } }](t, request(t, f, "GET", "/api/models", "", nil, 200))
 	if len(models.Data) != 1 || models.Data[0].ID != "fixture" {
 		t.Fatalf("unexpected models: %+v", models)
@@ -47,10 +65,30 @@ func TestImageWorkflowAndTrash(t *testing.T) {
 	events := stream(t, f, "")
 	job := submit(t, f, "image")
 	queued := eventOf(t, events, "job.queued")
-	eventOf(t, events, "job.partial")
+	previewPath := fmt.Sprintf("/api/jobs/%d/previews/0", job.ID)
+	checkPreview := func(ev event, step int) {
+		t.Helper()
+		want := fmt.Sprintf(`{"index":0,"step":%d,"url":%q}`, step, previewPath)
+		if string(ev.data) != want {
+			t.Fatalf("unexpected preview event: %s", ev.data)
+		}
+		response := request(t, f, "GET", previewPath, "", nil, 200)
+		defer response.Body.Close()
+		preview, err := io.ReadAll(response.Body)
+		raw, _ := base64.StdEncoding.DecodeString(png)
+		if err != nil || string(preview) != string(raw) || response.Header.Get("Cache-Control") != "no-store" ||
+			response.Header.Get("Content-Type") != "image/png" {
+			t.Fatal("preview response did not match the Radiance fixture")
+		}
+	}
+	checkPreview(eventOf(t, events, "job.partial"), 1)
+	close(firstPreviewFetched)
 	progress(t, events, "25")
+	checkPreview(eventOf(t, events, "job.partial"), 2)
+	close(secondPreviewFetched)
 	eventOf(t, events, "media.created")
 	done := eventOf(t, events, "job.done")
+	request(t, f, "GET", previewPath, "", nil, 404).Body.Close()
 	var complete store.Job
 	if err := json.Unmarshal(done.data, &complete); err != nil || complete.ID != job.ID || len(complete.ResultIDs) != 1 {
 		t.Fatalf("unexpected result: %s", done.data)
@@ -149,9 +187,27 @@ func TestVideoResumesAfterRestart(t *testing.T) {
 }
 
 func TestCancelVideoWhileSubmitting(t *testing.T) {
+	for _, test := range []struct {
+		name               string
+		response, attempts int
+		status             string
+	}{
+		{"accepted", http.StatusNoContent, 1, "cancelled"},
+		{"already gone", http.StatusNotFound, 1, "cancelled"},
+		{"already finished", http.StatusConflict, 1, "cancelled"},
+		{"upstream unavailable", http.StatusServiceUnavailable, 3, "failed"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			checkVideoCancellation(t, test.response, test.attempts, test.status)
+		})
+	}
+}
+
+func checkVideoCancellation(t *testing.T, response, attempts int, status string) {
+	t.Helper()
 	started := make(chan struct{})
 	release := make(chan struct{})
-	deleted := make(chan struct{})
+	var deleted atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "POST /v1/videos":
@@ -162,8 +218,8 @@ func TestCancelVideoWhileSubmitting(t *testing.T) {
 			case <-r.Context().Done():
 			}
 		case "DELETE /v1/videos/fixture-video":
-			close(deleted)
-			w.WriteHeader(http.StatusNoContent)
+			deleted.Add(1)
+			w.WriteHeader(response)
 		default:
 			http.NotFound(w, r)
 		}
@@ -181,15 +237,16 @@ func TestCancelVideoWhileSubmitting(t *testing.T) {
 	path := fmt.Sprintf("/api/jobs/%d", job.ID)
 	request(t, f, "DELETE", path, "", nil, 202).Body.Close()
 	close(release)
-	eventOf(t, events, "job.cancelled")
-	select {
-	case <-deleted:
-	default:
-		t.Fatal("Radiance never received cancellation")
+	eventOf(t, events, "job."+status)
+	if got := int(deleted.Load()); got != attempts {
+		t.Fatalf("got %d upstream cancellation attempts, want %d", got, attempts)
 	}
 	result := readJSON[store.Job](t, request(t, f, "GET", path, "", nil, 200))
-	if result.Status != "cancelled" || len(result.ResultIDs) != 0 {
+	if result.Status != status || len(result.ResultIDs) != 0 {
 		t.Fatalf("unexpected cancellation result: %+v", result)
+	}
+	if status == "failed" && !strings.Contains(result.Error, "after 3 attempts: Radiance returned HTTP 503") {
+		t.Fatalf("unclear cancel failure: %q", result.Error)
 	}
 }
 

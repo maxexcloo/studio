@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/auth"
@@ -85,7 +86,33 @@ func (a API) cancelJob(w http.ResponseWriter, r *http.Request, session auth.Sess
 		return
 	}
 	job, err := a.Queue.Cancel(r.Context(), session.Account.ID, n)
+	if errors.Is(err, queue.ErrFinishing) {
+		problem(w, http.StatusConflict, "Job results are being saved")
+		return
+	}
 	if lookup(w, err) {
 		send(w, http.StatusAccepted, job)
+	}
+}
+
+func (a API) preview(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	n, ok := id(w, r)
+	if !ok {
+		return
+	}
+	index, err := strconv.Atoi(r.PathValue("index"))
+	if err != nil || index < 0 {
+		problem(w, http.StatusNotFound, "Preview not found")
+		return
+	}
+	preview, ok := a.Queue.Preview(session.Account.ID, n, index)
+	if !ok {
+		problem(w, http.StatusNotFound, "Preview not found")
+		return
+	}
+	w.Header().Set("Content-Type", preview.MIME)
+	w.Header().Set("Content-Length", strconv.Itoa(len(preview.Data)))
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(preview.Data)
 	}
 }

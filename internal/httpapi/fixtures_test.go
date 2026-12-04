@@ -156,7 +156,7 @@ func until(t *testing.T, reader *bufio.Reader, accept func(event) bool) event {
 func eventOf(t *testing.T, reader *bufio.Reader, kind string) event {
 	t.Helper()
 	return until(t, reader, func(ev event) bool {
-		if ev.kind == "job.failed" {
+		if ev.kind == "job.failed" && kind != "job.failed" {
 			t.Fatalf("job failed: %s", ev.data)
 		}
 		return ev.kind == kind

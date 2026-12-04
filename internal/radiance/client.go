@@ -44,11 +44,6 @@ func Temporary(err error) bool {
 	return !errors.As(err, &response) || response.Status == 429 || response.Status >= 500
 }
 
-func NotFound(err error) bool {
-	var response *HTTPError
-	return errors.As(err, &response) && response.Status == http.StatusNotFound
-}
-
 type errorBody struct {
 	Error struct {
 		Message string `json:"message"`

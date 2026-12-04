@@ -79,17 +79,10 @@ func run() error {
 	if err := jobs.Resume(); err != nil {
 		return err
 	}
-	server := &http.Server{
-		Addr: cfg.Listen,
-		Handler: httpapi.API{
-			Auth: accounts, DB: db, Events: hub, Media: files,
-			Queue: jobs, Radiance: client, PublicURL: cfg.PublicURL, Plugins: enabled,
-		}.Handler(),
-		BaseContext:       func(net.Listener) context.Context { return ctx },
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		IdleTimeout:       time.Minute,
-	}
+	server := newServer(ctx, cfg.Listen, httpapi.API{
+		Auth: accounts, DB: db, Events: hub, Media: files,
+		Queue: jobs, Radiance: client, PublicURL: cfg.PublicURL, Plugins: enabled,
+	})
 	var tasks sync.WaitGroup
 	tasks.Go(func() { files.Reap(ctx) })
 	for _, part := range enabled {
@@ -121,6 +114,19 @@ func run() error {
 		return err
 	}
 	return nil
+}
+
+func newServer(ctx context.Context, listen string, api httpapi.API) *http.Server {
+	server := &http.Server{
+		Addr:              listen,
+		Handler:           api.Handler(),
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		IdleTimeout:       time.Minute,
+	}
+	server.RegisterOnShutdown(api.Events.Close)
+	return server
 }
 
 func healthcheck(listen string) error {

@@ -2,6 +2,7 @@ package queue
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -19,6 +20,12 @@ type Provider interface {
 }
 
 var ErrUnknownKind = errors.New("unknown job kind")
+var ErrFinishing = errors.New("job results are being saved")
+
+type Preview struct {
+	MIME string
+	Data []byte
+}
 
 type Queue struct {
 	ctx       context.Context
@@ -33,9 +40,13 @@ type Queue struct {
 }
 
 type run struct {
-	job    store.Job
 	cancel context.CancelFunc
 	done   chan struct{}
+
+	mu        sync.Mutex
+	job       store.Job
+	finishing bool
+	previews  map[int]Preview
 }
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
@@ -47,8 +58,6 @@ func (q *Queue) Resume() error {
 	if err != nil {
 		return err
 	}
-	q.mu.Lock()
-	defer q.mu.Unlock()
 	for _, job := range jobs {
 		switch {
 		case job.Status == "cancelling" && job.RadianceID == "":
@@ -72,8 +81,6 @@ func (q *Queue) Create(ctx context.Context, job store.Job) (store.Job, error) {
 	if q.providers[job.Kind] == nil {
 		return job, ErrUnknownKind
 	}
-	q.mu.Lock()
-	defer q.mu.Unlock()
 	if err := q.ctx.Err(); err != nil {
 		return job, err
 	}
@@ -86,20 +93,48 @@ func (q *Queue) Create(ctx context.Context, job store.Job) (store.Job, error) {
 	return job, nil
 }
 
-func (q *Queue) Cancel(ctx context.Context, account, id int64) (store.Job, error) {
+func (q *Queue) activeRun(id int64) *run {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	active := q.active[id]
-	if active == nil || active.job.AccountID != account {
+	return q.active[id]
+}
+
+func (q *Queue) Preview(account, id int64, index int) (Preview, bool) {
+	active := q.activeRun(id)
+	if active == nil {
+		return Preview{}, false
+	}
+	active.mu.Lock()
+	defer active.mu.Unlock()
+	if active.job.AccountID != account {
+		return Preview{}, false
+	}
+	preview, ok := active.previews[index]
+	return preview, ok
+}
+
+func (q *Queue) Cancel(ctx context.Context, account, id int64) (store.Job, error) {
+	active := q.activeRun(id)
+	if active == nil {
 		return q.db.Job(ctx, account, id)
 	}
+
+	active.mu.Lock()
+	defer active.mu.Unlock()
 	job := active.job
+	if job.AccountID != account {
+		return store.Job{}, sql.ErrNoRows
+	}
+	if active.finishing {
+		return job, ErrFinishing
+	}
 	switch job.Status {
 	case "queued", "running":
 		job.Status = "cancelling"
 		if err := q.update(active, job, "job.cancelling"); err != nil {
 			return job, err
 		}
+		active.previews = nil
 		active.cancel()
 	}
 	return active.job, nil
@@ -110,23 +145,28 @@ func (q *Queue) Wait() { q.wg.Wait() }
 // Drain gives work without a remote ID time to finish before the host interrupts it.
 func (q *Queue) Drain(ctx context.Context) {
 	q.mu.Lock()
-	pending := make([]<-chan struct{}, 0, len(q.active))
+	active := make([]*run, 0, len(q.active))
 	for _, run := range q.active {
-		if run.job.RadianceID == "" {
-			pending = append(pending, run.done)
-		}
+		active = append(active, run)
 	}
 	q.mu.Unlock()
-	for _, done := range pending {
-		select {
-		case <-done:
-		case <-ctx.Done():
-			return
+	for _, run := range active {
+		run.mu.Lock()
+		wait := run.job.RadianceID == ""
+		run.mu.Unlock()
+		if wait {
+			select {
+			case <-run.done:
+			case <-ctx.Done():
+				return
+			}
 		}
 	}
 }
 
 func (q *Queue) launch(job store.Job) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
 	ctx, cancel := context.WithCancel(q.ctx)
 	active := &run{job: job, cancel: cancel, done: make(chan struct{})}
 	q.active[job.ID] = active
@@ -143,8 +183,8 @@ func (q *Queue) launch(job store.Job) {
 }
 
 func (q *Queue) start(active *run) (store.Job, error) {
-	q.mu.Lock()
-	defer q.mu.Unlock()
+	active.mu.Lock()
+	defer active.mu.Unlock()
 	job := active.job
 	if job.Status == "queued" {
 		job.Status = "running"
@@ -172,29 +212,43 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 			err = provider.Run(ctx, job, &Reporter{q, active, batch})
 		}
 	}
-	q.mu.Lock()
+	active.mu.Lock()
 	job = active.job
+	active.previews = nil
+	active.finishing = job.Status != "cancelling"
+	active.mu.Unlock()
+
 	if job.Status == "cancelling" {
-		q.mu.Unlock()
-		if err := q.cancelRemote(provider, job); err != nil {
-			return err
+		err = q.cancelRemote(provider, job)
+		if q.ctx.Err() != nil {
+			return q.ctx.Err()
 		}
-		q.mu.Lock()
-		defer q.mu.Unlock()
+		active.mu.Lock()
+		defer active.mu.Unlock()
+		if err != nil {
+			job.Status, job.Error = "failed", err.Error()
+			return q.update(active, job, "job.failed")
+		}
 		job.Status = "cancelled"
 		return q.update(active, job, "job.cancelled")
 	}
-	defer q.mu.Unlock()
+
 	if q.ctx.Err() != nil {
 		return q.ctx.Err()
 	}
 	if err == nil {
 		job, err = q.files.Commit(ctx, job, batch)
-		if err == nil {
-			active.job = job
-			q.hub.Publish(job.AccountID, "job.done", job)
-			return nil
-		}
+	}
+	active.mu.Lock()
+	defer active.mu.Unlock()
+	defer func() { active.finishing = false }()
+	if err == nil {
+		active.job = job
+		q.hub.Publish(job.AccountID, "job.done", job)
+		return nil
+	}
+	if q.ctx.Err() != nil {
+		return q.ctx.Err()
 	}
 	job.Status, job.Error = "failed", err.Error()
 	return q.update(active, job, "job.failed")
@@ -204,14 +258,22 @@ func (q *Queue) cancelRemote(provider Provider, job store.Job) error {
 	if job.RadianceID == "" {
 		return nil
 	}
-	for {
-		if err := provider.Cancel(q.ctx, job); err == nil {
+	const attempts = 3
+	var err error
+	for i := range attempts {
+		if i > 0 {
+			if err := wait(q.ctx, time.Duration(i)*500*time.Millisecond); err != nil {
+				return err
+			}
+		}
+		ctx, cancel := context.WithTimeout(q.ctx, 5*time.Second)
+		err = provider.Cancel(ctx, job)
+		cancel()
+		if err == nil {
 			return nil
 		}
-		if err := wait(q.ctx, 5*time.Second); err != nil {
-			return err
-		}
 	}
+	return fmt.Errorf("could not cancel upstream job after %d attempts: %w", attempts, err)
 }
 
 func (q *Queue) update(active *run, job store.Job, event string) error {

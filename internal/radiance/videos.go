@@ -2,6 +2,7 @@ package radiance
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -42,7 +43,8 @@ func (c *Client) CancelVideo(ctx context.Context, id string) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	body, err := c.request(ctx, http.MethodDelete, videoPath(id), nil)
-	if NotFound(err) {
+	var response *HTTPError
+	if errors.As(err, &response) && (response.Status == http.StatusNotFound || response.Status == http.StatusConflict) {
 		return nil
 	}
 	if err != nil {

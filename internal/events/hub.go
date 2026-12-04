@@ -7,7 +7,6 @@ import (
 )
 
 const replayCount = 128
-const replayBytes = 32 << 20
 
 type Event struct {
 	ID   string
@@ -15,26 +14,62 @@ type Event struct {
 	Data []byte
 }
 
-type entry struct {
-	account int64
-	event   Event
-}
-
 type subscription struct {
-	account int64
+	session string
 	events  chan Event
 	done    chan struct{}
 }
 
+type feed struct {
+	connections map[string]*subscription
+	replay      []Event
+	next        int
+}
+
+func (f *feed) after(id string) []Event {
+	if id == "" {
+		return nil
+	}
+	var replay []Event
+	found := false
+	for i := range f.replay {
+		ev := f.replay[(f.next+i)%len(f.replay)]
+		if found {
+			replay = append(replay, ev)
+		}
+		found = found || ev.ID == id
+	}
+	if !found {
+		return []Event{{Type: "reset", Data: []byte("{}")}}
+	}
+	return replay
+}
+
+func (f *feed) disconnect(id string) {
+	if s := f.connections[id]; s != nil {
+		close(s.done)
+		delete(f.connections, id)
+	}
+}
+
 type Hub struct {
-	mu       sync.Mutex
-	sessions map[string]*subscription
-	replay   []entry
-	bytes    int
+	mu     sync.Mutex
+	feeds  map[int64]*feed
+	closed bool
 }
 
 func New() *Hub {
-	return &Hub{sessions: make(map[string]*subscription)}
+	return &Hub{feeds: make(map[int64]*feed)}
+}
+
+// account is called with mu held.
+func (h *Hub) account(id int64) *feed {
+	f := h.feeds[id]
+	if f == nil {
+		f = &feed{connections: make(map[string]*subscription)}
+		h.feeds[id] = f
+	}
+	return f
 }
 
 func (h *Hub) Publish(account int64, kind string, value any) error {
@@ -45,66 +80,60 @@ func (h *Hub) Publish(account int64, kind string, value any) error {
 	ev := Event{ID: rand.Text(), Type: kind, Data: data}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.replay = append(h.replay, entry{account, ev})
-	h.bytes += len(data)
-	for len(h.replay) > replayCount || h.bytes > replayBytes {
-		h.bytes -= len(h.replay[0].event.Data)
-		h.replay[0] = entry{}
-		h.replay = h.replay[1:]
+	f := h.account(account)
+	if len(f.replay) < replayCount {
+		f.replay = append(f.replay, ev)
+	} else {
+		f.replay[f.next] = ev
+		f.next = (f.next + 1) % replayCount
 	}
-	for key, subscriber := range h.sessions {
-		if subscriber.account != account {
-			continue
-		}
+	for id, subscriber := range f.connections {
 		select {
 		case subscriber.events <- ev:
 		default:
-			h.disconnect(key)
+			f.disconnect(id)
 		}
 	}
 	return nil
 }
 
-func (h *Hub) Subscribe(account int64, key, lastID string) ([]Event, <-chan Event, <-chan struct{}, func()) {
+func (h *Hub) Subscribe(account int64, session, lastID string) ([]Event, <-chan Event, <-chan struct{}, func()) {
+	id := rand.Text()
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.disconnect(key)
-	s := &subscription{account: account, events: make(chan Event, 8), done: make(chan struct{})}
-	h.sessions[key] = s
-	var replay []Event
-	if lastID != "" {
-		found := false
-		for _, item := range h.replay {
-			if item.account != account {
-				continue
-			}
-			if found {
-				replay = append(replay, item.event)
-			}
-			found = found || item.event.ID == lastID
-		}
-		if !found {
-			replay = []Event{{Type: "reset", Data: []byte("{}")}}
-		}
+	s := &subscription{session: session, events: make(chan Event, replayCount), done: make(chan struct{})}
+	if h.closed {
+		close(s.done)
+		return nil, s.events, s.done, func() {}
 	}
-	return replay, s.events, s.done, func() {
+	f := h.account(account)
+	f.connections[id] = s
+	return f.after(lastID), s.events, s.done, func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
-		if h.sessions[key] == s {
-			h.disconnect(key)
+		f.disconnect(id)
+	}
+}
+
+func (h *Hub) Disconnect(session string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, f := range h.feeds {
+		for id, s := range f.connections {
+			if s.session == session {
+				f.disconnect(id)
+			}
 		}
 	}
 }
 
-func (h *Hub) Disconnect(key string) {
+func (h *Hub) Close() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.disconnect(key)
-}
-
-func (h *Hub) disconnect(key string) {
-	if subscriber := h.sessions[key]; subscriber != nil {
-		close(subscriber.done)
-		delete(h.sessions, key)
+	h.closed = true
+	for _, f := range h.feeds {
+		for id := range f.connections {
+			f.disconnect(id)
+		}
 	}
 }

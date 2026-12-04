@@ -47,6 +47,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/jobs", a.authenticated(a.createJob))
 	mux.HandleFunc("GET /api/jobs", a.authenticated(a.listJobs))
 	mux.HandleFunc("GET /api/jobs/{id}", a.authenticated(a.job))
+	mux.HandleFunc("GET /api/jobs/{id}/previews/{index}", a.authenticated(a.preview))
 	mux.HandleFunc("DELETE /api/jobs/{id}", a.authenticated(a.cancelJob))
 	mux.HandleFunc("GET /api/media", a.authenticated(a.listMedia))
 	mux.HandleFunc("GET /api/media/{id}", a.authenticated(a.getMedia))
