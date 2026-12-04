@@ -1,0 +1,63 @@
+name: studio-next
+
+configs:
+  radiance:
+    file: ${RADIANCE_CONFIG:?set RADIANCE_CONFIG to the Radiance fleet YAML file}
+  studio:
+    file: ${STUDIO_CONFIG_FILE:?set STUDIO_CONFIG_FILE to your Studio YAML file}
+
+volumes:
+  studio-data:
+
+services:
+  radiance:
+    image: ${RADIANCE_IMAGE:-docker.io/stilldeadcode/radiance:2.4.1}
+    init: true
+    restart: unless-stopped
+    user: "${RADIANCE_UID:-1000}:${RADIANCE_GID:-1000}"
+    devices:
+      - /dev/kfd
+      - /dev/dri
+    group_add:
+      - "${RENDER_GID:?set RENDER_GID in .env}"
+      - "${VIDEO_GID:?set VIDEO_GID in .env}"
+    environment:
+      RADIANCE_API_KEY: ${RADIANCE_API_KEY:?set RADIANCE_API_KEY in .env}
+      ROCR_VISIBLE_DEVICES: "${RADIANCE_GPU:-0}"
+    security_opt:
+      - seccomp=${RADIANCE_SECCOMP:-unconfined}
+    ulimits:
+      memlock: -1
+    volumes:
+      - ${RADIANCE_MODELS:?set RADIANCE_MODELS in .env}:/models:ro
+      - ${RADIANCE_CHAT_TEMPLATES:?set RADIANCE_CHAT_TEMPLATES in .env}:/chat-templates:ro
+    configs:
+      - source: radiance
+        target: /etc/radiance/radiance.yaml
+    command: --config /etc/radiance/radiance.yaml
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "busybox", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15m
+
+  studio:
+    build:
+      context: ..
+      dockerfile: Dockerfile.next
+    restart: unless-stopped
+    environment:
+      STUDIO_CONFIG: /etc/studio/studio.yaml
+      RADIANCE_API_KEY: ${RADIANCE_API_KEY:?set RADIANCE_API_KEY in .env}
+      STUDIO_OIDC_CLIENT_SECRET:
+    configs:
+      - source: studio
+        target: /etc/studio/studio.yaml
+    depends_on:
+      - radiance
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - studio-data:/data

@@ -1,0 +1,14 @@
+**
+!cmd/
+!cmd/studio/
+!cmd/studio/*.go
+!internal/
+!internal/**
+!web/
+!web/embed.go
+!web/dist/
+!web/dist/**
+!go.mod
+!go.sum
+!LICENSE
+!NOTICE
