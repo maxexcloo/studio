@@ -35,7 +35,7 @@ import { useTouch } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
 import { CardDialog, CardForm, CardThumbnails } from "../characters/CardImages";
 import { useMediaPreview } from "../gallery/MediaPreview";
-import { tasteQuery } from "../taste/TasteProfile";
+import { tasteQuery } from "../taste/queries";
 import { type BriefText, ProjectForm, briefFields } from "./ProjectForm";
 import { type DreamItem, inboxQuery, proposalPath } from "./queries";
 import { wordDiff } from "./wordDiff";
