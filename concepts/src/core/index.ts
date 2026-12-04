@@ -1,5 +1,6 @@
 // The core's public surface for plugins and concepts.
 export { Composer } from "./Composer";
+export { Frame, FrameContext, type FrameProps, useSectionPages } from "./frame";
 export { ItemActions } from "./ItemActions";
 export {
   definePlugin,

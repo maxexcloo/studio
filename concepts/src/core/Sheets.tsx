@@ -1,9 +1,8 @@
-import { Suspense, useState } from "react";
+import { FormGroup, FormRow, Icon, Sheet, Stack } from "@/kit";
 
-import { FormGroup, FormRow, Icon, Sheet, Stack, State } from "@/kit";
-
+import { useSectionPages } from "./frame";
 import { type Section, SETTINGS_GROUPS } from "./plugin";
-import { renderSection, useRegistry } from "./registry";
+import { useRegistry } from "./registry";
 
 type Group = { sections: Section[]; title?: string };
 
@@ -14,29 +13,20 @@ type SectionSheetProps = {
   title: string;
 };
 
-/** A sheet listing sections; choosing one navigates into it, with Back to the list. */
+/** A sheet listing sections; choosing one pushes it, and its own pages push within it. */
 function SectionSheet({ groups, isOpen, onOpenChange, title }: SectionSheetProps) {
-  const [open, setOpen] = useState<string>();
-  const section = groups
-    .flatMap((group) => group.sections)
-    .find((candidate) => candidate.id === open);
-
+  const { body, open, sheet, show } = useSectionPages(title);
   return (
     <Sheet
+      {...sheet}
       isOpen={isOpen}
-      onBack={section && (() => setOpen(undefined))}
       onOpenChange={(next) => {
-        if (!next) setOpen(undefined);
+        if (!next) show();
         onOpenChange(next);
       }}
-      title={section?.title ?? title}
     >
-      {section ? (
-        <Suspense
-          fallback={<State description="Loading this section." kind="loading" title="Opening" />}
-        >
-          {renderSection(section)}
-        </Suspense>
+      {open ? (
+        body
       ) : (
         <Stack gap={6}>
           {groups
@@ -48,7 +38,7 @@ function SectionSheet({ groups, isOpen, onOpenChange, title }: SectionSheetProps
                     key={candidate.id}
                     label={candidate.title}
                     leading={candidate.icon && <Icon name={candidate.icon} />}
-                    onPress={() => setOpen(candidate.id)}
+                    onPress={() => show(candidate)}
                   />
                 ))}
               </FormGroup>

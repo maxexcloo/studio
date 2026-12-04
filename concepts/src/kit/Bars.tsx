@@ -14,12 +14,21 @@ type TopBarProps = {
   leading?: ReactNode;
   /** A pushed page: shows the standard Back button and keeps its title inside a Pager. */
   onBack?: () => void;
+  /** Back leaves a SplitView detail for its list; hidden where the list sits beside it. */
+  leavesDetail?: boolean;
   title?: string;
   tone?: BarTone;
 };
 
 /** The surface's single top bar. Tapping the title scrolls the surface to the top. */
-export function TopBar({ actions, leading, onBack, title, tone = "glass" }: TopBarProps) {
+export function TopBar({
+  actions,
+  leading,
+  leavesDetail,
+  onBack,
+  title,
+  tone = "glass",
+}: TopBarProps) {
   const owner = useScrollOwner();
   const toTop = () => owner?.current?.scrollTo({ behavior: "smooth", top: 0 });
   return (
@@ -31,7 +40,7 @@ export function TopBar({ actions, leading, onBack, title, tone = "glass" }: TopB
     >
       <div className={styles.side}>
         {onBack ? (
-          <span data-back>
+          <span data-back={leavesDetail ? "detail" : ""}>
             <IconButton
               icon="back"
               label="Back"

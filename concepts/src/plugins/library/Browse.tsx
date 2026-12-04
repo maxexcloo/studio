@@ -1,6 +1,7 @@
-// Civitai and Reddit as plugin sources: the same browse → detail → import pattern for both.
 import { type ComponentType, useEffect, useState } from "react";
 
+// Civitai and Reddit as plugin sources: the same browse → detail → import pattern for both.
+import { Frame } from "@/core";
 import {
   actionProps,
   Button,
@@ -18,7 +19,7 @@ import {
 } from "@/kit";
 import { catalogue } from "@/media/catalogue";
 
-import { Frame, setParams } from "./frame";
+import { setParams } from "./frame";
 import { saveRecord } from "./store";
 
 type Source = {

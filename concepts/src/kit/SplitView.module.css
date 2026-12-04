@@ -29,9 +29,9 @@
     border-inline-end: var(--space-px) solid var(--color-separator);
   }
 
-  /* Both panes show, so the detail surface's own Back has nowhere to go; pages pushed
-     inside the detail keep theirs. */
-  .detail > section > [data-bar="top"] [data-back] {
+  /* Both panes show, so a Back that leaves the detail has nowhere to go; Backs between pages
+     pushed inside the detail stay. */
+  .detail [data-back="detail"] {
     display: none;
   }
 }

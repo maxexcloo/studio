@@ -2,6 +2,9 @@
 import { type ReactNode, Suspense } from "react";
 
 import {
+  Frame,
+  FrameContext,
+  type FrameProps,
   type LibraryContribution,
   renderSection,
   SETTINGS_GROUPS,
@@ -9,11 +12,9 @@ import {
   useRegistry,
 } from "@/core";
 import {
-  actionProps,
   FormGroup,
   FormRow,
   Icon,
-  IconButton,
   SplitView,
   Stack,
   State,
@@ -21,7 +22,7 @@ import {
   TopBar,
   useRoute,
 } from "@/kit";
-import { Frame, FrameContext, type FrameProps, setParams } from "@/plugins/library/frame";
+import { setParams } from "@/plugins/library/frame";
 import { useAllRecords } from "@/plugins/library/store";
 
 import { FRAMED, SOURCES } from "./plugins";
@@ -76,12 +77,13 @@ export function SectionList({
 }
 
 /**
- * Pages in a pane: one Surface each, so scroll starts at the top. Inner pages lead with their own
- * Back or Cancel; a section's first page leaves it through `exit` once it was pushed.
+ * Pages in a pane: one Surface each, so scroll starts at the top. A section's first page leaves
+ * it through `exit` once it was pushed.
  */
 function paneFrame(exit?: () => void) {
   return function shell({ actions, back, children, leading, title }: FrameProps) {
-    const start = leading ?? (back && <IconButton {...actionProps("back")} onPress={back} />);
+    // Inner pages go back within the section; the first page leaves it. Both are pushed pages,
+    // so a swipe right goes Back. An edit page leads with Cancel instead.
     return (
       <Surface
         key={title}
@@ -89,8 +91,9 @@ function paneFrame(exit?: () => void) {
         top={
           <TopBar
             actions={actions}
-            leading={start}
-            onBack={start ? undefined : exit}
+            leading={leading}
+            leavesDetail={!back}
+            onBack={leading ? undefined : (back ?? exit)}
             title={title}
           />
         }

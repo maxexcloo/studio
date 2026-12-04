@@ -1,7 +1,8 @@
-// One pattern for every list in Library and Administration: list with search and one New,
-// detail with switches that apply at once, edit that saves explicitly, delete that asks first.
 import { type ComponentType, useEffect, useState } from "react";
 
+// One pattern for every list in Library and Administration: list with search and one New,
+// detail with switches that apply at once, edit that saves explicitly, delete that asks first.
+import { Frame } from "@/core";
 import {
   actionProps,
   Button,
@@ -22,7 +23,7 @@ import { catalogue } from "@/media/catalogue";
 
 import { Confirm } from "./Confirm";
 import type { Kind, Rec } from "./data";
-import { editActions, Frame, setParams } from "./frame";
+import { editActions, setParams } from "./frame";
 import { deleteRecord, saveRecord, useRecords } from "./store";
 
 const DONE: Record<string, string> = { Approve: "Approved", "Resend Invite": "Invite sent" };

@@ -1,9 +1,8 @@
 // Administration pages that are not lists, and About.
 import { useState } from "react";
 
-import { useHost } from "@/core";
+import { Frame, useHost } from "@/core";
 import { Button, FormGroup, FormRow, navigate, Slider, Switch } from "@/kit";
-import { Frame } from "@/plugins/library/frame";
 
 /** Always on: Settings keeps this list reachable and Library holds what everything else uses. */
 const CORE = new Set(["library", "settings"]);

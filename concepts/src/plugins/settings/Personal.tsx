@@ -1,7 +1,7 @@
 // Personal settings. Switches and choices apply at once; text saves with an explicit Save.
 import { useState } from "react";
 
-import { useHost } from "@/core";
+import { Frame, useHost } from "@/core";
 import {
   type Appearance as AppearanceName,
   Button,
@@ -18,7 +18,7 @@ import {
   useAppearance,
 } from "@/kit";
 import { Confirm } from "@/plugins/library/Confirm";
-import { editActions, Frame } from "@/plugins/library/frame";
+import { editActions } from "@/plugins/library/frame";
 
 const copied = () => toast({ kind: "success", title: "Copied" });
 
