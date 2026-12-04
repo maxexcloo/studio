@@ -17,10 +17,11 @@ import { requireAdmin } from "./http/route-access.ts";
 import { appVersion, dataDir, releaseVersion } from "./persistence/data-dir.ts";
 import { cloudHeld, type configuredCloudUsage } from "./providers/cloud-usage.ts";
 import { configuredTextCredits } from "./providers/text-credits.ts";
+import type { RuntimeController } from "./runtime/controller.ts";
 import { diagnostics, diagnosticsText } from "./runtime/diagnostics.ts";
-import type { createServicesObserver } from "./runtime/services.ts";
+import { type createServicesObserver, parkedWorkers } from "./runtime/services.ts";
 import { profileStats } from "./runtime/stats.ts";
-import { capabilityForProfile, defaultWorker } from "./workers.ts";
+import { capabilityForProfile, defaultWorker, isRadianceWorker, listWorkers } from "./workers.ts";
 
 // Whether the default worker's ComfyUI runs on this machine, for the bug report.
 const comfyIsLocal = (comfyUrl: string) => {
@@ -43,10 +44,12 @@ export function registerStatusRoutes(
   app: Pick<Application, "get">,
   {
     cloudUsage,
+    controller,
     observeServices,
     queue,
   }: {
     cloudUsage?: ReturnType<typeof configuredCloudUsage>;
+    controller?: RuntimeController;
     observeServices: ReturnType<typeof createServicesObserver>;
     queue: GenerationQueue;
   },
@@ -191,25 +194,46 @@ export function registerStatusRoutes(
     res.json({ ok: true, profiles: profileStats(queue.store) });
   });
 
-  // Versions, system and GPU for a bug report (Settings › About, and a failed card's Copy report).
+  // Versions, system and GPU for a bug report (Settings › About).
   app.get("/api/diagnostics", async (_req, res) => {
-    // Long enough for a busy ComfyUI, whose slow answer is often what the report is about.
+    const comfy = defaultWorker();
+    const radianceIds = new Set(
+      listWorkers()
+        .filter(isRadianceWorker)
+        .map((worker) => worker.id),
+    );
+    const [parked, observed] = await Promise.all([
+      parkedWorkers(controller, comfy ? [comfy] : []),
+      radianceIds.size
+        ? observeServices({ allowed: ["image", "video"], workerIds: radianceIds })
+        : null,
+    ]);
+    const radiance = [
+      ...new Map(
+        Object.values(observed?.services || {}).flatMap(({ endpoints }) =>
+          endpoints.map(({ id, state }) => [id, state] as const),
+        ),
+      ).values(),
+    ];
+    const comfyState = !comfy ? "absent" : parked.has(comfy.id) ? "parked" : undefined;
+    // A slow ComfyUI answer is often what the report is about.
     let comfyBusy = false;
-    const comfyUrl = defaultWorker()?.url || "";
-    const stats = !comfyUrl
-      ? null
-      : await fetch(`${comfyUrl}/system_stats`, { signal: AbortSignal.timeout(10_000) }).then(
-          (response) => (response.ok ? response.json() : null),
-          (error) => {
-            comfyBusy = isComfyTimeout(error);
-            return null;
-          },
-        );
+    const stats =
+      !comfy || comfyState
+        ? null
+        : await fetch(`${comfy.url}/system_stats`, { signal: AbortSignal.timeout(10_000) })
+            .then((response) => (response.ok ? response.json() : null))
+            .catch((error) => {
+              comfyBusy = isComfyTimeout(error);
+              return null;
+            });
     const report = diagnostics({
       version: appVersion,
       stats,
       comfyBusy,
-      comfyLocal: comfyIsLocal(comfyUrl),
+      comfyLocal: comfyIsLocal(comfy?.url || ""),
+      comfyState,
+      radiance,
     });
     res.json({ ok: true, ...report, text: diagnosticsText(report) });
   });

@@ -11,12 +11,8 @@ import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord, compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { AiFlag } from "../../ui/NameWithFlags";
-import {
-  FilterChoices,
-  SectionHeader,
-  SectionToolbar,
-  ToolbarAction,
-} from "../../ui/SectionToolbar";
+import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
+import { useListFilters } from "../../ui/useListFilters";
 import { usePhone, useTouch } from "../../ui/usePhone";
 import { useCivitaiLink } from "../civitai/useCivitaiLink";
 import { modelsQuery } from "../generation/GenerationProvider";
@@ -163,14 +159,6 @@ function rowMenu({
       <Menu.Item leftSection={<icons.edit size={16} />} onClick={() => edit({ kind, id })}>
         Edit
       </Menu.Item>
-      {version > 0 && (
-        <Menu.Item
-          leftSection={<icons.versions size={16} />}
-          onClick={() => versions({ kind, id, name, version })}
-        >
-          Versions…
-        </Menu.Item>
-      )}
       {more}
       <Menu.Item
         leftSection={<icons.copy size={16} />}
@@ -189,6 +177,14 @@ function rowMenu({
       {duplicate && (
         <Menu.Item leftSection={<icons.duplicate size={16} />} onClick={duplicate}>
           Duplicate…
+        </Menu.Item>
+      )}
+      {version > 0 && (
+        <Menu.Item
+          leftSection={<icons.versions size={16} />}
+          onClick={() => versions({ kind, id, name, version })}
+        >
+          Versions…
         </Menu.Item>
       )}
       <Menu.Divider />
@@ -246,7 +242,6 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
   const phone = usePhone();
   const touch = useTouch();
   const [profileQuery, setProfileQuery] = useState("");
-  const [selectedFamily, setFamily] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [versions, setVersions] = useState<Versioned | null>(null);
   const [converting, setConverting] = useState<ProfileRow | null>(null);
@@ -261,14 +256,15 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
     const model = modelById.get(entry.profileId);
     return model ? profileReadiness(model, models.data.workers) : { label: "Not in Picker" };
   };
-  const families = [
-    ...new Set(profiles.flatMap((entry) => (entry.family ? [entry.family] : []))),
-  ].sort((a, b) => compareNames(modelFamilyLabel(a), modelFamilyLabel(b)));
-  const family =
-    families.length > 1 && selectedFamily && families.includes(selectedFamily)
-      ? selectedFamily
-      : null;
-  const profileRows = family ? profiles.filter((entry) => entry.family === family) : profiles;
+  const { rows: profileRows, toolbar } = useListFilters(profiles, {
+    Family: (entry) => modelFamilyLabel(entry.family),
+    Guide: (entry) => ({
+      value: entry.guideId ? `guide:${entry.guideId}` : "no-guide",
+      label: guideOf(entry) || "No Guide",
+    }),
+    Status: (entry) => statusOf(entry)?.label,
+    Type: (entry) => kindLabels[entry.kind],
+  });
   const statsOf = (entry: ProfileRow) => stats?.[entry.profileId];
   // A copy of the profile's file under `<id>-copy` (or the next free `<id>-copy-<n>`), named
   // "… Copy", opened in the editor to create.
@@ -322,18 +318,7 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
           label="Models"
           query={profileQuery}
           onQueryChange={setProfileQuery}
-          {...(families.length > 1 && {
-            filters: (
-              <FilterChoices
-                label="Family"
-                data={families.map((value) => ({ value, label: modelFamilyLabel(value) }))}
-                value={family}
-                onChange={setFamily}
-              />
-            ),
-            filterCount: Number(!!family),
-            onClearFilters: () => setFamily(null),
-          })}
+          {...toolbar}
           actions={
             <>
               <ToolbarAction
@@ -578,6 +563,13 @@ export function GuideDefinitions({ heading }: { heading: ReactNode }) {
   const [versions, setVersions] = useState<Versioned | null>(null);
   const [deleting, setDeleting] = useState<Deleting | null>(null);
   const { guideList, guides, users } = useDefinitions();
+  const { rows, toolbar } = useListFilters(guides, {
+    "Used By": (entry) =>
+      users
+        .get(entry.packId)
+        ?.map((profile) => ({ value: profile.profileId, label: profile.name || profile.id })) ||
+      "No Models",
+  });
   return (
     <Stack gap="md">
       <SectionHeader heading={heading}>
@@ -585,6 +577,7 @@ export function GuideDefinitions({ heading }: { heading: ReactNode }) {
           label="Guides"
           query={guideQuery}
           onQueryChange={setGuideQuery}
+          {...toolbar}
           actions={
             <ToolbarAction
               label="New Guide"
@@ -605,7 +598,7 @@ export function GuideDefinitions({ heading }: { heading: ReactNode }) {
       ) : (
         <DataTable
           label="Editable Guides"
-          rows={guides}
+          rows={rows}
           rowKey={(entry) => entry.packId}
           rowName={(entry) => entry.name}
           loading={guideList.isPending && "Loading Guides"}

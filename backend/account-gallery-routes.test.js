@@ -872,6 +872,7 @@ test("gallery filter options cover the owned gallery without exposing other acco
     ...Array.from({ length: 65 }, (_, index) => ({
       ...item("account-a", `page-${index}`),
       model: "shared-model",
+      caption: { tags: [`tag ${index}`] },
     })),
     {
       ...item("account-a", "last-page"),
@@ -888,6 +889,7 @@ test("gallery filter options cover the owned gallery without exposing other acco
     {
       ...item("account-b", "private"),
       model: "private-model",
+      caption: { tags: ["private tag"] },
       settings: { loras: [{ name: "private-lora" }] },
     },
     { ...item("account-a", "video"), type: "video", model: "video-model" },
@@ -904,6 +906,10 @@ test("gallery filter options cover the owned gallery without exposing other acco
   const facets = await call(routes["/api/gallery/filters"], request);
   assert.deepEqual(facets.models, ["base-model", "late-model", "shared-model"]);
   assert.deepEqual(facets.loras, ["detail.safetensors"]);
+  assert.deepEqual(
+    new Set(facets.tags.map(({ value }) => value)),
+    new Set(Array.from({ length: 65 }, (_, index) => `tag ${index}`)),
+  );
   for (const query of [{ lora: "portrait-slider" }, { q: "disabled-slider" }]) {
     const result = await call(routes["/api/gallery"], { ...request, query });
     assert.deepEqual(result.items, []);

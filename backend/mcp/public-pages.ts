@@ -1,3 +1,4 @@
+import { imageMimes } from "../../shared/media.ts";
 import type { McpLink } from "../persistence/mcp-ownership.ts";
 import { outputIndex, terminal } from "./job-tracking.ts";
 import { mcpOutputPath } from "./media-output.ts";
@@ -40,7 +41,7 @@ const escapeHtml = (value: unknown) =>
  */
 export function uploadPage({ message = "", open = true } = {}) {
   const form = open
-    ? '<form method="post" enctype="multipart/form-data"><input type="file" name="image" accept="image/png,image/jpeg,image/webp" required><button>Upload</button></form>'
+    ? `<form method="post" enctype="multipart/form-data"><input type="file" name="image" accept="${imageMimes.join(",")}" required><button>Upload</button></form>`
     : "";
   return resultPage(
     "Upload Photo",

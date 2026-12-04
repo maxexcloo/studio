@@ -128,14 +128,11 @@ test("worker model transport pins the backend, streams Unicode-labelled weights 
   );
 
   const { matchResources } = await import("./civitai/import.ts");
-  const matched = await matchResources(
-    {
-      resources: [
-        { folder: "loras", file: "model.safetensors", bytes: data.length, sha256, supported: true },
-      ],
-    },
-    { loras: ["model.safetensors"] },
-  );
+  const matched = await matchResources({
+    resources: [
+      { folder: "loras", file: "model.safetensors", bytes: data.length, sha256, supported: true },
+    ],
+  });
   assert.equal(matched.resources[0].status, "installed");
   assert.equal(matched.resources[0].unverified, undefined);
 
@@ -201,7 +198,10 @@ test("Civitai matching reads the Model Library worker's files, not the image wor
     res.end(
       JSON.stringify({
         ok: true,
-        files: [{ path: "loras/kept.safetensors", size: 4096, mtimeMs: 1 }],
+        files: [
+          { path: "loras/kept.safetensors", size: 4096, mtimeMs: 1 },
+          { path: "diffusion_models/variant.safetensors", size: 4096, mtimeMs: 1 },
+        ],
         paused: [],
         space: {},
         writable: true,
@@ -220,10 +220,26 @@ test("Civitai matching reads the Model Library worker's files, not the image wor
   reloadWorkers();
   const { matchResources } = await import("./civitai/import.ts");
   const matched = await matchResources(
-    { resources: [{ folder: "loras", file: "kept.safetensors", nameOnly: true, supported: true }] },
-    { loras: ["kept.safetensors"] },
+    {
+      resources: [
+        { folder: "loras", file: "kept.safetensors", nameOnly: true, supported: true },
+        { folder: "checkpoints", file: "variant.safetensors", nameOnly: true, supported: true },
+      ],
+    },
+    {
+      profiles: [
+        {
+          id: "custom:combined",
+          kind: "image",
+          defaults: { model: "radiance-model-id" },
+          backendOptions: [{ profile: { defaults: { model: "variant.safetensors" } } }],
+        },
+      ],
+    },
   );
   assert.equal(matched.resources[0].status, "installed");
+  assert.equal(matched.resources[1].status, "installed");
+  assert.equal(matched.resources[1].profileId, "custom:combined");
 });
 
 test("installed SHA-256 checks share a read and expire when the worker fingerprint changes", async (t) => {

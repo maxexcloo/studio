@@ -35,12 +35,13 @@ import {
   jobsInDispatchOrder,
   pausedReason,
   pendingStatuses,
+  queueCursorHeader,
   queuePromptGroup,
   queueSetGroup,
   terminalStatuses,
 } from "../../../../shared/queue";
 import { queueJobTitle, queueSetTitle } from "../../../../shared/queue-labels";
-import { api, post } from "../../api";
+import { api, post, request } from "../../api";
 import type { MediaItem, Profile, QueueJob, ReferenceAsset } from "../../types";
 import { formatBytes } from "../../ui/bytes";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
@@ -75,27 +76,28 @@ import { referenceLabel } from "./references";
 import type { QueueRowDrag } from "./SortableQueue";
 
 import classes from "./Queue.module.css";
-type QueueListing = Omit<QueueResponse, "jobs"> & { jobs: QueueJob[] };
+type QueueListing = Omit<QueueResponse, "jobs"> & { jobs: QueueJob[]; changeCursor?: string };
+async function getQueue(since?: string): Promise<QueueListing> {
+  const response = await request(
+    since ? `/api/queue?since=${encodeURIComponent(since)}` : "/api/queue",
+  );
+  const listing: QueueListing = await response.json();
+  return { ...listing, changeCursor: response.headers.get(queueCursorHeader) ?? undefined };
+}
 export const queueQuery = queryOptions({
   queryKey: ["queue"],
   // A poll fetches only the jobs changed since the newest it holds and keeps the rest; an
   // invalidation or an unknown job fetches the whole listing.
   queryFn: async ({ client, queryKey }): Promise<QueueListing> => {
     const state = client.getQueryState<QueueListing>(queryKey);
-    const held = state?.data?.jobs;
-    if (held?.length && !state?.isInvalidated) {
-      const since = held.reduce(
-        (latest, job) => (job.updatedAt > latest ? job.updatedAt : latest),
-        "",
-      );
-      const changes = await api<QueueListing & { ids: string[] }>(
-        `/api/queue?since=${encodeURIComponent(since)}`,
-      );
-      const known = new Map([...held, ...changes.jobs].map((job) => [job.id, job]));
-      const jobs = changes.ids.map((id) => known.get(id));
-      if (jobs.every((job) => job !== undefined)) return { ...changes, jobs };
+    const held = state?.data;
+    if (held?.changeCursor && !state?.isInvalidated) {
+      const changes = await getQueue(held.changeCursor);
+      const known = new Map([...held.jobs, ...changes.jobs].map((job) => [job.id, job]));
+      const jobs = changes.ids?.map((id) => known.get(id));
+      if (jobs?.every((job) => job !== undefined)) return { ...changes, jobs };
     }
-    return api<QueueListing>("/api/queue");
+    return getQueue();
   },
   // Every in-app submit (composer, viewer) invalidates this query; an idle queue still checks
   // often, so work started elsewhere (an MCP client, another tab) shows, and the gallery with it,

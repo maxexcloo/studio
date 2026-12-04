@@ -67,6 +67,44 @@ test("single-user submission prepares a generation on its only Radiance worker",
   });
   assert.equal(result.payload.error, "radiance: Stopped before worker submission");
 });
+test("Radiance admits Smart Upscale only when the standalone worker can take it", async (t) => {
+  const previous = process.env.STUDIO_WORKERS;
+  t.after(() => {
+    if (previous === undefined) delete process.env.STUDIO_WORKERS;
+    else process.env.STUDIO_WORKERS = previous;
+    reloadWorkers();
+  });
+  const generator = { ...worker, backend: "radiance", capabilities: ["image", "upscale"] };
+  const profile = { id: "custom:radiance-job-fixture", kind: "image" };
+  const { validateInput } = createGenerationSubmission({
+    loadComfyContext: async () => assert.fail("Admission must not probe a parked generator"),
+    mediaModels: async () => ({
+      models: {
+        profiles: [profile],
+        workers: [{ id: worker.id, available: false, parked: true }],
+      },
+    }),
+  });
+  const input = { profileId: profile.id, kind: "image", prompt: "A lighthouse" };
+  const validate = (faceDetail) =>
+    validateInput({ ...input, autoUpscale: { quality: "fast", faceDetail } });
+  process.env.STUDIO_WORKERS = JSON.stringify([generator]);
+  reloadWorkers();
+  assert.match((await validate(false)).payload.error, /needs a SeedVR2 worker/);
+  process.env.STUDIO_WORKERS = JSON.stringify([
+    generator,
+    {
+      id: "upscale",
+      url: "http://upscale.fixture.invalid",
+      backend: "seedvr2",
+      capabilities: ["upscale"],
+    },
+  ]);
+  reloadWorkers();
+  assert.match((await validate(true)).payload.error, /Face Detail needs a ComfyUI/);
+  assert.equal((await validate(false)).status, 200);
+});
+
 const bodyFor = (id) => ({
   workflow: "custom:radiance-job-fixture",
   model: "custom:radiance-job-fixture",
@@ -318,6 +356,26 @@ test("an image shows estimated steps once its model is resident without polling 
   });
   assert.equal(modelReads, 1);
   assert.equal(jobs.get(id).status, "done");
+});
+
+test("a saved Radiance image journal can recover an older Smart Upscale request", async () => {
+  const id = "recovered-smart-upscale";
+  const body = { ...bodyFor(id), autoUpscale: { quality: "fast" } };
+  pending(id, body);
+  await runRadianceJob(id, bodyFor(id), worker, {
+    store,
+    client: { images: async () => [png] },
+    pollMs: 1,
+  });
+  const saved = records.get(id);
+  assert.equal(saved.outputs.length, 1);
+  records.set(id, { ...saved, body });
+  jobs.delete(id);
+  pending(id, body);
+  await runRadianceJob(id, body, worker, { store, client: {}, recovered: true });
+  const [output] = galleryItems({ jobId: id });
+  assert.equal(output.status, "done");
+  assert.equal(output.upscale, undefined);
 });
 
 test("a recorded video reconnects by exact ID and is deleted only after durable output publication", async (t) => {

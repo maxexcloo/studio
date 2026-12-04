@@ -56,6 +56,7 @@ import {
   hasGalleryMedia,
   hideGalleryItems,
   pageGallery,
+  pageGalleryAsync,
   removeGalleryItems,
   resultNumbers,
   searchWords,
@@ -271,7 +272,7 @@ export function registerGalleryReadRoutes(
       return {
         models: unique([...models, ...names]),
         loras: unique(loras),
-        tags: topCaptionTags(tagged),
+        tags: topCaptionTags(tagged, Infinity),
       };
     });
     res.json({
@@ -395,7 +396,7 @@ export function registerGalleryReadRoutes(
         ? "queued"
         : accountPreferences(account?.userId || "").galleryWork || "none";
     const page = owned
-      ? pageGallery({
+      ? await (dates || window ? pageGalleryAsync : pageGallery)({
           rank: similarTo,
           sort,
           reviewSeed,

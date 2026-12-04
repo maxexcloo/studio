@@ -995,7 +995,7 @@ test("Settings separates learnt ratings from the person's own Taste rules", asyn
     choices.getByText(/^Images: any Super Fast model · 2 of each prompt · /),
   ).toBeVisible();
   await choices
-    .getByRole("region", { name: "Danger Zone", exact: true })
+    .locator(".mantine-Modal-header")
     .getByRole("button", { name: "Clear All", exact: true })
     .click();
   const confirm = page.getByRole("dialog", { name: "Clear All Chat Choices", exact: true });

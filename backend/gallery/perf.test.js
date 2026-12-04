@@ -21,6 +21,7 @@ const {
   galleryRevisionValue,
   hideGalleryItems,
   pageGallery,
+  pageGalleryAsync,
   updateGalleryJob,
   visibleForResultMetadata,
   visibleGenerationItems,
@@ -116,6 +117,28 @@ test("paging through 50,000 items serves each once, newest first, with exact cou
     videos.totalApprox,
     items.filter((item) => item.type === "video" && item.status !== "failed").length,
   );
+});
+
+test("the timeline yields and retries a list invalidated while it builds", async () => {
+  const items = bigGallery(600).map((item) => ({ ...item, status: "done" }));
+  setGallery(items);
+  const options = {
+    dates: new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney", dateStyle: "short" }),
+    filterKey: "timeline",
+    includeFailed: false,
+  };
+  let changed = false;
+  setImmediate(() => {
+    updateGalleryJob(items[0].jobId, { status: "failed" });
+    changed = true;
+  });
+  const result = await pageGalleryAsync(options);
+  assert.equal(changed, true);
+  assert.equal(
+    result.days.reduce((sum, day) => sum + day.count, 0),
+    items.length - 4,
+  );
+  assert.strictEqual((await pageGalleryAsync(options)).days, result.days);
 });
 
 test("a walk over every item costs about one read of the gallery, not a sort per batch", () => {

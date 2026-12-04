@@ -4,7 +4,7 @@ import { civitaiRatingMask, isCivitaiHost } from "../../shared/civitai.ts";
 import { a1111Samplers, a1111Schedules } from "../image-metadata.ts";
 import { type UnavailabilityReason, civitaiAvailability } from "../library/availability.ts";
 import { civitaiLinks } from "../library/sources.ts";
-import type { ModelProfile } from "../model/models.ts";
+import { type ModelProfile, profileModelFiles } from "../model/models.ts";
 import { modelLibraryUrl, refreshWorkerModels, workerModelFile } from "../worker-models.ts";
 import { civitaiAssetUrl, civitaiGenerationData, civitaiJson } from "./access.ts";
 import { sameResourceFilename, workflowModelSources } from "./workflow.ts";
@@ -89,10 +89,10 @@ export type ImportedResource = {
   unavailable?: { reason: UnavailabilityReason; note: string };
 };
 type ResourceCatalogue = {
-  profiles?: Pick<ModelProfile, "id" | "kind" | "defaults" | "model" | "baseModel">[];
-  loras?: string[];
-  textEncoders?: string[];
-  vaes?: string[];
+  profiles?: Pick<
+    ModelProfile,
+    "backendOptions" | "baseModel" | "defaults" | "id" | "kind" | "model"
+  >[];
 };
 type ImportOptions = {
   generation?: typeof civitaiGenerationData;
@@ -563,77 +563,63 @@ export async function importCivitaiImage(
  */
 export async function matchResources<
   Preset extends { resources: ImportedResource[]; type?: string },
->(
-  preset: Preset,
-  { profiles = [], loras = [], textEncoders = [], vaes = [] }: ResourceCatalogue = {},
-  { verify = true } = {},
-) {
+>(preset: Preset, { profiles = [] }: ResourceCatalogue = {}, { verify = true } = {}) {
   const workerUrl = modelLibraryUrl();
-  const remote = await refreshWorkerModels({ workerUrl });
+  const { files } = await refreshWorkerModels({ workerUrl });
+  const compatible = profiles.filter((profile) => profile.kind === (preset.type || "image"));
   const resources = [];
   for (const resource of preset.resources) {
     let localName = "";
     let profileId = "";
     let conflict = false;
     let unverified = false;
-    const candidates =
-      resource.folder === "loras"
-        ? loras
-        : resource.folder === "vae"
-          ? vaes
-          : resource.folder === "text_encoders"
-            ? textEncoders
-            : profiles
-                .filter((item) => item.kind === (preset.type || "image"))
-                .flatMap((item) => [item.defaults?.model, item.model, item.baseModel])
-                .filter(Boolean);
-    for (const name of [...new Set(candidates)]) {
-      if (typeof name !== "string" || path.isAbsolute(name) || name.split(/[\\/]/).includes(".."))
+    const baseWeight = resource.folder === "checkpoints" || resource.folder === "diffusion_models";
+    const folders = baseWeight ? ["checkpoints", "diffusion_models"] : [resource.folder];
+    for (const file of files) {
+      const slash = file.path.indexOf("/");
+      const folder = file.path.slice(0, slash);
+      const name = file.path.slice(slash + 1);
+      if (
+        slash < 1 ||
+        !folders.includes(folder) ||
+        file.size <= 0 ||
+        path.isAbsolute(name) ||
+        name.split(/[\\/]/).includes("..")
+      )
         continue;
-      const folders = ["checkpoints", "diffusion_models"].includes(resource.folder || "")
-        ? ["checkpoints", "diffusion_models"]
-        : [resource.folder];
-      for (const folder of folders) {
-        if (!folder) continue;
-        const file = remote.files.find((item) => item.path === `${folder}/${name}`);
-        if (!file) continue;
-        const sameName = resource.nameOnly
-          ? sameResourceFilename(name, resource.file)
-          : path.basename(name) === resource.file;
-        // Civitai rounds sizeKB; use a small tolerance to find renamed files.
-        const sameSize =
-          Boolean(resource.bytes) && Math.abs(file.size - (resource.bytes || 0)) <= 2048;
-        if (!sameName && !sameSize) continue;
-        if (resource.nameOnly && sameName) {
+      const sameName = resource.nameOnly
+        ? sameResourceFilename(name, resource.file)
+        : path.basename(name) === resource.file;
+      // Civitai rounds sizeKB; use a small tolerance to find renamed files.
+      const sameSize =
+        Boolean(resource.bytes) && Math.abs(file.size - (resource.bytes || 0)) <= 2048;
+      if (!sameName && !sameSize) continue;
+      if (resource.nameOnly && sameName) {
+        localName = name;
+        break;
+      }
+      if (resource.sha256) {
+        const hash = verify
+          ? (await workerModelFile({ folder, file: name, workerUrl }, "hash")).sha256
+          : "";
+        if (hash === resource.sha256) {
           localName = name;
           break;
         }
-        if (resource.sha256) {
-          const hash = verify
-            ? (await workerModelFile({ folder, file: name, workerUrl }, "hash")).sha256
-            : "";
-          if (hash === resource.sha256) {
-            localName = name;
-            break;
-          }
-          if (!hash && sameName && sameSize) {
-            localName = name;
-            unverified = true;
-            break;
-          }
+        if (!hash && sameName && sameSize) {
+          localName = name;
+          unverified = true;
+          break;
         }
-        if (sameName) conflict = true;
       }
-      if (localName) break;
+      if (sameName) conflict = true;
     }
-    if (localName) conflict = false;
-    if (localName && ["checkpoints", "diffusion_models"].includes(resource.folder || ""))
-      profileId =
-        profiles.find(
-          (item) =>
-            item.kind === (preset.type || "image") &&
-            [item.defaults?.model, item.model, item.baseModel].includes(localName),
-        )?.id || "";
+    if (localName) {
+      conflict = false;
+      if (baseWeight)
+        profileId =
+          compatible.find((profile) => profileModelFiles(profile).includes(localName))?.id || "";
+    }
     const { spec, ...publicResource } = resource;
     resources.push({
       ...publicResource,

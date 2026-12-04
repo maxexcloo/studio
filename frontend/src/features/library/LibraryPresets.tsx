@@ -1,7 +1,7 @@
 import { Alert, Button, Menu, Modal, Stack, Text, TextInput } from "@mantine/core";
 import { type ReactNode, useState } from "react";
 
-import { loadPresetInput } from "../../../../shared/generation-presets";
+import { loadPresetInput, presetParts } from "../../../../shared/generation-presets";
 import { plural } from "../../../../shared/plural";
 import { failure } from "../../api";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
@@ -12,6 +12,7 @@ import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionTo
 import { SelectionBar } from "../../ui/SelectionBar";
 import { SelectToggle } from "../../ui/SelectToggle";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
+import { useListFilters } from "../../ui/useListFilters";
 import { usePhone } from "../../ui/usePhone";
 import {
   defaultProfile,
@@ -104,6 +105,12 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
         ? modelFamilyLabel(preset.family)
         : undefined;
   };
+  const { rows, toolbar } = useListFilters(presets.records, {
+    Holds: (preset) =>
+      presetParts.filter(({ value }) => !preset.parts || preset.parts.includes(value)),
+    Model: (preset) => modelOf(preset) || "No Model",
+    Type: kindOf,
+  });
   const secondary = { size: phone ? "xs" : "sm", c: phone ? "dimmed" : undefined } as const;
   return (
     <Stack gap="md">
@@ -112,6 +119,7 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
           label="Presets"
           query={query}
           onQueryChange={setQuery}
+          {...toolbar}
           actions={
             <SelectToggle
               selecting={selection !== null}
@@ -142,7 +150,7 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
         <DataTable
           label="Presets"
           // Sorted by name first, so the stable type sort leaves each type in name order.
-          rows={[...presets.records].sort((a, b) => compareNames(a.title, b.title))}
+          rows={rows.sort((a, b) => compareNames(a.title, b.title))}
           rowKey={(preset) => preset.id}
           rowName={(preset) => preset.title}
           loading={presets.isPending && "Loading Presets"}

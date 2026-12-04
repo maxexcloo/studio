@@ -138,6 +138,15 @@ const queueListingArgs = (ownerId: string) => [
 
 export class DreamCeilingError extends Error {}
 
+// A fresh epoch makes a browser reload its listing after a server restart.
+const queueEpoch = `q:${randomUUID()}:`;
+let queueRevision = 0;
+const currentQueueCursor = () => queueEpoch + String(queueRevision).padStart(16, "0");
+const nextQueueCursor = () => {
+  queueRevision += 1;
+  return currentQueueCursor();
+};
+
 export class Store {
   readonly db: DatabaseSync;
   private readonly dreamCeiling?: (job: OwnedJob) => string | undefined;
@@ -182,11 +191,13 @@ export class Store {
       CREATE TABLE IF NOT EXISTS studio_user_presets (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, record TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS studio_user_presets_owner ON studio_user_presets(owner_id);
       CREATE TABLE IF NOT EXISTS studio_provider_jobs (id TEXT PRIMARY KEY REFERENCES studio_queue(id), owner_id TEXT NOT NULL, record TEXT NOT NULL);`);
-    // Gallery seed selection and recent profile counts query jobs without loading their records.
     const columns = this.db
       .prepare("SELECT name FROM pragma_table_xinfo('studio_queue')")
       .all()
       .map((row) => row.name);
+    if (!columns.includes("change_cursor"))
+      this.db.exec("ALTER TABLE studio_queue ADD COLUMN change_cursor TEXT");
+    // Gallery seed selection and recent profile counts query jobs without loading their records.
     if (!columns.includes("profile_id"))
       this.db.exec(
         "ALTER TABLE studio_queue ADD COLUMN profile_id GENERATED ALWAYS AS (json_extract(record, '$.input.profileId')) VIRTUAL",
@@ -348,9 +359,7 @@ export class Store {
             const reason = this.dreamCeiling?.(job);
             if (reason) throw new DreamCeilingError(reason);
           }
-          this.db
-            .prepare("INSERT INTO studio_queue VALUES (?, ?, ?, ?, ?, ?)")
-            .run(id, ownerId, sessionId, stamp, job.status, JSON.stringify(job));
+          this.insertJob(job);
           if (original)
             this.save({
               ...original,
@@ -404,10 +413,24 @@ export class Store {
       createdAt: stamp,
       updatedAt: stamp,
     };
-    this.db
-      .prepare("INSERT INTO studio_queue VALUES (?, ?, ?, ?, ?, ?)")
-      .run(id, ownerId, sessionId, stamp, job.status, JSON.stringify(job));
+    this.insertJob(job);
     return job;
+  }
+
+  private insertJob(job: OwnedJob) {
+    this.db
+      .prepare(
+        "INSERT INTO studio_queue (id, owner_id, session_id, created_at, status, record, change_cursor) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(
+        job.id,
+        job.ownerId,
+        job.sessionId,
+        job.createdAt,
+        job.status,
+        JSON.stringify(job),
+        nextQueueCursor(),
+      );
   }
 
   jobs(ownerId?: string, sessionId?: string): OwnedJob[] {
@@ -651,8 +674,19 @@ export class Store {
       .map((row) => JSON.parse(row.record as string));
   }
 
+  get queueCursor() {
+    return currentQueueCursor();
+  }
+
   /** Listing order and set state for every job, with records only for jobs changed since the poll. */
   queueChanges(ownerId: string, since: string) {
+    const cursor = currentQueueCursor();
+    const [changed, params] =
+      since.startsWith(queueEpoch) && since <= cursor
+        ? ["change_cursor > ? AND change_cursor <= ?", [since, cursor]]
+        : since.startsWith("q:")
+          ? ["1", []]
+          : ["json_extract(record, '$.updatedAt') >= ?", [since]];
     const rows = this.db
       .prepare(
         `SELECT id, status,
@@ -660,12 +694,15 @@ export class Store {
           json_extract(record, '$.input.kind') AS kind,
           json_extract(record, '$.queueSet') AS queueSet,
           ${jobPriority} AS priority,
-          CASE WHEN json_extract(record, '$.updatedAt') >= ?
+          CASE WHEN ${changed}
             THEN json_remove(record, '$.items', '$.outputs') END AS changed
         ${queueListing} AND NOT coalesce(json_extract(record, '$.cleared'), 0)
         ORDER BY created_at, rowid`,
       )
-      .all(since, ...queueListingArgs(ownerId)) as (Pick<OwnedJob, "id" | "status" | "resource"> & {
+      .all(...params, ...queueListingArgs(ownerId)) as (Pick<
+      OwnedJob,
+      "id" | "status" | "resource"
+    > & {
       queueSet: string | null;
       kind: unknown;
       priority: number | null;
@@ -707,8 +744,8 @@ export class Store {
   jobsById(ids: string[]): OwnedJob[] {
     if (!ids.length) return [];
     return this.db
-      .prepare(`SELECT record FROM studio_queue WHERE id IN (${placeholders(ids)})`)
-      .all(...ids)
+      .prepare(`SELECT record FROM studio_queue WHERE id IN (SELECT value FROM json_each(?))`)
+      .all(JSON.stringify(ids))
       .map((row) => JSON.parse(row.record as string));
   }
 
@@ -956,8 +993,10 @@ export class Store {
   save(job: OwnedJob): OwnedJob {
     const next = { ...job, updatedAt: now() };
     this.db
-      .prepare("UPDATE studio_queue SET record = ?, status = ? WHERE id = ? AND owner_id = ?")
-      .run(JSON.stringify(next), next.status, next.id, next.ownerId);
+      .prepare(
+        "UPDATE studio_queue SET record = ?, status = ?, change_cursor = ? WHERE id = ? AND owner_id = ?",
+      )
+      .run(JSON.stringify(next), next.status, nextQueueCursor(), next.id, next.ownerId);
     // A finished job's provider journal has nothing left to recover.
     if (terminalStatuses.has(next.status))
       this.db.prepare("DELETE FROM studio_provider_jobs WHERE id = ?").run(next.id);

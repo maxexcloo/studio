@@ -12,6 +12,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
+import { imageMimes } from "../../../../shared/media";
 import { plural } from "../../../../shared/plural";
 import { titleCase } from "../../../../shared/titles";
 import { api, failure, post } from "../../api";
@@ -20,8 +21,9 @@ import { DataTable, TableRecord, filterTableRows } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup } from "../../ui/SettingRows";
+import { useListFilters } from "../../ui/useListFilters";
 import { usePhone } from "../../ui/usePhone";
-import { inspirationQuery } from "../generation/inspiration";
+import { refreshLibraryImports, useImportLink } from "./importMutations";
 import { LibraryDate } from "./LibraryDate";
 import {
   type ImportRecord,
@@ -32,7 +34,7 @@ import {
   importSubstitute,
   stateLabel,
 } from "./LibraryImportReview";
-import { catalogueQuery, downloadsQuery, importsQuery } from "./queries";
+import { importsQuery } from "./queries";
 
 type Resource = NonNullable<ImportRecord["resources"]>[number];
 
@@ -162,26 +164,13 @@ export function LibraryImports({
     refetchInterval: (query) =>
       active && query.state.data?.imports.some(importBusy) ? 4000 : false,
   });
-  const refresh = () => {
-    for (const queryKey of [
-      importsQuery.queryKey,
-      inspirationQuery.queryKey,
-      catalogueQuery.queryKey,
-      downloadsQuery.queryKey,
-    ])
-      void client.invalidateQueries({ queryKey });
-  };
-  const opened = (result: { import: ImportRecord }) => {
+  const refresh = () => refreshLibraryImports(client);
+  const openReview = (id: string) => {
     setAdding(false);
     setUrl("");
-    setReviewId(result.import.id);
-    refresh();
+    setReviewId(id);
   };
-  const importing = useMutation({
-    meta: { inlineError: true },
-    mutationFn: () => post<{ import: ImportRecord }>("/api/library/imports", { url }),
-    onSuccess: opened,
-  });
+  const importing = useImportLink(openReview);
   const uploading = useMutation({
     meta: { inlineError: true },
     mutationFn: async (file: File) => {
@@ -196,7 +185,10 @@ export function LibraryImports({
         image,
       });
     },
-    onSuccess: opened,
+    onSuccess: ({ import: record }) => {
+      refresh();
+      openReview(record.id);
+    },
   });
   const download = useMutation({
     mutationFn: (id?: string) =>
@@ -271,8 +263,11 @@ export function LibraryImports({
   const view =
     chosenView ?? (records.some((record) => record.audit === "busy") ? "busy" : "action");
   const inView = records.filter((record) => viewOf(record) === view);
+  const { rows: filteredImports, toolbar } = useListFilters(inView, {
+    Status: (record) => importStatus(record).label,
+  });
   const failed = importing.error || uploading.error;
-  const offered = records
+  const offered = filteredImports
     .filter((record) => record.audit === "substitute")
     .flatMap((record) =>
       (record.resources || []).flatMap((resource, index) =>
@@ -396,6 +391,7 @@ export function LibraryImports({
           onViewChange={setView}
           query={query}
           onQueryChange={setQuery}
+          {...toolbar}
           actions={
             <>
               {view === "action" && stale > 0 && (
@@ -424,7 +420,7 @@ export function LibraryImports({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            importing.mutate();
+            importing.mutate(url);
           }}
         >
           <Stack>
@@ -444,7 +440,7 @@ export function LibraryImports({
               leading={
                 <FileButton
                   onChange={(file) => file && uploading.mutate(file)}
-                  accept="image/png,image/jpeg,image/webp"
+                  accept={imageMimes.join(",")}
                 >
                   {(props) => (
                     <Button
@@ -481,10 +477,10 @@ export function LibraryImports({
           columns={[]}
         />
       ) : view !== "action" ? (
-        importTable("In Progress", inView)
+        importTable("In Progress", filteredImports)
       ) : (
         actionGroups.map(({ audit, title }) => {
-          const rows = inView.filter((record) => groupOf(record) === audit);
+          const rows = filteredImports.filter((record) => groupOf(record) === audit);
           if (!rows.length) return null;
           if (audit === "substitute")
             return (

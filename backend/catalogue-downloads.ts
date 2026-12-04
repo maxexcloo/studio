@@ -2,7 +2,6 @@
  * Every file Studio's catalogue downloads, as data (where each part comes from, its size and
  * hash), and the lookups the download route and import review use.
  */
-import { families } from "./family-catalogue.ts";
 import { encoderKinds, vaeKinds } from "./model/components.ts";
 import { existingCopy } from "./model/downloads.ts";
 import { modelFiles } from "./upscale/weights.ts";
@@ -78,6 +77,8 @@ function hf(repo: keyof typeof revisions, file: string) {
 // keeps in fp8 and a Mac cannot load. A plain fp8 file loads at full precision
 // on a Mac and is not flagged. `sha256` is the file's Hugging Face LFS hash at its pinned
 // revision, checked after every download; the worker refuses a file without one.
+const flux3UpsamplerLabel = "FLUX.3 prompt upsampler";
+
 const encoderDownloads = {
   clip_l: [
     {
@@ -253,6 +254,7 @@ const encoderDownloads = {
   flux3_upsampler: [
     {
       file: "qwen3.5_9b_flux3_prompt_upsampler_int8_convrot.safetensors",
+      label: flux3UpsamplerLabel,
       url: hf(
         "black-forest-labs/flux-3-image-klein-comfy",
         "text_encoders/qwen3.5_9b_flux3_prompt_upsampler_int8_convrot.safetensors",
@@ -262,6 +264,7 @@ const encoderDownloads = {
     },
     {
       file: "qwen3.5_9b_flux3_prompt_upsampler_int8_convrot.safetensors",
+      label: flux3UpsamplerLabel,
       url: hf(
         "ml-resources/flux-3-image-klein-comfy",
         "text_encoders/qwen3.5_9b_flux3_prompt_upsampler_int8_convrot.safetensors",
@@ -271,6 +274,7 @@ const encoderDownloads = {
     },
     {
       file: "qwen3.5_9b_flux3_prompt_upsampler_w4a8.safetensors",
+      label: flux3UpsamplerLabel,
       fp8: true,
       url: hf(
         "black-forest-labs/flux-3-image-klein-comfy",
@@ -281,6 +285,7 @@ const encoderDownloads = {
     },
     {
       file: "qwen3.5_9b_flux3_prompt_upsampler_w4a8.safetensors",
+      label: flux3UpsamplerLabel,
       fp8: true,
       url: hf(
         "ml-resources/flux-3-image-klein-comfy",
@@ -291,6 +296,7 @@ const encoderDownloads = {
     },
     {
       file: "qwen3.5_9b_flux3_prompt_upsampler_bf16.safetensors",
+      label: flux3UpsamplerLabel,
       url: hf(
         "black-forest-labs/flux-3-image-klein-comfy",
         "text_encoders/qwen3.5_9b_flux3_prompt_upsampler_bf16.safetensors",
@@ -300,6 +306,7 @@ const encoderDownloads = {
     },
     {
       file: "qwen3.5_9b_flux3_prompt_upsampler_bf16.safetensors",
+      label: flux3UpsamplerLabel,
       url: hf(
         "ml-resources/flux-3-image-klein-comfy",
         "text_encoders/qwen3.5_9b_flux3_prompt_upsampler_bf16.safetensors",
@@ -761,8 +768,6 @@ function partLabel(kind: string, key: string, file: string) {
   if (kind === "encoder") {
     const encoder = encoderKinds[key as keyof typeof encoderKinds];
     if (encoder) return `${encoder.label} text encoder`;
-    const family = families[key.replace(/_upsampler$/, "")];
-    if (family?.upsampler) return family.upsampler.slot.label;
   }
   const vae = vaeKinds[key as keyof typeof vaeKinds];
   if (kind === "vae" && vae) return vae.label;

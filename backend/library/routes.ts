@@ -103,6 +103,7 @@ type ModelProfile = {
   family: string;
   familyName?: string;
   model: string;
+  modelFiles?: string[];
 };
 type LibraryItem = Partial<Entry> & {
   key: string;
@@ -654,7 +655,7 @@ export function registerLibraryRoutes(
     },
     profileFor: async (file) =>
       (await profilesNow().catch(() => [])).find(
-        (item) => item.kind !== "video" && item.model === file,
+        (item) => item.kind !== "video" && (item.modelFiles ?? [item.model]).includes(file),
       )?.id || "",
     pictures,
     describe: describePicture,

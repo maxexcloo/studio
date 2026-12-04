@@ -11,8 +11,8 @@ import { digest } from "../domain/values.ts";
 import type { Graph } from "../domain/workflow-modes.ts";
 import { families } from "../family-catalogue.ts";
 import { classifyModel } from "../model/families.ts";
-import { nodePacks } from "../node-packs.ts";
 import { videoPattern } from "../persistence/media-paths.ts";
+import { seedVR2Nodes } from "./seedvr2.ts";
 import { modelFiles, vaeFile } from "./weights.ts";
 
 type NodeInfo = Record<string, unknown>;
@@ -64,7 +64,6 @@ const presets = {
   high: { preScale: 0.7, targetScale: 3, maxShort: 2816, blocksToSwap: 36, tileSize: 512 },
 };
 
-const upscaleNodeClasses = nodePacks.seedvr2.nodes;
 const faceDetailNodeClasses = ["FaceDetailer", "UltralyticsDetectorProvider", "SAMLoader"];
 
 export function normalizeQuality(value: unknown = ""): UpscaleQuality {
@@ -152,7 +151,7 @@ function detectedSeedVR2Nodes(info: NodeInfo) {
 
 export function upscaleStatus(info: NodeInfo = {}, quality: unknown = "balanced") {
   const normalized = normalizeQuality(quality);
-  const missingNodes = missingNodeClasses(info, upscaleNodeClasses);
+  const missingNodes = missingNodeClasses(info, seedVR2Nodes);
   const have = available(info);
   const models = requiredModelsFor(normalized, info);
   const missingModels = models.filter((model) => !model.present);

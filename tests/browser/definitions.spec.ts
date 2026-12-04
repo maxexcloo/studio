@@ -385,6 +385,7 @@ test("The Profiles toolbar gives Download All its own link beside Import", async
             name: "One",
             kind: "image",
             family: "sdxl",
+            guideId: "sample-guide",
             version: 1,
             readable: true,
           },
@@ -392,7 +393,7 @@ test("The Profiles toolbar gives Download All its own link beside Import", async
             id: "two",
             profileId: "custom:two",
             name: "Two",
-            kind: "image",
+            kind: "video",
             family: "flux2",
             version: 1,
             readable: true,
@@ -425,6 +426,22 @@ test("The Profiles toolbar gives Download All its own link beside Import", async
   const table = page.getByRole("table", { name: "Editable Models", exact: true });
   await expect(table.getByRole("row", { name: "One", exact: true })).toContainText("Needs Setup");
   await expect(table.getByRole("row", { name: "Two", exact: true })).toContainText("Not in Picker");
+  await filter.click();
+  const choices = page.getByRole("dialog", { name: "Filter Models", exact: true });
+  const choose = (group: string, value: string) =>
+    choices
+      .getByRole("radiogroup", { name: group, exact: true })
+      .getByText(value, { exact: true })
+      .click();
+  await choose("Guide", "No Guide");
+  await choose("Type", "Video");
+  await choose("Status", "Not in Picker");
+  await expect(table.getByRole("row", { name: "Two", exact: true })).toBeVisible();
+  await expect(table.getByRole("row", { name: "One", exact: true })).toHaveCount(0);
+  await choose("Status", "Needs Setup");
+  await expect(table.getByRole("row", { name: "Two", exact: true })).toHaveCount(0);
+  await choices.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(table.getByRole("row", { name: "One", exact: true })).toBeVisible();
 });
 
 test("Import opens a model profile, and a row's Duplicate copies it under a new ID", async ({
@@ -518,8 +535,8 @@ test("Each profile and guide downloads as its own JSON file from its row menu", 
     const menu = page.getByRole("menu", { name: `Actions for ${row}`, exact: true });
     const entries =
       part === "Models"
-        ? ["Edit", "Versions…", "Copy ID", "Download", "Duplicate…", "Delete"]
-        : ["Edit", "Versions…", "Copy ID", "Download", "Delete"];
+        ? ["Edit", "Copy ID", "Download", "Duplicate…", "Versions…", "Delete"]
+        : ["Edit", "Copy ID", "Download", "Versions…", "Delete"];
     await expect(menu.getByRole("menuitem")).toHaveText(entries);
     const download = page.waitForEvent("download");
     await page.getByRole("menuitem", { name: item, exact: true }).click();
@@ -574,15 +591,16 @@ test("Templates filters by use and restores a saved version", async ({ page }) =
   await openNav(page, "Library");
   await section(page, "Library", "Templates");
   const table = page.getByRole("table", { name: "Templates", exact: true });
-  const usedIn = async (name: string) => {
+  const choose = async (group: string, option: string) => {
     const filter = page.getByRole("button", { name: "Filter Templates", exact: true });
     await filter.click();
     await page
-      .getByRole("radiogroup", { name: "Used By", exact: true })
-      .getByText(name, { exact: true })
+      .getByRole("radiogroup", { name: group, exact: true })
+      .getByText(option, { exact: true })
       .click();
     await page.keyboard.press("Escape");
   };
+  const usedIn = (name: string) => choose("Used By", name);
   await usedIn("Improve Prompt");
   const names = table.getByRole("button", { name: /^Edit / });
   await expect(names).toHaveText(["Bold", "Candid"]);
@@ -594,6 +612,9 @@ test("Templates filters by use and restores a saved version", async ({ page }) =
   expect(saves[0].baseHash).toBe("h1");
   expect(saves[0].styles[0]).toMatchObject({ id: "candid", enabled: false });
   await expect(table.getByRole("switch", { name: "Enable Candid", exact: true })).not.toBeChecked();
+  await choose("Enabled", "Disabled");
+  await expect(names).toHaveText(["Candid"]);
+  await choose("Enabled", "All");
 
   await usedIn("Recreate");
   await expect(names).toHaveText(["Moving Rooms"]);

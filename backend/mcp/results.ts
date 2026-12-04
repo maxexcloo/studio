@@ -377,28 +377,31 @@ export function registerResultTools({
         },
         { signal },
       );
-      const { hits } = page;
-      const total = "total" in page ? page.total : undefined;
-      const cursor = "cursor" in page ? page.cursor : undefined;
+      const { hits, total, cursor } = page;
       const pageInfo = {
         ...(total === undefined ? {} : { total }),
         ...(cursor ? { cursor } : {}),
         ...(review && total !== undefined ? { remaining: total } : {}),
         ...(reviewSeed ? { review_seed: reviewSeed } : {}),
       };
+      const nextPage =
+        cursor &&
+        `; pass cursor "${cursor}"${reviewSeed ? ` and review_seed "${reviewSeed}"` : ""} for more`;
       if (!hits.length)
         return {
           content: [
             {
               type: "text",
-              text: args.uploads
-                ? args.query
-                  ? "No uploads match. Omit query to check recent uploads. If the requested image cannot be identified, use upload_link."
-                  : "No uploads match. Use upload_link to let the user send the requested photo to Studio."
-                : "Nothing in the gallery matches.",
+              text: nextPage
+                ? `No matches on this page${nextPage}.`
+                : args.uploads
+                  ? args.query
+                    ? "No uploads match. Omit query to check recent uploads. If the requested image cannot be identified, use upload_link."
+                    : "No uploads match. Use upload_link to let the user send the requested photo to Studio."
+                  : "Nothing in the gallery matches.",
             },
           ],
-          structuredContent: review ? { ...pageInfo, results: [] } : { results: [] },
+          structuredContent: { ...pageInfo, results: [] },
         };
       if (page.uploads) {
         const results = page.hits.map((item) => ({
@@ -424,10 +427,10 @@ export function registerResultTools({
           content: [
             {
               type: "text",
-              text: `${hits.length === 1 ? "One upload" : `${hits.length} uploads`}, newest first. Pass a confirmed reference in reference_asset_ids. Use the upload: handle in gallery to export or delete. If the requested image cannot be identified, use upload_link.\n\n${lines.join("\n")}`,
+              text: `${hits.length === 1 ? "One upload" : `${hits.length} uploads`}, newest first${nextPage || ""}. Pass a confirmed reference in reference_asset_ids. Use the upload: handle in gallery to export or delete. If the requested image cannot be identified, use upload_link.\n\n${lines.join("\n")}`,
             },
           ],
-          structuredContent: { results },
+          structuredContent: { ...pageInfo, results },
         };
       }
       const comparisons = await media.comparisons(
@@ -482,9 +485,6 @@ export function registerResultTools({
         total === undefined
           ? `${hits.length === 1 ? "One match" : `${hits.length} matches`}`
           : `${hits.length} of ${total} matches`;
-      const nextPage =
-        cursor &&
-        `; pass cursor "${cursor}"${reviewSeed ? ` and review_seed "${reviewSeed}"` : ""} for more`;
       return {
         content: [
           {

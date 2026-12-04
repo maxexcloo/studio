@@ -7,6 +7,11 @@ test("Gallery Chats and Sets show counts and restore the sorted set after viewin
   isMobile,
 }) => {
   const state = await fixtures(page);
+  const conversation = "af5d4234-ccf1-4f53-aa75-887b82777690";
+  const chatPath = `/chat/c/${conversation}`;
+  await page.route("https://chat.example.test/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Coastal Chat</h1>" }),
+  );
   state.gallery.push(
     {
       id: "coastal-study",
@@ -17,7 +22,7 @@ test("Gallery Chats and Sets show counts and restore the sorted set after viewin
       url: image,
       thumbnailUrl: image,
       createdAt: stamp,
-      chat: { conversationId: "coastal-chat" },
+      chat: { conversationId: conversation },
       resultSet: { id: "coastal-set", title: "Coastal Study" },
     },
     {
@@ -40,7 +45,7 @@ test("Gallery Chats and Sets show counts and restore the sorted set after viewin
     return route.fulfill({
       json: {
         collections: matches
-          ? [{ id: sets ? "coastal-set" : "coastal-chat", title, count: 1, at: null, url: image }]
+          ? [{ id: sets ? "coastal-set" : conversation, title, count: 1, at: null, url: image }]
           : [],
         nextOffset: null,
         total: matches ? 1 : 0,
@@ -51,8 +56,8 @@ test("Gallery Chats and Sets show counts and restore the sorted set after viewin
   const view = page.getByRole("button", { name: "Gallery View", exact: true });
   const chats = page.getByRole("menuitem", { name: "Chats", exact: true });
   const sets = page.getByRole("menuitem", { name: "Sets", exact: true });
-  const returnTo = async (group: "Chats" | "Sets") => {
-    const back = page.getByRole("button", { name: `Back to ${group}`, exact: true });
+  const returnToSets = async () => {
+    const back = page.getByRole("button", { name: "Back to Sets", exact: true });
     const viewport = isMobile && page.viewportSize();
     if (viewport) {
       await page.setViewportSize({ width: 320, height: viewport.height });
@@ -69,11 +74,33 @@ test("Gallery Chats and Sets show counts and restore the sorted set after viewin
   await expect(sets.getByText("4", { exact: true })).toBeVisible();
   await chats.click();
   await expect(page).toHaveURL(/\/images\/chats$/);
-  const chat = page.getByRole("link", { name: /Coastal Chat/ });
+  await page.getByRole("link", { name: "Coastal Chat", exact: true }).click();
+  await expect(page).toHaveURL(chatPath);
+  await expect(page.getByTitle("Chat", { exact: true })).toHaveAttribute(
+    "src",
+    `https://chat.example.test/c/${conversation}?theme=system`,
+  );
+  await page.goBack();
+  const chat = page.getByRole("link", { name: "View Results for Coastal Chat", exact: true });
   await chat.click();
   const tile = page.getByRole("button", { name: "Open image: Evening Jetty", exact: true });
   await expect(tile).toBeVisible();
-  await returnTo("Chats");
+  await expect(page.getByRole("heading", { name: "Coastal Chat", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open Chat", exact: true })).toHaveAttribute(
+    "href",
+    chatPath,
+  );
+  if (isMobile) {
+    const viewport = page.viewportSize()!;
+    await page.setViewportSize({ width: 320, height: viewport.height });
+    await expect(page.getByRole("link", { name: "Back to Chats" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("link", { name: "Open Chat", exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    await page.setViewportSize(viewport);
+  }
+  await page.getByRole("link", { name: "Back to Chats" }).click();
+  await expect(page).toHaveURL(/\/images\/chats$/);
   await expect(chat).toBeFocused();
   await view.click();
   await sets.click();
@@ -110,7 +137,7 @@ test("Gallery Chats and Sets show counts and restore the sorted set after viewin
   const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
   await expect(viewer).toBeVisible();
   await viewer.getByRole("button", { name: "Close Generation", exact: true }).click();
-  await returnTo("Sets");
+  await returnToSets();
   await expect(collection).toBeFocused();
   await expect(page.getByRole("textbox", { name: "Search Sets", exact: true })).toHaveValue(
     "coast",

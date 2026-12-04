@@ -169,6 +169,8 @@ export function jobsInDispatchOrder<Job extends Pick<QueueJob, "id" | "status" |
   ];
 }
 
+export const queueCursorHeader = "X-Studio-Queue-Cursor";
+
 export interface QueueResponse {
   pausedGroups?: string[];
   jobs: QueueJob[];

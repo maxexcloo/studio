@@ -5,6 +5,7 @@ import {
   type ComponentPropsWithRef,
   type ReactNode,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -92,12 +93,15 @@ export function FilterChoices(
     label: string;
     data: (string | { value: string; label: string; description?: string; count?: number })[];
     searchable?: boolean;
+    choiceLimit?: number;
   } & (
     | { multiple?: false; value: string | null; onChange: (value: string | null) => void }
     | { multiple: true; value: string[]; onChange: (value: string[]) => void }
   ),
 ) {
-  const { label, data, searchable } = props;
+  const { label, data, searchable = data.length > 10, choiceLimit } = props;
+  const name = useId();
+  const atLimit = props.multiple && choiceLimit !== undefined && props.value.length >= choiceLimit;
   const [search, setSearch] = useState("");
   const options = data.map((option) =>
     typeof option === "string" ? { value: option, label: option } : option,
@@ -109,8 +113,10 @@ export function FilterChoices(
     <Chip
       key={option.value}
       value={option.value}
+      name={name}
       size="xs"
       variant="light"
+      disabled={atLimit && props.multiple && !props.value.includes(option.value)}
       title={option.description}
     >
       {option.label}
@@ -121,7 +127,7 @@ export function FilterChoices(
       )}
     </Chip>
   );
-  const chips = (all: ReactNode) => (
+  const chips = (all: ReactNode, choices: ReactNode) => (
     <Group
       gap={6}
       mt={4}
@@ -130,7 +136,7 @@ export function FilterChoices(
       className={searchable ? classes.longChoices : undefined}
     >
       {all}
-      {shown.map(chip)}
+      {choices}
       {searchable && !shown.length && (
         <Text size="xs" c="dimmed">
           No matches.
@@ -151,26 +157,33 @@ export function FilterChoices(
         />
       )}
       {props.multiple ? (
-        <Chip.Group multiple value={props.value} onChange={props.onChange}>
-          {chips(
-            <Chip
-              checked={!props.value.length}
-              size="xs"
-              variant="light"
-              onChange={() => props.onChange([])}
-            >
-              All
-            </Chip>,
-          )}
-        </Chip.Group>
+        chips(
+          <Chip
+            checked={!props.value.length}
+            size="xs"
+            variant="light"
+            onChange={() => props.onChange([])}
+          >
+            All
+          </Chip>,
+          <Chip.Group multiple value={props.value} onChange={props.onChange}>
+            {shown.map(chip)}
+          </Chip.Group>,
+        )
       ) : (
         <Chip.Group value={props.value ?? ""} onChange={(next) => props.onChange(next || null)}>
           {chips(
-            <Chip value="" size="xs" variant="light">
+            <Chip name={name} value="" size="xs" variant="light">
               All
             </Chip>,
+            shown.map(chip),
           )}
         </Chip.Group>
+      )}
+      {atLimit && (
+        <Text size="xs" c="dimmed" mt={4} role="status">
+          Up to {choiceLimit} choices. Remove one to choose another.
+        </Text>
       )}
     </Input.Wrapper>
   );

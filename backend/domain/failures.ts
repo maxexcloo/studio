@@ -45,7 +45,7 @@ const hints: FailureHint[] = [
   {
     test: /out of memory|OutOfMemoryError|Allocation on device/i,
     title: "The GPU ran out of memory",
-    hint: "Free ComfyUI's memory and try again, or use a smaller size, fewer images per run, or a lighter model.",
+    hint: "Free GPU memory and try again, or use a smaller size, fewer images per run, or a lighter model.",
     transient: true,
   },
   {
@@ -99,8 +99,8 @@ const hints: FailureHint[] = [
   },
   {
     test: /ECONNREFUSED|fetch failed|socket hang up|ETIMEDOUT|TimeoutError|aborted due to timeout|stopped answering/i,
-    title: "Lost the connection to ComfyUI",
-    hint: "ComfyUI stopped responding mid-run. Make sure it's running, then try again.",
+    title: "Lost the connection to the worker",
+    hint: "The worker stopped responding mid-run. Check that it's running, then try again.",
     transient: true,
   },
 ];

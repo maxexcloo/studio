@@ -18,6 +18,7 @@ import {
   type QueueRetryResponse,
   pausedReason,
   pendingStatuses,
+  queueCursorHeader,
   queuePromptGroup,
   queueSetGroup,
   terminalStatuses,
@@ -539,15 +540,20 @@ export async function fixtures(page: Page) {
       const failedSets = new Set(
         listed.filter((job) => job.queueSet && job.status === "failed").map((job) => job.queueSet),
       );
-      return respond({
-        jobs: listed,
-        queueMoveGroups: Object.fromEntries(listed.map((job) => [job.id, moveGroup(job)])),
-        clearableFailedSets: [...failedSets].filter((set) =>
-          jobs.every((job) => job.queueSet !== set || ["failed", "cancelled"].includes(job.status)),
-        ),
-        ...(url.searchParams.has("since") ? { ids: listed.map((job) => job.id) } : {}),
-        paused: queuePause,
-        pausedGroups: [...pausedGroups],
+      return route.fulfill({
+        headers: { [queueCursorHeader]: "fixture" },
+        json: {
+          jobs: listed,
+          queueMoveGroups: Object.fromEntries(listed.map((job) => [job.id, moveGroup(job)])),
+          clearableFailedSets: [...failedSets].filter((set) =>
+            jobs.every(
+              (job) => job.queueSet !== set || ["failed", "cancelled"].includes(job.status),
+            ),
+          ),
+          ...(url.searchParams.has("since") ? { ids: listed.map((job) => job.id) } : {}),
+          paused: queuePause,
+          pausedGroups: [...pausedGroups],
+        },
       });
     }
     const pause = /^\/api\/queue\/(pause|resume)(-all)?$/.exec(path);
@@ -1274,19 +1280,6 @@ export async function closeTextEditor(page: Page, title: string) {
   await expect(editor).toHaveCount(0);
 }
 
-/** Opens a tool's options in a box's phone editor. */
-export async function editorMenu(scope: Page | Locator, box: string, tool: string) {
-  await scope.getByRole("textbox", { name: box, exact: true }).click();
-  const page = "page" in scope ? scope.page() : scope;
-  await page
-    .getByRole("dialog", { name: box, exact: true })
-    .getByRole("button", { name: `AI for ${box}`, exact: true })
-    .click();
-  const menu = page.getByRole("menu");
-  await expect(menu.getByText(tool, { exact: true })).toBeVisible();
-  return menu;
-}
-
 /** Opens the gallery's thumbnail strips. */
 export async function showViewerThumbnails(viewer: Locator) {
   await expect(viewer).toBeVisible();
@@ -1483,7 +1476,7 @@ export async function saveCurrent(page: Page, name: string, toggle: string[] = [
   if (toggle.length) {
     await page.getByRole("button", { name: "Actions for Preset", exact: true }).click();
     for (const part of toggle)
-      await page.getByRole("menuitem", { name: part, exact: true }).click();
+      await page.getByRole("menuitemcheckbox", { name: part, exact: true }).click();
     await page.keyboard.press("Escape");
   }
   const field = page.getByRole("combobox", { name: "Preset Name", exact: true });

@@ -25,7 +25,9 @@ import { formatDateTime } from "../../ui/dates";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
+import { useAccount } from "../auth/AccountGate";
 import { useRemembered } from "../auth/useRemembered";
+import { chatConversationPath } from "../chat/links";
 import { CollectionCard } from "./CollectionCard";
 import { GalleryFilterPanel, emptyGalleryFilters, useActiveFilters } from "./GalleryFilters";
 import { GalleryToolbar } from "./GalleryToolbar";
@@ -70,6 +72,7 @@ export function GalleryCollections({
   ) => void;
 }) {
   const { columns } = useGalleryColumns();
+  const chatUrl = useAccount().data?.chatUrl;
   const [search] = useDebouncedValue(query.trim(), 250);
   const [sort, setSort] = useRemembered<GalleryCollectionSort>(`gallery-${group}-sort`, "newest");
   const chips = useActiveFilters({ kind, value: filters, onChange: onFiltersChange });
@@ -146,6 +149,7 @@ export function GalleryCollections({
               <CollectionCard
                 key={id}
                 title={title}
+                titleLink={group === "chats" && chatUrl ? chatConversationPath(id) : null}
                 details={[
                   subject,
                   plural(count, kind === "image" ? "Image" : "Video"),
@@ -157,7 +161,7 @@ export function GalleryCollections({
                   <Anchor
                     ref={returning?.id === id ? selected : undefined}
                     href={`${galleryPath(kind)}?${new URLSearchParams(scope)}`}
-                    aria-label={title}
+                    aria-label={group === "chats" ? `View Results for ${title}` : title}
                     display="block"
                     onClick={(event) => {
                       if (

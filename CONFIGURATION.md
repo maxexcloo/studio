@@ -63,7 +63,7 @@ Administrators set each kind's default model (which decides whether it runs loca
 
 3. In **Library › Models**, open **Qwen Image 2.1** or use **Import** to open the [Radiance image sample](config/profiles/radiance-qwen-image.json) if the profile is missing. In **Advanced JSON**, set `graph["1"].inputs.model` to the model ID Radiance returns from `/v1/models`. Choose **Create** or **Save**, then select the profile in Generate. Add the `video` capability only when the worker serves a video model and you have a matching Studio video profile.
 
-This path uses Radiance's own media API. To upscale without ComfyUI, add a [standalone upscale worker](worker/README.md#standalone-upscale). ComfyUI remains available for profiles that use its models and for Face Detail.
+This path uses Radiance's own media API. For image upscaling, add a [standalone upscale worker](worker/README.md#standalone-upscale). Face Detail and SeedVR2 video upscaling require a configured ComfyUI worker with the required nodes.
 
 ## Cloud Models
 
@@ -292,7 +292,7 @@ The recorded run is absent from the provider's queue and history. Check for a wo
 
 Studio could not finish receiving an image response. The failure details show whether the connection failed before or during the response. Check that Radiance is running, then retry.
 
-#### Lost the connection to ComfyUI
+#### Lost the connection to the worker
 
 Inspect worker health, logs and connectivity. An offline worker does not prove a generation stopped. Studio recovers recorded provider jobs after restart before deciding whether work can be retried.
 

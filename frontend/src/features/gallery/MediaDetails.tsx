@@ -35,7 +35,7 @@ import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
 import { useAccount, useGroupFeature } from "../auth/AccountGate";
 import { type CharacterCard, charactersQuery } from "../characters/queries";
-import { chatPath } from "../chat/links";
+import { chatConversationPath } from "../chat/links";
 import {
   type ComparisonLocationState,
   comparisonMembersQuery,
@@ -501,7 +501,13 @@ function Caption({ item }: { item: MediaItem }) {
   );
 }
 
-function ResultNotes({ item, edit }: { item: MediaItem; edit?: () => void }) {
+function ResultNotes({
+  item,
+  edit,
+}: {
+  item: MediaItem;
+  edit?: React.MouseEventHandler<HTMLButtonElement>;
+}) {
   const title = item.resultMetadata?.title;
   const notes = item.resultMetadata?.notes;
   const chatNotes = Array.from(
@@ -912,7 +918,7 @@ export function MediaDetails({
   item: MediaItem;
   related?: MediaItem[];
   open?: (item: MediaItem) => void;
-  editMetadata?: () => void;
+  editMetadata?: React.MouseEventHandler<HTMLButtonElement>;
 }) {
   const jobs = useQuery(queueQuery).data?.jobs;
   const local = useMemo(() => derivations(item, loaded || [], jobs || []), [item, loaded, jobs]);
@@ -934,13 +940,8 @@ export function MediaDetails({
   const details = useGenerationDetails(item, url && size.isPending ? null : size.data, source);
   const set = item.resultSet;
   const context = itemContext(item);
-  const chatUrl = useAccount().data?.chatUrl;
   const { conversationId: conversation, turnId: turn } = item.chat || {};
-  // LibreChat conversations have UUIDs; MCP session and placeholder IDs are not routable chats.
-  const chatAddress =
-    chatUrl && conversation && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(conversation)
-      ? chatPath(`/c/${conversation}`)
-      : null;
+  const chatAddress = useAccount().data?.chatUrl && chatConversationPath(conversation);
   const comparison = comparisonOf(useQuery(comparisonMembersQuery).data, item);
   const { pathname, search, hash } = useLocation();
   const currentComparison = useMatch("/compare/:id")?.params.id;

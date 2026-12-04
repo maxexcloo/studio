@@ -49,13 +49,14 @@ type CatalogueProfile = Pick<
   | "kind"
   | "label"
   | "mediaInputs"
+  | "provider"
   | "ready"
   | "uncensored"
+  | "workerIds"
   | "workflow"
 > & {
   defaults?: Record<string, unknown>;
   description?: string;
-  missing?: { label: string; nodePack?: { name: string }; detail?: string; part?: string }[];
 };
 
 let preferencesCache: WorkflowPreferences | null = null;
@@ -134,7 +135,7 @@ function controlsList(controls: WorkflowDefinition["controls"] = {}) {
   return Object.keys(controls).filter((key) => controls[key]?.node && controls[key]?.input);
 }
 
-/** A custom workflow's issues and warnings, with what it lacks on the worker (`info`). */
+/** A custom workflow's issues and warnings, with what it lacks on the worker. */
 export function validateWorkflow(workflow: WorkflowDefinition, info: Record<string, unknown> = {}) {
   // Grok and Radiance run the graph themselves, taking references by role rather than by input and
   // saving their own output, so ComfyUI has nothing to check.
@@ -229,7 +230,7 @@ const loraLoaders: Partial<Record<string, string>> = {
 };
 const loaderParts: Partial<Record<string, string>> = { CLIPLoader: "encoder", VAELoader: "vae" };
 
-/** The files an imported workflow lacks, shaped like a family's missing parts, with a download where Studio's catalogue has that exact file. */
+/** The files an imported workflow lacks, with downloads for the catalogue's exact matches. */
 function missingFileParts(workflow: WorkflowDefinition, info: Record<string, unknown>) {
   return workflowMissingFiles(workflow, info).map(({ file, folder, classType }) => ({
     part: loaderParts[classType] || "model",
@@ -261,14 +262,16 @@ function automaticTags(
 export function workflowSummaries({
   info = {},
   profiles = [],
+  onlineWorkers = [],
   preferences = loadWorkflowPreferences(),
 }: {
   info?: Record<string, unknown>;
   profiles?: readonly CatalogueProfile[];
+  onlineWorkers?: string[];
   preferences?: WorkflowPreferences;
 } = {}) {
   const summaries = [];
-  const online = Object.keys(info || {}).length > 0;
+  const online = new Set(onlineWorkers);
   const customRecords = allCustomWorkflowRecords();
   const customByProfile = new Map(customRecords.map((workflow) => [workflow.profileId, workflow]));
   for (const profile of profiles) {
@@ -295,26 +298,15 @@ export function workflowSummaries({
       defaults: profile.defaults || {},
       path: custom?.path || "",
       lastUsedAt: preferences.lastUsed[id] || "",
-      // Built-in families know exactly which files they still lack.
       validation: {
         ok: profile.ready !== false,
-        unverified: !online,
-        // A missing node pack gets its install steps from the setup panel, not as an issue line.
-        issues: (profile.missing || [])
-          .filter((item) => !item.nodePack)
-          .map((item) => item.detail || item.label),
+        unverified: !profile.provider && !profile.workerIds?.some((id) => online.has(id)),
+        issues: [],
         warnings: [],
         missingNodes: [],
-        missingPacks: (profile.missing || []).flatMap((item) =>
-          item.nodePack ? [item.nodePack.name] : [],
-        ),
-        missingFiles: (profile.missing || [])
-          .filter((item) => item.part !== "comfy")
-          .map((item) => item.label),
-        // ComfyUI itself is too old for this family: no download fixes that.
-        outdatedComfy: (profile.missing || []).some(
-          (item) => item.part === "comfy" && !item.nodePack,
-        ),
+        missingPacks: [],
+        missingFiles: [],
+        outdatedComfy: false,
       },
     };
     summaries.push({ ...summary, tags: automaticTags(summary, preferences) });
@@ -346,7 +338,7 @@ export function workflowSummaries({
     summaries.push({ ...summary, tags: automaticTags(summary, preferences) });
   }
   return summaries
-    .filter((item) => item.source !== "builtin" || !online || item.validation.ok)
+    .filter((item) => item.source !== "builtin" || !online.size || item.validation.ok)
     .sort((a, b) => {
       const recent = Date.parse(b.lastUsedAt || "0") - Date.parse(a.lastUsedAt || "0");
       if (recent) return recent;

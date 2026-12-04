@@ -117,9 +117,11 @@ recur across features.
   is Create; editing it is Edit X with Save. Clearing a
   form or popup is the shared `ClearButton` ✕ immediately before the primary,
   never a text action in a heading. The composer's Recent sits between
-  Clear and Generate. Consequential actions sit in
-  a final Danger Zone or row menu and use `ConfirmDialog`, titled with the
-  action and no question mark.
+  Clear and Generate. Actions over a dialog's whole list (Clear All, Retry All,
+  Stop All) sit in its header beside Close. Consequential actions for settings
+  pages and individual records sit in a final Danger Zone or row menu. All
+  consequential actions use `ConfirmDialog`, titled with the action and no
+  question mark.
 - A dialog with a single field lets its title name it: the field keeps an
   accessible name and any description, but no visible label.
 - Choose controls by selection semantics: a SegmentedControl or radio group

@@ -4,6 +4,7 @@ import {
   combinedImageProfile,
   expandComposer,
   filterGalleryRating,
+  finishTyping,
   fixtures,
   image,
   loadSaved,
@@ -291,7 +292,9 @@ test("Edit submits the image with the profile's reference-mode settings", async 
   });
 });
 
-test("Reference in Composer counts every backend of a combined profile", async ({ page }) => {
+test("Reference in Composer counts every backend of a combined profile @shared", async ({
+  page,
+}) => {
   const state = await galleryFixture(page);
   // Its current backend takes none; the other, which runs with references, does.
   await serveProfiles(page, [combinedImageProfile(0), ...profiles.slice(1)]);
@@ -303,7 +306,7 @@ test("Reference in Composer counts every backend of a combined profile", async (
   await expect(page.getByRole("img", { name: /^Reference 1/ })).toBeVisible();
 });
 
-test("Reference in Composer moves to a model that takes references", async ({ page }) => {
+test("Reference in Composer moves to a model that takes references @shared", async ({ page }) => {
   const none = { ...profiles[0], mediaInputs: [] };
   const state = await galleryFixture(page, [none, ...profiles.slice(1)]);
   await tileMenu(page);
@@ -313,7 +316,9 @@ test("Reference in Composer moves to a model that takes references", async ({ pa
   await expect(page.getByRole("img", { name: "Reference 1", exact: true })).toBeVisible();
 });
 
-test("Reference in Composer is disabled when no image model takes references", async ({ page }) => {
+test("Reference in Composer is disabled when no image model takes references @shared", async ({
+  page,
+}) => {
   await galleryFixture(page, [
     { ...profiles[0], mediaInputs: [] },
     profiles[1],
@@ -346,8 +351,13 @@ test("A reference placed by hand applies the profile's reference-mode settings",
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   await page.getByRole("menuitem", { name: "Reference in Composer", exact: true }).click();
   await expect.poll(() => state.referenceRequests.length).toBe(1);
-  await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("A copper bird in snow");
-  await pressGenerate(page);
+  await expect(page.getByRole("img", { name: "Reference 1", exact: true })).toBeVisible();
+  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+  const text = "A copper bird in snow";
+  await prompt.fill(text);
+  await finishTyping(page);
+  await expect(prompt).toHaveValue(text);
+  await page.getByRole("button", { name: "Generate Image", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1].input).toMatchObject({
     denoise: 0.65,

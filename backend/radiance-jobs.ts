@@ -57,7 +57,6 @@ type RadianceBody = Parameters<typeof customWorkflowGraph>[0] & {
   startedAt?: number;
   referenceAssets?: (Reference | null)[];
   audioGuide?: { assetId: string; frame?: number };
-  autoUpscale?: { quality?: string } | null;
 };
 type PreparedReference = NonNullable<Parameters<typeof videoRequest>[1]>[number];
 type RadianceJournal = {
@@ -540,20 +539,9 @@ async function runRadiance(
     // Radiance derives each image's seed from its position in the request.
     const seed = Number(record.values?.seed);
     const imageSeed = !record.video && Number.isInteger(seed) ? BigInt(seed) : null;
-    const autoUpscale = record.body.autoUpscale;
     const delivered = outputs.map((output, index) => ({
       ...output,
       ...(imageSeed === null ? {} : { seed: String(imageSeed + BigInt(index)) }),
-      ...(autoUpscale
-        ? {
-            upscale: {
-              status: "failed",
-              quality: autoUpscale.quality,
-              progress: null,
-              error: "Smart upscale needs a separate ComfyUI run. Choose Upscale on this result.",
-            },
-          }
-        : {}),
     }));
     await writeCivitaiParameters(delivered, record.body);
     warmNewOutputs(outputs);

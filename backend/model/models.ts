@@ -97,6 +97,18 @@ export type ModelProfile = Omit<
   recipe?: NonNullable<ProfileView["recipe"]> & { adapters: string[] };
 };
 
+/** Weight names used by the profile and its individual backend graphs. */
+export function profileModelFiles(
+  profile: Pick<ModelProfile, "backendOptions" | "baseModel" | "defaults" | "model">,
+) {
+  return [
+    profile,
+    ...(profile.backendOptions ?? []).flatMap(({ profile }) => (profile ? [profile] : [])),
+  ]
+    .flatMap(({ defaults, model, baseModel }) => [defaults?.model, model, baseModel])
+    .filter((name): name is string => typeof name === "string" && Boolean(name));
+}
+
 function modelBasename(name: unknown = "") {
   return String(name).split(/[\\/]/).pop() || String(name);
 }
@@ -391,11 +403,13 @@ export function inferModels(
     includeUnavailableBackends = false,
     loras = optionsFor<string>(info, "LoraLoader", "lora_name"),
     profileBackends = {},
+    workflows,
   }: {
     configuredOnly?: boolean;
     includeUnavailableBackends?: boolean;
     loras?: string[];
     profileBackends?: Partial<Record<string, string>>;
+    workflows?: ReturnType<typeof loadCustomWorkflows>;
   } = {},
 ) {
   const missingCoreImageNodes = missingNodes(info, [
@@ -708,7 +722,7 @@ export function inferModels(
     return profile;
   };
 
-  for (const listed of loadCustomWorkflows()) {
+  for (const listed of workflows ?? loadCustomWorkflows()) {
     if (usesGrokMedia(listed)) continue;
     if (incomplete && !listed.backendIds?.length) continue;
     const variants = new Map(

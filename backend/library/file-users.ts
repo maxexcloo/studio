@@ -2,17 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { userWorkflowsDir } from "../custom-workflows.ts";
+import { type ModelProfile, profileModelFiles } from "../model/models.ts";
 import { dataDir } from "../persistence/data-dir.ts";
 import { runtimeDatabase } from "../persistence/runtime.ts";
-
-type ModelProfile = {
-  id: string;
-  label?: string;
-  displayName?: string;
-  model?: string;
-  baseModel?: string;
-  defaults?: { model?: string };
-};
 
 /** Each saved profile definition: its name, declared family and text. */
 export async function profileDefinitions() {
@@ -41,11 +33,11 @@ export async function profileDefinitions() {
 
 /**
  * What still uses a model file, so an update removes the old one only when nothing does
- * (Decision 4). `presetModels` is model/catalogue.ts's.
+ * (Decision 4).
  */
 export async function modelFileReferences(
   { file }: { file?: string },
-  presetModels: () => Promise<{ profiles?: ModelProfile[] }>,
+  catalogueModels: () => Promise<{ profiles?: ModelProfile[] }>,
   { includePresets = true } = {},
 ) {
   if (!file) return [];
@@ -53,11 +45,8 @@ export async function modelFileReferences(
   const users = (await profileDefinitions())
     .filter((definition) => definition.text.includes(quoted))
     .map((definition) => `the ${definition.name} profile`);
-  for (const profile of (await presetModels().catch(() => ({ profiles: [] }))).profiles || []) {
-    if (
-      [profile.defaults?.model, profile.model, profile.baseModel].includes(file) &&
-      !users.includes(`the ${profile.id} profile`)
-    )
+  for (const profile of (await catalogueModels().catch(() => ({ profiles: [] }))).profiles || []) {
+    if (profileModelFiles(profile).includes(file) && !users.includes(`the ${profile.id} profile`))
       users.push(`the ${profile.displayName || profile.label || profile.id} profile`);
   }
   if (!includePresets) return users;
