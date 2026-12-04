@@ -296,13 +296,7 @@ export function FilterChips({
       )}
       {children}
       {onClear && chips.length > 1 && (
-        <Button
-          {...chipProps}
-
-          variant="subtle"
-          color="gray"
-          onClick={onClear}
-        >
+        <Button {...chipProps} variant="subtle" color="gray" onClick={onClear}>
           Clear Filters
         </Button>
       )}

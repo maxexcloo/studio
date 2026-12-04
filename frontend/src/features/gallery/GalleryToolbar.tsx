@@ -194,7 +194,14 @@ export function GalleryToolbar<Sort extends string>({
     </FilterChips>
   );
   const row = (
-    <Group ref={toolbar} gap="xs" mih={44} wrap="nowrap" className={classes.mode}>
+    <Group
+      ref={toolbar}
+      gap="xs"
+      mih={44}
+      wrap={phoneSearch ? "wrap" : "nowrap"}
+      className={classes.mode}
+      data-search-open={phoneSearch || undefined}
+    >
       {view}
       {phone
         ? !phoneSearch && (

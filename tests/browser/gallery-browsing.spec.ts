@@ -652,6 +652,7 @@ test("Opening phone gallery search keeps active filter chips and their actions",
   await page.getByRole("button", { name: "Search Gallery", exact: true }).click();
   const search = page.getByRole("textbox", { name: "Search Gallery", exact: true });
   await search.fill("Browse");
+  await expect(search).toBeInViewport({ ratio: 1 });
   for (const label of ["Today", "Liked", "Viewed", "Landscape"]) {
     await expect(
       activeFilters.getByRole("button", { name: `Remove ${label} Filter`, exact: true }),
@@ -710,6 +711,30 @@ test("Returning to a warm gallery shows its remembered tiles without a scroll fl
       });
     });
   expect(restored).toEqual({ top: saved, showsTiles: true });
+});
+
+test("Closing Settings keeps the Gallery at its current scroll position", async ({ page }) => {
+  const state = await fixtures(page);
+  state.gallery.push(...results(90));
+  await page.goto("/images");
+  await expect(
+    page.getByRole("button", { name: "Open image: Browse Result 0", exact: true }),
+  ).toBeVisible();
+  const saved = await page.evaluate(() => {
+    window.scrollTo(0, 1600);
+    return window.scrollY;
+  });
+  expect(saved).toBeGreaterThan(0);
+
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  const close = page.getByRole("button", { name: "Close Settings", exact: true });
+  await expect(close).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(saved);
+  await close.click();
+  await expect(close).toBeHidden();
+  await expect(page).toHaveURL(/\/images$/);
+  expect(await page.evaluate(() => window.scrollY)).toBe(saved);
 });
 
 test("The installed phone gallery toolbar stays attached when the header inset changes", async ({

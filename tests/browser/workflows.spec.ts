@@ -7,6 +7,7 @@ import {
   image,
   pressGenerate,
   profiles,
+  serveDream,
   serveRetries,
   stamp,
 } from "./fixtures";
@@ -15,6 +16,7 @@ test("Settings restores a section scrolled immediately before navigation @shared
   page,
 }) => {
   await fixtures(page);
+  await serveDream(page);
   await page.setViewportSize({ width: 1250, height: 620 });
   await page.goto("/settings#dream");
   await expect(page.getByText("Pause After Unseen", { exact: true })).toBeVisible();
