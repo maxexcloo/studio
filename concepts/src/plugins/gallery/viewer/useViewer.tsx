@@ -38,7 +38,6 @@ export function useViewer({ index, items, library, onIndexChange, onOpenChange }
   const showDetails = () => viewer.current?.showPanel();
   const actions = useItemActions(item, {
     close,
-    comparing,
     library,
     onCompare: () =>
       other ? setComparing(!comparing) : toast({ title: "Nothing to compare this with yet." }),
@@ -63,12 +62,15 @@ export function useViewer({ index, items, library, onIndexChange, onOpenChange }
     <VideoBar itemId={item.id} onSoundChange={setSound} sound={sound} video={video} />
   );
 
-  const detailsPanel = <Details item={item} onLeave={close} onSelect={select} />;
+  /** The details panel; `strips` off where the concept shows the set and versions itself. */
+  const details = (strips = true) => (
+    <Details item={item} onLeave={close} onSelect={select} strips={strips} />
+  );
 
   return {
     actions,
     comparing,
-    detailsPanel,
+    details,
     go,
     item,
     select,

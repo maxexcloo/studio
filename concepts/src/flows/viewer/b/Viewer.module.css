@@ -30,6 +30,13 @@
   text-align: center;
 }
 
+/* A mouse opens the ring with a right-click, as everywhere on the desktop, so needs no hint. */
+@media not (pointer: coarse) {
+  .hint {
+    display: none;
+  }
+}
+
 /* The kit Viewer's panel shows details here, so the Details toggle steps aside. */
 @media (width >= 900px), (orientation: landscape) and (height <= 500px) {
   .narrow {

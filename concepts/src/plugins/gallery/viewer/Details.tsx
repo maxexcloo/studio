@@ -11,10 +11,12 @@ type DetailsProps = {
   /** Leaves the viewer for another space. */
   onLeave: () => void;
   onSelect: (item: MediaItem) => void;
+  /** Shows the set and versions strips. */
+  strips: boolean;
 };
 
 /** Prompt, model, settings, the set it came from, what it was made from and what was made from it. */
-export function Details({ item, onLeave, onSelect }: DetailsProps) {
+export function Details({ item, onLeave, onSelect, strips }: DetailsProps) {
   const host = useHost();
   const generation = generationOf(item);
   const lineage = lineageOf(item);
@@ -25,7 +27,7 @@ export function Details({ item, onLeave, onSelect }: DetailsProps) {
     if (next) onSelect(next);
   };
   const reuse = () => {
-    host.setPrompt(generation.prompt);
+    host.setPrompt(generation.prompt, "imagine");
     onLeave();
     host.go("imagine");
   };
@@ -35,9 +37,7 @@ export function Details({ item, onLeave, onSelect }: DetailsProps) {
       <Stack gap={3}>
         <p className={styles.prompt}>{generation.prompt}</p>
         <Stack direction="row" gap={2} wrap>
-          <Button icon="imagine" onPress={reuse}>
-            Use Prompt
-          </Button>
+          <Button onPress={reuse}>Use Prompt</Button>
           <Button
             onPress={() => void navigator.clipboard?.writeText(generation.prompt)}
             variant="plain"
@@ -46,7 +46,7 @@ export function Details({ item, onLeave, onSelect }: DetailsProps) {
           </Button>
         </Stack>
       </Stack>
-      {generation.items.length > 1 && (
+      {strips && generation.items.length > 1 && (
         <FormGroup title={`This Set · ${generation.items.length} Results`}>
           <div className={styles.strip}>
             <ThumbnailStrip
@@ -58,7 +58,7 @@ export function Details({ item, onLeave, onSelect }: DetailsProps) {
           </div>
         </FormGroup>
       )}
-      {(lineage.length > 0 || edits.length > 0) && (
+      {strips && (lineage.length > 0 || edits.length > 0) && (
         <FormGroup title="Versions">
           {lineage.length > 0 && <FormRow detail="Made from these, oldest first" label="Lineage" />}
           {lineage.length > 0 && (

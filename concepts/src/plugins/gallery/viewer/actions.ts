@@ -1,10 +1,11 @@
 import { useHost, useRegistry } from "@/core";
-import { type IconName, type MenuAction, toast } from "@/kit";
+import { type ActionId, type MenuAction, menuAction, toast } from "@/kit";
 import type { MediaItem } from "@/media/catalogue";
 
 import type { Library } from "./types";
 
-export type ActionId =
+type ViewerActionId = Extract<
+  ActionId,
   | "animate"
   | "compare"
   | "delete"
@@ -14,25 +15,24 @@ export type ActionId =
   | "edit"
   | "iterate"
   | "like"
-  | "share";
+  | "share"
+>;
 
-const icons: Record<ActionId, IconName> = {
-  animate: "play",
-  compare: "compare",
-  delete: "trash",
-  details: "info",
-  dislike: "dislike",
-  download: "download",
-  edit: "edit",
-  iterate: "imagine",
-  like: "like",
-  share: "share",
-};
+/** The More menu every viewer shows, in order; plugin extras follow and Delete comes last. */
+const MENU: ViewerActionId[] = [
+  "details",
+  "compare",
+  "iterate",
+  "animate",
+  "edit",
+  "share",
+  "download",
+  "dislike",
+];
 
 type Options = {
   /** Leaves the viewer, e.g. to move to another space. */
   close: () => void;
-  comparing: boolean;
   library: Library;
   /** Viewer-owned modes. */
   onCompare: () => void;
@@ -59,7 +59,7 @@ export function useItemActions(item: MediaItem, options: Options) {
     });
   };
 
-  const builtIn: Record<ActionId, () => void> = {
+  const builtIn: Record<ViewerActionId, () => void> = {
     animate: () =>
       toast({ title: `Animating “${item.title}”. The video joins this set when it is ready.` }),
     compare: options.onCompare,
@@ -71,7 +71,7 @@ export function useItemActions(item: MediaItem, options: Options) {
     },
     download: () => void runPlugin("download"),
     edit: () => {
-      host.setPrompt(`Edit “${item.title}”: `);
+      host.setPrompt(`Edit “${item.title}”: `, "imagine");
       close();
       host.go("imagine");
     },
@@ -87,40 +87,18 @@ export function useItemActions(item: MediaItem, options: Options) {
     },
   };
 
-  const labels: Record<ActionId, string> = {
-    animate: item.kind === "video" ? "Extend Video" : "Animate",
-    compare: options.comparing ? "Stop Comparing" : "Compare",
-    delete: "Delete",
-    details: "Details",
-    dislike: rating === -1 ? "Remove Dislike" : "Dislike",
-    download: "Download",
-    edit: "Edit",
-    iterate: "Iterate in Imagine",
-    like: rating === 1 ? "Unlike" : "Like",
-    share: "Share",
-  };
+  const extras = itemActions.filter((action) => !(action.id in builtIn));
 
-  const extras = itemActions.filter((action) => !["download", "iterate"].includes(action.id));
-
-  /** One built-in as a Menu or RadialMenu action. */
-  const action = (id: ActionId): MenuAction => ({
-    destructive: id === "delete",
-    icon: icons[id],
-    id,
-    label: labels[id],
-  });
-
-  /** A Menu of the given built-ins (in order) plus plugin extras, with Delete last. */
-  const menu = (ids: ActionId[]): MenuAction[] => [
-    ...ids.filter((id) => id !== "delete").map(action),
+  const menu: MenuAction[] = [
+    ...MENU.map((id) => menuAction(id)),
     ...extras.map((extra) => ({ icon: extra.icon, id: extra.id, label: extra.title })),
-    ...(ids.includes("delete") ? [{ ...action("delete"), section: true }] : []),
+    menuAction("delete", { destructive: true, section: true }),
   ];
 
   const run = (id: string) => {
-    if (id in builtIn) builtIn[id as ActionId]();
+    if (id in builtIn) builtIn[id as ViewerActionId]();
     else void runPlugin(id);
   };
 
-  return { action, menu, rating, run };
+  return { menu, rating, run };
 }

@@ -1,11 +1,13 @@
 import { type KeyboardEvent, useState } from "react";
 
 import {
+  type ActionId,
+  actionProps,
   Button,
   IconButton,
   IconToggle,
-  Media,
   Menu,
+  menuAction,
   PromptBar,
   State,
   ThumbnailStrip,
@@ -18,12 +20,12 @@ import { useViewer } from "@/plugins/gallery/viewer/useViewer";
 
 import styles from "./Viewer.module.css";
 
-type Kind = "animate" | "edit" | "remix";
+type Kind = Extract<ActionId, "animate" | "edit" | "vary">;
 
-const KINDS: { id: Kind; label: string; placeholder: string }[] = [
-  { id: "edit", label: "Edit", placeholder: "Change something: make it night" },
-  { id: "remix", label: "Remix", placeholder: "Same idea, new take: add rain" },
-  { id: "animate", label: "Animate", placeholder: "Describe the motion: slow push in" },
+const KINDS: { id: Kind; placeholder: string }[] = [
+  { id: "edit", placeholder: "Describe the change" },
+  { id: "vary", placeholder: "Describe a new take" },
+  { id: "animate", placeholder: "Describe the motion" },
 ];
 
 /** Escape in the prompt leaves the prompt, not the viewer. */
@@ -38,12 +40,10 @@ export default function ViewerC(props: ViewerProps) {
   const viewer = useViewer(props);
   const { actions, item } = viewer;
   const [kind, setKind] = useState<Kind>("edit");
-  const [peek, setPeek] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const generation = generationOf(item);
   const family = [...lineageOf(item), ...generation.items, ...editsOf(item)];
-  const { parent } = generation;
 
   // Synthetic: a sample result stands in for the new version, then the viewer moves to it.
   const make = (instruction: string) => {
@@ -70,22 +70,19 @@ export default function ViewerC(props: ViewerProps) {
             onPress={() => setKind(entry.id)}
             variant={entry.id === kind ? "secondary" : "plain"}
           >
-            {entry.label}
+            {actionProps(entry.id).label}
           </Button>
         ))}
         pending={pending !== null}
         placeholder={current?.placeholder ?? ""}
         tools={
           <Menu
-            actions={[
-              { id: "reuse", label: "Start From Its Prompt" },
-              { id: "iterate", label: "Open in Imagine" },
-            ]}
+            actions={[{ id: "reuse", label: "Start From Its Prompt" }, menuAction("iterate")]}
             onAction={(id) =>
               id === "reuse" ? setPrompt(generation.prompt) : actions.run("iterate")
             }
           >
-            <IconButton icon="plus" label="Prompt Tools" />
+            <IconButton icon="plus" label="Composer Tools" />
           </Menu>
         }
         value={prompt}
@@ -115,77 +112,46 @@ export default function ViewerC(props: ViewerProps) {
   );
 
   return (
-    <>
-      <Viewer
-        actions={() => (
-          <>
-            {parent && (
-              <IconButton
-                icon="undo"
-                label="Hold to See What It Was Made From"
-                onPressEnd={() => setPeek(false)}
-                onPressStart={() => setPeek(true)}
-                tone="media"
-              />
-            )}
-            <IconToggle
-              icon="like"
-              isSelected={actions.rating === 1}
-              label="Like"
-              onChange={() => actions.run("like")}
-              tone="media"
-            />
-            <Menu
-              actions={actions.menu([
-                "details",
-                "compare",
-                "share",
-                "download",
-                "dislike",
-                "delete",
-              ])}
-              onAction={actions.run}
-            >
-              <IconButton icon="more" label="More Actions" tone="media" />
-            </Menu>
-          </>
-        )}
-        footer={() => (
-          <>
-            {viewer.videoBar}
-            <div className={styles.narrow}>
-              {versions}
-              {composer}
-            </div>
-          </>
-        )}
-        index={props.index}
-        isOpen={props.isOpen}
-        items={props.items}
-        onIndexChange={viewer.go}
-        onOpenChange={props.onOpenChange}
-        origin={props.origin}
-        ref={viewer.viewer}
-        panel={() => (
-          <div className={styles.aside}>
-            <div className={styles.wide}>
-              {versions}
-              {composer}
-            </div>
-            {viewer.detailsPanel}
+    <Viewer
+      actions={() => (
+        <>
+          <IconToggle
+            {...actionProps("like")}
+            isSelected={actions.rating === 1}
+            onChange={() => actions.run("like")}
+            tone="media"
+          />
+          <Menu actions={actions.menu} onAction={actions.run}>
+            <IconButton {...actionProps("more")} tone="media" />
+          </Menu>
+        </>
+      )}
+      footer={() => (
+        <>
+          {viewer.videoBar}
+          <div className={styles.narrow}>
+            {versions}
+            {composer}
           </div>
-        )}
-        renderSlide={(entry, state) => (
-          <div className={styles.media}>
-            {viewer.slide(entry, state)}
-            {state.active && peek && parent && (
-              <div className={styles.peek}>
-                <Media active fit="contain" item={parent} quality="full" />
-              </div>
-            )}
+        </>
+      )}
+      index={props.index}
+      isOpen={props.isOpen}
+      items={props.items}
+      onIndexChange={viewer.go}
+      onOpenChange={props.onOpenChange}
+      origin={props.origin}
+      ref={viewer.viewer}
+      panel={() => (
+        <div className={styles.aside}>
+          <div className={styles.wide}>
+            {versions}
+            {composer}
           </div>
-        )}
-      />
-    </>
+          {viewer.details(false)}
+        </div>
+      )}
+      renderSlide={viewer.slide}
+    />
   );
 }
