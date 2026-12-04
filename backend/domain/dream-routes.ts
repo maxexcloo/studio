@@ -1,4 +1,5 @@
 import {
+  type DreamResponse,
   type PairVerdict,
   dreamDefaults,
   dreamPairSides,
@@ -64,7 +65,7 @@ export function registerDreamRoutes(
       ...(usage.images !== today.images || usage.videos !== today.videos ? { usage } : {}),
       locked: dream.locked(),
       ...dream.status(ownerId, daily),
-    };
+    } satisfies DreamResponse<object>;
   };
   /**
    * A Dream route, for an account with Dream only. Any successful POST that leaves the deck nearly

@@ -11,6 +11,7 @@ import {
   type DreamPassReason,
   type DreamResultSet,
   type DreamSettings,
+  type DreamStatus,
   type KeepCount,
   type KeepRates,
   type PairAxis,
@@ -370,7 +371,6 @@ const unreachable = (what: string, reach: Reach) =>
   reach === "parked"
     ? `${what} is stopped: an administrator can start it in Settings › Workers.`
     : `${what} is offline.`;
-export type DreamStatus = "off" | "paused" | "waiting" | "generating" | "capped" | "unavailable";
 type DreamAttempt = {
   status: DreamStatus;
   reason?: string;
