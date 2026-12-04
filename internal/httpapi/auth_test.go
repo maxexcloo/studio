@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -93,7 +94,7 @@ func TestOIDCCookieSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewTLSServer(httpapi.API{Auth: service, DB: db, Events: events.New(), PublicURL: "https://studio.example"}.Handler())
+	server := httptest.NewTLSServer(httpapi.API{Auth: service, DB: db, Queue: queue.New(t.Context(), db, nil, nil, nil), Events: events.New(), PublicURL: "https://studio.example"}.Handler())
 	defer server.Close()
 	client := server.Client()
 	client.Jar, err = cookiejar.New(nil)

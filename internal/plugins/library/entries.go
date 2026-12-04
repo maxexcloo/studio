@@ -1,0 +1,154 @@
+package library
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+const modelKind = "models"
+const presetKind = "presets"
+const peopleKind = "people"
+
+var errConflict = errors.New("this Library record changed since it was loaded")
+var errInvalid = errors.New("provide a name and valid Library data")
+
+type Entry struct {
+	Owner       int64           `json:"-"`
+	Kind        string          `json:"kind"`
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	Data        json.RawMessage `json:"data"`
+	Uncensored  bool            `json:"uncensored"`
+	Version     int64           `json:"version"`
+}
+
+const fields = "owner_id,kind,id,name,description,data,uncensored,version"
+
+func scope(kind string, account store.Account) (int64, bool) {
+	switch kind {
+	case modelKind, "styles", "guides", "templates", "shared-presets":
+		return 0, true
+	case "loras":
+		return 0, account.Access.Features["loras"]
+	case "profiles":
+		return 0, account.Role == store.Administrator
+	case presetKind:
+		return account.ID, true
+	case peopleKind:
+		return account.ID, account.Access.Features["characters"]
+	default:
+		return 0, false
+	}
+}
+
+func scan(row interface{ Scan(...any) error }) (Entry, error) {
+	var e Entry
+	var raw string
+	err := row.Scan(&e.Owner, &e.Kind, &e.ID, &e.Name, &e.Description, &raw, &e.Uncensored, &e.Version)
+	e.Data = json.RawMessage(raw)
+	return e, err
+}
+
+func entries(ctx context.Context, db *store.Store, owner int64, kind, query, after string, uncensored bool, limit int) ([]Entry, error) {
+	items := []Entry{}
+	err := db.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT "+fields+` FROM library_items WHERE owner_id=? AND kind=? AND id>?
+			AND (uncensored=0 OR ?) AND (?='' OR instr(lower(name || ' ' || description || ' ' || data),lower(?))>0)
+			ORDER BY id LIMIT ?`, owner, kind, after, uncensored, query, query, limit)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			e, err := scan(rows)
+			if err != nil {
+				return err
+			}
+			items = append(items, e)
+		}
+		return rows.Err()
+	})
+	return items, err
+}
+
+func get(ctx context.Context, db *store.Store, owner int64, kind, id string) (Entry, error) {
+	var e Entry
+	err := db.Read(ctx, func(tx *sql.Tx) error {
+		var err error
+		e, err = scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM library_items WHERE owner_id=? AND kind=? AND id=?", owner, kind, id))
+		return err
+	})
+	return e, err
+}
+
+func save(ctx context.Context, tx *sql.Tx, e Entry) (Entry, error) {
+	var result Entry
+	var err error
+	if e.Version == 0 {
+		result, err = scan(tx.QueryRowContext(ctx, `INSERT INTO library_items VALUES (?,?,?,?,?,?,?,1)
+			ON CONFLICT(owner_id,kind,id) DO NOTHING RETURNING `+fields,
+			e.Owner, e.Kind, e.ID, e.Name, e.Description, string(e.Data), e.Uncensored))
+	} else {
+		result, err = scan(tx.QueryRowContext(ctx, `UPDATE library_items SET name=?,description=?,data=?,uncensored=?,version=version+1
+			WHERE owner_id=? AND kind=? AND id=? AND version=? RETURNING `+fields,
+			e.Name, e.Description, string(e.Data), e.Uncensored, e.Owner, e.Kind, e.ID, e.Version))
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return result, errConflict
+	}
+	if err == nil && result.Kind == modelKind && result.Uncensored {
+		_, err = tx.ExecContext(ctx, "INSERT OR IGNORE INTO restricted_models VALUES (?)", result.ID)
+	}
+	return result, err
+}
+
+func validate(ctx context.Context, db *store.Store, e *Entry) error {
+	e.Name = strings.TrimSpace(e.Name)
+	var object map[string]json.RawMessage
+	if e.ID == "" || len(e.ID) > 256 || e.Version < 0 || e.Name == "" || len(e.Name) > 160 ||
+		len(e.Description) > 16<<10 || json.Unmarshal(e.Data, &object) != nil || object == nil {
+		return errInvalid
+	}
+	switch e.Kind {
+	case presetKind, "shared-presets":
+		var preset struct {
+			Model string `json:"model"`
+		}
+		if json.Unmarshal(e.Data, &preset) != nil || strings.TrimSpace(preset.Model) == "" {
+			return errInvalid
+		}
+	case modelKind:
+		var settings modelData
+		if json.Unmarshal(e.Data, &settings) != nil || (settings.Kind != "image" && settings.Kind != "video" && settings.Kind != "chat") {
+			return errInvalid
+		}
+		for key := range settings.Defaults {
+			switch key {
+			case "size", "num_inference_steps", "negative_prompt", "seed", "n", "seconds", "guidance_scale", "true_cfg_scale", "sampler", "scheduler", "output_format", "quality", "background":
+			default:
+				return errInvalid
+			}
+		}
+	case peopleKind:
+		var refs struct{ ReferenceIDs []int64 }
+		if json.Unmarshal(e.Data, &refs) != nil || len(refs.ReferenceIDs) > 12 {
+			return errInvalid
+		}
+		for _, id := range refs.ReferenceIDs {
+			m, err := db.Media(ctx, e.Owner, id)
+			if errors.Is(err, sql.ErrNoRows) || (err == nil && (m.DeletedAt != nil || m.Kind != "image")) {
+				return errInvalid
+			}
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

@@ -14,38 +14,16 @@ import (
 )
 
 func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	models, err := a.Radiance.Models(r.Context())
+	models, err := a.Radiance.Catalogue(r.Context(), a.DB, session.Account)
 	if err != nil {
 		problem(w, http.StatusBadGateway, "Could not load models from Radiance")
 		return
 	}
-	if session.Account.Access.AllModels && session.Account.Access.Features["uncensoredModels"] {
-		send(w, http.StatusOK, models)
-		return
+	cards := make([]json.RawMessage, 0, len(models))
+	for _, model := range models {
+		cards = append(cards, model.Card)
 	}
-	var envelope map[string]json.RawMessage
-	var candidates []json.RawMessage
-	if json.Unmarshal(models, &envelope) != nil || envelope == nil || json.Unmarshal(envelope["data"], &candidates) != nil {
-		problem(w, http.StatusBadGateway, "Radiance returned an invalid model catalogue")
-		return
-	}
-	restricted := map[string]bool{}
-	if !session.Account.Access.Features["uncensoredModels"] {
-		restricted, err = a.DB.RestrictedModels(r.Context())
-		if err != nil {
-			internal(w, err)
-			return
-		}
-	}
-	selected := []json.RawMessage{}
-	for _, candidate := range candidates {
-		var model struct{ ID string }
-		if json.Unmarshal(candidate, &model) == nil && session.Account.AllowsModel(model.ID) && !restricted[model.ID] {
-			selected = append(selected, candidate)
-		}
-	}
-	envelope["data"], _ = json.Marshal(selected)
-	send(w, http.StatusOK, envelope)
+	send(w, http.StatusOK, map[string]any{"object": "list", "data": cards})
 }
 
 func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
@@ -72,34 +50,13 @@ func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Sess
 		problem(w, http.StatusBadRequest, "Provide a job kind, model and request object")
 		return
 	}
-	if !session.Account.AllowsModel(input.Model) {
-		problem(w, http.StatusForbidden, "Your group does not grant access to this model")
+	job, err = a.Queue.Admit(r.Context(), session.Account, store.Job{
+		Kind: input.Kind, Model: input.Model, Request: input.Request, ParentID: input.ParentID,
+	})
+	if errors.Is(err, store.ErrModelAccess) || errors.Is(err, queue.ErrAdapterAccess) {
+		problem(w, http.StatusForbidden, err.Error())
 		return
 	}
-	if !session.Account.Access.Features["uncensoredModels"] {
-		restricted, err := a.DB.RestrictedModel(r.Context(), input.Model)
-		if err != nil {
-			internal(w, err)
-			return
-		}
-		if restricted {
-			problem(w, http.StatusForbidden, "Your account does not have access to uncensored models")
-			return
-		}
-	}
-	if !session.Account.Access.Features["loras"] {
-		var params map[string]json.RawMessage
-		_ = json.Unmarshal(input.Request, &params)
-		var prompt string
-		_ = json.Unmarshal(params["prompt"], &prompt)
-		if hasAdapter(params["lora"]) || hasAdapter(params["loras"]) || strings.Contains(strings.ToLower(prompt), "<lora:") {
-			problem(w, http.StatusForbidden, "Your account does not have access to LoRAs")
-			return
-		}
-	}
-	job, err = a.Queue.Create(r.Context(), store.Job{
-		AccountID: session.Account.ID, Kind: input.Kind, Model: input.Model, Request: input.Request, ParentID: input.ParentID,
-	})
 	if errors.Is(err, queue.ErrUnknownKind) {
 		problem(w, http.StatusBadRequest, "Unknown job kind")
 		return
@@ -165,14 +122,5 @@ func (a API) preview(w http.ResponseWriter, r *http.Request, session auth.Sessio
 	w.Header().Set("Content-Length", strconv.Itoa(len(preview.Data)))
 	if r.Method != http.MethodHead {
 		_, _ = w.Write(preview.Data)
-	}
-}
-
-func hasAdapter(raw json.RawMessage) bool {
-	switch string(raw) {
-	case "", "null", `""`, "[]", "{}":
-		return false
-	default:
-		return true
 	}
 }

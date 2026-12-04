@@ -1,0 +1,168 @@
+package chat
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+//go:embed migrations/*.sql
+var embedded embed.FS
+
+type Plugin struct{}
+type service struct {
+	plugin.Services
+	catalogue map[string]plugin.Tool
+	mu        sync.Mutex
+	stopping  bool
+	wg        sync.WaitGroup
+}
+
+var errModel = errors.New("choose an available Radiance chat model")
+var errRunning = errors.New("a reply is already running in this conversation")
+
+func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
+	if len(settings) != 0 {
+		return plugin.Contribution{}, errors.New("unknown Chat settings")
+	}
+	if deps.Store == nil || deps.Radiance == nil || deps.Queue == nil {
+		return plugin.Contribution{}, errors.New("Chat requires storage, Radiance and the generation queue")
+	}
+	s := &service{Services: deps}
+	s.catalogue = s.tools()
+	migrations, _ := fs.Sub(embedded, "migrations")
+	return plugin.Contribution{
+		Migrations: migrations, Init: s.initial, Tools: s.catalogue,
+		Events: []string{"conversation.changed", "conversation.deleted", "message", "delta", "turn"},
+		Tasks:  []func(context.Context){s.shutdown},
+		Routes: []plugin.Route{
+			{Method: "GET", Path: "/models", Handler: s.models},
+			{Method: "GET", Path: "/conversations", Handler: s.conversations},
+			{Method: "POST", Path: "/conversations", Handler: s.conversations},
+			{Method: "GET", Path: "/conversations/{id}", Handler: s.conversation},
+			{Method: "PUT", Path: "/conversations/{id}", Handler: s.conversation},
+			{Method: "DELETE", Path: "/conversations/{id}", Handler: s.conversation},
+			{Method: "POST", Path: "/conversations/{id}/messages", Handler: s.start},
+			{Method: "GET", Path: "/tools", Handler: s.listTools},
+			{Method: "POST", Path: "/tools/{tool}", Handler: s.callTool},
+		},
+	}, nil
+}
+
+func (s *service) shutdown(ctx context.Context) {
+	<-ctx.Done()
+	s.mu.Lock()
+	s.stopping = true
+	s.mu.Unlock()
+	s.wg.Wait()
+}
+
+func (s *service) model(ctx context.Context, a store.Account, id string) (radiance.Model, error) {
+	if id == "" {
+		return radiance.Model{}, errModel
+	}
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return radiance.Model{}, err
+	}
+	for _, m := range models {
+		if m.ID == id && m.Capabilities.Chat {
+			return m, nil
+		}
+	}
+	return radiance.Model{}, errModel
+}
+
+func respond(w http.ResponseWriter, err error) bool {
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, sql.ErrNoRows):
+		plugin.Problem(w, 404, "Chat record not found")
+	case errors.Is(err, errModel), errors.Is(err, errInput):
+		plugin.Problem(w, 400, err.Error())
+	case errors.Is(err, errRunning):
+		plugin.Problem(w, 409, err.Error())
+	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess):
+		plugin.Problem(w, 403, err.Error())
+	default:
+		var e *radiance.HTTPError
+		if errors.As(err, &e) {
+			plugin.Problem(w, 502, "Radiance could not complete the request")
+		} else {
+			plugin.Internal(w, err)
+		}
+	}
+	return false
+}
+
+func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account) {
+	models, err := s.Radiance.Catalogue(r.Context(), s.Store, a)
+	if !respond(w, err) {
+		return
+	}
+	list := []json.RawMessage{}
+	for _, m := range models {
+		if m.Capabilities.Chat {
+			list = append(list, m.Card)
+		}
+	}
+	plugin.JSON(w, 200, map[string]any{"data": list})
+}
+
+func (s *service) finish(ctx context.Context, a store.Account, c Conversation, last *radiance.ChatMessage, failure error) {
+	if ctx.Err() != nil {
+		ctx = context.WithoutCancel(ctx)
+	}
+	status, message := "idle", ""
+	if failure != nil {
+		status, message = "failed", "Studio could not finish this reply"
+		if errors.Is(failure, context.Canceled) {
+			message = "Studio stopped during this reply"
+		}
+		slog.Warn("Chat reply interrupted", "conversation", c.ID, "error", failure)
+	}
+	var records []Message
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if last != nil {
+			var err error
+			records, err = appendMessages(ctx, tx, c, *last)
+			if err != nil {
+				return err
+			}
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE chat_conversations SET status=?,error=?,updated_at=?
+			WHERE id=? AND account_id=? AND turn=?`, status, message, time.Now().UnixMilli(), c.ID, a.ID, c.Turn)
+		return err
+	})
+	if err != nil {
+		slog.Error("save Chat reply", "conversation", c.ID, "error", err)
+		return
+	}
+	for _, m := range records {
+		s.Publish(a.ID, "message", map[string]any{"conversationId": c.ID, "message": m})
+	}
+	s.Publish(a.ID, "turn", map[string]string{"conversationId": c.ID, "turn": c.Turn, "status": status, "error": message})
+}
+
+func allowedTool(name string, a store.Account, allowGeneration bool) bool {
+	if strings.HasPrefix(name, "generate_") {
+		return allowGeneration
+	}
+	if name == "rewrite_prompt" || name == "suggest_prompt" {
+		return a.Access.Features["promptAssistant"]
+	}
+	return true
+}

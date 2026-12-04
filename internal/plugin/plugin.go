@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -29,11 +30,16 @@ type Plugin interface {
 }
 
 type Services struct {
-	Store   *store.Store
-	Publish func(account int64, event string, payload any) error
+	Context  context.Context
+	Radiance *radiance.Client
+	Queue    *queue.Queue
+	Store    *store.Store
+	Publish  func(account int64, event string, payload any) error
 }
 
 type Contribution struct {
+	Init           func(context.Context) error
+	Defaults       queue.Defaults
 	Routes         []Route
 	Events         []string
 	Migrations     fs.FS
@@ -55,7 +61,7 @@ type Tool struct {
 	Call        func(context.Context, store.Account, json.RawMessage) (any, error)
 }
 
-func Load(ctx context.Context, registered map[string]Plugin, configs map[string]config.Plugin, db *store.Store, hub *events.Hub) (map[string]Contribution, error) {
+func Load(ctx context.Context, registered map[string]Plugin, configs map[string]config.Plugin, services Services, hub *events.Hub) (map[string]Contribution, error) {
 	loaded := make(map[string]Contribution)
 	for _, id := range slices.Sorted(maps.Keys(configs)) {
 		cfg := configs[id]
@@ -67,22 +73,27 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 			return nil, fmt.Errorf("plugins.%s.enabled: plugin is unavailable in this Studio binary", id)
 		}
 		var declared []string
-		part, err := factory.Configure(Services{
-			Store: db,
-			Publish: func(account int64, event string, payload any) error {
-				if !slices.Contains(declared, event) {
-					return fmt.Errorf("plugin %s has no event %s", id, event)
-				}
-				return hub.Publish(account, id+"."+event, payload)
-			},
-		}, cfg.Settings)
+		deps := services
+		deps.Context = ctx
+		deps.Publish = func(account int64, event string, payload any) error {
+			if !slices.Contains(declared, event) {
+				return fmt.Errorf("plugin %s has no event %s", id, event)
+			}
+			return hub.Publish(account, id+"."+event, payload)
+		}
+		part, err := factory.Configure(deps, cfg.Settings)
 		if err != nil {
 			return nil, fmt.Errorf("plugins.%s: %w", id, err)
 		}
 		declared = part.Events
 		if part.Migrations != nil {
-			if err := db.MigratePlugin(ctx, id, part.Migrations); err != nil {
+			if err := services.Store.MigratePlugin(ctx, id, part.Migrations); err != nil {
 				return nil, err
+			}
+		}
+		if part.Init != nil {
+			if err := part.Init(ctx); err != nil {
+				return nil, fmt.Errorf("initialise plugin %s: %w", id, err)
 			}
 		}
 		loaded[id] = part

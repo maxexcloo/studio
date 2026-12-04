@@ -125,3 +125,27 @@ func (s *Store) SetPersonalFeatures(ctx context.Context, id int64, off map[strin
 	})
 	return a, err
 }
+
+var ErrModelAccess = errors.New("your account does not have access to this model")
+
+func (s *Store) CheckModel(ctx context.Context, a Account, model string) error {
+	if !a.AllowsModel(model) {
+		return ErrModelAccess
+	}
+	if a.Access.Features["uncensoredModels"] {
+		return nil
+	}
+	restricted, err := s.RestrictedModel(ctx, model)
+	if err != nil {
+		return err
+	}
+	if restricted {
+		return ErrModelAccess
+	}
+	return nil
+}
+
+func (s *Store) EnabledAccount(ctx context.Context, id int64) (Account, error) {
+	return scanAccount(s.read.QueryRowContext(ctx, "SELECT "+accountFields+
+		" FROM accounts a LEFT JOIN account_groups g ON g.id=a.group_id WHERE a.id=? AND "+enabledAccount, id))
+}

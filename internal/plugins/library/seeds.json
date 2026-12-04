@@ -1,0 +1,48 @@
+[
+  {
+    "kind": "models",
+    "id": "qwen-image-2.1-iq8r",
+    "name": "Qwen Image 2.1",
+    "description": "Text-to-image on a Radiance worker. Match the model ID to the worker's configuration.",
+    "data": {
+      "kind": "image",
+      "defaults": {
+        "size": "1024x1024",
+        "num_inference_steps": 28,
+        "n": 1
+      }
+    }
+  },
+  {
+    "kind": "styles",
+    "id": "apply-requested-change",
+    "name": "Apply Requested Change",
+    "data": {
+      "instruction": "Make the change land clearly: rewrite the words it concerns in place, replacing whatever contradicts it rather than adding beside it, and state the new result in absolute words, since the image model never sees the earlier prompt (\"a red satin dress\", never \"a redder dress\", \"much bigger\" or \"than before\"); where the change is to the person themselves (body, face, hair, clothing, pose), name it where they are first described. Keep every other word as it was and add nothing the change doesn't ask for (no quality, skin or style tags)."
+    }
+  },
+  {
+    "kind": "guides",
+    "id": "appearance-preferences",
+    "name": "Apply Appearance Preferences",
+    "data": {
+      "instruction": "Apply each rule in proportion. If the person asks for realistic imperfections, use the requested traits or a small visible detail such as skin texture, slight asymmetry, or a freckle. Preserve their requested appearance and vary only what the brief leaves open."
+    }
+  },
+  {
+    "kind": "templates",
+    "id": "suggestion-specifics",
+    "name": "Specific Change Suggestions",
+    "data": {
+      "instruction": "First pick out what is particular to this subject and scene: their pose and expression, each piece of their outfit and accessories, the props, the setting's details, the light and the style. Make each choice a concrete revision tied to one of those details. Where useful, replace one named part, remove a distraction, or name a different moment or spatial relationship. Choose changes for this scene instead of filling a quota of clothing, poses or camera settings. Name a material or finish only when the material itself changes."
+    }
+  },
+  {
+    "kind": "templates",
+    "id": "suggestion-context",
+    "name": "Suggestion Context",
+    "data": {
+      "instruction": "Infer useful choices from the current prompt and reference images first; taste is secondary and never replaces the current subject. Preserve identity, species, breed, age, ethnicity and the person's own wording except for the particular change offered. Each option is an independent choice, never a change to apply automatically. Choosing one new detail is the suggestion itself; it gives no permission to change unrelated details. If the typed prompt differs from the source picture or caption, its wording describes the proposed result and the picture is source context only."
+    }
+  }
+]

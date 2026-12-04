@@ -32,6 +32,7 @@ type Queue struct {
 	db        *store.Store
 	files     *media.Files
 	hub       *events.Hub
+	defaults  Defaults
 	providers map[string]Provider
 
 	creating sync.Mutex

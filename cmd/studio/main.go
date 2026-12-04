@@ -20,12 +20,14 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat"
+	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-var plugins = map[string]plugin.Plugin{}
+var plugins = map[string]plugin.Plugin{"library": library.Plugin{}, "chat": chat.Plugin{}}
 
 func main() {
 	if err := run(); err != nil {
@@ -68,19 +70,22 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	enabled, err := plugin.Load(ctx, plugins, cfg.Plugins, db, hub)
-	if err != nil {
-		return err
-	}
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey)
 	providers := queue.RadianceProviders(client, time.Second)
-	plugin.AddProviders(providers, enabled)
 	jobCtx, stopJobs := context.WithCancel(context.Background())
 	jobs := queue.New(jobCtx, db, files, hub, providers)
 	defer func() {
 		stopJobs()
 		jobs.Wait()
 	}()
+	enabled, err := plugin.Load(ctx, plugins, cfg.Plugins, plugin.Services{Store: db, Radiance: client, Queue: jobs}, hub)
+	if err != nil {
+		return err
+	}
+	plugin.AddProviders(providers, enabled)
+	if part, ok := enabled["library"]; ok {
+		jobs.SetDefaults(part.Defaults)
+	}
 	if err := jobs.Resume(); err != nil {
 		return err
 	}

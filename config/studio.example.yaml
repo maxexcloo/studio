@@ -16,6 +16,7 @@ radiance:
   api-key-env: RADIANCE_API_KEY
 
 plugins:
+  # Enable Chat and Library when their API endpoints are needed.
   chat: { enabled: false }
   civitai: { enabled: false }
   cloud: { enabled: false }
