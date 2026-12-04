@@ -1,8 +1,8 @@
 import { Button, Icon, IconButton } from "@/kit";
-
-import { CardView } from "./CardView";
-import { describe, type Dream } from "./engine";
-import { Notice } from "./Notice";
+import { describe } from "@/plugins/dream/cards";
+import { CardView } from "@/plugins/dream/CardView";
+import type { Dream } from "@/plugins/dream/engine";
+import { Notice } from "@/plugins/dream/Notice";
 
 import styles from "./GallerySpace.module.css";
 

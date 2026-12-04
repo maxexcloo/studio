@@ -1,23 +1,16 @@
 import { useRef, useState } from "react";
 
 import { BottomBar, Button, IconButton, Menu, Surface, TopBar } from "@/kit";
+import type { Rating } from "@/plugins/dream/cards";
+import { CardView } from "@/plugins/dream/CardView";
+import { useDream } from "@/plugins/dream/engine";
+import { dreamMenu, runDreamMenu } from "@/plugins/dream/menu";
+import { Notice } from "@/plugins/dream/Notice";
+import { type SheetId, Sheets } from "@/plugins/dream/Sheets";
 
-import { CardView } from "./CardView";
-import { type Rating, type Status, useDream } from "./engine";
-import { Notice } from "./Notice";
-import { type SheetId, Sheets } from "./Sheets";
 import { SwipeCard } from "./SwipeCard";
 
 import styles from "./DreamSpace.module.css";
-
-const PREVIEWS: { id: "exploring" | "learning" | Status; label: string }[] = [
-  { id: "learning", label: "Learning (First Run)" },
-  { id: "exploring", label: "Exploring" },
-  { id: "paused", label: "Paused" },
-  { id: "quota", label: "Quota Reached" },
-  { id: "failed", label: "Failed" },
-  { id: "offline", label: "Offline" },
-];
 
 const HINTS = {
   pair: { down: { icon: "close", label: "Neither" }, up: { icon: "check", label: "Tie" } },
@@ -30,10 +23,10 @@ const HINTS = {
  * horizontal swipes, so verdicts are vertical: throw a card up to keep it, down to pass.
  */
 export default function DreamSpace() {
-  const dream = useDream();
+  const dream = useDream({ buffer: 3 });
   const [sheet, setSheet] = useState<SheetId>();
   const ratings = useRef<Record<string, Rating>>({});
-  const card = dream.queue[0];
+  const card = dream.stream.find((candidate) => !dream.verdicts[candidate.id]);
   const paused = dream.state === "paused";
 
   const swipe = (direction: "down" | "up") => {
@@ -48,12 +41,6 @@ export default function DreamSpace() {
     ratings.current = {};
   };
 
-  const onMenu = (id: string) => {
-    if (id === "settings" || id === "taste") setSheet(id);
-    else if (id === "undo") dream.undo();
-    else dream.preview(id as (typeof PREVIEWS)[number]["id"]);
-  };
-
   return (
     <Surface
       bottom={
@@ -64,11 +51,11 @@ export default function DreamSpace() {
                 {dream.toast?.text ?? dream.phase}
               </strong>
               <span>
-                {dream.made} of {dream.limit} today · {dream.kept} kept
+                {dream.made} of {dream.limit} today · {dream.kept.length} kept
                 {dream.making ? " · making the next one" : ""}
               </span>
             </button>
-            <Button isDisabled={!dream.canUndo} onPress={dream.undo} variant="plain">
+            <Button isDisabled={!dream.canUndo} onPress={() => dream.undo()} variant="plain">
               Undo
             </Button>
           </div>
@@ -79,19 +66,7 @@ export default function DreamSpace() {
       top={
         <TopBar
           actions={
-            <Menu
-              actions={[
-                { icon: "settings", id: "settings", label: "Dream Settings" },
-                { icon: "sparkle", id: "taste", label: "Learnt From You" },
-                { id: "undo", label: "Undo Last Verdict" },
-                ...PREVIEWS.map((preview, index) => ({
-                  id: preview.id,
-                  label: `Preview: ${preview.label}`,
-                  section: index === 0,
-                })),
-              ]}
-              onAction={onMenu}
-            >
+            <Menu actions={dreamMenu} onAction={(id) => runDreamMenu(id, dream, setSheet)}>
               <IconButton icon="more" label="Dream Menu" tone="media" />
             </Menu>
           }

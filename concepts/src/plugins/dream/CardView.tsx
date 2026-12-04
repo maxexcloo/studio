@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { Button, IconButton, Media, Viewer } from "@/kit";
 
-import type { Card, Outcome, Rating } from "./engine";
+import type { Card, Outcome, Rating } from "./cards";
 
 import styles from "./CardView.module.css";
 

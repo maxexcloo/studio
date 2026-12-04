@@ -3,21 +3,13 @@ import { useState } from "react";
 import { ItemActions } from "@/core";
 import { Button, Grid, IconButton, Menu, Surface, TopBar, Viewer } from "@/kit";
 import { catalogue } from "@/media/catalogue";
+import { useDream } from "@/plugins/dream/engine";
+import { dreamMenu, runDreamMenu } from "@/plugins/dream/menu";
+import { type SheetId, Sheets } from "@/plugins/dream/Sheets";
 
-import { type Status, useDream } from "./engine";
 import { ForYou } from "./ForYou";
-import { type SheetId, Sheets } from "./Sheets";
 
 import styles from "./GallerySpace.module.css";
-
-const PREVIEWS: { id: "exploring" | "learning" | Status; label: string }[] = [
-  { id: "learning", label: "Learning" },
-  { id: "exploring", label: "Exploring" },
-  { id: "paused", label: "Paused" },
-  { id: "quota", label: "Quota Reached" },
-  { id: "failed", label: "Failed" },
-  { id: "offline", label: "Offline" },
-];
 
 type Tab = "foryou" | "library";
 
@@ -26,22 +18,13 @@ type Tab = "foryou" | "library";
  * the top of the Library straight away.
  */
 export default function GallerySpace() {
-  const dream = useDream();
+  const dream = useDream({ buffer: 3 });
   const [tab, setTab] = useState<Tab>("foryou");
   const [sheet, setSheet] = useState<SheetId>();
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
   // Kept pieces move to the top; the synthetic catalogue already holds them further down.
   const library = [...new Set([...dream.kept, ...catalogue])];
-
-  const onMenu = (id: string) => {
-    if (id === "settings" || id === "taste") setSheet(id);
-    else if (id === "undo") dream.undo();
-    else {
-      setTab("foryou");
-      dream.preview(id as (typeof PREVIEWS)[number]["id"]);
-    }
-  };
 
   return (
     <Surface
@@ -50,17 +33,12 @@ export default function GallerySpace() {
         <TopBar
           actions={
             <Menu
-              actions={[
-                { icon: "settings", id: "settings", label: "Dream Settings" },
-                { icon: "sparkle", id: "taste", label: "Learnt From You" },
-                { id: "undo", label: "Undo Last Verdict" },
-                ...PREVIEWS.map((preview, position) => ({
-                  id: preview.id,
-                  label: `Preview: ${preview.label}`,
-                  section: position === 0,
-                })),
-              ]}
-              onAction={onMenu}
+              actions={dreamMenu}
+              onAction={(id) => {
+                // Previews show in the feed.
+                if (!["settings", "taste", "undo"].includes(id)) setTab("foryou");
+                runDreamMenu(id, dream, setSheet);
+              }}
             >
               <IconButton icon="more" label="Gallery Menu" />
             </Menu>

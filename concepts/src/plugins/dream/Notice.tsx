@@ -2,17 +2,21 @@ import { Button, State } from "@/kit";
 
 import { type Dream, WARM_UP } from "./engine";
 
+export type NoticeCopy = { action: string; description: string; title: string };
+
 type NoticeProps = {
   dream: Dream;
-  /** "page" at the end of the feed; "inline" elsewhere. */
+  /** Replaces the paused copy where pausing means something else, such as an auto mode off. */
+  paused?: NoticeCopy;
+  /** "page" where the stream ends; "inline" over it otherwise. */
   variant: "inline" | "page";
 };
 
 /** Explains every state Dream can be in, what happens next and the one thing to do about it. */
-export function Notice({ dream, variant }: NoticeProps) {
-  const left = dream.ahead;
+export function Notice({ dream, paused, variant }: NoticeProps) {
+  const left = Math.max(0, dream.ahead);
   const ready = left
-    ? ` ${left} ${left === 1 ? "piece is" : "pieces are"} still above to rate.`
+    ? ` ${left} ${left === 1 ? "piece is" : "pieces are"} still waiting to be rated.`
     : "";
   switch (dream.state) {
     case "paused":
@@ -20,12 +24,12 @@ export function Notice({ dream, variant }: NoticeProps) {
         <State
           action={
             <Button onPress={dream.resume} variant="primary">
-              Resume
+              {paused?.action ?? "Resume"}
             </Button>
           }
-          description={`Nothing new is made or counted against today’s limit while paused.${ready}`}
+          description={`${paused?.description ?? "Nothing new is made or counted against today’s limit while paused."}${ready}`}
           kind="paused"
-          title="Dream Is Paused"
+          title={paused?.title ?? "Dream Is Paused"}
           variant={variant}
         />
       );
@@ -63,7 +67,7 @@ export function Notice({ dream, variant }: NoticeProps) {
       if (!dream.making) {
         return (
           <State
-            description="Dream keeps a few unrated pieces ready and makes more as you rate the ones above."
+            description="Dream keeps a few unrated pieces ready and makes more as you rate them."
             kind="empty"
             title="Rate These for More"
           />

@@ -13,10 +13,16 @@ const LEARNT = [
   { detail: "Passed 8 of 9", label: "Busy city scenes" },
 ];
 
-type SheetsProps = { dream: Dream; onClose: () => void; open?: SheetId };
+type SheetsProps = {
+  dream: Dream;
+  onClose: () => void;
+  open?: SheetId;
+  /** The on switch's label and footer, where Dream lives inside another space. */
+  toggle?: { footer: string; label: string };
+};
 
 /** Dream Settings and what Dream has learnt, one step away from the stream. */
-export function Sheets({ dream, onClose, open }: SheetsProps) {
+export function Sheets({ dream, onClose, open, toggle }: SheetsProps) {
   const [videos, setVideos] = useState(true);
   const [images, setImages] = useState(true);
   const onOpenChange = (isOpen: boolean) => !isOpen && onClose();
@@ -31,10 +37,12 @@ export function Sheets({ dream, onClose, open }: SheetsProps) {
         title="Dream Settings"
       >
         <Stack gap={6} padding={4}>
-          <FormGroup footer="Paused, Dream makes nothing and keeps what’s waiting.">
+          <FormGroup
+            footer={toggle?.footer ?? "Paused, Dream makes nothing and keeps what’s waiting."}
+          >
             <Switch
               isSelected={running}
-              label="Dream for You"
+              label={toggle?.label ?? "Dreaming"}
               onChange={(on) => (on ? dream.resume() : dream.pause())}
             />
           </FormGroup>

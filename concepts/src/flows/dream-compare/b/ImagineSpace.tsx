@@ -2,22 +2,29 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Composer } from "@/core";
 import { BottomBar, Button, Icon, IconButton, Menu, Surface, TopBar } from "@/kit";
-
-import { CardView } from "./CardView";
-import { describe, type Status, useDream } from "./engine";
-import { Notice } from "./Notice";
-import { type SheetId, Sheets } from "./Sheets";
+import { describe } from "@/plugins/dream/cards";
+import { CardView } from "@/plugins/dream/CardView";
+import { useDream } from "@/plugins/dream/engine";
+import { dreamMenu, runDreamMenu } from "@/plugins/dream/menu";
+import { Notice, type NoticeCopy } from "@/plugins/dream/Notice";
+import { type SheetId, Sheets } from "@/plugins/dream/Sheets";
 
 import styles from "./ImagineSpace.module.css";
 
-const PREVIEWS: { id: "exploring" | "learning" | Status; label: string }[] = [
-  { id: "learning", label: "Learning" },
-  { id: "exploring", label: "Exploring" },
-  { id: "paused", label: "Dream Off" },
-  { id: "quota", label: "Quota Reached" },
-  { id: "failed", label: "Failed" },
-  { id: "offline", label: "Offline" },
-];
+const IDEA = "Amber Dune at first light";
+/** In Imagine, pausing Dream turns the auto mode off. */
+const OFF: NoticeCopy = {
+  action: "Turn On",
+  description:
+    "Imagine makes only what you ask for. Turned on, Dream keeps adding pieces around your last prompt as you react.",
+  title: "Dream Is Off",
+};
+const TOGGLE = {
+  footer:
+    "On, Imagine keeps making pieces around your last prompt while you react. Off, it makes only what you ask for.",
+  label: "Dream in Imagine",
+};
+
 /** Slides either side of the current one that render, so neighbours are decoded on arrival. */
 const WINDOW = 2;
 
@@ -27,7 +34,7 @@ const WINDOW = 2;
  * moves on by itself. A new prompt re-centres Dream on the new idea.
  */
 export default function ImagineSpace() {
-  const dream = useDream();
+  const dream = useDream({ buffer: 2, idea: IDEA });
   const [sheet, setSheet] = useState<SheetId>();
   const feed = useRef<HTMLDivElement>(null);
   const target = useRef<number>(undefined);
@@ -63,12 +70,6 @@ export default function ImagineSpace() {
     target.current = dream.stream.indexOf(card) + 1;
   };
 
-  const onMenu = (id: string) => {
-    if (id === "settings" || id === "taste") setSheet(id);
-    else if (id === "undo") dream.undo();
-    else dream.preview(id as (typeof PREVIEWS)[number]["id"]);
-  };
-
   return (
     <Surface
       bottom={
@@ -97,19 +98,7 @@ export default function ImagineSpace() {
       top={
         <TopBar
           actions={
-            <Menu
-              actions={[
-                { icon: "settings", id: "settings", label: "Dream Settings" },
-                { icon: "sparkle", id: "taste", label: "Learnt From You" },
-                { id: "undo", label: "Undo Last Verdict" },
-                ...PREVIEWS.map((preview, index) => ({
-                  id: preview.id,
-                  label: `Preview: ${preview.label}`,
-                  section: index === 0,
-                })),
-              ]}
-              onAction={onMenu}
-            >
+            <Menu actions={dreamMenu} onAction={(id) => runDreamMenu(id, dream, setSheet)}>
               <IconButton icon="more" label="Imagine Menu" tone="media" />
             </Menu>
           }
@@ -151,7 +140,7 @@ export default function ImagineSpace() {
             );
           })}
           <div className={styles.slide} data-index={dream.stream.length} data-end>
-            <Notice dream={dream} variant="page" />
+            <Notice dream={dream} paused={OFF} variant="page" />
           </div>
         </div>
         <div className={styles.status}>
@@ -163,7 +152,7 @@ export default function ImagineSpace() {
             </span>
           </button>
           {dream.canUndo && (
-            <Button onPress={dream.undo} variant="plain">
+            <Button onPress={() => dream.undo()} variant="plain">
               Undo
             </Button>
           )}
@@ -174,7 +163,7 @@ export default function ImagineSpace() {
           </div>
         )}
       </div>
-      <Sheets dream={dream} onClose={() => setSheet(undefined)} open={sheet} />
+      <Sheets dream={dream} onClose={() => setSheet(undefined)} open={sheet} toggle={TOGGLE} />
     </Surface>
   );
 }
