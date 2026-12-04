@@ -6,6 +6,7 @@ import hmac
 import json
 import os
 from contextlib import asynccontextmanager
+from copy import deepcopy
 from email import policy
 from email.parser import BytesParser
 from pathlib import Path
@@ -29,15 +30,54 @@ HOP_HEADERS = {
 }
 
 
+def mapping(node):
+    return {key.value: (key, value) for key, value in node.value}
+
+
 def catalogues(configuration):
-    home = yaml.safe_load(configuration)
-    models = home["models"]
-    single = {}
-    for name, model in models.items():
-        if int(model.get("tp", home.get("defaults", {}).get("tp", 1))) == 1:
-            model["cards"] = [0]
-            single[name] = model
-    return home, {**home, "models": single}
+    # Radiance passes YAML scalars to its CLI as text, including `on` and `off`.
+    loader = yaml.SafeLoader(configuration)
+    try:
+        catalogue = loader.get_single_node()
+        sections = mapping(catalogue)
+        models = sections["models"][1]
+        defaults = sections.get("defaults")
+        default_tp = 1
+        if defaults is not None:
+            options = deepcopy(defaults[1])
+            loader.flatten_mapping(options)
+            fields = mapping(options)
+            if "tp" in fields:
+                default_tp = int(fields["tp"][1].value)
+        # Each model needs its own cards, even when other models inherit from it.
+        full = [(name, deepcopy(model)) for name, model in models.value]
+        for _, model in full:
+            loader.flatten_mapping(model)
+    finally:
+        loader.dispose()
+    single = []
+    names = set()
+    for name, model in full:
+        fields = mapping(model)
+        model.value = list(fields.values())
+        tp = int(fields["tp"][1].value) if "tp" in fields else default_tp
+        if tp != 1:
+            continue
+        model.value = [
+            (key, value) for key, value in model.value if key.value != "cards"
+        ]
+        model.value.extend(yaml.compose("cards: [0]", Loader=yaml.SafeLoader).value)
+        single.append((name, model))
+        names.add(name.value)
+        aliases = fields.get("aliases", (None, None))[1]
+        if isinstance(aliases, yaml.SequenceNode):
+            names.update(alias.value for alias in aliases.value)
+        elif aliases is not None:
+            names.add(aliases.value)
+    models.value = full
+    home = yaml.serialize(catalogue, Dumper=yaml.SafeDumper)
+    models.value = single
+    return home, yaml.serialize(catalogue, Dumper=yaml.SafeDumper), names
 
 
 def worker_card():
@@ -50,7 +90,7 @@ def worker_card():
 
 def write_spec(path, specification):
     with NamedTemporaryFile("w", dir=path.parent, delete=False) as temporary:
-        yaml.safe_dump(specification, temporary, sort_keys=False)
+        temporary.write(specification)
     Path(temporary.name).replace(path)
 
 
@@ -140,12 +180,9 @@ class Radiance:
                     break
                 except (ClientError, OSError, ValueError):
                     await asyncio.sleep(1)
-        self.home, self.single = catalogues(self.full_file.read_text())
-        self.single_models = {
-            alias
-            for name, model in self.single["models"].items()
-            for alias in [name, *model.get("aliases", [])]
-        }
+        self.home, self.single, self.single_models = catalogues(
+            self.full_file.read_text()
+        )
         await self.reload(self.home)
         await self.change("home")
 

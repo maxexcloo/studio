@@ -16,7 +16,9 @@ class RadiancePlacementTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         (self.root / "radiance-full.yaml").write_text(
-            "models:\n  single:\n    tp: 1\n    aliases: [chat/single]\n  dual:\n    tp: 2\n"
+            "models:\n  single: &base\n    tp: 1\n    aliases: [chat/single]\n"
+            "    control-vector: off\n  dual:\n    <<: *base\n    tp: 2\n"
+            "    aliases: [chat/dual]\n    control-vector: on\n"
         )
         self.reloads = []
         self.requests = []
@@ -61,6 +63,8 @@ class RadiancePlacementTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_dual_requests_wait_while_one_card_serves_the_upscale(self):
         self.assertEqual(self.reloads[0]["single"]["cards"], [0])
+        self.assertNotIn("cards", self.reloads[0]["dual"])
+        self.assertIn("control-vector: on", (self.root / "radiance.yaml").read_text())
 
         async def chat(model):
             response = await self.client.post(
@@ -71,6 +75,9 @@ class RadiancePlacementTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(self.radiance, "enough_memory", return_value=True):
             async with self.radiance.lease():
                 self.assertEqual(list(self.reloads[-1]), ["single"])
+                self.assertIn(
+                    "control-vector: off", (self.root / "radiance.yaml").read_text()
+                )
                 dual = asyncio.create_task(chat("dual"))
                 self.assertEqual(await chat("chat/single"), {"model": "chat/single"})
                 self.assertEqual(self.requests, ["chat/single"])
