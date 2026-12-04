@@ -14,6 +14,7 @@ import { multiUserRefusal, publicAccountPaths } from "../multi-user-gate.ts";
 import { mediaType, outputMediaPattern } from "../persistence/media-paths.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { routeLabel, step } from "../runtime/event-loop.ts";
+import { outputIndex } from "./job-tracking.ts";
 import { mcpOutputPath } from "./media-output.ts";
 
 export type McpCredential = { token?: string; internal?: boolean };
@@ -39,16 +40,18 @@ type McpRequest = (
 export async function resolveSignedMcpResult(owner: string, jobId: string, index: number) {
   if (!accountAccessForId(owner)?.authenticated) return null;
   const entries = galleryJobItems(jobId, owner);
-  const [item] = filterVisibleGallery(
+  const visible = filterVisibleGallery(
     entries.filter(
       (entry) =>
         entry.ownerId === owner &&
-        entry.index === index &&
+        outputIndex(entry) === index &&
         entry.status === "done" &&
         (!entry.dream || entry.dream.state === "kept"),
     ),
     { disliked: true },
   );
+  // Keep the target of already-working signed links when a legacy row shares their slot.
+  const item = visible.find((entry) => entry.index === index) ?? visible.at(-1);
   if (!item || !mcpOutputPath(item.url)) return null;
   const source = new URL(item.url, "http://localhost");
   const filename = source.searchParams.get("filename") || "";

@@ -21,6 +21,7 @@ import {
   finishTimes,
   galleryJob,
   job,
+  outputIndex,
   pendingOutputs,
   runEstimate,
   settle,
@@ -474,11 +475,10 @@ export class McpMedia {
             item.status === "done" &&
             typeof item.jobId === "string" &&
             item.jobId &&
-            item.index !== undefined &&
             mcpOutputPath(item.url) &&
             [undefined, owner].includes(this.rows.jobOwner(item.jobId))
           )
-            matches.hits.push({ ...item, jobId: item.jobId, index: item.index });
+            matches.hits.push({ ...item, jobId: item.jobId, index: outputIndex(item) });
         }
       }
     }
@@ -601,16 +601,19 @@ export class McpMedia {
   }
   /** Keeps the result numbers Studio gave an owner's items; resolve reads only owned jobs'. */
   noteNumbers(
-    items: readonly ({ jobId?: string; index?: number; number?: number } | null | undefined)[],
+    items: readonly (
+      | { id?: string; jobId?: string; index?: number; number?: number }
+      | null
+      | undefined
+    )[],
   ) {
     for (const item of items)
       if (
         item?.jobId &&
-        item.index !== undefined &&
         item.number &&
-        this.numberOf(item.jobId, item.index) !== item.number
+        this.numberOf(item.jobId, outputIndex(item)) !== item.number
       )
-        this.rows.setNumber(item.jobId, item.index, item.number);
+        this.rows.setNumber(item.jobId, outputIndex(item), item.number);
   }
   /** A job output's result number, if Studio gave it. */
   numberOf(jobId: string, index = 0) {
@@ -669,10 +672,10 @@ export class McpMedia {
     return visible.map((comparison) => {
       const variants = comparison.variants.map(({ jobId, label, item }) => ({
         job_id: jobId,
-        output_index: item?.index ?? 0,
+        output_index: outputIndex(item || {}),
         ref: this.refOf(jobId),
         label,
-        link: this.url(owner, jobId, item?.index ?? 0),
+        link: this.url(owner, jobId, outputIndex(item || {})),
       }));
       const winner = comparison.vote
         ? comparison.variants.findIndex(({ jobId, item }) =>

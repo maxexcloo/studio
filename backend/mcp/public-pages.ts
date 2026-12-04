@@ -1,13 +1,13 @@
 import { imageMimes } from "../../shared/media.ts";
 import type { McpLink } from "../persistence/mcp-ownership.ts";
-import { terminal } from "./job-tracking.ts";
+import { outputIndex, terminal } from "./job-tracking.ts";
 import { mcpOutputPath } from "./media-output.ts";
 import type { McpMedia } from "./media.ts";
 
 type PublicItem = {
   id: string;
   jobId: string;
-  index: number;
+  index?: number;
   number?: number;
   status: string;
   type: "image" | "video";
@@ -92,7 +92,6 @@ export async function publicResultPage(
   const owned = (item?: PublicItem): item is PublicItem =>
     item?.status === "done" &&
     typeof item.jobId === "string" &&
-    Number.isInteger(item.index) &&
     mcpOutputPath(item.url) &&
     media.rows.jobOwner(item.jobId) === owner;
   const caption = (item: PublicItem) =>
@@ -139,7 +138,8 @@ export async function publicResultPage(
       );
       items.push(
         ...(listed || []).filter(
-          (item) => owned(item) && (claims.index === undefined || item.index === claims.index),
+          (item) =>
+            owned(item) && (claims.index === undefined || outputIndex(item) === claims.index),
         ),
       );
     }
@@ -156,7 +156,7 @@ export async function publicResultPage(
     running,
     studio: await media.studioUrl(claims).catch(() => media.publicUrl),
     items: items.map((item) => {
-      const src = media.url(owner, item.jobId, item.index);
+      const src = media.url(owner, item.jobId, outputIndex(item));
       return {
         type: item.type,
         caption: item.caption ?? caption(item),

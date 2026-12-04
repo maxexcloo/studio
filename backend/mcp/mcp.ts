@@ -41,6 +41,7 @@ import { maxGenerationImages } from "./controls.ts";
 import { registerGenerateTools } from "./generate.ts";
 import { createGuideLog } from "./generation-results.ts";
 import { controlInstructions, registerGpuTools } from "./gpu.ts";
+import { outputIndex } from "./job-tracking.ts";
 import { registerManageTools } from "./manage.ts";
 import { McpMedia } from "./media.ts";
 import { createChatChoices, registerProjectTool } from "./project.ts";
@@ -880,9 +881,9 @@ export function registerMcpRoutes(
     endWaits: () => media.endWaits(),
     /** A saved item's public page, which a chat also takes as the result (Chat About This). */
     resultLink(owner: string, item: { id: string; jobId?: string; index?: number }) {
-      if (!item.jobId || item.index === undefined) return media.itemUrl(owner, item.id);
+      if (!item.jobId) return media.itemUrl(owner, item.id);
       media.adopt(owner, media.referenceScope(owner), { jobs: [item.jobId] });
-      return media.pageUrl(owner, item.jobId, item.index);
+      return media.pageUrl(owner, item.jobId, outputIndex(item));
     },
   };
 }
