@@ -289,7 +289,7 @@ export function studioTheme({
             color === "green" && variant === "light"
               ? {
                   "--badge-color":
-                    "light-dark(var(--mantine-color-green-9), var(--mantine-color-green-light-color))",
+                    "light-dark(color-mix(in srgb, var(--mantine-color-green-9), black 25%), var(--mantine-color-green-light-color))",
                 }
               : {},
         }),
