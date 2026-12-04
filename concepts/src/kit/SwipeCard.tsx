@@ -109,32 +109,37 @@ export function SwipeCard({
   useKey(axis === "x" ? "ArrowRight" : "ArrowUp", () => void swipe("keep"), keys);
   useKey(axis === "x" ? "ArrowLeft" : "ArrowDown", () => void swipe("pass"), keys);
 
-  useDragSensor(zone, {
-    onEnd: () => {
-      const { speed, x, y } = drag.current;
-      const distance = along(x, y);
-      if (Math.abs(distance) > size() * THROW_DISTANCE || Math.abs(speed) > THROW_SPEED) {
-        void swipe(
-          (Math.abs(distance) > size() * THROW_DISTANCE ? distance : speed) > 0 ? "keep" : "pass",
-        );
-      } else {
-        void settle({ x: 0, y: 0 }, false);
-      }
+  useDragSensor(
+    zone,
+    {
+      onEnd: () => {
+        const { speed, x, y } = drag.current;
+        const distance = along(x, y);
+        if (Math.abs(distance) > size() * THROW_DISTANCE || Math.abs(speed) > THROW_SPEED) {
+          void swipe(
+            (Math.abs(distance) > size() * THROW_DISTANCE ? distance : speed) > 0 ? "keep" : "pass",
+          );
+        } else {
+          void settle({ x: 0, y: 0 }, false);
+        }
+      },
+      onMove: (dx, dy) => {
+        const now = performance.now();
+        drag.current.speed = along(dx, dy) / Math.max(1, now - drag.current.time);
+        drag.current.time = now;
+        const { x, y } = drag.current;
+        if (Math.hypot(x + dx, y + dy) > TAP_SLOP) drag.current.moved = true;
+        place(x + dx, y + dy);
+      },
+      onStart: () => {
+        drag.current.time = performance.now();
+        drag.current.speed = 0;
+        drag.current.moved = false;
+      },
     },
-    onMove: (dx, dy) => {
-      const now = performance.now();
-      drag.current.speed = along(dx, dy) / Math.max(1, now - drag.current.time);
-      drag.current.time = now;
-      const { x, y } = drag.current;
-      if (Math.hypot(x + dx, y + dy) > TAP_SLOP) drag.current.moved = true;
-      place(x + dx, y + dy);
-    },
-    onStart: () => {
-      drag.current.time = performance.now();
-      drag.current.speed = 0;
-      drag.current.moved = false;
-    },
-  });
+    "auto",
+    axis,
+  );
 
   // The sensor sits over the card, so a tap lands on it; hand the tap to what lies beneath.
   const onClick = (event: MouseEvent) => {

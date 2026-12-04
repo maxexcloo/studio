@@ -2,7 +2,7 @@
 import { type RefObject, useEffect, useEffectEvent, useRef } from "react";
 
 import { bindKey } from "./keys";
-import { attachDragSensor, type DragHandlers, type SensorMode } from "./sensor";
+import { attachDragSensor, type DragHandlers, type SensorAxis, type SensorMode } from "./sensor";
 import { attachSnapDismiss } from "./snapDismiss";
 import { attachZoom, type ZoomOptions } from "./zoom";
 
@@ -15,14 +15,15 @@ export function useDragSensor(
   ref: RefObject<HTMLElement | null>,
   handlers: DragHandlers,
   mode: SensorMode = "auto",
+  axis: SensorAxis = "both",
 ) {
   const onStart = useEffectEvent(() => handlers.onStart?.());
   const onMove = useEffectEvent((dx: number, dy: number) => handlers.onMove(dx, dy));
   const onEnd = useEffectEvent(() => handlers.onEnd?.());
   useEffect(() => {
     if (!ref.current) return;
-    return attachDragSensor(ref.current, { onEnd, onMove, onStart }, mode);
-  }, [ref, mode]);
+    return attachDragSensor(ref.current, { onEnd, onMove, onStart }, mode, axis);
+  }, [ref, mode, axis]);
 }
 
 export function useSnapDismiss(

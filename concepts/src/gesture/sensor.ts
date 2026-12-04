@@ -15,7 +15,7 @@ export type DragHandlers = {
 const SURFACE = 200_000;
 const IDLE_MS = 120;
 
-function scrollSensor(target: HTMLElement, handlers: DragHandlers) {
+function scrollSensor(target: HTMLElement, handlers: DragHandlers, axis: SensorAxis) {
   const dpr = window.devicePixelRatio || 1;
   const controller = document.createElement("div");
   controller.dataset.sensor = "scroll";
@@ -24,8 +24,11 @@ function scrollSensor(target: HTMLElement, handlers: DragHandlers) {
     inlineSize: `${dpr * 100}%`,
     insetBlockStart: "0",
     insetInlineStart: "0",
-    overflow: "scroll",
-    overscrollBehavior: "contain",
+    // Scrollable only on the claimed axis, so pans on the other axis reach the page (a Pager).
+    overflowX: axis === "y" ? "hidden" : "scroll",
+    overflowY: axis === "x" ? "hidden" : "scroll",
+    overscrollBehaviorX: axis === "y" ? "auto" : "contain",
+    overscrollBehaviorY: axis === "x" ? "auto" : "contain",
     position: "absolute",
     scrollbarWidth: "none",
     transform: `scale(${1 / dpr})`,
@@ -136,14 +139,17 @@ function pointerSensor(target: HTMLElement, handlers: DragHandlers) {
 }
 
 export type SensorMode = "auto" | "pointer" | "scroll";
+/** The axis the sensor claims; pans along the other axis pass to whatever scrolls behind. */
+export type SensorAxis = "both" | "x" | "y";
 
 /** Attaches a drag sensor to a positioned element; returns the detach function. */
 export function attachDragSensor(
   target: HTMLElement,
   handlers: DragHandlers,
   mode: SensorMode = "auto",
+  axis: SensorAxis = "both",
 ) {
   const useScroll =
     mode === "scroll" || (mode === "auto" && matchMedia("(pointer: coarse)").matches);
-  return useScroll ? scrollSensor(target, handlers) : pointerSensor(target, handlers);
+  return useScroll ? scrollSensor(target, handlers, axis) : pointerSensor(target, handlers);
 }
