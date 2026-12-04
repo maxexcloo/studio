@@ -2,7 +2,9 @@ import { Drawer, FocusTrap, ScrollArea, Stack } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId } from "react";
 
+import { motionTransition } from "../../theme";
 import type { MediaItem } from "../../types";
+import { useMotionDuration } from "../../ui/Appearance";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { useSwipeClose } from "../../ui/useSwipeClose";
@@ -57,6 +59,7 @@ export function ViewerDetails({
   };
   const closeSheet = closeWhenTop(id, closePanel);
   const swipe = useSwipeClose(closeSheet, !editing);
+  const motion = motionTransition(useMotionDuration());
   const saved = useQuery({
     ...galleryItemQuery(item.id),
     enabled: opened && item.status === "done" && Boolean(item.url),
@@ -92,6 +95,7 @@ export function ViewerDetails({
         opened={opened}
         onClose={closeSheet}
         position="bottom"
+        transitionProps={{ ...motion, transition: "fade" }}
         zIndex={zIndex}
         trapFocus={!editing}
         size="80%"
