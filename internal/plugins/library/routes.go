@@ -29,7 +29,7 @@ func (l library) list(w http.ResponseWriter, r *http.Request, a store.Account) {
 		}
 		limit = n
 	}
-	items, err := entries(r.Context(), l.Store, owner, kind, r.URL.Query().Get("q"), r.URL.Query().Get("after"), a.Access.Features["uncensoredModels"], limit+1)
+	items, err := entries(r.Context(), l.Store, owner, kind, r.URL.Query().Get("q"), r.URL.Query().Get("after"), a, limit+1)
 	if !respond(w, err) {
 		return
 	}
@@ -37,19 +37,6 @@ func (l library) list(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if len(items) > limit {
 		items = items[:limit]
 		cursor = items[limit-1].ID
-	}
-	if kind == modelKind {
-		restricted, err := l.Store.RestrictedModels(r.Context())
-		if !respond(w, err) {
-			return
-		}
-		selected := items[:0]
-		for _, e := range items {
-			if a.AllowsModel(e.ID) && (!restricted[e.ID] || a.Access.Features["uncensoredModels"]) {
-				selected = append(selected, e)
-			}
-		}
-		items = selected
 	}
 	plugin.JSON(w, 200, map[string]any{"items": items, "nextCursor": cursor})
 }

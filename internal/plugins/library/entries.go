@@ -55,12 +55,19 @@ func scan(row interface{ Scan(...any) error }) (Entry, error) {
 	return e, err
 }
 
-func entries(ctx context.Context, db *store.Store, owner int64, kind, query, after string, uncensored bool, limit int) ([]Entry, error) {
+func entries(ctx context.Context, db *store.Store, owner int64, kind, query, after string, account store.Account, limit int) ([]Entry, error) {
+	allowed, err := json.Marshal(account.Access.Models)
+	if err != nil {
+		return nil, err
+	}
+	uncensored := account.Access.Features["uncensoredModels"]
 	items := []Entry{}
-	err := db.Read(ctx, func(tx *sql.Tx) error {
+	err = db.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT "+fields+` FROM library_items WHERE owner_id=? AND kind=? AND id>?
 			AND (uncensored=0 OR ?) AND (?='' OR instr(lower(name || ' ' || description || ' ' || data),lower(?))>0)
-			ORDER BY id LIMIT ?`, owner, kind, after, uncensored, query, query, limit)
+			AND (kind<>'models' OR ((? OR id IN (SELECT value FROM json_each(?))) AND
+				(? OR NOT EXISTS(SELECT 1 FROM restricted_models WHERE model=library_items.id))))
+			ORDER BY id LIMIT ?`, owner, kind, after, uncensored, query, query, account.Access.AllModels, string(allowed), uncensored, limit)
 		if err != nil {
 			return err
 		}

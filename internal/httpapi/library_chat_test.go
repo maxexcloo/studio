@@ -139,6 +139,12 @@ func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
 	if check.Compatibility != "compatible" {
 		t.Fatal("adapter validation was not forwarded")
 	}
+	request(t, f, "PUT", base+"/items/models/aaa-fixture", `{"name":"Restricted","uncensored":true,"data":{"kind":"image"}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
+	visible := readJSON[pages[libraryItem]](t, request(t, f, "GET", base+"/items/models?limit=1", "", nil, 200))
+	if len(visible.Items) != 1 || visible.Items[0].ID != "qwen-image-2.1-iq8r" || visible.NextCursor != "" {
+		t.Fatalf("model pagination exposed a restricted preset or cursor: %+v", visible)
+	}
 }
 
 func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
