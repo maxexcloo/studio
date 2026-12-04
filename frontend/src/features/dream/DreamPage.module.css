@@ -183,9 +183,6 @@
   max-width: min(40rem, calc(100% - var(--mantine-spacing-sm) - 52px));
   pointer-events: none;
 }
-.info[data-duration] {
-  top: calc(var(--mantine-spacing-sm) + 1.25rem);
-}
 /* A side's name sits on its bottom corner, under the title and above a video's progress. */
 .label {
   position: absolute;
@@ -228,7 +225,7 @@
 .pick[data-like] > span {
   color: var(--mantine-color-white);
 }
-.view[data-bare] :is(.info, .label, .pick, .cap) {
+.view[data-bare] :is(.label, .pick, .cap) {
   display: none;
 }
 /* The answer a swipe will give, fading in with the drag like a stamp. */

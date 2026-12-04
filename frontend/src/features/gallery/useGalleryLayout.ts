@@ -46,7 +46,7 @@ function anchorAt(x: number, y: number, columns: number, scale: number): ZoomAnc
  * The gallery uses two columns on phones, four on a phone held sideways, three or five
  * wider, until zoomed. Each account remembers its zoom, separately for each of these.
  */
-export function useGalleryColumns() {
+export function useGalleryColumns(browser = "gallery") {
   const phone = usePhone();
   const sideways = useSideways();
   const { breakpoints } = useMantineTheme();
@@ -54,7 +54,11 @@ export function useGalleryColumns() {
     getInitialValueInEffect: false,
   });
   const [saved, setSaved] = useRemembered<number | null>(
-    sideways ? "gallery-columns-sideways" : phone ? "gallery-columns-phone" : "gallery-columns",
+    sideways
+      ? `${browser}-columns-sideways`
+      : phone
+        ? `${browser}-columns-phone`
+        : `${browser}-columns`,
     null,
   );
   const [min, max] = sideways ? [2, 6] : phone ? [1, 4] : [2, 8];

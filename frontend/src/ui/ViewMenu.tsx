@@ -17,6 +17,7 @@ export function ViewMenu<T extends string>({
   onOpen,
   onChange,
   describedBy,
+  compact = false,
   ref,
 }: {
   label: string;
@@ -34,6 +35,7 @@ export function ViewMenu<T extends string>({
   /** Runs as the menu opens, so counts load only once wanted. */
   onOpen?: () => void;
   describedBy?: string;
+  compact?: boolean;
   ref?: Ref<HTMLButtonElement>;
 }) {
   const phone = usePhone();
@@ -45,6 +47,7 @@ export function ViewMenu<T extends string>({
           <Button
             ref={ref}
             size={phone ? "compact-sm" : "compact-md"}
+            px={compact ? 4 : undefined}
             variant="subtle"
             color="gray"
             aria-label={label}

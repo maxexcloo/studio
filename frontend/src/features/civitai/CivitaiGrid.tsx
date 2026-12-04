@@ -1,4 +1,4 @@
-import { Badge, Button, Center, Text, UnstyledButton } from "@mantine/core";
+import { Badge, Button, Center, Checkbox, Text, UnstyledButton } from "@mantine/core";
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
 
@@ -52,6 +52,7 @@ export function CivitaiThumbnail({ picture }: { picture?: CivitaiPicture }) {
  */
 export function CivitaiGrid({
   label,
+  columns: tileColumns,
   listing,
   results,
   positions,
@@ -59,8 +60,11 @@ export function CivitaiGrid({
   empty,
   onOpen,
   manualPaging = false,
+  selected,
+  selectingDisabled = false,
 }: {
   label: string;
+  columns: number;
   listing: UseInfiniteQueryResult;
   /** The listing's search and filters, which reset a failed page's Retry. */
   results: string;
@@ -69,6 +73,8 @@ export function CivitaiGrid({
   empty: string;
   onOpen: (index: number) => void;
   manualPaging?: boolean;
+  selected?: Set<number>;
+  selectingDisabled?: boolean;
 }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -108,11 +114,19 @@ export function CivitaiGrid({
       data-scroll-owner
       onScroll={(event) => positions.set(results, event.currentTarget.scrollTop)}
     >
-      <div ref={grid} className={classes.grid} role="list" aria-label={label} style={style}>
+      <div
+        ref={grid}
+        className={classes.grid}
+        role="list"
+        aria-label={label}
+        style={{ ...style, gridTemplateColumns: `repeat(${tileColumns}, minmax(0, 1fr))` }}
+      >
         {tiles.slice(start, last * columns).map((tile, offset) => (
-          <div key={tile.key} role="listitem">
+          <div key={tile.key} role="listitem" className={classes.tileWrap}>
             <UnstyledButton
               className={classes.tile}
+              aria-pressed={selected && selected.has(tile.key)}
+              disabled={selectingDisabled}
               aria-label={tile.label}
               aria-description={tile.detail}
               onClick={() => onOpen(start + offset)}
@@ -125,6 +139,15 @@ export function CivitaiGrid({
                 {tile.detail}
               </Text>
             </UnstyledButton>
+            {selected && (
+              <Checkbox
+                className={classes.select}
+                aria-label={`Select ${tile.label}`}
+                checked={selected.has(tile.key)}
+                disabled={selectingDisabled}
+                onChange={() => onOpen(start + offset)}
+              />
+            )}
           </div>
         ))}
       </div>

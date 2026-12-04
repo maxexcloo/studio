@@ -1,6 +1,6 @@
 import { Button, Loader, Stack, Text, VisuallyHidden } from "@mantine/core";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { PointerEvent } from "react";
+import type { ImgHTMLAttributes, PointerEvent } from "react";
 import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
 
 import { closingPopup } from "../../ui/popupClicks";
@@ -28,6 +28,7 @@ export function ZoomImage({
   hideControls,
   fill = false,
   fitAtTop,
+  referrerPolicy,
 }: {
   mediaId?: string;
   src: string;
@@ -49,6 +50,7 @@ export function ZoomImage({
   /** Rests filling the viewport, cropped, rather than whole; it doesn't pan there. */
   fill?: boolean;
   fitAtTop?: boolean;
+  referrerPolicy?: ImgHTMLAttributes<HTMLImageElement>["referrerPolicy"];
 }) {
   const instructions = useId();
   const [size, setSize] = useState({ width: width || 1, height: height || 1 });
@@ -124,6 +126,7 @@ export function ZoomImage({
     const replacement = new window.Image();
     setSwitching(true);
     setVersionFailed(false);
+    if (referrerPolicy) replacement.referrerPolicy = referrerPolicy;
     replacement.src = wanted;
     void replacement
       .decode()
@@ -139,14 +142,15 @@ export function ZoomImage({
     return () => {
       current = false;
     };
-  }, [wanted, displayedSrc, versionRetry, mediaId]);
+  }, [wanted, displayedSrc, versionRetry, mediaId, referrerPolicy]);
   // A picture already decoded (the viewer keeps its neighbours so) shows in the first frame.
   useLayoutEffect(() => {
     if (wanted === displayedSrc) return;
     const ready = new window.Image();
+    if (referrerPolicy) ready.referrerPolicy = referrerPolicy;
     ready.src = wanted;
     if (ready.complete && ready.naturalWidth) show(ready, wanted);
-  }, [wanted, mediaId]);
+  }, [wanted, mediaId, referrerPolicy]);
   useEffect(() => {
     if (!loading && !failed && mediaId && displayed.mediaId === mediaId) onDisplayed?.();
   }, [loading, failed, mediaId, displayed.mediaId, onDisplayed]);
@@ -364,6 +368,7 @@ export function ZoomImage({
               ref={image}
               src={displayedSrc}
               alt={displayed.alt}
+              referrerPolicy={referrerPolicy}
               draggable={false}
               decoding="sync"
               width={size.width}

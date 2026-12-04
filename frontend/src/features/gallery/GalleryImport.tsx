@@ -186,7 +186,7 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
               [
                 {
                   id: "browse-civitai",
-                  label: "Browse Civitai…",
+                  label: "Civitai…",
                   icon: icons.browse,
                   onClick: () => civitai.open("models"),
                 },
@@ -194,7 +194,7 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
                   ? [
                       {
                         id: "browse-reddit",
-                        label: "Browse Reddit…",
+                        label: "Reddit…",
                         icon: icons.browse,
                         onClick: () => {
                           upload.link.reset();

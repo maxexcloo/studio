@@ -1,4 +1,4 @@
-import { ActionIcon, Button, Group, Slider, Stack, Text, Tooltip } from "@mantine/core";
+import { Button, Group, Stack, Text, Tooltip } from "@mantine/core";
 import { useHotkeys } from "@mantine/hooks";
 import { Search } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -23,6 +23,7 @@ import {
   useActiveFilters,
 } from "./GalleryFilters";
 import { useGalleryColumns } from "./useGalleryLayout";
+import { ZoomSlider } from "./ZoomSlider";
 
 import classes from "./GalleryFilters.module.css";
 
@@ -280,7 +281,7 @@ export function GalleryToolbar<Sort extends string>({
           ) : undefined
         }
       />
-      {tileSize && !phone && <ZoomSlider />}
+      {tileSize && !phone && <GalleryZoomSlider />}
       {actions}
     </Group>
   );
@@ -293,49 +294,7 @@ export function GalleryToolbar<Sort extends string>({
   );
 }
 
-/** Tile size: right makes tiles larger (fewer columns), holding the centre of the view in place. */
-function ZoomSlider() {
-  const { columns, min, max, zoomTo } = useGalleryColumns();
-  // The thumb follows the drag; the gallery re-lays out once, on release, so the view doesn't jump.
-  const [dragging, setDragging] = useState<number | null>(null);
-  return (
-    <Group gap={6} wrap="nowrap" c="dimmed">
-      <ActionIcon
-        variant="subtle"
-        color="gray"
-        size="sm"
-        aria-label="Smaller Tiles"
-        disabled={columns >= max}
-        onClick={() => zoomTo(columns + 1)}
-      >
-        <icons.zoomOut size={15} />
-      </ActionIcon>
-      <Slider
-        className={classes.slider}
-        size="xs"
-        min={min}
-        max={max}
-        step={1}
-        value={dragging ?? max + min - columns}
-        onChange={setDragging}
-        onChangeEnd={(value) => {
-          setDragging(null);
-          zoomTo(max + min - value);
-        }}
-        label={null}
-        thumbLabel="Tile Size"
-        thumbValueText={(value) => plural(max + min - value, "Column")}
-      />
-      <ActionIcon
-        variant="subtle"
-        color="gray"
-        size="sm"
-        aria-label="Larger Tiles"
-        disabled={columns <= min}
-        onClick={() => zoomTo(columns - 1)}
-      >
-        <icons.zoomIn size={15} />
-      </ActionIcon>
-    </Group>
-  );
+function GalleryZoomSlider() {
+  const zoom = useGalleryColumns();
+  return <ZoomSlider {...zoom} />;
 }
