@@ -11,7 +11,7 @@ import path from "node:path";
 
 // Runs kubectl with `input` on stdin and returns its last line of stdout as JSON. A failure
 // reports only its status: stdout may hold a session.
-function lastJson(args, input) {
+function lastJson<T>(args: string[], input: string): T {
   const run = spawnSync("kubectl", args, {
     input,
     encoding: "utf8",
@@ -20,7 +20,7 @@ function lastJson(args, input) {
   if (run.status !== 0)
     throw new Error(`kubectl ${args.slice(0, 4).join(" ")} failed (${run.status}).`);
   try {
-    return JSON.parse(run.stdout.trim().split("\n").at(-1));
+    return JSON.parse(run.stdout.trim().split("\n").at(-1) ?? "");
   } catch {
     throw new Error(`kubectl ${args.slice(0, 4).join(" ")} gave no reply.`);
   }
@@ -29,7 +29,7 @@ function lastJson(args, input) {
 // LibreChat's own sign-in session (what setAuthTokens makes), from its data layer alone: loading the
 // whole app beside the running server takes the pod past its memory limit. The app trades the refresh
 // session for an access token on load.
-const libreChatSession = (email) => `
+const libreChatSession = (email: string) => `
 const mongoose = require("mongoose");
 const { createMethods, createModels } = require("@librechat/data-schemas");
 createModels(mongoose);
@@ -52,20 +52,29 @@ const { createSession, findUser } = createMethods(mongoose);
 `;
 
 const email = execFileSync("git", ["config", "user.email"], { encoding: "utf8" }).trim();
+type Deployment = {
+  spec: {
+    template: { spec: { containers: { name: string; env: { name: string; value?: string }[] }[] } };
+  };
+};
+type StudioSession = { error: string } | { name: string; value: string; maxAge: number };
+type ChatCookie = { name: string; value: string; options: { expires: string; httpOnly: boolean } };
 const env = Object.fromEntries(
-  JSON.parse(
-    execFileSync("kubectl", ["get", "deploy", "-n", "studio", "studio", "-o", "json"], {
-      encoding: "utf8",
-    }),
-  )
-    .spec.template.spec.containers.find((container) => container.name === "studio")
-    .env.filter((item) => "value" in item)
+  (
+    JSON.parse(
+      execFileSync("kubectl", ["get", "deploy", "-n", "studio", "studio", "-o", "json"], {
+        encoding: "utf8",
+      }),
+    ) as Deployment
+  ).spec.template.spec.containers
+    .find((container) => container.name === "studio")!
+    .env.filter((item): item is { name: string; value: string } => "value" in item)
     .map((item) => [item.name, item.value]),
 );
 const studioHost = env.ROUTE_HOST;
 const chatHost = new URL(env.STUDIO_CHAT_URL).hostname;
 
-const studio = lastJson(
+const studio = lastJson<StudioSession>(
   [
     "exec",
     "-i",
@@ -76,12 +85,12 @@ const studio = lastJson(
     "studio",
     "--",
     "node",
-    "backend/commands/agent-session.mjs",
+    "backend/commands/agent-session.ts",
   ],
   email,
 );
-if (studio.error) throw new Error(`Studio: ${studio.error}`);
-const chat = lastJson(
+if ("error" in studio) throw new Error(`Studio: ${studio.error}`);
+const chat = lastJson<ChatCookie[]>(
   ["exec", "-i", "-n", "librechat", "deploy/librechat", "--", "sh", "-c", "cd /app/api && node -"],
   libreChatSession(email),
 );

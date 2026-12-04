@@ -1,4 +1,4 @@
-import { defineConfig } from "@playwright/test";
+import { type ReporterDescription, defineConfig } from "@playwright/test";
 
 // Parallel checkouts can each run the suite on their own port.
 const port = Number(process.env.STUDIO_TEST_PORT || 8790);
@@ -12,7 +12,9 @@ export default defineConfig({
   fullyParallel: true,
   reporter: [
     [process.env.CI ? "github" : "list"],
-    ...(process.env.GITHUB_STEP_SUMMARY ? [["./tests/browser/timing.ts"]] : []),
+    ...(process.env.GITHUB_STEP_SUMMARY
+      ? [["./tests/browser/timing.ts"] as ReporterDescription]
+      : []),
   ],
   retries: process.env.CI ? 1 : 0,
   testDir: "./tests/browser",
@@ -55,7 +57,7 @@ export default defineConfig({
     trace: "retain-on-failure-and-retries",
   },
   webServer: {
-    command: "node tests/browser/server.mjs",
+    command: "node tests/browser/server.ts",
     reuseExistingServer: false,
     timeout: 30000,
     url: `http://127.0.0.1:${port}/api/ping`,

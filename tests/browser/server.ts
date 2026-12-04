@@ -28,4 +28,4 @@ child.on("exit", (code) => {
   fs.rmSync(data, { recursive: true, force: true });
   process.exit(code || 0);
 });
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => child.kill(signal));

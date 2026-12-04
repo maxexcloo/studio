@@ -34,10 +34,10 @@ run = "! git grep -n '’' -- backend frontend/src shared"
 run = "oxlint --deny-warnings"
 
 [tasks.dev]
-run = "node dev.mjs"
+run = "node dev.ts"
 
 [tasks."dev:demo"]
-run = "node dev.mjs --demo"
+run = "node dev.ts --demo"
 
 [tasks.test]
 run = '''
@@ -60,11 +60,11 @@ run = "PYTHONPATH=worker/comfyui python -B -m unittest discover -s worker/comfyu
 # Scripts
 # Signs agent-browser in to live Studio and LibreChat as the Git user, through kubectl exec.
 [tasks."browser-sign-in"]
-run = "node backend/commands/browser-sign-in.mjs"
+run = "node backend/commands/browser-sign-in.ts"
 
 # Replays the prompt assistant evals through live Bifrost on demand, never in CI; --record refreshes the fixtures.
 [tasks."eval:assistant"]
-run = "node backend/commands/assistant-eval.mjs"
+run = "node backend/commands/assistant-eval.ts"
 
 # Setup
 [tasks.setup]

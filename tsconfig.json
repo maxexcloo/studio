@@ -19,5 +19,5 @@
     "jsx": "react-jsx",
     "allowImportingTsExtensions": true
   },
-  "include": ["backend", "frontend/src", "shared", "tests/browser"]
+  "include": ["backend", "dev.ts", "frontend", "playwright.config.ts", "shared", "tests/browser"]
 }

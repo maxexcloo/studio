@@ -11,14 +11,14 @@ const compressible = /\.(?:js|mjs|css|html|svg|json|webmanifest|txt|map|wasm)$/i
 const minBytes = 1024;
 
 /** Writes `<file>.br` and `<file>.gz` next to each compressible file in `dir`. Returns how many files got them. */
-export function precompressDir(dir) {
+export function precompressDir(dir: string) {
   let count = 0;
   for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
     const file = path.join(entry.parentPath, entry.name);
     if (!entry.isFile() || !compressible.test(file)) continue;
     const source = fs.readFileSync(file);
     if (source.length < minBytes) continue;
-    const variants = [
+    const variants: [string, Buffer][] = [
       [
         ".br",
         brotliCompressSync(source, {

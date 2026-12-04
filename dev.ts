@@ -9,12 +9,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)));
 const { values } = parseArgs({ options: { demo: { type: "boolean" } } });
 
 // The preferred port, or a free one when another checkout already holds it.
-function freePort(preferred) {
+function freePort(preferred: number | string): Promise<string> {
   return new Promise((resolve, reject) => {
     const probe = net.createServer();
     probe.once("error", (error) => (preferred ? resolve(freePort(0)) : reject(error)));
     probe.listen(Number(preferred), "127.0.0.1", () => {
-      const { port } = probe.address();
+      const { port } = probe.address() as net.AddressInfo;
       probe.close(() => resolve(String(port)));
     });
   });
@@ -29,13 +29,13 @@ fs.mkdirSync(dataDir, { recursive: true });
 try {
   fs.writeFileSync(lock, String(process.pid), { flag: "wx" });
 } catch (error) {
-  if (error.code !== "EEXIST") throw error;
+  if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
   const holder = Number(fs.readFileSync(lock, "utf8"));
   const running = (() => {
     try {
       return process.kill(holder, 0);
     } catch (problem) {
-      return problem.code === "EPERM";
+      return (problem as NodeJS.ErrnoException).code === "EPERM";
     }
   })();
   if (running) {
@@ -49,7 +49,7 @@ process.once("exit", () => fs.rmSync(lock, { force: true }));
 const apiPort = await freePort(process.env.STUDIO_DEV_API_PORT || 18787);
 const pagePort = await freePort(process.env.STUDIO_DEV_PORT || 5173);
 // The shell overrides these. Image Search downloads about 690 MB of models.
-const environment = {
+const environment: NodeJS.ProcessEnv = {
   HOST: "127.0.0.1",
   STUDIO_ENV_FILE: path.join(dataDir, ".env"),
   STUDIO_IMAGE_SEARCH: "0",
@@ -61,9 +61,9 @@ const environment = {
   STUDIO_DEV_PORT: pagePort,
 };
 // A fake ComfyUI that finishes every run with a plain picture, in place of a GPU worker.
-const demoWorker =
-  values.demo &&
-  (await (await import("./backend/fixtures/demo-worker.js")).startDemoWorker(dataDir));
+const demoWorker = values.demo
+  ? await (await import("./backend/fixtures/demo-worker.js")).startDemoWorker(dataDir)
+  : undefined;
 if (demoWorker)
   environment.STUDIO_WORKERS = JSON.stringify([
     { id: "demo", name: "Demo", url: demoWorker.url, capabilities: ["image", "video"] },

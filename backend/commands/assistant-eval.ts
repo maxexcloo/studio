@@ -25,7 +25,7 @@ let settings;
 try {
   settings = gatewaySettings(process.env);
 } catch (error) {
-  console.error(error.message);
+  console.error(error instanceof Error ? error.message : String(error));
   process.exit(2);
 }
 if (!settings) {
@@ -36,7 +36,9 @@ if (!settings) {
 }
 
 const evals = loadEvals();
-const replies = Object.fromEntries(Object.keys(evals).map((kind) => [kind, new Map()]));
+const replies = Object.fromEntries(
+  Object.keys(evals).map((kind) => [kind, new Map<string, string>()]),
+);
 console.log(
   `Replaying ${Object.values(evals).reduce((sum, set) => sum + set.cases.length, 0)} cases on ${settings.cloud}…`,
 );
