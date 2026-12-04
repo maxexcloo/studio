@@ -52,7 +52,7 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${port}`,
     browserName: "chromium",
     screenshot: "only-on-failure",
-    trace: "retain-on-failure",
+    trace: "retain-on-failure-and-retries",
   },
   webServer: {
     command: "node tests/browser/server.mjs",

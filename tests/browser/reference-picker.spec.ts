@@ -586,10 +586,11 @@ test("A failed gallery pick keeps the chosen phone reference slot for retry", as
 }) => {
   test.skip(!isMobile, "Phone reference sheet");
   await setup(page);
+  const choices = page.getByRole("dialog", { name: "Add References", exact: true });
   await page.getByRole("button", { name: "Choose References", exact: true }).click();
+  await expect(choices).toBeVisible();
   await showReferenceStack(page);
   await page.getByRole("button", { name: "Slot 3 · End", exact: true }).click();
-  const choices = page.getByRole("dialog", { name: "Add References", exact: true });
   const alpha = choices.getByRole("button", { name: "Use reference: Alpha", exact: true });
   await page.route(
     "**/api/reference-assets/from-gallery",
@@ -669,19 +670,20 @@ test("Virtualised uploads retain their asset IDs and numbering after the leading
       .first()
       .getByRole("button", { name: "Upload Reference", exact: true }),
   ).toBeVisible();
+  const lastUpload = grid.getByRole("button", { name: "Use reference: Upload 100", exact: true });
   await expect(async () => {
     await grid.evaluate((element) => {
       const viewport = element.closest<HTMLElement>(".mantine-ScrollArea-viewport")!;
       viewport.scrollTop = viewport.scrollHeight;
     });
-    await expect(
-      grid.getByRole("button", { name: "Use reference: Upload 100", exact: true }),
-    ).toBeVisible();
-  }).toPass();
-  await expect(grid.getByRole("button", { name: "Upload Reference", exact: true })).toHaveCount(0);
-  await grid.getByRole("button", { name: "Use reference: Upload 100", exact: true }).click();
+    await expect(lastUpload).toBeInViewport({ timeout: 1000 });
+    expect(await grid.getByRole("button", { name: "Upload Reference", exact: true }).count()).toBe(
+      0,
+    );
+    expect(await grid.getByRole("listitem").count()).toBeLessThan(100);
+    await lastUpload.click({ timeout: 1000 });
+  }).toPass({ timeout: 5000 });
   await expect.poll(() => state.referenceRequests).toEqual([{ galleryItemId: "owned-upload-99" }]);
-  expect(await grid.getByRole("listitem").count()).toBeLessThan(100);
 });
 
 test("Liked narrows the reference choices, and Uploads leaves the Show filters out", async ({
