@@ -18,40 +18,50 @@ type Placed = {
 };
 type Layout = { cells: Placed[]; height: number };
 
-/** How far the last tile of a column may grow (cropping) so the columns end level. */
-const EVEN_ENDS = 0.4;
+/** How far a column's tiles may grow together (cropping) so the columns end level. */
+const EVEN_ENDS = 0.25;
 
 /**
- * Masonry: each item goes into the shortest column, at its own aspect ratio. The last tile of
- * each column then grows to the longest column's end when that crops little, so the grid ends
- * on a straight edge instead of ragged columns.
+ * Masonry: each item goes into the shortest column, at its own aspect ratio. Each column's
+ * tiles then grow together to the longest column's end when that crops each little, so the grid
+ * ends on a straight edge instead of ragged columns.
  */
 function layout(items: MediaItem[], width: number, minColumn: number, gap: number): Layout {
-  const columns = Math.max(1, Math.floor((width + gap) / (minColumn + gap)));
-  const columnWidth = (width - gap * (columns - 1)) / columns;
-  const heights = Array.from({ length: columns }, () => 0);
-  const last: Placed[] = [];
+  const count = Math.max(1, Math.floor((width + gap) / (minColumn + gap)));
+  const columnWidth = (width - gap * (count - 1)) / count;
+  const columns: Placed[][] = Array.from({ length: count }, () => []);
+  const heights = Array.from({ length: count }, () => 0);
   const cells = items.map((item, index) => {
     const column = heights.indexOf(Math.min(...heights));
     const height = Math.round((columnWidth * item.height) / item.width);
-    const top = heights[column] ?? 0;
-    heights[column] = top + height + gap;
     const cell = {
       height,
       index,
       item,
       left: column * (columnWidth + gap),
-      top,
+      top: heights[column] ?? 0,
       width: columnWidth,
     };
-    last[column] = cell;
+    heights[column] = cell.top + height + gap;
+    columns[column]?.push(cell);
     return cell;
   });
   const end = Math.max(0, ...heights) - gap;
-  for (const cell of last) {
-    if (!cell) continue;
-    const grow = end - (cell.top + cell.height);
-    if (grow > 0 && grow <= cell.height * EVEN_ENDS) cell.height += grow;
+  for (const [at, column] of columns.entries()) {
+    const tiles = column.reduce((sum, cell) => sum + cell.height, 0);
+    const grow = end - (heights[at] ?? 0) + gap;
+    if (grow <= 0 || grow > tiles * EVEN_ENDS) continue;
+    let top = 0;
+    let added = 0;
+    for (const cell of column) {
+      // Rounded running totals, so the column lands exactly on the end.
+      const share =
+        Math.round(((added + cell.height) / tiles) * grow) - Math.round((added / tiles) * grow);
+      added += cell.height;
+      cell.top = top;
+      cell.height += share;
+      top += cell.height + gap;
+    }
   }
   return { cells, height: end };
 }

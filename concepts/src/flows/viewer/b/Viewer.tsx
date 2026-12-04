@@ -38,12 +38,14 @@ export default function ViewerB(props: ViewerProps) {
         <>
           {viewer.videoBar}
           {set.length > 1 && (
-            <ThumbnailStrip
-              index={set.indexOf(item)}
-              items={set}
-              label="Results in This Set"
-              onIndexChange={(position) => set[position] && viewer.select(set[position])}
-            />
+            <div className={styles.narrow}>
+              <ThumbnailStrip
+                index={set.indexOf(item)}
+                items={set}
+                label="Results in This Set"
+                onIndexChange={(position) => set[position] && viewer.select(set[position])}
+              />
+            </div>
           )}
           <div className={styles.pill}>
             <IconToggle
