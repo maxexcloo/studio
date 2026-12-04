@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
-import { fork } from "node:child_process";
-import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
+import { startStudio } from "./fixtures/studio-process.ts";
 import { closeRuntimeDatabase } from "./persistence/runtime.ts";
 
 test(
@@ -16,35 +14,20 @@ test(
   { timeout: 30_000 },
   async (t) => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "studio-characters-http-"));
-    const child = fork(fileURLToPath(new URL("./index.ts", import.meta.url)), [], {
-      env: {
-        PATH: process.env.PATH,
-        PORT: "0",
-        HOST: "127.0.0.1",
-        STUDIO_ENV_FILE: "/dev/null",
-        STUDIO_DATA_DIR: directory,
-        STUDIO_IMAGE_SEARCH: "0",
-        STUDIO_MULTI_USER: "1",
-        STUDIO_WORKERS: "[]",
-      },
-      stdio: ["ignore", "ignore", "ignore", "ipc"],
-    });
+    let studio;
     t.after(async () => {
-      const stopped = child.exitCode === null ? once(child, "exit") : undefined;
-      child.kill("SIGTERM");
-      await stopped;
+      await studio?.stop();
       closeRuntimeDatabase(directory);
       fs.rmSync(directory, { recursive: true, force: true });
     });
-    const [ready] = await Promise.race([
-      once(child, "message"),
-      once(child, "exit").then(() => {
-        throw new Error("The fixture exited before readiness.");
-      }),
-    ]);
-    const base = ready.url.replace("localhost", "127.0.0.1");
+    studio = await startStudio({
+      STUDIO_DATA_DIR: directory,
+      STUDIO_MULTI_USER: "1",
+      STUDIO_WORKERS: "[]",
+    });
+
     async function call(route, { method = "GET", body, cookie = "" } = {}) {
-      const response = await fetch(base + route, {
+      const response = await fetch(studio.url + route, {
         method,
         headers: { "content-type": "application/json", "X-Studio": "1", cookie },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -89,7 +72,7 @@ test(
         .png()
         .toBuffer();
       form.append("image", new Blob([bytes], { type: "image/png" }), "face.png");
-      const response = await fetch(base + "/api/reference-assets/upload", {
+      const response = await fetch(studio.url + "/api/reference-assets/upload", {
         method: "POST",
         headers: { cookie, "X-Studio": "1" },
         body: form,
