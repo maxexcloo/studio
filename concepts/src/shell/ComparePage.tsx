@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 
 import { concepts } from "@/flows/registry";
-import { back, Button, IconButton, Menu, navigate, Surface, TopBar } from "@/kit";
-import { useRoute } from "@/platform/router";
+import { back, Button, Menu, navigate, Surface, TopBar, useRoute } from "@/kit";
 
 import styles from "./ComparePage.module.css";
 
@@ -63,7 +62,7 @@ export default function ComparePage() {
               <Button>{TARGETS.find((target) => target.id === side)?.label ?? side}</Button>
             </Menu>
           ))}
-          leading={<IconButton icon="back" label="Back" onPress={() => back()} />}
+          onBack={() => back()}
           title="Compare"
         />
       }

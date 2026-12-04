@@ -5,9 +5,11 @@
   "type": "module",
   "sideEffects": [
     "*.css",
-    "./src/gesture/*.ts",
+    "./src/gesture/keys.ts",
+    "./src/gesture/meter.ts",
     "./src/main.tsx",
-    "./src/platform/*.ts"
+    "./src/platform/environment.ts",
+    "./src/platform/router.ts"
   ],
   "scripts": {
     "assets": "node scripts/assets.ts",

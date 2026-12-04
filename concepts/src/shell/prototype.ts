@@ -6,6 +6,8 @@ export default definePlugin({
   settings: [
     {
       component: () => import("./PrototypeSettings"),
+      group: "about",
+      icon: "sparkle",
       id: "prototype",
       order: 100,
       title: "Prototype",

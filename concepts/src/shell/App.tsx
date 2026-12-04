@@ -13,6 +13,10 @@ import prototype from "./prototype";
 const ComparePage = lazy(() => import("./ComparePage"));
 const ConceptsPage = lazy(() => import("./ConceptsPage"));
 const KitPage = lazy(() => import("./KitPage"));
+// Toasts load with the first page that can raise one, keeping them out of the startup bundle.
+const ToastRegion = lazy(() =>
+  import("@/kit/Toast").then(({ ToastRegion }) => ({ default: ToastRegion })),
+);
 const conceptPages = new Map(
   concepts.map((concept) => {
     const Concept = lazy(concept.load);
@@ -46,6 +50,9 @@ export function App() {
     <RouterProvider navigate={navigate}>
       <Suspense fallback={loading}>
         <Page />
+      </Suspense>
+      <Suspense>
+        <ToastRegion />
       </Suspense>
       <DebugOverlay />
     </RouterProvider>

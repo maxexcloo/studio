@@ -20,6 +20,17 @@
   overflow: hidden;
 }
 
+.card {
+  aspect-ratio: 3 / 4;
+  inline-size: min(100%, calc(var(--space-16) * 5));
+  margin-inline: auto;
+}
+
+.tile {
+  block-size: calc(var(--space-16) * 2.5);
+  inline-size: calc(var(--space-16) * 2);
+}
+
 .pad {
   background: var(--color-surface);
   position: relative;
