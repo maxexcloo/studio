@@ -9536,8 +9536,9 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   );
   assert.equal(varied.job_id, "variation-job");
   assert.deepEqual(seen.at(-1).body, { count: 2 });
-  await call(mine, "dream", { action: "settings", settings: { paused: true, dailyImages: 5 } });
-  assert.deepEqual(seen.at(-1).body, { paused: true, dailyImages: 5 });
+  const settings = { paused: true, dailyImages: 5, comparisonSize: "preferThree" };
+  await call(mine, "dream", { action: "settings", settings });
+  assert.deepEqual(seen.at(-1).body, settings);
 
   // Taste: the profile and a LoRA's rating.
   f.app.get("/api/taste", (_req, res) =>

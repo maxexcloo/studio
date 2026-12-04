@@ -20,6 +20,7 @@ import {
 } from "../../shared/characters.ts";
 import {
   type ChatNote,
+  dreamMixChoices,
   dreamPairVerdicts,
   dreamPassReasons,
   dreamSeriesLength,
@@ -641,7 +642,17 @@ export function registerManageTools({
       previous_rating: z.enum(["liked", "disliked"]).nullable().optional(),
       count: z.number().int().min(1).max(8).default(4),
       // Dream's settings route checks each name and range.
-      settings: z.record(z.string(), z.union([z.boolean(), z.number()])).optional(),
+      settings: z
+        .record(z.string(), z.union([z.boolean(), z.number(), z.string()]))
+        .optional()
+        .describe(
+          [
+            "Settings to change. clipContinuationChance is a whole percentage from 0 to 100.",
+            ...Object.entries(dreamMixChoices).map(
+              ([key, values]) => `${key} accepts ${values.join(", ")}.`,
+            ),
+          ].join(" "),
+        ),
       proposal_id: result.optional(),
       change: z.record(z.string(), z.unknown()).optional(),
       reason: z
