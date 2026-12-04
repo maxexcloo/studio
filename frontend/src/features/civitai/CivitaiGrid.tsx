@@ -12,7 +12,7 @@ import type { CivitaiPicture } from "./queries";
 
 import classes from "./Civitai.module.css";
 
-export interface CivitaiTile {
+interface CivitaiTile {
   key: number;
   /** The tile's accessible name, which says what opening it shows. */
   label: string;

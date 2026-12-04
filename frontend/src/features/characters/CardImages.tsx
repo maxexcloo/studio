@@ -1,35 +1,15 @@
-import {
-  AspectRatio,
-  Box,
-  Button,
-  Card,
-  FocusTrap,
-  Group,
-  Image,
-  Input,
-  Modal,
-  Stack,
-  Text,
-  TextInput,
-  UnstyledButton,
-  getDefaultZIndex,
-} from "@mantine/core";
+import { Button, FocusTrap, Input, Stack } from "@mantine/core";
 import { useFocusReturn } from "@mantine/hooks";
-import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
-import { maxCardDescription, maxCardName } from "../../../../shared/characters";
 import type { ReferenceAsset } from "../../types";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
-import { TextBox } from "../../ui/TextBox";
-import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
 import { pictureItem, useMediaPreview } from "../gallery/MediaPreview";
 import { GalleryChoices } from "../generation/GalleryChoices";
 import { UploadTile } from "../generation/Picker";
-import { assistantQuery } from "../generation/PromptAssistant";
 import {
   type ReferenceTarget,
   characterReferenceLabel,
@@ -40,230 +20,6 @@ import {
 } from "../generation/references";
 import { ReferenceSlots, referenceCellType } from "../generation/ReferenceSlots";
 import { useReferenceBrowser } from "../generation/useReferenceBrowser";
-import { CardIdeas } from "./CardIdeas";
-
-/**
- * A card's editor: a dialog, full screen on phones, whose body scrolls. Above the desktop
- * References popover; phones stack sheets in order, under the text editor.
- */
-export function CardDialog({
-  opened,
-  title,
-  onClose,
-  children,
-}: {
-  opened: boolean;
-  title: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const phone = usePhone();
-  const id = useId();
-  const returnFocus = useFocusReturn({ opened, shouldReturnFocus: false });
-  // Callers clear the card their contents read as they close.
-  const shown = useLastWhileClosing(opened ? { title, children } : null);
-  return (
-    <Modal.Stack>
-      <PhoneModal
-        id={id}
-        stackId={id}
-        opened={opened}
-        onClose={closeWhenTop(id, onClose)}
-        title={shown?.title}
-        returnFocus={false}
-        onExitTransitionEnd={returnFocus}
-        zIndex={phone ? undefined : getDefaultZIndex("overlay")}
-      >
-        <FocusTrap.InitialFocus data-card-initial-focus />
-        {shown?.children}
-      </PhoneModal>
-    </Modal.Stack>
-  );
-}
-
-/** A card form: a column filling its `CardDialog`. */
-export function CardForm({ onSubmit, children }: { onSubmit: () => void; children: ReactNode }) {
-  return (
-    <Stack
-      component="form"
-      flex={1}
-      mih={0}
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit();
-      }}
-    >
-      {children}
-    </Stack>
-  );
-}
-
-/** A character's fields: Name, with ideas written from the images (CardIdeas), Description and Images. */
-export function CardFields({
-  name,
-  onName,
-  description,
-  onDescription,
-  max,
-  images,
-  onImages,
-}: {
-  name: string;
-  onName: (name: string) => void;
-  description: string;
-  onDescription: (description: string) => void;
-  max: number;
-  images: ReferenceAsset[];
-  onImages: (images: ReferenceAsset[]) => void;
-}) {
-  const { data } = useQuery(assistantQuery);
-  return (
-    <>
-      <TextInput
-        label="Name"
-        required
-        maxLength={maxCardName}
-        data-autofocus
-        value={name}
-        onChange={(event) => onName(event.currentTarget.value)}
-        rightSection={
-          data?.available &&
-          data.vision &&
-          images.length > 0 && <CardIdeas images={images} value={name} onChange={onName} />
-        }
-        rightSectionWidth="auto"
-        rightSectionPointerEvents="all"
-      />
-      <TextBox
-        label="Visual Description"
-        description="Describe lasting features such as build, hair and skin."
-        placeholder="Red hair, freckles, scar over left eye"
-        autosize
-        minRows={2}
-        maxLength={maxCardDescription}
-        value={description}
-        onChange={onDescription}
-      />
-      <CardImages max={max} value={images} onChange={onImages} />
-    </>
-  );
-}
-
-/** A card's thumbnails, each opening them all full size from itself. */
-export function CardThumbnails({
-  label,
-  images,
-}: {
-  /** Names the row, such as a proposal's evidence. */
-  label: string;
-  images: { key: string; src: string; thumbnailUrl?: string; alt: string }[];
-}) {
-  const preview = useMediaPreview();
-  return (
-    <Group gap={6} role="group" aria-label={label}>
-      {images.map((image, index) => (
-        <UnstyledButton
-          key={image.key}
-          aria-label={`Preview ${image.alt}`}
-          style={{ flexShrink: 0 }}
-          onClick={() =>
-            preview.open(
-              images.map((image) =>
-                pictureItem({
-                  id: image.key,
-                  url: image.src,
-                  thumbnailUrl: image.thumbnailUrl,
-                  name: image.alt,
-                }),
-              ),
-              index,
-            )
-          }
-        >
-          <Image
-            src={image.thumbnailUrl || image.src}
-            alt={image.alt}
-            h={56}
-            w={56}
-            fit="cover"
-            radius="md"
-            fallbackSrc=""
-          />
-        </UnstyledButton>
-      ))}
-      {preview.element}
-    </Group>
-  );
-}
-
-/**
- * A card in its Library grid: its first image as the cover, opening every image full size, its ⋯
- * menu over the corner, then its name and `children` (description, details). A card without
- * images shows its name beside the menu.
- */
-export function LibraryCard({
-  name,
-  images,
-  menu,
-  children,
-}: {
-  name: string;
-  images: ReferenceAsset[];
-  menu: ReactNode;
-  children: ReactNode;
-}) {
-  const preview = useMediaPreview();
-  const [cover] = images;
-  const coverImage = cover && (
-    <Image
-      src={cover.thumbnailUrl || cover.url}
-      alt={name}
-      h="100%"
-      fit="cover"
-      style={{ objectPosition: "top" }}
-      fallbackSrc=""
-    />
-  );
-  return (
-    <Card withBorder padding="sm" role="listitem" aria-label={name}>
-      {cover ? (
-        <Card.Section pos="relative">
-          <AspectRatio ratio={1}>
-            <UnstyledButton
-              aria-label={`Preview ${name}`}
-              onClick={() =>
-                preview.open(
-                  images.map((asset, index) =>
-                    pictureItem({
-                      ...asset,
-                      url: asset.url || asset.thumbnailUrl,
-                      name: `${name} ${index + 1}`,
-                    }),
-                  ),
-                )
-              }
-            >
-              {coverImage}
-            </UnstyledButton>
-          </AspectRatio>
-          <Box pos="absolute" top={8} right={8}>
-            {menu}
-          </Box>
-        </Card.Section>
-      ) : null}
-      <Stack gap={4} mt={cover ? "sm" : 0}>
-        <Group justify="space-between" wrap="nowrap" align="flex-start">
-          <Text size="sm" fw={500}>
-            {name}
-          </Text>
-          {!cover && menu}
-        </Group>
-        {children}
-      </Stack>
-      {preview.element}
-    </Card>
-  );
-}
 
 /**
  * A card's images as numbered slots, reordered by drag or each slot's menu, whose Preview shows one
@@ -271,7 +27,7 @@ export function LibraryCard({
  * search, Filter ▾ and tiles, Uploads starting with Upload), so the form stays short; a tap fills
  * the chosen slot, else the next empty one, and a chosen image's tile removes it.
  */
-function CardImages({
+export function CardImages({
   max,
   value,
   onChange,
@@ -383,7 +139,8 @@ function CardImages({
         returnFocus={false}
         onExitTransitionEnd={() => {
           // The editor's reactivated trap lands on its initial focus. Leave later focus alone.
-          if (document.activeElement?.hasAttribute("data-card-initial-focus")) returnPickerFocus();
+          if (document.activeElement?.hasAttribute("data-stacked-modal-initial-focus"))
+            returnPickerFocus();
         }}
         styles={{
           content: { display: "flex", flexDirection: "column" },

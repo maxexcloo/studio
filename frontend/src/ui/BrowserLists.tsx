@@ -8,7 +8,7 @@ import { icons } from "./icons";
 import { ChosenMark } from "./NameWithFlags";
 
 /** A saved place in a list: a subreddit, a user, a creator or a search. */
-export interface BrowserListEntry {
+interface BrowserListEntry {
   id: string;
   name: string;
   /** The page shows it. */

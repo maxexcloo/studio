@@ -9,7 +9,7 @@ import { DialogFooter } from "../../ui/ConfirmDialog";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { assistantQuery } from "../generation/PromptAssistant";
-import { useSaveCharacter } from "./queries";
+import { personIdeasQuery, useSaveCharacter } from "./queries";
 
 /**
  * Save Person: finished images (a result, or up to four selected) as a new person, the first its
@@ -29,10 +29,8 @@ export function SavePersonDialog({
   const assistant = useQuery(assistantQuery).data;
   const assisted = Boolean(assistant?.available && assistant.vision);
   const ideas = useQuery({
-    queryKey: ["person-ideas", ...ids],
-    queryFn: () => post<{ options: string[] }>("/api/assistant/cards/ideas", { assetIds: ids }),
+    ...personIdeasQuery(ids),
     enabled: assisted,
-    staleTime: Infinity,
     retry: false,
   });
   const described = useQuery({

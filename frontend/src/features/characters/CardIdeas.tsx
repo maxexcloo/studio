@@ -1,8 +1,7 @@
 import { ActionIcon, Group, Menu, getDefaultZIndex } from "@mantine/core";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { post } from "../../api";
 import { menuWidth } from "../../theme";
 import type { ReferenceAsset } from "../../types";
 import { type Action, ActionMenuItems } from "../../ui/ActionBar";
@@ -10,8 +9,9 @@ import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { assistMenu, proposalUndo, suggested } from "../generation/AskChange";
 import { CustomDialog } from "../generation/CustomDialog";
+import { personIdeasQuery, requestPersonIdeas } from "./queries";
 
-// Above the card's dialog, which sits over the desktop References popover (CardDialog).
+// Above the card's dialog, which sits over the desktop References popover.
 const zIndex = getDefaultZIndex("overlay") + 1;
 
 /**
@@ -28,36 +28,37 @@ function useCardIdeas({
   value: string;
   onChange: (value: string) => void;
 }) {
-  const client = useQueryClient();
   const [requested, setRequested] = useState(false);
   const [custom, setCustom] = useState(false);
-  const [picked, setPicked] = useState<{ before: string; after: string; how: string } | null>(null);
+  const [picked, setPicked] = useState<{ before: string; after: string } | null>(null);
+  const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const assetIds = images.map((asset) => asset.id);
-  const ask = (body: { request?: string; avoid?: string[] }) =>
-    post<{ options: string[] }>("/api/assistant/cards/ideas", { assetIds, ...body });
-  const queryKey = ["card-ideas", "name", ...assetIds];
+  const assetKey = JSON.stringify(assetIds);
   const ideas = useQuery({
-    queryKey,
-    queryFn: () => ask({}),
+    ...personIdeasQuery(assetIds),
     enabled: requested,
-    staleTime: Infinity,
   });
+  const currentOptions = answers[assetKey] ?? ideas.data?.options;
   const standing = picked && value === picked.after ? picked : null;
-  const pick = (idea: string, how: string) => {
-    setPicked({ before: standing ? standing.before : value, after: idea, how });
+  const pick = (idea: string) => {
+    setPicked({ before: standing ? standing.before : value, after: idea });
     onChange(idea);
   };
   const again = useMutation({
-    mutationFn: (request?: string) => ask({ request, avoid: ideas.data?.options }),
-    onSuccess: (answer, request) => {
-      client.setQueryData(queryKey, answer);
-      if (request) pick(answer.options[0], "Custom");
+    mutationFn: ({ ids, request, avoid }: { ids: string[]; request?: string; avoid?: string[] }) =>
+      requestPersonIdeas(ids, { request, avoid }),
+    onSuccess: (answer, { ids, request }) => {
+      const key = JSON.stringify(ids);
+      setAnswers((previous) => ({ ...previous, [key]: answer.options }));
+      if (request && assetKey === key) pick(answer.options[0]);
     },
   });
-  const options = [...(ideas.data?.options ?? [])].sort(compareNames).map((idea): Action => ({
+  const requestIdeas = (request?: string) =>
+    again.mutate({ ids: assetIds, request, avoid: currentOptions });
+  const options = [...(currentOptions ?? [])].sort(compareNames).map((idea): Action => ({
     id: `idea:${idea}`,
     label: idea,
-    onClick: () => pick(idea, "Suggest"),
+    onClick: () => pick(idea),
   }));
   return {
     action: {
@@ -76,9 +77,9 @@ function useCardIdeas({
         ...assistMenu({
           suggestions: suggested(options, {
             loading: again.isPending || ideas.isFetching,
-            answered: Boolean(ideas.data || ideas.error || again.error),
+            answered: Boolean(currentOptions || ideas.error || again.error),
             failure: again.error?.message || ideas.error?.message,
-            onRefresh: () => again.mutate(undefined),
+            onRefresh: () => requestIdeas(),
           }),
           templates: [],
           custom: [
@@ -104,7 +105,7 @@ function useCardIdeas({
         action="Ask"
         label="Request"
         placeholder="What kind of name, like “short and Japanese”"
-        onSend={(request) => again.mutate(request)}
+        onSend={requestIdeas}
       />
     ),
   };
