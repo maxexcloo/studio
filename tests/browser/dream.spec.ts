@@ -810,16 +810,16 @@ test("Dream explains itself while off and saves its settings in Settings @shared
   await expect.poll(() => dream.settings.images).toBe(false);
 });
 
-test("Dream displays allocations and resets the exhausted kind from its toolbar @shared", async ({
+test("Dream displays its daily quota and resets the exhausted kind from its menu @shared", async ({
   page,
 }) => {
   await fixtures(page);
   const dream = await serveDream(page);
   Object.assign(dream.settings, { dailyImages: 12, dailyVideos: 4 });
   await page.goto("/dream");
-  const status = page.getByRole("button", { name: "Dream Allocation", exact: true });
-  await status.click();
-  const allocation = page.getByRole("dialog", { name: "Daily Dream Allocation", exact: true });
+  await page.getByRole("button", { name: "Dream Menu", exact: true }).click();
+  const allocation = page.getByRole("menu", { name: "Dream Menu", exact: true });
+  await expect(allocation.getByText("Daily Quota", { exact: true })).toBeVisible();
   await expect(
     allocation.getByText("12/12 images · 1/4 videos today", { exact: true }),
   ).toBeVisible();
@@ -831,8 +831,14 @@ test("Dream displays allocations and resets the exhausted kind from its toolbar 
     "aria-valuenow",
     "25",
   );
-  await allocation.getByRole("button", { name: "Reset Image Limit", exact: true }).click();
-  await expect(status).toBeHidden();
+  const reset = allocation.getByRole("menuitem", { name: "Reset Image Limit", exact: true });
+  await reset.click();
+  await expect(reset).toBeHidden();
+  await expect(allocation.getByRole("progressbar", { name: "Images Allocation" })).toHaveAttribute(
+    "aria-valuenow",
+    "0",
+  );
+  await expect(allocation.getByRole("menuitem", { name: "Settings", exact: true })).toBeVisible();
   expect(dream.requests.at(-1)).toEqual({
     method: "POST",
     path: "/api/dream/reset-limit",
@@ -868,10 +874,10 @@ test("Dream shows an enforced ceiling after a personal reset @shared", async ({ 
   dream.usage = { images: 2, videos: 1 };
   dream.admitted = dream.today;
   await page.goto("/dream");
-  await page.getByRole("button", { name: "Dream Allocation", exact: true }).click();
-  const allocation = page.getByRole("dialog", { name: "Daily Dream Allocation", exact: true });
+  await page.getByRole("button", { name: "Dream Menu", exact: true }).click();
+  const allocation = page.getByRole("menu", { name: "Dream Menu", exact: true });
   await expect(allocation.getByText("Administrator's daily ceiling reached.")).toBeVisible();
-  await expect(allocation.getByRole("button", { name: "Reset Image Limit" })).toHaveCount(0);
+  await expect(allocation.getByRole("menuitem", { name: "Reset Image Limit" })).toHaveCount(0);
 });
 
 test("An empty disabled video deck counts no held results, then counts verdicts and Undo", async ({
@@ -959,7 +965,7 @@ test("Settings separates learnt ratings from the person's own Taste rules", asyn
   );
   await page.goto("/dream");
   await page.getByRole("button", { name: "Dream Menu", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Learnt From Your Ratings", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Learnt Taste", exact: true }).click();
   await expect(page).toHaveURL(/\/settings#learnt-taste$/);
   const learnt = page.getByRole("region", { name: "Learnt From Your Ratings", exact: true });
   await expect(learnt.getByText("Quiet coastal scenes in soft, misty light.")).toBeVisible();
