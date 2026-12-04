@@ -307,7 +307,7 @@ export function modelLibraryWorker() {
   return workersWith("models")[0] || null;
 }
 
-/** The workloads Studio found at start (runtime/bootstrap.ts), whose media addresses are workers. */
+/** The workloads Studio knows about (runtime/bootstrap.ts), whose media addresses are workers. */
 export function useWorkloadWorkers(list: readonly WorkerWorkload[]) {
   workloads = list;
   cache = null;

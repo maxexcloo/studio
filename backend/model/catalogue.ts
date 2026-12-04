@@ -140,15 +140,23 @@ export function createModelCatalogue({
 }) {
   // Each worker's latest ComfyUI answer (node list and stats), by worker id.
   const contextCaches = new Map<string, Context>();
-  const contextFor = (id: string | undefined) =>
-    id === undefined ? undefined : contextCaches.get(id);
+  type ContextFailure = { error: unknown; at: number };
+  // Refreshing the runtime workers gives the upscale runner a new identity, even at the same URL.
+  const upscaleContexts = new WeakMap<Worker, { context?: Context; failure?: ContextFailure }>();
+  const contextFor = (id: string | undefined, worker = workerById(id)) => {
+    return worker && isStandaloneUpscaleWorker(worker)
+      ? upscaleContexts.get(worker)?.context
+      : id === undefined
+        ? undefined
+        : contextCaches.get(id);
+  };
 
   // One fetch of a worker's context at a time: callers that arrive meanwhile share it.
-  const shareContextRequest = sharedRequests<string | undefined, Context>();
+  const shareContextRequest = sharedRequests<Worker | string | undefined, Context>();
   const catalogueReadTimeoutMs = 5000;
   // Each worker's latest failed context read, reused briefly so admission, routing and
   // eligibility do not each wait out the deadline of a hung worker in turn.
-  const contextFailures = new Map<string | undefined, { error: unknown; at: number }>();
+  const contextFailures = new Map<string | undefined, ContextFailure>();
 
   /**
    * Worker `backend`'s node list, stats and model folders, cached for 30 seconds. A
@@ -157,30 +165,40 @@ export function createModelCatalogue({
    * skips the cache and a recent failure; callers still share a request already in flight.
    */
   function loadComfyContext(backend: string | undefined, { force = false } = {}) {
-    const cached = contextFor(backend);
+    const worker = workerById(backend);
+    const standalone = worker && isStandaloneUpscaleWorker(worker);
+    const cached = contextFor(backend, worker);
     const fresh = !force && cached?.info && Date.now() - cached.fetchedAt < 30000;
     if (fresh) return Promise.resolve(cached);
-    const failure = contextFailures.get(backend);
+    const failure = standalone
+      ? upscaleContexts.get(worker)?.failure
+      : contextFailures.get(backend);
     if (!force && failure && Date.now() - failure.at < catalogueReadTimeoutMs)
       return Promise.reject(failure.error);
-    return shareContextRequest(backend, () => fetchComfyContext(backend));
+    return shareContextRequest(standalone ? worker : backend, () =>
+      fetchComfyContext(backend, worker),
+    );
   }
 
-  async function fetchComfyContext(backend: string | undefined): Promise<Context> {
+  async function fetchComfyContext(
+    backend: string | undefined,
+    worker: Worker | null,
+  ): Promise<Context> {
     const signal = AbortSignal.timeout(catalogueReadTimeoutMs);
-    const worker = workerById(backend);
     if (worker && isRadianceWorker(worker)) return fetchRadianceContext(worker, signal);
     if (worker && isStandaloneUpscaleWorker(worker)) {
       try {
         const info = await standaloneInfo(worker.id);
+        if (workerById(worker.id) !== worker) throw new Error("The upscale worker changed.");
         noteComfyReachable(backend);
         const result = { info, stats: {}, fetchedAt: Date.now() };
-        contextFailures.delete(backend);
-        contextCaches.set(worker.id, result);
+        upscaleContexts.set(worker, { context: result });
         return result;
       } catch (error) {
-        contextFailures.set(backend, { error, at: Date.now() });
-        noteComfyFetchError(backend, error);
+        if (workerById(worker.id) === worker) {
+          upscaleContexts.set(worker, { failure: { error, at: Date.now() } });
+          noteComfyFetchError(backend, error);
+        }
         throw error;
       }
     }

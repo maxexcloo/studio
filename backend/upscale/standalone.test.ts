@@ -14,6 +14,7 @@ import express from "express";
 import type { QueueJob } from "../../frontend/src/types.ts";
 import type { MediaItem } from "../../shared/media.ts";
 import { Store } from "../domain/store.ts";
+import { fakeKubernetes } from "../fixtures/fake-kubernetes.ts";
 import { writeGalleryRows } from "../fixtures/gallery-rows.ts";
 import { closeRuntimeDatabase, runtimeDatabase } from "../persistence/runtime.ts";
 
@@ -68,6 +69,106 @@ test("the upscale menu lists an alternate engine only when its worker is ready",
   assert.deepEqual(result.engines, ["flashvsr-plus"]);
   assert.equal(result.engine, "flashvsr-plus");
   assert.equal(result.ready, true);
+});
+
+test("the runtime poll updates offered upscale engines and forgets a restarted pod's inventory", async (t) => {
+  const { createModelCatalogue } = await import("../model/catalogue.ts");
+  const { loadRuntime } = await import("../runtime/bootstrap.ts");
+  const { useWorkloadWorkers } = await import("../runtime/workers.ts");
+  const { registerUpscaleRoutes } = await import("./routes.ts");
+  const { upscaleEnginesKey } = await import("../runtime/workloads.ts");
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const token = process.env.STUDIO_WORKER_TOKEN;
+  process.env.STUDIO_WORKER_TOKEN = "test-token";
+  t.after(() => {
+    if (token === undefined) delete process.env.STUDIO_WORKER_TOKEN;
+    else process.env.STUDIO_WORKER_TOKEN = token;
+  });
+
+  const annotations: Record<string, string> = {
+    "studio.excloo.dev/backend": "radiance",
+    [upscaleEnginesKey]: "",
+  };
+  const kube = fakeKubernetes([
+    {
+      namespace: "radiance",
+      name: "radiance",
+      replicas: 1,
+      workload: { kind: "image", pool: "gpu", gpus: 1, url: "http://radiance:8188", annotations },
+    },
+  ]);
+  const control = (await loadRuntime(
+    { STUDIO_KUBERNETES_NAMESPACES: "radiance", STUDIO_KUBERNETES_GPUS: '{"gpu":1}' },
+    {
+      dataDir: runtime,
+      request: kube.request,
+      fetchImpl: async () => new Response(null, { status: 503 }),
+      onWorkloadsChanged: useWorkloadWorkers,
+    },
+  ))!;
+  t.after(() => {
+    control.stop();
+    useWorkloadWorkers([]);
+  });
+  const poll = async () => {
+    t.mock.timers.tick(30_000);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  };
+
+  const fetchStatus = fetch;
+  let ready = true;
+  let reads = 0;
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    assert.equal(
+      url,
+      "http://radiance.radiance.svc.cluster.local:8188/kandinsky-image/studio/worker/upscale",
+    );
+    reads++;
+    return Response.json({ engine: "kandinsky-image", ready });
+  });
+  const app = express();
+  const store = new Store(runtimeDatabase(runtime));
+  const { loadComfyContext } = createModelCatalogue({ store, runtime: control });
+  registerUpscaleRoutes(app, {
+    loadComfyContext,
+    store,
+    queue: { async tick() {} },
+    controller: control.controller,
+  });
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const { port } = server.address() as AddressInfo;
+  const status = () => fetchStatus(`http://127.0.0.1:${port}/api/upscale/status`);
+
+  assert.equal((await status()).status, 503);
+  annotations[upscaleEnginesKey] = "kandinsky-image";
+  await poll();
+  assert.deepEqual((await (await status()).json()).engines, ["kandinsky-image"]);
+  await poll();
+  assert.deepEqual((await (await status()).json()).engines, ["kandinsky-image"]);
+  assert.equal(reads, 1);
+
+  ready = false;
+  const pod = kube.deployments.get("radiance/radiance")!.pods[0];
+  pod.restarts++;
+  await poll();
+  assert.equal((await status()).status, 503);
+  assert.equal(reads, 2);
+
+  ready = true;
+  pod.name = "radiance-replacement";
+  await poll();
+  assert.deepEqual((await (await status()).json()).engines, ["kandinsky-image"]);
+  annotations[upscaleEnginesKey] = "";
+  await poll();
+  assert.equal((await status()).status, 503);
+  assert.equal(reads, 3);
+
+  delete annotations[upscaleEnginesKey];
+  pod.labels = { [upscaleEnginesKey]: "kandinsky-image" };
+  await poll();
+  assert.deepEqual((await (await status()).json()).engines, ["kandinsky-image"]);
 });
 
 test("Gallery upscales keep the media kind and the Studio or MCP queue priority", async (t) => {
