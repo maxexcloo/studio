@@ -1274,19 +1274,6 @@ export async function closeTextEditor(page: Page, title: string) {
   await expect(editor).toHaveCount(0);
 }
 
-/** Opens a tool's options in a box's phone editor. */
-export async function editorMenu(scope: Page | Locator, box: string, tool: string) {
-  await scope.getByRole("textbox", { name: box, exact: true }).click();
-  const page = "page" in scope ? scope.page() : scope;
-  await page
-    .getByRole("dialog", { name: box, exact: true })
-    .getByRole("button", { name: `AI for ${box}`, exact: true })
-    .click();
-  const menu = page.getByRole("menu");
-  await expect(menu.getByText(tool, { exact: true })).toBeVisible();
-  return menu;
-}
-
 /** Opens the gallery's thumbnail strips. */
 export async function showViewerThumbnails(viewer: Locator) {
   await expect(viewer).toBeVisible();
