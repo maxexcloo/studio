@@ -1,9 +1,9 @@
 import { post } from "../../api";
 import type { MediaItem } from "../../types";
 import type { Action } from "../../ui/ActionBar";
-import { icons } from "../../ui/icons";
 import { useGenerationActions } from "../generation/GenerationProvider";
 import { useOpenComposer } from "../generation/openComposer";
+import { itemAction } from "./itemActions";
 import { useItemMutation } from "./useItemMutation";
 
 /**
@@ -47,12 +47,9 @@ export function useRecreateAction(
       openComposer(item.type, { returnToSource: true });
     },
   });
-  return {
-    id: "prompt-composer",
-    label: "Recreate in Composer",
-    icon: icons.recreate,
+  return itemAction("prompt-composer", {
     disabled: recreate.isPending,
     loading: recreate.isPending,
     onClick: () => recreate.mutate(),
-  };
+  });
 }

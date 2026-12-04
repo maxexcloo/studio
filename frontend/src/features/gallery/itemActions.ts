@@ -8,6 +8,7 @@ const definitions = {
   dislike: { label: "Dislike", icon: icons.dislike },
   edit: { label: "Edit", icon: icons.edit },
   like: { label: "Like", icon: icons.like },
+  "prompt-composer": { label: "Recreate in Composer", icon: icons.recreate },
   recreate: { label: "Recreate", icon: icons.recreate },
   report: { label: "Report", icon: icons.report },
   retry: { label: "Retry", icon: icons.retry },

@@ -9,7 +9,7 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 
 import {
@@ -24,21 +24,31 @@ import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { FilterChoices } from "../../ui/SectionToolbar";
+import { useFailureBanner } from "../../ui/useFailureBanner";
 import { useRemembered } from "../auth/useRemembered";
 import { CollectionCard } from "../gallery/CollectionCard";
 import { ratingChoices } from "../gallery/GalleryFilters";
 import { GalleryToolbar } from "../gallery/GalleryToolbar";
 import { itemAction } from "../gallery/itemActions";
-import { mediaTitle } from "../gallery/mediaLabels";
+import { mediaSource } from "../gallery/mediaSource";
 import { MediaTile } from "../gallery/MediaTile";
 import { useGalleryColumns, useHoldToSelect } from "../gallery/useGalleryLayout";
 import { ComparisonRatingButtons, useRateComparison } from "./ComparisonRatingButtons";
-import { type Comparison, againItems, comparisonTitle, comparisonsQuery } from "./queries";
+import {
+  type Comparison,
+  type ComparisonLocationState,
+  againItems,
+  comparisonTitle,
+  comparisonsQuery,
+} from "./queries";
 import { useStageComparison } from "./variants";
 
 import toolbarClasses from "../../ui/PageToolbar.module.css";
 import galleryClasses from "../gallery/GalleryPage.module.css";
 import tileClasses from "../gallery/MediaTileActions.module.css";
+import classes from "./ComparisonList.module.css";
+
+let openedCard: { key: string; id: string; top: number } | undefined;
 
 /**
  * The gallery's Comparisons view: a card per comparison or kept Dream comparison, newest first,
@@ -47,6 +57,9 @@ import tileClasses from "../gallery/MediaTileActions.module.css";
 export function ComparisonList({ view }: { view: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const cardGrid = useRef<HTMLDivElement>(null);
+  const restored = useRef<string>(undefined);
+  const returning = openedCard?.key === location.key ? openedCard : undefined;
   const [params, setParams] = useSearchParams();
   const query = params.get("q") || "";
   const update = (name: string, value: string) => {
@@ -64,6 +77,7 @@ export function ComparisonList({ view }: { view: ReactNode }) {
     ratingChoices.find(({ value }) => value === requested && value !== "all")?.value ?? "all";
   const { columns } = useGalleryColumns();
   const comparisons = useQuery(comparisonsQuery);
+  useFailureBanner(comparisons.isRefetchError ? comparisons.error : null);
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   // The winner, else the first variant with media, else the first still in the gallery, is the cover.
   const cards = (comparisons.data?.comparisons || []).flatMap((comparison) => {
@@ -75,10 +89,7 @@ export function ComparisonList({ view }: { view: ReactNode }) {
       items.find((item) => item.url) ||
       items[0];
     if (!cover) return [];
-    const title =
-      comparison.title || comparison.axis || comparison.dream
-        ? comparisonTitle(comparison)
-        : mediaTitle(items[0]);
+    const title = comparisonTitle(comparison);
     const text = [
       title,
       comparison.prompt,
@@ -89,7 +100,14 @@ export function ComparisonList({ view }: { view: ReactNode }) {
       .toLowerCase();
     if (!words.every((word) => text.includes(word))) return [];
     // The card's thumbs rate the comparison, so the cover shows no rating of its own.
-    return [{ comparison, cover: { ...cover, rating: undefined }, title }];
+    const companion = items
+      .filter((item) => item.id !== cover.id && item.status === "done")
+      .map((item) => {
+        const source = mediaSource(item);
+        return source.thumbnailUrl || (item.type === "image" ? source.displayUrl : undefined);
+      })
+      .find(Boolean);
+    return [{ comparison, cover: { ...cover, rating: undefined }, companion, title }];
   });
   cards.sort((left, right) => {
     const date = (left.comparison.createdAt || "").localeCompare(right.comparison.createdAt || "");
@@ -105,17 +123,27 @@ export function ComparisonList({ view }: { view: ReactNode }) {
     }[sort];
   });
   const results = cards.length ? plural(cards.length, "Comparison") : "";
-  // Holding a card's tile opens its menu, which is keyed by the cover's ID.
   const [menu, setMenu] = useState<string | null>(null);
-  const hold = useHoldToSelect(
-    cards.map(({ cover }) => cover),
-    undefined,
-    setMenu,
-  );
-  const open = (comparison: Comparison) =>
+  const hold = useHoldToSelect([], undefined, setMenu);
+  const open = (comparison: Comparison) => {
+    openedCard = { key: location.key, id: comparison.id, top: window.scrollY };
     void navigate(`/compare/${encodeURIComponent(comparison.id)}`, {
-      state: { comparisonSearch: location.search },
+      state: { comparisonSearch: location.search } satisfies ComparisonLocationState,
     });
+  };
+  useLayoutEffect(() => {
+    if (!returning || comparisons.isPending || restored.current === location.key) return;
+    const frame = requestAnimationFrame(() => {
+      const target = cardGrid.current?.querySelector<HTMLElement>(
+        `[data-comparison-id="${CSS.escape(returning.id)}"] [data-media-id]`,
+      );
+      restored.current = location.key;
+      window.scrollTo({ top: returning.top, behavior: "instant" });
+      target?.scrollIntoView({ block: "nearest", behavior: "instant" });
+      target?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [comparisons.isPending, location.key, returning]);
   return (
     <Stack gap="sm" className={galleryClasses.page}>
       <VisuallyHidden component="h1">Comparisons</VisuallyHidden>
@@ -159,7 +187,7 @@ export function ComparisonList({ view }: { view: ReactNode }) {
       </div>
       {comparisons.isPending ? (
         <LoadingState fill label="Loading Comparisons" />
-      ) : comparisons.error ? (
+      ) : comparisons.error && !comparisons.data ? (
         <Alert color="red" title="Couldn't Load Comparisons">
           <Stack gap="sm" align="flex-start">
             {comparisons.error.message}
@@ -174,8 +202,14 @@ export function ComparisonList({ view }: { view: ReactNode }) {
           </Stack>
         </Alert>
       ) : cards.length ? (
-        <SimpleGrid cols={columns} spacing="sm" style={{ alignItems: "start" }} {...hold.handlers}>
-          {cards.map(({ comparison, cover, title }) => (
+        <SimpleGrid
+          ref={cardGrid}
+          cols={columns}
+          spacing="sm"
+          style={{ alignItems: "start" }}
+          {...hold.handlers}
+        >
+          {cards.map(({ comparison, cover, companion, title }) => (
             <CollectionCard
               key={comparison.id}
               title={title}
@@ -184,24 +218,44 @@ export function ComparisonList({ view }: { view: ReactNode }) {
               ]}
               trailing={<ComparisonRatingButtons comparison={comparison} />}
               cover={
-                <MediaTile
-                  item={cover}
-                  hold={hold}
-                  caption="none"
-                  label={`Open Comparison: ${title}`}
-                  style={{ aspectRatio: `${cover.width || 1} / ${cover.height || 1}` }}
-                  onOpen={() => open(comparison)}
-                  onMenu={() => setMenu(cover.id)}
-                  actions={
-                    <ComparisonActions
-                      comparison={comparison}
-                      title={title}
-                      opened={menu === cover.id}
-                      onOpenedChange={(opened) => setMenu(opened ? cover.id : null)}
-                      onOpen={() => open(comparison)}
-                    />
-                  }
-                />
+                <div data-comparison-id={comparison.id}>
+                  <MediaTile
+                    item={cover}
+                    hold={hold}
+                    holdId={comparison.id}
+                    caption="none"
+                    label={`Open Comparison: ${title}`}
+                    className={companion ? classes.pairedCover : undefined}
+                    style={{
+                      aspectRatio: companion
+                        ? "4 / 3"
+                        : `${cover.width || 1} / ${cover.height || 1}`,
+                    }}
+                    onOpen={() => open(comparison)}
+                    onMenu={() => setMenu(comparison.id)}
+                    actions={
+                      <>
+                        {companion && (
+                          <img
+                            src={companion}
+                            alt=""
+                            className={classes.companion}
+                            loading="lazy"
+                            decoding="async"
+                            draggable={false}
+                          />
+                        )}
+                        <ComparisonActions
+                          comparison={comparison}
+                          title={title}
+                          opened={menu === comparison.id}
+                          onOpenedChange={(opened) => setMenu(opened ? comparison.id : null)}
+                          onOpen={() => open(comparison)}
+                        />
+                      </>
+                    }
+                  />
+                </div>
               }
             />
           ))}
@@ -241,7 +295,7 @@ function ComparisonActions({
   const rate = useRateComparison(comparison);
   const stage = useStageComparison();
   const again = useMutation({
-    mutationFn: () => stage.again(againItems(comparison), comparison.id),
+    mutationFn: () => stage.again(againItems(comparison), comparison.id, { returnToSource: true }),
   });
   const rating = (id: "like" | "dislike") => {
     const value = id === "like" ? "liked" : "disliked";

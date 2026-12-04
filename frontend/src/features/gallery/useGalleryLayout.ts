@@ -279,7 +279,7 @@ export function useHoldToSelect(
     const hold = () => {
       const { selection, items, onMenu } = latest.current;
       if (onMenu && !selection?.selecting && !element.dataset.mediaGroup) {
-        held.current = element.dataset.mediaId!;
+        held.current = element.dataset.holdId ?? element.dataset.mediaId!;
         onMenu(held.current);
         return;
       }

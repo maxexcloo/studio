@@ -268,13 +268,10 @@ export function useMediaActions(
   // An upload recreates on the composer's model from its prompt, suggested prompt or caption.
   const recreateAction = item.uploaded
     ? recreate
-    : {
-        id: "prompt-composer",
-        label: "Recreate in Composer",
-        icon: icons.recreate,
+    : itemAction("prompt-composer", {
         disabled: action.isPending,
         onClick: () => action.mutate({ operation: "image", prompt: changedPrompt }),
-      };
+      });
   const saveFrame = useSaveFrame(item);
   const videoEdit = useVideoEdit(item);
   // A video edit's menu stays open while it saves, then its item says so for a moment.

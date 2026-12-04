@@ -51,6 +51,7 @@ function ModeSwitcher({ mode }: { mode: string }) {
       ? { chat, collection, collectionFilters, turn, show, set }
       : undefined;
   const view = galleryRouteView(location.pathname);
+  const comparing = mode.startsWith("/compare/");
   const browsingCollections = isCollectionView(view);
   const [sort] = useRemembered<GallerySort>("gallery-sort", "newest");
   const [root, setRoot] = useState<HTMLElement | null>(null);
@@ -105,9 +106,9 @@ function ModeSwitcher({ mode }: { mode: string }) {
       {modes
         .filter((item) => shown[item.to as keyof typeof shown] !== false)
         .map((item) => {
-          const active = mode.startsWith(item.to);
-          const count = item.to === "/dream" ? unseen : 0;
           const kind = galleryKind(item.to);
+          const active = mode.startsWith(item.to) || (comparing && kind === "image");
+          const count = item.to === "/dream" ? unseen : 0;
           const warm = active || browsingCollections ? undefined : () => prefetch(kind);
           return (
             <Tooltip key={item.to} label={item.label} disabled={!phone}>
