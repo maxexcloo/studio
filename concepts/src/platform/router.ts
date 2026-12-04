@@ -35,14 +35,18 @@ export function reloadOnNextNavigation() {
   reloadOnNavigate = true;
 }
 
-export function navigate(to: string) {
+/**
+ * Goes to a path, optionally with a query (`/?section=models&record=aurora`). `replace` updates
+ * the current entry, for state such as a selected record that Back should not step through.
+ */
+export function navigate(to: string, { replace = false } = {}) {
   if (to === current) return;
   if (reloadOnNavigate) {
     location.replace(to);
     return;
   }
-  stack.push(current);
-  commit(to, !noHistory);
+  if (!replace) stack.push(current);
+  commit(to, !replace && !noHistory);
 }
 
 export function back(fallback = "/") {
@@ -51,10 +55,6 @@ export function back(fallback = "/") {
     return;
   }
   commit(stack.pop() ?? fallback, false);
-}
-
-export function canGoBack() {
-  return stack.length > 0;
 }
 
 export function useRoute() {

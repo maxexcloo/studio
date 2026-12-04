@@ -1,10 +1,9 @@
 .bar {
-  display: grid;
-  gap: var(--space-2);
   inline-size: 100%;
   margin-inline: auto;
   max-inline-size: var(--measure);
   padding-inline: var(--space-2);
+  position: relative;
 }
 
 .pill {
@@ -38,12 +37,15 @@
   max-block-size: calc(var(--touch) * 5);
 }
 
-/* Options stay mounted, so expanding never waits on a render; they fade and rise in. */
+/* Options float above the pill and never change the bar's height, so nothing shifts. */
 .options {
   display: flex;
   gap: var(--space-2);
+  inset-block-end: calc(100% + var(--space-2));
+  inset-inline: var(--space-2);
   overflow: auto hidden;
   overscroll-behavior-x: contain;
+  position: absolute;
   scrollbar-width: none;
   transition-duration: var(--duration-fast);
   transition-property: opacity, translate;
@@ -51,12 +53,7 @@
 }
 
 .bar:not([data-expanded]) .options {
-  display: none;
-}
-
-@starting-style {
-  .bar[data-expanded] .options {
-    opacity: 0;
-    translate: 0 var(--space-2);
-  }
+  opacity: 0;
+  pointer-events: none;
+  translate: 0 var(--space-2);
 }

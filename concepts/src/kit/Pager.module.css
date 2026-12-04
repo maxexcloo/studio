@@ -23,9 +23,15 @@
   scroll-snap-stop: always;
 }
 
-/* Phone: spaces are full-screen, so the pager indicator replaces each space's top bar title. */
-.pane [data-bar="top"] [data-slot="title"] {
+/* The indicator stands in for a space's own title; a pushed page keeps its title and back
+   button, and the indicator steps aside until the page is popped. */
+.pane [data-bar="top"]:not([data-pushed]) [data-slot="title"] {
   visibility: hidden;
+}
+
+.pager:has(.pane:not([inert]) [data-bar="top"][data-pushed]) .indicator {
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* A quiet glass pill in the top bar's centre that tracks the finger continuously. */
@@ -41,6 +47,8 @@
   inset-inline-start: 50%;
   padding-inline: var(--space-3);
   position: absolute;
+  transition-duration: var(--duration-fast);
+  transition-property: opacity;
   translate: -50% 0;
   z-index: var(--layer-bar);
 }

@@ -26,12 +26,13 @@ type PagerProps = {
  */
 export function Pager({ index, label, onIndexChange, spaces }: PagerProps) {
   const scroller = useRef<HTMLDivElement>(null);
-  const [visited, setVisited] = useState(() => new Set([index - 1, index, index + 1]));
-  if (!visited.has(index - 1) || !visited.has(index) || !visited.has(index + 1)) {
-    setVisited(new Set([...visited, index - 1, index, index + 1]));
-  }
+  // Mounted spaces are remembered by id, so adding or removing spaces never remounts others.
+  const near = [index - 1, index, index + 1].flatMap((position) => spaces[position]?.id ?? []);
+  const [visited, setVisited] = useState<ReadonlySet<string>>(() => new Set(near));
+  if (near.some((id) => !visited.has(id))) setVisited(new Set([...visited, ...near]));
 
-  useSnapIndex({ axis: "x", index, onIndexChange, scroller });
+  const layoutKey = `${spaces.length}:${spaces[index]?.id}`;
+  useSnapIndex({ axis: "x", index, layoutKey, onIndexChange, scroller });
   useKey("[", () => onIndexChange(Math.max(0, index - 1)));
   useKey("]", () => onIndexChange(Math.min(spaces.length - 1, index + 1)));
 
@@ -46,7 +47,7 @@ export function Pager({ index, label, onIndexChange, spaces }: PagerProps) {
             key={space.id}
             role="group"
           >
-            {visited.has(position) && space.content}
+            {visited.has(space.id) && space.content}
           </div>
         ))}
       </div>

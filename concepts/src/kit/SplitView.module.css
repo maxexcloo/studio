@@ -1,0 +1,36 @@
+.split {
+  block-size: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sidebar,
+.detail {
+  block-size: 100%;
+  min-inline-size: 0;
+}
+
+.split[data-show="detail"] .sidebar,
+.split[data-show="sidebar"] .detail {
+  display: none;
+}
+
+@media (width >= 900px) {
+  .split {
+    grid-template-columns: var(--sidebar) minmax(0, 1fr);
+  }
+
+  .split .sidebar,
+  .split .detail {
+    display: block;
+  }
+
+  .sidebar {
+    border-inline-end: var(--space-px) solid var(--color-separator);
+  }
+
+  /* Both panes show, so the detail's Back has nowhere to go. */
+  .detail [data-back] {
+    display: none;
+  }
+}

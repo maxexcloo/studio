@@ -2,6 +2,8 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
+  type Ref,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -21,6 +23,8 @@ type PromptBarProps = {
   /** True while a submission is in flight; the send button shows it and input stays editable. */
   pending?: boolean;
   placeholder: string;
+  /** The text area, e.g. to focus the composer from code. */
+  ref?: Ref<HTMLTextAreaElement>;
   /** Leading control, usually a Menu of composer tools. */
   tools?: ReactNode;
   value: string;
@@ -29,8 +33,9 @@ type PromptBarProps = {
 const fineKeyboard = () => matchMedia("(pointer: fine)").matches;
 
 /**
- * The always-present composer. Collapsed it is one line; focused or holding text it expands to
- * show its options. Send is the state's one filled primary. Enter sends with a hardware keyboard.
+ * The always-present composer. Collapsed it is one line; focused or holding text it shows its
+ * options floating above it, so expanding never moves content. Send is the state's one filled
+ * primary. Enter sends with a hardware keyboard.
  */
 export function PromptBar({
   label,
@@ -39,6 +44,7 @@ export function PromptBar({
   options,
   pending,
   placeholder,
+  ref,
   tools,
   value,
 }: PromptBarProps) {
@@ -55,6 +61,7 @@ export function PromptBar({
   };
   // Grows with its content up to a cap set in CSS; the cap then scrolls.
   const area = useRef<HTMLTextAreaElement>(null);
+  useImperativeHandle(ref, () => area.current as HTMLTextAreaElement, []);
   useLayoutEffect(() => {
     if (!area.current) return;
     area.current.style.blockSize = "auto";
@@ -71,7 +78,11 @@ export function PromptBar({
     >
       {/* Pressing an option keeps focus (and the keyboard) in the input. */}
       {options && (
-        <div className={styles.options} onMouseDown={(event) => event.preventDefault()}>
+        <div
+          className={styles.options}
+          inert={!expanded}
+          onMouseDown={(event) => event.preventDefault()}
+        >
           {options}
         </div>
       )}

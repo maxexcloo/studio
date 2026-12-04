@@ -66,25 +66,13 @@
   justify-content: flex-end;
 }
 
-.center {
-  display: flex;
-  justify-content: center;
-  min-inline-size: 0;
-}
-
 .title {
-  background: none;
-  border: 0;
   cursor: default;
-  min-block-size: var(--touch);
-  overflow: hidden;
-  padding-inline: var(--space-2);
-}
-
-.title h1 {
   font-size: var(--text-body);
   font-weight: var(--weight-semibold);
   overflow: hidden;
+  padding-inline: var(--space-2);
+  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
