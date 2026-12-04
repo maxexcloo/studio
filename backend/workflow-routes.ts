@@ -9,7 +9,7 @@ import {
 import type { RouteAccount } from "./domain/direct-route.ts";
 import { canAdmin } from "./http/access.ts";
 import { requireAdmin } from "./http/route-access.ts";
-import { inferModels, offlineModelResult } from "./model/models.ts";
+import type { createModelCatalogue } from "./model/catalogue.ts";
 import { defaultWorkerId } from "./workers.ts";
 import {
   loadWorkflowPreferences,
@@ -22,10 +22,8 @@ type WorkflowRequest<Params = Request["params"]> = Request<Params> & {
   studioAccount?: RouteAccount;
 };
 type WorkflowRouteOptions = {
-  loadComfyContext: (backend: ReturnType<typeof defaultWorkerId>) => Promise<{
-    info: Record<string, unknown>;
-    stats: Record<string, unknown>;
-  }>;
+  catalogueModels: ReturnType<typeof createModelCatalogue>["catalogueModels"];
+  loadComfyContext: ReturnType<typeof createModelCatalogue>["loadComfyContext"];
   profileObjectInfo: (kind?: string) => Promise<Record<string, unknown>>;
 };
 
@@ -35,10 +33,10 @@ function submittedProfile(req: WorkflowRequest) {
   return raw;
 }
 
-/** The workflow list, imports and their removal. `loadComfyContext` is model/catalogue.ts's. */
+/** The workflow list, imports and their removal. */
 export function registerWorkflowRoutes(
   app: Pick<Application, "delete" | "get" | "post">,
-  { loadComfyContext, profileObjectInfo }: WorkflowRouteOptions,
+  { catalogueModels, loadComfyContext, profileObjectInfo }: WorkflowRouteOptions,
 ) {
   /**
    * Ordinary accounts see only their permitted workflows, without server paths, delete handles or
@@ -66,33 +64,27 @@ export function registerWorkflowRoutes(
   ) => (!req.studioAccount || canAdmin(req) ? { preferences } : {});
 
   app.get("/api/workflows", async (req: WorkflowRequest, res) => {
-    try {
-      const { info, stats } = await loadComfyContext(defaultWorkerId()).catch(() => ({
-        info: {},
-        stats: {},
-      }));
-      const models = Object.keys(info || {}).length
-        ? inferModels(info, stats)
-        : offlineModelResult();
-      const preferences = loadWorkflowPreferences();
-      res.json({
-        workflows: workflowsForRequest(
-          req,
-          workflowSummaries({ info, profiles: models.profiles, preferences }),
-        ),
-        ...preferencesForRequest(req, preferences),
-      });
-    } catch {
-      const models = offlineModelResult();
-      const preferences = loadWorkflowPreferences();
-      res.json({
-        workflows: workflowsForRequest(
-          req,
-          workflowSummaries({ info: {}, profiles: models.profiles, preferences }),
-        ),
-        ...preferencesForRequest(req, preferences),
-      });
-    }
+    const models = await catalogueModels().catch(() => null);
+    const onlineWorkers = models?.workers
+      ?.filter((worker) => worker.available)
+      .map((worker) => worker.id);
+    const comfy = defaultWorkerId();
+    const context = onlineWorkers?.includes(comfy)
+      ? await loadComfyContext(comfy).catch(() => null)
+      : null;
+    const preferences = loadWorkflowPreferences();
+    res.json({
+      workflows: workflowsForRequest(
+        req,
+        workflowSummaries({
+          profiles: models?.profiles,
+          info: context?.info,
+          onlineWorkers,
+          preferences,
+        }),
+      ),
+      ...preferencesForRequest(req, preferences),
+    });
   });
 
   app.post("/api/workflows/import/preview", async (req: WorkflowRequest, res) => {

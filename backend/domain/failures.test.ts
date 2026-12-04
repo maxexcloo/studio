@@ -68,7 +68,7 @@ test("known failures get their headline", () => {
   );
   assert.equal(
     describeFailure({ message: "The operation was aborted due to timeout" }).title,
-    "Lost the connection to ComfyUI",
+    "Lost the connection to the worker",
   );
 });
 
@@ -166,6 +166,14 @@ test("an image transport failure names Radiance", () => {
   });
   assert.equal(failure.title, "Lost the connection to Radiance");
   assert.equal(failure.permanent, false);
+});
+
+test("generic GPU and video transport failures give worker-neutral guidance", () => {
+  const memory = describeFailure({ message: "Radiance: CUDA out of memory" });
+  assert.match(memory.hint, /Free GPU memory/);
+  const transport = describeFailure({ message: "Video worker fetch failed" });
+  assert.equal(transport.title, "Lost the connection to the worker");
+  assert.match(transport.hint, /The worker stopped responding/);
 });
 
 test("missing parts fail for good; a dropped connection or a full GPU may not", () => {

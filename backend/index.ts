@@ -182,7 +182,7 @@ import {
   withPreferredDefaults,
 } from "./model/catalogue.ts";
 import { registerModelDownloadRoutes } from "./model/download-routes.ts";
-import { buildProfile, offlineModelResult } from "./model/models.ts";
+import { buildProfile, offlineModelResult, profileModelFiles } from "./model/models.ts";
 import { registerModelRoutes } from "./model/routes.ts";
 import {
   accountForRequest,
@@ -398,7 +398,6 @@ const {
   libraryInventory,
   loadComfyContext,
   mediaModels,
-  presetModels,
   unavailableModels,
 } = catalogue;
 
@@ -552,7 +551,7 @@ registerMultiUserAuthRoutes(app, {
 registerModelRoutes(app, { catalogue });
 
 registerModelDownloadRoutes(app, { loadComfyContext });
-const presetRoutes = registerPresetRoutes(app, { models: presetModels });
+const presetRoutes = registerPresetRoutes(app, { models: catalogueModels });
 // The Library (library/routes.ts): imports, their records and grades, and what is installed with its provenance.
 const unique = (...lists: unknown[][]) => [
   ...new Set(
@@ -615,25 +614,26 @@ const libraryRoutes = registerLibraryRoutes(app, {
   latestInstalled,
   // Lookup says which ready profiles a link's base model fits.
   readyProfiles: async () =>
-    ((await mediaModels(false)).models.profiles || []).filter(
+    ((await catalogueModels()).profiles || []).filter(
       (profile) =>
         profile.ready !== false || profile.backendOptions?.some((option) => option.ready),
     ),
   profiles: async () =>
-    ((await presetModels()).profiles || []).map((profile) => ({
+    ((await catalogueModels()).profiles || []).map((profile) => ({
       id: profile.id,
       label: profile.displayName || profile.label || profile.id,
       kind: profile.kind,
       family: profile.family || "",
       familyName: profile.familyName || "",
       model: String(profile.defaults?.model || profile.model || ""),
+      modelFiles: profileModelFiles(profile),
     })),
   familiesOf: (name) => familiesFromMetadata({ base_model: String(name || "") }),
   gguf: async () => Boolean((await loadComfyContext(defaultWorkerId())).info?.UnetLoaderGGUF),
   // The assistant registers below; the Library asks for it only when describing an image.
   assistant: () => assistantEngine,
   repoint: async (from, to) => repointProfiles(from.file, to.file),
-  references: (model, options) => modelFileReferences(model, presetModels, options),
+  references: (model, options) => modelFileReferences(model, catalogueModels, options),
   profileDefinitions,
 });
 
@@ -661,7 +661,7 @@ const profileObjectInfo = async (kind?: string) => {
   ]);
   return { ...info, ...radianceInfo };
 };
-registerWorkflowRoutes(app, { loadComfyContext, profileObjectInfo });
+registerWorkflowRoutes(app, { catalogueModels, loadComfyContext, profileObjectInfo });
 registerProfileEditorRoutes(app, {
   objectInfo: profileObjectInfo,
   accountName: (account) => account?.userId || "",
@@ -905,6 +905,7 @@ const queueRuntime = createGenerationQueue({
 const { dreamResource, generationQueue, queueResourceFor, validateGenerationInput } = queueRuntime;
 registerStatusRoutes(app, {
   cloudUsage,
+  controller: runtime?.controller,
   observeServices,
   queue: generationQueue,
 });
@@ -1621,23 +1622,8 @@ server.listen(Number(port), host, () => {
         if (entry.family === "IPv4" && !entry.internal)
           console.log(`    ➜  Network   http://${entry.address}:${pagePort}`);
   }
-  void (async () => {
-    // No workers is a setup of its own: say so.
-    if (!listWorkers().length) {
-      logWarning("No workers are set up yet. Set STUDIO_WORKERS or STUDIO_KUBERNETES_NAMESPACES.");
-      return;
-    }
-    // Starting before ComfyUI is fine, but say so instead of leaving people to guess.
-    const comfyUrl = defaultWorker()?.url || "";
-    const answering = await fetch(`${comfyUrl}/system_stats`, {
-      signal: AbortSignal.timeout(3000),
-    }).then(
-      (response) => response.ok,
-      () => false,
-    );
-    if (!answering)
-      logWarning(`ComfyUI isn't answering at ${comfyUrl} yet. The studio connects once it starts.`);
-  })().catch(() => {});
+  if (!listWorkers().length)
+    logWarning("No workers are set up yet. Set STUDIO_WORKERS or STUDIO_KUBERNETES_NAMESPACES.");
   // Tells a parent process (the server tests) where this one listens.
   process.send?.({ type: "ready", version: appVersion, url: `http://${shownHost}:${pagePort}` });
   for (const work of backgroundWork) work.start();

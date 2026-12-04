@@ -29,6 +29,57 @@ function importRoutes(context) {
   };
 }
 
+test("the workflow list includes a Radiance catalogue profile in the existing response", async () => {
+  let list;
+  registerWorkflowRoutes(
+    {
+      get: (_path, handler) => {
+        list = handler;
+      },
+      post() {},
+      delete() {},
+    },
+    {
+      catalogueModels: async () => ({
+        profiles: [
+          {
+            id: "custom:radiance",
+            label: "Radiance Model",
+            kind: "image",
+            ready: true,
+            workerIds: ["radiance"],
+          },
+        ],
+        workers: [{ id: "radiance", available: true }],
+      }),
+      loadComfyContext: async () => assert.fail("The list has no active ComfyUI worker"),
+      profileObjectInfo: async () => assert.fail("The list does not need an import context"),
+    },
+  );
+  let result;
+  await list(
+    {},
+    {
+      json: (value) => {
+        result = value;
+      },
+    },
+  );
+  assert.ok(result.preferences.lastUsed);
+  const profile = result.workflows.find((item) => item.profileId === "custom:radiance");
+  assert.equal(profile.name, "Radiance Model");
+  assert.deepEqual(profile.validation, {
+    ok: true,
+    unverified: false,
+    issues: [],
+    warnings: [],
+    missingNodes: [],
+    missingPacks: [],
+    missingFiles: [],
+    outdatedComfy: false,
+  });
+});
+
 test("Studio profile import checks the served Radiance model without ComfyUI", async () => {
   const profile = JSON.parse(
     fs.readFileSync(
@@ -37,7 +88,7 @@ test("Studio profile import checks the served Radiance model without ComfyUI", a
     ),
   );
   const request = importRoutes({
-    loadComfyContext: async () => assert.fail("No ComfyUI worker serves this profile"),
+    catalogueModels: async () => assert.fail("No ComfyUI worker serves this profile"),
     profileObjectInfo: async (kind) => {
       assert.equal(kind, "image");
       return radianceInfo([{ id: profile.graph["1"].inputs.model }]);
@@ -65,7 +116,7 @@ test("Studio profiles with inline ComfyUI nodes can still be imported", async ()
     1: { class_type: "CLIPTextEncode", inputs: { text: "" } },
   };
   const request = importRoutes({
-    loadComfyContext: async () => assert.fail("Use the profile context"),
+    catalogueModels: async () => assert.fail("Use the profile context"),
     profileObjectInfo: async () => ({ CLIPTextEncode: {} }),
   });
   const { preview } = await request("/api/workflows/import/preview", profile);
@@ -79,7 +130,7 @@ test("Studio profiles with inline ComfyUI nodes can still be imported", async ()
 test("raw API and visual workflow files cannot be previewed or saved as profiles", async () => {
   const graph = { 1: { class_type: "CLIPTextEncode", inputs: { text: "" } } };
   const request = importRoutes({
-    loadComfyContext: async () => assert.fail("Raw imports require no worker"),
+    catalogueModels: async () => assert.fail("Raw imports require no worker"),
     profileObjectInfo: async () => assert.fail("Raw imports require no worker"),
   });
   for (const workflow of [graph, { prompt: graph }, { nodes: [], links: [] }]) {

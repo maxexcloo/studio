@@ -292,7 +292,7 @@ The recorded run is absent from the provider's queue and history. Check for a wo
 
 Studio could not finish receiving an image response. The failure details show whether the connection failed before or during the response. Check that Radiance is running, then retry.
 
-#### Lost the connection to ComfyUI
+#### Lost the connection to the worker
 
 Inspect worker health, logs and connectivity. An offline worker does not prove a generation stopped. Studio recovers recorded provider jobs after restart before deciding whether work can be retried.
 

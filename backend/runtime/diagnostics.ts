@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import os from "node:os";
 
+import type { ServiceEndpoint } from "../../shared/services.ts";
+
 /**
  * What a bug report needs to know about this setup: Studio, Node.js, the
  * system, ComfyUI and the GPU. Nothing personal: no prompts, images, file or
@@ -42,6 +44,8 @@ export function diagnostics({
   stats = null,
   comfyBusy = false,
   comfyLocal = true,
+  comfyState,
+  radiance = [],
   platform = process.platform,
   arch = process.arch,
 }: {
@@ -49,6 +53,8 @@ export function diagnostics({
   stats?: ComfyStats | null;
   comfyBusy?: boolean;
   comfyLocal?: boolean;
+  comfyState?: "absent" | "parked";
+  radiance?: ServiceEndpoint["state"][];
   platform?: string;
   arch?: string;
 } = {}) {
@@ -58,6 +64,7 @@ export function diagnostics({
     studio: { version },
     node: process.versions.node,
     system: { name: systemName({ platform }), platform, arch, memoryBytes: os.totalmem() },
+    ...(radiance.length ? { radiance } : {}),
     comfy: stats
       ? {
           reachable: true as const,
@@ -72,19 +79,28 @@ export function diagnostics({
             vramFreeBytes: Number(device.vram_free) || 0,
           })),
         }
-      : { reachable: false as const, busy: Boolean(comfyBusy), local: Boolean(comfyLocal) },
+      : {
+          reachable: false as const,
+          busy: Boolean(comfyBusy),
+          local: Boolean(comfyLocal),
+          ...(comfyState ? { state: comfyState } : {}),
+        },
   };
 }
 
 /** The same facts as lines of text, ready to paste into an issue. */
 export function diagnosticsText(report: ReturnType<typeof diagnostics>) {
-  const { studio, node, system, comfy } = report;
+  const { studio, node, system, comfy, radiance } = report;
   const lines = [
     `Studio ${studio.version || "development"}`,
     `Node.js ${node}`,
     `System: ${system.name}, ${system.arch}${system.memoryBytes ? `, ${gigabytes(system.memoryBytes)} RAM` : ""}`,
   ];
+  for (const state of radiance || [])
+    lines.push(`Radiance: ${state === "parked" ? "stopped on purpose" : state}`);
   if (!comfy.reachable) {
+    if (comfy.state === "parked") lines.push("ComfyUI: stopped on purpose");
+    if (comfy.state) return lines.join("\n");
     const where = comfy.local ? "on this computer" : "on another computer";
     lines.push(
       comfy.busy

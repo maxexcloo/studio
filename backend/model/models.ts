@@ -97,6 +97,18 @@ export type ModelProfile = Omit<
   recipe?: NonNullable<ProfileView["recipe"]> & { adapters: string[] };
 };
 
+/** Weight names used by the profile and its individual backend graphs. */
+export function profileModelFiles(
+  profile: Pick<ModelProfile, "backendOptions" | "baseModel" | "defaults" | "model">,
+) {
+  return [
+    profile,
+    ...(profile.backendOptions ?? []).flatMap(({ profile }) => (profile ? [profile] : [])),
+  ]
+    .flatMap(({ defaults, model, baseModel }) => [defaults?.model, model, baseModel])
+    .filter((name): name is string => typeof name === "string" && Boolean(name));
+}
+
 function modelBasename(name: unknown = "") {
   return String(name).split(/[\\/]/).pop() || String(name);
 }
