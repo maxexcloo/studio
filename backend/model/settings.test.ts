@@ -12,7 +12,7 @@ test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 const { variantFor } = await import("../family-catalogue.ts");
 const { inferModels } = await import("./models.ts");
 
-const list = (values) => ({ input: { required: values } });
+const list = <T>(values: T) => ({ input: { required: values } });
 const nodes = [
   "CLIPTextEncode",
   "VAEDecode",
@@ -36,7 +36,13 @@ const nodes = [
   "LoadImage",
   "VAEEncode",
 ];
-function objectInfo({ unets = [], checkpoints = [], clips = [], vaeFiles = [], loras = [] } = {}) {
+function objectInfo({
+  unets = [],
+  checkpoints = [],
+  clips = [],
+  vaeFiles = [],
+  loras = [],
+}: Partial<Record<"unets" | "checkpoints" | "clips" | "vaeFiles" | "loras", string[]>> = {}) {
   return {
     ...Object.fromEntries(nodes.map((name) => [name, list({})])),
     UNETLoader: list({ unet_name: [unets], weight_dtype: [["default"]] }),
@@ -70,24 +76,24 @@ function objectInfo({ unets = [], checkpoints = [], clips = [], vaeFiles = [], l
 }
 
 test("a renamed fine-tune runs at its family's usual settings: Turbo or Distilled unless the name says base or raw", () => {
-  assert.equal(variantFor("zimage", "myZMerge_v3.safetensors").id, "turbo");
-  assert.equal(variantFor("zimage", "z_image_turbo_bf16.safetensors").id, "turbo");
-  assert.equal(variantFor("zimage", "z_image_base_bf16.safetensors").id, "base");
+  assert.equal(variantFor("zimage", "myZMerge_v3.safetensors")!.id, "turbo");
+  assert.equal(variantFor("zimage", "z_image_turbo_bf16.safetensors")!.id, "turbo");
+  assert.equal(variantFor("zimage", "z_image_base_bf16.safetensors")!.id, "base");
   assert.equal(
-    variantFor("zimage", "z_image_bf16.safetensors").id,
+    variantFor("zimage", "z_image_bf16.safetensors")!.id,
     "base",
     "the plain Z-Image release is the base model",
   );
-  assert.equal(variantFor("flux2_klein_4b", "flux-2-klein-4b-fp8.safetensors").id, "distilled");
-  assert.equal(variantFor("flux2_klein_4b", "flux-2-klein-base-4b.safetensors").id, "base");
-  assert.equal(variantFor("flux2_klein_9b", "myKleinMerge.safetensors").id, "distilled");
+  assert.equal(variantFor("flux2_klein_4b", "flux-2-klein-4b-fp8.safetensors")!.id, "distilled");
+  assert.equal(variantFor("flux2_klein_4b", "flux-2-klein-base-4b.safetensors")!.id, "base");
+  assert.equal(variantFor("flux2_klein_9b", "myKleinMerge.safetensors")!.id, "distilled");
   assert.equal(
-    variantFor("krea2", "MuseByStableYogi_V35Int8Extended.safetensors").id,
+    variantFor("krea2", "MuseByStableYogi_V35Int8Extended.safetensors")!.id,
     "turbo",
     "most Krea 2 fine-tunes are built on Turbo",
   );
-  assert.equal(variantFor("krea2", "krea2_turbo_bf16.safetensors").id, "turbo");
-  assert.equal(variantFor("krea2", "krea2_raw_bf16.safetensors").id, "raw");
+  assert.equal(variantFor("krea2", "krea2_turbo_bf16.safetensors")!.id, "turbo");
+  assert.equal(variantFor("krea2", "krea2_raw_bf16.safetensors")!.id, "raw");
 });
 
 test("custom MiniMax H3 profiles use the family's starting aspect", async () => {
@@ -113,6 +119,7 @@ test("custom MiniMax H3 profiles use the family's starting aspect", async () => 
     const profile = inferModels(objectInfo({})).profiles.find(
       (item) => item.id === "custom:h3-aspect",
     );
+    assert.ok(profile);
     assert.equal(profile.aspectDefault, "16:9");
     const size = profileImageSize(profile);
     assert.ok(size.width > size.height, "an imported H3 workflow must not start square");
@@ -147,7 +154,7 @@ test("custom batch counts reach the UI and configured ready profiles become inst
     const models = inferModels(info);
     assert.equal(models.defaults.imageModel, "custom:batch-profile");
     assert.equal(
-      models.profiles.find((profile) => profile.id === "custom:batch-profile").defaults.count,
+      models.profiles.find((profile) => profile.id === "custom:batch-profile")!.defaults.count,
       4,
     );
     process.env.STUDIO_DEFAULT_IMAGE_PROFILE = "custom:missing";

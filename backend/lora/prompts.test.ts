@@ -51,7 +51,7 @@ test("a slider adds only the trigger word for the end its strength points to", (
   const infos = {
     "Breasts_Slider.safetensors": { triggers: ["large breasts.", "small breasts."] },
   };
-  const run = (strength) =>
+  const run = (strength: number) =>
     withLoraTriggers("A portrait", [{ name: "Breasts_Slider.safetensors", strength }], infos);
   assert.equal(run(0.8), "large breasts., A portrait");
   assert.equal(run(-1), "small breasts., A portrait");

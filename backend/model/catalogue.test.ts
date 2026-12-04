@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+
+import type { RouteAccount } from "../domain/direct-route.ts";
+import type { ModelProfile } from "./models.ts";
 
 // Point the data folder at a scratch tree before the modules read it.
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "studio-model-catalogue-"));
@@ -11,8 +15,8 @@ process.env.STUDIO_DATA_DIR = path.join(scratch, "data");
 test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 // A worker that takes requests and never answers, as a parked one behind its service can.
 const hung = http.createServer(() => {});
-await new Promise((resolve) => hung.listen(0, "127.0.0.1", resolve));
-const hungUrl = `http://127.0.0.1:${hung.address().port}`;
+await new Promise<void>((resolve) => hung.listen(0, "127.0.0.1", resolve));
+const hungUrl = `http://127.0.0.1:${(hung.address() as AddressInfo).port}`;
 process.env.STUDIO_WORKERS = JSON.stringify([
   { id: "primary", url: hungUrl, capabilities: ["image", "models"] },
 ]);
@@ -34,8 +38,10 @@ const {
 test("the Library lists the model library's last known files, even from an old address, without waiting on it", () => {
   const info = { LoraLoader: { input: { required: { lora_name: [["kept.safetensors"]] } } } };
   const store = {
-    workerModels: (id, url) => (id === "primary" && url === undefined ? { info } : undefined),
+    workerModels: (id: string, url?: string) =>
+      id === "primary" && url === undefined ? { info } : undefined,
     saveWorkerModels: () => {},
+    profileOutcomes: () => [],
   };
   const latest = createModelCatalogue({ store }).libraryInventory({ refresh: true });
   assert.deepEqual(latest.info, info);
@@ -46,7 +52,7 @@ test("a cached catalogue picks up an edited profile on its next poll", async (t)
   fs.mkdirSync(userWorkflowsDir, { recursive: true });
   const file = path.join(userWorkflowsDir, "catalogue-sample.json");
   t.after(() => fs.rmSync(file, { force: true }));
-  const writeProfile = (name) => {
+  const writeProfile = (name: string) => {
     fs.writeFileSync(
       `${file}.tmp`,
       JSON.stringify({
@@ -57,7 +63,7 @@ test("a cached catalogue picks up an edited profile on its next poll", async (t)
     fs.renameSync(`${file}.tmp`, file);
   };
   const catalogue = createModelCatalogue({
-    store: { workerModels: () => undefined, saveWorkerModels: () => {} },
+    store: { workerModels: () => undefined, saveWorkerModels: () => {}, profileOutcomes: () => [] },
   });
   const label = async () => {
     const { models } = await catalogue.mediaModels(false, { wait: false });
@@ -81,19 +87,26 @@ test("uncensored LoRAs need Uncensored Models, in discovery and at admission", (
         capabilities: { lora: true },
         options: { loras: names },
         backendOptions: [
-          { id: "radiance", profile: { capabilities: { lora: true }, options: { loras: names } } },
+          {
+            id: "radiance",
+            profile: { id: "local", capabilities: { lora: true }, options: { loras: names } },
+          },
         ],
       },
     ],
   };
-  const member = (uncensoredModels) => ({
+  const member = (uncensoredModels: boolean): NonNullable<RouteAccount> => ({
     authenticated: true,
+    userId: "member",
     role: "user",
     allModels: true,
     generationProfiles: [],
     features: { loras: true, uncensoredModels },
   });
-  const shown = (access) => modelsForAccount(models, { studioAccount: access });
+  const shown = (access: RouteAccount) =>
+    modelsForAccount<(typeof models.profiles)[number], typeof models>(models, {
+      studioAccount: access,
+    });
 
   const limited = shown(member(false));
   assert.deepEqual(limited.loras, ["film.safetensors", "unknown.safetensors"]);
@@ -134,16 +147,30 @@ test("default profiles sit on their default model's side while it can run, other
   t.after(() => {
     for (const key of keys) delete process.env[key];
   });
-  const models = {
-    defaults: { imageModel: "flux", videoModel: "wan" },
-    profiles: [
-      { id: "grok-image", label: "Grok Image", kind: "image" },
-      { id: "flux", label: "Flux", kind: "image" },
-      { id: "krea", label: "Krea", kind: "image" },
-      { id: "grok-video", label: "Grok Video", kind: "video" },
-      { id: "wan", label: "Wan", kind: "video", availability: "parked" },
-    ],
-  };
+  const model = (
+    profile: Pick<ModelProfile, "id" | "label" | "kind" | "availability" | "backend">,
+  ): ModelProfile => ({
+    model: "",
+    workflow: "",
+    family: "",
+    capabilities: {},
+    constraints: {},
+    defaults: {},
+    description: "",
+    options: {},
+    ...profile,
+  });
+  const models: { defaults: { imageModel: string; videoModel: string }; profiles: ModelProfile[] } =
+    {
+      defaults: { imageModel: "flux", videoModel: "wan" },
+      profiles: [
+        model({ id: "grok-image", label: "Grok Image", kind: "image" }),
+        model({ id: "flux", label: "Flux", kind: "image" }),
+        model({ id: "krea", label: "Krea", kind: "image" }),
+        model({ id: "grok-video", label: "Grok Video", kind: "video" }),
+        model({ id: "wan", label: "Wan", kind: "video", availability: "parked" }),
+      ],
+    };
   const local = withPreferredDefaults(models);
   assert.deepEqual(local.defaults, { imageModel: "flux", videoModel: "grok-video" });
   assert.deepEqual(local.defaultNotes, {
@@ -161,12 +188,12 @@ test("default profiles sit on their default model's side while it can run, other
   const sized = withPreferredDefaults(models);
   const videoDefaults = { videoSeconds: 8 };
   assert.deepEqual(
-    sized.profiles
-      .filter(({ kind }) => kind === "video")
+    sized
+      .profiles!.filter(({ kind }) => kind === "video")
       .map(({ videoPreference }) => videoPreference),
     [videoDefaults, videoDefaults],
   );
-  assert.equal(sized.profiles[0].videoPreference, undefined);
+  assert.equal(sized.profiles![0].videoPreference, undefined);
   assert.equal(models.profiles[3].videoPreference, undefined);
   // Without a cloud profile for the account, a cloud default gives way to a local one.
   const noCloud = withPreferredDefaults({
@@ -175,7 +202,7 @@ test("default profiles sit on their default model's side while it can run, other
   });
   assert.equal(noCloud.defaults.imageModel, "flux");
   assert.match(
-    noCloud.defaultNotes.image,
+    noCloud.defaultNotes.image!,
     /No cloud image model is available, so this runs locally/,
   );
   // With nothing that can run, the deployment's default stays and its jobs wait.
@@ -187,7 +214,7 @@ test("default profiles sit on their default model's side while it can run, other
     ...models,
     profiles: [
       ...models.profiles.filter((profile) => profile.id !== "flux"),
-      { id: "radiant", label: "Radiant", kind: "image", backend: "radiance" },
+      model({ id: "radiant", label: "Radiant", kind: "image", backend: "radiance" }),
     ],
   });
   assert.equal(parked.defaults.imageModel, "radiant");

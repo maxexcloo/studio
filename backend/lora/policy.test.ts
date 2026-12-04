@@ -15,7 +15,7 @@ import {
   loraStrengthRange,
   loraStrengthSweep,
 } from "../../shared/profiles.ts";
-import { enrichLocalLoraInfo, optionalLoraPolicyIssue } from "./catalogue.ts";
+import { type LoraInfo, enrichLocalLoraInfo, optionalLoraPolicyIssue } from "./catalogue.ts";
 import { compatibleLoras, strengthRange } from "./policy.ts";
 
 const profile = {
@@ -254,7 +254,7 @@ test("a LoRA for another family is refused on submit, whether or not its publish
 });
 
 test("compatibleLoras drops only other-family LoRAs from reused settings and counts them", () => {
-  const infos = {
+  const infos: Record<string, LoraInfo> = {
     "zimage_style.safetensors": zimageStyle,
     "krea-style.safetensors": { families: ["krea2"] },
     "unread.safetensors": { families: [] },

@@ -4,7 +4,9 @@ import test, { afterEach } from "node:test";
 const { downloadState, isNetworkError, resumeValidator, setDownloadTransport, startDownload } =
   await import("./downloads.ts");
 
-const spec = (file, extra = {}) => ({
+type DownloadSpec = Parameters<typeof startDownload>[0];
+
+const spec = (file: string, extra: Partial<DownloadSpec> = {}): DownloadSpec => ({
   id: `vae:test:${file}`,
   file,
   folder: "vae",
@@ -14,7 +16,7 @@ const spec = (file, extra = {}) => ({
   ...extra,
 });
 
-async function settle(file) {
+async function settle(file: string) {
   for (let i = 0; i < 200; i += 1) {
     const done = downloadState().recent.find((item) => item.file === file);
     if (done) return done;
@@ -81,6 +83,7 @@ test("a build gone from its address falls back to the next one by itself", async
   const done = await settle("next.safetensors");
   assert.equal(done.status, "done");
   const gone = downloadState().recent.find((item) => item.file === "gone.safetensors");
+  assert.ok(gone);
   assert.equal(gone.fellBackTo, "next.safetensors");
   assert.equal(gone.alternatives, undefined, "the list stays on the server");
 });
