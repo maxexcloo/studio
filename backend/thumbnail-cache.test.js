@@ -5,7 +5,7 @@ import test from "node:test";
 
 import sharp from "sharp";
 
-import { temporaryFolder } from "./fixtures/temporary.js";
+import { temporaryFolder } from "./fixtures/temporary.ts";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-thumbs-");
 process.env.STUDIO_WORKERS = JSON.stringify(

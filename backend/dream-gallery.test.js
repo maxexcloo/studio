@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { temporaryFolder } from "./fixtures/temporary.js";
+import { temporaryFolder } from "./fixtures/temporary.ts";
 
 // Each test file runs in its own process, so this folder stays here.
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-dream-gallery-");
@@ -15,7 +15,7 @@ const {
   updateGalleryJob,
   visibleGallery,
 } = await import("./gallery/store.ts");
-const { setGallery } = await import("./fixtures/gallery.js");
+const { setGallery } = await import("./fixtures/gallery.ts");
 const { makePendingItems } = await import("./gallery/records.ts");
 const { galleryJobResponse } = await import("./gallery/routes.ts");
 const { openDatabase, runtimeTransaction } = await import("./persistence/runtime.ts");

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { Store, queuePriority } from "./domain/store.ts";
-import { temporaryFolder } from "./fixtures/temporary.js";
+import { temporaryFolder } from "./fixtures/temporary.ts";
 import { runtimeDatabase } from "./persistence/runtime.ts";
 
 const dataDir = temporaryFolder("studio-stats-");

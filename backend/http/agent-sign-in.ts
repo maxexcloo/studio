@@ -10,7 +10,7 @@ import { accountCookieName } from "./access.ts";
 
 /**
  * Signs an agent's browser in as an account, for whoever can already run commands in Studio's
- * container (backend/commands/agent-session.mjs): the socket is reachable only through the data
+ * container (backend/commands/agent-session.ts): the socket is reachable only through the data
  * folder, never over the network. The server owns the session store, so sessions are made here.
  */
 export function listenForAgentSignIn(

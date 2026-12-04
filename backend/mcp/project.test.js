@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { anyConstraints } from "../../shared/projects.ts";
-import { temporaryFolder } from "../fixtures/temporary.js";
+import { temporaryFolder } from "../fixtures/temporary.ts";
 import { closeRuntimeDatabase, writeRuntimeDocument } from "../persistence/runtime.ts";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-project-runtime-");

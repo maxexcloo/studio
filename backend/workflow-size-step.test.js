@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { resolutionSize } from "../shared/resolution.ts";
-import "./fixtures/sample-profiles.js";
+import "./fixtures/sample-profiles.ts";
 import { saveImportedWorkflow } from "./custom-workflows.ts";
 import { frameSize } from "./domain/animate-profile.ts";
 import { profileAspectSize } from "./domain/generation-defaults.ts";

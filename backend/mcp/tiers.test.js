@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { isCloudProfile } from "../../shared/profiles.ts";
-import { temporaryFolder } from "../fixtures/temporary.js";
+import { temporaryFolder } from "../fixtures/temporary.ts";
 import {
   asksForCloud,
   chooseProfile,

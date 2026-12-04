@@ -1,5 +1,5 @@
-import "./fixtures/sample-profiles.js";
-import "./fixtures/local-worker.js";
+import "./fixtures/sample-profiles.ts";
+import "./fixtures/local-worker.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";

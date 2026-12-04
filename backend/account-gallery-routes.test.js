@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { temporaryFolder } from "./fixtures/temporary.js";
+import { temporaryFolder } from "./fixtures/temporary.ts";
 
 const temporary = temporaryFolder("studio-account-gallery-");
 process.env.STUDIO_DATA_DIR = temporary;
@@ -19,7 +19,7 @@ const { Store } = await import("./domain/store.ts");
 const { saveAccountPreferences } = await import("./account-preferences.ts");
 const [{ registerGalleryHistoryRoutes, registerGalleryReadRoutes }, galleryStore] =
   await Promise.all([import("./gallery/routes.ts"), import("./gallery/store.ts")]);
-const { setGallery, gallery: galleryRows } = await import("./fixtures/gallery.js");
+const { setGallery, gallery: galleryRows } = await import("./fixtures/gallery.ts");
 const { findDirectRoute } = await import("./domain/direct-route.ts");
 
 const routes = {};

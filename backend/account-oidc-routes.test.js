@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
 
-import { temporaryFolder } from "./fixtures/temporary.js";
+import { temporaryFolder } from "./fixtures/temporary.ts";
 
 const temporary = temporaryFolder("studio-oidc-routes-");
 process.env.STUDIO_DATA_DIR = path.join(temporary, "data");

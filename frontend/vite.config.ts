@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { type Plugin, type ProxyOptions, defineConfig } from "vite";
 
-import { precompressDir } from "./precompress.mjs";
+import { precompressDir } from "./precompress.ts";
 
 // Brotli and gzip copies of the built files, which the server sends to browsers that take them.
 function precompress(): Plugin {
@@ -31,7 +31,7 @@ export default defineConfig({
   plugins: [react(), precompress()],
   server: {
     host: "127.0.0.1",
-    // dev.mjs picks a free port.
+    // dev.ts picks a free port.
     port: Number(process.env.STUDIO_DEV_PORT),
     strictPort: true,
     proxy: {

@@ -2,7 +2,12 @@ import { directRoute } from "./domain/direct-route.ts";
 import type { adminRefusal as requireAdministrator } from "./http/route-access.ts";
 import { logger } from "./runtime/crash-log.ts";
 
-type MigrationResult = Record<string, unknown> & { applied?: boolean; refused?: string };
+type MigrationResult = Record<string, unknown> & {
+  applied?: boolean;
+  conflicts?: unknown[];
+  failed?: unknown[];
+  refused?: string;
+};
 type MigrationResults = Record<string, MigrationResult>;
 type MigrationStep = {
   name: string;
@@ -13,7 +18,7 @@ type MigrationStep = {
 };
 
 /**
- * The migrate-runtime steps, in the order they run, for the command (commands/migrate-runtime.mjs)
+ * The migrate-runtime steps, in the order they run, for the command (commands/migrate-runtime.ts)
  * and POST /api/maintenance/migrations. `changes(plan)` counts what a step's plan lists to do.
  * An `online` step may apply while Studio runs: no request writes between its read and its write
  * (each read and its write happen in one turn, or go through the server's own store), and `reload`

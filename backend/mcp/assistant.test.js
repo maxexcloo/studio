@@ -8,8 +8,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import express from "express";
 
-import { fakeStudio } from "../fixtures/fake-studio.js";
-import { temporaryFolder } from "../fixtures/temporary.js";
+import { fakeStudio } from "../fixtures/fake-studio.ts";
+import { temporaryFolder } from "../fixtures/temporary.ts";
 import { closeRuntimeDatabase, databaseFile, runtimeDatabase } from "../persistence/runtime.ts";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-assistant-runtime-");

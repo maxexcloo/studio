@@ -1,7 +1,7 @@
 /**
  * The prompt assistant's eval set (backend/fixtures/assistant-evals/) and its deterministic scorer.
  * CI replays the recorded replies through the engine (assistant-evals.test.js); `mise run
- * eval:assistant` replays the same cases against the live gateway on demand (backend/commands/assistant-eval.mjs).
+ * eval:assistant` replays the same cases against the live gateway on demand (backend/commands/assistant-eval.ts).
  *
  *   rewrite.json   prompts per preset (Custom with its instruction): subjects and quoted text kept,
  *                  no setting words, preset tone

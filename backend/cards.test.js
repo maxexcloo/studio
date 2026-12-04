@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { characterMentions } from "../shared/characters.ts";
-import { temporaryFolder } from "./fixtures/temporary.js";
+import { temporaryFolder } from "./fixtures/temporary.ts";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-cards-");
 const { withPeople } = await import("./cards.ts");
