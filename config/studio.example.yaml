@@ -18,10 +18,23 @@ radiance:
 plugins:
   # Enable Chat and Library when their API endpoints are needed.
   chat: { enabled: false }
-  civitai: { enabled: false }
-  cloud: { enabled: false }
+  civitai:
+    enabled: false
+    url: https://civitai.com/api/v1
+    api-token-env: CIVITAI_API_TOKEN
+  cloud:
+    enabled: false
+    url: https://cloud-gateway.example.org
+    api-key-env: STUDIO_CLOUD_API_KEY
+    daily-limit: 10
+    media-hosts: [imagine-public.x.ai]
   compare: { enabled: false }
   dream: { enabled: false }
   library: { enabled: false }
-  mcp: { enabled: false }
-  reddit: { enabled: false }
+  mcp:
+    enabled: false
+    signing-key-env: STUDIO_MCP_SIGNING_KEY
+  reddit:
+    enabled: false
+    url: https://oauth.reddit.com
+    api-token-env: STUDIO_REDDIT_API_TOKEN

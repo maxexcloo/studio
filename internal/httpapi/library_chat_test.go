@@ -29,6 +29,12 @@ import (
 
 func libraryStudio(t *testing.T, url string) fixture {
 	t.Helper()
+	return pluginStudio(t, url, map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}},
+		map[string]config.Plugin{"chat": {Enabled: true}, "library": {Enabled: true}})
+}
+
+func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin, flags map[string]config.Plugin) fixture {
+	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	dir := t.TempDir()
@@ -47,14 +53,16 @@ func libraryStudio(t *testing.T, url string) fixture {
 		t.Fatal(err)
 	}
 	client := radiance.New(url, "fake-secret")
-	jobs := queue.New(ctx, db, files, hub, queue.RadianceProviders(client, time.Second))
-	registered := map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}}
-	flags := map[string]config.Plugin{"chat": {Enabled: true}, "library": {Enabled: true}}
-	enabled, err := plugin.Load(ctx, registered, flags, plugin.Services{Store: db, Radiance: client, Queue: jobs}, hub)
+	jobsProviders := queue.RadianceProviders(client, time.Second)
+	jobs := queue.New(ctx, db, files, hub, jobsProviders)
+	server := httptest.NewUnstartedServer(nil)
+	origin := "http://" + server.Listener.Addr().String()
+	enabled, err := plugin.Load(ctx, registered, flags, plugin.Services{Store: db, Radiance: client, Queue: jobs, Media: files, PublicURL: origin}, hub)
 	if err != nil {
 		t.Fatal(err)
 	}
 	jobs.SetDefaults(enabled["library"].Defaults)
+	plugin.AddProviders(jobsProviders, enabled)
 	var tasks sync.WaitGroup
 	for _, part := range enabled {
 		for _, task := range part.Tasks {
@@ -62,10 +70,11 @@ func libraryStudio(t *testing.T, url string) fixture {
 		}
 	}
 	t.Cleanup(func() { cancel(); tasks.Wait(); jobs.Wait() })
-	server := httptest.NewServer(httpapi.API{DB: db, Auth: authn, Events: hub, Media: files, Queue: jobs, Radiance: client, Plugins: enabled}.Handler())
+	server.Config.Handler = httpapi.API{DB: db, Auth: authn, Events: hub, Media: files, Queue: jobs, Radiance: client, Plugins: enabled, PublicURL: origin}.Handler()
+	server.Start()
 	t.Cleanup(func() { server.CloseClientConnections(); server.Close() })
 	jar, _ := cookiejar.New(nil)
-	f := fixture{url: server.URL, client: &http.Client{Jar: jar, Timeout: 5 * time.Second}}
+	f := fixture{url: server.URL, client: &http.Client{Jar: jar, Timeout: 8 * time.Second}, db: db, files: files}
 	request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
 	return f
 }

@@ -1,0 +1,210 @@
+package httpapi_test
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat"
+	"github.com/maxexcloo/studio/internal/plugins/civitai"
+	"github.com/maxexcloo/studio/internal/plugins/cloud"
+	"github.com/maxexcloo/studio/internal/plugins/library"
+	"github.com/maxexcloo/studio/internal/plugins/mcp"
+	"github.com/maxexcloo/studio/internal/plugins/reddit"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
+	fakeFFmpeg(t)
+	t.Setenv("STUDIO_TEST_SIGNING", strings.Repeat("test", 8))
+	f := pluginStudio(t, "http://127.0.0.1:1",
+		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "library": library.Plugin{}},
+		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}, "chat": {Enabled: true}, "library": {Enabled: true}})
+	item, err := f.files.Ingest(t.Context(), "fixture", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
+		Title: "Gum Tree", Params: json.RawMessage("{}")}, Body: io.NopCloser(strings.NewReader("fixture media"))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := readJSON[struct{ ID, Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Test Agent"}`, nil, 201))
+	if token.Token == "" {
+		t.Fatal("token not issued")
+	}
+	request(t, f, "POST", "/mcp", `{ }`, nil, 401).Body.Close()
+	headers := map[string]string{
+		"Authorization": "Bearer " + token.Token, "Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+		"MCP-Protocol-Version": "2025-11-25",
+	}
+	initial := readJSON[struct {
+		Result struct{ ProtocolVersion string }
+	}](t, request(t, f, "POST", "/mcp",
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"fixture","version":"1"}}}`, headers, 200))
+	if initial.Result.ProtocolVersion != "2025-11-25" {
+		t.Fatal("MCP did not negotiate the protocol")
+	}
+	request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","method":"notifications/initialized"}`, headers, 202).Body.Close()
+	list := readJSON[struct {
+		Result struct{ Tools []struct{ Name string } }
+	}](t, request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`, headers, 200))
+	names := map[string]bool{}
+	for _, tool := range list.Result.Tools {
+		names[tool.Name] = true
+	}
+	for _, name := range []string{"generate", "status", "search", "media_details", "remix", "library_lookup", "generate_image", "generate_video", "search_gallery", "open_media", "rewrite_prompt", "suggest_prompt"} {
+		if !names[name] {
+			t.Fatalf("MCP tool %s missing", name)
+		}
+	}
+	call := func(name string) string {
+		t.Helper()
+		data := fmt.Sprintf(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":%q,"arguments":{"id":%d}}}`, name, item.ID)
+		res := readJSON[struct {
+			Result struct {
+				IsError bool
+				Content []struct{ Text string }
+			}
+		}](t, request(t, f, "POST", "/mcp", data, headers, 200))
+		if res.Result.IsError || len(res.Result.Content) != 1 {
+			t.Fatal("MCP tool invocation failed")
+		}
+		return res.Result.Content[0].Text
+	}
+	guest := fixture{url: f.url, client: &http.Client{Timeout: f.client.Timeout}}
+	for _, tool := range []string{"media_details", "open_media"} {
+		var links struct{ File string }
+		if err := json.Unmarshal([]byte(call(tool)), &links); err != nil || !strings.HasPrefix(links.File, f.url+"/mcp/media/") {
+			t.Fatal("tool did not return a signed link")
+		}
+		request(t, guest, "GET", strings.TrimPrefix(links.File, f.url), "", map[string]string{"Range": "bytes=0-2"}, 206).Body.Close()
+	}
+	var signed struct{ File string }
+	if err := json.Unmarshal([]byte(call("media_details")), &signed); err != nil {
+		t.Fatal(err)
+	}
+	request(t, f, "DELETE", "/api/plugins/mcp/tokens/"+token.ID, "", nil, 204).Body.Close()
+	request(t, guest, "GET", strings.TrimPrefix(signed.File, f.url), "", nil, 404).Body.Close()
+	request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":5,"method":"tools/list"}`, headers, 401).Body.Close()
+}
+
+func TestCloudQuotaAndGatewayJobs(t *testing.T) {
+	fakeFFmpeg(t)
+	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/assets/video" && r.Header.Get("Authorization") != "Bearer fixture" {
+			http.Error(w, "missing gateway auth", 403)
+			return
+		}
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			io.WriteString(w, `{"data":[{"id":"grok-imagine-image"},{"id":"grok-imagine-video"},{"id":"not-media"}]}`)
+		case "POST /v1/images/generations":
+			var args struct{ Model, Prompt string }
+			if json.NewDecoder(r.Body).Decode(&args) != nil || args.Model != "grok-imagine-image" || args.Prompt != "A gum tree" {
+				http.Error(w, "bad image", 400)
+				return
+			}
+			fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, png)
+		case "POST /v1/videos/generations":
+			io.WriteString(w, `{"request_id":"fixture-video"}`)
+		case "GET /v1/videos/fixture-video":
+			fmt.Fprintf(w, `{"status":"done","video":{"url":%q}}`, "http://"+r.Host+"/assets/video")
+		case "GET /assets/video":
+			if r.Header.Get("Authorization") != "" {
+				http.Error(w, "leaked credential", 400)
+				return
+			}
+			io.WriteString(w, "fixture video")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}}, map[string]config.Plugin{
+		"cloud": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 2}},
+	})
+	models := readJSON[struct{ Data []struct{ ID string } }](t, request(t, f, "GET", "/api/plugins/cloud/models", "", nil, 200))
+	if len(models.Data) != 2 {
+		t.Fatal("gateway catalogue was not filtered")
+	}
+	request(t, f, "POST", "/api/jobs", `{"kind":"cloud.image","model":"grok-imagine-image","request":{"prompt":"fixture","n":2}}`, nil, 400).Body.Close()
+	ev := stream(t, f, "")
+	for _, kind := range []string{"image", "video"} {
+		body := fmt.Sprintf(`{"kind":"cloud.%s","model":"grok-imagine-%s","request":{"prompt":"A gum tree","size":"512x512"}}`, kind, kind)
+		request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
+		eventOf(t, ev, "job.done")
+	}
+	usage := readJSON[struct{ Used, Limit int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200))
+	if usage.Used != 2 || usage.Limit != 2 {
+		t.Fatalf("unexpected cloud usage: %+v", usage)
+	}
+	request(t, f, "POST", "/api/jobs", `{"kind":"cloud.image","model":"grok-imagine-image","request":{"prompt":"A gum tree"}}`, nil, 429).Body.Close()
+}
+
+func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
+	fakeFFmpeg(t)
+	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-civitai")
+	post := `{"data":{"children":[{"data":{"id":"po12","title":"Gum Tree","author":"fixture","subreddit":"AustralianPlants","gallery_data":{"items":[{"media_id":"one"},{"media_id":"two"}]},"media_metadata":{"one":{"status":"valid","s":{"u":"ORIGIN/image.png","x":1,"y":1}},"two":{"status":"valid","s":{"u":"ORIGIN/second.png","x":2,"y":2}}},"secure_media":{"reddit_video":{"fallback_url":"ORIGIN/clip.mp4","width":400,"height":200}}}}],"after":"t3_next"}}`
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := "http://" + r.Host
+		if strings.HasPrefix(r.URL.Path, "/civitai/") && r.Header.Get("Authorization") != "Bearer fixture-civitai" {
+			http.Error(w, "auth required", 403)
+			return
+		}
+		switch r.URL.Path {
+		case "/civitai/models":
+			if r.URL.Query().Get("types") != "LORA" {
+				http.Error(w, "missing adapter type", 400)
+				return
+			}
+			io.WriteString(w, `{"items":[{"id":42,"name":"Fixture LoRA","type":"LORA","modelVersions":[{"id":11,"baseModel":"SDXL"}]}]}`)
+		case "/civitai/models/42":
+			io.WriteString(w, `{"id":42,"name":"Fixture LoRA","type":"LORA","modelVersions":[{"id":11,"baseModel":"SDXL"}]}`)
+		case "/civitai/images":
+			io.WriteString(w, `{"items":[{"id":7,"url":"https://fixtures.invalid/a.png","nsfwLevel":1,"meta":{"prompt":"fixture"}}]}`)
+		case "/r/AustralianPlants/new.json", "/user/fixture/submitted.json":
+			io.WriteString(w, strings.ReplaceAll(post, "ORIGIN", origin))
+		case "/comments/po12.json":
+			io.WriteString(w, "["+strings.ReplaceAll(post, "ORIGIN", origin)+"]")
+		case "/image.png":
+			data := strings.NewReader(png)
+			io.Copy(w, base64.NewDecoder(base64.StdEncoding, data))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}, "library": library.Plugin{}},
+		map[string]config.Plugin{"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/civitai", "api-token-env": "STUDIO_TEST_CIVITAI"}},
+			"reddit": {Enabled: true, Settings: map[string]any{"url": upstream.URL}}, "library": {Enabled: true}})
+	request(t, f, "GET", "/api/plugins/civitai/models?kind=lora", "", nil, 200).Body.Close()
+	request(t, f, "GET", "/api/plugins/civitai/models/42", "", nil, 200).Body.Close()
+	request(t, f, "GET", "/api/plugins/civitai/media?modelId=42", "", nil, 200).Body.Close()
+	request(t, f, "POST", "/api/plugins/civitai/models/42/import", "", nil, 201).Body.Close()
+	libraryItem := readJSON[struct{ Name string }](t, request(t, f, "GET", "/api/plugins/library/items/loras/civitai:42", "", nil, 200))
+	if libraryItem.Name != "Fixture LoRA" {
+		t.Fatal("reference not imported")
+	}
+	for _, feed := range []string{"subreddits/AustralianPlants", "users/fixture"} {
+		posts := readJSON[struct {
+			Items []struct{ Media []struct{ Kind string } }
+			After string
+		}](t, request(t, f, "GET", "/api/plugins/reddit/"+feed, "", nil, 200))
+		if len(posts.Items) != 1 || len(posts.Items[0].Media) != 3 || posts.Items[0].Media[2].Kind != "video" || posts.After != "t3_next" {
+			t.Fatal("unexpected normalised post")
+		}
+	}
+	ev := stream(t, f, "")
+	first := readJSON[store.Media](t, request(t, f, "POST", "/api/plugins/reddit/posts/po12/import", `{"index":0}`, nil, 201))
+	eventOf(t, ev, "media.created")
+	second := readJSON[store.Media](t, request(t, f, "POST", "/api/plugins/reddit/posts/po12/import", `{"index":0}`, nil, 201))
+	if first.ID == 0 || first.ID != second.ID || second.Title != "Gum Tree" {
+		t.Fatalf("Reddit retry duplicated media: %+v %+v", first, second)
+	}
+}

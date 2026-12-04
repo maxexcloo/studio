@@ -39,7 +39,7 @@ func (Plugin) Configure(services plugin.Services, settings map[string]any) (plug
 	}
 	l := library{services}
 	return plugin.Contribution{
-		Migrations: migrations(), Init: l.seed, Defaults: l.defaults,
+		Migrations: migrations(), Init: l.seed, Defaults: l.defaults, Tools: l.tools(),
 		Events: []string{"item.saved", "item.deleted", "proposal.changed"},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: l.models},

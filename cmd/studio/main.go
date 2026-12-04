@@ -21,13 +21,20 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
+	"github.com/maxexcloo/studio/internal/plugins/civitai"
+	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/library"
+	"github.com/maxexcloo/studio/internal/plugins/mcp"
+	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-var plugins = map[string]plugin.Plugin{"library": library.Plugin{}, "chat": chat.Plugin{}}
+var plugins = map[string]plugin.Plugin{
+	"chat": chat.Plugin{}, "civitai": civitai.Plugin{}, "cloud": cloud.Plugin{},
+	"library": library.Plugin{}, "mcp": mcp.Plugin{}, "reddit": reddit.Plugin{},
+}
 
 func main() {
 	if err := run(); err != nil {
@@ -78,7 +85,7 @@ func run() error {
 		stopJobs()
 		jobs.Wait()
 	}()
-	enabled, err := plugin.Load(ctx, plugins, cfg.Plugins, plugin.Services{Store: db, Radiance: client, Queue: jobs}, hub)
+	enabled, err := plugin.Load(ctx, plugins, cfg.Plugins, plugin.Services{Store: db, Radiance: client, Queue: jobs, Media: files, PublicURL: cfg.PublicURL}, hub)
 	if err != nil {
 		return err
 	}
