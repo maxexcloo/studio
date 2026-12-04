@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import type { MediaItem } from "../../types";
 import { mediaSource } from "../gallery/mediaSource";
-import { DreamVideoSlots, type VideoSlot } from "./DreamVideo";
+import { DreamVideoSlots } from "./DreamVideo";
 
 import classes from "./DreamPage.module.css";
 
@@ -15,23 +15,23 @@ function MediaBackdrop({ src }: { src?: string }) {
 /** A card's whole picture or the slot for its playing video. */
 export function DeckMedia({
   item,
-  videoSlot,
+  hostVideo = false,
   alignTop,
   onDisplayed,
 }: {
   item: MediaItem;
-  videoSlot?: VideoSlot;
+  hostVideo?: boolean;
   alignTop?: boolean;
   onDisplayed?: (item: MediaItem) => void;
 }) {
   const source = mediaSource(item);
   const slots = useContext(DreamVideoSlots);
-  const slot = item.type === "video" ? videoSlot : undefined;
+  const hostsVideo = item.type === "video" && hostVideo;
   const attach = useCallback(
     (node: HTMLDivElement | null) => {
-      if (slot) slots?.slot(item.id, slot, node);
+      if (hostsVideo) slots?.target(item.id, node);
     },
-    [slots, item.id, slot],
+    [slots, item.id, hostsVideo],
   );
   const [failedImage, setFailedImage] = useState<string>();
   const image = item.type === "video" ? source.thumbnailUrl : source.displayUrl;
@@ -47,8 +47,10 @@ export function DeckMedia({
         <img
           ref={picture}
           src={still}
-          alt={slot ? "" : item.prompt || (item.type === "video" ? "Dream video" : "Dream image")}
-          aria-hidden={Boolean(slot) || undefined}
+          alt={
+            hostsVideo ? "" : item.prompt || (item.type === "video" ? "Dream video" : "Dream image")
+          }
+          aria-hidden={hostsVideo || undefined}
           draggable={false}
           decoding="async"
           onLoad={() => onDisplayed?.(item)}
