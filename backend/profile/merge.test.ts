@@ -22,11 +22,11 @@ const { loadWorkflowPreferences, saveWorkflowPreferences } =
   await import("../workflow-catalogue.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 
-const graph = (model) => ({
+const graph = (model: string) => ({
   1: { class_type: "UNETLoader", inputs: { unet_name: model }, _meta: { title: "Model" } },
   2: { class_type: "CLIPTextEncode", inputs: { text: "" } },
 });
-const profile = (id, name, { model = "h3.safetensors", description = "" } = {}) =>
+const profile = (id: string, name: string, { model = "h3.safetensors", description = "" } = {}) =>
   `${JSON.stringify(
     {
       studio: {
@@ -42,7 +42,8 @@ const profile = (id, name, { model = "h3.safetensors", description = "" } = {}) 
     null,
     2,
   )}\n`;
-const write = (id, text) => fs.writeFileSync(path.join(userWorkflowsDir, `${id}.json`), text);
+const write = (id: string, text: string) =>
+  fs.writeFileSync(path.join(userWorkflowsDir, `${id}.json`), text);
 const oldId = "h3-fl-pdd8";
 const keptId = "image-h3-first-frame-fast";
 
@@ -106,10 +107,10 @@ test("the preview merges identical same-named profiles into the newer id and lis
   );
   // A different guide binding is a different definition.
   const store = guideStore().read();
-  store.profiles[`custom:${oldId}`] = { pack: "h3", variant: "other" };
+  store!.profiles![`custom:${oldId}`] = { pack: "h3", variant: "other" };
   fs.writeFileSync(guideStore().file, JSON.stringify(store));
   assert.deepEqual(duplicateProfiles().merges, []);
-  store.profiles[`custom:${oldId}`] = { pack: "h3" };
+  store!.profiles![`custom:${oldId}`] = { pack: "h3" };
   fs.writeFileSync(guideStore().file, JSON.stringify(store));
 });
 

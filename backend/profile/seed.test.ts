@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import { samplesDirectory, seedSamples } from "./seed.ts";
 import { createProfileStore } from "./store.ts";
 
-const quiet = { info: () => {}, warn: () => {} };
-const scratch = (t) => {
+const quiet = { info: () => "", warn: () => "" };
+const scratch = (t: TestContext) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-seed-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;

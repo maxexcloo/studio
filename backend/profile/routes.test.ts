@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import express from "express";
 
+import type { PromptInstruction } from "../../frontend/src/features/library/queries.ts";
 import { promptVariables } from "../../shared/prompt-variables.ts";
+import type { RouteAccount } from "../domain/direct-route.ts";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-profile-routes-"));
 process.env.STUDIO_DATA_DIR = dir;
@@ -23,11 +26,12 @@ const editor = await import("./editor.ts");
 const { registerProfileRoutes } = await import("./routes.ts");
 const { createPromptInstructionStore, promptInstruction } =
   await import("../prompt-instructions.ts");
+const { promptStyleStore } = await import("../prompt-styles.ts");
 const { buildExport } = await import("./export.ts");
 const { mcpAdminRouteAllowed } = await import("../multi-user-auth.ts");
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const profile = (name, extra = {}) =>
+const profile = (name: string, extra = {}) =>
   `${JSON.stringify(
     {
       studio: {
@@ -48,8 +52,8 @@ const profile = (name, extra = {}) =>
   )}\n`;
 
 /** The stored (uncompressed) entries of a zip, by name. */
-function unzip(buffer) {
-  const files = {};
+function unzip(buffer: Buffer) {
+  const files: Record<string, string> = {};
   let at = 0;
   while (buffer.readUInt32LE(at) === 0x04034b50) {
     const size = buffer.readUInt32LE(at + 18);
@@ -63,13 +67,40 @@ function unzip(buffer) {
   return files;
 }
 
-async function serve(t) {
+type Guide = ReturnType<ReturnType<typeof guideStore>["pack"]>;
+type Version = ReturnType<ReturnType<typeof profileStore>["versions"]>[number] & {
+  text: string;
+  pack: Guide["pack"];
+  bindings: ReturnType<ReturnType<typeof guideStore>["bindings"]>["bindings"];
+};
+type ApiBody = {
+  at: string;
+  bindings: Version["bindings"];
+  count: number;
+  error: string;
+  examples: Record<string, string>;
+  hash: string;
+  instructions: PromptInstruction[];
+  isDefault: boolean;
+  meta: NonNullable<Guide["meta"]>;
+  own: unknown;
+  pack: Guide["pack"];
+  packId: string;
+  packs: { packId: string; name: string; version: number }[];
+  source: string;
+  text: string;
+  version: Version;
+  versions: Version[];
+};
+
+async function serve(t: TestContext) {
   const app = express();
   app.use(express.json());
-  const changed = [];
+  const changed: string[] = [];
   registerProfileRoutes(app, {
     profiles: () => profileStore(),
     guides: () => guideStore(),
+    promptStyles: promptStyleStore,
     onSaved: (id) => changed.push(id),
     accountName: () => "admin-1",
     exportOptions: () => ({
@@ -85,8 +116,16 @@ async function serve(t) {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   });
-  const base = `http://127.0.0.1:${server.address().port}`;
-  const call = async (method, route, body) => {
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const call = async <R extends string>(
+    method: string,
+    route: R,
+    body?: unknown,
+  ): Promise<{
+    status: number;
+    body: R extends "/api/profiles/export" ? Buffer : ApiBody;
+    headers: Headers;
+  }> => {
     const response = await fetch(`${base}${route}`, {
       method,
       headers: body ? { "content-type": "application/json" } : {},
@@ -136,7 +175,7 @@ test("Library prompt edits reach the writer immediately and preserve history and
   const listing = await call("GET", path);
   assert.equal(listing.status, 200);
   assert.ok(listing.body.instructions.some(({ id }) => id === "summarise-taste"));
-  const title = listing.body.instructions.find(({ id }) => id === "gallery-title");
+  const title = listing.body.instructions.find(({ id }) => id === "gallery-title")!;
   assert.equal(title.version, null);
   assert.equal(title.editedAt, undefined);
   // The preview has an example for every variable an instruction can hold.
@@ -175,7 +214,7 @@ test("Library prompt edits reach the writer immediately and preserve history and
     body.versions.map((version) => version.text),
     [title.initial, text],
   );
-  const current = (await call("GET", path)).body.instructions.find(({ id }) => id === title.id);
+  const current = (await call("GET", path)).body.instructions.find(({ id }) => id === title.id)!;
   assert.equal(current.editedAt, body.versions[0].at);
   assert.equal(current.isDefault, true);
   const siteEdit = await call("PUT", edit, { text, baseHash: current.hash });
@@ -187,7 +226,7 @@ test("Library prompt edits reach the writer immediately and preserve history and
   assert.ok(
     adoptedRules.every(({ editedAt, isDefault }) => editedAt === adopted.body.at && isDefault),
   );
-  const baseline = adoptedRules.find(({ id }) => id === title.id);
+  const baseline = adoptedRules.find(({ id }) => id === title.id)!;
   assert.equal(baseline.initial, text);
   assert.equal(baseline.version, siteEdit.body.version);
   assert.notEqual(baseline.hash, siteEdit.body.hash);
@@ -382,7 +421,7 @@ test("the export bundle says what changed and lists unreviewed drafts", async (t
   const response = await call("GET", "/api/profiles/export");
   assert.equal(response.status, 200);
   assert.match(
-    response.headers.get("content-disposition"),
+    response.headers.get("content-disposition")!,
     /attachment; filename="studio-profiles-.*\.zip"/,
   );
   const files = unzip(response.body);
@@ -400,7 +439,14 @@ test("the export bundle says what changed and lists unreviewed drafts", async (t
   const prompting = JSON.parse(files["prompting.json"]);
   assert.equal(prompting.meta, undefined, "the seed format has no meta");
   assert.equal(prompting.packs.krea2.summary, "Edited.");
-  const report = JSON.parse(files["EXPORT.json"]);
+  const report = JSON.parse(files["EXPORT.json"]) as {
+    format: number;
+    layout: string;
+    studioVersion: string;
+    unreviewed: object;
+    changed: { profiles: string[] };
+    profiles: { id: string }[];
+  };
   assert.deepEqual([report.format, report.layout, report.studioVersion], [2, "ai", "0.0.0-test"]);
   assert.deepEqual(report.unreviewed, { profiles: ["drafted-one"], guides: [] });
   assert.deepEqual(report.changed.profiles.sort(), ["drafted-one", "krea-test"]);
@@ -468,13 +514,21 @@ test("chat edits through the same routes record chat as the origin, and a chat d
   // MCP's admin tools reach these routes with the administrator's MCP credential (multi-user-auth.ts).
   app.use((req, _res, next) => {
     if (req.headers["x-test-chat"])
-      req.studioAccount = { userId: "admin-1", role: "administrator", credential: "mcp-admin" };
+      (req as typeof req & { studioAccount?: RouteAccount }).studioAccount = {
+        userId: "admin-1",
+        role: "administrator",
+        credential: "mcp-admin",
+      };
     next();
   });
   editor.registerProfileEditorRoutes(app, { accountName: () => "admin-1" });
   registerProfileRoutes(app, {
     profiles: () => profileStore(),
     guides: () => guideStore(),
+    promptStyles: promptStyleStore,
+    exportOptions: () => {
+      throw new Error("Expected profile and guide edits.");
+    },
     accountName: () => "admin-1",
   });
   const server = app.listen(0, "127.0.0.1");
@@ -483,14 +537,14 @@ test("chat edits through the same routes record chat as the origin, and a chat d
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   });
-  const base = `http://127.0.0.1:${server.address().port}`;
-  const call = async (method, route, body, chat = true) => {
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const call = async (method: string, route: string, body?: unknown, chat = true) => {
     const response = await fetch(`${base}${route}`, {
       method,
       headers: { "content-type": "application/json", ...(chat ? { "x-test-chat": "1" } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
-    return { status: response.status, body: await response.json() };
+    return { status: response.status, body: (await response.json()) as ApiBody };
   };
 
   const listed = await call("GET", "/api/profiles/guides");

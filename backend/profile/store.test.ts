@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-profile-store-"));
 process.env.STUDIO_DATA_DIR = temporary;
@@ -18,9 +18,9 @@ const editor = await import("./editor.ts");
 const { loadMcpPrompting, mergedPrompting } = await import("../mcp/prompting.ts");
 const { userWorkflowsDir } = await import("../custom-workflows.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
-const quiet = { info: () => {}, warn: () => {} };
+const quiet = { info: () => "", warn: () => "" };
 
-const profile = (name, extra = {}) =>
+const profile = (name: string, extra = {}) =>
   JSON.stringify(
     {
       studio: {
@@ -38,7 +38,7 @@ const profile = (name, extra = {}) =>
     null,
     2,
   );
-const scratch = (t) => {
+const scratch = (t: TestContext) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-versions-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
@@ -114,7 +114,7 @@ const startingGuides = () => ({
 });
 
 /** The guide store of a data folder whose guides/prompting.json holds `guides`. */
-function guidesIn(dir, guides = startingGuides()) {
+function guidesIn(dir: string, guides = startingGuides()) {
   fs.mkdirSync(path.join(dir, "guides"), { recursive: true });
   fs.writeFileSync(path.join(dir, "guides", "prompting.json"), JSON.stringify(guides));
   return createGuideStore({ dataDir: dir });
@@ -133,7 +133,7 @@ test("guide packs save as versions: a stale edit is refused, an AI draft waits f
     { by: "admin-1", baseHash: hash },
   );
   assert.deepEqual(
-    [store.pack("other").meta.version, store.pack("other").meta.origin, store.pack("krea2").meta],
+    [store.pack("other").meta!.version, store.pack("other").meta!.origin, store.pack("krea2").meta],
     [1, "studio", null],
   );
   store.save(
@@ -141,7 +141,7 @@ test("guide packs save as versions: a stale edit is refused, an AI draft waits f
     { summary: "AI summary." },
     { by: "assistant", origin: "ai", aiDrafted: true },
   );
-  assert.equal(store.pack("other").meta.aiDrafted, true);
+  assert.equal(store.pack("other").meta!.aiDrafted, true);
   assert.equal(store.approve("other", { by: "admin-1" }).aiDrafted, false);
   store.revert("other", 1, { by: "admin-1" });
   assert.deepEqual(
@@ -197,10 +197,13 @@ test("a guide resolves per profile, binds to a drafted profile and records its e
   });
   assert.throws(() => store.bind("custom:new", "missing"), /not found/);
   store.markExported({ drafted: store.pack("drafted").hash });
-  assert.equal(store.pack("drafted").meta.exportedHash, store.pack("drafted").hash);
+  assert.equal(store.pack("drafted").meta!.exportedHash, store.pack("drafted").hash);
   // The live loader follows the binding without a restart.
   const prompting = livePrompting({ dataDir: dir, log: quiet });
-  assert.equal(prompting({ id: "custom:new", family: "krea2", kind: "image" }).summary, "Drafted.");
+  assert.equal(
+    prompting({ id: "custom:new", family: "krea2", kind: "image" })!.summary,
+    "Drafted.",
+  );
 });
 
 test("guide bindings are edited, removed, reverted and approved as versions, and a stale edit is refused", (t) => {
@@ -216,7 +219,7 @@ test("guide bindings are edited, removed, reverted and approved as versions, and
     { by: "chat-admin", origin: "chat", aiDrafted: true, baseHash: first.hash },
   );
   assert.deepEqual(edited.bindings.profiles, { "custom:other": { pack: "krea2" } });
-  assert.equal(edited.meta.aiDrafted, true);
+  assert.equal(edited.meta!.aiDrafted, true);
   // The bindings before the first edit are version 1, so revert can go back.
   assert.deepEqual(
     store.versions("_bindings").map(({ version, origin }) => [version, origin]),
@@ -235,7 +238,7 @@ test("guide bindings are edited, removed, reverted and approved as versions, and
   assert.equal(store.approve("_bindings", { by: "admin" }).aiDrafted, false);
   const reverted = store.revertBindings(1, { by: "admin", baseHash: edited.hash });
   assert.deepEqual(reverted.bindings, first.bindings);
-  assert.equal(reverted.meta.version, 3);
+  assert.equal(reverted.meta!.version, 3);
 
   store.moveProfileBindings({
     from: "custom:fixture",
@@ -249,9 +252,9 @@ test("guide bindings are edited, removed, reverted and approved as versions, and
   const families = { flux: { image: "other" } };
   assert.deepEqual(store.saveBindings({ families }).bindings.families, families);
   assert.deepEqual(store.saveBindings({ profiles: {} }).bindings.families, families);
-  assert.equal(store.resolve({ id: "custom:new", family: "flux", kind: "image" }).packId, "other");
+  assert.equal(store.resolve({ id: "custom:new", family: "flux", kind: "image" })!.packId, "other");
   // Packs list without the bindings' history.
-  assert.deepEqual(Object.keys(store.read().packs).sort(), ["krea2", "other"]);
+  assert.deepEqual(Object.keys(store.read()!.packs!).sort(), ["krea2", "other"]);
 });
 
 test("guide edits and family bindings must keep a usable prompting mode", (t) => {
@@ -274,7 +277,7 @@ test("guide edits and family bindings must keep a usable prompting mode", (t) =>
   assert.equal(store.bindings().hash, before.hash);
   assert.equal(store.versions("_bindings").length, 0);
   assert.equal(
-    livePrompting({ dataDir: dir })({ family: "krea2", kind: "image" }).summary,
+    livePrompting({ dataDir: dir })({ family: "krea2", kind: "image" })!.summary,
     original.pack.summary,
   );
 });
@@ -304,8 +307,10 @@ test("profile bindings and guide edits resolve the stored profile's kind before 
     modes: { base: { rules: ["Shared default."] } },
   });
   assert.equal(
-    livePrompting({ dataDir: dir })({ id: "custom:image-test", family: "krea2", kind: "image" })
-      .mode.id,
+    (
+      livePrompting({ dataDir: dir })({ id: "custom:image-test", family: "krea2", kind: "image" })!
+        .mode as { id: string }
+    ).id,
     "base",
   );
   store.saveBindings({ profiles: { "custom:image-test": { pack: "mixed", mode: "base" } } });
@@ -321,19 +326,19 @@ test("the guide loader reads the store, reloads on change and fills negatives", 
   const fixture = { id: "custom:fixture", family: "krea2", kind: "image" };
   assert.equal(prompting(fixture), null, "no guides before the store exists");
   const store = guidesIn(dir);
-  assert.equal(prompting(fixture).summary, "Other summary.");
-  assert.deepEqual(prompting(fixture).negative, { effect: "none", notes: "No negative." });
+  assert.equal(prompting(fixture)!.summary, "Other summary.");
+  assert.deepEqual(prompting(fixture)!.negative, { effect: "none", notes: "No negative." });
   assert.deepEqual(prompting(fixture), loadMcpPrompting(store.file)(fixture));
   store.save("other", { summary: "Edited in Studio." }, { by: "admin-1" });
   assert.equal(
-    prompting(fixture).summary,
+    prompting(fixture)!.summary,
     "Edited in Studio.",
     "a saved guide applies without a restart",
   );
-  assert.equal(prompting({ id: "x", family: "krea2", kind: "image" }).summary, "Krea summary.");
+  assert.equal(prompting({ id: "x", family: "krea2", kind: "image" })!.summary, "Krea summary.");
   // A profile's own fields go over its guide's; the rest still follow the guide.
   const own = prompting({ ...fixture, prompting: { negative: { effect: "optional" } } });
-  assert.deepEqual([own.summary, own.negative], ["Edited in Studio.", { effect: "optional" }]);
+  assert.deepEqual([own!.summary, own!.negative], ["Edited in Studio.", { effect: "optional" }]);
 });
 
 test("a profile's own prompting fields go over its guide's", () => {

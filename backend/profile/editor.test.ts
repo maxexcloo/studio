@@ -4,6 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import express from "express";
+
+import type { RouteAccount } from "../domain/direct-route.ts";
+import type { Graph } from "../domain/workflow-modes.ts";
+
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-profile-editor-"));
 process.env.STUDIO_DATA_DIR = temporary;
 process.env.STUDIO_MULTI_USER = "1";
@@ -32,7 +37,7 @@ const profile = (overrides = {}) => ({
     1: { class_type: "UNETLoader", inputs: { unet_name: "model.safetensors" } },
     2: { class_type: "CLIPTextEncode", inputs: { text: "" } },
     3: { class_type: "KSampler", inputs: { steps: 8, model: ["1", 0], positive: ["2", 0] } },
-  },
+  } as Graph,
 });
 const info = {
   UNETLoader: { input: { required: { unet_name: [["model.safetensors"]] } } },
@@ -60,7 +65,8 @@ test("lists Studio's profile files and reads one with its hash", () => {
 
 test("Lists the same guide as the model editor using the stored runtime ID", async (t) => {
   const { registerProfileRoutes } = await import("./routes.ts");
-  const { guideStore } = await import("./store.ts");
+  const { guideStore, profileStore } = await import("./store.ts");
+  const { promptStyleStore } = await import("../prompt-styles.ts");
   const guidesFile = path.join(temporary, "guides", "prompting.json");
   const profileFile = path.join(userWorkflowsDir, "file-id.json");
   fs.mkdirSync(path.dirname(guidesFile), { recursive: true });
@@ -77,23 +83,34 @@ test("Lists the same guide as the model editor using the stored runtime ID", asy
     fs.unlinkSync(profileFile);
     fs.unlinkSync(guidesFile);
   });
-  const app = { get() {}, use() {} };
+  const app = express();
   editor.registerProfileEditorRoutes(app);
-  registerProfileRoutes(app, { guides: guideStore });
+  registerProfileRoutes(app, {
+    guides: guideStore,
+    profiles: profileStore,
+    promptStyles: promptStyleStore,
+    exportOptions: () => {
+      throw new Error("Expected a guide read.");
+    },
+  });
   const admin = { userId: "admin", role: "administrator" };
-  const list = await findDirectRoute(app, "GET", "/api/profiles/editable").run(admin, {
+  const list = await findDirectRoute(app, "GET", "/api/profiles/editable")!.run(admin, {
     params: {},
     query: {},
   });
-  const model = list.payload.profiles.find(({ id }) => id === "file-id");
-  const guide = await findDirectRoute(app, "GET", "/api/profiles/editable/:id/guide").run(admin, {
+  assert.ok("payload" in list);
+  const profiles = list.payload.profiles as { id: string; profileId: string; guideId?: string }[];
+  const model = profiles.find(({ id }) => id === "file-id");
+  assert.ok(model);
+  const guide = await findDirectRoute(app, "GET", "/api/profiles/editable/:id/guide")!.run(admin, {
     params: { id: "file-id" },
     query: {},
   });
   assert.equal(model.profileId, "custom:runtime-id");
   assert.equal(model.guideId, "explicit");
+  assert.ok("payload" in guide);
   assert.equal(model.guideId, guide.payload.packId);
-  assert.equal(list.payload.profiles.find(({ id }) => id === "image-test").guideId, "family");
+  assert.equal(profiles.find(({ id }) => id === "image-test")!.guideId, "family");
 });
 
 test("checks parse errors, required fields, the id, and controls pointing at real nodes", () => {
@@ -185,24 +202,29 @@ test("an updated model file moves the profiles that named it, each as a new vers
   ]);
   const after = editor.readEditableProfile("image-test");
   assert.match(after.text, /"unet_name": "model-v2.safetensors"/);
-  assert.equal(after.version.version, before.version.version + 1);
+  assert.equal(after.version.version, before.version.version! + 1);
   assert.deepEqual(editor.repointProfiles("model.safetensors", "model-v2.safetensors"), []);
 });
 
 test("administrator creation validates, records a version and refreshes profiles without overwriting ids", async () => {
-  const app = { use() {} };
-  const changed = [];
+  const app = express();
+  const changed: string[] = [];
   editor.registerProfileEditorRoutes(app, {
     objectInfo: async () => info,
     onSaved: (id) => changed.push(id),
-    accountName: (account) => account.userId,
+    accountName: (account) => account!.userId,
   });
   const route = findDirectRoute(app, "POST", "/api/profiles/editable");
   const admin = { userId: "admin", role: "administrator" };
   const id = "image-created";
   const text = JSON.stringify(profile({ id }));
-  const create = (body, account = admin) => route.run(account, { params: {}, query: {}, body });
-  for (const account of [null, { role: "user" }, { ...admin, credential: "mcp-token" }])
+  const create = (body: unknown, account: RouteAccount = admin) =>
+    route!.run(account, { params: {}, query: {}, body });
+  for (const account of [
+    null,
+    { userId: "member", role: "user" },
+    { ...admin, credential: "mcp-token" },
+  ])
     assert.equal((await create({ id, text }, account)).status, 403);
   assert.equal((await create({ id: "image-invalid", text: "{" })).status, 400);
   assert.equal((await create({ id: "image-mismatch", text })).status, 400);
@@ -223,11 +245,11 @@ test("administrator creation validates, records a version and refreshes profiles
 });
 
 test("administrator chat creation retains the draft marker and attribution", async () => {
-  const app = { use() {} };
-  editor.registerProfileEditorRoutes(app, { accountName: (account) => account.userId });
+  const app = express();
+  editor.registerProfileEditorRoutes(app, { accountName: (account) => account!.userId });
   const route = findDirectRoute(app, "POST", "/api/profiles/editable");
   const id = "image-chat-created";
-  const result = await route.run(
+  const result = await route!.run(
     { userId: "chat-admin", role: "administrator", credential: "mcp-admin" },
     { params: {}, query: {}, body: { id, text: JSON.stringify(profile({ id })), draft: true } },
   );

@@ -23,5 +23,5 @@ test("removing a profile keeps its history and refuses a stale hash", () => {
   assert.throws(() => readEditableProfile(id), { status: 404 });
   const store = profileStore({ workflowsDir: userWorkflowsDir });
   assert.equal(store.known(id), true);
-  assert.equal(store.version(id, store.meta(id).version).text, text);
+  assert.equal(store.version(id, store.meta(id).version!).text, text);
 });

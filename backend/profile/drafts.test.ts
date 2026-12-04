@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { draftedProfile } from "../assistant.ts";
+import type { Graph } from "../domain/workflow-modes.ts";
 import {
   chooseTemplate,
   draftId,
@@ -11,8 +12,15 @@ import {
 } from "./drafts.ts";
 import { validateProfileText } from "./editor.ts";
 
-const sha = (char) => char.repeat(64);
-const template = (id, { family = "krea2", loader = "UNETLoader", prompting = null } = {}) => ({
+const sha = (char: string) => char.repeat(64);
+const template = (
+  id: string,
+  {
+    family = "krea2",
+    loader = "UNETLoader",
+    prompting = null,
+  }: { family?: string; loader?: string; prompting?: Record<string, unknown> | null } = {},
+) => ({
   id,
   family,
   kind: "image",
@@ -40,7 +48,7 @@ const template = (id, { family = "krea2", loader = "UNETLoader", prompting = nul
         class_type: "KSampler",
         inputs: { steps: 8, sampler_name: "euler", scheduler: "simple", model: ["1", 0] },
       },
-    },
+    } as Graph,
   },
 });
 const info = {
@@ -59,9 +67,13 @@ const info = {
     },
   },
 };
-const record = (extra = {}) => ({
+type ImportRecord = Parameters<typeof draftProfileFromImport>[0];
+type TestRecord = ImportRecord & {
+  results: NonNullable<ImportRecord["results"]> & { catalogueKeys: string[] };
+};
+const record = (extra: Partial<TestRecord> = {}): TestRecord => ({
   id: "imp-test01",
-  input: { kind: "civitai-model", url: "https://civitai.com/models/7" },
+  input: { url: "https://civitai.com/models/7" },
   title: "Real Skin",
   version: "V3",
   baseModel: "Krea 2",
@@ -85,16 +97,24 @@ const record = (extra = {}) => ({
   results: { catalogueKeys: [] },
   ...extra,
 });
-function deps(overrides = {}) {
-  const saved = { profiles: {}, packs: {}, bindings: {} };
+type DraftDeps = Parameters<typeof draftProfileFromImport>[2];
+type GuideDeps = DraftDeps["guides"];
+type Saved = {
+  profiles: Record<string, { text: string; options: Parameters<DraftDeps["create"]>[2] }>;
+  packs: Record<string, { pack: { summary?: string }; options: Parameters<GuideDeps["save"]>[2] }>;
+  bindings: Record<string, string>;
+};
+function deps(overrides: Partial<DraftDeps> = {}): DraftDeps & { saved: Saved } {
+  const saved = { profiles: {}, packs: {}, bindings: {} } as Saved;
   const guides = {
-    resolve: ({ family }) => (family === "krea2" ? { packId: "krea2", source: "family" } : null),
-    pack: (id) => ({ pack: { summary: `Pack ${id}.` } }),
+    resolve: ({ family }: NonNullable<Parameters<GuideDeps["resolve"]>[0]>) =>
+      family === "krea2" ? { packId: "krea2", source: "family" } : null,
+    pack: (id: string) => ({ pack: { summary: `Pack ${id}.` } }),
     read: () => ({ packs: { krea2: {}, ...saved.packs } }),
-    save: (id, pack, options) => {
+    save: (id: string, pack: { summary?: string }, options: Parameters<GuideDeps["save"]>[2]) => {
       saved.packs[id] = { pack, options };
     },
-    bind: (profileId, packId) => {
+    bind: (profileId: string, packId: string) => {
       saved.bindings[profileId] = packId;
     },
   };
@@ -130,7 +150,7 @@ function deps(overrides = {}) {
     create: (id, text, options) => {
       saved.profiles[id] = { text, options };
     },
-    guides,
+    guides: guides as unknown as GuideDeps,
     onSaved: () => {},
     ...overrides,
   };
@@ -164,15 +184,15 @@ test("ids are unique and templates are the nearest same-family profile with the 
     template("flux3-k", { family: "flux3_klein" }),
   ];
   assert.equal(
-    chooseTemplate(templates, { families: ["krea2"], folder: "diffusion_models" }).id,
+    chooseTemplate(templates, { families: ["krea2"], folder: "diffusion_models" })!.id,
     "krea-fast",
   );
   assert.equal(
-    chooseTemplate(templates, { families: ["krea2"], folder: "checkpoints" }).id,
+    chooseTemplate(templates, { families: ["krea2"], folder: "checkpoints" })!.id,
     "krea-ckpt",
   );
   assert.equal(
-    chooseTemplate(templates, { families: ["flux3"], folder: "diffusion_models" }).id,
+    chooseTemplate(templates, { families: ["flux3"], folder: "diffusion_models" })!.id,
     "flux3-k",
     "a related family name matches",
   );
@@ -212,7 +232,7 @@ test("a checkpoint import drafts an uncensored-by-default profile with the page'
   // The VAE ComfyUI lacks joins the import with its download; the installed encoder doesn't.
   assert.deepEqual(
     target.resources.map((resource) => [
-      resource.want.file,
+      resource.want!.file,
       resource.role,
       resource.status,
       Boolean(resource.spec),
@@ -222,10 +242,10 @@ test("a checkpoint import drafts an uncensored-by-default profile with the page'
       ["flux2-vae.safetensors", "vae", "missing", true],
     ],
   );
-  assert.equal(target.resources[1].spec.sha256, sha("b"));
+  assert.equal(target.resources[1].spec!.sha256, sha("b"));
   assert.deepEqual(target.results, { catalogueKeys: [], profileId: "real-skin-v3-2" });
   assert.match(
-    target.warnings.join(" "),
+    target.warnings!.join(" "),
     /No guide drafted: the prompt assistant isn't configured/,
   );
   assert.deepEqual(target.draft, {
@@ -237,13 +257,16 @@ test("a checkpoint import drafts an uncensored-by-default profile with the page'
 });
 
 test("a source that says safe is not uncensored, and the template's own guidance is dropped for the drafted guide", async () => {
-  const engine = {
+  const engine: NonNullable<DraftDeps["engine"]> = {
     draftProfile: async (input) => ({
       profile: draftedProfile({ ...input, read: { name: "Ignored Name", steps: 20 } }),
       source: "assistant",
     }),
     draftGuide: async ({ nearest, profile }) => ({
-      guide: { summary: `Drafted for ${profile.id} from ${nearest.summary}`, rules: [] },
+      guide: {
+        summary: `Drafted for ${profile.id} from ${(nearest as { summary: string }).summary}`,
+        rules: [],
+      },
     }),
   };
   const d = deps({
@@ -268,7 +291,7 @@ test("a source that says safe is not uncensored, and the template's own guidance
   );
   assert.deepEqual(d.saved.bindings, { "custom:real-skin-v3-2": "real-skin-v3-2" });
   assert.deepEqual(
-    [target.results.guideId, target.draft.settings],
+    [target.results.guideId, (target.draft as { settings: string }).settings],
     ["real-skin-v3-2", "assistant"],
   );
 });
@@ -312,7 +335,7 @@ test("nothing is activated without ComfyUI, with unknown nodes, an unknown famil
   // A sampler this ComfyUI lacks falls back to the template's, with a warning.
   const odd = record({ sourceText: "Sampler: Heun" });
   await draftProfileFromImport(odd, {}, deps());
-  assert.match(odd.warnings.join(" "), /sampler heun, which this ComfyUI doesn't offer/);
+  assert.match(odd.warnings!.join(" "), /sampler heun, which this ComfyUI doesn't offer/);
 });
 
 test("the import engine drafts a checkpoint on import, records a failure as a warning and drafts again on request", async (t) => {
@@ -334,24 +357,30 @@ test("the import engine drafts a checkpoint on import, records a failure as a wa
     sourceText: "Steps: 12",
     resources: record().resources.map(({ status: _status, ...resource }) => ({
       ...resource,
+      want: { ...resource.want!, sha256: resource.want!.sha256! },
       supported: true,
       note: "",
     })),
     entry: null,
   };
   let fail = true;
-  const calls = [];
+  const calls: [string | undefined, unknown][] = [];
   const engine = createImportEngine({
-    store: createImportStore({ dataDir: dir, log: {} }),
+    store: createImportStore({ dataDir: dir, log: { warn: () => "" } }),
     detect: detectLink,
     catalogue: { edit: () => {} },
-    resolveCivitai: async () => structuredClone(resolved),
+    resolveCivitai: async () =>
+      structuredClone(resolved) as unknown as Awaited<
+        ReturnType<Parameters<typeof createImportEngine>[0]["resolveCivitai"]>
+      >,
     resolveHf: async () => {
       throw new Error("unused");
     },
     inspect: async () => ({ status: "missing" }),
     downloads: () => ({ active: null, queued: [], recent: [] }),
-    startDownload: async () => ({}),
+    startDownload: async () => {
+      throw new Error("Expected no download.");
+    },
     importImage: async () => {
       throw new Error("unused");
     },
@@ -368,7 +397,11 @@ test("the import engine drafts a checkpoint on import, records a failure as a wa
   assert.notEqual(created.state, "failed", "a draft failure never fails the import");
   assert.deepEqual(created.warnings, ["No profile drafted: ComfyUI couldn't be asked"]);
   assert.deepEqual(calls, [["Steps: 12", { by: "admin-1", index: 0 }]]);
-  assert.equal(publicImport(created).sourceText, undefined, "the page text stays on the server");
+  assert.equal(
+    (publicImport(created) as { sourceText?: string }).sourceText,
+    undefined,
+    "the page text stays on the server",
+  );
   fail = false;
   const drafted = await engine.draft(created.id, { by: "admin-1" });
   assert.deepEqual([drafted.results.profileId, drafted.warnings], ["real-skin-v3", []]);

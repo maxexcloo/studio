@@ -49,7 +49,7 @@ test("a converted model joins the profile as a text-only Radiance backend", () =
   assert.deepEqual([radiance.defaults.width, radiance.defaults.height], [864, 1152]);
   assert.deepEqual(radiance.mediaInputs, []);
   assert.equal(raw.studio.backends.radiance.graph[1].class_type, "RadianceImageGenerate");
-  assert.equal(radiance.loraStack.adapter, "radiance-tags-v1");
+  assert.equal(radiance.loraStack!.adapter, "radiance-tags-v1");
   // A converted profile converts again from its ComfyUI backend, replacing the Radiance one.
   const again = JSON.parse(withRadianceBackend(raw, "fine-tune-v2-iq8r"));
   assert.deepEqual(Object.keys(again.studio.backends), ["comfyui", "radiance"]);
@@ -65,7 +65,7 @@ test("a converted model joins the profile as a text-only Radiance backend", () =
 });
 
 test("Civitai links resolve to one exact file, preferring bf16", async () => {
-  const file = (fileId, fp, primary = false) => ({
+  const file = (fileId: number, fp: string, primary = false) => ({
     id: fileId,
     name: `fine-tune-${fp}.safetensors`,
     type: "Model",
@@ -80,7 +80,7 @@ test("Civitai links resolve to one exact file, preferring bf16", async () => {
     model: { name: "Fine Tune", type: "Checkpoint" },
     files: [file(1, "fp8", true), file(2, "bf16")],
   };
-  const json = async (pathname) =>
+  const json = async (pathname: string) =>
     pathname === "models/10" ? { modelVersions: [{ id: 20 }] } : version;
   const chosen = await resolveFineTune("https://civitai.com/models/10", { json });
   assert.equal(chosen.url, "https://civitai.com/api/download/models/20?fileId=2");
@@ -91,10 +91,13 @@ test("Civitai links resolve to one exact file, preferring bf16", async () => {
 });
 
 test("a finished conversion adds the backend once and clears the worker", async () => {
-  const calls = [];
-  let conversion = null;
+  type Worker = NonNullable<NonNullable<Parameters<typeof radianceConversions>[0]>["worker"]>;
+  type Start = Extract<Parameters<Worker>[0], { action: "start" }>;
+  const calls: Parameters<Worker>[0][] = [];
+  type Conversion = NonNullable<Awaited<ReturnType<Worker>>["conversion"]>;
+  let conversion: Conversion | null = null;
   let dualGpu = true;
-  const applied = [];
+  const applied: [string, string, string][] = [];
   const conversions = radianceConversions({
     dualGpu: () => dualGpu,
     pollMs: 60_000,
@@ -103,23 +106,31 @@ test("a finished conversion adds the backend once and clears the worker", async 
     worker: async (body) => {
       calls.push(body);
       if (body.action === "start")
-        conversion = { name: body.name, status: "running", stage: "base", note: body.note };
+        conversion = {
+          name: body.name,
+          status: "running",
+          stage: "base",
+          note: body.note,
+          bytes: 0,
+          totalBytes: 5,
+          error: "",
+        };
       if (body.action === "clear") conversion = null;
       return { conversion };
     },
   });
   const started = await conversions.start(id, { url: "link", name: "fine-tune-iq8r", by: "Admin" });
-  assert.equal(started.conversion.status, "running");
-  assert.deepEqual(Object.keys(calls[0].tokens).sort(), ["civitai", "hf"]);
-  assert.equal(calls[0].size, 5);
-  assert.equal(calls[0].dualGpu, true);
-  conversion = { ...conversion, status: "done" };
+  assert.equal(started.conversion!.status, "running");
+  assert.deepEqual(Object.keys((calls[0] as Start).tokens).sort(), ["civitai", "hf"]);
+  assert.equal((calls[0] as Start).size, 5);
+  assert.equal((calls[0] as Start).dualGpu, true);
+  conversion = { ...conversion!, status: "done" };
   const [first, second] = await Promise.all([conversions.state(), conversions.state()]);
   assert.deepEqual(applied, [[id, "fine-tune-iq8r", "Admin"]]);
-  assert.equal(first.conversion.applied, true);
-  assert.equal(second.conversion.applied, true);
-  assert.equal(calls.at(-1).action, "clear");
-  assert.equal((await conversions.state()).conversion.status, "done");
+  assert.equal(first.conversion!.applied, true);
+  assert.equal(second.conversion!.applied, true);
+  assert.equal(calls.at(-1)!.action, "clear");
+  assert.equal((await conversions.state()).conversion!.status, "done");
   await assert.rejects(
     conversions.start("missing-profile", { url: "link", name: "x" }),
     /not found/,
@@ -128,9 +139,9 @@ test("a finished conversion adds the backend once and clears the worker", async 
   assert.equal(JSON.parse(readEditableProfile(id).text).studio.backends, undefined);
   dualGpu = false;
   await conversions.start(id, { url: "link", name: "fine-tune-iq8r", by: "Admin" });
-  assert.equal(calls.at(-1).dualGpu, false);
+  assert.equal((calls.at(-1) as Start).dualGpu, false);
   conversion = null;
-  assert.match((await conversions.state()).conversion.error, /worker restarted/);
+  assert.match((await conversions.state()).conversion!.error!, /worker restarted/);
   const saved = addRadianceBackend(id, "fine-tune-iq8r", "Admin");
   assert.deepEqual(Object.keys(JSON.parse(saved.text).studio.backends), ["comfyui", "radiance"]);
 });

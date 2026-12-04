@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import type { GenerationInput } from "../../frontend/src/types.ts";
 import { runBackend } from "../../shared/profiles.ts";
+import type { StudioDocument } from "../custom-workflows.ts";
+import type { Graph } from "../domain/workflow-modes.ts";
 import { startFakeComfy } from "../fixtures/fake-comfy.ts";
 import { radianceInfo } from "../providers/radiance.ts";
-import { reloadWorkers } from "../workers.ts";
+import { listWorkers, reloadWorkers, workerById } from "../workers.ts";
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-profile-backends-"));
 process.env.STUDIO_DATA_DIR = temporary;
@@ -20,6 +24,8 @@ const { backendCandidates, combineBackends } = await import("./backends.ts");
 const { guideStore, profileStore } = await import("./store.ts");
 const { getCustomWorkflow, metadataFromJson, userWorkflowsDir } =
   await import("../custom-workflows.ts");
+const { Store } = await import("../domain/store.ts");
+const { runtimeDatabase } = await import("../persistence/runtime.ts");
 const { inferModels } = await import("../model/models.ts");
 const { createModelCatalogue } = await import("../model/catalogue.ts");
 const { createGenerationSubmission } = await import("../generation-routes.ts");
@@ -42,7 +48,7 @@ const radianceBlock = {
   mediaInputs: [],
   description: "Radiance runtime.",
 };
-const radianceGraph = {
+const radianceGraph: Graph = {
   1: { class_type: "RadianceImageGenerate", inputs: { prompt: "", steps: 8 } },
   2: { class_type: "SaveImage", inputs: { images: ["1", 0] } },
 };
@@ -54,19 +60,20 @@ const comfyBlock = {
   defaults: { steps: 8, width: 2048, height: 2048 },
   description: "ComfyUI graph.",
 };
-const comfyGraph = {
+const comfyGraph: Graph = {
   1: { class_type: "UNETLoader", inputs: { unet_name: "krea2.safetensors" } },
   2: { class_type: "CLIPTextEncode", inputs: { text: "" } },
   3: { class_type: "LoadImage", inputs: { image: "" } },
   4: { class_type: "SaveImage", inputs: { images: ["2", 0] } },
 };
-const single = (id, name, block, graph) =>
+const single = (id: string, name: string, block: object, graph: Graph) =>
   `${JSON.stringify({ studio: { id, name, kind: "image", family: "krea2", ...block }, graph }, null, 2)}\n`;
-const write = (id, text) => fs.writeFileSync(path.join(userWorkflowsDir, `${id}.json`), text);
+const write = (id: string, text: string) =>
+  fs.writeFileSync(path.join(userWorkflowsDir, `${id}.json`), text);
 const radianceId = "image-krea2-turbo-radiance";
 const comfyId = "image-krea2-turbo-comfyui";
 const combinedId = "image-krea2-turbo";
-const comfyNodes = {
+const comfyNodes: Record<string, unknown> = {
   ...Object.fromEntries(
     ["KSampler", "CLIPTextEncode", "VAEDecode", "LoadImage", "SaveImage"].map((name) => [
       name,
@@ -122,27 +129,33 @@ for (const backend of ["radiance", "comfyui"])
       result: { runMs: backend === "radiance" ? 2000 : 6000 },
     });
 
-const combinedRaw = (backend = "radiance") => ({
-  studio: {
-    id: "combined",
-    name: "Krea 2 Turbo · Fast",
-    kind: "image",
-    family: "krea2",
-    prompting: { name: "Krea 2" },
-    backend,
-    backends: {
-      comfyui: { ...comfyBlock, graph: comfyGraph },
-      radiance: { ...radianceBlock, graph: radianceGraph },
+type Backend = NonNullable<NonNullable<StudioDocument["studio"]>["backends"]>[string] & {
+  graph: Graph;
+};
+const combinedRaw = (backend = "radiance") => {
+  const backends: Record<string, Backend> = {
+    comfyui: { ...comfyBlock, graph: comfyGraph },
+    radiance: { ...radianceBlock, graph: radianceGraph },
+  };
+  return {
+    studio: {
+      id: "combined",
+      name: "Krea 2 Turbo · Fast",
+      kind: "image",
+      family: "krea2",
+      prompting: { name: "Krea 2" },
+      backend,
+      backends,
     },
-  },
-});
+  };
+};
 
 test("a combined profile loads as its shared fields with the selected backend's block over them", () => {
   const radiance = metadataFromJson(combinedRaw());
   assert.equal(radiance.backend, "radiance");
   assert.deepEqual(radiance.backendIds, ["comfyui", "radiance"]);
   assert.equal(radiance.name, "Krea 2 Turbo · Fast");
-  assert.equal(radiance.prompting.name, "Krea 2");
+  assert.equal(radiance.prompting!.name, "Krea 2");
   assert.equal(radiance.description, "Radiance runtime.");
   assert.equal(radiance.defaults.width, 1536);
   assert.equal(radiance.capabilities.startImage, false);
@@ -160,10 +173,10 @@ test("a combined profile loads as its shared fields with the selected backend's 
 });
 
 test("a combined profile is checked on every backend, and must name backends Studio runs", () => {
-  const text = (raw) => JSON.stringify(raw);
+  const text = (raw: object) => JSON.stringify(raw);
   assert.ok(validateProfileText("combined", text(combinedRaw())).ok);
   const broken = combinedRaw();
-  broken.studio.backends.comfyui.controls.prompt = { node: "9", input: "text" };
+  broken.studio.backends.comfyui.controls!.prompt = { node: "9", input: "text" };
   const checked = validateProfileText("combined", text(broken));
   assert.equal(checked.ok, false);
   assert.match(checked.errors[0], /^studio\.backends\.comfyui: controls\.prompt points at node 9/);
@@ -187,11 +200,12 @@ test("readiness follows the selected backend, with the reason, and never falls b
     const comfyOnly = inferModels(comfyNodes).profiles.find(
       (profile) => profile.id === "custom:combined",
     );
+    assert.ok(comfyOnly);
     assert.equal(comfyOnly.ready, false);
     assert.equal(comfyOnly.backend, "radiance");
-    assert.match(comfyOnly.readyReason, /^Radiance isn't ready: .*RadianceImageGenerate/);
+    assert.match(comfyOnly.readyReason!, /^Radiance isn't ready: .*RadianceImageGenerate/);
     assert.deepEqual(
-      comfyOnly.backendOptions.map(({ id, ready }) => [id, ready]),
+      comfyOnly.backendOptions!.map(({ id, ready }) => [id, ready]),
       [
         ["comfyui", true],
         ["radiance", false],
@@ -202,6 +216,7 @@ test("readiness follows the selected backend, with the reason, and never falls b
     const everything = inferModels(allNodes).profiles.find(
       (profile) => profile.id === "custom:combined",
     );
+    assert.ok(everything);
     assert.equal(everything.ready, undefined);
     assert.equal(everything.defaults.width, 1536);
     // A run that asks for ComfyUI validates against ComfyUI's profile.
@@ -212,12 +227,14 @@ test("readiness follows the selected backend, with the reason, and never falls b
         profileBackends: { "custom:combined": "comfyui" },
       },
     ).profiles.find((profile) => profile.id === "custom:combined");
+    assert.ok(asked);
     assert.equal(asked.backend, "comfyui");
     assert.equal(asked.ready, undefined);
     assert.equal(asked.defaults.width, 2048);
     // No backend can run here: not listed, as any other profile whose nodes are missing.
     const { LoadImage: _loadImage, ...neither } = comfyNodes;
     const listed = inferModels(neither).profiles;
+    assert.ok(listed);
     assert.ok(!listed.some((profile) => profile.id === "custom:combined"));
     // The worker's inventory names each backend it can run, so routing follows the run's backend.
     noteWorkerProfiles("second", [comfyOnly]);
@@ -245,7 +262,7 @@ test("readiness follows the selected backend, with the reason, and never falls b
     );
     // Queued work never moves to a worker Studio scales until it answers, so it can't bounce
     // between a busy worker and a stopped one due a retry; one Studio doesn't scale stays a choice.
-    const targets = (scaled) =>
+    const targets = (scaled: boolean) =>
       moveTargets("image", "", "", () => scaled).map((worker) => worker.id);
     assert.deepEqual(targets(true), []);
     assert.deepEqual(targets(false), ["primary", "second"]);
@@ -260,20 +277,28 @@ test("readiness follows the selected backend, with the reason, and never falls b
       {},
       { includeUnavailableBackends: true },
     ).profiles.find(({ id }) => id === "custom:combined");
-    const radianceWorker = { id: "radiance", backend: "radiance", capabilities: ["image"] };
+    const radianceWorker: ReturnType<typeof listWorkers>[number] = {
+      id: "radiance",
+      name: "Radiance",
+      url: "",
+      slots: 1,
+      backend: "radiance",
+      capabilities: ["image"],
+    };
     const merged = mergeWorkerModels([
-      { worker: { id: "second", capabilities: ["image"] }, models: { profiles: [comfyOnly] } },
+      { worker: workerById("second")!, models: { profiles: [comfyOnly] } },
       {
         worker: radianceWorker,
-        models: { profiles: [unreadyRadiance] },
+        models: { profiles: [unreadyRadiance!] },
       },
       {
         worker: { ...radianceWorker, id: "spare" },
-        models: { profiles: [radiance] },
+        models: { profiles: [radiance!] },
       },
     ]).profiles.find((profile) => profile.id === "custom:combined");
+    assert.ok(merged);
     assert.equal(merged.ready, undefined);
-    assert.ok(merged.backendOptions.every((option) => option.ready));
+    assert.ok(merged.backendOptions!.every((option) => option.ready));
   } finally {
     fs.rmSync(path.join(userWorkflowsDir, "combined.json"));
   }
@@ -284,7 +309,7 @@ test("combined admission queues parked variants and keeps worker, reference and 
   const comfy = await startFakeComfy({ objectInfo: info });
   t.after(() => comfy.close());
   let radianceReads = 0;
-  const coldCatalogue = Promise.withResolvers();
+  const coldCatalogue = Promise.withResolvers<void>();
   t.after(() => coldCatalogue.resolve());
   const radiance = http.createServer(async (_request, response) => {
     radianceReads++;
@@ -292,7 +317,7 @@ test("combined admission queues parked variants and keeps worker, reference and 
     response.setHeader("content-type", "application/json");
     response.end(JSON.stringify({ data: [] }));
   });
-  await new Promise((resolve) => radiance.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => radiance.listen(0, "127.0.0.1", resolve));
   t.after(() => {
     radiance.closeAllConnections();
     radiance.close();
@@ -302,7 +327,7 @@ test("combined admission queues parked variants and keeps worker, reference and 
     { id: "comfy", url: comfy.url, capabilities: ["image", "video"] },
     {
       id: "radiance",
-      url: `http://127.0.0.1:${radiance.address().port}`,
+      url: `http://127.0.0.1:${(radiance.address() as AddressInfo).port}`,
       backend: "radiance",
       capabilities: ["image"],
     },
@@ -316,12 +341,12 @@ test("combined admission queues parked variants and keeps worker, reference and 
   const previousWorkers = process.env.STUDIO_WORKERS;
   const previousDefault = process.env.STUDIO_DEFAULT_IMAGE_PROFILE;
   process.env.STUDIO_DEFAULT_IMAGE_PROFILE = "custom:combined";
-  const configure = (entries) => {
+  const configure = (entries: typeof workers) => {
     process.env.STUDIO_WORKERS = JSON.stringify(entries);
     reloadWorkers();
   };
   t.after(() => {
-    configure(JSON.parse(previousWorkers));
+    configure(JSON.parse(previousWorkers!));
     if (previousDefault === undefined) delete process.env.STUDIO_DEFAULT_IMAGE_PROFILE;
     else process.env.STUDIO_DEFAULT_IMAGE_PROFILE = previousDefault;
     fs.rmSync(path.join(userWorkflowsDir, "combined.json"));
@@ -339,16 +364,15 @@ test("combined admission queues parked variants and keeps worker, reference and 
     },
   ];
   write("combined", JSON.stringify(raw));
-  putGalleryItems([
-    {
-      id: "owned",
-      ownerId: "artist",
-      type: "image",
-      status: "done",
-      url: "/fixture.png",
-      createdAt: "2026-11-19T00:00:00Z",
-    },
-  ]);
+  const owned = {
+    id: "owned",
+    ownerId: "artist",
+    type: "image",
+    status: "done",
+    url: "/fixture.png",
+    createdAt: "2026-11-19T00:00:00Z",
+  };
+  putGalleryItems([owned]);
   const artist = {
     authenticated: true,
     userId: "artist",
@@ -363,21 +387,34 @@ test("combined admission queues parked variants and keeps worker, reference and 
     ...input,
   });
   let parked = new Set(["radiance", "spare"]);
+  const store = new Store(runtimeDatabase(temporary));
+  const runtime = {
+    controller: { workloads: workers, parked: async () => parked },
+  } as unknown as NonNullable<Parameters<typeof createModelCatalogue>[0]["runtime"]>;
   const catalogue = createModelCatalogue({
-    store: { workerModels: () => undefined, saveWorkerModels: () => {} },
-    runtime: { controller: { workloads: workers, parked: async () => parked } },
+    store: { workerModels: () => undefined, saveWorkerModels: () => {}, profileOutcomes: () => [] },
+    runtime,
   });
-  const routes = createGenerationSubmission(catalogue);
+  const routes = createGenerationSubmission({
+    ...catalogue,
+    store,
+    loadComfyContext: async () => ({ info }),
+    prompting: () => null,
+  });
   configure(workers.slice(0, 2));
-  const waiting = (backend) => ({ status: 200, payload: { ok: true, backend, waiting: true } });
+  const waiting = (backend: string) => ({
+    status: 200,
+    payload: { ok: true, backend, waiting: true },
+  });
   const { models } = await catalogue.mediaModels();
   const profile = models.profiles.find(({ id }) => id === "custom:combined");
+  assert.ok(profile);
   assert.equal(models.defaults.imageModel, profile.id);
   assert.equal(profile.availability, "parked");
   assert.equal(profile.ready, undefined);
   assert.equal(profile.readyReason, undefined);
   assert.equal(profile.defaults.width, 1536);
-  assert.equal(profile.backendOptions.find(({ id }) => id === "radiance").ready, undefined);
+  assert.equal(profile.backendOptions!.find(({ id }) => id === "radiance")!.ready, undefined);
   assert.deepEqual(await routes.validateInput(request(), artist), waiting("radiance"));
   assert.equal(radianceReads, 0);
   assert.equal(
@@ -386,7 +423,7 @@ test("combined admission queues parked variants and keeps worker, reference and 
   );
   assert.match(
     (await routes.validateInput(request({ loras: [{ name: "style.safetensors" }] }), artist))
-      .payload.error,
+      .payload.error as string,
     /LoRAs are off/,
   );
 
@@ -407,7 +444,7 @@ test("combined admission queues parked variants and keeps worker, reference and 
   }
   const missing = await routes.validateInput(request(), artist);
   assert.equal(missing.status, 409);
-  assert.match(missing.payload.error, /missing MissingRadianceNode/);
+  assert.match(missing.payload.error as string, /missing MissingRadianceNode/);
   assert.notEqual((await catalogue.mediaModels()).models.defaults.imageModel, profile.id);
   assert.ok(radianceReads > 0);
 
@@ -423,18 +460,22 @@ test("combined admission queues parked variants and keeps worker, reference and 
 
   configure(workers.slice(0, 2));
   parked = new Set(["comfy"]);
-  const alternate = (referenceAssets) => request({ profileBackend: "comfyui", referenceAssets });
+  const alternate = (referenceAssets: GenerationInput["referenceAssets"]) =>
+    request({ profileBackend: "comfyui", referenceAssets });
   assert.deepEqual(
     await routes.validateInput(alternate([{ slot: "comfy-reference", assetId: "owned" }]), artist),
     waiting("comfy"),
   );
-  assert.match((await routes.validateInput(alternate([]), artist)).payload.error, /is required/);
+  assert.match(
+    (await routes.validateInput(alternate([]), artist)).payload.error as string,
+    /is required/,
+  );
   const unowned = await routes.validateInput(
     alternate([{ slot: "comfy-reference", assetId: "owned" }]),
     { ...artist, userId: "other" },
   );
   assert.equal(unowned.status, 400);
-  assert.match(unowned.payload.error, /belonging to this account/);
+  assert.match(unowned.payload.error as string, /belonging to this account/);
   assert.ok(comfy.requests.every(({ method }) => method === "GET"));
 });
 
@@ -443,7 +484,7 @@ test("backend choices include their own reference slots, controls and defaults",
   for (const [backend, count] of [
     ["comfyui", 10],
     ["radiance", 4],
-  ]) {
+  ] as const) {
     const own = raw.studio.backends[backend];
     own.graph[3] = { class_type: "LoadImage", inputs: { image: "" } };
     own.mediaInputs = Array.from({ length: count }, (_, index) => ({
@@ -459,16 +500,17 @@ test("backend choices include their own reference slots, controls and defaults",
     const selected = inferModels(allNodes).profiles.find(
       (profile) => profile.id === "custom:combined",
     );
+    assert.ok(selected);
     const backend = Object.fromEntries(
-      selected.backendOptions.map((option) => [option.id, option.profile]),
+      selected.backendOptions!.map((option) => [option.id, option.profile]),
     );
-    assert.equal(backend.radiance.mediaInputs.length, 4);
-    assert.equal(backend.comfyui.mediaInputs.length, 10);
-    assert.equal(backend.radiance.defaults.width, 1536);
-    assert.equal(backend.comfyui.defaults.width, 2048);
-    assert.equal(backend.radiance.maxLoras, 4);
-    assert.equal(backend.comfyui.maxLoras, undefined);
-    assert.equal(backend.radiance.backendOptions.length, 0);
+    assert.equal(backend.radiance!.mediaInputs!.length, 4);
+    assert.equal(backend.comfyui!.mediaInputs!.length, 10);
+    assert.equal(backend.radiance!.defaults.width, 1536);
+    assert.equal(backend.comfyui!.defaults.width, 2048);
+    assert.equal(backend.radiance!.maxLoras, 4);
+    assert.equal(backend.comfyui!.maxLoras, undefined);
+    assert.equal(backend.radiance!.backendOptions!.length, 0);
   } finally {
     fs.rmSync(path.join(userWorkflowsDir, "combined.json"));
   }
@@ -491,7 +533,8 @@ test("a combined profile lists the LoRAs of the backend its LoRA runs move to", 
       LoraLoader: { input: { required: { lora_name: [["style.safetensors"]] } } },
     };
     const listed = inferModels(nodes).profiles.find((profile) => profile.id === "custom:combined");
-    const radiance = listed.backendOptions.find((option) => option.id === "radiance").profile;
+    assert.ok(listed);
+    const radiance = listed.backendOptions!.find((option) => option.id === "radiance")!.profile!;
     assert.equal(radiance.capabilities.lora, false);
     assert.equal(listed.capabilities.lora, true);
     assert.equal(listed.loraAdapter, "rgthree-power-v1");
@@ -500,7 +543,8 @@ test("a combined profile lists the LoRAs of the backend its LoRA runs move to", 
     raw.studio.backends.radiance.graph[1].inputs.model = "moss-image-base-bf16dit";
     write("combined", JSON.stringify(raw));
     const bf16 = inferModels(nodes).profiles.find((profile) => profile.id === "custom:combined");
-    assert.equal(bf16.backendOptions.find((option) => option.id === "radiance").loras, true);
+    assert.ok(bf16);
+    assert.equal(bf16.backendOptions!.find((option) => option.id === "radiance")!.loras, true);
     assert.equal(bf16.loraAdapter, "radiance-tags-v1");
     assert.equal(bf16.maxLoras, 4);
   } finally {
@@ -615,11 +659,11 @@ test("switching the backend is an ordinary versioned edit, and records and timin
 test("MCP reruns a result on the backend Studio routes it to now, whichever one it ran on", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-backends-mcp-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const sent = [];
+  const sent: Record<string, unknown>[] = [];
   const media = new McpMedia({
     dataDir: dir,
     publicUrl: "https://studio.example.test",
-    async domainRequest(method, route, body) {
+    async domainRequest(_method, route, body) {
       if (route.startsWith("/api/models"))
         return {
           status: 200,
@@ -660,11 +704,15 @@ test("MCP reruns a result on the backend Studio routes it to now, whichever one 
           },
         };
       if (route.startsWith("/api/estimate")) return { status: 200, payload: {} };
-      sent.push(body);
-      return { status: 200, payload: { jobId: body.clientJobId } };
+      const request = body as Record<string, unknown>;
+      sent.push(request);
+      return { status: 200, payload: { jobId: request.clientJobId } };
     },
   });
-  const old = {
+  const old: Parameters<typeof media.rerun>[1] = {
+    id: "old",
+    url: "/fixture.png",
+    status: "done",
     type: "image",
     prompt: "a fox",
     settings: { profileId: `custom:${combinedId}`, profileBackend: "radiance" },
@@ -673,7 +721,7 @@ test("MCP reruns a result on the backend Studio routes it to now, whichever one 
   const alternate = media.profileForBackend(
     {
       ...current,
-      recipe: { conditioning: "Ref2VA" },
+      recipe: { conditioning: "Ref2VA", adapters: [] },
       editReferences: true,
       keepsCharacters: true,
       loraBase: { model: "previous-model", family: "krea2", accepts: true, maxRank: 16 },
@@ -682,13 +730,13 @@ test("MCP reruns a result on the backend Studio routes it to now, whichever one 
     "radiance",
   );
   for (const field of ["recipe", "editReferences", "keepsCharacters", "loraBase", "imageModes"])
-    assert.equal(Object.hasOwn(alternate, field), false, field);
+    assert.equal(Object.hasOwn(alternate!, field), false, field);
   const plan = await media.rerun("owner", old);
   assert.equal(plan.args.profile_id, `custom:${combinedId}`);
   assert.equal(Object.hasOwn(plan.args, "profile_backend"), false);
   await media.queue("owner", plan.args);
-  assert.equal(sent.at(-1).profileBackend, "comfyui");
-  assert.equal(sent.at(-1).width, 1024);
+  assert.equal(sent.at(-1)!.profileBackend, "comfyui");
+  assert.equal(sent.at(-1)!.width, 1024);
   const tuned = await media.rerun("owner", { ...old, settings: { ...old.settings, steps: 28 } });
   assert.equal(tuned.args.steps, 28);
 });

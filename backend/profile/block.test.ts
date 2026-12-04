@@ -26,7 +26,7 @@ const graph = {
   1: { class_type: "UNETLoader", inputs: { unet_name: "model.safetensors" } },
   2: { class_type: "CLIPTextEncode", inputs: { text: "" } },
 };
-const block = (id, extra = {}) => ({
+const block = (id: string, extra = {}) => ({
   id,
   name: `Profile ${id}`,
   kind: "image",
@@ -55,7 +55,7 @@ test("profiles are read, checked, drafted and saved through the studio block", (
     modelFile: "next.safetensors",
   });
   assert.deepEqual(
-    [drafted.studio.id, drafted.graph["1"].inputs.unet_name],
+    [drafted.studio.id, drafted.graph!["1"].inputs.unet_name],
     ["drafted", "next.safetensors"],
   );
   const saved = saveImportedWorkflow(
@@ -71,7 +71,7 @@ test("AI-drafted profiles are live for administrators only until approved", () =
     by: "assistant",
   });
   const records = () => allCustomWorkflowRecords({ dedupe: false });
-  assert.equal(records().find((item) => item.id === "drafted-gate").aiDrafted, true);
+  assert.equal(records().find((item) => item.id === "drafted-gate")!.aiDrafted, true);
   assert.equal(
     records().some((item) => item.id.startsWith("studio-") || item.name.startsWith(".")),
     false,
@@ -100,6 +100,7 @@ test("AI-drafted profiles are live for administrators only until approved", () =
   );
   approveEditableProfile("drafted-gate", { by: "a1" });
   const approved = records().find((item) => item.id === "drafted-gate");
+  assert.ok(approved);
   assert.equal(approved.aiDrafted, undefined);
   assert.equal(
     mayUseGenerationProfile(user, {
