@@ -10,6 +10,7 @@ import path from "node:path";
 import express, { type Request, type RequestHandler } from "express";
 import sharp from "sharp";
 
+import { comparisonMemberIds } from "../shared/compare.ts";
 import {
   isCloudProfile,
   loraDefaultStrength,
@@ -728,8 +729,17 @@ const assistantEngine = registerAssistantRoutes(app, {
 
 const readComparisons = () =>
   (readRuntimeDocument(dataDir, "comparisons") as ComparisonRecord[] | undefined) ?? [];
+let comparisonMembership: Map<string, ReturnType<typeof comparisonMemberIds>> | undefined;
 registerGalleryReadRoutes(app, {
-  comparisons: readComparisons,
+  comparisonMembers(ownerId) {
+    comparisonMembership ??= new Map(
+      [...Map.groupBy(readComparisons(), (record) => record.ownerId)].map(([owner, records]) => [
+        owner,
+        comparisonMemberIds(records),
+      ]),
+    );
+    return comparisonMembership.get(ownerId);
+  },
   store,
   near: (text) => imageSearch.near(text),
   similar: (item, strictness) => imageSearch.similar(item, strictness),
@@ -995,7 +1005,10 @@ registerCompareRoutes(app, {
   },
   cancel: (ownerId, jobId) => generationQueue.cancel(ownerId, jobId),
   read: readComparisons,
-  write: (records) => writeRuntimeDocument(dataDir, "comparisons", records),
+  write(records) {
+    writeRuntimeDocument(dataDir, "comparisons", records);
+    comparisonMembership = undefined;
+  },
   ratings: (ownerId) => comparisonRatings(ownerDocumentName("comparison-ratings", ownerId)),
   rate: (ownerId, id, rating) =>
     runtimeTransaction(dataDir, () => {

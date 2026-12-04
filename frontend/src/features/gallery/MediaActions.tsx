@@ -311,10 +311,7 @@ export function useMediaActions(
   const more = useItemMutation(item.id, "more-like", {
     mutationFn: (scope: "image" | "set") =>
       post("/api/result-sets/more", { itemId: item.id, scope }),
-    onSuccess: () =>
-      void Promise.all(
-        [queueQuery.queryKey, galleryKey].map((queryKey) => client.invalidateQueries({ queryKey })),
-      ),
+    onSuccess: () => void client.invalidateQueries({ queryKey: queueQuery.queryKey }),
   });
   const moreLike: Action[] =
     ready && assisted

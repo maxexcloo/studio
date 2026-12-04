@@ -55,10 +55,6 @@ const passQuery = (route: string, owner: string) =>
     refetchInterval: (query) =>
       query.state.data?.active || query.state.data?.blocked ? 2_000 : 60_000,
   });
-export const galleryMaintenanceQueries = Object.values(galleryPasses).map(({ route }) =>
-  passQuery(route, "all"),
-);
-
 const count = (value: number) => value.toLocaleString();
 const eta = (seconds: number) => {
   const minutes = Math.round(seconds / 60);

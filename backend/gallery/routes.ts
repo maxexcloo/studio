@@ -3,7 +3,7 @@ import fs from "node:fs";
 
 import type { Express, Request } from "express";
 
-import { comparisonMemberIds } from "../../shared/compare.ts";
+import type { comparisonMemberIds } from "../../shared/compare.ts";
 import {
   type GalleryCollectionSort,
   galleryCollectionSortLabels,
@@ -11,7 +11,7 @@ import {
   seededReviewSort,
 } from "../../shared/gallery-sort.ts";
 import { terminalStatuses } from "../../shared/queue.ts";
-import { resultMetadataLimits } from "../../shared/result-metadata.ts";
+import { resultDisplayTitle, resultMetadataLimits } from "../../shared/result-metadata.ts";
 import {
   ownedQuery,
   ownerIdForRequest,
@@ -72,7 +72,7 @@ type GalleryItem = ReturnType<typeof galleryItems>[number];
 type GalleryRequest = Request & { studioAccount?: RouteAccount };
 type AccountRequest = Pick<GalleryRequest, "studioAccount">;
 type ImageSearch = ReturnType<typeof createImageSearch>;
-type Comparison = Parameters<typeof comparisonMemberIds>[0][number] & { ownerId?: string };
+type ComparisonMembers = ReturnType<typeof comparisonMemberIds>;
 type Rated = (req: AccountRequest, items: GalleryRatingChange[], issue: string) => void;
 type Deleted = (req: AccountRequest, items: GalleryItem[]) => void;
 
@@ -133,6 +133,102 @@ function selectionRecord(item: GalleryItem) {
     derived,
     upscaleActive,
     ...(upscaleActive && upscale?.url && { upscale: { url: upscale.url } }),
+  };
+}
+
+/** Finished tiles carry the image, labels and fields shared by selection actions. */
+function galleryTile(item: GalleryItem & { number?: number }, compared: boolean) {
+  if (item.status !== "done") return { ...listedRecord(item), ...(compared && { compared }) };
+  const {
+    id,
+    jobId,
+    index,
+    number,
+    url,
+    thumbnailUrl,
+    type,
+    status,
+    width,
+    height,
+    createdAt,
+    galleryAt,
+    rating,
+    viewed,
+    uploaded,
+    model,
+    filename,
+    outputName,
+    chat,
+    parentItemId,
+    parentJobId,
+    derived,
+    resultSet,
+    dream,
+    source,
+    settings,
+    playbackDurationMs,
+    upscale,
+    upscaleActive,
+  } = listedRecord(item);
+  return {
+    id,
+    jobId,
+    index,
+    number,
+    url,
+    thumbnailUrl,
+    type,
+    status,
+    width,
+    height,
+    createdAt,
+    galleryAt,
+    rating,
+    viewed,
+    uploaded,
+    model,
+    filename,
+    outputName,
+    chat,
+    parentItemId,
+    parentJobId,
+    derived,
+    playbackDurationMs,
+    upscale,
+    upscaleActive,
+    source,
+    title: resultDisplayTitle(item),
+    ...(compared && { compared }),
+    ...(item.resultMetadata?.title && { resultMetadata: { title: item.resultMetadata.title } }),
+    ...(resultSet && {
+      resultSet: {
+        id: resultSet.id,
+        index: resultSet.index,
+        title: resultSet.title,
+        source: resultSet.source,
+        variation: resultSet.variation,
+        caption: resultSet.caption,
+      },
+    }),
+    ...(dream && {
+      dream: { state: dream.state, arm: dream.arm, pair: dream.pair, projectId: dream.projectId },
+    }),
+    ...(settings && {
+      settings: {
+        profileName: settings.profileName,
+        profileId: settings.profileId,
+        modelName: settings.modelName,
+        model: settings.model,
+        duration: settings.duration,
+        fps: settings.fps,
+        frames: settings.frames,
+      },
+    }),
+    ...(uploaded && {
+      prompt: item.prompt,
+      suggestedPrompt: item.suggestedPrompt,
+      ...(item.caption && { caption: { text: item.caption.text } }),
+    }),
   };
 }
 
@@ -216,11 +312,11 @@ export function registerGalleryReadRoutes(
     near,
     similar,
     store,
-    comparisons = () => [],
+    comparisonMembers = () => undefined,
     resultLink,
   }: Pick<ImageSearch, "near" | "similar"> & {
     store: Pick<Store, "job" | "openJobs" | "unfinished">;
-    comparisons?(): Comparison[];
+    comparisonMembers?(ownerId: string): ComparisonMembers | undefined;
     resultLink(ownerId: string, item: GalleryItem): string;
   },
 ) {
@@ -358,11 +454,13 @@ export function registerGalleryReadRoutes(
     const search = searchFilter(query, looksLike);
     const comparison = one(query.comparison);
     const compared = comparison === "compared";
+    const tileMembers =
+      owned && (query.tiles === "1" || compared || comparison === "standalone")
+        ? comparisonMembers(owned.ownerId ?? "")
+        : undefined;
     const members =
-      owned && (compared || comparison === "standalone")
-        ? comparisonMemberIds(
-            comparisons().filter(({ ownerId }) => ownerId === (owned.ownerId ?? "")),
-          )
+      compared || comparison === "standalone"
+        ? (tileMembers ?? { items: new Set<string>(), jobs: new Set<string>() })
         : null;
     // A text search reads only rows holding every word or looking like it: the filter still decides
     // what matches.
@@ -510,7 +608,19 @@ export function registerGalleryReadRoutes(
         ...page,
         items: selection
           ? [...leading, ...items].map(selectionRecord)
-          : resultNumbers.numbered([...leading, ...items]).map(listedRecord),
+          : resultNumbers
+              .numbered([...leading, ...items])
+              .map((item) =>
+                query.tiles === "1"
+                  ? galleryTile(
+                      item,
+                      Boolean(
+                        tileMembers?.items.has(item.id) ||
+                        (item.jobId && tileMembers?.jobs.has(item.jobId)),
+                      ),
+                    )
+                  : listedRecord(item),
+              ),
       },
     };
   }

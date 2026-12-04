@@ -346,6 +346,7 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
         ) : (
           <DataTable
             label="Editable Models"
+            pageSize={40}
             // Sorted by type, family and name first, so the stable Type sort keeps that order within it.
             rows={[...profileRows].sort(
               (a, b) =>

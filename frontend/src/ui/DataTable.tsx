@@ -5,6 +5,8 @@ import {
   Checkbox,
   Group,
   Menu,
+  Pagination,
+  Stack,
   Table,
   Text,
   Tooltip,
@@ -162,6 +164,7 @@ export function DataTable<T>({
   compact = false,
   loading,
   minWidth,
+  pageSize,
 }: {
   label: string;
   rows: T[];
@@ -187,9 +190,16 @@ export function DataTable<T>({
   loading?: string | false;
   /** For editable grids that cannot drop columns: scroll sideways below this width. */
   minWidth?: number;
+  pageSize?: number;
 }) {
   const [sortOverride, setSort] = useState<Sort>();
   const sort = sortOverride ?? initialSort;
+  const [page, setPage] = useState(1);
+  const [lastQuery, setLastQuery] = useState(query);
+  if (lastQuery !== query) {
+    setLastQuery(query);
+    setPage(1);
+  }
   const phone = usePhone();
   const hasMain = columns.some((column) => column.main);
   const fold = phone && !minWidth && hasMain;
@@ -211,6 +221,11 @@ export function DataTable<T>({
           return sort.descending && order ? -order : order;
         })
       : matching;
+  const pages = pageSize ? Math.ceil(sorted.length / pageSize) : 1;
+  const currentPage = Math.min(page, pages);
+  const visible = pageSize
+    ? sorted.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+    : sorted;
   const keys = selection ? matching.map(rowKey) : [];
   const allSelected = Boolean(selection && keys.every((key) => selection.selected.has(key)));
   const table = (
@@ -254,9 +269,10 @@ export function DataTable<T>({
                   <UnstyledButton
                     fw="inherit"
                     fz="inherit"
-                    onClick={() =>
-                      setSort({ key: column.key, descending: active && !sort.descending })
-                    }
+                    onClick={() => {
+                      setPage(1);
+                      setSort({ key: column.key, descending: active && !sort.descending });
+                    }}
                   >
                     <Group gap={4} wrap="nowrap">
                       {column.header}
@@ -277,7 +293,7 @@ export function DataTable<T>({
         </Table.Tr>
       </Table.Thead>
       <Table.Tbody>
-        {sorted.map((row) => {
+        {visible.map((row) => {
           const name = rowName(row);
           const actions = rowActions?.(row);
           const key = rowKey(row);
@@ -354,10 +370,25 @@ export function DataTable<T>({
       </Table.Tbody>
     </Table>
   );
-  return minWidth ? (
+  const content = minWidth ? (
     <Table.ScrollContainer minWidth={minWidth}>{table}</Table.ScrollContainer>
   ) : (
     table
+  );
+  return pages > 1 ? (
+    <Stack gap="sm">
+      {content}
+      <Pagination
+        aria-label={`${label} Pages`}
+        total={pages}
+        value={currentPage}
+        onChange={setPage}
+        size="sm"
+        siblings={phone ? 0 : 1}
+      />
+    </Stack>
+  ) : (
+    content
   );
 }
 

@@ -54,7 +54,6 @@ import { LoadingState } from "../../ui/LoadingState";
 import { NameWithFlags } from "../../ui/NameWithFlags";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { useAccount, useIsAdmin } from "../auth/AccountGate";
-import { galleryKey } from "../gallery/queries";
 import { useMediaAction } from "../gallery/useMediaAction";
 import { useTryAgain } from "../gallery/useTryAgain";
 import { followed, viewerPath } from "../gallery/viewerLink";
@@ -209,15 +208,11 @@ export function useQueueAction(jobId?: string) {
         (current) => current && { job: stopping(current.job) },
       );
     },
-    onSettled: (_result, _error, { group, set, action }) => {
-      if (group && (action === "pause" || action === "resume"))
-        return client.invalidateQueries({ queryKey: queueQuery.queryKey });
-      if (set && action === "clear-failed")
-        return client.invalidateQueries({ queryKey: queueQuery.queryKey, exact: true });
-      return Promise.all([
-        client.invalidateQueries({ queryKey: queueQuery.queryKey }),
-        client.invalidateQueries({ queryKey: galleryKey }),
-      ]);
+    onSettled: (_result, _error, { set, action }) => {
+      return client.invalidateQueries({
+        queryKey: queueQuery.queryKey,
+        ...(set && action === "clear-failed" && { exact: true }),
+      });
     },
   });
   const matching = useCallback(

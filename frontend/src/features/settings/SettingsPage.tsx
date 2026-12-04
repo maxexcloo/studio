@@ -1,5 +1,4 @@
 import { useDisclosure } from "@mantine/hooks";
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import { lazyLoaded } from "../../ui/lazyLoaded";
@@ -14,7 +13,6 @@ import { preferencesQuery } from "./accountPreferences";
 import { accountAdminQuery, ownAccountQuery } from "./accounts";
 import { deploymentQuery } from "./deployment";
 import { DreamAdministration } from "./DreamAdministration";
-import { galleryMaintenanceQueries } from "./GalleryPass";
 import { GroupsAdmin } from "./GroupsAdmin";
 import { KeyboardShortcuts } from "./KeyboardShortcuts";
 import { OwnAccount } from "./OwnAccount";
@@ -23,29 +21,19 @@ import { useSettingsNavigation } from "./SettingsNavigation";
 import { StudioSettings } from "./StudioSettings";
 import { UnfinishedItems } from "./UnfinishedItems";
 import { UsageStatistics, usageStatisticsQuery } from "./UsageStatistics";
-import { UsersAdmin, galleryOwnersQuery } from "./UsersAdmin";
+import { UsersAdmin } from "./UsersAdmin";
 import { WhereWorkRuns } from "./WhereWorkRuns";
 
 const [WorkerSettings, preloadWorkers] = lazyLoaded(() =>
   import("./WorkerSettings").then((module) => module.WorkerSettings),
 );
 
-function prefetchSettingsCounts(client: QueryClient, showUsers: boolean) {
-  for (const query of galleryMaintenanceQueries) void client.prefetchQuery(query);
-  if (showUsers) void client.prefetchQuery(galleryOwnersQuery);
-}
-
 export function SettingsPage() {
   const { admin, options } = useSettingsNavigation();
-  const client = useQueryClient();
   const [unfinishedOpen, unfinished] = useDisclosure();
-  const showUsers = options.some(({ value }) => value === "users");
   useEffect(() => {
     if (admin) void preloadWorkers();
   }, [admin]);
-  useEffect(() => {
-    if (admin) prefetchSettingsCounts(client, showUsers);
-  }, [admin, client, showUsers]);
   return (
     <>
       <WorkspaceSections

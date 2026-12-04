@@ -1,4 +1,5 @@
 import { ActionIcon, Group, Menu, Tooltip } from "@mantine/core";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { MediaItem } from "../../../../shared/media";
@@ -11,6 +12,7 @@ import { ratingLabel } from "./itemActions";
 import { MediaActionMenu, useMediaDialogs } from "./MediaActions";
 import { mediaTitle } from "./mediaLabels";
 import { useMediaTransfer } from "./mediaShare";
+import { galleryItemQuery } from "./queries";
 import type { useRate } from "./useMediaRating";
 
 import classes from "./MediaTileActions.module.css";
@@ -24,9 +26,11 @@ export function MediaTileActions({
   onSelect,
   rate,
   hideMore,
+  compactItem = false,
 }: {
   item: MediaItem;
   name?: string;
+  compactItem?: boolean;
   opened: boolean;
   onOpenedChange: (value: boolean) => void;
   onSelect?: () => void;
@@ -40,8 +44,13 @@ export function MediaTileActions({
   const [menuUsed, setMenuUsed] = useState(opened);
   if (opened && !menuUsed) setMenuUsed(true);
   const menuBounds = useActionMenuBounds(opened);
-  const { handlers, dialogs } = useMediaDialogs(item);
-  const transfer = useMediaTransfer(item, opened);
+  const needsFull = compactItem && item.status === "done";
+  const detail = useQuery({ ...galleryItemQuery(item.id), enabled: opened && needsFull });
+  const fullItem = needsFull && detail.data ? { ...detail.data.item, rating: item.rating } : item;
+  const { handlers, dialogs } = useMediaDialogs(fullItem);
+  const transfer = useMediaTransfer(fullItem, opened);
+  const opening = needsFull && !detail.data;
+
   return (
     <>
       <Group
@@ -100,14 +109,22 @@ export function MediaTileActions({
             </Menu.Target>
           </PopupTooltip>
           <Menu.Dropdown>
-            <MediaActionMenu
-              item={item}
-              transfer={transfer}
-              onSelect={onSelect}
-              onApplied={() => onOpenedChange(false)}
-              onDelete={() => setDeleting(true)}
-              {...handlers}
-            />
+            {opening ? (
+              detail.isError ? (
+                <Menu.Item onClick={() => void detail.refetch()}>Retry</Menu.Item>
+              ) : (
+                <Menu.Item disabled>Loading Actions</Menu.Item>
+              )
+            ) : (
+              <MediaActionMenu
+                item={fullItem}
+                transfer={transfer}
+                onSelect={onSelect}
+                onApplied={() => onOpenedChange(false)}
+                onDelete={() => setDeleting(true)}
+                {...handlers}
+              />
+            )}
           </Menu.Dropdown>
         </Menu>
       </Group>

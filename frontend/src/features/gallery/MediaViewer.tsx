@@ -328,6 +328,7 @@ function useNeighbourPrefetch(items: MediaItem[], index: number) {
 
 export function MediaViewer({
   item,
+  itemLoading = false,
   close,
   items = [item],
   related = items,
@@ -344,6 +345,7 @@ export function MediaViewer({
   routeBacked = false,
 }: {
   item: MediaItem;
+  itemLoading?: boolean;
   close: () => void;
   items?: MediaItem[];
   /** The loaded items the version strip and Details › From and Derived look among; `items` by default. */
@@ -387,7 +389,7 @@ export function MediaViewer({
   const [soloFromSides, setSoloFromSides] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
   useNeighbourPrefetch(viewable, currentIndex);
-  usePrefetchResultSuggestions(!bare && !actions ? item : undefined);
+  usePrefetchResultSuggestions(!bare && !actions && !itemLoading ? item : undefined);
   const gestureClick = useRef(false);
   const [compare, setCompare] = useState(false);
   const [localDetails, setLocalDetails] = useState(false);
@@ -772,7 +774,9 @@ export function MediaViewer({
               event.key.toLowerCase()
             ];
           const found =
-            shortcut && findAction(actions?.groups ?? shortcutActions.current, shortcut);
+            !itemLoading &&
+            shortcut &&
+            findAction(actions?.groups ?? shortcutActions.current, shortcut);
           if (found) {
             event.preventDefault();
             // A control with options runs its first, as a click on it would.
@@ -1022,30 +1026,33 @@ export function MediaViewer({
                         equal={actions.equal}
                       />
                     ) : (
-                      <MediaViewerActions
-                        item={displayed}
-                        compare={compare}
-                        iterate={iterate}
-                        promptDrafts={promptDrafts.current}
-                        proposals={proposals.current}
-                        pending={pending}
-                        onCompare={() => {
-                          if (!compare && phone && quiet && hasRelatedThumbnails) setChrome("full");
-                          setCompare(!compare);
-                        }}
-                        onDelete={() => setDeleting(true)}
-                        onQueued={rememberQueued}
-                        onRetried={onRetried}
-                        onVersionChange={(id, active) => {
-                          if (shownId.current === id) setVersion({ id, active });
-                        }}
-                        shortcuts={shortcutActions}
-                        lead={sides ? sideBySideAction : undefined}
-                        onApplied={(destination) => {
-                          restoreFocus.current = false;
-                          if (!destination || (destination === "route" && !routeBacked)) close();
-                        }}
-                      />
+                      !itemLoading && (
+                        <MediaViewerActions
+                          item={displayed}
+                          compare={compare}
+                          iterate={iterate}
+                          promptDrafts={promptDrafts.current}
+                          proposals={proposals.current}
+                          pending={pending}
+                          onCompare={() => {
+                            if (!compare && phone && quiet && hasRelatedThumbnails)
+                              setChrome("full");
+                            setCompare(!compare);
+                          }}
+                          onDelete={() => setDeleting(true)}
+                          onQueued={rememberQueued}
+                          onRetried={onRetried}
+                          onVersionChange={(id, active) => {
+                            if (shownId.current === id) setVersion({ id, active });
+                          }}
+                          shortcuts={shortcutActions}
+                          lead={sides ? sideBySideAction : undefined}
+                          onApplied={(destination) => {
+                            restoreFocus.current = false;
+                            if (!destination || (destination === "route" && !routeBacked)) close();
+                          }}
+                        />
+                      )
                     )
                   }
                 />

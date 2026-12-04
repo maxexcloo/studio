@@ -1,6 +1,6 @@
 import { ActionIcon, Divider, Progress, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 
 import { plural } from "../../../../shared/plural";
@@ -9,6 +9,7 @@ import type { QueueJob } from "../../types";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { icons } from "../../ui/icons";
 import { useIsAdmin } from "../auth/AccountGate";
+import { modelsQuery } from "../generation/GenerationProvider";
 import { failedForGood } from "../generation/JobProgress";
 import { Queue, QueueActions, queueEntries, useQueue } from "../generation/Queue";
 import { useModelDownloads } from "../library/useModelDownloads";
@@ -49,7 +50,8 @@ export function StatusAction() {
   const [opened, setOpened] = useState(false);
   const close = () => setOpened(false);
   const queue = useQueue();
-  const summary = serviceSummary(useQuery(servicesStatusQuery));
+  const services = useQuery(servicesStatusQuery);
+  const summary = serviceSummary(services);
   const jobs = queue.data?.jobs ?? [];
   const unfinished = jobs.filter((job) => !terminalStatuses.has(job.status));
   const paused = queue.data?.paused;
@@ -68,6 +70,26 @@ export function StatusAction() {
       .join(" · ");
   // The summary counts running work too, so it reads again as soon as the account's own starts or ends.
   const client = useQueryClient();
+  const workers =
+    services.data &&
+    JSON.stringify(
+      [services.data.services.image, services.data.services.video].map((service) =>
+        service?.endpoints.map(({ id, state, version, workloads }) => [
+          id,
+          state,
+          version,
+          workloads,
+        ]),
+      ),
+    );
+  const previousWorkers = useRef(workers);
+  useEffect(() => {
+    if (!workers) return;
+    const previous = previousWorkers.current;
+    previousWorkers.current = workers;
+    if (previous && previous !== workers)
+      void client.invalidateQueries({ queryKey: modelsQuery.queryKey });
+  }, [client, workers]);
   const running = unfinished.filter((job) => activeStatuses.has(job.status));
   const pending = unfinished.length - running.length;
   const failed = jobs.filter(failedForGood).length;

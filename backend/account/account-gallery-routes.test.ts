@@ -3,6 +3,7 @@ import test from "node:test";
 
 import type { Express } from "express";
 
+import { comparisonMemberIds } from "../../shared/compare.ts";
 import type { RouteAccount } from "../domain/direct-route.ts";
 import { temporaryFolder } from "../fixtures/temporary.ts";
 import type { GalleryRecord } from "../gallery/store.ts";
@@ -53,9 +54,7 @@ const routes: Record<string, Handler> = {};
 type Search = NonNullable<Parameters<typeof registerGalleryReadRoutes>[1]["near"]>;
 let near: (query: Parameters<Search>[0]) => Awaited<ReturnType<Search>> = () => null;
 const queue = new Store(openDatabase(":memory:"));
-let comparisons: ReturnType<
-  NonNullable<Parameters<typeof registerGalleryReadRoutes>[1]["comparisons"]>
-> = [];
+let comparisons: (Parameters<typeof comparisonMemberIds>[0][number] & { ownerId?: string })[] = [];
 const app = {
   get: (route: string, handler: Handler) => {
     routes[route] = handler;
@@ -64,7 +63,8 @@ const app = {
 registerGalleryReadRoutes(
   app as unknown as Express,
   {
-    comparisons: () => comparisons,
+    comparisonMembers: (owner: string) =>
+      comparisonMemberIds(comparisons.filter(({ ownerId }) => ownerId === owner)),
     near: async (q: Parameters<Search>[0]) => near(q),
     store: queue,
     resultLink: (owner: string, { id }: { id: string }) =>
