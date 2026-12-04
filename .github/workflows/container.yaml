@@ -31,6 +31,7 @@ concurrency:
 
 env:
   KUBELAB_REPOSITORY: maxexcloo/kubelab
+  KUBELAB_UPSCALE_PATH: apps/base/radiance/helm-release.yaml
   IMAGE_NAME: ghcr.io/${{ github.repository }}
   STUDIO_CI_REPOSITORY: excloo/studio-ci
   # Fork pull requests cannot write packages.
@@ -514,21 +515,11 @@ jobs:
           path_list="$(yq '.on.push.paths[] | sub("^!", ":(exclude,glob)")' .github/workflows/upscale-worker.yaml)"
           mapfile -t paths <<< "$path_list"
           change="$(git log -1 --first-parent --format=%H -- "${paths[@]}")"
-          # Until the first numbered upscale image, compare with the prior Studio release's build.
+          # An earlier Studio release may have skipped the upscale image before it was versioned.
           if [[ -z "$previous" ]]; then
-            latest="$(git for-each-ref --count=1 --sort=-version:refname --format='%(refname:short)' 'refs/tags/v*')"
-            prior="$(git log -1 --first-parent --format=%H "${latest:-HEAD}" -- "${paths[@]}")"
-            if [[ -n "$latest" && "$change" == "$prior" ]]; then
-              echo "ready=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            if [[ -n "$latest" ]]; then
-              manifest="$(upscale_manifest "$prior" "$latest")" || {
-                echo "::error::No verified upscale image for $latest."
-                exit 1
-              }
-              previous="$(upscale_digest <<< "$manifest")"
-            fi
+            pin="$(curl --fail --silent --show-error "https://raw.githubusercontent.com/$KUBELAB_REPOSITORY/main/$KUBELAB_UPSCALE_PATH" |
+              yq -e '.spec.values.controllers.main.containers.upscale.image.tag')"
+            previous="$(docker buildx imagetools inspect --raw "$image:$pin" | upscale_digest)"
           fi
 
           for _ in {1..100}; do
@@ -682,7 +673,7 @@ jobs:
           done
           if [[ -n "$UPSCALE" ]]; then
             image="$IMAGE_NAME-upscale-worker"
-            path=apps/base/radiance/helm-release.yaml
+            path="$KUBELAB_UPSCALE_PATH"
             pinned="$(sed -n "\#repository: $image\$#{n;s/^[[:space:]]*tag: //p;}" "$path")"
             if [[ "$pinned" != "$UPSCALE" ]]; then
               deployed="$(docker buildx imagetools inspect --raw "$image:$pinned" | jq -er '
