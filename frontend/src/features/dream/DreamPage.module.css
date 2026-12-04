@@ -45,6 +45,18 @@
   flex: none;
 }
 
+.comparisonStage {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  margin: var(--mantine-spacing-xs);
+}
+
+.comparisonDock {
+  margin-bottom: max(var(--mantine-spacing-xs), env(safe-area-inset-bottom));
+}
+
 .page[data-compact-dream] .cap {
   justify-content: flex-end;
 }

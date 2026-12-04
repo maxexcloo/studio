@@ -17,7 +17,7 @@ import {
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check } from "lucide-react";
-import { type CSSProperties, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 import type { MediaItem } from "../../../../shared/media";
@@ -47,7 +47,14 @@ import { VideoDurationBadge } from "../gallery/VideoDurationBadge";
 import { ViewerDetails } from "../gallery/ViewerDetails";
 import { type GalleryState, galleryPath, galleryViewPath } from "../gallery/viewerLink";
 import { backendLabel } from "../generation/payload";
+import { redesign } from "../shell/redesign";
 import { ComparisonRatingButtons } from "./ComparisonRatingButtons";
+import {
+  ComparisonVariant,
+  ComparisonVariants,
+  VariantNavigation,
+  winnerKey,
+} from "./ComparisonVariants";
 import {
   type Comparison,
   type ComparisonLocationState,
@@ -204,16 +211,27 @@ function ComparisonWorkspace({ id }: { id: string }) {
   // 1–9 pick that variant as the winner and 0 the tenth (again to clear it), unless typing or a
   // layer is above.
   const pick = useRef<(index: number) => void>(undefined);
+  const step = useRef<(direction: number) => void>(undefined);
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (!/^\d$/.test(event.key) || event.defaultPrevented || event.isComposing) return;
+      const index = winnerKey(event.key);
+      const direction = redesign
+        ? event.key === "ArrowLeft"
+          ? -1
+          : event.key === "ArrowRight"
+            ? 1
+            : 0
+        : 0;
+      if ((index === undefined && !direction) || event.defaultPrevented || event.isComposing)
+        return;
       if (event.altKey || event.metaKey || event.ctrlKey) return;
       const target = event.target as HTMLElement;
       if (target.closest("input, textarea, select, [contenteditable='true'], [role=slider]"))
         return;
       if (layerAbove(null, event)) return;
       event.preventDefault();
-      pick.current?.((Number(event.key) + 9) % 10);
+      if (index !== undefined) pick.current?.(index);
+      else step.current?.(direction);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -299,6 +317,10 @@ function ComparisonWorkspace({ id }: { id: string }) {
       setPair([first.value, image.value]);
     select(index);
   };
+  step.current = (direction) => {
+    const index = active + direction;
+    if (index >= 0 && index < variants.length) pickSide(index);
+  };
   pick.current = (index) => {
     const candidate = variants[index]?.item;
     if (candidate?.status !== "done" || !candidate.url || dream || choose.isPending) return;
@@ -333,11 +355,18 @@ function ComparisonWorkspace({ id }: { id: string }) {
     );
   };
   const variant = ({ jobId, item, label }: Comparison["variants"][number], index: number) => (
-    <div
+    <ComparisonVariant
       key={item?.id ?? jobId}
-      className={classes.variant}
-      data-active={active === index || undefined}
-      inert={layout === "scroll" && active !== index}
+      active={active === index}
+      scroll={layout === "scroll"}
+      caption={
+        layout === "side" && (
+          <>
+            {variantHeading(index)}
+            {run(index)}
+          </>
+        )
+      }
     >
       {item ? (
         <MediaTile
@@ -380,13 +409,7 @@ function ComparisonWorkspace({ id }: { id: string }) {
           Unavailable
         </Text>
       )}
-      {layout === "side" && (
-        <div className={classes.caption}>
-          {variantHeading(index)}
-          {run(index)}
-        </div>
-      )}
-    </div>
+    </ComparisonVariant>
   );
   const recreate = itemAction("prompt-composer");
   const pickLabel = label && (won ? `Clear Winner ${label}` : `Pick ${label} as Winner`);
@@ -476,28 +499,23 @@ function ComparisonWorkspace({ id }: { id: string }) {
       <div className={classes.workspace} data-mantine-color-scheme="dark" style={darkScheme(theme)}>
         <div className={`${viewerClasses.layout} ${classes.board}`}>
           <div className={classes.stage}>
-            {layout === "side" ? (
-              <div
-                className={classes.grid}
-                style={{ "--columns": Math.min(variants.length || 1, 3) } as CSSProperties}
+            {layout !== "split" ? (
+              <ComparisonVariants
+                scroll={layout === "scroll"}
+                count={variants.length}
+                ref={layout === "scroll" ? track : undefined}
                 {...hold.handlers}
+                onScroll={
+                  layout === "scroll"
+                    ? ({ currentTarget: row }) => {
+                        const index = Math.round(row.scrollLeft / (row.clientWidth || 1));
+                        setSelected(Math.max(0, Math.min(variants.length - 1, index)));
+                      }
+                    : undefined
+                }
               >
                 {variants.map(variant)}
-              </div>
-            ) : layout === "scroll" ? (
-              <div
-                className={classes.track}
-                ref={track}
-                role="region"
-                aria-label="Comparison Variants"
-                {...hold.handlers}
-                onScroll={({ currentTarget: row }) => {
-                  const index = Math.round(row.scrollLeft / (row.clientWidth || 1));
-                  setSelected(Math.max(0, Math.min(variants.length - 1, index)));
-                }}
-              >
-                {variants.map(variant)}
-              </div>
+              </ComparisonVariants>
             ) : (
               <div className={classes.split}>
                 <Suspense fallback={<LoadingState label="Loading Comparison" fill />}>
@@ -570,36 +588,16 @@ function ComparisonWorkspace({ id }: { id: string }) {
             {(layout === "scroll" || sourceComparisonId) && (
               <div className={classes.captionBar}>
                 {layout === "scroll" && (
-                  <Group wrap="nowrap" gap={4}>
-                    <Tooltip label="Previous Variant">
-                      <ActionIcon
-                        aria-label="Previous Variant"
-                        variant="subtle"
-                        color="gray"
-                        disabled={active === 0}
-                        onClick={() => select(active - 1)}
-                      >
-                        <icons.previous size={18} />
-                      </ActionIcon>
-                    </Tooltip>
-                    <Text size="xs" c="dimmed" aria-live="polite" className={classes.count}>
-                      {items.length > 0 && items.every(({ type }) => type === "video")
+                  <VariantNavigation
+                    active={active}
+                    count={variants.length}
+                    kind={
+                      items.length > 0 && items.every(({ type }) => type === "video")
                         ? "Video"
-                        : "Image"}{" "}
-                      {active + 1} of {variants.length}
-                    </Text>
-                    <Tooltip label="Next Variant">
-                      <ActionIcon
-                        aria-label="Next Variant"
-                        variant="subtle"
-                        color="gray"
-                        disabled={active >= variants.length - 1}
-                        onClick={() => select(active + 1)}
-                      >
-                        <icons.next size={18} />
-                      </ActionIcon>
-                    </Tooltip>
-                  </Group>
+                        : "Image"
+                    }
+                    select={select}
+                  />
                 )}
                 {label && layout === "scroll" && (
                   <Stack gap={0} className={classes.activeLabel} aria-live="polite">

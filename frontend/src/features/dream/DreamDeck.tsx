@@ -1,4 +1,4 @@
-import { Kbd, Text, UnstyledButton, useMantineTheme } from "@mantine/core";
+import { Button, Kbd, Text, UnstyledButton, useMantineTheme } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import {
   type Dispatch,
@@ -20,13 +20,15 @@ import { LoadingState } from "../../ui/LoadingState";
 import { layerAbove } from "../../ui/popupClicks";
 import { usePhone, useTouch } from "../../ui/usePhone";
 import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
+import { winnerKey } from "../compare/ComparisonVariants";
 import { mediaTitle } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
 import { galleryItemQuery, useRecordGalleryView } from "../gallery/queries";
 import { usePrefetchResultSuggestions } from "../gallery/usePrefetchResultSuggestions";
 import { ViewerDetails } from "../gallery/ViewerDetails";
-import { type DeckCard, cardIds, cardMembers, deckCards, deckPrefetch } from "./deck";
+import { type DeckCard, cardIds, cardMembers, deckCards, deckPrefetch, sideLabel } from "./deck";
 import { CardExtras, type CardView, DreamCard } from "./DreamCard";
+import { DreamComparison } from "./DreamComparison";
 import { DreamSuggestions } from "./DreamSuggestions";
 import { DreamVideo, DreamVideoSlots, useDreamPlayback, useVideoSlots } from "./DreamVideo";
 import { DreamWhy } from "./DreamWhy";
@@ -38,10 +40,12 @@ import {
   type DeckVerdict,
   type Judgement,
   deckJudgement,
+  memberName,
   passTakesReason,
   verdictNames,
 } from "./verdicts";
 
+import compareClasses from "../compare/ComparePage.module.css";
 import viewerClasses from "../gallery/MediaViewer.module.css";
 import classes from "./DreamPage.module.css";
 
@@ -177,6 +181,7 @@ export function DreamDeck({
       : libraryCards
     : deckCards(items, { depth: 6, media, current });
   const [top, next] = coming;
+  const comparison = titleTarget !== undefined && (top?.kind === "pair" || top?.kind === "set");
   if (top !== current) setCurrent(top);
   const cardView: CardView =
     top && view?.key === top.key ? { ...view, bare } : { ...defaultView, bare };
@@ -212,7 +217,7 @@ export function DreamDeck({
   usePrefetchImages(originalImage ? [originalImage, ...prefetch.images] : prefetch.images, 10);
   usePrefetchVideos(prefetch.videos, 3);
   const swipe = useCardSwipe({
-    enabled: Boolean(top),
+    enabled: Boolean(top) && !comparison,
     bare,
     fly,
     onSwipe: (direction) => void act(swipeVerdicts[direction]),
@@ -232,6 +237,9 @@ export function DreamDeck({
   };
   const setSide = (next: number) =>
     update({ side: Math.max(0, Math.min(members.length - 1, next)) });
+  const pickWinner = (index: number) => {
+    if (!busy.current) update({ side: index, picked: picked.includes(index) ? [] : [index] });
+  };
   function togglePick(index: number) {
     if (!top || (top.kind !== "pair" && top.kind !== "set") || busy.current) return;
     const has = picked.includes(index);
@@ -317,7 +325,7 @@ export function DreamDeck({
       return;
     const key = event.key.toLowerCase();
     if (event.metaKey || event.ctrlKey) {
-      if (key === "a" && !event.shiftKey && canPickAll) {
+      if (key === "a" && !event.shiftKey && canPickAll && !comparison) {
         event.preventDefault();
         pickAll();
       }
@@ -328,12 +336,23 @@ export function DreamDeck({
       if (stepBack()) event.preventDefault();
       return;
     }
-    if (key === "?") return setShortcuts(!shortcuts);
+    if (key === "?" && !comparison) return setShortcuts(!shortcuts);
     if (event.shiftKey) return;
     if (key === "u") return undo();
-    if (key === "c") return toggleBare();
+    if (key === "c" && !comparison) return toggleBare();
     if (key === "d") return setDetails(!details);
     if (!top) return;
+    if (comparison) {
+      const index = winnerKey(key);
+      if (index !== undefined && index < members.length) {
+        event.preventDefault();
+        if (!event.repeat) pickWinner(index);
+      } else if (key === "arrowleft" || key === "arrowright") {
+        event.preventDefault();
+        setSide(side + (key === "arrowright" ? 1 : -1));
+      }
+      return;
+    }
     const verdict = keyVerdicts[key];
     if (verdict) {
       event.preventDefault();
@@ -407,7 +426,11 @@ export function DreamDeck({
       </Text>
     ) : undefined;
   const detailsItem = (showingOriginal ? original! : shownItem!) as DreamItem;
-  const title = mediaTitle(detailsItem);
+  const title = comparison
+    ? top.kind === "pair"
+      ? top.question
+      : top.title
+    : mediaTitle(detailsItem);
   const cardProps = {
     phone,
     setSide,
@@ -446,53 +469,76 @@ export function DreamDeck({
         style={darkScheme(theme)}
       >
         <div className={`${viewerClasses.layout} ${classes.row}`}>
-          <div className={classes.stage}>
-            {next && (
-              <DreamCard
-                key={next.key}
-                card={next}
-                top={false}
-                names={verdictNames(next, 0, [])}
-                label={cardLabel(next, false)}
-                {...cardProps}
+          <div className={comparison ? classes.comparisonStage : classes.stage}>
+            {comparison ? (
+              <DreamComparison
+                variants={members.map((item, index) => ({
+                  item,
+                  label:
+                    top.kind === "pair"
+                      ? sideLabel(top, index)
+                      : `${memberName(top, index)} · ${mediaTitle(item)}`,
+                }))}
+                active={side}
+                phone={phone}
+                winner={picked[0]}
+                liked={liked}
+                select={setSide}
+                pick={pickWinner}
+                like={toggleLike}
+                onDisplayed={recordView}
+                playback={playback?.controls}
               />
-            )}
-            <DreamCard
-              key={top.key}
-              card={top}
-              top
-              view={{ ...cardView, side }}
-              names={names}
-              label={cardLabel(top, true)}
-              original={top.kind === "dream" || top.kind === "library" ? original : undefined}
-              showOriginal={{
-                shown: showingOriginal,
-                set: (shown) => setOriginalFor(shown ? top.key : undefined),
-              }}
-              swipe={swipe}
-              playback={playback}
-              hint={hint}
-              extras={
-                !phone && (
-                  <CardExtras
-                    toggleBare={toggleBare}
-                    shortcuts={shortcuts}
-                    setShortcuts={setShortcuts}
+            ) : (
+              <>
+                {next && (
+                  <DreamCard
+                    key={next.key}
+                    card={next}
+                    top={false}
+                    names={verdictNames(next, 0, [])}
+                    label={cardLabel(next, false)}
+                    {...cardProps}
                   />
-                )
-              }
-              onDisplayed={recordView}
-              {...cardProps}
-            />
-            {bare && (
-              <ActionBarSurface aria-label="Full Screen Rating" className={classes.bareLike}>
-                <VerdictButton
-                  verdict="like"
-                  label={names.like}
-                  description={verdictDescriptions(top, picked, liked).like}
-                  onClick={() => void act("like")}
+                )}
+                <DreamCard
+                  key={top.key}
+                  card={top}
+                  top
+                  view={{ ...cardView, side }}
+                  names={names}
+                  label={cardLabel(top, true)}
+                  original={top.kind === "dream" || top.kind === "library" ? original : undefined}
+                  showOriginal={{
+                    shown: showingOriginal,
+                    set: (shown) => setOriginalFor(shown ? top.key : undefined),
+                  }}
+                  swipe={swipe}
+                  playback={playback}
+                  hint={hint}
+                  extras={
+                    !phone && (
+                      <CardExtras
+                        toggleBare={toggleBare}
+                        shortcuts={shortcuts}
+                        setShortcuts={setShortcuts}
+                      />
+                    )
+                  }
+                  onDisplayed={recordView}
+                  {...cardProps}
                 />
-              </ActionBarSurface>
+                {bare && (
+                  <ActionBarSurface aria-label="Full Screen Rating" className={classes.bareLike}>
+                    <VerdictButton
+                      verdict="like"
+                      label={names.like}
+                      description={verdictDescriptions(top, picked, liked).like}
+                      onClick={() => void act("like")}
+                    />
+                  </ActionBarSurface>
+                )}
+              </>
             )}
           </div>
           {!phone && details && (
@@ -512,29 +558,50 @@ export function DreamDeck({
             </ViewerDetails>
           )}
         </div>
-        <div className={classes.dock} hidden={bare}>
-          <VerdictPill
-            card={top}
-            item={shownItem}
-            names={names}
-            descriptions={verdictDescriptions(top, picked, liked)}
-            act={(verdict, reason) => void act(verdict, reason)}
-            undo={undo}
-            canUndo={history.length > 0 || liked.length > 0}
-            takesReason={passTakesReason(top) && !liked.length}
-            assistant={
-              <DreamSuggestions
-                card={top}
-                side={side}
-                onMore={() => {
-                  // More Like This keeps the result and asks Dream for more of it.
-                  if (top.kind === "dream")
-                    void act("like", undefined, { card: top, verdict: "more" });
-                }}
-              />
-            }
-          />
-        </div>
+        {comparison ? (
+          <div
+            className={`${compareClasses.dock} ${classes.comparisonDock}`}
+            role="group"
+            aria-label="Comparison Actions"
+          >
+            <DeckUndo disabled={!history.length && !liked.length} onClick={undo} />
+            {!liked.length && (
+              <Button variant="subtle" color="gray" onClick={() => void act("pass")}>
+                Pass
+              </Button>
+            )}
+            <Button
+              disabled={!picked.length && !liked.length}
+              onClick={() => void act(picked.length ? "accept" : "pass")}
+            >
+              Next
+            </Button>
+          </div>
+        ) : (
+          <div className={classes.dock} hidden={bare}>
+            <VerdictPill
+              card={top}
+              item={shownItem}
+              names={names}
+              descriptions={verdictDescriptions(top, picked, liked)}
+              act={(verdict, reason) => void act(verdict, reason)}
+              undo={undo}
+              canUndo={history.length > 0 || liked.length > 0}
+              takesReason={passTakesReason(top) && !liked.length}
+              assistant={
+                <DreamSuggestions
+                  card={top}
+                  side={side}
+                  onMore={() => {
+                    // More Like This keeps the result and asks Dream for more of it.
+                    if (top.kind === "dream")
+                      void act("like", undefined, { card: top, verdict: "more" });
+                  }}
+                />
+              }
+            />
+          </div>
+        )}
       </div>
       {phone && (
         <ViewerDetails item={detailsItem} opened={details} phone close={() => setDetails(false)}>
