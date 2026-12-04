@@ -11,7 +11,7 @@ import {
   workerReachable,
 } from "../comfy/backends.ts";
 import { comfy, noteComfyFetchError, noteComfyReachable, optionsFor } from "../comfy/comfy.ts";
-import { customWorkflowsRevision } from "../custom-workflows.ts";
+import { checkedCustomWorkflows, type loadCustomWorkflows } from "../custom-workflows.ts";
 import { type RouteAccount } from "../domain/direct-route.ts";
 import { mediaDefaultProfileKeys, workDefaults } from "../domain/generation-defaults.ts";
 import type { Store } from "../domain/store.ts";
@@ -96,9 +96,10 @@ function inferred(
   info: NodeInfo = none,
   stats: WorkerStats = none,
   { configuredOnly = false, loras }: { configuredOnly?: boolean; loras?: string[] } = {},
+  profiles = checkedCustomWorkflows(),
 ) {
   const revision = [
-    customWorkflowsRevision(),
+    profiles.revision,
     process.env[mediaDefaultProfileKeys.edit],
     process.env[mediaDefaultProfileKeys.image],
     process.env[mediaDefaultProfileKeys.video],
@@ -111,6 +112,7 @@ function inferred(
   const models = inferModels(info, stats, {
     configuredOnly,
     loras,
+    workflows: profiles.workflows,
     includeUnavailableBackends: !configuredOnly && info !== none,
   });
   entries.set(configuredOnly, { revision, stats, models });
@@ -129,7 +131,9 @@ export function createModelCatalogue({
 }: {
   store: Pick<Store, "workerModels" | "saveWorkerModels" | "profileOutcomes">;
   runtime?: Awaited<ReturnType<typeof loadRuntime>>;
-  directCloud?: { profiles(): Promise<ModelProfile[]> };
+  directCloud?: {
+    profiles(workflows?: ReturnType<typeof loadCustomWorkflows>): Promise<ModelProfile[]>;
+  };
 }) {
   // Each worker's latest ComfyUI answer (node list and stats), by worker id.
   const contextCaches = new Map<string, Context>();
@@ -275,7 +279,11 @@ export function createModelCatalogue({
    * at once and, once that is 30 seconds old, is asked again in the background: reading the
    * catalogue never waits on a worker's node list, which a large remote ComfyUI takes seconds to send.
    */
-  async function backendModels(backend: string, force = false) {
+  async function backendModels(
+    backend: string,
+    force: boolean,
+    profiles: ReturnType<typeof checkedCustomWorkflows>,
+  ) {
     // A stopped extra worker fails slowly (a name that no longer resolves, a refused connection), so
     // it is not asked again while its failure is recent (backends.js). The default worker is always
     // asked: its absence is what the studio's offline screen shows.
@@ -289,7 +297,7 @@ export function createModelCatalogue({
       const context = known || (await loadComfyContext(backend, { force }));
       if (isStandaloneUpscaleWorker(workerById(backend)))
         return { ...context, models: offlineModelResult() };
-      const models = inferred(context.info, context.stats);
+      const models = inferred(context.info, context.stats, undefined, profiles);
       // What this worker has, so a job for one of its profiles goes to it (routeJob).
       noteWorkerProfiles(backend, models.profiles || []);
       return { ...context, models };
@@ -319,8 +327,11 @@ export function createModelCatalogue({
     { wait = true }: { wait?: boolean | ((worker: Worker) => boolean) } = {},
   ) {
     const workers = listWorkers();
+    const workflows = checkedCustomWorkflows();
     const direct =
-      (await step("models: cloud", () => directCloud?.profiles().catch(() => []))) || [];
+      (await step("models: cloud", () =>
+        directCloud?.profiles(workflows.workflows).catch(() => []),
+      )) || [];
     if (!workers.length && !direct.length)
       throw Object.assign(new Error(noWorkerMessage("image")), { noWorker: true });
     const stopped = await step("models: parked", () => parkedWorkers(runtime?.controller, workers));
@@ -332,8 +343,9 @@ export function createModelCatalogue({
           stopped.has(worker.id)
             ? Promise.reject(new Error("stopped"))
             : (typeof wait === "function" ? wait(worker) : wait) || contextFor(worker.id)?.info
-              ? backendModels(worker.id, force)
-              : (backendModels(worker.id).catch(() => null), Promise.reject(new Error("unread"))),
+              ? backendModels(worker.id, force, workflows)
+              : (backendModels(worker.id, false, workflows).catch(() => null),
+                Promise.reject(new Error("unread"))),
         ),
       ),
     );
@@ -347,7 +359,7 @@ export function createModelCatalogue({
           entry.result !== null,
       );
     const loras = await library;
-    const configured = inferred(none, none, { configuredOnly: true, loras });
+    const configured = inferred(none, none, { configuredOnly: true, loras }, workflows);
     const catalogues = workers
       .map((worker): CataloguedWorker => {
         const online = answered.find((entry) => entry.worker.id === worker.id);
@@ -359,7 +371,12 @@ export function createModelCatalogue({
         const parkedRadiance = stopped.has(worker.id) && isRadianceWorker(worker);
         const cached =
           observed?.info &&
-          inferred(observed.info, observed.stats, parkedRadiance ? { loras } : undefined);
+          inferred(
+            observed.info,
+            observed.stats,
+            parkedRadiance ? { loras } : undefined,
+            workflows,
+          );
         // A parked Radiance can reload its observed models. Its current profiles may also refer
         // to retired models that are no longer served by the fleet.
         const profiles = (
@@ -398,7 +415,7 @@ export function createModelCatalogue({
     const models: CatalogueModels = {
       ...mergeWorkerModels(
         catalogues.map(({ worker, result }) => ({ worker, models: result.models })),
-        inferred(),
+        inferred(none, none, undefined, workflows),
       ),
       backends,
     };

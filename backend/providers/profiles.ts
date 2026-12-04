@@ -82,10 +82,9 @@ export function studioCloudProfiles(options: ProfileOptions) {
     });
   const workflowFor = (id: string) =>
     options.workflows().find((workflow) => workflow.profileId === id && supported(workflow));
-  async function profiles(): Promise<ModelProfile[]> {
+  async function profiles(checkedWorkflowsForCatalogue?: Value[]): Promise<ModelProfile[]> {
     const advertised = await options.provider.models();
-    return options
-      .workflows()
+    return (checkedWorkflowsForCatalogue ?? options.workflows())
       .filter(supported)
       .flatMap((workflow) => {
         const node = Object.values(workflow.graph)[0] as Value;

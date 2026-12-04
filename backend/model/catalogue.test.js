@@ -21,6 +21,7 @@ test.after(() => {
   hung.close();
 });
 
+const { userWorkflowsDir } = await import("../custom-workflows.ts");
 const { loraCatalogue } = await import("../lora/info.ts");
 const {
   createModelCatalogue,
@@ -39,6 +40,33 @@ test("the Library lists the model library's last known files, even from an old a
   const latest = createModelCatalogue({ store }).libraryInventory({ refresh: true });
   assert.deepEqual(latest.info, info);
   assert.equal(latest.current, false);
+});
+
+test("a cached catalogue picks up an edited profile on its next poll", async (t) => {
+  fs.mkdirSync(userWorkflowsDir, { recursive: true });
+  const file = path.join(userWorkflowsDir, "catalogue-sample.json");
+  t.after(() => fs.rmSync(file, { force: true }));
+  const writeProfile = (name) => {
+    fs.writeFileSync(
+      `${file}.tmp`,
+      JSON.stringify({
+        studio: { id: "catalogue-sample", name, kind: "image" },
+        graph: { 1: { class_type: "SaveImage", inputs: { filename_prefix: "studio" } } },
+      }),
+    );
+    fs.renameSync(`${file}.tmp`, file);
+  };
+  const catalogue = createModelCatalogue({
+    store: { workerModels: () => undefined, saveWorkerModels: () => {} },
+  });
+  const label = async () => {
+    const { models } = await catalogue.mediaModels(false, { wait: false });
+    return models.profiles.find(({ id }) => id === "custom:catalogue-sample")?.label;
+  };
+  writeProfile("First");
+  assert.equal(await label(), "First");
+  writeProfile("Other");
+  assert.equal(await label(), "Other");
 });
 
 test("uncensored LoRAs need Uncensored Models, in discovery and at admission", () => {
