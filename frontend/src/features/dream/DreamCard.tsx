@@ -1,7 +1,6 @@
 import { ActionIcon, Badge, Group, Text, Tooltip, UnstyledButton } from "@mantine/core";
 import { Check } from "lucide-react";
 import { type ReactNode, Suspense, useRef } from "react";
-import { createPortal } from "react-dom";
 
 import type { MediaItem } from "../../../../shared/media";
 import { icons } from "../../ui/icons";
@@ -180,7 +179,6 @@ export function DreamCard({
   playback,
   extras,
   fullScreenActions,
-  titleTarget,
   hint,
   onDisplayed,
   setSide,
@@ -204,7 +202,6 @@ export function DreamCard({
   playback?: ReturnType<typeof useDreamPlayback>;
   extras?: ReactNode;
   fullScreenActions?: ReactNode;
-  titleTarget?: HTMLElement | null;
   hint?: ReactNode;
   onDisplayed?: (item: MediaItem) => void;
   setSide: (side: number) => void;
@@ -346,39 +343,6 @@ export function DreamCard({
         label="Image Versions"
       />
     ) : undefined;
-  const inToolbar = top && !view.bare ? titleTarget : null;
-  const header = (showInfo || fullScreenActions) && (
-    <div className={classes.info} role="group" aria-label="Result Header">
-      {showInfo && (
-        <ViewerInfo
-          item={members[side]}
-          variant={card.kind === "pair" ? card.labels?.[side] : undefined}
-          durationBadge
-        />
-      )}
-      {fullScreenActions}
-    </div>
-  );
-  const caption = !view.bare && (
-    <UnstyledButton
-      className={classes.caption}
-      aria-label="Generation Details"
-      aria-expanded={top ? details.opened : undefined}
-      onClick={details.toggle}
-    >
-      <Group gap={4} wrap="nowrap" miw={0}>
-        <Text size="xs" lh={1.25} fw={700} truncate>
-          {reason.headline}
-        </Text>
-        <icons.details size={14} className={classes.captionIcon} aria-hidden />
-      </Group>
-      {reason.detail && (
-        <Text size="xs" lh={1.25} c="dimmed" lineClamp={2}>
-          {reason.detail}
-        </Text>
-      )}
-    </UnstyledButton>
-  );
   return (
     <div
       ref={top ? swipe?.ref : undefined}
@@ -393,18 +357,18 @@ export function DreamCard({
       inert={!top}
       {...(top && swipe?.handlers)}
     >
-      {inToolbar
-        ? createPortal(
-            <div className={classes.toolbarResult} data-no-swipe>
-              {header}
-              <div className={classes.toolbarCaption} role="group" aria-label="Result Caption">
-                {caption}
-                {extras}
-              </div>
-            </div>,
-            inToolbar,
-          )
-        : header}
+      {(showInfo || fullScreenActions) && (
+        <div className={classes.info} role="group" aria-label="Result Header">
+          {showInfo && (
+            <ViewerInfo
+              item={members[side]}
+              variant={card.kind === "pair" ? card.labels?.[side] : undefined}
+              durationBadge
+            />
+          )}
+          {fullScreenActions}
+        </div>
+      )}
       <div className={classes.media}>
         <div className={classes.panes}>{members.map(pane)}</div>
         {top && (
@@ -423,16 +387,28 @@ export function DreamCard({
         {top && playback?.progress}
         {top && playback?.play && <VideoPlayButton play={playback.play} />}
       </div>
-      {((!view.bare && !inToolbar) ||
-        thumbnails ||
-        (top && (playback?.controls || (!view.bare && hint) || pickAll))) && (
-        <div
-          className={classes.cap}
-          data-toolbar={!!inToolbar || undefined}
-          role="group"
-          aria-label={inToolbar ? "Result Controls" : "Result Caption"}
-        >
-          {!view.bare && !inToolbar && caption}
+      {(!view.bare || thumbnails || (top && playback?.controls)) && (
+        <div className={classes.cap} role="group" aria-label="Result Caption">
+          {!view.bare && (
+            <UnstyledButton
+              className={classes.caption}
+              aria-label="Generation Details"
+              aria-expanded={top ? details.opened : undefined}
+              onClick={details.toggle}
+            >
+              <Group gap={4} wrap="nowrap" miw={0}>
+                <Text size="xs" lh={1.25} fw={700} truncate>
+                  {reason.headline}
+                </Text>
+                <icons.details size={14} className={classes.captionIcon} aria-hidden />
+              </Group>
+              {reason.detail && (
+                <Text size="xs" lh={1.25} c="dimmed" lineClamp={2}>
+                  {reason.detail}
+                </Text>
+              )}
+            </UnstyledButton>
+          )}
           {top && !view.bare && hint}
           {top && pickAll && (
             <SelectAll
@@ -445,7 +421,7 @@ export function DreamCard({
             />
           )}
           {top && playback?.controls}
-          {top && !inToolbar && extras}
+          {top && extras}
           {thumbnails}
         </div>
       )}
@@ -455,13 +431,11 @@ export function DreamCard({
 
 /** Shortcuts on desktop, and the entry to Media Alone while the deck is visible. */
 export function CardExtras({
-  atTop,
   phone,
   toggleBare,
   shortcuts,
   setShortcuts,
 }: {
-  atTop?: boolean;
   phone?: boolean;
   toggleBare?: () => void;
   shortcuts: boolean;
@@ -474,7 +448,7 @@ export function CardExtras({
           shortcuts={dreamShortcuts}
           opened={shortcuts}
           setOpened={setShortcuts}
-          position={atTop || !toggleBare ? "bottom-end" : "top-end"}
+          position={toggleBare ? "top-end" : "bottom-end"}
         />
       )}
       {toggleBare && (

@@ -11,7 +11,6 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { X } from "lucide-react";
 import { type SetStateAction, useEffect, useId, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 
@@ -110,10 +109,9 @@ const views = [
 const mediaLabels = { image: "Images", video: "Videos" };
 
 /** Dream's unseen results and comparisons and their related views. Review opens Gallery Review. */
-export function DreamPage({ onClose }: { onClose: () => void }) {
+export function DreamPage() {
   const phone = usePhone();
   const location = useLocation();
-  const [titleTarget, setTitleTarget] = useState<HTMLDivElement | null>(null);
   const [media, setMedia] = useRemembered<DreamMedia>("dream-media", "image");
   const [dreamDecided, setDreamDecided] = useState<Set<string>>(() => new Set());
   const [returned, setReturned] = useState<DreamItem[]>([]);
@@ -195,26 +193,8 @@ export function DreamPage({ onClose }: { onClose: () => void }) {
   return (
     <div className={classes.page}>
       <VisuallyHidden component="h1">{viewLabel}</VisuallyHidden>
-      <header className={`${toolbarClasses.band} ${classes.toolbar}`}>
-        <Tooltip label="Close Dream">
-          <ActionIcon variant="subtle" color="gray" aria-label="Close Dream" onClick={onClose}>
-            <X size={20} />
-          </ActionIcon>
-        </Tooltip>
-        <div className={classes.toolbarTitle}>
-          <div ref={setTitleTarget} className={classes.titleTarget} />
-          <Text className={classes.viewTitle} size="sm" fw={700}>
-            {viewLabel}
-          </Text>
-        </div>
-        <Group
-          role="group"
-          aria-label="Dream Toolbar"
-          className={classes.toolbarControls}
-          gap="xs"
-          mih={44}
-          wrap="nowrap"
-        >
+      <div className={toolbarClasses.band}>
+        <Group role="group" aria-label="Dream Toolbar" gap="xs" mih={44} wrap="nowrap">
           <ViewMenu
             label="Dream View"
             value={view}
@@ -270,28 +250,11 @@ export function DreamPage({ onClose }: { onClose: () => void }) {
                     {label}
                   </Menu.Item>
                 ))}
-                <Menu.Divider />
-                <Menu.Item
-                  component={Link}
-                  to="/images"
-                  replace
-                  leftSection={<icons.image size={16} />}
-                >
-                  Images
-                </Menu.Item>
-                <Menu.Item
-                  component={Link}
-                  to="/videos"
-                  replace
-                  leftSection={<icons.video size={16} />}
-                >
-                  Videos
-                </Menu.Item>
               </Menu.Dropdown>
             </Menu>
           </Group>
         </Group>
-      </header>
+      </div>
       {view === "discarded" ? (
         <DiscardedDreams key={media} media={media} />
       ) : view === "history" ? (
@@ -316,7 +279,6 @@ export function DreamPage({ onClose }: { onClose: () => void }) {
       ) : (
         <DreamDeck
           key={deckKey}
-          titleTarget={titleTarget}
           media={media}
           items={deckUnseen}
           setDecided={setDreamDecided}
