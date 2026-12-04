@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { temporaryFolder } from "./fixtures/temporary.js";
+import { temporaryFolder } from "./fixtures/temporary.ts";
 
 // Isolated from the real data folder, with a synthetic Uncensored preset so the eval set's
 // "uncensored-couple" case resolves: the live deployment's own uncensored wording is not test data.
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-assistant-evals-");
-const { seedUncensoredStyles } = await import("./fixtures/uncensored-styles.js");
+const { seedUncensoredStyles } = await import("./fixtures/uncensored-styles.ts");
 const { loadEvals, runEvals, scoreAnimate, scoreLoras, scoreNegative, scoreRewrite } =
   await import("./assistant-evals.ts");
 seedUncensoredStyles(process.env.STUDIO_DATA_DIR);

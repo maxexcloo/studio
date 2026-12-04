@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
-import { fixtureObjectInfo, startFakeComfy } from "./fixtures/fake-comfy.js";
-import { testVideoProfile } from "./fixtures/test-workflows.js";
+import { fixtureObjectInfo, startFakeComfy } from "./fixtures/fake-comfy.ts";
+import { testVideoProfile } from "./fixtures/test-workflows.ts";
 import { closeRuntimeDatabase } from "./persistence/runtime.ts";
 
 test(

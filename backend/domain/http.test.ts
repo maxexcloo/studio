@@ -8,7 +8,7 @@ import type { QueueJob } from "../../shared/queue.ts";
 import { startStudio } from "../fixtures/studio-process.ts";
 
 const { startDemoWorker } = await import(
-  new URL("../fixtures/demo-worker.js", import.meta.url).href
+  new URL("../fixtures/demo-worker.ts", import.meta.url).href
 );
 
 test("HTTP fixtures start on independent ports without a startup log", async (t) => {

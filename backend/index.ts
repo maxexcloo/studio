@@ -1578,7 +1578,7 @@ app.all("/api/*splat", (_req, res) =>
 if (fs.existsSync(dist)) serveApp(app, dist);
 app.use(routeErrors);
 
-// dev.mjs sets the port of Vite, which serves the page.
+// dev.ts sets the port of Vite, which serves the page.
 const devPort = process.env.STUDIO_DEV_PORT;
 // A reverse proxy pools idle upstream connections (Traefik for 90 seconds) and sends the next
 // request on one without checking it. Node closes idle sockets after 5 seconds by default, so a

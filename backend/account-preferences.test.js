@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { temporaryFolder } from "./fixtures/temporary.js";
+import { temporaryFolder } from "./fixtures/temporary.ts";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-account-preferences-");
 const { accountPreferences, reloadAccountPreferences, saveAccountPreferences } =

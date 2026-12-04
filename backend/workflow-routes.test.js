@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-import { temporaryFolder } from "./fixtures/temporary.js";
+import { temporaryFolder } from "./fixtures/temporary.ts";
 import { radianceInfo } from "./providers/radiance.ts";
 const temporary = temporaryFolder("studio-profile-import-");
 process.env.STUDIO_DATA_DIR = temporary;

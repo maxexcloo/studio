@@ -11,9 +11,9 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
-import { fixtureObjectInfo, startFakeComfy } from "./fixtures/fake-comfy.js";
+import { fixtureObjectInfo, startFakeComfy } from "./fixtures/fake-comfy.ts";
 import { clusterDns, fakeKubernetes, serviceUrl } from "./fixtures/fake-kubernetes.ts";
-import { writeTestWorkflows } from "./fixtures/test-workflows.js";
+import { writeTestWorkflows } from "./fixtures/test-workflows.ts";
 
 async function cancellationFixture(t, lostAcknowledgement = false) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "studio-generation-cancel-"));

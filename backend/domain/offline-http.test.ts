@@ -12,9 +12,9 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 import type { QueueJob } from "../../shared/queue.ts";
-import { fixtureObjectInfo } from "../fixtures/fake-comfy.js";
+import { fixtureObjectInfo } from "../fixtures/fake-comfy.ts";
 import { clusterDns, fakeKubernetes, serviceUrl } from "../fixtures/fake-kubernetes.ts";
-const { startFakeComfy } = await import(new URL("../fixtures/fake-comfy.js", import.meta.url).href);
+const { startFakeComfy } = await import(new URL("../fixtures/fake-comfy.ts", import.meta.url).href);
 
 test(
   "cold configured models wait for their parked worker across restart and run once it is placed",

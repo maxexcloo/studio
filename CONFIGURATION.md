@@ -13,7 +13,7 @@ On a Linux host, copy [compose.yaml](config/compose.yaml) and [studio.env.exampl
 Without host networking (Docker Desktop, or published ports), no browser reaches Studio over loopback, so single-user mode answers nobody. Set `STUDIO_MULTI_USER=1`, then create the recovery administrator inside the container; it asks for the password twice without echoing it:
 
 ```sh
-docker exec -it studio node backend/commands/create-admin.mjs --email you@example.com
+docker exec -it studio node backend/commands/create-admin.ts --email you@example.com
 ```
 
 The environment example points to a ComfyUI server on the same Linux host. Edit the worker URL for your installation, or follow the [Radiance setup](#radiance). Chat integrations and the prompt assistant are optional.
@@ -143,8 +143,8 @@ When a data folder first starts, Studio copies the [sample profiles](config/prof
 Data moves only through `migrate-runtime`: dry-run, then apply. Run the command with Studio stopped; administrators can also apply the steps that are safe while Studio runs through `POST /api/maintenance/migrations` (`{ "apply": true }` applies). Studio keeps no backups of its data.
 
 ```sh
-node backend/commands/migrate-runtime.mjs --data-dir /path/to/studio-data
-node backend/commands/migrate-runtime.mjs --data-dir /path/to/studio-data --apply
+node backend/commands/migrate-runtime.ts --data-dir /path/to/studio-data
+node backend/commands/migrate-runtime.ts --data-dir /path/to/studio-data --apply
 ```
 
 The dry run reports mappings, counts and conflicts; a conflict stops the apply and the command exits non-zero. For the Civitai preset step, any failed source downloads stay in the report and their recipes remain available for a later retry. A step is removed once the live data folder has applied it, so an older folder needs `migrate-runtime` from each release that still had its pending steps; Git history keeps them. `backend/runtime-migrations.ts` lists the pending steps; each step's module says what it changes.

@@ -9,9 +9,9 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
-import { fixtureObjectInfo, startFakeComfy } from "./fixtures/fake-comfy.js";
+import { fixtureObjectInfo, startFakeComfy } from "./fixtures/fake-comfy.ts";
 import { readGalleryRows } from "./fixtures/gallery-rows.ts";
-import { writeTestWorkflows } from "./fixtures/test-workflows.js";
+import { writeTestWorkflows } from "./fixtures/test-workflows.ts";
 
 /** The gallery a stopped fixture saved. */
 function savedGallery(data) {

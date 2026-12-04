@@ -7,7 +7,7 @@ import zlib from "node:zlib";
 
 import express from "express";
 
-import { precompressDir } from "../frontend/precompress.mjs";
+import { precompressDir } from "../frontend/precompress.ts";
 import { compressJson, serveApp } from "./http-assets.ts";
 
 const dist = fs.mkdtempSync(path.join(os.tmpdir(), "studio-dist-"));

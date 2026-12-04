@@ -3,7 +3,7 @@ import fs from "node:fs";
 import test from "node:test";
 
 import { seedStyles } from "./assistant-presets.ts";
-import { temporaryFolder } from "./fixtures/temporary.js";
+import { temporaryFolder } from "./fixtures/temporary.ts";
 import { createPromptStyleStore } from "./prompt-styles.ts";
 
 const store = () => createPromptStyleStore({ dataDir: temporaryFolder("studio-prompt-styles-") });
