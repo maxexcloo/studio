@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import type { Graph } from "../domain/workflow-modes.ts";
 import { userWorkflowsDir } from "./custom-workflows.ts";
 import {
   composeWorkflowPrompt,
@@ -22,7 +23,7 @@ test("workflow prompt policy remains separate from the user edit", () => {
         policy: "preserve-v1",
         version: 1,
       },
-    },
+    } as Parameters<typeof composeWorkflowPrompt>[0],
     "Remove the hat",
   );
   assert.equal(composed, "Edit: Remove the hat\n\nKeep everything else the same.");
@@ -40,12 +41,16 @@ test("bundled Flux edit graph binds its reference, prompt policy, and rgthree Lo
     sampler: "euler",
     scheduler: "simple",
     seed: 42,
-    referenceAssets: [{ slot: "reference", assetId: "asset-1", comfyName: "staged-reference.png" }],
+    referenceAssets: [
+      { slot: "reference", assetId: "asset-1", comfyName: "staged-reference.png" } as NonNullable<
+        Parameters<typeof customWorkflowGraph>[0]["referenceAssets"]
+      >[number],
+    ],
     loras: [{ name: "style.safetensors", enabled: true, strength: 0.7 }],
   });
   assert.equal(graph["369"].inputs.image, "staged-reference.png");
   assert.match(
-    graph["372"].inputs.prompt,
+    graph["372"].inputs.prompt as string,
     /^Edit: Remove the hat\n\nKeep the rest of the image exactly the same:/,
   );
   assert.equal(graph["374"].inputs.lora_01, "style.safetensors");
@@ -105,7 +110,11 @@ test("a profile's graph inpaints the crop at its working size, stitches it back 
     height: 1536,
     denoise: 1,
     seed: 42,
-    referenceAssets: [{ slot: "reference", assetId: "asset-1", comfyName: "original.png" }],
+    referenceAssets: [
+      { slot: "reference", assetId: "asset-1", comfyName: "original.png" } as NonNullable<
+        Parameters<typeof customWorkflowGraph>[0]["referenceAssets"]
+      >[number],
+    ],
     inpaint: {
       original: "original.png",
       crop: "crop.png",
@@ -117,7 +126,10 @@ test("a profile's graph inpaints the crop at its working size, stitches it back 
     },
     tiledDecode: true,
   });
-  const linked = (value) => graph[value[0]];
+  const linked = (value: unknown) => {
+    assert.ok(Array.isArray(value));
+    return graph[value[0]];
+  };
   assert.equal(graph["369"].inputs.image, "crop.png");
   assert.deepEqual([graph["366"].inputs.width, graph["366"].inputs.height], [912, 1136]);
   const masked = linked(graph["373"].inputs.latent_image);
@@ -141,10 +153,10 @@ test("a request without CFG (a distilled profile) keeps the graph's own CFG", as
     steps: 2,
     seed: 42,
   };
-  const cfgOf = (graph) =>
+  const cfgOf = (graph: Graph) =>
     Object.values(graph).find((node) => typeof node.inputs?.cfg === "number")?.inputs.cfg;
   const own = cfgOf(await customWorkflowGraph(request));
-  assert.ok(own > 0, "the graph keeps a usable CFG");
+  assert.ok(typeof own === "number" && own > 0, "the graph keeps a usable CFG");
   assert.equal(cfgOf(await customWorkflowGraph({ ...request, cfg: own + 1 })), own + 1);
 });
 
@@ -206,7 +218,7 @@ test("MOSS edit conditioning keeps the staged and configured references in order
   const images = Object.fromEntries(
     references.map((_, index) => [`images.image_${index}`, [`scale-${index}`, 0]]),
   );
-  const graph = {
+  const graph: Graph = {
     positive: { class_type: "TextEncodeMOSSImageEdit", inputs: { text: "", ...images } },
     negative: { class_type: "TextEncodeMOSSImageEdit", inputs: { text: "", ...images } },
   };

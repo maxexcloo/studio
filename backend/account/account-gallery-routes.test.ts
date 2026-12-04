@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { Express } from "express";
+
+import type { RouteAccount } from "../domain/direct-route.ts";
 import { temporaryFolder } from "../fixtures/temporary.ts";
+import type { GalleryRecord } from "../gallery/store.ts";
 
 const temporary = temporaryFolder("studio-account-gallery-");
 process.env.STUDIO_DATA_DIR = temporary;
@@ -22,39 +26,68 @@ const [{ registerGalleryHistoryRoutes, registerGalleryReadRoutes }, galleryStore
 const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.ts");
 const { findDirectRoute } = await import("../domain/direct-route.ts");
 
-const routes = {};
+type Handler = (request: object, response: object) => unknown;
+type GalleryResponse = {
+  items: GalleryRecord[];
+  item: GalleryRecord & { error?: string };
+  days: { day: string; count: number; cursor: string }[];
+  aspects: { label: string }[];
+  tags: { value: string }[];
+  sizes: { value: string }[];
+  collections: {
+    id: string;
+    title: string;
+    count: number;
+    subject: string;
+    url: string;
+    thumbnailUrl: string;
+  }[];
+  [key: string]: unknown;
+};
+type ReadOptions = Parameters<typeof registerGalleryReadRoutes>[1];
+type HistoryOptions = NonNullable<Parameters<typeof registerGalleryHistoryRoutes>[1]>;
+const registerHistory = (app: object, options?: HistoryOptions) =>
+  registerGalleryHistoryRoutes(app as Express, options);
+const routes: Record<string, Handler> = {};
 // Image search (domain/image-search.ts): a test per search, or null.
-let near = () => null;
+type Search = NonNullable<Parameters<typeof registerGalleryReadRoutes>[1]["near"]>;
+let near: (query: Parameters<Search>[0]) => Awaited<ReturnType<Search>> = () => null;
 const queue = new Store(openDatabase(":memory:"));
-let comparisons = [];
+let comparisons: ReturnType<
+  NonNullable<Parameters<typeof registerGalleryReadRoutes>[1]["comparisons"]>
+> = [];
 const app = {
-  get: (route, handler) => {
+  get: (route: string, handler: Handler) => {
     routes[route] = handler;
   },
 };
-registerGalleryReadRoutes(app, {
-  comparisons: () => comparisons,
-  near: async (q) => near(q),
-  store: queue,
-  resultLink: (owner, { id }) => `https://studio.test/mcp/results/${owner}/${id}`,
-});
+registerGalleryReadRoutes(
+  app as unknown as Express,
+  {
+    comparisons: () => comparisons,
+    near: async (q: Parameters<Search>[0]) => near(q),
+    store: queue,
+    resultLink: (owner: string, { id }: { id: string }) =>
+      `https://studio.test/mcp/results/${owner}/${id}`,
+  } as unknown as ReadOptions,
+);
 
-async function call(handler, req) {
+async function call(handler: Handler, req: object): Promise<GalleryResponse> {
   const res = {
-    body: null,
+    body: null as unknown,
     status() {
       return this;
     },
-    json(value) {
+    json(value: unknown) {
       this.body = value;
       return this;
     },
   };
   await handler(req, res);
-  return res.body;
+  return res.body as GalleryResponse;
 }
 
-const item = (ownerId, jobId) => ({
+const item = (ownerId: string, jobId: string) => ({
   id: `${jobId}-0`,
   ownerId,
   jobId,
@@ -88,27 +121,35 @@ test("Result metadata updates only the saved output and is searchable by its own
   const sibling = { ...original, id: "metadata-1", url: "/files/sibling.png", index: 1 };
   const pending = { ...item(owner.userId, "still-working"), status: "pending", url: "" };
   setGallery([original, sibling, pending, item(other.userId, "other-output")]);
-  let patch;
-  registerGalleryHistoryRoutes({
-    patch: (_path, handler) => {
+  let patch!: Handler;
+  registerHistory({
+    patch: (_path: string, handler: Handler) => {
       patch = handler;
     },
     get() {},
     post() {},
   });
-  const write = async (studioAccount, body, id = original.id) => {
+  const write = async (
+    studioAccount: { userId: string } | undefined,
+    body: Record<string, unknown>,
+    id = original.id,
+  ) => {
     const result = {
-      status(code) {
+      code: 200,
+      status(code: number) {
         this.code = code;
         return this;
       },
-      json(payload) {
+      json(payload: unknown) {
         return { status: this.code, payload };
       },
     };
-    return patch({ studioAccount, params: { id }, body }, result);
+    return patch({ studioAccount, params: { id }, body }, result) as {
+      status: number;
+      payload: { item: GalleryRecord };
+    };
   };
-  const search = (studioAccount, q) =>
+  const search = (studioAccount: { userId: string }, q: string) =>
     call(routes["/api/gallery"], { studioAccount, query: { q, type: "image", finished: "1" } });
   const body = { title: "  Moonlit Jetty  ", notes: "  Keep the framing.\nTry warmer lighting. " };
   const before = await call(routes["/api/gallery/items/:id"], {
@@ -140,13 +181,13 @@ test("Result metadata updates only the saved output and is searchable by its own
       url: "/files/version.png",
       jobId: "version",
       resultSet: undefined,
-    },
+    } as GalleryRecord,
   ]);
   assert.deepEqual(
-    galleryStore.galleryItem(original.id, owner.userId).resultMetadata,
+    galleryStore.galleryItem(original.id, owner.userId)!.resultMetadata,
     resultMetadata,
   );
-  assert.equal(galleryStore.galleryItem("new-version", owner.userId).resultMetadata, undefined);
+  assert.equal(galleryStore.galleryItem("new-version", owner.userId)!.resultMetadata, undefined);
   for (const q of ["Moonlit Jetty", "framing warmer", "original chat note"]) {
     const { items } = await search(owner, q);
     assert.deepEqual(
@@ -179,14 +220,14 @@ test("Gallery reads repair only the requested account's pending work", async (t)
     "image",
   );
   t.after(() => queue.save({ ...working, status: "cancelled" }));
-  const pending = (owner, jobId) => ({ ...item(owner, jobId), status: "pending" });
+  const pending = (owner: string, jobId: string) => ({ ...item(owner, jobId), status: "pending" });
   setGallery([
     pending(ownerId, "target"),
     pending(ownerId, "other-job"),
     pending(ownerId, working.id),
     pending("account-b", "other-account"),
   ]);
-  const status = (jobId) => galleryStore.galleryItem(`${jobId}-0`).status;
+  const status = (jobId: string) => galleryStore.galleryItem(`${jobId}-0`)!.status;
   const req = { studioAccount: { userId: ownerId, authenticated: true }, query: {} };
   await call(routes["/api/gallery/jobs/:id"], { ...req, params: { id: "target" } });
   assert.equal(status("target"), "failed");
@@ -201,7 +242,7 @@ test("Gallery reads repair only the requested account's pending work", async (t)
 });
 
 test("Gallery cleanup shares a job lookup across its pending outputs", () => {
-  const pending = (ownerId, index) => ({
+  const pending = (ownerId: string, index: number) => ({
     ...item(ownerId, "shared-job"),
     id: `${ownerId}-${index}`,
     url: "",
@@ -210,9 +251,9 @@ test("Gallery cleanup shares a job lookup across its pending outputs", () => {
   });
   setGallery([pending("account-a", 0), pending("account-a", 1), pending("account-b", 0)]);
   let running = true;
-  const checked = [];
+  const checked: string[][] = [];
   const queue = {
-    unfinished(ownerId, id) {
+    unfinished(ownerId: string, id: string) {
       checked.push([ownerId, id]);
       return running && ownerId === "account-a";
     },
@@ -222,7 +263,7 @@ test("Gallery cleanup shares a job lookup across its pending outputs", () => {
     ["account-a", "shared-job"],
     ["account-b", "shared-job"],
   ]);
-  const status = (id) => galleryStore.galleryItem(id).status;
+  const status = (id: string) => galleryStore.galleryItem(id)!.status;
   assert.equal(status("account-a-0"), "pending");
   assert.equal(status("account-a-1"), "pending");
   assert.equal(status("account-b-0"), "failed");
@@ -233,7 +274,7 @@ test("Gallery cleanup shares a job lookup across its pending outputs", () => {
 });
 
 test("the owned timeline indexes local days and seeks a filtered window in both directions", async () => {
-  const own = (jobId, timestamp, fields) => ({
+  const own = (jobId: string, timestamp: string, fields?: Record<string, unknown>) => ({
     ...item("account-a", jobId),
     createdAt: timestamp,
     ...fields,
@@ -248,13 +289,13 @@ test("the owned timeline indexes local days and seeks a filtered window in both 
     own("dream", "2026-10-16T14:00:00Z", { dream: { state: "unseen" } }),
     own("upload", "2026-10-14T14:00:00Z", { uploaded: true }),
   ]);
-  const request = (query) => ({
+  const request = (query: Record<string, unknown>) => ({
     studioAccount: { userId: "account-a", authenticated: true },
     query: { type: "image", model: "test-model", ...query },
   });
-  const timeline = (sort) =>
+  const timeline = (sort: string) =>
     call(routes["/api/gallery/timeline"], request({ sort, timeZone: "America/Los_Angeles" }));
-  const page = (query) =>
+  const page = (query: Record<string, unknown>) =>
     call(routes["/api/gallery"], request({ window: "1", limit: "1", ...query }));
   const { days } = await timeline("newest");
   assert.deepEqual(
@@ -296,7 +337,7 @@ test("Gallery Review orders before paging and continues when its cursor is revie
       studioAccount: { userId: ownerId },
       query: { unreviewed: "1", unrated: "1", ...query },
     });
-  const ids = ({ items }) => items.map(({ id }) => id);
+  const ids = ({ items }: Pick<GalleryResponse, "items">) => items.map(({ id }) => id);
   assert.deepEqual(
     ids(await read({ sort: "oldest" })),
     candidates.map(({ id }) => id),
@@ -311,7 +352,7 @@ test("Gallery Review orders before paging and continues when its cursor is revie
   const shuffled = await read(random);
   assert.notDeepEqual(ids(shuffled), ids(await read({ ...random, reviewSeed: "second" })));
   const first = await read({ ...random, limit: "2" });
-  assert.ok(galleryStore.setLibraryReviewed(ownerId, first.items.at(-1).id, true));
+  assert.ok(galleryStore.setLibraryReviewed(ownerId, first.items.at(-1)!.id, true));
   const rest = await read({ ...random, cursor: first.nextCursor });
   assert.deepEqual([...ids(first), ...ids(rest)], ids(shuffled));
 });
@@ -323,7 +364,11 @@ test("Review Variety mixes origin, model and age before revisiting a set, keepin
     chat: { conversationId: "chat" },
     model: "frequent-model",
   };
-  const candidate = (jobId, fields = {}) => ({ ...item(ownerId, jobId), ...base, ...fields });
+  const candidate = (jobId: string, fields = {}) => ({
+    ...item(ownerId, jobId),
+    ...base,
+    ...fields,
+  });
   const set = Array.from({ length: 8 }, (_, index) =>
     candidate(`a-set-${index}`, { resultSet: { id: "batch", index } }),
   );
@@ -356,7 +401,7 @@ test("Review Variety mixes origin, model and age before revisiting a set, keepin
         ...extra,
       },
     });
-  const ids = ({ items }) => items.map(({ id }) => id);
+  const ids = ({ items }: Pick<GalleryResponse, "items">) => items.map(({ id }) => id);
   assert.ok((await read({ reviewSeed: "" })).error);
   const full = await read();
   assert.notDeepEqual(ids(full), ids(await read({ reviewSeed: "different" })));
@@ -372,7 +417,7 @@ test("Review Variety mixes origin, model and age before revisiting a set, keepin
   assert.equal(count.items, undefined);
 
   assert.equal(galleryStore.setGalleryViewed(ownerId, first.items[0].id), true);
-  assert.ok(galleryStore.setLibraryReviewed(ownerId, first.items.at(-1).id, true));
+  assert.ok(galleryStore.setLibraryReviewed(ownerId, first.items.at(-1)!.id, true));
   const next = await read({ cursor: first.nextCursor });
   assert.deepEqual([...ids(first), ...ids(next)], ids(full));
   assert.equal((await read({ ...newest, count: "1" })).totalApprox, full.totalApprox - 2);
@@ -396,21 +441,21 @@ test("viewed status keeps inspection, ratings and downstream evidence private to
     oldChild,
     { ...item("account-b", "other-child"), parentItemId: otherSource.id },
   ]);
-  const handlers = {};
-  registerGalleryHistoryRoutes({
+  const handlers: Record<string, Handler> = {};
+  registerHistory({
     get() {},
-    post: (path, handler) => {
+    post: (path: string, handler: Handler) => {
       handlers[path] = handler;
     },
   });
-  const view = (result, userId = owner) =>
+  const view = (result: { id: string }, userId = owner) =>
     call(handlers["/api/gallery/items/:id/viewed"], {
       studioAccount: userId ? { userId } : undefined,
       params: { id: result.id },
     });
-  const gallery = (query) =>
+  const gallery = (query: Record<string, unknown>) =>
     call(routes["/api/gallery"], { studioAccount: { userId: owner }, query });
-  const ids = (page) => new Set(page.items.map(({ id }) => id));
+  const ids = (page: Pick<GalleryResponse, "items">) => new Set(page.items.map(({ id }) => id));
 
   assert.ok((await view(opened, "account-b")).error);
   assert.ok((await view(opened, "")).error);
@@ -433,24 +478,24 @@ test("viewed status keeps inspection, ratings and downstream evidence private to
   );
   assert.ok(ids(await gallery({ unreviewed: "1", unrated: "1" })).has(opened.id));
   galleryStore.forgetGalleryItems([oldChild]);
-  assert.equal(galleryStore.galleryItem(oldSource.id, owner).viewed, true);
+  assert.equal(galleryStore.galleryItem(oldSource.id, owner)!.viewed, true);
 });
 
 test("library Accept and gallery ratings undo through their own routes", async () => {
   const media = item("account-a", "review");
   setGallery([media]);
-  const handlers = {};
-  const ratings = [];
-  registerGalleryHistoryRoutes(
+  const handlers: Record<string, Handler> = {};
+  const ratings: Parameters<NonNullable<HistoryOptions["rated"]>>[] = [];
+  registerHistory(
     {
       get() {},
-      post: (path, handler) => {
+      post: (path: string, handler: Handler) => {
         handlers[path] = handler;
       },
     },
     { rated: (...args) => ratings.push(args) },
   );
-  const review = (reviewed, userId = media.ownerId, rating) =>
+  const review = (reviewed: boolean, userId = media.ownerId, rating?: string | null) =>
     call(handlers["/api/gallery/library-review/:id"], {
       studioAccount: { userId },
       params: { id: media.id },
@@ -461,9 +506,9 @@ test("library Accept and gallery ratings undo through their own routes", async (
       studioAccount: { userId: media.ownerId },
       query,
     });
-  const reviewList = (query) => gallery({ ...query, unreviewed: "1" });
+  const reviewList = (query?: Record<string, unknown>) => gallery({ ...query, unreviewed: "1" });
   const unrated = async () => (await reviewList({ unrated: "1", count: "1" })).totalApprox;
-  const rate = (rating) =>
+  const rate = (rating?: string | null) =>
     call(handlers["/api/gallery/favorite"], {
       studioAccount: { userId: media.ownerId },
       body: { ids: [media.id], rating },
@@ -475,7 +520,7 @@ test("library Accept and gallery ratings undo through their own routes", async (
   assert.equal(await unrated(), 0);
   assert.equal((await reviewList()).totalApprox, 0);
   assert.equal((await gallery()).items[0].id, media.id);
-  assert.equal(galleryStore.galleryItem(media.id).rating, undefined);
+  assert.equal(galleryStore.galleryItem(media.id)!.rating, undefined);
   assert.equal((await review(false)).ok, true);
   assert.equal(await unrated(), 1);
   assert.equal((await reviewList()).items[0].id, media.id);
@@ -483,7 +528,7 @@ test("library Accept and gallery ratings undo through their own routes", async (
   assert.equal((await rate("disliked")).ok, true);
   assert.equal(await unrated(), 0);
   assert.equal(galleryStore.visibleGallery({ ownerId: media.ownerId }).length, 0);
-  assert.equal(galleryStore.galleryItem(media.id).rating, "disliked");
+  assert.equal(galleryStore.galleryItem(media.id)!.rating, "disliked");
   const disliked = { rating: "disliked" };
   assert.equal((await reviewList(disliked)).items[0].id, media.id);
   assert.equal((await review(true)).ok, true);
@@ -537,8 +582,9 @@ test("gallery pages and exact job reads return only the signed-in account's reco
   );
   // Pages leave the prompt's thinking to Details, which reads the item itself.
   assert.deepEqual(page.items[0].writing, { kind: "request", model: "writer" });
-  const read = (id) => call(routes["/api/gallery/items/:id"], { ...request, params: { id } });
-  assert.equal((await read(first.id)).item.writing.thinking, "long thoughts");
+  const read = (id: string) =>
+    call(routes["/api/gallery/items/:id"], { ...request, params: { id } });
+  assert.equal((await read(first.id)).item.writing!.thinking, "long thoughts");
   assert.equal((await read(second.id)).item, undefined);
   assert.equal((await read(dream.id)).item.id, dream.id);
   // A failure without a gallery record opens with the item its queue job recorded, for its owner.
@@ -555,7 +601,7 @@ test("gallery pages and exact job reads return only the signed-in account's reco
   assert.equal(derived.status, "failed");
   assert.equal(derived.error, failed.reason);
   assert.equal(derived.prompt, "refused");
-  assert.equal(derived.settings.profileId, "image:test");
+  assert.equal(derived.settings!.profileId, "image:test");
   assert.equal((await read(`${failed.id}-1`)).item, undefined);
   assert.equal(
     (
@@ -585,7 +631,10 @@ test("gallery pages and exact job reads return only the signed-in account's reco
   );
   assert.deepEqual(
     (
-      await call(routes["/api/gallery/jobs/:id"], { ...request, params: { id: "job-a" } })
+      await call(routes["/api/gallery/jobs/:id"], {
+        ...request,
+        params: { id: "job-a" },
+      })
     ).items.map((record) => record.jobId),
     ["job-a"],
   );
@@ -611,7 +660,7 @@ test("quick selection reaches older matches within the same account, search and 
     { ...records[0], id: "wrong-type", url: "", type: "video" },
   ]);
   const listing = { type: "image", q: "harbour", model: "match-model", limit: "60" };
-  const get = (query, studioAccount = account) =>
+  const get = (query: Record<string, unknown>, studioAccount: typeof account | null = account) =>
     call(routes["/api/gallery"], { studioAccount, query: { ...listing, ...query } });
   const first = await get({});
   assert.equal(first.items.length, 60);
@@ -648,7 +697,10 @@ test("viewer numbers resolve only the caller's output and survive its pending me
   const pending = { ...item(ownerId, job.id), id: `${job.id}-1`, index: 1, status: "pending" };
   setGallery([pending]);
   const number = galleryStore.resultNumbers.numbered([pending])[0].number;
-  const read = (number, studioAccount = account) =>
+  const read = (
+    number: number | string | undefined,
+    studioAccount: typeof account | null = account,
+  ) =>
     call(routes["/api/gallery/results/:number"], {
       ...request,
       studioAccount,
@@ -679,7 +731,7 @@ test("viewer numbers resolve only the caller's output and survive its pending me
     await call(routes["/api/results/:number"], { ...request, params: { number: String(number) } }),
     { jobId: job.id, index: 1 },
   );
-  queue.save({ ...queue.job(ownerId, job.id), status: "completed" });
+  queue.save({ ...queue.job(ownerId, job.id)!, status: "completed" });
   setGallery([]);
   assert.equal((await read(number)).item, undefined);
 });
@@ -721,27 +773,27 @@ test("unfinished work shows as the account chooses: none, in progress, or queued
   const videos = await call(routes["/api/gallery"], { ...request, query: { type: "video" } });
   assert.deepEqual(videos.items, []);
   for (const job of [started, waiting])
-    queue.save({ ...queue.job("account-a", job.id), status: "cancelled" });
+    queue.save({ ...queue.job("account-a", job.id)!, status: "cancelled" });
 });
 
 test("Failed item counts match the administrator's account and all-account delete scopes", async () => {
   const { registerGalleryErrorRoutes } = await import("../gallery/routes.ts");
-  const handlers = {};
+  const handlers: Record<string, Handler> = {};
   registerGalleryErrorRoutes({
-    get: (route, handler) => (handlers[route] = handler),
-    post: (route, handler) => (handlers[route] = handler),
-  });
-  const failed = (ownerId, jobId, status = "failed") => ({
+    get: (route: string, handler: Handler) => (handlers[route] = handler),
+    post: (route: string, handler: Handler) => (handlers[route] = handler),
+  } as unknown as Express);
+  const failed = (ownerId: string, jobId: string, status = "failed") => ({
     ...item(ownerId, jobId),
     status,
     url: "",
   });
-  const account = (userId, role = "user") => ({
+  const account = (userId: string, role = "user") => ({
     studioAccount: { userId, role, authenticated: true, features: { gallery: true } },
   });
   const admin = account("admin", "administrator");
   const counts = (req = admin) => call(handlers["/api/gallery/errors/counts"], req);
-  const clear = (req) => call(handlers["/api/gallery/errors/clear"], req);
+  const clear = (req: object) => call(handlers["/api/gallery/errors/clear"], req);
   const left = () =>
     galleryRows()
       .map((record) => record.jobId)
@@ -775,7 +827,13 @@ test("Failed item counts match the administrator's account and all-account delet
 });
 
 test("LoRA previews use the account's newest finished image made with each LoRA and count its uses", async () => {
-  const made = (ownerId, jobId, createdAt, loras, status = "done") => ({
+  const made = (
+    ownerId: string,
+    jobId: string,
+    createdAt: string,
+    loras: { name: string; strength?: number | string; enabled?: boolean }[],
+    status = "done",
+  ) => ({
     ...item(ownerId, jobId),
     status,
     createdAt,
@@ -810,7 +868,7 @@ test("LoRA previews use the account's newest finished image made with each LoRA 
 });
 
 test("finished outputs keep the pending tiles' owner and never replace another owner's tiles", async () => {
-  const pending = (ownerId) => ({
+  const pending = (ownerId: string) => ({
     ...item(ownerId, "shared-job"),
     id: `pending-${ownerId}`,
     url: "",
@@ -827,11 +885,11 @@ test("finished outputs keep the pending tiles' owner and never replace another o
   assert.equal(done.ownerId, "account-a");
   const remaining = galleryRows().filter((record) => record.jobId === "shared-job");
   assert.deepEqual(remaining.map((record) => record.ownerId).sort(), ["account-a", "account-b"]);
-  assert.equal(remaining.find((record) => record.ownerId === "account-b").status, "pending");
+  assert.equal(remaining.find((record) => record.ownerId === "account-b")!.status, "pending");
 });
 
 test("repeated gallery filters match any of their values and combine across filters", async () => {
-  const made = (jobId, model, width, height) => ({
+  const made = (jobId: string, model: string, width: number, height: number) => ({
     ...item("account-a", jobId),
     model,
     width,
@@ -842,7 +900,7 @@ test("repeated gallery filters match any of their values and combine across filt
     made("job-sdxl", "sdxl.safetensors", 1344, 768),
     made("job-wan", "wan.safetensors", 1024, 1024),
   ]);
-  const request = (query) => ({
+  const request = (query: Record<string, unknown>) => ({
     studioAccount: {
       userId: "account-a",
       role: "user",
@@ -851,7 +909,7 @@ test("repeated gallery filters match any of their values and combine across filt
     },
     query,
   });
-  const ids = async (query) =>
+  const ids = async (query: Record<string, unknown>) =>
     (await call(routes["/api/gallery"], request({ limit: "50", ...query }))).items
       .map((record) => record.jobId)
       .sort();
@@ -916,13 +974,13 @@ test("gallery filter options cover the owned gallery without exposing other acco
   }
   assert.equal(facets.sizes[0].value, "up-to-1k");
   assert.deepEqual(
-    facets.aspects.map((aspect) => aspect.label),
+    facets.aspects.map((aspect: Record<string, unknown>) => aspect.label),
     ["Landscape", "Portrait", "Square"],
   );
 });
 
 test("search matches an image's caption as well as its prompt, within the account's own records", async () => {
-  const caption = (text, tags = []) => ({
+  const caption = (text: string, tags: string[] = []) => ({
     text,
     tags,
     model: "vision-model",
@@ -937,7 +995,7 @@ test("search matches an image's caption as well as its prompt, within the accoun
     { ...item("account-a", "job-plain"), prompt: "red fox portrait" },
     { ...item("account-b", "job-other"), caption: caption("A red fox in the snow.") },
   ]);
-  const ids = async (q) =>
+  const ids = async (q: string) =>
     (
       await call(routes["/api/gallery"], {
         studioAccount: {
@@ -978,9 +1036,11 @@ test("search adds images that look like it to the text matches, and filters stil
         : q === "ginger-cat.png"
           ? new Set(["/files/different-upload.png"])
           : null;
-    return keys ? Object.assign((record) => keys.has(record.url), { keys }) : null;
+    return keys
+      ? Object.assign((record: { url?: string }) => keys.has(record.url!), { keys })
+      : null;
   };
-  const ids = async (query) =>
+  const ids = async (query: Record<string, unknown>) =>
     (
       await call(routes["/api/gallery"], {
         studioAccount: {
@@ -1016,7 +1076,7 @@ test("origin filters retain ownership, other filters and stable cursors as match
     studioAccount: { userId: ownerId, role: "user", authenticated: true, features: {} },
     query: {},
   };
-  const dream = (jobId, extra = {}) => ({
+  const dream = (jobId: string, extra = {}) => ({
     ...item(ownerId, jobId),
     dream: { state: "kept" },
     prompt: "a lantern",
@@ -1056,7 +1116,7 @@ test("origin filters retain ownership, other filters and stable cursors as match
   };
   const read = (extra = {}) =>
     call(routes["/api/gallery"], { ...request, query: { ...query, ...extra } });
-  const ids = (page) => page.items.map((row) => row.id);
+  const ids = (page: Pick<GalleryResponse, "items">) => page.items.map((row) => row.id);
   const first = await read();
   assert.deepEqual(ids(first), ["origin-z-0"]);
   assert.equal(first.totalApprox, 3);
@@ -1095,7 +1155,7 @@ test("comparison filters page exact saved and Dream results within the account",
     { kind: "image", prompt: "a lantern" },
     "image",
   );
-  const dated = (jobId, day, extra = {}) => ({
+  const dated = (jobId: string, day: string, extra = {}) => ({
     ...item(ownerId, jobId),
     createdAt: `2026-11-${day}T00:00:00.000Z`,
     prompt: "a lantern",
@@ -1178,7 +1238,7 @@ test("origin filters narrow queued and running tiles without hiding matching unf
     chat: input.chat,
   };
   setGallery([running]);
-  const read = (origin) =>
+  const read = (origin: string) =>
     call(routes["/api/gallery"], {
       studioAccount: { userId: ownerId, role: "user", authenticated: true, features: {} },
       query: { origin, q: "unfinished prompt", model: "unfinished model" },
@@ -1215,7 +1275,7 @@ test("queued work leads the first page, but a retry waits in its original's plac
     { ...item(ownerId, "newer"), createdAt: "2026-10-20T00:00:00.000Z" },
     { ...item(ownerId, "older"), createdAt: "2026-10-10T00:00:00.000Z" },
   ]);
-  const get = (query) =>
+  const get = (query: Record<string, unknown>) =>
     call(routes["/api/gallery"], {
       studioAccount: { userId: ownerId, role: "user", authenticated: true, features: {} },
       query,
@@ -1238,7 +1298,7 @@ test("queued work leads the first page, but a retry waits in its original's plac
 test("Collections page finished account-owned chats and sets with a recent cover", async () => {
   const owner = "account-a";
   const other = "account-b";
-  const result = (id, fields = {}) => ({ ...item(owner, id), ...fields });
+  const result = (id: string, fields = {}) => ({ ...item(owner, id), ...fields });
   setGallery([
     result("first-study", {
       chat: { conversationId: "chat-one" },
@@ -1279,10 +1339,10 @@ test("Collections page finished account-owned chats and sets with a recent cover
       }),
     ),
   ]);
-  galleryStore.setGalleryResultMetadata(galleryStore.galleryItem("solo-0", owner), {
+  galleryStore.setGalleryResultMetadata(galleryStore.galleryItem("solo-0", owner)!, {
     title: "Creek Walk",
-  });
-  const read = (userId, query = {}) =>
+  } as Parameters<typeof galleryStore.setGalleryResultMetadata>[1]);
+  const read = (userId: string | undefined, query = {}) =>
     call(routes["/api/gallery/collections"], {
       studioAccount: userId ? { userId } : undefined,
       query: { type: "image", group: "chats", ...query },
@@ -1375,9 +1435,13 @@ test("Collections page finished account-owned chats and sets with a recent cover
 test("Chat About This links only the account's own finished results", async () => {
   const pending = { ...item("account-a", "linking"), status: "pending", url: "" };
   setGallery([item("account-a", "linked"), pending, item("account-b", "private")]);
-  const link = (userId, id) => {
+  const link = (userId: string | undefined, id: string) => {
     const route = findDirectRoute(app, "POST", `/api/gallery/items/${id}/link`);
-    return route.run(userId ? { userId } : undefined, { params: route.params });
+    assert.ok(route);
+    return route.run((userId ? { userId } : undefined) as RouteAccount, {
+      params: route.params,
+      query: {},
+    });
   };
   assert.deepEqual(await link("account-a", "linked-0"), {
     status: 200,
@@ -1387,6 +1451,6 @@ test("Chat About This links only the account's own finished results", async () =
     ["account-a", "private-0"],
     ["account-a", pending.id],
     [undefined, "linked-0"],
-  ])
+  ] as const)
     assert.equal((await link(userId, id)).status, 404);
 });

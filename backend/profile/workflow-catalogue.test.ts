@@ -18,7 +18,7 @@ const { userWorkflowsDir } = await import("../generation/custom-workflows.ts");
 const save = { class_type: "SaveImage", inputs: { filename_prefix: "studio" } };
 
 test("a reference mapped in a mode's graph is found there", () => {
-  const { issues, warnings } = validateWorkflow({
+  const workflow = {
     kind: "image",
     graph: { 1: { class_type: "KSampler", inputs: { seed: 1 } }, 9: save },
     imageModes: {
@@ -35,7 +35,10 @@ test("a reference mapped in a mode's graph is found there", () => {
         strength: { node: "3", input: "strength" },
       },
     ],
-  });
+  };
+  const { issues, warnings } = validateWorkflow(
+    workflow as unknown as Parameters<typeof validateWorkflow>[0],
+  );
   assert.deepEqual(issues, []);
   assert.deepEqual(warnings, []);
 });
@@ -47,7 +50,7 @@ test("Grok and Radiance profiles take references by role and need no ComfyUI", (
       validateWorkflow({
         kind: "video",
         graph: { 1: { class_type, inputs: { prompt: "" } } },
-        mediaInputs: [end],
+        mediaInputs: [end] as NonNullable<Parameters<typeof validateWorkflow>[0]["mediaInputs"]>,
       }),
       {
         ok: true,

@@ -18,27 +18,21 @@ process.env.STUDIO_DATA_DIR = temporary;
 writeTestWorkflows(temporary);
 const nativeFetch = globalThis.fetch;
 const NativeWebSocket = globalThis.WebSocket;
-const sockets = new Map();
+const sockets = new Map<string | null, WebSocket>();
 if (NativeWebSocket)
   globalThis.WebSocket = class extends NativeWebSocket {
-    constructor(url) {
+    constructor(url: string) {
       super(url);
       sockets.set(new URL(url).searchParams.get("clientId"), this);
     }
-  };
+  } as typeof NativeWebSocket;
 const png = await sharp({ create: { width: 1, height: 1, channels: 3, background: "white" } })
   .png()
   .toBuffer();
-let reachedCleanup;
-const cleanupReached = new Promise((resolve) => {
-  reachedCleanup = resolve;
-});
-let releaseCleanup;
-const cleanupReleased = new Promise((resolve) => {
-  releaseCleanup = resolve;
-});
+const { promise: cleanupReached, resolve: reachedCleanup } = Promise.withResolvers<void>();
+const { promise: cleanupReleased, resolve: releaseCleanup } = Promise.withResolvers<void>();
 globalThis.fetch = async (url, options = {}) => {
-  const pathname = new URL(url).pathname;
+  const pathname = new URL(url instanceof Request ? url.url : url).pathname;
   if (pathname === "/view") return new Response(png, { headers: { "content-type": "image/png" } });
   if (pathname === "/studio/worker/delete") return Response.json({ deleted: 1 });
   if (pathname === "/history" && options.method === "POST") {
@@ -59,9 +53,9 @@ test.after(async () => {
 });
 
 // Wait for the async progress listener's continuation as well as socket delivery.
-async function message(id, event) {
-  const received = new Promise((resolve) =>
-    sockets.get(id).addEventListener("message", () => queueMicrotask(resolve), { once: true }),
+async function message(id: string, event: Parameters<typeof fake.send>[1]) {
+  const received = new Promise<void>((resolve) =>
+    sockets.get(id)!.addEventListener("message", () => queueMicrotask(resolve), { once: true }),
   );
   fake.send(id, event);
   await received;
@@ -98,12 +92,12 @@ test(
     const running = runJob(id, body);
     const prompt = await queued;
     await fake.socketFor(id);
-    const sampler = Object.entries(prompt.prompt).find(
+    const sampler = Object.entries(prompt.prompt!).find(
       ([, node]) => node.class_type === "KSampler",
-    )[0];
-    const save = Object.entries(prompt.prompt).find(
+    )![0];
+    const save = Object.entries(prompt.prompt!).find(
       ([, node]) => node.class_type === "SaveImage",
-    )[0];
+    )![0];
     fake.finish(prompt.id, {
       outputs: {
         [save]: { images: [{ filename: "saved.png", subfolder: "studio", type: "output" }] },
@@ -112,24 +106,24 @@ test(
     fake.send(id, { type: "execution_success", data: { prompt_id: prompt.id } });
     await cleanupReached;
     try {
-      assert.equal(jobs.get(id).status, "done");
+      assert.equal(jobs.get(id)!.status, "done");
       assert.equal(galleryRows()[0].status, "done");
       assert.match(galleryRows()[0].url, /type=media/);
       const completed = { ...galleryRows()[0] };
-      const terminalAt = jobs.get(id).terminalAt;
+      const terminalAt = jobs.get(id)!.terminalAt;
       await message(id, {
         type: "progress",
         data: { node: sampler, value: 3, max: 4, prompt_id: prompt.id },
       });
-      assert.equal(jobs.get(id).status, "done");
+      assert.equal(jobs.get(id)!.status, "done");
       assert.deepEqual(galleryRows()[0], completed);
       await message(id, {
         type: "execution_error",
         data: { prompt_id: prompt.id, exception_message: "late worker error" },
       });
       await message(id, { type: "execution_interrupted", data: { prompt_id: prompt.id } });
-      assert.equal(jobs.get(id).status, "done");
-      assert.equal(jobs.get(id).terminalAt, terminalAt);
+      assert.equal(jobs.get(id)!.status, "done");
+      assert.equal(jobs.get(id)!.terminalAt, terminalAt);
       assert.deepEqual(galleryRows()[0], completed);
     } finally {
       releaseCleanup();

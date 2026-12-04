@@ -21,6 +21,40 @@ const { createPromptStage, writingIssue, writingRequest } = await import("./prom
 
 seedUncensoredStyles(process.env.STUDIO_DATA_DIR);
 
+type Assistant = NonNullable<ReturnType<typeof createAssistant>>;
+type ChatOptions = Parameters<Assistant["chat"]>[0];
+type ChatMessage = NonNullable<ChatOptions["messages"]>[number];
+type StageOptions = Parameters<typeof createPromptStage>[0];
+type StageJob = Parameters<ReturnType<typeof createPromptStage>>[0];
+type MotionOptions = Parameters<typeof animateInstructions>[0];
+type MotionProfile = MotionOptions["profile"];
+type FixtureMotionOptions = Omit<MotionOptions, "profile" | "writing" | "guide"> & {
+  guide?: MotionOptions["guide"];
+  profile: Partial<MotionProfile>;
+  writing: Partial<MotionOptions["writing"]>;
+};
+type AnimateOptions = Parameters<typeof writeAnimatePrompt>[0];
+type FixtureEngine = Pick<Assistant, "model" | "supportsVision"> & {
+  chat: (options: ChatOptions) => Promise<{ text: string; thinking?: string }>;
+};
+const instructions = (options: FixtureMotionOptions) =>
+  animateInstructions(options as MotionOptions);
+const write = (
+  options: Omit<AnimateOptions, keyof FixtureMotionOptions | "engine"> &
+    FixtureMotionOptions & { engine: FixtureEngine },
+) => writeAnimatePrompt(options as AnimateOptions);
+const clip = (input: Parameters<typeof animateClip>[0], profile: Partial<MotionProfile>) =>
+  animateClip(input, profile as MotionProfile);
+
+const fixtureStage = (
+  options: Omit<StageOptions, "engine" | "profiles" | "dream" | "setPrompts" | "resultItem"> & {
+    engine: FixtureEngine;
+    profiles: () => Promise<object[]>;
+    dream?: () => { text: () => unknown; allowsUncensored: () => boolean };
+    resultItem?: (ownerId: string, id: string) => object | undefined;
+  },
+) => createPromptStage(options as unknown as StageOptions);
+
 // The three shapes Animate writes for, each with its mode's format rule from the merged guide.
 const shapes = {
   wrapped: {
@@ -51,8 +85,9 @@ const shapes = {
 test("each profile shape gets its guide's format, with sound where supported", () => {
   const writing = { theme: "action", source: "A skater" };
   for (const { profile, guide } of Object.values(shapes)) {
-    const system = animateInstructions({ profile, guide, writing, clip: { seconds: 8 } });
-    assert.ok(system.includes(guide.mode.rules[0]), profile.id);
+    const system = instructions({ profile, guide, writing, clip: { seconds: 8 } });
+    const mode = guide?.mode as { rules: string[] } | undefined;
+    assert.ok(mode && system.includes(mode.rules[0]), profile.id);
     assert.match(system, /makes sound with the picture/, profile.id);
     assert.match(system, /only 8 seconds long: write for exactly that time/, profile.id);
     assert.match(system, /Preserve requested dialogue/, profile.id);
@@ -61,7 +96,7 @@ test("each profile shape gets its guide's format, with sound where supported", (
     assert.match(system, /Honor requested silence/, profile.id);
     assert.match(system, /speech to at most about 20 words/, profile.id);
   }
-  const silent = animateInstructions({
+  const silent = instructions({
     profile: { id: "video:wan", family: "wan22" },
     writing,
     clip: { seconds: 5, fps: 16 },
@@ -79,16 +114,20 @@ test("each profile shape gets its guide's format, with sound where supported", (
   assert.match(silent, /Name any requested camera behavior/);
   assert.match(silent, /Use American English spelling for English prompt text/);
   assert.match(silent, /The video model receives the opening image/);
-  const extend = animateInstructions({ ...shapes.grok, writing: { ...writing, extend: true } });
+  const extend = instructions({ ...shapes.grok, writing: { ...writing, extend: true } });
   assert.match(extend, /Don't replay its action: escalate it or turn it/);
   assert.match(extend, /two or three connected beats/);
   assert.doesNotMatch(extend, /judders/);
-  assert.equal(writingRequest({ kind: "animate", theme: "action", extend: true }).extend, true);
+  assert.equal(
+    (writingRequest({ kind: "animate", theme: "action", extend: true }) as { extend?: boolean })
+      .extend,
+    true,
+  );
 });
 
 test("each theme asks for its own motion and camera", () => {
-  const theme = (name) =>
-    animateInstructions({ ...shapes.grok, writing: { theme: name } }).split("Theme: ")[1];
+  const theme = (name: string) =>
+    instructions({ ...shapes.grok, writing: { theme: name } }).split("Theme: ")[1];
   assert.match(
     theme("cinematic"),
     /one camera move this frame earns.*a reason, a speed and an end framing/,
@@ -109,14 +148,14 @@ test("each theme asks for its own motion and camera", () => {
 });
 
 test("a ticked modifier's text reaches the prompt, folded in alongside the theme", () => {
-  const system = animateInstructions({
+  const system = instructions({
     ...shapes.grok,
     writing: { theme: "cinematic", modifiers: ["uncensored-modifier"] },
   });
   assert.match(system, /Uncensored Modifier\. Add a little more flesh in motion\./);
   assert.match(system, /Fold these modifiers into the same through-line/);
   // Without any modifier, the line and its heading both disappear, with no stray blank line.
-  const plain = animateInstructions({ ...shapes.grok, writing: { theme: "cinematic" } });
+  const plain = instructions({ ...shapes.grok, writing: { theme: "cinematic" } });
   assert.doesNotMatch(plain, /Fold these modifiers/);
   assert.doesNotMatch(plain, /\n\n\n/);
 });
@@ -144,8 +183,8 @@ test("H3 Animate disables thinking on the two verified DeepSeek Flash routes", a
     [shapes.sections, "cloud/deepseek-flash-uncensored", "none"],
     [shapes.grok, "cloud/deepseek-flash", undefined],
     [shapes.wrapped, "cloud/other", undefined],
-  ]) {
-    const sent = [];
+  ] as const) {
+    const sent: { reasoning_effort?: string }[] = [];
     const engine = createAssistant(
       {
         STUDIO_ASSISTANT_URL: "http://bifrost.invalid",
@@ -155,16 +194,16 @@ test("H3 Animate disables thinking on the two verified DeepSeek Flash routes", a
       {
         log: {},
         fetchImpl: async (url, options) => {
-          if (!url.endsWith("/chat/completions")) return Response.json({ data: [] });
-          sent.push(JSON.parse(options.body));
+          if (!String(url).endsWith("/chat/completions")) return Response.json({ data: [] });
+          sent.push(JSON.parse(options?.body as string));
           return Response.json({
             choices: [{ message: { content: "The skater rolls forward." } }],
           });
         },
       },
     );
-    await writeAnimatePrompt({
-      engine,
+    await write({
+      engine: engine!,
       ...shape,
       writing: { theme: "action", source: "A skater on concrete" },
     });
@@ -174,7 +213,7 @@ test("H3 Animate disables thinking on the two verified DeepSeek Flash routes", a
 });
 
 test("quiet source motion and explicit dialogue keep their own scope within a short clip", async () => {
-  const requests = [];
+  const requests: (ChatMessage & { content: string })[][] = [];
   const instruction =
     'Track her step towards her friend, then she says "Ready?" and waits for his nod.';
   for (const writing of [
@@ -183,11 +222,11 @@ test("quiet source motion and explicit dialogue keep their own scope within a sh
     { theme: "custom", source: "Two people beside a window", instruction },
     { theme: "action", source: "A skater poised at a ramp" },
   ]) {
-    await writeAnimatePrompt({
+    await write({
       engine: {
         ...engine,
         chat: async (request) => {
-          requests.push(request.messages);
+          requests.push(request.messages as (ChatMessage & { content: string })[]);
           return { text: "A motion prompt." };
         },
       },
@@ -205,11 +244,11 @@ test("quiet source motion and explicit dialogue keep their own scope within a sh
       system.content,
       /a brief hold can let the result read without adding another event/,
     );
-    assert.match(system.content, /choose one viewpoint that keeps the motion readable/);
-    assert.match(system.content, /without making every person speak/);
-    assert.match(system.content, /Assign each line to one established speaker/);
-    assert.match(system.content, /shortening it for physical action and pauses/);
-    assert.match(system.content, /only 5 seconds long/);
+    assert.match(system.content as string, /choose one viewpoint that keeps the motion readable/);
+    assert.match(system.content as string, /without making every person speak/);
+    assert.match(system.content as string, /Assign each line to one established speaker/);
+    assert.match(system.content as string, /shortening it for physical action and pauses/);
+    assert.match(system.content as string, /only 5 seconds long/);
   }
   assert.match(
     requests[0][0].content,
@@ -225,8 +264,8 @@ test("quiet source motion and explicit dialogue keep their own scope within a sh
 });
 
 test("the beats and their pacing scale with the clip's length", () => {
-  const pace = (seconds) =>
-    animateInstructions({ ...shapes.grok, writing: { theme: "action" }, clip: { seconds } });
+  const pace = (seconds: number) =>
+    instructions({ ...shapes.grok, writing: { theme: "action" }, clip: { seconds } });
   assert.match(pace(5), /two connected beats of about 2\.5 seconds each/);
   assert.match(pace(5), /land by about 3 seconds/);
   assert.match(pace(8), /three connected beats of about 2\.7 seconds each[^:]*: the start state/);
@@ -238,35 +277,38 @@ test("the beats and their pacing scale with the clip's length", () => {
 
 test("the clip's length and frame rate come from the control the profile runs on", () => {
   const frames = { defaults: { frames: 192, fps: 24, duration: 5 } };
-  assert.deepEqual(animateClip({}, frames), { seconds: 8, fps: 24 });
-  assert.deepEqual(animateClip({ frames: 288 }, frames), { seconds: 12, fps: 24 });
-  assert.deepEqual(animateClip({ duration: 10 }, { capabilities: { duration: true } }), {
+  assert.deepEqual(clip({}, frames), { seconds: 8, fps: 24 });
+  assert.deepEqual(clip({ frames: 288 }, frames), { seconds: 12, fps: 24 });
+  assert.deepEqual(clip({ duration: 10 }, { capabilities: { duration: true } }), {
     seconds: 10,
     fps: 0,
   });
-  assert.deepEqual(animateClip({}, {}), { seconds: 0, fps: 0 });
+  assert.deepEqual(clip({}, {}), { seconds: 0, fps: 0 });
 });
 
 const video = { id: "video:test", label: "Motion", kind: "video" };
-const calls = [];
+const calls: ChatOptions[] = [];
 const engine = {
-  model: async (call) => `local/${call}`,
+  model: async (call: string) => `local/${call}`,
   supportsVision: async () => false,
-  chat: async (body) => {
+  chat: async (body: ChatOptions) => {
     calls.push(body);
     body.onThinking?.("A push-in suits a bird.");
     body.onDelta?.('"The camera slowly pushes in."');
     return { text: '"The camera slowly pushes in."', thinking: "A push-in suits a bird." };
   },
 };
-const user = (features) => ({
-  authenticated: true,
-  role: "user",
-  features: { promptAssistant: true, ...features },
-});
-const issue = (features, writing) =>
-  writingIssue(writingRequest({ kind: "animate", ...writing }), { engine, account: user(features) })
-    ?.status;
+const user = (features: Record<string, boolean>) =>
+  ({
+    authenticated: true,
+    role: "user" as const,
+    features: { promptAssistant: true, ...features },
+  }) as unknown as NonNullable<Parameters<typeof writingIssue>[1]["account"]>;
+const issue = (features: Record<string, boolean>, writing: Record<string, unknown>) =>
+  writingIssue(writingRequest({ kind: "animate", ...writing }), {
+    engine: engine as Assistant,
+    account: user(features),
+  })?.status;
 
 test("Animate is admitted only for known themes, with restricted themes behind Uncensored Models", () => {
   assert.equal(issue({}, { theme: "cinematic" }), undefined);
@@ -279,23 +321,27 @@ test("Animate is admitted only for known themes, with restricted themes behind U
   }
   assert.equal(issue({ promptAssistant: false }, { theme: "cinematic" }), 403);
   // Dream's Uncensored needs it too.
-  const dream = (features) =>
+  const dream = (features: Record<string, boolean>) =>
     writingIssue(writingRequest({ kind: "dream", uncensored: true }), {
-      engine,
+      engine: engine as Assistant,
       account: user(features),
     });
   assert.equal(dream({})?.status, 403);
   assert.equal(dream({ uncensoredModels: true }), null);
   // A client can't pass off its own text as the written prompt.
   assert.equal(
-    writingRequest({ kind: "animate", theme: "living", prompt: "x", thinking: "y" }).prompt,
+    (
+      writingRequest({ kind: "animate", theme: "living", prompt: "x", thinking: "y" }) as {
+        prompt?: string;
+      }
+    ).prompt,
     undefined,
   );
 });
 
 test("the writing stage streams the motion prompt and its thinking with room to think", async () => {
-  const shown = [];
-  const stage = createPromptStage({
+  const shown: string[][] = [];
+  const stage = fixtureStage({
     engine,
     account: () => undefined,
     profiles: async () => [video],
@@ -334,7 +380,7 @@ test("the writing stage streams the motion prompt and its thinking with room to 
           context: { series: "Aviary", notes: "The bird was rescued from a storm." },
         },
       },
-    },
+    } as unknown as StageJob,
     {
       signal: new AbortController().signal,
       onThinking: (piece) => shown.push(["thinking", piece]),
@@ -350,16 +396,16 @@ test("the writing stage streams the motion prompt and its thinking with room to 
     ["thinking", "A push-in suits a bird."],
     ["prompt", '"The camera slowly pushes in."'],
   ]);
-  assert.match(calls[0].messages[0].content, /a reason, a speed and an end framing/);
-  assert.match(calls[0].messages[0].content, /only 5 seconds long at 24 fps/);
-  assert.match(calls[0].messages[1].content, /An amber bird/);
+  assert.match(calls[0].messages![0].content as string, /a reason, a speed and an end framing/);
+  assert.match(calls[0].messages![0].content as string, /only 5 seconds long at 24 fps/);
+  assert.match(calls[0].messages![1].content as string, /An amber bird/);
   // The story an MCP chat gave its set reaches the writer, then Prompt Writing's taste.
   assert.match(
-    calls[0].messages[1].content,
+    calls[0].messages![1].content as string,
     /Story context.*series Aviary; notes: The bird was rescued from a storm\.[\s\S]*Their guidance: Keep the camera calm\.\nNever include these or anything equivalent: smoking/,
   );
   assert.match(
-    calls[0].messages[1].content,
+    calls[0].messages![1].content as string,
     /Editorial context.*"title":"Amber Bird","notes":"Avoid camera movement\."[\s\S]*\nInstruction: Track the bird as it takes off\.$/,
   );
   // Dream's own clips keep only the Exclusions, which apply everywhere.
@@ -371,15 +417,15 @@ test("the writing stage streams the motion prompt and its thinking with room to 
         profileId: video.id,
         writing: { kind: "animate", theme: "cinematic", source: "An amber bird" },
       },
-    },
+    } as unknown as StageJob,
     { signal: new AbortController().signal, onThinking() {}, onDelta() {} },
   );
   assert.match(
-    calls.at(-1).messages[1].content,
+    calls.at(-1)!.messages![1].content as string,
     /\nNever include these or anything equivalent: smoking$/,
   );
-  assert.doesNotMatch(calls.at(-1).messages[1].content, /Their guidance/);
-  const uncensored = await writeAnimatePrompt({
+  assert.doesNotMatch(calls.at(-1)!.messages![1].content as string, /Their guidance/);
+  const uncensored = await write({
     engine,
     profile: video,
     guide: null,
@@ -387,7 +433,7 @@ test("the writing stage streams the motion prompt and its thinking with room to 
   });
   assert.equal(uncensored.model, "local/animate");
   await assert.rejects(
-    writeAnimatePrompt({
+    write({
       engine: { ...engine, chat: async () => ({ text: "", thinking: "Out of tokens." }) },
       profile: video,
       guide: null,
@@ -399,9 +445,9 @@ test("the writing stage streams the motion prompt and its thinking with room to 
 
 test("the writer sees the first frame when the model reads images, and reads its caption otherwise", async () => {
   const frame = { mime: "image/jpeg", data: "AAAA" };
-  const asked = [];
-  const stage = (vision, described = "") =>
-    createPromptStage({
+  const asked: (string | undefined)[][] = [];
+  const stage = (vision: boolean, described = "") =>
+    fixtureStage({
       engine: { ...engine, supportsVision: async () => vision },
       account: () => undefined,
       profiles: async () => [video],
@@ -416,40 +462,44 @@ test("the writer sees the first frame when the model reads images, and reads its
           referenceAssets: [{ assetId: "frame-1", slot: "image" }],
           writing: { kind: "animate", theme: "living", source: "An amber bird" },
         },
-      },
-      { signal: new AbortController().signal },
+      } as unknown as StageJob,
+      { signal: new AbortController().signal } as Parameters<
+        ReturnType<typeof createPromptStage>
+      >[1],
     );
   calls.length = 0;
   await stage(true, "A small amber bird on a branch.");
-  const [system, request] = calls[0].messages;
+  const [system, request] = calls[0].messages!;
+  assert.equal(typeof system.content, "string");
+  assert.ok(Array.isArray(request.content));
   assert.deepEqual(asked, [["frame", "frame-1"]]);
-  assert.match(system.content, /You can see that frame\. Read it before writing/);
-  assert.doesNotMatch(system.content, /under \d+ words/);
+  assert.match(system.content as string, /You can see that frame\. Read it before writing/);
+  assert.doesNotMatch(system.content as string, /under \d+ words/);
   assert.deepEqual(request.content[1], {
     type: "image_url",
     image_url: { url: "data:image/jpeg;base64,AAAA" },
   });
-  assert.match(request.content[0].text, /An amber bird/);
-  assert.doesNotMatch(request.content[0].text, /What the frame shows/);
+  assert.match((request.content[0] as { text: string }).text, /An amber bird/);
+  assert.doesNotMatch((request.content[0] as { text: string }).text, /What the frame shows/);
   // A text-only writer reads the frame's caption instead.
   asked.length = calls.length = 0;
   await stage(false, "A small amber bird on a branch.");
   assert.deepEqual(asked, [["caption", "frame-1"]]);
-  assert.match(calls[0].messages[0].content, /its description below says what it shows/);
+  assert.match(calls[0].messages![0].content as string, /its description below says what it shows/);
   assert.match(
-    calls[0].messages[1].content,
+    calls[0].messages![1].content as string,
     /made from: An amber bird\nWhat the frame shows: A small amber bird on a branch\./,
   );
   // Without a caption it keeps to the prompt.
   calls.length = 0;
   await stage(false);
-  assert.equal(typeof calls[0].messages[1].content, "string");
-  assert.match(calls[0].messages[0].content, /keep to what the prompt below states/);
-  assert.doesNotMatch(calls[0].messages[1].content, /What the frame shows/);
+  assert.equal(typeof calls[0].messages![1].content as string, "string");
+  assert.match(calls[0].messages![0].content as string, /keep to what the prompt below states/);
+  assert.doesNotMatch(calls[0].messages![1].content as string, /What the frame shows/);
 });
 
 test("a queued video uses the recorded backend's reference mode guide, timing and start frame", async () => {
-  const stage = createPromptStage({
+  const stage = fixtureStage({
     engine: { ...engine, supportsVision: async () => true },
     account: () => undefined,
     profiles: async () => [
@@ -498,16 +548,24 @@ test("a queued video uses the recorded backend's reference mode guide, timing an
           extend: true,
         },
       },
-    },
-    { signal: new AbortController().signal },
+    } as unknown as StageJob,
+    { signal: new AbortController().signal } as Parameters<ReturnType<typeof createPromptStage>>[1],
   );
   assert.equal(calls.length, 1);
-  const [system, request] = calls[0].messages;
-  assert.match(system.content, /first-frame.*Write a shot heading\./);
-  assert.doesNotMatch(system.content, /Use the (default|Generate) format\./);
-  assert.match(system.content, /only 4 seconds long at 24 fps/);
-  assert.match(request.content[0].text, /The clip so far was made from: A bird takes flight/);
-  assert.equal(request.content[1].image_url.url, "data:image/jpeg;base64,AAAA");
+  const [system, request] = calls[0].messages!;
+  assert.equal(typeof system.content, "string");
+  assert.ok(Array.isArray(request.content));
+  assert.match(system.content as string, /first-frame.*Write a shot heading\./);
+  assert.doesNotMatch(system.content as string, /Use the (default|Generate) format\./);
+  assert.match(system.content as string, /only 4 seconds long at 24 fps/);
+  assert.match(
+    (request.content[0] as { text: string }).text,
+    /The clip so far was made from: A bird takes flight/,
+  );
+  assert.equal(
+    (request.content[1] as { image_url: { url: string } }).image_url.url,
+    "data:image/jpeg;base64,AAAA",
+  );
 });
 
 test("A Dream clip's reply ends with its card's title and why, kept out of the prompt", () => {

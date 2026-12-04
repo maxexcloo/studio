@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { PromptWriter } from "../domain/taste.ts";
 import { writerGuide } from "../domain/writing-standard.ts";
 import { temporaryFolder } from "../fixtures/temporary.ts";
 import { seedUncensoredStyles } from "../fixtures/uncensored-styles.ts";
@@ -11,6 +12,7 @@ import {
   stripThinking,
 } from "../providers/assistant.ts";
 import {
+  type LoraInfo,
   cleanPrompt,
   createAssistant,
   draftedProfile,
@@ -25,18 +27,26 @@ import { flux3Upsampler } from "./prompt-upsamplers.ts";
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-assistant-");
 seedUncensoredStyles(process.env.STUDIO_DATA_DIR);
 
-const gateway = (extra = {}) => ({
+const gateway = (extra = {}): NodeJS.ProcessEnv => ({
   STUDIO_ASSISTANT_URL: "http://bifrost.invalid:4000",
   STUDIO_ASSISTANT_KEY: "fixture-key",
   STUDIO_ASSISTANT_CLOUD_MODEL: "cloud/auto",
   STUDIO_ASSISTANT_UNCENSORED_CLOUD_MODEL: "cloud/uncensored",
   ...extra,
 });
-const quiet = { info: () => {}, warn: () => {} };
+const quiet = { info: () => "", warn: () => "" };
+const capture = (lines: string[]) => (line: string) => {
+  lines.push(line);
+  return line;
+};
+const defaultWriter = (writer: Pick<PromptWriter, "uncensored" | "censoredOnly">) =>
+  writer as PromptWriter;
+type Assistant = NonNullable<ReturnType<typeof createAssistant>>;
+type Guide = NonNullable<NonNullable<Parameters<Assistant["rewrite"]>[0]>["guide"]>;
 const profile = { id: "custom:fixture", label: "Fixture Image", kind: "image", family: "krea2" };
 const encoder = new TextEncoder();
 /** A text/event-stream response that sends `chunks` (strings) as they are, split wherever the test wants. */
-const sse = (chunks) =>
+const sse = (chunks: string[]) =>
   new Response(
     new ReadableStream({
       start(controller) {
@@ -46,16 +56,41 @@ const sse = (chunks) =>
     }),
     { headers: { "content-type": "text/event-stream" } },
   );
-const event = (content) => `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`;
-const json = (content) => Response.json({ choices: [{ message: { content } }] });
+const event = (content: string) =>
+  `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`;
+const json = (content: unknown) => Response.json({ choices: [{ message: { content } }] });
+
+type ContentPart = { type: string; text: string; image_url: { url: string } };
+type GatewayRequest = {
+  model: string;
+  stream?: boolean;
+  temperature?: number;
+  reasoning_effort?: string;
+  response_format?: { type: string };
+  messages: [{ content: string }, { content: string | ContentPart[] }];
+};
 
 /** A fake gateway: `/v1/models` answers from `models`, completions from `reply(body)`. */
-function fakeGateway(reply, { models = ["cloud/auto", "cloud/vision", "local/auto"] } = {}) {
-  const calls = [];
-  const fetchImpl = async (url, options = {}) => {
+function fakeGateway(
+  reply: (body: GatewayRequest, options: RequestInit) => Response | Promise<Response>,
+  { models = ["cloud/auto", "cloud/vision", "local/auto"] } = {},
+) {
+  const calls: {
+    url: string;
+    body: GatewayRequest;
+    authorization: string | undefined;
+    signal?: AbortSignal | null;
+  }[] = [];
+  const fetchImpl: typeof fetch = async (input, options = {}) => {
+    const url = input as string;
     if (url.endsWith("/v1/models")) return Response.json({ data: models.map((id) => ({ id })) });
-    const body = JSON.parse(options.body);
-    calls.push({ url, body, authorization: options.headers.Authorization, signal: options.signal });
+    const body: GatewayRequest = JSON.parse(options.body as string);
+    calls.push({
+      url,
+      body,
+      authorization: (options.headers as Record<string, string>).Authorization,
+      signal: options.signal,
+    });
     return reply(body, options);
   };
   return { fetchImpl, calls };
@@ -68,6 +103,7 @@ test("settings read the gateway, whose model is the cloud model", async () => {
     /needs STUDIO_ASSISTANT_KEY/,
   );
   const plain = gatewaySettings(gateway());
+  assert.ok(plain);
   assert.deepEqual(
     [plain.endpoint, plain.root, plain.cloud],
     [
@@ -78,9 +114,10 @@ test("settings read the gateway, whose model is the cloud model", async () => {
   );
   // Cloud unless Studio's default text model is local, and then only while a local text workload runs.
   const environment = gateway();
-  let local = null;
+  let local: { model: string; vision: boolean } | null = null;
   const engine = createAssistant(environment, { localText: async () => local });
-  const writer = { uncensored: false };
+  assert.ok(engine);
+  const writer = defaultWriter({ uncensored: false });
   environment.STUDIO_DEFAULT_TEXT_PROFILE = "local/auto";
   assert.deepEqual(
     [await engine.model("title", false, writer), await engine.supportsVision(writer)],
@@ -112,9 +149,11 @@ test("settings read the gateway, whose model is the cloud model", async () => {
 
 test("text asks for Studio's default text model, uncensored only where it may", async () => {
   const environment = gateway();
-  let local = { model: "local/auto", vision: false };
+  let local: { model: string; vision: boolean } | null = { model: "local/auto", vision: false };
   const engine = createAssistant(environment, { localText: async () => local });
-  const write = (uncensored) => engine.model("rewrite", false, { uncensored });
+  assert.ok(engine);
+  const write = (uncensored: boolean) =>
+    engine.model("rewrite", false, defaultWriter({ uncensored }));
   assert.deepEqual([await write(true), await write(false)], ["cloud/uncensored", "cloud/auto"]);
   environment.STUDIO_DEFAULT_TEXT_PROFILE = "cloud/vision";
   assert.equal(await write(false), "cloud/vision");
@@ -122,7 +161,7 @@ test("text asks for Studio's default text model, uncensored only where it may", 
   assert.equal(await write(true), "local/qwen3.8-27b-uncensored");
   // An uncensored default an account may not use gives way.
   assert.equal(await write(false), "local/auto");
-  assert.equal(await engine.supportsVision({ uncensored: false }), false);
+  assert.equal(await engine.supportsVision(defaultWriter({ uncensored: false })), false);
   // Local's default waits for a running local text workload; until then Cloud's is used.
   local = null;
   assert.equal(await write(false), "cloud/auto");
@@ -134,14 +173,15 @@ test("Dream's restricted text uses a permitted model only on the default text mo
   const engine = createAssistant(environment, {
     localText: async () => ({ model, vision: false }),
   });
-  const writer = { uncensored: false, censoredOnly: true };
+  assert.ok(engine);
+  const writer = defaultWriter({ uncensored: false, censoredOnly: true });
   environment.STUDIO_DEFAULT_TEXT_PROFILE = "local/auto";
   await assert.rejects(engine.model("dream", false, writer), /No text model is available/);
   model = "local/qwen3.8-27b-iq4r";
   await assert.rejects(engine.model("dream", false, writer), /No text model is available/);
   environment.STUDIO_DEFAULT_TEXT_PROFILE = model;
   await assert.rejects(engine.model("dream", false, writer), /No text model is available/);
-  assert.equal(await engine.model("dream", false, { uncensored: true }), model);
+  assert.equal(await engine.model("dream", false, defaultWriter({ uncensored: true })), model);
   environment.STUDIO_DEFAULT_TEXT_PROFILE = "local/standard";
   assert.equal(await engine.model("animate", false, writer), "local/standard");
   environment.STUDIO_DEFAULT_TEXT_PROFILE = "cloud/uncensored";
@@ -154,7 +194,7 @@ test("gateway settings are all or nothing and name an OpenAI-compatible endpoint
     () => gatewaySettings({ STUDIO_ASSISTANT_KEY: "fixture-key" }),
     /needs STUDIO_ASSISTANT_URL, STUDIO_ASSISTANT_CLOUD_MODEL/,
   );
-  const at = (url) => gateway({ STUDIO_ASSISTANT_URL: url });
+  const at = (url: string) => gateway({ STUDIO_ASSISTANT_URL: url });
   assert.throws(() => gatewaySettings(at("ftp://gateway.invalid")), /absolute HTTP\(S\) URL/);
   assert.throws(
     () => gatewaySettings(at("http://user:secret@gateway.invalid")),
@@ -168,7 +208,7 @@ test("gateway settings are all or nothing and name an OpenAI-compatible endpoint
       "https://gateway.invalid/api/v1/chat/completions",
     ],
   ])
-    assert.equal(gatewaySettings(at(url)).endpoint, endpoint);
+    assert.equal(gatewaySettings(at(url))!.endpoint, endpoint);
 });
 
 test("the writer guide drops sources, licences, review dates, sampling and operator notes at every level", () => {
@@ -223,7 +263,7 @@ test("server-sent events parse across chunk boundaries, skip comments and stop a
     ":1}\r\n\r\ndata: not json\n\n",
     'data: {"b":2}\n\ndata: [DONE]\n\ndata: {"c":3}\n\n',
   ]).body;
-  for await (const item of readServerSentEvents(body)) events.push(item);
+  for await (const item of readServerSentEvents(body!)) events.push(item);
   assert.deepEqual(events, [{ a: 1 }, { b: 2 }]);
 });
 
@@ -236,15 +276,19 @@ test("a rewrite streams visible text, returns the cleaned prompt, and logs no pr
       "data: [DONE]\n\n",
     ]),
   );
-  const lines = [];
+  const lines: string[] = [];
   const engine = createAssistant(gateway(), {
     fetchImpl,
-    log: { info: (line) => lines.push(line), warn: (line) => lines.push(line) },
+    log: { info: capture(lines), warn: capture(lines) },
   });
-  const deltas = [];
+  assert.ok(engine);
+  const deltas: string[] = [];
   const result = await engine.rewrite({
     profile,
-    guide: { summary: "Lead with the light.", sources: ["https://x.invalid"] },
+    guide: { summary: "Lead with the light.", sources: ["https://x.invalid"] } as Guide & {
+      summary: string;
+      sources: string[];
+    },
     prompt: "secret cabin",
     preset: "portrait",
     onDelta: (text) => deltas.push(text),
@@ -285,10 +329,13 @@ test("a rewrite streams visible text, returns the cleaned prompt, and logs no pr
 test("a gateway that does not stream hands over the whole reply; a guide may override a preset", async () => {
   const { fetchImpl, calls } = fakeGateway(() => json("<think>x</think>Short cabin."));
   const engine = createAssistant(gateway(), { fetchImpl, log: quiet });
-  const deltas = [];
+  assert.ok(engine);
+  const deltas: string[] = [];
   const result = await engine.rewrite({
     profile,
-    guide: { summary: "S", presets: { concise: "House concise rule." } },
+    guide: { summary: "S", presets: { concise: "House concise rule." } } as Guide & {
+      summary: string;
+    },
     prompt: "a cabin",
     preset: "concise",
     onDelta: (text) => deltas.push(text),
@@ -298,14 +345,15 @@ test("a gateway that does not stream hands over the whole reply; a guide may ove
 });
 
 test("chat streams reasoning_content and <think> blocks as thinking, apart from the reply", async () => {
-  const reasoning = (text) =>
+  const reasoning = (text: string) =>
     `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: text } }] })}\n\n`;
   const { fetchImpl } = fakeGateway(() =>
     sse([reasoning("Consider "), reasoning("the light."), event("<think>Warm.</think>A cabin.")]),
   );
   const engine = createAssistant(gateway(), { fetchImpl, log: quiet });
-  const thinking = [];
-  const shown = [];
+  assert.ok(engine);
+  const thinking: string[] = [];
+  const shown: string[] = [];
   const reply = await engine.chat({
     model: "cloud/auto",
     messages: [],
@@ -326,6 +374,7 @@ test("chat streams reasoning_content and <think> blocks as thinking, apart from 
     ).fetchImpl,
     log: quiet,
   });
+  assert.ok(whole);
   const answer = await whole.chat({ model: "cloud/auto", messages: [] });
   assert.deepEqual([answer.text, answer.thinking], ["Done.", "Plan.\n\nMore."]);
 });
@@ -341,15 +390,16 @@ test("chat logs reported provider token counts for both JSON and a final usage-o
     choices: [{ message: { content: "Private." } }],
     usage,
   };
-  const lines = [];
+  const lines: string[] = [];
   const engine = createAssistant(gateway(), {
     fetchImpl: fakeGateway(({ stream }) =>
       stream
         ? sse([event("Private."), `data: ${JSON.stringify({ ...response, choices: [] })}\n\n`])
         : Response.json(response),
     ).fetchImpl,
-    log: { info: (line) => lines.push(line) },
+    log: { info: capture(lines) },
   });
+  assert.ok(engine);
   const request = { call: "rewrite", model: "cloud/auto", messages: [] };
   await engine.chat(request);
   await engine.chat({ ...request, onDelta() {} });
@@ -372,14 +422,16 @@ test("failures fall back to the original prompt with the reason, and a timeout a
     () => json(""),
   ];
   const reasons = [];
-  const warnings = [];
+  const warnings: string[] = [];
   for (const reply of failing) {
     const engine = createAssistant(gateway(), {
       fetchImpl: fakeGateway(reply).fetchImpl,
-      log: { info: () => {}, warn: (line) => warnings.push(line) },
+      log: { info: quiet.info, warn: capture(warnings) },
     });
+    assert.ok(engine);
     const result = await engine.rewrite({ profile, prompt: "a cabin" });
     assert.deepEqual([result.prompt, result.source], ["a cabin", "fallback"]);
+    assert.ok("reason" in result);
     reasons.push(result.reason);
   }
   assert.deepEqual(reasons, ["HTTP 503", "unreachable", "empty reply"]);
@@ -387,18 +439,21 @@ test("failures fall back to the original prompt with the reason, and a timeout a
     warnings[0],
     /^Prompt assistant rewrite with cloud\/auto failed after \d+ ms: HTTP 503$/,
   );
-  const hanging = (_body, options) =>
-    new Promise((_resolve, reject) => {
-      if (options.signal.aborted) reject(options.signal.reason);
-      options.signal.addEventListener("abort", () => reject(options.signal.reason));
+  const hanging = (_body: unknown, { signal }: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      assert.ok(signal);
+      if (signal.aborted) reject(signal.reason);
+      signal.addEventListener("abort", () => reject(signal.reason));
     });
   const slow = createAssistant(gateway(), {
     fetchImpl: fakeGateway(hanging).fetchImpl,
     log: quiet,
     timeoutMs: 30,
   });
+  assert.ok(slow);
   const started = Date.now();
   const timedOut = await slow.rewrite({ profile, prompt: "a cabin", onDelta: () => {} });
+  assert.ok("reason" in timedOut);
   assert.deepEqual([timedOut.source, timedOut.reason], ["fallback", "timeout"]);
   assert.ok(Date.now() - started < 2000);
   // A caller's own cancel is not a fallback: it throws.
@@ -419,11 +474,12 @@ test("references go to a vision model as image parts; a text-only model gets non
     log: quiet,
     localText: async () => ({ model: "local/auto", vision: true }),
   });
+  assert.ok(vision);
   const read = await vision.rewrite({ profile, prompt: "a cabin", references });
   assert.equal(read.referencesRead, true);
-  const content = seen.calls[0].body.messages[1].content;
+  const content = seen.calls[0].body.messages[1].content as ContentPart[];
   assert.deepEqual(
-    content.map((part) => part.type),
+    content.map((part: { type: string }) => part.type),
     ["text", "image_url", "image_url"],
   );
   assert.equal(content[1].image_url.url, "data:image/jpeg;base64,AAAA");
@@ -435,17 +491,18 @@ test("references go to a vision model as image parts; a text-only model gets non
     log: quiet,
     localText: async () => ({ model: "local/auto", vision: false }),
   });
+  assert.ok(blind);
   const unread = await blind.rewrite({
     profile,
     prompt: "a cabin",
     references,
-    writer: { uncensored: false },
+    writer: defaultWriter({ uncensored: false }),
   });
   assert.equal(unread.referencesRead, false);
   assert.equal(typeof text.calls[0].body.messages[1].content, "string");
   assert.match(text.calls[0].body.messages[0].content, /not shown to you/);
   assert.deepEqual(
-    await createAssistant(gateway(), { fetchImpl: text.fetchImpl, log: quiet }).listModels(),
+    await createAssistant(gateway(), { fetchImpl: text.fetchImpl, log: quiet })!.listModels(),
     ["cloud/auto", "cloud/vision", "local/auto"],
   );
 });
@@ -457,6 +514,7 @@ test("FLUX.3 Enhance uses the maker's upsampler prompt verbatim", async () => {
     log: quiet,
     localText: async () => ({ model: "local/auto", vision: true }),
   });
+  assert.ok(engine);
   await engine.rewrite({
     profile: { ...profile, family: "flux3" },
     prompt: "a cabin",
@@ -472,7 +530,7 @@ test("FLUX.3 Enhance uses the maker's upsampler prompt verbatim", async () => {
   });
   assert.equal(seen.calls[1].body.messages[0].content, flux3Upsampler.edit);
   assert.match(
-    seen.calls[1].body.messages[1].content[0].text,
+    (seen.calls[1].body.messages[1].content as ContentPart[])[0].text,
     /^Reference images follow in order[\s\S]*User request: make it red/,
   );
   // Other presets keep Studio's own instructions.
@@ -494,6 +552,7 @@ test("FLUX.3 Enhance runs on BFL's upsampler once the gateway lists it", async (
     log: quiet,
     localText: async () => ({ model: "local/auto", vision: false }),
   });
+  assert.ok(engine);
   const flux3 = { ...profile, family: "flux3" };
   const edit = await engine.rewrite({
     profile: flux3,
@@ -514,6 +573,7 @@ test("Uncensored runs on the assistant model", async () => {
   const seen = fakeGateway(() => json("A sultry scene."));
   const environment = gateway();
   const live = createAssistant(environment, { fetchImpl: seen.fetchImpl, log: quiet });
+  assert.ok(live);
   environment.STUDIO_ASSISTANT_UNCENSORED_CLOUD_MODEL = "cloud/vision";
   const result = await live.rewrite({
     profile,
@@ -522,13 +582,14 @@ test("Uncensored runs on the assistant model", async () => {
     explicit: true,
   });
   assert.equal(result.model, "cloud/vision", "a changed setting applies at once");
-  assert.equal(seen.calls.at(-1).body.model, "cloud/vision");
+  assert.equal(seen.calls.at(-1)!.body.model, "cloud/vision");
   await assert.rejects(live.rewrite({ profile, prompt: "x", preset: "nope" }), /known preset/);
 });
 
 test("Custom follows its instruction, and only Uncensored Models lift the explicit limit", async () => {
   const seen = fakeGateway(() => json("A cabin in summer."));
   const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
+  assert.ok(engine);
   await assert.rejects(
     engine.rewrite({ profile, prompt: "a cabin", preset: "custom", instruction: "  " }),
     /how the prompt should change/,
@@ -539,12 +600,12 @@ test("Custom follows its instruction, and only Uncensored Models lift the explic
     preset: "custom",
     instruction: `make it summer${"!".repeat(600)}`,
   });
-  const system = seen.calls.at(-1).body.messages[0].content;
+  const system = seen.calls.at(-1)!.body.messages[0].content;
   assert.match(
     system,
     /Style: Custom[^\n]*\nInstruction: "make it summer!+"\nDon't make it any more sexual/,
   );
-  assert.equal(/Instruction: "(.*)"/.exec(system)[1].length, 500, "the instruction is cut to 500");
+  assert.equal(/Instruction: "(.*)"/.exec(system)![1].length, 500, "the instruction is cut to 500");
   await engine.rewrite({
     profile,
     prompt: "a cabin",
@@ -553,7 +614,7 @@ test("Custom follows its instruction, and only Uncensored Models lift the explic
     explicit: true,
   });
   assert.match(
-    seen.calls.at(-1).body.messages[0].content,
+    seen.calls.at(-1)!.body.messages[0].content,
     /"make it summer"\nExplicit content is allowed/,
   );
 });
@@ -561,8 +622,15 @@ test("Custom follows its instruction, and only Uncensored Models lift the explic
 test("negatives: none when the guide says so, written otherwise, the guide default as fallback", async () => {
   const seen = fakeGateway(() => json("Negative: blurry, extra fingers"));
   const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
+  assert.ok(engine);
   assert.deepEqual(
-    await engine.negative({ profile, guide: { negative: { effect: "none" } }, prompt: "a cabin" }),
+    await engine.negative({
+      profile,
+      guide: {
+        negative: { effect: "none" } as NonNullable<Guide["negative"]> & { effect: string },
+      },
+      prompt: "a cabin",
+    }),
     { negative: null, unused: true, source: "guide" },
   );
   assert.equal(
@@ -577,7 +645,11 @@ test("negatives: none when the guide says so, written otherwise, the guide defau
   assert.equal(seen.calls.length, 0);
   const written = await engine.negative({
     profile,
-    guide: { negative: { effect: "recommended", default: "lowres" } },
+    guide: {
+      negative: { effect: "recommended", default: "lowres" } as NonNullable<Guide["negative"]> & {
+        effect: string;
+      },
+    },
     prompt: "a cabin",
     cfg: 4,
   });
@@ -586,9 +658,14 @@ test("negatives: none when the guide says so, written otherwise, the guide defau
     fetchImpl: fakeGateway(() => new Response("", { status: 500 })).fetchImpl,
     log: quiet,
   });
+  assert.ok(down);
   const fallback = await down.negative({
     profile,
-    guide: { negative: { effect: "recommended", default: "lowres, watermark" } },
+    guide: {
+      negative: { effect: "recommended", default: "lowres, watermark" } as NonNullable<
+        Guide["negative"]
+      > & { effect: string },
+    },
     prompt: "a cabin",
     cfg: 4,
   });
@@ -625,7 +702,10 @@ const library = [
 test("Video LoRA exploration requires a verified target and a relevant, allowed effect", () => {
   const family = "minimax_h3";
   const video = { id: "h3-quality", family };
-  const motion = (name, info) => ({ name, info: { families: [family], ...info } });
+  const motion = (name: string, info: LoraInfo) => ({
+    name,
+    info: { families: [family], ...info },
+  });
   assert.deepEqual(
     matchVideoLoras({
       profile: video,
@@ -665,6 +745,7 @@ test("LoRA matching pre-filters by family, role and words, then ranks with the m
     ),
   );
   const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
+  assert.ok(engine);
   const result = await engine.matchLoras({
     profile,
     prompt: "a wooden cabin in the snow",
@@ -700,6 +781,7 @@ test("LoRA matching pre-filters by family, role and words, then ranks with the m
     fetchImpl: fakeGateway(() => json("no idea")).fetchImpl,
     log: quiet,
   });
+  assert.ok(down);
   const fallback = await down.matchLoras({
     profile,
     prompt: "neon cabin",
@@ -752,6 +834,7 @@ test("LoRA suggestions require shot evidence for sliders and concepts, and a non
     ),
   );
   const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
+  assert.ok(engine);
   const options = {
     profile,
     prompt: "Close portrait with both eyes clearly visible, wearing a coat.",
@@ -767,12 +850,13 @@ test("LoRA suggestions require shot evidence for sliders and concepts, and a non
   assert.match(system.content, /the target is covered, hidden, out of frame/);
   assert.match(system.content, /Sliders and concepts change one target/);
   assert.match(system.content, /"title":"Catchlight Slider","type":"slider"/);
-  assert.match(user.content, /Negative prompt: glasses/);
+  assert.match(user.content as string, /Negative prompt: glasses/);
 
   const down = createAssistant(gateway(), {
     fetchImpl: fakeGateway(() => json("unavailable")).fetchImpl,
     log: quiet,
   });
+  assert.ok(down);
   const fallback = await down.matchLoras(options);
   assert.equal(fallback.source, "prefilter");
   assert.deepEqual(fallback.loras, []);
@@ -784,6 +868,7 @@ test("describe reads an image, writes from a hint without one, and is unavailabl
   );
   const seen = fakeGateway(() => reply.clone());
   const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
+  assert.ok(engine);
   const read = await engine.describe({
     images: [{ mime: "image/png", data: "AAAA" }],
     profiles: [profile],
@@ -793,7 +878,7 @@ test("describe reads an image, writes from a hint without one, and is unavailabl
     [read.available, read.vision, read.prompt, read.negative, read.profileId, read.loras],
     [true, true, "A red barn at noon.", "blurry", "custom:fixture", ["cabin-style.safetensors"]],
   );
-  assert.equal(seen.calls[0].body.messages[1].content[1].type, "image_url");
+  assert.equal((seen.calls[0].body.messages[1].content as ContentPart[])[1].type, "image_url");
   assert.deepEqual(await engine.describe({}), {
     available: false,
     vision: false,
@@ -824,6 +909,7 @@ test("caption sends the image and reads the description and tags, or plain text 
     ),
   );
   const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
+  assert.ok(engine);
   const reply = await engine.caption({
     image: { mime: "image/jpeg", data: "AAAA" },
     prompt: "Old red barn beside a field",
@@ -835,11 +921,15 @@ test("caption sends the image and reads the description and tags, or plain text 
   assert.deepEqual(reply.tags.slice(0, 4), ["red barn", "noon", "field", "t0"]);
   const [system, user] = seen.calls[0].body.messages;
   assert.match(system.content, /apparent age range.*legible text, quoted exactly.*"tags"/s);
-  assert.match(user.content[0].text, /only to help name details you can see.*Old red barn/s);
-  assert.equal(user.content[1].type, "image_url");
+  assert.match(
+    (user.content as ContentPart[])[0].text,
+    /only to help name details you can see.*Old red barn/s,
+  );
+  assert.equal((user.content as ContentPart[])[1].type, "image_url");
 
   const plain = fakeGateway(() => json("  A red barn\nat noon."));
   const fallback = createAssistant(gateway(), { fetchImpl: plain.fetchImpl, log: quiet });
+  assert.ok(fallback);
   assert.deepEqual(await fallback.caption({ image: { mime: "image/jpeg", data: "AAAA" } }), {
     text: "A red barn at noon.",
     tags: [],
@@ -860,6 +950,7 @@ test("enrich reads the image once for each task asked and keeps only usable answ
     ),
   );
   const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
+  assert.ok(engine);
   const reply = await engine.enrich({
     image: { mime: "image/jpeg", data: "AAAA" },
     prompt: "Old red barn beside a field",
@@ -890,16 +981,19 @@ test("enrich reads the image once for each task asked and keeps only usable answ
   assert.match(system.content, /Task "steps":\nSuggest motion starting from the image\./);
   assert.match(system.content, /"steps": \{"motion": \[\{"label":/);
   assert.match(system.content, /"caption": \{"text".*"review": \{"score"/s);
-  assert.match(user.content[0].text, /Prompt: Old red barn.*Brief:\nSubjects: the sea/s);
-  assert.match(user.content[0].text, /For the steps:\nStart at the red barn\./);
+  assert.match(
+    (user.content as ContentPart[])[0].text,
+    /Prompt: Old red barn.*Brief:\nSubjects: the sea/s,
+  );
+  assert.match((user.content as ContentPart[])[0].text, /For the steps:\nStart at the red barn\./);
   assert.deepEqual(
-    user.content.map(({ type }) => type),
+    (user.content as ContentPart[]).map(({ type }: { type: string }) => type),
     ["text", "image_url"],
   );
 
   const unusable = fakeGateway(() => json("{}"));
   await assert.rejects(
-    createAssistant(gateway(), { fetchImpl: unusable.fetchImpl, log: quiet }).enrich({
+    createAssistant(gateway(), { fetchImpl: unusable.fetchImpl, log: quiet })!.enrich({
       image: { mime: "image/jpeg", data: "AAAA" },
       caption: true,
     }),
@@ -917,6 +1011,7 @@ test("idle work's captions run two at a time", async () => {
     return json("A red barn.");
   });
   const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
+  assert.ok(engine);
   const image = { mime: "image/jpeg", data: "AAAA" };
   await Promise.all(Array.from({ length: 5 }, () => engine.caption({ image })));
   assert.equal(seen.calls.length, 5);
@@ -926,13 +1021,14 @@ test("idle work's captions run two at a time", async () => {
 test("character describes a person's image as one short phrase of lasting details", async () => {
   const seen = fakeGateway(() => json('  "Red-haired woman, green cloak,\nscar over left eye."'));
   const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
+  assert.ok(engine);
   assert.deepEqual(await engine.character({ image: { mime: "image/jpeg", data: "AAAA" } }), {
     description: "Red-haired woman, green cloak, scar over left eye",
     model: "cloud/auto",
   });
   const [system, user] = seen.calls[0].body.messages;
   assert.match(system.content, /lasting look.*Leave out clothing, the setting, pose/s);
-  assert.equal(user.content[1].type, "image_url");
+  assert.equal((user.content as ContentPart[])[1].type, "image_url");
   assert.equal(seen.calls[0].body.reasoning_effort, "none");
 });
 
@@ -941,6 +1037,7 @@ test("nameIdeas offers distinct names from a person's images, unlike those alrea
     json('{"options":["Mara","\\"Mara\\"","Wren.","",' + '"Ash","Ivy","Rook","Sloane"]}'),
   );
   const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
+  assert.ok(engine);
   const image = { mime: "image/jpeg", data: "AAAA" };
   assert.deepEqual(
     await engine.nameIdeas({
@@ -953,8 +1050,12 @@ test("nameIdeas offers distinct names from a person's images, unlike those alrea
   assert.match(system.content, /10 useful, distinct names.*never a real person's name/s);
   assert.match(system.content, /same reference, not alternative appearances/);
   assert.match(system.content, /not synonyms or near-duplicates/);
-  assert.match(user.content[0].text, /Juno/s);
-  assert.equal(user.content.filter((part) => part.type === "image_url").length, 2);
+  assert.match((user.content as ContentPart[])[0].text, /Juno/s);
+  assert.equal(
+    (user.content as ContentPart[]).filter((part: { type: string }) => part.type === "image_url")
+      .length,
+    2,
+  );
 });
 
 test("name ideas offer up to ten suggestions, while a custom request returns one result", async () => {
@@ -971,6 +1072,7 @@ test("name ideas offer up to ten suggestions, while a custom request returns one
       ),
     );
     const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
+    assert.ok(engine);
     const result = await engine.nameIdeas({ images: [], request });
     assert.equal(result.options.length, request ? 1 : 10);
     assert.match(
@@ -985,6 +1087,7 @@ test("title summarises the prompt in a few words, with reasoning off", async () 
     json('<think>A barn, so…</think>Title: "Red Barn at Golden Hour Over Wheat Fields".'),
   );
   const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
+  assert.ok(engine);
   assert.deepEqual(await engine.title({ prompt: "a red barn, golden hour, wheat" }), {
     title: "Red Barn at Golden Hour",
     model: "cloud/auto",
@@ -995,15 +1098,17 @@ test("title summarises the prompt in a few words, with reasoning off", async () 
     fetchImpl: fakeGateway(() => json("<think>…</think>")).fetchImpl,
     log: quiet,
   });
+  assert.ok(empty);
   await assert.rejects(empty.title({ prompt: "a barn" }), /empty reply/);
 });
 
 test("chat turns reasoning off for structured calls", async () => {
   const seen = fakeGateway(() => json("Fine."));
   const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
-  const effort = async (call) => {
+  assert.ok(engine);
+  const effort = async (call: string) => {
     await engine.chat({ model: await engine.model(call), call, messages: [] });
-    return seen.calls.at(-1).body.reasoning_effort;
+    return seen.calls.at(-1)!.body.reasoning_effort;
   };
   assert.deepEqual([await effort("describe"), await effort("rewrite")], ["none", undefined]);
 });
@@ -1026,11 +1131,12 @@ test("chat reports token usage when reasoning uses the entire reply budget", asy
       },
     }),
   );
-  const warnings = [];
+  const warnings: string[] = [];
   const engine = createAssistant(gateway(), {
     fetchImpl: seen.fetchImpl,
-    log: { warn: (line) => warnings.push(line) },
+    log: { warn: capture(warnings) },
   });
+  assert.ok(engine);
   await assert.rejects(
     engine.chat({ call: "animate", model: "cloud/auto", messages: [] }),
     /reply cut off at the token limit/,
@@ -1052,7 +1158,9 @@ test("guide drafts keep only the pack schema; profile drafts keep the template g
       summary: " Lead with light. ",
       rules: ["R", 3],
       sampling: { steps: 30, nested: {} },
-      negative: { effect: "none", default: "x" },
+      negative: { effect: "none", default: "x" } as NonNullable<Guide["negative"]> & {
+        effect: string;
+      },
       extra: true,
     }),
     {
@@ -1062,7 +1170,7 @@ test("guide drafts keep only the pack schema; profile drafts keep the template g
       rules: ["R"],
       sampling: { steps: 30 },
       pitfalls: [],
-      negative: { effect: "none" },
+      negative: { effect: "none" } as NonNullable<Guide["negative"]> & { effect: string },
     },
   );
   const engine = createAssistant(gateway(), {
@@ -1070,6 +1178,7 @@ test("guide drafts keep only the pack schema; profile drafts keep the template g
       .fetchImpl,
     log: quiet,
   });
+  assert.ok(engine);
   const drafted = await engine.draftGuide({ profile, sourceText: "Model card text" });
   assert.deepEqual([drafted.guide.summary, drafted.aiDrafted], ["Write prose.", true]);
   const template = {
@@ -1094,12 +1203,12 @@ test("guide drafts keep only the pack schema; profile drafts keep the template g
   assert.deepEqual(
     [
       pure.studio.id,
-      pure.studio.defaults.model,
-      pure.studio.defaults.steps,
-      pure.studio.defaults.cfg,
-      pure.studio.defaults.sampler,
+      pure.studio.defaults!.model,
+      pure.studio.defaults!.steps,
+      pure.studio.defaults!.cfg,
+      pure.studio.defaults!.sampler,
       pure.studio.uncensored,
-      pure.graph[1].inputs.unet_name,
+      pure.graph![1].inputs.unet_name,
     ],
     ["new-model", "new.safetensors", 28, 3.5, undefined, true, "new.safetensors"],
   );
@@ -1110,6 +1219,7 @@ test("guide drafts keep only the pack schema; profile drafts keep the template g
     ).fetchImpl,
     log: quiet,
   });
+  assert.ok(fromPage);
   const read = await fromPage.draftProfile({
     id: "new-model",
     template,
@@ -1120,8 +1230,8 @@ test("guide drafts keep only the pack schema; profile drafts keep the template g
     [
       read.profile.studio.name,
       read.profile.studio.uncensored,
-      read.profile.studio.defaults.steps,
-      read.profile.studio.defaults.sampler,
+      read.profile.studio.defaults!.steps,
+      read.profile.studio.defaults!.sampler,
       read.aiDrafted,
       read.source,
     ],

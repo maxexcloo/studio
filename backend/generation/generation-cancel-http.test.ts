@@ -6,16 +6,17 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
+import type { Profile } from "../../shared/profiles.ts";
 import { fixtureObjectInfo, startFakeComfy } from "../fixtures/fake-comfy.ts";
 import { clusterDns, fakeKubernetes, serviceUrl } from "../fixtures/fake-kubernetes.ts";
 import { writeTestWorkflows } from "../fixtures/test-workflows.ts";
 
-async function cancellationFixture(t, lostAcknowledgement = false) {
+async function cancellationFixture(t: TestContext, lostAcknowledgement = false) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "studio-generation-cancel-"));
   writeTestWorkflows(path.join(directory, "runtime"));
   const info = fixtureObjectInfo();
@@ -23,14 +24,12 @@ async function cancellationFixture(t, lostAcknowledgement = false) {
   const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: "white" } })
     .png()
     .toBuffer();
-  let dropAcknowledgement;
-  let acceptedByWorker;
-  const pendingAcknowledgement = new Promise((resolve) => {
-    dropAcknowledgement = resolve;
-  });
-  const providerAccepted = new Promise((resolve) => {
-    acceptedByWorker = resolve;
-  });
+  type Prompt = Parameters<
+    NonNullable<NonNullable<Parameters<typeof startFakeComfy>[0]>["acknowledgePrompt"]>
+  >[0];
+  const { promise: pendingAcknowledgement, resolve: dropAcknowledgement } =
+    Promise.withResolvers<void>();
+  const { promise: providerAccepted, resolve: acceptedByWorker } = Promise.withResolvers<Prompt>();
   const worker = await startFakeComfy({
     objectInfo: info,
     ...(lostAcknowledgement
@@ -69,11 +68,11 @@ async function cancellationFixture(t, lostAcknowledgement = false) {
   });
   text.listen(0, "127.0.0.1");
   await once(text, "listening");
-  kube.deployments.get("gpu/text").workload = {
+  kube.deployments.get("gpu/text")!.workload = {
     ...gpu,
     kind: "image",
     annotations: { "studio.excloo.dev/capabilities": "text" },
-    url: `http://127.0.0.1:${text.address().port}`,
+    url: `http://127.0.0.1:${(text.address()! as import("node:net").AddressInfo).port}`,
   };
   const launch = () =>
     fork(fileURLToPath(new URL("../index.ts", import.meta.url)), [], {
@@ -93,7 +92,7 @@ async function cancellationFixture(t, lostAcknowledgement = false) {
           },
         ]),
         STUDIO_KUBERNETES_GPUS: JSON.stringify({ gpu: 1 }),
-        STUDIO_KUBERNETES_URL: `http://127.0.0.1:${engine.address().port}`,
+        STUDIO_KUBERNETES_URL: `http://127.0.0.1:${(engine.address()! as import("node:net").AddressInfo).port}`,
         STUDIO_KUBERNETES_NAMESPACES: "gpu",
         STUDIO_LOCAL_TEXT_MODEL: "local/auto",
       },
@@ -119,17 +118,19 @@ async function cancellationFixture(t, lostAcknowledgement = false) {
     }),
   ]);
   let base = ready.url.replace("localhost", "127.0.0.1");
-  const recordedJob = (id) => {
+  const recordedJob = (id: string) => {
     const db = new DatabaseSync(path.join(directory, "runtime", "studio.sqlite"), {
       readOnly: true,
     });
     try {
-      return JSON.parse(db.prepare("SELECT record FROM studio_queue WHERE id = ?").get(id).record);
+      return JSON.parse(
+        db.prepare("SELECT record FROM studio_queue WHERE id = ?").get(id)!.record as string,
+      );
     } finally {
       db.close();
     }
   };
-  const api = async (route, body, headers = {}) => {
+  const api = async (route: string, body?: Record<string, unknown>, headers = {}) => {
     const response = await fetch(base + route, {
       method: body === undefined ? "GET" : "POST",
       headers: { "Content-Type": "application/json", ...headers },
@@ -140,7 +141,7 @@ async function cancellationFixture(t, lostAcknowledgement = false) {
       : (await response.arrayBuffer(), {});
     return { status: response.status, body: payload };
   };
-  const waitFor = async (read, condition) => {
+  const waitFor = async <T>(read: () => Promise<T>, condition: (value: T) => boolean) => {
     const deadline = Date.now() + 15_000;
     while (Date.now() < deadline) {
       const value = await read();
@@ -149,9 +150,8 @@ async function cancellationFixture(t, lostAcknowledgement = false) {
     }
     throw new Error("Cancellation fixture did not reach the observed provider state");
   };
-  const profile = (await api("/api/models")).body.profiles.find(
-    (profile) => profile.id === "custom:test-image",
-  );
+  const { profiles }: { profiles: Profile[] } = (await api("/api/models")).body;
+  const profile = profiles.find((profile) => profile.id === "custom:test-image");
   assert.ok(profile);
   const submitted = worker.nextPrompt();
   const accepted = await api("/api/generate", {
@@ -167,14 +167,25 @@ async function cancellationFixture(t, lostAcknowledgement = false) {
   });
   assert.equal(accepted.status, 200);
   const prompt = await (lostAcknowledgement ? providerAccepted : submitted);
+  const job = async () => {
+    const {
+      jobs,
+    }: {
+      jobs: {
+        id: string;
+        status: string;
+        reason: string;
+        cancelling?: boolean;
+        items: { url: string }[];
+      }[];
+    } = (await api("/api/queue")).body;
+    return jobs.find(({ id }) => id === accepted.body.jobId)!;
+  };
   if (lostAcknowledgement) {
     assert.equal((await api(`/api/queue/${accepted.body.jobId}/cancel`, {})).status, 200);
     worker.setDown(true);
     dropAcknowledgement();
-    await waitFor(
-      async () => (await api("/api/queue")).body.jobs.find((job) => job.id === accepted.body.jobId),
-      (job) => /Checking the recorded generation/.test(job.reason),
-    );
+    await waitFor(job, (job) => /Checking the recorded generation/.test(job.reason));
     const exited = once(child, "exit");
     child.kill("SIGTERM");
     await exited;
@@ -192,7 +203,7 @@ async function cancellationFixture(t, lostAcknowledgement = false) {
     async () => worker.requests.filter((request) => request.pathname === "/interrupt"),
     (requests) => requests.length > 0,
   );
-  const active = (await api("/api/queue")).body.jobs.find((job) => job.id === accepted.body.jobId);
+  const active = await job();
   assert.equal(recordedJob(active.id).cancelRequested, true);
   assert.equal(active.status, "running");
   assert.equal(active.cancelling, true);
@@ -204,16 +215,15 @@ async function cancellationFixture(t, lostAcknowledgement = false) {
     signature: preview.body.signature,
   });
   assert.equal(apply.status, 202);
-  assert.deepEqual(operations, []);
-  const save = Object.entries(prompt.prompt).find(([, node]) => node.class_type === "SaveImage")[0];
+  assert.equal(operations.length, 0);
+  const save = Object.entries(prompt.prompt!).find(
+    ([, node]) => node.class_type === "SaveImage",
+  )![0];
   worker.finish(prompt.id, {
     outputs: { [save]: { images: [{ filename: "own.png", type: "output", subfolder: "" }] } },
   });
   worker.send(accepted.body.jobId, { type: "execution_success", data: { prompt_id: prompt.id } });
-  const completed = await waitFor(
-    async () => (await api("/api/queue")).body.jobs.find((job) => job.id === accepted.body.jobId),
-    (job) => job.status === "completed",
-  );
+  const completed = await waitFor(job, (job) => job.status === "completed");
   assert.equal(recordedJob(completed.id).cancelRequested, true);
   assert.equal(completed.items.length, 1);
   assert.equal(new URL(completed.items[0].url, base).searchParams.get("type"), "media");

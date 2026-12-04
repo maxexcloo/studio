@@ -41,7 +41,10 @@ const exact = {
   },
   LoraLoader: {
     input: {
-      required: { lora_name: [[]], strength_model: ["FLOAT", { min: -10, max: 10, step: 0.01 }] },
+      required: {
+        lora_name: [[] as string[]],
+        strength_model: ["FLOAT", { min: -10, max: 10, step: 0.01 }],
+      },
     },
   },
   LoadImage: {},
@@ -93,7 +96,8 @@ test("reference capacity comes from exact roles or the retained single start-ima
     /at most 1 image/,
   );
   const img2img = { capabilities: { startImage: true } };
-  validateReferenceSlots([{ slot: "image", assetId: "owned-asset" }], img2img);
+  const start = { slot: "image", assetId: "owned-asset" };
+  validateReferenceSlots([start], img2img);
   assert.throws(() => validateReferenceSlots(references.slice(0, 2), img2img), /at most 1 image/);
 });
 
@@ -135,6 +139,7 @@ test("submission fills a missing negative from the guide and preserves the calle
   const raw = JSON.parse(
     fs.readFileSync(
       new URL("../../config/profiles/flux2-real-dream-image-edit.json", import.meta.url),
+      "utf8",
     ),
   );
   raw.studio.id = "guided-negative";
@@ -149,11 +154,12 @@ test("submission fills a missing negative from the guide and preserves the calle
     referenceAssets: [{ slot: "reference", assetId: "upload-id" }],
     cfg: 3,
   };
-  const prompting = (profile) => {
-    assert.equal(profile.id, input.profileId);
+  const prompting: NonNullable<Parameters<typeof sanitizeGenerateBody>[3]> = (profile) => {
+    assert.equal((profile as typeof profile & { id: string }).id, input.profileId);
     return { negative: { effect: "recommended", default: "blur" } };
   };
-  const run = (patch) => sanitizeGenerateBody({ ...input, ...patch }, exact, {}, prompting);
+  const run = (patch: { negative?: string; cfg?: number }) =>
+    sanitizeGenerateBody({ ...input, ...patch }, exact, {}, prompting);
   assert.equal(run({}).negative, "blur");
   assert.equal(run({ negative: "" }).negative, "blur");
   assert.equal(run({ negative: "  keep my wording  " }).negative, "  keep my wording  ");
@@ -164,6 +170,7 @@ test("an unavailable LoRA inventory refuses an enabled stack instead of dropping
   const raw = JSON.parse(
     fs.readFileSync(
       new URL("../../config/profiles/flux2-real-dream-image-edit.json", import.meta.url),
+      "utf8",
     ),
   );
   raw.studio.id = "stack-inventory";
@@ -188,6 +195,7 @@ test("generation refuses a stack over the model's limit and leaves zero-strength
   const raw = JSON.parse(
     fs.readFileSync(
       new URL("../../config/profiles/flux2-real-dream-image-edit.json", import.meta.url),
+      "utf8",
     ),
   );
   raw.studio.id = "stack-limit";
@@ -198,7 +206,7 @@ test("generation refuses a stack over the model's limit and leaves zero-strength
   const one = { name: "effect-one.safetensors", strength: 1 };
   const two = { name: "effect-two.safetensors", strength: 1 };
   worker.LoraLoader.input.required.lora_name = [[one.name, two.name]];
-  const run = (loras) =>
+  const run = (loras: { name: string; strength: number; enabled?: boolean }[]) =>
     sanitizeGenerateBody(
       {
         ...request,

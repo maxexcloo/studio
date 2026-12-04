@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { Graph } from "../domain/workflow-modes.ts";
 import { startFakeComfy } from "../fixtures/fake-comfy.ts";
 import { temporaryFolder } from "../fixtures/temporary.ts";
 import { writeTestWorkflows } from "../fixtures/test-workflows.ts";
@@ -54,7 +55,7 @@ function sdxlRequest(overrides = {}) {
   };
 }
 
-function queue(id, body) {
+function queue(id: string, body: Record<string, unknown>) {
   const items = makePendingItems(id, body);
   setGallery([...items, ...galleryRows()]);
   jobs.set(id, {
@@ -67,7 +68,7 @@ function queue(id, body) {
   });
 }
 
-const waitFor = async (check, what, ms = 5000) => {
+const waitFor = async (check: () => unknown, what: string, ms = 5000) => {
   const until = Date.now() + ms;
   while (!check()) {
     if (Date.now() > until) throw new Error(`Timed out waiting for ${what}`);
@@ -93,12 +94,12 @@ test("a run goes from queued through progress to a finished gallery image", asyn
   };
   const body = sdxlRequest({ resultSet: { ...resultSet, extra: "dropped" } });
   queue(id, body);
-  assert.deepEqual(galleryRows().find((item) => item.jobId === id).resultSet, resultSet);
+  assert.deepEqual(galleryRows().find((item) => item.jobId === id)!.resultSet, resultSet);
   const queued = fake.nextPrompt();
   const running = runJob(id, body);
   const prompt = await queued;
   assert.equal(prompt.client_id, id, "progress for this run reaches this run's socket");
-  const sampler = Object.entries(prompt.prompt).find(([, node]) => node.class_type === "KSampler");
+  const sampler = Object.entries(prompt.prompt!).find(([, node]) => node.class_type === "KSampler");
   assert.ok(sampler, "the graph was built and sent");
   assert.equal(sampler[1].inputs.steps, 4);
   assert.equal(sampler[1].inputs.seed, 1234);
@@ -111,12 +112,17 @@ test("a run goes from queued through progress to a finished gallery image", asyn
       data: { value: 2, max: 4, prompt_id: prompt.id, node: sampler[0] },
     });
     await waitFor(() => jobs.get(id)?.progress?.value === 2, "progress from the socket");
-    assert.equal(jobs.get(id).status, "running");
-    assert.equal(galleryRows().find((item) => item.jobId === id).progress.max, 4);
-    assert.equal(jobs.get(id).progress.phase, "Step");
+    assert.equal(jobs.get(id)!.status, "running");
+    const saved = galleryRows().find((item) => item.jobId === id) as
+      | { progress: { max: number } }
+      | undefined;
+    assert.equal(saved!.progress.max, 4);
+    assert.equal(jobs.get(id)!.progress!.phase, "Step");
   }
 
-  const save = Object.entries(prompt.prompt).find(([, node]) => node.class_type === "SaveImage")[0];
+  const save = Object.entries(prompt.prompt!).find(
+    ([, node]) => node.class_type === "SaveImage",
+  )![0];
   fake.finish(prompt.id, {
     outputs: {
       [save]: { images: [{ filename: "image_00001_.png", subfolder: "studio", type: "output" }] },
@@ -127,9 +133,11 @@ test("a run goes from queued through progress to a finished gallery image", asyn
   await running;
 
   const job = jobs.get(id);
+  assert.ok(job);
   assert.equal(job.status, "done");
-  assert.equal(job.outputs.length, 1);
+  assert.equal(job.outputs!.length, 1);
   const item = galleryRows().find((entry) => entry.jobId === id);
+  assert.ok(item);
   assert.equal(item.status, "done");
   assert.equal(
     item.url,
@@ -139,7 +147,7 @@ test("a run goes from queued through progress to a finished gallery image", asyn
     item.thumbnailUrl,
     "/comfy/thumb?filename=image_00001_.png&subfolder=studio&type=output&worker=primary",
   );
-  assert.equal(item.settings.steps, 4);
+  assert.equal(item.settings!.steps, 4);
   assert.deepEqual(item.resultSet, resultSet);
 });
 
@@ -161,10 +169,12 @@ test("a run ComfyUI fails is kept as a failure that says why", async () => {
   });
   await running;
   const job = jobs.get(id);
+  assert.ok(job);
   assert.equal(job.status, "failed");
-  assert.equal(job.failure.title, "The GPU ran out of memory");
-  assert.equal(job.failure.nodeType, "KSampler");
+  assert.equal(job.failure!.title, "The GPU ran out of memory");
+  assert.equal(job.failure!.nodeType, "KSampler");
   const item = galleryRows().find((entry) => entry.jobId === id);
+  assert.ok(item);
   assert.equal(item.status, "failed");
   assert.equal(item.filename, "The GPU ran out of memory");
 });
@@ -178,8 +188,8 @@ test("a run that ends without an image is a failure, not a vanished tile", async
   const prompt = await queued;
   fake.finish(prompt.id, { outputs: {} });
   await running;
-  assert.equal(jobs.get(id).status, "failed");
-  assert.equal(jobs.get(id).failure.title, "No image was saved");
+  assert.equal(jobs.get(id)!.status, "failed");
+  assert.equal(jobs.get(id)!.failure!.title, "No image was saved");
   assert.equal(galleryRows().filter((entry) => entry.jobId === id).length, 1);
 });
 
@@ -191,8 +201,8 @@ test("a cancel before dispatch finishes without submitting provider work", async
   const submitted = fake.prompts.length;
   await runJob(id, body);
   assert.equal(fake.prompts.length, submitted);
-  assert.equal(jobs.get(id).status, "cancelled");
-  assert.equal(galleryRows().find((entry) => entry.jobId === id).status, "cancelled");
+  assert.equal(jobs.get(id)!.status, "cancelled");
+  assert.equal(galleryRows().find((entry) => entry.jobId === id)!.status, "cancelled");
 });
 
 test(
@@ -211,16 +221,18 @@ test(
         async submitGeneration() {
           queue(id, body);
           // The run's own save feeds the upscale, as planRunUpscale pairs them.
-          const prepare = (graph) => ({
+          const prepare = async (graph: Graph) => ({
             graph,
             pairs: [
               {
-                base: Object.entries(graph).find(([, node]) => node.class_type === "SaveImage")[0],
+                base: Object.entries(graph).find(([, node]) => node.class_type === "SaveImage")![0],
                 upscale: "upscale",
               },
             ],
           });
-          running = runJob(id, body, { prepare });
+          running = runJob(id, body, {
+            prepare: prepare as NonNullable<Parameters<typeof runJob>[2]>["prepare"],
+          });
           return { status: 200, payload: { items: [] } };
         },
         jobs,
@@ -244,9 +256,9 @@ test(
     await generations.tick();
     const prompt = await queued;
     await fake.socketFor(id);
-    const save = Object.entries(prompt.prompt).find(
+    const save = Object.entries(prompt.prompt!).find(
       ([, node]) => node.class_type === "SaveImage",
-    )[0];
+    )![0];
     fake.send(id, {
       type: "executed",
       data: {
@@ -257,20 +269,26 @@ test(
     });
     await waitFor(() => jobs.get(id)?.keepsPicture, "the saved picture");
     const cancelAll = findDirectRoute(app, "POST", "/api/queue/cancel-all");
+    assert.ok(cancelAll);
     const cancelled = await cancelAll.run(null, { params: cancelAll.params, query: {} });
     assert.equal(cancelled.status, 200);
-    assert.equal(cancelled.payload.outcomes[0].job.id, id);
+    assert.ok("payload" in cancelled);
+    assert.equal(
+      (cancelled.payload as { outcomes: { job: { id: string } }[] }).outcomes[0].job.id,
+      id,
+    );
     await running;
     const item = galleryRows().find((entry) => entry.jobId === id);
+    assert.ok(item);
     assert.equal(item.status, "done");
     assert.equal(
       item.url,
       "/comfy/view?filename=kept_00001_.png&subfolder=studio&type=output&worker=primary",
     );
-    assert.equal(item.upscale.status, "cancelled");
+    assert.equal(item.upscale!.status, "cancelled");
     await generations.tick();
-    assert.equal(records.job("", id).status, "completed");
-    assert.equal(records.job("", id).outputs.length, 1);
+    assert.equal(records.job("", id)!.status, "completed");
+    assert.equal(records.job("", id)!.outputs.length, 1);
     records.close();
   },
 );

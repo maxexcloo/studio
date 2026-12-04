@@ -44,7 +44,7 @@ test("imported workflows take their model family's size step, so off-step sizes 
   );
   assert.deepEqual([range.step, range.min, range.default], [32, 32, 2048]);
   // 1536 × 9:16 rounded to 32 instead of 8: 2720, not the 2728 that came out mangled.
-  assert.equal((Math.round((1536 * 16) / 9 / range.step) * range.step) % 32, 0);
+  assert.equal((Math.round((1536 * 16) / 9 / range.step!) * range.step!) % 32, 0);
   assert.equal(
     workflowFamilyStep({
       family: "custom",
@@ -104,7 +104,7 @@ for (const { model, family, step, size, maxWidth } of [
       graph,
     });
     const info = {
-      ...radianceInfo([{ id: model }]),
+      ...radianceInfo([{ id: model }] as Parameters<typeof radianceInfo>[0]),
       EmptyLatentImage: {
         input: {
           required: { width: ["INT", { min: 16, step: 8 }], height: ["INT", { min: 16, step: 8 }] },
@@ -112,9 +112,10 @@ for (const { model, family, step, size, maxWidth } of [
       },
     };
     const profile = inferModels(info).profiles.find(({ id }) => id === workflow);
+    assert.ok(profile);
     assert.deepEqual([profile.defaults.width, profile.defaults.height], size);
-    assert.deepEqual(profile.imageModes.generate.defaults.width, size[0]);
-    for (const { w, h } of profile.aspectPresets) {
+    assert.deepEqual(profile.imageModes!.generate.defaults!.width, size[0]);
+    for (const { w, h } of profile.aspectPresets!) {
       assert.equal(w % step, 0);
       assert.equal(h % step, 0);
     }
@@ -132,15 +133,17 @@ for (const { model, family, step, size, maxWidth } of [
         mediaModels: async () => ({
           models: { profiles: [profile], workers: [{ id: "radiance", available }] },
         }),
-      });
-      const draft = { ...input, profileId: profile.id };
-      assert.equal((await routes.validateInput(draft)).status, 200);
+      } as unknown as Parameters<typeof createGenerationSubmission>[0]);
+      const draft: typeof input & { profileId: string } = { ...input, profileId: profile.id };
+      assert.equal((await routes.validateInput(draft, undefined)).status, 200);
       assert.deepEqual([draft.width, draft.height], size);
     }
     for (const queued of [body, input, { ...input, width: undefined, height: undefined }]) {
       const built = await customWorkflowGraph(queued);
       const request = imageRequest(built[1].inputs).body;
+      assert.ok("size" in request);
       assert.equal(request.size, size.join("x"));
+      assert.ok("guidance_scale" in request);
       assert.equal(request.guidance_scale, 3.5);
     }
     assert.throws(
@@ -168,12 +171,14 @@ test("Radiance video sizes snap before sizing a first frame or planning latent u
     },
     graph: { 1: { class_type: "RadianceVideoGenerate", inputs } },
   });
-  const info = radianceInfo([{ id: model }]);
+  const info = radianceInfo([{ id: model }] as Parameters<typeof radianceInfo>[0]);
   const profile = inferModels(info).profiles.find(({ id }) => id === workflow);
+  assert.ok(profile);
   assert.equal(profile.constraints.frames.max, 161);
   assert.equal(profile.constraints.frames.offset, 1);
   assert.equal(profile.constraints.fps.max, 24);
   const size = frameSize(profile, 1411, 803);
+  assert.ok(size);
   assert.equal(size.width % 32, 0);
   assert.equal(size.height % 32, 0);
   const body = sanitizeGenerateBody(
@@ -189,7 +194,9 @@ test("Radiance video sizes snap before sizing a first frame or planning latent u
   );
   assert.deepEqual([body.width, body.height], [1312, 768]);
   const graph = await customWorkflowGraph(body);
-  assert.equal(videoRequest(graph[1].inputs).body.size, "1280x768");
+  const request = videoRequest(graph[1].inputs).body;
+  assert.ok("size" in request);
+  assert.equal(request.size, "1280x768");
 });
 
 test("ComfyUI LTX profiles keep their workflow's frame and FPS ranges", () => {
@@ -217,6 +224,7 @@ test("ComfyUI LTX profiles keep their workflow's frame and FPS ranges", () => {
   const profile = inferModels(info, {}, { configuredOnly: true }).profiles.find(
     ({ id }) => id === "custom:comfyui-ltx-video-ranges",
   );
+  assert.ok(profile);
   assert.deepEqual(profile.constraints.frames, { default: 241, min: 9, max: 481, step: 8 });
   assert.deepEqual(profile.constraints.fps, { default: 30, min: 1, max: 60, step: 1 });
 });

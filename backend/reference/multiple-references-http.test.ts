@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
+import type { Profile } from "../../shared/profiles.ts";
+import type { Graph } from "../domain/workflow-modes.ts";
 import { fixtureObjectInfo, startFakeComfy } from "../fixtures/fake-comfy.ts";
 import { testVideoProfile } from "../fixtures/test-workflows.ts";
 import { closeRuntimeDatabase } from "../persistence/runtime.ts";
@@ -23,7 +25,7 @@ test(
         new URL("../fixtures/profiles/flux3-klein-base-10-references.json", import.meta.url),
         "utf8",
       ),
-    );
+    ) as { graph: Graph; studio: { id: string; imageModes?: Record<string, { graph: Graph }> } };
     fs.mkdirSync(path.join(directory, "workflows"));
     fs.writeFileSync(
       path.join(directory, "workflows", `${raw.studio.id}.json`),
@@ -31,7 +33,7 @@ test(
     );
     const { studio: videoMeta, ...videoGraph } = testVideoProfile;
     const subject = { id: "subject", role: "reference", control: { node: "9", input: "image" } };
-    videoGraph[9] = { class_type: "LoadImage", inputs: { image: "" } };
+    (videoGraph as Graph)[9] = { class_type: "LoadImage", inputs: { image: "" } };
     fs.writeFileSync(
       path.join(directory, "workflows", `${videoMeta.id}.json`),
       JSON.stringify({
@@ -39,7 +41,8 @@ test(
         graph: videoGraph,
       }),
     );
-    const info = fixtureObjectInfo();
+    const info: Record<string, { input?: { required: Record<string, unknown[]> } }> =
+      fixtureObjectInfo();
     for (const graph of [
       raw.graph,
       videoGraph,
@@ -51,10 +54,10 @@ test(
         info[node.class_type] ||= { input: { required: {} } };
         for (const [key, value] of Object.entries(node.inputs || {})) {
           if (typeof value === "string" && value) {
-            info[node.class_type].input ||= { required: {} };
-            info[node.class_type].input.required ||= {};
-            const options = info[node.class_type].input.required[key]?.[0];
-            info[node.class_type].input.required[key] = [
+            const input = (info[node.class_type].input ||= { required: {} });
+            input.required ||= {};
+            const options = input.required[key]?.[0];
+            input.required[key] = [
               [...new Set([...(Array.isArray(options) ? options : []), value])],
             ];
           }
@@ -92,7 +95,7 @@ test(
       }),
     ]);
     const base = ready.url.replace("localhost", "127.0.0.1");
-    async function api(route, body) {
+    async function api(route: string, body?: Record<string, unknown>) {
       const response = await fetch(base + route, {
         method: body === undefined ? "GET" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -100,7 +103,10 @@ test(
       });
       return { status: response.status, body: await response.json() };
     }
-    const { profiles } = (await api("/api/models")).body;
+    type FixtureProfile = Omit<Profile, "mediaInputs"> & {
+      mediaInputs: { id: string; control: { node: string; input: string } }[];
+    };
+    const { profiles }: { profiles: FixtureProfile[] } = (await api("/api/models")).body;
     const profile = profiles.find((profile) => profile.id === `custom:${raw.studio.id}`);
     const video = profiles.find((profile) => profile.id === `custom:${videoMeta.id}`);
     assert.ok(video?.editReferences && video.mediaInputs[0]?.id === subject.id);
@@ -115,7 +121,7 @@ test(
       ),
     );
     outputFiles.set("fixture.png", image);
-    const assetIds = [];
+    const assetIds: string[] = [];
     for (let index = 0; index < 10; index++) {
       const form = new FormData();
       form.append(
@@ -162,13 +168,15 @@ test(
     const submitted = worker.nextPrompt();
     const accepted = await api("/api/generate", input);
     assert.equal(accepted.status, 200);
-    const job = (await api("/api/queue")).body.jobs.find((job) => job.id === accepted.body.jobId);
+    const job = (await api("/api/queue")).body.jobs.find(
+      (job: { id: string }) => job.id === accepted.body.jobId,
+    );
     assert.deepEqual(job.input.referenceAssets, references);
     const actual = await submitted;
     assert.equal(worker.uploads.length, 10);
     for (const [index, slot] of profile.mediaInputs.entries())
       assert.equal(
-        actual.prompt[slot.control.node].inputs[slot.control.input],
+        actual.prompt![slot.control.node].inputs[slot.control.input],
         `fixture-input-${index + 1}.png`,
       );
     assert.equal(worker.prompts.length, 1);

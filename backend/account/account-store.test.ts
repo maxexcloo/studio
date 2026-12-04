@@ -17,6 +17,20 @@ process.env.STUDIO_WORKERS = JSON.stringify([
 const store = await import("./account-store.ts");
 const { readRuntimeDocument, writeRuntimeDocument } = await import("../persistence/runtime.ts");
 const dataDir = path.join(temporary, "data");
+type SavedAccounts = {
+  sessions: { agent?: boolean; expiresAt: number }[];
+  profiles: Record<
+    string,
+    {
+      id: string;
+      name: string;
+      generationProfiles?: string[];
+      features?: Record<string, boolean>;
+      allModels?: boolean;
+    }
+  >;
+};
+const readAccounts = () => readRuntimeDocument(dataDir, "accounts") as SavedAccounts;
 const savedText = () => JSON.stringify(readRuntimeDocument(dataDir, "accounts"));
 
 test("local account passwords and bearer sessions are stored only as verifiers", async () => {
@@ -26,7 +40,7 @@ test("local account passwords and bearer sessions are stored only as verifiers",
       name: "Artists",
       generationProfiles: ["image-fast"],
       features: { gallery: true },
-    },
+    } as Parameters<typeof store.saveAccessProfile>[0],
     ["image-fast", "video"],
   );
   const account = await store.createLocalAccount({
@@ -37,13 +51,13 @@ test("local account passwords and bearer sessions are stored only as verifiers",
   assert.equal(account.role, "user");
   assert.equal("password" in account, false);
   assert.equal(
-    (await store.verifyLocalAccount("ARTIST.ONE", "a secure local password")).userId,
+    (await store.verifyLocalAccount("ARTIST.ONE", "a secure local password"))!.userId,
     account.id,
   );
   assert.equal(await store.verifyLocalAccount("artist.one", "incorrect password"), null);
 
   const session = store.createAccountSession(account.id);
-  assert.equal(store.accountSession(session.token).userId, account.id);
+  assert.equal(store.accountSession(session.token)!.userId, account.id);
   const saved = savedText();
   assert.equal(saved.includes("a secure local password"), false);
   assert.equal(saved.includes(session.token), false);
@@ -52,15 +66,15 @@ test("local account passwords and bearer sessions are stored only as verifiers",
 
   store.revokeAccountSession(session.token);
   assert.equal(store.accountSession(session.token), null);
-  assert.equal(readRuntimeDocument(dataDir, "accounts").sessions.length, 0);
+  assert.equal(readAccounts().sessions.length, 0);
 
   const mcp = store.rotateAccountMcpToken(account.id);
-  assert.equal(store.verifyAccountMcpToken(mcp.token).userId, account.id);
+  assert.equal(store.verifyAccountMcpToken(mcp.token)!.userId, account.id);
   // Kept beside its hash so its own account can view it again (Settings › Account).
   assert.equal(savedText().includes(mcp.token), true);
   const rotated = store.rotateAccountMcpToken(account.id);
   assert.equal(store.verifyAccountMcpToken(mcp.token), null);
-  assert.equal(store.verifyAccountMcpToken(rotated.token).userId, account.id);
+  assert.equal(store.verifyAccountMcpToken(rotated.token)!.userId, account.id);
   assert.equal(savedText().includes(mcp.token), false);
   store.revokeAccountMcpToken(account.id);
   assert.equal(store.verifyAccountMcpToken(rotated.token), null);
@@ -70,23 +84,22 @@ test("local account passwords and bearer sessions are stored only as verifiers",
   const own = store.createAccountSession(account.id);
   const agents = Array.from({ length: 12 }, () => store.createEmailSession("artist.one"));
   assert.equal(agents[0].maxAge, 24 * 60 * 60);
-  assert.equal(store.accountSession(own.token).userId, account.id);
+  assert.equal(store.accountSession(own.token)!.userId, account.id);
   assert.equal(store.accountSession(agents[0].token), null);
-  assert.equal(store.accountSession(agents.at(-1).token).userId, account.id);
+  assert.equal(store.accountSession(agents.at(-1)!.token)!.userId, account.id);
 
   // A person's session rolls forward on use; an agent's day-long one does not.
   const day = 24 * 60 * 60 * 1000;
   assert.equal(own.maxAge, 400 * 24 * 60 * 60);
-  const document = readRuntimeDocument(dataDir, "accounts");
-  document.sessions.find((item) => !item.agent).expiresAt = Date.now() + day;
+  const document = readAccounts();
+  document.sessions.find((item) => !item.agent)!.expiresAt = Date.now() + day;
   writeRuntimeDocument(dataDir, "accounts", document);
   store.reloadAccountStore();
-  assert.ok(store.renewAccountSession(own.token).maxAge > 399 * 24 * 60 * 60);
+  assert.ok(store.renewAccountSession(own.token)!.maxAge > 399 * 24 * 60 * 60);
   assert.ok(
-    readRuntimeDocument(dataDir, "accounts").sessions.find((item) => !item.agent).expiresAt >
-      Date.now() + 399 * day,
+    readAccounts().sessions.find((item) => !item.agent)!.expiresAt > Date.now() + 399 * day,
   );
-  assert.equal(store.renewAccountSession(agents.at(-1).token), null);
+  assert.equal(store.renewAccountSession(agents.at(-1)!.token), null);
 });
 
 test("profile assignment, duplicate names and account disabling fail closed", async () => {
@@ -111,7 +124,7 @@ test("profile assignment, duplicate names and account disabling fail closed", as
   store.setAccountDisabled(user.id, true);
   assert.equal(await store.verifyLocalAccount("artist.two", "a third secure password"), null);
   assert.equal(
-    store.accountSession(store.createAccountSession(admin.id).token).role,
+    store.accountSession(store.createAccountSession(admin.id).token)!.role,
     "administrator",
   );
   assert.equal(
@@ -141,7 +154,7 @@ test("ordinary accounts cannot be created without one existing profile", async (
 });
 
 test("the built-in User profile is added only where its ID is free, and an empty Administrator group is removed", () => {
-  const saved = readRuntimeDocument(dataDir, "accounts");
+  const saved = readAccounts();
   saved.profiles.user = {
     id: "user",
     name: "Our Users",
@@ -154,7 +167,7 @@ test("the built-in User profile is added only where its ID is free, and an empty
   assert.equal(store.ensureBuiltInAccessProfile(), false);
   const profiles = store.listAccessProfiles();
   assert.equal(
-    profiles.find((item) => item.id === "user").name,
+    profiles.find((item) => item.id === "user")!.name,
     "Our Users",
     "an existing profile is never replaced",
   );
@@ -178,7 +191,8 @@ test("new accounts start on the default access profile at once: local, single si
     password: "a valid long password",
   });
   assert.equal(local.accessProfileId, "starter");
-  const profileOf = (username) => store.listAccounts().find((item) => item.username === username);
+  const profileOf = (username: string) =>
+    store.listAccounts().find((item) => item.username === username);
 
   const signedOn = store.signInWithOidcIdentity({
     issuer: "https://id.example",
@@ -186,22 +200,23 @@ test("new accounts start on the default access profile at once: local, single si
     email: "two@example.com",
     emailVerified: true,
   });
-  assert.equal(signedOn.access.authenticated, true);
-  assert.equal(profileOf("two@example.com").accessProfileId, "starter");
+  assert.equal(signedOn.access!.authenticated, true);
+  assert.equal(profileOf("two@example.com")!.accessProfileId, "starter");
   const chat = store.gatewayAccountAccess("chat-two", "chat.two@example.com");
+  assert.ok(chat);
   assert.equal(chat.authenticated, true);
-  assert.equal(profileOf("chat.two@example.com").accessProfileId, "starter");
-  assert.equal(profileOf("chat.two@example.com").identity.provider, "gateway");
+  assert.equal(profileOf("chat.two@example.com")!.accessProfileId, "starter");
+  assert.equal(profileOf("chat.two@example.com")!.identity!.provider, "gateway");
   assert.equal(
-    store.gatewayAccountAccess("chat-two").userId,
+    store.gatewayAccountAccess("chat-two")!.userId,
     chat.userId,
     "the identity stays linked to its new account",
   );
-  const linksOf = (accountId) =>
+  const linksOf = (accountId: string) =>
     store.listGatewayIdentities().links.filter((item) => item.accountId === accountId);
   store.setGatewayLink("chat-admin-made", chat.userId);
   assert.equal(
-    store.gatewayAccountAccess("chat-script", "chat.two@example.com").userId,
+    store.gatewayAccountAccess("chat-script", "chat.two@example.com")!.userId,
     chat.userId,
   );
   assert.deepEqual(
