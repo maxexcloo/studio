@@ -5,12 +5,13 @@ import test from "node:test";
 
 import express from "express";
 
-import type {
-  QueueCancelAllResponse,
-  QueueResponse,
-  QueueRetryResponse,
-  QueueStatus,
-  UnfinishedJob,
+import {
+  type QueueCancelAllResponse,
+  type QueueResponse,
+  type QueueRetryResponse,
+  type QueueStatus,
+  type UnfinishedJob,
+  queueCursorHeader,
 } from "../../shared/queue.ts";
 import { failedQueueItem } from "../gallery/records.ts";
 import { openDatabase } from "../persistence/runtime.ts";
@@ -451,12 +452,12 @@ test("The queue hydrates full and changed results, drops deleted ones and logs o
     Object.assign(req, { studioAccount: { userId: "alice" } });
     next();
   });
-  const record = { id: "record", url: "/media/record.png", prompt: "a fox" };
+  const record = { id: "record", jobId: saved.id, url: "/media/record.png", prompt: "a fox" };
   registerQueueRoutes(app, {
     store,
     queue: new GenerationQueue(store, {} as never),
     ...unused,
-    media: (_ownerId, jobId) => (jobId === saved.id ? [record] : []),
+    media: (_ownerId, jobIds) => (jobIds.includes(saved.id) ? [record] : []),
     hasMedia: (item) => item.id !== deleted.id,
     failedItem: failedQueueItem,
   });
@@ -465,8 +466,9 @@ test("The queue hydrates full and changed results, drops deleted ones and logs o
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/queue`;
   try {
     const log = t.mock.method(console, "log", () => {});
-    t.mock.timers.enable({ apis: ["setTimeout"] });
-    const { jobs } = (await (await fetch(base)).json()) as QueueResponse;
+    t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+    const response = await fetch(base);
+    const { jobs } = (await response.json()) as QueueResponse;
     const shown = new Map(jobs.map((job) => [job.id, job]));
     assert.deepEqual(shown.get(saved.id)?.items, [record]);
     assert.deepEqual(shown.get(saved.id)?.outputs, []);
@@ -486,6 +488,27 @@ test("The queue hydrates full and changed results, drops deleted ones and logs o
       jobs.map((job) => job.id),
     );
 
+    const since = response.headers.get(queueCursorHeader);
+    assert.ok(since);
+    const changes = (cursor: string) => fetch(`${base}?since=${encodeURIComponent(cursor)}`);
+    // Two writes after the initial snapshot, all at the same wall-clock time.
+    store.save({ ...saved, reason: "First" });
+    store.save({ ...bare, reason: "Second" });
+    const changed = await changes(since);
+    const changedJobs = ((await changed.json()) as QueueResponse).jobs;
+    assert.deepEqual(
+      new Map(changedJobs.map(({ id, reason }) => [id, reason])),
+      new Map([
+        [saved.id, "First"],
+        [bare.id, "Second"],
+      ]),
+    );
+    const next = changed.headers.get(queueCursorHeader);
+    assert.ok(next);
+    const idle = (await (await changes(next)).json()) as QueueResponse;
+    assert.deepEqual(idle.jobs, []);
+    assert.deepEqual(idle.ids, delta.ids);
+
     assert.equal(log.mock.callCount(), 0);
     t.mock.timers.tick(60_000);
     assert.equal(log.mock.callCount(), 1);
@@ -497,10 +520,10 @@ test("The queue hydrates full and changed results, drops deleted ones and logs o
     assert.deepEqual(
       { requests, deltaRequests, listedJobs, returnedJobs },
       {
-        requests: 2,
-        deltaRequests: 1,
-        listedJobs: 8,
-        returnedJobs: 4,
+        requests: 4,
+        deltaRequests: 3,
+        listedJobs: 16,
+        returnedJobs: 6,
       },
     );
     assert.deepEqual(Object.keys(timings), ["totalListMs", "totalHydrateMs", "totalJsonSendMs"]);
