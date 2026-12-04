@@ -587,6 +587,62 @@ test("Radiance dropping its accepted video ID lets the same job resume once with
   assert.deepEqual(submitted, [[id, "412"]]);
 });
 
+test("a disconnected Radiance image resumes under the same ID and seed after idle", async (t) => {
+  const store = new Store(openDatabase(":memory:"));
+  t.after(() => store.close());
+  const id = "image-worker-disconnected";
+  const body = bodyFor(id);
+  const job = store.enqueue(
+    "",
+    store.createSession("").id,
+    body,
+    "image",
+    undefined,
+    "worker:radiance",
+    id,
+  );
+  store.save({
+    ...job,
+    status: "running",
+    admittedAt: Date.now(),
+    providerJobId: `radiance-${id}`,
+  });
+  pending(id, body);
+  const client = new RadianceClient(worker.url, async (_url, init) => {
+    if (init.method === "POST")
+      throw new TypeError("fetch failed", { cause: { code: "EHOSTUNREACH" } });
+    return Response.json({ data: [] });
+  });
+  await runRadianceJob(id, body, worker, { store, client });
+  assert.equal(jobs.has(id), false);
+
+  let idle = false;
+  const submitted = [];
+  const queue = new GenerationQueue(
+    store,
+    createGenerationQueueAdapter({
+      jobs,
+      items: () => [],
+      recover: (job) => recoverRadianceJob(job, store, { idle: async () => idle }),
+      submitGeneration: async (job) => {
+        submitted.push([job.id, job.input.seed]);
+        return { status: 200, payload: {} };
+      },
+    }),
+  );
+  await queue.tick();
+  assert.deepEqual(submitted, []);
+  idle = true;
+  await queue.tick();
+  assert.deepEqual(submitted, [[id, body.seed]]);
+  assert.equal(store.job("", id).retried, true);
+
+  await runRadianceJob(id, body, worker, { store, client });
+  await queue.tick();
+  assert.equal(store.job("", id).status, "failed");
+  assert.deepEqual(submitted, [[id, body.seed]]);
+});
+
 test("a restarted Studio resumes an interrupted Radiance image under the same ID after idle", async (t) => {
   const store = new Store(openDatabase(":memory:"));
   t.after(() => store.close());
