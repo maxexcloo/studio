@@ -8,8 +8,8 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
-import { fixtureObjectInfo, startFakeComfy } from "./fixtures/fake-comfy.js";
-import { testVideoProfile, writeTestWorkflows } from "./fixtures/test-workflows.js";
+import { fixtureObjectInfo, startFakeComfy } from "./fixtures/fake-comfy.ts";
+import { testVideoProfile, writeTestWorkflows } from "./fixtures/test-workflows.ts";
 
 // The real server, started the way the launcher starts it, against a stand-in
 // ComfyUI that answers with a synthetic /object_info (fixtures/) plus one model.

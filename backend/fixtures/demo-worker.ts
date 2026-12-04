@@ -6,17 +6,17 @@
 
 import sharp from "sharp";
 
-import { fixtureObjectInfo, startFakeComfy } from "./fake-comfy.js";
-import { testImageProfile, testVideoProfile, writeTestWorkflows } from "./test-workflows.js";
+import { fixtureObjectInfo, startFakeComfy } from "./fake-comfy.ts";
+import { testImageProfile, testVideoProfile, writeTestWorkflows } from "./test-workflows.ts";
 
-export async function startDemoWorker(dataDir, { hold = false } = {}) {
+export async function startDemoWorker(dataDir: string, { hold = false } = {}) {
   writeTestWorkflows(dataDir);
   const objectInfo = fixtureObjectInfo();
   objectInfo.CheckpointLoaderSimple.input.required.ckpt_name[0] = [
     testImageProfile.studio.defaults.model,
     testVideoProfile.studio.defaults.model,
   ];
-  const outputFiles = new Map();
+  const outputFiles = new Map<string, Buffer>();
   const worker = await startFakeComfy({
     objectInfo,
     outputFiles,

@@ -62,7 +62,7 @@ const environment: NodeJS.ProcessEnv = {
 };
 // A fake ComfyUI that finishes every run with a plain picture, in place of a GPU worker.
 const demoWorker = values.demo
-  ? await (await import("./backend/fixtures/demo-worker.js")).startDemoWorker(dataDir)
+  ? await (await import("./backend/fixtures/demo-worker.ts")).startDemoWorker(dataDir)
   : undefined;
 if (demoWorker)
   environment.STUDIO_WORKERS = JSON.stringify([

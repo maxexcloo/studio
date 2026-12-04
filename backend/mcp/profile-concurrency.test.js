@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { temporaryFolder } from "../fixtures/temporary.js";
+import { temporaryFolder } from "../fixtures/temporary.ts";
 
 const dataDir = temporaryFolder("studio-mcp-profile-concurrency-runtime-");
 process.env.STUDIO_DATA_DIR = dataDir;

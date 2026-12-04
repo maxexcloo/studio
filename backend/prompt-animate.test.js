@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createAssistant } from "./assistant.ts";
-import { temporaryFolder } from "./fixtures/temporary.js";
-import { seedUncensoredStyles } from "./fixtures/uncensored-styles.js";
+import { temporaryFolder } from "./fixtures/temporary.ts";
+import { seedUncensoredStyles } from "./fixtures/uncensored-styles.ts";
 import { loadMcpPrompting } from "./mcp/prompting.ts";
 import {
   animateClip,

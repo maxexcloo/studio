@@ -10,8 +10,8 @@ import {
   validDraftGuide,
 } from "./assistant.ts";
 import { writerGuide } from "./domain/writing-standard.ts";
-import { temporaryFolder } from "./fixtures/temporary.js";
-import { seedUncensoredStyles } from "./fixtures/uncensored-styles.js";
+import { temporaryFolder } from "./fixtures/temporary.ts";
+import { seedUncensoredStyles } from "./fixtures/uncensored-styles.ts";
 import { flux3Upsampler } from "./prompt-upsamplers.ts";
 import {
   createThinkFilter,

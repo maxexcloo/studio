@@ -17,17 +17,16 @@ test("guessing: a few free tries, then doubling lockouts, one try at a time, and
   assert.equal((await limiter.attempt("192.168.1.41", false, wrong)).reason, "wrong");
   for (let index = 0; index < 20; index += 1)
     assert.equal((await limiter.attempt("127.0.0.1", true, wrong)).retryAfterMs, 0);
-  assert.equal(
-    (await limiter.attempt("127.0.0.1", true, () => Promise.resolve("key"))).value,
-    "key",
-  );
+  const trusted = await limiter.attempt("127.0.0.1", true, () => Promise.resolve("key"));
+  assert.ok(trusted.ok);
+  assert.equal(trusted.value, "key");
   // Parallel guesses from one address: only one is checked.
-  let release;
+  let release!: (value: boolean) => void;
   const slow = limiter.attempt(
     "192.168.1.60",
     false,
     () =>
-      new Promise((resolve) => {
+      new Promise<boolean>((resolve) => {
         release = resolve;
       }),
   );

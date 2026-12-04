@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { startFakeComfy } from "./fixtures/fake-comfy.js";
-import { temporaryFolder } from "./fixtures/temporary.js";
-import { writeTestWorkflows } from "./fixtures/test-workflows.js";
+import { startFakeComfy } from "./fixtures/fake-comfy.ts";
+import { temporaryFolder } from "./fixtures/temporary.ts";
+import { writeTestWorkflows } from "./fixtures/test-workflows.ts";
 
 // A whole run against a stand-in ComfyUI: the graph is queued, progress
 // arrives over the socket (Node 22+, where WebSocket is built in; Node 20
@@ -19,7 +19,7 @@ process.env.STUDIO_DATA_DIR = temporaryFolder("studio-run-", async () => {
 });
 writeTestWorkflows(process.env.STUDIO_DATA_DIR);
 const { jobs, runJob } = await import("./jobs.ts");
-const { setGallery, gallery: galleryRows } = await import("./fixtures/gallery.js");
+const { setGallery, gallery: galleryRows } = await import("./fixtures/gallery.ts");
 const { makePendingItems } = await import("./gallery/records.ts");
 const { registerQueueRoutes } = await import("./domain/routes.ts");
 const { findDirectRoute } = await import("./domain/direct-route.ts");

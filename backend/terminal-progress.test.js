@@ -6,8 +6,8 @@ import test from "node:test";
 
 import sharp from "sharp";
 
-import { startFakeComfy } from "./fixtures/fake-comfy.js";
-import { writeTestWorkflows } from "./fixtures/test-workflows.js";
+import { startFakeComfy } from "./fixtures/fake-comfy.ts";
+import { writeTestWorkflows } from "./fixtures/test-workflows.ts";
 
 const fake = await startFakeComfy();
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-terminal-progress-"));
@@ -48,7 +48,7 @@ globalThis.fetch = async (url, options = {}) => {
   return nativeFetch(url, options);
 };
 const { jobs, runJob } = await import("./jobs.ts");
-const { setGallery, gallery: galleryRows } = await import("./fixtures/gallery.js");
+const { setGallery, gallery: galleryRows } = await import("./fixtures/gallery.ts");
 const { makePendingItems } = await import("./gallery/records.ts");
 test.after(async () => {
   releaseCleanup();

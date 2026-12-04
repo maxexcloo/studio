@@ -6,7 +6,7 @@ import test from "node:test";
 
 import sharp from "sharp";
 
-import { temporaryFolder } from "../fixtures/temporary.js";
+import { temporaryFolder } from "../fixtures/temporary.ts";
 
 const outputDir = temporaryFolder("studio-output-");
 process.env.STUDIO_MEDIA_DIR = outputDir;
@@ -18,7 +18,7 @@ const {
   removeGalleryItems,
   replaceGalleryJob,
 } = await import("./store.ts");
-const { setGallery } = await import("../fixtures/gallery.js");
+const { setGallery } = await import("../fixtures/gallery.ts");
 const { generationSettings, makePendingItems } = await import("./records.ts");
 
 test("the saved seed keeps zero and marks an unset seed Random", () => {

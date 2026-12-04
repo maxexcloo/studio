@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import type { QueueJob } from "../../shared/queue.ts";
 const { startDemoWorker } = await import(
-  new URL("../fixtures/demo-worker.js", import.meta.url).href
+  new URL("../fixtures/demo-worker.ts", import.meta.url).href
 );
 
 const projectRoot = fileURLToPath(new URL("../../", import.meta.url));

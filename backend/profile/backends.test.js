@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { runBackend } from "../../shared/profiles.ts";
-import { startFakeComfy } from "../fixtures/fake-comfy.js";
+import { startFakeComfy } from "../fixtures/fake-comfy.ts";
 import { radianceInfo } from "../providers/radiance.ts";
 import { reloadWorkers } from "../workers.ts";
 

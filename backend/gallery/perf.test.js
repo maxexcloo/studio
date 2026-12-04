@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { temporaryFolder } from "../fixtures/temporary.js";
+import { temporaryFolder } from "../fixtures/temporary.ts";
 
 const outputDir = temporaryFolder("studio-output-");
 process.env.STUDIO_MEDIA_DIR = outputDir;
@@ -27,7 +27,7 @@ const {
   visibleGenerationItems,
 } = await import("./store.ts");
 const { readGalleryRows } = await import("../fixtures/gallery-rows.ts");
-const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.js");
+const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.ts");
 
 const output = (name, subfolder = "") => ({
   id: name,

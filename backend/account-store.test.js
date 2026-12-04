@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { temporaryFolder } from "./fixtures/temporary.js";
+import { temporaryFolder } from "./fixtures/temporary.ts";
 
 const temporary = temporaryFolder("studio-account-store-");
 process.env.STUDIO_DATA_DIR = path.join(temporary, "data");

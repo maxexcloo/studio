@@ -7,14 +7,14 @@ import test, { after } from "node:test";
 
 import express from "express";
 
-import { temporaryFolder } from "../fixtures/temporary.js";
+import { temporaryFolder } from "../fixtures/temporary.ts";
 
 const temporary = temporaryFolder("studio-account-export-");
 const output = path.join(temporary, "output");
 process.env.STUDIO_DATA_DIR = path.join(temporary, "data");
 process.env.STUDIO_MEDIA_DIR = output;
 process.env.STUDIO_MULTI_USER = "1";
-const { setGallery } = await import("../fixtures/gallery.js");
+const { setGallery } = await import("../fixtures/gallery.ts");
 const { accountOutputSubfolder } = await import("../account-ownership.ts");
 const { exportFilename, sendGalleryExport } = await import("./export.ts");
 const { registerGalleryHistoryRoutes } = await import("./routes.ts");
