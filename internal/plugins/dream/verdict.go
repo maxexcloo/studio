@@ -131,7 +131,7 @@ func (s *service) verdict(w http.ResponseWriter, r *http.Request, a store.Accoun
 		if variation != 0 {
 			s.Publish(a.ID, "card", map[string]any{"id": variation, "status": "pending"})
 		}
-		s.signal()
+		s.signal(a.ID)
 		w.WriteHeader(204)
 	}
 }
@@ -239,7 +239,7 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 			s.Publish(a.ID, "card", map[string]any{"id": child, "status": "withdrawn"})
 		}
 		s.Publish(a.ID, "card", map[string]any{"id": id, "status": "ready", "tasteChanged": true, "galleryRemoved": galleryRemoved})
-		s.signal()
+		s.signal(a.ID)
 		w.WriteHeader(204)
 	}
 }
@@ -277,7 +277,7 @@ func (s *service) retry(w http.ResponseWriter, r *http.Request, a store.Account)
 		for _, id := range changed {
 			s.Publish(a.ID, "card", map[string]any{"id": id, "status": "pending"})
 		}
-		s.signal()
+		s.signal(a.ID)
 		w.WriteHeader(204)
 	}
 }

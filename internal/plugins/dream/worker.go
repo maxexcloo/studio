@@ -6,12 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"math/rand/v2"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugins/taste"
@@ -27,26 +25,14 @@ const (
 	failed       = "failed"
 )
 
+var errRetry = errors.New("retry Studio Dream when Radiance returns")
+
 func (s *service) worker(ctx context.Context) {
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
-	for {
-		if ctx.Err() != nil {
-			return
-		}
-		s.refill(ctx)
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		case <-s.wake:
-		}
-	}
+	s.run(ctx, s.startup, s.step)
 }
 
-func (s *service) refill(ctx context.Context) {
-	var accounts []int64
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+func (s *service) startup(ctx context.Context) error {
+	return s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT a.account_id FROM dream_accounts a WHERE a.paused=0 OR EXISTS
 			(SELECT 1 FROM dream_cards c WHERE c.account_id=a.account_id AND c.status='generating')`)
 		if err != nil {
@@ -58,33 +44,15 @@ func (s *service) refill(ctx context.Context) {
 			if err := rows.Scan(&id); err != nil {
 				return err
 			}
-			accounts = append(accounts, id)
+			s.signal(id)
 		}
 		return rows.Err()
 	})
-	if err != nil {
-		if ctx.Err() == nil {
-			slog.Warn("Read Dream accounts", "error", err)
-		}
-		return
-	}
-	var wg sync.WaitGroup
-	limit := make(chan struct{}, 4)
-	for _, id := range accounts {
-		select {
-		case limit <- struct{}{}:
-		case <-ctx.Done():
-			wg.Wait()
-			return
-		}
-		wg.Go(func() {
-			defer func() { <-limit }()
-			if err := s.step(ctx, id); err != nil && !errors.Is(err, errConflict) && ctx.Err() == nil {
-				slog.Warn("Refresh Dream", "account", id, "error", err)
-			}
-		})
-	}
-	wg.Wait()
+}
+
+func (s *service) limited(ctx context.Context, id, version int64, message string) error {
+	s.schedule(id, time.Now().UTC().Truncate(24*time.Hour).Add(24*time.Hour))
+	return s.transition(ctx, id, version, quotaReached, message)
 }
 
 func (s *service) transition(ctx context.Context, id int64, version int64, status, message string) error {
@@ -203,7 +171,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		format = pending.Format
 	}
 	if allowance.Used+members(format) > allowance.Limit {
-		return s.transition(ctx, id, state.Version, quotaReached, "Today’s Dream quota cannot fit another "+format+" card")
+		return s.limited(ctx, id, state.Version, "Today’s Dream quota cannot fit another "+format+" card")
 	}
 	if ready >= bufferSize {
 		if state.Status == quotaReached {
@@ -213,7 +181,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
-		return s.transition(ctx, id, state.Version, offline, "Radiance’s model catalogue is unavailable")
+		return errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "Radiance’s model catalogue is unavailable"))
 	}
 	kind := state.Kind
 	if pending.ID != 0 {
@@ -270,7 +238,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return nil
 	})
 	if errors.Is(err, errQuota) {
-		return s.transition(ctx, id, state.Version, quotaReached, err.Error())
+		return s.limited(ctx, id, state.Version, err.Error())
 	}
 	if errors.Is(err, errConflict) {
 		return nil
@@ -281,7 +249,6 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		return s.transition(ctx, id, state.Version, failed, "Studio could not admit the Dream generation")
 	}
-	s.Publish(id, "card", map[string]any{"id": pending.ID, "status": "generating"})
 	s.Publish(id, "card", map[string]any{"id": pending.ID, "status": "generating"})
 	status := learning
 	if strings.HasPrefix(pending.Reason, "Exploring") {

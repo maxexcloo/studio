@@ -48,6 +48,7 @@ type Contribution struct {
 	Defaults       queue.Defaults
 	Routes         []Route
 	Events         []string
+	Observe        map[string]func(int64, any)
 	Migrations     fs.FS
 	SettingsSchema json.RawMessage
 	Tools          map[string]Tool
@@ -110,6 +111,9 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 				return nil, fmt.Errorf("plugin %s registered duplicate tool %s", id, name)
 			}
 			services.Tools[name] = tool
+		}
+		for event, observe := range part.Observe {
+			hub.Observe(event, observe)
 		}
 		loaded[id] = part
 	}

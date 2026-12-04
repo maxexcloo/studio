@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -32,7 +33,7 @@ type settings struct {
 type service struct {
 	plugin.Services
 	settings
-	wake chan struct{}
+	scheduler
 }
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
@@ -52,10 +53,11 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if len(cfg.VideoModels) > 0 && cfg.VideoLimit <= 0 {
 		return plugin.Contribution{}, errors.New("video-daily-limit is required")
 	}
-	s := &service{Services: deps, settings: cfg, wake: make(chan struct{}, 1)}
+	s := &service{Services: deps, settings: cfg, scheduler: newScheduler()}
 	migrations, _ := fs.Sub(schema, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations, Events: []string{"state", "card", "quota"}, Tasks: []func(context.Context){s.worker},
+		Observe: map[string]func(int64, any){"job.done": s.jobFinished, "job.failed": s.jobFinished, "job.cancelled": s.jobFinished},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/state", Handler: s.access(s.state)},
 			{Method: "PUT", Path: "/settings", Handler: s.access(s.configure)},
@@ -99,10 +101,9 @@ func replyError(w http.ResponseWriter, err error) bool {
 	return false
 }
 
-func (s *service) signal() {
-	select {
-	case s.wake <- struct{}{}:
-	default:
+func (s *service) jobFinished(account int64, value any) {
+	if job, ok := value.(store.Job); ok && strings.HasPrefix(job.StagedSet, "dream:") {
+		s.signal(account)
 	}
 }
 

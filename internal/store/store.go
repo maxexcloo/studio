@@ -20,13 +20,17 @@ type Store struct {
 }
 
 func Open(ctx context.Context, path string) (*Store, error) {
+	return OpenWithDriver(ctx, path, "sqlite")
+}
+
+func OpenWithDriver(ctx context.Context, path, driver string) (*Store, error) {
 	path, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
 	}
 	dsn := url.URL{Scheme: "file", Path: path}
 	dsn.RawQuery = url.Values{"_pragma": {"foreign_keys(ON)", "busy_timeout(5000)", "synchronous(NORMAL)"}}.Encode()
-	return open(ctx, "sqlite", dsn.String())
+	return open(ctx, driver, dsn.String())
 }
 
 func open(ctx context.Context, driver, dsn string) (*Store, error) {

@@ -53,13 +53,14 @@ func (f *feed) disconnect(id string) {
 }
 
 type Hub struct {
-	mu     sync.Mutex
-	feeds  map[int64]*feed
-	closed bool
+	mu        sync.Mutex
+	feeds     map[int64]*feed
+	observers map[string][]func(int64, any)
+	closed    bool
 }
 
 func New() *Hub {
-	return &Hub{feeds: make(map[int64]*feed)}
+	return &Hub{feeds: make(map[int64]*feed), observers: make(map[string][]func(int64, any))}
 }
 
 // account is called with mu held.
@@ -72,6 +73,13 @@ func (h *Hub) account(id int64) *feed {
 	return f
 }
 
+// Observe registers a local consumer. Callbacks must return promptly and may publish later.
+func (h *Hub) Observe(kind string, notify func(int64, any)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.observers[kind] = append(h.observers[kind], notify)
+}
+
 func (h *Hub) Publish(account int64, kind string, value any) error {
 	data, err := json.Marshal(value)
 	if err != nil {
@@ -79,7 +87,6 @@ func (h *Hub) Publish(account int64, kind string, value any) error {
 	}
 	ev := Event{ID: rand.Text(), Type: kind, Data: data}
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	f := h.account(account)
 	if len(f.replay) < replayCount {
 		f.replay = append(f.replay, ev)
@@ -93,6 +100,11 @@ func (h *Hub) Publish(account int64, kind string, value any) error {
 		default:
 			f.disconnect(id)
 		}
+	}
+	notify := h.observers[kind]
+	h.mu.Unlock()
+	for _, observer := range notify {
+		observer(account, value)
 	}
 	return nil
 }

@@ -125,7 +125,7 @@ func (s *service) change(w http.ResponseWriter, r *http.Request, id int64, edit 
 	})
 	if replyError(w, err) {
 		s.Publish(id, "state", state)
-		s.signal()
+		s.signal(id)
 		plugin.JSON(w, 200, state)
 	}
 }
@@ -169,7 +169,7 @@ func (s *service) raise(w http.ResponseWriter, r *http.Request, a store.Account)
 	})
 	if replyError(w, err) {
 		s.Publish(id, "quota", map[string]any{"kind": input.Kind, "quota": q})
-		s.signal()
+		s.signal(id)
 		plugin.JSON(w, 200, q)
 	}
 }
