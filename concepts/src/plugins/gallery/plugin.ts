@@ -1,6 +1,7 @@
 import { definePlugin } from "@/core";
 
 export default definePlugin({
+  description: "Everything you made, with downloads",
   id: "gallery",
   itemActions: [
     {

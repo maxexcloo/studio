@@ -1,9 +1,8 @@
 import { useHost } from "@/core";
-import { Button, FormGroup, FormRow, Stack } from "@/kit";
+import { Button, FormGroup, FormRow, Stack, ThumbnailStrip } from "@/kit";
 import type { MediaItem } from "@/media/catalogue";
 
 import { editsOf, generationOf, lineageOf, settingsOf } from "./data";
-import { Strip } from "./Strip";
 
 import styles from "./Details.module.css";
 
@@ -21,6 +20,10 @@ export function Details({ item, onLeave, onSelect }: DetailsProps) {
   const lineage = lineageOf(item);
   const edits = editsOf(item);
 
+  const pick = (list: MediaItem[], position: number) => {
+    const next = list[position];
+    if (next) onSelect(next);
+  };
   const reuse = () => {
     host.setPrompt(generation.prompt);
     onLeave();
@@ -46,7 +49,12 @@ export function Details({ item, onLeave, onSelect }: DetailsProps) {
       {generation.items.length > 1 && (
         <FormGroup title={`This Set · ${generation.items.length} Results`}>
           <div className={styles.strip}>
-            <Strip current={item} items={generation.items} label="Set" onSelect={onSelect} />
+            <ThumbnailStrip
+              index={generation.items.indexOf(item)}
+              items={generation.items}
+              label="Set"
+              onIndexChange={(position) => pick(generation.items, position)}
+            />
           </div>
         </FormGroup>
       )}
@@ -55,7 +63,12 @@ export function Details({ item, onLeave, onSelect }: DetailsProps) {
           {lineage.length > 0 && <FormRow detail="Made from these, oldest first" label="Lineage" />}
           {lineage.length > 0 && (
             <div className={styles.strip}>
-              <Strip items={lineage} label="Lineage" onSelect={onSelect} />
+              <ThumbnailStrip
+                index={-1}
+                items={lineage}
+                label="Lineage"
+                onIndexChange={(position) => pick(lineage, position)}
+              />
             </div>
           )}
           {edits.length > 0 && (
@@ -63,7 +76,12 @@ export function Details({ item, onLeave, onSelect }: DetailsProps) {
           )}
           {edits.length > 0 && (
             <div className={styles.strip}>
-              <Strip items={edits} label="Made From This" onSelect={onSelect} />
+              <ThumbnailStrip
+                index={-1}
+                items={edits}
+                label="Made From This"
+                onIndexChange={(position) => pick(edits, position)}
+              />
             </div>
           )}
         </FormGroup>

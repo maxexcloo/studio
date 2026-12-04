@@ -1,14 +1,5 @@
-.media {
-  block-size: 100%;
-  inline-size: 100%;
-}
-
-/* A selected toggle (Like) shows its state in colour; the kit has no pressed IconButton yet. */
-.toggle[data-on] [data-tone] {
-  color: var(--color-danger);
-}
-
-@media (width >= 1024px) {
+/* The kit Viewer's panel shows details here, so the Details button steps aside. */
+@media (width >= 900px), (orientation: landscape) and (height <= 500px) {
   .narrow {
     display: none;
   }

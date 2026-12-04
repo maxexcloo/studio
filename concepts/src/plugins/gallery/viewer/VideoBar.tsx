@@ -1,58 +1,46 @@
 import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
 
-import { Button, IconButton } from "@/kit";
+import { Button, IconToggle, toast } from "@/kit";
 
 import styles from "./VideoBar.module.css";
 
 type VideoBarProps = {
-  /** Re-reads the active video whenever this changes. */
+  /** Re-reads the video whenever the active item changes. */
   itemId: string;
-  notify: (message: string) => void;
-  /** The element holding the Stage, searched for the active slide's video. */
-  scope: RefObject<HTMLElement | null>;
+  onSoundChange: (sound: boolean) => void;
+  sound: boolean;
+  /** The active slide's video, passed to its Media as `videoRef`. */
+  video: RefObject<HTMLVideoElement | null>;
 };
 
-const activeVideo = (scope: HTMLElement | null) =>
-  scope?.querySelector<HTMLVideoElement>(
-    "[aria-roledescription='slide']:not([aria-hidden]) video",
-  ) ?? null;
-
-/** Play, pause, sound, a scrubbable progress line and frame capture for the active video. */
-export function VideoBar({ itemId, notify, scope }: VideoBarProps) {
+/** Play, sound, a scrubbable progress line and frame capture for the active video. */
+export function VideoBar({ itemId, onSoundChange, sound, video }: VideoBarProps) {
   const fill = useRef<HTMLSpanElement>(null);
-  const video = useRef<HTMLVideoElement | null>(null);
+  // The element as last subscribed to, so scrubbing writes to a ref this bar owns.
+  const subscribed = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(true);
-  const [muted, setMuted] = useState(true);
 
   useEffect(() => {
-    let element: HTMLVideoElement | null = null;
+    const element = video.current;
+    subscribed.current = element;
+    if (!element) return;
     const progress = () => {
-      const ratio = element?.duration ? element.currentTime / element.duration : 0;
+      const ratio = element.duration ? element.currentTime / element.duration : 0;
       fill.current?.style.setProperty("scale", `${ratio} 1`);
     };
-    const play = () => setPlaying(true);
-    const pause = () => setPlaying(false);
-    // The Stage mounts the slide's video in the same commit, so read it on the next frame.
-    const frame = requestAnimationFrame(() => {
-      element = activeVideo(scope.current);
-      video.current = element;
-      if (!element) return;
-      element.muted = muted;
-      element.addEventListener("timeupdate", progress);
-      element.addEventListener("play", play);
-      element.addEventListener("pause", pause);
-      setPlaying(!element.paused);
-    });
+    const sync = () => setPlaying(!element.paused);
+    element.addEventListener("timeupdate", progress);
+    element.addEventListener("play", sync);
+    element.addEventListener("pause", sync);
     return () => {
-      cancelAnimationFrame(frame);
-      element?.removeEventListener("timeupdate", progress);
-      element?.removeEventListener("play", play);
-      element?.removeEventListener("pause", pause);
+      element.removeEventListener("timeupdate", progress);
+      element.removeEventListener("play", sync);
+      element.removeEventListener("pause", sync);
     };
-  }, [itemId, muted, scope]);
+  }, [itemId, video]);
 
   const seek = (event: PointerEvent<HTMLDivElement>) => {
-    const element = video.current;
+    const element = subscribed.current;
     if (!element?.duration) return;
     const rect = event.currentTarget.getBoundingClientRect();
     element.currentTime = ((event.clientX - rect.left) / rect.width) * element.duration;
@@ -60,18 +48,14 @@ export function VideoBar({ itemId, notify, scope }: VideoBarProps) {
 
   return (
     <div className={styles.bar}>
-      {playing ? (
-        <IconButton
-          icon="pause"
-          label="Pause"
-          onPress={() => video.current?.pause()}
-          tone="media"
-        />
-      ) : (
-        <Button onPress={() => void video.current?.play()} variant="plain">
-          Play
-        </Button>
-      )}
+      <IconToggle
+        icon="play"
+        isSelected={playing}
+        label="Play"
+        onChange={(play) => (play ? void video.current?.play() : video.current?.pause())}
+        selectedIcon="pause"
+        tone="media"
+      />
       <div
         aria-label="Seek"
         className={styles.track}
@@ -86,10 +70,18 @@ export function VideoBar({ itemId, notify, scope }: VideoBarProps) {
           <span className={styles.fill} ref={fill} />
         </span>
       </div>
-      <Button onPress={() => setMuted(!muted)} variant="plain">
-        {muted ? "Sound Off" : "Sound On"}
-      </Button>
-      <Button onPress={() => notify("Frame captured and saved to Gallery")} variant="plain">
+      <IconToggle
+        icon="muted"
+        isSelected={sound}
+        label="Sound"
+        onChange={onSoundChange}
+        selectedIcon="sound"
+        tone="media"
+      />
+      <Button
+        onPress={() => toast({ kind: "success", title: "Frame captured and saved to Gallery" })}
+        variant="plain"
+      >
         Frame
       </Button>
     </div>

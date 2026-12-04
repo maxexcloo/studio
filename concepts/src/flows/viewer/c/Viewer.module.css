@@ -1,10 +1,14 @@
 .media {
+  align-items: center;
   block-size: 100%;
+  container-type: size;
+  display: flex;
   inline-size: 100%;
+  justify-content: center;
   position: relative;
 }
 
-/* Holding the media shows what it was made from in its place until the next tap. */
+/* While Made From is held, what the item was made from shows in its place. */
 .peek {
   align-items: center;
   animation: swap var(--duration-fast) var(--ease-standard) both;
@@ -22,17 +26,9 @@
   }
 }
 
-.versions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.toggle[data-on] [data-tone] {
-  color: var(--color-danger);
-}
-
-.narrow {
+.versions,
+.narrow,
+.wide {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -44,12 +40,16 @@
   gap: var(--space-5);
 }
 
-.aside [role="toolbar"] {
-  justify-content: flex-start;
+/* Beside the media the panel holds the versions and prompt, so the bar's copy steps aside;
+   below the media (portrait phones) the bar keeps them and the panel shows details only. */
+@media (width >= 900px), (orientation: landscape) and (height <= 500px) {
+  .narrow {
+    display: none;
+  }
 }
 
-@media (width >= 1024px) {
-  .narrow {
+@media not ((width >= 900px) or ((orientation: landscape) and (height <= 500px))) {
+  .wide {
     display: none;
   }
 }

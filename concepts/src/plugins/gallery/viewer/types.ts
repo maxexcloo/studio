@@ -10,11 +10,11 @@ export type Library = {
 /** What the gallery hands a viewer concept. */
 export type ViewerProps = {
   index: number;
+  isOpen: boolean;
   items: MediaItem[];
   library: Library;
-  notify: (message: string, undo?: () => void) => void;
-  onClosed: () => void;
   onIndexChange: (index: number) => void;
-  /** The gallery tile for an item, once scrolled into view. */
-  origin: (item: MediaItem) => HTMLElement | null;
+  onOpenChange: (open: boolean) => void;
+  /** The gallery tile's rect for an index, scrolled into view (Grid's `reveal`). */
+  origin: (index: number) => DOMRect | undefined;
 };
