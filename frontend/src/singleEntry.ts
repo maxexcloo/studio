@@ -4,6 +4,15 @@ const key = "studio-history";
 /** How many left locations Back can return to. */
 const kept = 50;
 
+export function isIosStandalone() {
+  return (
+    (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+    (matchMedia("(display-mode: standalone)").matches &&
+      (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)))
+  );
+}
+
 /**
  * Keeps the app in one browser history entry: pushes replace it and remember the location they
  * left, and going back replaces it with a remembered one, so Studio's own Back still works but

@@ -284,6 +284,59 @@ test("An ordinary account imports a Reddit post From URL with retry and partial 
   expect(requests).toEqual([{ url }, { url }]);
 });
 
+test("Redlib Back restores the previous page without browser history in the installed app", async ({
+  baseURL,
+  page,
+}) => {
+  await fixtures(page);
+  await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+  const origin = "https://redlib.example.test";
+  const studio = new URL(baseURL!).origin;
+  await page.route("**/api/accounts/status", (route) =>
+    route.fulfill({ json: { mode: "single-user", redlibEmbedUrl: origin, redlibUrl: origin } }),
+  );
+  await page.context().route(`${origin}/**`, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    return route.fulfill({
+      contentType: "text/html",
+      body:
+        path === "/r/alpine/hot"
+          ? "<h1>Alpine</h1>"
+          : `<h1>Front Page</h1><a href="/r/alpine/hot">Alpine</a><script>
+            if (window.name === "studio-redlib-single-entry") {
+              const link = document.querySelector("a");
+              link.onclick = click => {
+                click.preventDefault();
+                parent.postMessage({
+                  type: "studio:redlib:navigate",
+                  path: link.pathname,
+                  from: location.pathname,
+                  scroll: 0
+                }, ${JSON.stringify(studio)});
+              };
+            }
+          </script>`,
+    });
+  });
+  await page.goto("/images?redlib=%2F");
+  const frame = page.frameLocator('iframe[title="Redlib"]');
+  const back = page.getByRole("dialog", { name: "Browse Reddit" }).getByRole("button", {
+    name: "Back",
+    exact: true,
+  });
+  const depth = await page.evaluate(() => history.length);
+  const alpine = frame.getByRole("link", { name: "Alpine" });
+  expect(await alpine.evaluate(() => window.name)).toBe("studio-redlib-single-entry");
+  await alpine.click();
+  await expect(frame.getByRole("heading", { name: "Alpine" })).toBeVisible();
+  await expect(back).toBeVisible();
+  expect(await page.evaluate(() => history.length)).toBe(depth);
+  await back.click();
+  await expect(frame.getByRole("heading", { name: "Front Page" })).toBeVisible();
+  await expect(back).toHaveCount(0);
+  expect(await page.evaluate(() => history.length)).toBe(depth);
+});
+
 test("Redlib imports the post selected in its private frame after an explicit action", async ({
   baseURL,
   isMobile,

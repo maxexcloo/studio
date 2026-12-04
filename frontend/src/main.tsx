@@ -16,7 +16,7 @@ import {
 import { failure } from "./api";
 import { App } from "./App";
 import { useAppearancePreference } from "./features/settings/accountPreferences";
-import { singleEntry } from "./singleEntry";
+import { isIosStandalone, singleEntry } from "./singleEntry";
 import { AppearanceProvider } from "./ui/Appearance";
 import "./ui/popupClicks";
 import { RootErrorBoundary } from "./ui/RootErrorBoundary";
@@ -102,11 +102,7 @@ function AppNotifications() {
   );
 }
 const standalone = matchMedia("(display-mode: standalone)").matches;
-const iosStandalone =
-  (navigator as Navigator & { standalone?: boolean }).standalone === true ||
-  (standalone &&
-    (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)));
+const iosStandalone = isIosStandalone();
 if (standalone || iosStandalone) document.documentElement.dataset.standalone = "";
 
 // Keep iOS history gestures from taking over Studio's swipes.

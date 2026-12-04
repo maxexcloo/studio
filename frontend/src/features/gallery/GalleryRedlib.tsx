@@ -12,6 +12,7 @@ import {
   useComputedColorScheme,
 } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { ChevronLeft } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 
@@ -40,6 +41,7 @@ import {
   redlibViewed,
 } from "../../../../shared/redlib";
 import { post } from "../../api";
+import { isIosStandalone } from "../../singleEntry";
 import { menuWidth } from "../../theme";
 import { BrowserFrame } from "../../ui/BrowserFrame";
 import { type BrowserList, BrowserLists } from "../../ui/BrowserLists";
@@ -67,6 +69,13 @@ type PostInspection = {
   recreatable: boolean;
   metadata: "present" | "not-found" | "unavailable";
   checked: number;
+};
+
+type RedlibPage = {
+  path: string;
+  feedId?: string;
+  subredditFeed?: string;
+  scroll?: number;
 };
 
 function inspectPost(url: string, checkMetadata: boolean) {
@@ -142,13 +151,14 @@ export function GalleryRedlib({
   const frame = useRef<HTMLIFrameElement>(null);
   const addDialog = useId();
   const phone = usePhone();
+  const singleEntry = isIosStandalone();
   const [views, setViews] = useRemembered("redlibViews", redlibDefaultViews);
   // The page the frame loads; each load is a new frame, so Refresh reloads the page shown.
-  const [load, setLoad] = useState<{ path: string; key: number; subredditFeed?: string }>(() => ({
+  const [load, setLoad] = useState<RedlibPage & { key: number; trail: RedlibPage[] }>(() => ({
     path: redlibViewed(initialPath, views),
     key: 0,
+    trail: [],
   }));
-  const [feedId, setFeedId] = useState<string>();
   const [query, setQuery] = useState("");
   const [postId, setPost] = useState<string>();
   const [currentPath, setCurrentPath] = useState<string>();
@@ -163,7 +173,7 @@ export function GalleryRedlib({
   const preferences = useQuery(preferencesQuery);
   const feeds = preferences.data?.preferences.redlibFeeds ?? [];
   const save = useSavePreferences(undefined, true);
-  const selected = feeds.find(({ id }) => id === feedId);
+  const selected = feeds.find(({ id }) => id === load.feedId);
   let path: string | undefined;
   let linkError: string | undefined;
   try {
@@ -263,19 +273,43 @@ export function GalleryRedlib({
   const sendLook = () => {
     const element = frame.current;
     if (!element) return;
+    if (singleEntry)
+      element.contentWindow?.postMessage(
+        { type: "studio:redlib:single-entry", scroll: load.scroll },
+        origin,
+      );
     void redlibLook(element, views).then((look) =>
       element.contentWindow?.postMessage({ type: "studio:redlib:identify", site, ...look }, origin),
     );
   };
   const nameUsed = feeds.some((feed) => feed.name.toLowerCase() === feedName.toLowerCase());
-  const navigate = (next: string, subredditFeed?: string) => {
-    setLoad((last) => ({ path: next, key: last.key + 1, subredditFeed }));
+  const navigate = (next: string, subredditFeed?: string, feedId = load.feedId) => {
+    setLoad((last) => ({
+      path: next,
+      key: last.key + 1,
+      feedId,
+      subredditFeed,
+      trail:
+        singleEntry && next !== pagePath
+          ? [
+              ...last.trail,
+              { path: pagePath, feedId: last.feedId, subredditFeed: last.subredditFeed },
+            ]
+          : last.trail,
+    }));
+    setPost(undefined);
+    setCurrentPath(undefined);
+  };
+  const back = () => {
+    setLoad((last) => {
+      const previous = last.trail.at(-1);
+      return previous ? { ...previous, key: last.key + 1, trail: last.trail.slice(0, -1) } : last;
+    });
     setPost(undefined);
     setCurrentPath(undefined);
   };
   const browse = (id: string) => {
-    setFeedId(id);
-    navigate(redlibViewed(feeds.find((feed) => feed.id === id)?.path ?? "/", views));
+    navigate(redlibViewed(feeds.find((feed) => feed.id === id)?.path ?? "/", views), undefined, id);
   };
   // Feeds of several subreddits are lists of their own; single subreddits and users list together.
   const byName = (a: RedlibFeed, b: RedlibFeed) => a.name.localeCompare(b.name);
@@ -363,9 +397,27 @@ export function GalleryRedlib({
 
   useEffect(() => {
     const identify = ({ origin: sender, source, data }: MessageEvent) => {
+      if (sender !== origin || source !== frame.current?.contentWindow) return;
+      if (singleEntry && data?.type === "studio:redlib:navigate") {
+        const path = redlibPagePath(data.path);
+        const from = redlibPagePath(data.from);
+        if (!path || !from || path === from) return;
+        const scroll = Number.isFinite(data.scroll) ? Math.max(0, data.scroll) : undefined;
+        setLoad((last) => ({
+          path,
+          key: last.key + 1,
+          feedId: last.feedId,
+          subredditFeed: last.subredditFeed,
+          trail: [
+            ...last.trail,
+            { path: from, feedId: last.feedId, subredditFeed: last.subredditFeed, scroll },
+          ],
+        }));
+        setPost(undefined);
+        setCurrentPath(undefined);
+        return;
+      }
       if (
-        sender !== origin ||
-        source !== frame.current?.contentWindow ||
         data?.type !== "studio:redlib:post" ||
         (data.postId !== null && !redlibPostId(data.postId))
       )
@@ -375,7 +427,7 @@ export function GalleryRedlib({
     };
     window.addEventListener("message", identify);
     return () => window.removeEventListener("message", identify);
-  }, [origin]);
+  }, [origin, singleEntry]);
 
   const saveFeeds = (next: RedlibFeed[], onSuccess?: () => void, previous = feeds) =>
     save.mutate({ redlibFeeds: next, previousRedlibFeeds: previous }, { onSuccess });
@@ -409,31 +461,41 @@ export function GalleryRedlib({
       <BrowserFrame
         title="Browse Reddit"
         where={
-          subredditFeed ? (
-            <ViewMenu
-              label="Subreddits"
-              value={subreddit ? redlibSubredditFeed(subreddit).path : subredditFeed}
-              groups={[
-                [
-                  {
-                    value: subredditFeed,
-                    label:
-                      feeds.find((feed) => feed.path.toLowerCase() === subredditFeed.toLowerCase())
-                        ?.name ?? "All Subreddits",
-                  },
-                  ...redlibFeedSubreddits(subredditFeed)
-                    .sort()
-                    .map(redlibSubredditFeed)
-                    .map(({ name, path }) => ({ label: name, value: path })),
-                ],
-              ]}
-              onChange={(next) => navigate(redlibViewed(next, views), subredditFeed)}
-            />
-          ) : (
-            <Text fw={500} truncate>
-              {current?.name ?? placeName(place, Boolean(postId))}
-            </Text>
-          )
+          <>
+            {load.trail.length > 0 && (
+              <Tooltip label="Back">
+                <ActionIcon variant="subtle" color="gray" aria-label="Back" onClick={back}>
+                  <ChevronLeft size={18} />
+                </ActionIcon>
+              </Tooltip>
+            )}
+            {subredditFeed ? (
+              <ViewMenu
+                label="Subreddits"
+                value={subreddit ? redlibSubredditFeed(subreddit).path : subredditFeed}
+                groups={[
+                  [
+                    {
+                      value: subredditFeed,
+                      label:
+                        feeds.find(
+                          (feed) => feed.path.toLowerCase() === subredditFeed.toLowerCase(),
+                        )?.name ?? "All Subreddits",
+                    },
+                    ...redlibFeedSubreddits(subredditFeed)
+                      .sort()
+                      .map(redlibSubredditFeed)
+                      .map(({ name, path }) => ({ label: name, value: path })),
+                  ],
+                ]}
+                onChange={(next) => navigate(redlibViewed(next, views), subredditFeed)}
+              />
+            ) : (
+              <Text fw={500} truncate>
+                {current?.name ?? placeName(place, Boolean(postId))}
+              </Text>
+            )}
+          </>
         }
         search={{
           label: "Search Reddit",
@@ -598,6 +660,7 @@ export function GalleryRedlib({
           component="iframe"
           ref={frame}
           title="Redlib"
+          name={singleEntry ? "studio-redlib-single-entry" : undefined}
           src={new URL(load.path, origin).href}
           sandbox="allow-forms allow-same-origin allow-scripts allow-popups allow-popups-to-escape-sandbox"
           referrerPolicy="no-referrer"
@@ -627,8 +690,7 @@ export function GalleryRedlib({
             if (!path || linkError || !feedName || nameUsed || save.isPending) return;
             const feed = { id: crypto.randomUUID(), name: feedName, path };
             saveFeeds([...feeds, feed], () => {
-              setFeedId(feed.id);
-              navigate(redlibViewed(feed.path, views));
+              navigate(redlibViewed(feed.path, views), undefined, feed.id);
               setCreating(false);
             });
           }}
