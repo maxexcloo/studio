@@ -326,7 +326,6 @@ test("Redlib imports the post selected in its private frame after an explicit ac
         addEventListener("message", event => {
           if (event.source !== parent || event.origin !== ${JSON.stringify(studioOrigin)}
             || event.data?.type !== "studio:redlib:identify") return;
-          document.body.style.paddingBottom = event.data.theme["browser-room"];
           parent.postMessage({ type: "studio:redlib:post", postId: ${post ? '"alpine123"' : "null"}, path: location.pathname + location.search }, event.origin);
         });
       </script>`,
@@ -376,13 +375,14 @@ test("Redlib imports the post selected in its private frame after an explicit ac
       .find((child) => child.parentFrame() === page.mainFrame())
       ?.url();
   const firstFrame = await iframe.elementHandle();
-  // Redlib fills the body and receives the space its last post needs below Studio's controls.
+  // Studio lays out the controls below the frame so its last post can scroll into view.
   await expect
-    .poll(() => iframe.evaluate((element) => element.getBoundingClientRect().bottom / innerHeight))
-    .toBeGreaterThan(0.95);
-  await expect
-    .poll(() => frame.locator("body").evaluate((body) => parseFloat(body.style.paddingBottom)))
-    .toBeGreaterThan(0);
+    .poll(async () => {
+      const frameBox = (await iframe.boundingBox())!;
+      const controls = browser.getByRole("group", { name: "Browse Reddit Actions" });
+      return (await controls.boundingBox())!.y - (frameBox.y + frameBox.height);
+    })
+    .toBeGreaterThanOrEqual(0);
   await expect(browser.getByRole("link", { name: "Open Redlib in New Tab" })).toHaveCount(0);
   await page.evaluate(() =>
     window.postMessage({ type: "studio:redlib:post", postId: "elsewhere" }, window.location.origin),
