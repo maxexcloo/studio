@@ -109,12 +109,9 @@ export function ViewerDetails({
       >
         <Modal.Overlay />
         <Modal.Content {...swipe} aria-label={heading}>
+          {/* The trap returns to the editor trigger when it reactivates. */}
           <FocusTrap.InitialFocus
-            onFocus={() => {
-              const trigger = editTrigger.current;
-              editTrigger.current = null;
-              trigger?.focus({ preventScroll: true });
-            }}
+            onFocus={() => editTrigger.current?.focus({ preventScroll: true })}
           />
           <Modal.Header style={{ alignItems: "flex-start", touchAction: "none" }}>
             <Stack gap={4}>
