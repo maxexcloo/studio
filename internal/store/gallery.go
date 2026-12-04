@@ -26,7 +26,7 @@ type GalleryPosition struct {
 }
 
 func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter, cursor *GalleryPosition, limit int) ([]Media, error) {
-	where := []string{"account_id = ?", "(deleted_at IS NOT NULL) = ?"}
+	where := []string{"account_id = ?", "hidden = 0", "(deleted_at IS NOT NULL) = ?"}
 	args := []any{account, filter.Trash}
 	add := func(clause string, values ...any) {
 		where = append(where, clause)
@@ -56,7 +56,7 @@ func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter
 	if filter.Video != nil {
 		add(`(kind = 'video' OR (set_id <> '' AND EXISTS (
 			SELECT 1 FROM media AS video WHERE video.account_id = media.account_id AND video.set_id = media.set_id
-			AND video.kind = 'video' AND (video.deleted_at IS NOT NULL) = (media.deleted_at IS NOT NULL)
+			AND video.hidden = 0 AND video.kind = 'video' AND (video.deleted_at IS NOT NULL) = (media.deleted_at IS NOT NULL)
 		))) = ?`, *filter.Video)
 	}
 	if words := strings.Fields(filter.Search); len(words) > 0 {
@@ -88,7 +88,7 @@ func (s *Store) Versions(ctx context.Context, account, item int64) ([]Media, err
 			UNION
 			SELECT m.id FROM media m JOIN family p ON p.id = m.parent_id WHERE m.account_id = ?
 		)
-		SELECT `+mediaColumns+` FROM media WHERE id IN (SELECT id FROM family) AND deleted_at IS NULL
+		SELECT `+mediaColumns+` FROM media WHERE id IN (SELECT id FROM family) AND hidden = 0 AND deleted_at IS NULL
 		ORDER BY created_at, id`, item, account, account, account)
 }
 
@@ -158,7 +158,7 @@ type GallerySet struct {
 
 func (s *Store) Sets(ctx context.Context, account int64, before string, limit int) ([]GallerySet, error) {
 	rows, err := s.read.QueryContext(ctx, `SELECT set_id,count(*),max(kind='video'),max(created_at) FROM media
-		WHERE account_id=? AND deleted_at IS NULL AND set_id>? GROUP BY set_id ORDER BY set_id LIMIT ?`, account, before, limit)
+		WHERE account_id=? AND hidden=0 AND deleted_at IS NULL AND set_id>? GROUP BY set_id ORDER BY set_id LIMIT ?`, account, before, limit)
 	if err != nil {
 		return nil, err
 	}

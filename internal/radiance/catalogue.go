@@ -14,6 +14,8 @@ import (
 type Model struct {
 	ID           string `json:"id"`
 	Capabilities struct {
+		Image bool `json:"image_generation"`
+		Video bool `json:"video_generation"`
 		Chat  bool `json:"chat"`
 		Tools bool `json:"tools"`
 	} `json:"capabilities"`

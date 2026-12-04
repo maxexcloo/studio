@@ -8,6 +8,7 @@ import (
 )
 
 type Job struct {
+	StagedSet  string          `json:"-"`
 	ID         int64           `json:"id"`
 	AccountID  int64           `json:"-"`
 	Kind       string          `json:"kind"`
@@ -24,7 +25,7 @@ type Job struct {
 }
 
 const jobPrefix = "id, account_id, kind, model, "
-const jobFields = ", parent_id, status, progress, error, radiance_id, result_ids, created_at, updated_at"
+const jobFields = ", parent_id, status, progress, error, radiance_id, result_ids, created_at, updated_at, staged_set"
 const jobColumns = jobPrefix + "request" + jobFields
 const jobSummaryColumns = jobPrefix + "'null'" + jobFields
 
@@ -32,7 +33,7 @@ func scanJob(row scanner) (Job, error) {
 	var j Job
 	var request, results string
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Model, &request, &j.ParentID, &j.Status,
-		&j.Progress, &j.Error, &j.RadianceID, &results, &j.CreatedAt, &j.UpdatedAt)
+		&j.Progress, &j.Error, &j.RadianceID, &results, &j.CreatedAt, &j.UpdatedAt, &j.StagedSet)
 	j.Request = json.RawMessage(request)
 	if err == nil {
 		err = json.Unmarshal([]byte(results), &j.ResultIDs)
@@ -58,6 +59,23 @@ func (s *Store) CreateAdmittedJob(ctx context.Context, j Job, admit func(context
 	return saved, err
 }
 
+func (s *Store) CreateJobBatch(ctx context.Context, jobs []Job, link func(context.Context, *sql.Tx, []Job) error) ([]Job, error) {
+	saved := make([]Job, 0, len(jobs))
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		now := time.Now().UnixMilli()
+		for _, job := range jobs {
+			job.CreatedAt = now
+			result, err := insertJob(ctx, tx, job)
+			if err != nil {
+				return err
+			}
+			saved = append(saved, result)
+		}
+		return link(ctx, tx, saved)
+	})
+	return saved, err
+}
+
 func insertJob(ctx context.Context, writer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, j Job) (Job, error) {
@@ -66,10 +84,10 @@ func insertJob(ctx context.Context, writer interface {
 		now = time.Now().UnixMilli()
 	}
 	return scanJob(writer.QueryRowContext(ctx, `
-		INSERT INTO jobs (account_id, kind, model, request, parent_id, status, created_at, updated_at)
-		SELECT ?, ?, ?, ?, ?, 'queued', ?, ?
+		INSERT INTO jobs (account_id, kind, model, request, parent_id, status, created_at, updated_at, staged_set)
+		SELECT ?, ?, ?, ?, ?, 'queued', ?, ?, ?
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)
-		RETURNING `+jobColumns, j.AccountID, j.Kind, j.Model, string(j.Request), j.ParentID, now, now,
+		RETURNING `+jobColumns, j.AccountID, j.Kind, j.Model, string(j.Request), j.ParentID, now, now, j.StagedSet,
 		j.ParentID, j.ParentID, j.AccountID))
 }
 
@@ -122,6 +140,9 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 		for i := range results {
 			results[i].AccountID = j.AccountID
 			results[i].ParentID = parent
+			if j.StagedSet != "" {
+				results[i].SetID, results[i].Hidden = j.StagedSet, true
+			}
 			if err := insertMedia(ctx, tx, &results[i]); err != nil {
 				return err
 			}

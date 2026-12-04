@@ -27,6 +27,50 @@ var ErrAdapterAccess = errors.New("your account does not have access to LoRAs")
 func (q *Queue) SetDefaults(defaults Defaults) { q.defaults = defaults }
 
 func (q *Queue) Admit(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
+	job, err := q.prepare(ctx, a, job)
+	if err != nil {
+		return job, err
+	}
+	return q.Create(ctx, job)
+}
+
+// AdmitBatch commits a card's jobs and links before any provider can start.
+func (q *Queue) AdmitBatch(ctx context.Context, a store.Account, jobs []store.Job, link func(context.Context, *sql.Tx, []store.Job) error) error {
+	if err := q.ctx.Err(); err != nil {
+		return err
+	}
+	for i, job := range jobs {
+		if q.providers[job.Kind] == nil {
+			return ErrUnknownKind
+		}
+		prepared, err := q.prepare(ctx, a, job)
+		if err != nil {
+			return err
+		}
+		jobs[i] = prepared
+	}
+	q.creating.Lock()
+	defer q.creating.Unlock()
+	saved, err := q.db.CreateJobBatch(ctx, jobs, func(ctx context.Context, tx *sql.Tx, saved []store.Job) error {
+		for _, job := range saved {
+			if provider, ok := q.providers[job.Kind].(AccountProvider); ok {
+				if err := provider.Admit(ctx, tx, job); err != nil {
+					return err
+				}
+			}
+		}
+		return link(ctx, tx, saved)
+	})
+	if err != nil {
+		return err
+	}
+	for _, job := range saved {
+		q.launch(job, true)
+	}
+	return nil
+}
+
+func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
 	if provider, ok := q.providers[job.Kind].(AccountProvider); ok {
 		if err := provider.Authorize(ctx, a, job.Model); err != nil {
 			return job, err
@@ -59,7 +103,7 @@ func (q *Queue) Admit(ctx context.Context, a store.Account, job store.Job) (stor
 		return job, err
 	}
 	job.AccountID, job.Request = a.ID, body
-	return q.Create(ctx, job)
+	return job, nil
 }
 
 func hasAdapter(raw json.RawMessage) bool {

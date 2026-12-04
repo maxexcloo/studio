@@ -8,6 +8,7 @@ import (
 )
 
 type Media struct {
+	Hidden    bool            `json:"hidden,omitempty"`
 	ID        int64           `json:"id"`
 	AccountID int64           `json:"-"`
 	Kind      string          `json:"kind"`
@@ -28,7 +29,7 @@ type Media struct {
 	CreatedAt int64           `json:"createdAt"`
 }
 
-const mediaColumns = "id, account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, deleted_at, title, notes, verdict"
+const mediaColumns = "id, account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, deleted_at, title, notes, verdict, hidden"
 
 type scanner interface {
 	Scan(...any) error
@@ -38,7 +39,7 @@ func scanMedia(row scanner) (Media, error) {
 	var m Media
 	var params string
 	err := row.Scan(&m.ID, &m.AccountID, &m.Kind, &m.Path, &m.Width, &m.Height, &m.Duration,
-		&m.MIME, &m.Prompt, &m.Model, &params, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict)
+		&m.MIME, &m.Prompt, &m.Model, &params, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden)
 	m.Params = json.RawMessage(params)
 	return m, err
 }
@@ -47,10 +48,10 @@ func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 	m.CreatedAt = time.Now().UnixMilli()
 	m.Verdict = "neutral"
 	return tx.QueryRowContext(ctx, `
-		INSERT INTO media (account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, title, notes)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		INSERT INTO media (account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, title, notes, hidden)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
 		m.AccountID, m.Kind, m.Path, m.Width, m.Height, m.Duration, m.MIME, m.Prompt, m.Model,
-		string(m.Params), m.ParentID, m.SetID, m.CreatedAt, m.Title, m.Notes).Scan(&m.ID)
+		string(m.Params), m.ParentID, m.SetID, m.CreatedAt, m.Title, m.Notes, m.Hidden).Scan(&m.ID)
 }
 
 func (s *Store) Media(ctx context.Context, account, id int64) (Media, error) {
