@@ -4059,7 +4059,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     );
     if (!adapters) return false;
     const { stack: loras, tried } = adapters;
-    const label = profile.label || profile.id;
+    const label = profile.label || modelKeyName(profile.id);
     const at = choice.size ? `${choice.size.width}×${choice.size.height}` : "";
     const { slot: _slot, ...reference } = frame;
     const writing = input.writing as Record<string, unknown> | undefined;
@@ -4086,19 +4086,14 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         priority: queuePriority.dream,
         dream: {
           prompt,
-          why: ["Remaster", item.title, [label, at].filter(Boolean).join(" at ")]
+          why: ["Remaster", item.title, [label, at].filter(Boolean).join(" at "), tried]
             .filter(Boolean)
             .join(" · "),
           at: stamp(),
           ...(item.dream?.uncensored ? { uncensored: true as const } : {}),
           arm: "remaster",
           inputs: {
-            choice: [
-              `${label}, remastering a clip made on ${sourceLabel || "another model"} at ${size.width}×${size.height}`,
-              tried,
-            ]
-              .filter(Boolean)
-              .join(". "),
+            choice: `${label}, remastering a clip made on ${sourceLabel || "another model"} at ${size.width}×${size.height}`,
           },
           ...(project?.id || item.dream?.projectId
             ? { projectId: project?.id || item.dream?.projectId }

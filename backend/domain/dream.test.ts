@@ -5519,7 +5519,10 @@ test("Dream remasters a kept or liked clip once, larger or on a stronger tier", 
   assert.equal(remaster?.dream?.arm, "remaster");
   assert.equal(remaster.parentItemId, "quick");
   assert.equal(remaster.dream.projectId, "beach");
-  assert.match(remaster.dream.why, /^Remaster · Clip quick · LTX · 30 Steps at \d+×\d+$/);
+  assert.match(
+    remaster.dream.why,
+    /^Remaster · Clip quick · LTX · 30 Steps at \d+×\d+ · Trying the motion LoRA at 1$/,
+  );
   assert.equal(remaster.input.profileId, "ltx-quality");
   assert.equal(remaster.input.prompt, "the camera follows quick");
   assert.equal((remaster.input.writing as { title?: string }).title, "Clip quick");
@@ -5530,7 +5533,6 @@ test("Dream remasters a kept or liked clip once, larger or on a stronger tier", 
     { name: "film.safetensors", strength: 0.5, enabled: true },
     { name: "motion.safetensors", strength: 1, enabled: true },
   ]);
-  assert.match(remaster.dream.inputs!.choice!, /Exploring motion/);
   assert.deepEqual(remaster.input.referenceAssets, [
     { assetId: "asset-quick", source: "gallery", slot: "ltx-quality-start" },
   ]);
