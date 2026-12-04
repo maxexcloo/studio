@@ -14,6 +14,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
+import type { PromptStyleList } from "../../../../shared/library";
 import { type PromptStyle, maxMenuBrief } from "../../../../shared/suggestions";
 import { api, post } from "../../api";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
@@ -26,7 +27,7 @@ import { useListFilters } from "../../ui/useListFilters";
 import { usePhone } from "../../ui/usePhone";
 import { useReturnFocus } from "../../ui/useReturnFocus";
 import { assistantQuery } from "../generation/PromptAssistant";
-import { type PromptStyleList, promptStylesQuery } from "./queries";
+import { promptStylesQuery } from "./queries";
 import { VersionsDialog } from "./Versions";
 
 const path = "/api/profiles/prompt-styles";

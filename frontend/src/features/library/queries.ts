@@ -1,9 +1,16 @@
 import { queryOptions } from "@tanstack/react-query";
 
-import type { PromptStyle } from "../../../../shared/suggestions";
+import type {
+  DownloadState,
+  ImportRecord,
+  ImportVision,
+  LibraryItem,
+  ProfileRow,
+  ProfileStats,
+  PromptInstruction,
+  PromptStyleList,
+} from "../../../../shared/library";
 import { api } from "../../api";
-import type { LibraryItem } from "./LibraryCatalogueTable";
-import type { ImportRecord, ImportVision } from "./LibraryImportReview";
 
 /** The Library's model and LoRA catalogue, with the update check. */
 export const catalogueQuery = queryOptions({
@@ -19,43 +26,11 @@ export const catalogueQuery = queryOptions({
 /** The profiles, guides and guide bindings lists all sit under this key. */
 export const definitionsKey = ["definition-list"];
 
-export interface ProfileRow {
-  id: string;
-  profileId: string;
-  guideId?: string;
-  readable: boolean;
-  name?: string;
-  family?: string;
-  kind: "image" | "video";
-  version: number;
-  editedAt?: string;
-  aiDrafted?: boolean;
-  /** A combined profile's current backend. */
-  backend?: string;
-}
 export const editableProfilesQuery = queryOptions({
   queryKey: [...definitionsKey, "profile"],
   queryFn: () => api<{ profiles: ProfileRow[] }>("/api/profiles/editable"),
 });
 
-export interface ModelDownload {
-  id: string;
-  file: string;
-  folder: string;
-  label?: string;
-  status: string;
-  error?: string;
-  retryable?: boolean;
-  receivedBytes?: number;
-  totalBytes?: number;
-  finishedAt?: string;
-}
-export interface DownloadState {
-  active?: ModelDownload | null;
-  queued?: ModelDownload[];
-  paused?: ModelDownload[];
-  recent?: ModelDownload[];
-}
 export const downloadsQuery = queryOptions({
   queryKey: ["library-downloads"],
   queryFn: () => api<DownloadState>("/api/models/downloads"),
@@ -67,51 +42,16 @@ export const importsQuery = queryOptions({
   queryFn: () => api<{ imports: ImportRecord[]; vision?: ImportVision }>("/api/library/imports"),
 });
 
-export interface ProfileStats {
-  runs: number;
-  failed: number;
-  liked: number;
-  rated: number;
-  medianQueueMs?: number;
-  medianRunMs?: number;
-  failing: boolean;
-}
 export const profileStatsQuery = queryOptions({
   queryKey: ["profile-stats"],
   queryFn: () => api<{ profiles: Record<string, ProfileStats> }>("/api/stats/profiles"),
 });
 
-interface PromptStyleVersion {
-  version: number;
-  by?: string;
-  origin?: string;
-  aiDrafted?: boolean;
-}
-/** The assistant's fixed options in menu order, with their hash (an edit's base) and meta. */
-export interface PromptStyleList {
-  styles: PromptStyle[];
-  hash: string;
-  meta: PromptStyleVersion | null;
-}
 export const promptStylesQuery = queryOptions({
   queryKey: [...definitionsKey, "prompt-styles"],
   queryFn: () => api<PromptStyleList>("/api/profiles/prompt-styles"),
 });
 
-export interface PromptInstruction {
-  id: string;
-  label: string;
-  area: string;
-  suggestions?: true;
-  /** Where Studio uses it, as people know it (backend/prompt-instruction-used-by.js). */
-  usedBy: string;
-  text: string;
-  initial: string;
-  hash: string;
-  version: number | null;
-  isDefault: boolean;
-  editedAt?: string;
-}
 export const promptInstructionsPath = "/api/profiles/prompt-instructions";
 export const promptInstructionsQuery = queryOptions({
   queryKey: [...definitionsKey, "prompt-instructions"],

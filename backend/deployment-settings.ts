@@ -1,3 +1,4 @@
+import type { Deployment, DeploymentSource } from "../shared/deployment.ts";
 import {
   type DreamLimit,
   type DreamLimits,
@@ -27,7 +28,7 @@ import { savedDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
  */
 const documentName = "settings";
 
-export function settingSource(key: string) {
+export function settingSource(key: string): DeploymentSource {
   const value = process.env[key];
   if (value === undefined || value === "") return { source: "default", locked: false };
   if (applied.has(key)) return { source: "studio", locked: false };
@@ -207,29 +208,32 @@ export function dreamLimits(): DreamLimits {
 /** Settings › Where Work Runs' values, each with where it comes from. */
 export function describeWork() {
   const values = workDefaults();
-  return Object.fromEntries(
-    (Object.keys(workSettings) as (keyof typeof workSettings)[]).map((name) => {
-      const { key } = workSettings[name];
-      return [name, { key, value: values[name], ...settingSource(key) }];
-    }),
-  );
+  const setting = <K extends keyof typeof workSettings>(name: K) => {
+    const { key } = workSettings[name];
+    return { key, value: values[name], ...settingSource(key) };
+  };
+  return {
+    videoSeconds: setting("videoSeconds"),
+    dreamImageBackend: setting("dreamImageBackend"),
+    dreamVideoBackend: setting("dreamVideoBackend"),
+  } satisfies Deployment["work"];
 }
 
 export function describeDreamPolicy() {
   const overrides = dreamOverrides();
   const limits = dreamLimits();
-  return Object.fromEntries([
+  const entries = [
     ...(Object.keys(dreamOverrideKeys) as DreamOverride[]).map((name) => {
       const key = dreamOverrideKeys[name];
-      return [name, { key, value: overrides[name] ?? null, ...settingSource(key) }];
+      return [name, { key, value: overrides[name] ?? null, ...settingSource(key) }] as const;
     }),
     ...(Object.keys(dreamTimingSettings) as DreamTiming[]).map((name) => {
       const { key } = dreamTimingSettings[name];
-      return [name, { key, value: dreamTimingMinutes(name), ...settingSource(key) }];
+      return [name, { key, value: dreamTimingMinutes(name), ...settingSource(key) }] as const;
     }),
     ...(Object.keys(dreamLimitSettings) as DreamLimit[]).map((name) => {
       const { key, bound } = dreamLimitSettings[name];
-      return [`${name}Limit`, { key, value: limits[name], bound, ...settingSource(key) }];
+      return [`${name}Limit`, { key, value: limits[name], bound, ...settingSource(key) }] as const;
     }),
     [
       "hardCeiling",
@@ -238,6 +242,9 @@ export function describeDreamPolicy() {
         value: limits.hardCeiling,
         ...settingSource(dreamHardCeilingKey),
       },
-    ],
-  ]);
+    ] as const,
+  ] satisfies ReadonlyArray<
+    readonly [keyof Deployment["dream"], Deployment["dream"][keyof Deployment["dream"]]]
+  >;
+  return Object.fromEntries(entries) as Deployment["dream"];
 }
