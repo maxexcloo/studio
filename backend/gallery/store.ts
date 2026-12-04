@@ -93,6 +93,7 @@ type GalleryRank = (item: GalleryRecord) => number | undefined;
 type GalleryStatus = Pick<GalleryRecord, "status" | "rating">;
 type Entry = { key: string; position: Position; failed: boolean; score?: number };
 type Day = { day: string; count: number; cursor: string };
+type GalleryStep = undefined | Promise<boolean>;
 type KeptList = {
   version: number;
   at: number;
@@ -452,6 +453,7 @@ export function unseenDreamReadiness(ownerId: string) {
     }));
 }
 
+const galleryBatchSize = 200;
 const positionColumns = "key, gallery_ms, job_id, item_index, item_id";
 const keyColumns = `${positionColumns}, value`;
 const rowKey = (row: RowPosition): Position => ({
@@ -486,11 +488,11 @@ function* galleryRows<Row extends RowPosition = RowPosition & RowRecord>(
   for (;;) {
     const rows = [];
     for (const branch of from ? afterKey(from) : [{ sql: [], params: [] }]) {
-      rows.push(...select(branch.sql, branch.params, 200 - rows.length));
-      if (rows.length === 200) break;
+      rows.push(...select(branch.sql, branch.params, galleryBatchSize - rows.length));
+      if (rows.length === galleryBatchSize) break;
     }
     yield* rows;
-    if (rows.length < 200) return;
+    if (rows.length < galleryBatchSize) return;
     from = rowKey(rows[rows.length - 1]);
   }
 }
@@ -863,8 +865,15 @@ const isUnlisted = (item: Pick<Partial<GalleryRecord>, "dream" | "rating">) =>
 
 /** Whether an item's media is there: not deleted and its file present, listed or not. */
 export function hasGalleryMedia(item: MediaLookup) {
-  if (isGalleryHidden(item)) return false;
-  return isComfyOutputItem(item) ? hasExistingOutputFile(item) : true;
+  return galleryMediaExists(item, false);
+}
+
+function galleryMediaExists(item: MediaLookup, cooperative: false): boolean;
+function galleryMediaExists(item: MediaLookup, cooperative: boolean): boolean | Promise<boolean>;
+function galleryMediaExists(item: MediaLookup, cooperative: boolean) {
+  return (
+    !isGalleryHidden(item) && (!isComfyOutputItem(item) || hasExistingOutputFile(item, cooperative))
+  );
 }
 
 /** The items the gallery lists, with `disliked` those in its Disliked view too. */
@@ -925,7 +934,7 @@ export async function visibleGenerationItems(query: GalleryQuery) {
     const batch = [];
     for (const row of galleryRows(query)) {
       batch.push(parse(row));
-      if (batch.length !== 200) continue;
+      if (batch.length !== galleryBatchSize) continue;
       await add(batch);
       batch.length = 0;
       await yieldTurn();
@@ -1185,7 +1194,7 @@ function* sortableRows(query: GalleryQuery) {
   const columns = `${positionColumns}, rating, status, json_extract(value, '$.createdAt') AS createdAt`;
   for (const row of galleryRows<SortableRow>(query, null, columns)) {
     const item = { url: row.key, createdAt: row.createdAt, rating: row.rating, status: row.status };
-    if (hasGalleryMedia(item)) yield { row, item };
+    yield { row, item };
   }
 }
 
@@ -1231,27 +1240,46 @@ const keptLists = 5;
 const listLifeMs = 60_000;
 
 /** The list `filter` (and `rank`) make of the query, with an order key for each item. */
-function keptList(
+function* keptList(
   query: GalleryQuery,
   filter: GalleryFilter | null,
   filterKey: string,
   rank: GalleryRank | null,
   sort: string,
   reviewSeed: string,
-): KeptList {
+  cooperative: boolean,
+): Generator<GalleryStep, KeptList | undefined, boolean | undefined> {
   const name = filterKey && JSON.stringify([query, filterKey, Boolean(rank), sort, reviewSeed]);
   const kept = name && lists.get(name);
   const version = listVersionFor(query);
   if (kept && kept.version === version && Date.now() - kept.at <= listLifeMs) return kept;
+  const rebuilt = () => {
+    const built = name && lists.get(name);
+    return built && built !== kept && built.version === version ? built : undefined;
+  };
   const entries: Entry[] = [];
   const variety =
     sort === "variety" ? galleryVariety((key) => libraryReviewRank(reviewSeed, key)) : null;
   const candidates = variety
     ? varietyRows(query, filter)
     : filter || rank
-      ? visibleRows(query, filter)
+      ? (function* () {
+          for (const row of galleryRows(query)) yield { row, item: parse(row) };
+        })()
       : sortableRows(query);
+  let scanned = 0;
   for (const { row, item } of candidates) {
+    if (!variety && ++scanned % galleryBatchSize === 0) {
+      yield;
+      if (listVersionFor(query) !== version) return;
+      const built = rebuilt();
+      if (built) return built;
+    }
+    if (!variety) {
+      const exists = galleryMediaExists(item, cooperative);
+      if (typeof exists === "boolean" ? !exists : !(yield exists)) continue;
+      if (filter && !filter(item as GalleryRecord)) continue;
+    }
     const score = rank?.(item as GalleryRecord);
     if (rank && score === undefined) continue;
     const position = rowKey(row);
@@ -1272,12 +1300,23 @@ function keptList(
   if (ranked) entries.sort((a, b) => b.score! - a.score!);
   else if (sort !== "newest")
     entries.sort((a, b) => compareGalleryKeys(a.position, b.position, sort));
+  const positions = new Map<string, number>();
+  for (const [index, entry] of entries.entries()) {
+    if (index && index % galleryBatchSize === 0) {
+      yield;
+      if (listVersionFor(query) !== version) return;
+      const built = rebuilt();
+      if (built) return built;
+    }
+    positions.set(entry.key, index);
+  }
+  if (listVersionFor(query) !== version) return;
   const list = {
     version,
     at: Date.now(),
     ranked,
     entries,
-    positions: new Map(entries.map((entry, index) => [entry.key, index])),
+    positions,
   };
   if (name) {
     lists.delete(name);
@@ -1350,12 +1389,26 @@ function listPage(
 }
 
 /** The visible days and the seek position before each begins, without loading media records. */
-function galleryTimeline(list: KeptList, dates: Intl.DateTimeFormat) {
+function* galleryTimeline(
+  list: KeptList,
+  dates: Intl.DateTimeFormat,
+  query: GalleryQuery,
+): Generator<undefined, Day[] | undefined> {
   const timeZone = dates.resolvedOptions().timeZone;
   if (list.timeline?.timeZone === timeZone) return list.timeline.days;
   const days: Day[] = [];
+  let previousTime: number | null = null;
+  let day = "";
   for (const [index, { position }] of list.entries.entries()) {
-    const day = position.time === null ? "" : dates.format(position.time);
+    if (index && index % galleryBatchSize === 0) {
+      yield;
+      if (listVersionFor(query) !== list.version) return;
+      if (list.timeline?.timeZone === timeZone) return list.timeline.days;
+    }
+    if (position.time !== previousTime) {
+      previousTime = position.time;
+      day = previousTime === null ? "" : dates.format(previousTime);
+    }
     const last = days.at(-1);
     if (last?.day === day) last.count += 1;
     else days.push({ day, count: 1, cursor: index ? listCursorFor(list.entries[index - 1]) : "" });
@@ -1363,6 +1416,11 @@ function galleryTimeline(list: KeptList, dates: Intl.DateTimeFormat) {
   list.timeline = { timeZone, days };
   return days;
 }
+
+type PageResult =
+  | GalleryPage
+  | { days: Day[]; items?: never }
+  | { totalApprox: number; revision: number; items?: never };
 
 /**
  * A page of the gallery. Use `uploads` to list uploads alone; a scoped set also lists its uploads.
@@ -1373,28 +1431,42 @@ function galleryTimeline(list: KeptList, dates: Intl.DateTimeFormat) {
  * `selection` reads all or only failed members of the same list in one request. `dates` indexes
  * a date-ordered list's days, and `window` pages in either direction from one of its cursors.
  */
-export function pageGallery({
-  type = "",
-  limit = 200,
-  cursor = "",
-  includeFailed = true,
-  includeDisliked = false,
-  uploads = false,
-  query = {},
-  filter = null,
-  filterKey = "",
-  rank = null,
-  sort = "newest",
-  reviewSeed = "",
-  reviewCount = false,
-  selection,
-  dates = null,
-  window = false,
-  beforeCursor = "",
-}: PageOptions = {}):
-  | GalleryPage
-  | { days: Day[]; items?: never }
-  | { totalApprox: number; revision: number; items?: never } {
+export function pageGallery(options?: PageOptions): PageResult {
+  const work = galleryPageSteps(options);
+  let next = work.next();
+  while (!next.done) next = work.next();
+  return next.value;
+}
+
+export async function pageGalleryAsync(options: PageOptions): Promise<PageResult> {
+  const work = galleryPageSteps(options, true);
+  let next = work.next();
+  while (!next.done) next = work.next(await (next.value ?? yieldTurn()));
+  return next.value;
+}
+
+function* galleryPageSteps(
+  {
+    type = "",
+    limit = 200,
+    cursor = "",
+    includeFailed = true,
+    includeDisliked = false,
+    uploads = false,
+    query = {},
+    filter = null,
+    filterKey = "",
+    rank = null,
+    sort = "newest",
+    reviewSeed = "",
+    reviewCount = false,
+    selection,
+    dates = null,
+    window = false,
+    beforeCursor = "",
+  }: PageOptions = {},
+  cooperative = false,
+): Generator<GalleryStep, PageResult, boolean | undefined> {
   const safeLimit = Math.max(1, Math.min(500, Math.trunc(Number(limit)) || 200));
   const sql = {
     ...query,
@@ -1407,11 +1479,16 @@ export function pageGallery({
   };
   if (reviewCount)
     return { totalApprox: reviewTotal(sql, filter, rank), revision: galleryRevision };
-  const list =
-    filter || rank || sort !== "newest" || dates || window
-      ? keptList(sql, filter, filterKey, rank, sort, reviewSeed)
-      : null;
-  if (dates) return { days: galleryTimeline(list!, dates) };
+  let list: KeptList | undefined;
+  if (filter || rank || sort !== "newest" || dates || window) {
+    for (;;) {
+      list = yield* keptList(sql, filter, filterKey, rank, sort, reviewSeed, cooperative);
+      if (!list) continue;
+      if (!dates) break;
+      const days = yield* galleryTimeline(list, dates, sql);
+      if (days) return { days };
+    }
+  }
   if (selection) {
     const failed = selection === "failed";
     const items = list
