@@ -37,7 +37,11 @@ export function StateAction({ dream }: { dream: Dream }) {
         </Button>
       );
     case "quota":
-      return <Button onPress={dream.raiseLimit}>Raise Limit</Button>;
+      return (
+        <Button icon={ACTIONS.raiseLimit.icon} onPress={dream.raiseLimit}>
+          {ACTIONS.raiseLimit.label}
+        </Button>
+      );
     case "failed":
       return (
         <Button icon={ACTIONS.retry.icon} onPress={dream.resume}>

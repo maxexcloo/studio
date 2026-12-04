@@ -208,7 +208,9 @@ export function CardView({ active, card, onVerdict, swipeable = false }: CardVie
             <span className={styles.hint}>
               {swipeable ? "Tap one to focus it, swipe up to keep it" : "Keep the better one"}
             </span>
-            <Button onPress={() => onVerdict({ type: "tie" })}>Tie</Button>
+            <Button icon={ACTIONS.tie.icon} onPress={() => onVerdict({ type: "tie" })}>
+              {ACTIONS.tie.label}
+            </Button>
             <Button icon={ACTIONS.pass.icon} onPress={() => judge("pass")}>
               {ACTIONS.pass.label}
             </Button>
@@ -225,10 +227,11 @@ export function CardView({ active, card, onVerdict, swipeable = false }: CardVie
               {rated ? `${rated} of ${card.variants.length} rated` : "Rate any you have a view on"}
             </span>
             <Button
+              icon={ACTIONS[rated ? "next" : "skip"].icon}
               onPress={() => onVerdict({ ratings, type: rated ? "rated" : "skip" })}
               variant="primary"
             >
-              {rated ? "Next" : "Skip Set"}
+              {ACTIONS[rated ? "next" : "skip"].label}
             </Button>
           </>
         )}
