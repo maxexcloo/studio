@@ -11,6 +11,32 @@ import {
   stamp,
 } from "./fixtures";
 
+test("Settings restores a section scrolled immediately before navigation @shared", async ({
+  page,
+}) => {
+  await fixtures(page);
+  await page.setViewportSize({ width: 1250, height: 620 });
+  await page.goto("/settings#dream");
+  await expect(page.getByText("Pause After Unseen", { exact: true })).toBeVisible();
+  const sidebar = page.getByRole("navigation", { name: "Settings Sections" });
+  const before = await sidebar
+    .getByRole("link", { name: "About", exact: true })
+    .evaluate((link) => {
+      const body = link.closest<HTMLElement>(".mantine-Modal-body")!;
+      body.scrollTop = 240;
+      const position = body.scrollTop;
+      (link as HTMLElement).click();
+      return position;
+    });
+  expect(before).toBeGreaterThan(0);
+  await expect(page).toHaveURL(/#about$/);
+  await sidebar.getByRole("link", { name: "Dream", exact: true }).click();
+  await expect(page).toHaveURL(/#dream$/);
+  await expect
+    .poll(() => sidebar.evaluate((nav) => nav.closest(".mantine-Modal-body")?.scrollTop))
+    .toBe(before);
+});
+
 test("Images and Videos tabs keep an expanding bottom composer", async ({ page }, testInfo) => {
   const state = await fixtures(page);
   await page.goto("/");

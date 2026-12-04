@@ -30,6 +30,7 @@ interface GalleryViewProps {
   comparisonMembers: { items: ReadonlySet<string>; jobs: ReadonlySet<string> };
   /** The search, filters and mode the items answer: new results lay out afresh. */
   results: string;
+  measureWindow: RefObject<(() => void) | null>;
   open: (item: MediaItem) => void;
   selection: GallerySelection;
   focusItem: string | null;
@@ -123,6 +124,7 @@ export function useWindowSpan(
   height: number,
   root: HTMLElement | null = null,
   overscan = 1,
+  measure?: RefObject<(() => void) | null>,
 ) {
   const [span, setSpan] = useState({ top: 0, bottom: 0 });
   const measured = useRef(span);
@@ -145,15 +147,21 @@ export function useWindowSpan(
     const schedule = () => {
       frame ||= window.requestAnimationFrame(update);
     };
+    if (measure)
+      measure.current = () => {
+        window.cancelAnimationFrame(frame);
+        update();
+      };
     update();
     scroller.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     return () => {
+      if (measure) measure.current = null;
       window.cancelAnimationFrame(frame);
       scroller.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
     };
-  }, [host, height, root, overscan]);
+  }, [host, height, root, overscan, measure]);
   return span;
 }
 
@@ -234,6 +242,7 @@ export const MediaGrid = memo(function MediaGrid({
   items,
   comparisonMembers,
   results,
+  measureWindow,
   open,
   selection,
   focusItem,
@@ -260,7 +269,7 @@ export const MediaGrid = memo(function MediaGrid({
     [items, columns, cell, gap, byDay, width],
   );
   const overscan = 2;
-  const span = useWindowSpan(host, layout?.height || 0, null, overscan);
+  const span = useWindowSpan(host, layout?.height || 0, null, overscan, measureWindow);
   const places = useMemo(
     () =>
       layout && new Map(layout.tiles.map((tile, index) => [mediaIdentity(items[index]), tile.top])),

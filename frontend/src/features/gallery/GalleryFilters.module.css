@@ -34,6 +34,17 @@
   min-width: 0;
 }
 
+.wrappedChips > *,
+.wrappedChips :global(.mantine-Button-root) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.wrappedChips :global(.mantine-Button-label) {
+  display: block;
+  text-overflow: ellipsis;
+}
+
 .slider {
   width: 88px;
 }

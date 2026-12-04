@@ -185,32 +185,35 @@ export function GalleryToolbar<Sort extends string>({
   );
   const chipsInPanel = phone && filters?.chipsInPhonePanel;
   const filterChips = filters && filters.chips.length > 0 && (
-    <FilterChips chips={filters.chips} onClear={chipsInPanel ? undefined : filters.clear}>
+    <FilterChips
+      chips={filters.chips}
+      onClear={chipsInPanel ? undefined : filters.clear}
+      wrap={phoneSearch}
+    >
       {filters.tools}
     </FilterChips>
   );
   const row = (
     <Group ref={toolbar} gap="xs" mih={44} wrap="nowrap" className={classes.mode}>
       {view}
-      {phone ? (
-        <Tooltip label={searchLabel}>
-          <Button
-            {...iconChipProps}
-            ref={searchButton}
-            aria-label={searchLabel}
-            aria-expanded={phoneSearch}
-            variant={query ? "light" : "default"}
-            onClick={focusSearch}
-          >
-            <Search size={16} />
-          </Button>
-        </Tooltip>
-      ) : (
-        search
-      )}
+      {phone
+        ? !phoneSearch && (
+            <Tooltip label={searchLabel}>
+              <Button
+                {...iconChipProps}
+                ref={searchButton}
+                aria-label={searchLabel}
+                variant={query ? "light" : "default"}
+                onClick={focusSearch}
+              >
+                <Search size={16} />
+              </Button>
+            </Tooltip>
+          )
+        : search}
       {filters && (
         <ChipPopup
-          title="Filter Gallery"
+          title="Filter"
           tooltip={phone}
           spacious={false}
           opened={filtering}
