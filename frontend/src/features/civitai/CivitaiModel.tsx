@@ -6,10 +6,13 @@ import {
   type CivitaiModelPage,
   type CivitaiPage,
   civitaiCreator,
+  civitaiRating,
   civitaiSearch,
   civitaiSiteUrl,
 } from "../../../../shared/civitai";
 import { formatBytes } from "../../ui/bytes";
+import { formatDate } from "../../ui/dates";
+import { DetailSection, DetailTable, DetailText } from "../../ui/DetailSection";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
@@ -20,7 +23,10 @@ import { civitaiModelQuery } from "./queries";
 
 import classes from "./Civitai.module.css";
 
-const count = new Intl.NumberFormat(undefined, { notation: "compact" });
+const count = new Intl.NumberFormat("en-AU");
+const rating = new Intl.NumberFormat("en-AU", { maximumFractionDigits: 2 });
+const permission = (value?: boolean) =>
+  value === undefined ? undefined : value ? "Allowed" : "Restricted";
 
 /**
  * One model: what it is, its tags and versions, and the chosen version's sample images. Install
@@ -57,17 +63,7 @@ export function CivitaiModel({
             {model.name}
           </Title>
           <Group gap="xs" c="dimmed">
-            <Text size="sm">
-              {[
-                model.installed && "Installed",
-                model.type,
-                version?.baseModel,
-                `${count.format(model.downloads)} downloads`,
-                `${count.format(model.likes)} likes`,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </Text>
+            {model.installed && <Text size="sm">Installed</Text>}
             {model.creator && (
               <Anchor
                 component="button"
@@ -145,14 +141,80 @@ export function CivitaiModel({
             {install.error.message}
           </Text>
         )}
-        {version?.trainedWords.length ? (
-          <Text size="sm">
-            <Text span c="dimmed">
-              Trigger words:{" "}
-            </Text>
-            {version.trainedWords.join(", ")}
-          </Text>
-        ) : null}
+        <DetailTable
+          title="Model Details"
+          rows={[
+            ["Base Model", version ? version.baseModel : model.baseModel],
+            [
+              "Downloads",
+              model.downloads === undefined ? undefined : count.format(model.downloads),
+            ],
+            ["Likes", model.likes === undefined ? undefined : count.format(model.likes)],
+            ["NSFW Rating", civitaiRating(model.browsingLevel)],
+            ["Rating", model.rating === undefined ? undefined : rating.format(model.rating)],
+            [
+              "Ratings",
+              model.ratingCount === undefined ? undefined : count.format(model.ratingCount),
+            ],
+            ["Type", model.type],
+          ]}
+        />
+        {version && (
+          <DetailTable
+            title="Version Details"
+            rows={[
+              [
+                "Version",
+                version.name && (
+                  <Anchor
+                    href={civitaiSiteUrl(path, model.mature)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {version.name}
+                  </Anchor>
+                ),
+              ],
+              [
+                "Published",
+                version.publishedAt && Number.isFinite(Date.parse(version.publishedAt))
+                  ? formatDate(version.publishedAt)
+                  : undefined,
+              ],
+              [
+                "Files",
+                version.files?.length ? (
+                  <Stack gap={4}>
+                    {version.files.map(({ name, bytes }) => (
+                      <Text size="sm" key={name}>
+                        {name} · {formatBytes(bytes)}
+                      </Text>
+                    ))}
+                  </Stack>
+                ) : version.bytes ? (
+                  formatBytes(version.bytes)
+                ) : undefined,
+              ],
+            ]}
+          />
+        )}
+        {Boolean(version?.trainedWords.length) && version && (
+          <DetailSection title="Trigger Words" copy={version.trainedWords.join(", ")}>
+            <DetailText>{version.trainedWords.join(", ")}</DetailText>
+          </DetailSection>
+        )}
+        {model.permissions && (
+          <DetailTable
+            title="Licence & Permissions"
+            rows={[
+              ["Commercial Use", model.permissions.commercialUse.join(", ")],
+              ["Derivatives", permission(model.permissions.derivatives)],
+              ["Different Licence", permission(model.permissions.differentLicence)],
+              ["Licence", model.permissions.license],
+              ["Without Credit", permission(model.permissions.withoutCredit)],
+            ]}
+          />
+        )}
         {version?.images.length ? (
           <div className={classes.samples} role="list" aria-label="Sample Images">
             {version.images.map((picture) => (

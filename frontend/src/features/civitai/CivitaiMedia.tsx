@@ -1,4 +1,4 @@
-import { ActionIcon, Alert, Anchor, Button, Group, Stack, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Alert, Button, Group, Stack, Tooltip } from "@mantine/core";
 import { useMutation } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -23,6 +23,7 @@ import type { SwipeGesture } from "../gallery/swipe";
 import { useTouchSwipe } from "../gallery/ViewerMediaStrip";
 import { useGeneration } from "../generation/GenerationProvider";
 import { useLoadInspiration } from "../library/InspirationPreset";
+import { CivitaiMediaDetails } from "./CivitaiMediaDetails";
 import type { CivitaiImage } from "./queries";
 
 import classes from "./Civitai.module.css";
@@ -175,55 +176,33 @@ export function CivitaiMedia({
             </Suspense>
           )}
         </div>
-        <Stack className={classes.viewerDetails}>
-          <Group gap="xs">
-            <Text size="sm" c="dimmed">
-              {[item.baseModel, `${item.likes} likes`].filter(Boolean).join(" · ")}
-            </Text>
-            {item.creator && (
-              <Anchor
-                component="button"
-                size="sm"
-                onClick={() => onPage(civitaiCreator(`${kind}s`, item.creator))}
-              >
-                More by {item.creator}
-              </Anchor>
+        <Stack component="aside" aria-label="Civitai Details" className={classes.viewerDetails}>
+          <Stack className={classes.metadata}>
+            <CivitaiMediaDetails
+              item={item}
+              onCreator={() => onPage(civitaiCreator(`${kind}s`, item.creator))}
+            />
+            {!!item.tags?.length && (
+              <Group gap={6} role="list" aria-label="Tags">
+                {item.tags.map(({ id, name }) => (
+                  <div key={id} role="listitem">
+                    <Button
+                      size="compact-xs"
+                      radius="xl"
+                      variant="light"
+                      onClick={() => onPage(civitaiSearch(`${kind}s`, { tag: name, tagId: id }))}
+                    >
+                      {name}
+                    </Button>
+                  </div>
+                ))}
+              </Group>
             )}
-          </Group>
-          {!!item.tags?.length && (
-            <Group gap={6} role="list" aria-label="Tags">
-              {item.tags.map(({ id, name }) => (
-                <div key={id} role="listitem">
-                  <Button
-                    size="compact-xs"
-                    radius="xl"
-                    variant="light"
-                    onClick={() => onPage(civitaiSearch(`${kind}s`, { tag: name, tagId: id }))}
-                  >
-                    {name}
-                  </Button>
-                </div>
-              ))}
-            </Group>
-          )}
-          {item.recipe ? (
-            <Text size="sm" style={{ whiteSpace: "pre-line" }}>
-              {item.recipe.prompt}
-            </Text>
-          ) : (
-            <Text size="sm" c="dimmed">
-              Civitai has no prompt for this {name.toLowerCase()}.
-            </Text>
-          )}
-          {upload.link.error && <Alert color="red">{upload.link.error.message}</Alert>}
-          {describe.error && <Alert color="red">{describe.error.message}</Alert>}
+            {upload.link.error && <Alert color="red">{upload.link.error.message}</Alert>}
+            {describe.error && <Alert color="red">{describe.error.message}</Alert>}
+          </Stack>
           <DialogFooter
             secondary={[
-              {
-                label: "Open on Civitai",
-                onClick: () =>
-                  window.open(civitaiSiteUrl(path, item.mature), "_blank", "noopener,noreferrer"),
-              },
               ...(admin
                 ? [
                     {

@@ -128,7 +128,12 @@ test("listings follow the account's Uncensored switch and filters, shared while 
               type: "video",
               browsingLevel: 1,
               username: "bob",
+              createdAt: "2026-11-20T18:30:00Z",
+              stats: { commentCount: 0, heartCount: 14 },
               meta: {
+                civitaiResources: [{ modelVersionId: 27, weight: 0 }],
+                negativePrompt: "blurry",
+                seed: "13374206912800322901",
                 prompt: "a fox <lora:fur:0.8>",
                 steps: 20,
                 Sampler: "Euler a",
@@ -201,6 +206,19 @@ test("listings follow the account's Uncensored switch and filters, shared while 
       ],
     ],
   );
+  const details = images.payload.items[0].metadata!;
+  assert.equal(details.prompt, "a fox <lora:fur:0.8>");
+  assert.equal(images.payload.items[0].recipe?.negative, "blurry");
+  assert.equal(details.settings?.sampler, "Euler a");
+  assert.equal(images.payload.items[0].recipe?.settings.seed, "13374206912800322901");
+  assert.equal(details.createdAt, "2026-11-20T18:30:00Z");
+  assert.equal(details.browsingLevel, 1);
+  assert.equal(details.reactions.comments, 0);
+  assert.equal(details.reactions.hearts, 14);
+  assert.deepEqual(
+    details.resources?.map(({ versionId, weight }) => [versionId, weight]),
+    [[27, 0]],
+  );
   // Uncensored accounts also see mature images, which Civitai shows on civitai.red.
   assert.deepEqual(
     (await get("/api/civitai/images", uncensored)).payload.items.map(({ id, mature }) => [
@@ -226,6 +244,10 @@ test("a censored account can't open an explicit model and a rate limit pauses re
       name: "Model",
       type: "Checkpoint",
       nsfw: pathname === "models/9",
+      nsfwLevel: 2,
+      stats: { downloadCount: 0, rating: 4.75, ratingCount: 8 },
+      allowNoCredit: false,
+      allowCommercialUse: ["Image"],
       description: "<p>Fine &amp; sharp</p><p>x</p>",
       modelVersions: [
         {
@@ -238,6 +260,13 @@ test("a censored account can't open an explicit model and a rate limit pauses re
     };
   });
   const model = await get("/api/civitai/models/4");
+  assert.equal(model.payload.model.rating, 4.75);
+  assert.equal(model.payload.model.downloads, 0);
+  assert.equal(model.payload.model.permissions?.withoutCredit, false);
+  assert.deepEqual(model.payload.model.permissions?.commercialUse, ["Image"]);
+  assert.deepEqual(model.payload.model.versions[0].files, [
+    { name: "model.safetensors", bytes: 2048 },
+  ]);
   assert.equal(model.payload.model.description, "Fine & sharp\nx");
   assert.deepEqual(
     [model.payload.model.versions[0].installable, model.payload.model.versions[0].bytes],
@@ -372,4 +401,36 @@ test("Civitai model samples keep the selected rating and the account's content l
     `${cdn}/pg.jpg`,
     [`${cdn}/pg.jpg`, `${cdn}/pg-13.jpg`],
   ]);
+});
+
+test("Civitai version details provide model links and respect account visibility", async () => {
+  const { calls, get } = setup((path) => {
+    const id = Number(path.split("/").at(-1));
+    return {
+      id,
+      modelId: 7,
+      name: "v2",
+      baseModel: "Flux.1 D",
+      model: { name: "Ink Wash", type: "LORA", nsfw: id === 2 },
+      files: [{ name: "model.safetensors", sizeKB: 2 }],
+    };
+  });
+  assert.deepEqual(await get("/api/civitai/model-versions/1"), {
+    status: 200,
+    payload: {
+      version: {
+        id: 1,
+        modelId: 7,
+        name: "v2",
+        baseModel: "Flux.1 D",
+        model: "Ink Wash",
+        type: "LORA",
+        mature: false,
+      },
+    },
+  });
+  await get("/api/civitai/model-versions/1");
+  assert.deepEqual(calls, ["model-versions/1"]);
+  assert.equal((await get("/api/civitai/model-versions/2")).status, 404);
+  assert.equal((await get("/api/civitai/model-versions/2", uncensored)).status, 200);
 });

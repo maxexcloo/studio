@@ -32,6 +32,14 @@ export const civitaiRatings = [
   { value: "8", label: "X" },
   { value: "16", label: "XXX" },
 ];
+export const civitaiRating = (level?: number) =>
+  level
+    ? civitaiRatings
+        .filter(({ value }) => (Number(value) & level) > 0)
+        .map(({ label }) => label)
+        .join(", ")
+    : undefined;
+
 export const civitaiRatingMask = (uncensored: boolean) =>
   civitaiRatings
     .slice(0, uncensored ? civitaiRatings.length : 2)
