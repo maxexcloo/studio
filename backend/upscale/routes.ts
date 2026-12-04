@@ -179,7 +179,19 @@ export function registerUpscaleRoutes(
 
   app.get("/api/upscale/status", async (req, res) => {
     const kind = req.query.kind === "video" ? "video" : "image";
-    const engines = offeredEngines(kind);
+    const force = req.query.fresh === "1";
+    const candidates = offeredEngines(kind);
+    const probes = await Promise.all(
+      candidates.map(async (engine) => {
+        if (engine === "seedvr2") return;
+        const worker = standaloneUpscaleWorker(engine);
+        if (!worker) return;
+        return { worker: worker.id, ...(await upscaleInfo(worker.id, { force })) };
+      }),
+    );
+    const engines = candidates.filter(
+      (engine, index) => engine === "seedvr2" || probes[index]?.info?.upscaleReady === true,
+    );
     const requested = req.query.engine;
     const engine =
       isUpscaleEngine(requested) && engines.includes(requested)
@@ -191,9 +203,9 @@ export function registerUpscaleRoutes(
       const { status, payload } = noUpscaleWorker();
       return res.status(status).json(payload);
     }
-    const { worker, info, failure } = await selectedWorker(kind, engine, req.query.quality, {
-      force: req.query.fresh === "1",
-    });
+    const { worker, info, failure } =
+      probes[candidates.indexOf(engine)] ??
+      (await selectedWorker(kind, engine, req.query.quality, { force }));
     if (failure && engines.length === 1) return res.status(failure.status).json(failure.payload);
     const status = {
       ...engineStatus(engine, info || {}, req.query.quality),

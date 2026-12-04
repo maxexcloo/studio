@@ -7,6 +7,7 @@ import type {
 } from "../../shared/services.ts";
 import { isUpscaleEngine, upscaleEngines } from "../../shared/upscale.ts";
 import { type RuntimeController, servesText } from "./controller.ts";
+import { workloadServesWorker } from "./workers.ts";
 
 interface Worker {
   id: string;
@@ -83,8 +84,6 @@ export function createLocalText({
   };
 }
 
-const sameUrl = (a: string, b: string) => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
-
 /** The media workers every Studio workload behind which is parked; a worker Studio doesn't manage never is. */
 export async function parkedWorkers(controller: RuntimeController | undefined, workers: Worker[]) {
   if (!controller) return new Set<string>();
@@ -93,7 +92,7 @@ export async function parkedWorkers(controller: RuntimeController | undefined, w
     workers
       .filter((worker) => {
         const serving = controller.workloads.filter((workload) =>
-          sameUrl(workload.url, worker.url),
+          workloadServesWorker(workload, worker),
         );
         return serving.length > 0 && serving.every((workload) => parked.has(workload.id));
       })
@@ -266,7 +265,7 @@ export function createServicesObserver({
     /** A media worker as a health target, with the Studio workloads serving its address. */
     const mediaTarget = (worker: Worker) => {
       // One- and two-GPU video deployments can serve one worker address.
-      const matches = managed.filter((workload) => sameUrl(workload.url, worker.url));
+      const matches = managed.filter((workload) => workloadServesWorker(workload, worker));
       return {
         id: worker.id,
         label: worker.name,

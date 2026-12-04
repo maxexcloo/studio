@@ -33,6 +33,7 @@ RUN python3 -m pip install --no-cache-dir --find-links "https://repo.radeon.com/
 RUN python3 -m pip install --no-cache-dir --find-links "https://repo.radeon.com/rocm/manylinux/rocm-rel-${ROCM_VERSION}/" \
     "torchvision==0.24.0+rocm${ROCM_VERSION}.gitb919bd0c"
 
+ARG KANDINSKY_IMAGE_REVISION=968896e3842cfba27ec459ece48091fb9d698d5c
 COPY worker/sources.json /opt/studio/sources.json
 RUN set -eu; \
     source="$(jq -cer '.[] | select(.path | endswith("/ComfyUI-SeedVR2_VideoUpscaler"))' /opt/studio/sources.json)"; \
@@ -42,13 +43,17 @@ RUN set -eu; \
     rm -rf /opt/seedvr2/.git; \
     python3 -c 'from importlib.metadata import version; [print(f"{name}=={version(name)}") for name in ("torch", "torchvision", "triton")]' > /tmp/torch-constraints.txt; \
     python3 -m pip install --no-cache-dir --constraint /tmp/torch-constraints.txt \
-        --requirement /opt/seedvr2/requirements.txt aiohttp==3.14.5; \
+        --requirement /opt/seedvr2/requirements.txt aiohttp==3.14.5 \
+        "kandinsky-image-sr @ git+https://github.com/kandinskylab/kandinsky-image-sr.git@${KANDINSKY_IMAGE_REVISION}" \
+        accelerate==1.13.0 diffusers==0.42.0 pyyaml==6.0.3 transformers==5.20.0; \
     rm /tmp/torch-constraints.txt
 WORKDIR /opt/studio
 COPY worker/upscale/*.py ./upscale/
 COPY LICENSE NOTICE ./
 RUN test ! -e /root/ComfyUI \
     && python3 -c 'import aiohttp, torch, torchvision, triton; from upscale.server import app_for; assert torch.version.hip' \
+    && python3 -c 'from kandinsky_image_sr import KandinskyImageSRPipeline' \
+    && python3 -m unittest upscale.verify_radiance \
     && python3 /opt/seedvr2/inference_cli.py --help >/dev/null \
     && command -v ffprobe \
     && encoders="$(ffmpeg -hide_banner -encoders)" \

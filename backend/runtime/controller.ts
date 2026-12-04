@@ -13,6 +13,7 @@ import {
   samePlacement,
 } from "../../shared/runtime.ts";
 import type { ServiceKind } from "../../shared/services.ts";
+import type { UpscaleEngine } from "../../shared/upscale.ts";
 import { RadianceClient } from "../providers/radiance.ts";
 import { logEvent } from "./crash-log.ts";
 import type { DeploymentState } from "./kubernetes.ts";
@@ -40,6 +41,8 @@ export interface Workload {
   capabilities?: string[];
   /** Its backend (workers.ts): comfyui unless it says radiance. */
   backend?: string;
+  /** Upscale runners served by the Radiance pod's shared service. */
+  upscaleEngines?: UpscaleEngine[];
 }
 
 /** Whether a workload serves local text while it runs. */
