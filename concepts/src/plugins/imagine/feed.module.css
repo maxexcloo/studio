@@ -7,14 +7,14 @@
   white-space: nowrap;
 }
 
-/* Start-aligned in a fixed box, so the summary changing never moves anything in the bar. */
+/* End-aligned in a fixed box: the summary changing moves nothing and stays clear of the dots. */
 .summary {
   display: flex;
   inline-size: calc(var(--space-16) * 2);
 }
 
 .summary > * {
-  justify-content: flex-start;
+  justify-content: flex-end;
 }
 
 .stream {

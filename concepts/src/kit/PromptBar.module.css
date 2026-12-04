@@ -62,3 +62,9 @@
   pointer-events: none;
   translate: 0 var(--space-2);
 }
+
+/* While the tools menu is open it takes the space above the pill, so the options step aside. */
+.bar:has([aria-expanded="true"]) .options {
+  opacity: 0;
+  pointer-events: none;
+}
