@@ -1,9 +1,10 @@
-import { ActionIcon, Badge, Button, Group, Text, Tooltip, UnstyledButton } from "@mantine/core";
+import { ActionIcon, Badge, Group, Text, Tooltip, UnstyledButton } from "@mantine/core";
 import { Check } from "lucide-react";
 import { type ReactNode, Suspense, useRef } from "react";
 
 import type { MediaItem } from "../../../../shared/media";
 import { icons } from "../../ui/icons";
+import { SelectAll } from "../../ui/SelectAll";
 import { ShortcutsPopover } from "../../ui/Shortcuts";
 import { ZoomImage } from "../gallery/lazyMedia";
 import { mediaTitle, videoDuration } from "../gallery/mediaLabels";
@@ -410,16 +411,14 @@ export function DreamCard({
           )}
           {top && !view.bare && hint}
           {top && pickAll && (
-            <Button
-              size="compact-sm"
-              variant="subtle"
-              color="gray"
+            <SelectAll
               className={classes.pickAll}
               data-no-swipe
+              selected={
+                view.picked.length === members.length || (view.picked.length > 0 && "mixed")
+              }
               onClick={pickAll}
-            >
-              {view.picked.length === members.length ? "Select None" : "Select All"}
-            </Button>
+            />
           )}
           {top && playback?.controls}
           {top && extras}

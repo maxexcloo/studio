@@ -13,6 +13,7 @@ import { menuWidth } from "../../theme";
 import { ActionBarGroups, ActionMenuItems, useActionMenuBounds } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { layerAbove } from "../../ui/popupClicks";
+import { SelectAll } from "../../ui/SelectAll";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
 import { useGroupFeature } from "../auth/AccountGate";
@@ -470,25 +471,15 @@ export function GallerySelectionBar({
     return () => document.removeEventListener("keydown", keys);
   }, [confirm, pending, selection.end, deletable.length]);
   const quick = [
-    ...(
-      [
-        { label: "All", match: "all" },
-        { label: "Failed", match: "failed" },
-      ] as const
-    ).map(({ match, ...action }) => ({
-      ...action,
+    {
+      label: "Failed",
       disabled:
-        pending ||
-        !selection.quickReady ||
-        Boolean(selection.pending) ||
-        (match === "all" ? selection.all : selection.noFailed),
-      loading: selection.pending === match,
-      onClick: () => void selection.selectMatching(match),
-    })),
+        pending || !selection.quickReady || Boolean(selection.pending) || selection.noFailed,
+      onClick: () => void selection.selectMatching("failed"),
+    },
     {
       label: "None",
       disabled: pending || !selected.length,
-      loading: false,
       onClick: selection.clear,
     },
   ];
@@ -500,13 +491,19 @@ export function GallerySelectionBar({
         </Text>
         <Divider orientation="vertical" className={classes.divider} />
         <div role="group" aria-label="Quick Select" className={classes.quick}>
+          <SelectAll
+            disabled={
+              pending || !selection.quickReady || Boolean(selection.pending) || selection.all
+            }
+            onClick={() => void selection.selectMatching("all")}
+          />
           {quick.map((action) => (
             <Button
               key={action.label}
               size="compact-sm"
               variant="subtle"
               color="gray"
-              disabled={action.disabled || action.loading}
+              disabled={action.disabled}
               onClick={action.onClick}
             >
               {action.label}

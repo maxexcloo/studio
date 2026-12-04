@@ -429,8 +429,7 @@ test("Civitai keeps only failed imports selected @shared", async ({ page }) => {
   const second = browser.getByRole("button", { name: "Image by sketcher" });
   await expect(first).toBeVisible();
   await browser.getByRole("button", { name: "Select Items" }).click();
-  await first.click();
-  await second.click();
+  await browser.getByRole("button", { name: "Select All", exact: true }).click();
   await browser.getByRole("button", { name: "Import", exact: true }).click();
   await expect(browser.getByRole("status").filter({ hasText: "1 Selected" })).toBeVisible();
   await expect(first).toHaveAttribute("aria-pressed", "false");

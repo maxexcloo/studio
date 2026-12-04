@@ -30,6 +30,7 @@ import { ChipPopup } from "../../ui/ChipPopup";
 import { compareNames } from "../../ui/DataTable";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
+import { SelectAll } from "../../ui/SelectAll";
 import { SelectionList } from "../../ui/SelectionList";
 import { TextBox } from "../../ui/TextBox";
 import { useRemembered } from "../auth/useRemembered";
@@ -256,11 +257,9 @@ export function CompareMenu({ labels }: { labels: string[] }) {
                     <Text size="xs" c="dimmed">
                       Supports {min} to {max}.
                     </Text>
-                    <Checkbox
-                      label="Select All Strengths"
-                      checked={all}
-                      indeterminate={!all && strengths.length > 0}
-                      onChange={(event) => select(event.currentTarget.checked ? choices : [])}
+                    <SelectAll
+                      selected={all || (strengths.length > 0 && "mixed")}
+                      onClick={() => select(all ? [] : choices)}
                     />
                     <Chip.Group
                       multiple

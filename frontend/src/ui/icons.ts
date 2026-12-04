@@ -41,6 +41,7 @@ import {
   FolderUp,
   Gauge,
   Globe,
+  Grid2X2Check,
   History,
   Image,
   ImageDown,
@@ -105,6 +106,7 @@ import {
   SpellCheck,
   Square,
   SquareCheck,
+  SquareDashed,
   TextCursorInput,
   TextQuote,
   ThumbsDown,
@@ -309,6 +311,8 @@ export const icons = {
   /** A random seed. */
   seed: Dices,
   select: SquareCheck,
+  selectAll: Grid2X2Check,
+  selectNone: SquareDashed,
   settings: Settings,
   share: Share,
   /** A surface's keyboard shortcuts. */
