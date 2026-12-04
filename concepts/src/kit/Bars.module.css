@@ -6,10 +6,10 @@
   z-index: var(--layer-bar);
 }
 
+/* Equal sides keep the title centred however wide the actions are. */
 .top {
   align-items: center;
   display: grid;
-  /* Equal sides keep the title centred however wide the actions are. */
   grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, 1fr);
   inset-block-start: 0;
   min-block-size: calc(var(--safe-top) + var(--bar-height));
