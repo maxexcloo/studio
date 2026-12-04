@@ -1581,6 +1581,39 @@ test("Discarded Dream results can be viewed and accepted after all, or deleted a
   ]);
 });
 
+test("Discards keep the first page when loading more fails @shared", async ({ page }) => {
+  await fixtures(page);
+  await serveDream(page);
+  await page.route("**/api/dream/discarded?*", (route) => {
+    const next = Boolean(new URL(route.request().url()).searchParams.get("cursor"));
+    return route.fulfill({
+      json: {
+        items: [dreamItem(next ? "second" : "first")],
+        nextCursor: next ? "" : "next",
+        total: 2,
+      },
+    });
+  });
+  await page.route(
+    "**/api/dream/discarded?*cursor=next",
+    (route) => route.fulfill({ status: 500, json: { error: "Page unavailable." } }),
+    { times: 1 },
+  );
+  await page.goto("/dream");
+  await showView(page, "Discards");
+  const first = page.getByRole("button", { name: "View Dream prompt first", exact: true });
+  await expect(first).toBeVisible();
+  await page.getByRole("button", { name: "Load More", exact: true }).click();
+  const retry = page.getByRole("button", { name: "Retry Loading", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(first).toBeVisible();
+  await retry.click();
+  await expect(
+    page.getByRole("button", { name: "View Dream prompt second", exact: true }),
+  ).toBeVisible();
+  await expect(first).toBeVisible();
+});
+
 test("Dream records the shown card and set members once @shared", async ({ page }) => {
   await fixtures(page);
   const member = (id: string, index: number) =>
