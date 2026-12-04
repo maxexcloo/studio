@@ -9676,7 +9676,7 @@ test("Dream Inbox uses the owner's credential to list, edit, dismiss and undo pr
     why: "Recent shots use the same camera angle.",
     projectId: "orchard",
     change: { brief: { description: "See the orchard from several angles." } },
-    evidence: [{ id: "evidence-1", jobId: "orchard-job", type: "image", number: 7 }],
+    evidence: [{ id: "evidence-1", jobId: "orchard-job", index: 0, type: "image", number: 7 }],
   };
   const inbox = { proposals: [proposal] };
   const needsOwner = (req, res, next) =>
