@@ -97,7 +97,7 @@ function scrollSensor(target: HTMLElement, handlers: DragHandlers, axis: SensorA
   };
 }
 
-function pointerSensor(target: HTMLElement, handlers: DragHandlers) {
+function pointerSensor(target: HTMLElement, handlers: DragHandlers, axis: SensorAxis) {
   let pointer: number | undefined;
   let release: (() => void) | undefined;
   // Deltas come from positions: movementX/Y is missing on some synthetic and pen events.
@@ -124,7 +124,9 @@ function pointerSensor(target: HTMLElement, handlers: DragHandlers) {
     release?.();
     handlers.onEnd?.();
   };
-  target.style.touchAction = "none";
+  // Touch on a mouse-first device (or one that gained touch later) still leaves the other axis
+  // to the page; the browser then cancels the pointer and the drag ends.
+  target.style.touchAction = { both: "none", x: "pan-y", y: "pan-x" }[axis];
   target.addEventListener("pointerdown", onDown);
   target.addEventListener("pointermove", onMove);
   target.addEventListener("pointerup", onUp);
@@ -151,5 +153,5 @@ export function attachDragSensor(
 ) {
   const useScroll =
     mode === "scroll" || (mode === "auto" && matchMedia("(pointer: coarse)").matches);
-  return useScroll ? scrollSensor(target, handlers, axis) : pointerSensor(target, handlers);
+  return useScroll ? scrollSensor(target, handlers, axis) : pointerSensor(target, handlers, axis);
 }
