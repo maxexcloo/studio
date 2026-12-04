@@ -305,6 +305,7 @@ for (const [name, migrate] of [
 // GPU deployments Studio scales (runtime/bootstrap.ts); the control MCP tools and Settings › Workers drive it.
 const runtime = await loadRuntime(process.env, {
   dataDir,
+  onWorkloadsChanged: useWorkloadWorkers,
   textModels: async () => assistantEngine?.listModelDetails() ?? [],
   mediaModels: async () => {
     const listed =
@@ -335,7 +336,6 @@ const runtime = await loadRuntime(process.env, {
   },
 });
 if (runtime) {
-  useWorkloadWorkers(runtime.controller.workloads);
   setParkedCheck(async (id) => (await parkedWorkers(runtime.controller, listWorkers())).has(id));
 }
 // The local text route while a workload serving text runs; without a runtime, text takes the cloud route.

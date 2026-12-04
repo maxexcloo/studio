@@ -1,10 +1,12 @@
+import { isDeepStrictEqual } from "node:util";
+
 import type { Express, RequestHandler } from "express";
 
 import type { BenchmarkModel, BenchmarkRun } from "../../shared/runtime.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { RadianceClient } from "../providers/radiance.ts";
 import { type BenchmarkMediaModel, Benchmarks } from "./benchmarks.ts";
-import { RuntimeController, type RuntimeRecord } from "./controller.ts";
+import { RuntimeController, type RuntimeRecord, type Workload } from "./controller.ts";
 import { logEvent } from "./crash-log.ts";
 import {
   KubernetesEngine,
@@ -26,12 +28,14 @@ export async function loadRuntime(
     request,
     textModels,
     mediaModels,
+    onWorkloadsChanged,
   }: {
     dataDir: string;
     fetchImpl?: typeof fetch;
     request?: KubernetesRequest;
     textModels?: () => Promise<BenchmarkModel[]>;
     mediaModels?: () => Promise<BenchmarkMediaModel[]>;
+    onWorkloadsChanged?: (workloads: readonly Workload[]) => void;
   },
 ) {
   if (!environment.STUDIO_KUBERNETES_NAMESPACES) return undefined;
@@ -67,12 +71,44 @@ export async function loadRuntime(
   const shutdown = new AbortController();
   const radiance = workloads
     .filter((workload) => workload.backend === "radiance")
-    .map(({ id, url }) => ({
-      id,
-      client: new RadianceClient(url, fetchImpl, environment.STUDIO_RADIANCE_KEY),
+    .map((workload) => ({
+      workload,
+      client: new RadianceClient(workload.url, fetchImpl, environment.STUDIO_RADIANCE_KEY),
       since: Date.now() / 1000,
+      podRevision: undefined as string | undefined,
     }));
+  onWorkloadsChanged?.(workloads);
+  let refreshing = false;
+  async function refreshUpscaleWorkers() {
+    if (refreshing) return;
+    refreshing = true;
+    try {
+      const states = await Promise.all(
+        radiance.map(({ workload }) => engine.upscaleState(workload).catch(() => null)),
+      );
+      if (shutdown.signal.aborted) return;
+      let changed = false;
+      for (const [index, fleet] of radiance.entries()) {
+        const state = states[index];
+        if (!state) continue;
+        const { workload } = fleet;
+        if (
+          (state.engines.length || workload.upscaleEngines?.length) &&
+          (fleet.podRevision !== state.podRevision ||
+            !isDeepStrictEqual(workload.upscaleEngines ?? [], state.engines))
+        ) {
+          workload.upscaleEngines = state.engines;
+          changed = true;
+        }
+        fleet.podRevision = state.podRevision;
+      }
+      if (changed) onWorkloadsChanged?.(workloads);
+    } finally {
+      refreshing = false;
+    }
+  }
   const reconcile = setInterval(() => {
+    if (radiance.length) void refreshUpscaleWorkers().catch(() => {});
     // Restore placement, handle swaps, then recover an idle Radiance short of host memory.
     void controller
       .reconcile()
@@ -86,7 +122,7 @@ export async function loadRuntime(
         .then((history) => {
           if (!history || shutdown.signal.aborted) return;
           fleet.since = history.at.at(-1)!;
-          logEvent("Radiance card utilisation", { worker: fleet.id, ...history });
+          logEvent("Radiance card utilisation", { worker: fleet.workload.id, ...history });
         })
         .catch(() => {});
   }, 30_000).unref();

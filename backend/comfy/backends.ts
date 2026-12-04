@@ -22,7 +22,7 @@ type RouteOptions = Pick<Selection, "prefers" | "model" | "last"> & {
   backend?: string;
   loads?: ReadonlyMap<string, ReturnType<NonNullable<Selection["load"]>>>;
 };
-type Reachability = { up: boolean; at: number; since: number; parked?: boolean };
+type Reachability = { up: boolean; at: number; since: number; parked?: boolean; worker?: Worker };
 type WorkerFailure = { code?: unknown; message?: string; cause?: { code?: unknown } };
 type ProfileIdentity = {
   id: string;
@@ -99,7 +99,9 @@ export const noteWorkerReachable = (
   at = Date.now(),
 ) => {
   if (!id) return;
-  const last = reachable.get(id);
+  const worker = workerById(id);
+  const before = reachable.get(id);
+  const last = before?.worker && before.worker !== worker ? undefined : before;
   if (!up && last?.up !== false) {
     const failure = error as WorkerFailure | null;
     const reason = failure?.cause?.code || failure?.code || failure?.message || String(error ?? "");
@@ -107,7 +109,7 @@ export const noteWorkerReachable = (
       .catch(() => false)
       .then((parked) => {
         const now = reachable.get(id);
-        if (now && !now.up) now.parked = parked;
+        if (now && !now.up && (!now.worker || now.worker === worker)) now.parked = parked;
         if (!parked) logWarning("Worker stopped answering", { worker: id, reason });
       });
   } else if (up && last?.up === false && !last.parked)
@@ -119,6 +121,7 @@ export const noteWorkerReachable = (
     up: Boolean(up),
     at,
     since: up || last?.up !== false ? at : last.since,
+    ...(worker && isStandaloneUpscaleWorker(worker) ? { worker } : {}),
     ...(!up && last?.up === false ? { parked: last.parked } : {}),
   });
   if (!up) for (const listener of offlineListeners) listener(id);
@@ -129,7 +132,7 @@ export const onWorkerOffline = (listener: (id: string) => void) => offlineListen
 export const workerReachable = (id: string | undefined, now = Date.now()) => {
   if (!id) return null;
   const last = reachable.get(id);
-  if (!last) return null;
+  if (!last || (last.worker && last.worker !== workerById(id))) return null;
   return last.up || now - last.at < retryUnreachableMs ? last.up : null;
 };
 /** How a worker's inventory names a profile on one backend of a combined profile. */

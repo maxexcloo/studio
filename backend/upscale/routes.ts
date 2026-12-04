@@ -182,15 +182,10 @@ export function registerUpscaleRoutes(
     const force = req.query.fresh === "1";
     const candidates = offeredEngines(kind);
     const probes = await Promise.all(
-      candidates.map(async (engine) => {
-        if (engine === "seedvr2") return;
-        const worker = standaloneUpscaleWorker(engine);
-        if (!worker) return;
-        return { worker: worker.id, ...(await upscaleInfo(worker.id, { force })) };
-      }),
+      candidates.map((engine) => selectedWorker(kind, engine, req.query.quality, { force })),
     );
     const engines = candidates.filter(
-      (engine, index) => engine === "seedvr2" || probes[index]?.info?.upscaleReady === true,
+      (engine, index) => engineStatus(engine, probes[index].info, req.query.quality).ready,
     );
     const requested = req.query.engine;
     const engine =
@@ -198,15 +193,13 @@ export function registerUpscaleRoutes(
         ? requested
         : engines.includes("seedvr2")
           ? "seedvr2"
-          : engines[0];
+          : (engines[0] ?? (candidates.includes("seedvr2") ? "seedvr2" : undefined));
     if (!engine) {
       const { status, payload } = noUpscaleWorker();
       return res.status(status).json(payload);
     }
-    const { worker, info, failure } =
-      probes[candidates.indexOf(engine)] ??
-      (await selectedWorker(kind, engine, req.query.quality, { force }));
-    if (failure && engines.length === 1) return res.status(failure.status).json(failure.payload);
+    const { worker, info, failure } = probes[candidates.indexOf(engine)];
+    if (failure) return res.status(failure.status).json(failure.payload);
     const status = {
       ...engineStatus(engine, info || {}, req.query.quality),
       ok: true,

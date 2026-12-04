@@ -7,6 +7,14 @@ type Item = Record<string, any>;
 const kinds = ["image", "video"];
 /** The Deployment label that makes it a workload, and the prefix of its annotations. */
 const prefix = "studio.excloo.dev/";
+export const upscaleEnginesKey = `${prefix}upscale-engines`;
+
+export function parseUpscaleEngines(value: string | undefined) {
+  return (value ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(isUpscaleEngine);
+}
 
 function required(environment: Environment, name: string) {
   const value = environment[name];
@@ -127,10 +135,7 @@ function workload(
     .filter(Boolean);
   const dashboardHost = annotation("dashboard-host");
   const backend = annotation("backend");
-  const upscaleEngines = annotation("upscale-engines")
-    ?.split(",")
-    .map((item) => item.trim())
-    .filter(isUpscaleEngine);
+  const upscaleEngines = parseUpscaleEngines(deployment.metadata.annotations?.[upscaleEnginesKey]);
   return {
     id,
     label: annotation("label") || id,
@@ -149,7 +154,7 @@ function workload(
       : {}),
     ...(annotation("worker") ? { worker: annotation("worker") } : {}),
     ...(backend ? { backend } : {}),
-    ...(backend === "radiance" && upscaleEngines?.length ? { upscaleEngines } : {}),
+    ...(backend === "radiance" && upscaleEngines.length ? { upscaleEngines } : {}),
     ...(capabilities?.length ? { capabilities } : {}),
   };
 }

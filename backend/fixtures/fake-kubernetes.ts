@@ -10,6 +10,7 @@ export const serviceUrl = (namespace: string, name: string, url: string) =>
 export const clusterDns = ["--import", fileURLToPath(new URL("./cluster-dns.ts", import.meta.url))];
 
 interface Pod {
+  labels?: Record<string, string>;
   name: string;
   ready: boolean;
   deleting: boolean;
@@ -120,6 +121,7 @@ export function fakeKubernetes(
         body: {
           items: (deployment?.pods ?? []).map((item) => ({
             metadata: {
+              labels: item.labels,
               name: item.name,
               ...(item.deleting ? { deletionTimestamp: "2026-10-27T00:00:00Z" } : {}),
             },
@@ -160,6 +162,7 @@ export function fakeKubernetes(
     return {
       status: 200,
       body: {
+        metadata: { annotations: deployment.workload?.annotations },
         spec: { replicas: deployment.replicas, selector: { matchLabels: { app: name } } },
         status: { readyReplicas: ready(deployment) },
       },

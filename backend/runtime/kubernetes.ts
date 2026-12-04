@@ -3,6 +3,7 @@ import https from "node:https";
 
 import type { RuntimePodLog } from "../../shared/runtime.ts";
 import { RuntimeUnavailable } from "./controller.ts";
+import { parseUpscaleEngines, upscaleEnginesKey } from "./workloads.ts";
 
 export interface Deployment {
   namespace: string;
@@ -108,7 +109,12 @@ function parse(text: string, type?: string | null) {
 }
 
 interface Pod {
-  metadata?: { name?: string; deletionTimestamp?: string };
+  metadata?: {
+    name?: string;
+    uid?: string;
+    deletionTimestamp?: string;
+    labels?: Record<string, string>;
+  };
   spec?: { containers?: { name: string }[] };
   status?: {
     phase?: string;
@@ -120,6 +126,7 @@ interface Pod {
     }[];
     containerStatuses?: {
       name?: string;
+      ready?: boolean;
       restartCount?: number;
       state?: { waiting?: { reason?: string; message?: string } };
     }[];
@@ -232,6 +239,30 @@ export class KubernetesEngine {
       ready,
       pods: pods.length,
       ...(reason ? { reason } : {}),
+    };
+  }
+
+  async upscaleState(target: Deployment) {
+    const { deployment, pods } = await this.pods(target);
+    const active = pods.filter((pod) => !pod.metadata?.deletionTimestamp);
+    const declared = deployment.metadata?.annotations?.[upscaleEnginesKey];
+    const engines =
+      declared === undefined
+        ? active.map((pod) => pod.metadata?.labels?.[upscaleEnginesKey])
+        : [declared];
+    return {
+      engines: [...new Set(engines.flatMap(parseUpscaleEngines))].sort(),
+      podRevision: active
+        .map(({ metadata, status }) =>
+          JSON.stringify([
+            metadata?.uid ?? metadata?.name,
+            status?.containerStatuses
+              ?.map(({ name, ready, restartCount }) => `${name}:${ready}:${restartCount}`)
+              .sort(),
+          ]),
+        )
+        .sort()
+        .join("\n"),
     };
   }
 
