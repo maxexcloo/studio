@@ -14,7 +14,7 @@ export type Host = {
   /** Moves the pager to a space by id. */
   go: (spaceId: string) => void;
   /** Every plugin this host was given, with whether it is on. */
-  plugins: { enabled: boolean; id: string; title: string }[];
+  plugins: { description?: string; enabled: boolean; id: string; title: string }[];
   prompt: string;
   /** Turns a plugin on or off; its contributions appear or disappear at once. */
   setPluginEnabled: (id: string, enabled: boolean) => void;
@@ -40,6 +40,13 @@ export type LibraryContribution = Section;
 
 export type SettingsGroup = "about" | "administration" | "personal";
 
+/** Settings groups in display order. */
+export const SETTINGS_GROUPS: { id: SettingsGroup; title: string }[] = [
+  { id: "personal", title: "Personal" },
+  { id: "administration", title: "Administration" },
+  { id: "about", title: "About" },
+];
+
 /** A Settings section, listed under its group. */
 export type SettingsContribution = Section & { group: SettingsGroup };
 
@@ -54,6 +61,8 @@ export type ComposerToolContribution = Contribution & { run: Lazy<(host: Host) =
 
 export type StudioPlugin = {
   composerTools?: ComposerToolContribution[];
+  /** One line for the Plugins page, e.g. what the plugin connects to. */
+  description?: string;
   id: string;
   itemActions?: ItemActionContribution[];
   library?: LibraryContribution[];

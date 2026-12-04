@@ -2,6 +2,7 @@ import { type ReactNode, useRef, useState } from "react";
 
 import { useKey } from "@/gesture/hooks";
 
+import { PaneContext } from "./pane";
 import { useSnapIndex } from "./snap";
 
 import styles from "./Pager.module.css";
@@ -37,7 +38,7 @@ export function Pager({ index, label, onIndexChange, spaces }: PagerProps) {
   useKey("]", () => onIndexChange(Math.min(spaces.length - 1, index + 1)));
 
   return (
-    <div className={styles.pager}>
+    <div className={styles.pager} data-single={spaces.length === 1 || undefined}>
       <div aria-label={label} className={styles.track} ref={scroller} role="region">
         {spaces.map((space, position) => (
           <div
@@ -47,7 +48,9 @@ export function Pager({ index, label, onIndexChange, spaces }: PagerProps) {
             key={space.id}
             role="group"
           >
-            {visited.has(space.id) && space.content}
+            <PaneContext value={position === index}>
+              {visited.has(space.id) && space.content}
+            </PaneContext>
           </div>
         ))}
       </div>

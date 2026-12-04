@@ -4,6 +4,7 @@ import { useKey } from "@/gesture/hooks";
 import type { MediaItem } from "@/media/catalogue";
 
 import { Media } from "./Media";
+import { useCurrentPane } from "./pane";
 import { useSnapIndex } from "./snap";
 
 import styles from "./Stage.module.css";
@@ -46,8 +47,10 @@ export function Stage({
   useSnapIndex({ axis, index, layoutKey, onIndexChange, scroller });
   const step = (delta: number) =>
     onIndexChange(Math.min(items.length - 1, Math.max(0, index + delta)));
-  useKey(axis === "x" ? "ArrowLeft" : "ArrowUp", () => step(-1), keyboard);
-  useKey(axis === "x" ? "ArrowRight" : "ArrowDown", () => step(1), keyboard);
+  const current = useCurrentPane();
+  const keys = keyboard && current;
+  useKey(axis === "x" ? "ArrowLeft" : "ArrowUp", () => step(-1), keys);
+  useKey(axis === "x" ? "ArrowRight" : "ArrowDown", () => step(1), keys);
 
   return (
     <div className={styles.stage}>
@@ -71,7 +74,8 @@ export function Stage({
               key={item.id}
               role="group"
             >
-              {Math.abs(position - index) <= PREFETCH && renderSlide(item, { active })}
+              {Math.abs(position - index) <= PREFETCH &&
+                renderSlide(item, { active: active && current })}
             </div>
           );
         })}

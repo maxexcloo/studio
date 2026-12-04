@@ -6,6 +6,7 @@ export {
   type Host,
   type LibraryContribution,
   type SettingsContribution,
+  SETTINGS_GROUPS,
   type SettingsGroup,
   type StudioPlugin,
 } from "./plugin";

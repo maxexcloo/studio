@@ -1,5 +1,7 @@
+/* The trigger fills the box it is placed in, like the tile it usually wraps. */
 .trigger {
   -webkit-touch-callout: none;
+  block-size: 100%;
   display: block;
   user-select: none;
 }

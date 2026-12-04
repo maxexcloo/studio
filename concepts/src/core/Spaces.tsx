@@ -25,6 +25,8 @@ export function useComposerSlots() {
 type SpacesProps = {
   /** The space shown first. */
   initial: string;
+  /** Plugins that start switched off; they can be turned on in Settings › Plugins. */
+  off?: string[];
   plugins: StudioPlugin[];
 };
 
@@ -32,8 +34,8 @@ type SpacesProps = {
  * The app's top level: every enabled plugin's spaces in one Pager, in contribution order.
  * The current space is kept by id, so turning plugins on or off never moves you.
  */
-export function Spaces({ initial, plugins }: SpacesProps) {
-  const [disabled, setDisabled] = useState<ReadonlySet<string>>(new Set());
+export function Spaces({ initial, off = [], plugins }: SpacesProps) {
+  const [disabled, setDisabled] = useState<ReadonlySet<string>>(() => new Set(off));
   const [current, setCurrent] = useState(initial);
   const [prompt, setPrompt] = useState("");
   const [composers] = useState(() => new Set<HTMLTextAreaElement>());
@@ -51,7 +53,12 @@ export function Spaces({ initial, plugins }: SpacesProps) {
       }
     },
     go: setCurrent,
-    plugins: plugins.map(({ id, title }) => ({ enabled: !disabled.has(id), id, title })),
+    plugins: plugins.map(({ description, id, title }) => ({
+      description,
+      enabled: !disabled.has(id),
+      id,
+      title,
+    })),
     prompt,
     setPluginEnabled: (id, enabled) => {
       const next = new Set(disabled);

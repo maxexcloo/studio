@@ -3,6 +3,7 @@ import { type ReactNode, type Ref, useImperativeHandle, useRef } from "react";
 import { useDragSensor, useKey } from "@/gesture/hooks";
 
 import { motion } from "./flip";
+import { useCurrentPane } from "./pane";
 
 import styles from "./SwipeCard.module.css";
 
@@ -21,6 +22,8 @@ type SwipeCardProps = {
   /** Called after the card has left; render the next item and the card returns to rest. */
   onSwipe: (direction: SwipeDirection) => void;
   ref?: Ref<SwipeCardHandle>;
+  /** The words shown while leaning each way, e.g. "Like" and "Skip". */
+  stamps?: Record<SwipeDirection, string>;
 };
 
 const THROW_DISTANCE = 0.3;
@@ -30,7 +33,14 @@ const THROW_SPEED = 0.6;
  * A card thrown right to keep or left to pass. Drag runs on the 120 Hz sensor (touch) or
  * coalesced pointer events (mouse); release past a third of the width or a quick flick throws.
  */
-export function SwipeCard({ children, keyboard = false, label, onSwipe, ref }: SwipeCardProps) {
+export function SwipeCard({
+  children,
+  keyboard = false,
+  label,
+  onSwipe,
+  ref,
+  stamps = { keep: "Keep", pass: "Pass" },
+}: SwipeCardProps) {
   const zone = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const drag = useRef({ speed: 0, time: 0, x: 0, y: 0 });
@@ -82,8 +92,9 @@ export function SwipeCard({ children, keyboard = false, label, onSwipe, ref }: S
   };
 
   useImperativeHandle(ref, () => ({ swipe: (direction) => void swipe(direction) }));
-  useKey("ArrowRight", () => void swipe("keep"), keyboard);
-  useKey("ArrowLeft", () => void swipe("pass"), keyboard);
+  const current = useCurrentPane();
+  useKey("ArrowRight", () => void swipe("keep"), keyboard && current);
+  useKey("ArrowLeft", () => void swipe("pass"), keyboard && current);
 
   useDragSensor(zone, {
     onEnd: () => {
@@ -113,10 +124,10 @@ export function SwipeCard({ children, keyboard = false, label, onSwipe, ref }: S
       <div className={styles.card} ref={card}>
         {children}
         <span aria-hidden="true" className={styles.stamp} data-direction="keep">
-          Keep
+          {stamps.keep}
         </span>
         <span aria-hidden="true" className={styles.stamp} data-direction="pass">
-          Pass
+          {stamps.pass}
         </span>
       </div>
     </div>

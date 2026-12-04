@@ -1,4 +1,11 @@
-import { type MouseEvent, type ReactNode, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { Dialog, Modal, ModalOverlay } from "react-aria-components";
 
 import { snapTo } from "@/gesture/snapDismiss";
@@ -17,6 +24,11 @@ import styles from "./Viewer.module.css";
 const DOUBLE_TAP_MS = 280;
 const ZOOM_SCALE = 2.5;
 
+export type ViewerHandle = {
+  /** Brings the panel into view: scrolls up to it on portrait phones; beside the media it already is. */
+  showPanel: () => void;
+};
+
 type ViewerProps = {
   /** Trailing top bar actions over the media, e.g. ItemActions. */
   actions?: (item: MediaItem) => ReactNode;
@@ -29,19 +41,22 @@ type ViewerProps = {
   onOpenChange: (open: boolean) => void;
   /** Where the item lives on screen (Grid's `reveal`), for opening from and closing into it. */
   origin?: (index: number) => DOMRect | undefined;
-  /** Details beside the media where there is room: desktop and phone landscape. */
+  /** Details: beside the media on desktop and phone landscape, a swipe up below it otherwise. */
   panel?: (item: MediaItem) => ReactNode;
+  ref?: Ref<ViewerHandle>;
   renderSlide?: SlideRenderer;
+  /** The top bar title; defaults to the position, e.g. "3 of 12". */
+  title?: (item: MediaItem) => string;
 };
 
 /**
  * Full-screen media viewer: a horizontal Stage inside a vertical snap container. Swiping down
- * dismisses; tap hides the bars; double-tap zooms images; Escape closes. With an `origin`, it
- * grows from and shrinks back into the tapped tile.
+ * dismisses and, on portrait phones, swiping up shows the panel; tap hides the bars; double-tap
+ * zooms images; Escape closes. With an `origin`, it grows from and shrinks back into its tile.
  */
 export function Viewer(props: ViewerProps) {
   const { actions, footer, index, isOpen, items, onIndexChange, onOpenChange } = props;
-  const { origin, panel, renderSlide } = props;
+  const { origin, panel, ref, renderSlide, title } = props;
   const item = items[index];
   const [chrome, setChrome] = useState(true);
   const [zoom, setZoom] = useState<ZoomStart>();
@@ -72,6 +87,13 @@ export function Viewer(props: ViewerProps) {
       }
     },
   });
+
+  useImperativeHandle(ref, () => ({
+    showPanel: () => {
+      const element = scroller.current;
+      if (element) snapTo(element, element.scrollHeight - element.clientHeight);
+    },
+  }));
 
   // A single tap toggles the bars once it is clear it is not the first of a double tap.
   const onStageClick = (event: MouseEvent<HTMLDivElement>) => {
@@ -128,7 +150,7 @@ export function Viewer(props: ViewerProps) {
                   <TopBar
                     actions={item && actions?.(item)}
                     leading={<IconButton icon="close" label="Close" onPress={close} tone="media" />}
-                    title={`${index + 1} of ${items.length}`}
+                    title={item && title ? title(item) : `${index + 1} of ${items.length}`}
                     tone="media"
                   />
                   {item && footer && <BottomBar tone="media">{footer(item)}</BottomBar>}

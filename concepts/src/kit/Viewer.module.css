@@ -45,22 +45,30 @@
   }
 }
 
-.spacer,
-.content {
+.spacer {
   block-size: 100%;
   scroll-snap-align: start;
 }
 
+/* On phones in portrait the panel sits below the media: swipe up for details. */
 .content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
 
+.main {
+  block-size: 100dvh;
+  scroll-snap-align: start;
+}
+
 .main,
 .stage {
-  block-size: 100%;
   min-inline-size: 0;
   position: relative;
+}
+
+.stage {
+  block-size: 100%;
 }
 
 .zoom {
@@ -78,22 +86,32 @@
   pointer-events: none;
 }
 
+/* Positioned, so it paints above the fixed backdrop; rows sit one step above it. */
 .panel {
+  --color-row: var(--color-surface-raised);
+
   background: var(--color-surface);
-  display: none;
+  border-start-end-radius: var(--radius-sheet);
+  border-start-start-radius: var(--radius-sheet);
+  max-block-size: 70dvh;
   overflow: hidden auto;
+  position: relative;
   overscroll-behavior: contain;
-  padding: calc(var(--safe-top) + var(--space-4)) calc(var(--safe-right) + var(--space-4))
-    var(--space-4) var(--space-4);
+  padding: var(--space-5) calc(var(--safe-right) + var(--space-4))
+    calc(var(--safe-bottom) + var(--space-4)) calc(var(--safe-left) + var(--space-4));
+  scroll-snap-align: end;
 }
 
-/* The panel shows only where it fits beside the media: desktop and phone landscape. */
+/* Where it fits, the panel sits beside the media instead: desktop and phone landscape. */
 @media (width >= 900px), (orientation: landscape) and (height <= 500px) {
   .content[data-panel] {
+    block-size: 100dvh;
     grid-template-columns: minmax(0, 1fr) var(--panel);
   }
 
   .content[data-panel] .panel {
-    display: block;
+    border-radius: 0;
+    max-block-size: none;
+    padding-block-start: calc(var(--safe-top) + var(--space-4));
   }
 }

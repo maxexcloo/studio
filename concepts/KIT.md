@@ -8,7 +8,7 @@ The rules every concept and the real app follow. Lint enforces what it can (see 
 - `src/gesture/`: framework-free input (scroll sensor, snap dismiss, zoom, keys) with one hook each in `hooks.ts`.
 - `src/platform/`: router, environment (standalone, keyboard inset, online, debug) and the service worker.
 - `src/core/`: the plugin contract, registry, Spaces pager, composer, item actions, Settings and Library sheets.
-- `src/media/`: sample media (`catalogue`) and a simulated generation queue (`useJobs`, `submitJob`, `retryJob`) that concepts share. Sample data only.
+- `src/media/`: sample media (`catalogue`) and a simulated generation queue (`useJobs`, `useQueue`, `submitJob`, `retryJob`, `cancelJob` and the rest of `jobs.ts`) that concepts share. Sample data only.
 - `src/plugins/<id>/`: features. `src/flows/<flow>/<concept>/`: concepts.
 - Concepts and plugins compose `@/kit`, `@/core`, `@/media` and plugin manifests. They never copy or fork a kit or gesture file; a missing capability is added to the kit once.
 
@@ -41,6 +41,8 @@ Studio's top level is one horizontal native scroll-snap `Pager` of spaces, in pl
 - The Pager owns horizontal swipes. Media inside a space steps vertically (`Stage axis="y"`); the full-screen `Viewer`, which covers the Pager, steps horizontally.
 - On phones the indicator replaces each space's top bar title; a pushed page (`onBack`) keeps its title and the indicator steps aside. Desktop keeps the same pager; whether it should show spaces as panes is open.
 - Spaces mount when first approached and stay mounted, keeping their scroll and state. The current space is kept by id, so spaces added or removed never move you.
+- `useCurrentPane()` says whether a space is the current one. Keyboard shortcuts in `Stage` and `SwipeCard` and video playback in `Stage` act only in the current space.
+- A Pager with one space shows no indicator and keeps its title.
 
 ## Plugins
 
@@ -54,8 +56,8 @@ A plugin is `src/plugins/<id>/plugin.ts`, default-exporting `definePlugin({ id, 
 | `settings`      | `id`, `title`, `order`, `icon`, `group`, `component` | Settings (`SettingsSheet`), by group: Personal, Administration, About |
 | `composerTools` | `id`, `title`, `order`, `icon`, `run`                | The composer's tools menu                                             |
 
-- `component` and `run` are `() => import(...)`, so code loads on first use; `renderSection` renders any section. `run` and `useHost()` give the `Host`: `go`, `prompt`, `setPrompt`, `focusComposer`, `plugins` and `setPluginEnabled`.
-- Only plugins imported in `src/plugins/enabled.ts` enter the bundle. A concept passes its own plugin list to `Spaces`. Turning a plugin off or on (Settings › Plugins) removes or restores its contributions at once.
+- `component` and `run` are `() => import(...)`, so code loads on first use; `renderSection` renders any section. `run` and `useHost()` give the `Host`: `go`, `prompt`, `setPrompt`, `focusComposer`, `plugins` and `setPluginEnabled`. A plugin's `description` is its line on the Plugins page; settings groups come from `SETTINGS_GROUPS`.
+- Only plugins imported in `src/plugins/enabled.ts` enter the bundle. A concept passes its own plugin list to `Spaces`. Turning a plugin off or on (Settings › Plugins) removes or restores its contributions at once; `Spaces off={[...]}` starts plugins switched off.
 
 ## Components
 
@@ -72,15 +74,15 @@ A plugin is `src/plugins/<id>/plugin.ts`, default-exporting `definePlugin({ id, 
 - Every media box reserves its size from the item's dimensions before anything loads; nothing shifts.
 - The thumbnail paints first on a tinted box; full resolution replaces it only once decoded. A swap keeps the old frame until the new one has decoded.
 - `Stage` renders two slides either side of the current one, so neighbours decode before they arrive; `renderSlide` customises a slide. Removing or restoring items keeps the index on its own item. Video plays only while active, muted unless `sound`.
-- `Tile` is the one pressable media tile (Grid, ThumbnailStrip, cards). `Grid`'s `reveal(index)` scrolls an item into view and returns its rect.
-- `Viewer` grows from and shrinks back into its `origin` tile, hides its bars on tap, zooms images on double-tap and shows a `panel` beside the media on desktop and phone landscape.
+- `Tile` is the one pressable media tile (Grid, ThumbnailStrip, cards); `label` names what pressing does and `active` plays it at full resolution. `Grid`'s `reveal(index)` scrolls an item into view and returns its rect.
+- `Viewer` grows from and shrinks back into its `origin` tile, hides its bars on tap and zooms images on double-tap. Its `panel` sits beside the media on desktop and phone landscape and below it on portrait phones (swipe up, or `showPanel()` through its `ref`); `title` replaces the position.
 - Animate `transform`, `translate`, `scale`, `rotate` and `opacity` only (colour transitions on controls are allowed). `Grid` virtualises and re-renders only when the viewport crosses half-screen bands.
 
 ## Gestures
 
 - Gestures ride native scrolling wherever possible: Pager, Stage, Sheet and Viewer dismissal are scroll-snap containers, so tracking, momentum and rubber-banding are the platform's.
 - Free-form drag uses the scroll sensor (`useDragSensor`): an invisible, DPR-scaled scroll controller sampled up to 120 Hz on a `MessageChannel` loop phase-locked to frames, with a background smooth-scroller holding ProMotion at 120 Hz only while input or animation runs. Mouse and pen use coalesced pointer events.
-- `SwipeCard` throws right to keep and left to pass on the same sensor; buttons and arrow keys throw it too.
+- `SwipeCard` throws right to keep and left to pass on the same sensor; buttons and arrow keys throw it too, and `stamps` names each side. Its content is not pressable; cards with controls on the media use buttons beside it.
 - Pinch and pan zoom render on an `OffscreenCanvas` in a worker (`ZoomView`), optionally opening zoomed at a point and reporting its scale.
 - `useKey` is the only keyboard shortcut API.
 - Handlers write styles directly during gestures; React renders only on discrete changes (index, open, closed).

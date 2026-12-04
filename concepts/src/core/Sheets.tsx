@@ -2,7 +2,7 @@ import { Suspense, useState } from "react";
 
 import { FormGroup, FormRow, Icon, Sheet, Stack, State } from "@/kit";
 
-import type { Section, SettingsGroup } from "./plugin";
+import { type Section, SETTINGS_GROUPS } from "./plugin";
 import { renderSection, useRegistry } from "./registry";
 
 type Group = { sections: Section[]; title?: string };
@@ -59,18 +59,12 @@ function SectionSheet({ groups, isOpen, onOpenChange, title }: SectionSheetProps
   );
 }
 
-const GROUPS: { id: SettingsGroup; title: string }[] = [
-  { id: "personal", title: "Personal" },
-  { id: "administration", title: "Administration" },
-  { id: "about", title: "About" },
-];
-
 type SheetProps = { isOpen: boolean; onOpenChange: (open: boolean) => void };
 
 /** Settings: every plugin's sections by group, one step away from any space. */
 export function SettingsSheet(props: SheetProps) {
   const { settings } = useRegistry();
-  const groups = GROUPS.map((group) => ({
+  const groups = SETTINGS_GROUPS.map((group) => ({
     sections: settings.filter((section) => section.group === group.id),
     title: group.title,
   }));

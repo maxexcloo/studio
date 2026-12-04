@@ -7,7 +7,8 @@ import { Tile } from "./Tile";
 import styles from "./ThumbnailStrip.module.css";
 
 type ThumbnailStripProps = {
-  index: number;
+  /** The current item, marked and kept in view; omit when none is current. */
+  index?: number;
   items: MediaItem[];
   label: string;
   onIndexChange: (index: number) => void;
@@ -18,6 +19,7 @@ export function ThumbnailStrip({ index, items, label, onIndexChange }: Thumbnail
   const strip = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (index === undefined) return;
     const tile = strip.current?.children[index];
     tile?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
   }, [index]);

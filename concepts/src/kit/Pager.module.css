@@ -25,10 +25,11 @@
 
 /* The indicator stands in for a space's own title; a pushed page keeps its title and back
    button, and the indicator steps aside until the page is popped. */
-.pane [data-bar="top"]:not([data-pushed]) [data-slot="title"] {
+.pager:not([data-single]) .pane [data-bar="top"]:not([data-pushed]) [data-slot="title"] {
   visibility: hidden;
 }
 
+.pager[data-single] .indicator,
 .pager:has(.pane:not([inert]) [data-bar="top"][data-pushed]) .indicator {
   opacity: 0;
   pointer-events: none;
