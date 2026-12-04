@@ -13,7 +13,7 @@ const { catalogueLoraInfo, familiesFromMetadata, loraCatalogue, loraInfos, trigg
 
 const { loraCompatibility } = await import("../../shared/profiles.ts");
 
-const t = (shape) => ({ dtype: "F16", shape, data_offsets: [0, 0] });
+const t = (shape: number[]) => ({ dtype: "F16", shape, data_offsets: [0, 0] });
 
 test("metadata names the base model where the keys cannot", () => {
   assert.deepEqual(familiesFromMetadata({ ss_base_model_version: "sdxl_base_v1-0" }), ["sdxl"]);
@@ -89,13 +89,14 @@ test("provider and local catalogue metadata retain compatible name-refined I2V m
   ]) {
     const name = "effect.safetensors";
     const info = { families: familiesFromMetadata({ base_model: baseModel }), triggers: [] };
-    for (const view of [
+    const views: NonNullable<Parameters<typeof catalogueLoraInfo>[2]>[] = [
       {
         catalogue: {},
         sources: { source: { id: "civitai:1:2", folder: "loras", file: name, baseModel } },
       },
       { catalogue: { [name]: { baseModel } }, sources: {} },
-    ]) {
+    ];
+    for (const view of views) {
       const enriched = catalogueLoraInfo(name, info, view);
       assert.equal(loraCompatibility(enriched, { family }), "fits", `${baseModel}: ${family}`);
       assert.equal(loraCompatibility(enriched, { family: "sdxl" }), "other");
@@ -113,7 +114,7 @@ test("a video LoRA is not offered to the image model its family's name refines t
 });
 
 test("LoRA details come from the catalogue definitions and edits; a left-over lora-catalogue.json is ignored", () => {
-  const data = process.env.STUDIO_DATA_DIR;
+  const data = process.env.STUDIO_DATA_DIR!;
   fs.mkdirSync(path.join(data, "library"), { recursive: true });
   fs.writeFileSync(
     path.join(data, "lora-catalogue.json"),

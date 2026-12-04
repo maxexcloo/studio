@@ -8,7 +8,7 @@ const families = {
   qwen_image: { label: "Qwen-Image" },
   qwen_image_21: { label: "Qwen-Image 2.1" },
 };
-const detect = ({ base_model }) =>
+const detect: Parameters<typeof enrichLoraInfo>[3] = ({ base_model }) =>
   base_model === "Qwen-Image 2.1" ? ["qwen_image_21"] : base_model === "Krea 2" ? ["krea2"] : [];
 const source = {
   id: "civitai:3346363:3233286",
@@ -20,8 +20,11 @@ const source = {
   trainedWords: ["larger", "smaller"],
 };
 const info = { families: ["qwen_image"], base: "Qwen-Image", triggers: [] };
-const enrich = (metadata, name, sources) =>
-  enrichLoraInfo(metadata, name, sources, detect, families);
+const enrich = (
+  metadata: Parameters<typeof enrichLoraInfo>[0],
+  name: string,
+  sources: Parameters<typeof enrichLoraInfo>[2],
+) => enrichLoraInfo(metadata, name, sources, detect, families);
 
 test("preserves explicit LoRA types from catalogue and provider metadata without guessing filenames", () => {
   const local = enrichLocalLoraInfo(
@@ -96,7 +99,7 @@ test("local converted adapter metadata has no fabricated provider or download id
   const entry = {
     title: "FastH3 · 4-Step · Preview V1 · BF16",
     baseModel: "Krea 2",
-    role: "acceleration",
+    role: "acceleration" as const,
     note: "Use the prepared recipe.",
   };
   const result = enrichLocalLoraInfo(

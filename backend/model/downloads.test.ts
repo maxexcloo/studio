@@ -4,7 +4,7 @@ import test from "node:test";
 const { downloadState, isNetworkError, resumeValidator, setDownloadTransport, startDownload } =
   await import("./downloads.ts");
 
-const spec = (file) => ({
+const spec = (file: string) => ({
   id: `vae:test:${file}`,
   file,
   folder: "vae",
@@ -13,7 +13,7 @@ const spec = (file) => ({
   bytes: 10,
 });
 
-async function settle(file) {
+async function settle(file: string) {
   for (let i = 0; i < 200; i += 1) {
     const done = downloadState().recent.find((item) => item.file === file);
     if (done) return done;

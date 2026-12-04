@@ -15,12 +15,16 @@ test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 test("account LoRA ratings use separate files", () => {
   applyLoraOps([{ op: "rating", name: "private-a.safetensors", rating: "liked" }], "account-a");
   applyLoraOps([{ op: "rating", name: "private-b.safetensors", rating: "disliked" }], "account-b");
-  assert.deepEqual(loadLoraLibrary("account-a").ratings, { "private-a.safetensors": "liked" });
-  assert.deepEqual(loadLoraLibrary("account-b").ratings, { "private-b.safetensors": "disliked" });
+  assert.deepEqual(loadLoraLibrary("account-a")!.ratings, { "private-a.safetensors": "liked" });
+  assert.deepEqual(loadLoraLibrary("account-b")!.ratings, { "private-b.safetensors": "disliked" });
   assert.equal(loadLoraLibrary()?.ratings["private-a.safetensors"], undefined);
   // The saved ratings predate Like.
   assert.deepEqual(
-    readRuntimeDocument(dir, ownerDocumentName("lora-stacks", "account-b")).library.ratings,
+    (
+      readRuntimeDocument(dir, ownerDocumentName("lora-stacks", "account-b")) as {
+        library: { ratings: Record<string, string> };
+      }
+    ).library.ratings,
     { "private-b.safetensors": "down" },
   );
 });
@@ -32,7 +36,7 @@ test("replayed ratings are harmless", () => {
     { op: "rating", name: "b", rating: "disliked" },
     { op: "rating", name: "b", rating: null },
   ]);
-  assert.deepEqual(loadLoraLibrary().ratings, { a: "liked" });
+  assert.deepEqual(loadLoraLibrary()!.ratings, { a: "liked" });
 });
 
 test("a removed LoRA leaves every account's ratings and presets", () => {
@@ -49,5 +53,5 @@ test("a removed LoRA leaves every account's ratings and presets", () => {
   });
   forgetLora("gone.safetensors");
   assert.deepEqual(presets.presets("account-c")[0], { ...preset, input: { loras: [] } });
-  assert.deepEqual(loadLoraLibrary("account-c").ratings, { "kept.safetensors": "disliked" });
+  assert.deepEqual(loadLoraLibrary("account-c")!.ratings, { "kept.safetensors": "disliked" });
 });
