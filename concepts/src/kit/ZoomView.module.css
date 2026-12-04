@@ -1,5 +1,4 @@
 .zoom {
-  background: var(--color-media);
   block-size: 100%;
   inline-size: 100%;
   overflow: hidden;

@@ -7,6 +7,11 @@ import { holdHighRefresh } from "./refresh";
 export type ZoomStart = { cx: number; cy: number; scale: number };
 
 export type ZoomOptions = {
+  /**
+   * Where touch and wheel input are read: an ancestor that already holds a gesture, so a pinch
+   * that began on something else (such as a Stage) carries straight on into the zoom.
+   */
+  input?: HTMLElement;
   /** Reports the scale each time the view settles; 1 means fitted. */
   onScale?: (scale: number) => void;
   start?: ZoomStart;
@@ -94,6 +99,8 @@ export function attachZoom(container: HTMLElement, src: string, options: ZoomOpt
     }
   };
   const onTouchMove = (event: TouchEvent) => {
+    // A gesture that began outside the canvas would otherwise keep scrolling what it began on.
+    if (event.cancelable) event.preventDefault();
     const point = centroid(event.touches);
     const nextSpread = spread(event.touches);
     const scale = lastSpread && nextSpread ? nextSpread / lastSpread : 1;
@@ -120,9 +127,11 @@ export function attachZoom(container: HTMLElement, src: string, options: ZoomOpt
   };
 
   let dragging = false;
+  let previous: Point = { x: 0, y: 0 };
   const onPointerDown = (event: PointerEvent) => {
     if (event.pointerType === "touch" || event.button !== 0) return;
     dragging = true;
+    previous = local(event.clientX, event.clientY);
     canvas.setPointerCapture(event.pointerId);
     begin();
   };
@@ -132,11 +141,12 @@ export function attachZoom(container: HTMLElement, src: string, options: ZoomOpt
     post({
       cx: point.x,
       cy: point.y,
-      dx: event.movementX,
-      dy: event.movementY,
+      dx: point.x - previous.x,
+      dy: point.y - previous.y,
       scale: 1,
       type: "move",
     });
+    previous = point;
     meter.input += 1;
   };
   const onPointerUp = () => {
@@ -162,20 +172,25 @@ export function attachZoom(container: HTMLElement, src: string, options: ZoomOpt
     wheelTimer = window.setTimeout(end, 150);
   };
 
-  const listeners: [string, EventListener, AddEventListenerOptions][] = [
+  const input = options.input ?? canvas;
+  const touch: [string, EventListener, AddEventListenerOptions][] = [
     ["touchstart", onTouchStart as EventListener, { passive: true }],
-    ["touchmove", onTouchMove as EventListener, { passive: true }],
+    ["touchmove", onTouchMove as EventListener, { passive: false }],
     ["touchend", onTouchEnd as EventListener, { passive: true }],
     ["touchcancel", onTouchEnd as EventListener, { passive: true }],
-    ["pointerdown", onPointerDown as EventListener, {}],
-    ["pointermove", onPointerMove as EventListener, {}],
-    ["pointerup", onPointerUp, {}],
-    ["pointercancel", onPointerUp, {}],
-    ["dblclick", onDoubleClick as EventListener, {}],
     ["wheel", onWheel as EventListener, { passive: false }],
   ];
-  for (const [type, listener, options] of listeners)
-    canvas.addEventListener(type, listener, options);
+  const pointer: [string, EventListener][] = [
+    ["pointerdown", onPointerDown as EventListener],
+    ["pointermove", onPointerMove as EventListener],
+    ["pointerup", onPointerUp],
+    ["pointercancel", onPointerUp],
+    ["dblclick", onDoubleClick as EventListener],
+  ];
+  for (const [type, listener, listenerOptions] of touch) {
+    input.addEventListener(type, listener, listenerOptions);
+  }
+  for (const [type, listener] of pointer) canvas.addEventListener(type, listener);
 
   return () => {
     clearTimeout(wheelTimer);
@@ -183,6 +198,7 @@ export function attachZoom(container: HTMLElement, src: string, options: ZoomOpt
     worker.terminate();
     gestureRelease?.();
     animationRelease?.();
+    for (const [type, listener] of touch) input.removeEventListener(type, listener);
     canvas.remove();
   };
 }

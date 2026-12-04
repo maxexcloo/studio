@@ -47,12 +47,20 @@ export function useSnapDismiss(
 export function useZoom(
   container: RefObject<HTMLElement | null>,
   src: string,
-  { onScale, start }: ZoomOptions = {},
+  {
+    input,
+    onScale,
+    start,
+  }: Omit<ZoomOptions, "input"> & { input?: RefObject<HTMLElement | null> } = {},
 ) {
   const scaled = useEffectEvent((scale: number) => onScale?.(scale));
   const initial = useRef(start);
   useEffect(() => {
     if (!container.current) return;
-    return attachZoom(container.current, src, { onScale: scaled, start: initial.current });
-  }, [container, src]);
+    return attachZoom(container.current, src, {
+      input: input?.current ?? undefined,
+      onScale: scaled,
+      start: initial.current,
+    });
+  }, [container, input, src]);
 }

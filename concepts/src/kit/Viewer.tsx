@@ -2,6 +2,7 @@ import {
   type MouseEvent,
   type ReactNode,
   type Ref,
+  type TouchEvent,
   useImperativeHandle,
   useRef,
   useState,
@@ -51,7 +52,7 @@ type ViewerProps = {
 
 /**
  * Full-screen media viewer: a horizontal Stage inside a vertical snap container. Swiping down
- * dismisses and, on portrait phones, swiping up shows the panel; tap hides the bars; double-tap
+ * dismisses and, on portrait phones, swiping up shows the panel; tap hides the bars; pinch or double-tap
  * zooms images; Escape closes. With an `origin`, it grows from and shrinks back into its tile.
  */
 export function Viewer(props: ViewerProps) {
@@ -59,7 +60,9 @@ export function Viewer(props: ViewerProps) {
   const { origin, panel, ref, renderSlide, title } = props;
   const item = items[index];
   const [chrome, setChrome] = useState(true);
-  const [zoom, setZoom] = useState<ZoomStart>();
+  // Zoomed: from a double-tap (with a start point) or a pinch (which carries straight on).
+  const [zoom, setZoom] = useState<{ start?: ZoomStart }>();
+  const stage = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
   const tap = useRef({ time: 0, timer: 0 });
 
@@ -101,12 +104,18 @@ export function Viewer(props: ViewerProps) {
     clearTimeout(tap.current.timer);
     if (now - tap.current.time < DOUBLE_TAP_MS && item?.kind === "image") {
       const box = event.currentTarget.getBoundingClientRect();
-      setZoom({ cx: event.clientX - box.left, cy: event.clientY - box.top, scale: ZOOM_SCALE });
+      setZoom({
+        start: { cx: event.clientX - box.left, cy: event.clientY - box.top, scale: ZOOM_SCALE },
+      });
       tap.current.time = 0;
       return;
     }
     tap.current.time = now;
     tap.current.timer = window.setTimeout(() => setChrome((shown) => !shown), DOUBLE_TAP_MS);
+  };
+  // A second finger hands the gesture to the zoom, which keeps reading the same touches.
+  const onStageTouch = (event: TouchEvent<HTMLDivElement>) => {
+    if (event.touches.length >= 2 && !zoom && item?.kind === "image") setZoom({});
   };
 
   return (
@@ -127,7 +136,13 @@ export function Viewer(props: ViewerProps) {
                 ref={content}
               >
                 <div className={styles.main} data-chrome={chrome ? "shown" : "hidden"}>
-                  <div className={styles.stage} onClick={onStageClick}>
+                  <div
+                    className={styles.stage}
+                    data-zoomed={zoom ? true : undefined}
+                    onClick={onStageClick}
+                    onTouchStart={onStageTouch}
+                    ref={stage}
+                  >
                     <Stage
                       index={index}
                       items={items}
@@ -139,10 +154,11 @@ export function Viewer(props: ViewerProps) {
                     {zoom && item && (
                       <div className={styles.zoom}>
                         <ZoomView
+                          input={stage}
                           label={item.title}
                           onScale={(scale) => scale <= 1.001 && setZoom(undefined)}
                           src={item.src}
-                          start={zoom}
+                          start={zoom.start}
                         />
                       </div>
                     )}

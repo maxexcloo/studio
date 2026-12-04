@@ -97,9 +97,12 @@ function scrollSensor(target: HTMLElement, handlers: DragHandlers) {
 function pointerSensor(target: HTMLElement, handlers: DragHandlers) {
   let pointer: number | undefined;
   let release: (() => void) | undefined;
+  // Deltas come from positions: movementX/Y is missing on some synthetic and pen events.
+  let last = { x: 0, y: 0 };
   const onDown = (event: PointerEvent) => {
     if (pointer !== undefined || event.button !== 0) return;
     pointer = event.pointerId;
+    last = { x: event.clientX, y: event.clientY };
     target.setPointerCapture(pointer);
     release = holdHighRefresh();
     handlers.onStart?.();
@@ -107,7 +110,8 @@ function pointerSensor(target: HTMLElement, handlers: DragHandlers) {
   const onMove = (event: PointerEvent) => {
     if (event.pointerId !== pointer) return;
     for (const sample of event.getCoalescedEvents?.() ?? [event]) {
-      handlers.onMove(sample.movementX, sample.movementY);
+      handlers.onMove(sample.clientX - last.x, sample.clientY - last.y);
+      last = { x: sample.clientX, y: sample.clientY };
       meter.input += 1;
     }
   };

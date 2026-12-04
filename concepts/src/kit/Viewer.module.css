@@ -67,8 +67,15 @@
   position: relative;
 }
 
+/* Two fingers zoom the image, never the page. */
 .stage {
   block-size: 100%;
+  touch-action: pan-x pan-y;
+}
+
+/* While zoomed, the zoom owns every touch; the media under it stops paging. */
+.stage[data-zoomed] [aria-roledescription="carousel"] {
+  overflow: hidden;
 }
 
 .zoom {

@@ -31,6 +31,10 @@
   inline-size: calc(var(--space-16) * 2);
 }
 
+.zoom {
+  background: var(--color-media);
+}
+
 .pad {
   background: var(--color-surface);
   position: relative;
