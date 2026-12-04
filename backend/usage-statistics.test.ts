@@ -3,7 +3,10 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
 import { type UsageEvent, usageDays, usageWait } from "../shared/usage-statistics.ts";
-import { createUsageStatistics } from "./usage-statistics.ts";
+import { temporaryFolder } from "./fixtures/temporary.ts";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-usage-statistics-runtime-");
+const { createUsageStatistics } = await import("./usage-statistics.ts");
 
 test("usage counts combine across days, retain only the rolling window and persist no event rows", () => {
   using db = new DatabaseSync(":memory:");

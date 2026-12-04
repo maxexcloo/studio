@@ -7,13 +7,13 @@ import test, { type TestContext } from "node:test";
 import type { CivitaiVersion } from "../civitai/import.ts";
 import { temporaryFolder } from "../fixtures/temporary.ts";
 import { closeRuntimeDatabase, readRuntimeDocument } from "../persistence/runtime.ts";
-import { modelFiles } from "../upscale/weights.ts";
-import { civitaiAvailability } from "./availability.ts";
-import { createCatalogueStore } from "./catalogue.ts";
 import type { CivitaiModel } from "./sources.ts";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-updates-runtime-");
 const { withCatalogueSources } = await import("../catalogue-downloads.ts");
+const { modelFiles } = await import("../upscale/weights.ts");
+const { civitaiAvailability } = await import("./availability.ts");
+const { createCatalogueStore } = await import("./catalogue.ts");
 const { civitaiUpdate, createUpdateChecker, hfUpdate, publicUpdate } = await import("./updates.ts");
 
 type CheckerOptions = Parameters<typeof createUpdateChecker>[0];

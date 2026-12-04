@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { findDirectRoute } from "./domain/direct-route.ts";
-import { registerResultSetRoutes, setPrompts } from "./domain/result-sets.ts";
-import { Store, queuePriority } from "./domain/store.ts";
+import { temporaryFolder } from "./fixtures/temporary.ts";
 import { openDatabase } from "./persistence/runtime.ts";
-import { createPromptStage, writingRequest } from "./prompt-stage.ts";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-result-sets-runtime-");
+const { findDirectRoute } = await import("./domain/direct-route.ts");
+const { registerResultSetRoutes, setPrompts } = await import("./domain/result-sets.ts");
+const { Store, queuePriority } = await import("./domain/store.ts");
+const { createPromptStage, writingRequest } = await import("./prompt-stage.ts");
 
 const set = { id: "set-a", title: "Generate images of a tiny", source: "LibreChat" };
 const job = (id, index, prompt, extra = {}) => ({

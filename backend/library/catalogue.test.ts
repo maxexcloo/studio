@@ -5,10 +5,13 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 
 import { loraCompatibility, loraDefaultStrength } from "../../shared/profiles.ts";
-import { enrichLocalLoraInfo } from "../lora/catalogue.ts";
-import { strengthRange } from "../lora/policy.ts";
-import { mcpLoras, prepareLoras } from "../mcp/controls.ts";
-import { createCatalogueStore } from "./catalogue.ts";
+import { temporaryFolder } from "../fixtures/temporary.ts";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-library-catalogue-runtime-");
+const { enrichLocalLoraInfo } = await import("../lora/catalogue.ts");
+const { strengthRange } = await import("../lora/policy.ts");
+const { mcpLoras, prepareLoras } = await import("../mcp/controls.ts");
+const { createCatalogueStore } = await import("./catalogue.ts");
 
 const hex = (digit: string) => digit.repeat(64);
 const quiet = { info: () => "", warn: () => "" };

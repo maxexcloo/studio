@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -9,15 +10,15 @@ import express from "express";
 
 import type { CivitaiVersion } from "../civitai/import.ts";
 import type { RouteAccount } from "../domain/direct-route.ts";
-import { createCatalogueStore } from "./catalogue.ts";
-import { createImportStore, type publicImport } from "./imports.ts";
-import {
-  imageFromUpload,
-  knownInstalled,
-  libraryItems,
-  matchImageResource,
-  registerLibraryRoutes,
-} from "./routes.ts";
+import { temporaryFolder } from "../fixtures/temporary.ts";
+import { closeRuntimeDatabase } from "../persistence/runtime.ts";
+import type { publicImport } from "./imports.ts";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-library-routes-runtime-");
+const { createCatalogueStore } = await import("./catalogue.ts");
+const { createImportStore } = await import("./imports.ts");
+const { imageFromUpload, knownInstalled, libraryItems, matchImageResource, registerLibraryRoutes } =
+  await import("./routes.ts");
 
 type LibraryOptions = Parameters<typeof registerLibraryRoutes>[1];
 type Entry = NonNullable<Parameters<typeof libraryItems>[0]["entries"]>[string];
@@ -93,7 +94,14 @@ test("installed files join the catalogue, and catalogued files that are not inst
 
 test("an import from chat goes through the same pipeline, records chat as its origin and shows in the history; catalogue edits undo", async (t) => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-library-chat-"));
-  t.after(() => {
+  let server: Server | undefined;
+  t.after(async () => {
+    const listening = server;
+    if (listening) {
+      listening.closeAllConnections();
+      await new Promise<void>((resolve) => listening.close(() => resolve()));
+    }
+    closeRuntimeDatabase(dataDir);
     fs.rmSync(dataDir, { recursive: true, force: true });
   });
   const { model, versions } = JSON.parse(
@@ -165,12 +173,8 @@ test("an import from chat goes through the same pipeline, records chat as its or
     },
     forget: (file) => forgotten.push(file),
   });
-  const server = app.listen(0, "127.0.0.1");
-  await new Promise((resolve) => server.once("listening", resolve));
-  t.after(async () => {
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
-  });
+  const listening = (server = app.listen(0, "127.0.0.1"));
+  await new Promise<void>((resolve) => listening.once("listening", resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   type Answer = {
     import: NonNullable<ReturnType<typeof publicImport>>;

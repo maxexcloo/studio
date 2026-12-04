@@ -4,10 +4,14 @@ import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 
+import { temporaryFolder } from "../fixtures/temporary.ts";
 import { closeRuntimeDatabase, runtimeDatabase } from "../persistence/runtime.ts";
-import { createCatalogueStore } from "./catalogue.ts";
-import { createImportEngine, createImportStore, importId, publicImport } from "./imports.ts";
-import { detectLink } from "./sources.ts";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-imports-runtime-");
+const { createCatalogueStore } = await import("./catalogue.ts");
+const { createImportEngine, createImportStore, importId, publicImport } =
+  await import("./imports.ts");
+const { detectLink } = await import("./sources.ts");
 
 const quiet = { info: () => "", warn: () => "" };
 type EngineOptions = Parameters<typeof createImportEngine>[0];
