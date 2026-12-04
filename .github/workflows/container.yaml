@@ -116,6 +116,7 @@ jobs:
         id: remote
         if: steps.browser-image.outputs.version && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
+          # Enable STUDIO_KUBELAB_BROWSER when GitHub-hosted capacity is saturated to run these shards on Saturn.
           CHROMIUM: ${{ vars.STUDIO_KUBELAB_BROWSER == 'true' }}
           GH_TOKEN: ${{ secrets.STUDIO_CI_TOKEN }}
           PLAYWRIGHT: ${{ steps.browser-image.outputs.version }}
