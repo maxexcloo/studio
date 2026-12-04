@@ -1,4 +1,4 @@
-import type { UpscaleRequest } from "../../shared/upscale.ts";
+import { type UpscaleRequest, upscaleTargetLabel, upscaleTargets } from "../../shared/upscale.ts";
 import { normalizeComfyError } from "../comfy/comfy.ts";
 import type { getCustomWorkflow } from "../custom-workflows.ts";
 import type { Graph } from "../domain/workflow-modes.ts";
@@ -14,7 +14,6 @@ import { embedUpscale, faceDetailSource, normalizeQuality, upscaleStatus } from 
  */
 
 const tierLabels: Readonly<Record<string, string>> = { balanced: "2K", high: "4K" };
-const targetLabels: Readonly<Record<number, string>> = { 2048: "2K", 4096: "4K" };
 
 type RunBody = Parameters<typeof generationSettings>[0] & {
   autoUpscale?: Omit<UpscaleRequest, "galleryItemId"> | null;
@@ -57,7 +56,9 @@ export function planRunUpscale(
 ) {
   const quality = normalizeQuality(body.autoUpscale?.quality);
   const target = Number(body.autoUpscale?.target) || 0;
-  const label = targetLabels[target] || tierLabels[quality] || "";
+  const label = upscaleTargets.some((size) => size === target)
+    ? upscaleTargetLabel(target)
+    : tierLabels[quality] || "";
   const status = upscaleStatus(info, quality);
   if (!status.ready) {
     return {

@@ -18,6 +18,7 @@ import {
   type UpscaleStatus,
   upscaleEngines,
   upscaleQualities,
+  upscaleTargetLabel,
 } from "../../../../shared/upscale";
 import { api, post } from "../../api";
 import type { MediaItem } from "../../types";
@@ -227,7 +228,7 @@ function upscaleSettings(quick: ReturnType<typeof useQuickUpscale>, image: boole
                 { value: "0", label: "Auto" },
                 ...status.targets.map((value) => ({
                   value: String(value),
-                  label: `${value / 1024}K`,
+                  label: upscaleTargetLabel(value),
                 })),
               ],
               onChange: (value: string) => quick.setTarget(Number(value) as typeof quick.target),

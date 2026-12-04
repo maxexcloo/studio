@@ -21,6 +21,10 @@ export type UpscaleQuality = (typeof upscaleQualities)[number];
 export const upscaleTargets = [2048, 4096] as const;
 type UpscaleTarget = (typeof upscaleTargets)[number];
 
+export function upscaleTargetLabel(target: number) {
+  return `${target / 1024}K`;
+}
+
 export interface UpscaleRequest {
   galleryItemId: string;
   engine?: UpscaleEngine;
