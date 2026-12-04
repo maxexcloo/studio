@@ -163,9 +163,17 @@ test("Returning to Chat keeps the open conversation and draft @shared", async ({
     }),
   );
   await page.goto("/videos");
+  await openTheme(page);
+  await page.getByText("Dark", { exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-mantine-color-scheme", "dark");
+  await page.keyboard.press("Escape");
   const modes = page.getByRole("navigation", { name: "Creative Modes" });
   const chat = modes.getByRole("link", { name: "Chat", exact: true });
   await chat.click();
+  await expect(page.getByTitle("Chat", { exact: true })).toHaveAttribute(
+    "src",
+    "https://chat.example.test/?theme=dark",
+  );
   const frame = page.frameLocator('iframe[title="Chat"]');
   await frame.getByRole("link", { name: "Open Conversation" }).click();
   const draft = frame.getByRole("textbox", { name: "Message" });
@@ -178,15 +186,12 @@ test("Returning to Chat keeps the open conversation and draft @shared", async ({
   await expect(page).toHaveURL(/\/videos$/);
   await expect(page.getByTitle("Chat", { exact: true })).toBeHidden();
   await openTheme(page);
-  await page.getByText("Dark", { exact: true }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-mantine-color-scheme", "dark");
+  await page.getByText("Light", { exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-mantine-color-scheme", "light");
   await page.keyboard.press("Escape");
   await chat.click();
   await expect(frame.getByRole("heading", { name: "Open Conversation" })).toBeVisible();
   await expect(draft).toHaveValue("An unsent draft");
-  await expect
-    .poll(() => draft.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches))
-    .toBe(true);
 });
 
 test("Browse Civitai restores the listing on Back and scrolls to the top from its inset @shared", async ({

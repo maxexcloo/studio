@@ -2,6 +2,7 @@ import { ActionIcon, Tooltip } from "@mantine/core";
 import { useEffect, useRef, useState } from "react";
 import { type Location, Navigate, useNavigate } from "react-router";
 
+import { useAppearance } from "../../ui/Appearance";
 import { BrowserDocument, BrowserFrame } from "../../ui/BrowserFrame";
 import { icons } from "../../ui/icons";
 import { useAccount } from "../auth/AccountGate";
@@ -17,14 +18,14 @@ export function ChatPage({
 }) {
   const chatUrl = useAccount().data?.chatUrl;
   const navigate = useNavigate();
+  const scheme = useAppearance().appearance.colourScheme;
   const [page, setPage] = useState<{ site: string; href: string; key: string }>();
   const explicit =
     location &&
     (location.pathname.replace(/\/$/, "") !== "/chat" || location.search || location.hash);
   if (chatUrl && location && (page?.site !== chatUrl || (explicit && page.key !== location.key))) {
     const framed = chatSitePage(chatUrl, location);
-    // The iframe inherits Studio's CSS colour scheme, including changes while Chat is open.
-    framed.searchParams.set("theme", "system");
+    framed.searchParams.set("theme", scheme === "auto" ? "system" : scheme);
     setPage({ site: chatUrl, href: framed.href, key: location.key });
   }
   const frame = useRef<HTMLIFrameElement>(null);
