@@ -608,22 +608,35 @@ test("a disconnected Radiance image resumes under the same ID and seed after idl
     providerJobId: `radiance-${id}`,
   });
   pending(id, body);
-  const client = new RadianceClient(worker.url, async (_url, init) => {
-    if (init.method === "POST")
-      throw new TypeError("fetch failed", { cause: { code: "EHOSTUNREACH" } });
-    return Response.json({ data: [] });
+  let idle = false;
+  const server = http.createServer((req, res) => {
+    if (req.url === "/v1/images/generations") {
+      req.socket.destroy();
+      return;
+    }
+    const answer = req.url.startsWith("/history?")
+      ? { live: { cards: [{ busy: idle ? 0 : 1 }], models: [] } }
+      : { data: [] };
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(answer));
   });
+  server.listen(0, "127.0.0.1");
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  await once(server, "listening");
+  const client = new RadianceClient(`http://127.0.0.1:${server.address().port}`, undefined, "");
   await runRadianceJob(id, body, worker, { store, client });
   assert.equal(jobs.has(id), false);
 
-  let idle = false;
   const submitted = [];
   const queue = new GenerationQueue(
     store,
     createGenerationQueueAdapter({
       jobs,
       items: () => [],
-      recover: (job) => recoverRadianceJob(job, store, { idle: async () => idle }),
+      recover: (job) => recoverRadianceJob(job, store, client),
       submitGeneration: async (job) => {
         submitted.push([job.id, job.input.seed]);
         return { status: 200, payload: {} };
