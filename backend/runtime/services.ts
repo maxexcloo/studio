@@ -190,12 +190,14 @@ export function createServicesObserver({
     allowed,
     administrator = false,
     waitingWorkers = [],
+    workerIds,
     work,
     loads,
   }: {
     allowed: ServiceKind[];
     administrator?: boolean;
     waitingWorkers?: string[];
+    workerIds?: ReadonlySet<string>;
     /** Whether each media worker runs a job now and how many wait for it, by worker id, for everyone's summary. */
     work?: Map<string, { running: boolean; queued: number }>;
     /** Each worker's work, by id; administrators then get `workers`. */
@@ -286,7 +288,10 @@ export function createServicesObserver({
                 backend: workload.backend,
               }))
             : workers()
-                .filter((worker) => worker.capabilities.includes(kind))
+                .filter(
+                  (worker) =>
+                    (!workerIds || workerIds.has(worker.id)) && worker.capabilities.includes(kind),
+                )
                 .map(mediaTarget);
         const endpoints = await Promise.all(targets.map((target) => observe(target, kind)));
         const bound = endpoints.filter((endpoint) => endpoint.checkedAt);

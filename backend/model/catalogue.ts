@@ -32,7 +32,6 @@ import {
   workerInventory,
 } from "../worker-models.ts";
 import {
-  defaultWorkerId,
   isRadianceWorker,
   isStandaloneUpscaleWorker,
   listWorkers,
@@ -496,15 +495,6 @@ export function createModelCatalogue({
   /** The media catalogue. */
   const catalogueModels = () => mediaModels(false).then((result) => result.models);
 
-  /** The default worker's profiles as its node list describes them, for presets and the Library. */
-  const presetModels = async () => {
-    const { info, stats } = await loadComfyContext(defaultWorkerId()).catch(() => ({
-      info: null,
-      stats: null,
-    }));
-    return info ? inferModels(info, stats ?? {}) : offlineModelResult();
-  };
-
   let profileHealthAt = -Infinity;
   let profileHealth: ReturnType<typeof recentProfileRuns> = new Map();
   /** The composer badges recent failures and MCP's automatic pick passes them over. */
@@ -536,7 +526,6 @@ export function createModelCatalogue({
     libraryInventory,
     loadComfyContext,
     mediaModels,
-    presetModels,
     unavailableModels,
     withFailing,
     workerWorkloads,

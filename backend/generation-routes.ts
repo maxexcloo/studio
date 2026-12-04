@@ -108,6 +108,45 @@ type Body = Omit<Sanitized, "inpaint" | "referenceAssets"> & {
   galleryAt?: string;
   startedAt?: number;
 };
+function requestedUpscale(
+  request: Input["autoUpscale"],
+  {
+    kind,
+    family,
+    inpaint,
+    referenceAssets,
+    referenceRole,
+  }: {
+    kind?: string;
+    family?: string;
+    inpaint?: unknown;
+    referenceAssets?: readonly unknown[];
+    referenceRole?: unknown;
+  },
+) {
+  if (
+    kind !== "image" ||
+    !request?.quality ||
+    !upscaleQualities.includes(request.quality) ||
+    dropsAutoUpscale({
+      inpaint,
+      referencesFamily: families[family || ""]?.references,
+      hasReference: Boolean(referenceAssets?.length),
+      referenceRole: referenceRole === "reference" ? "reference" : "edit",
+    })
+  )
+    return null;
+  const target = upscaleTargets.find((size) => size === Number(request.target));
+  return {
+    quality: request.quality,
+    faceDetail: Boolean(request.faceDetail),
+    ...(target === undefined ? {} : { target }),
+  };
+}
+
+const canUpscaleInGraph = (worker: ReturnType<typeof workerById>) =>
+  worker?.backend === "comfyui" && worker.capabilities.includes("upscale");
+
 type Refusal = DomainResponse & { backend?: never; profile?: never; body?: never };
 type Routed =
   | Refusal
@@ -665,25 +704,8 @@ export function createGenerationSubmission({
         Object.assign(body, framed);
       }
     }
-    const autoUpscale = input.autoUpscale;
-    const target = upscaleTargets.find((size) => size === Number(autoUpscale?.target));
-    const upscale =
-      body.kind === "image" &&
-      autoUpscale?.quality &&
-      upscaleQualities.includes(autoUpscale.quality) &&
-      !dropsAutoUpscale({
-        inpaint: body.inpaint,
-        referencesFamily: inputFamily?.references,
-        hasReference: Boolean(startSize),
-        referenceRole: body.referenceRole,
-      })
-        ? {
-            quality: autoUpscale.quality,
-            faceDetail: Boolean(autoUpscale.faceDetail),
-            ...(target === undefined ? {} : { target }),
-          }
-        : null;
-    const upsizesOnGenerator = upscale && workerHas(backend, "upscale");
+    const upscale = requestedUpscale(input.autoUpscale, body);
+    const upsizesOnGenerator = upscale && canUpscaleInGraph(workerById(backend));
     let standalone = upscale && !upscale.faceDetail && standaloneUpscaleWorker();
     if (standalone && upsizesOnGenerator) {
       const info = await standaloneWorkerInfo(standalone, loadComfyContext, controller).catch(
@@ -809,7 +831,28 @@ export function createGenerationSubmission({
     async validateInput(input: Input, account: RouteAccount): Promise<DomainResponse> {
       const routed = await routeGeneration(input, account, undefined, true);
       if (routed.payload) return routed;
-      const radiance = isRadianceWorker(workerById(routed.backend));
+      const worker = workerById(routed.backend);
+      const radiance = isRadianceWorker(worker);
+      const upscale = requestedUpscale(input.autoUpscale, {
+        inpaint: input.inpaint,
+        kind: routed.profile?.kind || (input.kind === "video" ? "video" : "image"),
+        family: routed.profile?.family,
+        referenceAssets: input.referenceAssets,
+        referenceRole: input.referenceRole,
+      });
+      if (
+        upscale &&
+        !canUpscaleInGraph(worker) &&
+        (upscale.faceDetail || !standaloneUpscaleWorker())
+      )
+        return {
+          status: 400,
+          payload: {
+            error: upscale.faceDetail
+              ? "Smart Upscale with Face Detail needs a ComfyUI generation worker with Upscale."
+              : "Smart Upscale needs a SeedVR2 worker or a ComfyUI generation worker with Upscale.",
+          },
+        };
       if (routed.offline) {
         const profile = profileOnBackend(routed.profile, input.profileBackend)!;
         if (!String(input?.prompt || "").trim())

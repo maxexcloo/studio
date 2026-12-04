@@ -261,8 +261,7 @@ const workersWith = (capability: WorkerCapability) =>
 
 /**
  * The default worker: the first ComfyUI worker that runs images, else the first ComfyUI worker. Its
- * node list stands for the catalogue where no particular worker is asked (presets, the Library,
- * LoRA metadata) and it answers for the studio in diagnostics.
+ * node list supplies the Library's ComfyUI options and LoRA metadata.
  */
 export function defaultWorker() {
   const workers = listWorkers().filter((worker) => worker.backend === "comfyui");

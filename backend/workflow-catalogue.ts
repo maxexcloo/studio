@@ -49,8 +49,10 @@ type CatalogueProfile = Pick<
   | "kind"
   | "label"
   | "mediaInputs"
+  | "provider"
   | "ready"
   | "uncensored"
+  | "workerIds"
   | "workflow"
 > & {
   defaults?: Record<string, unknown>;
@@ -261,14 +263,16 @@ function automaticTags(
 export function workflowSummaries({
   info = {},
   profiles = [],
+  onlineWorkers = [],
   preferences = loadWorkflowPreferences(),
 }: {
   info?: Record<string, unknown>;
   profiles?: readonly CatalogueProfile[];
+  onlineWorkers?: string[];
   preferences?: WorkflowPreferences;
 } = {}) {
   const summaries = [];
-  const online = Object.keys(info || {}).length > 0;
+  const online = new Set(onlineWorkers);
   const customRecords = allCustomWorkflowRecords();
   const customByProfile = new Map(customRecords.map((workflow) => [workflow.profileId, workflow]));
   for (const profile of profiles) {
@@ -298,7 +302,7 @@ export function workflowSummaries({
       // Built-in families know exactly which files they still lack.
       validation: {
         ok: profile.ready !== false,
-        unverified: !online,
+        unverified: !profile.provider && !profile.workerIds?.some((id) => online.has(id)),
         // A missing node pack gets its install steps from the setup panel, not as an issue line.
         issues: (profile.missing || [])
           .filter((item) => !item.nodePack)
@@ -346,7 +350,7 @@ export function workflowSummaries({
     summaries.push({ ...summary, tags: automaticTags(summary, preferences) });
   }
   return summaries
-    .filter((item) => item.source !== "builtin" || !online || item.validation.ok)
+    .filter((item) => item.source !== "builtin" || !online.size || item.validation.ok)
     .sort((a, b) => {
       const recent = Date.parse(b.lastUsedAt || "0") - Date.parse(a.lastUsedAt || "0");
       if (recent) return recent;
