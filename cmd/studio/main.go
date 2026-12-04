@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
+	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
@@ -34,7 +35,7 @@ import (
 
 var plugins = map[string]plugin.Plugin{
 	"chat": chat.Plugin{}, "civitai": civitai.Plugin{}, "cloud": cloud.Plugin{},
-	"library": library.Plugin{}, "mcp": mcp.Plugin{}, "reddit": reddit.Plugin{}, "taste": taste.Plugin{},
+	"dream": dream.Plugin{}, "library": library.Plugin{}, "mcp": mcp.Plugin{}, "reddit": reddit.Plugin{}, "taste": taste.Plugin{},
 }
 
 func main() {
