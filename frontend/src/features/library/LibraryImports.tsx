@@ -12,6 +12,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
+import { imageMimes } from "../../../../shared/media";
 import { plural } from "../../../../shared/plural";
 import { titleCase } from "../../../../shared/titles";
 import { api, failure, post } from "../../api";
@@ -434,7 +435,7 @@ export function LibraryImports({
               leading={
                 <FileButton
                   onChange={(file) => file && uploading.mutate(file)}
-                  accept="image/png,image/jpeg,image/webp"
+                  accept={imageMimes.join(",")}
                 >
                   {(props) => (
                     <Button

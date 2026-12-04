@@ -7,10 +7,11 @@ import { pipeline } from "node:stream/promises";
 import Busboy from "busboy";
 import sharp from "sharp";
 
+import { imageMimes } from "../shared/media.ts";
 import { type AccountIdentity, recordBelongsToAccount } from "./account-ownership.ts";
 import { comfy, comfyFile } from "./comfy/comfy.ts";
 import { prepareInputImage } from "./domain/input-image-sizing.ts";
-import { imageMimes, mimeExtension, referenceInputName } from "./domain/reference-names.ts";
+import { mimeExtension, referenceInputName } from "./domain/reference-names.ts";
 import { families } from "./family-catalogue.ts";
 import { importedImageFile } from "./gallery/files.ts";
 import { addGalleryItems, galleryItems, hasGalleryMedia } from "./gallery/store.ts";

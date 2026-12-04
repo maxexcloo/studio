@@ -11,6 +11,7 @@ import { useRef } from "react";
 
 import type { GalleryFilterValues } from "../../../../shared/gallery-filters";
 import type { GallerySort } from "../../../../shared/gallery-sort";
+import { mediaMimes } from "../../../../shared/media";
 import {
   type SlotMedia,
   guidingRoles,
@@ -36,8 +37,6 @@ import {
 } from "./payload";
 
 export const galleryReferenceType = "application/x-studio-gallery-item";
-/** What an upload can be (backend/references.ts): an image, or a video placed by its first frame. */
-export const uploadTypes = ["image/png", "image/jpeg", "image/webp", "video/mp4", "video/webm"];
 export const referenceKey = (asset: ReferenceAsset) => `${asset.slot}:${asset.id}`;
 
 export const referenceAssetQuery = (id: string) =>
@@ -315,7 +314,7 @@ export function useReferencePlacement(list: ReferenceList, composer = false) {
     return next.length;
   }
   async function uploadFiles(files: File[], chosen?: ReferenceTarget | null) {
-    for (const file of files.filter((file) => uploadTypes.includes(file.type))) {
+    for (const file of files.filter((file) => mediaMimes.includes(file.type))) {
       if (!nextReferenceTarget(list.get(), list.profile, chosen)) break;
       const asset = await upload.mutateAsync(file).catch(() => undefined);
       if (!asset) break;
