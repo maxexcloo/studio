@@ -4,9 +4,11 @@ import asyncio
 import ctypes
 import hmac
 import json
+import logging
 import os
 from contextlib import asynccontextmanager
 from copy import deepcopy
+from dataclasses import dataclass
 from email import policy
 from email.parser import BytesParser
 from pathlib import Path
@@ -17,6 +19,9 @@ import yaml
 from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
 
 LIST_ROUTES = {"/v1/models", "/models"}
+MAINTENANCE_ROUTE = "/studio/worker/upscale-maintenance/{lease_id:[0-9a-f]{32}}"
+MAINTENANCE_SECONDS = 15 * 60
+logger = logging.getLogger(__name__)
 HOP_HEADERS = {
     "connection",
     "content-length",
@@ -118,6 +123,14 @@ def request_model(route, body, content_type=""):
     return model if isinstance(model, str) else None
 
 
+@dataclass(frozen=True)
+class MaintenanceLease:
+    id: str
+    stop: asyncio.Event
+    ready: asyncio.Future[bool]
+    task: asyncio.Task[bool]
+
+
 class Radiance:
     def __init__(self, upstream, directory, token, card):
         self.upstream = upstream
@@ -131,6 +144,7 @@ class Radiance:
         self.forwarded = 0
         self.full_inventory = None
         self.session = None
+        self.maintenance: MaintenanceLease | None = None
 
     async def native(self, method, endpoint):
         async with self.session.request(
@@ -183,6 +197,9 @@ class Radiance:
         await self.change("home")
 
     async def cleanup(self, _app):
+        if self.maintenance:
+            self.maintenance.stop.set()
+            await self.maintenance.task
         if self.session:
             await self.session.close()
 
@@ -225,18 +242,85 @@ class Radiance:
                 self.full_inventory = None
                 await self.change("home")
 
+    async def hold_maintenance(self, ready, stop):
+        try:
+            if stop.is_set():
+                return True
+            if self.lock.locked():
+                return False
+            async with self.lease(0, 0):
+                if stop.is_set():
+                    return True
+                timer = asyncio.get_running_loop().call_later(
+                    MAINTENANCE_SECONDS, stop.set
+                )
+                try:
+                    ready.set_result(True)
+                    await stop.wait()
+                finally:
+                    timer.cancel()
+        except (ClientError, OSError, ValueError, TimeoutError) as error:
+            logger.error("Radiance maintenance lease failed: %s", type(error).__name__)
+            return False
+        finally:
+            if not ready.done():
+                ready.set_result(False)
+            self.maintenance = None
+        return True
+
     def register(self, app, worker_token):
-        async def status(request):
+        def require_auth(request):
             token = request.headers.get("X-Studio-Worker-Token", "")
-            if not hmac.compare_digest(token.encode(), worker_token.encode()):
+            if not worker_token or not hmac.compare_digest(
+                token.encode(), worker_token.encode()
+            ):
                 raise web.HTTPForbidden()
+
+        async def status(request):
+            require_auth(request)
             return web.json_response(
                 {"mode": self.mode, "models": sorted(self.single_models)}
             )
 
+        async def acquire(request):
+            require_auth(request)
+            lease_id = request.match_info["lease_id"]
+            lease = self.maintenance
+            if lease is None:
+                if self.lock.locked():
+                    raise web.HTTPConflict(text="The upscale worker is busy.")
+                stop = asyncio.Event()
+                ready = asyncio.get_running_loop().create_future()
+                task = asyncio.create_task(self.hold_maintenance(ready, stop))
+                lease = self.maintenance = MaintenanceLease(lease_id, stop, ready, task)
+            elif lease.id != lease_id or lease.stop.is_set():
+                raise web.HTTPConflict(
+                    text="A maintenance lease is already held or releasing."
+                )
+            if not await asyncio.shield(lease.ready):
+                raise web.HTTPServiceUnavailable(
+                    text="Could not acquire the maintenance lease."
+                )
+            return web.Response(status=204)
+
+        async def release(request):
+            require_auth(request)
+            lease = self.maintenance
+            if lease is not None:
+                if lease.id != request.match_info["lease_id"]:
+                    raise web.HTTPNotFound()
+                lease.stop.set()
+                if not await asyncio.shield(lease.task):
+                    raise web.HTTPServiceUnavailable(
+                        text="Could not restore Radiance placement."
+                    )
+            return web.Response(status=204)
+
         app.on_startup.append(self.startup)
         app.on_cleanup.append(self.cleanup)
         app.router.add_get("/studio/worker/upscale-placement", status)
+        app.router.add_put(MAINTENANCE_ROUTE, acquire)
+        app.router.add_delete(MAINTENANCE_ROUTE, release)
         app.router.add_route("*", "/{path:.*}", self.proxy)
 
     async def proxy(self, request):

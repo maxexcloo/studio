@@ -110,6 +110,51 @@ class RadiancePlacementTests(unittest.IsolatedAsyncioTestCase):
                 async with self.radiance.lease(20, 16):
                     self.assertEqual(list(self.reloads[-1]), ["single"])
 
+    async def test_maintenance_is_authenticated_and_releases_the_shared_lease(self):
+        route = "/studio/worker/upscale-maintenance/"
+        path, other = route + "a" * 32, route + "b" * 32
+        headers = {"X-Studio-Worker-Token": "worker-token"}
+        self.assertEqual((await self.client.put(path)).status, 403)
+        with patch.object(self.radiance, "available_memory", return_value=(20, 16)):
+            self.assertEqual((await self.client.put(path, headers=headers)).status, 204)
+            self.assertEqual((await self.client.put(path, headers=headers)).status, 204)
+            self.assertEqual(self.radiance.mode, "upscaling")
+            self.assertEqual(len(self.reloads), 2)
+            self.assertEqual(list(self.reloads[-1]), ["single"])
+            self.assertEqual(self.reloads[-1]["single"]["cards"], [0])
+            self.assertTrue(self.radiance.lock.locked())
+            self.assertEqual(
+                (await self.client.put(other, headers=headers)).status, 409
+            )
+            self.assertEqual(
+                (await self.client.delete(other, headers=headers)).status, 404
+            )
+            self.assertEqual((await self.client.delete(path)).status, 403)
+            self.assertEqual(
+                (await self.client.delete(path, headers=headers)).status, 204
+            )
+        self.assertEqual(self.radiance.mode, "home")
+        self.assertEqual(list(self.reloads[-1]), ["single", "dual"])
+        self.assertFalse(self.radiance.lock.locked())
+
+    async def test_maintenance_expiry_restores_the_original_catalogue(self):
+        path = "/studio/worker/upscale-maintenance/" + "a" * 32
+        headers = {"X-Studio-Worker-Token": "worker-token"}
+        with (
+            patch.object(self.radiance, "available_memory", return_value=(20, 16)),
+            patch("upscale.radiance.MAINTENANCE_SECONDS", 0),
+        ):
+            self.assertEqual((await self.client.put(path, headers=headers)).status, 204)
+            lease = self.radiance.maintenance
+            if lease:
+                self.assertTrue(await asyncio.wait_for(lease.task, 5))
+        self.assertIsNone(self.radiance.maintenance)
+        self.assertEqual(self.radiance.mode, "home")
+        self.assertEqual(
+            [list(reload) for reload in self.reloads],
+            [["single", "dual"], ["single"], ["single", "dual"]],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
