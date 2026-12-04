@@ -1,4 +1,5 @@
 name: Studio
+run-name: Verify Kubelab Chromium dispatch
 
 on:
   pull_request:
