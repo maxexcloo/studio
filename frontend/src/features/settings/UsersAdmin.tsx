@@ -111,9 +111,13 @@ interface GalleryOwner {
   bytes: number;
 }
 /** Each account's gallery and usage, by account ID (administrators only). */
-const galleryOwnersQuery = queryOptions({
+export const galleryOwnersQuery = queryOptions({
   queryKey: ["gallery-owners"],
-  queryFn: () => api<{ owners: Record<string, GalleryOwner> }>("/api/gallery/owners"),
+  queryFn: ({ signal }) =>
+    api<{ owners: Record<string, GalleryOwner> }>("/api/gallery/owners", { signal }),
+  gcTime: Infinity,
+  staleTime: 60_000,
+  refetchInterval: 60_000,
 });
 /** The last 30 days in brief: only what the account made, with its GPU minutes. */
 const usageLine = (usage?: GalleryOwner) =>
@@ -267,6 +271,7 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
   });
   const galleries = useQuery(galleryOwnersQuery);
   useFailureBanner(galleries.error);
+  useFailureBanner(admin.data ? admin.error : null);
   const ownerOf = (account: Account) => galleries.data?.owners[account.id];
   const galleryOf = (account: Account) => ownerOf(account)?.items || 0;
   const removeGallery = useMutation({
@@ -276,8 +281,8 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
     onSettled: () => client.invalidateQueries({ queryKey: galleryOwnersQuery.queryKey }),
   });
   if (admin.isPending) return <LoadingState label="Loading Users" fill />;
-  if (admin.error) return <Alert color="red">{admin.error.message}</Alert>;
   const data = admin.data;
+  if (!data) return <Alert color="red">{admin.error?.message}</Alert>;
   const groups = data.accessProfiles.map((group) => ({ value: group.id, label: group.name }));
   const groupOf = (account: Account) =>
     data.accessProfiles.find((group) => group.id === account.accessProfileId);

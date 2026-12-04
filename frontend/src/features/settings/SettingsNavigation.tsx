@@ -6,8 +6,19 @@ import {
 } from "../../ui/WorkspaceSections";
 import { useAccount, useGroupFeature, useIsAdmin } from "../auth/AccountGate";
 
-// Personal sections, then administration, each by name, with About last.
+// Insights, personal settings and administration, each by name, with About last.
 const settingSections = {
+  "learnt-taste": {
+    label: "Learnt From Your Ratings",
+    icon: icons.like,
+    group: "Insights",
+  },
+  "usage-statistics": {
+    label: "Usage Statistics",
+    icon: icons.history,
+    admin: true,
+    group: "Insights",
+  },
   account: {
     label: "Account",
     icon: icons.account,
@@ -64,6 +75,11 @@ const settingSections = {
     admin: true,
     group: "Administration",
   },
+  shortcuts: {
+    label: "Keyboard Shortcuts",
+    icon: icons.shortcuts,
+    apart: true,
+  },
   about: {
     label: "About",
     icon: icons.details,
@@ -75,13 +91,14 @@ export function useSettingsNavigation() {
   const multi = useAccount().data?.mode === "multi-user";
   const admin = useIsAdmin();
   const dream = useGroupFeature("dream");
+  const initial = multi ? "account" : dream ? "dream" : "preferences";
   return {
     admin,
     options: visibleSections(
       settingSections,
       admin,
       (key) => (multi || !multiUserOnly.has(key)) && (key !== "dream" || dream),
-    ),
+    ).map((section) => (section.value === initial ? { ...section, initial: true } : section)),
   };
 }
 /** The open Settings section, or "" outside Settings. */

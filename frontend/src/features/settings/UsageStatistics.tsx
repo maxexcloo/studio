@@ -1,4 +1,4 @@
-import { Alert, Button } from "@mantine/core";
+import { Alert, Button, Stack } from "@mantine/core";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
@@ -6,10 +6,12 @@ import { type UsageTotal, usageDays } from "../../../../shared/usage-statistics"
 import { api } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
+import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
+import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 
-const usageStatisticsQuery = queryOptions({
+export const usageStatisticsQuery = queryOptions({
   queryKey: ["usage-statistics"],
   queryFn: () => api<{ totals: UsageTotal[] }>("/api/usage-statistics"),
 });
@@ -42,29 +44,33 @@ const waits = {
   none: "—",
 };
 
-export function UsageStatistics({ settings }: { settings?: ReactNode }) {
+export function UsageStatistics({ heading }: { heading: ReactNode }) {
   const statistics = useQuery(usageStatisticsQuery);
   return (
-    <SettingGroup title="Usage Statistics">
-      {settings}
-      <SettingRow
-        label={`Last ${usageDays} Days`}
-        description="Combined counts across Studio. Suggestion waits count openings that reached a result."
-      >
-        <Button
-          size="compact-sm"
-          variant="default"
-          disabled={statistics.isFetching}
-          onClick={() => void statistics.refetch()}
-        >
-          Refresh
-        </Button>
-      </SettingRow>
-      {statistics.isPending ? (
-        <LoadingState label="Loading Usage Statistics" />
-      ) : statistics.error ? (
-        <Alert color="red">{statistics.error.message}</Alert>
-      ) : (
+    <Stack gap="lg">
+      <SectionHeader heading={heading}>
+        <SectionToolbar
+          label="Usage Statistics"
+          actions={
+            <ToolbarAction
+              label="Refresh"
+              icon={icons.refresh}
+              variant="default"
+              disabled={statistics.isFetching}
+              onClick={() => void statistics.refetch()}
+            />
+          }
+        />
+      </SectionHeader>
+      <SettingGroup>
+        <SettingRow
+          label={`Last ${usageDays} Days`}
+          description="Combined counts across Studio. Suggestion waits count openings that reached a result."
+        />
+      </SettingGroup>
+      {statistics.isPending && <LoadingState label="Loading Usage Statistics" />}
+      {statistics.error && <Alert color="red">{statistics.error.message}</Alert>}
+      {statistics.data && (
         <DataTable
           label="Usage Statistics"
           rows={statistics.data.totals}
@@ -82,11 +88,14 @@ export function UsageStatistics({ settings }: { settings?: ReactNode }) {
           ]}
         />
       )}
-    </SettingGroup>
+      <SettingGroup danger>
+        <ClearUsageStatistics />
+      </SettingGroup>
+    </Stack>
   );
 }
 
-export function ClearUsageStatistics() {
+function ClearUsageStatistics() {
   const client = useQueryClient();
   const statistics = useQuery(usageStatisticsQuery);
   const [confirming, setConfirming] = useState(false);

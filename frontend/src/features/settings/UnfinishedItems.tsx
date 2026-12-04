@@ -1,4 +1,4 @@
-import { Badge, Button, Group, Menu, Modal, Stack, Text } from "@mantine/core";
+import { Badge, Button, Menu, Stack, Text } from "@mantine/core";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -8,9 +8,10 @@ import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { ToolbarAction } from "../../ui/SectionToolbar";
-import { usePhone } from "../../ui/usePhone";
+import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useAccount } from "../auth/AccountGate";
 import { galleryKey } from "../gallery/queries";
 import { statusLabels } from "../generation/JobProgress";
@@ -23,16 +24,13 @@ const unfinishedQuery = queryOptions({
 });
 // Every listed job at once; Retry All runs straight away, the others confirm first.
 const bulk = {
-  "retry-all": { label: "Retry All", icon: icons.retry },
   "cancel-all": {
     label: "Stop All",
-    icon: icons.stop,
     title: "Stop All Unfinished Items",
     text: "Studio stops every listed generation. Work a worker has accepted may stay active until it confirms.",
   },
   "delete-all": {
     label: "Clear All",
-    icon: icons.clear,
     title: "Clear All Unfinished Items",
     text: "Studio ends every listed generation and takes it out of the queue. Their records stay.",
   },
@@ -42,9 +40,8 @@ type Bulk = keyof typeof bulk;
 /** Administrators can retry, stop or clear unfinished generations from any account. */
 export function UnfinishedItems({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const client = useQueryClient();
-  const phone = usePhone();
   const [deleting, setDeleting] = useState<UnfinishedJob | null>(null);
-  const [confirming, setConfirming] = useState<Exclude<Bulk, "retry-all">>();
+  const [confirming, setConfirming] = useState<Bulk>();
   const multiUser = useAccount().data?.mode === "multi-user";
   const unfinished = useQuery({ ...unfinishedQuery, enabled: opened, refetchInterval: 5_000 });
   const accounts = useQuery({ ...accountAdminQuery, enabled: multiUser && opened });
@@ -64,7 +61,7 @@ export function UnfinishedItems({ opened, onClose }: { opened: boolean; onClose:
   });
   const jobs = unfinished.data?.jobs || [];
   const actAll = useMutation({
-    mutationFn: (action: Bulk) =>
+    mutationFn: (action: Bulk | "retry-all") =>
       post(`/api/maintenance/unfinished/${action}`, {
         jobs: jobs.map(({ ownerId, id }) => ({ ownerId, id })),
       }),
@@ -76,115 +73,113 @@ export function UnfinishedItems({ opened, onClose }: { opened: boolean; onClose:
     String(job.input.prompt || "").trim() || `Untitled ${job.operation}`;
   return (
     <>
-      <Modal.Root
+      <PhoneModal
         id="unfinished"
+        title="Unfinished Items"
         opened={opened}
         onClose={closeWhenTop("unfinished", onClose)}
         size="xl"
-        fullScreen={phone}
-        styles={{ content: { overflow: "hidden" }, header: { flexShrink: 0 } }}
-      >
-        <Modal.Overlay />
-        <Modal.Content>
-          {/* The list's bulk actions sit in its heading, beside Close. */}
-          <Modal.Header>
-            <Modal.Title>Unfinished Items</Modal.Title>
-            <Group gap={4} wrap="nowrap" ml="auto" mr="xs">
-              {jobs.length > 0 &&
-                (Object.keys(bulk) as Bulk[]).map((key) => {
-                  const shared = {
-                    variant: "subtle",
-                    color: key === "delete-all" ? "red" : "gray",
-                    loading: key === "retry-all" && actAll.isPending,
-                    disabled: actAll.isPending,
-                    onClick: () => (key === "retry-all" ? actAll.mutate(key) : setConfirming(key)),
-                  } as const;
-                  return (
-                    <ToolbarAction
-                      key={key}
-                      label={bulk[key].label}
-                      icon={bulk[key].icon}
-                      {...shared}
-                    />
-                  );
-                })}
-            </Group>
-            <Modal.CloseButton />
-          </Modal.Header>
-          <Modal.Body>
-            <DataTable
-              label="Unfinished Items"
-              rows={jobs}
-              rowKey={(job) => `${job.ownerId}/${job.id}`}
-              rowName={title}
-              loading={unfinished.isPending && "Loading Unfinished Items"}
-              empty="No unfinished items."
-              columns={[
-                {
-                  key: "item",
-                  header: "Item",
-                  main: true,
-                  sortValue: title,
-                  cell: (job) => (
-                    <Stack gap={0} miw={0}>
-                      <Text size="sm" truncate>
-                        {title(job)}
-                      </Text>
-                      <Text size="xs" c="dimmed" truncate>
-                        {[job.dream && "Dream", job.reason, multiUser && ownerName(job)]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </Text>
-                    </Stack>
-                  ),
-                },
-                {
-                  key: "status",
-                  header: "Status",
-                  sortValue: (job) => statusLabels[job.status],
-                  cell: (job) => (
-                    <Badge color="gray" miw="max-content">
-                      {statusLabels[job.status]}
-                    </Badge>
-                  ),
-                },
-                {
-                  key: "updated",
-                  header: "Updated",
-                  hideOnPhone: true,
-                  sortValue: (job) => job.updatedAt,
-                  cell: (job) => (
-                    <Text size="xs" style={{ whiteSpace: "nowrap" }}>
-                      {formatDateTime(job.updatedAt)}
-                    </Text>
-                  ),
-                },
-              ]}
-              rowActions={(job) => (
-                <>
-                  <Menu.Item
-                    leftSection={<icons.retry size={16} />}
-                    onClick={() => act.mutate({ action: "retry", job })}
-                  >
-                    Retry
-                  </Menu.Item>
-                  <Menu.Divider />
-                  <Menu.Item
-                    leftSection={<icons.clear size={16} />}
-                    color="red"
-                    onClick={() => setDeleting(job)}
-                  >
-                    Clear
-                  </Menu.Item>
-                </>
-              )}
+        headerActions={
+          jobs.length > 0 && (
+            <ToolbarAction
+              label="Retry All"
+              icon={icons.retry}
+              variant="subtle"
+              color="gray"
+              disabled={actAll.isPending}
+              onClick={() => actAll.mutate("retry-all")}
             />
-            <DialogFooter>
-              <Button onClick={onClose}>Done</Button>
-            </DialogFooter>
-          </Modal.Body>
-        </Modal.Content>
-      </Modal.Root>
+          )
+        }
+      >
+        <DataTable
+          label="Unfinished Items"
+          rows={jobs}
+          rowKey={(job) => `${job.ownerId}/${job.id}`}
+          rowName={title}
+          loading={unfinished.isPending && "Loading Unfinished Items"}
+          empty="No unfinished items."
+          columns={[
+            {
+              key: "item",
+              header: "Item",
+              main: true,
+              sortValue: title,
+              cell: (job) => (
+                <Stack gap={0} miw={0}>
+                  <Text size="sm" truncate>
+                    {title(job)}
+                  </Text>
+                  <Text size="xs" c="dimmed" truncate>
+                    {[job.dream && "Dream", job.reason, multiUser && ownerName(job)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Text>
+                </Stack>
+              ),
+            },
+            {
+              key: "status",
+              header: "Status",
+              sortValue: (job) => statusLabels[job.status],
+              cell: (job) => (
+                <Badge color="gray" miw="max-content">
+                  {statusLabels[job.status]}
+                </Badge>
+              ),
+            },
+            {
+              key: "updated",
+              header: "Updated",
+              hideOnPhone: true,
+              sortValue: (job) => job.updatedAt,
+              cell: (job) => (
+                <Text size="xs" style={{ whiteSpace: "nowrap" }}>
+                  {formatDateTime(job.updatedAt)}
+                </Text>
+              ),
+            },
+          ]}
+          rowActions={(job) => (
+            <>
+              <Menu.Item
+                leftSection={<icons.retry size={16} />}
+                onClick={() => act.mutate({ action: "retry", job })}
+              >
+                Retry
+              </Menu.Item>
+              <Menu.Divider />
+              <Menu.Item
+                leftSection={<icons.clear size={16} />}
+                color="red"
+                onClick={() => setDeleting(job)}
+              >
+                Clear
+              </Menu.Item>
+            </>
+          )}
+        />
+        {jobs.length > 0 && (
+          <SettingGroup danger>
+            {(["cancel-all", "delete-all"] as const).map((key) => (
+              <SettingRow key={key} label={bulk[key].title}>
+                <Button
+                  size="compact-sm"
+                  variant="light"
+                  color="red"
+                  disabled={actAll.isPending}
+                  onClick={() => setConfirming(key)}
+                >
+                  {bulk[key].label}
+                </Button>
+              </SettingRow>
+            ))}
+          </SettingGroup>
+        )}
+        <DialogFooter>
+          <Button onClick={onClose}>Done</Button>
+        </DialogFooter>
+      </PhoneModal>
       <ConfirmDialog
         opened={Boolean(deleting)}
         title="Clear Unfinished Item"

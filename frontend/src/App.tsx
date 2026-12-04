@@ -1,8 +1,9 @@
 import { AppShell, FocusTrap } from "@mantine/core";
+import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 
-import { AccountGate, useGroupFeature } from "./features/auth/AccountGate";
+import { AccountGate, useAccount, useGroupFeature, useIsAdmin } from "./features/auth/AccountGate";
 import { useRemembered } from "./features/auth/useRemembered";
 import { ChatPage } from "./features/chat/ChatPage";
 import { GalleryPage, loadReview } from "./features/gallery/GalleryPage";
@@ -41,6 +42,9 @@ const [SettingsPage, loadSettings] = lazyLoaded(() =>
 const noSections: Partial<Record<"library" | "settings", string>> = {};
 function Workspace() {
   const { appearance } = useAppearance();
+  const client = useQueryClient();
+  const admin = useIsAdmin();
+  const multiUser = useAccount().data?.mode === "multi-user";
   const dream = useGroupFeature("dream");
   const location = useLocation();
   const navigate = useNavigate();
@@ -73,6 +77,10 @@ function Workspace() {
       void loadDream();
       void loadLibrary();
       void loadSettings();
+      if (admin)
+        void import("./features/settings/SettingsPage").then(({ prefetchSettingsCounts }) =>
+          prefetchSettingsCounts(client, multiUser),
+        );
       void loadReview();
       void loadMediaComparison();
       void loadZoomImage();
@@ -83,7 +91,7 @@ function Workspace() {
     }
     const handle = window.setTimeout(preload, 1000);
     return () => window.clearTimeout(handle);
-  }, []);
+  }, [admin, client, multiUser]);
   const background = location.state?.backgroundLocation || {
     pathname: "/images",
     search: "",

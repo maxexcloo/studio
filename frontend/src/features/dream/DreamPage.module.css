@@ -62,6 +62,13 @@
 .view[data-bare] .stage {
   margin: 0;
 }
+.bareLike {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: max(var(--mantine-spacing-sm), env(safe-area-inset-right));
+  inset-block-start: max(var(--mantine-spacing-sm), env(safe-area-inset-top));
+  background: var(--studio-glass-raised);
+}
 .card {
   --dream-left: 0;
   --dream-right: 0;

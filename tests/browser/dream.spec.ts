@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
-import { dreamItem, fixtures, serveDream, stamp } from "./fixtures";
+import { dreamItem, fixtures, section, serveDream, stamp } from "./fixtures";
 
 /** Opens a route-backed Dream view from its menu. */
 async function showView(page: Page, name: string | RegExp) {
@@ -887,7 +887,7 @@ test("An empty disabled video deck counts no held results, then counts verdicts 
   await expect(current(page)).toBeVisible();
 });
 
-test("Settings › Taste shows what Studio learnt and saves the person's own taste separately", async ({
+test("Settings separates learnt ratings from the person's own Taste rules", async ({
   page,
 }, testInfo) => {
   await fixtures(page);
@@ -924,17 +924,17 @@ test("Settings › Taste shows what Studio learnt and saves the person's own tas
       },
     }),
   );
-  await page.goto("/settings#taste");
+  await page.goto("/dream");
+  await page.getByRole("button", { name: "Dream Menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Learnt From Your Ratings", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings#learnt-taste$/);
   const learnt = page.getByRole("region", { name: "Learnt From Your Ratings", exact: true });
   await expect(learnt.getByText("Quiet coastal scenes in soft, misty light.")).toBeVisible();
   await expect(learnt.getByText("40 Recent Signals", { exact: true })).toBeVisible();
-  await expect(learnt.getByRole("button", { name: "Portrait 2:3", exact: true })).toBeHidden();
+  await expect(learnt.getByRole("button", { name: "Portrait 2:3", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Refresh Taste Summary", exact: true }).click();
   await expect(learnt.getByText("Still harbours in soft light.", { exact: true })).toBeVisible();
-  await learnt.getByRole("button", { name: "Show Details", exact: true }).click();
-  await expect(learnt.getByRole("button", { name: "Portrait 2:3", exact: true })).toBeVisible();
   const mine = page.getByRole("region", { name: "Your Rules", exact: true });
-  await expect(mine.getByText("Model: Image Quality", { exact: true })).toBeVisible();
 
   // Learnt words are steered from their menus: Prefer Less appears under the matching preference until removed.
   await learnt.getByRole("button", { name: "foxes in snow", exact: true }).click();
@@ -947,13 +947,17 @@ test("Settings › Taste shows what Studio learnt and saves the person's own tas
         less: { words: ["foxes in snow"] },
       },
     });
+  await section(page, "Settings", "Taste");
+  await expect(mine.getByText("Model: Image Quality", { exact: true })).toBeVisible();
   await mine
     .getByRole("button", { name: "Remove Word: foxes in snow from Prefer Less", exact: true })
     .click();
   await expect.poll(() => dream.requests.at(-1)?.body?.preferences.less).toEqual({ words: [] });
+  await section(page, "Settings", "Learnt From Your Ratings");
   await learnt.getByRole("button", { name: "crowds", exact: true }).click();
   await page.getByRole("menuitem", { name: "Add to Exclusions", exact: true }).click();
   await expect.poll(() => dream.requests.at(-1)?.body?.preferences.exclusions).toEqual(["crowds"]);
+  await section(page, "Settings", "Taste");
   await expect(mine.getByText("crowds", { exact: true })).toBeVisible();
 
   // The preference note is saved from its dialog.
@@ -990,7 +994,10 @@ test("Settings › Taste shows what Studio learnt and saves the person's own tas
   await expect(
     choices.getByText(/^Images: any Super Fast model · 2 of each prompt · /),
   ).toBeVisible();
-  await choices.getByRole("button", { name: "Clear All", exact: true }).click();
+  await choices
+    .getByRole("region", { name: "Danger Zone", exact: true })
+    .getByRole("button", { name: "Clear All", exact: true })
+    .click();
   const confirm = page.getByRole("dialog", { name: "Clear All Chat Choices", exact: true });
   await confirm.getByRole("button", { name: "Clear All", exact: true }).click();
   await expect(choices.getByText("No chat choices.", { exact: true })).toBeVisible();
@@ -1023,7 +1030,7 @@ test("Use My Taste In switches an area at once and says what it changes @shared"
   await expect(writing).toBeChecked();
 });
 
-test("Taste shows keep rates by model and tag kind, and marks values from their rows", async ({
+test("Learnt From Your Ratings shows keep rates and marks values from their rows", async ({
   page,
 }) => {
   await fixtures(page);
@@ -1044,8 +1051,7 @@ test("Taste shows keep rates by model and tag kind, and marks values from their 
       },
     },
   });
-  await page.goto("/settings#taste");
-  await page.getByRole("button", { name: "Show Details", exact: true }).click();
+  await page.goto("/settings#learnt-taste");
   const table = (name: string) => page.getByRole("table", { name, exact: true });
   const row = (name: string, value: string) =>
     table(name).getByRole("row", { name: value, exact: true });
@@ -1066,12 +1072,14 @@ test("Taste shows keep rates by model and tag kind, and marks values from their 
       preferences: { favourites: { tags: ["golden light"] }, less: { tags: [] } },
     });
   await expect(row("Colours", "golden light")).toHaveCount(0);
+  await section(page, "Settings", "Taste");
   await expect(
     page
       .getByRole("region", { name: "Your Rules", exact: true })
       .getByText("Tag: golden light", { exact: true }),
   ).toBeVisible();
   // Exclusions are for words and tags; a model can only be a favourite or less of.
+  await section(page, "Settings", "Learnt From Your Ratings");
   await row("Models", "Image Quality")
     .getByRole("button", { name: "Actions for Image Quality", exact: true })
     .click();
@@ -1656,7 +1664,7 @@ test("A recreated Dream image shows its liked original from its thumbnails", asy
   await expect.poll(() => verdicts(dream)).toEqual(["POST /api/dream/recreated/keep"]);
 });
 
-test("Dream's media alone hides everything but the media, from a tap, C or its button", async ({
+test("Dream's media alone keeps Like available and hides the regular controls", async ({
   page,
   isMobile,
 }) => {
@@ -1700,8 +1708,14 @@ test("Dream's media alone hides everything but the media, from a tap, C or its b
     await expect(caption).toBeHidden();
     await drag(page, picture, 0, height * 0.3);
     await expect(caption).toBeVisible();
+  } else {
+    await page.keyboard.press("Escape");
   }
   expect(verdicts(dream)).toEqual([]);
+  await (isMobile ? picture.tap() : picture.click());
+  const fullScreen = page.getByRole("group", { name: "Full Screen Rating", exact: true });
+  await fullScreen.getByRole("button", { name: "Like", exact: true }).click();
+  await expect.poll(() => verdicts(dream)).toEqual(["POST /api/dream/one/super-like"]);
 });
 
 test("Swipes on Dream's media pass, accept and like, and a pull down opens Details", async ({

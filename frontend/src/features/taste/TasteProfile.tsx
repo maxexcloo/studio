@@ -516,15 +516,11 @@ function KeepRateTable({
 }
 
 /**
- * Settings › Taste: where taste applies, the person's own preferences and exclusions, and what
- * Studio learnt from their ratings, which they steer by adding values to Favourites, Prefer Less and
- * Exclusions.
+ * Settings › Taste: where taste applies and the person's own preferences and exclusions.
  */
 export function TasteProfile({ heading }: { heading: ReactNode }) {
   const client = useQueryClient();
   const taste = useQuery(tasteQuery);
-  const [showDetails, setShowDetails] = useState(false);
-  const keepRates = useQuery({ ...keepRatesQuery, enabled: showDetails });
   const [chatContext, setChatContext] = useState<"Chat Choices" | "Chat Notes">();
   const nameOf = useValueNames();
   const models = useQuery(modelsQuery).data?.profiles ?? [];
@@ -545,11 +541,6 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
     client.setQueryData(tasteQuery.queryKey, next);
     void client.invalidateQueries({ queryKey: suggestionsKey, refetchType: "none" });
   };
-  const refresh = useMutation({
-    meta: { inlineError: true },
-    mutationFn: () => post<Taste>("/api/taste/refresh"),
-    onSuccess: saved,
-  });
   const clear = useMutation({
     meta: { inlineError: true },
     mutationFn: () => api<Taste>("/api/taste", { method: "DELETE" }),
@@ -569,22 +560,8 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
     onError: () => client.invalidateQueries({ queryKey: tasteQuery.queryKey }),
   });
   const data = taste.data;
-  const rates = keepRates.data;
-  const error = refresh.error || taste.error;
   const own = data?.preferences ?? {};
   const exclusions = own.exclusions ?? [];
-  const markChange = (kind: TasteMarkKind, value: string, to: "favourites" | "less" | "never") => {
-    const add = (marks?: TasteMarks) => ({ ...marks, [kind]: [...(marks?.[kind] ?? []), value] });
-    return {
-      favourites: to === "favourites" ? add(own.favourites) : without(own.favourites, kind, value),
-      less: to === "less" ? add(own.less) : without(own.less, kind, value),
-      ...(to === "never" && { exclusions: [...exclusions, value] }),
-    };
-  };
-  const mark = (...args: Parameters<typeof markChange>) => change.mutate(markChange(...args));
-  const marked = (kind: TasteMarkKind) => (value: string) =>
-    [...(own.favourites?.[kind] ?? []), ...(own.less?.[kind] ?? [])].includes(value) ||
-    exclusions.includes(value);
   const pills = (marks: TasteMarks | undefined) =>
     tasteMarkKinds.flatMap((kind) =>
       (marks?.[kind] ?? []).map((value) => ({
@@ -594,103 +571,35 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
         label: `${markLabels[kind]}: ${nameOf(kind, value) ?? value}`,
       })),
     );
-  const shared = data && { taste: data, mark, pending: change.isPending };
-  const loraLabel = (name: string) => {
-    const strength = data?.loraScores.find((lora) => lora.name === name)?.strength;
-    return `${nameOf("loras", name)}${strength === undefined ? "" : ` ${strength}`}`;
-  };
-  const ratingGroups = (data: Taste, rates: KeepRates) => {
-    const categories: {
-      title: string;
-      kind: "models" | "loras" | "tags";
-      counts: Record<string, KeepCount>;
-      name: (value: string) => string | undefined;
-      include?: (value: string) => boolean;
-    }[] = [
-      { title: "LoRAs", kind: "loras", counts: rates.loras, name: loraLabel },
-      {
-        title: "Models",
-        kind: "models",
-        counts: rates.profiles,
-        name: (id: string) => nameOf("models", id),
-      },
-      ...tagGroups.map(([kind, title]) => ({
-        title,
-        kind: "tags" as const,
-        counts: rates.tags,
-        name: (tag: string) => tag,
-        include: (tag: string) => tagKind(tag) === kind,
-      })),
-    ];
-    return categories
-      .sort((a, b) => compareNames(a.title, b.title))
-      .flatMap(({ title, kind, counts, name, include = () => true }) => {
-        const alreadyMarked = marked(kind);
-        const values = new Set([
-          ...data.learnt[kind].filter(include),
-          ...Object.keys(counts).filter(
-            (value) =>
-              include(value) &&
-              (kind === "models" || !alreadyMarked(value)) &&
-              keepRate(counts[value]) !== undefined,
-          ),
-        ]);
-        const rows = [...values]
-          .flatMap((value): RatedRow[] => {
-            const shown = name(value);
-            const preference =
-              kind === "models"
-                ? own.favourites?.models?.includes(value)
-                  ? "Favourite"
-                  : own.less?.models?.includes(value)
-                    ? "Prefer Less"
-                    : undefined
-                : undefined;
-            return shown ? [{ value, name: shown, count: counts[value], preference }] : [];
-          })
-          .sort((a, b) => compareNames(a.name, b.name));
-        return rows.length ? [{ title, kind, rows }] : [];
-      });
-  };
-  const ratings = showDetails && data && rates ? ratingGroups(data, rates) : [];
-  const learntPatterns = data
-    ? [
-        { label: "Leans Away From", values: data.learnt.avoid },
-        { label: "Likes", values: data.learnt.likes },
-        { label: "Shapes", values: data.learnt.shapes, kind: "shapes" as const, name: shapeName },
-        { label: "Styles", values: data.learnt.styles },
-      ].filter(({ values }) => values.length)
-    : [];
-  const phone = usePhone();
-  const learntLine =
-    data &&
-    [
-      data.signals && `${data.signals} Recent ${data.signals === 1 ? "Signal" : "Signals"}`,
-      data.updatedAt && `Updated ${formatDateTime(data.updatedAt)}`,
-    ]
-      .filter(Boolean)
-      .join(" · ");
   return (
     <Stack gap="lg">
-      <SectionHeader heading={heading}>
-        <SectionToolbar
-          label="Taste"
-          actions={
-            data?.writer && (
-              <ToolbarAction
-                label="Refresh"
-                icon={icons.refresh}
-                variant="default"
-                aria-label="Refresh Taste Summary"
-                disabled={refresh.isPending || !data.signals}
-                onClick={() => refresh.mutate()}
-              />
-            )
-          }
-        />
-      </SectionHeader>
-      {error && <Alert color="red">{error.message}</Alert>}
+      {heading}
+      {taste.error && <Alert color="red">{taste.error.message}</Alert>}
       {taste.isPending && <LoadingState label="Loading Taste" />}
+      <SettingGroup title="Chat Context">
+        <SettingRow label="Chat Choices" description="Models and settings remembered in each chat.">
+          <Button
+            variant="default"
+            size="compact-sm"
+            aria-label="Manage Chat Choices"
+            onClick={() => setChatContext("Chat Choices")}
+          >
+            Manage
+          </Button>
+        </SettingRow>
+        <SettingRow label="Chat Notes" description="Notes from chats that Dream can use.">
+          <Button
+            variant="default"
+            size="compact-sm"
+            aria-label="Manage Chat Notes"
+            onClick={() => setChatContext("Chat Notes")}
+          >
+            Manage
+          </Button>
+        </SettingRow>
+      </SettingGroup>
+      <TasteEnabled />
+      <TasteVariety />
       {data && (
         <SettingGroup title="Your Rules">
           <SettingRow
@@ -775,89 +684,6 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
           </SettingRow>
         </SettingGroup>
       )}
-      <TasteEnabled />
-      {data && (
-        <SettingGroup title="Learnt From Your Ratings">
-          <SettingRow
-            label="Summary"
-            description={
-              <Stack gap={4} component="span">
-                <Text span size="sm" c="text" style={{ overflowWrap: "anywhere" }}>
-                  {data.learnt.note ||
-                    (data.signals
-                      ? "Studio hasn't written a summary yet."
-                      : "Like, compare or iterate on results to teach Studio your taste.")}
-                </Text>
-                {learntLine && <span>{learntLine}</span>}
-                {!data.writer && <span>Summary refresh is unavailable for this account.</span>}
-              </Stack>
-            }
-          >
-            <Button
-              size="compact-sm"
-              variant="default"
-              aria-expanded={showDetails}
-              onClick={() => setShowDetails(!showDetails)}
-            >
-              {showDetails ? "Hide Details" : "Show Details"}
-            </Button>
-          </SettingRow>
-          {showDetails && (
-            <Stack gap="md">
-              {keepRates.isPending && <LoadingState label="Loading Rating Details" />}
-              {keepRates.error && <Alert color="red">{keepRates.error.message}</Alert>}
-              {Boolean(learntPatterns.length || ratings.length) && (
-                <Text size="sm" c="dimmed">
-                  Use an item's menu to favourite it, reduce its influence or exclude it.
-                </Text>
-              )}
-              {!keepRates.isPending &&
-                !keepRates.error &&
-                !learntPatterns.length &&
-                !ratings.length && <EmptyState inline>No details yet.</EmptyState>}
-              {learntPatterns.length > 0 && (
-                <SimpleGrid cols={phone ? 1 : 2} spacing="sm">
-                  {learntPatterns.map((pattern) => (
-                    <LearntValues {...shared!} {...pattern} key={pattern.label} />
-                  ))}
-                </SimpleGrid>
-              )}
-              {ratings.length > 0 && (
-                <SettingGroup title="Recent Dream Image Verdicts">
-                  <Stack gap="sm">
-                    {ratings.map((category) => (
-                      <KeepRateTable {...shared!} {...category} key={category.title} />
-                    ))}
-                  </Stack>
-                </SettingGroup>
-              )}
-            </Stack>
-          )}
-        </SettingGroup>
-      )}
-      <TasteVariety />
-      <SettingGroup title="Chat Context">
-        <SettingRow label="Chat Choices" description="Models and settings remembered in each chat.">
-          <Button
-            variant="default"
-            size="compact-sm"
-            aria-label="Manage Chat Choices"
-            onClick={() => setChatContext("Chat Choices")}
-          >
-            Manage
-          </Button>
-        </SettingRow>
-        <SettingRow label="Chat Notes" description="Notes from chats that Dream can use.">
-          <Button
-            variant="default"
-            size="compact-sm"
-            aria-label="Manage Chat Notes"
-            onClick={() => setChatContext("Chat Notes")}
-          >
-            Manage
-          </Button>
-        </SettingRow>
-      </SettingGroup>
       <SettingGroup danger>
         <SettingRow
           label="Reset Learnt Taste"
@@ -888,14 +714,18 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
           </Button>
         </SettingRow>
       </SettingGroup>
+      <ChatChoices
+        opened={chatContext === "Chat Choices"}
+        onClose={() => setChatContext(undefined)}
+      />
       <TasteEditDialog
-        id="taste-chat-context"
-        title={chatContext ?? ""}
-        opened={chatContext !== undefined}
+        id="taste-chat-notes"
+        title="Chat Notes"
+        opened={chatContext === "Chat Notes"}
         onClose={() => setChatContext(undefined)}
       >
         <Stack>
-          {chatContext === "Chat Choices" ? <ChatChoices /> : <ChatNotes />}
+          <ChatNotes />
           <DialogFooter>
             <Button onClick={() => setChatContext(undefined)}>Done</Button>
           </DialogFooter>
@@ -999,6 +829,185 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
         Studio forgets the note, likes, styles and leanings it learnt and learns them again from
         your likes, comparisons and other signals. Your preferences, favourites and exclusions stay.
       </ConfirmDialog>
+    </Stack>
+  );
+}
+
+/** Settings › Learnt From Your Ratings: the summary and evidence that inform Taste. */
+export function LearntTaste({ heading }: { heading: ReactNode }) {
+  const client = useQueryClient();
+  const taste = useQuery(tasteQuery);
+  const keepRates = useQuery(keepRatesQuery);
+  const nameOf = useValueNames();
+  const change = useTasteChange();
+  const refresh = useMutation({
+    meta: { inlineError: true },
+    mutationFn: () => post<Taste>("/api/taste/refresh"),
+    onSuccess: (next) => {
+      client.setQueryData(tasteQuery.queryKey, next);
+      void client.invalidateQueries({ queryKey: suggestionsKey, refetchType: "none" });
+    },
+  });
+  const data = taste.data;
+  const rates = keepRates.data;
+  const error = refresh.error || taste.error;
+  const own = data?.preferences ?? {};
+  const exclusions = own.exclusions ?? [];
+  const markChange = (kind: TasteMarkKind, value: string, to: "favourites" | "less" | "never") => {
+    const add = (marks?: TasteMarks) => ({ ...marks, [kind]: [...(marks?.[kind] ?? []), value] });
+    return {
+      favourites: to === "favourites" ? add(own.favourites) : without(own.favourites, kind, value),
+      less: to === "less" ? add(own.less) : without(own.less, kind, value),
+      ...(to === "never" && { exclusions: [...exclusions, value] }),
+    };
+  };
+  const mark = (...args: Parameters<typeof markChange>) => change.mutate(markChange(...args));
+  const marked = (kind: TasteMarkKind) => (value: string) =>
+    [...(own.favourites?.[kind] ?? []), ...(own.less?.[kind] ?? [])].includes(value) ||
+    exclusions.includes(value);
+  const shared = data && { taste: data, mark, pending: change.isPending };
+  const loraLabel = (name: string) => {
+    const strength = data?.loraScores.find((lora) => lora.name === name)?.strength;
+    return `${nameOf("loras", name)}${strength === undefined ? "" : ` ${strength}`}`;
+  };
+  const ratingGroups = (data: Taste, rates: KeepRates) => {
+    const categories: {
+      title: string;
+      kind: "models" | "loras" | "tags";
+      counts: Record<string, KeepCount>;
+      name: (value: string) => string | undefined;
+      include?: (value: string) => boolean;
+    }[] = [
+      { title: "LoRAs", kind: "loras", counts: rates.loras, name: loraLabel },
+      {
+        title: "Models",
+        kind: "models",
+        counts: rates.profiles,
+        name: (id: string) => nameOf("models", id),
+      },
+      ...tagGroups.map(([kind, title]) => ({
+        title,
+        kind: "tags" as const,
+        counts: rates.tags,
+        name: (tag: string) => tag,
+        include: (tag: string) => tagKind(tag) === kind,
+      })),
+    ];
+    return categories
+      .sort((a, b) => compareNames(a.title, b.title))
+      .flatMap(({ title, kind, counts, name, include = () => true }) => {
+        const alreadyMarked = marked(kind);
+        const values = new Set([
+          ...data.learnt[kind].filter(include),
+          ...Object.keys(counts).filter(
+            (value) =>
+              include(value) &&
+              (kind === "models" || !alreadyMarked(value)) &&
+              keepRate(counts[value]) !== undefined,
+          ),
+        ]);
+        const rows = [...values]
+          .flatMap((value): RatedRow[] => {
+            const shown = name(value);
+            const preference =
+              kind === "models"
+                ? own.favourites?.models?.includes(value)
+                  ? "Favourite"
+                  : own.less?.models?.includes(value)
+                    ? "Prefer Less"
+                    : undefined
+                : undefined;
+            return shown ? [{ value, name: shown, count: counts[value], preference }] : [];
+          })
+          .sort((a, b) => compareNames(a.name, b.name));
+        return rows.length ? [{ title, kind, rows }] : [];
+      });
+  };
+  const ratings = data && rates ? ratingGroups(data, rates) : [];
+  const learntPatterns = data
+    ? [
+        { label: "Leans Away From", values: data.learnt.avoid },
+        { label: "Likes", values: data.learnt.likes },
+        { label: "Shapes", values: data.learnt.shapes, kind: "shapes" as const, name: shapeName },
+        { label: "Styles", values: data.learnt.styles },
+      ].filter(({ values }) => values.length)
+    : [];
+  const phone = usePhone();
+  const learntLine =
+    data &&
+    [
+      data.signals && `${data.signals} Recent ${data.signals === 1 ? "Signal" : "Signals"}`,
+      data.updatedAt && `Updated ${formatDateTime(data.updatedAt)}`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  return (
+    <Stack gap="lg">
+      <SectionHeader heading={heading}>
+        <SectionToolbar
+          label="Learnt From Your Ratings"
+          actions={
+            data?.writer && (
+              <ToolbarAction
+                label="Refresh"
+                icon={icons.refresh}
+                variant="default"
+                aria-label="Refresh Taste Summary"
+                disabled={refresh.isPending || !data.signals}
+                onClick={() => refresh.mutate()}
+              />
+            )
+          }
+        />
+      </SectionHeader>
+      {error && <Alert color="red">{error.message}</Alert>}
+      {taste.isPending && <LoadingState label="Loading Taste" />}
+      {data && (
+        <Stack component="section" aria-label="Learnt From Your Ratings" gap="md">
+          <SettingRow
+            label="Summary"
+            description={
+              <Stack gap={4} component="span">
+                <Text span size="sm" c="text" style={{ overflowWrap: "anywhere" }}>
+                  {data.learnt.note ||
+                    (data.signals
+                      ? "Studio hasn't written a summary yet."
+                      : "Like, compare or iterate on results to teach Studio your taste.")}
+                </Text>
+                {learntLine && <span>{learntLine}</span>}
+                {!data.writer && <span>Summary refresh is unavailable for this account.</span>}
+              </Stack>
+            }
+          />
+          {keepRates.isPending && <LoadingState label="Loading Rating Details" />}
+          {keepRates.error && <Alert color="red">{keepRates.error.message}</Alert>}
+          {Boolean(learntPatterns.length || ratings.length) && (
+            <Text size="sm" c="dimmed">
+              Use an item's menu to favourite it, reduce its influence or exclude it.
+            </Text>
+          )}
+          {!keepRates.isPending &&
+            !keepRates.error &&
+            !learntPatterns.length &&
+            !ratings.length && <EmptyState inline>No details yet.</EmptyState>}
+          {learntPatterns.length > 0 && (
+            <SimpleGrid cols={phone ? 1 : 2} spacing="sm">
+              {learntPatterns.map((pattern) => (
+                <LearntValues {...shared!} {...pattern} key={pattern.label} />
+              ))}
+            </SimpleGrid>
+          )}
+          {ratings.length > 0 && (
+            <SettingGroup title="Recent Dream Image Verdicts">
+              <Stack gap="sm">
+                {ratings.map((category) => (
+                  <KeepRateTable {...shared!} {...category} key={category.title} />
+                ))}
+              </Stack>
+            </SettingGroup>
+          )}
+        </Stack>
+      )}
     </Stack>
   );
 }
