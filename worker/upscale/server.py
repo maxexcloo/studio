@@ -6,34 +6,21 @@ import os
 import re
 import shutil
 import signal
-import sys
 from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
 
-CLI = Path("/opt/seedvr2/inference_cli.py")
 ROUTE = "/studio/worker/upscale"
-VAE = "ema_vae_fp16.safetensors"
-MODEL = re.compile(r"seedvr2_ema_[37]b[-\w]+\.(safetensors|gguf)", re.IGNORECASE)
 JOB_ID = re.compile(r"[0-9a-f-]{36}")
 VIDEO_EXTENSIONS = {".mp4", ".webm", ".mov", ".mkv", ".m4v"}
 MAX_BYTES = 512 * 1024 * 1024
 ENGINES = {
+    "seedvr2": ("upscale_seedvr2", None),
     "kandinsky-image": ("upscale_kandinsky_image", False),
     "kandinsky-video": ("upscale_kandinsky_video", True),
     "flashvsr-plus": ("upscale_flashvsr", True),
 }
-
-
-def weights(root):
-    if not (root / VAE).is_file():
-        return []
-    return sorted(
-        file.name
-        for file in root.iterdir()
-        if MODEL.fullmatch(file.name) and file.is_file()
-    )
 
 
 async def run_command(*args, cwd=None):
@@ -52,93 +39,7 @@ async def run_command(*args, cwd=None):
         raise
 
 
-async def restore(source, output, root, settings):
-    video = source.suffix in VIDEO_EXTENSIONS
-    input_media = source
-    scale = settings["preScale"]
-    if scale < 1:
-        input_media = source.with_name("scaled" + (".mp4" if video else ".png"))
-        await run_command(
-            "ffmpeg",
-            "-nostdin",
-            "-loglevel",
-            "error",
-            "-i",
-            str(source),
-            "-an",
-            "-vf",
-            f"scale=trunc(iw*{scale}/2)*2:trunc(ih*{scale}/2)*2:flags=bicubic",
-            *(["-c:v", "libx264", "-crf", "0"] if video else ["-frames:v", "1"]),
-            str(input_media),
-        )
-    restored = output.with_name("silent.mp4") if video else output
-    # CLI argument choices discover extra weights in ./models/SEEDVR2.
-    model_root = source.parent / "models"
-    model_root.mkdir()
-    (model_root / "SEEDVR2").symlink_to(root, target_is_directory=True)
-    await run_command(
-        sys.executable,
-        str(CLI),
-        str(input_media),
-        "--output",
-        str(restored),
-        "--model_dir",
-        str(root),
-        "--dit_model",
-        settings["model"],
-        "--resolution",
-        str(settings["resolution"]),
-        "--max_resolution",
-        str(settings["maxResolution"]),
-        "--color_correction",
-        "wavelet",
-        "--batch_size",
-        "5" if video else "1",
-        "--seed",
-        str(settings["seed"]),
-        "--blocks_to_swap",
-        str(settings["blocksToSwap"]),
-        "--swap_io_components",
-        "--dit_offload_device",
-        "cpu",
-        "--vae_offload_device",
-        "cpu",
-        "--vae_encode_tiled",
-        "--vae_encode_tile_size",
-        str(settings["tileSize"]),
-        "--vae_decode_tiled",
-        "--vae_decode_tile_size",
-        str(settings["tileSize"]),
-        *(["--video_backend", "ffmpeg", "--chunk_size", "50"] if video else []),
-        cwd=source.parent,
-    )
-    if video:
-        await run_command(
-            "ffmpeg",
-            "-nostdin",
-            "-loglevel",
-            "error",
-            "-i",
-            str(restored),
-            "-i",
-            str(source),
-            "-map",
-            "0:v:0",
-            "-map",
-            "1:a:0?",
-            "-c:v",
-            "copy",
-            "-c:a",
-            "aac",
-            "-movflags",
-            "+faststart",
-            str(output),
-        )
-    if not output.is_file() or not output.stat().st_size:
-        raise OSError("SeedVR2 did not write a result")
-
-
-def app_for(web, root, token, engine="seedvr2", runner=None):
+def app_for(web, root, token, engine, runner):
     routes = web.RouteTableDef()
     tasks = {}
     directory = TemporaryDirectory(prefix="studio-upscale-")
@@ -165,7 +66,7 @@ def app_for(web, root, token, engine="seedvr2", runner=None):
     async def inventory(request):
         require_auth(request)
         return web.json_response(
-            {"engine": engine, "weights": weights(root)}
+            {"engine": engine, "weights": runner.weights(root)}
             if engine == "seedvr2"
             else {"engine": engine, "ready": runner.installed(root)}
         )
@@ -184,9 +85,8 @@ def app_for(web, root, token, engine="seedvr2", runner=None):
         extension = request.query.get("extension")
         if extension != ".png" and extension not in VIDEO_EXTENSIONS:
             raise web.HTTPBadRequest(text="Unsupported upscale source.")
-        if engine != "seedvr2" and ENGINES[engine][1] != (
-            extension in VIDEO_EXTENSIONS
-        ):
+        video_only = ENGINES[engine][1]
+        if video_only is not None and video_only != (extension in VIDEO_EXTENSIONS):
             raise web.HTTPBadRequest(
                 text="This engine does not support the source media type."
             )
@@ -207,7 +107,7 @@ def app_for(web, root, token, engine="seedvr2", runner=None):
                 target=int(request.query.get("target", 0)),
             )
             if (
-                engine == "seedvr2" and settings["model"] not in weights(root)
+                engine == "seedvr2" and settings["model"] not in runner.weights(root)
             ) or not 0 < settings["preScale"] <= 1:
                 raise ValueError
         except (ValueError, KeyError):
@@ -240,10 +140,7 @@ def app_for(web, root, token, engine="seedvr2", runner=None):
                 receiving = None
 
             async def upscale():
-                if runner is None:
-                    await restore(source, output, root, settings)
-                else:
-                    await runner.restore(source, output, root, settings, run_command)
+                await runner.restore(source, output, root, settings, run_command)
                 if not output.is_file() or not output.stat().st_size:
                     raise OSError("The upscale engine did not write a result.")
 
@@ -308,13 +205,8 @@ def serve():
     engine = os.environ["STUDIO_UPSCALE_ENGINE"]
     root = Path(os.environ["STUDIO_UPSCALE_MODEL_DIR"]).resolve()
     token = os.environ["STUDIO_WORKER_TOKEN"]
-    runner = None
-    if engine == "seedvr2":
-        installed = root.is_dir() and CLI.is_file()
-    else:
-        runner = import_module(f".{ENGINES[engine][0]}", __package__)
-        installed = runner.installed(root)
-    if not token or not installed:
+    runner = import_module(f".{ENGINES[engine][0]}", __package__)
+    if not token or not runner.installed(root):
         raise ValueError(
             "The upscale worker needs its model files, runner and worker token."
         )
