@@ -52,8 +52,6 @@ class RadiancePlacementTests(unittest.IsolatedAsyncioTestCase):
             self.root,
             "radiance-token",
             self.root,
-            1,
-            1,
         )
         proxy = web.Application()
         self.radiance.register(proxy, "worker-token")
@@ -72,8 +70,8 @@ class RadiancePlacementTests(unittest.IsolatedAsyncioTestCase):
             )
             return await response.json()
 
-        with patch.object(self.radiance, "enough_memory", return_value=True):
-            async with self.radiance.lease():
+        with patch.object(self.radiance, "available_memory", return_value=(20, 16)):
+            async with self.radiance.lease(20, 16):
                 self.assertEqual(list(self.reloads[-1]), ["single"])
                 self.assertIn(
                     "control-vector: off", (self.root / "radiance.yaml").read_text()
@@ -99,21 +97,18 @@ class RadiancePlacementTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(list(self.reloads[-1]), ["single", "dual"])
 
     async def test_failed_headroom_check_restores_the_dual_catalogue(self):
-        with (
-            patch.object(self.radiance, "enough_memory", return_value=False),
-            self.assertRaisesRegex(ValueError, "short of memory"),
-        ):
-            async with self.radiance.lease():
-                self.fail("The worker could start without memory.")
-        self.assertEqual(
-            [list(models) for models in self.reloads],
-            [
-                ["single", "dual"],
-                ["single"],
-                ["single", "dual"],
-            ],
-        )
-        self.assertEqual(self.radiance.mode, "home")
+        for memory in [(26, 24), (27, 23)]:
+            with (
+                self.subTest(memory=memory),
+                patch.object(self.radiance, "available_memory", return_value=memory),
+            ):
+                with self.assertRaisesRegex(ValueError, "needs 27 MiB free"):
+                    async with self.radiance.lease(27, 24):
+                        self.fail("The worker could start without memory.")
+                self.assertEqual(self.radiance.mode, "home")
+                self.assertEqual(list(self.reloads[-1]), ["single", "dual"])
+                async with self.radiance.lease(20, 16):
+                    self.assertEqual(list(self.reloads[-1]), ["single"])
 
 
 if __name__ == "__main__":

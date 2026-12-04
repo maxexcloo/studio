@@ -7,6 +7,7 @@ import re
 import shutil
 import signal
 from contextlib import nullcontext
+from functools import partial
 from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -221,15 +222,12 @@ def serve():
 
         app = web.Application(client_max_size=MAX_BYTES)
         radiance = radiance_proxy()
-        for engine, directory in json.loads(
-            os.environ["STUDIO_UPSCALE_MODELS"]
-        ).items():
-            root = Path(directory).resolve()
+        for engine, model in json.loads(os.environ["STUDIO_UPSCALE_MODELS"]).items():
+            root = Path(model["directory"]).resolve()
+            lease = partial(radiance.lease, model["vramMiB"], model["ramMiB"])
             app.add_subapp(
                 "/" + engine,
-                app_for(
-                    web, root, token, engine, runner_for(engine, root), radiance.lease
-                ),
+                app_for(web, root, token, engine, runner_for(engine, root), lease),
             )
         radiance.register(app, token)
     else:

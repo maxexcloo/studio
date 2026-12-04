@@ -119,15 +119,11 @@ def request_model(route, body, content_type=""):
 
 
 class Radiance:
-    def __init__(
-        self, upstream, directory, token, card, minimum_vram_mib, minimum_ram_mib
-    ):
+    def __init__(self, upstream, directory, token, card):
         self.upstream = upstream
         self.active_file = directory / "radiance.yaml"
         self.full_file = directory / "radiance-full.yaml"
         self.card = card
-        self.minimum_vram_mib = minimum_vram_mib
-        self.minimum_ram_mib = minimum_ram_mib
         self.token = token
         self.condition = asyncio.Condition()
         self.lock = asyncio.Lock()
@@ -190,7 +186,7 @@ class Radiance:
         if self.session:
             await self.session.close()
 
-    def enough_memory(self):
+    def available_memory(self):
         mib = 1024 * 1024
         free_vram = int((self.card / "mem_info_vram_total").read_text()) - int(
             (self.card / "mem_info_vram_used").read_text()
@@ -200,13 +196,10 @@ class Radiance:
             for line in Path("/proc/meminfo").read_text().splitlines()
             if line.startswith("MemAvailable:")
         )
-        return (
-            free_vram >= self.minimum_vram_mib * mib
-            and free_ram >= self.minimum_ram_mib * mib
-        )
+        return free_vram // mib, free_ram // mib
 
     @asynccontextmanager
-    async def lease(self):
+    async def lease(self, minimum_vram_mib, minimum_ram_mib):
         async with self.lock:
             await self.change("switching")
             changed = False
@@ -215,9 +208,12 @@ class Radiance:
                 self.full_inventory = await self.native("GET", "/v1/models")
                 changed = True
                 await self.reload(self.single)
-                if not self.enough_memory():
+                free_vram, free_ram = self.available_memory()
+                if free_vram < minimum_vram_mib or free_ram < minimum_ram_mib:
                     raise ValueError(
-                        "Radiance's second GPU or the host is short of memory."
+                        f"This upscale needs {minimum_vram_mib} MiB free on Radiance's second GPU "
+                        f"and {minimum_ram_mib} MiB of available host RAM. "
+                        f"There is {free_vram} MiB of free GPU memory and {free_ram} MiB of available host RAM."
                     )
                 await self.change("upscaling")
                 yield
@@ -363,6 +359,4 @@ def radiance_proxy():
         Path(os.environ["STUDIO_UPSCALE_RADIANCE_DIR"]),
         os.environ["STUDIO_RADIANCE_KEY"],
         card,
-        int(os.environ["STUDIO_UPSCALE_MIN_VRAM_MIB"]),
-        int(os.environ["STUDIO_UPSCALE_MIN_RAM_MIB"]),
     )
