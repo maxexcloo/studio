@@ -163,14 +163,6 @@ function rowMenu({
       <Menu.Item leftSection={<icons.edit size={16} />} onClick={() => edit({ kind, id })}>
         Edit
       </Menu.Item>
-      {version > 0 && (
-        <Menu.Item
-          leftSection={<icons.versions size={16} />}
-          onClick={() => versions({ kind, id, name, version })}
-        >
-          Versions…
-        </Menu.Item>
-      )}
       {more}
       <Menu.Item
         leftSection={<icons.copy size={16} />}
@@ -189,6 +181,14 @@ function rowMenu({
       {duplicate && (
         <Menu.Item leftSection={<icons.duplicate size={16} />} onClick={duplicate}>
           Duplicate…
+        </Menu.Item>
+      )}
+      {version > 0 && (
+        <Menu.Item
+          leftSection={<icons.versions size={16} />}
+          onClick={() => versions({ kind, id, name, version })}
+        >
+          Versions…
         </Menu.Item>
       )}
       <Menu.Divider />
