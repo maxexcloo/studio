@@ -1,4 +1,4 @@
-import { ActionIcon, Button, type FloatingPosition, Menu } from "@mantine/core";
+import { ActionIcon, Button, Menu } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import { Fragment } from "react";
 
@@ -17,7 +17,7 @@ type Choice = { value: string; label: string };
 
 /**
  * A browser listing's view: its sort, then for sorts over time (`timed`) its period. Named by the
- * view on desktop, or with `iconOnly` (and on phones) its icon and ▾.
+ * view on desktop, and by its icon and ▾ on phones.
  */
 export function BrowserViewMenu({
   label,
@@ -26,8 +26,6 @@ export function BrowserViewMenu({
   timed,
   value,
   onChange,
-  position = "top-end",
-  iconOnly = false,
 }: {
   label: string;
   sorts: Choice[];
@@ -35,8 +33,6 @@ export function BrowserViewMenu({
   timed: (sort: string) => boolean;
   value: BrowserView;
   onChange: (view: BrowserView) => void;
-  position?: FloatingPosition;
-  iconOnly?: boolean;
 }) {
   const phone = usePhone();
   const name = (choices: Choice[], chosen: string) =>
@@ -51,10 +47,10 @@ export function BrowserViewMenu({
       : []),
   ];
   return (
-    <Menu position={position} width={menuWidth}>
+    <Menu position="top-end" width={menuWidth}>
       <PopupTooltip label={`${label}: ${shown}`}>
         <Menu.Target>
-          {iconOnly || phone ? (
+          {phone ? (
             <ActionIcon variant="subtle" color="gray" aria-label={label} w="auto" px={4}>
               <icons.sort size={18} />
               <ChevronDown size={12} />

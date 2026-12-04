@@ -340,9 +340,6 @@ export function GalleryRedlib({
       feeds.filter((feed) => redlibUser(feed.path)),
     ),
   ];
-  const view = (kind: RedlibPlace["kind"], next: RedlibView) =>
-    setViews({ ...views, [kind]: next });
-
   // An open page follows Studio between light and dark.
   useEffect(() => {
     if (loaded) sendLook();
@@ -367,23 +364,6 @@ export function GalleryRedlib({
   const saveFeeds = (next: RedlibFeed[], onSuccess?: () => void, previous = feeds) =>
     save.mutate({ redlibFeeds: next, previousRedlibFeeds: previous }, { onSuccess });
 
-  const viewMenu = (
-    label: string,
-    shown: Pick<RedlibPlace, "kind" | "base"> & { view: RedlibView },
-    onChange: (next: RedlibView) => void,
-    searchBar = false,
-  ) => (
-    <BrowserViewMenu
-      label={label}
-      iconOnly={searchBar}
-      position={searchBar ? "bottom-end" : "top-end"}
-      sorts={sortChoices(shown.kind)}
-      periods={redlibPeriods}
-      timed={(sort) => redlibTimed(shown.kind, sort)}
-      value={shown.view}
-      onChange={onChange}
-    />
-  );
   const status =
     postId &&
     !phone &&
@@ -438,30 +418,26 @@ export function GalleryRedlib({
                 ),
               );
           },
-          view: viewMenu(
-            "Search View",
-            { kind: "search", base: "/search", view: views.search },
-            (next) => {
-              view("search", next);
-              if (place?.kind === "search") navigate(redlibViewPath(place, next));
-            },
-            true,
-          ),
         }}
         actions={
           <>
-            {place &&
-              viewMenu(
-                "View",
-                // A sort over no period takes up the remembered one when it changes to one that has.
-                redlibTimed(place.kind, place.view.sort)
-                  ? place
-                  : { ...place, view: { ...place.view, period: views[place.kind].period } },
-                (next) => {
-                  view(place.kind, next);
+            {place && (
+              <BrowserViewMenu
+                label="View"
+                sorts={sortChoices(place.kind)}
+                periods={redlibPeriods}
+                timed={(sort) => redlibTimed(place.kind, sort)}
+                value={
+                  redlibTimed(place.kind, place.view.sort)
+                    ? place.view
+                    : { ...place.view, period: views[place.kind].period }
+                }
+                onChange={(next) => {
+                  setViews({ ...views, [place.kind]: next });
                   navigate(redlibViewPath(place, next), subredditFeed);
-                },
-              )}
+                }}
+              />
+            )}
             {target && (
               <Tooltip label={bookmark ? `Remove ${target.name}` : `Bookmark ${target.name}`}>
                 <ActionIcon
