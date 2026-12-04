@@ -501,7 +501,13 @@ function Caption({ item }: { item: MediaItem }) {
   );
 }
 
-function ResultNotes({ item, edit }: { item: MediaItem; edit?: () => void }) {
+function ResultNotes({
+  item,
+  edit,
+}: {
+  item: MediaItem;
+  edit?: React.MouseEventHandler<HTMLButtonElement>;
+}) {
   const title = item.resultMetadata?.title;
   const notes = item.resultMetadata?.notes;
   const chatNotes = Array.from(
@@ -912,7 +918,7 @@ export function MediaDetails({
   item: MediaItem;
   related?: MediaItem[];
   open?: (item: MediaItem) => void;
-  editMetadata?: () => void;
+  editMetadata?: React.MouseEventHandler<HTMLButtonElement>;
 }) {
   const jobs = useQuery(queueQuery).data?.jobs;
   const local = useMemo(() => derivations(item, loaded || [], jobs || []), [item, loaded, jobs]);

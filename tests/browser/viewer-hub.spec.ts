@@ -2285,10 +2285,19 @@ test("Result title and notes save beside chat notes and the result keeps its lin
       : viewer.getByRole("complementary", { name: "Generation Details", exact: true });
   await expect(page).toHaveURL(/\/images\/867$/);
   await detailsButton.click();
-  await details(originalTitle)
-    .getByRole("button", { name: "Edit Title & Notes", exact: true })
-    .click();
+  const edit = details(originalTitle).getByRole("button", {
+    name: "Edit Title & Notes",
+    exact: true,
+  });
+  await edit.click();
   const form = page.getByRole("dialog", { name: "Edit Title & Notes", exact: true });
+  if (isMobile) {
+    await expect(form).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(form).toBeHidden();
+    await expect(edit).toBeFocused();
+    await edit.click();
+  }
   const name = form.getByRole("textbox", { name: "Title", exact: true });
   const note = form.getByRole("textbox", { name: "Notes", exact: true });
   await expect(name).toHaveAttribute("placeholder", originalTitle);
@@ -2379,6 +2388,8 @@ test("Phone Details hides the viewer actions and swipes closed", async ({
   await expect(actions).toBeHidden();
   await expect(sheet).toBeInViewport({ ratio: 1 });
   await expect.poll(() => picture.boundingBox()).toEqual(position);
+  const close = sheet.getByRole("button", { name: "Close", exact: true });
+  await expect(close).toBeInViewport({ ratio: 1 });
 
   if (testInfo.project.use.browserName === "chromium") {
     const header = (await sheet.getByRole("heading", { name: "Amber Bird" }).boundingBox())!;
@@ -2393,7 +2404,7 @@ test("Phone Details hides the viewer actions and swipes closed", async ({
       });
     await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   } else {
-    await sheet.getByRole("button", { name: "Close Details", exact: true }).click();
+    await close.click();
   }
   await expect(sheet).toBeHidden();
   await expect(actions).toBeVisible();

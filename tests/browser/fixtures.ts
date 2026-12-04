@@ -1476,7 +1476,7 @@ export async function saveCurrent(page: Page, name: string, toggle: string[] = [
   if (toggle.length) {
     await page.getByRole("button", { name: "Actions for Preset", exact: true }).click();
     for (const part of toggle)
-      await page.getByRole("menuitem", { name: part, exact: true }).click();
+      await page.getByRole("menuitemcheckbox", { name: part, exact: true }).click();
     await page.keyboard.press("Escape");
   }
   const field = page.getByRole("combobox", { name: "Preset Name", exact: true });

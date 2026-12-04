@@ -1,10 +1,11 @@
-import { Drawer, FocusTrap, ScrollArea, Stack } from "@mantine/core";
+import { Button, FocusTrap, Modal, ScrollArea, Stack } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useId, useRef } from "react";
 
-import { motionTransition } from "../../theme";
+import { fullScreenRise, motionTransition } from "../../theme";
 import type { MediaItem } from "../../types";
 import { useMotionDuration } from "../../ui/Appearance";
+import { DialogFooter } from "../../ui/ConfirmDialog";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { useSwipeClose } from "../../ui/useSwipeClose";
@@ -53,7 +54,9 @@ export function ViewerDetails({
 }) {
   const id = useId();
   const [editing, setEditing] = useItemState(item.id, false);
+  const editTrigger = useRef<HTMLButtonElement>(null);
   const closePanel = () => {
+    editTrigger.current = null;
     setEditing(false);
     close();
   };
@@ -80,7 +83,12 @@ export function ViewerDetails({
         related={related}
         open={follow}
         editMetadata={
-          editMetadata && of.status === "done" && of.url ? () => setEditing(true) : undefined
+          editMetadata && of.status === "done" && of.url
+            ? (event) => {
+                if (phone) editTrigger.current = event.currentTarget;
+                setEditing(true);
+              }
+            : undefined
         }
       />
       {opened && editing && (
@@ -90,51 +98,38 @@ export function ViewerDetails({
   );
   if (phone)
     return (
-      <Drawer.Root
+      <Modal.Root
         id={id}
         opened={opened}
         onClose={closeSheet}
-        position="bottom"
-        transitionProps={{ ...motion, transition: "fade" }}
+        fullScreen
+        transitionProps={{ ...motion, transition: fullScreenRise }}
         zIndex={zIndex}
         trapFocus={!editing}
-        size="80%"
-        radius="lg"
-        styles={{
-          inner: { overflow: "clip" },
-          overlay: { pointerEvents: opened ? undefined : "none" },
-          content: {
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-            pointerEvents: opened ? undefined : "none",
-          },
-          header: { position: "static", alignItems: "flex-start", touchAction: "none" },
-          body: { overflowY: "auto", overscrollBehavior: "none" },
-        }}
       >
-        <Drawer.Overlay />
-        {/* Named by its title alone, not the time beside it. */}
-        <Drawer.Content {...swipe} aria-label={heading}>
-          <FocusTrap.InitialFocus />
-          <Drawer.Header>
+        <Modal.Overlay />
+        <Modal.Content {...swipe} aria-label={heading}>
+          {/* The trap returns to the editor trigger when it reactivates. */}
+          <FocusTrap.InitialFocus
+            onFocus={() => editTrigger.current?.focus({ preventScroll: true })}
+          />
+          <Modal.Header style={{ alignItems: "flex-start", touchAction: "none" }}>
             <Stack gap={4}>
               <ViewerTitle component="h2" item={item} title={heading} />
               <ViewerMetadata item={item} full />
             </Stack>
-            <Drawer.CloseButton aria-label="Close Details" />
-          </Drawer.Header>
-          <Drawer.Body>
-            <Stack
-              gap="lg"
-              pt="md"
-              pb="max(var(--mantine-spacing-md), env(safe-area-inset-bottom))"
-            >
+            <Modal.CloseButton aria-label="Close Details" />
+          </Modal.Header>
+          <Modal.Body>
+            <Stack gap="lg" pt="md">
               {details(current)}
             </Stack>
-          </Drawer.Body>
-        </Drawer.Content>
-      </Drawer.Root>
+          </Modal.Body>
+          <DialogFooter>
+            <Button onClick={closeSheet}>Close</Button>
+          </DialogFooter>
+        </Modal.Content>
+      </Modal.Root>
     );
   return (
     <div
