@@ -26,24 +26,6 @@ export function chatSitePage(chatUrl: string, { pathname, search, hash }: Locati
   return page;
 }
 
-export function useChatPage() {
-  const chatUrl = useAccount().data?.chatUrl;
-  const location = useLocation();
-  return chatUrl && isChatPath(location.pathname) ? chatSitePage(chatUrl, location) : null;
-}
-
-// A signed-out frame can't sign in (the identity provider refuses frames), so Open Chat signs in
-// in its own tab and the frame reloads once Studio's tab is back.
-let away = false;
-export const leaveForChat = () => {
-  away = true;
-};
-export const backFromChat = () => {
-  const was = away;
-  away = false;
-  return was;
-};
-
 /**
  * Chat About This: a new chat whose prompt holds the result's public link, which the chat also
  * takes as the result, waiting to be sent. Null without a chat site.
@@ -51,10 +33,14 @@ export const backFromChat = () => {
 export function useChatAbout(item: MediaItem) {
   const chatUrl = useAccount().data?.chatUrl;
   const navigate = useNavigate();
+  const location = useLocation();
   const link = useMutation({
     mutationFn: () =>
       post<{ link: string }>(`/api/gallery/items/${encodeURIComponent(item.id)}/link`),
-    onSuccess: ({ link }) => navigate(chatPath(`/c/new?${new URLSearchParams({ prompt: link })}`)),
+    onSuccess: ({ link }) =>
+      navigate(chatPath(`/c/new?${new URLSearchParams({ prompt: link })}`), {
+        state: { chatBackground: location },
+      }),
   });
   return chatUrl ? link : null;
 }
