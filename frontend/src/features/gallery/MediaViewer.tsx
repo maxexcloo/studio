@@ -20,6 +20,8 @@ import { closingPopup, layerAbove } from "../../ui/popupClicks";
 import { ShortcutsPopover } from "../../ui/Shortcuts";
 import { usePhone } from "../../ui/usePhone";
 import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
+import { useSurfaceKeys } from "../../ui/useSurfaceKeys";
+import { type SwipeDirection, useSwipe } from "../../ui/useSwipe";
 import { useRemembered } from "../auth/useRemembered";
 import { queueQuery } from "../generation/Queue";
 import { DeleteMediaDialog } from "./DeleteMediaDialog";
@@ -31,7 +33,6 @@ import { MediaViewerDock, type QueuedRun, useRunFamily } from "./MediaViewerDock
 import { galleryRelatedQuery, useRecordGalleryView } from "./queries";
 import { setMembers, setPosition } from "./resultSets";
 import { sideShortcuts, viewerShortcuts as viewerKeys } from "./shortcuts";
-import type { SwipeDirection } from "./swipe";
 import type { ItemChange } from "./useItemChange";
 import { type Iteration, useMediaIteration } from "./useMediaAction";
 import { useMediaRating } from "./useMediaRating";
@@ -42,13 +43,7 @@ import { VideoControls, VideoPlayButton } from "./VideoPlayButton";
 import { VideoProgress } from "./VideoProgress";
 import { ViewerChrome } from "./ViewerChrome";
 import { ViewerDetails, dismissViewer } from "./ViewerDetails";
-import {
-  Neighbour,
-  useStageRecenter,
-  useStrip,
-  useTouchSwipe,
-  useViewerWheel,
-} from "./ViewerMediaStrip";
+import { Neighbour, useStageRecenter, useStrip, useViewerWheel } from "./ViewerMediaStrip";
 import { ViewerSides } from "./ViewerSides";
 
 import classes from "./MediaViewer.module.css";
@@ -82,7 +77,6 @@ function nearControl(event: React.MouseEvent<HTMLElement>) {
   });
 }
 
-const textField = 'input:not([type="radio"]),textarea,[contenteditable="true"]';
 // One key runs a viewer action, as its bar would (Settings › Studio lists them).
 const viewerShortcuts: Record<string, string> = {
   e: "edit-image",
@@ -113,7 +107,7 @@ function ViewerVideo({
   poster?: string;
   width?: number;
   height?: number;
-  swipe: ReturnType<typeof useTouchSwipe>;
+  swipe: ReturnType<typeof useSwipe>["handlers"];
   onTap?: () => void;
   hideControls?: boolean;
   onDisplayed?: () => void;
@@ -415,32 +409,6 @@ export function MediaViewer({
   const containStage = useCallback((view: HTMLDivElement | null) => {
     stage.current = view;
     setStageNode(view);
-    // Keys reach the viewer from the start, before the dialog's own focus lands on its control.
-    view?.focus({ preventScroll: true });
-  }, []);
-  // An action that turns busy disables its button, so focus falls to the page (a menu's return to
-  // it too); the stage takes focus back and the key that landed on the page.
-  useEffect(() => {
-    const regain = (event: KeyboardEvent) => {
-      const view = stage.current;
-      if (event.target !== document.body || !view || layerAbove(view)) return;
-      view.focus();
-      const { key, code, altKey, ctrlKey, metaKey, shiftKey, repeat } = event;
-      const again = new KeyboardEvent("keydown", {
-        key,
-        code,
-        altKey,
-        ctrlKey,
-        metaKey,
-        shiftKey,
-        repeat,
-        bubbles: true,
-        cancelable: true,
-      });
-      if (!view.dispatchEvent(again)) event.preventDefault();
-    };
-    document.addEventListener("keydown", regain);
-    return () => document.removeEventListener("keydown", regain);
   }, []);
   const shownId = useRef(item.id);
   useLayoutEffect(() => {
@@ -448,8 +416,6 @@ export function MediaViewer({
       setReplacement(null);
       setSheet(false);
       setVersion(null);
-      if (document.activeElement === document.body && !layerAbove(stage.current))
-        stage.current?.focus({ preventScroll: true });
     }
     shownId.current = item.id;
   }, [item.id]);
@@ -686,14 +652,81 @@ export function MediaViewer({
     ...(sides ? sideShortcuts : []),
   ];
   // Running, failed and cancelled work and videos take the same touch swipes as a picture at Fit.
-  const touchSwipe = useTouchSwipe(strip.gesture);
-  const stageSwipe = useTouchSwipe(strip.gesture);
+  const touchSwipe = useSwipe({ gesture: strip.gesture }).handlers;
+  const stageSwipe = useSwipe({ gesture: strip.gesture }).handlers;
+  const shortcutsId = useSurfaceKeys(stage, {
+    enabled: !deleting,
+    shortcuts:
+      !phone && !bare && !immersive ? { opened: shortcuts, setOpened: setShortcuts } : undefined,
+    captureEscape: true,
+    focus: stage,
+    leaveText: () => stage.current?.focus({ preventScroll: true }),
+    onEscape: (event) => {
+      event.preventDefault();
+      dismiss();
+    },
+    onKey: (event) => {
+      if (event.shiftKey) return;
+      if (sideKey(event.key.toLowerCase())) {
+        event.preventDefault();
+        return;
+      }
+      // A surface's own actions take E for their Edit and F for their Like, and leave Delete alone.
+      const shortcut =
+        !bare &&
+        (actions ? { ...viewerShortcuts, e: "edit", f: "like" } : viewerShortcuts)[
+          event.key.toLowerCase()
+        ];
+      const found =
+        !itemLoading &&
+        shortcut &&
+        findAction(actions?.groups ?? shortcutActions.current, shortcut);
+      if (found) {
+        event.preventDefault();
+        // A control with options runs its first, as a click on it would.
+        const action = usualAction(found);
+        if (
+          action?.onClick &&
+          !found.disabled &&
+          !action.disabled &&
+          !action.loading &&
+          !event.repeat
+        ) {
+          if (immersive) flushSync(() => setChrome("standard"));
+          action.onClick();
+        }
+      } else if (
+        !actions &&
+        !bare &&
+        ["d", "f"].includes(event.key.toLowerCase()) &&
+        item.status === "done" &&
+        item.url
+      ) {
+        event.preventDefault();
+        if (!event.repeat) (event.key.toLowerCase() === "f" ? rating.like : rating.dislike)();
+      } else if (!actions && !bare && event.key === "Delete") {
+        event.preventDefault();
+        setDeleting(true);
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        showDetails();
+      } else if (quiet && event.key.toLowerCase() === "c") {
+        event.preventDefault();
+        if (event.repeat) return;
+        if (cycling) cycleChrome();
+        else setChrome(immersive ? "standard" : "image");
+      } else if (showNavigation && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+        event.preventDefault();
+        move(event.key === "ArrowLeft" ? -1 : 1);
+      }
+    },
+  });
   return (
     <>
       <Modal
         opened
         onClose={close}
-        // Escape is handled below so nested menus, popovers and sheets close only themselves.
+        // The surface owns Escape so nested menus, popovers and sheets close only themselves.
         closeOnEscape={false}
         withCloseButton={false}
         title={<VisuallyHidden>{bare ? "Preview" : "Generation"}</VisuallyHidden>}
@@ -708,113 +741,6 @@ export function MediaViewer({
           body: classes.body,
           header: classes.header,
           overlay: classes.overlay,
-        }}
-        onKeyDownCapture={(event) => {
-          // A hovered control's open tooltip would otherwise take the first Escape for itself.
-          const target = event.target as Element;
-          if (
-            event.key === "Escape" &&
-            !event.nativeEvent.isComposing &&
-            !deleting &&
-            !layerAbove(stage.current, event) &&
-            event.currentTarget.contains(target) &&
-            !target.closest(`${textField},select,[aria-haspopup][aria-expanded="true"]`)
-          ) {
-            event.preventDefault();
-            dismiss();
-          }
-        }}
-        onKeyDown={(event) => {
-          // Portalled layers (menus, popovers, the details sheet) bubble here through React.
-          if (
-            deleting ||
-            layerAbove(stage.current, event) ||
-            event.defaultPrevented ||
-            !event.currentTarget.contains(event.target as Node)
-          )
-            return;
-          if (event.key === "Escape" && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            // The first Escape leaves a text box, keeping its edit; the next one dismisses.
-            if ((event.target as Element).closest(textField))
-              stage.current?.focus({ preventScroll: true });
-            else dismiss();
-            return;
-          }
-          if (
-            event.key === "?" &&
-            !phone &&
-            !bare &&
-            !event.nativeEvent.isComposing &&
-            !(event.target as Element).closest(textField)
-          ) {
-            event.preventDefault();
-            setShortcuts(!shortcuts);
-            return;
-          }
-          if (
-            event.nativeEvent.isComposing ||
-            event.altKey ||
-            event.ctrlKey ||
-            event.metaKey ||
-            event.shiftKey ||
-            (event.target as Element).closest(
-              'input,textarea,select,video,[contenteditable="true"],[role="slider"],[role="menu"],[role="listbox"]',
-            )
-          )
-            return;
-          if (sideKey(event.key.toLowerCase())) {
-            event.preventDefault();
-            return;
-          }
-          // A surface's own actions take E for their Edit and F for their Like, and leave Delete alone.
-          const shortcut =
-            !bare &&
-            (actions ? { ...viewerShortcuts, e: "edit", f: "like" } : viewerShortcuts)[
-              event.key.toLowerCase()
-            ];
-          const found =
-            !itemLoading &&
-            shortcut &&
-            findAction(actions?.groups ?? shortcutActions.current, shortcut);
-          if (found) {
-            event.preventDefault();
-            // A control with options runs its first, as a click on it would.
-            const action = usualAction(found);
-            if (
-              action?.onClick &&
-              !found.disabled &&
-              !action.disabled &&
-              !action.loading &&
-              !event.repeat
-            ) {
-              if (immersive) flushSync(() => setChrome("standard"));
-              action.onClick();
-            }
-          } else if (
-            !actions &&
-            !bare &&
-            ["d", "f"].includes(event.key.toLowerCase()) &&
-            item.status === "done" &&
-            item.url
-          ) {
-            event.preventDefault();
-            if (!event.repeat) (event.key.toLowerCase() === "f" ? rating.like : rating.dislike)();
-          } else if (!actions && !bare && event.key === "Delete") {
-            event.preventDefault();
-            setDeleting(true);
-          } else if (event.key === "ArrowUp") {
-            event.preventDefault();
-            showDetails();
-          } else if (quiet && event.key.toLowerCase() === "c") {
-            event.preventDefault();
-            if (event.repeat) return;
-            if (cycling) cycleChrome();
-            else setChrome(immersive ? "standard" : "image");
-          } else if (showNavigation && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
-            event.preventDefault();
-            move(event.key === "ArrowLeft" ? -1 : 1);
-          }
         }}
       >
         <div
@@ -863,6 +789,7 @@ export function MediaViewer({
                     )
                   : !bare && (
                       <ShortcutsPopover
+                        id={shortcutsId}
                         shortcuts={shortcutList}
                         opened={shortcuts}
                         setOpened={setShortcuts}

@@ -1,10 +1,10 @@
 import { Kbd, Text, useMantineTheme } from "@mantine/core";
+import { useFocusTrap, useMergedRef } from "@mantine/hooks";
 import { useQuery } from "@tanstack/react-query";
 import {
   type Dispatch,
   type ReactNode,
   type SetStateAction,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -14,10 +14,11 @@ import type { DreamPassReason } from "../../../../shared/dream";
 import type { MediaItem } from "../../../../shared/media";
 import { darkScheme } from "../../theme";
 import { ActionBarSurface } from "../../ui/ActionBar";
+import { useFullScreenLayer } from "../../ui/FullScreenLayer";
 import { LoadingState } from "../../ui/LoadingState";
-import { layerAbove } from "../../ui/popupClicks";
 import { usePhone, useTouch } from "../../ui/usePhone";
 import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
+import { useSurfaceKeys } from "../../ui/useSurfaceKeys";
 import { mediaSource } from "../gallery/mediaSource";
 import { galleryItemQuery, useRecordGalleryView } from "../gallery/queries";
 import { usePrefetchResultSuggestions } from "../gallery/usePrefetchResultSuggestions";
@@ -28,7 +29,7 @@ import { DreamSuggestions } from "./DreamSuggestions";
 import { DreamVideo, DreamVideoSlots, useDreamPlayback, useVideoSlots } from "./DreamVideo";
 import { DreamWhy } from "./DreamWhy";
 import { type DreamItem, type DreamMedia } from "./queries";
-import { type Direction, type Fly, useCardSwipe } from "./useCardSwipe";
+import { type Direction, type Fly, useDreamCardMotion } from "./useDreamCardMotion";
 import { useJudge, useUndoJudgement } from "./useJudgements";
 import { DeckUndo, VerdictButton, VerdictPill } from "./VerdictPill";
 import {
@@ -124,6 +125,14 @@ export function DreamDeck({
   const [restoredLibrary, setRestoredLibrary] = useState<string>();
   const [view, setView] = useState<CardView & { key: string }>();
   const [bare, setBare] = useState(false);
+  const previousFocus = useRef<HTMLElement | null>(null);
+  const bareTrap = useFocusTrap(bare);
+  const viewRef = useMergedRef(root, bareTrap);
+  useLayoutEffect(() => {
+    if (bare || !previousFocus.current) return;
+    previousFocus.current.focus({ preventScroll: true });
+    previousFocus.current = null;
+  }, [bare]);
   const [details, setDetails] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
   const [originalFor, setOriginalFor] = useState<string>();
@@ -205,7 +214,7 @@ export function DreamDeck({
   const originalImage = original && mediaSource(original).displayUrl;
   usePrefetchImages(originalImage ? [originalImage, ...prefetch.images] : prefetch.images, 10);
   usePrefetchVideos(prefetch.videos, 3);
-  const swipe = useCardSwipe({
+  const swipe = useDreamCardMotion({
     enabled: Boolean(top),
     bare,
     fly,
@@ -253,7 +262,11 @@ export function DreamDeck({
   }
   function toggleBare() {
     // Hiding the chrome removes any focused control in it; the view keeps the shortcuts working.
-    if (!bare) root.current?.focus({ preventScroll: true });
+    if (!bare) {
+      previousFocus.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      root.current?.focus({ preventScroll: true });
+    }
     setBare(!bare);
   }
 
@@ -296,33 +309,17 @@ export function DreamDeck({
       busy.current = false;
     }
   }
-  /** Escape steps back: Details, then one side alone, then media alone. */
+  /** Escape leaves media alone or steps back from the visible card controls. */
   function stepBack() {
-    if (details) setDetails(false);
+    if (bare) setBare(false);
+    else if (details) setDetails(false);
     else if (cardView.solo && !phone) update({ solo: false });
-    else if (bare) setBare(false);
     else return false;
     return true;
   }
   function respond(event: KeyboardEvent) {
-    if (event.defaultPrevented || event.altKey) return;
-    const target = event.target as HTMLElement;
-    if (target.closest("input, textarea, select, [contenteditable='true'], [role='slider']"))
-      return;
     const key = event.key.toLowerCase();
-    if (event.metaKey || event.ctrlKey) {
-      if (key === "a" && !event.shiftKey && canPickAll) {
-        event.preventDefault();
-        pickAll();
-      }
-      return;
-    }
     const multi = members.length > 1;
-    if (key === "escape") {
-      if (stepBack()) event.preventDefault();
-      return;
-    }
-    if (key === "?") return setShortcuts(!shortcuts);
     if (event.shiftKey) return;
     if (key === "u") return undo();
     if (key === "c") return toggleBare();
@@ -345,15 +342,15 @@ export function DreamDeck({
       togglePick(side);
     } else if (multi && key === "z" && !phone) update({ solo: !cardView.solo });
   }
-  const respondRef = useRef(respond);
-  respondRef.current = respond;
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (!layerAbove(root.current, event)) respondRef.current(event);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  useFullScreenLayer(root, Boolean(top && bare));
+  const shortcutsId = useSurfaceKeys(top ? root : null, {
+    shortcuts: !phone && top && !bare ? { opened: shortcuts, setOpened: setShortcuts } : undefined,
+    onSelectAll: canPickAll ? pickAll : undefined,
+    onEscape: (event) => {
+      if (stepBack()) event.preventDefault();
+    },
+    onKey: respond,
+  });
 
   if (!top)
     return (
@@ -414,9 +411,13 @@ export function DreamDeck({
   return (
     <DreamVideoSlots.Provider value={slots}>
       <div
-        ref={root}
+        ref={viewRef}
         tabIndex={-1}
         className={classes.view}
+        role={bare ? "dialog" : undefined}
+        aria-modal={bare || undefined}
+        aria-label={bare ? "Dream Full Screen" : undefined}
+        data-full-screen-layer={bare || undefined}
         data-bare={bare || undefined}
         data-mantine-color-scheme="dark"
         style={darkScheme(theme)}
@@ -452,6 +453,7 @@ export function DreamDeck({
                 !phone && (
                   <CardExtras
                     toggleBare={toggleBare}
+                    shortcutsId={shortcutsId}
                     shortcuts={shortcuts}
                     setShortcuts={setShortcuts}
                   />

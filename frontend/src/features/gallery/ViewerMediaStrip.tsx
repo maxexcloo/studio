@@ -1,6 +1,5 @@
 import {
   type ImgHTMLAttributes,
-  type PointerEvent,
   type RefObject,
   useEffect,
   useLayoutEffect,
@@ -11,9 +10,9 @@ import {
 import type { MediaItem } from "../../../../shared/media";
 import { easing } from "../../theme";
 import { useMotionDuration } from "../../ui/Appearance";
+import type { SwipeDirection, SwipeGesture } from "../../ui/useSwipe";
 import { videoDuration } from "./mediaLabels";
 import { mediaSource } from "./mediaSource";
-import { type SwipeDirection, type SwipeGesture, dragAxis, swipeDirection } from "./swipe";
 import { VideoDurationBadge } from "./VideoDurationBadge";
 
 import classes from "./MediaViewer.module.css";
@@ -48,55 +47,6 @@ export function useStageRecenter(
     if (fittedArea) observer.observe(fittedArea);
     return () => observer.disconnect();
   }, [stage, strip, fittedArea, duration]);
-}
-
-/**
- * Touch swipes over media that has no zoom of its own: running work and videos. Lifting reports
- * whether the touch was a tap: short, and barely moving.
- */
-export function useTouchSwipe(swipe: SwipeGesture) {
-  const start = useRef<{
-    id: number;
-    at: number;
-    x: number;
-    y: number;
-    drag?: "x" | "y";
-  } | null>(null);
-  return {
-    onPointerDown(event: PointerEvent) {
-      if (event.pointerType !== "touch" || !event.isPrimary) return;
-      swipe.start?.();
-      start.current = {
-        id: event.pointerId,
-        at: event.timeStamp,
-        x: event.clientX,
-        y: event.clientY,
-      };
-    },
-    onPointerMove(event: PointerEvent) {
-      const from = start.current;
-      if (from?.id !== event.pointerId) return;
-      const dx = event.clientX - from.x;
-      const dy = event.clientY - from.y;
-      from.drag ??= dragAxis(dx, dy);
-      if (from.drag) swipe.move(from.drag === "x" ? dx : 0, from.drag === "y" ? dy : 0);
-    },
-    onPointerUp(event: PointerEvent) {
-      const from = start.current;
-      if (from?.id !== event.pointerId) return false;
-      start.current = null;
-      const dx = event.clientX - from.x;
-      const dy = event.clientY - from.y;
-      const direction = swipeDirection(dx, dy, from.drag, event.timeStamp - from.at);
-      if (direction || from.drag) swipe.release(direction);
-      return !direction && !from.drag && Math.hypot(dx, dy) < 10 && event.timeStamp - from.at < 500;
-    },
-    onPointerCancel(event: PointerEvent) {
-      if (start.current?.id !== event.pointerId) return;
-      if (start.current.drag) swipe.release();
-      start.current = null;
-    },
-  };
 }
 
 /** A trackpad burst shares one axis and can step once, including through its momentum. */

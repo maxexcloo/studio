@@ -4,6 +4,7 @@ import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
 
 import { icons } from "../../ui/icons";
 import { usePhone } from "../../ui/usePhone";
+import { useSwipe } from "../../ui/useSwipe";
 import { MediaZoomControls, useMediaZoom } from "./MediaZoom";
 
 import classes from "./MediaComparison.module.css";
@@ -42,8 +43,7 @@ export function MediaComparison({
   const [size, setSize] = useState({ width: width || 1, height: height || 1 });
   const zoom = useMediaZoom(size);
   const allowScroll = inPage && zoom.mode === "Fit";
-  const pointer = useRef<{ x: number; y: number } | null>(null);
-  const dragged = useRef(false);
+  const swipe = useSwipe({ mouse: true, slop: 5 });
   const dividing = useRef<number | null>(null);
   const moveDivider = (event: PointerEvent<HTMLDivElement>) => {
     const bounds = zoom.picture.current?.getBoundingClientRect();
@@ -100,42 +100,28 @@ export function MediaComparison({
             event.preventDefault();
             event.stopPropagation();
             dividing.current = event.pointerId;
-            dragged.current = true;
+            swipe.dragged.current = true;
             event.currentTarget.setPointerCapture(event.pointerId);
             return;
           }
-          pointer.current = { x: event.clientX, y: event.clientY };
-          dragged.current = false;
+          swipe.handlers.onPointerDown(event);
         }}
         onPointerMoveCapture={(event) => {
           if (dividing.current === event.pointerId) {
             moveDivider(event);
             return;
           }
-          if (
-            pointer.current &&
-            Math.hypot(event.clientX - pointer.current.x, event.clientY - pointer.current.y) > 5
-          )
-            dragged.current = true;
+          swipe.handlers.onPointerMove(event);
         }}
         onPointerUpCapture={(event) => {
           if (dividing.current === event.pointerId) moveDivider(event);
-          pointer.current = null;
+          else swipe.handlers.onPointerUp(event);
         }}
-        onPointerCancelCapture={() => {
-          pointer.current = null;
-          dragged.current = true;
-        }}
+        onPointerCancelCapture={swipe.handlers.onPointerCancel}
         onLostPointerCapture={(event) => {
           if (dividing.current === event.pointerId) dividing.current = null;
         }}
-        onClickCapture={(event) => {
-          if (dragged.current && event.detail !== 0) {
-            event.preventDefault();
-            event.stopPropagation();
-            dragged.current = false;
-          }
-        }}
+        onClickCapture={swipe.handlers.onClickCapture}
       >
         <TransformWrapper
           ref={zoom.transform}
@@ -152,7 +138,7 @@ export function MediaComparison({
           onWheelStart={zoom.manualZoom}
           onWheel={zoom.revealControls}
           onPinchStart={() => {
-            dragged.current = true;
+            swipe.dragged.current = true;
             zoom.manualZoom();
           }}
           onPinch={zoom.revealControls}

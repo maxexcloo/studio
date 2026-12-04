@@ -1,7 +1,8 @@
-import { type PointerEvent, type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 
 import { easing } from "../../theme";
 import { useMotionDuration } from "../../ui/Appearance";
+import { type SwipeDrag, useSwipe } from "../../ui/useSwipe";
 
 /** A verdict swipe: left Pass, right Accept, up Like. */
 export type Direction = "left" | "right" | "up";
@@ -26,7 +27,7 @@ const releaseTimes = { min: 80, max: 200 };
  * or a second finger (a pinch) are left alone. The stage under the card reveals the next one as the drag goes. Buttons and keys
  * fly it out the same way through `fly`. With motion off it decides without animating.
  */
-export function useCardSwipe({
+export function useDreamCardMotion({
   enabled,
   bare,
   onSwipe,
@@ -42,19 +43,8 @@ export function useCardSwipe({
 }) {
   const card = useRef<HTMLDivElement>(null);
   const duration = useMotionDuration();
-  const drag = useRef<{
-    id: number;
-    x: number;
-    y: number;
-    dx: number;
-    dy: number;
-    t: number;
-    vx: number;
-    vy: number;
-    moved: boolean;
-  } | null>(null);
+  const released = useRef<SwipeDrag>(undefined);
   const leaving = useRef(false);
-  const dragged = useRef(false);
 
   function lean(dx: number, dy: number): Direction | "down" {
     if (Math.abs(dy) > Math.abs(dx)) return dy < 0 ? "up" : "down";
@@ -100,7 +90,7 @@ export function useCardSwipe({
     leaving.current = true;
     element.parentElement?.style.setProperty("--dream-reveal", "1");
     if (!duration) return Promise.resolve();
-    const from = drag.current;
+    const from = released.current;
     const vertical = direction === "up";
     const x = vertical ? (from?.dx ?? 0) : (direction === "right" ? 1 : -1) * window.innerWidth;
     const y = vertical ? -window.innerHeight : (from?.dy ?? 0) + 40;
@@ -140,108 +130,60 @@ export function useCardSwipe({
     };
   });
 
+  const swipe = useSwipe({
+    mouse: true,
+    slop: tapDistance,
+    canStart(event) {
+      if (!enabled || leaving.current) return false;
+      const pressed = event.target as HTMLElement;
+      // A zoomable picture is itself a button, and swipes like any other media.
+      const control = pressed.closest("button, a, input, [role='tab']");
+      return (
+        (!control ||
+          (Boolean(control.closest("[data-zoom-mode]")) &&
+            !control.closest("[data-zoom-controls]"))) &&
+        !pressed.closest("[data-zoomed], [data-no-swipe]")
+      );
+    },
+    onDrag({ dx, dy }, first, event) {
+      if (first) {
+        // Captured where pressed, so the media beneath still sees the press through.
+        (event.target as HTMLElement).setPointerCapture?.(event.pointerId);
+        event.currentTarget.style.transition = "none";
+        event.currentTarget.dataset.dragging = "";
+      }
+      place(dx, dy);
+    },
+    onRelease(press, event) {
+      if (!press.moved) return;
+      const { dx, dy, vx, vy } = press;
+      const direction = lean(dx, dy);
+      if (direction === "down" || (bare && direction === "up")) {
+        settle();
+        if (Math.abs(dy) > pullDistance) onPull(direction);
+        return;
+      }
+      const vertical = direction === "up";
+      const distance = vertical ? -dy : Math.abs(dx);
+      const threshold = vertical
+        ? event.currentTarget.offsetHeight / 5
+        : event.currentTarget.offsetWidth / 3;
+      const speed = vertical ? -vy : direction === "left" ? -vx : vx;
+      if (distance < threshold && !(speed > flick && distance > 40)) return settle();
+      released.current = press;
+      onSwipe(direction);
+      released.current = undefined;
+    },
+    onCancel: settle,
+  });
+
   return {
     ref: card,
-    handlers: {
-      onPointerDown(event: PointerEvent<HTMLDivElement>) {
-        if (!enabled || leaving.current || event.button !== 0) return;
-        // A second finger is a pinch: the card settles and the picture zooms.
-        if (drag.current && drag.current.id !== event.pointerId) {
-          drag.current = null;
-          return settle();
-        }
-        dragged.current = false;
-        const pressed = event.target as HTMLElement;
-        // A zoomable picture is itself a button, and swipes like any other media.
-        const control = pressed.closest("button, a, input, [role='tab']");
-        if (
-          (control &&
-            !(control.closest("[data-zoom-mode]") && !control.closest("[data-zoom-controls]"))) ||
-          pressed.closest("[data-zoomed], [data-no-swipe]")
-        )
-          return;
-        drag.current = {
-          id: event.pointerId,
-          x: event.clientX,
-          y: event.clientY,
-          dx: 0,
-          dy: 0,
-          t: event.timeStamp,
-          vx: 0,
-          vy: 0,
-          moved: false,
-        };
-      },
-      onPointerMove(event: PointerEvent<HTMLDivElement>) {
-        const current = drag.current;
-        if (!current || current.id !== event.pointerId) return;
-        const dx = event.clientX - current.x;
-        const dy = event.clientY - current.y;
-        if (!current.moved) {
-          if (Math.hypot(dx, dy) < tapDistance) return;
-          current.moved = true;
-          // Captured where pressed, so the media beneath still sees the press through.
-          (event.target as HTMLElement).setPointerCapture?.(event.pointerId);
-          event.currentTarget.style.transition = "none";
-          event.currentTarget.dataset.dragging = "";
-        }
-        const elapsed = Math.max(1, event.timeStamp - current.t);
-        drag.current = {
-          ...current,
-          dx,
-          dy,
-          t: event.timeStamp,
-          vx: (dx - current.dx) / elapsed,
-          vy: (dy - current.dy) / elapsed,
-        };
-        place(dx, dy);
-      },
-      onPointerUp(event: PointerEvent<HTMLDivElement>) {
-        const current = drag.current;
-        if (!current || current.id !== event.pointerId) return;
-        if (!current.moved) {
-          drag.current = null;
-          return;
-        }
-        dragged.current = true;
-        const { dx, dy, vx, vy } = current;
-        const width = event.currentTarget.offsetWidth;
-        const height = event.currentTarget.offsetHeight;
-        const direction = lean(dx, dy);
-        if (direction === "down" || (bare && direction === "up")) {
-          drag.current = null;
-          settle();
-          if (Math.abs(dy) > pullDistance) onPull(direction);
-          return;
-        }
-        const vertical = direction === "up";
-        const distance = vertical ? -dy : Math.abs(dx);
-        const threshold = vertical ? height / 5 : width / 3;
-        const speed = vertical ? -vy : direction === "left" ? -vx : vx;
-        if (distance < threshold && !(speed > flick && distance > 40)) {
-          drag.current = null;
-          return settle();
-        }
-        onSwipe(direction);
-        drag.current = null;
-      },
-      onPointerCancel() {
-        if (!drag.current) return;
-        drag.current = null;
-        settle();
-      },
-      // The click a drag's release may send is not a tap.
-      onClickCapture(event: React.MouseEvent) {
-        if (!dragged.current || event.detail === 0) return;
-        dragged.current = false;
-        event.preventDefault();
-        event.stopPropagation();
-      },
-    },
+    handlers: swipe.handlers,
     /** Readies the swipe for a new top card. */
     reset() {
       leaving.current = false;
-      drag.current = null;
+      swipe.reset();
       card.current?.parentElement?.style.setProperty("--dream-reveal", "0");
     },
   };

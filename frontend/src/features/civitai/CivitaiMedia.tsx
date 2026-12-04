@@ -1,7 +1,7 @@
 import { ActionIcon, Alert, Button, Group, Stack, Tooltip } from "@mantine/core";
 import { useMutation } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   type CivitaiPage,
@@ -11,19 +11,18 @@ import {
 } from "../../../../shared/civitai";
 import { post } from "../../api";
 import { BrowserFrame } from "../../ui/BrowserFrame";
-import { layerAbove } from "../../ui/popupClicks";
 import { ShortcutsPopover } from "../../ui/Shortcuts";
 import { useFlash } from "../../ui/useFlash";
 import { usePhone } from "../../ui/usePhone";
+import { useSurfaceKeys } from "../../ui/useSurfaceKeys";
+import { type SwipeDirection, useSwipe } from "../../ui/useSwipe";
 import { useGroupFeature } from "../auth/AccountGate";
 import { useGalleryUpload } from "../gallery/GalleryImport";
 import { ZoomImage } from "../gallery/lazyMedia";
-import type { SwipeDirection } from "../gallery/swipe";
 import {
   NeighbourFrame,
   useStageRecenter,
   useStrip,
-  useTouchSwipe,
   useViewerWheel,
 } from "../gallery/ViewerMediaStrip";
 import { useGeneration } from "../generation/GenerationProvider";
@@ -98,22 +97,16 @@ export function CivitaiMedia({
   useLayoutEffect(() => strip.arrived(), [item.id]);
   useStageRecenter(stage, strip.ref);
   useViewerWheel(stage, moving, (direction) => move(direction > 0 ? "left" : "right"));
-  const videoSwipe = useTouchSwipe(strip.gesture);
-  const shortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (!viewer.current || event.defaultPrevented || layerAbove(viewer.current, event)) return;
-    const target = event.target as HTMLElement;
-    if (target.closest("input, textarea, video, [contenteditable]")) return;
-    if (event.key === "?" && !phone) setShortcuts((open) => !open);
-    else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-      event.preventDefault();
-      move(event.key === "ArrowLeft" ? "right" : "left");
-    }
+  const videoSwipe = useSwipe({ gesture: strip.gesture }).handlers;
+  const shortcutsId = useSurfaceKeys(viewer, {
+    shortcuts: phone ? undefined : { opened: shortcuts, setOpened: setShortcuts },
+    onKey: (event) => {
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        move(event.key === "ArrowLeft" ? "right" : "left");
+      }
+    },
   });
-  useEffect(() => {
-    const keydown = (event: KeyboardEvent) => shortcut(event);
-    document.addEventListener("keydown", keydown);
-    return () => document.removeEventListener("keydown", keydown);
-  }, []);
   const recreate = (recipe: NonNullable<CivitaiImage["recipe"]>) => {
     const profileId = draftForKind(kind).input.profileId;
     inspiration.load(
@@ -148,6 +141,7 @@ export function CivitaiMedia({
           ))}
           {!phone && (
             <ShortcutsPopover
+              id={shortcutsId}
               shortcuts={[{ keys: [["←"], ["→"]], action: "Previous or Next" }]}
               opened={shortcuts}
               setOpened={setShortcuts}

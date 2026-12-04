@@ -14,6 +14,7 @@ import {
   ComboboxPopover,
   Divider,
   Drawer,
+  DrawerContent,
   DrawerRoot,
   type DrawerRootProps,
   FloatingIndicator,
@@ -21,6 +22,7 @@ import {
   type MantineTheme,
   Menu,
   Modal,
+  ModalContent,
   MultiSelect,
   NavLink,
   Notification,
@@ -46,6 +48,7 @@ import { ChevronDown } from "lucide-react";
 import { type ComponentPropsWithRef, createElement } from "react";
 
 import type { Appearance } from "../../shared/appearance";
+import { FullScreenContent } from "./ui/FullScreenLayer";
 import { PopupRoot } from "./ui/PopupRoot";
 
 import classes from "./theme.module.css";
@@ -130,6 +133,9 @@ const drawerInsets = ({ position = "left", size }: DrawerRootProps): CSSProperti
 });
 // A closing dialog or drawer lets presses through to what it reveals while it fades out.
 const fading = (opened: boolean): CSSProperties => (opened ? {} : { pointerEvents: "none" });
+const fullScreenContent = {
+  renderRoot: (props: ComponentPropsWithRef<"section">) => createElement(FullScreenContent, props),
+} as Record<string, unknown>;
 
 export function studioTheme({
   primaryColor,
@@ -318,13 +324,17 @@ export function studioTheme({
       Divider: Divider.extend({ classNames: { root: classes.hairline } }),
       Drawer: Drawer.extend({
         classNames: (_theme, props) => ({
-          ...(props.size === "100%" && {
-            content: classes.fullScreen,
-            overlay: classes.fullScreenOverlay,
-          }),
+          content: [
+            props.size === "100%" && classes.fullScreen,
+            !props.opened && classes.closedLayer,
+          ]
+            .filter(Boolean)
+            .join(" "),
+          overlay: props.size === "100%" ? classes.fullScreenOverlay : undefined,
         }),
         styles: (_theme, props) => ({
           content: {
+            "--studio-return-layer-focus": props.returnFocus === false ? undefined : 1,
             ...fading(props.opened),
             ...drawerInsets(props),
             overscrollBehavior: "contain",
@@ -335,6 +345,7 @@ export function studioTheme({
         }),
       }),
       // On the parts, so a compound Drawer (a header with its own actions) shares them.
+      DrawerContent: DrawerContent.extend({ defaultProps: fullScreenContent }),
       DrawerOverlay: { defaultProps: { backgroundOpacity: 0.4 } },
       DrawerRoot: DrawerRoot.extend({
         defaultProps: { transitionProps },
@@ -377,29 +388,35 @@ export function studioTheme({
           radius: "lg",
           size: "lg",
         },
-        classNames: (_theme, props) => ({
-          content: classes.dialogContent,
-          body: [
-            classes.dialogBody,
-            !props.fullScreen &&
-              props.size !== "xs" &&
-              props.size !== "sm" &&
-              props.variant !== "compact" &&
-              classes.roomyDialogBody,
-          ]
-            .filter(Boolean)
-            .join(" "),
+        classNames: (_theme, props) => {
           // The viewer draws its own see-through backdrop and fades in over the page.
-          ...(props.fullScreen &&
-            props.variant !== "viewer" && {
-              content: `${classes.dialogContent} ${classes.fullScreen}`,
-              overlay: classes.fullScreenOverlay,
-            }),
-        }),
+          const solidScreen = props.fullScreen && props.variant !== "viewer";
+          return {
+            content: [
+              classes.dialogContent,
+              solidScreen && classes.fullScreen,
+              !props.opened && classes.closedLayer,
+            ]
+              .filter(Boolean)
+              .join(" "),
+            overlay: solidScreen ? classes.fullScreenOverlay : undefined,
+            body: [
+              classes.dialogBody,
+              !props.fullScreen &&
+                props.size !== "xs" &&
+                props.size !== "sm" &&
+                props.variant !== "compact" &&
+                classes.roomyDialogBody,
+            ]
+              .filter(Boolean)
+              .join(" "),
+          };
+        },
         // The body scrolls under a fixed title row, so a table's rows and sort header never pass
         // under the title, as they would with Mantine's sticky header over a scrolling content.
         styles: (_theme, props) => ({
           content: {
+            "--studio-return-layer-focus": props.returnFocus === false ? undefined : 1,
             display: "flex",
             flexDirection: "column",
             ...fading(props.opened),
@@ -421,6 +438,7 @@ export function studioTheme({
         }),
       }),
       // Compound modals share the Modal styles and take their default props from their own Root.
+      ModalContent: ModalContent.extend({ defaultProps: fullScreenContent }),
       ModalRoot: { defaultProps: { transitionProps: dialogTransition } },
       NavLink: NavLink.extend({
         styles: { root: { borderRadius: "var(--mantine-radius-md)", ...target } },

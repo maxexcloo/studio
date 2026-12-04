@@ -1,11 +1,11 @@
 import { Button, Loader, Stack, Text, VisuallyHidden } from "@mantine/core";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { ImgHTMLAttributes, PointerEvent } from "react";
+import type { ImgHTMLAttributes } from "react";
 import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
 
 import { closingPopup } from "../../ui/popupClicks";
+import { type SwipeGesture, useSwipe } from "../../ui/useSwipe";
 import { MediaZoomControls, useMediaZoom } from "./MediaZoom";
-import { type SwipeGesture, dragAxis, swipeDirection } from "./swipe";
 
 import classes from "./ZoomImage.module.css";
 
@@ -72,7 +72,6 @@ export function ZoomImage({
     fitAtTop,
   });
   const image = useRef<HTMLImageElement>(null);
-  const suppressClick = useRef(false);
   const touched = useRef(false);
   const lastTap = useRef<{ at: number; x: number; y: number } | null>(null);
   const pendingTap = useRef(0);
@@ -82,17 +81,6 @@ export function ZoomImage({
     lastTap.current = null;
     setSharpened(undefined);
   }, [mediaId]);
-  const gesture = useRef<{
-    id: number;
-    at: number;
-    x: number;
-    y: number;
-    touch: boolean;
-    image: boolean;
-    fit: boolean;
-    multiple: boolean;
-    drag?: "x" | "y";
-  } | null>(null);
 
   function dimensions(node: HTMLImageElement) {
     const { naturalWidth: w, naturalHeight: h } = node;
@@ -190,108 +178,58 @@ export function ZoomImage({
 
   // The library owns all transforms; Studio only recognises clicks and Fit-only navigation, which
   // the viewer's strip follows.
-  function down(event: PointerEvent<HTMLDivElement>) {
-    suppressClick.current = false;
-    clearTimeout(pendingTap.current);
-    touched.current = event.pointerType === "touch";
-    if ((event.target as Element).closest("[data-zoom-controls]") || event.button !== 0) return;
-    if (gesture.current) {
-      gesture.current.multiple = true;
-      suppressClick.current = true;
-      if (gesture.current.drag) swipe?.release();
-      return;
-    }
-    gesture.current = {
-      id: event.pointerId,
-      at: event.timeStamp,
-      x: event.clientX,
-      y: event.clientY,
-      touch: event.pointerType === "touch",
-      image: Boolean(zoom.picture.current?.contains(event.target as Node)),
-      fit: zoom.modeRef.current === "Fit",
-      multiple: false,
-    };
-    if (gesture.current.touch && gesture.current.fit) swipe?.start?.();
-  }
-  function move(event: PointerEvent<HTMLDivElement>) {
-    const start = gesture.current;
-    if (!start || start.id !== event.pointerId) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    // A finger wobbles further than a mouse within a tap.
-    if (Math.hypot(dx, dy) > (start.touch ? 10 : 5)) suppressClick.current = true;
-    if (!swipe || !start.touch || start.multiple || !start.fit || zoom.modeRef.current !== "Fit")
-      return;
-    start.drag ??= dragAxis(dx, dy);
-    if (start.drag) swipe.move(start.drag === "x" ? dx : 0, start.drag === "y" ? dy : 0);
-  }
-  function up(event: PointerEvent<HTMLDivElement>) {
-    const start = gesture.current;
-    if (!start || start.id !== event.pointerId) return;
-    gesture.current = null;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    const direction = swipeDirection(dx, dy, start.drag, event.timeStamp - start.at);
-    const swiped =
-      event.type !== "pointercancel" &&
-      start.touch &&
-      !start.multiple &&
-      start.fit &&
-      zoom.modeRef.current === "Fit" &&
-      direction;
-    if (swiped || start.drag) swipe?.release(swiped || undefined);
-    if (event.type === "pointercancel" || !start.touch || start.multiple) {
-      if (event.type === "pointercancel") suppressClick.current = true;
-      return;
-    }
-    if (swipe && swiped) {
-      suppressClick.current = true;
-      return;
-    }
-    // A double tap on the picture zooms in at that point, or back to Fit. The gap is timed from
-    // the first tap's release to the second's touch, so a slow second press still counts.
-    if (!start.image || suppressClick.current) return;
-    const previous = lastTap.current;
-    lastTap.current = { at: event.timeStamp, x: event.clientX, y: event.clientY };
-    if (
-      previous &&
-      start.at - previous.at < doubleTap &&
-      Math.hypot(event.clientX - previous.x, event.clientY - previous.y) < 32
-    ) {
-      lastTap.current = null;
-      const { clientX, clientY } = event;
-      // Let the zoom library finish its native touchend pan before starting the tap zoom.
-      pendingTap.current = window.setTimeout(() => zoom.toggleAt(clientX, clientY), 0);
-    } else if (onTap && event.timeStamp - start.at < 500 && !closingPopup())
-      // A long press is not a tap, and a press that closes a popup only closes it.
-      pendingTap.current = window.setTimeout(onTap, doubleTap);
-  }
+  const input = useSwipe({
+    gesture: swipe,
+    mouse: true,
+    canNavigate: () => zoom.modeRef.current === "Fit",
+    canStart(event) {
+      clearTimeout(pendingTap.current);
+      touched.current = event.pointerType === "touch";
+      return !(event.target as Element).closest("[data-zoom-controls]");
+    },
+    onRelease(press, event) {
+      // A double tap zooms at that point, or back to Fit. A slow second press can still count.
+      if (
+        event.pointerType !== "touch" ||
+        !zoom.picture.current?.contains(press.target as Node) ||
+        press.moved ||
+        input.dragged.current
+      )
+        return;
+      const previous = lastTap.current;
+      lastTap.current = { at: event.timeStamp, x: event.clientX, y: event.clientY };
+      if (
+        previous &&
+        press.at - previous.at < doubleTap &&
+        Math.hypot(event.clientX - previous.x, event.clientY - previous.y) < 32
+      ) {
+        lastTap.current = null;
+        const { clientX, clientY } = event;
+        // Let the zoom library finish its native touchend pan before starting the tap zoom.
+        pendingTap.current = window.setTimeout(() => zoom.toggleAt(clientX, clientY), 0);
+      } else if (onTap && event.timeStamp - press.at < 500 && !closingPopup())
+        pendingTap.current = window.setTimeout(onTap, doubleTap);
+    },
+  });
   return (
     <div
       ref={zoom.viewport}
       className={classes.zoom}
       data-zoom-mode={zoom.mode}
       data-zoomed={!zoom.resting(zoom.mode) || undefined}
-      onPointerDownCapture={down}
-      onPointerMoveCapture={move}
-      onPointerUpCapture={up}
-      onPointerCancelCapture={up}
+      onPointerDownCapture={input.handlers.onPointerDown}
+      onPointerMoveCapture={input.handlers.onPointerMove}
+      onPointerUpCapture={input.handlers.onPointerUp}
+      onPointerCancelCapture={input.handlers.onPointerCancel}
       onPointerLeave={(event) => {
-        if (gesture.current?.id === event.pointerId && !gesture.current.touch)
-          gesture.current = null;
+        if (event.pointerType !== "touch") input.reset();
       }}
       // The mousedown a browser emulates after a tap would start the library's mouse pan, which
       // cancels the zoom a double tap has just started.
       onMouseDownCapture={(event) => {
         if (touched.current) event.stopPropagation();
       }}
-      onClickCapture={(event) => {
-        if (suppressClick.current && event.detail !== 0) {
-          event.preventDefault();
-          event.stopPropagation();
-          suppressClick.current = false;
-        }
-      }}
+      onClickCapture={input.handlers.onClickCapture}
     >
       <VisuallyHidden id={instructions}>
         {onTap
@@ -321,7 +259,7 @@ export function ZoomImage({
         onWheelStart={zoom.manualZoom}
         onWheel={zoom.revealControls}
         onPinchStart={() => {
-          suppressClick.current = true;
+          input.dragged.current = true;
           zoom.manualZoom();
         }}
         onPinch={zoom.revealControls}

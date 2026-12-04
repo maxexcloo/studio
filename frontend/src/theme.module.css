@@ -199,6 +199,10 @@
   opacity: 1 !important;
 }
 
+.closedLayer {
+  pointer-events: none;
+}
+
 .dialogBody {
   min-height: 0;
 }
