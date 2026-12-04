@@ -1,10 +1,15 @@
 import { createContext, type ReactNode, type RefObject, use, useLayoutEffect, useRef } from "react";
 
+import { SchemeContext } from "./scheme";
+
 import styles from "./Surface.module.css";
 
 const ScrollOwner = createContext<RefObject<HTMLDivElement | null> | null>(null);
 
-/** The enclosing Surface's single vertical scroller, for virtualised content and scroll-to-top. */
+/**
+ * The enclosing Surface's single vertical scroller, for virtualised content, scroll position
+ * and scroll-to-top. Null outside a Surface.
+ */
 export function useScrollOwner() {
   return use(ScrollOwner);
 }
@@ -13,7 +18,7 @@ type SurfaceProps = {
   /** Optional: one BottomBar. */
   bottom?: ReactNode;
   children: ReactNode;
-  /** Media surfaces run content under both bars, edge to edge. */
+  /** Media surfaces run content under both bars, edge to edge, in the dark scheme. */
   edgeToEdge?: boolean;
   label: string;
   /** Optional: one TopBar. */
@@ -25,7 +30,7 @@ export function Surface({ bottom, children, edgeToEdge, label, top }: SurfacePro
   const root = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
 
-  // Content padding follows the real bottom bar height (composer growth, safe area, keyboard).
+  // Content padding follows the real bottom bar height (safe area, keyboard, multi-line input).
   // Measured before first paint, then observed, so content never shifts on load.
   useLayoutEffect(() => {
     const bar = root.current?.querySelector<HTMLElement>(":scope > [data-bar='bottom']");
@@ -41,21 +46,24 @@ export function Surface({ bottom, children, edgeToEdge, label, top }: SurfacePro
     return () => observer.disconnect();
   }, []);
 
+  const scheme = edgeToEdge ? "dark" : undefined;
   return (
     <ScrollOwner value={body}>
-      <section
-        aria-label={label}
-        className={styles.surface}
-        data-edge={edgeToEdge || undefined}
-        data-scheme={edgeToEdge ? "dark" : undefined}
-        ref={root}
-      >
-        {top}
-        <div className={styles.body} data-scroll-owner ref={body}>
-          {children}
-        </div>
-        {bottom}
-      </section>
+      <SchemeContext value={scheme}>
+        <section
+          aria-label={label}
+          className={styles.surface}
+          data-edge={edgeToEdge || undefined}
+          data-scheme={scheme}
+          ref={root}
+        >
+          {top}
+          <div className={styles.body} ref={body}>
+            {children}
+          </div>
+          {bottom}
+        </section>
+      </SchemeContext>
     </ScrollOwner>
   );
 }

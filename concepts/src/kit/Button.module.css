@@ -17,10 +17,15 @@
   border-radius: var(--radius-full);
   color: var(--color-text);
   font-size: var(--text-subhead);
+  flex: none;
   font-weight: var(--weight-semibold);
   gap: var(--space-2);
+  max-inline-size: 100%;
   min-block-size: var(--touch);
   padding-inline: var(--space-5);
+
+  /* Labels never wrap; a label that runs out of room truncates. */
+  white-space: nowrap;
 }
 
 .button[data-variant="primary"] {
@@ -39,6 +44,7 @@
 }
 
 .button[data-wide] {
+  flex: auto;
   inline-size: 100%;
 }
 
@@ -107,4 +113,23 @@
 
 .icon[data-tone="plain"][data-hovered] .iconFace {
   background-color: var(--color-fill);
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.icon[data-selected] {
+  color: var(--color-accent);
+}
+
+.icon[data-selected][data-tone="media"],
+.icon[data-selected][data-tone="glass"] {
+  color: var(--color-on-primary);
+}
+
+.icon[data-selected][data-tone="media"] .iconFace,
+.icon[data-selected][data-tone="glass"] .iconFace {
+  background: var(--color-primary);
 }

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Menu as AriaMenu, MenuItem, MenuTrigger, Popover, Separator } from "react-aria-components";
 
 import { Icon, type IconName } from "./Icon";
+import { useScheme } from "./scheme";
 
 import styles from "./Menu.module.css";
 
@@ -23,10 +24,11 @@ type MenuProps = {
 
 /** A pull-down menu anchored to its trigger, on every screen size. */
 export function Menu({ actions, children, onAction }: MenuProps) {
+  const scheme = useScheme();
   return (
     <MenuTrigger>
       {children}
-      <Popover className={styles.popover} offset={6} placement="bottom end">
+      <Popover className={styles.popover} data-scheme={scheme} offset={6} placement="bottom end">
         <AriaMenu className={styles.menu} onAction={(key) => onAction(String(key))}>
           {actions.flatMap((action) => [
             ...(action.section

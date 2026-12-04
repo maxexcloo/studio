@@ -1,0 +1,60 @@
+.slider {
+  display: grid;
+  gap: var(--space-1) var(--space-2);
+  grid-template-areas: "label output" "track track";
+  grid-template-columns: 1fr auto;
+}
+
+.label {
+  font-size: var(--text-subhead);
+  grid-area: label;
+}
+
+.output {
+  color: var(--color-text-muted);
+  font-size: var(--text-subhead);
+  font-variant-numeric: tabular-nums;
+  grid-area: output;
+}
+
+/* The track is touch-height so the whole row is grabbable; the visible rail is thin. */
+.track {
+  block-size: var(--touch);
+  grid-area: track;
+  position: relative;
+}
+
+.track::before,
+.fill {
+  block-size: var(--space-1);
+  border-radius: var(--radius-full);
+  inset-block-start: 50%;
+  position: absolute;
+  translate: 0 -50%;
+}
+
+.track::before {
+  background: var(--color-fill-strong);
+  content: "";
+  inset-inline: 0;
+}
+
+.fill {
+  background: var(--color-accent);
+  inset-inline-start: 0;
+}
+
+.thumb {
+  background: var(--color-on-media);
+  block-size: var(--space-6);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-raised);
+  inline-size: var(--space-6);
+  inset-block-start: calc(50% - var(--space-6) / 2);
+  transition-duration: var(--duration-fast);
+  transition-property: scale;
+}
+
+.thumb[data-dragging] {
+  scale: 1.15;
+}

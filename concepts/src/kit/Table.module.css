@@ -1,5 +1,5 @@
 .frame {
-  background: var(--color-surface);
+  background: var(--color-row);
   border-radius: var(--radius-m);
   overflow: auto hidden;
   overscroll-behavior-x: contain;

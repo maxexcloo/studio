@@ -22,7 +22,9 @@
   --icon: 22px;
   --icon-small: 17px;
   --measure: 640px;
-  --pane-min: 400px;
+  --measure-wide: 960px;
+  --sidebar: 320px;
+  --panel: 360px;
   --phone-width: 390px;
   --phone-height: 844px;
   --switch-width: 51px;
@@ -81,7 +83,8 @@
   --layer-bar: 10;
   --layer-sheet: 20;
   --layer-popover: 30;
-  --layer-debug: 40;
+  --layer-toast: 40;
+  --layer-debug: 50;
 }
 
 /* Colours follow the system scheme. Declared again wherever the scheme is forced, because
@@ -91,6 +94,10 @@
   --color-bg: light-dark(#f2f2f7, #000);
   --color-surface: light-dark(#fff, #1c1c1e);
   --color-surface-raised: light-dark(#fff, #2c2c2e);
+  --color-sheet: light-dark(#f2f2f7, #1c1c1e);
+
+  /* Grouped rows and fields: one step above whatever they sit on. Sheets raise it again. */
+  --color-row: var(--color-surface);
   --color-fill: light-dark(rgb(120 120 128 / 12%), rgb(120 120 128 / 24%));
   --color-fill-strong: light-dark(rgb(120 120 128 / 20%), rgb(120 120 128 / 36%));
   --color-text: light-dark(#000, #fff);
@@ -112,6 +119,10 @@
   --color-focus: light-dark(#5e4bd8, #a395ff);
   --shadow-raised: 0 8px 32px rgb(0 0 0 / 18%);
   --glass-filter: blur(24px) saturate(180%);
+}
+
+[data-scheme] {
+  color: var(--color-text);
 }
 
 [data-scheme="dark"] {
