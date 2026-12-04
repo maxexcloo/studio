@@ -74,39 +74,36 @@ test("gallery exports include only the signed-in account outputs in account mode
 });
 
 test("an explicit selection includes disliked items within the account", async () => {
-  setGallery(
-    [
-      {
-        id: "a",
-        ownerId: "account-a",
-        status: "done",
-        type: "image",
-        filename: "account-a.png",
-        outputName: "account-a.png",
-        url: `/comfy/view?filename=account-a.png&subfolder=${accountOutputSubfolder("account-a")}&type=media`,
-      },
-      {
-        id: "a2",
-        ownerId: "account-a",
-        status: "done",
-        type: "image",
-        filename: "account-a.png",
-        outputName: "account-a-2.png",
-        rating: "disliked",
-        url: `/comfy/view?filename=account-a.png&subfolder=${accountOutputSubfolder("account-a")}&type=media&copy=2`,
-      },
-      {
-        id: "b",
-        ownerId: "account-b",
-        status: "done",
-        type: "image",
-        filename: "account-b.png",
-        outputName: "account-b.png",
-        url: `/comfy/view?filename=account-b.png&subfolder=${accountOutputSubfolder("account-b")}&type=media`,
-      },
-    ],
-    { persist: false },
-  );
+  setGallery([
+    {
+      id: "a",
+      ownerId: "account-a",
+      status: "done",
+      type: "image",
+      filename: "account-a.png",
+      outputName: "account-a.png",
+      url: `/comfy/view?filename=account-a.png&subfolder=${accountOutputSubfolder("account-a")}&type=media`,
+    },
+    {
+      id: "a2",
+      ownerId: "account-a",
+      status: "done",
+      type: "image",
+      filename: "account-a.png",
+      outputName: "account-a-2.png",
+      rating: "disliked",
+      url: `/comfy/view?filename=account-a.png&subfolder=${accountOutputSubfolder("account-a")}&type=media&copy=2`,
+    },
+    {
+      id: "b",
+      ownerId: "account-b",
+      status: "done",
+      type: "image",
+      filename: "account-b.png",
+      outputName: "account-b.png",
+      url: `/comfy/view?filename=account-b.png&subfolder=${accountOutputSubfolder("account-b")}&type=media`,
+    },
+  ]);
   assert.doesNotMatch(await archive(ownerA), /account-a-2\.png/);
   const picked = await archive(ownerA, new Set(["a2", "b"]));
   assert.match(picked, /gallery\/account-a-2\.png/);

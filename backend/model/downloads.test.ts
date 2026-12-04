@@ -85,11 +85,11 @@ test("a build gone from its address falls back to the next one by itself", async
   const gone = downloadState().recent.find((item) => item.file === "gone.safetensors");
   assert.ok(gone);
   assert.equal(gone.fellBackTo, "next.safetensors");
-  assert.equal(gone.alternatives, undefined, "the list stays on the server");
+  assert.equal("alternatives" in gone, false, "the list stays on the server");
 });
 
 test("the build a download falls back to is still checked against its own checksum", async () => {
-  const seen = [];
+  const seen: Pick<DownloadSpec, "file" | "sha256">[] = [];
   setDownloadTransport(async (entry, _signal, { finalError }) => {
     seen.push({ file: entry.file, sha256: entry.sha256 });
     if (entry.file === "missing.safetensors")

@@ -7,7 +7,7 @@ import test, { type TestContext } from "node:test";
 
 import express from "express";
 
-import type { PromptInstruction } from "../../frontend/src/features/library/queries.ts";
+import type { PromptInstruction } from "../../shared/library.ts";
 import { promptVariables } from "../../shared/prompt-variables.ts";
 import type { RouteAccount } from "../domain/direct-route.ts";
 
