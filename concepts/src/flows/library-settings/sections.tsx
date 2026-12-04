@@ -8,14 +8,20 @@ import {
   type SettingsContribution,
   useRegistry,
 } from "@/core";
-import { FormGroup, FormRow, Icon, SplitView, Stack, State, Surface, TopBar } from "@/kit";
 import {
-  Frame,
-  FrameContext,
-  type FrameProps,
-  frameLeading,
-  useParams,
-} from "@/plugins/library/frame";
+  actionProps,
+  FormGroup,
+  FormRow,
+  Icon,
+  IconButton,
+  SplitView,
+  Stack,
+  State,
+  Surface,
+  TopBar,
+  useRoute,
+} from "@/kit";
+import { Frame, FrameContext, type FrameProps, setParams } from "@/plugins/library/frame";
 import { useAllRecords } from "@/plugins/library/store";
 
 import { FRAMED, SOURCES } from "./plugins";
@@ -69,25 +75,28 @@ export function SectionList({
     ));
 }
 
-/** Pages in a pane: one Surface each, so scroll starts at the top; Back on a section's first page leaves it. */
-function paneFrame(exit: () => void) {
-  return function shell(frame: FrameProps) {
-    const leading = frameLeading(frame);
+/**
+ * Pages in a pane: one Surface each, so scroll starts at the top. Inner pages lead with their own
+ * Back or Cancel; a section's first page leaves it through `exit` once it was pushed.
+ */
+function paneFrame(exit?: () => void) {
+  return function shell({ actions, back, children, leading, title }: FrameProps) {
+    const start = leading ?? (back && <IconButton {...actionProps("back")} onPress={back} />);
     return (
       <Surface
-        key={frame.title}
-        label={frame.title}
+        key={title}
+        label={title}
         top={
           <TopBar
-            actions={frame.actions}
-            leading={leading}
-            onBack={leading ? undefined : exit}
-            title={frame.title}
+            actions={actions}
+            leading={start}
+            onBack={start ? undefined : exit}
+            title={title}
           />
         }
       >
         <Stack gap={6} measure padding={4}>
-          {frame.children}
+          {children}
         </Stack>
       </Surface>
     );
@@ -95,7 +104,7 @@ function paneFrame(exit: () => void) {
 }
 
 /** A section filling a pane; sections that draw no pages of their own get one. */
-export function SectionPage({ exit, section }: { exit: () => void; section: Section }) {
+export function SectionPage({ exit, section }: { exit?: () => void; section: Section }) {
   const content = (
     <Suspense
       fallback={<State description="Loading this section." kind="loading" title="Opening" />}
@@ -133,17 +142,17 @@ export function SectionPane({
   param,
   title,
 }: SectionPaneProps) {
-  const [params, setParams] = useParams();
-  const selected = params.get(param);
+  const selected = useRoute().params.get(param);
   const sections = groups.flatMap((group) => group.sections);
   const current = sections.find((section) => section.id === selected);
+  // Wide screens show the first section beside the list; it counts as pushed only once chosen.
   const shown = current ?? sections[0];
   return (
     <SplitView
       detail={
         shown && (
           <SectionPage
-            exit={() => setParams({ [param]: undefined })}
+            exit={current && (() => setParams({ [param]: undefined }))}
             key={shown.id}
             section={shown}
           />

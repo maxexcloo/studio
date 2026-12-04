@@ -1,6 +1,7 @@
-import { FormGroup, FormRow, State } from "@/kit";
+import { FormGroup, FormRow, Icon, State } from "@/kit";
 import { useAllRecords } from "@/plugins/library/store";
 
+import { SEARCH_TERMS } from "../plugins";
 import type { Section } from "../sections";
 
 type ResultsProps = {
@@ -14,7 +15,9 @@ export function Results({ onSelect, query, sections }: ResultsProps) {
   const records = useAllRecords();
   const needle = query.trim().toLowerCase();
   const matches = (text: string) => text.toLowerCase().includes(needle);
-  const found = sections.filter((section) => matches(section.title));
+  const found = sections.filter((section) =>
+    matches(`${section.title} ${SEARCH_TERMS[section.id] ?? ""}`),
+  );
   const hits = sections.flatMap((section) =>
     (records[section.id] ?? [])
       .filter((record) => matches(`${record.title} ${record.detail}`))
@@ -36,7 +39,12 @@ export function Results({ onSelect, query, sections }: ResultsProps) {
       {found.length > 0 && (
         <FormGroup title="Sections">
           {found.map((section) => (
-            <FormRow key={section.id} label={section.title} onPress={() => onSelect(section.id)} />
+            <FormRow
+              key={section.id}
+              label={section.title}
+              leading={section.icon && <Icon name={section.icon} />}
+              onPress={() => onSelect(section.id)}
+            />
           ))}
         </FormGroup>
       )}

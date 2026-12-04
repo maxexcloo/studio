@@ -1,0 +1,4 @@
+/* Lets a page's actions sit in the sheet header as if placed there directly. */
+.actions {
+  display: contents;
+}

@@ -11,7 +11,7 @@ import civitaiPlugin from "@/plugins/civitai/plugin";
 import dreamPlugin from "@/plugins/dream/plugin";
 import gallery from "@/plugins/gallery/plugin";
 import library from "@/plugins/library/plugin";
-import settings from "@/plugins/settings/plugin";
+import settings, { SEARCH_TERMS as SETTINGS_TERMS } from "@/plugins/settings/plugin";
 
 const browse = (id: "civitai" | "reddit", title: string, order: number) => ({
   component: () =>
@@ -58,6 +58,13 @@ export const dream = definePlugin({
     },
   ],
 });
+
+/** Search terms for every managed section that has options beyond its title. */
+export const SEARCH_TERMS: Record<string, string> = {
+  ...SETTINGS_TERMS,
+  dream: "taste video overnight",
+  "dream-policy": "nightly limit share group",
+};
 
 const optional = [
   civitai,

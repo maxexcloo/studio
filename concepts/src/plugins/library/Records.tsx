@@ -1,8 +1,9 @@
 // One pattern for every list in Library and Administration: list with search and one New,
 // detail with switches that apply at once, edit that saves explicitly, delete that asks first.
-import { type ComponentType, useState } from "react";
+import { type ComponentType, useEffect, useState } from "react";
 
 import {
+  actionProps,
   Button,
   Field,
   FormGroup,
@@ -15,12 +16,13 @@ import {
   State,
   Switch,
   toast,
+  useRoute,
 } from "@/kit";
 import { catalogue } from "@/media/catalogue";
 
 import { Confirm } from "./Confirm";
 import type { Kind, Rec } from "./data";
-import { editActions, Frame, useParams } from "./frame";
+import { editActions, Frame, setParams } from "./frame";
 import { deleteRecord, saveRecord, useRecords } from "./store";
 
 const DONE: Record<string, string> = { Approve: "Approved", "Resend Invite": "Invite sent" };
@@ -55,11 +57,13 @@ export function recordList(kind: Kind, list: string): ComponentType {
 
 function Records({ kind, list }: { kind: Kind; list: string }) {
   const records = useRecords(list);
-  const [params, setParams] = useParams();
+  const { params } = useRoute();
   const [draft, setDraft] = useState<Rec>();
   const [query, setQuery] = useState("");
   const setOpen = (id?: string) => setParams({ [list]: id });
   const record = records.find((candidate) => candidate.id === params.get(list));
+  // Closing the section, however its shell does it, leaves no record in the URL.
+  useEffect(() => () => setParams({ [list]: undefined }), [list]);
 
   if (draft) {
     const isNew = !records.some((candidate) => candidate.id === draft.id);
@@ -130,7 +134,7 @@ function Records({ kind, list }: { kind: Kind; list: string }) {
                 actions={record.actions.map((action) => ({ id: action, label: action }))}
                 onAction={act}
               >
-                <IconButton icon="more" label="More Actions" />
+                <IconButton {...actionProps("more")} />
               </Menu>
             )}
           </>
@@ -213,11 +217,7 @@ function Records({ kind, list }: { kind: Kind; list: string }) {
     <Frame
       actions={
         list === "inbox" ? undefined : (
-          <IconButton
-            icon="plus"
-            label={`New ${kind.noun}`}
-            onPress={() => setDraft(blank(records[0]))}
-          />
+          <IconButton {...actionProps("add")} onPress={() => setDraft(blank(records[0]))} />
         )
       }
       title={kind.plural}
@@ -227,7 +227,7 @@ function Records({ kind, list }: { kind: Kind; list: string }) {
           description={
             list === "inbox"
               ? "Proposals from Radiance, Dream and other people appear here."
-              : `Add one with New ${kind.noun}.`
+              : "Use Add to make the first one."
           }
           kind="empty"
           title={list === "inbox" ? "Inbox Is Clear" : `No ${kind.plural}`}

@@ -1,9 +1,19 @@
 import { useState } from "react";
 
 import { Spaces } from "@/core";
-import { BottomBar, Button, Grid, IconButton, SearchField, Surface, Toolbar, TopBar } from "@/kit";
+import {
+  BottomBar,
+  Button,
+  Grid,
+  IconButton,
+  SearchField,
+  Surface,
+  Toolbar,
+  TopBar,
+  useRoute,
+} from "@/kit";
 import { catalogue } from "@/media/catalogue";
-import { useParams } from "@/plugins/library/frame";
+import { setParams } from "@/plugins/library/frame";
 
 import { managed } from "../plugins";
 import { SectionPane, useGroups } from "../sections";
@@ -17,7 +27,7 @@ const TABS = [
 /** A workspace that replaces the pager while you manage things, with its own tabs and search. */
 function Workspace() {
   const groups = useGroups();
-  const [params, setParams] = useParams();
+  const { params } = useRoute();
   const [open, setOpen] = useState(true);
   const [query, setQuery] = useState("");
   const tab = TABS.find((candidate) => candidate.id === params.get("tab")) ?? TABS[0];
@@ -81,7 +91,13 @@ function Workspace() {
         />
       }
       leading={
-        <Button onPress={() => setOpen(false)} variant="plain">
+        <Button
+          onPress={() => {
+            setOpen(false);
+            setParams({ section: undefined, tab: undefined });
+          }}
+          variant="plain"
+        >
           Done
         </Button>
       }

@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { useHost } from "@/core";
 import {
+  type Appearance as AppearanceName,
   Button,
   Field,
   FormGroup,
@@ -12,7 +13,9 @@ import {
   Switch,
   Table,
   type TableColumn,
+  setAppearance,
   toast,
+  useAppearance,
 } from "@/kit";
 import { Confirm } from "@/plugins/library/Confirm";
 import { editActions, Frame } from "@/plugins/library/frame";
@@ -113,17 +116,26 @@ export function Account() {
   );
 }
 
-const THEMES = ["System", "Light", "Dark"].map((label) => ({ id: label, label }));
+const THEMES = [
+  { id: "system", label: "System" },
+  { id: "light", label: "Light" },
+  { id: "dark", label: "Dark" },
+] satisfies { id: AppearanceName; label: string }[];
 const LAYOUTS = ["Comfortable", "Compact"].map((label) => ({ id: label, label }));
 
 export function Appearance() {
-  const [theme, setTheme] = useState("System");
+  const theme = useAppearance();
   const [layout, setLayout] = useState("Comfortable");
   return (
     <Frame title="Appearance">
       <FormGroup footer="Applies immediately on this device.">
         <FormRow label="Theme">
-          <Segmented label="Theme" onChange={setTheme} segments={THEMES} value={theme} />
+          <Segmented
+            label="Theme"
+            onChange={(next) => setAppearance(next as AppearanceName)}
+            segments={THEMES}
+            value={theme}
+          />
         </FormRow>
         <FormRow label="Gallery Layout">
           <Segmented

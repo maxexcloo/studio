@@ -1,21 +1,24 @@
 // Civitai and Reddit as plugin sources: the same browse → detail → import pattern for both.
-import { type ComponentType, useState } from "react";
+import { type ComponentType, useEffect, useState } from "react";
 
 import {
+  actionProps,
   Button,
   FormGroup,
   FormRow,
   Grid,
   IconButton,
+  IconToggle,
   Media,
   Menu,
   SearchField,
   Segmented,
   State,
+  useRoute,
 } from "@/kit";
 import { catalogue } from "@/media/catalogue";
 
-import { Frame, useParams } from "./frame";
+import { Frame, setParams } from "./frame";
 import { saveRecord } from "./store";
 
 type Source = {
@@ -67,13 +70,15 @@ export function browseSource(id: "civitai" | "reddit"): ComponentType {
 }
 
 function Browse({ id, source }: { id: string; source: Source }) {
-  const [params, setParams] = useParams();
+  const { params } = useRoute();
   const [tab, setTab] = useState(source.tabs[0]);
   const [list, setList] = useState(source.lists[0] ?? "");
   const [sort, setSort] = useState(source.sorts[0] ?? "");
   const [query, setQuery] = useState("");
   const [saved, setSaved] = useState(() => new Set<string>());
   const [bookmarks, setBookmarks] = useState(() => new Set<string>());
+  // Closing the source, however its shell does it, leaves no item in the URL.
+  useEffect(() => () => setParams({ [id]: undefined }), [id]);
 
   const needle = query.trim().toLowerCase();
   const items = catalogue
@@ -89,10 +94,10 @@ function Browse({ id, source }: { id: string; source: Source }) {
     return (
       <Frame
         actions={
-          <IconButton
-            icon={marked ? "check" : "heart"}
-            label={marked ? "Remove Bookmark" : "Bookmark"}
-            onPress={() => setBookmarks((current) => toggled(current, item.id))}
+          <IconToggle
+            {...actionProps("bookmark")}
+            isSelected={marked}
+            onChange={() => setBookmarks((current) => toggled(current, item.id))}
           />
         }
         back={() => setParams({ [id]: undefined })}
@@ -158,7 +163,7 @@ function Browse({ id, source }: { id: string; source: Source }) {
             else setList(value);
           }}
         >
-          <IconButton icon="more" label="Sort & Lists" />
+          <IconButton {...actionProps("more")} />
         </Menu>
       }
       title={source.title}
