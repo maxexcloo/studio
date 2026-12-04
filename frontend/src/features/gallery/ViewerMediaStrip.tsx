@@ -1,4 +1,5 @@
 import {
+  type ImgHTMLAttributes,
   type PointerEvent,
   type RefObject,
   useEffect,
@@ -164,7 +165,7 @@ export function useViewerWheel(
 export function useStrip(
   ends: { previous: boolean; next: boolean },
   swipe: (direction: SwipeDirection) => boolean,
-  onRelease: () => void,
+  onRelease?: () => void,
 ) {
   const ref = useRef<HTMLDivElement>(null);
   const motion = useMotionDuration();
@@ -201,7 +202,7 @@ export function useStrip(
         });
       },
       release(direction) {
-        latest.current.onRelease();
+        latest.current.onRelease?.();
         cancelAnimationFrame(frame.current);
         if (settling.current) return;
         const { ends, swipe, motion } = latest.current;
@@ -271,9 +272,31 @@ export function Neighbour({ item, side }: { item?: MediaItem; side: "previous" |
   if (!item?.url) return null;
   const source = mediaSource(item);
   return (
+    <NeighbourFrame
+      src={item.type === "video" ? source.thumbnailUrl : source.displayUrl}
+      width={source.width}
+      height={source.height}
+      duration={videoDuration(item)}
+      side={side}
+    />
+  );
+}
+
+export function NeighbourFrame({
+  src,
+  width,
+  height,
+  duration = "",
+  side,
+  referrerPolicy,
+}: Pick<ImgHTMLAttributes<HTMLImageElement>, "src" | "width" | "height" | "referrerPolicy"> & {
+  duration?: string;
+  side: "previous" | "next";
+}) {
+  return (
     <div className={classes.neighbour} data-side={side} aria-hidden>
       <img
-        src={item.type === "video" ? source.thumbnailUrl : source.displayUrl}
+        src={src}
         alt=""
         decoding="async"
         onLoad={(event) => {
@@ -288,10 +311,11 @@ export function Neighbour({ item, side }: { item?: MediaItem; side: "previous" |
         }}
         fetchPriority="low"
         draggable={false}
-        width={source.width}
-        height={source.height}
+        width={width}
+        height={height}
+        referrerPolicy={referrerPolicy}
       />
-      <VideoDurationBadge duration={videoDuration(item)} />
+      <VideoDurationBadge duration={duration} />
     </div>
   );
 }

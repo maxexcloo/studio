@@ -618,8 +618,9 @@ function Media({
         <CivitaiMedia
           item={items[opened]}
           admin={admin}
-          onPrevious={previous && (() => setOpenId(previous.id))}
-          onNext={next && (() => setOpenId(next.id))}
+          previous={previous}
+          next={next}
+          onMove={setOpenId}
           onPage={(target) => {
             setOpenId(undefined);
             onPage(target);

@@ -498,3 +498,36 @@ test("Civitai media shows its source settings, copyable prompts and linked resou
   );
   await expect(viewer.getByRole("button", { name: "Recreate", exact: true })).toBeVisible();
 });
+
+test("Civitai viewer steps with horizontal wheel and arrows and stops at the ends @shared", async ({
+  page,
+}) => {
+  await fixtures(page);
+  await civitai(page);
+  await page.route("**/api/civitai/images", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          { ...picture(), id: 9, creator: "painter", likes: 3 },
+          { ...picture(), id: 10, creator: "sketcher", likes: 2 },
+        ],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.goto("/images?" + new URLSearchParams({ civitai: "/images" }));
+  await page.getByRole("button", { name: "Image by painter" }).click();
+  const first = page.getByRole("dialog", { name: "Image by painter" });
+  await expect(first.getByRole("button", { name: "Previous", exact: true })).toBeDisabled();
+  const stage = first.locator('[data-zoom-mode="Fit"]');
+  await expect(stage).toBeVisible();
+  const { x, y, width, height } = (await stage.boundingBox())!;
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.wheel(80, 0);
+  const last = page.getByRole("dialog", { name: "Image by sketcher" });
+  await expect(last.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
+  await page.keyboard.press("ArrowRight");
+  await expect(last).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(first).toBeVisible();
+});
