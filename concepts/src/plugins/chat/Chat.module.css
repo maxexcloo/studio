@@ -10,3 +10,11 @@
   align-self: flex-end;
   background: var(--color-fill-strong);
 }
+
+.title {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+  margin: 0;
+  text-align: center;
+}

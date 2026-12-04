@@ -32,6 +32,8 @@ export default function ChatSpace() {
         />
       ) : (
         <Stack gap={2} measure padding={4}>
+          {/* In the Pager the dots stand in for the bar's title, so the conversation names itself. */}
+          <h2 className={styles.title}>{current?.title}</h2>
           {messages.map((message, index) => (
             <p className={styles.message} data-from={message.from} key={index}>
               {message.text}

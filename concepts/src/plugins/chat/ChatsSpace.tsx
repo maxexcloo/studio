@@ -9,7 +9,7 @@ import { newConversation, openConversation, useConversations } from "./conversat
 export default function ChatsSpace() {
   const { go } = useHost();
   const { library } = useRegistry();
-  const { current, recent } = useConversations();
+  const { recent } = useConversations();
   const [sheet, setSheet] = useState<"library" | "settings">();
   const close = (open: boolean) => !open && setSheet(undefined);
   const open = (id: string) => {
@@ -45,7 +45,6 @@ export default function ChatsSpace() {
           {recent.map((conversation) => (
             <FormRow
               detail={conversation.messages.at(-1)?.text}
-              isSelected={conversation.id === current?.id}
               key={conversation.id}
               label={conversation.title}
               onPress={() => open(conversation.id)}
