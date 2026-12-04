@@ -2,16 +2,20 @@
   block-size: 100%;
   color: var(--color-text);
   margin-inline: auto;
-  max-inline-size: calc(var(--measure) * 2);
+  max-inline-size: var(--measure);
   padding-block: calc(var(--safe-top) + var(--bar-height) + var(--space-2))
     calc(var(--surface-bottom) + var(--space-3));
   padding-inline: calc(var(--safe-left) + var(--space-4)) calc(var(--safe-right) + var(--space-4));
 }
 
+/* On wide screens the status and its actions stay with the card's column. */
 .footer {
   align-items: center;
   display: flex;
   gap: var(--space-2);
+  inline-size: 100%;
+  margin-inline: auto;
+  max-inline-size: var(--measure);
   padding-inline: var(--space-3) var(--space-1);
 }
 
