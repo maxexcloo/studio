@@ -7,9 +7,9 @@ import test from "node:test";
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-profile-radiance-"));
 process.env.STUDIO_DATA_DIR = temporary;
 const { addRadianceBackend, radianceConversions, resolveFineTune, withRadianceBackend } =
-  await import("./radiance.js");
+  await import("./radiance.ts");
 const { metadataFromJson, userWorkflowsDir } = await import("../custom-workflows.ts");
-const { readEditableProfile } = await import("./editor.js");
+const { readEditableProfile } = await import("./editor.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 
 const id = "image-fine-tune-fast";

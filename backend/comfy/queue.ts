@@ -1,5 +1,5 @@
 import type { outputsFrom } from "../gallery/records.ts";
-import { isComfyTimeout } from "./comfy.js";
+import { isComfyTimeout } from "./comfy.ts";
 
 /**
  * Studio's side of ComfyUI's queue: stopping only its own runs, and following a
@@ -24,7 +24,16 @@ type WorkerError = {
   noWorker?: boolean;
   status?: unknown;
 };
-type HistoryEntry = Parameters<typeof outputsFrom>[1];
+export type WorkerFailure = {
+  exception_message?: string;
+  node_type?: string;
+  node_id?: string | number;
+  exception_type?: string;
+  traceback?: unknown;
+};
+type HistoryEntry = Parameters<typeof outputsFrom>[1] & {
+  status?: { status_str?: string; messages?: [string, WorkerFailure][] };
+};
 type History = Record<string, HistoryEntry | undefined>;
 type TrackingOptions = {
   busyLostAfterMs?: number;

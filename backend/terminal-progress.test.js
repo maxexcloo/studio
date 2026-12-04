@@ -47,7 +47,7 @@ globalThis.fetch = async (url, options = {}) => {
   }
   return nativeFetch(url, options);
 };
-const { jobs, runJob } = await import("./jobs.js");
+const { jobs, runJob } = await import("./jobs.ts");
 const { setGallery, gallery: galleryRows } = await import("./fixtures/gallery.js");
 const { makePendingItems } = await import("./gallery/records.ts");
 test.after(async () => {

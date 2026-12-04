@@ -256,7 +256,7 @@ test(
     const kubernetes = createServer(kube.handle);
     kubernetes.listen(0, "127.0.0.1");
     await once(kubernetes, "listening");
-    const server = fork(fileURLToPath(new URL("../index.js", import.meta.url)), [], {
+    const server = fork(fileURLToPath(new URL("../index.ts", import.meta.url)), [], {
       execArgv: [...process.execArgv, ...clusterDns],
       env: {
         PATH: process.env.PATH,

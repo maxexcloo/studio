@@ -10,17 +10,17 @@ import sharp from "sharp";
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-result-feedback-"));
 process.env.STUDIO_DATA_DIR = dataDir;
 process.env.STUDIO_MULTI_USER = "1";
-const { createLocalAccount } = await import("../account-store.js");
+const { createLocalAccount } = await import("../account-store.ts");
 const { directRoute } = await import("../domain/direct-route.ts");
 const { Store } = await import("../domain/store.ts");
 const { setGallery } = await import("../fixtures/gallery.js");
-const { registerGalleryReadRoutes } = await import("../gallery/routes.js");
-const { hideGalleryItems, setGalleryRatings } = await import("../gallery/store.js");
+const { registerGalleryReadRoutes } = await import("../gallery/routes.ts");
+const { hideGalleryItems, setGalleryRatings } = await import("../gallery/store.ts");
 const { mediaPath, mediaSubfolder, mediaUrls } = await import("../persistence/media-paths.ts");
 const { openDatabase } = await import("../persistence/runtime.ts");
-const { McpMedia } = await import("./media.js");
+const { McpMedia } = await import("./media.ts");
 const { registerResultTools } = await import("./results.ts");
-const { createMcpDomainRequest, resolveSignedMcpResult } = await import("./studio-requests.js");
+const { createMcpDomainRequest, resolveSignedMcpResult } = await import("./studio-requests.ts");
 
 test("MCP reads current ratings through the production gallery route without exposing hidden outputs", async (t) => {
   t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
@@ -132,8 +132,8 @@ test("MCP reads current ratings through the production gallery route without exp
   assert.equal((await media.source(alice.id, jobId, 1)).rating, "disliked");
   const review = await tools.get("review")({ job_id: jobId, output_index: 1 });
   assert.match(review.content[0].text, /"output_index":1,"rating":"disliked"/);
-  const token = media.token(alice.id, jobId, 1);
-  const claims = media.claims(token);
+  const token = media.url(alice.id, jobId, 1).split("/").at(-1);
+  const claims = media.links.claims(token);
   assert.deepEqual(
     fs.readFileSync((await media.signedResult(claims.owner, claims.jobId, claims.index)).file),
     png,

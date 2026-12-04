@@ -5,7 +5,7 @@ import { recordsForRequest } from "../account-ownership.ts";
 import type { RouteAccount } from "../domain/direct-route.ts";
 import type { Store } from "../domain/store.ts";
 import { requireLocal } from "../http/route-access.ts";
-import { galleryItem } from "./store.js";
+import { galleryItem } from "./store.ts";
 
 type RecreateRequest = Request & { studioAccount?: RouteAccount };
 type RecreateItem = Parameters<typeof recreationPrompt>[0] & {
@@ -35,7 +35,7 @@ export function registerRecreateRoute(
   app.post("/api/gallery/recreate", async (req: RecreateRequest, res) => {
     if (!req.studioAccount && !requireLocal(req, res)) return;
     const item = recordsForRequest(
-      [galleryItem(req.body?.galleryItemId)].filter(Boolean),
+      [galleryItem(req.body?.galleryItemId)].filter((entry) => entry !== undefined),
       req,
     ).find((entry: RecreateItem & { status?: string }) => entry.status === "done" && entry.url);
     if (!item) return res.status(404).json({ error: "That item is no longer in the gallery." });

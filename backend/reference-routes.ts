@@ -4,7 +4,7 @@ import { ownerIdForRequest } from "./account-ownership.ts";
 import { type RouteAccount, directRoute } from "./domain/direct-route.ts";
 import { clientOf } from "./http/access.ts";
 import { localRefusal } from "./http/route-access.ts";
-import { accountForRequest, multiUserEnabled } from "./multi-user-auth.js";
+import { accountForRequest, multiUserEnabled } from "./multi-user-auth.ts";
 import { subjectMask } from "./providers/subject-mask.ts";
 import {
   bytesForReferenceAccount,
@@ -13,7 +13,6 @@ import {
   referenceAssetMetadataForAccount,
   saveUpload,
 } from "./references.ts";
-import type { uploadedGalleryItem } from "./uploads.ts";
 
 type ReferenceRequest = Request<{ id: string }> & { studioAccount?: RouteAccount };
 
@@ -22,7 +21,7 @@ export function registerReferenceRoutes(
   app: Pick<Application, "get" | "post">,
   {
     uploaded = () => {},
-  }: { uploaded?: (item: ReturnType<typeof uploadedGalleryItem>) => void } = {},
+  }: { uploaded?: (item: Awaited<ReturnType<typeof saveUpload>>["item"]) => void } = {},
 ) {
   // The form's file becomes the `upload` the shared route takes; MCP passes its own.
   app.post("/api/reference-assets/upload", async (req, _res, next) => {

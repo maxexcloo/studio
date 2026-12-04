@@ -12,7 +12,7 @@ import express from "express";
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-mcp-cancel-"));
 process.env.STUDIO_DATA_DIR = dataDir;
 process.env.STUDIO_MULTI_USER = "1";
-const { accountAccessForId, createLocalAccount } = await import("../account-store.js");
+const { accountAccessForId, createLocalAccount } = await import("../account-store.ts");
 const { GenerationQueue } = await import("../domain/queue.ts");
 const { registerQueueRoutes, unconfirmedCancel } = await import("../domain/routes.ts");
 const { Store, queuePriority } = await import("../domain/store.ts");
@@ -20,8 +20,8 @@ const { registerJobRoutes } = await import("../domain/job-routes.ts");
 const { mcpOwnership } = await import("../persistence/mcp-ownership.ts");
 const { closeRuntimeDatabase, openDatabase, runtimeDatabase } =
   await import("../persistence/runtime.ts");
-const { registerMcpRoutes } = await import("./mcp.js");
-const { createMcpDomainRequest } = await import("./studio-requests.js");
+const { registerMcpRoutes } = await import("./mcp.ts");
+const { createMcpDomainRequest } = await import("./studio-requests.ts");
 const alice = await createLocalAccount({
   username: "alice",
   password: "fixture-password",

@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-import type { GenerationInput as MediaInput, Profile } from "../frontend/src/types.ts";
+import type { GenerationInput as MediaInput } from "../frontend/src/types.ts";
 import { activeLora, profileOnBackend, slotMedia } from "../shared/profiles.ts";
 import type { GenerationInput } from "../shared/queue.ts";
 import { snapDimension } from "../shared/resolution.ts";
@@ -11,10 +11,10 @@ import {
   upscaleTargets,
 } from "../shared/upscale.ts";
 import { hasFullAccess, mayUseFeature, mayUseGenerationProfile } from "./account-policy.ts";
-import type { accountAccessForId } from "./account-store.js";
+import type { accountAccessForId } from "./account-store.ts";
 import { assistantRecord } from "./assistant-routes.ts";
 import { CardError, listCharacters, refusal as peopleRefusal, withPeople } from "./cards.ts";
-import { matchesWorkerBackend, routeProfile } from "./comfy/backends.js";
+import { matchesWorkerBackend, routeProfile } from "./comfy/backends.ts";
 import { inpaintInputNames, prepareInpaint } from "./comfy/inpaint.ts";
 import { getCustomWorkflow } from "./custom-workflows.ts";
 import type { DomainResponse } from "./domain/admission.ts";
@@ -29,14 +29,15 @@ import {
   storedResultSet,
   storedWritingRecord,
 } from "./gallery/records.ts";
-import { galleryItems, galleryRevisionValue, putGalleryItems } from "./gallery/store.js";
+import { galleryItems, galleryRevisionValue, putGalleryItems } from "./gallery/store.ts";
 import { customWorkflowGraph } from "./graphs.ts";
-import { jobs, runJob } from "./jobs.js";
+import { jobs, runJob } from "./jobs.ts";
 import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.ts";
 import { loraInfos } from "./lora/info.ts";
 import { withLoraTriggers } from "./lora/prompts.ts";
 import { workflowLoraBase } from "./lora/radiance.ts";
 import { loraAllowed } from "./model/catalogue.ts";
+import type { ModelProfile as Profile } from "./model/models.ts";
 import { recordGenerationPrompts } from "./prompt-history.ts";
 import { RadianceClient, isRadianceNode, radianceSizeStep } from "./providers/radiance.ts";
 import {

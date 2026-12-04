@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { draftedProfile } from "../assistant.js";
+import { draftedProfile } from "../assistant.ts";
 import {
   chooseTemplate,
   draftId,
   draftProfileFromImport,
   partsOf,
   recommendedFromText,
-} from "./drafts.js";
-import { validateProfileText } from "./editor.js";
+} from "./drafts.ts";
+import { validateProfileText } from "./editor.ts";
 
 const sha = (char) => char.repeat(64);
 const template = (id, { family = "krea2", loader = "UNETLoader", prompting = null } = {}) => ({
@@ -320,7 +320,7 @@ test("the import engine drafts a checkpoint on import, records a failure as a wa
   const { default: os } = await import("node:os");
   const { default: path } = await import("node:path");
   const { createImportEngine, createImportStore, publicImport } =
-    await import("../library/imports.js");
+    await import("../library/imports.ts");
   const { detectLink } = await import("../library/sources.ts");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-draft-imports-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

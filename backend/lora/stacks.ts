@@ -59,7 +59,7 @@ export function applyLoraOps(ops: unknown, ownerId = "") {
 
 /**
  * Takes a removed LoRA file out of every account's ratings and every saved preset
- * (library/routes.js, Remove).
+ * (library/routes.ts, Remove).
  */
 export function forgetLora(name: string, directory = dataDir) {
   for (const document of ownerDocuments(directory, "lora-stacks")) {

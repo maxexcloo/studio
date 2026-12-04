@@ -3,31 +3,16 @@ import { type AccountIdentity, ownedQuery, recordBelongsToRequest } from "./acco
 import { downscaleReferences } from "./assistant-routes.ts";
 import type { RouteAccount } from "./domain/direct-route.ts";
 import { families } from "./family-catalogue.ts";
-import { eachGalleryItem } from "./gallery/store.js";
+import { eachGalleryItem } from "./gallery/store.ts";
 import { loraInfos } from "./lora/info.ts";
 import { accountMayUseLoras, loraAllowed, modelsForAccount } from "./model/catalogue.ts";
-import { livePrompting } from "./profile/store.js";
+import type { ModelProfile as Profile } from "./model/models.ts";
+import { livePrompting } from "./profile/store.ts";
 import { bytesForReferenceAccount, captionForReferenceAccount } from "./references.ts";
 import { logWarning } from "./runtime/crash-log.ts";
 import { defaultWorkerId } from "./workers.ts";
 
 type AccountRequest = { studioAccount?: RouteAccount };
-type Profile = {
-  id: string;
-  family: string;
-  kind?: string;
-  label: string;
-  provider?: string;
-  ready?: boolean;
-  backend?: string;
-  backendOptions?: { id: string; profile?: Profile; ready?: boolean }[];
-  editReferences?: boolean;
-  mediaInputs?: unknown[];
-  capabilities: Record<string, boolean>;
-  defaults: Record<string, string | number>;
-  options?: Record<string, string[]>;
-  imageModes?: { reference?: Partial<Profile> };
-};
 type LikedItem = {
   ownerId?: string;
   prompt?: string;
@@ -67,14 +52,14 @@ export function createAssistantContext({
       const names = (available ?? (await installedLoras())).filter(loraAllowed(req.studioAccount));
       const infos = (await loraInfos(defaultWorkerId(), names)) as Record<
         string,
-        { families: string[]; triggers: string[] } | undefined
+        import("./assistant.ts").LoraInfo | undefined
       >;
       return names.map((name) => ({ name, info: infos[name] || { families: [], triggers: [] } }));
     } catch {
       return [];
     }
   };
-  const guide = (profile: Profile) => {
+  const guide = (profile: Parameters<typeof guides>[0]) => {
     try {
       return guides(profile);
     } catch {
@@ -142,7 +127,7 @@ export function createAssistantContext({
     const profile = mode ? { ...selected, ...mode } : selected;
     const familyId = String(profile.family || "").replaceAll("-", "_");
     const family = families[familyId];
-    const edits =
+    const edits: "description" | "instruction" | undefined =
       isCloudProfile(profile) || profile.editReferences || family?.references
         ? "instruction"
         : edit || family?.img2img

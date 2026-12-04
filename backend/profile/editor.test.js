@@ -14,7 +14,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
     capabilities: ["image", "video", "upscale", "models"],
   },
 ]);
-const editor = await import("./editor.js");
+const editor = await import("./editor.ts");
 const { userWorkflowsDir } = await import("../custom-workflows.ts");
 const { findDirectRoute } = await import("../domain/direct-route.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
@@ -59,8 +59,8 @@ test("lists Studio's profile files and reads one with its hash", () => {
 });
 
 test("Lists the same guide as the model editor using the stored runtime ID", async (t) => {
-  const { registerProfileRoutes } = await import("./routes.js");
-  const { guideStore } = await import("./store.js");
+  const { registerProfileRoutes } = await import("./routes.ts");
+  const { guideStore } = await import("./store.ts");
   const guidesFile = path.join(temporary, "guides", "prompting.json");
   const profileFile = path.join(userWorkflowsDir, "file-id.json");
   fs.mkdirSync(path.dirname(guidesFile), { recursive: true });

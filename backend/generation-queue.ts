@@ -3,12 +3,12 @@ import { activeLora, profileOnBackend, runBackend } from "../shared/profiles.ts"
 import type { GenerationInput } from "../shared/queue.ts";
 import { isResolution, withResolution } from "../shared/resolution.ts";
 import { visibleGenerationProfiles } from "./account-policy.ts";
-import { accountAccessForId } from "./account-store.js";
-import type { createAssistant } from "./assistant.js";
-import { moveTargets, onWorkerOffline, routeJob } from "./comfy/backends.js";
-import { comfyOn } from "./comfy/comfy.js";
+import { accountAccessForId } from "./account-store.ts";
+import type { createAssistant } from "./assistant.ts";
+import { moveTargets, onWorkerOffline, routeJob } from "./comfy/backends.ts";
+import { comfyOn } from "./comfy/comfy.ts";
 import { cancelPrompt, isTransientComfyError } from "./comfy/queue.ts";
-import { forgetComfyRun } from "./comfy/traces.js";
+import { forgetComfyRun } from "./comfy/traces.ts";
 import { customImageBatchSize, getCustomWorkflow, workflowOnBackend } from "./custom-workflows.ts";
 import type { DomainResponse } from "./domain/admission.ts";
 import { createCloudQueueAdapter } from "./domain/cloud-adapter.ts";
@@ -28,9 +28,9 @@ import { createUpscaleQueueAdapter } from "./domain/upscale-adapter.ts";
 import { acceptedWork, workloadQueue } from "./domain/workload-queue.ts";
 import { withPngText } from "./gallery/png-text.ts";
 import { storedWritingRecord } from "./gallery/records.ts";
-import { galleryItem, galleryItems, replaceGalleryJob, updateGalleryJob } from "./gallery/store.js";
+import { galleryItem, galleryItems, replaceGalleryJob, updateGalleryJob } from "./gallery/store.ts";
 import type { createGenerationSubmission } from "./generation-routes.ts";
-import { jobs, setTerminalJob } from "./jobs.js";
+import { jobs, setTerminalJob } from "./jobs.ts";
 import { workflowLoraBase } from "./lora/radiance.ts";
 import { ingestRunResults, removeComfyFiles } from "./media-store.ts";
 import type { createModelCatalogue } from "./model/catalogue.ts";
@@ -297,7 +297,7 @@ export function createGenerationQueue({
             ...(job.dream && { dream: { state: "unseen", ...job.dream } }),
             kind: request.kind,
             ownerId: job.ownerId,
-            model: job.input.model || job.input.profileId,
+            model: String(job.input.model || job.input.profileId || ""),
             modelName: request.model,
             comfyBackend: "cliproxyapi",
             width: outputs[0]?.width || request.width,

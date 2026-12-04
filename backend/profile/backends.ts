@@ -30,8 +30,8 @@ import {
 } from "../custom-workflows.ts";
 import { renameTimingKeys } from "../domain/timings.ts";
 import { repointWorkflowPreferences } from "../workflow-catalogue.ts";
-import { createEditableProfile, listEditableProfiles, readEditableProfile } from "./editor.js";
-import { conflict, guideStore, hashOf, profileStore } from "./store.js";
+import { createEditableProfile, listEditableProfiles, readEditableProfile } from "./editor.ts";
+import { conflict, guideStore, hashOf, profileStore } from "./store.ts";
 
 type Backend = "radiance" | "comfyui";
 type PairMember = { id: string; name: string; hash: string };
@@ -156,8 +156,8 @@ export function backendCandidates() {
 
 /** The combined profile's text: the shared fields, `backend` and each backend's own block with its graph. */
 export function combinedText(
-  id: string,
-  name: string,
+  id: string | undefined,
+  name: string | undefined,
   backend: Backend,
   members: Record<Backend, StudioDocument>,
 ) {

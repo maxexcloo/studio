@@ -36,7 +36,12 @@ test("gallery badges use saved provenance and favour comparisons over their sour
   );
   assert.equal(badge({ dream }, true), "In Comparison");
   assert.equal(
-    badge({ dream: { ...dream, pair: { id: "pair", side: 0, question: "", label: "" } } }),
+    badge({
+      dream: {
+        ...dream,
+        pair: { id: "pair", side: 0, question: "", axis: "profile", value: 0, label: "" },
+      },
+    }),
     "In Comparison",
   );
 });

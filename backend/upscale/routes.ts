@@ -10,13 +10,13 @@ import {
   upscaleTargets,
 } from "../../shared/upscale.ts";
 import { recordBelongsToAccount } from "../account-ownership.ts";
-import { isDefaultBackend, workerReachable } from "../comfy/backends.js";
+import { isDefaultBackend, workerReachable } from "../comfy/backends.ts";
 import { getCustomWorkflow } from "../custom-workflows.ts";
 import type { DomainResponse } from "../domain/admission.ts";
 import { type RouteAccount, directRoute } from "../domain/direct-route.ts";
 import type { GenerationQueue } from "../domain/queue.ts";
 import { type Store, queuePriority } from "../domain/store.ts";
-import { galleryItems, galleryRevisionValue, updateGalleryJob } from "../gallery/store.js";
+import { galleryItems, galleryRevisionValue, updateGalleryJob } from "../gallery/store.ts";
 import { referenceAssetForAccount, stageReferenceAssetsForAccount } from "../references.ts";
 import type { RuntimeController } from "../runtime/controller.ts";
 import {

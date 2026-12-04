@@ -45,7 +45,7 @@ let server;
 let base = "";
 
 test.before(async () => {
-  server = fork(path.join(here, "index.js"), [], {
+  server = fork(path.join(here, "index.ts"), [], {
     cwd: path.join(here, ".."),
     env: {
       ...process.env,

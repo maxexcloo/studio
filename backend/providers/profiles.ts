@@ -7,8 +7,10 @@ import {
   grokVideoAspects,
   grokVideoDefaultResolution,
 } from "../../shared/resolution.ts";
+import type { RouteAccount } from "../domain/direct-route.ts";
 import { modelOf } from "../domain/queue.ts";
 import type { OwnedJob } from "../domain/store.ts";
+import type { ModelProfile, buildProfile } from "../model/models.ts";
 import { CliProxyMedia, type CloudRequest } from "./cliproxy.ts";
 
 type Value = Record<string, any>;
@@ -62,10 +64,10 @@ const referenceEdge = 2048;
 interface ProfileOptions {
   provider: CliProxyMedia;
   workflows(): Value[];
-  buildProfile(input: Value): Value;
-  accountForOwner(id: string): Value | null;
-  mayUseProfile(account: Value, profile: Value): boolean;
-  reference(account: Value | null, id: string): Promise<Uint8Array>;
+  buildProfile: typeof buildProfile;
+  accountForOwner(id: string): RouteAccount;
+  mayUseProfile(account: RouteAccount, profile: ModelProfile): boolean | undefined;
+  reference(account: RouteAccount, id: string): Promise<Uint8Array>;
   composePrompt(workflow: Value, prompt: string): string;
   environment?: NodeJS.ProcessEnv;
 }
@@ -80,7 +82,7 @@ export function studioCloudProfiles(options: ProfileOptions) {
     });
   const workflowFor = (id: string) =>
     options.workflows().find((workflow) => workflow.profileId === id && supported(workflow));
-  async function profiles(): Promise<Value[]> {
+  async function profiles(): Promise<ModelProfile[]> {
     const advertised = await options.provider.models();
     return options
       .workflows()
@@ -114,6 +116,8 @@ export function studioCloudProfiles(options: ProfileOptions) {
           {
             ...options.buildProfile({
               ...workflow,
+              kind,
+              family: workflow.family,
               id: workflow.profileId,
               label: workflow.name,
               model: workflow.profileId,

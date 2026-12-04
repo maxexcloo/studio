@@ -33,7 +33,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
       // that boundary without requiring a privileged container in the source checks.
       const source = `
       import { installShutdown } from './backend/runtime/shutdown.ts';
-      import { putGalleryItems } from './backend/gallery/store.js';
+      import { putGalleryItems } from './backend/gallery/store.ts';
       import http from 'node:http';
       const kill = process.kill.bind(process);
       process.kill = (pid, signal) => pid === process.pid ? true : kill(pid, signal);
@@ -49,7 +49,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
       server.listen(0, '127.0.0.1', () => process.send({ port: server.address().port }));
       setInterval(() => {}, 1000);
     `;
-      const child = fork(new URL("../backend/index.js", import.meta.url), [], {
+      const child = fork(new URL("../backend/index.ts", import.meta.url), [], {
         cwd: new URL("..", import.meta.url),
         execArgv: ["--input-type=module", "--eval", source],
         env: { ...process.env, STUDIO_DATA_DIR: data, STUDIO_ENV_FILE: path.join(data, ".env") },
@@ -109,7 +109,7 @@ test(
       gateway.closeAllConnections();
       gateway.close();
     });
-    const child = fork(new URL("./index.js", import.meta.url), [], {
+    const child = fork(new URL("./index.ts", import.meta.url), [], {
       env: {
         PATH: process.env.PATH,
         HOST: "127.0.0.1",
@@ -171,7 +171,7 @@ test("an uncaught exception logs its cause, with gallery changes already saved",
         "--eval",
         `
       import { installShutdown } from './backend/runtime/shutdown.ts';
-      import { putGalleryItems } from './backend/gallery/store.js';
+      import { putGalleryItems } from './backend/gallery/store.ts';
       installShutdown();
       putGalleryItems([{ id: 'crash-pending', type: 'image', status: 'pending' }]);
       setImmediate(() => { throw new Error('Fixture crash'); });
@@ -199,13 +199,13 @@ test(
     const data = fs.mkdtempSync(path.join(os.tmpdir(), "studio-stalled-shutdown-"));
     const source = `
     import { installShutdown } from './backend/runtime/shutdown.ts';
-    import { putGalleryItems } from './backend/gallery/store.js';
+    import { putGalleryItems } from './backend/gallery/store.ts';
     putGalleryItems([{ id: 'still-accepted', type: 'image', status: 'pending' }]);
     installShutdown({ drain: () => new Promise(() => {}), graceMs: 25 });
     process.send({ ready: true });
     setInterval(() => {}, 1000);
   `;
-    const child = fork(new URL("../backend/index.js", import.meta.url), [], {
+    const child = fork(new URL("../backend/index.ts", import.meta.url), [], {
       cwd: new URL("..", import.meta.url),
       execArgv: ["--input-type=module", "--eval", source],
       env: { ...process.env, STUDIO_DATA_DIR: data, STUDIO_ENV_FILE: path.join(data, ".env") },

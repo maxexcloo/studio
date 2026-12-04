@@ -22,7 +22,7 @@ const view = (filename) =>
 const { readRuntimeDocument } = await import("../persistence/runtime.ts");
 const saved = () => JSON.stringify(readRuntimeDocument(dataDir, "gallery-hidden"));
 
-const store = await import("./store.js");
+const store = await import("./store.ts");
 
 test("the list of deleted outputs no longer says what they were", () => {
   store.hideGalleryItems([{ url: view("image_00008_.png") }]);

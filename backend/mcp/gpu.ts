@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { RuntimeStatus } from "../../shared/runtime.ts";
 import type { WorkerStatus } from "../../shared/services.ts";
 import type { RuntimeController, Workload } from "../runtime/controller.ts";
-import { mcpJson } from "./media.js";
+import { mcpJson } from "./media-replies.ts";
 
 const gpuMode = z.enum(["image_text", "image_video", "video"]);
 type GpuMode = z.output<typeof gpuMode>;

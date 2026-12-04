@@ -12,7 +12,8 @@ import { maxPromptCharacters } from "../../shared/queue.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { promptStyleStore } from "../prompt-styles.ts";
 import { logger } from "../runtime/crash-log.ts";
-import { type McpMedia, mcpJson } from "./media.js";
+import { mcpJson } from "./media-replies.ts";
+import type { McpMedia } from "./media.ts";
 
 export const templateCataloguePath = "/api/assistant?templates=1";
 
@@ -123,7 +124,7 @@ export function createChatAssistantMemory({ now = Date.now, dataDir = "", log = 
 }
 
 /**
- * Registers the three tools. `tool` is mcp.js's registration helper, `profileOf(name)` resolves a
+ * Registers the three tools. `tool` is mcp.ts's registration helper, `profileOf(name)` resolves a
  * profile id or name the way generate does, and `memory` is createChatAssistantMemory's.
  */
 export function registerAssistantTools({
@@ -167,7 +168,7 @@ export function registerAssistantTools({
   const reference = async (value: string, signal: AbortSignal) => {
     const id = media.uploads.resolve(value);
     media.own(owner, id, "assets");
-    const { content, mime } = await media.call(
+    const { content, mime } = await media.callMedia(
       "GET",
       `/api/reference-assets/${encodeURIComponent(id)}/media`,
       undefined,

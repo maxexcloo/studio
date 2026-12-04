@@ -17,7 +17,7 @@ const {
   pageGallery,
   removeGalleryItems,
   replaceGalleryJob,
-} = await import("./store.js");
+} = await import("./store.ts");
 const { setGallery } = await import("../fixtures/gallery.js");
 const { generationSettings, makePendingItems } = await import("./records.ts");
 

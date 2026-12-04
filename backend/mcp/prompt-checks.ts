@@ -1,5 +1,5 @@
 // Checks generate applies to prompt text: a full-body person gets face detail, and exact prompts must not carry instructions.
-import { maxGenerationImages } from "./controls.js";
+import { maxGenerationImages } from "./controls.ts";
 
 const numberWords: Readonly<Record<string, number>> = {
   one: 1,

@@ -6,21 +6,13 @@
 import path from "node:path";
 
 import { isCivitaiHost } from "../../shared/civitai.ts";
-import { civitaiJson, limitedBody } from "../civitai/access.js";
-import { civitaiLink, versionResource } from "../civitai/import.js";
+import { civitaiJson, limitedBody } from "../civitai/access.ts";
+import { type CivitaiVersion, civitaiLink, versionResource } from "../civitai/import.ts";
 import { type HfFile, type HfRequest, hfFetch, hfRevision } from "../hf-access.ts";
-import { civitaiAvailability } from "./availability.js";
-import { catalogueKinds } from "./catalogue.js";
+import { civitaiAvailability } from "./availability.ts";
+import { catalogueKinds } from "./catalogue.ts";
 import { civitaiOffers, hfOffers } from "./offers.ts";
 
-export type CivitaiFile = {
-  hashes?: { SHA256?: string };
-  id?: number;
-  metadata?: { fp?: string; size?: string };
-  name: string;
-  primary?: boolean;
-  sizeKB?: number;
-};
 export type CivitaiModel = {
   description?: string;
   id?: number;
@@ -30,19 +22,6 @@ export type CivitaiModel = {
   nsfw?: boolean;
   nsfwLevel?: number;
   type?: string;
-};
-export type CivitaiVersion = {
-  baseModel?: string;
-  createdAt?: string;
-  description?: string;
-  files?: CivitaiFile[];
-  id?: number;
-  model?: CivitaiModel;
-  modelId?: number;
-  name?: string;
-  publishedAt?: string;
-  settings?: { strength?: unknown };
-  trainedWords?: string[];
 };
 type CivitaiOptions = {
   familiesOf?: (base: string) => readonly string[];
@@ -132,12 +111,12 @@ export async function resolveCivitaiModel(
   }: CivitaiOptions = {},
 ) {
   const { id, versionId } = civitaiLink(value, "models");
-  const model: CivitaiModel | null = await json(`models/${id}`);
+  const model = (await json(`models/${id}`)) as CivitaiModel | null;
   if (!model || Number(model.id) !== id) throw new Error("That Civitai model is unavailable.");
   const versions = Array.isArray(model.modelVersions) ? model.modelVersions : [];
   const chosenId = versionId || versions[0]?.id;
   if (!chosenId) throw new Error("This model has no available versions.");
-  const fetched: CivitaiVersion | null = await json(`model-versions/${chosenId}`);
+  const fetched = (await json(`model-versions/${chosenId}`)) as CivitaiVersion;
   if (Number(fetched?.modelId ?? id) !== id)
     throw new Error("That version belongs to another model. Check the link.");
   const version = {
@@ -205,7 +184,7 @@ export async function resolveCivitaiModel(
     type: resource.type,
     uncensored,
     links: civitaiLinks(id, version.id),
-    // A checkpoint's page, for its drafted profile and guide (profile/drafts.js).
+    // A checkpoint's page, for its drafted profile and guide (profile/drafts.ts).
     sourceText:
       folder === "loras"
         ? ""
@@ -462,7 +441,7 @@ export async function resolveHuggingFace(
         ? {}
         : {
             unavailable: {
-              reason: "no-checksum",
+              reason: "no-checksum" as const,
               note: "Hugging Face publishes no SHA-256 for this file.",
             },
           }),

@@ -1,7 +1,7 @@
 // Numbers for the About page, Settings › Users and per-profile health, from the queue and gallery.
 import { isCloudProfile } from "../../shared/profiles.ts";
 import type { Store } from "../domain/store.ts";
-import { galleryProfileOutputs } from "../gallery/store.js";
+import { galleryProfileOutputs } from "../gallery/store.ts";
 
 type GalleryStatsItem = {
   status?: string;

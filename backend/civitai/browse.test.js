@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { findDirectRoute } from "../domain/direct-route.ts";
-import { registerCivitaiBrowseRoutes } from "./browse.js";
+import { registerCivitaiBrowseRoutes } from "./browse.ts";
 
 const cdn = "https://image.civitai.com/key";
 const censored = { userId: "viewer", authenticated: true, features: {} };

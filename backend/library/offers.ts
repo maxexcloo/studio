@@ -10,16 +10,17 @@
  */
 import path from "node:path";
 
-import { civitaiFileSpec, civitaiFolder, civitaiModelFiles } from "../civitai/import.js";
-import type { HfFile } from "../hf-access.ts";
-import { civitaiAvailability } from "./availability.js";
 import {
   type CivitaiFile,
-  type CivitaiModel,
   type CivitaiVersion,
-  civitaiLinks,
-} from "./sources.ts";
-import { nameParts } from "./substitutes.js";
+  civitaiFileSpec,
+  civitaiFolder,
+  civitaiModelFiles,
+} from "../civitai/import.ts";
+import type { HfFile } from "../hf-access.ts";
+import { civitaiAvailability } from "./availability.ts";
+import { type CivitaiModel, civitaiLinks } from "./sources.ts";
+import { nameParts } from "./substitutes.ts";
 
 type CivitaiOfferOptions = {
   familiesOf?: (base: string) => readonly string[];
@@ -92,28 +93,21 @@ export const shareFamily = (a: readonly string[] = [], b: readonly string[] = []
  */
 export function civitaiOffers({
   model = {},
-  version = {},
+  version,
   familiesOf = () => [],
   gguf = false,
   now = Date.now(),
   limit = offerLimit,
 }: CivitaiOfferOptions = {}) {
   const versions = Array.isArray(model.modelVersions) ? model.modelVersions : [];
-  const at = versions.findIndex((item) => item.id === version.id);
-  const wanted = familiesOf(version.baseModel || "");
+  const at = versions.findIndex((item) => item.id === version?.id);
+  const wanted = familiesOf(version?.baseModel || "");
   const shell = { name: model.name, type: model.type, mode: model.mode, nsfw: model.nsfw };
-  const chosenFile = (() => {
-    const files: CivitaiFile[] = civitaiModelFiles({
-      ...version,
-      model: { ...shell, ...version.model },
-    });
-    return files.find((item) => item.primary) || files[0];
-  })();
   const offers: NonNullable<ReturnType<typeof offer>>[] = [];
   const offer = (candidate: CivitaiVersion, file: CivitaiFile, relation: OfferRelation) => {
     const full = {
       ...candidate,
-      modelId: model.id ?? version.modelId,
+      modelId: model.id ?? version?.modelId,
       model: { ...shell, ...candidate.model },
     };
     const folder = civitaiFolder(full, file);
@@ -152,32 +146,33 @@ export function civitaiOffers({
     };
   };
   // Other files of the chosen version: another precision or format.
-  for (const file of civitaiModelFiles({
-    ...version,
-    model: { ...shell, ...version.model },
-  })) {
-    if (file === chosenFile || file.id === chosenFile?.id) continue;
-    const item = offer(
-      version,
-      file,
-      /\.gguf$/i.test(file.name) !== /\.gguf$/i.test(chosenFile?.name || "")
-        ? "format"
-        : "precision",
-    );
-    if (item) offers.push(item);
+  if (version) {
+    const files = civitaiModelFiles({ ...version, model: { ...shell, ...version.model } });
+    const chosenFile = files.find((item) => item.primary) || files[0];
+    for (const file of files) {
+      if (file === chosenFile || file.id === chosenFile?.id) continue;
+      const item = offer(
+        version,
+        file,
+        /\.gguf$/i.test(file.name) !== /\.gguf$/i.test(chosenFile?.name || "")
+          ? "format"
+          : "precision",
+      );
+      if (item) offers.push(item);
+    }
   }
   // Other versions of the same family: their primary file.
   versions.forEach((candidate, index) => {
-    if (candidate.id === version.id || !shareFamily(wanted, familiesOf(candidate.baseModel || "")))
+    if (candidate.id === version?.id || !shareFamily(wanted, familiesOf(candidate.baseModel || "")))
       return;
     if (
       !wanted.length &&
       candidate.baseModel &&
-      version.baseModel &&
+      version?.baseModel &&
       candidate.baseModel !== version.baseModel
     )
       return;
-    const files: CivitaiFile[] = civitaiModelFiles({ ...candidate, model: shell });
+    const files = civitaiModelFiles({ ...candidate, model: shell });
     const file = files.find((item) => item.primary) || files[0];
     const item = file && offer(candidate, file, at >= 0 && index > at ? "older" : "newer");
     if (item) offers.push(item);

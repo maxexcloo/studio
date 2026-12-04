@@ -33,7 +33,16 @@ const dated = (id: string, day: number) =>
 const pair = (id: string, day: number) =>
   [0, 1].map((side) => ({
     ...dated(`${id}-${side}`, day),
-    dream: { pair: { id, side, question: "Which?", label: String(side) } },
+    dream: {
+      pair: {
+        id,
+        side,
+        question: "Which?",
+        axis: "profile" as const,
+        value: side,
+        label: String(side),
+      },
+    },
   })) as DreamItem[];
 
 test("newest generations lead, ties keep server order and comparisons retain A/B order", () => {
@@ -82,7 +91,15 @@ test("only complete three-way comparisons group, in side order", () => {
       why: "",
       at: "",
       state: "unseen" as const,
-      pair: { id: "test", size: 3 as const, side, question: "Which?", label: String(side) },
+      pair: {
+        id: "test",
+        size: 3 as const,
+        side,
+        question: "Which?",
+        axis: "profile" as const,
+        value: side,
+        label: String(side),
+      },
     },
   }));
   const [card] = deckCards(triple);

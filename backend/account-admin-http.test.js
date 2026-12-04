@@ -51,7 +51,7 @@ before(async () => {
   sample.studio = { ...sample.studio, id: "uncensored", name: "Uncensored", uncensored: true };
   fs.mkdirSync(path.join(directory, "workflows"));
   fs.writeFileSync(path.join(directory, "workflows", "uncensored.json"), JSON.stringify(sample));
-  child = fork(fileURLToPath(new URL("./index.js", import.meta.url)), [], {
+  child = fork(fileURLToPath(new URL("./index.ts", import.meta.url)), [], {
     env: {
       PATH: process.env.PATH,
       PORT: "0",

@@ -18,7 +18,7 @@ process.env.STUDIO_DATA_DIR = temporaryFolder("studio-run-", async () => {
   flushWorkflowPreferences();
 });
 writeTestWorkflows(process.env.STUDIO_DATA_DIR);
-const { jobs, runJob } = await import("./jobs.js");
+const { jobs, runJob } = await import("./jobs.ts");
 const { setGallery, gallery: galleryRows } = await import("./fixtures/gallery.js");
 const { makePendingItems } = await import("./gallery/records.ts");
 const { registerQueueRoutes } = await import("./domain/routes.ts");

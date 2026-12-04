@@ -7,8 +7,8 @@ import test from "node:test";
 import { loraCompatibility, loraDefaultStrength } from "../../shared/profiles.ts";
 import { enrichLocalLoraInfo } from "../lora/catalogue.ts";
 import { strengthRange } from "../lora/policy.ts";
-import { mcpLoras, prepareLoras } from "../mcp/controls.js";
-import { createCatalogueStore } from "./catalogue.js";
+import { mcpLoras, prepareLoras } from "../mcp/controls.ts";
+import { createCatalogueStore } from "./catalogue.ts";
 
 const hex = (digit) => digit.repeat(64);
 const quiet = { info: () => {}, warn: () => {} };
@@ -399,7 +399,7 @@ test("saved LoRA family overrides govern compatibility through the catalogue vie
 test("explicit Original/Finetune classification persists and projects through Library", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-catalogue-type-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const { libraryItems } = await import("./routes.js");
+  const { libraryItems } = await import("./routes.ts");
   createCatalogueStore({ dataDir: dir, log: quiet }).edit("checkpoints/base.safetensors", {
     title: "Base",
     description: "Studio model notes.",

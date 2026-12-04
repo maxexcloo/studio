@@ -11,7 +11,7 @@ const temporary = temporaryFolder(
   () => new Promise((resolve) => server.close(resolve)),
 );
 process.env.STUDIO_DATA_DIR = path.join(temporary, "data");
-const store = await import("../account-store.js");
+const store = await import("../account-store.ts");
 const { listenForAgentSignIn } = await import("./agent-sign-in.ts");
 const socketPath = path.join(temporary, "sign-in.sock");
 const server = listenForAgentSignIn(socketPath);

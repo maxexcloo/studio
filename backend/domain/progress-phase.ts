@@ -68,7 +68,7 @@ function namedPhase(graph: ProgressGraph | null | undefined, node: unknown) {
 export function nextProgress(
   graph: ProgressGraph | null | undefined,
   message: ProgressMessage | null | undefined,
-  current: Pick<Progress, "node" | "steps"> | null = null,
+  current: Partial<Pick<Progress, "node" | "steps">> | null = null,
 ): Progress | null {
   const data = message?.data || {};
   if (message?.type === "execution_start")

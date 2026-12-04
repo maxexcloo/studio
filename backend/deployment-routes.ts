@@ -9,7 +9,7 @@ import {
 } from "../shared/dream.ts";
 import { workSettings } from "../shared/work-defaults.ts";
 import { deploymentTextModel, textModels } from "./assistant-routes.ts";
-import type { createAssistant } from "./assistant.js";
+import type { createAssistant } from "./assistant.ts";
 import {
   catalogueFlags,
   defaultProfileKeys,
@@ -122,7 +122,7 @@ type DeploymentSources = {
 };
 
 /**
- * Settings › Studio, Dream and Where Work Runs, which MCP's settings tool shares (mcp/admin.js).
+ * Settings › Studio, Dream and Where Work Runs, which MCP's settings tool shares (mcp/admin.ts).
  * `mediaModels` and `unavailableModels` are model/catalogue.ts's; `assistantEngine` is the prompt
  * assistant, or undefined without one.
  */

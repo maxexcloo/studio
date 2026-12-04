@@ -5,8 +5,8 @@ import path from "node:path";
 import test from "node:test";
 
 import { closeRuntimeDatabase, runtimeDatabase } from "../persistence/runtime.ts";
-import { createCatalogueStore } from "./catalogue.js";
-import { createImportEngine, createImportStore, importId, publicImport } from "./imports.js";
+import { createCatalogueStore } from "./catalogue.ts";
+import { createImportEngine, createImportStore, importId, publicImport } from "./imports.ts";
 import { detectLink } from "./sources.ts";
 
 const quiet = { info: () => {}, warn: () => {} };

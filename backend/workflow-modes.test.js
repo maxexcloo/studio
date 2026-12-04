@@ -11,7 +11,7 @@ const { metadataFromJson, saveImportedWorkflow, validateGraph } =
   await import("./custom-workflows.ts");
 const { customWorkflowGraph } = await import("./graphs.ts");
 const { inpaintNodes } = await import("./comfy/inpaint.ts");
-const { mcpControls } = await import("./mcp/controls.js");
+const { mcpControls } = await import("./mcp/controls.ts");
 const { inferModels } = await import("./model/models.ts");
 const { sanitizeGenerateBody } = await import("./validation.ts");
 
@@ -509,7 +509,7 @@ test("optional video Start and End frames keep their slots independently", async
 });
 
 test("a FastH3 Radiance profile takes no LoRAs, and MCP generate refuses them", async () => {
-  const { prepareLoras } = await import("./mcp/controls.js");
+  const { prepareLoras } = await import("./mcp/controls.ts");
   const fast = (model, stack = {}) =>
     metadataFromJson({
       graph: { 1: { class_type: "RadianceVideoGenerate", inputs: { model, prompt: "" } } },

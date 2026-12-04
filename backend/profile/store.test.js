@@ -13,9 +13,9 @@ process.env.STUDIO_WORKERS = JSON.stringify([
     capabilities: ["image", "video", "upscale", "models"],
   },
 ]);
-const { createGuideStore, createProfileStore, livePrompting } = await import("./store.js");
-const editor = await import("./editor.js");
-const { loadMcpPrompting, mergedPrompting } = await import("../mcp/prompting.js");
+const { createGuideStore, createProfileStore, livePrompting } = await import("./store.ts");
+const editor = await import("./editor.ts");
+const { loadMcpPrompting, mergedPrompting } = await import("../mcp/prompting.ts");
 const { userWorkflowsDir } = await import("../custom-workflows.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 const quiet = { info: () => {}, warn: () => {} };

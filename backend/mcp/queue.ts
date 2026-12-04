@@ -10,8 +10,8 @@ import {
   queueSetGroup,
   terminalStatuses,
 } from "../../shared/queue.ts";
-import { clip } from "./controls.js";
-import { mcpJson } from "./media.js";
+import { clip } from "./controls.ts";
+import { mcpJson } from "./media-replies.ts";
 
 const pageSize = 25;
 const result = z.string().trim().min(1).max(200);

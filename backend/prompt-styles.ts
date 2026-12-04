@@ -7,7 +7,7 @@
  * unique within a kind. A data folder without the file has the built-in seed
  * (assistant-presets.ts); the first save records it as version 1. Every save is a new version under
  * `<data>/history/prompt-styles/<n>.json`, refused when stale (`baseHash`); a chat draft is
- * AI-Drafted until an administrator approves it, as for guides (profile/store.js). Custom… and
+ * AI-Drafted until an administrator approves it, as for guides (profile/store.ts). Custom… and
  * Improve Prompt's Follow Guide are built in system options and never stored.
  */
 import path from "node:path";
@@ -29,7 +29,7 @@ import { failure } from "./domain/direct-route.ts";
 import { isObject } from "./domain/values.ts";
 import { currentDataDir } from "./persistence/data-dir.ts";
 import { readJsonFile, writeJsonFile } from "./persistence/json-store.ts";
-import { hashOf, versionsIn, writeVersion } from "./profile/store.js";
+import { hashOf, versionsIn, writeVersion } from "./profile/store.ts";
 
 const origins = ["seed", "studio", "ai", "chat"] as const;
 type Origin = (typeof origins)[number];

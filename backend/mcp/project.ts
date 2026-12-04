@@ -20,8 +20,10 @@ import { explicitExclusions, mentionsMotif } from "../domain/dream-concepts.ts";
 import type { ModelProfile } from "../model/models.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { templateCataloguePath } from "./assistant.ts";
-import { maxJobsPerCall } from "./controls.js";
-import { type McpMedia, mcpJson, outputIndex } from "./media.js";
+import { maxJobsPerCall } from "./controls.ts";
+import { outputIndex } from "./job-tracking.ts";
+import { mcpJson } from "./media-replies.ts";
+import type { McpMedia } from "./media.ts";
 import { localUnlessAsked, mcpTiers, profilesForTier } from "./tiers.ts";
 
 type Tier = (typeof mcpTiers)[number];
@@ -33,7 +35,7 @@ type ChatChoices = Partial<Record<MediaKind, { profile_id?: string; tier?: Tier 
 };
 type StoredChoices = ChatChoices & { at: number };
 type GenerateChoices = {
-  character?: string;
+  character?: string[];
   count?: number;
   each_profile?: unknown;
   kind?: MediaKind;
@@ -129,7 +131,8 @@ export function createChatChoices({
       | Record<string, StoredChoices>
       | undefined) ?? {};
   return {
-    read: (owner: string, chat?: string) => (chat ? all()[key(owner, chat)] || {} : {}),
+    read: (owner: string, chat?: string): ChatChoices =>
+      chat ? all()[key(owner, chat)] || {} : {},
     /** Remembers what a generate call chose; `profileId` is the one model it resolved to, if named. */
     remember(owner: string, chat: string | undefined, input: GenerateChoices, profileId?: string) {
       if (!chat) return;
@@ -290,8 +293,8 @@ export function briefLine({ name, brief }: ProjectWriting) {
  * none, an aspect or resolution it doesn't allow gives way to its first, and numbers keep to
  * their ranges. Defaults the call leaves out are kept to them as it queues (`projectFit`).
  */
-export function projectArgs({ name, constraints }: ProjectRun, args: ProjectInput) {
-  const next = { ...args };
+export function projectArgs<T extends ProjectInput>({ name, constraints }: ProjectRun, args: T) {
+  const next: ProjectInput = { ...args };
   const notes = [];
   if (constraints.loras === "none") {
     if (args.loras?.length) notes.push(`LoRAs are off in ${name}, so none ran.`);
@@ -311,7 +314,10 @@ export function projectArgs({ name, constraints }: ProjectRun, args: ProjectInpu
   const changes = fitProjectInput(constraints, undefined, numbers);
   Object.assign(next, numbers);
   if (changes.length) notes.push(`${name} keeps ${changes.join(", ")}.`);
-  return { args: next, note: notes.map((note) => `${note} `).join("") };
+  return {
+    args: next as Omit<T, "aspect" | "resolution"> & Pick<ProjectInput, "aspect" | "resolution">,
+    note: notes.map((note) => `${note} `).join(""),
+  };
 }
 
 /**
@@ -351,9 +357,9 @@ export function assertAvoided({ name, brief }: ProjectWriting, prompts: readonly
  * run, the first ready one that takes the references (in the wanted tier first) standing in.
  * `known` is every profile the account has, ready or not, to read each listed one's kind.
  */
-export function projectTargets<P extends ProjectProfile>(
+export function projectTargets<P extends ProjectProfile, T extends { profile: P; note?: string }>(
   { name, constraints }: ProjectRun,
-  targets: { profile: P; note?: string }[],
+  targets: T[],
   known: P[],
   { references = 0, eligible }: { references?: number; eligible?: (profile: P) => boolean } = {},
 ) {
@@ -441,7 +447,11 @@ export function assertProjectReuse(
 }
 
 /** The only Taste constraint on generation submitted through MCP. */
-export async function accountExclusions(media: McpMedia, owner: string, signal: AbortSignal) {
+export async function accountExclusions(
+  media: McpMedia,
+  owner: string,
+  signal?: AbortSignal,
+): Promise<string[]> {
   const taste = await media
     .request("GET", "/api/taste", undefined, owner, { signal })
     .catch(() => null);

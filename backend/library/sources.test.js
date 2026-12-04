@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-import { versionResource } from "../civitai/import.js";
-import { civitaiAvailability } from "./availability.js";
+import { versionResource } from "../civitai/import.ts";
+import { civitaiAvailability } from "./availability.ts";
 import {
   civitaiUncensored,
   detectLink,

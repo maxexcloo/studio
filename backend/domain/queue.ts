@@ -290,7 +290,7 @@ export class GenerationQueue {
     }
   }
 
-  /** Each resource's load, for routing new work (comfy/backends.js routeJob). */
+  /** Each resource's load, for routing new work (comfy/backends.ts routeJob). */
   loads(): Map<string, ResourceLoad> {
     const loads = new Map<string, ResourceLoad>();
     const at = (resource: string) => {

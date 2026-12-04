@@ -13,7 +13,7 @@ const { findDirectRoute } = await import("../domain/direct-route.ts");
 const { GenerationQueue } = await import("../domain/queue.ts");
 const { registerQueueRoutes } = await import("../domain/routes.ts");
 const { Store } = await import("../domain/store.ts");
-const { McpMedia } = await import("./media.js");
+const { McpMedia } = await import("./media.ts");
 
 test("MCP generation uses shared durable admission and owned reads without HTTP", async () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), "studio-mcp-domain-"));

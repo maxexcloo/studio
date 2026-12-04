@@ -99,7 +99,7 @@ export function hasExistingOutputFile(item?: GalleryFile | null) {
 }
 
 /** A saved output's own size, read from its file (sharp for an image, ffmpeg otherwise); null when unreadable. */
-export async function outputFileSize(file: string, type: string) {
+export async function outputFileSize(file: string, type?: string) {
   if (type === "image")
     return sharp(file)
       .metadata()

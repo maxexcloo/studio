@@ -28,10 +28,11 @@ import { KubernetesEngine } from "../runtime/kubernetes.ts";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-integration-runtime-");
 const { withPreferredDefaults } = await import("../model/catalogue.ts");
-const { createGuideLog, registerGenerateTools } = await import("./generate.js");
+const { registerGenerateTools } = await import("./generate.ts");
+const { createGuideLog } = await import("./generation-results.ts");
 const { presetPlacement } = await import("./gpu.ts");
-const { registerMcpRoutes } = await import("./mcp.js");
-const { McpMedia } = await import("./media.js");
+const { registerMcpRoutes } = await import("./mcp.ts");
+const { McpMedia } = await import("./media.ts");
 
 const ownership = (dataDir) => mcpOwnership(runtimeDatabase(dataDir));
 const mediaKey = "fixture-media-credential";
@@ -2720,7 +2721,13 @@ test("signed links do not expire, preserve the configured public path and cannot
     publicUrl: "https://studio.example.test/nested/studio",
     signingKey: savedDocument(dir, "mcp-signing-key"),
   });
-  const legacy = `${f.base}/mcp/results/${sealed.token(ownership(dir).jobOwner(id), id, 0)}`;
+  const token = sealed.links.seal("v2", {
+    audience: sealed.publicUrl,
+    owner: ownership(dir).jobOwner(id),
+    jobId: id,
+    index: 0,
+  });
+  const legacy = `${f.base}/mcp/results/${token}`;
   assert.match(legacy, /\/mcp\/results\/v2\./);
   assert.equal((await fetch(legacy)).status, 200);
 });
@@ -3089,7 +3096,7 @@ test(
     const envFile = path.join(dir, ".env");
     fs.writeFileSync(envFile, "");
     const here = path.dirname(fileURLToPath(import.meta.url));
-    const child = fork(path.join(here, "..", "index.js"), [], {
+    const child = fork(path.join(here, "..", "index.ts"), [], {
       cwd: path.resolve(here, "../.."),
       env: {
         PATH: process.env.PATH,
@@ -3347,7 +3354,7 @@ test(
     });
     await new Promise((resolve) => backend.listen(0, "127.0.0.1", resolve));
     const child = fork(
-      path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.js"),
+      path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.ts"),
       [],
       {
         env: {

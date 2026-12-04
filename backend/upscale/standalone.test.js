@@ -41,7 +41,7 @@ test("Gallery upscales keep the media kind and the Studio or MCP queue priority"
   });
   const { findDirectRoute } = await import("../domain/direct-route.ts");
   const { mediaRank } = await import("../domain/queue.ts");
-  const { createMcpDomainRequest } = await import("../mcp/studio-requests.js");
+  const { createMcpDomainRequest } = await import("../mcp/studio-requests.ts");
   const { registerUpscaleRoutes } = await import("./routes.ts");
   const app = { get() {} };
   const db = runtimeDatabase(runtime);
@@ -225,7 +225,7 @@ for (const [mode, engine = "seedvr2", kind = "image"] of [
         fs.rmSync(scratch, { recursive: true, force: true });
       });
       async function start() {
-        studio = fork(new URL("../index.js", import.meta.url), {
+        studio = fork(new URL("../index.ts", import.meta.url), {
           env: {
             ...process.env,
             HOST: "127.0.0.1",

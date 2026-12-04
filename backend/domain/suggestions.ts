@@ -66,6 +66,8 @@ interface SuggestionItem extends IdleItem {
   caption?: { text?: string };
   resultMetadata?: ResultMetadata;
   resultSet?: {
+    id?: string;
+    index?: number;
     title?: string;
     variation?: string;
     caption?: string;

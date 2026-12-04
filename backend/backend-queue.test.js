@@ -7,7 +7,7 @@ import test from "node:test";
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-backend-queue-"));
 process.env.STUDIO_DATA_DIR = temporary;
-const { jobs, queueClearsAt, trackUpscale } = await import("./jobs.js");
+const { jobs, queueClearsAt, trackUpscale } = await import("./jobs.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 
 test("parallel backend queues estimate independently while jobs on one backend remain serial", () => {

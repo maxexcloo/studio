@@ -17,23 +17,23 @@ process.env.STUDIO_WORKERS = JSON.stringify([
   { id: "second", url: "http://127.0.0.1:10", capabilities: ["image"] },
 ]);
 const { backendCandidates, combineBackends } = await import("./backends.ts");
-const { guideStore, profileStore } = await import("./store.js");
+const { guideStore, profileStore } = await import("./store.ts");
 const { getCustomWorkflow, metadataFromJson, userWorkflowsDir } =
   await import("../custom-workflows.ts");
 const { inferModels } = await import("../model/models.ts");
 const { createModelCatalogue } = await import("../model/catalogue.ts");
 const { createGenerationSubmission } = await import("../generation-routes.ts");
-const { putGalleryItems } = await import("../gallery/store.js");
+const { putGalleryItems } = await import("../gallery/store.ts");
 const { mergeWorkerModels, moveTargets, noteWorkerProfiles, noteWorkerReachable, routeJob } =
-  await import("../comfy/backends.js");
+  await import("../comfy/backends.ts");
 const { readEditableProfile, saveEditableProfile, validateProfileText } =
-  await import("./editor.js");
+  await import("./editor.ts");
 const { generationSettings } = await import("../gallery/records.ts");
 const { timingKey } = await import("../domain/generation-timing.ts");
 const { generationEstimate, recordGeneration } = await import("../domain/timings.ts");
 const { loadWorkflowPreferences, saveWorkflowPreferences } =
   await import("../workflow-catalogue.ts");
-const { McpMedia } = await import("../mcp/media.js");
+const { McpMedia } = await import("../mcp/media.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 
 const radianceBlock = {

@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 
 import type { RouteAccount } from "../domain/direct-route.ts";
-import { multiUserEnabled } from "../multi-user-auth.js";
+import { multiUserEnabled } from "../multi-user-auth.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { canAdmin, clientOf } from "./access.ts";
 
@@ -61,7 +61,7 @@ function adminAccount(account: RouteAccount) {
 }
 
 /**
- * Whether an administrator's call came from chat: MCP's admin tools (mcp/admin.js) call the same
+ * Whether an administrator's call came from chat: MCP's admin tools (mcp/admin.ts) call the same
  * routes as the UI as MCP's administrator, so imports, catalogue edits and profile versions record
  * their origin as chat.
  */

@@ -18,7 +18,7 @@ import { buffer } from "node:stream/consumers";
 import { ZipFile } from "yazl";
 
 import { writeBytesFile } from "../persistence/json-store.ts";
-import { hashOf, validId } from "./store.js";
+import { type guideStore, hashOf, validId } from "./store.ts";
 
 type Hashes = Record<string, string>;
 type Revision = {
@@ -32,15 +32,7 @@ type Revision = {
 type ArchiveOptions = {
   workflowsDir: string;
   profiles: { metas(): Record<string, Revision> };
-  guides: {
-    read():
-      | (Record<string, unknown> & {
-          meta?: Record<string, Revision>;
-          packs?: Record<string, { name?: unknown }>;
-        })
-      | null
-      | undefined;
-  };
+  guides: Pick<ReturnType<typeof guideStore>, "read">;
   manifestFile?: string;
   by?: string;
   studioVersion?: string;
@@ -67,7 +59,7 @@ const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
 /**
  * The bundle's files and summary, without writing anything. `profiles` and `guides` are the
- * profile/store.js stores, `manifestFile` the restore manifest's path (or '').
+ * profile/store.ts stores, `manifestFile` the restore manifest's path (or '').
  */
 export function buildExport({
   workflowsDir,

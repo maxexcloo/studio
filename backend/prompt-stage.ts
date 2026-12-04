@@ -1,3 +1,18 @@
+import type { GenerationInput, MediaItem } from "../frontend/src/types.ts";
+import { profileOnBackend, slotMedia } from "../shared/profiles.ts";
+import { mayUseFeature, promptWriter } from "./account-policy.ts";
+import { promptAssistantOff } from "./assistant-routes.ts";
+import type { createAssistant } from "./assistant.ts";
+import type { RouteAccount } from "./domain/direct-route.ts";
+import type { DreamWriting } from "./domain/dream-prompt.ts";
+import { type createDream, dreamRequest } from "./domain/dream.ts";
+import type { ModelImage } from "./domain/model-content.ts";
+import type { PromptWriter } from "./domain/queue.ts";
+import type { setPrompts as resultSetPrompts } from "./domain/result-sets.ts";
+import type { OwnedJob } from "./domain/store.ts";
+import { tasteLines } from "./domain/taste.ts";
+import { resolveImageMode } from "./domain/workflow-modes.ts";
+import { generationStory } from "./domain/writing-standard.ts";
 /**
  * The queue's writing stage (domain/queue.ts). Every prompt-assistant use that leads to a generation
  * writes its prompt as the queue item's first stage, from the request a surface sets as
@@ -11,21 +26,7 @@
  * (writingIssue). The stage resolves the job's profile and guide and streams the thinking and the
  * prompt into the item; a failure throws with the reason, which fails the item.
  */
-import type { GenerationInput, MediaItem, Profile } from "../frontend/src/types.ts";
-import { profileOnBackend, slotMedia } from "../shared/profiles.ts";
-import { mayUseFeature, promptWriter } from "./account-policy.ts";
-import { promptAssistantOff } from "./assistant-routes.ts";
-import type { createAssistant } from "./assistant.js";
-import type { RouteAccount } from "./domain/direct-route.ts";
-import type { DreamWriting } from "./domain/dream-prompt.ts";
-import { type createDream, dreamRequest } from "./domain/dream.ts";
-import type { ModelImage } from "./domain/model-content.ts";
-import type { PromptWriter } from "./domain/queue.ts";
-import type { setPrompts as resultSetPrompts } from "./domain/result-sets.ts";
-import type { OwnedJob } from "./domain/store.ts";
-import { tasteLines } from "./domain/taste.ts";
-import { resolveImageMode } from "./domain/workflow-modes.ts";
-import { generationStory } from "./domain/writing-standard.ts";
+import type { ModelProfile as Profile } from "./model/models.ts";
 import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.ts";
 import { writeSetPrompt } from "./prompt-set.ts";
 

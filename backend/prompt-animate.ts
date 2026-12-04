@@ -1,22 +1,7 @@
-/**
- * The viewer's Animate menu: the prompt assistant writes an image-to-video motion prompt for the
- * frame a clip starts from and a theme, as the queue item's writing stage (prompt-stage.ts) or for
- * Review Prompt (assistant-routes.ts), through the same engine (assistant.js). The writer
- * always knows the frame: it sees it when the running text model reads images, and otherwise reads
- * the frame's gallery caption; the prompt that made the frame is guidance on top. It also gets the
- * video profile's prompting guide, the clip's length and frame rate, and whether the model makes
- * sound. Its themes are Library › Templates' Animate records; an uncensored theme, and
- * explicit wording in a Custom instruction, need Uncensored Models.
- *
- *   input.writing = { kind: "animate", theme, instruction?, source, extend? }
- *
- * `extend` marks a continuation from a video's last frame, whose `source` is that video's prompt.
- */
-import type { Profile } from "../frontend/src/types.ts";
 import { animationModifierIds, maxModifiers } from "../shared/animate.ts";
 import { isCloudProfile } from "../shared/profiles.ts";
 import { type GenerationInput, maxPromptCharacters } from "../shared/queue.ts";
-import { cleanPrompt, type createAssistant } from "./assistant.js";
+import { cleanPrompt, type createAssistant } from "./assistant.ts";
 import { type ModelImage, userContent } from "./domain/model-content.ts";
 import type { PromptWriter as QueueWriter } from "./domain/queue.ts";
 import type { PromptWriter } from "./domain/taste.ts";
@@ -31,6 +16,21 @@ import {
   writerGuide,
 } from "./domain/writing-standard.ts";
 import { families } from "./family-catalogue.ts";
+/**
+ * The viewer's Animate menu: the prompt assistant writes an image-to-video motion prompt for the
+ * frame a clip starts from and a theme, as the queue item's writing stage (prompt-stage.ts) or for
+ * Review Prompt (assistant-routes.ts), through the same engine (assistant.ts). The writer
+ * always knows the frame: it sees it when the running text model reads images, and otherwise reads
+ * the frame's gallery caption; the prompt that made the frame is guidance on top. It also gets the
+ * video profile's prompting guide, the clip's length and frame rate, and whether the model makes
+ * sound. Its themes are Library › Templates' Animate records; an uncensored theme, and
+ * explicit wording in a Custom instruction, need Uncensored Models.
+ *
+ *   input.writing = { kind: "animate", theme, instruction?, source, extend? }
+ *
+ * `extend` marks a continuation from a video's last frame, whose `source` is that video's prompt.
+ */
+import type { ModelProfile as Profile } from "./model/models.ts";
 import { promptInstruction } from "./prompt-instructions.ts";
 import { promptStyleStore } from "./prompt-styles.ts";
 import { AssistantError } from "./providers/assistant.ts";
@@ -96,7 +96,7 @@ function pacing(seconds: number, fps = 0) {
 }
 
 /** Whether the profile makes sound with the picture. */
-export function makesSound(profile: MotionProfile) {
+export function makesSound(profile: Pick<MotionProfile, "id" | "family" | "provider">) {
   const family = String(profile.family || "").replaceAll("-", "_");
   const entry = families[family];
   return family === "ltx2" || entry?.audio === true || isCloudProfile(profile);
@@ -232,7 +232,7 @@ export function clipName(reply: string) {
  * it shows in words. `explicit`: the account holds Uncensored Models. `story`: the chat's story and
  * the selected result's editorial context, if any. `taste`: what Prompt Writing receives of the account's
  * taste (domain/taste.ts `tasteLines`). `writer`: its prompt writer
- * (assistant.js `writerModel`). `named` also asks for the clip's title and why (Dream's cards).
+ * (assistant.ts `writerModel`). `named` also asks for the clip's title and why (Dream's cards).
  */
 export async function writeAnimatePrompt({
   engine,

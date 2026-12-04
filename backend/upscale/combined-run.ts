@@ -1,5 +1,5 @@
 import type { UpscaleRequest } from "../../shared/upscale.ts";
-import { normalizeComfyError } from "../comfy/comfy.js";
+import { normalizeComfyError } from "../comfy/comfy.ts";
 import type { getCustomWorkflow } from "../custom-workflows.ts";
 import type { Graph } from "../domain/workflow-modes.ts";
 import { generationSettings, outputsFrom } from "../gallery/records.ts";

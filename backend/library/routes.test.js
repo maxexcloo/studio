@@ -6,15 +6,15 @@ import test from "node:test";
 
 import express from "express";
 
-import { createCatalogueStore } from "./catalogue.js";
-import { createImportStore } from "./imports.js";
+import { createCatalogueStore } from "./catalogue.ts";
+import { createImportStore } from "./imports.ts";
 import {
   imageFromUpload,
   knownInstalled,
   libraryItems,
   matchImageResource,
   registerLibraryRoutes,
-} from "./routes.js";
+} from "./routes.ts";
 
 test("installed files join the catalogue, and catalogued files that are not installed still list", () => {
   const items = libraryItems({
@@ -80,7 +80,7 @@ test("an import from chat goes through the same pipeline, records chat as its or
   const catalogue = createCatalogueStore({ dataDir, log: {} });
   const app = express();
   app.use(express.json());
-  // MCP's admin tools arrive with the administrator's MCP credential (multi-user-auth.js).
+  // MCP's admin tools arrive with the administrator's MCP credential (multi-user-auth.ts).
   app.use((req, _res, next) => {
     if (req.headers["x-test-chat"])
       req.studioAccount = { id: "admin-1", role: "administrator", credential: "mcp-admin" };

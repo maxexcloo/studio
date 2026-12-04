@@ -4,7 +4,7 @@ import { promptVariable, promptVariables } from "../shared/prompt-variables.ts";
 import { failure } from "./domain/direct-route.ts";
 import { currentDataDir } from "./persistence/data-dir.ts";
 import { readJsonFile, writeJsonFile } from "./persistence/json-store.ts";
-import { conflict, hashOf, versionsIn, writeVersion } from "./profile/store.js";
+import { conflict, hashOf, versionsIn, writeVersion } from "./profile/store.ts";
 import {
   type PromptInstructionSeed,
   promptInstructionDefaults,

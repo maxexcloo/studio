@@ -17,8 +17,8 @@ process.env.STUDIO_MULTI_USER = "1";
 const { setGallery } = await import("../fixtures/gallery.js");
 const { accountOutputSubfolder } = await import("../account-ownership.ts");
 const { exportFilename, sendGalleryExport } = await import("./export.ts");
-const { registerGalleryHistoryRoutes } = await import("./routes.js");
-const { updateGalleryJob } = await import("./store.js");
+const { registerGalleryHistoryRoutes } = await import("./routes.ts");
+const { updateGalleryJob } = await import("./store.ts");
 const ownerA = { studioAccount: { userId: "account-a" } };
 const ownerB = { studioAccount: { userId: "account-b" } };
 for (const [owner, name] of [

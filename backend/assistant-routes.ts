@@ -26,7 +26,7 @@ import { changeTemplateGroups, upsamplerModels } from "./assistant-presets.ts";
  *   POST /api/assistant/negative        { profileId, prompt, cfg?, loras? } → { negative | null, unused }
  *   POST /api/assistant/loras           { profileId, prompt, hasReferences? } → { loras }
  */
-import { createAssistant, uncensoredText } from "./assistant.js";
+import { createAssistant, uncensoredText } from "./assistant.ts";
 import type { DomainResponse } from "./domain/admission.ts";
 import {
   type RouteAccount,
@@ -38,6 +38,7 @@ import { defaultTextSide } from "./domain/generation-defaults.ts";
 import type { ModelImage } from "./domain/model-content.ts";
 import { projectPatch } from "./domain/projects.ts";
 import { tasteLines } from "./domain/taste.ts";
+import { isObject } from "./domain/values.ts";
 import { americanEnglish, contentRule, generationStory } from "./domain/writing-standard.ts";
 import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.ts";
 import { promptInstruction } from "./prompt-instructions.ts";
@@ -400,7 +401,8 @@ export function registerAssistantRoutes(
       const noNegative = (await profiles({ studioAccount: account }))
         .filter((profile) => {
           try {
-            return guide(profile)?.negative?.effect === "none";
+            const negative = guide(profile)?.negative;
+            return isObject(negative) && negative.effect === "none";
           } catch {
             return false;
           }
@@ -605,7 +607,10 @@ export function registerAssistantRoutes(
           profile,
           prompt: body?.prompt,
           negative: body?.negative,
-          loras: await loras(req, names),
+          loras: await loras(
+            req,
+            names?.filter((name): name is string => typeof name === "string"),
+          ),
           liked: likes.loras || [],
           writer: writerOf(account),
         })),

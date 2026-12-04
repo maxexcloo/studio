@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import path from "node:path";
 
-import { comfy } from "./comfy/comfy.js";
+import { comfy } from "./comfy/comfy.ts";
 import { dataDir } from "./persistence/data-dir.ts";
 import { writeBytesFileAsync } from "./persistence/json-store.ts";
 import { mediaPath, mediaSubfolder, mediaUrls } from "./persistence/media-paths.ts";
@@ -187,7 +187,7 @@ export async function removeComfyFiles(
   const list = all;
   if (!list.length) return { deleted: 0, skipped: 0 };
   try {
-    const result = await comfy(backend, "/studio/worker/delete", {
+    const result = await comfy<{ deleted?: number }>(backend, "/studio/worker/delete", {
       method: "POST",
       headers: { "content-type": "application/json", ...workerTokenHeader() },
       body: JSON.stringify({ files: list }),

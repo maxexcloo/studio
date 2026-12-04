@@ -23,7 +23,7 @@ import {
   localOutputFile,
   noteComfyFetchError,
   noteComfyReachable,
-} from "./comfy.js";
+} from "./comfy.ts";
 import { derivedMediaCache, immutableMediaCache } from "./media-response.ts";
 
 type MediaRequest = Request & { studioAccount?: AccountIdentity };

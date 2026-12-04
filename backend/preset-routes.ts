@@ -3,8 +3,8 @@ import fs from "node:fs";
 import type { Application, Request, RequestHandler, Response } from "express";
 import sharp from "sharp";
 
-import { civitaiFetch, civitaiJson, limitedBody } from "./civitai/access.js";
-import { importCivitaiImage, matchResources } from "./civitai/import.js";
+import { civitaiFetch, civitaiJson, limitedBody } from "./civitai/access.ts";
+import { importCivitaiImage, matchResources } from "./civitai/import.ts";
 import {
   type ImportedPreset,
   type ImportedPresetItem,
@@ -18,17 +18,16 @@ import {
   forgetGalleryItems,
   galleryItem,
   visibleGallery,
-} from "./gallery/store.js";
+} from "./gallery/store.ts";
 import { requireLocal } from "./http/route-access.ts";
-import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads.js";
-import { presetGrade } from "./library/grade.js";
-import type { createModelCatalogue } from "./model/catalogue.ts";
+import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads.ts";
+import { presetGrade } from "./library/grade.ts";
 import { getFileThumbnail } from "./thumbnails.ts";
 import { getFileVideoPoster, getFileVideoPreview, sendVideoPreview } from "./video-previews.ts";
 
 type PresetRequest = Request<{ id: string }>;
 type PresetOptions = {
-  models: ReturnType<typeof createModelCatalogue>["catalogueModels"];
+  models: () => Promise<Parameters<typeof matchResources>[1]>;
   json?: typeof civitaiJson;
   imageRequest?: typeof civitaiFetch;
   download?: typeof startLibraryDownload;
@@ -67,7 +66,7 @@ export function registerPresetRoutes(
     catalogue?: Awaited<ReturnType<PresetOptions["models"]>>,
     { verify = true } = {},
   ) => {
-    const resolved: ImportedPreset = await matchResources(preset, catalogue || (await models()), {
+    const resolved = await matchResources(preset, catalogue || (await models()), {
       verify,
     });
     resolved.downloadWarnings = (resolved.downloadWarnings || []).filter((warning) =>
@@ -135,7 +134,7 @@ export function registerPresetRoutes(
     route(async (req, res) => {
       const item = galleryItem(`civitai:${req.params.id}`);
       const file = importedImageFile(item);
-      if (!file || !fs.existsSync(file)) {
+      if (!item || !file || !fs.existsSync(file)) {
         res.sendStatus(404);
         return;
       }
@@ -168,7 +167,7 @@ export function registerPresetRoutes(
       if (!/^[1-9]\d*$/.test(req.params.id)) throw new Error("Unknown preview.");
       const item = galleryItem(`civitai:${req.params.id}`);
       const local = importedImageFile(item);
-      if (local && fs.existsSync(local)) {
+      if (item && local && fs.existsSync(local)) {
         // Made once per file version; the browser keeps it and only checks that it is unchanged.
         res.setHeader("Cache-Control", "private, no-cache");
         if (item.type === "video") {
@@ -208,7 +207,7 @@ export function registerPresetRoutes(
       res.type("webp").send(buffer);
     }),
   );
-  // The Library's Import page (library/routes.js): a saved image without its files queued, which
+  // The Library's Import page (library/routes.ts): a saved image without its files queued, which
   // Download Missing does in one tap, and a saved image matched again.
   const importImage = async (url: string) => {
     const source = await importCivitaiImage(url, { json });

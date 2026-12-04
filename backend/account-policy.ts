@@ -216,7 +216,7 @@ export function mayUseFeature(access: AccessScope, feature: string) {
 }
 
 /**
- * What an account's text work asks the assistant for (assistant.js `modelFor`): whether it may use
+ * What an account's text work asks the assistant for (assistant.ts `modelFor`): whether it may use
  * uncensored models (Uncensored Models in its effective access). Studio's default text profile
  * decides where it runs. `access` is undefined only in single-user mode, which has every feature.
  */

@@ -4,7 +4,7 @@
  */
 import { families } from "./family-catalogue.ts";
 import { encoderKinds, vaeKinds } from "./model/components.ts";
-import { existingCopy } from "./model/downloads.js";
+import { existingCopy } from "./model/downloads.ts";
 import { modelFiles } from "./upscale/weights.ts";
 
 type DownloadPart = {
@@ -16,8 +16,9 @@ type DownloadPart = {
   label?: string;
 };
 type CatalogueEntry = Record<string, unknown> & {
+  file: string;
   sha256?: string;
-  source?: Record<string, unknown> & { provider?: string };
+  source?: (Record<string, unknown> & { provider?: string }) | null;
 };
 
 // The commit each repository's files are fetched at, so a download is always the file its
@@ -792,7 +793,7 @@ const downloadSources: Record<string, [Record<string, DownloadPart[]>, string]> 
 };
 
 /**
- * Catalogue entries (library/catalogue.js) with each installed catalogue download's and SeedVR2
+ * Catalogue entries (library/catalogue.ts) with each installed catalogue download's and SeedVR2
  * weight's Hugging Face source filled in, so the update check covers them. An entry with its own
  * provider source, or with another file's hash under the same name, keeps what it has; the first
  * build of a name wins.

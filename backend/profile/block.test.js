@@ -16,8 +16,8 @@ process.env.STUDIO_WORKERS = JSON.stringify([
 const { allCustomWorkflowRecords, metadataFromJson, userWorkflowsDir, saveImportedWorkflow } =
   await import("../custom-workflows.ts");
 const { validateProfileText, createEditableProfile, approveEditableProfile } =
-  await import("./editor.js");
-const { draftedProfile } = await import("../assistant.js");
+  await import("./editor.ts");
+const { draftedProfile } = await import("../assistant.ts");
 const { effectiveAccountAccess, mayUseGenerationProfile, visibleGenerationProfiles } =
   await import("../account-policy.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));

@@ -122,7 +122,7 @@ test(
       base = "",
       cookie = "";
     async function start() {
-      child = fork(fileURLToPath(new URL("../index.js", import.meta.url)), [], {
+      child = fork(fileURLToPath(new URL("../index.ts", import.meta.url)), [], {
         execArgv: [...process.execArgv, ...clusterDns],
         env: {
           ...process.env,

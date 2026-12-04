@@ -15,6 +15,7 @@ import { placeholderTitle } from "../../shared/titles.ts";
 import { storedChatRecord, storedResultSet } from "../gallery/records.ts";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
 import { type RouteAccount, directRoute } from "./direct-route.ts";
+import type { DreamItem } from "./dream.ts";
 import { type OwnedJob, type QueueOrigin, type Store, queuePriority } from "./store.ts";
 import { hasReferenceImage, resolveImageMode } from "./workflow-modes.ts";
 
@@ -53,7 +54,7 @@ type GalleryItem = QueueMedia & {
   resultMetadata?: ResultMetadata;
   source?: { title?: string };
   settings?: GenerationInput;
-  dream?: { state?: string; pair?: { id: string; side: number; label: string; question: string } };
+  dream?: DreamItem["dream"];
 };
 const comparisonSubject = (item?: GalleryItem | null) =>
   item?.resultMetadata?.title ||

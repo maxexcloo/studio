@@ -10,6 +10,7 @@ import sharp from "sharp";
 import { createCloudQueueAdapter } from "../domain/cloud-adapter.ts";
 import { GenerationQueue, type QueueAdapter, routeAdapters } from "../domain/queue.ts";
 import { Store } from "../domain/store.ts";
+import { buildProfile } from "../model/models.ts";
 import { openDatabase } from "../persistence/runtime.ts";
 import { CliProxyMedia, type CloudRequest } from "./cliproxy.ts";
 import { providerMediaWriter } from "./media.ts";
@@ -267,7 +268,7 @@ test("Grok Imagine Image 2.0 sends its chosen resolution and quality", async () 
     workflows: () => [
       { profileId: "custom:grok", name: "Grok", kind: "image", graph: { 1: node }, defaults: {} },
     ],
-    buildProfile: (profile) => profile,
+    buildProfile,
     accountForOwner: () => null,
     mayUseProfile: () => true,
     reference: async () => image,
@@ -541,7 +542,7 @@ test("animating an image sends it as the first frame, shaped by the image, withi
         imageModes: { generate: { graph: { 1: node } }, reference: { graph: { 1: node } } },
       },
     ],
-    buildProfile: (profile) => profile,
+    buildProfile,
     accountForOwner: () => null,
     mayUseProfile: () => true,
     reference: async () => photo,

@@ -5,7 +5,7 @@
  * - A crash (an uncaught exception) is logged with its stack before the process exits.
  * - A promise rejection nobody handled is logged and the server keeps going:
  *   Node would otherwise stop the whole studio for one failed side task.
- * - A worker going away and coming back is logged (comfy/backends.js), so it can
+ * - A worker going away and coming back is logged (comfy/backends.ts), so it can
  *   be told apart from Studio itself going down.
  *
  * Nothing about prompts, images or file names goes in: only what happened.

@@ -27,7 +27,7 @@ const useWorker = (url) => {
   return reloadWorkers();
 };
 const worker = await import("./worker-models.ts");
-const downloads = await import("./model/downloads.js");
+const downloads = await import("./model/downloads.ts");
 
 test("worker model transport pins the backend, streams Unicode-labelled weights and refuses redirects", async (t) => {
   t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
@@ -127,7 +127,7 @@ test("worker model transport pins the backend, streams Unicode-labelled weights 
       .digest("hex"),
   );
 
-  const { matchResources } = await import("./civitai/import.js");
+  const { matchResources } = await import("./civitai/import.ts");
   const matched = await matchResources(
     {
       resources: [
@@ -140,7 +140,7 @@ test("worker model transport pins the backend, streams Unicode-labelled weights 
   assert.equal(matched.resources[0].unverified, undefined);
 
   const express = (await import("express")).default;
-  const { registerModelDownloadRoutes } = await import("./model/download-routes.js");
+  const { registerModelDownloadRoutes } = await import("./model/download-routes.ts");
   const app = express();
   app.use(express.json());
   registerModelDownloadRoutes(app, { loadComfyContext: async () => ({}) });
@@ -218,7 +218,7 @@ test("Civitai matching reads the Model Library worker's files, not the image wor
     { id: "library", url: `http://127.0.0.1:${server.address().port}`, capabilities: ["models"] },
   ]);
   reloadWorkers();
-  const { matchResources } = await import("./civitai/import.js");
+  const { matchResources } = await import("./civitai/import.ts");
   const matched = await matchResources(
     { resources: [{ folder: "loras", file: "kept.safetensors", nameOnly: true, supported: true }] },
     { loras: ["kept.safetensors"] },

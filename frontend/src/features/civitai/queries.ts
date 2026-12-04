@@ -3,7 +3,7 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { type CivitaiModelPage, type CivitaiSearch, civitaiPath } from "../../../../shared/civitai";
 import { api } from "../../api";
 
-/** Civitai's answers through Studio (backend/civitai/browse.js), which caches them briefly too. */
+/** Civitai's answers through Studio (backend/civitai/browse.ts), which caches them briefly too. */
 export interface CivitaiPicture {
   url: string;
   thumbnailUrl: string;

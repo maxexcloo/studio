@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { samplesDirectory, seedSamples } from "./seed.ts";
-import { createProfileStore } from "./store.js";
+import { createProfileStore } from "./store.ts";
 
 const quiet = { info: () => {}, warn: () => {} };
 const scratch = (t) => {

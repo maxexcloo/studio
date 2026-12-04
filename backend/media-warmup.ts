@@ -5,7 +5,7 @@ import {
   findGalleryItem,
   galleryRevisionValue,
   isGalleryHidden,
-} from "./gallery/store.js";
+} from "./gallery/store.ts";
 import { galleryKey } from "./persistence/gallery-rows.ts";
 import { yieldToEventLoop } from "./persistence/json-store.ts";
 import { mediaType, videoPattern } from "./persistence/media-paths.ts";

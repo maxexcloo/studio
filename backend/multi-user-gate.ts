@@ -110,7 +110,7 @@ type GateAccount = { role?: string } | null | undefined;
 /**
  * Why account mode refuses `account` a gated route, as `{ status, payload }`, or null: it requires
  * identity even on loopback, and ordinary accounts reach only reviewed routes. MCP's in-process
- * calls (mcp/studio-requests.js) meet the same gate.
+ * calls (mcp/studio-requests.ts) meet the same gate.
  */
 export function multiUserRefusal(account: GateAccount, method: string, routePath: string) {
   if (!account)

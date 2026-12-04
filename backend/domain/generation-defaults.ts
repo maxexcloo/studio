@@ -123,8 +123,8 @@ export function workDefaults() {
 export function dreamWorkSettings() {
   const work = workDefaults();
   return {
-    imageBackend: work.dreamImageBackend,
-    videoBackend: work.dreamVideoBackend,
+    imageBackend: work.dreamImageBackend === "cloud" ? ("cloud" as const) : ("local" as const),
+    videoBackend: work.dreamVideoBackend === "cloud" ? ("cloud" as const) : ("local" as const),
     videoSeconds: work.videoSeconds ?? 0,
   };
 }

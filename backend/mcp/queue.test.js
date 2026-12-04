@@ -11,7 +11,7 @@ process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-queue-runtime-");
 const { createGenerationAdmission } = await import("../domain/admission.ts");
 const { GenerationQueue } = await import("../domain/queue.ts");
 const { Store } = await import("../domain/store.ts");
-const { McpMedia } = await import("./media.js");
+const { McpMedia } = await import("./media.ts");
 
 function deferred() {
   let resolve;

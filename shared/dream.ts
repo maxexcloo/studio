@@ -87,6 +87,23 @@ export const dreamSeriesLength = 4;
 export const dreamPassReasons = ["taste", "similar", "glitch", "skip"] as const;
 export type DreamPassReason = (typeof dreamPassReasons)[number];
 export const dreamPairSides = ["a", "b", "c"] as const;
+/**
+ * One variant of a Dream comparison: results with the same seed, varying one setting.
+ */
+export interface DreamPair {
+  id: string;
+  side: 0 | 1 | 2;
+  /** Stored for three-way comparisons. Without it, the comparison has two sides. */
+  size?: 3;
+  question: string;
+  /** What varies: profile, lora, strength, steps, cfg or wording. */
+  axis: PairAxis;
+  /** What this side has of the thing that varies, such as "30 Steps". */
+  label: string;
+  /** That as a value: a profile id, LoRA name ("none" without), strength, steps, guidance or wording. */
+  value: string | number;
+}
+export type PairAxis = "profile" | "lora" | "strength" | "steps" | "cfg" | "wording";
 export type DreamPairSide = (typeof dreamPairSides)[number];
 export type PairAnswer = DreamPairSide | "both" | "neither";
 export const dreamPairVerdicts = [

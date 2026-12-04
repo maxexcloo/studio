@@ -4,8 +4,8 @@ import sharp from "sharp";
 
 import { slotMedia } from "../shared/profiles.ts";
 import type { QueueProgress } from "../shared/queue.ts";
-import { accountAccessForId } from "./account-store.js";
-import { writeCivitaiParameters } from "./civitai/civitai.js";
+import { accountAccessForId } from "./account-store.ts";
+import { writeCivitaiParameters } from "./civitai/civitai.ts";
 import { maskBufferFromDataUrl, radianceMask } from "./comfy/inpaint.ts";
 import { getCustomWorkflow } from "./custom-workflows.ts";
 import { describeFailure } from "./domain/failures.ts";
@@ -13,9 +13,9 @@ import type { JobObservation } from "./domain/queue.ts";
 import type { OwnedJob, Store } from "./domain/store.ts";
 import { generationEstimate, recordGeneration } from "./domain/timings.ts";
 import { resolveImageMode } from "./domain/workflow-modes.ts";
-import { replaceGalleryJob, updateGalleryJob } from "./gallery/store.js";
+import { replaceGalleryJob, updateGalleryJob } from "./gallery/store.ts";
 import { customWorkflowGraph } from "./graphs.ts";
-import { jobs, setTerminalJob } from "./jobs.js";
+import { jobs, setTerminalJob } from "./jobs.ts";
 import { noteIngested } from "./media-store.ts";
 import { warmNewOutputs } from "./media-warmup.ts";
 import { writeBytesFileAsync } from "./persistence/json-store.ts";
@@ -57,7 +57,7 @@ type RadianceBody = Parameters<typeof customWorkflowGraph>[0] & {
   startedAt?: number;
   referenceAssets?: (Reference | null)[];
   audioGuide?: { assetId: string; frame?: number };
-  autoUpscale?: { quality?: string };
+  autoUpscale?: { quality?: string } | null;
 };
 type PreparedReference = NonNullable<Parameters<typeof videoRequest>[1]>[number];
 type RadianceJournal = {
@@ -118,7 +118,7 @@ export async function drainRadianceImages(deadline: number) {
       delay(remaining, undefined, { ref: false }),
     ]);
 }
-const stopping = (id: string) => ["cancelling", "cancelled"].includes(jobs.get(id)?.status);
+const stopping = (id: string) => ["cancelling", "cancelled"].includes(jobs.get(id)?.status ?? "");
 /** Ended outside the run, as when an administrator restarts Radiance: it saves nothing more. */
 const ended = (id: string) => Boolean(jobs.get(id)?.terminalAt);
 

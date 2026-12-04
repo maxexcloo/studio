@@ -4,8 +4,8 @@ import http from "node:http";
 import test from "node:test";
 
 import { diagnostics, diagnosticsText } from "../runtime/diagnostics.ts";
-import { setParkedCheck } from "./backends.js";
-import { isComfyTimeout, noteComfyFetchError, noteComfyReachable } from "./comfy.js";
+import { setParkedCheck } from "./backends.ts";
+import { isComfyTimeout, noteComfyFetchError, noteComfyReachable } from "./comfy.ts";
 
 /** What a check to `url` throws, cut short after `ms`. */
 async function checkError(url, ms) {

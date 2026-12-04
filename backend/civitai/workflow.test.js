@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { civitaiGenerationData } from "./access.js";
-import { importCivitaiImage, versionResource } from "./import.js";
+import { civitaiGenerationData } from "./access.ts";
+import { importCivitaiImage, versionResource } from "./import.ts";
 import { sameResourceFilename, workflowModelSources } from "./workflow.ts";
 
 const hash = "a".repeat(64);

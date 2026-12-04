@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import sharp from "sharp";
 
-import { workerReachable } from "../comfy/backends.js";
+import { workerReachable } from "../comfy/backends.ts";
 import { isTransientComfyError } from "../comfy/queue.ts";
 import { nodePacks } from "../node-packs.ts";
 import { writeBytesFileAsync } from "../persistence/json-store.ts";

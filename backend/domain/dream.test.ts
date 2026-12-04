@@ -226,7 +226,7 @@ function fixture(t: TestContext, catalogue = profiles) {
           query.promptedProfiles.includes(input.profileId))),
     );
   };
-  // Narrows as gallery/store.js's queries do, so each read takes only what it asks for.
+  // Narrows as gallery/store.ts's queries do, so each read takes only what it asks for.
   const matching = (ownerId: string, query: Record<string, any>) =>
     state.items
       .filter(
@@ -529,7 +529,7 @@ test("Dream waits paused until resumed, queues one hidden job per account only w
   assert.equal(job.input.profileId, "flux");
   assert.deepEqual([job.input.width, job.input.height], [896, 1184]);
   assert.equal(job.input.prompt, "dream 1");
-  // The title written with the prompt goes to the result (gallery/store.js).
+  // The title written with the prompt goes to the result (gallery/store.ts).
   assert.equal((job.input.writing as { title?: string }).title, "Fox Dream 1");
   assert.deepEqual(job.dream && { prompt: job.dream.prompt, why: job.dream.why }, {
     prompt: "dream 1",
@@ -2466,7 +2466,7 @@ test("Verdicts set the share of fresh concepts, down to 45%", async (t) => {
 test("liking an unseen Dream result keeps it, disliking discards it and Restore keeps a discard", (t) => {
   const { dream, state } = fixture(t);
   const mark = { prompt: "p", why: "", at: new Date(state.clock).toISOString() };
-  const item = (id: string, dreamState: "unseen" | "discarded", rating?: string) => ({
+  const item = (id: string, dreamState: "unseen" | "discarded", rating?: "liked" | "disliked") => ({
     id,
     jobId: `job-${id}`,
     ownerId: "alice",
@@ -2619,7 +2619,7 @@ test("Dream pins an account-owned person and uses the project's model, size and 
 test("The Inbox offers liked chat work from separate generations and attaches it on acceptance", async (t) => {
   const { inbox, projects, generated } = fixture(t);
   generated(
-    ...["run-a", "run-a", "run-b"].map((id, index) => ({
+    ...["run-a", "run-a", "run-b"].map((id, index): import("./dream.ts").DreamItem => ({
       id: `result-${index}`,
       ownerId: "alice",
       type: "image",
@@ -3980,7 +3980,7 @@ test("The Inbox proposes from likes while idle; a proposed project runs draft sa
     type: "image",
     status: "done",
     prompt: `Mara on a rooftop ${id}`,
-    rating: "liked",
+    rating: "liked" as const,
     jobId: `job-${id}`,
   });
   generated(...["1", "2", "3", "4", "5", "6"].map(liked));

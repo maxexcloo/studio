@@ -17,20 +17,20 @@
  */
 import path from "node:path";
 
-import { civitaiFileSpec, civitaiModelFiles } from "../civitai/import.js";
+import {
+  type CivitaiFile,
+  type CivitaiVersion,
+  civitaiFileSpec,
+  civitaiModelFiles,
+} from "../civitai/import.ts";
 import type { hfRevision } from "../hf-access.ts";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { logger } from "../runtime/crash-log.ts";
-import { civitaiAvailability } from "./availability.js";
-import { splitCatalogueKey } from "./catalogue.js";
+import { civitaiAvailability } from "./availability.ts";
+import { splitCatalogueKey } from "./catalogue.ts";
 import { shareFamily } from "./offers.ts";
-import {
-  type CivitaiFile,
-  type CivitaiModel,
-  type CivitaiVersion,
-  civitaiLinks,
-} from "./sources.ts";
+import { type CivitaiModel, civitaiLinks } from "./sources.ts";
 
 type Source = {
   modelId?: number;
@@ -45,7 +45,7 @@ type CatalogueEntry = Record<string, unknown> & {
   baseModel?: string;
   file: string;
   sha256?: string;
-  source?: Source;
+  source?: Source | null;
 };
 type DownloadSpec = FileLocation & { id: string; label?: string; url: string; sourceUrl?: string };
 type Choice = {
@@ -175,11 +175,7 @@ export function civitaiUpdate(
     )
       return false;
     // Early-access releases aren't offered until anyone can download them.
-    const access = civitaiAvailability(
-      { ...item, modelId: model.id, model: shell },
-      filesOf(item)[0] || {},
-      { now },
-    );
+    const access = civitaiAvailability({ ...item, model: shell }, filesOf(item)[0] || {}, { now });
     return access.available || access.reason !== "early-access";
   });
   const describe = (version: CivitaiVersion, file: CivitaiFile): Choice => {
@@ -319,13 +315,13 @@ export function publicUpdate(item?: Update | null) {
 
 /**
  * The checker over one data folder. Dependencies are injected so tests run offline:
- *   catalogue                   library/catalogue.js store (entries, edit)
+ *   catalogue                   library/catalogue.ts store (entries, edit)
  *   installed()                 Set of installed catalogue keys
  *   verifyCopies(keys)          physical hash status for candidate keys (worker-models.ts)
  *   json(path)                  Civitai API; hfMetadata(repo) the repository's main revision
  *   familiesOf(baseModel)       family ids
- *   startDownload(spec)         library/downloads.js; downloads() model/downloads.js state
- *   inspect(want, {verify})     library/routes.js inspectInstalled
+ *   startDownload(spec)         library/downloads.ts; downloads() model/downloads.ts state
+ *   inspect(want, {verify})     library/routes.ts inspectInstalled
  *   repoint(from, to)           moves profiles from the old file to the new one: their names
  *   references({folder, file})  what still uses a file: ['Profile Flux Dev', …]
  *   removeFile(want)            removes an installed file (the worker model API), checking its hash

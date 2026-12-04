@@ -9,7 +9,7 @@ import { imageRecipe, readImageMetadata } from "../image-metadata.ts";
 import { maxUploadBytes, maxVideoBytes, readStreamUpload, saveUpload } from "../references.ts";
 import { muxMp4Audio } from "../video-previews.ts";
 import { storedResultSet } from "./records.ts";
-import { findGalleryItem } from "./store.js";
+import { findGalleryItem } from "./store.ts";
 
 type RedlibOptions = { fetch?: typeof fetch; stop?: AbortSignal };
 type RedlibImage = { path?: string; caption?: string };

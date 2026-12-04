@@ -14,7 +14,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
     capabilities: ["image", "video", "upscale", "models"],
   },
 ]);
-const store = await import("./account-store.js");
+const store = await import("./account-store.ts");
 const { readRuntimeDocument, writeRuntimeDocument } = await import("./persistence/runtime.ts");
 const dataDir = path.join(temporary, "data");
 const savedText = () => JSON.stringify(readRuntimeDocument(dataDir, "accounts"));
