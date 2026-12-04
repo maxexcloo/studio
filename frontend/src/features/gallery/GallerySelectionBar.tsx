@@ -235,21 +235,17 @@ export function GallerySelectionBar({
   const referenceModel = useReferenceModel();
   const references = useGalleryReference();
   const referenceImages = ready.filter((item) => item.type === "image");
-  // The images fill the free reference places of a model with room for them all, else the most
-  // room, and the composer opens; what didn't fit is said, and when none could go in, the
-  // selection stays.
   async function placeReferences() {
     setBusy("references");
     try {
       referenceModel.choose(referenceImages.length);
-      const added = await references.addAll(referenceImages);
-      if (!added.length) return settle(referenceImages.map((item) => item.id));
-      const left = referenceImages.length - added.length;
-      if (left)
+      const { placedIds, unplacedIds, full } = await references.addAll(referenceImages);
+      if (full)
         notifications.show({
-          message: `Left out ${plural(left, "image")}: the model has no room for more references.`,
+          message: `Left out ${plural(unplacedIds.length, "image")}: the model has no room for more references.`,
         });
-      settle();
+      settle(unplacedIds);
+      if (!placedIds.length || unplacedIds.length) return;
       const kind = galleryKind(location.pathname);
       if (kind) openComposer(kind, { returnToSource: true });
     } finally {

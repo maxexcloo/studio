@@ -397,7 +397,7 @@ test("Reference in Composer fills the model's free reference places in order @sh
     await page.getByRole("button", { name: `Select image: ${name} Study`, exact: true }).click();
   await page.getByRole("button", { name: "Reference in Composer", exact: true }).click();
   // Two places and no roomier model, so two of the three go in, one after the other.
-  await expect(page.getByRole("img", { name: /^Reference [12] · Inputs$/ })).toHaveCount(2);
+  await expect(page.getByRole("status")).toHaveText("1 Selected");
   expect(requested).toHaveLength(2);
   await expect(
     page.getByText("Left out 1 image: the model has no room for more references.", {

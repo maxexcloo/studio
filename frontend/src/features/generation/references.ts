@@ -329,21 +329,24 @@ export function useReferencePlacement(list: ReferenceList, composer = false) {
   ) {
     gallery.mutate({ item, chosen, onAdded });
   }
-  /** Places gallery items one after another while the draft has room; returns those placed. */
   async function addGalleryItems(items: GalleryReference[]) {
-    const added: GalleryReference[] = [];
+    const placedIds: string[] = [];
+    let full = false;
     for (const item of items) {
       const { get, profile } = latest.current;
-      if (!referenceRoom(get(), profile)) break;
+      if (!referenceRoom(get(), profile)) {
+        full = true;
+        break;
+      }
       try {
         await gallery.mutateAsync({ item });
       } catch {
         // The MutationCache reports it; the rest stay unplaced.
         break;
       }
-      added.push(item);
+      placedIds.push(item.id);
     }
-    return added;
+    return { placedIds, unplacedIds: items.slice(placedIds.length).map(({ id }) => id), full };
   }
   return {
     place,
