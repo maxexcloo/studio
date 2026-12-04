@@ -11,19 +11,22 @@ interface MediaTransfer {
   href: string;
   download: string;
 }
-function canShareMedia(type: "image" | "video") {
+function canShareFiles(files: File[]) {
   if (!window.isSecureContext || !navigator.share || !navigator.canShare) return false;
   try {
-    return navigator.canShare({
-      files: [
-        new File([new Uint8Array([0])], type === "video" ? "studio.mp4" : "studio.png", {
-          type: type === "video" ? "video/mp4" : "image/png",
-        }),
-      ],
-    });
+    return navigator.canShare({ files });
   } catch {
     return false;
   }
+}
+
+export function canShareMedia(type: "image" | "video") {
+  const video = type === "video";
+  return canShareFiles([
+    new File([new Uint8Array([0])], video ? "studio.mp4" : "studio.png", {
+      type: video ? "video/mp4" : "image/png",
+    }),
+  ]);
 }
 function ownMediaUrl(href: string) {
   const url = new URL(href, location.href);
@@ -48,21 +51,19 @@ export async function prepareMediaShare(target: MediaTransfer, signal?: AbortSig
   const blob = await mediaBlob(target, signal);
   return new File([blob], target.download, { type: blob.type });
 }
-/** The file must already be prepared: native sharing requires the current user gesture. */
-async function sharePreparedMedia(
-  file: File,
-  target: MediaTransfer,
-): Promise<"shared" | "cancelled" | "downloaded"> {
+/** The files must already be prepared: native sharing requires the current user gesture. */
+export async function shareMediaFiles(
+  files: File[],
+): Promise<"shared" | "cancelled" | "unavailable"> {
   try {
-    if (navigator.share && navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file] });
+    if (canShareFiles(files)) {
+      await navigator.share({ files });
       return "shared";
     }
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") return "cancelled";
   }
-  downloadMedia(target);
-  return "downloaded";
+  return "unavailable";
 }
 /**
  * Download and Share for one result. Phones prepare the share file while `active`
@@ -108,9 +109,10 @@ export function useMediaTransfer(item: MediaItem, active: boolean) {
     }
     setSharing(true);
     try {
-      const result = await sharePreparedMedia(file, download);
-      if (result === "downloaded")
+      if ((await shareMediaFiles([file])) === "unavailable") {
+        downloadMedia(download);
         notifications.show({ message: "Sharing is unavailable. Download started." });
+      }
     } catch (error) {
       failure(error);
     } finally {

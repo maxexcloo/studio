@@ -27,7 +27,7 @@ import { DeleteMediaDialog } from "./DeleteMediaDialog";
 import { mediaDownload } from "./download";
 import { itemAction, itemActionGroups, namedItemActions } from "./itemActions";
 import { useActionProfile } from "./mediaProfiles";
-import { prepareMediaShare } from "./mediaShare";
+import { canShareMedia, prepareMediaShare, shareMediaFiles } from "./mediaShare";
 import { finished } from "./MediaTile";
 import { galleryKey } from "./queries";
 import { RecreateOnDialog } from "./RecreateOnDialog";
@@ -175,21 +175,25 @@ export function GallerySelectionBar({
     },
   });
   // Native sharing needs the tap itself, so the files are prepared first, as for one result.
+  const canShare =
+    phone &&
+    ready.length <= shareLimit &&
+    [...new Set(ready.map(({ type }) => type))].every(canShareMedia);
   const shareKey = ready.map((item) => item.id).join("\n");
   const [shareFiles, setShareFiles] = useState<{ key: string; files: File[] } | null>(null);
   const prepared = shareFiles?.key === shareKey ? shareFiles.files : null;
   const prepare = useMutation({
-    mutationFn: () => Promise.all(ready.map((item) => prepareMediaShare(mediaDownload(item)))),
-    onSuccess: (files) => setShareFiles({ key: shareKey, files }),
+    mutationFn: async () => ({
+      key: shareKey,
+      files: await Promise.all(ready.map((item) => prepareMediaShare(mediaDownload(item)))),
+    }),
+    onSuccess: setShareFiles,
   });
   async function share() {
     if (!prepared) return prepare.mutate();
-    try {
-      await navigator.share({ files: prepared });
-      settle();
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) failure(error);
-    }
+    const result = await shareMediaFiles(prepared);
+    if (result === "shared") settle();
+    if (result === "unavailable") download.mutate();
   }
   async function retrySelected() {
     setBusy("retry");
@@ -371,7 +375,7 @@ export function GallerySelectionBar({
       }),
     // Phones that share natively offer Download and Share; elsewhere Share is Download itself.
     ready.length > 0 &&
-      (phone && typeof navigator.share === "function"
+      (canShare
         ? itemAction("share", {
             loading: download.isPending || prepare.isPending,
             menu: [
@@ -387,7 +391,7 @@ export function GallerySelectionBar({
                   id: "share-file",
                   label: "Share",
                   icon: icons.share,
-                  disabled: !ready.length || ready.length > shareLimit || prepare.isPending,
+                  disabled: prepare.isPending || download.isPending,
                   keepOpen: !prepared,
                   onClick: () => void share(),
                 },
