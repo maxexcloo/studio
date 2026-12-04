@@ -1,3 +1,4 @@
+import { ActionIcon, Button, Group, Text, Tooltip } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useInfiniteQuery, useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -16,19 +17,25 @@ import {
   civitaiPeriods,
   civitaiRatings,
   civitaiSearch,
+  civitaiSiteUrl,
   civitaiViewKind,
   civitaiViews,
   maxCivitaiBaseModels,
 } from "../../../../shared/civitai";
+import { failure } from "../../api";
 import { BrowserFrame } from "../../ui/BrowserFrame";
 import { type BrowserView, BrowserViewMenu } from "../../ui/BrowserViewMenu";
 import { compareNames } from "../../ui/DataTable";
+import { icons } from "../../ui/icons";
 import { ScrollingSegments } from "../../ui/ScrollingSegments";
 import { SearchInput } from "../../ui/SearchInput";
 import { FilterChoices, FilterPopover } from "../../ui/SectionToolbar";
 import { usePhone } from "../../ui/usePhone";
 import { ViewMenu } from "../../ui/ViewMenu";
 import { useAccount, useIsAdmin } from "../auth/AccountGate";
+import { useGalleryUpload } from "../gallery/GalleryImport";
+import { useGalleryColumns } from "../gallery/useGalleryLayout";
+import { ZoomSlider } from "../gallery/ZoomSlider";
 import { preferencesQuery } from "../settings/accountPreferences";
 import { CivitaiBookmarks } from "./CivitaiBookmarks";
 import { CivitaiGrid } from "./CivitaiGrid";
@@ -44,11 +51,11 @@ import {
 } from "./queries";
 import { useCivitaiLink, useCivitaiViews } from "./useCivitaiLink";
 
+import classes from "./Civitai.module.css";
+
 const typeLabel = (value: string) =>
   civitaiModelTypes.find((type) => type.value === value)?.label.replace(/s$/, "") ?? value;
 const count = new Intl.NumberFormat(undefined, { notation: "compact" });
-/** Models search their names; images and videos can only be found by their creator. */
-const searched = (page: CivitaiSearch) => (page.view === "models" ? page.query : page.username);
 const choices = (sorts: string[]) => sorts.map((sort) => ({ value: sort, label: sort }));
 /** Civitai's periods cover every sort. */
 const timed = () => true;
@@ -149,29 +156,53 @@ function Browser({
     setTrail((pages) => [...pages, page]);
     setAhead((pages) => pages.slice(1));
   };
-  const [text, setText] = useState(searched(search));
-  const [textFor, setTextFor] = useState(searched(search));
-  if (searched(search) !== textFor) {
-    setTextFor(searched(search));
-    setText(searched(search));
-  }
-  const [typed] = useDebouncedValue(text.trim(), 500);
-  useEffect(() => {
-    if (page.view === "model" || typed !== text.trim() || typed === searched(page)) return;
-    onPage(
-      page.view === "models"
-        ? // Starting or ending a search opens it in its own view.
-          {
-            ...page,
-            ...(Boolean(typed) !== Boolean(page.query) && views[typed ? "search" : "models"]),
-            query: typed,
-          }
-        : typed
-          ? { ...page, username: typed, sort: "Newest", period: "AllTime" }
-          : { ...page, ...views[page.view], username: "" },
+  const zoom = useGalleryColumns("civitai");
+  const [text, setText] = useState<string>();
+  const local = text ?? search.prompt;
+  const needle = local.trim().toLowerCase();
+  const searchProvider = () => {
+    const term = local.trim();
+    if (!term) return;
+    follow(
+      search.view === "models"
+        ? { ...search, ...(!search.query && views.search), query: term, prompt: "" }
+        : { ...search, username: term, sort: "Newest", period: "AllTime", prompt: "" },
     );
-  }, [typed, text, page, onPage, views]);
-  const [opened, setOpened] = useState<CivitaiImage>();
+    setText("");
+  };
+  const [selection, setSelection] = useState<{ listing: string; ids: Set<number> }>();
+  const results = civitaiPath(search);
+  const selected = selection?.listing === results ? selection.ids : undefined;
+  const upload = useGalleryUpload(() => {});
+  const [importing, setImporting] = useState(false);
+  const toggle = (id: number) => {
+    const ids = new Set(selected);
+    if (ids.has(id)) ids.delete(id);
+    else ids.add(id);
+    setSelection({ listing: results, ids });
+  };
+  const importSelected = async () => {
+    if (!selected?.size || importing) return;
+    setImporting(true);
+    const failed = new Set<number>();
+    for (const id of selected) {
+      try {
+        const result = await upload.link.mutateAsync(civitaiSiteUrl(`/images/${id}`));
+        if (!result.imported || result.failed?.length) failed.add(id);
+      } catch {
+        failed.add(id);
+      }
+    }
+    if (failed.size) failure(`Couldn't import ${failed.size} of ${selected.size} selected items.`);
+    setSelection((current) =>
+      current?.ids === selected
+        ? failed.size
+          ? { listing: results, ids: failed }
+          : undefined
+        : current,
+    );
+    setImporting(false);
+  };
 
   const baseModels =
     useQuery({ ...civitaiEnumsQuery, enabled: page.view !== "model" }).data?.baseModels ?? [];
@@ -205,16 +236,6 @@ function Browser({
         data={[String(search.modelVersionId)]}
         value={String(search.modelVersionId)}
         onChange={(version) => change({ modelVersionId: version ? Number(version) : undefined })}
-      />
-    ),
-    search.view !== "models" && (
-      <ListingSearch
-        key="prompt"
-        label="Search Loaded Media"
-        placeholder="Prompts or tags"
-        value={search.prompt}
-        maxLength={200}
-        onChange={(prompt) => change({ prompt })}
       />
     ),
     <FilterChoices
@@ -273,6 +294,7 @@ function Browser({
     (phone ? (
       <ViewMenu
         label="Civitai View"
+        compact
         value={search.view}
         groups={[civitaiViews]}
         onChange={switchView}
@@ -302,7 +324,8 @@ function Browser({
   );
   return (
     <BrowserFrame
-      title="Browse Civitai"
+      title="Civitai"
+      history
       onBack={trail.length || page.view === "model" ? back : undefined}
       onForward={ahead[0] && (() => forward(ahead[0]))}
       onHome={
@@ -315,48 +338,91 @@ function Browser({
         page.view === "model"
           ? undefined
           : {
-              label: search.view === "models" ? "Search Civitai" : "Search Creators",
-              value: text,
+              label: "Search Loaded Results",
+              value: local,
               onChange: setText,
+              provider: { label: "Search Civitai", onSearch: searchProvider },
             }
       }
+      headerActions={
+        <>
+          {bookmarks}
+          {page.view !== "model" && (
+            <>
+              <BrowserViewMenu
+                label="View"
+                sorts={sorts}
+                periods={civitaiPeriods}
+                timed={timed}
+                value={search}
+                onChange={({ sort, period }) => {
+                  remember(civitaiViewKind(search), { sort, period });
+                  change({ sort, period });
+                }}
+              />
+              <FilterPopover
+                label="Filter Civitai"
+                count={civitaiFilterCount(search)}
+                onClear={() =>
+                  onPage(
+                    civitaiSearch(search.view, {
+                      query: search.query,
+                      sort: search.sort,
+                      period: search.period,
+                      username: search.username,
+                    }),
+                  )
+                }
+              >
+                {filters}
+              </FilterPopover>
+            </>
+          )}
+        </>
+      }
       actions={
-        page.view === "model" ? (
-          bookmarks
+        page.view !== "model" &&
+        (selected ? (
+          <Group gap="xs" wrap="nowrap" aria-label="Civitai Selection">
+            <ActionIcon
+              aria-label="Exit Selection"
+              variant="subtle"
+              color="gray"
+              disabled={importing}
+              onClick={() => setSelection(undefined)}
+            >
+              <icons.clear size={18} />
+            </ActionIcon>
+            <Text size="sm" fw={500} role="status" style={{ whiteSpace: "nowrap" }}>
+              {selected.size} Selected
+            </Text>
+            <Button
+              size="compact-sm"
+              disabled={importing || !selected.size}
+              onClick={() => void importSelected()}
+            >
+              Import
+            </Button>
+          </Group>
         ) : (
           <>
-            <BrowserViewMenu
-              label="View"
-              sorts={sorts}
-              periods={civitaiPeriods}
-              timed={timed}
-              value={search}
-              onChange={({ sort, period }) => {
-                remember(civitaiViewKind(search), { sort, period });
-                change({ sort, period });
-              }}
-            />
-            <FilterPopover
-              label="Filter Civitai"
-              compact
-              count={civitaiFilterCount(search)}
-              onClear={() =>
-                onPage(
-                  civitaiSearch(search.view, {
-                    query: search.query,
-                    sort: search.sort,
-                    period: search.period,
-                    username: search.username,
-                  }),
-                )
-              }
-            >
-              {filters}
-            </FilterPopover>
-            {bookmarks}
+            <ZoomSlider {...zoom} className={classes.tileZoom} />
+            {admin && page.view !== "models" && (
+              <Tooltip label="Select Items">
+                <ActionIcon
+                  aria-label="Select Items"
+                  variant="subtle"
+                  color="gray"
+                  onClick={() => setSelection({ listing: results, ids: new Set() })}
+                >
+                  <icons.select size={18} />
+                </ActionIcon>
+              </Tooltip>
+            )}
           </>
-        )
+        ))
       }
+      busy={importing}
       onRefresh={() => void client.refetchQueries({ queryKey: shown })}
       refreshing={refreshing}
       onClose={onClose}
@@ -364,19 +430,24 @@ function Browser({
       {page.view === "model" ? (
         <CivitaiModel key={page.id} page={page} admin={admin} onPage={followRelated} />
       ) : page.view === "models" ? (
-        <Models page={page} positions={positions.current} onPage={follow} />
+        <Models
+          page={page}
+          needle={needle}
+          columns={zoom.columns}
+          positions={positions.current}
+          onPage={follow}
+        />
       ) : (
-        <Media page={page} positions={positions.current} onOpen={setOpened} />
-      )}
-      {opened && (
-        <CivitaiMedia
-          item={opened}
+        <Media
+          page={page}
+          needle={needle}
+          columns={zoom.columns}
+          positions={positions.current}
+          selected={selected}
+          importing={importing}
+          onToggle={toggle}
           admin={admin}
-          onPage={(next) => {
-            setOpened(undefined);
-            followRelated(next);
-          }}
-          onClose={() => setOpened(undefined)}
+          onPage={followRelated}
         />
       )}
     </BrowserFrame>
@@ -385,10 +456,14 @@ function Browser({
 
 function Models({
   page,
+  needle,
+  columns,
   positions,
   onPage,
 }: {
   page: CivitaiSearch;
+  needle: string;
+  columns: number;
   positions: Map<string, number>;
   onPage: (page: CivitaiPage) => void;
 }) {
@@ -400,14 +475,28 @@ function Models({
     ...(listing.data?.pages.flatMap(({ items }) =>
       items.filter(({ id }) => !installedIds.has(id)),
     ) ?? []),
-  ];
+  ].filter(
+    (model) =>
+      !needle ||
+      [model.name, model.creator, model.baseModel, typeLabel(model.type)].some((value) =>
+        value?.toLowerCase().includes(needle),
+      ),
+  );
   return (
     <CivitaiGrid
       label="Models"
+      columns={columns}
+      manualPaging={Boolean(needle)}
       listing={listing}
       results={civitaiPath(page)}
       positions={positions}
-      empty={page.query || civitaiFilterCount(page) ? "No matching models." : "No models."}
+      empty={
+        needle
+          ? "No matches in loaded results."
+          : page.query || civitaiFilterCount(page)
+            ? "No matching models."
+            : "No models."
+      }
       tiles={items.map((model) => ({
         key: model.id,
         label: model.name,
@@ -429,46 +518,82 @@ function Models({
 
 function Media({
   page,
+  needle,
+  columns,
   positions,
-  onOpen,
+  selected,
+  importing,
+  onToggle,
+  admin,
+  onPage,
 }: {
   page: CivitaiSearch;
+  needle: string;
+  columns: number;
   positions: Map<string, number>;
-  onOpen: (item: CivitaiImage) => void;
+  selected?: Set<number>;
+  importing: boolean;
+  onToggle: (id: number) => void;
+  admin: boolean;
+  onPage: (page: CivitaiPage) => void;
 }) {
   const listing = useInfiniteQuery(civitaiListingQuery<CivitaiImage>(page));
-  const needle = page.prompt.trim().toLowerCase();
   const loaded = listing.data?.pages.flatMap((result) => result.items) ?? [];
   const items = needle
     ? loaded.filter((item) =>
-        [item.recipe?.prompt, ...(item.tags ?? []).map(({ name }) => name)].some((value) =>
-          value?.toLowerCase().includes(needle),
-        ),
+        [
+          item.creator,
+          item.baseModel,
+          item.recipe?.prompt,
+          ...(item.tags ?? []).map(({ name }) => name),
+        ].some((value) => value?.toLowerCase().includes(needle)),
       )
     : loaded;
   const label = page.view === "videos" ? "Videos" : "Images";
+  const [openId, setOpenId] = useState<number>();
+  const opened = items.findIndex(({ id }) => id === openId);
+  const previous = items[opened - 1];
+  const next = items[opened + 1];
   return (
-    <CivitaiGrid
-      label={label}
-      listing={listing}
-      results={civitaiPath(page)}
-      positions={positions}
-      manualPaging={Boolean(needle)}
-      empty={
-        needle
-          ? "No matches in loaded results."
-          : page.username || civitaiFilterCount(page)
-            ? `No matching ${label.toLowerCase()}.`
-            : `No ${label.toLowerCase()}.`
-      }
-      tiles={items.map((item) => ({
-        key: item.id,
-        label: `${label.slice(0, -1)} by ${item.creator || "Unknown"}`,
-        picture: item,
-        title: item.creator || "Unknown",
-        detail: [item.baseModel, `${count.format(item.likes)} ♥`].filter(Boolean).join(" · "),
-      }))}
-      onOpen={(index) => onOpen(items[index])}
-    />
+    <>
+      <CivitaiGrid
+        label={label}
+        columns={columns}
+        listing={listing}
+        results={civitaiPath(page)}
+        positions={positions}
+        manualPaging={Boolean(needle)}
+        empty={
+          needle
+            ? "No matches in loaded results."
+            : page.username || civitaiFilterCount(page)
+              ? `No matching ${label.toLowerCase()}.`
+              : `No ${label.toLowerCase()}.`
+        }
+        tiles={items.map((item) => ({
+          key: item.id,
+          label: `${label.slice(0, -1)} by ${item.creator || "Unknown"}`,
+          picture: item,
+          title: item.creator || "Unknown",
+          detail: [item.baseModel, `${count.format(item.likes)} ♥`].filter(Boolean).join(" · "),
+        }))}
+        selected={selected}
+        selectingDisabled={importing}
+        onOpen={(index) => (selected ? onToggle(items[index].id) : setOpenId(items[index].id))}
+      />
+      {opened >= 0 && (
+        <CivitaiMedia
+          item={items[opened]}
+          admin={admin}
+          onPrevious={previous && (() => setOpenId(previous.id))}
+          onNext={next && (() => setOpenId(next.id))}
+          onPage={(target) => {
+            setOpenId(undefined);
+            onPage(target);
+          }}
+          onClose={() => setOpenId(undefined)}
+        />
+      )}
+    </>
   );
 }

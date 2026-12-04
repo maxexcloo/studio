@@ -47,7 +47,7 @@ export function BrowserViewMenu({
       : []),
   ];
   return (
-    <Menu position="top-end" width={menuWidth}>
+    <Menu position="bottom-end" width={menuWidth}>
       <PopupTooltip label={`${label}: ${shown}`}>
         <Menu.Target>
           {phone ? (

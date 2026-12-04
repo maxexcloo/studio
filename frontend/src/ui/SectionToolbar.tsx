@@ -190,20 +190,17 @@ export function FilterChoices(
 }
 
 /**
- * A toolbar's Filter: its button, counting the filters on, opens their choices with Clear. In an
- * action bar (`compact`) the button is an icon and ▾, and the choices open above it.
+ * A toolbar's Filter button counts the active filters and opens the choices with Clear.
  */
 export function FilterPopover({
   label,
   count,
   onClear,
-  compact = false,
   children,
 }: {
   label: string;
   count: number;
   onClear?: () => void;
-  compact?: boolean;
   children: ReactNode;
 }) {
   const phone = usePhone();
@@ -212,10 +209,10 @@ export function FilterPopover({
     <ChipPopup
       title={label}
       floating
-      tooltip={phone || compact}
+      tooltip={phone}
       opened={filtering}
       onOpenedChange={setFiltering}
-      position={compact ? "top-end" : "bottom-end"}
+      position="bottom-end"
       onClear={onClear}
       clearDisabled={!count}
       target={
@@ -223,7 +220,6 @@ export function FilterPopover({
           label={label}
           count={count}
           opened={filtering}
-          compact={compact}
           onClick={() => setFiltering(!filtering)}
         />
       }

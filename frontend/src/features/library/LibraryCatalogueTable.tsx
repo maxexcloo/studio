@@ -201,7 +201,7 @@ export function LibraryCatalogueTable({
             <>
               {onBrowse && (
                 <ToolbarAction
-                  label="Browse Civitai"
+                  label="Civitai"
                   icon={icons.browse}
                   variant="default"
                   onClick={onBrowse}

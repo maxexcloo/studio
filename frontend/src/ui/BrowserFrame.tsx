@@ -1,6 +1,7 @@
 import {
   ActionIcon,
   Box,
+  Button,
   FocusTrap,
   Group,
   Modal,
@@ -12,6 +13,7 @@ import { ChevronLeft, ChevronRight, Home, Search } from "lucide-react";
 import {
   type ComponentPropsWithRef,
   type ReactNode,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -38,7 +40,8 @@ export function BrowserFrame({
   onBack,
   onForward,
   onHome,
-  dockActions = false,
+  history = false,
+  onClearanceChange,
   search,
   headerActions,
   actions,
@@ -55,13 +58,13 @@ export function BrowserFrame({
   onBack?: () => void;
   onForward?: () => void;
   onHome?: () => void;
-  dockActions?: boolean;
+  history?: boolean;
+  onClearanceChange?: (room: number) => void;
   search?: {
     label: string;
     value: string;
     onChange: (value: string) => void;
-    /** Enter runs the search, where typing alone doesn't. */
-    onSubmit?: () => void;
+    provider: { label: string; onSearch: () => void; submitOnEnter?: boolean };
   };
   headerActions?: ReactNode;
   actions?: ReactNode;
@@ -85,16 +88,22 @@ export function BrowserFrame({
     (focused?.matches("input") && header.current?.contains(focused)) ||
     (focused?.matches("iframe") && body.current?.contains(focused));
   // The room the floating controls need: the taller one and its margin each side.
-  const [rooms, setRooms] = useState<Record<string, number>>({});
-  const room = Math.max(0, ...Object.values(rooms));
-  const [measureRefresh, measureActions] = useMemo(
+  const [rooms, setRooms] = useState<Record<string, { height: number; width: number }>>({});
+  const room = Math.max(0, ...Object.values(rooms).map(({ height }) => height));
+  useEffect(() => onClearanceChange?.(room), [onClearanceChange, room]);
+  const [measureNavigation, measureActions] = useMemo(
     () =>
-      ["refresh", "actions"].map((key) => (element: HTMLElement | null) => {
+      ["navigation", "actions"].map((key) => (element: HTMLElement | null) => {
         if (!element) return;
         const measure = () => {
           const height =
             element.offsetHeight + 2 * parseFloat(getComputedStyle(element).marginBottom);
-          setRooms((last) => (last[key] === height ? last : { ...last, [key]: height }));
+          const width = element.offsetWidth;
+          setRooms((last) =>
+            last[key]?.height === height && last[key]?.width === width
+              ? last
+              : { ...last, [key]: { height, width } },
+          );
         };
         measure();
         const observer = new ResizeObserver(measure);
@@ -106,28 +115,42 @@ export function BrowserFrame({
       }),
     [],
   );
+  const submit = () => {
+    if (!search?.value.trim()) return;
+    search.provider.onSearch();
+    setSearching(undefined);
+  };
   const field = search && (
     <Box
       component="form"
       role="search"
       flex={1}
       miw={0}
-      maw={phone ? undefined : 320}
+      maw={phone ? undefined : 360}
       onSubmit={(event) => {
         event.preventDefault();
-        search.onSubmit?.();
-        setSearching(undefined);
+        if (search.provider.submitOnEnter) submit();
+        else if (phone) setSearching(undefined);
+        else header.current?.querySelector("input")?.blur();
       }}
     >
       <SearchInput
         aria-label={search.label}
         placeholder={search.label}
-        enterKeyHint="search"
+        enterKeyHint={search.provider.submitOnEnter ? "search" : "done"}
         autoFocus={searchOpen}
         value={search.value}
         onChange={(event) => search.onChange(event.currentTarget.value)}
         onClear={() => search.onChange("")}
         onClose={phone ? () => setSearching(undefined) : undefined}
+        rightSectionWidth={search.value.trim() ? 132 : undefined}
+        endAction={
+          search.value.trim() && (
+            <Button type="button" size="compact-xs" variant="subtle" onClick={submit}>
+              {search.provider.label}
+            </Button>
+          )
+        }
         data-mantine-stop-propagation
         onKeyDown={(event) => {
           if (event.key !== "Escape") return;
@@ -177,38 +200,13 @@ export function BrowserFrame({
         <FocusTrap.InitialFocus />
         <Modal.Header ref={header}>
           <Modal.Title className={classes.title}>
-            {phone && (where || onBack || searchOpen) ? (
-              <VisuallyHidden>{title}</VisuallyHidden>
-            ) : (
-              title
-            )}
+            {searchOpen ? <VisuallyHidden>{title}</VisuallyHidden> : title}
           </Modal.Title>
           {searchOpen ? (
             field
           ) : (
             <>
-              <Group gap="xs" wrap="nowrap" flex={1} miw={0}>
-                {(
-                  [
-                    ["Back", ChevronLeft, onBack],
-                    ["Forward", ChevronRight, onForward],
-                    ["Home", Home, onHome],
-                  ] as const
-                ).map(
-                  ([label, Icon, action]) =>
-                    action && (
-                      <Tooltip key={label} label={label}>
-                        <ActionIcon
-                          variant="subtle"
-                          color="gray"
-                          aria-label={label}
-                          onClick={action}
-                        >
-                          <Icon size={18} />
-                        </ActionIcon>
-                      </Tooltip>
-                    ),
-                )}
+              <Group className={classes.where} gap="xs" wrap="nowrap" flex={1} miw={0}>
                 {where}
               </Group>
               {search &&
@@ -228,41 +226,57 @@ export function BrowserFrame({
                 ))}
             </>
           )}
-          {headerActions}
+          {!searchOpen && headerActions}
           <Modal.CloseButton disabled={busy} aria-label="Close" ms={0} />
         </Modal.Header>
-        <Modal.Body ref={body} style={{ ["--studio-browser-room" as string]: `${room}px` }}>
+        <Modal.Body
+          ref={body}
+          style={{
+            ["--studio-browser-room" as string]: `${room}px`,
+            ["--studio-browser-navigation-width" as string]: `${rooms.navigation?.width ?? 0}px`,
+          }}
+        >
           {children}
-          <div className={dockActions ? classes.dock : classes.controls}>
-            {onRefresh && (
-              <ActionBarSurface
-                ref={dockActions ? undefined : measureRefresh}
-                aria-label="Refresh"
-                className={classes.refresh}
-              >
-                <Tooltip label="Refresh">
-                  <ActionIcon
-                    variant="subtle"
-                    color="gray"
-                    aria-label="Refresh"
-                    disabled={refreshing}
-                    onClick={onRefresh}
-                  >
-                    <icons.refresh size={18} />
-                  </ActionIcon>
-                </Tooltip>
-              </ActionBarSurface>
-            )}
-            {actions && (
-              <ActionBarSurface
-                ref={dockActions ? undefined : measureActions}
-                aria-label={`${title} Actions`}
-                className={classes.actions}
-              >
-                {actions}
-              </ActionBarSurface>
-            )}
-          </div>
+          {(history || onHome || onRefresh) && (
+            <ActionBarSurface
+              ref={measureNavigation}
+              aria-label="Navigation"
+              className={classes.navigation}
+            >
+              {(
+                [
+                  [history, "Back", ChevronLeft, onBack, false],
+                  [history, "Forward", ChevronRight, onForward, false],
+                  [Boolean(onHome), "Home", Home, onHome, false],
+                  [Boolean(onRefresh), "Refresh", icons.refresh, onRefresh, refreshing],
+                ] as const
+              ).map(
+                ([visible, label, Icon, action, disabled]) =>
+                  visible && (
+                    <Tooltip key={label} label={label}>
+                      <ActionIcon
+                        variant="subtle"
+                        color="gray"
+                        aria-label={label}
+                        disabled={!action || disabled}
+                        onClick={action}
+                      >
+                        <Icon size={18} />
+                      </ActionIcon>
+                    </Tooltip>
+                  ),
+              )}
+            </ActionBarSurface>
+          )}
+          {actions && (
+            <ActionBarSurface
+              ref={measureActions}
+              aria-label={`${title} Actions`}
+              className={classes.actions}
+            >
+              {actions}
+            </ActionBarSurface>
+          )}
         </Modal.Body>
       </Modal.Content>
     </Modal.Root>

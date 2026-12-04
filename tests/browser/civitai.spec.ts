@@ -131,7 +131,7 @@ test("Civitai base models stop at the supported filter limit @shared", async ({ 
     .toBe(true);
 });
 
-test("Browse Civitai searches and filters models, opens one and installs a version through Library", async ({
+test("Civitai searches and filters models, opens one and installs a version through Library", async ({
   page,
 }) => {
   await fixtures(page);
@@ -143,20 +143,23 @@ test("Browse Civitai searches and filters models, opens one and installs a versi
   });
   await page.goto("/images");
   await page.getByRole("button", { name: "Import", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Browse Civitai…", exact: true }).click();
-  const browser = page.getByRole("dialog", { name: "Browse Civitai" });
+  await page.getByRole("menuitem", { name: "Civitai…", exact: true }).click();
+  const browser = page.getByRole("dialog", { name: "Civitai" });
   await expect(browser.getByRole("button", { name: "Ink Wash" })).toBeVisible();
   // The browser's page is its link, so the listing survives a reload.
   await expect(page).toHaveURL(/civitai=%2Fmodels/);
 
-  const search = browser.getByRole("textbox", { name: "Search Civitai" });
+  const search = browser.getByRole("textbox", { name: "Search Loaded Results" });
   if (!(await search.isVisible()))
-    await browser.getByRole("button", { name: "Search Civitai" }).click();
+    await browser.getByRole("button", { name: "Search Loaded Results" }).click();
+  await search.fill("unrelated");
+  await expect(browser.getByText("No matches in loaded results.")).toBeVisible();
+  expect(asked.every((path) => !path.includes("query="))).toBe(true);
   await search.fill("ink");
-  // A search opens in its own remembered view, over all time by default.
+  await expect(browser.getByRole("button", { name: "Ink Wash" })).toBeVisible();
+  await browser.getByRole("button", { name: "Search Civitai", exact: true }).click();
+  // The provider search opens in its own remembered view, over all time by default.
   await expect.poll(() => asked.at(-1)).toBe("/models?query=ink&period=AllTime");
-  // A phone's open search fills the bar; leaving it keeps the query.
-  await search.press("Escape");
   await browser.getByRole("button", { name: "Filter Civitai" }).click();
   await page.getByRole("group", { name: "Type" }).getByText("LoRAs").click();
   await expect.poll(() => asked.at(-1)).toBe("/models?query=ink&types=LORA&period=AllTime");
@@ -173,30 +176,29 @@ test("Browse Civitai searches and filters models, opens one and installs a versi
     .toEqual({ url: "https://civitai.com/models/7?modelVersionId=70" });
   await page.reload();
   await expect(
-    page.getByRole("dialog", { name: "Browse Civitai" }).getByRole("heading", { name: "Ink Wash" }),
+    page.getByRole("dialog", { name: "Civitai" }).getByRole("heading", { name: "Ink Wash" }),
   ).toBeVisible();
   expect(asked.filter((path) => path === "/models/7?rating=1")).toHaveLength(2);
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(
-    page.getByRole("dialog", { name: "Browse Civitai" }).getByRole("button", { name: "Ink Wash" }),
+    page.getByRole("dialog", { name: "Civitai" }).getByRole("button", { name: "Ink Wash" }),
   ).toBeVisible();
 });
 
-test("Browse Civitai's videos open in a player and Recreate loads the prompt into the composer", async ({
+test("Civitai's videos open in a player and Recreate loads the prompt into the composer", async ({
   page,
 }) => {
   await fixtures(page);
   const asked = await civitai(page);
   await page.goto("/images?" + new URLSearchParams({ civitai: "/videos" }));
-  const browser = page.getByRole("dialog", { name: "Browse Civitai" });
+  const browser = page.getByRole("dialog", { name: "Civitai" });
   const tile = browser.getByRole("button", { name: "Video by painter" });
   await expect(tile).toBeVisible();
   expect(asked).toContain("/videos");
-  // Civitai finds videos only by their creator.
   await expect(
     browser
-      .getByRole("textbox", { name: "Search Creators" })
-      .or(browser.getByRole("button", { name: "Search Creators" })),
+      .getByRole("textbox", { name: "Search Loaded Results" })
+      .or(browser.getByRole("button", { name: "Search Loaded Results" })),
   ).toBeVisible();
   // Tiles show a still frame; only the opened video plays.
   await expect(browser.locator("video")).toHaveCount(0);
@@ -204,17 +206,17 @@ test("Browse Civitai's videos open in a player and Recreate loads the prompt int
   const viewer = page.getByRole("dialog", { name: "Video by painter" });
   await expect(viewer.locator("video")).toHaveCount(1);
   await viewer.getByRole("button", { name: "Recreate", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Browse Civitai" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Civitai" })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     "a heron in ink wash",
   );
 });
 
-test("Browse Civitai recreates a promptless image with AI @shared", async ({ page }) => {
+test("Civitai recreates a promptless image with AI @shared", async ({ page }) => {
   await fixtures(page);
   const asked = await civitai(page, { missingPrompt: true });
   await page.goto("/images?" + new URLSearchParams({ civitai: "/images" }));
-  const browser = page.getByRole("dialog", { name: "Browse Civitai" });
+  const browser = page.getByRole("dialog", { name: "Civitai" });
   await browser.getByRole("button", { name: "Image by painter" }).click();
   const viewer = page.getByRole("dialog", { name: "Image by painter" });
   await viewer.getByRole("button", { name: "Recreate with AI" }).click();
@@ -261,8 +263,8 @@ test("Library › LoRAs shows the new catalogue entry after a Civitai import @sh
   await chooseView(page, "LoRAs", "Available");
   const library = page.getByRole("dialog", { name: "Library" });
   await expect(library.getByText("Detail LoRA", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Browse Civitai", exact: true }).click();
-  const browser = page.getByRole("dialog", { name: "Browse Civitai" });
+  await page.getByRole("button", { name: "Civitai", exact: true }).click();
+  const browser = page.getByRole("dialog", { name: "Civitai" });
   await browser.getByRole("button", { name: "Ink Wash", exact: true }).click();
   expect(asked).toContain("/models?types=LORA");
   await browser.getByRole("button", { name: "Install (2.5 MB)" }).click();
@@ -276,7 +278,7 @@ test("A model's creator is bookmarked, opened from Lists and removed there", asy
   const { preferences } = await fixtures(page);
   await civitai(page);
   await page.goto("/images?" + new URLSearchParams({ civitai: "/models/7" }));
-  const browser = page.getByRole("dialog", { name: "Browse Civitai" });
+  const browser = page.getByRole("dialog", { name: "Civitai" });
   const bookmark = browser.getByRole("button", { name: "Bookmark painter's Models" });
   await bookmark.click();
   await expect(bookmark).toHaveAttribute("aria-pressed", "true");
@@ -296,13 +298,13 @@ test("A model's creator is bookmarked, opened from Lists and removed there", asy
   await expect(bookmark).toHaveAttribute("aria-pressed", "false");
 });
 
-test("Browse Civitai opens each listing in its remembered view and refreshes it @shared", async ({
+test("Civitai opens each listing in its remembered view and refreshes it @shared", async ({
   page,
 }) => {
   await fixtures(page);
   const asked = await civitai(page);
   await page.goto("/images?" + new URLSearchParams({ civitai: "/models" }));
-  const browser = page.getByRole("dialog", { name: "Browse Civitai" });
+  const browser = page.getByRole("dialog", { name: "Civitai" });
   await expect(browser.getByRole("button", { name: "Ink Wash" })).toBeVisible();
   await browser.getByRole("button", { name: "View", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Newest" }).click();
@@ -344,9 +346,11 @@ test("Civitai pins installed models on landing and Back returns from a creator t
     }),
   );
   await page.goto("/images?" + new URLSearchParams({ civitai: "/models" }));
-  const browser = page.getByRole("dialog", { name: "Browse Civitai" });
+  const browser = page.getByRole("dialog", { name: "Civitai" });
   const models = browser.getByRole("list", { name: "Models", exact: true }).getByRole("button");
   await expect(models).toHaveCount(2);
+  await expect(browser.getByRole("button", { name: "Back", exact: true })).toBeDisabled();
+  await expect(browser.getByRole("button", { name: "Forward", exact: true })).toBeDisabled();
   await expect(models.first()).toHaveAccessibleName("Ink Wash");
   await expect(models.first()).toHaveAccessibleDescription(/Installed/);
   await browser.getByRole("button", { name: "Ink Wash" }).click();
@@ -366,7 +370,7 @@ test("Civitai searches prompts and tags already loaded and follows a media tag @
   await fixtures(page);
   const asked = await civitai(page);
   await page.goto("/images?" + new URLSearchParams({ civitai: "/images?rating=1" }));
-  const browser = page.getByRole("dialog", { name: "Browse Civitai" });
+  const browser = page.getByRole("dialog", { name: "Civitai" });
   await browser.getByRole("button", { name: "Image by painter" }).click();
   await page.getByRole("button", { name: "wildlife", exact: true }).click();
   await expect
@@ -375,18 +379,18 @@ test("Civitai searches prompts and tags already loaded and follows a media tag @
       return [searchParams.get("tagId"), searchParams.getAll("rating")];
     })
     .toEqual(["17", ["1"]]);
-  await browser.getByRole("button", { name: "Filter Civitai" }).click();
-  const search = page.getByRole("textbox", { name: "Search Loaded Media" });
+  const search = browser.getByRole("textbox", { name: "Search Loaded Results" });
   await search.fill("heron in ink");
-  await search.press("Enter");
   await expect(browser.getByRole("button", { name: "Image by painter" })).toBeVisible();
   await search.fill("unrelated");
-  await search.press("Enter");
   await expect(browser.getByText("No matches in loaded results.")).toBeVisible();
+  await browser.getByRole("button", { name: "Filter Civitai" }).click();
   await page.getByRole("group", { name: "Rating" }).getByText("PG-13", { exact: true }).click();
   await expect.poll(() => asked.at(-1)).toContain("rating=2");
-  await page.getByRole("button", { name: "Clear Search", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await browser.getByRole("button", { name: "Clear Search", exact: true }).click();
   await expect(browser.getByRole("button", { name: "Image by painter" })).toBeVisible();
+  await browser.getByRole("button", { name: "Filter Civitai" }).click();
   await expect(
     page.getByRole("group", { name: "Rating" }).getByRole("checkbox", { name: "PG-13" }),
   ).toBeChecked();

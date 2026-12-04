@@ -44,7 +44,7 @@ test("Import uploads many files or a folder, lists each failure and shows the ne
 
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await expect(page.getByRole("menuitem")).toHaveText([
-    "Browse Civitai…",
+    "Civitai…",
     "From Clipboard",
     "From URL…",
     "Upload Files…",
@@ -326,6 +326,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
         addEventListener("message", event => {
           if (event.source !== parent || event.origin !== ${JSON.stringify(studioOrigin)}
             || event.data?.type !== "studio:redlib:identify") return;
+          document.body.style.paddingBottom = event.data.theme?.["browser-room"] ?? "";
           parent.postMessage({ type: "studio:redlib:post", postId: ${post ? '"alpine123"' : "null"}, path: location.pathname + location.search }, event.origin);
         });
       </script>`,
@@ -356,8 +357,8 @@ test("Redlib imports the post selected in its private frame after an explicit ac
 
   await page.goto("/images");
   await page.getByRole("button", { name: "Import", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Browse Reddit…", exact: true }).click();
-  const browser = page.getByRole("dialog", { name: "Browse Reddit" });
+  await page.getByRole("menuitem", { name: "Reddit…", exact: true }).click();
+  const browser = page.getByRole("dialog", { name: "Reddit" });
   const importPost = browser.getByRole("button", { name: "Import", exact: true });
   const actions = browser.getByRole("button", { name: "Actions", exact: true });
   const lists = browser.getByRole("button", { name: "Lists", exact: true });
@@ -375,14 +376,22 @@ test("Redlib imports the post selected in its private frame after an explicit ac
       .find((child) => child.parentFrame() === page.mainFrame())
       ?.url();
   const firstFrame = await iframe.elementHandle();
-  // Studio lays out the controls below the frame so its last post can scroll into view.
+  // The glass navigation floats over Redlib and the frame reserves room for it.
+  const navigation = browser.getByRole("group", { name: "Navigation" });
+  await expect(navigation.getByRole("button", { name: "Back", exact: true })).toBeDisabled();
+  await expect(navigation.getByRole("button", { name: "Forward", exact: true })).toBeDisabled();
+  await expect(browser.getByRole("group", { name: "Reddit Actions" })).toHaveCount(0);
   await expect
     .poll(async () => {
       const frameBox = (await iframe.boundingBox())!;
-      const controls = browser.getByRole("group", { name: "Browse Reddit Actions" });
-      return (await controls.boundingBox())!.y - (frameBox.y + frameBox.height);
+      return (await navigation.boundingBox())!.y - (frameBox.y + frameBox.height);
     })
-    .toBeGreaterThanOrEqual(0);
+    .toBeLessThan(0);
+  await expect
+    .poll(() =>
+      frame.locator("body").evaluate((body) => parseFloat(getComputedStyle(body).paddingBottom)),
+    )
+    .toBeGreaterThan(0);
   await expect(browser.getByRole("link", { name: "Open Redlib in New Tab" })).toHaveCount(0);
   await page.evaluate(() =>
     window.postMessage({ type: "studio:redlib:post", postId: "elsewhere" }, window.location.origin),
@@ -411,6 +420,10 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   if (isMobile) await browser.getByRole("button", { name: "Search Reddit" }).click();
   await browser.getByRole("textbox", { name: "Search Reddit" }).fill("alpine lakes");
   await browser.getByRole("textbox", { name: "Search Reddit" }).press("Enter");
+  await expect.poll(frameUrl).toBe(origin + "/search?q=alpine+lakes&sort=relevance&t=all");
+  await navigation.getByRole("button", { name: "Back", exact: true }).click();
+  await expect.poll(frameUrl).toBe(origin + feedPath + "/top?t=week");
+  await navigation.getByRole("button", { name: "Forward", exact: true }).click();
   await expect.poll(frameUrl).toBe(origin + "/search?q=alpine+lakes&sort=relevance&t=all");
   await lists.click();
   await page.getByRole("button", { name: "New Feed", exact: true }).click();
@@ -504,10 +517,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   await expect.poll(() => page.evaluate(() => history.state?.usr?.set)).toBe("reddit:alpine123");
 });
 
-test("Browse Reddit recreates a single image as a composer draft @shared", async ({
-  baseURL,
-  page,
-}) => {
+test("Reddit recreates a single image as a composer draft @shared", async ({ baseURL, page }) => {
   await fixtures(page);
   const origin = "https://redlib.example.test";
   const postId = "alpine123";
@@ -542,7 +552,7 @@ test("Browse Reddit recreates a single image as a composer draft @shared", async
   });
 
   await page.goto("/images?" + new URLSearchParams({ redlib: postPath }));
-  const browser = page.getByRole("dialog", { name: "Browse Reddit" });
+  const browser = page.getByRole("dialog", { name: "Reddit" });
   await browser.getByRole("button", { name: "Actions" }).click();
   await page.getByRole("menuitem", { name: "Recreate", exact: true }).click();
   await expect(browser).toBeHidden();
