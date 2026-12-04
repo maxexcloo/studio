@@ -18,12 +18,14 @@ export function ChatPage({ location }: { location: Location }) {
   const active = isChatPath(location.pathname);
   const { key, pathname, search, hash } = location;
   const explicit = pathname.replace(/\/$/, "") !== "/chat" || search || hash;
-  const [page, setPage] = useState<{ site: string; href: string; key: string }>();
-  // Keep the frame's own navigation and drafts when the Chat tab opens its bare route.
-  if (chatUrl && active && (page?.site !== chatUrl || (explicit && page.key !== key))) {
-    setPage({ site: chatUrl, href: chatSitePage(chatUrl, location).href, key });
-  }
   const scheme = useAppearance().appearance.colourScheme;
+  const [page, setPage] = useState<{ site: string; href: string; key: string }>();
+  // Only set the frame URL when opening a page. Changing it reloads the current conversation.
+  if (chatUrl && active && (page?.site !== chatUrl || (explicit && page.key !== key))) {
+    const framed = chatSitePage(chatUrl, location);
+    framed.searchParams.set("theme", scheme === "auto" ? "system" : scheme);
+    setPage({ site: chatUrl, href: framed.href, key });
+  }
   const phone = usePhone();
   const keyboard = useKeyboard(active && phone);
   const [opened, setOpened] = useState(0);
@@ -41,14 +43,12 @@ export function ChatPage({ location }: { location: Location }) {
   }, [active]);
   if (active && !chatUrl) return <Navigate to="/images" replace />;
   if (!page || page.site !== chatUrl) return null;
-  const framed = new URL(page.href);
-  framed.searchParams.set("theme", scheme === "auto" ? "system" : scheme);
   return (
     <iframe
       key={`${page.key}:${opened}`}
       hidden={!active}
       title="Chat"
-      src={framed.href}
+      src={page.href}
       allow="clipboard-write; microphone"
       className={classes.frame}
       style={

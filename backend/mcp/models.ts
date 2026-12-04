@@ -14,6 +14,7 @@ import {
   loraQueryWords,
   maxJobsPerCall,
   mcpLoras,
+  providerVideoResolution,
   savedVideoLength,
 } from "./controls.ts";
 import { mcpJson } from "./media-replies.ts";
@@ -440,8 +441,15 @@ export function registerModelTool({ tool, server, media, owner, review }: ModelT
           { ...canvas, resolutionTier: selectedResolution(canvas, profile) },
           profile,
         );
-        if (controls.aspect && size?.width && size?.height)
-          defaults.size = `${size.width}×${size.height}`;
+        if (controls.aspect && size?.width && size?.height) {
+          if (providerVideoResolution(profile)) {
+            const preset = profile.aspectPresets?.find(
+              ({ w, h }) => w === size.width && h === size.height,
+            );
+            const output = preset?.sizes?.[String(defaults.resolution).toLowerCase()];
+            if (output) defaults.size = `${output.w}×${output.h}`;
+          } else defaults.size = `${size.width}×${size.height}`;
+        }
         // The backend a run with LoRAs uses, which may not be the default (runBackend).
         const backend = profile.backend;
         const options = profile.backendOptions;

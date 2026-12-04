@@ -123,6 +123,9 @@ const rangeOf = (range: Range | undefined, fallback: Range, fallbackDefault: unk
 export const cfgIgnoresNegative = (cfg: unknown) =>
   Number.isFinite(Number(cfg)) && Math.abs(Number(cfg) - 1) < 1e-6;
 
+export const providerVideoResolution = (profile: ControlProfile) =>
+  profile.kind === "video" && Boolean(profile.options?.resolutions?.length);
+
 /** Adjustable generate controls in the order agents should consider them, with ranges, options and defaults. */
 export function mcpControls(profile: ControlProfile) {
   const caps = profile.capabilities || {};
@@ -141,7 +144,9 @@ export function mcpControls(profile: ControlProfile) {
         ? Object.entries(item.sizes)
             .map(([tier, { w, h }]) => `${w}×${h} at ${tier.toUpperCase()}`)
             .join(", ")
-        : `${item.w}×${item.h}`;
+        : providerVideoResolution(profile)
+          ? item.label
+          : `${item.w}×${item.h}`;
     controls.aspect = {
       options: Object.fromEntries(presets.map((item) => [item.label, size(item)])),
       ...(fallback ? { default: fallback } : {}),
