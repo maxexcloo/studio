@@ -1,0 +1,36 @@
+.bar {
+  align-items: center;
+  color: var(--color-on-media);
+  display: flex;
+  gap: var(--space-1);
+}
+
+.bar button[data-variant="plain"] {
+  color: var(--color-on-media);
+  font-size: var(--text-footnote);
+}
+
+.track {
+  align-items: center;
+  block-size: var(--touch);
+  cursor: pointer;
+  display: flex;
+  flex: 1;
+  touch-action: none;
+}
+
+.rail {
+  background: var(--color-media-glass);
+  block-size: var(--space-1);
+  border-radius: var(--radius-full);
+  inline-size: 100%;
+  overflow: hidden;
+}
+
+.fill {
+  background: var(--color-on-media);
+  block-size: 100%;
+  display: block;
+  scale: 0 1;
+  transform-origin: left;
+}

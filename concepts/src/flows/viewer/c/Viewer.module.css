@@ -1,0 +1,55 @@
+.media {
+  block-size: 100%;
+  inline-size: 100%;
+  position: relative;
+}
+
+/* Holding the media shows what it was made from in its place until the next tap. */
+.peek {
+  align-items: center;
+  animation: swap var(--duration-fast) var(--ease-standard) both;
+  background: var(--color-media);
+  container-type: size;
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  position: absolute;
+}
+
+@keyframes swap {
+  from {
+    opacity: 0;
+  }
+}
+
+.versions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.toggle[data-on] [data-tone] {
+  color: var(--color-danger);
+}
+
+.narrow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.aside [role="toolbar"] {
+  justify-content: flex-start;
+}
+
+@media (width >= 1024px) {
+  .narrow {
+    display: none;
+  }
+}
