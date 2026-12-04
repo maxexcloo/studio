@@ -13,10 +13,8 @@ import {
   useState,
 } from "react";
 
-import type { StudioSession } from "../../../../shared/queue";
 import { usageWait } from "../../../../shared/usage-statistics";
-import { post } from "../../api";
-import type { GenerationInput, MediaKind, QueueJob, ReferenceAsset } from "../../types";
+import type { GenerationInput, MediaKind, ReferenceAsset } from "../../types";
 import { ClearButton } from "../../ui/ClearButton";
 import { usePhone } from "../../ui/usePhone";
 import { usePersonProfile } from "../characters/people";
@@ -48,6 +46,7 @@ import { usePromptHistory } from "./PromptHistory";
 import { usePromptIdeas } from "./PromptIdeas";
 import { queueQuery } from "./Queue";
 import { composerGalleryPlacement, waitForComposerGalleryPlacement } from "./references";
+import { createGenerationSession, submitGeneration } from "./submission";
 
 import classes from "./ComposerDock.module.css";
 
@@ -102,20 +101,10 @@ function useDraftSubmit(onSubmitted?: (jobId: string) => void) {
       };
       let sessionId = next.sessionId;
       if (!sessionId) {
-        const result = await post<{ session: StudioSession }>("/api/sessions");
-        sessionId = result.session.id;
+        sessionId = await createGenerationSession();
         setDraft((value) => ({ ...value, sessionId }));
       }
-      const { jobId, job } = await post<{ jobId: string; job?: QueueJob }>(
-        `/api/sessions/${sessionId}/generations`,
-        payload,
-      );
-      // The viewer's strip shows the new run at once; polling then follows its progress.
-      if (job)
-        client.setQueryData(queueQuery.queryKey, (queue) =>
-          queue ? { ...queue, jobs: [...queue.jobs, job] } : queue,
-        );
-      return jobId;
+      return submitGeneration(client, sessionId, payload);
     },
     // The pending tile, or the header's queue where the gallery holds it back, is the
     // confirmation: the gallery reads its first page as soon as the queue changes.
