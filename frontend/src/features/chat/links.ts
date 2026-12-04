@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { type Location, useLocation, useNavigate } from "react-router";
+import { type Location, useNavigate } from "react-router";
 
 import { post } from "../../api";
 import type { MediaItem } from "../../types";
@@ -33,14 +33,10 @@ export function chatSitePage(chatUrl: string, { pathname, search, hash }: Locati
 export function useChatAbout(item: MediaItem) {
   const chatUrl = useAccount().data?.chatUrl;
   const navigate = useNavigate();
-  const location = useLocation();
   const link = useMutation({
     mutationFn: () =>
       post<{ link: string }>(`/api/gallery/items/${encodeURIComponent(item.id)}/link`),
-    onSuccess: ({ link }) =>
-      navigate(chatPath(`/c/new?${new URLSearchParams({ prompt: link })}`), {
-        state: { chatBackground: location },
-      }),
+    onSuccess: ({ link }) => navigate(chatPath(`/c/new?${new URLSearchParams({ prompt: link })}`)),
   });
   return chatUrl ? link : null;
 }

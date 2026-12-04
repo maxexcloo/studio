@@ -2,7 +2,7 @@ import { Alert, Button, Menu, Stack, Text, TextInput } from "@mantine/core";
 import { useFileDialog } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 
 import { mediaMimes } from "../../../../shared/media";
@@ -14,14 +14,18 @@ import { ActionMenuItems } from "../../ui/ActionBar";
 import { canReadClipboard, readClipboard } from "../../ui/clipboard";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
+import { lazyLoaded } from "../../ui/lazyLoaded";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount } from "../auth/AccountGate";
 import { useCivitaiLink } from "../civitai/useCivitaiLink";
 import { chipProps } from "../generation/chip";
-import { GalleryRedlib } from "./GalleryRedlib";
 import { galleryKey } from "./queries";
+
+const [GalleryRedlib] = lazyLoaded(() =>
+  import("./GalleryRedlib").then((module) => module.GalleryRedlib),
+);
 
 /** Every file a drop holds, walking into dropped folders; call it inside the drop handler. */
 export async function droppedFiles(data: DataTransfer): Promise<File[]> {
@@ -240,14 +244,16 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
         </Menu.Dropdown>
       </Menu>
       {redlibPage && separateRedlib && (
-        <GalleryRedlib
-          key={redlibPage}
-          initialPath={redlibPage}
-          origin={redlibOrigin}
-          site={redlibUrl ?? redlibOrigin}
-          upload={upload}
-          onClose={() => setRedlibPage()}
-        />
+        <Suspense fallback={null}>
+          <GalleryRedlib
+            key={redlibPage}
+            initialPath={redlibPage}
+            origin={redlibOrigin}
+            site={redlibUrl ?? redlibOrigin}
+            upload={upload}
+            onClose={() => setRedlibPage()}
+          />
+        </Suspense>
       )}
       <PhoneModal
         opened={importing}

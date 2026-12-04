@@ -2,24 +2,29 @@ import { ActionIcon, Tooltip } from "@mantine/core";
 import { useEffect, useRef, useState } from "react";
 import { type Location, Navigate, useNavigate } from "react-router";
 
-import { useAppearance } from "../../ui/Appearance";
 import { BrowserDocument, BrowserFrame } from "../../ui/BrowserFrame";
 import { icons } from "../../ui/icons";
 import { useAccount } from "../auth/AccountGate";
 import { chatSitePage } from "./links";
 
 /** Keep LibreChat's conversation and draft mounted while Studio is showing another surface. */
-export function ChatPage({ location }: { location: Location | null }) {
+export function ChatPage({
+  location,
+  background,
+}: {
+  location: Location | null;
+  background: Location | null | undefined;
+}) {
   const chatUrl = useAccount().data?.chatUrl;
   const navigate = useNavigate();
-  const scheme = useAppearance().appearance.colourScheme;
   const [page, setPage] = useState<{ site: string; href: string; key: string }>();
   const explicit =
     location &&
     (location.pathname.replace(/\/$/, "") !== "/chat" || location.search || location.hash);
   if (chatUrl && location && (page?.site !== chatUrl || (explicit && page.key !== location.key))) {
     const framed = chatSitePage(chatUrl, location);
-    framed.searchParams.set("theme", scheme === "auto" ? "system" : scheme);
+    // The iframe inherits Studio's CSS colour scheme, including changes while Chat is open.
+    framed.searchParams.set("theme", "system");
     setPage({ site: chatUrl, href: framed.href, key: location.key });
   }
   const frame = useRef<HTMLIFrameElement>(null);
@@ -47,7 +52,6 @@ export function ChatPage({ location }: { location: Location | null }) {
 
   if (location && !chatUrl) return <Navigate to="/images" replace />;
   if (!page || page.site !== chatUrl) return null;
-  const background: Location | undefined = location?.state?.chatBackground;
 
   return (
     <BrowserFrame

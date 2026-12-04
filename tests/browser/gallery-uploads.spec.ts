@@ -367,14 +367,15 @@ test("Redlib imports the post selected in its private frame after an explicit ac
     await page.getByRole("button", { name: list, exact: true }).click();
     if (entry) await page.getByRole("button", { name: entry, exact: true }).click();
   };
-  // One bar at the top: the frame fills the rest, with no footer and no way out to a new tab.
-  await expect
-    .poll(() =>
-      browser
-        .locator('iframe[title="Redlib"]')
-        .evaluate((frame) => frame.getBoundingClientRect().bottom / window.innerHeight),
-    )
-    .toBeGreaterThan(0.95);
+  const iframe = browser.locator('iframe[title="Redlib"]');
+  const frame = iframe.contentFrame();
+  const frameUrl = () => frame.locator("body").evaluate(() => location.href);
+  const firstFrame = await iframe.elementHandle();
+  // The last post remains clear of the controls even without a Redlib stylesheet.
+  const refresh = browser.getByRole("button", { name: "Refresh" });
+  await expect(refresh).toBeEnabled();
+  const frameBox = (await iframe.boundingBox())!;
+  expect(frameBox.y + frameBox.height).toBeLessThan((await refresh.boundingBox())!.y);
   await expect(browser.getByRole("link", { name: "Open Redlib in New Tab" })).toHaveCount(0);
   await page.evaluate(() =>
     window.postMessage({ type: "studio:redlib:post", postId: "elsewhere" }, window.location.origin),
@@ -384,10 +385,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   for (const name of ["Alpine", "Weekend"]) {
     // Single subreddits list together; opening one opens it in its default view.
     await openList("Subreddits", name);
-    await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
-      "src",
-      origin + feedPath + "/hot",
-    );
+    await expect.poll(frameUrl).toBe(origin + feedPath + "/hot");
     // A subreddit's page offers its bookmark, here already one of the feeds.
     await expect(browser.getByRole("button", { name: "Bookmark r/alpine" })).toHaveAttribute(
       "aria-pressed",
@@ -397,10 +395,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   // Choosing a sort over time opens it in the remembered period, which feeds then open in.
   await browser.getByRole("button", { name: "View", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Top" }).click();
-  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
-    "src",
-    origin + feedPath + "/top?t=week",
-  );
+  await expect.poll(frameUrl).toBe(origin + feedPath + "/top?t=week");
   await browser.getByRole("button", { name: "Refresh" }).click();
   await expect
     .poll(() => frames.filter((path) => path === feedPath + "/top?t=week").length)
@@ -409,10 +404,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   if (isMobile) await browser.getByRole("button", { name: "Search Reddit" }).click();
   await browser.getByRole("textbox", { name: "Search Reddit" }).fill("alpine lakes");
   await browser.getByRole("textbox", { name: "Search Reddit" }).press("Enter");
-  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
-    "src",
-    origin + "/search?q=alpine+lakes&sort=relevance&t=all",
-  );
+  await expect.poll(frameUrl).toBe(origin + "/search?q=alpine+lakes&sort=relevance&t=all");
   await lists.click();
   await page.getByRole("button", { name: "New Feed", exact: true }).click();
   const addFeed = page.getByRole("dialog", { name: "New Redlib Feed" });
@@ -421,10 +413,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   await addFeed.getByRole("button", { name: "Create" }).click();
   await expect(addFeed).toBeHidden();
   await expect(browser.getByText("Local Photos", { exact: true })).toBeVisible();
-  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
-    "src",
-    origin + newFeedPath + "/top?t=week",
-  );
+  await expect.poll(frameUrl).toBe(origin + newFeedPath + "/top?t=week");
   // A feed of several subreddits is a list of them, edited from its heading.
   await openList("Local Photos");
   await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -445,10 +434,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
     { id: "weekend", name: "Weekend", path: "/r/alpine+landscape" },
     expect.objectContaining({ name: "Local Photos", path: "/r/alpine+glaciers" }),
   ]);
-  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
-    "src",
-    origin + "/r/alpine+glaciers/top?t=week",
-  );
+  await expect.poll(frameUrl).toBe(origin + "/r/alpine+glaciers/top?t=week");
   await openList("Local Photos");
   await page.getByRole("button", { name: "Remove r/glaciers" }).click();
   await expect
@@ -458,24 +444,15 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   await page.getByRole("button", { name: "Weekend", exact: true }).click();
   await page.getByRole("button", { name: "Back to Lists" }).click();
   await page.getByRole("button", { name: "Open Weekend" }).click();
-  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
-    "src",
-    origin + "/r/alpine+landscape/top?t=week",
-  );
+  await expect.poll(frameUrl).toBe(origin + "/r/alpine+landscape/top?t=week");
   const subreddits = browser.getByRole("button", { name: "Subreddits", exact: true });
   await subreddits.click();
   await page.getByRole("menuitem", { name: "r/alpine", exact: true }).click();
-  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
-    "src",
-    origin + "/r/alpine/top?t=week",
-  );
+  await expect.poll(frameUrl).toBe(origin + "/r/alpine/top?t=week");
   await subreddits.click();
   await page.getByRole("menuitem", { name: "Weekend", exact: true }).click();
-  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
-    "src",
-    origin + "/r/alpine+landscape/top?t=week",
-  );
-  const frame = page.frameLocator('iframe[title="Redlib"]');
+  await expect.poll(frameUrl).toBe(origin + "/r/alpine+landscape/top?t=week");
+  expect(await iframe.evaluate((element, original) => element === original, firstFrame)).toBe(true);
   const bookmarkUser = browser.getByRole("button", { name: "Bookmark u/Alpine-Fan" });
   const userFeed = { name: "u/Alpine-Fan", path: "/user/Alpine-Fan/submitted" };
   await frame.getByRole("link", { name: "u/Alpine-Fan" }).click();
@@ -487,10 +464,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
     .poll(() => preferences.preferences.redlibFeeds)
     .toContainEqual(expect.objectContaining(userFeed));
   await openList("Users", userFeed.name);
-  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
-    "src",
-    origin + userFeed.path + "?sort=new",
-  );
+  await expect.poll(frameUrl).toBe(origin + userFeed.path + "?sort=new");
   // Actions are only a post's.
   await expect(actions).toBeHidden();
   await bookmarkUser.click();
@@ -502,7 +476,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   await expect(tab).toHaveURL(studioOrigin + wrappedPost);
   await tab.close();
   await page.goto(wrappedPost);
-  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute("src", origin + postPath);
+  await expect.poll(frameUrl).toBe(origin + postPath);
   await expect(importPost).toBeEnabled();
   if (!isMobile) await expect(browser.getByText("3 Images", { exact: true })).toBeVisible();
   await expect(bookmarkUser).toHaveAttribute("aria-pressed", "false");

@@ -2,17 +2,14 @@ import fontUrl from "@fontsource-variable/geist/files/geist-latin-wght-normal.wo
 import {
   ActionIcon,
   Alert,
-  Box,
   Button,
   Menu,
-  Stack,
   Text,
-  TextInput,
   Tooltip,
   useComputedColorScheme,
 } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { plural } from "../../../../shared/plural";
@@ -32,7 +29,6 @@ import {
   redlibSorts,
   redlibSubreddit,
   redlibSubredditFeed,
-  redlibSubreddits,
   redlibTimed,
   redlibUser,
   redlibUserFeed,
@@ -41,13 +37,11 @@ import {
 } from "../../../../shared/redlib";
 import { post } from "../../api";
 import { menuWidth } from "../../theme";
-import { BrowserFrame } from "../../ui/BrowserFrame";
+import { BrowserDocument, BrowserFrame } from "../../ui/BrowserFrame";
 import { type BrowserList, BrowserLists } from "../../ui/BrowserLists";
 import { BrowserViewMenu } from "../../ui/BrowserViewMenu";
-import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
+import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
-import { PhoneModal } from "../../ui/PhoneModal";
-import { closeWhenTop } from "../../ui/popupClicks";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { useFlash } from "../../ui/useFlash";
 import { usePhone } from "../../ui/usePhone";
@@ -57,7 +51,7 @@ import { assistantQuery } from "../generation/PromptAssistant";
 import { useLoadInspiration } from "../library/InspirationPreset";
 import { preferencesQuery, useSavePreferences } from "../settings/accountPreferences";
 import type { useGalleryUpload } from "./GalleryImport";
-import { GalleryRedlibFeed } from "./GalleryRedlibFeed";
+import { GalleryRedlibFeed, GalleryRedlibNewFeed } from "./GalleryRedlibFeed";
 import { type GalleryState, galleryPath } from "./viewerLink";
 
 type PostInspection = {
@@ -93,10 +87,9 @@ function placeName(place: RedlibPlace | undefined, post: boolean) {
 }
 
 // Redlib's pages take Studio's colours and font (its bridge applies them), so the frame reads as
-// part of the page, keep the room the frame's floating actions need at their end, and link
-// listings in the account's views.
+// part of the page and opens listings in the account's views.
 let font: Promise<ArrayBuffer | undefined> | undefined;
-function redlibLook(frame: HTMLElement, views: Record<RedlibPlace["kind"], RedlibView>) {
+function redlibLook(views: Record<RedlibPlace["kind"], RedlibView>) {
   const root = document.documentElement;
   const style = getComputedStyle(root);
   const token = (name: string) => style.getPropertyValue(name).trim();
@@ -116,7 +109,6 @@ function redlibLook(frame: HTMLElement, views: Record<RedlibPlace["kind"], Redli
       accent: token("--mantine-primary-color-filled"),
       body: token("--mantine-color-body"),
       border: token("--mantine-color-default-border"),
-      "browser-room": getComputedStyle(frame).getPropertyValue("--studio-browser-room").trim(),
       control: token("--mantine-color-default"),
       "control-hover": token("--mantine-color-default-hover"),
       dimmed: token("--mantine-color-dimmed"),
@@ -140,14 +132,12 @@ export function GalleryRedlib({
   onClose: () => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const addDialog = useId();
   const phone = usePhone();
   const [views, setViews] = useRemembered("redlibViews", redlibDefaultViews);
-  // The page the frame loads; each load is a new frame, so Refresh reloads the page shown.
-  const [load, setLoad] = useState<{ path: string; key: number; subredditFeed?: string }>(() => ({
-    path: redlibViewed(initialPath, views),
-    key: 0,
-  }));
+  const [start] = useState(() => redlibViewed(initialPath, views));
+  const [load, setLoad] = useState<{ path: string; subredditFeed?: string }>({ path: start });
+  const [loaded, setLoaded] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [feedId, setFeedId] = useState<string>();
   const [query, setQuery] = useState("");
   const [postId, setPost] = useState<string>();
@@ -156,25 +146,12 @@ export function GalleryRedlib({
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<RedlibFeed>();
   const [removing, setRemoving] = useState<RedlibFeed>();
-  const [name, setName] = useState("");
-  const [link, setLink] = useState("");
   const [imported, flash] = useFlash<string>();
   const [importedSet, setImportedSet] = useState<{ post: string; id: string }>();
   const preferences = useQuery(preferencesQuery);
   const feeds = preferences.data?.preferences.redlibFeeds ?? [];
   const save = useSavePreferences(undefined, true);
   const selected = feeds.find(({ id }) => id === feedId);
-  let path: string | undefined;
-  let linkError: string | undefined;
-  try {
-    const names = link.trim() ? redlibSubreddits(link) : [];
-    if (names.length) path = redlibFeedPath(names);
-    if (path && !isRedlibFeedPath(path))
-      linkError = "That's too many subreddits for one feed. Split them into another feed.";
-  } catch (failure) {
-    linkError = (failure as Error).message;
-  }
-  const feedName = name.trim();
   const postUrl = postId ? `https://www.reddit.com/comments/${postId}` : "";
   const inspection = useQuery({ ...inspectPost(postUrl, false), enabled: Boolean(postUrl) });
   const metadata = useQuery({
@@ -263,19 +240,25 @@ export function GalleryRedlib({
   const sendLook = () => {
     const element = frame.current;
     if (!element) return;
-    void redlibLook(element, views).then((look) =>
+    void redlibLook(views).then((look) =>
       element.contentWindow?.postMessage({ type: "studio:redlib:identify", site, ...look }, origin),
     );
   };
-  const nameUsed = feeds.some((feed) => feed.name.toLowerCase() === feedName.toLowerCase());
   const navigate = (next: string, subredditFeed?: string) => {
-    setLoad((last) => ({ path: next, key: last.key + 1, subredditFeed }));
+    setLoad({ path: next, subredditFeed });
+    setLoading(true);
+    // Shell actions replace the child history entry and keep the iframe's browsing context.
+    frame.current?.contentWindow?.location.replace(new URL(next, origin).href);
     setPost(undefined);
     setCurrentPath(undefined);
   };
   const browse = (id: string) => {
     setFeedId(id);
     navigate(redlibViewed(feeds.find((feed) => feed.id === id)?.path ?? "/", views));
+  };
+  const home = () => {
+    setFeedId(undefined);
+    navigate(redlibViewed("/", views));
   };
   // Feeds of several subreddits are lists of their own; single subreddits and users list together.
   const byName = (a: RedlibFeed, b: RedlibFeed) => a.name.localeCompare(b.name);
@@ -311,7 +294,7 @@ export function GalleryRedlib({
       id: "front",
       name: "Front Page",
       current: place?.kind === "front",
-      onOpen: () => navigate(redlibViewed("/", views)),
+      onOpen: home,
     },
     ...feeds
       .filter((feed) => subredditsOf(feed).length > 1)
@@ -359,7 +342,9 @@ export function GalleryRedlib({
     setViews({ ...views, [kind]: next });
 
   // An open page follows Studio between light and dark.
-  useEffect(sendLook, [scheme, views]);
+  useEffect(() => {
+    if (loaded) sendLook();
+  }, [scheme, views]);
 
   useEffect(() => {
     const identify = ({ origin: sender, source, data }: MessageEvent) => {
@@ -408,6 +393,7 @@ export function GalleryRedlib({
     <>
       <BrowserFrame
         title="Browse Reddit"
+        onHome={place?.kind === "front" ? undefined : home}
         where={
           subredditFeed ? (
             <ViewMenu
@@ -504,8 +490,6 @@ export function GalleryRedlib({
                       label: "New Feed",
                       onClick: () => {
                         save.reset();
-                        setName("");
-                        setLink("");
                         setCreating(true);
                       },
                     }
@@ -583,6 +567,7 @@ export function GalleryRedlib({
           </>
         }
         onRefresh={() => navigate(pagePath, subredditFeed)}
+        refreshing={loading}
         busy={upload.link.isPending}
         onClose={onClose}
       >
@@ -593,79 +578,40 @@ export function GalleryRedlib({
         {upload.link.error && upload.link.variables === postUrl && (
           <Alert color="red">{upload.link.error.message}</Alert>
         )}
-        <Box
-          key={load.key}
-          component="iframe"
+        <BrowserDocument
           ref={frame}
           title="Redlib"
-          src={new URL(load.path, origin).href}
+          label="Reddit"
+          pending={!loaded}
+          reserveActions
+          src={new URL(start, origin).href}
           sandbox="allow-forms allow-same-origin allow-scripts allow-popups allow-popups-to-escape-sandbox"
           referrerPolicy="no-referrer"
           onLoad={() => {
+            setLoaded(true);
+            setLoading(false);
             setPost(undefined);
             setCurrentPath(undefined);
             sendLook();
           }}
-          flex={1}
-          mih={0}
-          w="100%"
-          bd={0}
-          bg="var(--mantine-color-body)"
         />
       </BrowserFrame>
       {inspiration.confirm}
-      <PhoneModal
-        id={addDialog}
-        opened={creating}
-        title="New Redlib Feed"
-        onClose={closeWhenTop(addDialog, () => !save.isPending && setCreating(false))}
-        closeButtonProps={{ "aria-label": "Close", disabled: save.isPending }}
-      >
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!path || linkError || !feedName || nameUsed || save.isPending) return;
-            const feed = { id: crypto.randomUUID(), name: feedName, path };
+      {creating && (
+        <GalleryRedlibNewFeed
+          feeds={feeds}
+          pending={save.isPending}
+          error={save.error?.message}
+          onCreate={(feed) =>
             saveFeeds([...feeds, feed], () => {
               setFeedId(feed.id);
               navigate(redlibViewed(feed.path, views));
               setCreating(false);
-            });
-          }}
-        >
-          <Stack>
-            <TextInput
-              label="Name"
-              value={name}
-              maxLength={80}
-              disabled={save.isPending}
-              required
-              error={nameUsed ? "A feed already uses this name." : undefined}
-              onChange={(event) => setName(event.currentTarget.value)}
-            />
-            <TextInput
-              label="Subreddits"
-              description="Names, r/ links or Redlib feed links."
-              autoComplete="off"
-              autoCapitalize="none"
-              disabled={save.isPending}
-              required
-              value={link}
-              error={link.trim() ? linkError : undefined}
-              onChange={(event) => setLink(event.currentTarget.value)}
-            />
-            {save.error && <Alert color="red">{save.error.message}</Alert>}
-            <DialogFooter pending={save.isPending} onCancel={() => setCreating(false)}>
-              <Button
-                type="submit"
-                disabled={!path || Boolean(linkError) || !feedName || nameUsed || save.isPending}
-              >
-                Create
-              </Button>
-            </DialogFooter>
-          </Stack>
-        </form>
-      </PhoneModal>
+            })
+          }
+          onClose={() => setCreating(false)}
+        />
+      )}
       {editing && (
         <GalleryRedlibFeed
           feed={editing}

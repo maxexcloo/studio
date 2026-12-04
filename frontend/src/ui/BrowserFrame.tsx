@@ -8,7 +8,7 @@ import {
   VisuallyHidden,
   useMantineTheme,
 } from "@mantine/core";
-import { Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Home, Search } from "lucide-react";
 import {
   type ComponentPropsWithRef,
   type ReactNode,
@@ -35,6 +35,9 @@ export function BrowserFrame({
   opened = true,
   keepMounted = false,
   where,
+  onBack,
+  onForward,
+  onHome,
   search,
   headerActions,
   actions,
@@ -48,6 +51,9 @@ export function BrowserFrame({
   opened?: boolean;
   keepMounted?: boolean;
   where?: ReactNode;
+  onBack?: () => void;
+  onForward?: () => void;
+  onHome?: () => void;
   search?: {
     label: string;
     value: string;
@@ -67,7 +73,8 @@ export function BrowserFrame({
 }) {
   const id = useId();
   const phone = usePhone();
-  const [searching, setSearching] = useState(false);
+  const [searching, setSearching] = useState<string>();
+  const searchOpen = phone && Boolean(search && search.label === searching);
   const motion = useMantineTheme().other.motionDuration as number;
   const header = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -83,11 +90,13 @@ export function BrowserFrame({
     () =>
       ["refresh", "actions"].map((key) => (element: HTMLElement | null) => {
         if (!element) return;
-        const observer = new ResizeObserver(() => {
+        const measure = () => {
           const height =
             element.offsetHeight + 2 * parseFloat(getComputedStyle(element).marginBottom);
           setRooms((last) => (last[key] === height ? last : { ...last, [key]: height }));
-        });
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
         observer.observe(element);
         return () => {
           observer.disconnect();
@@ -106,24 +115,24 @@ export function BrowserFrame({
       onSubmit={(event) => {
         event.preventDefault();
         search.onSubmit?.();
-        setSearching(false);
+        setSearching(undefined);
       }}
     >
       <SearchInput
         aria-label={search.label}
         placeholder={search.label}
         enterKeyHint="search"
-        autoFocus={searching}
+        autoFocus={searchOpen}
         value={search.value}
         onChange={(event) => search.onChange(event.currentTarget.value)}
         onClear={() => search.onChange("")}
-        onClose={phone ? () => setSearching(false) : undefined}
+        onClose={phone ? () => setSearching(undefined) : undefined}
         data-mantine-stop-propagation
         onKeyDown={(event) => {
           if (event.key !== "Escape") return;
           event.preventDefault();
           event.stopPropagation();
-          if (phone) setSearching(false);
+          if (phone) setSearching(undefined);
           else event.currentTarget.blur();
         }}
       />
@@ -167,9 +176,13 @@ export function BrowserFrame({
         <FocusTrap.InitialFocus />
         <Modal.Header ref={header}>
           <Modal.Title className={classes.title}>
-            {phone && (where || searching) ? <VisuallyHidden>{title}</VisuallyHidden> : title}
+            {phone && (where || onBack || searchOpen) ? (
+              <VisuallyHidden>{title}</VisuallyHidden>
+            ) : (
+              title
+            )}
           </Modal.Title>
-          {phone && searching ? (
+          {searchOpen ? (
             <>
               {field}
               {search?.view}
@@ -177,6 +190,27 @@ export function BrowserFrame({
           ) : (
             <>
               <Group gap="xs" wrap="nowrap" flex={1} miw={0}>
+                {(
+                  [
+                    ["Back", ChevronLeft, onBack],
+                    ["Forward", ChevronRight, onForward],
+                    ["Home", Home, onHome],
+                  ] as const
+                ).map(
+                  ([label, Icon, action]) =>
+                    action && (
+                      <Tooltip key={label} label={label}>
+                        <ActionIcon
+                          variant="subtle"
+                          color="gray"
+                          aria-label={label}
+                          onClick={action}
+                        >
+                          <Icon size={18} />
+                        </ActionIcon>
+                      </Tooltip>
+                    ),
+                )}
                 {where}
               </Group>
               {search &&
@@ -186,7 +220,7 @@ export function BrowserFrame({
                       variant={search.value ? "light" : "subtle"}
                       color={search.value ? undefined : "gray"}
                       aria-label={search.label}
-                      onClick={() => setSearching(true)}
+                      onClick={() => setSearching(search.label)}
                     >
                       <Search size={18} />
                     </ActionIcon>
@@ -237,10 +271,15 @@ export function BrowserFrame({
 export function BrowserDocument({
   label,
   pending,
+  reserveActions,
   ...props
-}: ComponentPropsWithRef<"iframe"> & { label: string; pending: boolean }) {
+}: ComponentPropsWithRef<"iframe"> & {
+  label: string;
+  pending: boolean;
+  reserveActions?: boolean;
+}) {
   return (
-    <div className={classes.document}>
+    <div className={classes.document} data-reserve-actions={reserveActions || undefined}>
       {pending && <LoadingState fill label={`Loading ${label}`} />}
       <iframe {...props} className={classes.frame} aria-busy={pending} />
     </div>

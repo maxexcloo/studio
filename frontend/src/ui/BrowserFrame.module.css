@@ -31,6 +31,10 @@
   min-height: 0;
 }
 
+.document[data-reserve-actions] {
+  margin-bottom: var(--studio-browser-room);
+}
+
 .document > :not(.frame) {
   position: absolute;
   inset: 0;
