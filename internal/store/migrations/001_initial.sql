@@ -53,3 +53,7 @@ CREATE TABLE plugin_migrations (
     plugin TEXT PRIMARY KEY,
     version INTEGER NOT NULL
 );
+
+CREATE TABLE media_garbage (
+    path TEXT PRIMARY KEY
+);

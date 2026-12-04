@@ -1,0 +1,194 @@
+package media
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+type Input struct {
+	Record store.Media
+	Body   io.ReadCloser
+}
+
+type Files struct {
+	db        *store.Store
+	hub       *events.Hub
+	root      string
+	thumbnail func(context.Context, string, string) error
+	mu        sync.Mutex
+}
+
+func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".staging-") {
+			if err := os.RemoveAll(filepath.Join(root, entry.Name())); err != nil {
+				return nil, err
+			}
+		}
+	}
+	f := &Files{db: db, hub: hub, root: root}
+	f.thumbnail = thumbnail
+	return f, nil
+}
+
+func thumbnail(ctx context.Context, input, output string) error {
+	return exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-y",
+		"-protocol_whitelist", "file", "-threads", "1", "-i", input,
+		"-map", "0:v:0", "-frames:v", "1", "-filter_threads", "1", "-vf",
+		"scale=w='min(512,iw)':h='min(512,ih)':force_original_aspect_ratio=decrease",
+		"-c:v", "libwebp", "-threads", "1", "-f", "webp", output).Run()
+}
+
+type staged struct {
+	record      store.Media
+	file, thumb string
+}
+
+func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (staged, error) {
+	item := staged{record: in.Record, file: filepath.Join(dir, fmt.Sprint(index)), thumb: filepath.Join(dir, fmt.Sprint(index)+".webp")}
+	file, err := os.OpenFile(item.file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return item, err
+	}
+	hash := sha256.New()
+	size, err := io.Copy(io.MultiWriter(file, hash), in.Body)
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return item, err
+	}
+	if size == 0 {
+		return item, errors.New("empty generated media")
+	}
+	digest := hex.EncodeToString(hash.Sum(nil))
+	item.record.Path = filepath.Join(digest[:2], digest)
+	err = f.thumbnail(ctx, item.file, item.thumb)
+	if err != nil {
+		err = fmt.Errorf("create media thumbnail: %w", err)
+	}
+	return item, err
+}
+
+type Batch struct {
+	files *Files
+	dir   string
+	items []staged
+}
+
+func (f *Files) NewBatch() (*Batch, error) {
+	dir, err := os.MkdirTemp(f.root, ".staging-")
+	if err != nil {
+		return nil, err
+	}
+	return &Batch{files: f, dir: dir}, nil
+}
+
+func (b *Batch) Add(ctx context.Context, input Input) error {
+	defer input.Body.Close()
+	item, err := b.files.stage(ctx, b.dir, len(b.items), input)
+	if err != nil {
+		return err
+	}
+	b.items = append(b.items, item)
+	return nil
+}
+
+func (b *Batch) Close() { os.RemoveAll(b.dir) }
+
+func (f *Files) Commit(ctx context.Context, job store.Job, batch *Batch) (store.Job, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(batch.items) == 0 {
+		return job, errors.New("generation returned no media")
+	}
+	records := make([]store.Media, 0, len(batch.items))
+	for _, item := range batch.items {
+		records = append(records, item.record)
+	}
+	if err := f.db.RecordPendingBlobs(ctx, records); err != nil {
+		return job, err
+	}
+	for _, item := range batch.items {
+		if err := f.install(item); err != nil {
+			f.removeUnused(ctx, records)
+			return job, err
+		}
+	}
+	updated, err := f.db.CompleteJob(ctx, job, records)
+	if err != nil {
+		f.removeUnused(ctx, records)
+		return job, err
+	}
+	for _, m := range records {
+		f.hub.Publish(m.AccountID, "media.created", m)
+	}
+	return updated, nil
+}
+
+func (f *Files) install(item staged) error {
+	path := filepath.Join(f.root, item.record.Path)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	if err := os.Link(item.file, path); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	if err := os.Link(item.thumb, path+".webp"); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	return nil
+}
+
+func (f *Files) Open(record store.Media, thumb bool) (*os.File, error) {
+	path := filepath.Join(f.root, record.Path)
+	if thumb {
+		path += ".webp"
+	}
+	return os.Open(path)
+}
+
+func (f *Files) removeUnused(ctx context.Context, records []store.Media) {
+	for _, m := range records {
+		_ = f.cleanBlob(context.WithoutCancel(ctx), m.Path)
+	}
+}
+
+func (f *Files) cleanBlob(ctx context.Context, path string) error {
+	inUse, err := f.db.MediaPathInUse(ctx, path)
+	if err != nil {
+		return err
+	}
+	if inUse {
+		return f.db.ClearPendingBlob(ctx, path)
+	}
+	var failures []error
+	for _, name := range []string{path, path + ".webp"} {
+		if err := os.Remove(filepath.Join(f.root, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			failures = append(failures, err)
+		}
+	}
+	if err := errors.Join(failures...); err != nil {
+		return err
+	}
+	return f.db.ClearPendingBlob(ctx, path)
+}

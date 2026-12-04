@@ -34,7 +34,7 @@ func open(ctx context.Context, driver, dsn string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	read, err := sql.Open(driver, dsn)
+	read, err := sql.Open(driver, dsn+"&_query_only=on")
 	if err != nil {
 		write.Close()
 		return nil, err
@@ -85,6 +85,28 @@ func (s *Store) migrate(ctx context.Context) error {
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", version+i+1)); err != nil {
 			return err
 		}
+	}
+	return tx.Commit()
+}
+
+// Read gives a plugin queries against a consistent snapshot.
+func (s *Store) Read(ctx context.Context, use func(*sql.Tx) error) error {
+	return transact(ctx, s.read, &sql.TxOptions{ReadOnly: true}, use)
+}
+
+// Write serialises plugin writes with Studio's other SQLite transactions.
+func (s *Store) Write(ctx context.Context, use func(*sql.Tx) error) error {
+	return transact(ctx, s.write, nil, use)
+}
+
+func transact(ctx context.Context, db *sql.DB, options *sql.TxOptions, use func(*sql.Tx) error) error {
+	tx, err := db.BeginTx(ctx, options)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := use(tx); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

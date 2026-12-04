@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"time"
 )
@@ -11,7 +12,7 @@ type Job struct {
 	AccountID  int64           `json:"-"`
 	Kind       string          `json:"kind"`
 	Model      string          `json:"model"`
-	Request    json.RawMessage `json:"request"`
+	Request    json.RawMessage `json:"-"`
 	ParentID   *int64          `json:"parentId,omitempty"`
 	Status     string          `json:"status"`
 	Progress   int             `json:"progress"`
@@ -22,7 +23,10 @@ type Job struct {
 	UpdatedAt  int64           `json:"updatedAt"`
 }
 
-const jobColumns = "id, account_id, kind, model, request, parent_id, status, progress, error, radiance_id, result_ids, created_at, updated_at"
+const jobPrefix = "id, account_id, kind, model, "
+const jobFields = ", parent_id, status, progress, error, radiance_id, result_ids, created_at, updated_at"
+const jobColumns = jobPrefix + "request" + jobFields
+const jobSummaryColumns = jobPrefix + "'null'" + jobFields
 
 func scanJob(row scanner) (Job, error) {
 	var j Job
@@ -47,19 +51,19 @@ func (s *Store) CreateJob(ctx context.Context, j Job) (Job, error) {
 }
 
 func (s *Store) Job(ctx context.Context, account, id int64) (Job, error) {
-	return scanJob(s.read.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM jobs WHERE account_id = ? AND id = ?", account, id))
+	return scanJob(s.read.QueryRowContext(ctx, "SELECT "+jobSummaryColumns+" FROM jobs WHERE account_id = ? AND id = ?", account, id))
 }
 
 func (s *Store) ListJobs(ctx context.Context, account, before int64, limit int) ([]Job, error) {
-	return s.jobs(ctx, "WHERE account_id = ? AND id < ? ORDER BY id DESC LIMIT ?", account, before, limit)
+	return s.jobs(ctx, jobSummaryColumns, "WHERE account_id = ? AND id < ? ORDER BY id DESC LIMIT ?", account, before, limit)
 }
 
 func (s *Store) Unfinished(ctx context.Context) ([]Job, error) {
-	return s.jobs(ctx, "WHERE status IN ('queued', 'running', 'cancelling') ORDER BY id")
+	return s.jobs(ctx, jobColumns, "WHERE status IN ('queued', 'running', 'cancelling') ORDER BY id")
 }
 
-func (s *Store) jobs(ctx context.Context, filter string, args ...any) ([]Job, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT "+jobColumns+" FROM jobs "+filter, args...)
+func (s *Store) jobs(ctx context.Context, columns, filter string, args ...any) ([]Job, error) {
+	rows, err := s.read.QueryContext(ctx, "SELECT "+columns+" FROM jobs "+filter, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -76,42 +80,42 @@ func (s *Store) jobs(ctx context.Context, filter string, args ...any) ([]Job, er
 }
 
 func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
-	return scanJob(s.write.QueryRowContext(ctx, `
+	updated, err := scanJob(s.write.QueryRowContext(ctx, `
 		UPDATE jobs SET status = ?, progress = ?, error = ?, radiance_id = ?, updated_at = ?
-		WHERE id = ? AND account_id = ? RETURNING `+jobColumns,
+		WHERE id = ? AND account_id = ? RETURNING `+jobSummaryColumns,
 		j.Status, j.Progress, j.Error, j.RadianceID, time.Now().UnixMilli(), j.ID, j.AccountID))
+	updated.Request = j.Request
+	return updated, err
 }
 
 func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, error) {
-	tx, err := s.write.BeginTx(ctx, nil)
-	if err != nil {
-		return Job{}, err
-	}
-	defer tx.Rollback()
-	if err := tx.QueryRowContext(ctx, "SELECT parent_id FROM jobs WHERE id = ?", j.ID).Scan(&j.ParentID); err != nil {
-		return Job{}, err
-	}
-	ids := make([]int64, 0, len(results))
-	for i := range results {
-		results[i].ParentID = j.ParentID
-		if err := tx.QueryRowContext(ctx, "SELECT parent_id FROM jobs WHERE id = ?", j.ID).Scan(&results[i].ParentID); err != nil {
-			return j, err
+	var completed Job
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		var parent *int64
+		if err := tx.QueryRowContext(ctx, "SELECT parent_id FROM jobs WHERE account_id = ? AND id = ?", j.AccountID, j.ID).Scan(&parent); err != nil {
+			return err
 		}
-		if err := insertMedia(ctx, tx, &results[i]); err != nil {
-			return Job{}, err
+		ids := make([]int64, 0, len(results))
+		for i := range results {
+			results[i].AccountID = j.AccountID
+			results[i].ParentID = parent
+			if err := insertMedia(ctx, tx, &results[i]); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "DELETE FROM media_garbage WHERE path = ?", results[i].Path); err != nil {
+				return err
+			}
+			ids = append(ids, results[i].ID)
 		}
-		ids = append(ids, results[i].ID)
-	}
-	data, err := json.Marshal(ids)
-	if err != nil {
-		return Job{}, err
-	}
-	j, err = scanJob(tx.QueryRowContext(ctx, `
-		UPDATE jobs SET status = 'done', progress = 100, result_ids = ?, updated_at = ?
-		WHERE id = ? AND account_id = ? AND status = 'running' RETURNING `+jobColumns,
-		string(data), time.Now().UnixMilli(), j.ID, j.AccountID))
-	if err != nil {
-		return Job{}, err
-	}
-	return j, tx.Commit()
+		data, err := json.Marshal(ids)
+		if err != nil {
+			return err
+		}
+		completed, err = scanJob(tx.QueryRowContext(ctx, `
+			UPDATE jobs SET status = 'done', progress = 100, result_ids = ?, updated_at = ?
+			WHERE id = ? AND account_id = ? AND status = 'running' RETURNING `+jobSummaryColumns,
+			string(data), time.Now().UnixMilli(), j.ID, j.AccountID))
+		return err
+	})
+	return completed, err
 }

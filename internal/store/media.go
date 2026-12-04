@@ -100,7 +100,15 @@ func (s *Store) ExpiredMedia(ctx context.Context, cutoff int64) ([]Media, error)
 
 func (s *Store) PurgeMedia(ctx context.Context, account, id, cutoff int64) (string, error) {
 	var path string
-	err := s.write.QueryRowContext(ctx, "DELETE FROM media WHERE account_id = ? AND id = ? AND deleted_at <= ? RETURNING path", account, id, cutoff).Scan(&path)
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, "DELETE FROM media WHERE account_id = ? AND id = ? AND deleted_at <= ? RETURNING path",
+			account, id, cutoff).Scan(&path)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "INSERT OR IGNORE INTO media_garbage VALUES (?)", path)
+		return err
+	})
 	return path, err
 }
 

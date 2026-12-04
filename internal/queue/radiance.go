@@ -1,0 +1,190 @@
+package queue
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+type imageProvider struct{ client *radiance.Client }
+
+type videoProvider struct {
+	client   *radiance.Client
+	interval time.Duration
+}
+
+func RadianceProviders(client *radiance.Client, videoInterval time.Duration) map[string]Provider {
+	return map[string]Provider{
+		"image": imageProvider{client},
+		"video": videoProvider{client, videoInterval},
+	}
+}
+
+func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
+	request, err := parameters(job)
+	if err != nil {
+		return err
+	}
+	endpoint := "generations"
+	if _, ok := request["images"]; ok {
+		endpoint = "edits"
+	} else if _, ok := request["image"]; ok {
+		endpoint = "edits"
+	}
+	request["stream"] = json.RawMessage("true")
+	if _, ok := request["partial_images"]; !ok {
+		request["partial_images"] = json.RawMessage("3")
+	}
+	delete(request, "response_format")
+	n := 1
+	previews := 3
+	_ = json.Unmarshal(request["n"], &n)
+	_ = json.Unmarshal(request["partial_images"], &previews)
+	body, err := json.Marshal(request)
+	if err != nil {
+		return err
+	}
+	completed := 0
+	seen := make(map[int]bool)
+	err = p.client.Images(ctx, endpoint, body, func(image radiance.Image) error {
+		record, err := result(job, request, "image", "image/"+image.Format, image.Size, 0, image.Seed)
+		if err != nil {
+			return err
+		}
+		if strings.HasSuffix(image.Type, ".partial_image") {
+			reporter.Partial(struct {
+				MIME   string `json:"mime"`
+				Base64 string `json:"base64"`
+				Index  int    `json:"index"`
+				Step   int    `json:"step"`
+			}{record.MIME, image.Base64, image.Index, image.Step})
+			// Radiance counts previews per image, starting at one.
+			return reporter.Progress(100 * (image.Index*(previews+1) + image.Step) / max(1, n*(previews+1)))
+		}
+		if seen[image.Index] {
+			return errors.New("Radiance repeated a completed image")
+		}
+		seen[image.Index] = true
+		completed++
+		if err := reporter.Save(ctx, media.Input{
+			Record: record, Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(image.Base64))),
+		}); err != nil {
+			return err
+		}
+		return reporter.Progress(100 * completed / max(1, n))
+	})
+	if err == nil && completed != n {
+		return fmt.Errorf("Radiance image stream ended after %d of %d images", completed, n)
+	}
+	return err
+}
+
+func (imageProvider) Cancel(context.Context, store.Job) error { return nil }
+
+func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
+	request, err := parameters(job)
+	if err != nil {
+		return err
+	}
+	id := job.RadianceID
+	if id == "" {
+		id, err = reporter.Submit(func(ctx context.Context) (string, error) {
+			body, err := json.Marshal(request)
+			if err != nil {
+				return "", err
+			}
+			video, err := p.client.StartVideo(ctx, body)
+			if err == nil && video.ID == "" {
+				err = errors.New("Radiance returned no video job ID")
+			}
+			return video.ID, err
+		})
+		if err != nil {
+			return err
+		}
+	}
+	for {
+		video, err := p.client.Video(ctx, id)
+		switch {
+		case err != nil && !radiance.Temporary(err):
+			return err
+		case err == nil:
+			switch video.Status {
+			case "failed":
+				return fmt.Errorf("Radiance video failed: %s", video.Error.Message)
+			case "completed":
+				duration, _ := strconv.ParseFloat(video.Seconds, 64)
+				record, err := result(job, request, "video", "video/mp4", video.Size, duration, video.Seed)
+				if err != nil {
+					return err
+				}
+				body, err := p.client.VideoContent(ctx, id)
+				if err == nil {
+					return reporter.Save(ctx, media.Input{Record: record, Body: body})
+				}
+				if !radiance.Temporary(err) {
+					return err
+				}
+			case "queued", "in_progress":
+				if err := reporter.Progress(video.Progress); err != nil {
+					return err
+				}
+			default:
+				return fmt.Errorf("Radiance returned an unknown video status %q", video.Status)
+			}
+		}
+		if err := wait(ctx, p.interval); err != nil {
+			return err
+		}
+	}
+}
+
+func (p videoProvider) Cancel(ctx context.Context, job store.Job) error {
+	return p.client.CancelVideo(ctx, job.RadianceID)
+}
+
+func parameters(job store.Job) (map[string]json.RawMessage, error) {
+	var request map[string]json.RawMessage
+	if err := json.Unmarshal(job.Request, &request); err != nil {
+		return nil, err
+	}
+	if request == nil {
+		request = make(map[string]json.RawMessage)
+	}
+	model, err := json.Marshal(job.Model)
+	request["model"] = model
+	return request, err
+}
+
+func result(job store.Job, request map[string]json.RawMessage, kind, mime, size string, duration float64, seed *uint64) (store.Media, error) {
+	params := make(map[string]json.RawMessage, len(request))
+	for key, value := range request {
+		switch key {
+		case "image", "images", "mask", "input_reference", "conditions", "guide_frame", "stream", "partial_images":
+		default:
+			params[key] = value
+		}
+	}
+	if seed != nil {
+		params["seed"] = json.RawMessage(strconv.FormatUint(*seed, 10))
+	}
+	var prompt string
+	_ = json.Unmarshal(request["prompt"], &prompt)
+	data, err := json.Marshal(params)
+	width, height := radiance.Size(size)
+	return store.Media{
+		AccountID: job.AccountID, Kind: kind, MIME: mime, Width: width, Height: height,
+		Duration: duration, Prompt: prompt, Model: job.Model, Params: data,
+		ParentID: job.ParentID, SetID: strconv.FormatInt(job.ID, 10),
+	}, err
+}

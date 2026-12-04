@@ -1,0 +1,145 @@
+package httpapi_test
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func TestSingleUserSession(t *testing.T) {
+	f := studio(t, t.TempDir(), "")
+	u, err := url.Parse(f.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := f.client.Jar.Cookies(u)
+	if len(cookies) != 1 || cookies[0].Name != "studio_session" {
+		t.Fatalf("expected Studio session cookie, got %d cookies", len(cookies))
+	}
+	first := readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", nil, 200))
+	request(t, f, "POST", "/api/auth/logout", "", map[string]string{"Origin": "https://elsewhere.example"}, 403).Body.Close()
+	if len(f.client.Jar.Cookies(u)) != 1 {
+		t.Fatal("cross-origin request ended the session")
+	}
+	request(t, f, "POST", "/api/auth/logout", "", nil, 204).Body.Close()
+	if len(f.client.Jar.Cookies(u)) != 0 {
+		t.Fatal("logout left a session cookie")
+	}
+	second := readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", nil, 200))
+	if first.ID == 0 || second.ID != first.ID || f.client.Jar.Cookies(u)[0].Value == cookies[0].Value {
+		t.Fatal("single-user mode did not create a fresh session for the local account")
+	}
+}
+
+func TestOIDCCookieSession(t *testing.T) {
+	key, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var issuer string
+	var redirect atomic.Pointer[url.URL]
+	provider := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/.well-known/openid-configuration":
+			fmt.Fprintf(w, `{"issuer":%q,"authorization_endpoint":%q,"token_endpoint":%q,"jwks_uri":%q,"id_token_signing_alg_values_supported":["EdDSA"]}`,
+				issuer, issuer+"/authorize", issuer+"/token", issuer+"/keys")
+		case "/keys":
+			fmt.Fprintf(w, `{"keys":[{"kty":"OKP","crv":"Ed25519","use":"sig","kid":"fixture","x":%q}]}`, base64.RawURLEncoding.EncodeToString(key))
+		case "/token":
+			start := redirect.Load().Query()
+			challenge := sha256.Sum256([]byte(r.FormValue("code_verifier")))
+			if r.FormValue("code") != "fixture-code" || start.Get("code_challenge") != base64.RawURLEncoding.EncodeToString(challenge[:]) {
+				http.Error(w, "wrong proof", http.StatusBadRequest)
+				return
+			}
+			claims := fmt.Sprintf(`{"iss":%q,"sub":"stable-subject","aud":"studio","exp":%d,"iat":%d,"nonce":%q,"name":"Studio Member"}`,
+				issuer, time.Now().Add(time.Hour).Unix(), time.Now().Unix(), start.Get("nonce"))
+			encode := base64.RawURLEncoding.EncodeToString
+			unsigned := encode([]byte(`{"alg":"EdDSA","kid":"fixture"}`)) + "." + encode([]byte(claims))
+			token := unsigned + "." + encode(ed25519.Sign(private, []byte(unsigned)))
+			json.NewEncoder(w).Encode(map[string]string{"access_token": "fixture-access", "token_type": "Bearer", "id_token": token})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	issuer = "http://" + provider.Listener.Addr().String()
+	provider.Start()
+	defer provider.Close()
+
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	service, err := auth.New(t.Context(), db, config.Auth{Mode: "oidc", Issuer: issuer, ClientID: "studio", ClientSecret: "fixture"}, "https://studio.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewTLSServer(httpapi.API{Auth: service, Events: events.New(), PublicURL: "https://studio.example"}.Handler())
+	defer server.Close()
+	client := server.Client()
+	client.Jar, err = cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	f := fixture{url: server.URL, client: client}
+
+	request(t, f, "GET", "/api/me", "", nil, 401).Body.Close()
+	request(t, f, "GET", "/api/auth/callback?code=fixture-code&state=wrong", "", nil, 401).Body.Close()
+	login := request(t, f, "GET", "/api/auth/login", "", nil, 303)
+	login.Body.Close()
+	start, err := login.Location()
+	if err != nil || start.Query().Get("redirect_uri") != "https://studio.example/api/auth/callback" {
+		t.Fatalf("unexpected OIDC redirect: %v", err)
+	}
+	redirect.Store(start)
+	state := url.QueryEscape(start.Query().Get("state"))
+	callback := request(t, f, "GET", "/api/auth/callback?code=fixture-code&state="+state, "", nil, 303)
+	callback.Body.Close()
+	var session *http.Cookie
+	for _, cookie := range callback.Cookies() {
+		if cookie.Name == "studio_session" {
+			session = cookie
+		}
+	}
+	if session == nil || !session.HttpOnly || !session.Secure || session.SameSite != http.SameSiteLaxMode {
+		t.Fatal("missing protected session cookie")
+	}
+	member := readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", nil, 200))
+	if member.ID == 0 || member.Name != "Studio Member" {
+		t.Fatalf("unexpected signed-in user: %+v", member)
+	}
+	request(t, f, "POST", "/api/auth/logout", "", nil, 204).Body.Close()
+	f.client.Jar = nil
+	request(t, f, "GET", "/api/me", "", map[string]string{"Cookie": session.Name + "=" + session.Value}, 401).Body.Close()
+}
+
+func TestAppShellFallback(t *testing.T) {
+	f := studio(t, t.TempDir(), "")
+	res := request(t, f, "GET", "/gallery/42", "", nil, 200)
+	res.Body.Close()
+	if res.Header.Get("Cache-Control") != "no-cache" || res.Header.Get("Content-Type") != "text/html; charset=utf-8" {
+		t.Fatal(res.Header)
+	}
+	request(t, f, "GET", "/sw.js", "", nil, 404).Body.Close()
+	request(t, f, "GET", "/api/unknown", "", nil, 404).Body.Close()
+}

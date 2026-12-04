@@ -1,0 +1,186 @@
+package httpapi_test
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+type fixture struct {
+	url    string
+	client *http.Client
+	stop   func()
+}
+
+func studio(t *testing.T, dir, upstream string) fixture {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accounts, err := auth.New(ctx, db, config.Auth{Mode: "single-user"}, "http://localhost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rad := radiance.New(upstream, "fixture-key")
+	jobs := queue.New(ctx, db, files, hub, queue.RadianceProviders(rad, 20*time.Millisecond))
+	if err := jobs.Resume(); err != nil {
+		t.Fatal(err)
+	}
+	api := httpapi.API{Auth: accounts, DB: db, Events: hub, Media: files, Queue: jobs, Radiance: rad, PublicURL: "http://localhost"}
+	server := httptest.NewServer(api.Handler())
+	stop := sync.OnceFunc(func() {
+		cancel()
+		server.CloseClientConnections()
+		server.Close()
+		jobs.Wait()
+		db.Close()
+	})
+	t.Cleanup(stop)
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Jar: jar, Timeout: 10 * time.Second}
+	f := fixture{server.URL, client, stop}
+	request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
+	return f
+}
+
+func request(t *testing.T, f fixture, method, path, body string, headers map[string]string, status int) *http.Response {
+	t.Helper()
+	r, err := http.NewRequest(method, f.url+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range headers {
+		r.Header.Set(name, value)
+	}
+	res, err := f.client.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != status {
+		defer res.Body.Close()
+		data, _ := io.ReadAll(res.Body)
+		t.Fatalf("%s %s: got %d, want %d: %s", method, path, res.StatusCode, status, data)
+	}
+	return res
+}
+
+func readJSON[T any](t *testing.T, res *http.Response) T {
+	t.Helper()
+	defer res.Body.Close()
+	var target T
+	if err := json.NewDecoder(res.Body).Decode(&target); err != nil {
+		t.Fatal(err)
+	}
+	return target
+}
+
+type pages[T any] struct {
+	Items      []T
+	NextCursor string
+}
+
+func submit(t *testing.T, f fixture, kind string) store.Job {
+	t.Helper()
+	body := fmt.Sprintf(`{"kind":%q,"model":"fixture","request":{"prompt":"a gum tree"}}`, kind)
+	return readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202))
+}
+
+type event struct {
+	id, kind string
+	data     []byte
+}
+
+func stream(t *testing.T, f fixture, last string) *bufio.Reader {
+	t.Helper()
+	res := request(t, f, "GET", "/api/events", "", map[string]string{"Last-Event-ID": last}, 200)
+	t.Cleanup(func() { res.Body.Close() })
+	return bufio.NewReader(res.Body)
+}
+
+func until(t *testing.T, reader *bufio.Reader, accept func(event) bool) event {
+	t.Helper()
+	ev := event{}
+	for {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+		line = strings.TrimSuffix(line, "\n")
+		if line == "" {
+			if ev.kind != "" && accept(ev) {
+				return ev
+			}
+			ev = event{}
+		} else if value, ok := strings.CutPrefix(line, "id: "); ok {
+			ev.id = value
+		} else if value, ok := strings.CutPrefix(line, "event: "); ok {
+			ev.kind = value
+		} else if value, ok := strings.CutPrefix(line, "data: "); ok {
+			ev.data = []byte(value)
+		}
+	}
+}
+
+func eventOf(t *testing.T, reader *bufio.Reader, kind string) event {
+	t.Helper()
+	return until(t, reader, func(ev event) bool {
+		if ev.kind == "job.failed" {
+			t.Fatalf("job failed: %s", ev.data)
+		}
+		return ev.kind == kind
+	})
+}
+
+func progress(t *testing.T, reader *bufio.Reader, wanted string) {
+	t.Helper()
+	until(t, reader, func(ev event) bool {
+		if ev.kind == "job.failed" {
+			t.Fatalf("job failed: %s", ev.data)
+		}
+		return ev.kind == "job.progress" && bytes.Contains(ev.data, []byte(`"progress":`+wanted+","))
+	})
+}
+
+func fakeFFmpeg(t *testing.T) {
+	t.Helper()
+	root := t.TempDir()
+	// A prebuilt stand-in derivative keeps workflow tests independent of ffmpeg.
+	if err := os.WriteFile(filepath.Join(root, "ffmpeg"), []byte("#!/bin/sh\nfor path do :; done\nprintf 'fixture thumb' > \"$path\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg=="
