@@ -125,12 +125,26 @@ export const preparedResultMenusQuery = (result: Result) =>
     ...cached,
   });
 
-export const resultMenuKeys = (result: Result) => ({
-  viewer: nextStepsQuery(result).queryKey,
-  edit: nextStepsQuery(result, undefined, "edit").queryKey,
-  recreate: nextStepsQuery(result, undefined, "recreate").queryKey,
-  animate: motionIdeasQuery(result).queryKey,
-});
+export const resultMenuKeys = (result: Result) =>
+  ({
+    viewer: nextStepsQuery(result).queryKey,
+    edit: nextStepsQuery(result, undefined, "edit").queryKey,
+    recreate: nextStepsQuery(result, undefined, "recreate").queryKey,
+    animate: motionIdeasQuery(result).queryKey,
+  }) satisfies Record<keyof ResultSuggestionMenus, QueryKey>;
+
+export function cacheResultMenus(
+  client: QueryClient,
+  keys: ReturnType<typeof resultMenuKeys>,
+  menus: ResultSuggestionMenus,
+  shouldWrite?: (key: QueryKey, suggestions: NextStep[]) => boolean,
+) {
+  for (const menu of Object.keys(keys) as (keyof ResultSuggestionMenus)[]) {
+    const key = keys[menu];
+    const suggestions = menus[menu];
+    if (!shouldWrite || shouldWrite(key, suggestions)) client.setQueryData(key, { suggestions });
+  }
+}
 
 export async function keepResultMenus(
   client: QueryClient,
@@ -142,9 +156,7 @@ export async function keepResultMenus(
   const result = { id, jobId: typeof jobId === "string" ? jobId : undefined };
   await client.cancelQueries({ queryKey: resultSuggestionsKey(id) });
   void client.invalidateQueries({ queryKey: resultSuggestionsKey(id), refetchType: "none" });
-  const keys = resultMenuKeys(result);
-  for (const menu of ["viewer", "edit", "recreate", "animate"] as const)
-    client.setQueryData(keys[menu], { suggestions: menus[menu] });
+  cacheResultMenus(client, resultMenuKeys(result), menus);
 }
 
 /** Short changes for the composer's draft prompt; `fresh` asks for different ones. */
