@@ -16,11 +16,11 @@ import type { GallerySort } from "../../../../shared/gallery-sort";
 import type { MediaKind } from "../../types";
 import { AppearanceMenu, useAppearance } from "../../ui/Appearance";
 import { icons } from "../../ui/icons";
+import { scrollToTop } from "../../ui/scrollTop";
 import { StudioLogo } from "../../ui/StudioLogo";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount, useGroupFeature } from "../auth/AccountGate";
 import { useRemembered } from "../auth/useRemembered";
-import { isChatPath } from "../chat/links";
 import { dreamCountQuery, dreamQuery } from "../dream/queries";
 import { prefetchGalleryHome } from "../gallery/queries";
 import {
@@ -57,7 +57,6 @@ function ModeSwitcher({ mode }: { mode: string }) {
   const [selected, setSelected] = useState<HTMLElement | null>(null);
   const shown = { "/dream": useGroupFeature("dream") };
   const chatUrl = useAccount().data?.chatUrl;
-  const chatActive = isChatPath(mode);
   // Dream's results waiting for a verdict, counted on its tab.
   const unseen =
     useQuery({
@@ -85,14 +84,14 @@ function ModeSwitcher({ mode }: { mode: string }) {
       {/* People chat on the deployment's chat site (LibreChat), which reaches Studio over MCP. */}
       {chatUrl && (
         <Tooltip label="Chat" disabled={!phone}>
-          <Box ref={chatActive ? setSelected : undefined} component="span" display="inline-flex">
+          <Box component="span" display="inline-flex">
             <Button
               component={Link}
               to="/chat"
+              state={{ chatBackground: location }}
               aria-label="Chat"
-              aria-current={chatActive ? "page" : undefined}
               variant="subtle"
-              color={chatActive ? undefined : "gray"}
+              color="gray"
               className={classes.mode}
               px={phone ? 8 : 12}
               size="sm"
@@ -153,18 +152,12 @@ function ModeSwitcher({ mode }: { mode: string }) {
     </Group>
   );
 }
-/**
- * Returns the page, and any site framed in it, to the top. Phones also take a tap on the header's
- * empty space for it, as iOS's status-bar tap does only for a page that scrolls itself; a framed
- * site scrolls its own list on `studio:scroll-top`.
- */
 function toTop() {
   const smooth =
     getComputedStyle(document.documentElement).getPropertyValue("--studio-scroll-behavior") ===
       "smooth" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   window.scrollTo({ top: 0, behavior: smooth ? "smooth" : "instant" });
-  for (const frame of document.querySelectorAll<HTMLIFrameElement>("iframe:not([hidden])"))
-    frame.contentWindow?.postMessage({ type: "studio:scroll-top" }, "*");
+  scrollToTop(document.documentElement, smooth);
 }
 /** `mode` is the creative-mode path, which stays behind Library and Settings. */
 export function AppHeader({ mode }: { mode: string }) {
@@ -184,12 +177,7 @@ export function AppHeader({ mode }: { mode: string }) {
       onClick={(event) => {
         const target = event.target as Element;
         // Clicks in the header's popups bubble here through their portals.
-        if (
-          (phone || isChatPath(mode)) &&
-          event.currentTarget.contains(target) &&
-          !target.closest("a, button")
-        )
-          toTop();
+        if (phone && event.currentTarget.contains(target) && !target.closest("a, button")) toTop();
       }}
     >
       <FinishedAway />
