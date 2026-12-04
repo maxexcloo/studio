@@ -116,7 +116,7 @@ jobs:
         id: remote
         if: steps.browser-image.outputs.version && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
-          CHROMIUM: ${{ vars.STUDIO_KUBELAB_BROWSER == 'true' }}
+          CHROMIUM: ${{ vars.STUDIO_SELF_HOSTED_BROWSER == 'true' }}
           GH_TOKEN: ${{ secrets.STUDIO_CI_TOKEN }}
           PLAYWRIGHT: ${{ steps.browser-image.outputs.version }}
           PR: ${{ github.event.pull_request.number }}
@@ -162,6 +162,8 @@ jobs:
           # Allow runners to start while the frontend builds. Keep a bounded fallback for free quotas.
           declare -A runs=( [chromium]="$CHROMIUM" [webkit]="$WEBKIT" )
           declare -A jobs=( [chromium]=2 [webkit]=3 )
+          # Chromium uses one runner, so its second shard waits for the first to finish.
+          declare -A admission_check=( [chromium]=any [webkit]=all )
           fallback() {
             gh run cancel "$run" --repo "$STUDIO_CI_REPOSITORY" || true
             echo "::notice::Studio CI $browser runners did not all start. Using GitHub runners."
@@ -174,7 +176,7 @@ jobs:
               admission="$(gh api "repos/$STUDIO_CI_REPOSITORY/actions/runs/$run/jobs" --jq "
                 def started: .status == \"in_progress\" or .conclusion == \"success\" or (.runner_name // \"\") != \"\";
                 if any(.jobs[]; .status == \"completed\" and (started | not)) then \"unavailable\"
-                elif (.jobs | length) == ${jobs[$browser]} and all(.jobs[]; started) then \"ready\"
+                elif (.jobs | length) == ${jobs[$browser]} and ${admission_check[$browser]}(.jobs[]; started) then \"ready\"
                 else \"waiting\" end
               ")" || admission=
               case "$admission" in
