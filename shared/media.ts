@@ -81,6 +81,8 @@ export interface MediaItem {
   galleryAt?: string;
   /** Liked, or disliked and so hidden from the gallery but its Disliked view. */
   rating?: Rating;
+  /** A gallery tile that belongs to a saved comparison. */
+  compared?: true;
   viewed?: true;
   /** An uploaded image or video (references.ts), listed under the gallery's Uploads filter. */
   uploaded?: boolean;

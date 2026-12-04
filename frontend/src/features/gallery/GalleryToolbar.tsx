@@ -250,10 +250,10 @@ export function GalleryToolbar<Sort extends string>({
           {chipsInPanel ? (
             <Stack gap="xs">
               {filterChips}
-              {filters.panel}
+              {filtering && filters.panel}
             </Stack>
           ) : (
-            filters.panel
+            filtering && filters.panel
           )}
         </ChipPopup>
       )}

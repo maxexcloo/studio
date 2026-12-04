@@ -8,7 +8,6 @@ import { useDraft, useGeneration } from "../generation/GenerationProvider";
 import { generationInput } from "../generation/payload";
 import { queueQuery } from "../generation/Queue";
 import { submitGeneration } from "../generation/submission";
-import { galleryKey } from "./queries";
 
 /**
  * Recreate › Run Suggested Prompts queues each upload from its saved text on the composer's model,
@@ -68,8 +67,7 @@ export function useRecreateMany() {
       return { queued, failed, waiting };
     },
     onSuccess: ({ queued, failed, waiting }) => {
-      for (const queryKey of [queueQuery.queryKey, galleryKey])
-        void client.invalidateQueries({ queryKey });
+      void client.invalidateQueries({ queryKey: queueQuery.queryKey });
       // Queued recreations show in the gallery; only what didn't queue needs saying.
       if (queued && !failed.length && !waiting) return;
       notifications.show({

@@ -78,6 +78,17 @@ test("exact job results exclude unrelated and deleted outputs, name their titles
   const viewer = await (await fetch(`${base}/api/gallery/results/1`)).json();
   assert.equal(viewer.item.id, "visible.png");
   assert.equal(viewer.item.prompt, "private prompt text");
+
+  const tileList = (await (await fetch(`${base}/api/gallery?tiles=1`)).json()) as {
+    items: MediaItem[];
+  };
+  const tile = tileList.items.find(({ id }) => id === "visible.png");
+  assert.equal(tile?.title, "Red Apple");
+  assert.equal(tile?.prompt, undefined);
+  assert.equal(tile?.resultSet?.context, undefined);
+  const fullItem = await (await fetch(`${base}/api/gallery/items/visible.png`)).json();
+  assert.equal(fullItem.item.prompt, "private prompt text");
+  assert.deepEqual(fullItem.item.resultSet, resultSet);
   // A deleted file never falls back to its queue record or another output.
   assert.equal((await fetch(`${base}/api/gallery/results/2`)).status, 404);
   // MCP asks for the prompt and settings only to run a result again.

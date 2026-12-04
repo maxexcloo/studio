@@ -246,6 +246,7 @@ export function LibraryCatalogueTable({
       )}
       <DataTable
         label={`Library ${label}`}
+        pageSize={40}
         rows={rows}
         rowKey={(item) => item.key}
         rowName={rowName}

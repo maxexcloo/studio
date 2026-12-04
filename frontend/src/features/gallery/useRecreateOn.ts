@@ -13,7 +13,6 @@ import {
 } from "../generation/payload";
 import { queueQuery } from "../generation/Queue";
 import { mediaProfileName } from "./mediaLabels";
-import { galleryKey } from "./queries";
 import { mediaDraft } from "./useMediaAction";
 
 /** How many results one Recreate On queues, each its own comparison. */
@@ -76,7 +75,7 @@ export function useRecreateOn() {
       return { comparisons, failed, error };
     },
     onSettled: () => {
-      for (const queryKey of [queueQuery.queryKey, galleryKey, ["comparisons"]])
+      for (const queryKey of [queueQuery.queryKey, ["comparisons"]])
         void client.invalidateQueries({ queryKey });
     },
   });

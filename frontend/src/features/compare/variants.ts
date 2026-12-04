@@ -16,7 +16,6 @@ import {
 import { selectedResolution } from "../../../../shared/resolution";
 import { post } from "../../api";
 import { useRemembered } from "../auth/useRemembered";
-import { galleryKey } from "../gallery/queries";
 import { mediaDraft } from "../gallery/useMediaAction";
 import { submitBlockedReason } from "../generation/GenerationEditor";
 import {
@@ -216,7 +215,7 @@ export function useCompareRun(onQueued: (comparisonId: string) => void) {
     },
     onSuccess: (comparison) => {
       client.setQueryData(["comparison", comparison.id], comparison);
-      for (const queryKey of [queueQuery.queryKey, galleryKey, ["comparisons"]])
+      for (const queryKey of [queueQuery.queryKey, ["comparisons"]])
         void client.invalidateQueries({ queryKey });
       onQueued(comparison.id);
     },

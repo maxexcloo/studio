@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { fixtures, section, signIn } from "./fixtures";
 
-test("Settings warms Maintenance and Users counts before opening their sections @shared", async ({
+test("Settings reads Maintenance and Users counts when their sections open @shared", async ({
   page,
 }) => {
   const data = await fixtures(page);
@@ -34,14 +34,21 @@ test("Settings warms Maintenance and Users counts before opening their sections 
     });
   });
 
-  const captionsReady = page.waitForResponse("**/api/gallery/captions");
-  const usersReady = page.waitForResponse("**/api/gallery/owners");
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname === "/api/gallery/captions" || pathname === "/api/gallery/owners")
+      reads.push(pathname);
+  });
   try {
     await page.goto("/settings#account");
-    await Promise.all([captionsReady, usersReady]);
+    await expect(page.getByRole("navigation", { name: "Settings Sections" })).toBeVisible();
+    expect(reads).toEqual([]);
     await section(page, "Settings", "Studio");
     const maintenance = page.getByRole("region", { name: "Maintenance" });
     await expect(maintenance.getByText("Ready · 5 to caption", { exact: true })).toBeVisible();
+    expect(reads).toContain("/api/gallery/captions");
+    expect(reads).not.toContain("/api/gallery/owners");
     await maintenance.getByRole("combobox", { name: "Gallery Captions Users" }).click();
     await page.getByRole("option", { name: "member@example.test (5)" }).click();
     await expect(maintenance.getByText("5 to caption", { exact: true })).toBeVisible();

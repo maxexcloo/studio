@@ -74,6 +74,7 @@ import {
   type GalleryResultsPage,
   galleryArrivalsQuery,
   galleryCollectionCountsQuery,
+  galleryItemQuery,
   galleryKey,
   galleryListingKey,
   galleryPage,
@@ -344,7 +345,19 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     select: selectGalleryJobs,
   }).data;
   const listing = useMemo(
-    () => ({ search, kind, filters, similar, strictness, setId, chat, turn, sort }) as const,
+    () =>
+      ({
+        search,
+        kind,
+        filters,
+        similar,
+        strictness,
+        setId,
+        chat,
+        turn,
+        sort,
+        tiles: true,
+      }) as const,
     [search, kind, filters, similar, strictness, setId, chat, turn, sort],
   );
   const scope = useMemo(() => JSON.stringify(galleryListingKey(listing)), [listing]);
@@ -663,6 +676,25 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     current && pendingRating !== undefined && pendingRating !== (current.rating ?? null)
       ? { ...current, rating: pendingRating ?? undefined }
       : current;
+  const needsFullItem = Boolean(listed && shown?.status === "done");
+  const full = useQuery({
+    ...galleryItemQuery(shown?.id || ""),
+    enabled: needsFullItem,
+  });
+  const fullItem = full.data?.item;
+  const viewerItem = useMemo(
+    () =>
+      fullItem && shown
+        ? {
+            ...fullItem,
+            rating: shown.rating,
+            viewed: shown.viewed,
+            upscale: shown.upscale,
+            upscaleActive: shown.upscaleActive,
+          }
+        : shown || selected,
+    [fullItem, selected, shown],
+  );
   lastShown.current = shown;
   // The address names the shown item by its permanent number, in its own kind's gallery.
   const shownPath = shown && viewerPath(shown);
@@ -823,6 +855,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
         onSelect={() => toggle([item])}
         rate={rate}
         hideMore={hideMore}
+        compactItem
       />
     ),
     [hideMore, toggle, rate],
@@ -987,7 +1020,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   }).data;
   const comparisons = useQuery({
     ...comparisonMembersQuery,
-    enabled: countsWanted || (!routeView && !filters.uploads && loaded.length > 0),
+    enabled: countsWanted,
   }).data?.comparisons;
   const comparisonMembers = useMemo(() => comparisonMemberIds(comparisons ?? []), [comparisons]);
   const view = (
@@ -1393,11 +1426,12 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
         />
       )}
       {saved.dialogs}
-      {selected && (
+      {viewerItem && (
         <MediaViewer
           quiet
           routeBacked
-          item={shown || selected}
+          item={viewerItem}
+          itemLoading={needsFullItem && full.isPending}
           items={viewerItems}
           related={loaded}
           total={order?.total}

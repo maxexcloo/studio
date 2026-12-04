@@ -224,7 +224,7 @@ export function FilterPopover({
         />
       }
     >
-      <Stack gap="sm">{children}</Stack>
+      {filtering && <Stack gap="sm">{children}</Stack>}
     </ChipPopup>
   );
 }

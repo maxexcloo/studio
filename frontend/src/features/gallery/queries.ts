@@ -126,6 +126,7 @@ export interface GalleryListing {
   search: string;
   kind: MediaKind;
   filters: GalleryFilterValues;
+  tiles?: boolean;
   sort?: GallerySort;
   similar?: string;
   strictness?: string;
@@ -188,6 +189,7 @@ export function galleryPage(
   if (count) params.set("count", "1");
   params.set(previous ? "beforeCursor" : "cursor", cursor);
   if (selection) params.set("select", selection);
+  else if (listing.tiles) params.set("tiles", "1");
   if (windowed) params.set("window", "1");
   if (review) {
     params.set("unreviewed", "1");
@@ -212,6 +214,7 @@ export const galleryListingKey = (listing: GalleryListing) =>
     listing.setId || null,
     listing.chat ? [listing.chat, listing.turn || null] : null,
     listing.sort || "newest",
+    ...(listing.tiles ? (["tiles"] as const) : []),
   ] as const;
 
 export const galleryTimelineQuery = (listing: GalleryListing) => {
@@ -366,6 +369,7 @@ export function prefetchGalleryHome(
   const options = galleryQuery({
     search: "",
     kind,
+    tiles: true,
     filters: collectionFilters ?? emptyGalleryFilters,
     sort,
     chat,
@@ -375,11 +379,12 @@ export function prefetchGalleryHome(
   if (!client.getQueryData(options.queryKey)) void client.prefetchInfiniteQuery(options);
 }
 
-/** One gallery item in full: gallery pages leave out its prompt's thinking, which Details reads here. */
+/** One gallery item in full for the viewer, Details and tile actions. */
 export const galleryItemQuery = (id: string) =>
   queryOptions({
     queryKey: ["gallery-item", id],
-    queryFn: () => api<{ item: MediaItem }>(`/api/gallery/items/${encodeURIComponent(id)}`),
+    queryFn: ({ signal }) =>
+      api<{ item: MediaItem }>(`/api/gallery/items/${encodeURIComponent(id)}`, { signal }),
   });
 
 export const galleryRelatedQuery = (id: string) =>

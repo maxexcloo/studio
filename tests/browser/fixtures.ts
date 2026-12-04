@@ -1,6 +1,7 @@
 import { type Locator, type Page, expect } from "@playwright/test";
 import sharp from "sharp";
 
+import { comparisonMemberIds } from "../../shared/compare";
 import {
   type KeepRates,
   defaultDreamLimits,
@@ -869,7 +870,19 @@ export async function fixtures(page: Page) {
         items.sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
       else if (sort === "liked" || sort === "disliked")
         items.sort((a, b) => Number(b.rating === sort) - Number(a.rating === sort));
-      return respond({ items, hasMore: false, nextCursor: "", totalApprox: items.length });
+      const members = url.searchParams.get("tiles") === "1" && comparisonMemberIds(comparisons);
+      return respond({
+        items: members
+          ? items.map((item) =>
+              members.items.has(item.id) || (item.jobId && members.jobs.has(item.jobId))
+                ? { ...item, compared: true }
+                : item,
+            )
+          : items,
+        hasMore: false,
+        nextCursor: "",
+        totalApprox: items.length,
+      });
     }
     // Characters, their images shown as reference assets.
     if (/^\/api\/characters\b/.test(path)) {

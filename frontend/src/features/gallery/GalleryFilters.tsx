@@ -94,6 +94,7 @@ export const emptyGalleryFilters: GalleryFilterValues = {
 const galleryFacetsQuery = (kind?: MediaKind) =>
   queryOptions({
     queryKey: ["gallery-filters", kind || ""],
+    staleTime: 60_000,
     queryFn: () =>
       api<{
         models: string[];
@@ -125,10 +126,10 @@ function byName(
 }
 
 /** Facet options include selected values even when they are absent from the listing. */
-function useFacetOptions(kind: MediaKind | undefined, value: GalleryFilterValues) {
+function useFacetOptions(kind: MediaKind | undefined, value: GalleryFilterValues, opened: boolean) {
   const { profiles } = useGenerationActions();
-  const facets = useQuery(galleryFacetsQuery(kind));
-  const loraInfo = useQuery(loraInfoQuery);
+  const facets = useQuery({ ...galleryFacetsQuery(kind), enabled: opened });
+  const loraInfo = useQuery({ ...loraInfoQuery, enabled: opened || value.lora.length > 0 });
   const facetData = facets.data;
   const loras = loraInfo.data?.loras;
   const { model: chosenModels, lora: chosenLoras } = value;
@@ -200,7 +201,7 @@ export function useActiveFilters(
   { kind, value, onChange }: FilterProps,
   extra: FilterChip[] = [],
 ): FilterChip[] {
-  const { options } = useFacetOptions(kind, value);
+  const { options } = useFacetOptions(kind, value, false);
   const date = galleryDates.find((option) => option.value === value.date)?.chip;
   const comparison = comparisonChoices.find((choice) => choice.value === value.comparison);
   return [
@@ -429,7 +430,7 @@ export function GalleryFilterPanel({
   viewed?: boolean;
   comparison?: boolean;
 }) {
-  const { facets, options } = useFacetOptions(kind, value);
+  const { facets, options } = useFacetOptions(kind, value, mediaFacets);
   const lists = {
     ...options,
     aspect: withSelected(options.aspect, value.aspect),

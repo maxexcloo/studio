@@ -424,6 +424,7 @@ export const MediaGrid = memo(function MediaGrid({
               key={mediaIdentity(item)}
               item={item}
               inComparison={
+                Boolean(item.compared) ||
                 comparisonMembers.items.has(item.id) ||
                 Boolean(item.jobId && comparisonMembers.jobs.has(item.jobId))
               }

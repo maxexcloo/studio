@@ -29,6 +29,8 @@ export async function fetchModels(cached: boolean) {
 export const modelsQuery = queryOptions({
   queryKey: ["models"],
   queryFn: () => fetchModels(true),
+  staleTime: Infinity,
+  refetchOnWindowFocus: "always",
 });
 export const initialInput: ComposerInput = {
   kind: "image",
@@ -283,7 +285,7 @@ function useGenerationState() {
     },
     [store, setDraft],
   );
-  const models = useQuery({ ...modelsQuery, refetchInterval: 15000 });
+  const models = useQuery(modelsQuery);
   const profiles = models.data?.profiles ?? emptyProfiles;
   const selectedProfile = draft.input.profileId
     ? profiles.find((profile) => isProfile(profile, draft.input.profileId))
