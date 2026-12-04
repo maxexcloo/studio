@@ -27,7 +27,7 @@ permissions:
 
 concurrency:
   cancel-in-progress: true
-  group: studio-next-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: studio-next-${{ github.ref }}
 
 jobs:
   go:
@@ -42,8 +42,8 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
-      - run: go vet ./...
-      - run: go test -race ./...
+      - run: go vet -race ./...
+      - run: go test -race -vet=off ./...
       - run: CGO_ENABLED=0 go build ./cmd/studio
 
   container:

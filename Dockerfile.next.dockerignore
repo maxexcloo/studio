@@ -12,3 +12,4 @@
 !go.sum
 !LICENSE
 !NOTICE
+**/*_test.go
