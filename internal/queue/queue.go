@@ -88,7 +88,12 @@ func (q *Queue) Create(ctx context.Context, job store.Job) (store.Job, error) {
 	}
 	q.creating.Lock()
 	defer q.creating.Unlock()
-	job, err := q.db.CreateJob(ctx, job)
+	var err error
+	if provider, ok := q.providers[job.Kind].(AccountProvider); ok {
+		job, err = q.db.CreateAdmittedJob(ctx, job, provider.Admit)
+	} else {
+		job, err = q.db.CreateJob(ctx, job)
+	}
 	if err != nil {
 		return job, err
 	}

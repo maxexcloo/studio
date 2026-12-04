@@ -1,0 +1,102 @@
+package remote
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+)
+
+type Client struct {
+	Base  *url.URL
+	token string
+	http  *http.Client
+}
+
+type Error struct{ Status int }
+
+func (e *Error) Error() string { return fmt.Sprintf("upstream returned HTTP %d", e.Status) }
+
+func New(origin, key string, timeout time.Duration) (*Client, error) {
+	u, err := url.Parse(origin)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return nil, fmt.Errorf("provide an HTTP or HTTPS upstream URL")
+	}
+	u.Path = strings.TrimRight(u.Path, "/")
+	return &Client{Base: u, token: key, http: &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+}
+
+func (c *Client) JSON(ctx context.Context, method, path string, body []byte, out any) error {
+	req, err := http.NewRequestWithContext(ctx, method, c.Base.String()+path, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "Studio/Next")
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return &Error{res.StatusCode}
+	}
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(io.LimitReader(res.Body, 32<<20)).Decode(out)
+}
+
+const maxMedia = 128 << 20
+
+type boundedBody struct {
+	io.ReadCloser
+	remaining int64
+}
+
+func (b *boundedBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p[:min(int64(len(p)), b.remaining+1)])
+	b.remaining -= int64(n)
+	if b.remaining < 0 {
+		return 0, fmt.Errorf("upstream media exceeds 128 MiB")
+	}
+	return n, err
+}
+
+// Download sends no upstream credentials. Hosts outside the upstream origin must be explicitly allowed.
+func (c *Client) Download(ctx context.Context, raw string, hosts []string) (io.ReadCloser, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil || u.Host == "" ||
+		((u.Scheme != c.Base.Scheme || u.Host != c.Base.Host) && (u.Scheme != "https" || u.Port() != "" || !slices.Contains(hosts, strings.ToLower(u.Hostname())))) {
+		return nil, fmt.Errorf("upstream media URL is outside the configured destinations")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		res.Body.Close()
+		return nil, &Error{res.StatusCode}
+	}
+	if res.ContentLength > maxMedia {
+		res.Body.Close()
+		return nil, fmt.Errorf("upstream media exceeds 128 MiB")
+	}
+	return &boundedBody{res.Body, maxMedia}, nil
+}

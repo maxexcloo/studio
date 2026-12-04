@@ -53,12 +53,16 @@ func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Sess
 	job, err = a.Queue.Admit(r.Context(), session.Account, store.Job{
 		Kind: input.Kind, Model: input.Model, Request: input.Request, ParentID: input.ParentID,
 	})
-	if errors.Is(err, store.ErrModelAccess) || errors.Is(err, queue.ErrAdapterAccess) {
+	if errors.Is(err, queue.ErrDailyLimit) {
+		problem(w, http.StatusTooManyRequests, err.Error())
+		return
+	}
+	if errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrModelAccess) || errors.Is(err, queue.ErrAdapterAccess) {
 		problem(w, http.StatusForbidden, err.Error())
 		return
 	}
-	if errors.Is(err, queue.ErrUnknownKind) {
-		problem(w, http.StatusBadRequest, "Unknown job kind")
+	if errors.Is(err, queue.ErrUnknownKind) || errors.Is(err, queue.ErrInvalidJob) {
+		problem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if lookup(w, err) {

@@ -41,8 +41,31 @@ func scanJob(row scanner) (Job, error) {
 }
 
 func (s *Store) CreateJob(ctx context.Context, j Job) (Job, error) {
-	now := time.Now().UnixMilli()
-	return scanJob(s.write.QueryRowContext(ctx, `
+	return insertJob(ctx, s.write, j)
+}
+
+func (s *Store) CreateAdmittedJob(ctx context.Context, j Job, admit func(context.Context, *sql.Tx, Job) error) (Job, error) {
+	var saved Job
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		j.CreatedAt = time.Now().UnixMilli()
+		if err := admit(ctx, tx, j); err != nil {
+			return err
+		}
+		var err error
+		saved, err = insertJob(ctx, tx, j)
+		return err
+	})
+	return saved, err
+}
+
+func insertJob(ctx context.Context, writer interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, j Job) (Job, error) {
+	now := j.CreatedAt
+	if now == 0 {
+		now = time.Now().UnixMilli()
+	}
+	return scanJob(writer.QueryRowContext(ctx, `
 		INSERT INTO jobs (account_id, kind, model, request, parent_id, status, created_at, updated_at)
 		SELECT ?, ?, ?, ?, ?, 'queued', ?, ?
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)

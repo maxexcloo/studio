@@ -84,6 +84,9 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/shares/{token}/{part}", a.publicShare)
 	mux.HandleFunc("GET /api/events", a.authenticated(a.stream))
 	for id, part := range a.Plugins {
+		for _, mount := range part.Mounts {
+			mux.Handle(mount.Pattern, mount.Handler)
+		}
 		for _, route := range part.Routes {
 			mux.HandleFunc(route.Method+" /api/plugins/"+id+route.Path,
 				a.authenticated(func(w http.ResponseWriter, r *http.Request, session auth.Session) {

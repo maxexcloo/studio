@@ -20,6 +20,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -30,14 +31,19 @@ type Plugin interface {
 }
 
 type Services struct {
-	Context  context.Context
-	Radiance *radiance.Client
-	Queue    *queue.Queue
-	Store    *store.Store
-	Publish  func(account int64, event string, payload any) error
+	Media     *media.Files
+	PublicURL string
+	Tools     map[string]Tool
+	Enabled   func(string) bool
+	Context   context.Context
+	Radiance  *radiance.Client
+	Queue     *queue.Queue
+	Store     *store.Store
+	Publish   func(account int64, event string, payload any) error
 }
 
 type Contribution struct {
+	Mounts         []Mount
 	Init           func(context.Context) error
 	Defaults       queue.Defaults
 	Routes         []Route
@@ -47,6 +53,12 @@ type Contribution struct {
 	Tools          map[string]Tool
 	Jobs           map[string]queue.Provider
 	Tasks          []func(context.Context)
+}
+
+// Mount supplies a protocol handler with its own authentication.
+type Mount struct {
+	Pattern string
+	Handler http.Handler
 }
 
 type Route struct {
@@ -63,6 +75,8 @@ type Tool struct {
 
 func Load(ctx context.Context, registered map[string]Plugin, configs map[string]config.Plugin, services Services, hub *events.Hub) (map[string]Contribution, error) {
 	loaded := make(map[string]Contribution)
+	services.Tools = make(map[string]Tool)
+	services.Enabled = func(id string) bool { return configs[id].Enabled }
 	for _, id := range slices.Sorted(maps.Keys(configs)) {
 		cfg := configs[id]
 		if !cfg.Enabled {
@@ -91,12 +105,20 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 				return nil, err
 			}
 		}
-		if part.Init != nil {
-			if err := part.Init(ctx); err != nil {
+		for name, tool := range part.Tools {
+			if _, exists := services.Tools[name]; exists {
+				return nil, fmt.Errorf("plugin %s registered duplicate tool %s", id, name)
+			}
+			services.Tools[name] = tool
+		}
+		loaded[id] = part
+	}
+	for _, id := range slices.Sorted(maps.Keys(loaded)) {
+		if init := loaded[id].Init; init != nil {
+			if err := init(ctx); err != nil {
 				return nil, fmt.Errorf("initialise plugin %s: %w", id, err)
 			}
 		}
-		loaded[id] = part
 	}
 	return loaded, nil
 }
