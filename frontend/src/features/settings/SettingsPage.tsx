@@ -56,7 +56,7 @@ export function SettingsPage() {
           studio: [deploymentQuery],
           taste: [tasteQuery, preferencesQuery],
           users: [accountAdminQuery],
-          "usage-statistics": [deploymentQuery, usageStatisticsQuery],
+          "usage-statistics": [usageStatisticsQuery],
           "where-work-runs": [deploymentQuery],
         }}
         content={{

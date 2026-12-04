@@ -11,6 +11,7 @@ import { icons } from "../../ui/icons";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { ToolbarAction } from "../../ui/SectionToolbar";
+import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useAccount } from "../auth/AccountGate";
 import { galleryKey } from "../gallery/queries";
 import { statusLabels } from "../generation/JobProgress";
@@ -23,16 +24,13 @@ const unfinishedQuery = queryOptions({
 });
 // Every listed job at once; Retry All runs straight away, the others confirm first.
 const bulk = {
-  "retry-all": { label: "Retry All", icon: icons.retry },
   "cancel-all": {
     label: "Stop All",
-    icon: icons.stop,
     title: "Stop All Unfinished Items",
     text: "Studio stops every listed generation. Work a worker has accepted may stay active until it confirms.",
   },
   "delete-all": {
     label: "Clear All",
-    icon: icons.clear,
     title: "Clear All Unfinished Items",
     text: "Studio ends every listed generation and takes it out of the queue. Their records stay.",
   },
@@ -43,7 +41,7 @@ type Bulk = keyof typeof bulk;
 export function UnfinishedItems({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const client = useQueryClient();
   const [deleting, setDeleting] = useState<UnfinishedJob | null>(null);
-  const [confirming, setConfirming] = useState<Exclude<Bulk, "retry-all">>();
+  const [confirming, setConfirming] = useState<Bulk>();
   const multiUser = useAccount().data?.mode === "multi-user";
   const unfinished = useQuery({ ...unfinishedQuery, enabled: opened, refetchInterval: 5_000 });
   const accounts = useQuery({ ...accountAdminQuery, enabled: multiUser && opened });
@@ -63,7 +61,7 @@ export function UnfinishedItems({ opened, onClose }: { opened: boolean; onClose:
   });
   const jobs = unfinished.data?.jobs || [];
   const actAll = useMutation({
-    mutationFn: (action: Bulk) =>
+    mutationFn: (action: Bulk | "retry-all") =>
       post(`/api/maintenance/unfinished/${action}`, {
         jobs: jobs.map(({ ownerId, id }) => ({ ownerId, id })),
       }),
@@ -82,19 +80,16 @@ export function UnfinishedItems({ opened, onClose }: { opened: boolean; onClose:
         onClose={closeWhenTop("unfinished", onClose)}
         size="xl"
         headerActions={
-          jobs.length > 0 &&
-          (Object.keys(bulk) as Bulk[]).map((key) => {
-            const shared = {
-              variant: "subtle",
-              color: key === "delete-all" ? "red" : "gray",
-              loading: key === "retry-all" && actAll.isPending,
-              disabled: actAll.isPending,
-              onClick: () => (key === "retry-all" ? actAll.mutate(key) : setConfirming(key)),
-            } as const;
-            return (
-              <ToolbarAction key={key} label={bulk[key].label} icon={bulk[key].icon} {...shared} />
-            );
-          })
+          jobs.length > 0 && (
+            <ToolbarAction
+              label="Retry All"
+              icon={icons.retry}
+              variant="subtle"
+              color="gray"
+              disabled={actAll.isPending}
+              onClick={() => actAll.mutate("retry-all")}
+            />
+          )
         }
       >
         <DataTable
@@ -164,6 +159,23 @@ export function UnfinishedItems({ opened, onClose }: { opened: boolean; onClose:
             </>
           )}
         />
+        {jobs.length > 0 && (
+          <SettingGroup danger>
+            {(["cancel-all", "delete-all"] as const).map((key) => (
+              <SettingRow key={key} label={bulk[key].title}>
+                <Button
+                  size="compact-sm"
+                  variant="light"
+                  color="red"
+                  disabled={actAll.isPending}
+                  onClick={() => setConfirming(key)}
+                >
+                  {bulk[key].label}
+                </Button>
+              </SettingRow>
+            ))}
+          </SettingGroup>
+        )}
         <DialogFooter>
           <Button onClick={onClose}>Done</Button>
         </DialogFooter>

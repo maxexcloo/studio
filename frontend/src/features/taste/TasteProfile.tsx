@@ -576,6 +576,30 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
       {heading}
       {taste.error && <Alert color="red">{taste.error.message}</Alert>}
       {taste.isPending && <LoadingState label="Loading Taste" />}
+      <SettingGroup title="Chat Context">
+        <SettingRow label="Chat Choices" description="Models and settings remembered in each chat.">
+          <Button
+            variant="default"
+            size="compact-sm"
+            aria-label="Manage Chat Choices"
+            onClick={() => setChatContext("Chat Choices")}
+          >
+            Manage
+          </Button>
+        </SettingRow>
+        <SettingRow label="Chat Notes" description="Notes from chats that Dream can use.">
+          <Button
+            variant="default"
+            size="compact-sm"
+            aria-label="Manage Chat Notes"
+            onClick={() => setChatContext("Chat Notes")}
+          >
+            Manage
+          </Button>
+        </SettingRow>
+      </SettingGroup>
+      <TasteEnabled />
+      <TasteVariety />
       {data && (
         <SettingGroup title="Your Rules">
           <SettingRow
@@ -660,30 +684,6 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
           </SettingRow>
         </SettingGroup>
       )}
-      <TasteEnabled />
-      <TasteVariety />
-      <SettingGroup title="Chat Context">
-        <SettingRow label="Chat Choices" description="Models and settings remembered in each chat.">
-          <Button
-            variant="default"
-            size="compact-sm"
-            aria-label="Manage Chat Choices"
-            onClick={() => setChatContext("Chat Choices")}
-          >
-            Manage
-          </Button>
-        </SettingRow>
-        <SettingRow label="Chat Notes" description="Notes from chats that Dream can use.">
-          <Button
-            variant="default"
-            size="compact-sm"
-            aria-label="Manage Chat Notes"
-            onClick={() => setChatContext("Chat Notes")}
-          >
-            Manage
-          </Button>
-        </SettingRow>
-      </SettingGroup>
       <SettingGroup danger>
         <SettingRow
           label="Reset Learnt Taste"

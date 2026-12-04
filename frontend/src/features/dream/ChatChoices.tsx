@@ -13,7 +13,7 @@ import { LoadingState } from "../../ui/LoadingState";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { PreviewList } from "../../ui/PreviewList";
-import { SettingRow } from "../../ui/SettingRows";
+import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { type RememberedChat, chatChoicesQuery, projectsQuery } from "./queries";
 
@@ -61,22 +61,6 @@ export function ChatChoices({ opened, onClose }: { opened: boolean; onClose: () 
       title="Chat Choices"
       opened={opened}
       onClose={closeWhenTop("taste-chat-choices", onClose)}
-      headerActions={
-        items.length > 0 && (
-          <Button
-            size="compact-sm"
-            variant="subtle"
-            color="red"
-            disabled={clear.isPending}
-            onClick={() => {
-              clear.reset();
-              setClearing(true);
-            }}
-          >
-            Clear All
-          </Button>
-        )
-      }
     >
       <Stack>
         {chats.isPending && <LoadingState label="Loading Chat Choices" />}
@@ -131,6 +115,24 @@ export function ChatChoices({ opened, onClose }: { opened: boolean; onClose: () 
           </PreviewList>
         ) : null}
         {chats.error && <Alert color="red">{chats.error.message}</Alert>}
+        {items.length > 0 && (
+          <SettingGroup danger>
+            <SettingRow label="Clear All Chat Choices">
+              <Button
+                size="compact-sm"
+                variant="light"
+                color="red"
+                disabled={clear.isPending}
+                onClick={() => {
+                  clear.reset();
+                  setClearing(true);
+                }}
+              >
+                Clear All
+              </Button>
+            </SettingRow>
+          </SettingGroup>
+        )}
         <DialogFooter>
           <Button onClick={onClose}>Done</Button>
         </DialogFooter>

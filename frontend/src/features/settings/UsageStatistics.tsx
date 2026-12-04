@@ -2,11 +2,7 @@ import { Alert, Button, Stack } from "@mantine/core";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
-import {
-  type UsageTotal,
-  usageDays,
-  usageStatisticsSetting,
-} from "../../../../shared/usage-statistics";
+import { type UsageTotal, usageDays } from "../../../../shared/usage-statistics";
 import { api } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
@@ -14,8 +10,6 @@ import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
-import { deploymentQuery, useDeploymentSetting } from "./deployment";
-import { DeploymentFlagRow } from "./DeploymentFlagRow";
 
 export const usageStatisticsQuery = queryOptions({
   queryKey: ["usage-statistics"],
@@ -52,9 +46,6 @@ const waits = {
 
 export function UsageStatistics({ heading }: { heading: ReactNode }) {
   const statistics = useQuery(usageStatisticsQuery);
-  const deployment = useQuery(deploymentQuery);
-  const save = useDeploymentSetting();
-  const flag = deployment.data?.catalogue.find(({ key }) => key === usageStatisticsSetting);
   return (
     <Stack gap="lg">
       <SectionHeader heading={heading}>
@@ -72,12 +63,6 @@ export function UsageStatistics({ heading }: { heading: ReactNode }) {
         />
       </SectionHeader>
       <SettingGroup>
-        {flag && (
-          <DeploymentFlagRow
-            flag={flag}
-            onChange={(value) => save.mutate({ key: flag.key, value })}
-          />
-        )}
         <SettingRow
           label={`Last ${usageDays} Days`}
           description="Combined counts across Studio. Suggestion waits count openings that reached a result."

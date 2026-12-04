@@ -26,6 +26,7 @@ export function StudioSettings() {
     ["STUDIO_GALLERY_CAPTIONS", "STUDIO_GALLERY_TITLES"].includes(key),
   );
   const taste = catalogue.find(({ key }) => key === "STUDIO_TASTE_UPDATES");
+  const usage = catalogue.find(({ key }) => key === usageStatisticsSetting);
   const background = catalogue.filter(
     ({ key }) =>
       ![
@@ -65,6 +66,7 @@ export function StudioSettings() {
       )}
       {passRows.length > 0 && <SettingGroup title="Maintenance">{passRows}</SettingGroup>}
       {taste && <SettingGroup title="Taste">{flagRow(taste)}</SettingGroup>}
+      {usage && <SettingGroup title="Usage Statistics">{flagRow(usage)}</SettingGroup>}
       <SettingGroup danger>
         <DeleteFailedItems />
       </SettingGroup>

@@ -156,8 +156,8 @@ recur across features.
   first, Like before Dislike, Name A–Z and Name Z–A last in sort menus,
   Refresh and Custom… last and Delete last. Settings and Library pages and
   groups sort A–Z (Settings › Where Work Runs keeps Images, Videos, Dream, Text; About is
-  last; Installed leads a view selector it defaults), and rows put settings
-  before actions, with the Danger Zone last.
+  last; Settings puts Insights above Personal; Installed leads a view selector
+  it defaults), and rows put settings before actions, with the Danger Zone last.
 - Labels name the verb alone where the menu or box already says what it acts
   on (Upscale, Share, Clear; not Clear Prompt), adding a word only where the
   verb alone is ambiguous (Stop Upscale, Edit in Composer). One action keeps

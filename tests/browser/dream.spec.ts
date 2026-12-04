@@ -995,7 +995,7 @@ test("Settings separates learnt ratings from the person's own Taste rules", asyn
     choices.getByText(/^Images: any Super Fast model · 2 of each prompt · /),
   ).toBeVisible();
   await choices
-    .locator(".mantine-Modal-header")
+    .getByRole("region", { name: "Danger Zone", exact: true })
     .getByRole("button", { name: "Clear All", exact: true })
     .click();
   const confirm = page.getByRole("dialog", { name: "Clear All Chat Choices", exact: true });
@@ -1030,7 +1030,7 @@ test("Use My Taste In switches an area at once and says what it changes @shared"
   await expect(writing).toBeChecked();
 });
 
-test("Taste shows keep rates by model and tag kind, and marks values from their rows", async ({
+test("Learnt From Your Ratings shows keep rates and marks values from their rows", async ({
   page,
 }) => {
   await fixtures(page);
@@ -1051,8 +1051,7 @@ test("Taste shows keep rates by model and tag kind, and marks values from their 
       },
     },
   });
-  await page.goto("/settings#taste");
-  await page.getByRole("button", { name: "Show Details", exact: true }).click();
+  await page.goto("/settings#learnt-taste");
   const table = (name: string) => page.getByRole("table", { name, exact: true });
   const row = (name: string, value: string) =>
     table(name).getByRole("row", { name: value, exact: true });
@@ -1073,12 +1072,14 @@ test("Taste shows keep rates by model and tag kind, and marks values from their 
       preferences: { favourites: { tags: ["golden light"] }, less: { tags: [] } },
     });
   await expect(row("Colours", "golden light")).toHaveCount(0);
+  await section(page, "Settings", "Taste");
   await expect(
     page
       .getByRole("region", { name: "Your Rules", exact: true })
       .getByText("Tag: golden light", { exact: true }),
   ).toBeVisible();
   // Exclusions are for words and tags; a model can only be a favourite or less of.
+  await section(page, "Settings", "Learnt From Your Ratings");
   await row("Models", "Image Quality")
     .getByRole("button", { name: "Actions for Image Quality", exact: true })
     .click();
