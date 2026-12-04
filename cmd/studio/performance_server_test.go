@@ -1,0 +1,180 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
+	"gopkg.in/yaml.v3"
+)
+
+func loopbackAddress(t testing.TB) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := listener.Addr().String()
+	listener.Close()
+	return address
+}
+
+func ready(ctx context.Context, address string) error {
+	client := &http.Client{Timeout: 200 * time.Millisecond}
+	interval := time.NewTicker(2 * time.Millisecond)
+	defer interval.Stop()
+	defer client.CloseIdleConnections()
+	for {
+		req, err := http.NewRequestWithContext(ctx, "GET", "http://"+address+"/api/ping", nil)
+		if err != nil {
+			return err
+		}
+		if res, err := client.Do(req); err == nil {
+			_, readErr := io.Copy(io.Discard, res.Body)
+			res.Body.Close()
+			if readErr == nil && res.StatusCode == http.StatusOK {
+				return nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-interval.C:
+		}
+	}
+}
+
+func coldStarts(t *testing.T, data perfDatabase) {
+	binary := os.Getenv("STUDIO_PERF_BINARY")
+	if binary == "" {
+		t.Fatal("set STUDIO_PERF_BINARY to a CGO-free Studio binary")
+	}
+	const starts = 12
+	samples := make([]time.Duration, 0, starts)
+	configPath := filepath.Join(t.TempDir(), "studio.yaml")
+	for range starts {
+		addr := loopbackAddress(t)
+		raw, err := yaml.Marshal(map[string]any{"listen": addr, "public-url": "http://" + addr, "data-dir": data.dir,
+			"auth":     map[string]string{"mode": "single-user"},
+			"radiance": map[string]string{"url": "http://127.0.0.1:1", "api-key-env": "STUDIO_PERF_PROVIDER"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(configPath, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		command := exec.Command(binary)
+		command.Env = append(os.Environ(), "STUDIO_CONFIG="+configPath, "STUDIO_PERF_PROVIDER=fixture")
+		start := time.Now()
+		if err := command.Start(); err != nil {
+			t.Fatal(err)
+		}
+		deadline, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		err = ready(deadline, addr)
+		samples = append(samples, time.Since(start))
+		cancel()
+		_ = command.Process.Signal(os.Interrupt)
+		if waitErr := command.Wait(); err == nil && waitErr != nil {
+			err = waitErr
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := samples[0]
+	t.Logf("cold process: n=%d, first=%s p50=%s max=%s, OS caches retained", starts,
+		first, percentile(samples, 50), samples[len(samples)-1])
+	if samples[len(samples)-1] >= time.Second {
+		t.Error("/api/ping readiness missed the 1 s budget")
+	}
+}
+
+func idlePerformance(t *testing.T, data perfDatabase) {
+	ctx := t.Context()
+	cfg := config.Config{
+		Listen: loopbackAddress(t), DataDir: data.dir, Auth: config.Auth{Mode: "single-user"},
+		Radiance: config.Radiance{URL: "http://127.0.0.1:1", APIKey: "fixture"},
+		Plugins: map[string]config.Plugin{
+			"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture"}},
+			"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{"fixture-model"}, "image-daily-limit": 20}},
+		},
+	}
+	cfg.PublicURL = "http://" + cfg.Listen
+	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey)
+	if _, err := plugin.Load(ctx, plugins, cfg.Plugins, plugin.Services{Store: data.db, Radiance: client}, events.New()); err != nil {
+		t.Fatal(err)
+	}
+	err := data.db.Write(ctx, func(tx *sql.Tx) error {
+		for _, a := range data.accounts {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,format,kind,status)
+				VALUES (?,0,'single','image','exploring')`, a.ID); err != nil {
+				return err
+			}
+			for range 3 {
+				if _, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at)
+					VALUES (?,'single','image','ready','fixture','fixture',0)`, a.ID); err != nil {
+					return err
+				}
+			}
+		}
+		// Model a fully processed import, with durable work initially empty.
+		_, err := tx.ExecContext(ctx, "DELETE FROM taste_dirty")
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var counts testsqlite.Counts
+	runCtx, stop := context.WithCancel(ctx)
+	exited := make(chan error, 1)
+	go func() {
+		exited <- serve(runCtx, cfg, func(ctx context.Context, path string) (*store.Store, error) {
+			return testsqlite.Open(ctx, path, &counts)
+		})
+	}()
+	defer func() {
+		stop()
+		if err := <-exited; err != nil {
+			t.Error(err)
+		}
+	}()
+	startup, done := context.WithTimeout(ctx, 5*time.Second)
+	err = ready(startup, cfg.Listen)
+	done()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Startup runs the trash reaper and restores Dream's persisted state.
+	time.Sleep(time.Second)
+	beforeQueries, beforeExecs := counts.Queries.Load(), counts.Execs.Load()
+	if beforeQueries == 0 || beforeExecs == 0 {
+		t.Fatal("the counting driver did not observe startup")
+	}
+	start := time.Now()
+	timer := time.NewTimer(time.Minute)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	case <-timer.C:
+	}
+	queries, execs := counts.Queries.Load()-beforeQueries, counts.Execs.Load()-beforeExecs
+	t.Logf("idle: %s, 10 active Dream accounts with full buffers, Taste enabled, client-free, %d queries and %d execs",
+		time.Since(start).Round(time.Millisecond), queries, execs)
+	if queries != 0 || execs != 0 {
+		t.Errorf("idle server issued %d SQL statements", queries+execs)
+	}
+}
