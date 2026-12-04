@@ -18,7 +18,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, memo, useCallback, useEffect, useMemo, useState } from "react";
 
 import { plural } from "../../../../shared/plural";
 import { api, post } from "../../api";
@@ -156,28 +156,19 @@ export function usePromptHistory({
       }),
     ...optimistic<HistoryEdit>(client, [kind], editHistory),
   });
-  const like = (text: string, liked: boolean) => edit.mutate({ action: "like", text, liked });
+  const { mutate } = edit;
+  const like = useCallback(
+    (text: string, liked: boolean) => mutate({ action: "like", text, liked }),
+    [mutate],
+  );
+  const forget = useCallback((text: string) => mutate({ action: "forget", text }), [mutate]);
+  const prompts = history.data?.prompts;
+  const clearDisabled = useMemo(() => !prompts?.some((entry) => !entry.liked), [prompts]);
+  const key = opened ? promptKey(value) : "";
+  const currentLiked =
+    Boolean(key) && prompts?.some((entry) => entry.liked && promptKey(entry.text) === key);
   // The box it opens from already says which prompt.
   const title = "Recent";
-  const filtered = (history.data?.prompts || [])
-    .filter((entry) => entry.text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
-    .sort(
-      (a, b) =>
-        Number(Boolean(b.liked)) - Number(Boolean(a.liked)) || Date.parse(b.at) - Date.parse(a.at),
-    );
-  const visible = query.trim()
-    ? filtered.slice(0, 60)
-    : [
-        ...filtered.filter((entry) => entry.liked),
-        ...filtered.filter((entry) => !entry.liked).slice(0, 60),
-      ];
-  const currentLiked = history.data?.prompts.some(
-    (entry) => entry.liked && promptKey(entry.text) === promptKey(value),
-  );
-  const optionsKey = visible.map((entry) => entry.text).join("\n");
-  useEffect(() => {
-    if (opened) combobox.selectFirstOption();
-  }, [opened, optionsKey]);
   const action: Action = {
     id: "history",
     label: title,
@@ -206,8 +197,8 @@ export function usePromptHistory({
         )
       }
       tooltip={button}
-      onClear={() => edit.mutate({ action: "clear" })}
-      clearDisabled={!history.data?.prompts.some((entry) => !entry.liked)}
+      onClear={() => mutate({ action: "clear" })}
+      clearDisabled={clearDisabled}
       actions={
         <Switch
           // Remounts once loaded so the saved state appears without the thumb sliding.
@@ -262,54 +253,14 @@ export function usePromptHistory({
           ) : history.error ? (
             <Alert color="red">{history.error.message}</Alert>
           ) : (
-            <ScrollArea.Autosize mah="min(45dvh, 400px)">
-              <Combobox.Options aria-label={title}>
-                {visible.map((entry) => (
-                  <Group key={entry.text} gap={4} wrap="nowrap">
-                    <Combobox.Option
-                      value={entry.text}
-                      py="xs"
-                      px="xs"
-                      flex={1}
-                      miw={0}
-                      aria-label={`Use Prompt: ${entry.text}`}
-                    >
-                      <Text size="sm" lineClamp={3}>
-                        {entry.text}
-                      </Text>
-                      <Text size="xs" c="dimmed">
-                        {entry.liked ? "Liked · " : ""}
-                        {plural(entry.uses, "Use")}
-                      </Text>
-                    </Combobox.Option>
-                    <Tooltip label="Like Prompt">
-                      <ActionIcon
-                        aria-label="Like Prompt"
-                        aria-pressed={Boolean(entry.liked)}
-                        variant={entry.liked ? "light" : "subtle"}
-                        color={entry.liked ? undefined : "gray"}
-                        onClick={() => like(entry.text, !entry.liked)}
-                      >
-                        <icons.like size={16} fill={entry.liked ? "currentColor" : "none"} />
-                      </ActionIcon>
-                    </Tooltip>
-                    <Tooltip label="Forget Prompt">
-                      <ActionIcon
-                        aria-label="Forget Prompt"
-                        color="gray"
-                        variant="subtle"
-                        onClick={() => edit.mutate({ action: "forget", text: entry.text })}
-                      >
-                        <icons.delete size={16} />
-                      </ActionIcon>
-                    </Tooltip>
-                  </Group>
-                ))}
-                {!filtered.length && (
-                  <EmptyState fill>{query.trim() ? "No matches." : "No saved prompts."}</EmptyState>
-                )}
-              </Combobox.Options>
-            </ScrollArea.Autosize>
+            <PromptHistoryOptions
+              prompts={prompts}
+              query={query}
+              opened={opened}
+              selectFirstOption={combobox.selectFirstOption}
+              onLike={like}
+              onForget={forget}
+            />
           )}
         </Stack>
       </Combobox>
@@ -317,3 +268,90 @@ export function usePromptHistory({
   );
   return { action, popup };
 }
+
+const PromptHistoryOptions = memo(function PromptHistoryOptions({
+  prompts,
+  query,
+  opened,
+  selectFirstOption,
+  onLike,
+  onForget,
+}: {
+  prompts?: PromptEntry[];
+  query: string;
+  opened: boolean;
+  selectFirstOption: () => unknown;
+  onLike: (text: string, liked: boolean) => void;
+  onForget: (text: string) => void;
+}) {
+  const search = query.trim().toLocaleLowerCase();
+  const { visible, optionsKey } = useMemo(() => {
+    const filtered = (prompts ?? [])
+      .filter((entry) => entry.text.toLocaleLowerCase().includes(search))
+      .sort(
+        (a, b) =>
+          Number(Boolean(b.liked)) - Number(Boolean(a.liked)) ||
+          Date.parse(b.at) - Date.parse(a.at),
+      );
+    const visible = search
+      ? filtered.slice(0, 60)
+      : [
+          ...filtered.filter((entry) => entry.liked),
+          ...filtered.filter((entry) => !entry.liked).slice(0, 60),
+        ];
+    return { visible, optionsKey: visible.map((entry) => entry.text).join("\n") };
+  }, [prompts, search]);
+  useEffect(() => {
+    if (opened) selectFirstOption();
+  }, [opened, optionsKey, selectFirstOption]);
+  return (
+    <ScrollArea.Autosize mah="min(45dvh, 400px)">
+      <Combobox.Options aria-label="Recent">
+        {visible.map((entry) => (
+          <Group key={entry.text} gap={4} wrap="nowrap">
+            <Combobox.Option
+              value={entry.text}
+              py="xs"
+              px="xs"
+              flex={1}
+              miw={0}
+              aria-label={`Use Prompt: ${entry.text}`}
+            >
+              <Text size="sm" lineClamp={3}>
+                {entry.text}
+              </Text>
+              <Text size="xs" c="dimmed">
+                {entry.liked ? "Liked · " : ""}
+                {plural(entry.uses, "Use")}
+              </Text>
+            </Combobox.Option>
+            <Tooltip label="Like Prompt">
+              <ActionIcon
+                aria-label="Like Prompt"
+                aria-pressed={Boolean(entry.liked)}
+                variant={entry.liked ? "light" : "subtle"}
+                color={entry.liked ? undefined : "gray"}
+                onClick={() => onLike(entry.text, !entry.liked)}
+              >
+                <icons.like size={16} fill={entry.liked ? "currentColor" : "none"} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Forget Prompt">
+              <ActionIcon
+                aria-label="Forget Prompt"
+                color="gray"
+                variant="subtle"
+                onClick={() => onForget(entry.text)}
+              >
+                <icons.delete size={16} />
+              </ActionIcon>
+            </Tooltip>
+          </Group>
+        ))}
+        {!visible.length && (
+          <EmptyState fill>{search ? "No matches." : "No saved prompts."}</EmptyState>
+        )}
+      </Combobox.Options>
+    </ScrollArea.Autosize>
+  );
+});

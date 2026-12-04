@@ -20,7 +20,6 @@ import {
   usualAction,
 } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
-import { lazyLoaded } from "../../ui/lazyLoaded";
 import { LoadingState } from "../../ui/LoadingState";
 import { closingPopup, layerAbove } from "../../ui/popupClicks";
 import { ShortcutsPopover } from "../../ui/Shortcuts";
@@ -29,7 +28,7 @@ import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
 import { useRemembered } from "../auth/useRemembered";
 import { queueQuery } from "../generation/Queue";
 import { DeleteMediaDialog } from "./DeleteMediaDialog";
-import { ZoomImage } from "./lazyZoomImage";
+import { MediaComparison, ZoomImage } from "./lazyMedia";
 import { MediaJobStatus } from "./MediaJobStatus";
 import { mediaSource, playbackUrl } from "./mediaSource";
 import { MediaViewerActions, ViewerActionGroups, type ViewerActions } from "./MediaViewerActions";
@@ -52,9 +51,6 @@ import { Neighbour, useStageRecenter, useStrip, useTouchSwipe } from "./ViewerMe
 import { ViewerSides } from "./ViewerSides";
 
 import classes from "./MediaViewer.module.css";
-export const [MediaComparison, loadMediaComparison] = lazyLoaded(() =>
-  import("./MediaComparison").then((module) => module.MediaComparison),
-);
 
 // Versions don't depend on progress, so the viewer skips the queue's progress polls; the strips
 // read progress themselves.

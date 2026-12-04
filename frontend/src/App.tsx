@@ -1,14 +1,11 @@
 import { AppShell, FocusTrap } from "@mantine/core";
-import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 
-import { AccountGate, useAccount, useGroupFeature, useIsAdmin } from "./features/auth/AccountGate";
+import { AccountGate, useGroupFeature } from "./features/auth/AccountGate";
 import { useRemembered } from "./features/auth/useRemembered";
 import { ChatPage } from "./features/chat/ChatPage";
-import { GalleryPage, loadReview } from "./features/gallery/GalleryPage";
-import { loadZoomImage } from "./features/gallery/lazyZoomImage";
-import { loadMediaComparison } from "./features/gallery/MediaViewer";
+import { GalleryPage } from "./features/gallery/GalleryPage";
 import { viewerPathId } from "./features/gallery/viewerLink";
 import { GenerationProvider } from "./features/generation/GenerationProvider";
 import { LibraryTitle } from "./features/library/LibraryNavigation";
@@ -27,24 +24,21 @@ import { workspaceModal } from "./ui/workspaceModal";
 const [CivitaiBrowser] = lazyLoaded(() =>
   import("./features/civitai/CivitaiBrowser").then((module) => module.CivitaiBrowser),
 );
-const [ComparePage, loadCompare] = lazyLoaded(() =>
+const [ComparePage] = lazyLoaded(() =>
   import("./features/compare/ComparePage").then((module) => module.ComparePage),
 );
-const [DreamPage, loadDream] = lazyLoaded(() =>
+const [DreamPage] = lazyLoaded(() =>
   import("./features/dream/DreamPage").then((module) => module.DreamPage),
 );
-const [LibraryPage, loadLibrary] = lazyLoaded(() =>
+const [LibraryPage] = lazyLoaded(() =>
   import("./features/library/LibraryPage").then((module) => module.LibraryPage),
 );
-const [SettingsPage, loadSettings] = lazyLoaded(() =>
+const [SettingsPage] = lazyLoaded(() =>
   import("./features/settings/SettingsPage").then((module) => module.SettingsPage),
 );
 const noSections: Partial<Record<"library" | "settings", string>> = {};
 function Workspace() {
   const { appearance } = useAppearance();
-  const client = useQueryClient();
-  const admin = useIsAdmin();
-  const multiUser = useAccount().data?.mode === "multi-user";
   const dream = useGroupFeature("dream");
   const location = useLocation();
   const navigate = useNavigate();
@@ -70,28 +64,6 @@ function Workspace() {
   }, [overlay, location.hash, setSections]);
   const resumeSection = !location.hash && overlay && sections[overlay];
   const sectionRedirect = resumeSection ? { hash: resumeSection, search: location.search } : null;
-  // Warm the other modes, panels and media tools once the signed-in workspace is idle.
-  useEffect(() => {
-    const preload = () => {
-      void loadCompare();
-      void loadDream();
-      void loadLibrary();
-      void loadSettings();
-      if (admin)
-        void import("./features/settings/SettingsPage").then(({ prefetchSettingsCounts }) =>
-          prefetchSettingsCounts(client, multiUser),
-        );
-      void loadReview();
-      void loadMediaComparison();
-      void loadZoomImage();
-    };
-    if (window.requestIdleCallback) {
-      const handle = window.requestIdleCallback(preload, { timeout: 3000 });
-      return () => window.cancelIdleCallback(handle);
-    }
-    const handle = window.setTimeout(preload, 1000);
-    return () => window.clearTimeout(handle);
-  }, [admin, client, multiUser]);
   const background = location.state?.backgroundLocation || {
     pathname: "/images",
     search: "",

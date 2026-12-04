@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 
-import { MediaViewer } from "../gallery/MediaViewer";
+import { MediaViewer } from "../gallery/lazyMedia";
 import { type Verdict, viewerChoices } from "./choices";
 import { useDreamAnimate } from "./DreamReviewActions";
 import type { DreamItem } from "./queries";

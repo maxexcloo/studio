@@ -5,7 +5,7 @@ import { type ReactNode, Suspense, useRef } from "react";
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
 import { ShortcutsPopover } from "../../ui/Shortcuts";
-import { ZoomImage } from "../gallery/lazyZoomImage";
+import { ZoomImage } from "../gallery/lazyMedia";
 import { mediaTitle } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
 import { VideoPlayButton } from "../gallery/VideoPlayButton";

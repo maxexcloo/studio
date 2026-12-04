@@ -60,11 +60,11 @@ import { ShowToggles, emptyGalleryFilters } from "./GalleryFilters";
 import { GalleryImport, droppedFiles, useGalleryUpload } from "./GalleryImport";
 import { GallerySelectionBar } from "./GallerySelectionBar";
 import { GalleryMediaToolbar } from "./GalleryToolbar";
+import { MediaViewer } from "./lazyMedia";
 import { MediaGrid } from "./MediaGrid";
 import { mediaDay, mediaProfileName, mediaTitle } from "./mediaLabels";
 import { currentMedia, mediaIdentity, reconcileViewerItems } from "./mediaSource";
 import { MediaTileActions } from "./MediaTileActions";
-import { MediaViewer } from "./MediaViewer";
 import { MorePages } from "./MorePages";
 import {
   type CollectionGroup,
@@ -121,10 +121,9 @@ type PageState = GalleryState &
   };
 /** A built-in view, or a saved one (`saved:` and its ID). */
 type GalleryView = "gallery" | "uploads" | GalleryRouteView | `saved:${string}`;
-const [GalleryReview, loadReview] = lazyLoaded(() =>
+const [GalleryReview] = lazyLoaded(() =>
   import("./GalleryReview").then((module) => module.GalleryReview),
 );
-export { loadReview };
 
 /**
  * Links already shared (in chats too) carried the viewer's item and the gallery's state as query
