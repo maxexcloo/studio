@@ -8,7 +8,7 @@ The rules every concept and the real app follow. Lint enforces what it can (see 
 - `src/gesture/`: framework-free input (scroll sensor, snap dismiss, zoom, keys) with one hook each in `hooks.ts`.
 - `src/platform/`: router, environment (standalone, keyboard inset, online, debug) and the service worker.
 - `src/core/`: the plugin contract, registry, Spaces pager, composer, item actions, Settings and Library sheets.
-- `src/media/`: sample media (`catalogue`) and a simulated generation queue (`useJobs`, `useQueue`, `submitJob`, `retryJob`, `cancelJob` and the rest of `jobs.ts`) that concepts share. Sample data only.
+- `src/media/`: sample media (`catalogue`) and a simulated generation queue (`useJobs`, `useQueue`, `submitJob`, `retryJob`, `cancelJob` and the rest of `jobs.ts`) that concepts share: up to three runs work at once, each with its own progress, Cancel and Retry. Sample data only.
 - `src/plugins/<id>/`: features. `src/flows/<flow>/<concept>/`: concepts.
 - Concepts and plugins compose `@/kit`, `@/core`, `@/media` and plugin manifests. They never copy or fork a kit or gesture file; a missing capability is added to the kit once.
 
@@ -75,14 +75,14 @@ A plugin is `src/plugins/<id>/plugin.ts`, default-exporting `definePlugin({ id, 
 - The thumbnail paints first on a tinted box; full resolution replaces it only once decoded. A swap keeps the old frame until the new one has decoded.
 - `Stage` renders two slides either side of the current one, so neighbours decode before they arrive; `renderSlide` customises a slide. Removing or restoring items keeps the index on its own item. Video plays only while active, muted unless `sound`.
 - `Tile` is the one pressable media tile (Grid, ThumbnailStrip, cards); `label` names what pressing does and `active` plays it at full resolution. `Grid`'s `reveal(index)` scrolls an item into view and returns its rect.
-- `Viewer` grows from and shrinks back into its `origin` tile, hides its bars on tap and zooms images on double-tap. Its `panel` sits beside the media on desktop and phone landscape and below it on portrait phones (swipe up, or `showPanel()` through its `ref`); `title` replaces the position.
+- `Viewer` grows from and shrinks back into its `origin` tile, hides its bars on tap and zooms images on pinch or double-tap; a pinch that lands on the media carries straight into the zoom, which then owns every touch until it settles back to fit. Its `panel` sits beside the media on desktop and phone landscape and below it on portrait phones (swipe up, or `showPanel()` through its `ref`); `title` replaces the position.
 - Animate `transform`, `translate`, `scale`, `rotate` and `opacity` only (colour transitions on controls are allowed). `Grid` virtualises and re-renders only when the viewport crosses half-screen bands.
 
 ## Gestures
 
 - Gestures ride native scrolling wherever possible: Pager, Stage, Sheet and Viewer dismissal are scroll-snap containers, so tracking, momentum and rubber-banding are the platform's.
 - Free-form drag uses the scroll sensor (`useDragSensor`): an invisible, DPR-scaled scroll controller sampled up to 120 Hz on a `MessageChannel` loop phase-locked to frames, with a background smooth-scroller holding ProMotion at 120 Hz only while input or animation runs. Mouse and pen use coalesced pointer events.
-- `SwipeCard` throws right to keep and left to pass on the same sensor; buttons and arrow keys throw it too, and `stamps` names each side. Its content is not pressable; cards with controls on the media use buttons beside it.
+- `SwipeCard` throws on the same sensor and captures the gesture, so nothing behind it moves mid-throw. Inside a Pager space use `axis="y"` (up keeps, down passes); the Pager owns horizontal swipes. Buttons and arrow keys throw it too, `stamps` names each side, and taps pass through to the controls on the card.
 - Pinch and pan zoom render on an `OffscreenCanvas` in a worker (`ZoomView`), optionally opening zoomed at a point and reporting its scale.
 - `useKey` is the only keyboard shortcut API.
 - Handlers write styles directly during gestures; React renders only on discrete changes (index, open, closed).
