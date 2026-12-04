@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { temporaryFolder } from "../fixtures/temporary.ts";
 import { civitaiGenerationData } from "./access.ts";
-import { importCivitaiImage, versionResource } from "./import.ts";
 import { sameResourceFilename, workflowModelSources } from "./workflow.ts";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-civitai-workflow-");
+const { importCivitaiImage, versionResource } = await import("./import.ts");
 
 const hash = "a".repeat(64);
 const revision = "b".repeat(40);

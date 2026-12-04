@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import test from "node:test";
 
+import { temporaryFolder } from "../fixtures/temporary.ts";
 import { civitaiFetch } from "./access.ts";
-import { civitaiLink, imagePreset, importCivitaiImage, versionResource } from "./import.ts";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-civitai-import-");
+const { civitaiLink, imagePreset, importCivitaiImage, versionResource } =
+  await import("./import.ts");
 
 const bytes = Buffer.from("test model weights");
 const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");

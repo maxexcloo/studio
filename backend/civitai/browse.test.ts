@@ -7,7 +7,10 @@ import type {
   CivitaiModelSummary,
 } from "../../frontend/src/features/civitai/queries.ts";
 import { type RouteAccount, type RouteRun, findDirectRoute } from "../domain/direct-route.ts";
-import { registerCivitaiBrowseRoutes } from "./browse.ts";
+import { temporaryFolder } from "../fixtures/temporary.ts";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-civitai-browse-");
+const { registerCivitaiBrowseRoutes } = await import("./browse.ts");
 
 const cdn = "https://image.civitai.com/key";
 const censored = { userId: "viewer", role: "user", authenticated: true, features: {} };
