@@ -20,6 +20,7 @@ import (
 
 type Stats struct {
 	Accounts, Groups, Media, Skipped, Verdicts, Views, Lineage, History int
+	Library                                                             int
 }
 
 func (s Stats) Report(w io.Writer, dry bool) {
@@ -29,6 +30,9 @@ func (s Stats) Report(w io.Writer, dry bool) {
 	}
 	fmt.Fprintf(w, "%s: %d accounts, %d groups, %d media, %d skipped, %d verdicts, %d saved views, %d lineage links, %d history records\n",
 		label, s.Accounts, s.Groups, s.Media, s.Skipped, s.Verdicts, s.Views, s.Lineage, s.History)
+	if s.Library > 0 {
+		fmt.Fprintf(w, "Library: %d records\n", s.Library)
+	}
 }
 
 type itemRef struct{ owner, item string }
@@ -46,6 +50,7 @@ type importer struct {
 	stats       Stats
 	owners      map[string]int64
 	items, jobs map[itemRef]int64
+	keys        map[itemRef]int64
 	lineage     []lineage
 	history     []rawRecord
 }
@@ -60,13 +65,22 @@ func Run(ctx context.Context, from, to string, dry bool, progress io.Writer) (St
 	if err != nil {
 		return Stats{}, fmt.Errorf("read legacy accounts: %w", err)
 	}
-	i := importer{source: src, dry: dry, progress: progress, owners: map[string]int64{}, items: map[itemRef]int64{}, jobs: map[itemRef]int64{}}
+	i := importer{source: src, dry: dry, progress: progress, owners: map[string]int64{}, items: map[itemRef]int64{}, jobs: map[itemRef]int64{}, keys: map[itemRef]int64{}}
 	var local bool
 	err = src.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM studio_gallery
 		WHERE coalesce(json_extract(value,'$.ownerId'),'')='') OR
-		EXISTS(SELECT 1 FROM studio_documents WHERE name IN ('preferences:','dream:','taste:'))`).Scan(&local)
+		EXISTS(SELECT 1 FROM studio_documents WHERE name IN ('preferences:','dream:','taste:','characters:'))`).Scan(&local)
 	if err != nil {
 		return i.stats, fmt.Errorf("read legacy gallery schema: %w", err)
+	}
+	hasPresets, err := src.hasTable(ctx, "studio_user_presets")
+	if err != nil {
+		return i.stats, err
+	}
+	if hasPresets && !local {
+		if err := src.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM studio_user_presets WHERE owner_id='')").Scan(&local); err != nil {
+			return i.stats, err
+		}
 	}
 	i.stats.Accounts = len(accounts.Accounts)
 	i.stats.Groups = len(accounts.Profiles)
@@ -103,7 +117,11 @@ func Run(ctx context.Context, from, to string, dry bool, progress io.Writer) (St
 	if err := i.documents(ctx); err != nil {
 		return i.stats, fmt.Errorf("read legacy documents: %w", err)
 	}
-	return i.stats, i.finish(ctx)
+	if err := i.finish(ctx); err != nil {
+		return i.stats, err
+	}
+	err = i.library(ctx, hasPresets)
+	return i.stats, err
 }
 
 func differentTarget(src *source, to string) error {
@@ -187,6 +205,7 @@ func (i *importer) addItem(ctx context.Context, key string, item legacyItem) err
 		}
 	}
 	i.items[ref] = n
+	i.keys[itemRef{item.OwnerID, key}] = n
 	if job.item != "" && i.jobs[job] == 0 {
 		i.jobs[job] = n
 	}

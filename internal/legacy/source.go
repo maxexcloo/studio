@@ -137,3 +137,9 @@ type legacyItem struct {
 		Context            struct{ Notes string }
 	}
 }
+
+func (s *source) hasTable(ctx context.Context, name string) (bool, error) {
+	var exists bool
+	err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?)", name).Scan(&exists)
+	return exists, err
+}
