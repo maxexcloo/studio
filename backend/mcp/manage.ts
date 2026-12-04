@@ -38,6 +38,7 @@ import {
 import type { Store } from "../domain/store.ts";
 import { videoEditKinds } from "../video-previews.ts";
 import { clip } from "./controls.ts";
+import { outputIndex } from "./job-tracking.ts";
 import { mcpJson } from "./media-replies.ts";
 import { registerQueueTool } from "./queue.ts";
 import { uploadResultPrefix } from "./reference-uploads.ts";
@@ -274,7 +275,7 @@ export function registerManageTools({
             (item) => item.url && (action !== "export" || item.status === "done"),
           );
           const matches = (item: GalleryItem, index?: number) =>
-            index === undefined || item.index === index;
+            index === undefined || outputIndex(item) === index;
           const missing = wanted.find(
             ({ index }) => !available.some((item) => matches(item, index)),
           );
@@ -289,7 +290,7 @@ export function registerManageTools({
       const changed = items.map((item) =>
         item.uploaded
           ? `${uploadResultPrefix}${item.id}`
-          : item.jobId && (media.refOf(item.jobId, item.index) || item.jobId),
+          : item.jobId && (media.refOf(item.jobId, outputIndex(item)) || item.jobId),
       );
       if (action === "suggestions") {
         const [item] = items;
@@ -498,7 +499,7 @@ export function registerManageTools({
             media.adopt(owner, refs, { jobs: [source.jobId] });
             media.own(owner, source.jobId);
             media.noteNumbers([source]);
-            const { index } = source;
+            const index = outputIndex(source);
             lineage.source = {
               ref: media.refOf(source.jobId, index) || source.jobId,
               title,
@@ -571,9 +572,7 @@ export function registerManageTools({
           }
         : {}),
       ...(set ? { set_id: set.id, set_index: set.index } : {}),
-      ...(item.jobId && item.index !== undefined
-        ? { link: media.url(owner, item.jobId, item.index) }
-        : {}),
+      ...(item.jobId ? { link: media.url(owner, item.jobId, outputIndex(item)) } : {}),
     };
   };
   const dreamItems = (items: GalleryItem[]) => {

@@ -239,8 +239,13 @@ test("MCP reads current ratings through the production gallery route without exp
   const working = link(3);
   const old = link(2);
   const original = await open(working);
-  // Watch pages used the historical indexes. Direct signed reads already required a saved index.
-  await assert.rejects(open(old), /unavailable/);
+  const legacyOutput = await open(old);
+  assert.equal(legacyOutput.file, mediaPath("feedback-11.png", mediaSubfolder(alice.id)));
+  assert.equal(
+    (await media.galleryJob(legacyJob, alice.id)).outputs?.[2]?.galleryItemId,
+    second.id,
+  );
+  assert.equal((await media.finishedOutput(alice.id, legacyJob, 2))?.id, second.id);
   const watch = media.links.seal("p2", {
     audience: media.publicUrl,
     owner: alice.id,
@@ -248,15 +253,7 @@ test("MCP reads current ratings through the production gallery route without exp
     page: true,
   });
   const watchClaims = media.links.claims(watch);
-  const request = media.request.bind(media);
-  const legacy = t.mock.method(media, "request", async (...args: Parameters<typeof request>) => {
-    const payload = await request(...args);
-    return args[1] === `/api/gallery/jobs/${legacyJob}`
-      ? { items: before.map((item) => ({ ...item, index: knownIndexes.get(item.id) })) }
-      : payload;
-  });
   const legacyPage = await publicResultPage(media, watchClaims, { internal: true });
-  legacy.mock.restore();
   const legacyHrefs = (page: string) =>
     [...page.matchAll(/<a href="([^"]+)"><img/g)].map(([, href]) => href);
   assert.equal(legacyHrefs(legacyPage).length, 3);
@@ -279,7 +276,7 @@ test("MCP reads current ratings through the production gallery route without exp
     ),
   );
   assert.deepEqual(await open(working), original);
-  assert.equal((await open(old)).file, mediaPath("feedback-11.png", mediaSubfolder(alice.id)));
+  assert.deepEqual(await open(old), legacyOutput);
   assert.deepEqual(
     legacyHrefs(await publicResultPage(media, watchClaims, { internal: true })).sort(),
     legacyHrefs(legacyPage).sort(),
