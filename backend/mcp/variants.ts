@@ -12,7 +12,6 @@ import { withReferenceMode } from "../../shared/profiles.ts";
 import type { QueueMedia } from "../../shared/queue.ts";
 import type { ComparisonRecord } from "../domain/compare.ts";
 import { prepareLoras } from "./controls.ts";
-import { outputIndex } from "./job-tracking.ts";
 import { mcpJson, scopeMarkdown } from "./media-replies.ts";
 import type { McpMedia } from "./media.ts";
 
@@ -49,6 +48,7 @@ const variantsInput = z.object({
 });
 
 type ComparisonItem = QueueMedia & {
+  index?: number;
   jobId?: string;
   status?: string;
   type?: string;
@@ -142,7 +142,7 @@ export function registerVariantsTool({
     media.noteNumbers(items);
     media.adopt(owner, refs, { jobs: items.flatMap(({ jobId }) => (jobId ? [jobId] : [])) });
     const variants = comparison.variants.map(({ jobId, label, item }, index) => {
-      const output = outputIndex(item ?? {});
+      const output = item?.index;
       return {
         choice: letter(index),
         label,
@@ -150,6 +150,7 @@ export function registerVariantsTool({
         type: item?.type,
         winner: Boolean(item && item.id === comparison.winnerItemId),
         ...(item &&
+          output !== undefined &&
           jobId && {
             job_id: jobId,
             output_index: output,

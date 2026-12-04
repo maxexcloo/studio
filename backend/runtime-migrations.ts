@@ -1,8 +1,14 @@
 import { directRoute } from "./domain/direct-route.ts";
+import { migrateGalleryOutputIndexes } from "./gallery/output-index-migration.ts";
+import { invalidateGallery } from "./gallery/store.ts";
 import type { adminRefusal as requireAdministrator } from "./http/route-access.ts";
 import { logger } from "./runtime/crash-log.ts";
 
-type MigrationResult = Record<string, unknown> & { applied?: boolean; refused?: string };
+type MigrationResult = Record<string, unknown> & {
+  applied?: boolean;
+  conflicts?: readonly unknown[];
+  refused?: string;
+};
 type MigrationResults = Record<string, MigrationResult>;
 type MigrationStep = {
   name: string;
@@ -21,7 +27,15 @@ type MigrationStep = {
  * and cannot reload, so it needs Studio stopped.
  */
 // Applied steps are removed once the live data folder has them; Git history keeps them.
-const steps: MigrationStep[] = [];
+const steps: MigrationStep[] = [
+  {
+    name: "gallery-output-indexes-v1",
+    online: true,
+    run: migrateGalleryOutputIndexes,
+    changes: (plan) => Number(plan.updates),
+    reload: () => invalidateGallery(),
+  },
+];
 
 const stopped =
   "Needs Studio stopped: run migrate-runtime against the data folder (CONFIGURATION.md, Data & Migrations).";
@@ -57,11 +71,13 @@ function summary(results: MigrationResults, apply: boolean) {
         const count = steps.find((step) => step.name === name)?.changes(result) ?? 0;
         const outcome = result.refused
           ? "refused (needs Studio stopped)"
-          : apply && result.applied && count
-            ? "applied"
-            : count
-              ? "planned"
-              : "nothing to do";
+          : result.conflicts?.length
+            ? `${result.conflicts.length} conflicts`
+            : apply && result.applied && count
+              ? "applied"
+              : count
+                ? "planned"
+                : "nothing to do";
         return `${name}: ${count} ${outcome}`;
       })
       .join("; ") || "no steps pending"

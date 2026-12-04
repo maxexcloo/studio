@@ -21,7 +21,6 @@ import type { ModelProfile } from "../model/models.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { templateCataloguePath } from "./assistant.ts";
 import { maxJobsPerCall } from "./controls.ts";
-import { outputIndex } from "./job-tracking.ts";
 import { mcpJson } from "./media-replies.ts";
 import type { McpMedia } from "./media.ts";
 import { localUnlessAsked, mcpTiers, profilesForTier } from "./tiers.ts";
@@ -757,7 +756,7 @@ export function registerProjectTool({
         return mcpJson({
           project: selected.name,
           items: items.map((item) => {
-            const index = outputIndex(item);
+            const { index } = item;
             return {
               type: item.type,
               title: item.resultMetadata?.title || item.title,
