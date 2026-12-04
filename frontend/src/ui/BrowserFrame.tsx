@@ -12,6 +12,7 @@ import { ChevronLeft, ChevronRight, Home, Search } from "lucide-react";
 import {
   type ComponentPropsWithRef,
   type ReactNode,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -38,6 +39,7 @@ export function BrowserFrame({
   onBack,
   onForward,
   onHome,
+  onRoomChange,
   search,
   headerActions,
   actions,
@@ -54,6 +56,7 @@ export function BrowserFrame({
   onBack?: () => void;
   onForward?: () => void;
   onHome?: () => void;
+  onRoomChange?: (room: number) => void;
   search?: {
     label: string;
     value: string;
@@ -86,6 +89,7 @@ export function BrowserFrame({
   // The room the floating controls need: the taller one and its margin each side.
   const [rooms, setRooms] = useState<Record<string, number>>({});
   const room = Math.max(0, ...Object.values(rooms));
+  useEffect(() => onRoomChange?.(room), [onRoomChange, room]);
   const [measureRefresh, measureActions] = useMemo(
     () =>
       ["refresh", "actions"].map((key) => (element: HTMLElement | null) => {
@@ -271,7 +275,6 @@ export function BrowserFrame({
 export function BrowserDocument({
   label,
   pending,
-  reserveActions,
   ...props
 }: ComponentPropsWithRef<"iframe"> & {
   label: string;
@@ -279,7 +282,7 @@ export function BrowserDocument({
   reserveActions?: boolean;
 }) {
   return (
-    <div className={classes.document} data-reserve-actions={reserveActions || undefined}>
+    <div className={classes.document}>
       {pending && <LoadingState fill label={`Loading ${label}`} />}
       <iframe {...props} className={classes.frame} aria-busy={pending} />
     </div>

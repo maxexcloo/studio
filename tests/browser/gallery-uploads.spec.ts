@@ -326,6 +326,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
         addEventListener("message", event => {
           if (event.source !== parent || event.origin !== ${JSON.stringify(studioOrigin)}
             || event.data?.type !== "studio:redlib:identify") return;
+          document.body.style.paddingBottom = event.data.theme["browser-room"];
           parent.postMessage({ type: "studio:redlib:post", postId: ${post ? '"alpine123"' : "null"}, path: location.pathname + location.search }, event.origin);
         });
       </script>`,
@@ -369,13 +370,19 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   };
   const iframe = browser.locator('iframe[title="Redlib"]');
   const frame = iframe.contentFrame();
-  const frameUrl = () => frame.locator("body").evaluate(() => location.href);
+  const frameUrl = () =>
+    page
+      .frames()
+      .find((child) => child.parentFrame() === page.mainFrame())
+      ?.url();
   const firstFrame = await iframe.elementHandle();
-  // The last post remains clear of the controls even without a Redlib stylesheet.
-  const refresh = browser.getByRole("button", { name: "Refresh" });
-  await expect(refresh).toBeEnabled();
-  const frameBox = (await iframe.boundingBox())!;
-  expect(frameBox.y + frameBox.height).toBeLessThan((await refresh.boundingBox())!.y);
+  // Redlib fills the body and receives the space its last post needs below Studio's controls.
+  await expect
+    .poll(() => iframe.evaluate((element) => element.getBoundingClientRect().bottom / innerHeight))
+    .toBeGreaterThan(0.95);
+  await expect
+    .poll(() => frame.locator("body").evaluate((body) => parseFloat(body.style.paddingBottom)))
+    .toBeGreaterThan(0);
   await expect(browser.getByRole("link", { name: "Open Redlib in New Tab" })).toHaveCount(0);
   await page.evaluate(() =>
     window.postMessage({ type: "studio:redlib:post", postId: "elsewhere" }, window.location.origin),

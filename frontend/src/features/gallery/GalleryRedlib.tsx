@@ -89,7 +89,7 @@ function placeName(place: RedlibPlace | undefined, post: boolean) {
 // Redlib's pages take Studio's colours and font (its bridge applies them), so the frame reads as
 // part of the page and opens listings in the account's views.
 let font: Promise<ArrayBuffer | undefined> | undefined;
-function redlibLook(views: Record<RedlibPlace["kind"], RedlibView>) {
+function redlibLook(views: Record<RedlibPlace["kind"], RedlibView>, room: number) {
   const root = document.documentElement;
   const style = getComputedStyle(root);
   const token = (name: string) => style.getPropertyValue(name).trim();
@@ -109,6 +109,7 @@ function redlibLook(views: Record<RedlibPlace["kind"], RedlibView>) {
       accent: token("--mantine-primary-color-filled"),
       body: token("--mantine-color-body"),
       border: token("--mantine-color-default-border"),
+      "browser-room": `${room}px`,
       control: token("--mantine-color-default"),
       "control-hover": token("--mantine-color-default-hover"),
       dimmed: token("--mantine-color-dimmed"),
@@ -137,6 +138,7 @@ export function GalleryRedlib({
   const [start] = useState(() => redlibViewed(initialPath, views));
   const [load, setLoad] = useState<{ path: string; subredditFeed?: string }>({ path: start });
   const [loaded, setLoaded] = useState(false);
+  const [room, setRoom] = useState(0);
   const [loading, setLoading] = useState(true);
   const [feedId, setFeedId] = useState<string>();
   const [query, setQuery] = useState("");
@@ -240,7 +242,7 @@ export function GalleryRedlib({
   const sendLook = () => {
     const element = frame.current;
     if (!element) return;
-    void redlibLook(views).then((look) =>
+    void redlibLook(views, room).then((look) =>
       element.contentWindow?.postMessage({ type: "studio:redlib:identify", site, ...look }, origin),
     );
   };
@@ -344,7 +346,7 @@ export function GalleryRedlib({
   // An open page follows Studio between light and dark.
   useEffect(() => {
     if (loaded) sendLook();
-  }, [scheme, views]);
+  }, [scheme, views, room]);
 
   useEffect(() => {
     const identify = ({ origin: sender, source, data }: MessageEvent) => {
@@ -394,6 +396,7 @@ export function GalleryRedlib({
       <BrowserFrame
         title="Browse Reddit"
         onHome={place?.kind === "front" ? undefined : home}
+        onRoomChange={setRoom}
         where={
           subredditFeed ? (
             <ViewMenu
@@ -583,7 +586,6 @@ export function GalleryRedlib({
           title="Redlib"
           label="Reddit"
           pending={!loaded}
-          reserveActions
           src={new URL(start, origin).href}
           sandbox="allow-forms allow-same-origin allow-scripts allow-popups allow-popups-to-escape-sandbox"
           referrerPolicy="no-referrer"
