@@ -51,7 +51,7 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	previews := 3
 	_ = json.Unmarshal(request["n"], &n)
 	_ = json.Unmarshal(request["partial_images"], &previews)
-	body, err := upstream(request)
+	body, err := json.Marshal(upstream(request))
 	if err != nil {
 		return err
 	}
@@ -101,11 +101,7 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	id := job.RadianceID
 	if id == "" {
 		id, err = reporter.Submit(func(ctx context.Context) (string, error) {
-			body, err := upstream(request)
-			if err != nil {
-				return "", err
-			}
-			video, err := p.client.StartVideo(ctx, body)
+			video, err := p.client.StartVideo(ctx, upstream(request))
 			if err == nil && video.ID == "" {
 				err = errors.New("Radiance returned no video job ID")
 			}
@@ -156,11 +152,11 @@ func (p videoProvider) Cancel(ctx context.Context, job store.Job) error {
 	return p.client.CancelVideo(ctx, job.RadianceID)
 }
 
-// upstream encodes a request without the fields Studio records only for itself.
-func upstream(request map[string]json.RawMessage) ([]byte, error) {
+// upstream is a request without the fields Studio records only for itself.
+func upstream(request map[string]json.RawMessage) map[string]json.RawMessage {
 	sent := maps.Clone(request)
 	delete(sent, "fallbackFrom")
-	return json.Marshal(sent)
+	return sent
 }
 
 func parameters(job store.Job) (map[string]json.RawMessage, error) {
@@ -179,8 +175,10 @@ func parameters(job store.Job) (map[string]json.RawMessage, error) {
 func result(job store.Job, request map[string]json.RawMessage, kind, mime, size string, duration float64, seed *uint64) (store.Media, error) {
 	params := make(map[string]json.RawMessage, len(request))
 	for key, value := range request {
-		switch key {
-		case "image", "images", "mask", "input_reference", "conditions", "guide_frame", "stream", "partial_images":
+		switch {
+		case radiance.FilePart(key):
+		case key == "image", key == "images", key == "mask", key == "input_reference", key == "task", key == "conditions",
+			key == "guide_frame", key == "stream", key == "partial_images":
 		default:
 			params[key] = value
 		}

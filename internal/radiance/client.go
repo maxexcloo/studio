@@ -60,13 +60,20 @@ type errorBody struct {
 }
 
 func (c *Client) request(ctx context.Context, method, path string, payload []byte) (io.ReadCloser, error) {
+	if payload == nil {
+		return c.send(ctx, method, path, "", nil)
+	}
+	return c.send(ctx, method, path, "application/json", payload)
+}
+
+func (c *Client) send(ctx context.Context, method, path, contentType string, payload []byte) (io.ReadCloser, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.url+path, bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.key)
-	if payload != nil {
-		req.Header.Set("Content-Type", "application/json")
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
@@ -91,6 +98,10 @@ func (c *Client) request(ctx context.Context, method, path string, payload []byt
 
 func (c *Client) json(ctx context.Context, method, path string, payload []byte, target any) error {
 	body, err := c.request(ctx, method, path, payload)
+	return decodeBody(body, err, target)
+}
+
+func decodeBody(body io.ReadCloser, err error, target any) error {
 	if err != nil {
 		return err
 	}

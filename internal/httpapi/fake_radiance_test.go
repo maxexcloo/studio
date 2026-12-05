@@ -74,11 +74,12 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 		got[model.ID] = string(model.Capabilities)
 	}
 	want := map[string]string{
-		radiancefake.ImageModel: `{"kind":"image"}`,
-		radiancefake.VideoModel: `{"kind":"video","references":1,"promptTokens":512,"samplers":["euler","res_multistep"],"audio":true}`,
-		radiancefake.ChatModel:  `{"kind":"chat"}`,
-		radiancefake.EmbedModel: `{"kind":"embedding"}`,
-		radiancefake.ColdModel:  `{"kind":"unknown"}`,
+		radiancefake.ImageModel:       `{"kind":"image"}`,
+		radiancefake.VideoModel:       `{"kind":"video","promptTokens":512,"samplers":["euler","res_multistep"],"audio":true}`,
+		radiancefake.FramesVideoModel: `{"kind":"video","references":1,"promptTokens":512}`,
+		radiancefake.ChatModel:        `{"kind":"chat"}`,
+		radiancefake.EmbedModel:       `{"kind":"embedding"}`,
+		radiancefake.ColdModel:        `{"kind":"unknown"}`,
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("capabilities: %v", got)
@@ -90,7 +91,7 @@ func TestColdModelsKeepTheirKindAndFamily(t *testing.T) {
 	var cold atomic.Bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" && cold.Load() {
-			io.WriteString(w, `{"object":"list","data":[{"id":"fixture-image","state":"cold"},{"id":"fixture-video","state":"cold"},{"id":"library-video","state":"cold"},{"id":"fixture-cold","state":"cold"}]}`)
+			io.WriteString(w, `{"object":"list","data":[{"id":"fixture-image","state":"cold"},{"id":"fixture-video-frames","state":"cold"},{"id":"library-video","state":"cold"},{"id":"fixture-cold","state":"cold"}]}`)
 			return
 		}
 		fake.ServeHTTP(w, r)
@@ -126,7 +127,7 @@ func TestColdModelsKeepTheirKindAndFamily(t *testing.T) {
 	}
 	request(t, f, "PUT", "/api/plugins/library/items/models/library-video", `{"name":"Library Video","data":{"kind":"video"}}`, nil, 201).Body.Close()
 	cold.Store(true)
-	want := "fixture-image image 0 true sdxl, fixture-video video 1 false, library-video video 0 false, fixture-cold unknown 0 false"
+	want := "fixture-image image 0 true sdxl, fixture-video-frames video 1 false, library-video video 0 false, fixture-cold unknown 0 false"
 	if got := kinds(); got != want {
 		t.Fatalf("cold models: %s", got)
 	}
