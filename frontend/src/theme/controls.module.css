@@ -1,0 +1,111 @@
+/* Disabled controls keep their normal look at 40% opacity, instead of Mantine's grey fill. */
+.button:where(:disabled, [data-disabled]):not([data-loading]) {
+  opacity: 0.4;
+  background: var(--button-bg, var(--mantine-primary-color-filled));
+  border: var(--button-bd, 1px solid transparent);
+  color: var(--button-color, var(--mantine-color-white));
+}
+
+.button::before {
+  transition-duration: var(--studio-motion-duration);
+  transition-timing-function: var(--studio-ease-enter);
+}
+
+.actionIcon:where(:disabled, [data-disabled]):not([data-loading]) {
+  opacity: 0.4;
+  background: var(--ai-bg, var(--mantine-primary-color-filled));
+  border: var(--ai-bd, 1px solid transparent);
+  color: var(--ai-color, var(--mantine-color-white));
+}
+
+.input:where(:disabled, [data-disabled]) {
+  opacity: 0.4;
+  background-color: var(--input-bg);
+  color: var(--input-color);
+}
+
+/* A compact button's icon sits as far from its edge as from its label; Mantine halves the edge's
+   padding and keeps a wider gap, which leaves the icon hugging a pill's rounded end. */
+.compact[data-with-left-section] {
+  padding-inline-start: var(--button-padding-x);
+}
+.compact[data-with-right-section] {
+  padding-inline-end: var(--button-padding-x);
+}
+.compact :global(.mantine-Button-section[data-position="left"]) {
+  margin-inline-end: var(--button-padding-x);
+}
+.compact :global(.mantine-Button-section[data-position="right"]) {
+  margin-inline-start: var(--button-padding-x);
+}
+
+/* Touch screens raise bar and form controls to 44 px touch targets; their icons grow to match. A
+   button's ▾, and anything else in its right section, keeps its size. */
+.phoneIcons
+  :global(svg.lucide):not(
+    :global(.lucide-chevron-down),
+    :global(.mantine-Button-section[data-position="right"] *)
+  ) {
+  width: 20px;
+  height: 20px;
+}
+
+/* Touch targets (44 px, the theme's touch bar size) for small controls on touch screens. A sort
+   header's button fills its header cell's height. */
+.touchHeader > button {
+  min-height: 44px;
+  margin-block: calc(-1 * var(--table-vertical-spacing));
+}
+
+/* A linked badge (a caption tag) grows a little; its hit area spreads into margins that space
+   neighbouring badges 44 px apart, so the areas never overlap. */
+.touchBadge:where(a, button) {
+  height: 28px;
+  font-size: var(--mantine-font-size-xs);
+  line-height: 26px;
+  position: relative;
+  min-width: 36px;
+  margin-block: 2px;
+  overflow: visible;
+}
+
+.touchBadge:where(a, button)::after {
+  content: "";
+  position: absolute;
+  inset: -8px -4px;
+}
+
+/* As tall as the bar's icons and compact buttons beside it (the theme's bar density). */
+.segmented {
+  --sc-color: var(--mantine-primary-color-light);
+  --sc-label-color: var(--mantine-primary-color-light-color);
+  height: var(--segmented-height);
+  background-color: var(--studio-glass-solid);
+  box-shadow: inset 0 0 0 1px var(--mantine-color-default-border);
+}
+
+.segmentLabel:where(:not([data-active], [data-disabled], :hover, :active)) {
+  color: var(--mantine-color-dimmed);
+}
+
+/* Inputs, dividers, tables and tabs draw the theme's one hairline instead of Mantine's greys; focus
+   and error colours still replace it. */
+[data-mantine-color-scheme] .inputWrapper[data-variant="default"] {
+  --input-bd: var(--mantine-color-default-border);
+}
+
+[data-mantine-color-scheme] .hairline {
+  --divider-color: var(--mantine-color-default-border);
+  --table-border-color: var(--mantine-color-default-border);
+  --tab-border-color: var(--mantine-color-default-border);
+}
+
+.option[data-combobox-selected] {
+  background-color: var(--mantine-primary-color-light);
+  color: inherit;
+}
+
+/* An off switch's track stands out from dark surfaces as it does from light ones. */
+[data-mantine-color-scheme="dark"] .switchTrack {
+  --switch-bg: var(--mantine-color-dark-4);
+}

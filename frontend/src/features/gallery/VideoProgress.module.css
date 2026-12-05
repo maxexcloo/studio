@@ -1,0 +1,48 @@
+.progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: var(--mantine-spacing-lg);
+  margin: 0;
+  border-radius: var(--mantine-radius-sm);
+  background: linear-gradient(
+      to right,
+      var(--mantine-primary-color-filled) var(--video-played, 0%),
+      rgb(255 255 255 / 0.45) 0
+    )
+    center / 100% 4px no-repeat;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.progress::-webkit-slider-runnable-track {
+  height: 100%;
+  background: transparent;
+}
+
+.progress::-moz-range-track {
+  height: 100%;
+  background: transparent;
+}
+
+.progress::-webkit-slider-thumb {
+  appearance: none;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.progress::-moz-range-thumb {
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.progress:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+.progress:disabled {
+  opacity: 0.5;
+}

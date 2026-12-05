@@ -6,8 +6,8 @@ export type Strategy = "asset" | "navigation" | undefined;
 export const NAVIGATION_TIMEOUT_MS = 3000;
 
 const NETWORK_ONLY = ["/api/", "/mcp", "/share/"];
-/** Where the web export puts content-hashed files. */
-const HASHED = ["/_expo/static/", "/assets/"];
+/** Where the build puts content-hashed files. */
+const HASHED = "/assets/";
 
 export function strategy(
   request: Pick<Request, "method" | "mode" | "url">,
@@ -18,7 +18,7 @@ export function strategy(
   if (NETWORK_ONLY.some((prefix) => url.pathname.startsWith(prefix))) return undefined;
   if (request.mode === "navigate") return "navigation";
   // Hashed build files never change, so a cached copy is always right.
-  return HASHED.some((prefix) => url.pathname.startsWith(prefix)) ? "asset" : undefined;
+  return url.pathname.startsWith(HASHED) ? "asset" : undefined;
 }
 
 /**

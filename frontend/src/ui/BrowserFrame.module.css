@@ -1,0 +1,83 @@
+.header {
+  flex-shrink: 0;
+  gap: var(--mantine-spacing-xs);
+  padding-block: 4px;
+}
+
+.title {
+  flex-shrink: 0;
+  max-width: 45%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.where {
+  overflow: hidden;
+}
+
+:root[data-phone] .header {
+  gap: 3px;
+  padding-inline: var(--mantine-spacing-xs);
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  padding-bottom: var(--studio-safe-bottom);
+}
+
+.body:has(> .document):not(:has(> .navigation, > .actions)) {
+  padding-bottom: 0;
+}
+
+.document {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.document > :not(.frame) {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.frame {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--mantine-color-body);
+}
+
+.frame[aria-busy="true"] {
+  visibility: hidden;
+}
+
+/* The content can scroll past the two floating bars. */
+.navigation {
+  composes: floatingBar from "../theme/layout.module.css";
+  inset-inline-start: 0;
+}
+
+.actions {
+  composes: floatingBar from "../theme/layout.module.css";
+  inset-inline-end: 0;
+  max-width: calc(
+    100% - var(--studio-browser-navigation-width) - 3 * var(--studio-floating-bar-inset)
+  );
+  overflow-x: auto;
+  scrollbar-width: none;
+}

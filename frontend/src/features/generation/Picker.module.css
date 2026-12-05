@@ -1,0 +1,316 @@
+.nameInput {
+  text-overflow: ellipsis;
+}
+
+/* A saved name's question drops under its heading's row. */
+.confirm {
+  flex-basis: 100%;
+  order: 1;
+}
+
+/* Tabs and the search row share one line; on narrow phones the search row wraps under the tabs. */
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+}
+
+.headerRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-xs);
+  align-items: center;
+}
+
+.tabs {
+  flex: 0 1 auto;
+}
+
+/* One bar of tabs (`ScrollingSegments` scrolls it where it is wider than the screen), with a line
+   before each later group. */
+.tab:has([data-group-start]) {
+  margin-inline-start: 9px;
+}
+
+.tab:has([data-group-start])::before {
+  content: "";
+  position: absolute;
+  inset-block: 6px;
+  inset-inline-start: -5px;
+  width: 1px;
+  background: var(--mantine-color-default-border);
+}
+
+/* Search, Filter and the actions never wrap apart. */
+.searchRow {
+  display: flex;
+  flex: 1 1 12rem;
+  gap: var(--mantine-spacing-xs);
+  align-items: center;
+  min-width: 0;
+}
+
+.search {
+  flex: 1 1 6rem;
+  min-width: 6rem;
+}
+
+.reveal {
+  --studio-enter-from: translateY(-4px);
+  animation: global(studio-enter) var(--studio-motion-duration) var(--studio-ease-enter);
+}
+
+.grid,
+.thumbnailSize {
+  --picker-thumbnail-size: 6.5rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--picker-thumbnail-size), 1fr));
+  gap: var(--mantine-spacing-xs);
+}
+
+.grid[data-rows] {
+  gap: 2px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tile {
+  position: relative;
+  min-width: 0;
+}
+
+.toggle {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  border-radius: var(--mantine-radius-md);
+  transition: background-color var(--studio-motion-duration) var(--studio-ease-enter);
+}
+
+.toggle:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+.toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.media {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-default-hover);
+  color: var(--mantine-color-dimmed);
+}
+
+.image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity var(--studio-motion-duration) var(--studio-ease-enter);
+}
+
+.image:not([data-loaded]) {
+  opacity: 0;
+}
+
+/* A failed picture leaves the placeholder, never a broken-image icon. */
+.image[data-failed] {
+  visibility: hidden;
+}
+
+/* Selected choices fade under a check; choosing one again removes it. */
+.tile[data-selected] .image[data-loaded] {
+  opacity: 0.4;
+}
+
+.check {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--mantine-primary-color-filled);
+  color: var(--mantine-primary-color-contrast);
+  opacity: 0;
+  transform: scale(0.8);
+  transition:
+    opacity var(--studio-motion-duration) var(--studio-ease-enter),
+    transform var(--studio-motion-duration) var(--studio-ease-enter);
+}
+
+.tile[data-selected] .check {
+  opacity: 1;
+  transform: none;
+}
+
+.text {
+  min-width: 0;
+  padding-inline: 2px;
+  text-align: left;
+}
+
+.action {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  transition: opacity var(--studio-motion-duration) var(--studio-ease-enter);
+}
+
+/* Desktop tiles reveal their corner control on hover or focus; a pressed one (a LoRA rating) stays. */
+@media (hover: hover) {
+  .tile:not([data-row], :hover, :focus-within) .action:not(:has([aria-pressed="true"])) {
+    opacity: 0;
+  }
+}
+
+/* A hover preview only shows the picture; the pointer passes through to the tiles under it. */
+.peek {
+  pointer-events: none;
+}
+
+.peek img {
+  max-height: min(70vh, 480px);
+  object-fit: contain;
+}
+
+/* Rows: the picture, then its text, with the row's controls at the end. */
+.tile[data-row] {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-md);
+  padding-right: 6px;
+  transition: background-color var(--studio-motion-duration) var(--studio-ease-enter);
+}
+
+.tile[data-row]:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+/* A chosen row is tinted like a current saved stack, as well as checked over its picture. */
+.tile[data-row][data-selected] {
+  background: var(--mantine-primary-color-light);
+}
+
+.tile[data-row] .toggle {
+  flex: 1;
+  min-width: 0;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  min-height: 52px;
+  padding: 4px 6px;
+}
+
+.tile[data-row] .media {
+  flex-shrink: 0;
+  width: 40px;
+  aspect-ratio: 1;
+}
+
+.tile[data-row] .check {
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+}
+
+.tile[data-row] .action {
+  position: static;
+  flex-shrink: 0;
+}
+
+/* Off screen while the browser takes the drag picture. */
+.ghost {
+  position: fixed;
+  top: -1000px;
+  left: -1000px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ghost img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The chip's picture keeps one size whether it shows the icon or a stack of thumbnails. */
+.chipContent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stack {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+}
+
+.stack > * {
+  grid-area: 1 / 1;
+  justify-self: start;
+}
+
+.stack > svg {
+  justify-self: center;
+}
+
+.thumb {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  overflow: hidden;
+  border-radius: var(--mantine-radius-sm);
+  outline: 2px solid var(--mantine-color-body);
+  background: var(--mantine-color-default-hover);
+  color: var(--mantine-color-dimmed);
+  --studio-enter-from: translateY(-4px);
+  animation: global(studio-enter) var(--studio-motion-duration) var(--studio-ease-enter);
+}
+
+.thumb[data-off] {
+  opacity: 0.45;
+}
+
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.count {
+  z-index: 4;
+  align-self: end;
+  justify-self: end;
+  min-width: 14px;
+  height: 14px;
+  margin: 0 -4px -4px 0;
+  padding-inline: 3px;
+  border-radius: 7px;
+  background: var(--mantine-primary-color-filled);
+  color: var(--mantine-primary-color-contrast);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+}

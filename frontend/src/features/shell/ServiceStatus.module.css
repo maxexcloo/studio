@@ -1,0 +1,44 @@
+.counted {
+  width: auto;
+  gap: 8px;
+  padding-inline: 8px;
+}
+
+.count {
+  margin-inline-start: 6px;
+  color: var(--mantine-color-text);
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.count[data-failing] {
+  color: var(--mantine-color-yellow-text);
+}
+/* The list scrolls above the service summary: in the phone sheet it fills the room left, and the
+   desktop popup sizes it to its rows, keeping a steady minimum height with the empty line centred. */
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+  min-height: 0;
+}
+.list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+:root:not([data-phone]) .list {
+  flex: none;
+  min-height: min(calc(4 * var(--studio-panel-min-height)), 60dvh);
+  max-height: min(60dvh, 32rem);
+}
+/* An administrator's summary opens Settings › Workers. */
+.summary {
+  border-radius: var(--mantine-radius-sm);
+}
