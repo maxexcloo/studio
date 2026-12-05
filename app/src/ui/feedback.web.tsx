@@ -1,6 +1,6 @@
 // Web confirmation and text prompt (shadcn alert dialogs), share (Web Share, else copy the link)
 // and Sonner toasts for failures. The dialogs and Sonner load with their first use.
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 
 import { createStore } from "@/state/store";
 
@@ -15,23 +15,29 @@ const used = createStore({ dialogs: false, toasts: false });
 const Dialogs = lazy(() => import("./web/dialogs"));
 const Toasts = lazy(() => import("./web/toasts"));
 
-const use = (part: "dialogs" | "toasts") => {
+const want = (part: "dialogs" | "toasts") => {
   if (!used.get()[part]) used.set({ ...used.get(), [part]: true });
 };
 
 export const confirm: Confirm = (options) => {
-  use("dialogs");
+  want("dialogs");
   return new Promise((resolve) => pending.set({ ...options, resolve }));
 };
 
 export const prompt: Prompt = (options) => {
-  use("dialogs");
+  want("dialogs");
   return new Promise((resolve) => asking.set({ ...options, resolve }));
 };
 
 /** Mounts the dialogs and Sonner once something has asked for them. */
 export function ConfirmHost() {
-  const { dialogs, toasts } = used.use();
+  const { dialogs, toasts } = used.useValue();
+  // Fetch both shortly after start, so a notice still shows when the network has since failed.
+  useEffect(() => {
+    const prefetch = () => void Promise.all([import("./web/dialogs"), import("./web/toasts")]);
+    const timer = setTimeout(prefetch, 3000);
+    return () => clearTimeout(timer);
+  }, []);
   return (
     <Suspense fallback={null}>
       {dialogs && <Dialogs />}
@@ -41,7 +47,7 @@ export function ConfirmHost() {
 }
 
 function toast(message: string, error = false) {
-  use("toasts");
+  want("toasts");
   void import("./web/toasts").then(({ show }) => show({ error, message }));
 }
 
