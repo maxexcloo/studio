@@ -5,7 +5,8 @@ import { contains, find, insert, patch, remove, replace, type Pages } from "./li
 import { keys } from "./queries.ts";
 
 export type Preview = { index: number; step: number; url: string };
-export type Previews = Record<number, Preview>;
+/** The latest partial image of each output, by job ID, in output order. */
+export type Previews = Record<number, Preview[]>;
 
 export const finished = (job: StoreJob) => ["cancelled", "done", "failed"].includes(job.status);
 
@@ -40,10 +41,11 @@ export function addPreview(client: QueryClient, partial: StudioEventMap["job.par
   const id = Number(/\/api\/jobs\/(\d+)\/previews\//.exec(partial.url)?.[1]);
   if (!id) return;
   const url = `${partial.url}?step=${partial.step}`;
-  client.setQueryData<Previews>(keys.previews, (previews) => ({
-    ...previews,
-    [id]: { ...partial, url },
-  }));
+  client.setQueryData<Previews>(keys.previews, (previews) => {
+    const others = (previews?.[id] ?? []).filter((preview) => preview.index !== partial.index);
+    const outputs = [...others, { ...partial, url }].toSorted((a, b) => a.index - b.index);
+    return { ...previews, [id]: outputs };
+  });
 }
 
 function dropPreview(client: QueryClient, id: number) {

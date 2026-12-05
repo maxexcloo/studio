@@ -100,14 +100,20 @@ test("job events build the feed, attach partial previews and drop them when fini
     payload: job(4, { progress: 25, status: "running", updatedAt: 10 }),
     type: "job.progress",
   });
-  send(client, {
-    payload: { index: 0, step: 2, url: "/api/jobs/4/previews/0" },
-    type: "job.partial",
-  });
+  const partial = (index: number, step: number) =>
+    send(client, {
+      payload: { index, step, url: `/api/jobs/4/previews/${index}` },
+      type: "job.partial",
+    });
+  partial(1, 1);
+  partial(0, 1);
+  partial(0, 2);
+  send(client, { payload: {}, type: "reset" });
   expect(ids(client, keys.jobs)).toEqual([[4, 3]]);
-  expect(client.getQueryData<Previews>(keys.previews)?.[4]?.url).toBe(
+  expect(client.getQueryData<Previews>(keys.previews)?.[4]?.map((p) => p.url)).toEqual([
     "/api/jobs/4/previews/0?step=2",
-  );
+    "/api/jobs/4/previews/1?step=1",
+  ]);
   send(client, {
     payload: job(4, { resultIds: [7], status: "done", updatedAt: 20 }),
     type: "job.done",

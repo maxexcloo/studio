@@ -12,7 +12,10 @@ import { keys } from "./queries.ts";
 export function applyEvent(client: QueryClient, event: StudioEvent) {
   switch (event.type) {
     case "reset":
-      void client.invalidateQueries();
+      // Previews exist only as events; running jobs send newer ones.
+      void client.invalidateQueries({
+        predicate: (query) => query.queryKey[0] !== keys.previews[0],
+      });
       break;
     case "job.cancelled":
     case "job.cancelling":

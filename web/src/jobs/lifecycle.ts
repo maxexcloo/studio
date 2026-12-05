@@ -17,8 +17,8 @@ export type FeedEntry = {
   /** Media created by a finished job, in order. */
   mediaIds: number[];
   phase: JobPhase;
-  /** The latest partial image while the job runs. */
-  preview: Preview | undefined;
+  /** The latest partial image of each output while the job runs. */
+  previews: Preview[];
   /** Progress from 0 to 100. */
   progress: number;
 };
@@ -38,14 +38,14 @@ export function jobPhase(job: StoreJob): JobPhase {
   }
 }
 
-export function feedEntry(job: StoreJob, preview: Preview | undefined): FeedEntry {
+export function feedEntry(job: StoreJob, previews: Preview[] = []): FeedEntry {
   const phase = jobPhase(job);
   return {
     error: phase === "failed" ? (job.error ?? "") : undefined,
     job,
     mediaIds: phase === "done" ? (job.resultIds ?? []) : [],
     phase,
-    preview: phase === "running" || phase === "cancelling" ? preview : undefined,
+    previews: phase === "running" || phase === "cancelling" ? previews : [],
     progress: phase === "done" ? 100 : job.progress,
   };
 }

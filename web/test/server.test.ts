@@ -123,7 +123,7 @@ test("a submitted job's events reach the cache", { timeout: 30_000 }, async () =
   await client.fetchInfiniteQuery(queries.media({}));
   const previews: string[] = [];
   client.getQueryCache().subscribe(() => {
-    for (const preview of Object.values(client.getQueryData<Previews>(keys.previews) ?? {}))
+    for (const preview of Object.values(client.getQueryData<Previews>(keys.previews) ?? {}).flat())
       previews.push(preview.url);
   });
 
