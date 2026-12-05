@@ -9,6 +9,7 @@ import CivitaiModel from "./plugins/CivitaiModel";
 import RedditFeedEditor from "./plugins/RedditFeedEditor";
 import RedditPostScreen from "./plugins/RedditPostScreen";
 
+export { default as ChatsScreen } from "./ChatsScreen";
 export { default as ComparisonList } from "./compare/ComparisonList";
 export { default as ComparisonPage } from "./compare/ComparisonPage";
 export { default as DreamDeck } from "./dream/Deck";

@@ -1,11 +1,10 @@
-// Settings › Taste and Learnt From Your Ratings, while the Taste plugin is on. Each body loads
-// when its page first opens.
-import { createElement, lazy } from "react";
+// Settings › Taste and Learnt From Your Ratings, while the Taste plugin is on. Settings loads only
+// from the pushed chunk, so the pages join it rather than splitting into chunks of their own.
+import { createElement } from "react";
 
 import type { Page } from "./pages";
-
-const TastePage = lazy(() => import("./taste/TastePage"));
-const LearntPage = lazy(() => import("./taste/LearntPage"));
+import LearntPage from "./taste/LearntPage";
+import TastePage from "./taste/TastePage";
 
 export const tastePages = (plugins: readonly string[] | null | undefined): Page[] =>
   plugins?.includes("taste")
