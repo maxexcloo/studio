@@ -31,6 +31,4 @@ Stop the legacy Studio or restore a snapshot that keeps `studio.sqlite` and its 
 
 ## Radiance Fixtures
 
-Run `go run ./cmd/fake-radiance` and point the Studio test configuration's `radiance.url` to `http://127.0.0.1:8090`. Use a disposable value for the configured API key environment variable. The fixture serves prebuilt images and videos and deterministic chat and embedding responses without a model or GPU.
-
-To use the Go fixture in `web/test/server.test.ts`, build it with `go build -o /tmp/studio-fake-radiance ./cmd/fake-radiance`. Spawn that binary with `-listen 127.0.0.1:0`, read the URL on its first stdout line, and put that URL in the test's `radiance.url` setting. Submit model `fixture-image` and terminate the fixture alongside Studio in teardown. Keep the test's ffmpeg stand-in if CI should avoid running thumbnail transforms.
+Run `go run ./cmd/fake-radiance` and point `radiance.url` at `http://127.0.0.1:8090` for images, videos, chat and embeddings without a model or GPU.
