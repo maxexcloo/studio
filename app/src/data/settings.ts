@@ -96,8 +96,6 @@ export const useServices = (enabled: boolean) =>
     queryKey: keys.services,
   });
 
-export const useAdmin = (enabled: boolean) => useQuery({ ...queries.admin(), enabled });
-
 /** "5 Dec 2026" */
 export const dateLabel = (time: number) =>
   new Date(time).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });

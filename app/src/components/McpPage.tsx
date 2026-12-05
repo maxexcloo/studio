@@ -1,12 +1,12 @@
-// MCP: the endpoint MCP clients such as LibreChat use, and the tokens they sign in with.
+// MCP: the endpoint MCP clients such as LibreChat use, and the tokens they sign in with. It loads
+// with its page, clipboard included.
 import { setStringAsync } from "expo-clipboard";
 import { useState } from "react";
 
 import { dateLabel, useDeployment, useTokens } from "@/data/settings";
 import { confirm, notify, prompt } from "@/ui/feedback";
+import { FormView } from "@/ui/Form";
 import type { Field } from "@/ui/types";
-
-import type { Page } from "./pages";
 
 /** A Copy row for a value; success shows as the platform's acknowledgement. */
 const copyField = (id: string, label: string, value: string): Field => ({
@@ -25,12 +25,10 @@ const copyField = (id: string, label: string, value: string): Field => ({
   label,
 });
 
-/** One page while the MCP plugin is enabled, otherwise none. */
-export function useMcpPage(enabled: boolean): Page[] {
+export default function McpPage() {
   const deployment = useDeployment();
-  const { create, revoke, tokens } = useTokens(enabled);
+  const { create, revoke, tokens } = useTokens(true);
   const [issued, setIssued] = useState<string>();
-  if (!enabled) return [];
   const endpoint = deployment.data && `${deployment.data.publicUrl.replace(/\/+$/, "")}/mcp`;
   const fresh: Field[] = issued
     ? [
@@ -44,12 +42,9 @@ export function useMcpPage(enabled: boolean): Page[] {
         copyField("copy-issued", "Token", issued),
       ]
     : [];
-  return [
-    {
-      group: "Personal",
-      icon: "share",
-      id: "mcp",
-      sections: [
+  return (
+    <FormView
+      sections={[
         {
           fields: [
             { id: "endpoint", kind: "value", label: "Endpoint", value: endpoint },
@@ -101,8 +96,7 @@ export function useMcpPage(enabled: boolean): Page[] {
           id: "tokens",
           title: "Tokens",
         },
-      ],
-      title: "MCP",
-    },
-  ];
+      ]}
+    />
+  );
 }

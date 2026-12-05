@@ -1,6 +1,7 @@
 // Administration: accounts, groups, the default group and which models count as uncensored. The
 // access events (account.changed, group.changed, group.default) refresh the admin state.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { api, keys, queries } from "studio-web";
 import type { StoreAdminAccount, StoreGroup, StudioRequest } from "studio-web/types";
 
@@ -18,7 +19,21 @@ export const FEATURES: [string, string][] = [
   ["uncensoredModels", "Uncensored Models"],
 ];
 
-export const useAdminState = (enabled: boolean) => useQuery({ ...queries.admin(), enabled });
+export const useAdminState = (enabled = true) => useQuery({ ...queries.admin(), enabled });
+
+/**
+ * Unsaved edits over a record: the record with the edits applied, whether anything changed, and
+ * a reset once Studio has saved them.
+ */
+export function useDraft<T extends object>(base: T) {
+  const [edits, setEdits] = useState<Partial<T>>({});
+  return {
+    change: (patch: Partial<T>) => setEdits((previous) => ({ ...previous, ...patch })),
+    dirty: Object.keys(edits).length > 0,
+    reset: () => setEdits({}),
+    value: { ...base, ...edits },
+  };
+}
 
 /** Each change refetches the admin state once it settles, events or not. */
 function useAdminMutation<T>(run: (input: T) => Promise<unknown>) {

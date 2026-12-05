@@ -1,4 +1,5 @@
 // Settings pages: the account, notifications, devices and sessions, preferences and About.
+import { createElement, lazy } from "react";
 import { Platform } from "react-native";
 import { useDisablePush, useEnablePush, usePushStatus, useSignOut } from "studio-web";
 import type { StorePushPreferences } from "studio-web/types";
@@ -15,8 +16,10 @@ import { confirm } from "@/ui/feedback";
 import type { Field, FormSection } from "@/ui/types";
 
 import { useAdminPages } from "./adminPages";
-import { useMcpPage } from "./mcpPage";
 import type { Page } from "./pages";
+
+// Loads when the MCP page first opens.
+const McpPage = lazy(() => import("./McpPage"));
 
 const DEVICE = Platform.OS === "ios" ? "iPhone" : "Browser";
 
@@ -193,7 +196,17 @@ export function useSettingsPages(): Page[] {
       ],
       title: "Preferences",
     },
-    ...useMcpPage(me?.enabledPlugins?.includes("mcp") ?? false),
+    ...(me?.enabledPlugins?.includes("mcp")
+      ? [
+          {
+            body: createElement(McpPage),
+            group: "Personal",
+            icon: "share" as const,
+            id: "mcp",
+            title: "MCP",
+          },
+        ]
+      : []),
     ...useAdminPages(admin),
     {
       group: "Studio",
