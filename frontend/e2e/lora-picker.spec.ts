@@ -1,0 +1,61 @@
+import { type Page } from "@playwright/test";
+
+import { expandComposer, expect, finishTyping, isPhone, test, tile, unique } from "./fixtures";
+
+// Fake Radiance offers one adapter to its image model; Studio spells out its ID.
+const lora = "Fixture Adapter";
+
+/** Opens LoRAs with an empty stack: choices beside it on desktop, Add's sheet on phones. */
+async function openLoras(page: Page) {
+  const composer = await expandComposer(page);
+  await composer.getByRole("button", { name: "Choose LoRAs", exact: true }).click();
+  const choices = page.getByRole("list", { name: "LoRA Choices", exact: true });
+  await expect(choices).toBeVisible();
+  return { choices, composer };
+}
+
+async function closeLoras(page: Page) {
+  if (isPhone(page)) {
+    await page.getByRole("button", { name: "Close Add LoRAs", exact: true }).click();
+    await page.getByRole("button", { name: "Close LoRAs", exact: true }).click();
+  } else await page.keyboard.press("Escape");
+}
+
+test("A chosen LoRA joins the stack with its strength and runs with the prompt", async ({
+  page,
+}) => {
+  const prompt = unique("A styled orchard");
+  await page.goto("/images");
+  const { choices, composer } = await openLoras(page);
+  const choice = choices.getByRole("button", { name: lora, exact: true });
+  await choice.click();
+  await expect(choice).toHaveAttribute("aria-pressed", "true");
+  if (isPhone(page))
+    await page.getByRole("button", { name: "Close Add LoRAs", exact: true }).click();
+  await expect(page.getByRole("switch", { name: `Enable ${lora}`, exact: true })).toBeChecked();
+  await expect(page.getByRole("textbox", { name: `${lora} Strength`, exact: true })).toBeVisible();
+  if (isPhone(page)) await page.getByRole("button", { name: "Close LoRAs", exact: true }).click();
+  else await page.keyboard.press("Escape");
+  await expect(composer.getByRole("button", { name: "Choose LoRAs", exact: true })).toContainText(
+    lora,
+  );
+  await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
+  await finishTyping(page);
+  await composer.getByRole("button", { name: "Generate Image", exact: true }).click();
+  await expect(tile(page, prompt)).toBeVisible();
+});
+
+test("LoRA search narrows the choices and Remove empties the stack", async ({ page }) => {
+  await page.goto("/images");
+  const { choices } = await openLoras(page);
+  const search = page.getByRole("textbox", { name: "Search LoRAs", exact: true });
+  await search.fill("no such adapter");
+  await expect(page.getByText("No matches.", { exact: true })).toBeVisible();
+  await search.fill("adapter");
+  await choices.getByRole("button", { name: lora, exact: true }).click();
+  if (isPhone(page))
+    await page.getByRole("button", { name: "Close Add LoRAs", exact: true }).click();
+  await page.getByRole("button", { name: `Remove ${lora}`, exact: true }).click();
+  await expect(page.getByRole("button", { name: `Remove ${lora}`, exact: true })).toHaveCount(0);
+  if (!isPhone(page)) await closeLoras(page);
+});

@@ -1,0 +1,46 @@
+import { chooseView, expect, generate, solidPng, test, tile, unique, upload } from "./fixtures";
+
+test("Upload Files adds each file to Uploads and reports skipped ones", async ({ page }) => {
+  const first = `${unique("harbour")}.png`;
+  const second = `${unique("jetty")}.png`;
+  await page.goto("/images");
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("menuitem", { name: "Upload Files…", exact: true }).click();
+  await (
+    await chooser
+  ).setFiles([
+    { name: first, mimeType: "image/png", buffer: solidPng(4, 4, [40, 90, 140]) },
+    { name: second, mimeType: "image/png", buffer: solidPng(4, 4, [40, 90, 140]) },
+    { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not media") },
+  ]);
+  await expect(page.getByText("Uploaded 2 files to Uploads. 1 other file skipped.")).toBeVisible();
+  await chooseView(page, "Uploads");
+  await expect(tile(page, first)).toBeVisible();
+  await expect(tile(page, second)).toBeVisible();
+});
+
+test("Uploads shows uploads without generations @shared", async ({ page, request }) => {
+  const name = `${unique("uploaded")}.png`;
+  const prompt = unique("A generated gate");
+  await upload(request, name, [90, 120, 150]);
+  await generate(request, { prompt });
+  await page.goto("/images");
+  await expect(tile(page, prompt)).toBeVisible();
+  await chooseView(page, "Uploads");
+  await expect(tile(page, name)).toBeVisible();
+  await expect(tile(page, prompt)).toBeHidden();
+});
+
+test("Import From URL reports a link Studio can't import", async ({ page }) => {
+  await page.goto("/images");
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("menuitem", { name: "From URL…", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Import From URL", exact: true });
+  await dialog
+    .getByRole("textbox", { name: "Link", exact: true })
+    .fill("http://127.0.0.1:9/missing.png");
+  await dialog.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog).toBeVisible();
+});
