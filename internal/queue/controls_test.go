@@ -155,7 +155,7 @@ func TestGroupsHoldAndRetryFailed(t *testing.T) {
 		t.Fatalf("group retry failed: %+v %v", outcomes, err)
 	}
 	q.Wait()
-	failed, err := db.ListJobs(ctx, account.ID, 1<<62, 10, "failed")
+	failed, err := db.ListJobs(ctx, account.ID, 0, 1<<62, 10, "failed")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +250,7 @@ func TestRetryClaimsOnceAndHoldsRelease(t *testing.T) {
 	if _, err := refusing.Retry(ctx, second, b.ID); err == nil {
 		t.Fatal("a job without a provider was retried")
 	}
-	if failed, err := db.ListJobs(ctx, second.ID, 1<<62, 10, "failed"); err != nil || len(failed) != 1 || failed[0].ID != b.ID {
+	if failed, err := db.ListJobs(ctx, second.ID, 0, 1<<62, 10, "failed"); err != nil || len(failed) != 1 || failed[0].ID != b.ID {
 		t.Fatalf("refused retry archived the original: %+v %v", failed, err)
 	}
 
