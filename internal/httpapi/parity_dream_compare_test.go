@@ -158,6 +158,31 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	}
 }
 
+// An account without cloud models dreams on Radiance when Where Work Runs says cloud.
+func TestDreamFallsBackToRadianceWithoutCloudModels(t *testing.T) {
+	fakeFFmpeg(t)
+	t.Setenv("STUDIO_TEST_DREAM_CLOUD", "fixture")
+	radiance := httptest.NewServer(radiancefake.New())
+	defer radiance.Close()
+	f := pluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"cloud": {Enabled: true, Settings: map[string]any{"url": radiance.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD", "daily-limit": 1}},
+		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel},
+			"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 1}},
+		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}},
+	})
+	if _, err := f.db.SetPersonalFeatures(t.Context(), 1, map[string]bool{"cloudModels": true}); err != nil {
+		t.Fatal(err)
+	}
+	events := stream(t, f, "")
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"cloud","dreamVideoBackend":"cloud"}`, nil, 200).Body.Close()
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	waitDream(t, events, "dream.state", "quota_reached")
+	if cards := dreamCards(t, f); len(cards) != 1 || len(cards[0].Jobs) != 1 || cards[0].Jobs[0].Model != radiancefake.ImageModel {
+		t.Fatalf("Dream did not fall back to Radiance: %+v", cards)
+	}
+}
+
 func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	fakeFFmpeg(t)
 	upstream := httptest.NewServer(radiancefake.New())

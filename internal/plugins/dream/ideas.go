@@ -147,7 +147,7 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64, bias string) (
 	return adaptive, rows.Err()
 }
 
-func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind, provider string, models []string,
+func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind string, provider store.Backend, models []string,
 	available int, catalogue map[string][]string, shapes map[string]shape) (card, error) {
 	prompts, err := taste.Inspiration(ctx, s.Store, a.ID, "dream")
 	if err != nil {
@@ -159,7 +159,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 	}
 	var c card
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		current, err := s.readState(ctx, tx, a.ID)
+		current, err := s.readState(ctx, tx, a)
 		if err != nil {
 			return err
 		}
@@ -227,7 +227,7 @@ type builder struct {
 	account   store.Account
 	settings  personal
 	kind      string
-	provider  string
+	provider  store.Backend
 	models    []string
 	available int
 	prompts   []string
@@ -718,10 +718,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	}
 	jobs := make([]store.Job, 0, c.Members)
 	seed := rand.Uint32()
-	kind := c.Kind
-	if c.Provider == "cloud" {
-		kind = "cloud." + kind
-	}
+	kind := jobKind(c.Kind, c.Provider)
 	steering, err := taste.SteeringFor(ctx, s.Store, a.ID, "dream")
 	if err != nil {
 		return nil, "", err

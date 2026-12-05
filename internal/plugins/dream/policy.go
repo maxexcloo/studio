@@ -253,7 +253,7 @@ func (s *service) raise(w http.ResponseWriter, r *http.Request, a store.Account)
 	if !plugin.Decode(w, r, &input) {
 		return
 	}
-	if len(s.models(input.Kind, "radiance"))+len(s.models(input.Kind, "cloud")) == 0 || input.Additional <= 0 || input.Additional > 1000 {
+	if len(s.models(input.Kind, store.BackendRadiance))+len(s.models(input.Kind, store.BackendCloud)) == 0 || input.Additional <= 0 || input.Additional > 1000 {
 		plugin.Problem(w, 400, "Choose a configured kind and raise today’s limit by 1 to 1,000")
 		return
 	}

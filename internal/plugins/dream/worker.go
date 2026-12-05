@@ -133,11 +133,12 @@ type snapshot struct {
 	ownJob     int64
 }
 
-func (s *service) read(ctx context.Context, account int64) (snapshot, error) {
+func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
+	account := a.ID
 	v := snapshot{allowance: map[string]quota{}}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
-		if v.state, err = s.readState(ctx, tx, account); err != nil {
+		if v.state, err = s.readState(ctx, tx, a); err != nil {
 			return err
 		}
 		if v.rules, err = s.readPolicy(ctx, tx); err != nil {
@@ -218,7 +219,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	v, err := s.read(ctx, id)
+	v, err := s.read(ctx, a)
 	if err != nil {
 		return err
 	}
@@ -265,7 +266,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if len(kinds) == 0 {
 		for _, kind := range []string{"image", "video"} {
 			if state.Effective.makes(kind) {
-				return s.transition(ctx, id, state.Version, waiting, "Dream has no "+state.provider(kind)+" "+kind+" model configured")
+				return s.transition(ctx, id, state.Version, waiting, "Dream has no "+string(state.provider(kind))+" "+kind+" model configured")
 			}
 		}
 		return s.transition(ctx, id, state.Version, waiting, "Turn on Make Images or Make Videos")
@@ -299,11 +300,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	provider := state.provider(kind)
 	selected := slices.Clone(s.models(kind, provider))
-	if provider == "cloud" {
-		if !s.Enabled("cloud") || !a.Access.Features["cloudModels"] {
-			return s.transition(ctx, id, state.Version, failed, "Cloud generation is not available to this account")
-		}
-	} else {
+	if provider == store.BackendRadiance {
 		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 		if err != nil {
 			return errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "Radiance’s model catalogue is unavailable"))
@@ -318,7 +315,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return s.transition(ctx, id, state.Version, failed, "No configured Dream model is available to this account")
 	}
 	var catalogue map[string][]string
-	if provider == "radiance" && kind == "image" {
+	if provider == store.BackendRadiance && kind == "image" {
 		catalogue = s.loraCatalogue(ctx, a, selected)
 	}
 	allowance := v.allowance[kind]
@@ -343,7 +340,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	if provider == "radiance" && v.rules.ImageSwitchMinutes > 0 && kind == "image" {
+	if provider == store.BackendRadiance && v.rules.ImageSwitchMinutes > 0 && kind == "image" {
 		if due, err := s.switchDue(ctx, jobs, v.rules); err != nil {
 			return err
 		} else if now.Before(due) {
@@ -351,7 +348,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 	}
 	err = s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
-		stateNow, err := s.readState(ctx, tx, id)
+		stateNow, err := s.readState(ctx, tx, a)
 		if err != nil {
 			return err
 		}
@@ -498,8 +495,8 @@ func boolOrder(b bool) int {
 	return 0
 }
 
-func jobKind(kind, provider string) string {
-	if provider == "cloud" {
+func jobKind(kind string, provider store.Backend) string {
+	if provider == store.BackendCloud {
 		return "cloud." + kind
 	}
 	return kind

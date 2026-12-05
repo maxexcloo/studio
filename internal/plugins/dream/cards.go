@@ -19,24 +19,24 @@ type card struct {
 	Members int `json:"members"`
 	// Source names where the idea came from (explore, taste, project, steer, comparison, series,
 	// revisit, remaster, animate or love) and Question what a comparison asks.
-	Source      string    `json:"source"`
-	Question    string    `json:"question,omitempty"`
-	Kind        string    `json:"kind"`
-	Status      string    `json:"status"`
-	Prompt      string    `json:"prompt"`
-	Reason      string    `json:"reason"`
-	Error       string    `json:"error,omitempty"`
-	Verdict     string    `json:"verdict,omitempty"`
-	CreatedAt   int64     `json:"createdAt"`
-	SourceID    *int64    `json:"sourceId,omitempty"`
-	ParentCard  *int64    `json:"parentCardId,omitempty"`
-	Jobs        []cardJob `json:"jobs"`
-	Provider    string    `json:"provider"`
-	ProjectID   *int64    `json:"projectId,omitempty"`
-	Notes       string    `json:"notes,omitempty"`
-	ReviewScore *int      `json:"reviewScore,omitempty"`
-	ReviewNote  string    `json:"reviewNote,omitempty"`
-	PassReason  string    `json:"passReason,omitempty"`
+	Source      string        `json:"source"`
+	Question    string        `json:"question,omitempty"`
+	Kind        string        `json:"kind"`
+	Status      string        `json:"status"`
+	Prompt      string        `json:"prompt"`
+	Reason      string        `json:"reason"`
+	Error       string        `json:"error,omitempty"`
+	Verdict     string        `json:"verdict,omitempty"`
+	CreatedAt   int64         `json:"createdAt"`
+	SourceID    *int64        `json:"sourceId,omitempty"`
+	ParentCard  *int64        `json:"parentCardId,omitempty"`
+	Jobs        []cardJob     `json:"jobs"`
+	Provider    store.Backend `json:"provider"`
+	ProjectID   *int64        `json:"projectId,omitempty"`
+	Notes       string        `json:"notes,omitempty"`
+	ReviewScore *int          `json:"reviewScore,omitempty"`
+	ReviewNote  string        `json:"reviewNote,omitempty"`
+	PassReason  string        `json:"passReason,omitempty"`
 	// Inputs records why the card was made: its project, the likes and styles drawn, model choice and seed.
 	Inputs  json.RawMessage `json:"inputs"`
 	Choices []memberState   `json:"choices"`

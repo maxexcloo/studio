@@ -40,20 +40,12 @@ var (
 
 const mixBudget = 100
 
-func (s *service) defaults(work store.WorkDefaults) personal {
+func (s *service) defaults(state accountState) personal {
 	return personal{
 		Enabled: true, PauseAfterUnseen: 60, MixNew: 40, MixComparisons: 30, MixExisting: 30,
-		Images: len(s.models("image", provider(work, "image"))) > 0, Videos: len(s.models("video", provider(work, "video"))) > 0,
+		Images: len(s.models("image", state.provider("image"))) > 0, Videos: len(s.models("video", state.provider("video"))) > 0,
 		ComparisonSize: "auto", Exploration: "adaptive", ImageSeries: "occasional", VideoRemasters: "whenEligible",
 	}
-}
-
-// provider is where Dream makes kind for every account, as Settings › Where Work Runs says.
-func provider(work store.WorkDefaults, kind string) string {
-	if work.DreamBackend(kind) == "cloud" {
-		return "cloud"
-	}
-	return "radiance"
 }
 
 func (p personal) makes(kind string) bool {
@@ -80,14 +72,10 @@ func validUnseen(n int, rules policy) bool {
 	return n >= 1 && n <= rules.UnseenLimit
 }
 
-func (s *service) validSettings(p personal, work store.WorkDefaults, a store.Account) string {
+func (s *service) validSettings(p personal, state accountState) string {
 	for _, kind := range []string{"image", "video"} {
-		provider := provider(work, kind)
-		if p.makes(kind) && len(s.models(kind, provider)) == 0 {
-			return "Dream has no " + provider + " " + kind + " model configured"
-		}
-		if p.makes(kind) && provider == "cloud" && !a.Access.Features["cloudModels"] {
-			return "Cloud generation is not available to this account"
+		if p.makes(kind) && len(s.models(kind, state.provider(kind))) == 0 {
+			return "Dream has no " + string(state.provider(kind)) + " " + kind + " model configured"
 		}
 	}
 	mix := []int{p.MixNew, p.MixComparisons, p.MixExisting}
@@ -111,19 +99,28 @@ type accountState struct {
 	Effective personal `json:"effective"`
 	Version   int64    `json:"-"`
 	work      store.WorkDefaults
+	// cloud is whether cloud generation is available to the account.
+	cloud bool
 }
 
-// provider is where Dream makes kind for this account.
-func (a accountState) provider(kind string) string { return provider(a.work, kind) }
+// provider is where Dream makes kind for this account: where Settings › Where Work Runs says, or
+// Radiance when cloud generation isn't available to the account.
+func (a accountState) provider(kind string) store.Backend {
+	if a.cloud && a.work.DreamBackend(kind) == store.BackendCloud {
+		return store.BackendCloud
+	}
+	return store.BackendRadiance
+}
 
-func (s *service) readState(ctx context.Context, tx *sql.Tx, account int64) (accountState, error) {
+func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Account) (accountState, error) {
 	work, err := s.Store.Work(ctx)
 	if err != nil {
 		return accountState{}, err
 	}
-	a := accountState{Paused: true, Status: paused, Settings: s.defaults(work), work: work}
+	a := accountState{Paused: true, Status: paused, work: work, cloud: s.Enabled("cloud") && account.Access.Features["cloudModels"]}
+	a.Settings = s.defaults(a)
 	var saved []byte
-	err = tx.QueryRowContext(ctx, `SELECT paused,status,error,version,settings FROM dream_accounts WHERE account_id=?`, account).
+	err = tx.QueryRowContext(ctx, `SELECT paused,status,error,version,settings FROM dream_accounts WHERE account_id=?`, account.ID).
 		Scan(&a.Paused, &a.Status, &a.Error, &a.Version, &saved)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
@@ -161,7 +158,7 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
 		ctx := r.Context()
 		var err error
-		if state, err = s.readState(ctx, tx, a.ID); err != nil {
+		if state, err = s.readState(ctx, tx, a); err != nil {
 			return err
 		}
 		if rules, err = s.readPolicy(ctx, tx); err != nil {
@@ -187,7 +184,7 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 			locked = append(locked, "enabled")
 		}
 		plugin.JSON(w, 200, map[string]any{"paused": state.Paused, "status": state.Status, "error": state.Error,
-			"settings": state.Settings, "effective": state.Effective, "locked": locked, "defaults": s.defaults(state.work),
+			"settings": state.Settings, "effective": state.Effective, "locked": locked, "defaults": s.defaults(state),
 			"limits": map[string]any{"imageLimit": rules.ImageLimit, "videoLimit": rules.VideoLimit, "unseenLimit": rules.UnseenLimit, "hardCeiling": rules.HardCeiling},
 			"ready":  counts.Image.Ready + counts.Video.Ready, "pending": counts.Image.Pending + counts.Video.Pending, "counts": counts,
 			"allocation": allocated, "lastVisit": lastVisit, "image": images, "video": videos,
@@ -236,7 +233,7 @@ func (s *service) configure(w http.ResponseWriter, r *http.Request, a store.Acco
 		if _, ok := patch["pauseAfterUnseen"]; ok && !validUnseen(next.PauseAfterUnseen, rules) {
 			return invalid("Set Pause After Unseen from 1 to " + strconv.Itoa(rules.UnseenLimit))
 		}
-		if problem := s.validSettings(next, state.work, a); problem != "" {
+		if problem := s.validSettings(next, *state); problem != "" {
 			return invalid(problem)
 		}
 		state.Settings = next
@@ -256,7 +253,7 @@ func (s *service) change(w http.ResponseWriter, r *http.Request, a store.Account
 	var state accountState
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		if state, err = s.readState(ctx, tx, a.ID); err != nil {
+		if state, err = s.readState(ctx, tx, a); err != nil {
 			return err
 		}
 		if err = edit(tx, &state); err != nil {
