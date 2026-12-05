@@ -10,6 +10,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Link, useLocation } from "react-router";
+import { dreamQueries } from "studio-web";
 
 import type { GallerySort } from "../../../shared/gallery-sort";
 import type { MediaKind } from "../../../shared/media";
@@ -19,9 +20,9 @@ import { icons } from "../../ui/icons";
 import { scrollToTop } from "../../ui/scrollTop";
 import { StudioLogo } from "../../ui/StudioLogo";
 import { usePhone } from "../../ui/usePhone";
-import { useGroupFeature } from "../auth/AccountGate";
+import { usePlugin } from "../auth/AccountGate";
 import { useRemembered } from "../auth/useRemembered";
-import { dreamCountQuery, dreamQuery } from "../dream/queries";
+import { dreamQuery } from "../dream/queries";
 import { prefetchGalleryHome } from "../gallery/queries";
 import {
   type GalleryState,
@@ -30,7 +31,6 @@ import {
   galleryViewPath,
   isCollectionView,
 } from "../gallery/viewerLink";
-import { FinishedAway } from "./FinishedAway";
 import { HeaderOptions } from "./HeaderOptions";
 import { StatusAction } from "./ServiceStatus";
 
@@ -56,13 +56,13 @@ function ModeSwitcher({ mode }: { mode: string }) {
   const [sort] = useRemembered<GallerySort>("gallery-sort", "newest");
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const [selected, setSelected] = useState<HTMLElement | null>(null);
-  const shown = { "/dream": useGroupFeature("dream") };
-  // Dream's results waiting for a verdict, counted on its tab.
+  const dream = usePlugin("dream");
+  // Dream's results waiting for a verdict, counted on its tab; Dream's card events keep it current.
   const unseen =
     useQuery({
-      ...dreamCountQuery,
-      enabled: shown["/dream"] !== false,
-      select: (count) => count.unseen,
+      ...dreamQueries.count(),
+      enabled: dream,
+      select: (count) => count.image.ready + count.video.ready,
     }).data || 0;
   const unseenId = useId();
   const client = useQueryClient();
@@ -82,7 +82,7 @@ function ModeSwitcher({ mode }: { mode: string }) {
     >
       <FloatingIndicator target={selected} parent={root} className={classes.indicator} />
       {modes
-        .filter((item) => shown[item.to as keyof typeof shown] !== false)
+        .filter((item) => item.to !== "/dream" || dream)
         .map((item) => {
           const kind = galleryKind(item.to);
           const active = mode.startsWith(item.to) || (comparing && kind === "image");
@@ -159,7 +159,6 @@ export function AppHeader({ mode }: { mode: string }) {
         if (phone && event.currentTarget.contains(target) && !target.closest("a, button")) toTop();
       }}
     >
-      <FinishedAway />
       <Group gap={phone ? 4 : "sm"} wrap="nowrap">
         <Link
           to="/images"

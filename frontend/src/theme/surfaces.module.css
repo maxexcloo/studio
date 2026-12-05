@@ -77,6 +77,14 @@
   opacity: 1 !important;
 }
 
+/* While a phone types in a centred dialog or a chip sheet, the dialog fits above the keyboard;
+   ui/useKeyboard.ts's DialogKeyboard sets the insets. */
+.dialogInner:has(> .dialogContent:not([data-full-screen]) :is(input, textarea):focus),
+.dialogInner:has(> [data-chip-popup] :is(input, textarea):focus) {
+  top: var(--studio-keyboard-top, 0);
+  bottom: var(--studio-keyboard-inset, 0);
+}
+
 .closedLayer {
   pointer-events: none;
 }

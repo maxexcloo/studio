@@ -12,7 +12,8 @@ import {
   statusLabels,
 } from "../generation/JobProgress";
 import { WritingStream } from "../generation/PromptWriting";
-import { QueueJobAction, useQueue } from "../generation/Queue";
+import { useQueue } from "../generation/Queue";
+import { QueueJobAction } from "../generation/QueueJobAction";
 import { useTryAgain } from "./useTryAgain";
 
 import classes from "./MediaJobStatus.module.css";

@@ -70,8 +70,9 @@ recur across features.
 - Use Mantine spacing, typography, colours and breakpoints in custom CSS too.
   Give Paper padding and borders explicitly where needed; avoid defaults that
   leak into dialogs and navigation.
-- Appearance controls live in the header's Appearance popover. The browser
-  keeps the account's Appearance under `studio-appearance`.
+- Appearance controls live in the header's Appearance popover and
+  Settings › Appearance. They follow the account's preferences; the browser
+  keeps a copy under `studio-appearance` for the moments before they load.
 - Library and Settings use the shared route-backed modal and
   `WorkspaceSections` navigation, with scrolling inside a stable body. Mount
   sections on first visit, preserve visited forms and edits, and render a

@@ -2,6 +2,8 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 
 import { usePhone } from "./usePhone";
 
+import surfaces from "../theme/surfaces.module.css";
+
 /**
  * While `active`, follows the visual viewport: how far it sits from the layout viewport's top (iOS
  * scrolls the page to the focused text) and how much of the layout viewport's bottom lies below it,
@@ -115,25 +117,26 @@ export function useTypingIn<T>(active: boolean, ownerOf: (field: Element) => T |
 }
 
 /**
- * While a phone types in a centred dialog or chip sheet, fit that dialog above the keyboard.
- * The full-screen text editor follows the viewport itself.
+ * While a phone types in a centred dialog or chip sheet, fit that dialog above the keyboard through
+ * the root's keyboard insets, which the theme's dialog layout reads. The full-screen text editor
+ * follows the viewport itself.
  */
 export function DialogKeyboard() {
-  const owner = useTypingIn(usePhone(), (field) => {
-    const dialog = field.closest(".mantine-Modal-content");
-    return dialog?.matches(":not([data-full-screen]), [data-chip-popup]")
-      ? dialog.parentElement || false
-      : false;
-  });
-  const keyboard = useKeyboard(Boolean(owner));
+  const typing = useTypingIn(
+    usePhone(),
+    (field) =>
+      !!field.closest(`.${surfaces.dialogContent}:not([data-full-screen]), [data-chip-popup]`),
+  );
+  const keyboard = useKeyboard(typing);
   useEffect(() => {
-    if (!owner) return;
-    owner.style.top = `${keyboard.top}px`;
-    owner.style.bottom = `${keyboard.inset}px`;
+    if (!typing) return;
+    const root = document.documentElement.style;
+    root.setProperty("--studio-keyboard-top", `${keyboard.top}px`);
+    root.setProperty("--studio-keyboard-inset", `${keyboard.inset}px`);
     return () => {
-      owner.style.removeProperty("top");
-      owner.style.removeProperty("bottom");
+      root.removeProperty("--studio-keyboard-top");
+      root.removeProperty("--studio-keyboard-inset");
     };
-  }, [owner, keyboard.top, keyboard.inset]);
+  }, [typing, keyboard.top, keyboard.inset]);
   return null;
 }

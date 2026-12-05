@@ -56,3 +56,20 @@
 .set > .row {
   border-top: 1px solid var(--mantine-color-default-border);
 }
+
+.kind {
+  color: var(--mantine-color-dimmed);
+}
+
+.kind[data-alert] {
+  color: var(--mantine-color-red-6);
+}
+
+.handle {
+  cursor: grab;
+  touch-action: none;
+}
+
+.handle[data-dragging] {
+  cursor: grabbing;
+}

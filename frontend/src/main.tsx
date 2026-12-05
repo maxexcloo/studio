@@ -2,7 +2,6 @@ import "@fontsource-variable/geist";
 import "@mantine/core/styles.css";
 import "@mantine/notifications/styles.css";
 import "./theme/global.css";
-import "./ui/popupClicks";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -17,6 +16,7 @@ import { AppearanceProvider } from "./ui/Appearance";
 import { AppNotifications } from "./ui/AppNotifications";
 import { iosStandalone, suppressEdgeSwipes } from "./ui/installedApp";
 import { failure } from "./ui/notify";
+import { installPopupClicks } from "./ui/popupClicks";
 import { RootErrorBoundary } from "./ui/RootErrorBoundary";
 import { singleEntry } from "./ui/singleEntry";
 
@@ -31,6 +31,7 @@ window.addEventListener("vite:preloadError", (event) => {
   if (reloadForChunk()) event.preventDefault();
 });
 suppressEdgeSwipes();
+installPopupClicks();
 // The gallery places its own scroll when the viewer closes through Back; iOS Safari's restoration
 // of the opening position would land afterwards and override it.
 history.scrollRestoration = "manual";

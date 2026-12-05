@@ -50,7 +50,8 @@ const knobs: { knob: Knob; label: string; choices: Record<string, string> }[] = 
 const accentName = (accent: Appearance["accent"]) =>
   accent === "studio" ? "Amber" : titleCase(accent);
 
-function AppearanceControls() {
+/** The Appearance knobs, in the header's popover and in Settings › Appearance. */
+export function AppearanceControls() {
   const phone = usePhone();
   const { appearance, setAppearance } = useAppearance();
   const palette = useMantineTheme();
@@ -70,41 +71,39 @@ function AppearanceControls() {
     </Stack>
   );
   return (
-    <ScrollArea.Autosize mah="calc(100dvh - 145px)">
-      <Stack gap="sm">
-        {knob(knobs[0])}
-        <Stack gap={6}>
-          <Text size="sm" fw={500}>
-            Colour
-          </Text>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(5, max-content)",
-              justifyContent: "space-around",
-              rowGap: "var(--mantine-spacing-xs)",
-            }}
-          >
-            {appearanceChoices.accent.map((accent) => (
-              <Tooltip key={accent} label={accentName(accent)}>
-                <ActionIcon
-                  variant="transparent"
-                  size={phone ? undefined : 30}
-                  aria-label={`Use ${accentName(accent)} Colour`}
-                  aria-pressed={appearance.accent === accent}
-                  onClick={() => setAppearance((previous) => ({ ...previous, accent }))}
-                >
-                  <ColorSwatch color={palette.colors[accent][5]} size={26}>
-                    {appearance.accent === accent && <Check size={15} color="black" />}
-                  </ColorSwatch>
-                </ActionIcon>
-              </Tooltip>
-            ))}
-          </div>
-        </Stack>
-        {knobs.slice(1).map(knob)}
+    <Stack gap="sm">
+      {knob(knobs[0])}
+      <Stack gap={6}>
+        <Text size="sm" fw={500}>
+          Colour
+        </Text>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(5, max-content)",
+            justifyContent: "space-around",
+            rowGap: "var(--mantine-spacing-xs)",
+          }}
+        >
+          {appearanceChoices.accent.map((accent) => (
+            <Tooltip key={accent} label={accentName(accent)}>
+              <ActionIcon
+                variant="transparent"
+                size={phone ? undefined : 30}
+                aria-label={`Use ${accentName(accent)} Colour`}
+                aria-pressed={appearance.accent === accent}
+                onClick={() => setAppearance((previous) => ({ ...previous, accent }))}
+              >
+                <ColorSwatch color={palette.colors[accent][5]} size={26}>
+                  {appearance.accent === accent && <Check size={15} color="black" />}
+                </ColorSwatch>
+              </ActionIcon>
+            </Tooltip>
+          ))}
+        </div>
       </Stack>
-    </ScrollArea.Autosize>
+      {knobs.slice(1).map(knob)}
+    </Stack>
   );
 }
 
@@ -129,7 +128,9 @@ export function AppearanceMenu() {
         </ActionIcon>
       }
     >
-      <AppearanceControls />
+      <ScrollArea.Autosize mah="calc(100dvh - 145px)">
+        <AppearanceControls />
+      </ScrollArea.Autosize>
     </ChipPopup>
   );
 }

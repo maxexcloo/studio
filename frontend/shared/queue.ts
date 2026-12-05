@@ -30,8 +30,6 @@ export const terminalStatuses: ReadonlySet<string> = new Set<QueueStatus>([
   "failed",
   "cancelled",
 ]);
-/** The waiting reason of work held by a paused queue, wherever a waiting reason shows. */
-export const pausedReason = "Paused";
 /** Whether the account paused its own queue, and whether an administrator paused everyone's. */
 export interface QueuePause {
   mine: boolean;
@@ -125,48 +123,6 @@ export interface QueueJob {
   galleryAt?: string;
   createdAt: string;
   updatedAt: string;
-}
-
-/** The outer Queue row, or the inner row for one prompt's split Count. */
-export function queueSetGroup(job: Pick<QueueJob, "input" | "queueSet"> & { dream?: boolean }) {
-  if (job.dream) return job.input.kind === "video" ? "dream:video" : "dream:image";
-  return job.queueSet ? `set:${job.queueSet}` : undefined;
-}
-
-export function queuePromptGroup(job: Pick<QueueJob, "queueBatch">) {
-  return job.queueBatch ? `prompt:${job.queueBatch}` : undefined;
-}
-
-/** The scheduler sends the visible waiting order separately from the stored drag order. */
-export function jobsInDispatchOrder<Job extends Pick<QueueJob, "id" | "status" | "dream">>(
-  jobs: Job[],
-  waiting?: string[],
-) {
-  const active: Job[] = [];
-  const failed: Job[] = [];
-  const pending = new Map<string, Job>();
-  const waitingIds = new Set(waiting);
-  for (const job of jobs) {
-    const writing = waiting && job.status === "writing" && !waitingIds.has(job.id);
-    if (activeStatuses.has(job.status) || writing) active.push(job);
-    else if (pendingStatuses.has(job.status)) pending.set(job.id, job);
-    else if (job.status === "failed") failed.push(job);
-  }
-  const ordered: Job[] = [];
-  for (const id of waitingIds) {
-    const job = pending.get(id);
-    if (!job) continue;
-    ordered.push(job);
-    pending.delete(id);
-  }
-  const unranked = [...pending.values()];
-  return [
-    ...active,
-    ...ordered,
-    ...unranked.filter((job) => !job.dream),
-    ...unranked.filter((job) => job.dream),
-    ...failed,
-  ];
 }
 
 export const queueCursorHeader = "X-Studio-Queue-Cursor";

@@ -4,7 +4,7 @@ import type { ReactNode, Ref } from "react";
 
 import { useMotionDuration } from "../../ui/Appearance";
 import { feedbackAt } from "../../ui/SortableOrderedItems";
-import type { QueueEntry } from "./Queue";
+import type { QueueEntry } from "./queueModel";
 
 export type QueueRowDrag = {
   elementRef: Ref<HTMLDivElement>;
@@ -15,13 +15,11 @@ type Row = (entry: QueueEntry, drag?: QueueRowDrag) => ReactNode;
 
 function SortableRow({
   entry,
-  group,
   index,
   duration,
   row,
 }: {
   entry: QueueEntry;
-  group: string;
   index: number;
   duration: number;
   row: Row;
@@ -29,30 +27,26 @@ function SortableRow({
   const { ref, handleRef, isDragging } = useSortable({
     id: entry.id,
     index,
-    group,
-    type: group,
-    accept: group,
     transition: { duration },
   });
   return row(entry, { elementRef: ref, handleRef, isDragging });
 }
 
 /**
- * The queue's rows (a job, or a set's group), its waiting ones dragged by their handles (pointer,
- * touch or keyboard) to a new place among the waiting ones.
+ * The queue's rows, its movable waiting ones dragged by their handles (pointer, touch or keyboard)
+ * to a new place among each other. `onMove` receives the movable rows in their new order.
  */
 export default function SortableQueue({
   entries,
-  groups,
-  groupByEntry,
+  movable,
   row,
   onMove,
 }: {
   entries: QueueEntry[];
-  groups: Map<string, QueueEntry[]>;
-  groupByEntry: Map<QueueEntry, { group: string; index: number }>;
+  /** The rows that can move, in their current order. */
+  movable: QueueEntry[];
   row: Row;
-  onMove: (entry: QueueEntry, destination: QueueEntry, after: boolean) => void;
+  onMove: (order: QueueEntry[]) => void;
 }) {
   const duration = useMotionDuration();
   return (
@@ -61,32 +55,18 @@ export default function SortableQueue({
       onDragEnd={(event) => {
         if (event.canceled) return;
         const { source } = event.operation;
-        if (
-          !isSortable(source) ||
-          typeof source.group !== "string" ||
-          source.index === source.initialIndex
-        )
-          return;
-        const members = groups.get(source.group);
-        const entry = members?.[source.initialIndex];
-        const destination = members?.[source.index];
-        if (entry?.id === source.id && destination)
-          onMove(entry, destination, source.index > source.initialIndex);
+        if (!isSortable(source) || source.index === source.initialIndex) return;
+        const order = movable.filter((_, index) => index !== source.initialIndex);
+        order.splice(source.index, 0, movable[source.initialIndex]);
+        onMove(order);
       }}
     >
       {entries.map((entry) => {
-        const position = groupByEntry.get(entry);
-        return !position || !groups.has(position.group) ? (
+        const index = movable.indexOf(entry);
+        return index === -1 ? (
           row(entry)
         ) : (
-          <SortableRow
-            key={entry.id}
-            entry={entry}
-            group={position.group}
-            index={position.index}
-            duration={duration}
-            row={row}
-          />
+          <SortableRow key={entry.id} entry={entry} index={index} duration={duration} row={row} />
         );
       })}
     </DragDropProvider>

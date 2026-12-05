@@ -2,7 +2,7 @@ import { AppShell, FocusTrap } from "@mantine/core";
 import { type ReactNode, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 
-import { AccountGate, useGroupFeature } from "./features/auth/AccountGate";
+import { AccountGate, usePlugin } from "./features/auth/AccountGate";
 import { useRemembered } from "./features/auth/useRemembered";
 import { GalleryPage } from "./features/gallery/GalleryPage";
 import { viewerPathId } from "./features/gallery/viewerLink";
@@ -36,7 +36,7 @@ const [LibraryPage] = lazyLoaded(() =>
 const noSections: Partial<Record<"library" | "settings", string>> = {};
 function Workspace() {
   const { appearance } = useAppearance();
-  const dream = useGroupFeature("dream");
+  const dream = usePlugin("dream");
   const location = useLocation();
   const navigate = useNavigate();
   const phone = usePhone();
@@ -69,7 +69,7 @@ function Workspace() {
   const pageLocation = overlay ? background : location;
   const workspaceLocation = pageLocation;
   const mode = workspaceLocation.pathname;
-  const gallery = /^\/(?:images|videos?)(?:\/|$)/.test(mode);
+  const gallery = /^\/(?:images|videos)(?:\/|$)/.test(mode);
   // The viewer covers the header, which keeps its last render while the viewer steps.
   const header = useHeldWhile(
     <AppHeader mode={mode} />,
@@ -95,7 +95,6 @@ function Workspace() {
           <Routes location={workspaceLocation}>
             <Route path="/images/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
             <Route path="/videos/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
-            <Route path="/video" element={<GalleryPage activeRouteKey={location.key} />} />
             <Route
               path="/compare/:id"
               element={

@@ -24,6 +24,11 @@ const settingSections = {
     icon: icons.account,
     group: "Personal",
   },
+  appearance: {
+    label: "Appearance",
+    icon: icons.appearance,
+    group: "Personal",
+  },
   dream: {
     label: "Dream",
     icon: icons.dream,

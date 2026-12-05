@@ -62,34 +62,6 @@ const openLayers = () =>
 // The layers open as each key went down: a layer its own Escape closes still owns that Escape
 // once it has closed, so handlers beneath that see it later leave it alone.
 let pressed: { event: Event; layers: HTMLElement[] } | undefined;
-window.addEventListener(
-  "keydown",
-  (event) => {
-    const layers = openLayers();
-    pressed = { event, layers };
-    const top = layers.at(-1);
-    const context = top && popups.get(top);
-    const submenu = top?.hasAttribute("data-action-submenu");
-    // Inside the dropdown, Mantine's native handler also returns focus synchronously.
-    if (
-      event.key === "Escape" &&
-      !event.isComposing &&
-      top &&
-      // A chip popup handles Escape inside itself, and here once focus has left it, such as when
-      // the row that held focus is gone.
-      context &&
-      (context.closeOnEscape || top.hasAttribute("data-chip-popup")) &&
-      !top.hasAttribute("data-hover-card") && // a HoverCard dismisses itself on Escape
-      (submenu || !top.contains(event.target as Node))
-    ) {
-      dismiss(context);
-      if (submenu) document.getElementById(context.getTargetId())?.focus({ preventScroll: true });
-      event.preventDefault();
-      event.stopPropagation();
-    }
-  },
-  true,
-);
 
 /**
  * Whether an open popup, dialog or drawer is stacked over `owner` (over the page without one). A
@@ -127,134 +99,168 @@ export const closeWhenTop = (id: string, close: () => void) => () => {
   if (!layerAbove(document.getElementById(`${id}-body`), key)) close();
 };
 
-window.addEventListener(
-  "pointerdown",
-  (event) => {
-    const target = event.target as Element;
-    // Sees dialogs before a press closes one, and excludes native popups as soon as they close.
-    const layers = openLayers();
-    managedPress = layers.some((layer) => popups.has(layer));
-    if (target.closest(".mantine-Notification-root")) {
-      closing = false;
-      return;
-    }
-    const top = layers.at(-1);
-    const context = top && popups.get(top);
-    if (!top || !context) {
-      closing = false;
-      return;
-    }
-    // Comboboxes control a listbox inside the dropdown rather than the dropdown itself.
-    const trigger =
-      document.getElementById(context.getTargetId()) ||
-      [...document.querySelectorAll<HTMLElement>('[aria-expanded="true"][aria-controls]')].find(
-        (control) =>
-          control
-            .getAttribute("aria-controls")!
-            .split(" ")
-            .some((id) => {
-              const list = document.getElementById(id);
-              return list && top.contains(list);
-            }),
-      );
-    const control =
-      (trigger?.getAttribute("role") === "combobox" && trigger.closest(".mantine-Input-wrapper")) ||
-      trigger;
-    closing =
-      top.dataset.popupOutside !== "false" && !top.contains(target) && !control?.contains(target);
-    if (
-      closing &&
-      event.pointerType !== "touch" &&
-      top.hasAttribute("data-action-submenu") &&
-      target.closest("[data-menu-dropdown]")?.contains(top)
-    ) {
-      // A parent menu command still acts on the press that closes its hovered submenu.
-      dismiss(context);
-      closing = false;
-    }
-    if (closing) {
-      dismiss(context);
-      // The same press must not arm a hold or another action beneath the popup.
-      event.stopPropagation();
-    }
-  },
-  true,
-);
-// A touch that travels within a popup is a scroll, never a choice. Safari still clicks after a
-// swipe that could not scroll (a list at its end, or one under a dialog's scroll lock).
 const swipeSlop = 10;
 let swiped: { id: number; x: number; y: number; moved: boolean } | null = null;
-window.addEventListener(
-  "pointerdown",
-  (event) => {
-    swiped =
-      event.pointerType === "touch" && (event.target as Element).closest(popupLayer)
-        ? { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false }
-        : null;
-  },
-  true,
-);
-window.addEventListener(
-  "pointermove",
-  (event) => {
-    if (
-      swiped?.id === event.pointerId &&
-      Math.hypot(event.clientX - swiped.x, event.clientY - swiped.y) > swipeSlop
-    )
-      swiped.moved = true;
-  },
-  true,
-);
-window.addEventListener(
-  "pointercancel",
-  () => {
-    closing = false;
-    if (swiped) swiped.moved = true;
-  },
-  true,
-);
-for (const name of ["mousedown", "touchstart"]) {
+
+/** Installs the page-wide listeners; call once at startup. */
+export function installPopupClicks() {
   window.addEventListener(
-    name,
+    "keydown",
     (event) => {
+      const layers = openLayers();
+      pressed = { event, layers };
+      const top = layers.at(-1);
+      const context = top && popups.get(top);
+      const submenu = top?.hasAttribute("data-action-submenu");
+      // Inside the dropdown, Mantine's native handler also returns focus synchronously.
+      if (
+        event.key === "Escape" &&
+        !event.isComposing &&
+        top &&
+        // A chip popup handles Escape inside itself, and here once focus has left it, such as when
+        // the row that held focus is gone.
+        context &&
+        (context.closeOnEscape || top.hasAttribute("data-chip-popup")) &&
+        !top.hasAttribute("data-hover-card") && // a HoverCard dismisses itself on Escape
+        (submenu || !top.contains(event.target as Node))
+      ) {
+        dismiss(context);
+        if (submenu) document.getElementById(context.getTargetId())?.focus({ preventScroll: true });
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+    true,
+  );
+
+  window.addEventListener(
+    "pointerdown",
+    (event) => {
+      const target = event.target as Element;
+      // Sees dialogs before a press closes one, and excludes native popups as soon as they close.
+      const layers = openLayers();
+      managedPress = layers.some((layer) => popups.has(layer));
+      if (target.closest(".mantine-Notification-root")) {
+        closing = false;
+        return;
+      }
+      const top = layers.at(-1);
+      const context = top && popups.get(top);
+      if (!top || !context) {
+        closing = false;
+        return;
+      }
+      // Comboboxes control a listbox inside the dropdown rather than the dropdown itself.
+      const trigger =
+        document.getElementById(context.getTargetId()) ||
+        [...document.querySelectorAll<HTMLElement>('[aria-expanded="true"][aria-controls]')].find(
+          (control) =>
+            control
+              .getAttribute("aria-controls")!
+              .split(" ")
+              .some((id) => {
+                const list = document.getElementById(id);
+                return list && top.contains(list);
+              }),
+        );
+      const control =
+        (trigger?.getAttribute("role") === "combobox" &&
+          trigger.closest(".mantine-Input-wrapper")) ||
+        trigger;
+      closing =
+        top.dataset.popupOutside !== "false" && !top.contains(target) && !control?.contains(target);
+      if (
+        closing &&
+        event.pointerType !== "touch" &&
+        top.hasAttribute("data-action-submenu") &&
+        target.closest("[data-menu-dropdown]")?.contains(top)
+      ) {
+        // A parent menu command still acts on the press that closes its hovered submenu.
+        dismiss(context);
+        closing = false;
+      }
+      if (closing) {
+        dismiss(context);
+        // The same press must not arm a hold or another action beneath the popup.
+        event.stopPropagation();
+      }
+    },
+    true,
+  );
+  // A touch that travels within a popup is a scroll, never a choice. Safari still clicks after a
+  // swipe that could not scroll (a list at its end, or one under a dialog's scroll lock).
+  window.addEventListener(
+    "pointerdown",
+    (event) => {
+      swiped =
+        event.pointerType === "touch" && (event.target as Element).closest(popupLayer)
+          ? { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false }
+          : null;
+    },
+    true,
+  );
+  window.addEventListener(
+    "pointermove",
+    (event) => {
+      if (
+        swiped?.id === event.pointerId &&
+        Math.hypot(event.clientX - swiped.x, event.clientY - swiped.y) > swipeSlop
+      )
+        swiped.moved = true;
+    },
+    true,
+  );
+  window.addEventListener(
+    "pointercancel",
+    () => {
+      closing = false;
+      if (swiped) swiped.moved = true;
+    },
+    true,
+  );
+  for (const name of ["mousedown", "touchstart"]) {
+    window.addEventListener(
+      name,
+      (event) => {
+        if (!closing) return;
+        if (name === "mousedown") event.preventDefault();
+        event.stopPropagation();
+      },
+      true,
+    );
+  }
+  // Let React and native controls handle presses inside the popup first. Mantine's independent
+  // document listeners (the theme limits them to mousedown) must not then dismiss its parents,
+  // including parents in other portals. Touchstart passes: a dialog's scroll lock measures each
+  // touch drag from it, and without it cancels the drag, so lists in dialogs wouldn't scroll.
+  document.addEventListener("mousedown", (event) => {
+    if (managedPress) event.stopImmediatePropagation();
+  });
+  for (const name of ["pointerup", "mouseup", "touchend"]) {
+    window.addEventListener(
+      name,
+      (event) => {
+        if (closing) event.stopPropagation();
+      },
+      true,
+    );
+  }
+  window.addEventListener(
+    "click",
+    (event) => {
+      // Keyboard activation (detail 0) never follows a press.
+      if (event.detail === 0) return;
+      if (swiped?.moved) {
+        swiped = null;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (!closing) return;
-      if (name === "mousedown") event.preventDefault();
-      event.stopPropagation();
-    },
-    true,
-  );
-}
-// Let React and native controls handle presses inside the popup first. Mantine's independent
-// document listeners (the theme limits them to mousedown) must not then dismiss its parents,
-// including parents in other portals. Touchstart passes: a dialog's scroll lock measures each
-// touch drag from it, and without it cancels the drag, so lists in dialogs wouldn't scroll.
-document.addEventListener("mousedown", (event) => {
-  if (managedPress) event.stopImmediatePropagation();
-});
-for (const name of ["pointerup", "mouseup", "touchend"]) {
-  window.addEventListener(
-    name,
-    (event) => {
-      if (closing) event.stopPropagation();
-    },
-    true,
-  );
-}
-window.addEventListener(
-  "click",
-  (event) => {
-    // Keyboard activation (detail 0) never follows a press.
-    if (event.detail === 0) return;
-    if (swiped?.moved) {
-      swiped = null;
+      closing = false;
       event.preventDefault();
       event.stopPropagation();
-      return;
-    }
-    if (!closing) return;
-    closing = false;
-    event.preventDefault();
-    event.stopPropagation();
-  },
-  true,
-);
+    },
+    true,
+  );
+}

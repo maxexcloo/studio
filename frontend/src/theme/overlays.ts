@@ -128,6 +128,7 @@ export const overlays = ({
           !props.opened && classes.closedLayer,
         ),
         overlay: solidScreen ? classes.fullScreenOverlay : undefined,
+        inner: classes.dialogInner,
         body: join(
           classes.dialogBody,
           !props.fullScreen &&

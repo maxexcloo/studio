@@ -4,24 +4,32 @@ import { useEffect, useRef } from "react";
 
 import { usePhone } from "./usePhone";
 
+import themeClasses from "../theme/surfaces.module.css";
+
 /** Banners below the header: one at a time, dismissed by an upward swipe on phones. */
 export function AppNotifications() {
   const phone = usePhone();
   const theme = useMantineTheme();
-  const swipe = useRef<{ close: HTMLButtonElement; id: number; x: number; y: number } | null>(null);
+  const swipe = useRef<{ banner: string; id: number; x: number; y: number } | null>(null);
   // New feedback replaces what occupies its position. Fading feedback takes no input or focus.
   const { notifications: shown, queue } = useNotifications();
   useEffect(() => {
     if (!queue.length) return;
-    for (const { id, position = "top-right", priority = 0 } of shown) {
+    for (const banner of shown) {
+      const { id, position = "top-right", priority = 0 } = banner;
       const replaces = queue.some(
         (next) => (next.position ?? "top-right") === position && (next.priority ?? 0) >= priority,
       );
       if (!replaces) continue;
-      const banner = document.getElementById(id!);
-      banner?.setAttribute("inert", "");
-      banner?.setAttribute("aria-hidden", "true");
-      notifications.hide(id!);
+      // Marked first, so it fades out marked: it takes no presses and hides from readers (Mantine
+      // sets `inert` itself).
+      if (banner["aria-hidden"]) notifications.hide(id!);
+      else
+        notifications.update({
+          ...banner,
+          "aria-hidden": true,
+          className: themeClasses.closedLayer,
+        });
     }
   }, [shown, queue]);
   return (
@@ -36,13 +44,11 @@ export function AppNotifications() {
         const target = event.target as Element;
         if (!phone || event.touches.length !== 1 || target.closest("button, a, input, textarea"))
           return;
-        // Use Mantine's own dismiss control, preserving allowClose and the notification lifecycle.
-        const close = target
-          .closest(".mantine-Notification-root")
-          ?.querySelector<HTMLButtonElement>(".mantine-Notification-closeButton");
+        // One banner shows at a time; one without a close button stays until it times out.
+        const banner = shown.find((each) => each.withCloseButton !== false)?.id;
         const touch = event.touches[0];
-        if (close)
-          swipe.current = { close, id: touch.identifier, x: touch.clientX, y: touch.clientY };
+        if (banner)
+          swipe.current = { banner, id: touch.identifier, x: touch.clientX, y: touch.clientY };
       }}
       onTouchCancel={() => (swipe.current = null)}
       onTouchEnd={(event) => {
@@ -54,8 +60,7 @@ export function AppNotifications() {
         );
         if (!touch) return;
         const up = start.y - touch.clientY;
-        if (up > 40 && up > Math.abs(touch.clientX - start.x) && start.close.isConnected)
-          start.close.click();
+        if (up > 40 && up > Math.abs(touch.clientX - start.x)) notifications.hide(start.banner);
       }}
     />
   );

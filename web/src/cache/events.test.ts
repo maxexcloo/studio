@@ -227,6 +227,23 @@ test("queue counts go stale when a job changes state, not on its progress", () =
   expect(client.getQueryState(keys.queue)?.isInvalidated).toBe(false);
 });
 
+test("the queue lists unfinished and failed jobs and refetches when counts disagree", () => {
+  const client = new QueryClient();
+  const listed = () => client.getQueryData<StoreJob[]>(keys.queueJobs)?.map((each) => each.id);
+  client.setQueryData(keys.queueJobs, [job(4)]);
+  send(client, { payload: job(5), type: "job.queued" });
+  send(client, { payload: { ...job(4), status: "done" }, type: "job.done" });
+  expect(listed()).toEqual([5]);
+  send(client, { payload: { ...job(5), status: "failed" }, type: "job.failed" });
+  expect(listed()).toEqual([5]);
+  const state = { failed: 1, held: false, heldGroups: [], paused: false, queued: 0, running: 0 };
+  send(client, { payload: state, type: "queue.state" });
+  expect(client.getQueryState(keys.queueJobs)?.isInvalidated).toBe(false);
+  // A retry archived the failed job; only the counts say so.
+  send(client, { payload: { ...state, failed: 0, queued: 1 }, type: "queue.state" });
+  expect(client.getQueryState(keys.queueJobs)?.isInvalidated).toBe(true);
+});
+
 test("changed preferences replace the cached ones", () => {
   const client = new QueryClient();
   client.setQueryData(keys.preferences, { promptHistory: true });

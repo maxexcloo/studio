@@ -1,8 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import type { StoreJob, StudioEventMap } from "../api/types.gen.ts";
+import type { StoreJob, StoreQueueState, StudioEventMap } from "../api/types.gen.ts";
 import { contains, find, insert, patch, remove, replace, type Pages } from "./lists.ts";
-import { keys } from "./queries.ts";
+import { keys, queueStatuses } from "./queries.ts";
 
 export type Preview = { index: number; step: number; url: string };
 /** The latest partial image of each output, by job ID, in output order. */
@@ -22,7 +22,27 @@ export function upsertJob(client: QueryClient, job: StoreJob) {
   patch<Pages<StoreJob>>(client, keys.jobs, (pages) =>
     contains(pages, job.id) ? replace(pages, job) : insert(pages, job, newer),
   );
+  patch<StoreJob[]>(client, keys.queueJobs, (list) => {
+    const others = list.filter((each) => each.id !== job.id);
+    return queueStatuses.includes(job.status) ? [job, ...others] : others;
+  });
   if (finished(job)) dropPreview(client, job.id);
+}
+
+/**
+ * Whether the queue's cached jobs disagree with Studio's counts, such as after a retry archived
+ * a failed job, which no job event reports.
+ */
+export function queueDrifted(client: QueryClient, state: StoreQueueState) {
+  const list = client.getQueryData<StoreJob[]>(keys.queueJobs);
+  if (!list) return false;
+  const count = (...statuses: string[]) =>
+    list.filter((job) => statuses.includes(job.status)).length;
+  return (
+    count("queued") !== state.queued ||
+    count("running", "cancelling") !== state.running ||
+    count("failed") !== state.failed
+  );
 }
 
 export function removeJob(client: QueryClient, id: number) {
@@ -32,7 +52,8 @@ export function removeJob(client: QueryClient, id: number) {
 export function cachedJob(client: QueryClient, id: number) {
   return (
     client.getQueryData<StoreJob>(keys.job(id)) ??
-    find(client.getQueryData<Pages<StoreJob>>(keys.jobs), id)
+    find(client.getQueryData<Pages<StoreJob>>(keys.jobs), id) ??
+    client.getQueryData<StoreJob[]>(keys.queueJobs)?.find((job) => job.id === id)
   );
 }
 

@@ -25,13 +25,19 @@ export const keys = {
   notifications: ["notifications"],
   previews: ["previews"],
   queue: ["queue"],
+  /** The jobs the queue lists: waiting, running, stopping and failed ones not cleared. */
+  queueJobs: ["queue-jobs"],
   preferences: ["preferences"],
   pushDevices: ["push-devices"],
+  services: ["services"],
   sets: ["sets"],
   shares: (id: number) => ["item", id, "shares"],
   versions: (id: number) => ["item", id, "versions"],
   views: ["views"],
 } as const;
+
+/** The job statuses the queue lists. */
+export const queueStatuses = ["queued", "running", "cancelling", "failed"];
 
 const nextCursor = <T>(page: Page<T>) => page.nextCursor;
 
@@ -124,6 +130,24 @@ export const queries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/queue", { signal }),
       queryKey: keys.queue,
+    }),
+  /** Up to the 100 newest; an account's queue rarely holds more. */
+  queueJobs: () =>
+    queryOptions({
+      queryFn: async ({ signal }) =>
+        (
+          await api.request("GET /api/jobs", {
+            query: { limit: "100", status: queueStatuses.join(",") },
+            signal,
+          })
+        ).items ?? [],
+      queryKey: keys.queueJobs,
+    }),
+  /** What Radiance serves by kind, with the account's work on each. */
+  services: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/services/status", { signal }),
+      queryKey: keys.services,
     }),
   sets: () =>
     infiniteQueryOptions({

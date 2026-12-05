@@ -1,6 +1,7 @@
 import { useDisclosure } from "@mantine/hooks";
 import { useEffect } from "react";
 
+import { AppearanceControls } from "../../ui/AppearanceMenu";
 import { lazyLoaded } from "../../ui/lazyLoaded";
 import { WorkspaceSections } from "../../ui/WorkspaceSections";
 import { DreamPreferences } from "../dream/DreamSettings";
@@ -54,6 +55,7 @@ export function SettingsPage() {
         }}
         content={{
           account: <OwnAccount />,
+          appearance: <AppearanceControls />,
           preferences: <Preferences />,
           "where-work-runs": <WhereWorkRuns />,
           dream: <DreamPreferences />,

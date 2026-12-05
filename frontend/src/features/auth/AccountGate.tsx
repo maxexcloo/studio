@@ -37,16 +37,34 @@ export function useGroupFeature(feature: string) {
   return useAccount().data?.access.features?.[feature] !== false;
 }
 
+/** A plugin Studio runs that the account's group also allows, such as Dream. */
+export function usePlugin(plugin: string) {
+  const account = useAccount().data;
+  return !!account?.enabledPlugins?.includes(plugin) && account.access.features?.[plugin] !== false;
+}
+
+// What the sign-in callback reports; any outcome stops the automatic redirect to single sign-on.
+const outcomes: Record<string, { colour: string; message: string }> = {
+  failed: { colour: "red", message: "Single sign-on did not complete. Try again." },
+  refused: {
+    colour: "red",
+    message: "This account is disabled or was deleted. Ask an administrator.",
+  },
+  // Signing out is news, not a problem.
+  "signed-out": { colour: "gray", message: "Signed out." },
+  unavailable: { colour: "red", message: "Single sign-on is unavailable right now." },
+};
+
 export function AccountGate({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const account = useAccount();
   const stream = useStreamState();
-  const [signedOut] = useState(
-    () => new URLSearchParams(location.search).get("sign-in") === "signed-out",
+  const [outcome] = useState(
+    () => outcomes[new URLSearchParams(location.search).get("sign-in") ?? ""],
   );
   const unauthorised = account.error instanceof StudioError && account.error.status === 401;
-  // Signed out with single sign-on goes straight to it, unless the account just signed out.
-  const toSignIn = unauthorised && !signedOut;
+  // Signed out with single sign-on goes straight to it, unless a sign-in just ended or failed.
+  const toSignIn = unauthorised && !outcome;
   useEffect(() => {
     if (toSignIn) {
       rememberDestination();
@@ -99,8 +117,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
               <Title order={2} size="h3">
                 Welcome Back
               </Title>
-              {/* Signing out is news, not a problem. */}
-              <Alert color="gray">Signed out.</Alert>
+              {outcome && <Alert color={outcome.colour}>{outcome.message}</Alert>}
               <Button component="a" href={login} fullWidth onClick={rememberDestination}>
                 Sign In
               </Button>

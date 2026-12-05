@@ -6,7 +6,7 @@ import { keys, queries } from "../cache/queries.ts";
 import { feedEntry } from "./lifecycle.ts";
 
 /** Partial images arrive only as events, so this query never fetches anything. */
-function usePreviews() {
+export function usePreviews() {
   return (
     useQuery<Previews>({ queryFn: () => ({}), queryKey: keys.previews, staleTime: Infinity })
       .data ?? {}

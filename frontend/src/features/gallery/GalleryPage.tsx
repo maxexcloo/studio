@@ -127,12 +127,12 @@ const [GalleryReview] = lazyLoaded(() =>
 
 /**
  * Links already shared (in chats too) carried the viewer's item and the gallery's state as query
- * parameters, and Videos once lived at /video; they move to the item's path and history state.
+ * parameters; they move to the item's path and history state.
  * The installed app's share target still arrives as `?compose=1&shared=<id>`.
  */
 function cleanLocation(location: Location) {
   const params = new URLSearchParams(location.search);
-  const base = location.pathname === "/video" ? "/videos" : location.pathname;
+  const base = location.pathname;
   const item = params.get("item");
   // Browsers opened over the gallery keep their pages.
   const kept = new URLSearchParams(
@@ -158,7 +158,7 @@ function cleanLocation(location: Location) {
 export function GalleryPage({ activeRouteKey }: { activeRouteKey: string }) {
   const location = useLocation();
   const comparisons = galleryRouteView(location.pathname) === "comparisons";
-  if ((location.search && !comparisons) || location.pathname === "/video") {
+  if (location.search && !comparisons) {
     const { pathname, search, state } = cleanLocation(location);
     if (pathname !== location.pathname || search !== location.search)
       return <Navigate to={{ pathname, search }} state={state} replace />;

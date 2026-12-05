@@ -1,9 +1,8 @@
 import { Menu } from "@mantine/core";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
+import { useSignOut } from "studio-web";
 
-import { post } from "../../api";
 import { icons } from "../../ui/icons";
 
 /** The account heading and Account (multi-user), then workspace links and the final Sign Out action. */
@@ -16,15 +15,9 @@ export function AccountMenuContent({
   multi: boolean;
   children?: ReactNode;
 }) {
-  const location = useLocation(),
-    client = useQueryClient();
-  const signOut = useMutation({
-    mutationFn: () => post("/api/accounts/sign-out"),
-    onSuccess: () => {
-      client.clear();
-      window.location.assign("/?sign-in=signed-out");
-    },
-  });
+  const location = useLocation();
+  // Signing out loads the sign-in page afresh, which leaves this account's cache behind.
+  const signOut = useSignOut();
   return (
     <>
       <Menu.Label>{name}</Menu.Label>

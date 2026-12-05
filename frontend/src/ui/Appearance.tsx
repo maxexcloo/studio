@@ -6,7 +6,10 @@ import {
   useMantineTheme,
 } from "@mantine/core";
 import { useLocalStorage, useMediaQuery, useReducedMotion } from "@mantine/hooks";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, createContext, use, useEffect, useLayoutEffect, useMemo } from "react";
+import { api, keys, queries } from "studio-web";
+import type { StorePreferences } from "studio-web/types";
 
 import { studioTheme } from "../theme";
 import {
@@ -28,16 +31,47 @@ const blurs =
   CSS.supports("backdrop-filter", "blur(1px)") ||
   CSS.supports("-webkit-backdrop-filter", "blur(1px)");
 
-/** Applies the Appearance knobs, which this browser keeps, through Studio's Mantine theme. */
-export function AppearanceProvider({ children }: { children: ReactNode }) {
+// The generated contract does not name `appearance` yet; this is its one local type.
+type Preferences = StorePreferences & { appearance?: Partial<Appearance> | null };
+
+/**
+ * The account's Appearance: its saved choices once preferences load, and until then the copy this
+ * browser keeps of them. Choices apply at once and save to the account.
+ */
+function useAccountAppearance() {
+  const client = useQueryClient();
+  const signedIn = !!useQuery(queries.me()).data;
+  const preferences = useQuery({ ...queries.preferences(), enabled: signedIn }).data as
+    | Preferences
+    | undefined;
   const [saved, setSaved] = useLocalStorage<Partial<Appearance>>({
     key: "studio-appearance",
     defaultValue: {},
     getInitialValueInEffect: false,
   });
-  const appearance = { ...defaultAppearance, ...saved };
-  const setAppearance = (update: (previous: Appearance) => Appearance) =>
-    setSaved(update(appearance));
+  const account = preferences?.appearance;
+  useEffect(() => {
+    if (account) setSaved(account);
+  }, [account, setSaved]);
+  const save = useMutation({
+    mutationFn: (appearance: Appearance) =>
+      api.request("PATCH /api/preferences", { body: { appearance } as Preferences }),
+    onMutate: (appearance) =>
+      client.setQueryData<Preferences>(keys.preferences, (current) => ({ ...current, appearance })),
+    onSuccess: (answer) => client.setQueryData(keys.preferences, answer),
+  });
+  const appearance: Appearance = { ...defaultAppearance, ...(account ?? saved) };
+  const setAppearance = (update: (previous: Appearance) => Appearance) => {
+    const next = update(appearance);
+    setSaved(next);
+    if (preferences) save.mutate(next);
+  };
+  return { appearance, setAppearance };
+}
+
+/** Applies the account's Appearance knobs through Studio's Mantine theme. */
+export function AppearanceProvider({ children }: { children: ReactNode }) {
+  const { appearance, setAppearance } = useAccountAppearance();
   const reduced = useReducedMotion();
   const motionDuration = reduced ? 0 : motionSpeeds[appearance.motion];
   const opaque = useMediaQuery("(prefers-reduced-transparency: reduce)", false, {
