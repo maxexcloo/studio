@@ -20,7 +20,8 @@ import type { Page } from "./pages";
 import { useQueuePage } from "./queuePage";
 import { shortcutsPages } from "./shortcutsPage";
 
-// Loads when the MCP page first opens.
+// Each loads when its page first opens.
+const DreamSettings = lazy(() => import("./dream/DreamSettings"));
 const McpPage = lazy(() => import("./McpPage"));
 
 const PUSH_NOTES = {
@@ -197,6 +198,17 @@ export function useSettingsPages(): Page[] {
       ],
       title: "Preferences",
     },
+    ...(me?.enabledPlugins?.includes("dream") && me.access.features?.dream !== false
+      ? [
+          {
+            body: createElement(DreamSettings),
+            group: "Personal",
+            icon: "dream" as const,
+            id: "dream",
+            title: "Dream",
+          },
+        ]
+      : []),
     ...(me?.enabledPlugins?.includes("mcp")
       ? [
           {
