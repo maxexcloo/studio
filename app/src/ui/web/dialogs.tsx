@@ -51,7 +51,7 @@ function PromptForm({ request }: { request: PromptRequest }) {
 }
 
 function PromptHost() {
-  const request = asking.use();
+  const request = asking.useValue();
   return (
     <AlertDialog
       onOpenChange={(open) => {
@@ -69,7 +69,7 @@ function PromptHost() {
 }
 
 export default function Dialogs() {
-  const request = pending.use();
+  const request = pending.useValue();
   const close = (ok: boolean) => {
     request?.resolve(ok);
     pending.set(null);

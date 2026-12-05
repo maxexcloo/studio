@@ -15,7 +15,7 @@ import type { Action } from "@/ui/types";
 export type Person = { description: string; id: string; name: string; referenceIds: number[] };
 
 const suggestions = createStore<string[]>([]);
-export const useSuggestions = suggestions.use;
+export const useSuggestions = suggestions.useValue;
 
 /** "1. A fox…\n2. …" or paragraphs, as separate prompts without their numbering. */
 export function splitIdeas(text: string) {
