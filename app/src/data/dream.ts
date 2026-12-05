@@ -16,7 +16,7 @@ import type { DreamFeedbackInput } from "studio-web/types";
 
 export type { DreamKind };
 
-/** A member's verdict: Accept keeps it, Super Like keeps it and teaches Dream more, Pass hides it. */
+/** A member's verdict: Accept keeps it, Like (a super like) also teaches Dream, Pass hides it. */
 export type Choice = "keep" | "like" | "pass";
 /** Why a pass passed; a plain Pass is "skip". Not My Taste and a plain Pass dislike the result. */
 export const PASS_REASONS: [reason: string, label: string][] = [

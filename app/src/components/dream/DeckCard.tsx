@@ -1,7 +1,7 @@
-// One Dream card on the stage, judged with Pass, Super Like and Accept or thrown up to accept and
-// down to pass. A pair or set is judged member by member: each verdict applies to the member shown
-// and moves to the next, and the card is sent once every member has one; the ⋯ menu judges them
-// all at once. Undo and Report lead the bar; Animate and the card's menu trail it.
+// One Dream card on the stage, judged with Pass, Like (Dream's super like) and Accept, or thrown
+// up to accept and down to pass. A pair or set is judged member by member: each verdict applies to
+// the member shown and moves to the next, and the card is sent once every member has one; the ⋯
+// menu judges them all at once. Undo and Report lead the bar; Animate and the card's menu trail it.
 import { useIsFocused } from "expo-router";
 import { type ReactNode, useState } from "react";
 import type { DreamCard } from "studio-web";
@@ -27,7 +27,7 @@ import { ThrowCard } from "@/ui/ThrowCard";
 import { cardMenu } from "./cardMenu";
 import DreamAsk from "./DreamAsk";
 
-const CHOSEN: Record<Choice, string> = { keep: "Accepted", like: "Super Liked", pass: "Passed" };
+const CHOSEN: Record<Choice, string> = { keep: "Accepted", like: "Liked", pass: "Passed" };
 
 type Props = {
   actions: ReturnType<typeof useDreamActions>;
@@ -147,7 +147,7 @@ export function DeckCard({ actions, canUndo, card, next, onDecided, onUndo, tabs
           />
           <VerdictButton
             icon="like"
-            label={`Super Like${name}`}
+            label={`Like${name}`}
             onPress={() => judge("like")}
             tone="accent"
           />

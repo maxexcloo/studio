@@ -109,7 +109,7 @@ function useSections(project: DreamProject): FormSection[] {
     {
       fields: [
         ...value("kept", "Kept", String(stats.kept)),
-        ...value("liked", "Super Liked", String(stats.liked)),
+        ...value("liked", "Liked", String(stats.liked)),
         ...value("discarded", "Discarded", String(stats.discarded)),
         ...value("missed", "Missed Brief", String(stats.missed)),
         ...value(

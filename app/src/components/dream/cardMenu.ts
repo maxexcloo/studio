@@ -47,7 +47,7 @@ export function cardMenu({
   const all: Action[] = several
     ? [
         { icon: "check", key: "keep-all", onPress: () => judgeAll("keep"), title: "Accept All" },
-        { icon: "like", key: "like-all", onPress: () => judgeAll("like"), title: "Super Like All" },
+        { icon: "like", key: "like-all", onPress: () => judgeAll("like"), title: "Like All" },
         { icon: "pass", key: "pass-all", onPress: () => judgeAll("pass"), title: "Pass All" },
       ]
     : [];

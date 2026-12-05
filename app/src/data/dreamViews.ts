@@ -21,7 +21,7 @@ export type Result = {
 
 export const CHOICE_LABELS: Record<string, string> = {
   keep: "Accepted",
-  like: "Super Liked",
+  like: "Liked",
   pass: "Passed",
 };
 
