@@ -11,7 +11,7 @@
 ## Delivery
 
 - The container image on GHCR (`ghcr.io/maxexcloo/studio-next`), built and verified by CI, is the only delivery. There is no website, packaged download, self-updater or release signing; do not add them.
-- Every green `main` commit publishes `studio-next:<YYYY.M.D.run>` and opens kubelab's `studio-next-release` pull request, which deploys it to next.studio.excloo.com once kubelab's Check passes. Deployment configuration belongs to kubelab (`apps/base/studio-next`). If Release fails or `KUBELAB_TOKEN` is missing, kubelab's Renovate deploys the release instead.
+- Every green `main` commit publishes `studio-next:<YYYY.M.D.run>` and, unless kubelab already runs a newer release, opens kubelab's `studio-next-release` pull request, which deploys it to next.studio.excloo.com once kubelab's Check passes. A `main` commit whose tree a pull request run already verified (`studio-next:tree-<tree>`) is retagged without rebuilding or retesting. Deployment configuration belongs to kubelab (`apps/base/studio-next`). If Release fails or `KUBELAB_TOKEN` is missing, kubelab's Renovate deploys the release instead.
 - Open a pull request for large changes. Merge only what is ready for production. Production rollout and account permissions stay separate decisions. Product direction, secrets and other people's accounts stay the user's decisions.
 - Orca workers and every worktree they create nest under the `studio` workspace, except Radiance work, which lives in its own Orca project (`~/Projects/radiance`); none is top-level. Each worker removes its own branches, worktrees, scratch files and test resources once its work merges.
 - Single-user mode keeps working for local development.

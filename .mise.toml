@@ -1,17 +1,42 @@
 [tools]
 go = "latest"
+node = "latest"
 
 # Development
 [tasks.build]
 run = "npm --prefix web run build && go build -trimpath -o studio ./cmd/studio"
 
 [tasks.check]
+depends = [
+  "check:actions",
+  "check:go",
+  "check:mise",
+  "check:oxfmt",
+  "check:updates",
+  "check:web",
+  "check:whitespace",
+]
+
+[tasks."check:go"]
 run = '''
+set -eu
 go run ./cmd/studiocontract -check
-go vet ./...
-go test ./...
-npm --prefix web run check
-npm --prefix web test
+unformatted="$(git ls-files -z -- '*.go' | xargs -0 gofmt -l)"
+if [ -n "$unformatted" ]; then
+  echo "Files require gofmt:"
+  echo "$unformatted"
+  exit 1
+fi
+go vet -race ./...
+go test -race -vet=off ./...
+'''
+
+[tasks."check:web"]
+dir = "web"
+run = '''
+set -eu
+npm run check
+npm test
 '''
 
 # Setup
