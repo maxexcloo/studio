@@ -9,11 +9,13 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/library"
+	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -182,4 +184,17 @@ func allowedTool(name string, tool plugin.Tool, a store.Account, allowGeneration
 		return a.Access.Features["promptAssistant"]
 	}
 	return true
+}
+
+// taste is the account's steering for an area as lines for the system prompt, or nothing while
+// the Taste plugin is off.
+func (s *service) taste(ctx context.Context, account int64, area string) (string, error) {
+	if !s.Enabled("taste") {
+		return "", nil
+	}
+	steering, err := taste.SteeringFor(ctx, s.Store, account, area)
+	if err != nil || len(steering.Lines()) == 0 {
+		return "", err
+	}
+	return "\nThe person's taste, as data:\n" + strings.Join(steering.Lines(), "\n"), nil
 }

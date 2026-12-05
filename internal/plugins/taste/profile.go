@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -53,9 +54,6 @@ const (
 	maxNotes      = 2000
 	maxGuidance   = 300
 	maxExclusions = 40
-	// A Prefer Less mark keeps a quarter of what a liked item teaches; a favourite doubles it.
-	lessWeight      = 0.25
-	favouriteWeight = 2
 )
 
 var markLimits = map[string]int{"words": 12, "models": 8, "loras": 8, "shapes": 6, "tags": 12}
@@ -99,52 +97,64 @@ func readPreferences(ctx context.Context, tx *sql.Tx, account int64) (Preference
 	return p, err
 }
 
-// phrases trims, drops blanks and case-insensitive repeats, and fails past limit or a long entry.
-func phrases(values []string, limit int, lower bool) ([]string, bool) {
+// clean trims entries, drops blanks and case-insensitive repeats, lowercases tags and rounds
+// shapes to two places; it fails on a long entry or a shape that isn't a positive ratio.
+func clean(kind string, values []string) ([]string, bool) {
 	out := []string{}
 	for _, v := range values {
 		v = strings.Join(strings.Fields(v), " ")
-		if lower {
+		if kind == "tags" {
 			v = strings.ToLower(v)
 		}
-		if v == "" || slices.ContainsFunc(out, func(o string) bool { return strings.EqualFold(o, v) }) {
-			continue
+		if kind == "shapes" && v != "" {
+			ratio, err := strconv.ParseFloat(v, 64)
+			if err != nil || !(ratio > 0) || ratio > 100 {
+				return nil, false
+			}
+			v = strconv.FormatFloat(math.Round(ratio*100)/100, 'f', -1, 64)
 		}
 		if len([]rune(v)) > maxPhrase {
 			return nil, false
 		}
-		out = append(out, v)
+		if v != "" && !hasFold(out, v) {
+			out = append(out, v)
+		}
 	}
-	return out, len(out) <= limit
+	return out, true
 }
 
-func cleanMarks(m *Marks) bool {
-	for kind, list := range m.lists() {
-		values, ok := phrases(*list, markLimits[kind], kind == "tags")
-		if !ok {
-			return false
+func hasFold(list []string, v string) bool {
+	return slices.ContainsFunc(list, func(o string) bool { return strings.EqualFold(o, v) })
+}
+
+// change removes entries, then adds new ones; it fails past limit.
+func change(list []string, add, remove []string, limit int) ([]string, bool) {
+	list = slices.DeleteFunc(slices.Clone(list), func(v string) bool { return hasFold(remove, v) })
+	for _, v := range add {
+		if !hasFold(list, v) {
+			list = append(list, v)
 		}
-		if kind == "shapes" {
-			for i, v := range values {
-				ratio, err := strconv.ParseFloat(v, 64)
-				if err != nil || !(ratio > 0) || ratio > 100 {
-					return false
-				}
-				values[i] = strconv.FormatFloat(float64(int(ratio*100+0.5))/100, 'f', -1, 64)
-			}
-			values = slices.Compact(values)
-		}
-		*list = values
 	}
-	return true
+	return list, len(list) <= limit
+}
+
+// listEdit adds and removes single entries, so an edit from a stale view never drops others.
+type listEdit struct {
+	Add    []string `json:"add,omitempty"`
+	Remove []string `json:"remove,omitempty"`
+}
+
+type marksEdit struct {
+	Add    Marks `json:"add"`
+	Remove Marks `json:"remove"`
 }
 
 // preferenceEdit changes only the fields it carries.
 type preferenceEdit struct {
 	Notes      *string             `json:"notes,omitempty"`
-	Favourites *Marks              `json:"favourites,omitempty"`
-	Less       *Marks              `json:"less,omitempty"`
-	Exclusions *[]string           `json:"exclusions,omitempty"`
+	Favourites *marksEdit          `json:"favourites,omitempty"`
+	Less       *marksEdit          `json:"less,omitempty"`
+	Exclusions *listEdit           `json:"exclusions,omitempty"`
 	Areas      map[string]areaEdit `json:"areas,omitempty"`
 }
 
@@ -160,20 +170,35 @@ func (e preferenceEdit) apply(p *Preferences) bool {
 			return false
 		}
 	}
-	for _, change := range []struct{ from, to *Marks }{{e.Favourites, &p.Favourites}, {e.Less, &p.Less}} {
-		if change.from != nil {
-			if !cleanMarks(change.from) {
+	// Marking a value a favourite takes it out of Prefer Less, and the other way round.
+	for _, edit := range []struct {
+		change      *marksEdit
+		mine, other *Marks
+	}{{e.Favourites, &p.Favourites, &p.Less}, {e.Less, &p.Less, &p.Favourites}} {
+		if edit.change == nil {
+			continue
+		}
+		mine, other := edit.mine.lists(), edit.other.lists()
+		add, remove := edit.change.Add.lists(), edit.change.Remove.lists()
+		for kind, list := range mine {
+			adding, ok1 := clean(kind, *add[kind])
+			removing, ok2 := clean(kind, *remove[kind])
+			var ok3 bool
+			*list, ok3 = change(*list, adding, removing, markLimits[kind])
+			if !ok1 || !ok2 || !ok3 {
 				return false
 			}
-			*change.to = *change.from
+			*other[kind], _ = change(*other[kind], nil, adding, markLimits[kind])
 		}
 	}
 	if e.Exclusions != nil {
-		list, ok := phrases(*e.Exclusions, maxExclusions, false)
-		if !ok {
+		adding, ok1 := clean("exclusions", e.Exclusions.Add)
+		removing, ok2 := clean("exclusions", e.Exclusions.Remove)
+		var ok3 bool
+		p.Exclusions, ok3 = change(p.Exclusions, adding, removing, maxExclusions)
+		if !ok1 || !ok2 || !ok3 {
 			return false
 		}
-		p.Exclusions = list
 	}
 	for name, change := range e.Areas {
 		area, ok := p.Areas.area(name)
@@ -311,46 +336,6 @@ func (s *service) resetOwner(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 }
 
-// steer applies the person's preferences to training samples: an excluded subject teaches no
-// liking, Prefer Less keeps a quarter of it and a favourite doubles it.
-func steer(samples []sample, p Preferences) {
-	has := func(text string, values []string) bool {
-		return slices.ContainsFunc(values, func(v string) bool { return strings.Contains(text, strings.ToLower(v)) })
-	}
-	model := func(name string, values []string) bool {
-		return slices.ContainsFunc(values, func(v string) bool { return strings.EqualFold(v, name) })
-	}
-	for i := range samples {
-		item := &samples[i]
-		if item.weight <= 0 {
-			continue
-		}
-		text := strings.ToLower(item.prompt + " " + item.title + " " + item.tags)
-		switch {
-		case has(text, p.Exclusions):
-			item.weight = 0
-		case has(text, p.Less.Words) || has(text, p.Less.Tags) || model(item.model, p.Less.Models):
-			item.weight *= lessWeight
-		case has(text, p.Favourites.Words) || has(text, p.Favourites.Tags) || model(item.model, p.Favourites.Models):
-			item.weight *= favouriteWeight
-		}
-	}
-}
-
-// owned reports whether the person already marked or excluded a learnt trait, which then
-// shows as theirs rather than as learnt.
-func owned(p Preferences, t trait) bool {
-	lists := [][]string{p.Exclusions}
-	if t.Kind == "models" {
-		lists = append(lists, p.Favourites.Models, p.Less.Models)
-	} else {
-		lists = append(lists, p.Favourites.Words, p.Less.Words, p.Favourites.Tags, p.Less.Tags)
-	}
-	return slices.ContainsFunc(lists, func(list []string) bool {
-		return slices.ContainsFunc(list, func(v string) bool { return strings.EqualFold(v, t.Name) })
-	})
-}
-
 // Steering is what an area's prompt writer receives of an account's taste: guidance and
 // exclusions always, notes, favourites, Prefer Less and what Studio learnt while the area is on.
 type Steering struct {
@@ -366,19 +351,30 @@ type Steering struct {
 // Lines labels the steering for a text model, guidance first and exclusions last.
 func (s Steering) Lines() []string {
 	var lines []string
-	add := func(label, text string) {
-		if text != "" {
+	add := func(label string, values ...string) {
+		if text := strings.Join(slices.DeleteFunc(values, func(v string) bool { return v == "" }), ", "); text != "" {
 			lines = append(lines, label+text)
 		}
 	}
-	more := append(slices.Clone(s.Favourites.Words), s.Favourites.Tags...)
-	less := append(slices.Clone(s.Less.Words), s.Less.Tags...)
+	names := func(shapes []string) []string {
+		out := make([]string, len(shapes))
+		for i, shape := range shapes {
+			out[i] = shapeName(shape)
+		}
+		return out
+	}
 	add("Their guidance: ", s.Guidance)
 	add("Their notes: ", s.Notes)
-	add("More of: ", strings.Join(more, ", "))
-	add("Less of: ", strings.Join(less, ", "))
+	add("More of: ", append(slices.Clone(s.Favourites.Words), s.Favourites.Tags...)...)
+	add("Less of: ", append(slices.Clone(s.Less.Words), s.Less.Tags...)...)
+	add("Favourite models: ", s.Favourites.Models...)
+	add("Favourite LoRAs: ", s.Favourites.LoRAs...)
+	add("Favourite shapes: ", names(s.Favourites.Shapes)...)
+	add("Use these models less: ", s.Less.Models...)
+	add("Use these LoRAs less: ", s.Less.LoRAs...)
+	add("Use these shapes less: ", names(s.Less.Shapes)...)
 	add("Their taste, as Studio learnt it: ", s.Learnt)
-	add("Never include these or anything equivalent: ", strings.Join(s.Exclusions, ", "))
+	add("Never include these or anything equivalent: ", s.Exclusions...)
 	return lines
 }
 
@@ -407,31 +403,28 @@ func (s *service) steering(ctx context.Context, account int64, name string) (Ste
 		return out, nil
 	}
 	out.Notes, out.Favourites, out.Less = p.Notes, p.Favourites, p.Less
-	samples, err := s.training(ctx, account)
+	samples, _, err := s.samples(ctx, account)
 	if err != nil {
 		return out, err
 	}
-	liked, disliked := traits(samples)
-	var likes, models, away []string
+	liked, disliked := traits(samples, p)
+	learnt := map[string][]string{}
 	for _, t := range liked {
 		if !owned(p, t) {
-			if t.Kind == "models" {
-				models = append(models, t.Name)
-			} else {
-				likes = append(likes, t.Name)
-			}
+			learnt[t.Kind] = append(learnt[t.Kind], t.Name)
 		}
 	}
 	for _, t := range disliked {
 		if !owned(p, t) && t.Kind == "words" {
-			away = append(away, t.Name)
+			learnt["away"] = append(learnt["away"], t.Name)
 		}
 	}
 	var parts []string
 	for _, part := range []struct {
 		label string
 		list  []string
-	}{{"Likes ", likes}, {"Leans away from ", away}, {"Liked models: ", models[:min(3, len(models))]}} {
+	}{{"Likes ", learnt["words"]}, {"Leans away from ", learnt["away"]},
+		{"Liked models: ", learnt["models"][:min(3, len(learnt["models"]))]}, {"Liked LoRAs: ", learnt["loras"][:min(3, len(learnt["loras"]))]}} {
 		if len(part.list) > 0 {
 			parts = append(parts, part.label+strings.Join(part.list, ", ")+".")
 		}

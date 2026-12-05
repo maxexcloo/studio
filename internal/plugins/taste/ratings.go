@@ -98,20 +98,29 @@ func respond(w http.ResponseWriter, err error) bool {
 	return false
 }
 
+// training is what the account's ratings teach, steered by its preferences, for embedding scores.
 func (s *service) training(ctx context.Context, account int64) ([]sample, error) {
+	samples, p, err := s.samples(ctx, account)
+	steer(samples, p)
+	return samples, err
+}
+
+// samples reads the account's rated media and imported legacy signals as rated, with its preferences.
+func (s *service) samples(ctx context.Context, account int64) ([]sample, Preferences, error) {
 	var samples []sample
+	var p Preferences
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `
-			WITH owned AS (SELECT id,prompt,title,model,verdict,created_at,kind,path FROM media
+			WITH owned AS (SELECT id,prompt,title,model,verdict,created_at,kind,path,width,height,params FROM media
 			    WHERE account_id=?1 AND deleted_at IS NULL),
 			state AS (SELECT verdict_cursor FROM taste_resets WHERE account_id=?1)
 			SELECT m.id,m.prompt,m.title,m.model,coalesce(nullif(
 			       (SELECT created_at FROM media_verdicts WHERE media_id=m.id ORDER BY id DESC LIMIT 1),0),m.created_at),
-			       CASE m.verdict WHEN 'like' THEN 1.0 ELSE -1.0 END AS weight,m.kind,m.path
+			       CASE m.verdict WHEN 'like' THEN 1.0 ELSE -1.0 END AS weight,m.kind,m.path,m.width,m.height,m.params
 			  FROM owned m WHERE m.verdict != 'neutral' AND (NOT EXISTS(SELECT 1 FROM state)
 			  OR EXISTS(SELECT 1 FROM media_verdicts WHERE media_id=m.id AND id>(SELECT verdict_cursor FROM state)))
 			UNION ALL
-			SELECT m.id,m.prompt,m.title,m.model,r.created_at,c.weight,m.kind,m.path
+			SELECT m.id,m.prompt,m.title,m.model,r.created_at,c.weight,m.kind,m.path,m.width,m.height,m.params
 			  FROM taste_choices c JOIN taste_ratings r ON r.id=c.rating_id
 			  JOIN owned m ON m.id=c.media_id WHERE r.account_id=?1
 			ORDER BY 5 DESC, 1 DESC LIMIT 160`, account)
@@ -122,9 +131,13 @@ func (s *service) training(ctx context.Context, account int64) ([]sample, error)
 		for rows.Next() {
 			var item sample
 			var at int64
-			if err := rows.Scan(&item.id, &item.prompt, &item.title, &item.model, &at, &item.weight, &item.kind, &item.path); err != nil {
+			var width, height float64
+			var params string
+			if err := rows.Scan(&item.id, &item.prompt, &item.title, &item.model, &at, &item.weight, &item.kind, &item.path,
+				&width, &height, &params); err != nil {
 				return err
 			}
+			item.loras, item.shape = loraNames([]byte(params)), shapeOf(width, height)
 			samples = append(samples, item)
 		}
 		if err := rows.Err(); err != nil {
@@ -135,9 +148,8 @@ func (s *service) training(ctx context.Context, account int64) ([]sample, error)
 			return err
 		}
 		samples = append(samples, legacy...)
-		p, err := readPreferences(ctx, tx, account)
-		steer(samples, p)
+		p, err = readPreferences(ctx, tx, account)
 		return err
 	})
-	return samples, err
+	return samples, p, err
 }

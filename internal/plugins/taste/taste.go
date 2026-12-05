@@ -81,15 +81,9 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 type sample struct {
 	id                         int64
 	prompt, title, model, tags string
-	kind, path                 string
+	kind, path, shape          string
+	tagList, loras             []string
 	weight                     float64
-}
-
-func (s sample) text() string {
-	if s.prompt != "" {
-		return s.prompt
-	}
-	return strings.TrimSpace(strings.Join([]string{s.title, s.tags}, " "))
 }
 
 func (s *service) dreamChanged(_ int64, value any) {

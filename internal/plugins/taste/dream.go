@@ -12,9 +12,9 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Inspiration lists the account's best-liked prompts for an area's writer, steered by its
-// preferences: none while the area's taste is off, excluded subjects dropped, and its guidance
-// carried on each prompt.
+// Inspiration lists the account's best-liked prompts for an area, steered by its preferences:
+// none while the area's taste is off, and none naming an excluded subject. Guidance is for text
+// writers (SteeringFor), never added to these prompts.
 func Inspiration(ctx context.Context, db *store.Store, account int64, area string) ([]string, error) {
 	s := service{Services: plugin.Services{Store: db}}
 	steering, err := s.steering(ctx, account, area)
@@ -36,19 +36,10 @@ func Inspiration(ctx context.Context, db *store.Store, account int64, area strin
 		}
 	}
 	prompts = slices.DeleteFunc(prompts, func(p string) bool {
-		lower := strings.ToLower(p)
-		return liked[p] <= 0 || slices.ContainsFunc(steering.Exclusions, func(e string) bool {
-			return strings.Contains(lower, strings.ToLower(e))
-		})
+		return liked[p] <= 0 || slices.ContainsFunc(steering.Exclusions, func(e string) bool { return mentions(p, e) })
 	})
 	slices.SortStableFunc(prompts, func(a, b string) int { return cmp.Compare(liked[b], liked[a]) })
-	prompts = prompts[:min(12, len(prompts))]
-	if steering.Guidance != "" {
-		for i := range prompts {
-			prompts[i] += "\n" + steering.Guidance
-		}
-	}
-	return prompts, nil
+	return prompts[:min(12, len(prompts))], nil
 }
 
 func RecordDream(ctx context.Context, tx *sql.Tx, account int64, weights map[int64]float64) (int64, error) {

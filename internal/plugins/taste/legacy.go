@@ -10,6 +10,8 @@ import (
 type legacyChoice struct {
 	ItemID, JobID, Prompt, Title, ProfileID, Caption string
 	Tags                                             []string
+	LoRAs                                            []struct{ Name string }
+	Settings                                         struct{ Aspect, Width, Height float64 }
 }
 
 type legacySignal struct {
@@ -81,9 +83,19 @@ func legacySamples(ctx context.Context, tx *sql.Tx, account int64) ([]sample, er
 			if prompt == "" {
 				prompt = c.Caption
 			}
-			if prompt != "" || c.Title != "" || c.ProfileID != "" || len(c.Tags) > 0 {
+			var loras []string
+			for _, l := range c.LoRAs {
+				if l.Name != "" {
+					loras = append(loras, l.Name)
+				}
+			}
+			shape := shapeOf(c.Settings.Width, c.Settings.Height)
+			if c.Settings.Aspect > 0 {
+				shape = shapeOf(c.Settings.Aspect, 1)
+			}
+			if prompt != "" || c.Title != "" || c.ProfileID != "" || len(c.Tags) > 0 || len(loras) > 0 {
 				out = append(out, sample{prompt: prompt, title: c.Title, model: c.ProfileID,
-					tags: strings.Join(c.Tags, " "), weight: weight})
+					tags: strings.Join(c.Tags, " "), tagList: c.Tags, loras: loras, shape: shape, weight: weight})
 			}
 		}
 	}
