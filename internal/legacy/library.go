@@ -213,7 +213,8 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	seen := map[string]bool{}
+	// A model takes its first profile's settings; any uncensored profile of it restricts it.
+	seen := map[string]int{}
 	for _, file := range folders {
 		if file.IsDir() || !strings.HasSuffix(file.Name(), ".json") || strings.HasPrefix(file.Name(), ".") {
 			continue
@@ -230,8 +231,13 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 			continue
 		}
 		records = append(records, profile)
-		if model.ID != "" && !seen[model.ID] && !drafts[strings.TrimPrefix(profile.ID, "legacy:")].AIDrafted {
-			seen[model.ID] = true
+		if model.ID == "" || drafts[strings.TrimPrefix(profile.ID, "legacy:")].AIDrafted {
+			continue
+		}
+		if n, ok := seen[model.ID]; ok {
+			records[n].Uncensored = records[n].Uncensored || model.Uncensored
+		} else {
+			seen[model.ID] = len(records)
 			records = append(records, model)
 		}
 	}

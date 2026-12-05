@@ -241,3 +241,25 @@ func TestSyncSafeguards(t *testing.T) {
 		t.Fatalf("empty gallery: %+v", empty.Stats)
 	}
 }
+
+func TestSyncRestrictsModelsOfUncensoredProfiles(t *testing.T) {
+	h := newHarness(t)
+	h.file("workflows/a-plain.json", `{"studio":{"id":"a-plain","kind":"image"},
+		"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":"shared-model"}}}}`)
+	h.file("workflows/b-spicy.json", `{"studio":{"id":"b-spicy","kind":"image","uncensored":true},
+		"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":"shared-model"}}}}`)
+	h.file("workflows/combined.json", `{"studio":{"id":"combined","kind":"video","uncensored":true,"backend":"radiance","backends":{
+		"comfyui":{"graph":{"1":{"class_type":"UNETLoader","inputs":{"model":"comfy-file"}}}},
+		"radiance":{"defaults":{"steps":8},"graph":{"1":{"class_type":"RadianceVideoGenerate","inputs":{"model":"combined-model"}}}}}}}`)
+	h.file("workflows/flat.json", `{"studio":{"id":"flat","kind":"image"},
+		"1":{"class_type":"RadianceImageGenerate","inputs":{"model":"flat-model"}}}`)
+	h.sync()
+	models := `SELECT group_concat(id||' '||(data->>'kind')||' '||uncensored||' '||
+		EXISTS(SELECT 1 FROM restricted_models WHERE model=id),', ') FROM (SELECT * FROM library_items WHERE kind='models' ORDER BY id)`
+	if got := h.next(models); got != "combined-model video 1 1, flat-model image 0 0, shared-model image 1 1" {
+		t.Fatalf("legacy profile models: %s", got)
+	}
+	if got := h.next(`SELECT data->>'$.defaults.num_inference_steps' FROM library_items WHERE id='combined-model'`); got != "8" {
+		t.Fatalf("combined profile defaults: %s", got)
+	}
+}

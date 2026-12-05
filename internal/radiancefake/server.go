@@ -16,7 +16,9 @@ const (
 	VideoModel = "fixture-video"
 	ChatModel  = "fixture-chat"
 	EmbedModel = "fixture-embed"
-	Adapter    = "fixture-adapter"
+	// ColdModel is listed cold, so its card carries no capabilities.
+	ColdModel = "fixture-cold"
+	Adapter   = "fixture-adapter"
 )
 
 //go:embed testdata/image.png
@@ -64,7 +66,7 @@ type card struct {
 	ID           string         `json:"id"`
 	Object       string         `json:"object"`
 	State        string         `json:"state"`
-	Capabilities map[string]any `json:"capabilities"`
+	Capabilities map[string]any `json:"capabilities,omitempty"`
 }
 
 var models = []card{
@@ -72,6 +74,7 @@ var models = []card{
 	{VideoModel, "model", "resident", map[string]any{"video_generation": true, "video_max_ref_images": 1, "video_max_text": 512, "video_samplers": []string{"euler", "res_multistep"}, "video_audio_shift": 5}},
 	{ChatModel, "model", "resident", map[string]any{"chat": true, "tools": true, "image": true}},
 	{EmbedModel, "model", "resident", map[string]any{"embedding": true}},
+	{ColdModel, "model", "cold", nil},
 }
 
 func modelCatalogue(w http.ResponseWriter, r *http.Request) {

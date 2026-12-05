@@ -13,20 +13,33 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/library"
 )
 
+type profileDefaults struct {
+	Width, Height, Count, Steps int
+	Negative                    string
+}
+
+type profileNode struct {
+	ClassType string `json:"class_type"`
+	Inputs    struct{ Model string }
+}
+
+type profileGraph map[string]profileNode
+
+// profileEntries maps a legacy profile, and the Radiance model its graph runs, to Library entries.
+// A graph sits in "graph", beside "studio" as top-level nodes, or in each backend block of a
+// combined profile.
 func profileEntries(filename string, raw []byte) (library.Entry, library.Entry, error) {
 	var doc struct {
 		Studio struct {
 			ID, Name, Description, Kind string
 			Uncensored                  bool
-			Defaults                    struct {
-				Width, Height, Count, Steps int
-				Negative                    string
+			Defaults                    profileDefaults
+			Backends                    map[string]struct {
+				Defaults profileDefaults
+				Graph    profileGraph
 			}
 		}
-		Graph map[string]struct {
-			ClassType string `json:"class_type"`
-			Inputs    struct{ Model string }
-		}
+		Graph profileGraph
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return library.Entry{}, library.Entry{}, err
@@ -34,30 +47,64 @@ func profileEntries(filename string, raw []byte) (library.Entry, library.Entry, 
 	p := doc.Studio
 	profile := library.Entry{Kind: "profiles", ID: legacyID(first(p.ID, strings.TrimSuffix(filename, ".json"))),
 		Name: first(p.Name, p.ID, filename), Description: p.Description, Data: raw, Uncensored: p.Uncensored}
-	var model library.Entry
-	for _, id := range slices.Sorted(maps.Keys(doc.Graph)) {
-		node := doc.Graph[id]
-		if !strings.HasPrefix(node.ClassType, "Radiance") || node.Inputs.Model == "" || (p.Kind != "image" && p.Kind != "video") {
-			continue
-		}
-		defaults := map[string]any{}
-		if p.Defaults.Width > 0 && p.Defaults.Height > 0 {
-			defaults["size"] = strconv.Itoa(p.Defaults.Width) + "x" + strconv.Itoa(p.Defaults.Height)
-		}
-		if p.Defaults.Steps > 0 {
-			defaults["num_inference_steps"] = p.Defaults.Steps
-		}
-		if p.Defaults.Count > 0 && p.Kind == "image" {
-			defaults["n"] = p.Defaults.Count
-		}
-		if p.Defaults.Negative != "" {
-			defaults["negative_prompt"] = p.Defaults.Negative
-		}
-		data, _ := json.Marshal(map[string]any{"kind": p.Kind, "defaults": defaults, "legacyProfile": p.ID})
-		model = library.Entry{Kind: "models", ID: node.Inputs.Model, Name: profile.Name, Description: profile.Description, Data: data, Uncensored: p.Uncensored}
-		break
+	type candidate struct {
+		defaults profileDefaults
+		graph    profileGraph
 	}
-	return profile, model, nil
+	var candidates []candidate
+	for _, id := range slices.Sorted(maps.Keys(p.Backends)) {
+		block := p.Backends[id]
+		if block.Defaults == (profileDefaults{}) {
+			block.Defaults = p.Defaults
+		}
+		candidates = append(candidates, candidate{block.Defaults, block.Graph})
+	}
+	if len(candidates) == 0 && doc.Graph == nil {
+		var nodes map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &nodes); err != nil {
+			return library.Entry{}, library.Entry{}, err
+		}
+		delete(nodes, "studio")
+		delete(nodes, "metadata")
+		doc.Graph = profileGraph{}
+		for id, node := range nodes {
+			var n profileNode
+			if json.Unmarshal(node, &n) == nil {
+				doc.Graph[id] = n
+			}
+		}
+	}
+	if len(candidates) == 0 {
+		candidates = append(candidates, candidate{p.Defaults, doc.Graph})
+	}
+	if p.Kind != "image" && p.Kind != "video" {
+		return profile, library.Entry{}, nil
+	}
+	for _, c := range candidates {
+		for _, id := range slices.Sorted(maps.Keys(c.graph)) {
+			node := c.graph[id]
+			if !strings.HasPrefix(node.ClassType, "Radiance") || node.Inputs.Model == "" {
+				continue
+			}
+			defaults := map[string]any{}
+			if c.defaults.Width > 0 && c.defaults.Height > 0 {
+				defaults["size"] = strconv.Itoa(c.defaults.Width) + "x" + strconv.Itoa(c.defaults.Height)
+			}
+			if c.defaults.Steps > 0 {
+				defaults["num_inference_steps"] = c.defaults.Steps
+			}
+			if c.defaults.Count > 0 && p.Kind == "image" {
+				defaults["n"] = c.defaults.Count
+			}
+			if c.defaults.Negative != "" {
+				defaults["negative_prompt"] = c.defaults.Negative
+			}
+			data, _ := json.Marshal(map[string]any{"kind": p.Kind, "defaults": defaults, "legacyProfile": p.ID})
+			return profile, library.Entry{Kind: "models", ID: node.Inputs.Model, Name: profile.Name, Description: profile.Description,
+				Data: data, Uncensored: p.Uncensored}, nil
+		}
+	}
+	return profile, library.Entry{}, nil
 }
 
 func instructionEntries(source fs.FS) ([]library.Entry, error) {

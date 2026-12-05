@@ -25,10 +25,8 @@ func Import(ctx context.Context, db *store.Store, records []Entry) error {
 			if err != nil {
 				return err
 			}
-			if e.Kind == modelKind && e.Uncensored {
-				if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO restricted_models VALUES (?)", e.ID); err != nil {
-					return err
-				}
+			if err := describeModel(ctx, tx, e); err != nil {
+				return err
 			}
 		}
 		return nil
