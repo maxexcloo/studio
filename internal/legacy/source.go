@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -301,7 +303,7 @@ type legacyItem struct {
 	ID, JobID, OwnerID, Type, Status, URL, Title, Notes, Prompt, Negative, OriginalPrompt string
 	Model, CreatedAt, GalleryAt, Rating, ParentItemID, ParentJobID                        string
 	Width, Height                                                                         int
-	Index                                                                                 *int
+	Index                                                                                 json.RawMessage
 	Uploaded                                                                              bool
 	Source                                                                                struct{ URL string }
 	Chat                                                                                  struct{ ConversationID string }
@@ -316,6 +318,32 @@ type legacyItem struct {
 		ID, Title, Caption, Source string
 		Context                    struct{ Notes string }
 	}
+}
+
+// outputIndex is the item's place among its job's outputs. Legacy reads it with Number, so
+// it may be any number or a numeric string, and one that is not a whole number names no output.
+func (item legacyItem) outputIndex() (int, bool) {
+	var value any
+	if json.Unmarshal(item.Index, &value) != nil {
+		return 0, false
+	}
+	var n float64
+	switch value := value.(type) {
+	case float64:
+		n = value
+	case string:
+		parsed, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+		if err != nil {
+			return 0, false
+		}
+		n = parsed
+	default:
+		return 0, false
+	}
+	if n != math.Trunc(n) || math.Abs(n) > 1<<53 {
+		return 0, false
+	}
+	return int(n), true
 }
 
 func (s *source) hasTable(ctx context.Context, name string) (bool, error) {

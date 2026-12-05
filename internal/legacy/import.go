@@ -503,8 +503,8 @@ func (i *importer) add(ctx context.Context, p pendingItem) error {
 	if job.item != "" && i.jobs[job] == 0 {
 		i.jobs[job] = n
 	}
-	if job.item != "" && item.Index != nil {
-		i.outputs[outputRef{job, *item.Index}] = n
+	if index, ok := item.outputIndex(); job.item != "" && ok {
+		i.outputs[outputRef{job, index}] = n
 	}
 	i.stats.Media++
 	if p.record.Verdict != "neutral" {
