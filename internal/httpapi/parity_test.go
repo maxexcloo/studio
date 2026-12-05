@@ -204,12 +204,14 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	if len(history) != 1 || !history[0].Pinned {
 		t.Fatal("clearing recent prompts removed a pin")
 	}
-	for _, body := range []string{`{"appearance":{"theme":"dark"}}`, `{"promptHistory":"off"}`} {
+	for _, body := range []string{`{"appearance":{"theme":"dark"}}`, `{"promptHistory":"off"}`, `{"tileCaptions":"on"}`, `{"galleryWork":"all"}`} {
 		request(t, f, "PATCH", "/api/preferences", body, nil, 400).Body.Close()
 	}
-	request(t, f, "PATCH", "/api/preferences", `{"promptHistory":false}`, nil, 200).Body.Close()
-	prefs := readJSON[store.Preferences](t, request(t, f, "PATCH", "/api/preferences", `{}`, nil, 200))
-	if prefs.PromptHistory == nil || *prefs.PromptHistory {
+	request(t, f, "PATCH", "/api/preferences", `{"galleryWork":"running","promptHistory":false,"tileCaptions":true}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/preferences", `{"galleryWork":null,"tileCaptions":null}`, nil, 200).Body.Close()
+	prefs := readJSON[store.Preferences](t, request(t, f, "GET", "/api/preferences", "", nil, 200))
+	if prefs.PromptHistory == nil || *prefs.PromptHistory || prefs.TileCaptions == nil || !*prefs.TileCaptions ||
+		prefs.GalleryWork == nil || *prefs.GalleryWork != "running" {
 		t.Fatalf("preferences did not merge: %+v", prefs)
 	}
 	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"private prompt"}}`, radiancefake.ImageModel), nil, 202).Body.Close()

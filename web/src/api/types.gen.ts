@@ -2492,9 +2492,9 @@ export type StoreMediaMarksInput = { "favourite"?: boolean | null; "review"?: st
 
 export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "videos": number; };
 
-export type StorePreferences = { "promptHistory"?: boolean; };
+export type StorePreferences = { "galleryWork"?: string; "promptHistory"?: boolean; "tileCaptions"?: boolean; };
 
-export type StorePreferencesInput = { "promptHistory"?: boolean | null; };
+export type StorePreferencesInput = { "galleryWork"?: string | null; "promptHistory"?: boolean | null; "tileCaptions"?: boolean | null; };
 
 export type StorePromptRecord = { "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; };
 

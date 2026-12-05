@@ -180,6 +180,28 @@ func TestSyncKeepsStudioEditsUntilLegacyChanges(t *testing.T) {
 	}
 }
 
+func TestSyncAccountPreferences(t *testing.T) {
+	h := newHarness(t)
+	h.legacy(`UPDATE studio_documents SET value=json_set(value,'$.tileCaptions',json('true'),'$.galleryWork','running') WHERE name='preferences:owner'`)
+	h.sync()
+	prefs := `SELECT p.value FROM account_preferences p JOIN accounts a ON a.id=p.account_id WHERE a.legacy_id='owner'`
+	if got := h.next(prefs); got != `{"galleryWork":"running","tileCaptions":true}` {
+		t.Fatalf("first sync: %s", got)
+	}
+	h.edit(`UPDATE account_preferences SET value='{"galleryWork":"none","promptHistory":false}'`)
+	h.sync()
+	if got := h.next(prefs); got != `{"galleryWork":"none","promptHistory":false}` {
+		t.Fatalf("unchanged legacy overwrote Studio's edits: %s", got)
+	}
+	h.legacy(`UPDATE studio_documents SET value=json_set(value,'$.galleryWork','everything') WHERE name='preferences:owner'`)
+	if result := h.sync(); result.Stats.Mismatches["invalid gallery work preference"] != 1 {
+		t.Fatalf("invalid gallery work: %+v", result.Stats)
+	}
+	if got := h.next(prefs); got != `{"galleryWork":"none","promptHistory":false,"tileCaptions":true}` {
+		t.Fatalf("changed legacy preferences: %s", got)
+	}
+}
+
 func TestSyncSafeguards(t *testing.T) {
 	h := newHarness(t)
 	h.row("broken", "broken.png", "")

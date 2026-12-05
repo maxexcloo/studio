@@ -20,6 +20,10 @@ func (a API) preferences(w http.ResponseWriter, r *http.Request, session auth.Se
 	if !decode(w, r, &form) {
 		return
 	}
+	if !form.Valid() {
+		problem(w, 400, "Set galleryWork to none, running or queued")
+		return
+	}
 	prefs, err := a.DB.PatchPreferences(ctx, account, form)
 	if lookup(w, err) {
 		a.Events.Publish(account, "preferences.changed", prefs)
