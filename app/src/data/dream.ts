@@ -12,8 +12,6 @@ import {
   useSubmitJob,
 } from "studio-web";
 
-import { notify } from "@/ui/feedback";
-
 /** Accept keeps the card's media; Like keeps it and asks Dream for more like it. */
 export type Verdict = "accept" | "like" | "pass";
 const ACTIONS: Record<Verdict, string> = { accept: "keep", like: "love", pass: "pass" };
@@ -112,7 +110,8 @@ export function useDreamActions() {
   const videoModel = models.data?.data?.find((model) => model.capabilities.kind === "video")?.id;
 
   /** Animates the card's first image into a video in Create, from the image as its first frame. */
-  const animate = (card: DreamCard) => {
+  /** Calls `onQueued` once Studio has accepted the job. */
+  const animate = (card: DreamCard, onQueued: () => void) => {
     const [first] = mediaOf(card);
     if (!videoModel || first === undefined || card.kind !== "image") return false;
     submit.mutate(
@@ -122,9 +121,7 @@ export function useDreamActions() {
         parentId: first,
         request: { prompt: card.prompt, referenceIds: [first] },
       },
-      {
-        onSuccess: () => notify("Animating", "success"),
-      },
+      { onSuccess: onQueued },
     );
     return true;
   };

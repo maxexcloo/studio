@@ -10,9 +10,9 @@ import { useColorScheme, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { StudioProvider } from "studio-web";
 
+import { SignedIn } from "@/components/SignedIn";
 import { reloadForChunk, useDevice } from "@/data/device";
-import { SignedIn } from "@/data/SignedIn";
-import { queryClient, sync } from "@/data/studio";
+import { queryClient, sync } from "@/studio";
 import { colours } from "@/theme";
 import { Empty } from "@/ui/Empty";
 import { stackOptions } from "@/ui/Header";

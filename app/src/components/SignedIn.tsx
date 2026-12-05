@@ -5,10 +5,9 @@ import { type ReactNode, useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import { catalogue, loadRegistry, queries, StudioError, useSignIn } from "studio-web";
 
+import { sync } from "@/studio";
 import { colours } from "@/theme";
 import { Empty } from "@/ui/Empty";
-
-import { sync } from "./studio";
 
 export function SignedIn({ children }: { children: ReactNode }) {
   const me = useQuery(queries.me());

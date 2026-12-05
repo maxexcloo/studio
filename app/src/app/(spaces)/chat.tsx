@@ -1,13 +1,13 @@
-// Chat: one conversation with a Radiance chat model. The reply streams in while it runs.
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 
+// Chat: one conversation with a Radiance chat model. The reply streams in while it runs.
+import { useRenameChat } from "@/components/renameChat";
 import {
   useChatModels,
   useCreateConversation,
   useDraft,
-  useRenameConversation,
   useSendMessage,
   useThread,
 } from "@/data/chat";
@@ -30,7 +30,7 @@ export default function Chat() {
   const draft = useDraft(id);
   const create = useCreateConversation();
   const send = useSendMessage();
-  const rename = useRenameConversation();
+  const rename = useRenameChat();
   const insets = useInsets();
   const list = useRef<FlatList<Turn>>(null);
   const [text, setText] = useState("");

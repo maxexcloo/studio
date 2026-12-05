@@ -4,8 +4,6 @@ import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "studio-web";
 import { chatQueries } from "studio-web/chat";
 
-import { prompt } from "@/ui/feedback";
-
 export function useConversations() {
   const list = useInfiniteQuery(chatQueries.conversations());
   return { ...list, items: (list.data?.pages ?? []).flatMap((page) => page.items ?? []) };
@@ -47,20 +45,14 @@ export const useSendMessage = () =>
   });
 
 /** Renames a chat; its conversation.changed event updates the list and the open thread. */
-export function useRenameConversation() {
-  const rename = useMutation({
+export const useRenameConversation = () =>
+  useMutation({
     mutationFn: ({ id, model, title }: { id: string; model: string; title: string }) =>
       api.request("PUT /api/plugins/chat/conversations/{id}", {
         body: { model, title },
         params: { id },
       }),
   });
-  return async (chat: { id: string; model: string; title: string }) => {
-    const title = await prompt({ confirm: "Rename", title: "Rename Chat", value: chat.title });
-    if (!title || title === chat.title) return;
-    rename.mutate({ id: chat.id, model: chat.model, title });
-  };
-}
 
 export const useDeleteConversation = () =>
   useMutation({
