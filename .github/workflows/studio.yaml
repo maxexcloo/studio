@@ -144,15 +144,10 @@ jobs:
         env:
           IMAGE: ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
         run: |
-          # Images before Studio's --config flag read previous.yaml through STUDIO_CONFIG and ignore
-          # the arguments; later ones read only --config.
-          common=('data-dir: /data' 'auth: { mode: single-user }' 'radiance: { url: "http://127.0.0.1:9", api-key-env: RADIANCE_API_KEY }')
-          printf '%s\n' 'listen: "0.0.0.0:8787"' 'public-url: http://127.0.0.1:8787' "${common[@]}" > "$RUNNER_TEMP/previous.yaml"
-          printf '%s\n' 'server: { host: "0.0.0.0", port: 8787, public-url: "http://127.0.0.1:8787" }' "${common[@]}" > "$RUNNER_TEMP/studio.yaml"
+          printf '%s\n' 'server: { host: "0.0.0.0", port: 8787, public-url: "http://127.0.0.1:8787" }' 'data-dir: /data' \
+            'auth: { mode: single-user }' 'radiance: { url: "http://127.0.0.1:9", api-key-env: RADIANCE_API_KEY }' > "$RUNNER_TEMP/studio.yaml"
           docker run --cap-drop=ALL --detach --name studio-smoke --network host --read-only \
-            --security-opt=no-new-privileges --tmpfs /data:uid=1000,gid=1000,mode=0700 --tmpfs /tmp \
-            -e RADIANCE_API_KEY=smoke -e STUDIO_CONFIG=/etc/studio/previous.yaml \
-            -v "$RUNNER_TEMP/previous.yaml:/etc/studio/previous.yaml:ro" \
+            --security-opt=no-new-privileges --tmpfs /data:uid=1000,gid=1000,mode=0700 --tmpfs /tmp -e RADIANCE_API_KEY=smoke \
             -v "$RUNNER_TEMP/studio.yaml:/etc/studio/studio.yaml:ro" "$IMAGE" --config /etc/studio/studio.yaml
           trap 'docker logs studio-smoke; docker rm --force studio-smoke' EXIT
           for _ in {1..30}; do
