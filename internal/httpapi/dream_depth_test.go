@@ -166,10 +166,15 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 		t.Fatalf("the passed member should list in Discards: %+v", discards)
 	}
 	history := readJSON[struct {
-		History []struct{ Record struct{ PassReason string } }
+		History []struct {
+			Record struct {
+				PassReason string
+				Members    []struct{ Choice string }
+			}
+		}
 	}](t, request(t, f, "GET", dreamAPI+"/history?kind=image", "", nil, 200))
-	if len(history.History) != 1 || history.History[0].Record.PassReason != "taste" {
-		t.Fatalf("history should keep the pass reason: %+v", history)
+	if len(history.History) != 1 || history.History[0].Record.PassReason != "taste" || len(history.History[0].Record.Members) != 2 {
+		t.Fatalf("history should keep the pass reason and list each member: %+v", history)
 	}
 	request(t, f, "POST", fmt.Sprintf("%s/discarded/%d/accept", dreamAPI, b), "", nil, 204).Body.Close()
 	if ids := galleryIDs(t, f); len(ids) != 3 || mediaVerdict(t, f, b) != "neutral" {
