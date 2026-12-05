@@ -1,79 +1,44 @@
-import { useDisclosure } from "@mantine/hooks";
-import { useEffect } from "react";
-
 import { AppearanceControls } from "../../ui/AppearanceMenu";
-import { lazyLoaded } from "../../ui/lazyLoaded";
+import { PortingState } from "../../ui/Porting";
 import { WorkspaceSections } from "../../ui/WorkspaceSections";
-import { DreamPreferences } from "../dream/DreamSettings";
-import { dreamQuery, keepRatesQuery } from "../dream/queries";
-import { LearntTaste } from "../taste/LearntTaste";
-import { tasteQuery } from "../taste/queries";
-import { TasteProfile } from "../taste/TasteProfile";
-import { AboutStudio } from "./AboutStudio";
-import { preferencesQuery } from "./accountPreferences";
-import { accountAdminQuery, ownAccountQuery } from "./accounts";
-import { deploymentQuery } from "./deployment";
-import { DreamAdministration } from "./DreamAdministration";
-import { GroupsAdmin } from "./GroupsAdmin";
 import { KeyboardShortcuts } from "./KeyboardShortcuts";
-import { OwnAccount } from "./OwnAccount";
-import { Preferences } from "./Preferences";
 import { useSettingsNavigation } from "./SettingsNavigation";
-import { StudioSettings } from "./StudioSettings";
-import { UnfinishedItems } from "./UnfinishedItems";
-import { UsageStatistics, usageStatisticsQuery } from "./UsageStatistics";
-import { UsersAdmin } from "./UsersAdmin";
-import { WhereWorkRuns } from "./WhereWorkRuns";
 
-const [WorkerSettings, preloadWorkers] = lazyLoaded(() =>
-  import("./WorkerSettings").then((module) => module.WorkerSettings),
-);
+// Sections still to be ported show their place until they move onto studio-web.
+const porting = [
+  "about",
+  "account",
+  "dream",
+  "dream-policy",
+  "groups",
+  "learnt-taste",
+  "preferences",
+  "studio",
+  "taste",
+  "usage-statistics",
+  "users",
+  "where-work-runs",
+  "workers",
+] as const;
 
 export function SettingsPage() {
-  const { admin, options } = useSettingsNavigation();
-  const [unfinishedOpen, unfinished] = useDisclosure();
-  useEffect(() => {
-    if (admin) void preloadWorkers();
-  }, [admin]);
+  const { options } = useSettingsNavigation();
+  const labels = new Map(options.map((option) => [option.value, option.label]));
   return (
-    <>
-      <WorkspaceSections
-        label="Settings"
-        sections={options}
-        queries={{
-          account: [ownAccountQuery],
-          dream: [dreamQuery],
-          "learnt-taste": [tasteQuery, keepRatesQuery],
-          "dream-policy": [deploymentQuery],
-          groups: [accountAdminQuery],
-          preferences: [preferencesQuery],
-          studio: [deploymentQuery],
-          taste: [tasteQuery, preferencesQuery],
-          users: [accountAdminQuery],
-          "usage-statistics": [usageStatisticsQuery],
-          "where-work-runs": [deploymentQuery],
-        }}
-        content={{
-          account: <OwnAccount />,
-          appearance: <AppearanceControls />,
-          preferences: <Preferences />,
-          "where-work-runs": <WhereWorkRuns />,
-          dream: <DreamPreferences />,
-          taste: (heading) => <TasteProfile heading={heading} />,
-          "learnt-taste": (heading) => <LearntTaste heading={heading} />,
-          "dream-policy": <DreamAdministration />,
-          groups: (heading) => <GroupsAdmin heading={heading} />,
-          studio: <StudioSettings />,
-          users: (heading) => <UsersAdmin heading={heading} />,
-          "usage-statistics": (heading) => <UsageStatistics heading={heading} />,
-          workers: (heading) => (
-            <WorkerSettings heading={heading} onOpenUnfinished={unfinished.open} />
-          ),
-          shortcuts: <KeyboardShortcuts />,
-          about: <AboutStudio />,
-        }}
-      />
-      {admin && <UnfinishedItems opened={unfinishedOpen} onClose={unfinished.close} />}
-    </>
+    <WorkspaceSections
+      label="Settings"
+      sections={options}
+      queries={{}}
+      content={{
+        ...Object.fromEntries(
+          porting.map((id) => [
+            id,
+            <PortingState key={id} name={labels.get(id) ?? "This section"} />,
+          ]),
+        ),
+        appearance: <AppearanceControls />,
+        shortcuts: <KeyboardShortcuts />,
+      }}
+    />
   );
 }

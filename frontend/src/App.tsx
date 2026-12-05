@@ -1,5 +1,5 @@
 import { AppShell, FocusTrap } from "@mantine/core";
-import { type ReactNode, Suspense, useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 
 import { AccountGate, usePlugin } from "./features/auth/AccountGate";
@@ -7,32 +7,18 @@ import { useRemembered } from "./features/auth/useRemembered";
 import { GalleryPage } from "./features/gallery/GalleryPage";
 import { viewerPathId } from "./features/gallery/viewerLink";
 import { GenerationProvider } from "./features/generation/GenerationProvider";
-import { LibraryTitle } from "./features/library/LibraryNavigation";
 import { SettingsTitle } from "./features/settings/SettingsNavigation";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { AppHeader } from "./features/shell/AppHeader";
 import { useAppearance } from "./ui/Appearance";
-import { lazyLoaded } from "./ui/lazyLoaded";
-import { LoadingState } from "./ui/LoadingState";
 import { PhoneModal } from "./ui/PhoneModal";
 import { closeWhenTop } from "./ui/popupClicks";
+import { PortingDialog, PortingState } from "./ui/Porting";
 import { useHeldWhile } from "./ui/useHeldWhile";
 import { DialogKeyboard } from "./ui/useKeyboard";
 import { useLastWhileClosing } from "./ui/useLastWhileClosing";
 import { usePhone } from "./ui/usePhone";
 import { workspaceModal } from "./ui/workspaceModal";
-const [CivitaiBrowser] = lazyLoaded(() =>
-  import("./features/civitai/CivitaiBrowser").then((module) => module.CivitaiBrowser),
-);
-const [ComparePage] = lazyLoaded(() =>
-  import("./features/compare/ComparePage").then((module) => module.ComparePage),
-);
-const [DreamPage] = lazyLoaded(() =>
-  import("./features/dream/DreamPage").then((module) => module.DreamPage),
-);
-const [LibraryPage] = lazyLoaded(() =>
-  import("./features/library/LibraryPage").then((module) => module.LibraryPage),
-);
 const noSections: Partial<Record<"library" | "settings", string>> = {};
 function Workspace() {
   const { appearance } = useAppearance();
@@ -95,24 +81,9 @@ function Workspace() {
           <Routes location={workspaceLocation}>
             <Route path="/images/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
             <Route path="/videos/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
-            <Route
-              path="/compare/:id"
-              element={
-                <Suspense fallback={<LoadingState fill label="Loading Comparison" />}>
-                  <ComparePage />
-                </Suspense>
-              }
-            />
+            <Route path="/compare/:id" element={<PortingState name="Comparisons" />} />
             {["/dream/:view?", "/dream/projects/:projectId"].map((path) => (
-              <Route
-                key={path}
-                path={path}
-                element={
-                  <Suspense fallback={<LoadingState fill label="Loading Dream" />}>
-                    <DreamPage />
-                  </Suspense>
-                }
-              />
+              <Route key={path} path={path} element={<PortingState name="Dream" />} />
             ))}
             <Route path="*" element={<Navigate to="/images" replace />} />
           </Routes>
@@ -128,7 +99,7 @@ function Workspace() {
         )}
         title={
           phone
-            ? atPanel(panel === "library" ? <LibraryTitle /> : <SettingsTitle />)
+            ? atPanel(panel === "library" ? "Library" : <SettingsTitle />)
             : panel === "library"
               ? "Library"
               : "Settings"
@@ -159,22 +130,12 @@ function Workspace() {
             state={location.state}
           />
         ) : (
-          atPanel(
-            panel === "library" ? (
-              <Suspense fallback={<LoadingState label="Loading Library" fill />}>
-                <LibraryPage />
-              </Suspense>
-            ) : (
-              <SettingsPage />
-            ),
-          )
+          atPanel(panel === "library" ? <PortingState name="Library" /> : <SettingsPage />)
         )}
       </PhoneModal>
       {/* Browse Civitai opens over any page, Library included, from its link. */}
       {new URLSearchParams(location.search).has("civitai") && (
-        <Suspense fallback={null}>
-          <CivitaiBrowser />
-        </Suspense>
+        <PortingDialog name="Civitai" onClose={() => navigate({ search: "" }, { replace: true })} />
       )}
     </AppShell>
   );
