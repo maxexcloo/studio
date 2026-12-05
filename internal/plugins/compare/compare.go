@@ -56,6 +56,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 		Tools: map[string]plugin.Tool{
 			"compare": {
 				Description: "Queue an account-owned comparison of two to eight generation variants.",
+				Generates:   true,
 				Mutates:     true,
 				InputSchema: json.RawMessage(`{"type":"object","properties":{"title":{"type":"string"},"prompt":{"type":"string"},"sourceId":{"type":"integer"},"variants":{"type":"array","minItems":2,"maxItems":8,"items":{"type":"object","properties":{"label":{"type":"string"},"kind":{"type":"string","enum":["image","video","cloud.image","cloud.video"]},"model":{"type":"string"},"settings":{"type":"object"}},"required":["kind","model"],"additionalProperties":false}}},"required":["prompt","variants"],"additionalProperties":false}`),
 				Call:        s.tool,

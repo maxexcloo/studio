@@ -71,6 +71,8 @@ type Route struct {
 }
 
 type Tool struct {
+	// Generates marks tools that queue media generation, which chat limits per reply.
+	Generates   bool
 	Mutates     bool
 	MCPOnly     bool
 	Description string

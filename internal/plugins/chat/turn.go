@@ -91,7 +91,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	for _, m := range records {
 		history = append(history, m.ChatMessage)
 	}
-	mutations := 0
+	generations := 0
 	for range 4 {
 		a, err := s.Store.EnabledAccount(ctx, account)
 		if err != nil {
@@ -134,12 +134,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			name := call.Function.Name
 			result := any(map[string]string{"error": "This tool is unavailable"})
 			if tool, ok := usable[name]; ok && allowedTool(name, tool, a, allowGeneration) {
-				generation := tool.Mutates
-				if generation && mutations >= 4 {
+				if tool.Generates && generations >= 4 {
 					result = map[string]string{"error": "This reply reached its generation limit"}
 				} else {
-					if generation {
-						mutations++
+					if tool.Generates {
+						generations++
 					}
 					result, err = tool.Call(ctx, a, json.RawMessage(call.Function.Arguments))
 					if err != nil {

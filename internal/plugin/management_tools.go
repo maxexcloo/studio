@@ -20,7 +20,7 @@ func (s Services) managementTools() map[string]Tool {
 	return map[string]Tool{
 		"list_jobs":  {Description: "List recent jobs with their status and progress.", InputSchema: empty, Call: s.listJobs},
 		"cancel_job": {Mutates: true, Description: "Cancel one of your generation jobs.", InputSchema: id, Call: s.cancelJob},
-		"retry_job":  {Mutates: true, Description: "Submit a fresh attempt of a failed or cancelled job.", InputSchema: id, Call: s.retryJob},
+		"retry_job":  {Generates: true, Mutates: true, Description: "Submit a fresh attempt of a failed or cancelled job.", InputSchema: id, Call: s.retryJob},
 		"control_queue": {Mutates: true, Description: "Pause or resume waiting jobs, cancel waiting jobs or clear failed jobs.", InputSchema: schemaFor(
 			`"action":{"enum":["pause","resume","cancel_waiting","clear_failed"]}`, `"action"`), Call: s.controlJobs},
 		"list_models": {Description: "List the Radiance models available to this account.", InputSchema: empty, Call: s.listModels},

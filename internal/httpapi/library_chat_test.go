@@ -190,8 +190,12 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 					http.Error(w, "generation unavailable", 400)
 					return
 				}
-				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call1","type":"function","function":{"name":"generate","arguments":"{\"kind\":\"image\",\"model\":\"qwen-image-2.1-iq8r\","}}]}}]}`)
-				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"prompt\":\"A gum tree\"}"}}]},"finish_reason":"tool_calls"}]}`)
+				// Queue controls before the generation must not use up the reply's generation limit.
+				for i := range 4 {
+					writeChunk(fmt.Sprintf(`{"choices":[{"delta":{"tool_calls":[{"index":%d,"id":"control%d","type":"function","function":{"name":"control_queue","arguments":"{\"action\":\"clear_failed\"}"}}]}}]}`, i, i))
+				}
+				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":4,"id":"call1","type":"function","function":{"name":"generate","arguments":"{\"kind\":\"image\",\"model\":\"qwen-image-2.1-iq8r\","}}]}}]}`)
+				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":4,"function":{"arguments":"\"prompt\":\"A gum tree\"}"}}]},"finish_reason":"tool_calls"}]}`)
 			default:
 				for _, tool := range body.Tools {
 					if tool.Function.Name == "generate" || tool.Function.Name == "remix" {
@@ -243,7 +247,8 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 		t.Fatalf("turn failed: %s", turn.data)
 	}
 	history := readJSON[struct{ Messages []radiance.ChatMessage }](t, request(t, f, "GET", path, "", nil, 200))
-	if len(history.Messages) != 6 || history.Messages[4].Role != "tool" || history.Messages[4].ToolCallID != "call1" {
+	if len(history.Messages) != 10 || history.Messages[8].Role != "tool" || history.Messages[8].ToolCallID != "call1" ||
+		!strings.Contains(history.Messages[8].Content, "/api/jobs/") {
 		t.Fatalf("unexpected history: %+v", history.Messages)
 	}
 	// Replay from before generation so a fast job completion is visible even if it arrived first.
