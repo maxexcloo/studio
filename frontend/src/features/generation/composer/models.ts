@@ -2,7 +2,8 @@
 // cards joined with their Library records, then the cloud plugin's models. Account and model
 // events refresh the lists; nothing refetches on a timer.
 import { useQuery } from "@tanstack/react-query";
-import { api, queries } from "studio-web";
+import { queries } from "studio-web";
+import { cloudQueries } from "studio-web/cloud";
 import { libraryQueries } from "studio-web/library";
 import type { JSONValue } from "studio-web/types";
 
@@ -66,37 +67,18 @@ export const modelName = (id: string) =>
     )
     .join(" ");
 
-const cloudKeys = {
-  fallbacks: ["plugin", "cloud", "fallbacks"],
-  models: ["plugin", "cloud", "models"],
-  usage: ["plugin", "cloud", "usage"],
-} as const;
-
 /** The cloud plugin's day of use against the account's limit, which `cloud.quota` keeps current. */
 export function useCloudUsage(enabled: boolean) {
-  return useQuery({
-    enabled,
-    queryFn: ({ signal }) => api.request("GET /api/plugins/cloud/usage", { signal }),
-    queryKey: cloudKeys.usage,
-  }).data;
+  return useQuery({ ...cloudQueries.usage(), enabled }).data;
 }
 
 /** The local model each cloud kind runs on when the cloud refuses work or the limit is used. */
 export function useCloudFallbacks(enabled: boolean) {
-  return useQuery({
-    enabled,
-    queryFn: ({ signal }) => api.request("GET /api/plugins/cloud/fallbacks", { signal }),
-    queryKey: cloudKeys.fallbacks,
-  }).data?.data;
+  return useQuery({ ...cloudQueries.fallbacks(), enabled }).data?.data;
 }
 
 function useCloudModels(enabled: boolean): Profile[] {
-  const list = useQuery({
-    enabled,
-    queryFn: ({ signal }) => api.request("GET /api/plugins/cloud/models", { signal }),
-    queryKey: cloudKeys.models,
-    retry: false,
-  }).data?.data;
+  const list = useQuery({ ...cloudQueries.models(), enabled }).data?.data;
   return (list ?? []).flatMap((model) => {
     const kind = model?.kind?.replace("cloud.", "");
     if (!model?.id || (kind !== "image" && kind !== "video")) return [];

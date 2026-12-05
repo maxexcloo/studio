@@ -1,6 +1,6 @@
 import { Button, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "studio-web";
+import { cloudQueries } from "studio-web/cloud";
 import type { CloudCreditAmount } from "studio-web/types";
 
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
@@ -33,10 +33,7 @@ const details = ({ currency, ...amount }: CloudCreditAmount) =>
  * only as cloud work runs, so they load as Workers opens and with Refresh.
  */
 export function CloudCredits() {
-  const credits = useQuery({
-    queryFn: ({ signal }) => api.request("GET /api/plugins/cloud/text-credits", { signal }),
-    queryKey: ["plugin", "cloud", "text-credits"],
-  }).data;
+  const credits = useQuery(cloudQueries.credits()).data;
   const rows = [
     ...(credits?.providers ?? []).map(({ label, amounts, reason, dashboardUrl }) => ({
       label,

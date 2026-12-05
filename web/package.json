@@ -6,11 +6,14 @@
   "exports": {
     ".": "./src/index.ts",
     "./chat": "./src/plugins/chat/queries.ts",
+    "./civitai": "./src/plugins/civitai/queries.ts",
+    "./cloud": "./src/plugins/cloud/queries.ts",
     "./compare": "./src/plugins/compare/queries.ts",
     "./dream": "./src/plugins/dream/views.ts",
     "./library": "./src/plugins/library/queries.ts",
     "./mcp": "./src/plugins/mcp/queries.ts",
     "./pwa": "./src/pwa/register.ts",
+    "./reddit": "./src/plugins/reddit/queries.ts",
     "./taste": "./src/plugins/taste/queries.ts",
     "./types": "./src/api/types.gen.ts"
   },
