@@ -18,6 +18,7 @@ import type { Field, FormSection } from "@/ui/types";
 import { useAdminPages } from "./adminPages";
 import type { Page } from "./pages";
 import { useQueuePage } from "./queuePage";
+import { shortcutsPages } from "./shortcutsPage";
 
 // Loads when the MCP page first opens.
 const McpPage = lazy(() => import("./McpPage"));
@@ -208,6 +209,7 @@ export function useSettingsPages(): Page[] {
         ]
       : []),
     ...useAdminPages(admin),
+    ...shortcutsPages,
     {
       group: "Studio",
       icon: "details",

@@ -89,9 +89,8 @@ export function useTokens(enabled: boolean) {
   return { create, revoke, tokens };
 }
 
-export const useServices = (enabled: boolean) =>
+export const useServices = () =>
   useQuery({
-    enabled,
     queryFn: ({ signal }) => api.request("GET /api/services/status", { signal }),
     queryKey: keys.services,
   });

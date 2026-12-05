@@ -9,6 +9,7 @@ export { LibraryEditor } from "./LibraryEditor";
 export { default as LibraryScreen } from "./LibraryScreen";
 export { default as PageScreen } from "./PageScreen";
 export { default as SettingsScreen } from "./SettingsScreen";
+export { default as StatusScreen } from "./StatusScreen";
 
 export function AccountScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
