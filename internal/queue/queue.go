@@ -33,6 +33,7 @@ type Queue struct {
 	files       *media.Files
 	hub         *events.Hub
 	prepareHook Prepare
+	expandHook  Prepare
 	providers   map[string]Provider
 
 	creating sync.Mutex
@@ -253,7 +254,10 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		batch, err = q.files.NewBatch()
 		if err == nil {
 			defer batch.Close()
-			job, err = q.withReferences(ctx, job)
+			job, err = q.expanded(ctx, job)
+			if err == nil {
+				job, err = q.withReferences(ctx, job)
+			}
 			if err == nil {
 				err = provider.Run(ctx, job, &Reporter{q, active, batch})
 			}

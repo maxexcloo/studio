@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -47,7 +48,7 @@ func (Plugin) Configure(services plugin.Services, settings map[string]any) (plug
 	}
 	l := library{Services: services, adapterPaths: cfg.AdapterPaths, visionModel: cfg.VisionModel}
 	return plugin.Contribution{
-		Migrations: migrations(), Init: l.seed, Prepare: l.prepare, Tools: l.tools(),
+		Migrations: migrations(), Init: l.seed, Prepare: l.prepare, Expand: l.mentions, Tools: l.tools(),
 		Events: []string{"item.saved", "item.deleted", "proposal.changed", "adapter.changed", "lora.rated"},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: l.models},
@@ -140,7 +141,8 @@ func (l library) prepare(ctx context.Context, account store.Account, job store.J
 			}
 		}
 	}
-	return l.mentions(ctx, account, job, params)
+	// Mentions expand only when the job runs; this checks they fit, on a copy.
+	return l.mentions(ctx, account, job, maps.Clone(params))
 }
 
 func (l library) changed(ctx context.Context, event string, e Entry) {

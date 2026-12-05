@@ -63,6 +63,7 @@ func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin,
 		t.Fatal(err)
 	}
 	jobs.SetPrepare(enabled["library"].Prepare)
+	jobs.SetExpand(enabled["library"].Expand)
 	plugin.AddProviders(jobsProviders, enabled)
 	var tasks sync.WaitGroup
 	for _, part := range enabled {

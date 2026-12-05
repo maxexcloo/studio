@@ -183,10 +183,16 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 		if err := tx.QueryRowContext(ctx, "SELECT parent_id FROM jobs WHERE account_id = ? AND id = ?", j.AccountID, j.ID).Scan(&parent); err != nil {
 			return err
 		}
+		// Results keep the prompt as typed, @-mentions and all, not the expanded one Radiance ran.
+		var typed struct{ Prompt string }
+		_ = json.Unmarshal(j.Request, &typed)
 		ids := make([]int64, 0, len(results))
 		for i := range results {
 			results[i].AccountID = j.AccountID
 			results[i].ParentID = parent
+			if typed.Prompt != "" {
+				results[i].Prompt = typed.Prompt
+			}
 			if j.StagedSet != "" {
 				results[i].SetID, results[i].Hidden = j.StagedSet, true
 			} else if j.ResultSet != "" {

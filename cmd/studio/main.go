@@ -138,6 +138,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	plugin.AddProviders(providers, enabled)
 	if part, ok := enabled["library"]; ok {
 		jobs.SetPrepare(part.Prepare)
+		jobs.SetExpand(part.Expand)
 	}
 	if err := jobs.Resume(); err != nil {
 		return err
