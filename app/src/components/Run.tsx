@@ -8,6 +8,7 @@ import { api, type FeedEntry, queries, useCancelJob } from "studio-web";
 import { useMediaActions } from "@/actions";
 import { aspectRatio, sizeLabel } from "@/compose/size";
 import { thumbPath } from "@/data/media";
+import { useQueue } from "@/data/queue";
 import { colours, columnWidth, type } from "@/theme";
 import { Button } from "@/ui/Button";
 import { MediaTile } from "@/ui/MediaTile";
@@ -74,6 +75,7 @@ export function Run({ entry, lead, name }: { entry: FeedEntry; lead: boolean; na
   const phone = usePhone();
   const window = useWindowDimensions();
   const cancel = useCancelJob();
+  const { holdGroup, state } = useQueue();
   const { mediaActions } = useMediaActions();
   const { job, mediaIds, phase, previews } = entry;
   // The newest run's items carry their actions; older runs open in the viewer.
@@ -138,6 +140,8 @@ export function Run({ entry, lead, name }: { entry: FeedEntry; lead: boolean; na
   };
 
   const cancellable = phase === "queued" || phase === "running";
+  // A waiting run can be held with the runs submitted beside it, such as a comparison's.
+  const held = state.data?.heldGroups?.includes(job.groupId) ?? false;
   const cancelAction: Action = {
     key: "cancel",
     onPress: () => cancel.mutate(job.id),
@@ -154,6 +158,14 @@ export function Run({ entry, lead, name }: { entry: FeedEntry; lead: boolean; na
             {caption(entry, name)}
           </Text>
         </View>
+        {phase === "queued" && (
+          <Button
+            label={held ? "Resume" : "Hold"}
+            onPress={() => holdGroup.mutate({ group: job.groupId, held: !held })}
+            size="sm"
+            variant="plain"
+          />
+        )}
         {cancellable && (
           <Button
             label={cancelAction.title}
