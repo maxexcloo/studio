@@ -26,6 +26,8 @@ type ChatMessage struct {
 	Content    string     `json:"content,omitempty"`
 	Calls      []ChatCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
+	// Images are image URLs (a data URL works) sent after the text, for a model that reads images.
+	Images []string `json:"-"`
 }
 
 type ChatTool struct {
@@ -41,13 +43,24 @@ type ToolDefinition struct {
 
 func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
 	var reply ChatMessage
+	wire := make([]any, len(messages))
+	for i, m := range messages {
+		wire[i] = m
+		if len(m.Images) > 0 {
+			parts := []map[string]any{{"type": "text", "text": m.Content}}
+			for _, image := range m.Images {
+				parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]string{"url": image}})
+			}
+			wire[i] = map[string]any{"role": m.Role, "content": parts}
+		}
+	}
 	payload, err := json.Marshal(struct {
-		Model    string        `json:"model"`
-		Messages []ChatMessage `json:"messages"`
-		Tools    []ChatTool    `json:"tools,omitempty"`
-		Stream   bool          `json:"stream"`
-		Max      int           `json:"max_completion_tokens"`
-	}{model, messages, tools, true, 4096})
+		Model    string     `json:"model"`
+		Messages []any      `json:"messages"`
+		Tools    []ChatTool `json:"tools,omitempty"`
+		Stream   bool       `json:"stream"`
+		Max      int        `json:"max_completion_tokens"`
+	}{model, wire, tools, true, 4096})
 	if err != nil {
 		return reply, err
 	}
