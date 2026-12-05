@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "moduleSuffixes": [".native", ""],
+    "types": []
+  },
+  "include": ["src/index.ts", "src/**/*.native.test.ts"],
+  "exclude": []
+}
