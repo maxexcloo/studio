@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { useFeed } from "studio-web";
 
+import { FailedRuns } from "@/components/FailedRuns";
 import { Run } from "@/components/Run";
 import { Composer } from "@/compose/Composer";
 import { useProfiles } from "@/data/compose";
@@ -32,6 +33,7 @@ export default function Create() {
         data={feed.entries}
         keyboardDismissMode="on-drag"
         keyExtractor={(entry) => String(entry.job.id)}
+        ListHeaderComponent={<FailedRuns />}
         ListEmptyComponent={
           feed.isError ? (
             <Empty
