@@ -10,6 +10,7 @@ import { stage, type } from "@/theme";
 import { Button } from "./Button";
 import { useInsets } from "./insets";
 import type { ButtonProps } from "./types";
+import { usePhone } from "./useWide";
 
 /** The column the card sits in, with the next card's thumbnail peeking under it. */
 export function DreamDeck({ children, under }: { children: ReactNode; under?: string }) {
@@ -62,12 +63,30 @@ export function Card({ children, reason, title, versions }: CardProps) {
   );
 }
 
-/** A verdict: a large round button with its name below. */
+/**
+ * A verdict: a large round button with its name below, in a fixed-width column so the bar keeps
+ * one width. Phones use the 44 pt size and a 48 pt column, which fit the whole bar in 375 pt.
+ */
 export function VerdictButton({ label, onPress, ...button }: ButtonProps & { label: string }) {
+  const phone = usePhone();
   return (
-    <View style={styles.verdict}>
-      <Button {...button} iconOnly label={label} onPress={onPress} shape="circle" size="xl" />
-      <Text style={[styles.verdictLabel, button.variant === "prominent" && { color: stage.text }]}>
+    <View style={[styles.verdict, { width: phone ? 48 : 72 }]}>
+      <Button
+        {...button}
+        iconOnly
+        label={label}
+        onPress={onPress}
+        shape="circle"
+        size={phone ? "lg" : "xl"}
+      />
+      <Text
+        numberOfLines={1}
+        style={[
+          styles.verdictLabel,
+          phone && type.footnote,
+          button.variant === "prominent" && { color: stage.text },
+        ]}
+      >
         {label}
       </Text>
     </View>
@@ -75,7 +94,7 @@ export function VerdictButton({ label, onPress, ...button }: ButtonProps & { lab
 }
 
 export const Verdicts = ({ children }: { children: ReactNode }) => (
-  <View style={styles.verdicts}>{children}</View>
+  <View style={[styles.verdicts, { gap: usePhone() ? 2 : 10 }]}>{children}</View>
 );
 
 /** Two 44 pt controls and their gap, so the bar keeps one width whatever the sides hold. */
@@ -124,7 +143,7 @@ const styles = StyleSheet.create({
   },
   verdict: { alignItems: "center", gap: 4 },
   verdictLabel: { ...type.subheadline, color: stage.muted },
-  verdicts: { flexDirection: "row", gap: 10, justifyContent: "center" },
+  verdicts: { flexDirection: "row", justifyContent: "center" },
   version: { borderRadius: 8, height: 40, overflow: "hidden", width: 40 },
   versionShown: { borderColor: stage.text, borderWidth: 2 },
 });

@@ -9,6 +9,7 @@ import { useTabsWithTriggers } from "expo-router/ui";
 import { useEffect } from "react";
 
 import { Icon } from "./Icon";
+import { Menu } from "./Menu";
 import { Segmented } from "./Segmented";
 import type { Space, SpacesProps } from "./types";
 import { useSpaces } from "./useSpaces";
@@ -29,6 +30,29 @@ function PageButton({ space }: { space: Space }) {
       <Icon color="currentColor" name={space.icon} size={18} />
       <SpaceBadge badge={space.badge} />
     </Button>
+  );
+}
+
+/** On phones the header has room for one page button each side of the pill; the rest share a ⋯. */
+function PhonePages({ pages }: { pages: Space[] }) {
+  const badged = pages.find((space) => space.badge !== undefined);
+  return (
+    <div className="relative">
+      <Menu
+        actions={pages.map((space) => ({
+          icon: space.icon,
+          key: space.name,
+          onPress: () => router.push(`/${space.name}`),
+          title: space.title,
+          ...(space.tone ? { tone: space.tone } : {}),
+        }))}
+        icon="more"
+        iconOnly
+        label="More"
+        variant="icon"
+      />
+      {badged && <SpaceBadge badge="dot" />}
+    </div>
   );
 }
 
@@ -97,13 +121,13 @@ export function Spaces({ spaces: all }: SpacesProps) {
         <header
           className={cn(
             focused === "dream" && "dark text-foreground",
-            "glass relative z-30 grid h-[calc(68px+env(safe-area-inset-top))] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 pt-[env(safe-area-inset-top)] sm:px-5",
+            "glass relative z-30 grid h-[calc(68px+env(safe-area-inset-top))] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-2 pt-[env(safe-area-inset-top)] sm:gap-2 sm:px-5",
             focused !== "gallery" && "border-b",
           )}
         >
           <div className="flex min-w-0 items-center gap-1 sm:gap-3">
             <Wordmark onPress={() => router.navigate("/create")} />
-            {lead.map((space) => (
+            {(phone ? lead.slice(0, 1) : lead).map((space) => (
               <PageButton key={space.name} space={space} />
             ))}
           </div>
@@ -121,9 +145,11 @@ export function Spaces({ spaces: all }: SpacesProps) {
             value={focused ?? null}
           />
           <div className="flex min-w-0 items-center justify-end gap-1">
-            {trail.map((space) => (
-              <PageButton key={space.name} space={space} />
-            ))}
+            {phone ? (
+              <PhonePages pages={[...lead.slice(1), ...trail]} />
+            ) : (
+              trail.map((space) => <PageButton key={space.name} space={space} />)
+            )}
           </div>
         </header>
         <div ref={viewport} className="min-h-0 flex-1 overflow-hidden">

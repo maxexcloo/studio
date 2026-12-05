@@ -9,7 +9,7 @@ export function Stage({ children }: StageProps) {
 
 export function StageBar({ children }: StageBarProps) {
   return (
-    <div className="mx-3 mb-[calc(env(safe-area-inset-bottom)+12px)] flex items-center gap-1 self-center rounded-full border border-border bg-popover px-2 py-2.5">
+    <div className="mx-3 mb-[calc(env(safe-area-inset-bottom)+12px)] flex max-w-[calc(100%-1rem)] items-center gap-1 self-center rounded-full border border-border bg-popover px-2 py-2.5 max-sm:mx-2 max-sm:px-1.5">
       {children}
     </div>
   );
