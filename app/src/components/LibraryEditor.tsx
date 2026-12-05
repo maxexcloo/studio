@@ -3,7 +3,6 @@
 // than overwritten. Shared kinds are read-only for everyone but administrators.
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
 
 import { type Data, formFor, merged, otherOf, otherSection, withOther } from "@/components/library";
 import { readOnly } from "@/components/readOnly";
@@ -16,12 +15,11 @@ import {
   useKinds,
   useSaveEntry,
 } from "@/data/library";
-import { colours } from "@/theme";
 import { Empty } from "@/ui/Empty";
 import { confirm, notify } from "@/ui/feedback";
 import { FormView } from "@/ui/Form";
 import { Header } from "@/ui/Header";
-import { useInsets } from "@/ui/insets";
+import { Screen } from "@/ui/Screen";
 import type { Field, FormSection } from "@/ui/types";
 
 type Record = Pick<LibraryEntry, "description" | "id" | "name" | "uncensored">;
@@ -34,7 +32,6 @@ export function LibraryEditor() {
   const { admin, editable } = useKinds();
   const save = useSaveEntry();
   const remove = useDeleteEntry();
-  const insets = useInsets();
   const form = formFor(kind);
   const loaded = fresh ? undefined : entry.data;
   const [edits, setEdits] = useState<Partial<Record>>({});
@@ -152,7 +149,7 @@ export function LibraryEditor() {
   ];
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
+    <Screen below grouped>
       <Header
         action={
           canEdit ? { icon: "check", key: "save", onPress: submit, title: "Save" } : undefined
@@ -168,8 +165,6 @@ export function LibraryEditor() {
       ) : fresh || loaded ? (
         <FormView sections={canEdit ? sections : readOnly(sections)} />
       ) : null}
-    </View>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({ screen: { backgroundColor: colours.grouped, flex: 1 } });

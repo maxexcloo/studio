@@ -8,8 +8,8 @@ import { colours, type } from "@/theme";
 import { FormView } from "@/ui/Form";
 import { Header } from "@/ui/Header";
 import { Icon } from "@/ui/Icon";
-import { useInsets } from "@/ui/insets";
 import { Loading } from "@/ui/Loading";
+import { Screen } from "@/ui/Screen";
 import type { FormSection } from "@/ui/types";
 import { useWide } from "@/ui/useWide";
 
@@ -43,18 +43,17 @@ export const PageBody = ({ page }: { page: Page }) =>
 
 export function Pages({ pages, title }: { pages: Page[]; title: string }) {
   const wide = useWide();
-  const insets = useInsets();
   const [open, setOpen] = useState(pages[0]?.id);
   if (!wide)
     return (
-      <View style={[styles.screen, { backgroundColor: colours.grouped, paddingTop: insets.top }]}>
+      <Screen below grouped>
         <Header large title={title} />
         <FormView sections={pageList(pages)} />
-      </View>
+      </Screen>
     );
   const page = pages.find((each) => each.id === open) ?? pages[0]!;
   return (
-    <View style={styles.screen}>
+    <Screen>
       <Header title={title} />
       <View style={styles.columns}>
         <ScrollView contentContainerStyle={styles.nav} style={styles.navColumn}>
@@ -92,7 +91,7 @@ export function Pages({ pages, title }: { pages: Page[]; title: string }) {
           <PageBody page={page} />
         </View>
       </View>
-    </View>
+    </Screen>
   );
 }
 
@@ -131,5 +130,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   rowLabel: { ...type.subheadline, color: colours.text },
-  screen: { backgroundColor: colours.background, flex: 1 },
 });

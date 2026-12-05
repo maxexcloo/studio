@@ -2,12 +2,11 @@
 // account has enabled load once, beside the core screens.
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect } from "react";
-import { StyleSheet, View } from "react-native";
 import { catalogue, loadRegistry, queries, StudioError, useSignIn } from "studio-web";
 
 import { sync } from "@/studio";
-import { colours } from "@/theme";
 import { Empty } from "@/ui/Empty";
+import { Screen } from "@/ui/Screen";
 
 export function SignedIn({ children }: { children: ReactNode }) {
   const me = useQuery(queries.me());
@@ -20,7 +19,7 @@ export function SignedIn({ children }: { children: ReactNode }) {
   if (me.data) return children;
   const signedOut = me.error instanceof StudioError && me.error.status === 401;
   return (
-    <View style={styles.page}>
+    <Screen centred>
       {me.isPending ? null : signedOut ? (
         <Empty
           action={{ key: "sign-in", onPress: () => signIn.mutate(), title: "Sign In" }}
@@ -34,10 +33,6 @@ export function SignedIn({ children }: { children: ReactNode }) {
           title="Studio is unreachable."
         />
       )}
-    </View>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  page: { backgroundColor: colours.background, flex: 1, justifyContent: "center" },
-});

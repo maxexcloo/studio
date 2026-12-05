@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { FlatList, StyleSheet, View } from "react-native";
+import { FlatList, StyleSheet } from "react-native";
 
 // Chat: one conversation with a Radiance chat model. The reply streams in while it runs.
 import { useRenameChat } from "@/components/renameChat";
@@ -11,7 +11,7 @@ import {
   useSendMessage,
   useThread,
 } from "@/data/chat";
-import { colours, columnWidth } from "@/theme";
+import { columnWidth } from "@/theme";
 import { Bubble } from "@/ui/Bubble";
 import { Caption } from "@/ui/Caption";
 import { ColumnHeader } from "@/ui/ColumnHeader";
@@ -19,6 +19,7 @@ import { Empty } from "@/ui/Empty";
 import { useInsets } from "@/ui/insets";
 import { Loading } from "@/ui/Loading";
 import { PromptBar } from "@/ui/PromptBar";
+import { Screen } from "@/ui/Screen";
 
 type Turn = { from: "assistant" | "user"; id: string; text: string };
 
@@ -82,7 +83,7 @@ export default function Chat() {
   );
 
   return (
-    <View style={styles.screen}>
+    <Screen>
       <ColumnHeader
         actions={[
           ...(conversation
@@ -142,7 +143,7 @@ export default function Chat() {
         placeholder="Message"
         value={text}
       />
-    </View>
+    </Screen>
   );
 }
 
@@ -156,5 +157,4 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     width: "100%",
   },
-  screen: { backgroundColor: colours.background, flex: 1 },
 });

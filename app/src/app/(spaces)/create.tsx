@@ -1,7 +1,7 @@
 // Create: the newest run large at the top, older runs compact below, live progress from account
 // events and the composer docked at the bottom.
 import { useRef } from "react";
-import { FlatList, StyleSheet, View } from "react-native";
+import { FlatList, StyleSheet } from "react-native";
 import { useFeed } from "studio-web";
 
 import { FailedRuns } from "@/components/FailedRuns";
@@ -9,10 +9,11 @@ import { Run } from "@/components/Run";
 import { Composer } from "@/compose/Composer";
 import { useProfiles } from "@/data/compose";
 import { useQueue } from "@/data/queue";
-import { colours, columnWidth } from "@/theme";
+import { columnWidth } from "@/theme";
 import { Empty } from "@/ui/Empty";
 import { useInsets } from "@/ui/insets";
 import { Loading } from "@/ui/Loading";
+import { Screen } from "@/ui/Screen";
 
 /** Room for the floating composer under the last run. */
 const DOCK = 140;
@@ -28,7 +29,7 @@ export default function Create() {
   const names = new Map(profiles.map((profile) => [profile.id, profile.name]));
 
   return (
-    <View style={styles.screen}>
+    <Screen>
       <FlatList
         ref={list}
         contentContainerStyle={[styles.list, { paddingBottom: DOCK + insets.bottom }]}
@@ -72,7 +73,7 @@ export default function Create() {
       <Composer
         onSubmitted={() => list.current?.scrollToOffset({ animated: true, offset: -insets.top })}
       />
-    </View>
+    </Screen>
   );
 }
 
@@ -86,5 +87,4 @@ const styles = StyleSheet.create({
     paddingTop: 20,
     width: "100%",
   },
-  screen: { backgroundColor: colours.background, flex: 1 },
 });

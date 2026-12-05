@@ -15,6 +15,7 @@ import { dayLabel, type MediaItem, timeLabel, viewerItemOf } from "@/data/media"
 import { colours, type } from "@/theme";
 import { Empty } from "@/ui/Empty";
 import { Loading } from "@/ui/Loading";
+import { Screen } from "@/ui/Screen";
 import { Viewer } from "@/ui/Viewer";
 
 const close = () => (router.canGoBack() ? router.back() : router.replace("/gallery"));
@@ -87,20 +88,20 @@ export default function ViewerScreen() {
   // The viewer opens once the list it pages is known; background refetches keep it mounted.
   if (list.isPending || versions.isLoading || (!item && single.isLoading))
     return (
-      <View style={styles.screen}>
+      <Screen centred>
         <Loading />
-      </View>
+      </Screen>
     );
   if (!item)
     return (
-      <View style={styles.screen}>
+      <Screen centred>
         <Empty
           action={{ key: "retry", onPress: () => void single.refetch(), title: "Retry" }}
           failed
           secondary={{ key: "close", onPress: close, title: "Close" }}
           title={single.isError ? "Could not load this item." : "This item is gone."}
         />
-      </View>
+      </Screen>
     );
 
   const actions = mediaActions(item, close);
@@ -129,7 +130,6 @@ export default function ViewerScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: colours.background, flex: 1, justifyContent: "center" },
   details: { paddingBottom: 24, paddingHorizontal: 16 },
   label: { ...type.footnote, color: colours.muted },
   row: {
