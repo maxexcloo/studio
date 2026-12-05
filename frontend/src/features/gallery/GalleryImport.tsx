@@ -1,14 +1,15 @@
 import { Alert, Button, Menu, Stack, Text, TextInput } from "@mantine/core";
 import { useFileDialog } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
+import { api } from "studio-web";
 
 import { mediaMimes } from "../../../shared/media";
 import { plural } from "../../../shared/plural";
 import { redlibPagePath } from "../../../shared/redlib";
-import { api, failure, post } from "../../api";
+import { api as legacyApi, failure, post } from "../../api";
 import { menuWidth } from "../../theme";
 import { ActionMenuItems } from "../../ui/ActionBar";
 import { canReadClipboard, readClipboard } from "../../ui/clipboard";
@@ -18,6 +19,7 @@ import { lazyLoaded } from "../../ui/lazyLoaded";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
+import { useAccount } from "../auth/AccountGate";
 import { useCivitaiLink } from "../civitai/useCivitaiLink";
 import { chipProps } from "../generation/chip";
 import { galleryKey } from "./queries";
@@ -105,7 +107,7 @@ export function useGalleryUpload(onUploaded: () => void) {
     for (const file of chosen) {
       const form = new FormData();
       form.append("image", file);
-      await api("/api/reference-assets/upload", { method: "POST", body: form }).catch(
+      await legacyApi("/api/reference-assets/upload", { method: "POST", body: form }).catch(
         (error: Error) => failed.push(`${file.webkitRelativePath || file.name}: ${error.message}`),
       );
     }
@@ -145,8 +147,14 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
     void setParams(next, { replace: true, state: location.state });
   };
   const civitai = useCivitaiLink();
-  const redlibOrigin: string | undefined = undefined;
-  const redlibUrl: string | undefined = undefined;
+  const reddit = Boolean(useAccount().data?.enabledPlugins?.includes("reddit"));
+  // The Redlib site Import embeds and the address it links to, as the Reddit plugin names them.
+  const { redlibEmbedUrl: redlibOrigin, redlibUrl } =
+    useQuery({
+      enabled: reddit,
+      queryFn: ({ signal }) => api.request("GET /api/plugins/reddit/redlib", { signal }),
+      queryKey: ["reddit", "redlib"],
+    }).data ?? {};
   const separateRedlib = redlibOrigin && redlibOrigin !== window.location.origin;
   const [url, setUrl] = useState("");
   const closeImport = () => {
