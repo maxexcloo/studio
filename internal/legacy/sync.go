@@ -25,10 +25,11 @@ type Syncer struct {
 	files           *media.Files
 	hub             *events.Hub
 	trigger         chan struct{}
-	// failed is touched only by the running sync.
-	failed map[string]string
-	mu     sync.Mutex
-	status SyncStatus
+	// fingerprint and failed are touched only by the running sync.
+	fingerprint string
+	failed      map[string]string
+	mu          sync.Mutex
+	status      SyncStatus
 }
 
 type SyncStatus struct {
@@ -106,13 +107,22 @@ func (s *Syncer) begin() bool {
 }
 
 func (s *Syncer) run(ctx context.Context) SyncResult {
-	result := SyncResult{StartedAt: s.Status().StartedAt, Outcome: "succeeded"}
-	stats, err := s.sync(ctx)
+	status := s.Status()
+	result := SyncResult{StartedAt: status.StartedAt, Outcome: "succeeded"}
+	stats, ran, err := s.sync(ctx)
 	result.FinishedAt, result.Stats = time.Now().UnixMilli(), stats
-	if err != nil {
+	switch {
+	case err != nil:
 		result.Outcome, result.Error = "failed", err.Error()
 		slog.Error("Sync legacy Studio", "error", err)
-	} else {
+	case !ran:
+		// The stats of the last pass still describe what Studio holds.
+		result.Outcome = "unchanged"
+		if status.Last != nil {
+			result.Stats = status.Last.Stats
+		}
+		slog.Info("Legacy Studio is unchanged")
+	default:
 		slog.Info("Synced legacy Studio", "media", stats.Media, "removed", stats.Removed, "mismatches", stats.MismatchCount())
 		s.hub.Publish(0, "legacy.imported", nil)
 	}
@@ -122,15 +132,25 @@ func (s *Syncer) run(ctx context.Context) SyncResult {
 	return result
 }
 
-func (s *Syncer) sync(ctx context.Context) (Stats, error) {
+// sync runs a pass unless the legacy database is as the last successful pass found it.
+// Library files and media are read only in a pass, so they wait for the database to change.
+func (s *Syncer) sync(ctx context.Context) (Stats, bool, error) {
 	if err := differentTarget(s.source, s.dataDir); err != nil {
-		return Stats{}, err
+		return Stats{}, false, err
+	}
+	fingerprint, err := fingerprint(s.source)
+	if err != nil || fingerprint == s.fingerprint {
+		return Stats{}, false, err
 	}
 	scratch, err := snapshotDir(s.dataDir)
 	if err != nil {
-		return Stats{}, err
+		return Stats{}, false, err
 	}
-	return run(ctx, options{from: s.source, scratch: scratch, db: s.db, files: s.files, progress: progressLog{}, failed: s.failed})
+	stats, err := run(ctx, options{from: s.source, scratch: scratch, db: s.db, files: s.files, progress: progressLog{}, failed: s.failed})
+	if err == nil {
+		s.fingerprint = fingerprint
+	}
+	return stats, true, err
 }
 
 type progressLog struct{}

@@ -105,7 +105,7 @@ func snapshotDir(dataDir string) (string, error) {
 // rewrites pages the copied WAL still holds; a WAL reset or a rewritten database header
 // shows up as a changed header, so the copy is consistent when both headers held still.
 func (s *source) snapshot() (bool, error) {
-	before, err := s.headers()
+	before, err := state(s.root, false)
 	if err != nil {
 		return false, err
 	}
@@ -114,17 +114,29 @@ func (s *source) snapshot() (bool, error) {
 			return false, err
 		}
 	}
-	after, err := s.headers()
+	after, err := state(s.root, false)
 	return before == after, err
 }
 
-func (s *source) headers() (string, error) {
+// fingerprint identifies the state of the legacy database in dir without copying it.
+func fingerprint(dir string) (string, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	return state(root, true)
+}
+
+// state reads the headers of the database and its WAL and, with stat, their sizes and
+// modification times, which change with every write the headers miss.
+func state(root *os.Root, stat bool) (string, error) {
 	var out []byte
 	for _, part := range []struct {
 		name string
 		size int
 	}{{database, 100}, {database + "-wal", 32}} {
-		file, err := s.root.Open(part.name)
+		file, err := root.Open(part.name)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
@@ -134,6 +146,9 @@ func (s *source) headers() (string, error) {
 		info, err := file.Stat()
 		if err == nil && !info.Mode().IsRegular() {
 			err = fmt.Errorf("legacy %s must be a regular file", part.name)
+		}
+		if err == nil && stat {
+			out = fmt.Appendf(out, "%d %d ", info.Size(), info.ModTime().UnixNano())
 		}
 		header := make([]byte, part.size)
 		if err == nil {

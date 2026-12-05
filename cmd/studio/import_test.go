@@ -261,7 +261,7 @@ legacy: {source: %q, interval: 1h}
 				t.Fatal(err)
 			}
 			if !status.Running && status.Last != nil && status.Last.FinishedAt > after {
-				if status.Last.Outcome != "succeeded" {
+				if status.Last.Outcome == "failed" {
 					t.Fatalf("legacy sync failed: %+v", status.Last)
 				}
 				return *status.Last
@@ -341,7 +341,7 @@ legacy: {source: %q, interval: 1h}
 
 	call("POST", "/api/admin/legacy-sync", 202)
 	third := finished(second.FinishedAt)
-	if again := gallery(""); len(again) != 2 || again[0].ID != base.ID || again[1].ID != items[1].ID || ffmpegCalls() != 2 || third.Stats.Removed != 0 {
+	if again := gallery(""); len(again) != 2 || again[0].ID != base.ID || again[1].ID != items[1].ID || ffmpegCalls() != 2 || third.Outcome != "unchanged" {
 		t.Fatalf("unchanged sync: %+v %+v, %d thumbnails", third.Stats, again, ffmpegCalls())
 	}
 
