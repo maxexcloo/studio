@@ -141,6 +141,9 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	c := cards[0]
 	mediaID := c.Jobs[0].MediaIDs[0]
 	request(t, f, "GET", fmt.Sprintf("/api/media/%d/file", mediaID), "", nil, 200).Body.Close()
+	if origin := readJSON[struct{ Origin string }](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", mediaID), "", nil, 200)).Origin; origin != "dream" {
+		t.Fatalf("Dream result origin %q", origin)
+	}
 	if list := readJSON[pages[json.RawMessage]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 1 {
 		t.Fatal("undecided Dream results entered the gallery")
 	}

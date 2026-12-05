@@ -773,7 +773,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if err != nil {
 			return nil, "", fmt.Errorf("encode Dream input: %w", err)
 		}
-		job := store.Job{Kind: kind, Model: memberModel, Request: request, ParentID: c.SourceID, StagedSet: stagedSet(c.ID)}
+		job := store.Job{Kind: kind, Model: memberModel, Request: request, ParentID: c.SourceID, StagedSet: stagedSet(c.ID), Origin: "dream"}
 		if p != nil {
 			if job, err = s.constrain(ctx, a, job, *p, i); err != nil {
 				return nil, "", err

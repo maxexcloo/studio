@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"strings"
 	"time"
 )
 
@@ -62,9 +61,6 @@ func scanMedia(row scanner) (Media, error) {
 
 func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 	m.CreatedAt = time.Now().UnixMilli()
-	if m.Origin == "" && strings.HasPrefix(m.SetID, "dream:") {
-		m.Origin = "dream"
-	}
 	m.Tags = []string{}
 	columns, values := "", ""
 	args := []any{m.AccountID, m.Kind, m.Path, m.Width, m.Height, m.Duration, m.MIME, m.Prompt, m.Model,
