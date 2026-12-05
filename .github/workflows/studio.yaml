@@ -259,12 +259,14 @@ jobs:
               -f head=studio-next-release -f base=main --jq .number)"
           fi
           gh pr merge "$pr" --repo "$repo" --auto --squash
-          # kubelab requires an up-to-date branch, so keep this one current until it merges.
+          # kubelab requires an up-to-date branch, so keep this one current, and merge it as soon as
+          # Check passes rather than waiting for auto-merge.
           for _ in {1..200}; do
             case "$(gh pr view "$pr" --repo "$repo" --json mergeStateStatus,state --jq '.state + " " + .mergeStateStatus')" in
               MERGED*) exit 0 ;;
               CLOSED*) echo "::error::kubelab#$pr was closed."; exit 1 ;;
               *BEHIND) gh pr update-branch "$pr" --repo "$repo" || [[ "$(gh pr view "$pr" --repo "$repo" --json state --jq .state)" == MERGED ]] ;;
+              *CLEAN) gh pr merge "$pr" --repo "$repo" --squash || true ;;
             esac
             sleep 5
           done
