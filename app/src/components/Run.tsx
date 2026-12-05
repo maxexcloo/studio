@@ -163,6 +163,8 @@ export function Run({ entry, held, lead, name, onHold }: RunProps) {
           <Text numberOfLines={1} style={styles.meta}>
             {caption(entry, name, held)}
           </Text>
+          {/* Studio ran the job somewhere else, such as locally once the cloud limit was reached. */}
+          {job.fallback && <Caption text={job.fallback} />}
         </View>
         {phase === "queued" && (
           <Button

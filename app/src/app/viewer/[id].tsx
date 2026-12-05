@@ -30,12 +30,20 @@ const SETTINGS: [string, string][] = [
   ["seed", "Seed"],
 ];
 
+/** Where a run that left its first model went instead, such as a cloud limit sending it local. */
+function fallbackOf(params: Record<string, JSONValue>) {
+  const from = params.fallbackFrom;
+  if (!from || typeof from !== "object" || Array.isArray(from)) return "";
+  return typeof from.message === "string" ? from.message : "";
+}
+
 function Details({ item }: { item: MediaItem }) {
   const params = (item.params ?? {}) as Record<string, JSONValue>;
   const rows: [string, string][] = [
     ["Prompt", item.prompt],
     ["Made", `${timeLabel(item.createdAt)}, ${dayLabel(item.createdAt)}`],
     ["Model", item.model],
+    ["Fallback", fallbackOf(params)],
     ["Dimensions", `${item.width} × ${item.height}`],
     ...SETTINGS.flatMap(([key, label]): [string, string][] =>
       params[key] === undefined || params[key] === "" ? [] : [[label, String(params[key])]],
