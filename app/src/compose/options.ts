@@ -1,19 +1,15 @@
+import type { JSONValue } from "studio-web/types";
+
 // The composer's options form: everything without a chip, in one list of field descriptors that
 // both platforms render. Model, count, size, references and LoRAs live on their chips.
 import type { Profile } from "@/data/models";
-import {
-  applyPreset,
-  type Compose,
-  resetSettings,
-  setSettings,
-  type Settings,
-  valueOf,
-} from "@/state/compose";
+import { type Compose, setSettings, type Settings, valueOf } from "@/state/compose";
 import type { LastChange } from "@/state/undo";
 import type { Field, FormSection } from "@/ui/types";
 
 import { changeFields } from "./changes";
 import { compareFields } from "./compare";
+import { presetFields } from "./presets";
 import { sizeLabel } from "./size";
 
 type Context = {
@@ -28,7 +24,9 @@ type Context = {
   last: LastChange | null;
   profile: Profile;
   profiles: Profile[];
-  savePreset?: () => void;
+  /** The parts a new preset holds. */
+  presetParts: Parameters<typeof presetFields>[0]["chosen"];
+  savePreset?: (data: Record<string, JSONValue>) => void;
   setAskText: (text: string) => void;
   state: Compose;
 };
@@ -84,6 +82,7 @@ export function composerSections(context: Context): FormSection[] {
     estimate,
     last,
     profile,
+    presetParts,
     profiles,
     savePreset,
     setAskText,
@@ -167,33 +166,11 @@ export function composerSections(context: Context): FormSection[] {
     title: "Compare",
   });
 
-  const presets: Field[] = profile.presets.length
-    ? [
-        {
-          id: "preset",
-          kind: "choice",
-          label: "Preset",
-          onChange: (id) => {
-            const preset = profile.presets.find((each) => each.id === id);
-            if (preset) applyPreset(preset.id, preset.data);
-            else resetSettings();
-          },
-          options: [
-            { label: "None", value: "none" },
-            ...profile.presets.map((preset) => ({ label: preset.name, value: preset.id })),
-          ],
-          style: "menu",
-          value: state.preset ?? "none",
-        },
-      ]
-    : [];
-  if (savePreset)
-    presets.push({
-      action: { icon: "bookmark", key: "save", onPress: savePreset, title: "Save as Preset" },
-      id: "save-preset",
-      kind: "button",
-    });
-  add({ fields: presets, id: "presets", title: "Presets" });
+  add({
+    fields: presetFields({ chosen: presetParts, profile, save: savePreset, state }),
+    id: "presets",
+    title: "Presets",
+  });
 
   add({
     fields: changeFields({ askText, busy, change, last, setAskText }),

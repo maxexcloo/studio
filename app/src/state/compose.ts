@@ -153,13 +153,25 @@ export const removeReference = (id: number) =>
     referenceIds: (store.get().settings.referenceIds ?? []).filter((each) => each !== id),
   });
 
-/** A Library preset: its model and the fields it sets. */
+/**
+ * A Library preset: its model and the fields it holds. A preset saved with parts sets only those and
+ * keeps the rest; one without replaces every setting, as presets saved before parts did.
+ */
 export function applyPreset(id: string, data: JSONValue) {
-  const { model, ...fields } = (data ?? {}) as Record<string, JSONValue>;
+  const {
+    model,
+    parts,
+    prompt,
+    family: _family,
+    ...fields
+  } = (data ?? {}) as Record<string, JSONValue>;
+  const current = store.get();
+  const partial = Array.isArray(parts);
   update({
-    model: typeof model === "string" ? model : store.get().model,
+    model: typeof model === "string" ? model : current.model,
     preset: id,
-    settings: fields as Partial<Settings>,
+    prompt: typeof prompt === "string" ? prompt : current.prompt,
+    settings: (partial ? { ...current.settings, ...fields } : fields) as Partial<Settings>,
   });
 }
 

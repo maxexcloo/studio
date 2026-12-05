@@ -4,7 +4,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, useMediaList, useSubmitJob } from "studio-web";
-import type { JSONValue } from "studio-web/types";
 
 import {
   savePreset,
@@ -46,6 +45,7 @@ import {
 } from "./ideas";
 import { loraActions } from "./loras";
 import { composerSections } from "./options";
+import { usePresetParts } from "./presets";
 import { recentMenu } from "./recent";
 import { referenceActions, referenceLabel } from "./referenceChip";
 import { uploadFiles } from "./upload";
@@ -75,6 +75,7 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
   });
   const [askText, setAskText] = useState("");
   const last = useLastChange();
+  const presetParts = usePresetParts();
   const bodies = jobBodies(state, profiles);
   const estimate = useEstimate(bodies[0]);
   const blocker = useBlocker(bodies[0]);
@@ -160,12 +161,13 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
           last,
           profile,
           profiles,
+          presetParts,
           savePreset: access.library
-            ? () =>
+            ? (data) =>
                 void savePreset(
                   `${profile.name} Preset ${profile.presets.length + 1}`,
                   profile.id,
-                  state.settings as Record<string, JSONValue>,
+                  data,
                 ).catch((error: Error) => notify(error.message, "warning"))
             : undefined,
           setAskText,
