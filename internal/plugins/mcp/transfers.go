@@ -55,24 +55,23 @@ func (s *service) export(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ids := strings.Split(object, ",")
-	if len(ids) == 0 || len(ids) > 50 {
+	var ids []int64
+	for _, value := range strings.Split(object, ",") {
+		id, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		ids = append(ids, id)
+	}
+	if !store.ValidSelection(ids) {
 		http.NotFound(w, r)
 		return
 	}
-	items := make([]store.Media, 0, len(ids))
-	for _, value := range ids {
-		id, err := strconv.ParseInt(value, 10, 64)
-		if err != nil || id <= 0 {
-			http.NotFound(w, r)
-			return
-		}
-		item, err := s.Store.Media(r.Context(), account, id)
-		if err != nil || item.DeletedAt != nil || item.Hidden {
-			http.NotFound(w, r)
-			return
-		}
-		items = append(items, item)
+	items, err := s.Store.VisibleMedia(r.Context(), account, ids)
+	if err != nil {
+		http.NotFound(w, r)
+		return
 	}
 	s.Media.Export(r.Context(), w, items)
 }

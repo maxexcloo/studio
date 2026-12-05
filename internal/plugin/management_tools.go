@@ -3,7 +3,6 @@ package plugin
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"net/url"
@@ -27,8 +26,8 @@ func (s Services) managementTools() map[string]Tool {
 		"list_sets":   {Description: "List collections of results from the same generation.", InputSchema: empty, Call: s.listSets},
 		"review_media": {Mutates: true, Description: "Review one gallery item or record an issue with it.", InputSchema: schemaFor(
 			`"id":{"type":"integer"},"review":{"enum":["pending","reviewed","reported"]},"note":{"type":"string"}`, `"id","review"`), Call: s.reviewMedia},
-		"export_media": {Description: "Export up to 50 of your gallery items.", InputSchema: schemaFor(
-			`"ids":{"type":"array","maxItems":50,"items":{"type":"integer"}}`, `"ids"`), Call: s.exportTool},
+		"export_media": {Description: fmt.Sprintf("Export up to %d of your gallery items.", store.MaxSelection), InputSchema: schemaFor(
+			fmt.Sprintf(`"ids":{"type":"array","maxItems":%d,"items":{"type":"integer"}}`, store.MaxSelection), `"ids"`), Call: s.exportTool},
 		"list_accounts":      {Description: "Read users, group grants and default access policy as a Studio administrator.", InputSchema: empty, Call: s.accountTool},
 		"list_gallery_views": {Description: "List your saved gallery filters.", InputSchema: empty, Call: s.listViews},
 		"read_preferences":   {Description: "Read your Studio preferences.", InputSchema: empty, Call: s.readPreferences},
@@ -102,26 +101,18 @@ func (s Services) reviewMedia(ctx context.Context, a store.Account, raw json.Raw
 
 func (s Services) exportTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct{ IDs []int64 }
-	if json.Unmarshal(raw, &args) != nil || len(args.IDs) < 1 || len(args.IDs) > 50 {
+	if json.Unmarshal(raw, &args) != nil || !store.ValidSelection(args.IDs) {
 		return nil, ErrToolArguments
 	}
-	links := make([]any, 0, len(args.IDs))
-	ids := make([]string, 0, len(args.IDs))
-	seen := map[int64]bool{}
-	for _, id := range args.IDs {
-		if id <= 0 || seen[id] {
-			return nil, ErrToolArguments
-		}
-		seen[id] = true
-		item, err := s.Store.Media(ctx, a.ID, id)
-		if err != nil {
-			return nil, err
-		}
-		if item.DeletedAt != nil || item.Hidden {
-			return nil, errors.New("media is unavailable")
-		}
+	items, err := s.Store.VisibleMedia(ctx, a.ID, args.IDs)
+	if err != nil {
+		return nil, err
+	}
+	links := make([]any, 0, len(items))
+	ids := make([]string, 0, len(items))
+	for _, item := range items {
 		links = append(links, mediaResult(item))
-		ids = append(ids, strconv.FormatInt(id, 10))
+		ids = append(ids, strconv.FormatInt(item.ID, 10))
 	}
 	return map[string]any{"items": links, "archive": fmt.Sprintf("/api/gallery/export?ids=%s", url.QueryEscape(strings.Join(ids, ",")))}, nil
 }

@@ -23,21 +23,12 @@ func (a API) export(w http.ResponseWriter, r *http.Request, session auth.Session
 	} else if !decode(w, r, &form) {
 		return
 	}
-	if !selection(form.IDs) {
+	if !store.ValidSelection(form.IDs) {
 		problem(w, 400, "Choose up to 100 unique media IDs")
 		return
 	}
-	items := make([]store.Media, 0, len(form.IDs))
-	for _, id := range form.IDs {
-		m, err := a.DB.Media(r.Context(), session.Account.ID, id)
-		if !lookup(w, err) {
-			return
-		}
-		if m.DeletedAt != nil || m.Hidden {
-			problem(w, 404, "Item not found")
-			return
-		}
-		items = append(items, m)
+	items, err := a.DB.VisibleMedia(r.Context(), session.Account.ID, form.IDs)
+	if lookup(w, err) {
+		a.Media.Export(r.Context(), w, items)
 	}
-	a.Media.Export(r.Context(), w, items)
 }

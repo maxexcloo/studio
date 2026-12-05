@@ -104,7 +104,7 @@ func (a API) recreateMedia(w http.ResponseWriter, r *http.Request, session auth.
 	if !decode(w, r, &form) {
 		return
 	}
-	if !selection(form.IDs) || len(form.IDs) > 16 || form.Prompt != nil && len(*form.Prompt) > 16384 {
+	if !store.ValidSelection(form.IDs) || len(form.IDs) > 16 || form.Prompt != nil && len(*form.Prompt) > 16384 {
 		problem(w, 400, "Choose up to 16 unique media IDs and a valid prompt")
 		return
 	}

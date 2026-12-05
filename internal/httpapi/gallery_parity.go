@@ -82,20 +82,6 @@ type mediaSelection struct {
 	IDs []int64 `json:"ids"`
 }
 
-func selection(ids []int64) bool {
-	if len(ids) == 0 || len(ids) > 100 {
-		return false
-	}
-	seen := map[int64]bool{}
-	for _, id := range ids {
-		if id <= 0 || seen[id] {
-			return false
-		}
-		seen[id] = true
-	}
-	return true
-}
-
 type bulkResult struct {
 	ID    int64  `json:"id"`
 	Error string `json:"error,omitempty"`
@@ -109,7 +95,7 @@ func (a API) bulkMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 	if !decode(w, r, &form) {
 		return
 	}
-	if !selection(form.IDs) || !slices.Contains([]string{"trash", "restore", "purge"}, form.Action) {
+	if !store.ValidSelection(form.IDs) || !slices.Contains([]string{"trash", "restore", "purge"}, form.Action) {
 		problem(w, 400, "Choose up to 100 unique media IDs and a bulk action")
 		return
 	}
@@ -160,7 +146,7 @@ func (a API) collections(w http.ResponseWriter, r *http.Request, session auth.Se
 		}
 		form.Name = strings.TrimSpace(form.Name)
 		if form.Name == "" || len(form.Name) > 120 || len(key) > 128 ||
-			form.MediaIDs != nil && len(*form.MediaIDs) > 0 && !selection(*form.MediaIDs) {
+			form.MediaIDs != nil && len(*form.MediaIDs) > 0 && !store.ValidSelection(*form.MediaIDs) {
 			problem(w, 400, "Provide a collection name and up to 100 unique media IDs")
 			return
 		}

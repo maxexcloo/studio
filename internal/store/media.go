@@ -68,6 +68,40 @@ func (s *Store) Media(ctx context.Context, account, id int64) (Media, error) {
 	return scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id = ? AND id = ?", account, id))
 }
 
+// MaxSelection caps the media one request may select.
+const MaxSelection = 100
+
+// ValidSelection reports whether ids holds 1 to MaxSelection unique positive IDs.
+func ValidSelection(ids []int64) bool {
+	if len(ids) == 0 || len(ids) > MaxSelection {
+		return false
+	}
+	seen := map[int64]bool{}
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
+}
+
+// VisibleMedia reads the account's selected media and fails with sql.ErrNoRows if any is missing, trashed or hidden.
+func (s *Store) VisibleMedia(ctx context.Context, account int64, ids []int64) ([]Media, error) {
+	items := make([]Media, 0, len(ids))
+	for _, id := range ids {
+		m, err := s.Media(ctx, account, id)
+		if err == nil && (m.DeletedAt != nil || m.Hidden) {
+			err = sql.ErrNoRows
+		}
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, m)
+	}
+	return items, nil
+}
+
 func (s *Store) TrashMedia(ctx context.Context, account, id int64) (Media, error) {
 	return scanMedia(s.write.QueryRowContext(ctx, "UPDATE media SET deleted_at = ? WHERE account_id = ? AND id = ? AND deleted_at IS NULL RETURNING "+mediaColumns,
 		time.Now().UnixMilli(), account, id))
