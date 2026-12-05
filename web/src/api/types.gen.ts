@@ -908,6 +908,14 @@ export interface StudioRoutes {
     response: RedditPost;
     transport: "json";
   };
+  "GET /api/plugins/reddit/redlib": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: RedditRedlib;
+    transport: "json";
+  };
   "GET /api/plugins/reddit/resolve": {
     params: Record<string, never>;
     query: { "url"?: string; };
@@ -2485,6 +2493,8 @@ export type RedditFeed = { "id": string; "name": string; "subreddits": Array<str
 export type RedditFeedInput = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
 
 export type RedditPost = { "author": string; "createdAt": number; "id": string; "media": Array<RedditAsset> | null; "nsfw": boolean; "subreddit": string; "title": string; "url": string; };
+
+export type RedditRedlib = { "redlibEmbedUrl"?: string; "redlibUrl"?: string; };
 
 export type RedditSubredditState = "available" | "banned" | "missing" | "private" | "quarantined" | "rate-limited" | "restricted" | "unauthorised" | "unavailable" | "unknown";
 

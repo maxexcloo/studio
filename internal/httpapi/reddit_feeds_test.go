@@ -55,8 +55,13 @@ func TestRedditFeedsAndSubredditStatus(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"reddit": reddit.Plugin{}},
-		map[string]config.Plugin{"reddit": {Enabled: true, Settings: map[string]any{"url": upstream.URL}}})
+		map[string]config.Plugin{"reddit": {Enabled: true, Settings: map[string]any{"url": upstream.URL,
+			"redlib-embed-url": "https://redlib.example/r/pics", "redlib-url": "https://reddit.example/"}}})
 	const r = "/api/plugins/reddit"
+	if site := readJSON[map[string]string](t, request(t, f, "GET", r+"/redlib", "", nil, 200)); site["redlibEmbedUrl"] != "https://redlib.example" ||
+		site["redlibUrl"] != "https://reddit.example" {
+		t.Fatalf("Redlib origins not exposed: %v", site)
+	}
 	request(t, f, "PUT", r+"/feeds", `{"feeds":[{"id":"bad","name":"Bad","subreddits":["ok_name"],"user":"someone"}]}`, nil, 400).Body.Close()
 	saved := readJSON[struct {
 		Items []struct {

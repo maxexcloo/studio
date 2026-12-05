@@ -32,8 +32,15 @@ type service struct {
 	plugin.Services
 	client      *remote.Client
 	hosts       []string
+	redlib      redlib
 	visionModel string
 	statuses    *statusCache
+}
+
+// redlib names the Redlib site Import embeds and the address it links to, as origins.
+type redlib struct {
+	EmbedURL string `json:"redlibEmbedUrl,omitempty"`
+	URL      string `json:"redlibUrl,omitempty"`
 }
 
 var community = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
@@ -46,9 +53,21 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Token       string   `yaml:"api-token-env"`
 		Hosts       []string `yaml:"media-hosts"`
 		VisionModel string   `yaml:"vision-model"`
+		RedlibEmbed string   `yaml:"redlib-embed-url"`
+		Redlib      string   `yaml:"redlib-url"`
 	}
 	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
+	}
+	for name, value := range map[string]*string{"redlib-embed-url": &cfg.RedlibEmbed, "redlib-url": &cfg.Redlib} {
+		if *value == "" {
+			continue
+		}
+		u, err := url.Parse(*value)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return plugin.Contribution{}, fmt.Errorf("%s must be an http or https URL", name)
+		}
+		*value = u.Scheme + "://" + u.Host
 	}
 	var token string
 	if cfg.Token != "" {
@@ -65,7 +84,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if deps.Media == nil {
 		return plugin.Contribution{}, fmt.Errorf("Reddit requires the media store")
 	}
-	s := &service{Services: deps, client: client, visionModel: cfg.VisionModel, statuses: &statusCache{entries: map[string]statusEntry{}},
+	s := &service{Services: deps, client: client, redlib: redlib{cfg.RedlibEmbed, cfg.Redlib}, visionModel: cfg.VisionModel, statuses: &statusCache{entries: map[string]statusEntry{}},
 		hosts: append([]string{"i.redd.it", "v.redd.it", "preview.redd.it", "external-preview.redd.it"}, cfg.Hosts...)}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed"}, Routes: []plugin.Route{
@@ -73,6 +92,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		{Method: "GET", Path: "/subreddits/{name}/status", Handler: s.status},
 		{Method: "GET", Path: "/feeds", Handler: s.listFeeds}, {Method: "PUT", Path: "/feeds", Handler: s.saveFeeds},
 		{Method: "DELETE", Path: "/feeds/{id}", Handler: s.deleteFeed}, {Method: "GET", Path: "/feeds/{id}/posts", Handler: s.feedPosts},
+		{Method: "GET", Path: "/redlib", Handler: func(w http.ResponseWriter, _ *http.Request, _ store.Account) {
+			plugin.JSON(w, 200, s.redlib)
+		}},
 		{Method: "GET", Path: "/search", Handler: s.search},
 		{Method: "GET", Path: "/posts/{id}", Handler: s.postDetail},
 		{Method: "GET", Path: "/resolve", Handler: s.resolve},
