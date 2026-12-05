@@ -98,8 +98,11 @@ func Load() (Config, error) {
 		return c, fmt.Errorf("auth.mode: expected single-user or oidc")
 	}
 	if apns := c.Push.APNS; apns != nil {
+		if apns.Environment != "sandbox" && apns.Environment != "production" {
+			return c, fmt.Errorf("push.apns.environment: expected sandbox or production")
+		}
 		fields = append(fields, field{"push.apns.team-id", apns.TeamID}, field{"push.apns.key-id", apns.KeyID},
-			field{"push.apns.topic", apns.Topic}, field{"push.apns.environment", apns.Environment},
+			field{"push.apns.topic", apns.Topic},
 			field{"push.apns.key-env", apns.KeyEnv})
 	}
 	for _, field := range fields {
