@@ -1,9 +1,7 @@
-// The four spaces in a native pager (react-native-pager-view) under one shared navigation bar: a
-// segmented control in the centre switches them, Chats leads and Library and Settings trail as
+// The four spaces in a native pager (react-native-pager-view) under one shared navigation bar: the
+// SpaceSwitcher in the centre switches them, Chats leads and Library and Settings trail as
 // pushed pages. The open space adds its search and one menu; selecting adds a bottom toolbar. Over
 // Dream's always-dark stage the bar and status bar turn dark.
-import { Host, Image, Picker } from "@expo/ui/swift-ui";
-import { accessibilityLabel, pickerStyle, tag, tint } from "@expo/ui/swift-ui/modifiers";
 import { router, Stack } from "expo-router";
 import { useTabsWithTriggers } from "expo-router/ui";
 import { StatusBar } from "expo-status-bar";
@@ -14,9 +12,9 @@ import PagerView from "react-native-pager-view";
 import { colours } from "@/theme";
 
 import { useBar } from "./bars";
-import { useTints } from "./Button";
 import { tap } from "./feedback";
 import { symbols } from "./icons";
+import { badgeLabel, SpaceSwitcher } from "./SpaceSwitcher";
 import { ToolbarItems } from "./ToolbarItems";
 import type { Action, Space, SpacesProps, ToolbarProps } from "./types";
 import { useSpaces } from "./useSpaces";
@@ -36,14 +34,6 @@ function menuActions(bar: ToolbarProps): Action[] {
   return [...(bar.actions ?? []), ...choices, ...(bar.filter?.actions ?? [])];
 }
 
-/** "Dream, 3 new" for VoiceOver; the native segmented control has no badges of its own. */
-const badgeLabel = (label: string, badge: Space["badge"]) =>
-  badge === undefined || badge === 0
-    ? label
-    : badge === "dot"
-      ? `${label}, new`
-      : `${label}, ${badge} new`;
-
 /** A pushed space in the bar: its symbol, tinted by its tone, with the system's badge. */
 function SpaceButton({ space }: { space: Space }) {
   const badge = space.badge === "dot" ? " " : space.badge ? String(space.badge) : undefined;
@@ -56,28 +46,6 @@ function SpaceButton({ space }: { space: Space }) {
       <Stack.Toolbar.Icon sf={symbols[space.icon]} />
       {badge !== undefined && <Stack.Toolbar.Badge>{badge}</Stack.Toolbar.Badge>}
     </Stack.Toolbar.Button>
-  );
-}
-
-function Switcher({ focused, main }: { focused?: string; main: Space[] }) {
-  // VoiceOver reads each symbol segment by its space's name.
-  const tints = useTints();
-  return (
-    <Host matchContents>
-      <Picker
-        modifiers={[pickerStyle("segmented"), tint(tints.accent)]}
-        onSelectionChange={(name: string) => go(name)}
-        selection={focused ?? ""}
-      >
-        {main.map((space) => (
-          <Image
-            key={space.name}
-            modifiers={[tag(space.name), accessibilityLabel(badgeLabel(space.title, space.badge))]}
-            systemName={symbols[space.icon]}
-          />
-        ))}
-      </Picker>
-    </Host>
   );
 }
 
@@ -126,7 +94,7 @@ export function Spaces({ spaces: all }: SpacesProps) {
           headerShown: true,
           headerBlurEffect: dream ? "systemChromeMaterialDark" : undefined,
           headerTintColor: dream ? "white" : undefined,
-          headerTitle: () => <Switcher focused={focused} main={spaces} />,
+          headerTitle: () => <SpaceSwitcher onChange={go} spaces={spaces} value={focused} />,
           title: spaces[index]?.title ?? "",
         }}
       />
