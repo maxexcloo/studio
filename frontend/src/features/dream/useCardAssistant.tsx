@@ -2,7 +2,10 @@ import { useState } from "react";
 
 import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
+import { comparisonDraft } from "../compare/compareDraft";
+import { useAccess } from "../generation/composer/access";
 import { CustomDialog } from "../generation/CustomDialog";
+import { useStageDraft } from "../generation/openComposer";
 import type { DeckCard } from "./deck";
 import { DeckAssistant } from "./DeckActions";
 import { DreamAsk } from "./DreamAsk";
@@ -13,7 +16,8 @@ const questions = ["Why This Card?", "What Would Make It Better?"];
 
 /**
  * The top card's AI control: the gallery's Edit and Recreate for the result shown, then questions
- * about a Dream card, and for a single result More Like This and Variations, which keep it.
+ * about a Dream card, for a single result More Like This and Variations, which keep it, and for
+ * a comparison of images Edit Comparison, which stages its sides in the composer.
  */
 export function useCardAssistant(
   card: DeckCard | undefined,
@@ -24,6 +28,10 @@ export function useCardAssistant(
   const [custom, setCustom] = useState<string>();
   const dream = card?.card;
   const single = card?.kind === "dream";
+  const compare = useAccess().compare;
+  const stage = useStageDraft();
+  const sides = card?.kind === "pair" ? card.members.map(({ media }) => media) : [];
+  const comparable = compare && sides.length > 1 && sides.every((each) => each.kind === "image");
   const actions: Action[] = dream
     ? [
         ...questions.map((question) => ({
@@ -55,6 +63,26 @@ export function useCardAssistant(
                 label: `${variationCount} Variations`,
                 icon: icons.recreate,
                 onClick: () => act("variations"),
+              },
+            ]
+          : []),
+        ...(comparable
+          ? [
+              {
+                id: "edit-comparison",
+                label: "Edit Comparison",
+                icon: icons.compare,
+                onClick: () =>
+                  stage(
+                    comparisonDraft({
+                      prompt: sides[0]!.prompt,
+                      variants: sides.map((each) => ({
+                        kind: each.kind,
+                        model: each.model,
+                        settings: { ...(each.params as object), prompt: each.prompt },
+                      })),
+                    }),
+                  ),
               },
             ]
           : []),
