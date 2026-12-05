@@ -43,7 +43,7 @@ export function addPreview(client: QueryClient, partial: StudioEventMap["job.par
   const url = `${partial.url}?step=${partial.step}`;
   client.setQueryData<Previews>(keys.previews, (previews) => {
     const others = (previews?.[id] ?? []).filter((preview) => preview.index !== partial.index);
-    const outputs = [...others, { ...partial, url }].toSorted((a, b) => a.index - b.index);
+    const outputs = [...others, { ...partial, url }].sort((a, b) => a.index - b.index);
     return { ...previews, [id]: outputs };
   });
 }
