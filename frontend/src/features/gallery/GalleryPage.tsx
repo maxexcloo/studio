@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import { type Location, Navigate, useLocation, useNavigate } from "react-router";
 import { queries } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { lazyLoaded } from "../../ui/lazyLoaded";
 import { failure } from "../../ui/notify";
+import { OpenMediaProvider } from "../../ui/SharedMedia";
 import { ComposerDock } from "../generation/ComposerDock";
 import type { OpenComposerState } from "../generation/openComposer";
 import { GalleryList } from "./GalleryList";
@@ -172,6 +173,10 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const listed = itemId ? listing.items.find((item) => item.id === itemId) : undefined;
   const linked = useQuery({ ...queries.item(itemId), enabled: Boolean(itemId && !listed) });
   const shown = listed ?? (itemId ? linked.data : undefined);
+  // The viewer claims the tile's media in a transition after it opens, and gives it back as it
+  // closes, so the two share it; paging shows the next item at once.
+  const opened = useDeferredValue(shown);
+  const viewed = shown ?? opened;
   const openItem = useCallback(
     (item: StoreMedia) => {
       setFocusKey(null);
@@ -219,7 +224,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     />
   );
   return (
-    <>
+    <OpenMediaProvider value={opened && viewed ? String(viewed.id) : null}>
       {route === "sets" ? (
         <Suspense fallback={null}>
           <GallerySets
@@ -246,10 +251,10 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
         />
       )}
       {views.dialogs}
-      {shown && (
+      {viewed && (
         <MediaViewer
           quiet
-          item={shown}
+          item={viewed}
           items={listing.items}
           navigate={showItem}
           follow={openItem}
@@ -257,6 +262,6 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
           close={closeViewer}
         />
       )}
-    </>
+    </OpenMediaProvider>
   );
 }

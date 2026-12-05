@@ -136,3 +136,21 @@ select {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Media shared between a tile and the viewer (ui/SharedMedia.tsx) moves and fades at the motion
+   speed, each side kept whole within the moving frame, while the page around it changes at once. */
+::view-transition-group(.studio-media),
+::view-transition-old(.studio-media),
+::view-transition-new(.studio-media) {
+  animation-duration: var(--studio-motion-duration);
+  animation-timing-function: var(--studio-ease-enter);
+}
+::view-transition-old(.studio-media),
+::view-transition-new(.studio-media) {
+  height: 100%;
+  object-fit: contain;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
