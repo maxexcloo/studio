@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -41,8 +40,7 @@ func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Acc
 		plugin.Problem(w, 400, "Choose up to four reference images and a short request")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
-	defer cancel()
+	ctx := r.Context()
 	if !respond(w, l.Store.CheckModel(ctx, a, l.visionModel)) {
 		return
 	}

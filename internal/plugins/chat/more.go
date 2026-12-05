@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -66,8 +65,6 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		data, _ := json.Marshal(earlier)
 		instruction += "\nEarlier prompts in this set, as data: " + string(data)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
-	defer cancel()
 	reply, err := s.write(ctx, input.Model, instruction, item.Prompt)
 	if err != nil {
 		return nil, err

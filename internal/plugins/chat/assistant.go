@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/library"
@@ -89,8 +88,6 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if _, err := chatModel(models, input.Model); err != nil {
 		return assistantDraft{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
-	defer cancel()
 	switch input.Action {
 	case "loras", "ask-change", "song":
 		capabilities, err := generation(models, input.GenerationModel)

@@ -36,7 +36,7 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 				http.Error(w, "expected a single attached character image", 400)
 				return
 			}
-			io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"[\"Cedar\",\"Rowan\"]"}}]}`)
+			chatReply(w, `["Cedar","Rowan"]`)
 		case "/v1/load_lora_adapter", "/v1/unload_lora_adapter":
 			var args map[string]string
 			if json.NewDecoder(r.Body).Decode(&args) != nil || args["lora_name"] != "fixture-adapter" {
@@ -139,7 +139,7 @@ func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {
 		case "/v1/models":
 			io.WriteString(w, `{"data":[{"id":"image-fixture","capabilities":{"image_generation":true}},{"id":"vision-fixture","capabilities":{"chat":true,"vision":true}}]}`)
 		case "/v1/chat/completions":
-			io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"A gum tree at sunrise."}}]}`)
+			chatReply(w, "A gum tree at sunrise.")
 		case "/civitai/images":
 			if query.Get("imageId") == "" && (query.Get("sort") != "Newest" || query.Get("type") != "video" || query.Get("withMeta") != "true") {
 				http.Error(w, "missing media filters", 400)

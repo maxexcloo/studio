@@ -17,6 +17,9 @@ import (
 type Client struct {
 	url, key string
 	http     *http.Client
+	// Silence is how long a chat stream may send nothing, Radiance's keepalives while it loads the
+	// model included, before Studio gives up on it.
+	Silence time.Duration
 	// down is set when Radiance could not be reached or answered 5xx, as it does through the proxy
 	// while restarting, so the next other answer counts as a reconnect.
 	down        atomic.Bool
@@ -31,7 +34,7 @@ func New(origin, key string) *Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.ResponseHeaderTimeout = 2 * time.Minute
 	return &Client{
-		url: strings.TrimRight(origin, "/"), key: key,
+		url: strings.TrimRight(origin, "/"), key: key, Silence: 45 * time.Second,
 		http: &http.Client{
 			Transport:     transport,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },

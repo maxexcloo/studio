@@ -308,3 +308,18 @@ func TestPromptAssistantKeepsToWhatTheModelTakes(t *testing.T) {
 		t.Fatal("the song guide returned no text")
 	}
 }
+
+func TestPromptAssistantWaitsForAColdChatModel(t *testing.T) {
+	upstream := httptest.NewServer(radiancefake.Cold(200*time.Millisecond, 10*time.Millisecond))
+	defer upstream.Close()
+	f := libraryStudio(t, upstream.URL)
+	events := stream(t, f, "")
+	draft := readJSON[struct{ Text string }](t, request(t, f, "POST", "/api/plugins/chat/assistant",
+		`{"action":"rewrite","model":"fixture-chat","prompt":"fixture:reply A gum tree at dawn."}`, nil, 200))
+	if draft.Text != "A gum tree at dawn." {
+		t.Fatalf("assistant reply after the load: %+v", draft)
+	}
+	if loading := eventOf(t, events, "model.loading"); string(loading.data) != `{"model":"fixture-chat"}` {
+		t.Fatalf("loading event: %s", loading.data)
+	}
+}

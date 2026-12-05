@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 )
 
 type ChatFunction struct {
@@ -42,7 +43,6 @@ type ToolDefinition struct {
 }
 
 func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
-	var reply ChatMessage
 	wire := make([]any, len(messages))
 	for i, m := range messages {
 		wire[i] = m
@@ -62,11 +62,46 @@ func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage,
 		Max      int        `json:"max_completion_tokens"`
 	}{model, wire, tools, true, 4096})
 	if err != nil {
-		return reply, err
+		return ChatMessage{}, err
 	}
+	return c.stream(ctx, payload, delta)
+}
+
+// WithLoading has chat calls made with ctx call loading, once per call, with the model Radiance
+// reports it is loading for them.
+func WithLoading(ctx context.Context, loading func(model string)) context.Context {
+	return context.WithValue(ctx, loadingKey{}, loading)
+}
+
+// Loading returns the hook WithLoading set on ctx, or nil.
+func Loading(ctx context.Context) func(model string) {
+	loading, _ := ctx.Value(loadingKey{}).(func(string))
+	return loading
+}
+
+type loadingKey struct{}
+
+var errSilent = errors.New("Radiance stopped answering")
+
+// stream posts a streamed chat completion and reads its reply. Radiance answers a stream for a
+// model that isn't open at once, with a keepalive comment while it loads the model and its own
+// load timeout bounding the wait, so the only time limit here is on silence.
+func (c *Client) stream(ctx context.Context, payload []byte, delta func(string)) (ChatMessage, error) {
+	var reply ChatMessage
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	quiet := time.AfterFunc(c.Silence, func() { cancel(errSilent) })
+	defer quiet.Stop()
+	silent := func(err error) error {
+		if errors.Is(context.Cause(ctx), errSilent) {
+			return errSilent
+		}
+		return err
+	}
+	loading := Loading(ctx)
 	body, err := c.request(ctx, http.MethodPost, "/v1/chat/completions", payload)
 	if err != nil {
-		return reply, err
+		return reply, silent(err)
 	}
 	defer body.Close()
 	reply.Role = "assistant"
@@ -76,6 +111,11 @@ func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage,
 	finish := ""
 	total := 0
 	for scanner.Scan() {
+		quiet.Reset(c.Silence)
+		if model, ok := strings.CutPrefix(scanner.Text(), ": loading model "); ok && loading != nil {
+			loading(model)
+			loading = nil
+		}
 		line, ok := strings.CutPrefix(scanner.Text(), "data:")
 		if !ok {
 			continue
@@ -136,7 +176,7 @@ func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage,
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return reply, err
+		return reply, silent(err)
 	}
 	reply.Content = content.String()
 	switch finish {

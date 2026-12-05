@@ -168,7 +168,10 @@ func (a API) authenticated(next handler) http.HandlerFunc {
 		case err != nil:
 			internal(w, err)
 		default:
-			next(w, r, session)
+			account := session.Account.ID
+			next(w, r.WithContext(radiance.WithLoading(r.Context(), func(model string) {
+				a.Events.Publish(account, "model.loading", map[string]string{"model": model})
+			})), session)
 		}
 	}
 }

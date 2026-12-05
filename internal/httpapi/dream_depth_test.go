@@ -53,7 +53,7 @@ func dreamUpstream(t *testing.T, review string) string {
 			if strings.Contains(string(body), "image_url") {
 				content = review
 			}
-			json.NewEncoder(w).Encode(map[string]any{"choices": []map[string]any{{"message": map[string]string{"role": "assistant", "content": content}}}})
+			chatReply(w, content)
 		default:
 			http.NotFound(w, r)
 		}

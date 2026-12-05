@@ -3,6 +3,7 @@ package radiancefake
 import (
 	"encoding/json"
 	"hash/fnv"
+	"io"
 	"maps"
 	"math"
 	"net/http"
@@ -98,7 +99,7 @@ func (a *adapterCatalogue) change(w http.ResponseWriter, r *http.Request, load b
 	respond(w, http.StatusOK, map[string]string{"action": action, "lora_name": input.Name})
 }
 
-func chat(w http.ResponseWriter, r *http.Request) {
+func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	var input struct {
 		Model    string `json:"model"`
 		Stream   bool   `json:"stream"`
@@ -122,6 +123,24 @@ func chat(w http.ResponseWriter, r *http.Request) {
 	if len(input.Messages) == 0 {
 		problem(w, http.StatusBadRequest, "expected at least one message")
 		return
+	}
+	if chatLoad != nil && chatLoad.current() != "resident" {
+		keepalive := func() error { return nil }
+		if input.Stream {
+			w.Header().Set("Content-Type", "text/event-stream")
+			keepalive = func() error {
+				if _, err := io.WriteString(w, ": loading model "+input.Model+"\n\n"); err != nil {
+					return err
+				}
+				return http.NewResponseController(w).Flush()
+			}
+			if http.NewResponseController(w).Flush() != nil {
+				return
+			}
+		}
+		if chatLoad.wait(r, keepalive) != nil {
+			return
+		}
 	}
 	last := input.Messages[len(input.Messages)-1]
 	var content string
