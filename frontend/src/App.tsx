@@ -1,5 +1,5 @@
 import { AppShell, FocusTrap } from "@mantine/core";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 
 import { AccountGate, usePlugin } from "./features/auth/AccountGate";
@@ -7,10 +7,13 @@ import { useRemembered } from "./features/auth/useRemembered";
 import { GalleryPage } from "./features/gallery/GalleryPage";
 import { viewerPathId } from "./features/gallery/viewerLink";
 import { GenerationProvider } from "./features/generation/GenerationProvider";
+import { LibraryTitle } from "./features/library/LibraryNavigation";
 import { SettingsTitle } from "./features/settings/SettingsNavigation";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { AppHeader } from "./features/shell/AppHeader";
 import { useAppearance } from "./ui/Appearance";
+import { lazyLoaded } from "./ui/lazyLoaded";
+import { LoadingState } from "./ui/LoadingState";
 import { PhoneModal } from "./ui/PhoneModal";
 import { closeWhenTop } from "./ui/popupClicks";
 import { PortingDialog, PortingState } from "./ui/Porting";
@@ -19,6 +22,9 @@ import { DialogKeyboard } from "./ui/useKeyboard";
 import { useLastWhileClosing } from "./ui/useLastWhileClosing";
 import { usePhone } from "./ui/usePhone";
 import { workspaceModal } from "./ui/workspaceModal";
+const [LibraryPage] = lazyLoaded(() =>
+  import("./features/library/LibraryPage").then((module) => module.LibraryPage),
+);
 const noSections: Partial<Record<"library" | "settings", string>> = {};
 function Workspace() {
   const { appearance } = useAppearance();
@@ -99,7 +105,7 @@ function Workspace() {
         )}
         title={
           phone
-            ? atPanel(panel === "library" ? "Library" : <SettingsTitle />)
+            ? atPanel(panel === "library" ? <LibraryTitle /> : <SettingsTitle />)
             : panel === "library"
               ? "Library"
               : "Settings"
@@ -130,7 +136,15 @@ function Workspace() {
             state={location.state}
           />
         ) : (
-          atPanel(panel === "library" ? <PortingState name="Library" /> : <SettingsPage />)
+          atPanel(
+            panel === "library" ? (
+              <Suspense fallback={<LoadingState label="Loading Library" fill />}>
+                <LibraryPage />
+              </Suspense>
+            ) : (
+              <SettingsPage />
+            ),
+          )
         )}
       </PhoneModal>
       {/* Browse Civitai opens over any page, Library included, from its link. */}

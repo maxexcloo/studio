@@ -6,9 +6,6 @@ import type {
   ImportVision,
   LibraryItem,
   ProfileRow,
-  ProfileStats,
-  PromptInstruction,
-  PromptStyleList,
 } from "../../../shared/library";
 import { api } from "../../api";
 
@@ -40,25 +37,4 @@ export const downloadsQuery = queryOptions({
 export const importsQuery = queryOptions({
   queryKey: ["imports"],
   queryFn: () => api<{ imports: ImportRecord[]; vision?: ImportVision }>("/api/library/imports"),
-});
-
-export const profileStatsQuery = queryOptions({
-  queryKey: ["profile-stats"],
-  queryFn: () => api<{ profiles: Record<string, ProfileStats> }>("/api/stats/profiles"),
-});
-
-export const promptStylesQuery = queryOptions({
-  queryKey: [...definitionsKey, "prompt-styles"],
-  queryFn: () => api<PromptStyleList>("/api/profiles/prompt-styles"),
-});
-
-export const promptInstructionsPath = "/api/profiles/prompt-instructions";
-export const promptInstructionsQuery = queryOptions({
-  queryKey: [...definitionsKey, "prompt-instructions"],
-  queryFn: () =>
-    api<{
-      instructions: PromptInstruction[];
-      /** What each variable reads like when Studio runs an instruction, for its preview. */
-      examples: Record<string, string>;
-    }>(promptInstructionsPath),
 });

@@ -3,18 +3,6 @@ import { WorkspaceSectionSelect, visibleSections } from "../../ui/WorkspaceSecti
 import { useGroupFeature, useIsAdmin } from "../auth/AccountGate";
 
 export const librarySections = {
-  files: {
-    label: "Files",
-    icon: icons.files,
-    admin: true,
-    group: "Model Setup",
-  },
-  imports: {
-    label: "Imports",
-    icon: icons.import,
-    admin: true,
-    group: "Model Setup",
-  },
   loras: {
     label: "LoRAs",
     icon: icons.loras,
@@ -61,9 +49,14 @@ export const librarySections = {
 export function useLibraryNavigation() {
   const admin = useIsAdmin();
   const characters = useGroupFeature("characters");
+  const loras = useGroupFeature("loras");
   return {
     admin,
-    options: visibleSections(librarySections, admin, (key) => characters || key !== "characters"),
+    options: visibleSections(
+      librarySections,
+      admin,
+      (key) => (characters || key !== "characters") && (loras || key !== "loras"),
+    ),
   };
 }
 

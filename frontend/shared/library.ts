@@ -1,5 +1,3 @@
-import type { PromptStyle } from "./suggestions.ts";
-
 export interface LibraryItem {
   key: string;
   title?: string;
@@ -149,42 +147,4 @@ export interface DownloadState {
   queued?: ModelDownload[];
   paused?: ModelDownload[];
   recent?: ModelDownload[];
-}
-
-export interface ProfileStats {
-  runs: number;
-  failed: number;
-  liked: number;
-  rated: number;
-  medianQueueMs?: number;
-  medianRunMs?: number;
-  failing: boolean;
-}
-
-interface PromptStyleVersion {
-  version: number;
-  by?: string;
-  origin?: string;
-  aiDrafted?: boolean;
-}
-/** The assistant's fixed options in menu order, with their hash (an edit's base) and meta. */
-export interface PromptStyleList {
-  styles: PromptStyle[];
-  hash: string;
-  meta: PromptStyleVersion | null;
-}
-
-export interface PromptInstruction {
-  id: string;
-  label: string;
-  area: string;
-  suggestions?: true;
-  /** Where Studio uses it, as people know it. */
-  usedBy: string;
-  text: string;
-  initial: string;
-  hash: string;
-  version: number | null;
-  isDefault: boolean;
-  editedAt?: string;
 }
