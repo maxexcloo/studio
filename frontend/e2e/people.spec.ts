@@ -29,7 +29,8 @@ test("New Person saves a description and a gallery image, then is edited and del
   const name = unique("Mara");
   const renamed = unique("Mara Vale");
   await generate(request, { prompt: source });
-  await findPerson(page, name);
+  // A phone's open search hides the toolbar's actions, so New Person comes first.
+  await page.goto("/library#characters");
   await page.getByRole("button", { name: "New Person", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "New Person", exact: true });
   await editor.getByRole("textbox", { name: "Name", exact: true }).fill(name);
@@ -45,7 +46,7 @@ test("New Person saves a description and a gallery image, then is edited and del
   await expect(editor.getByRole("img", { name: "Image 1", exact: true })).toBeVisible();
   await editor.getByRole("button", { name: "Create", exact: true }).click();
   await expect(editor).toBeHidden();
-  const card = page.getByRole("listitem", { name, exact: true });
+  const card = await findPerson(page, name);
   await expect(card).toContainText("Red hair, scar over left eye");
 
   await card.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
