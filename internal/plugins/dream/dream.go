@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -38,6 +39,9 @@ type service struct {
 	scheduler
 	proposals *scheduler
 	reviews   *scheduler
+	// batching holds the accounts whose proposal batch is running, so Suggest Now and the worker
+	// never run one at once.
+	batching sync.Map
 }
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
@@ -103,6 +107,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/inbox", Handler: s.access(s.inbox)},
 			{Method: "POST", Path: "/inbox", Handler: s.access(s.proposeProject)},
 			{Method: "POST", Path: "/inbox/clear", Handler: s.access(s.clearInbox)},
+			{Method: "POST", Path: "/inbox/suggest", Handler: s.access(s.suggest)},
 			{Method: "PUT", Path: "/inbox/{id}/decision", Handler: s.access(s.decideProposal)},
 			{Method: "DELETE", Path: "/inbox/{id}/decision", Handler: s.access(s.undoProposal)},
 			{Method: "PUT", Path: "/settings", Handler: s.access(s.configure)},

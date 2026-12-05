@@ -1596,6 +1596,14 @@ export interface StudioRoutes {
     response: { "dismissed": number; };
     transport: "json";
   };
+  "POST /api/plugins/dream/inbox/suggest": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "proposals": Array<DreamProposal> | null; };
+    transport: "json";
+  };
   "POST /api/plugins/dream/pause": {
     params: Record<string, never>;
     query: Record<string, never>;
