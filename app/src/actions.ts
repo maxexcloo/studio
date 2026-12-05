@@ -74,13 +74,16 @@ export function useMediaActions() {
     const title = `Delete ${noun(items)}`;
     const message = `You can restore ${items.length === 1 ? "it" : "them"} from Trash.`;
     if (!(await confirm({ confirm: "Delete", message, title }))) return;
-    // Success is acknowledged only once Studio has moved the items.
-    const settled = {
-      onSuccess: () =>
-        notify(title.replace("Delete", "Deleted"), "success", () => restoreAll(items)),
-    };
-    if (items.length === 1) trash.mutate(items[0]!.id, settled);
-    else bulk.mutate({ action: "trash", ids: items.map((item) => item.id) }, settled);
+    // Success is acknowledged once Studio has moved the items. The promise outlives the screen,
+    // such as a viewer that closes on delete, where a mutate callback would not run.
+    const done = () =>
+      notify(title.replace("Delete", "Deleted"), "success", () => restoreAll(items));
+    const moved =
+      items.length === 1
+        ? trash.mutateAsync(items[0]!.id)
+        : bulk.mutateAsync({ action: "trash", ids: items.map((item) => item.id) });
+    // A failure already shows through the mutation cache.
+    moved.then(done, () => undefined);
     then?.();
   };
 
