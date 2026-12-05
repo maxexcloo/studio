@@ -11,41 +11,37 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func toolSchema(properties string, required string) json.RawMessage {
-	return json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` + properties + `},"required":[` + required + `]}`)
-}
-
 const writerProperty = `"model":{"type":"string","description":"A Radiance chat model to write with; omit for the first available."}`
 
 func (s *service) tools() map[string]plugin.Tool {
-	promptSchema := toolSchema(writerProperty+`,"prompt":{"type":"string"}`, `"prompt"`)
+	promptSchema := plugin.Schema(writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."}`, `"prompt"`)
 	return map[string]plugin.Tool{
 		"suggest_negative": {Title: "Suggest Negative", Description: "Suggest a negative prompt for a visual generation.", InputSchema: promptSchema, Call: s.assistantTool("negative")},
-		"suggest_loras": {Title: "Suggest LoRAs", Description: "Suggest suitable LoRAs from the generation model's catalogue.", InputSchema: toolSchema(
-			writerProperty+`,"prompt":{"type":"string"},"generation_model":{"type":"string"}`, `"prompt","generation_model"`), Call: s.assistantTool("loras")},
+		"suggest_loras": {Title: "Suggest LoRAs", Description: "Suggest suitable LoRAs from the generation model's catalogue.", InputSchema: plugin.Schema(
+			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"generation_model":{"type":"string","description":"The model whose LoRAs to choose from."}`, `"prompt","generation_model"`), Call: s.assistantTool("loras")},
 		"rewrite_prompt": {Title: "Rewrite Prompt", Description: "Enhance a generation prompt while preserving its intent.", InputSchema: promptSchema, Call: s.assistantTool("rewrite")},
 		"suggest_prompt": {Title: "Suggest Prompt", Description: "Suggest focused alternatives for a generation prompt.", InputSchema: promptSchema, Call: s.assistantTool("suggest")},
-		"animate": {Title: "Animate", Generates: true, Mutates: true, Call: s.animateTool, InputSchema: toolSchema(writerProperty+`,
+		"animate": {Title: "Animate", Generates: true, Mutates: true, Call: s.animateTool, InputSchema: plugin.Schema(writerProperty+`,
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":16,"description":"Images to animate or videos to extend from their last frame."},
 "generation_model":{"type":"string","description":"The video model; omit for the first available."},
 "theme":{"type":"string","description":"An Animate theme id from library (styles of kind animate), or custom."},
 "instruction":{"type":"string","description":"What should happen; required for custom."},
-"modifiers":{"type":"array","items":{"type":"string"},"maxItems":3},
-"seconds":{"type":"number"},
+"modifiers":{"type":"array","items":{"type":"string"},"maxItems":3,"description":"Animate modifier ids from library to fold in."},
+"seconds":{"type":"number","description":"Video length in seconds."},
 "prompt":{"type":"string","description":"A finished motion prompt for one item, which skips the writer."}`, `"ids"`),
 			Description: "Turn gallery images into videos, or extend videos, with a motion prompt Studio writes from a theme or instruction."},
-		"edit": {Title: "Edit Image", Generates: true, Mutates: true, Call: s.editTool, InputSchema: toolSchema(writerProperty+`,
-"id":{"type":"integer"},
+		"edit_image": {Title: "Edit Image", Generates: true, Mutates: true, Call: s.editTool, InputSchema: plugin.Schema(writerProperty+`,
+"id":{"type":"integer","description":"The gallery image."},
 "template":{"type":"string","description":"A change template id from library (styles of kind change)."},
 "change":{"type":"string","description":"The change in the user's words, instead of a template."},
 "mode":{"enum":["edit","recreate"],"description":"edit keeps the image as a reference; recreate reruns its prompt with the same seed."},
-"generation_model":{"type":"string","description":"Defaults to the item's model."},
-"count":{"type":"integer","minimum":1,"maximum":8}`, `"id"`),
+"generation_model":{"type":"string","description":"The image model to run the change on; defaults to the item's model."},
+"count":{"type":"integer","minimum":1,"maximum":8,"description":"Results to make."}`, `"id"`),
 			Description: "Change a gallery image with a change template or the user's words: Studio rewrites its prompt and queues the edit."},
-		"more_like_this": {Title: "More Like This", Generates: true, Mutates: true, Call: s.moreTool, InputSchema: toolSchema(writerProperty+`,
-"id":{"type":"integer"},
-"scope":{"enum":["image","set"]},
-"count":{"type":"integer","minimum":1,"maximum":4}`, `"id"`),
+		"more_like_this": {Title: "More Like This", Generates: true, Mutates: true, Call: s.moreTool, InputSchema: plugin.Schema(writerProperty+`,
+"id":{"type":"integer","description":"The gallery item."},
+"scope":{"enum":["image","set"],"description":"Like this item, or like its whole set."},
+"count":{"type":"integer","minimum":1,"maximum":4,"description":"New results to make."}`, `"id"`),
 			Description: "Queue new results like a gallery item, or like its whole set, from freshly written variations of its prompt."},
 	}
 }
@@ -55,30 +51,7 @@ func (s *service) writer(ctx context.Context, a store.Account, model string) (st
 	if model != "" {
 		return model, nil
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
-	if err != nil {
-		return "", err
-	}
-	for _, m := range models {
-		if m.Capabilities.Chat {
-			return m.ID, nil
-		}
-	}
-	return "", errModel
-}
-
-// firstModel is the first Radiance model of a kind the account may use.
-func (s *service) firstModel(ctx context.Context, a store.Account, kind string) (string, error) {
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
-	if err != nil {
-		return "", err
-	}
-	for _, m := range models {
-		if queue.ModelCapabilities(m).Kind == kind {
-			return m.ID, nil
-		}
-	}
-	return "", errGeneration
+	return s.PickModel(ctx, a, "chat", "")
 }
 
 // refused turns Chat's own refusals into messages a tool caller can act on.
@@ -130,7 +103,7 @@ func (s *service) animateTool(ctx context.Context, a store.Account, raw json.Raw
 		}
 	}
 	if args.GenerationModel == "" {
-		if args.GenerationModel, err = s.firstModel(ctx, a, "video"); err != nil {
+		if args.GenerationModel, err = s.PickModel(ctx, a, "video", ""); err != nil {
 			return refused(nil, err)
 		}
 	}
@@ -166,6 +139,9 @@ func (s *service) editTool(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	if args.GenerationModel == "" {
 		args.GenerationModel = item.Model
+	}
+	if args.GenerationModel == "" {
+		return nil, plugin.ToolError{Message: "This image has no model: name a generation_model that edits images"}
 	}
 	model, err := s.writer(ctx, a, args.Model)
 	if err != nil {

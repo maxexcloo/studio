@@ -1,6 +1,9 @@
 package httpapi_test
 
 import (
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
@@ -111,12 +114,12 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 
 	var listed struct{ Jobs []store.Job }
-	ok("queue", `{"action":"list","status":["queued","running","done","failed"]}`, &listed)
+	ok("queue", `{"status":["queued","running","done","failed"]}`, &listed)
 	if len(listed.Jobs) < 5 {
 		t.Fatalf("queue list: %+v", listed)
 	}
 	var comparison struct{ JobIDs []int64 }
-	ok("compare", fmt.Sprintf(`{"action":"run","prompt":"a gum tree","vary":{"axis":"seed","values":[1,2,3],"base":{"kind":"image","model":%q}}}`,
+	ok("variants", fmt.Sprintf(`{"action":"run","prompt":"a gum tree","vary":{"axis":"seed","values":[1,2,3],"base":{"kind":"image","model":%q}}}`,
 		radiancefake.ImageModel), &comparison)
 	if len(comparison.JobIDs) != 3 {
 		t.Fatalf("compare run: %+v", comparison)
@@ -132,23 +135,85 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 			Ranges  map[string]struct{ Min, Max float64 }
 		}
 	}
-	ok("dream_project", `{"action":"create","name":"Coast","enabled":true,"priority":3,"localTaste":true,
+	ok("project_edit", `{"action":"create","name":"Coast","enabled":true,"priority":3,"localTaste":true,
 		"brief":{"description":"Quiet beaches"},"constraints":{"aspects":["landscape"],"ranges":{"steps":{"min":8,"max":20}}}}`, &project)
 	if project.ID == 0 || project.Priority != 3 || !project.LocalTaste || len(project.Constraints.Aspects) != 1 ||
 		project.Constraints.Ranges["steps"].Max != 20 {
 		t.Fatalf("dream_project dropped the project's limits: %+v", project)
 	}
 	var explained map[string]any
-	ok("taste", `{"action":"explain"}`, &explained)
+	ok("taste", `{}`, &explained)
 	var person map[string]any
-	ok("people", fmt.Sprintf(`{"action":"save","id":"ann","name":"Ann","description":"red hair","references":[%d]}`, uploaded.Media.ID), &person)
+	ok("save_card", fmt.Sprintf(`{"id":"ann","name":"Ann","description":"red hair","references":[%d]}`, uploaded.Media.ID), &person)
+	var withPerson struct{ Jobs []struct{ Prompt string } }
+	ok("generate", fmt.Sprintf(`{"prompt":"waves","models":[%q],"people":["ann"]}`, radiancefake.ImageModel), &withPerson)
+	// Admission expands the mention; either form shows the person was included.
+	if len(withPerson.Jobs) != 1 || !strings.Contains(withPerson.Jobs[0].Prompt, "@Ann") && !strings.Contains(withPerson.Jobs[0].Prompt, "reference image 1") {
+		t.Fatalf("generate did not mention the saved person: %+v", withPerson)
+	}
+	for arguments, refusal := range map[string]string{
+		`{"prompt":"waves","people":["Bea"]}`:                       "No saved person is named Bea",
+		`{"prompt":"waves","people":["Ann","Ann","Ann"]}`:           "Name at most 2 saved people",
+		`{"prompt":"waves","loras":[{"name":"soft","strength":0}]}`: "non-zero strength",
+	} {
+		if reply := call("generate", arguments); !reply.IsError || !strings.Contains(reply.Content[0].Text, refusal) {
+			t.Fatalf("generate %s: %+v", arguments, reply)
+		}
+	}
+	var archive struct{ Archive string }
+	ok("result", fmt.Sprintf(`{"action":"export","ids":[%d]}`, uploaded.Media.ID), &archive)
+	if !strings.HasPrefix(archive.Archive, f.url+"/mcp/export?") {
+		t.Fatalf("export did not return a signed absolute link: %s", archive.Archive)
+	}
 	var ratings []struct{ Name string }
-	ok("loras", `{"action":"rate","name":"soft","rating":"like"}`, &ratings)
+	ok("rate_lora", `{"name":"soft","rating":"like"}`, &ratings)
 	if len(ratings) != 1 || ratings[0].Name != "soft" {
 		t.Fatalf("LoRA rating: %+v", ratings)
 	}
 	if reply := call("library_edit", `{"action":"save","kind":"styles","id":"animate:mist","name":"Mist","data":{"kind":"animate","instruction":"Mist rolls in."}}`); reply.IsError {
 		t.Fatalf("an administrator could not edit Library: %+v", reply)
+	}
+
+	// An ordinary account sees no administrator tools and only the Library kinds it may read.
+	user, err := f.db.SignIn(t.Context(), "fixture user", "A User", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret := "studio_mcp_ordinary"
+	hash := sha256.Sum256([]byte(secret))
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), "INSERT INTO mcp_tokens VALUES (?,?,?,?,?)", "ordinary", user.ID, "User", hex.EncodeToString(hash[:]), 1)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	headers["Authorization"] = "Bearer " + secret
+	catalogue := readJSON[struct {
+		Result struct {
+			Tools []struct {
+				Name        string
+				InputSchema json.RawMessage
+				Annotations struct {
+					ReadOnlyHint    bool
+					DestructiveHint *bool
+				}
+			}
+		}
+	}](t, request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`, headers, 200))
+	hints := map[string]string{}
+	for _, tool := range catalogue.Result.Tools {
+		if tool.Name == "accounts" || tool.Name == "library_edit" {
+			t.Fatalf("an ordinary account was offered %s", tool.Name)
+		}
+		if tool.Name == "library" && strings.Contains(string(tool.InputSchema), "profiles") {
+			t.Fatal("an ordinary account was offered Library profiles")
+		}
+		hints[tool.Name] = fmt.Sprint(tool.Annotations.ReadOnlyHint, tool.Annotations.DestructiveHint != nil && *tool.Annotations.DestructiveHint)
+	}
+	for name, want := range map[string]string{"search": "true false", "result": "true false", "gallery": "false false", "trash": "false true", "reset_taste": "false true"} {
+		if hints[name] != want {
+			t.Fatalf("%s hints are %q, want %q", name, hints[name], want)
+		}
 	}
 }
 

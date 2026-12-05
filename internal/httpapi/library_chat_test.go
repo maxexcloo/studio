@@ -194,16 +194,22 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 				}
 				// Queue controls before the generation must not use up the reply's generation limit.
 				for i := range 4 {
-					writeChunk(fmt.Sprintf(`{"choices":[{"delta":{"tool_calls":[{"index":%d,"id":"control%d","type":"function","function":{"name":"queue","arguments":"{\"action\":\"clear_failed\"}"}}]}}]}`, i, i))
+					writeChunk(fmt.Sprintf(`{"choices":[{"delta":{"tool_calls":[{"index":%d,"id":"control%d","type":"function","function":{"name":"queue_control","arguments":"{\"action\":\"clear_failed\"}"}}]}}]}`, i, i))
 				}
 				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":4,"id":"call1","type":"function","function":{"name":"generate","arguments":"{\"kind\":\"image\",\"models\":[\"qwen-image-2.1-iq8r\"],"}}]}}]}`)
 				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":4,"function":{"arguments":"\"prompt\":\"A gum tree\"}"}}]},"finish_reason":"tool_calls"}]}`)
 			default:
+				reads := false
 				for _, tool := range body.Tools {
-					if tool.Function.Name == "generate" || tool.Function.Name == "reuse" {
+					if tool.Function.Name == "generate" || tool.Function.Name == "reuse" || tool.Function.Name == "gallery" {
 						http.Error(w, "generation offered without consent", 400)
 						return
 					}
+					reads = reads || tool.Function.Name == "status"
+				}
+				if !reads {
+					http.Error(w, "read tools withheld", 400)
+					return
 				}
 				writeChunk(`{"choices":[{"delta":{"content":"Ready."},"finish_reason":"stop"}]}`)
 			}
@@ -257,9 +263,15 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	replay := stream(t, f, checkpoint)
 	eventOf(t, replay, "job.done")
 	tools := readJSON[map[string]radiance.ToolDefinition](t, request(t, f, "GET", base+"/tools", "", nil, 200))
-	for _, name := range []string{"generate", "job_status", "search", "gallery", "reuse", "library", "rewrite_prompt", "suggest_prompt", "animate", "edit", "more_like_this"} {
+	for _, name := range []string{"generate", "status", "search", "result", "gallery", "queue", "queue_control", "reuse", "library",
+		"presets", "save_preset", "rewrite_prompt", "suggest_prompt", "animate", "edit_image", "more_like_this", "preferences"} {
 		if tools[name].Name != name {
 			t.Fatalf("missing %s in catalogue: %+v", name, tools)
+		}
+	}
+	for _, name := range []string{"trash", "delete_preset", "library_edit", "upload"} {
+		if tools[name].Name != "" {
+			t.Fatalf("Chat offered the MCP-only tool %s", name)
 		}
 	}
 	written := readJSON[map[string]string](t, request(t, f, "POST", base+"/tools/rewrite_prompt", `{"model":"chat-fixture","prompt":"rewrite this"}`, nil, 200))

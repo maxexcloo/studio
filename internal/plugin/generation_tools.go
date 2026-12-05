@@ -16,7 +16,12 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-const maxToolJobs = 50
+// A generate call queues at most 100 jobs and, as legacy allowed, 500 results.
+const (
+	maxToolJobs    = 100
+	maxToolResults = 500
+	maxToolPeople  = 2
+)
 
 var tiers = []string{"turbo", "fast", "standard", "quality"}
 
@@ -49,42 +54,42 @@ type generateArgs struct {
 }
 
 const generateSchema = `"prompt":{"type":"string","description":"A finished prompt."},
-"prompts":{"type":"array","items":{"type":"string"},"maxItems":50,"description":"Several finished prompts, each its own run."},
-"kind":{"enum":["image","video"],"description":"Defaults to image."},
+"prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts, each its own run."},
+"kind":{"enum":["image","video"],"description":"What to make; defaults to image."},
 "models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs from models; each runs every prompt. Omit to pick by tier."},
 "tier":{"enum":["turbo","fast","standard","quality"],"description":"Pick a model by speed when no model is named."},
 "count":{"type":"integer","minimum":1,"maximum":8,"description":"Results per prompt and model."},
-"negative_prompt":{"type":"string"},
+"negative_prompt":{"type":"string","description":"What to keep out of the result."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs to edit from or follow."},
-"people":{"type":"array","items":{"type":"string"},"maxItems":2,"description":"Saved people to include, as if mentioned with @Name."},
-"loras":{"type":"array","maxItems":8,"items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string"},"strength":{"type":"number"}},"required":["name"]}},
+"people":{"type":"array","items":{"type":"string"},"maxItems":2,"description":"Saved people (cards) to include, as if mentioned with @Name."},
+"loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when the user asks.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"The LoRA's name as loras lists it."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Non-zero strength; omit for the LoRA's default."}},"required":["name"]}},
 "aspect":{"type":"string","description":"Width to height, such as 16:9."},
-"resolution":{"enum":["1K","2K","4K","480p","720p","1080p"]},
+"resolution":{"enum":["1K","2K","4K","480p","720p","1080p"],"description":"Output scale; images use 1K to 4K and videos 480p to 1080p."},
 "size":{"type":"string","description":"Exact WIDTHxHEIGHT; overrides aspect and resolution."},
-"seconds":{"type":"number","description":"Video length."},
-"seed":{"type":"integer","minimum":-1},
-"steps":{"type":"integer","minimum":1,"maximum":200},
-"guidance":{"type":"number"},
-"sampler":{"type":"string"},
-"scheduler":{"type":"string"},
+"seconds":{"type":"number","description":"Video length in seconds."},
+"seed":{"type":"integer","minimum":-1,"description":"Fixed seed, or -1 for random."},
+"steps":{"type":"integer","minimum":1,"maximum":200,"description":"Sampling steps; leave at the model's default unless asked."},
+"guidance":{"type":"number","description":"Guidance scale; leave at the model's default unless asked."},
+"sampler":{"type":"string","description":"A sampler the model lists."},
+"scheduler":{"type":"string","description":"A scheduler the model lists."},
 "settings":{"type":"object","description":"Other Radiance request fields."}`
 
 func (s Services) generationTools() map[string]Tool {
+	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":16,"description":"Gallery item IDs."}`
 	return map[string]Tool{
-		"generate": {Title: "Generate", Generates: true, Mutates: true, InputSchema: schemaFor(generateSchema, ""), Call: s.generate,
+		"generate": {Title: "Generate", Generates: true, Mutates: true, InputSchema: Schema(generateSchema, ""), Call: s.generate,
 			Description: "Queue images or videos from finished prompts on one or more models, with references, saved people, LoRAs and a speed tier. Returns the queued jobs; results arrive in the background."},
-		"job_status": {Title: "Job Status", InputSchema: schemaFor(`"id":{"type":"integer"}`, `"id"`), Call: s.jobStatus,
+		"status": {Title: "Job Status", InputSchema: Schema(`"id":{"type":"integer","description":"The job ID generate or reuse returned."}`, `"id"`), Call: s.jobStatus,
 			Description: "Read one job's progress and, once done, its result links. Only when the user asks: never poll."},
-		"reuse": {Title: "Reuse Result", Generates: true, Mutates: true, Call: s.reuse, InputSchema: schemaFor(`
-"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":16},
+		"reuse": {Title: "Reuse Result", Generates: true, Mutates: true, Call: s.reuse, InputSchema: Schema(ids+`,
 "mode":{"enum":["again","same_seed","reference"],"description":"again: new seed; same_seed: keep the seed; reference: use the item as a reference image."},
 "prompt":{"type":"string","description":"A revised finished prompt."},
 "model":{"type":"string","description":"Recreate on another model."},
-"kind":{"enum":["image","video"]},
-"count":{"type":"integer","minimum":1,"maximum":8},
-"settings":{"type":"object"}`, `"ids"`),
+"kind":{"enum":["image","video"],"description":"What the other model makes."},
+"count":{"type":"integer","minimum":1,"maximum":8,"description":"Results per item."},
+"settings":{"type":"object","description":"Radiance request fields to change."}`, `"ids"`),
 			Description: "Run gallery items again: with a new seed, the same seed, a revised prompt, on another model, or as a reference image."},
-		"models": {Title: "Models", Call: s.models, InputSchema: schemaFor(`"kind":{"enum":["image","video","chat"]}`, ""),
+		"models": {Title: "Models", Call: s.models, InputSchema: Schema(`"kind":{"enum":["image","video","chat"],"description":"Only models of this kind."}`, ""),
 			Description: "List the Radiance models this account may use, with what each accepts and its speed tier."},
 	}
 }
@@ -99,7 +104,7 @@ func (s Services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		prompts = append([]string{args.Prompt}, prompts...)
 	}
 	if len(prompts) == 0 || len(prompts) > maxToolJobs {
-		return nil, invalid("give one to 50 prompts")
+		return nil, invalid(fmt.Sprintf("give one to %d prompts", maxToolJobs))
 	}
 	if args.Kind == "" {
 		args.Kind = "image"
@@ -110,9 +115,13 @@ func (s Services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if args.Tier != "" && len(args.Models) > 0 || args.Tier != "" && !slices.Contains(tiers, args.Tier) {
 		return nil, invalid("give models or a tier, not both")
 	}
+	people, err := s.people(ctx, a, args.People)
+	if err != nil {
+		return nil, err
+	}
 	models := args.Models
 	if len(models) == 0 {
-		model, err := s.pickModel(ctx, a, args.Kind, args.Tier)
+		model, err := s.PickModel(ctx, a, args.Kind, args.Tier)
 		if err != nil {
 			return nil, err
 		}
@@ -120,6 +129,7 @@ func (s Services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	count := max(1, args.Count)
 	jobs := []store.Job{}
+	results := 0
 	for _, model := range models {
 		settings, err := s.requestSettings(ctx, args, model)
 		if err != nil {
@@ -138,8 +148,8 @@ func (s Services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 {
 				return nil, invalid("each prompt must be non-empty text under 16 KiB")
 			}
-			for _, name := range args.People {
-				if name = strings.TrimSpace(name); name != "" && !strings.Contains(strings.ToLower(prompt), "@"+strings.ToLower(name)) {
+			for _, name := range people {
+				if !strings.Contains(strings.ToLower(prompt), "@"+strings.ToLower(name)) {
 					prompt = "@" + name + " " + prompt
 				}
 			}
@@ -154,16 +164,43 @@ func (s Services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			}
 			for range repeat {
 				jobs = append(jobs, store.Job{Kind: kind, Model: model, Request: request})
+				results += count / repeat
 			}
 		}
 	}
-	if len(jobs) > maxToolJobs {
-		return nil, invalid(fmt.Sprintf("that is %d jobs; keep prompts × models × video count to 50", len(jobs)))
+	if len(jobs) > maxToolJobs || results > maxToolResults {
+		return nil, invalid(fmt.Sprintf("that is %d jobs and %d results; one call makes at most %d jobs and %d results", len(jobs), results, maxToolJobs, maxToolResults))
 	}
 	if err := s.Queue.AdmitBatch(ctx, a, jobs, nil); err != nil {
 		return nil, err
 	}
 	return queuedJobs(jobs), nil
+}
+
+// people checks the saved people a generate call names and returns their saved names.
+func (s Services) people(ctx context.Context, a store.Account, names []string) ([]string, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	if len(names) > maxToolPeople {
+		return nil, ToolError{fmt.Sprintf("Name at most %d saved people", maxToolPeople)}
+	}
+	if !a.Access.Features["characters"] || s.Library.People == nil {
+		return nil, ToolError{"Saved people aren't available to this account: " + strings.Join(names, ", ")}
+	}
+	saved, err := s.Library.People(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, name := range names {
+		index := slices.IndexFunc(saved, func(saved string) bool { return strings.EqualFold(saved, strings.TrimSpace(name)) })
+		if index < 0 {
+			return nil, ToolError{fmt.Sprintf("No saved person is named %s", name)}
+		}
+		out = append(out, saved[index])
+	}
+	return out, nil
 }
 
 // requestSettings turns the tool's named controls into a Radiance request for one model.
@@ -183,13 +220,16 @@ func (s Services) requestSettings(ctx context.Context, args generateArgs, model 
 		loras := []string{}
 		for _, lora := range args.LoRAs {
 			if strings.TrimSpace(lora.Name) == "" || strings.Contains(lora.Name, ":") {
-				return nil, invalid("name each LoRA as the models tool lists it")
+				return nil, invalid("name each LoRA as the loras tool lists it")
 			}
 			if lora.Strength == nil {
 				loras = append(loras, lora.Name)
-			} else if *lora.Strength != 0 {
-				loras = append(loras, lora.Name+":"+strconv.FormatFloat(*lora.Strength, 'g', -1, 64))
+				continue
 			}
+			if *lora.Strength == 0 || *lora.Strength < -2 || *lora.Strength > 2 {
+				return nil, invalid("give each LoRA a non-zero strength from -2 to 2, or leave it out")
+			}
+			loras = append(loras, lora.Name+":"+strconv.FormatFloat(*lora.Strength, 'g', -1, 64))
 		}
 		set("loras", loras)
 	}
@@ -258,7 +298,11 @@ func (s Services) sizeFor(ctx context.Context, args generateArgs, model string) 
 		area = short * short * max(ratio, 1/ratio)
 	case "":
 		area = 1024 * 1024
-		if w, h := radiance.Size(s.defaultSize(ctx, model)); w > 0 && h > 0 {
+		defaults, err := s.modelDefaults(ctx, "")
+		if err != nil {
+			return "", err
+		}
+		if w, h := radiance.Size(defaults[model].Size); w > 0 && h > 0 {
 			area = float64(w * h)
 		}
 	default:
@@ -268,43 +312,12 @@ func (s Services) sizeFor(ctx context.Context, args generateArgs, model string) 
 	return fmt.Sprintf("%dx%d", round(math.Sqrt(area*ratio)), round(math.Sqrt(area/ratio))), nil
 }
 
-type libraryModel struct {
-	size  string
-	steps int
-}
-
-// libraryModels reads Library's model defaults (size and steps) when Library is enabled.
-func (s Services) libraryModels(ctx context.Context, kind string) (map[string]libraryModel, error) {
-	out := map[string]libraryModel{}
-	if s.Enabled == nil || !s.Enabled("library") {
-		return out, nil
+// modelDefaults reads Library's model defaults, or none when Library is off.
+func (s Services) modelDefaults(ctx context.Context, kind string) (map[string]ModelDefaults, error) {
+	if s.Library == nil || s.Library.Models == nil {
+		return map[string]ModelDefaults{}, nil
 	}
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id,coalesce(data->>'$.defaults.size',''),coalesce(data->>'$.defaults.num_inference_steps',0)
-			FROM library_items WHERE owner_id=0 AND kind='models' AND (?='' OR data->>'$.kind'=?)`, kind, kind)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id, size string
-			var steps int
-			if err := rows.Scan(&id, &size, &steps); err != nil {
-				return err
-			}
-			out[id] = libraryModel{size, steps}
-		}
-		return rows.Err()
-	})
-	return out, err
-}
-
-func (s Services) defaultSize(ctx context.Context, model string) string {
-	models, err := s.libraryModels(ctx, "")
-	if err != nil {
-		return ""
-	}
-	return models[model].size
+	return s.Library.Models(ctx, kind)
 }
 
 // tierOf reads a model's speed from its default steps, as legacy did: up to 4 is turbo, up to
@@ -334,7 +347,7 @@ func (s Services) catalogue(ctx context.Context, a store.Account, kind string) (
 	if err != nil {
 		return nil, err
 	}
-	library, err := s.libraryModels(ctx, "")
+	defaults, err := s.modelDefaults(ctx, "")
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +355,7 @@ func (s Services) catalogue(ctx context.Context, a store.Account, kind string) (
 	for _, m := range models {
 		entry := modelEntry{ID: m.ID, Capabilities: queue.ModelCapabilities(m), Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat}
 		if entry.Capabilities.Kind != "" {
-			entry.Tier = tierOf(library[m.ID].steps)
+			entry.Tier = tierOf(defaults[m.ID].Steps)
 		}
 		if kind == "" || entry.Capabilities.Kind == kind || kind == "chat" && entry.Chat {
 			out = append(out, entry)
@@ -351,12 +364,16 @@ func (s Services) catalogue(ctx context.Context, a store.Account, kind string) (
 	return out, nil
 }
 
-// pickModel chooses a model of a kind in the tier, or the fastest sensible one: fast, turbo,
-// standard, then quality. An empty standard tier falls back to quality and turbo to fast.
-func (s Services) pickModel(ctx context.Context, a store.Account, kind, tier string) (string, error) {
+// PickModel chooses the account's model of a kind (image, video or chat). For image and video it
+// takes the tier, or the fastest sensible one: fast, turbo, standard, then quality. An empty
+// standard tier falls back to quality and turbo to fast.
+func (s Services) PickModel(ctx context.Context, a store.Account, kind, tier string) (string, error) {
 	models, err := s.catalogue(ctx, a, kind)
 	if err != nil {
 		return "", err
+	}
+	if kind == "chat" && len(models) > 0 {
+		return models[0].ID, nil
 	}
 	order := []string{"fast", "turbo", "standard", "quality"}
 	switch tier {
@@ -374,7 +391,7 @@ func (s Services) pickModel(ctx context.Context, a store.Account, kind, tier str
 			}
 		}
 	}
-	return "", invalid("no " + kind + " model fits; name one from the models tool")
+	return "", ToolError{fmt.Sprintf("No %s model fits; name one from models", kind)}
 }
 
 func (s Services) models(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -398,7 +415,7 @@ func queuedJobs(jobs []store.Job) map[string]any {
 	for _, job := range jobs {
 		out = append(out, queuedJob{job.ID, job.Kind, job.Model, job.Status, job.Prompt})
 	}
-	return map[string]any{"jobs": out, "note": "Queued: results arrive in the user's Studio gallery. Don't poll; read job_status only when asked."}
+	return map[string]any{"jobs": out, "note": "Queued: results arrive in the user's Studio gallery. Don't poll; read status only when asked."}
 }
 
 func (s Services) jobStatus(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -420,7 +437,7 @@ func (s Services) jobStatus(ctx context.Context, a store.Account, raw json.RawMe
 			return nil, err
 		}
 		if m.DeletedAt == nil {
-			results = append(results, mediaResult(m))
+			results = append(results, MediaLinks(m))
 		}
 	}
 	return map[string]any{"job": job, "results": results}, nil

@@ -142,7 +142,7 @@ func (s *service) listTools(w http.ResponseWriter, r *http.Request, a store.Acco
 	out := map[string]radiance.ToolDefinition{}
 	for name, tool := range s.Tools {
 		if allowedTool(name, tool, a, true) {
-			out[name] = radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: tool.InputSchema}
+			out[name] = radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: tool.Schema(a.Role == store.Administrator)}
 		}
 	}
 	plugin.JSON(w, 200, out)

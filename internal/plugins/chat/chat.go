@@ -107,6 +107,8 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, 400, err.Error())
 	case errors.Is(err, queue.ErrDailyLimit):
 		plugin.Problem(w, 429, err.Error())
+	case errors.As(err, new(plugin.ToolError)):
+		plugin.Problem(w, 400, err.Error())
 	case errors.Is(err, errReply):
 		plugin.Problem(w, 502, err.Error())
 	case errors.Is(err, errRunning):
@@ -174,7 +176,8 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 }
 
 func allowedTool(name string, tool plugin.Tool, a store.Account, allowGeneration bool) bool {
-	if tool.MCPOnly || !tool.Allowed(a) {
+	// Chat offers no destructive tool: only an MCP client asks the user before deleting work.
+	if tool.MCPOnly || tool.Destructive || !tool.Allowed(a) {
 		return false
 	}
 	if tool.Mutates {

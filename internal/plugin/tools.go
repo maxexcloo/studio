@@ -12,8 +12,8 @@ import (
 
 var ErrToolArguments = errors.New("invalid Studio tool arguments")
 
-// schemaFor is an object schema that allows only the named properties.
-func schemaFor(properties, required string) json.RawMessage {
+// Schema is an object schema that allows only the named properties.
+func Schema(properties, required string) json.RawMessage {
 	return json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` + properties + `},"required":[` + required + `]}`)
 }
 
@@ -32,8 +32,8 @@ func Arguments(raw json.RawMessage, target any) error {
 
 func invalid(reason string) error { return fmt.Errorf("%w: %s", ErrToolArguments, reason) }
 
-// mediaResult gives an item with its file and thumbnail links, which MCP signs.
-func mediaResult(m store.Media) map[string]any {
+// MediaLinks gives an item with its file and thumbnail links, which MCP signs.
+func MediaLinks(m store.Media) map[string]any {
 	base := fmt.Sprintf("/api/media/%d", m.ID)
 	return map[string]any{"media": m, "file": base + "/file", "thumbnail": base + "/thumb"}
 }

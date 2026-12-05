@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -14,37 +13,45 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+const galleryIDs = `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
+
 func (s Services) galleryTools() map[string]Tool {
 	return map[string]Tool{
-		"search": {Title: "Search Gallery", Call: s.search, InputSchema: schemaFor(`
+		"search": {Title: "Search Gallery", Call: s.search, InputSchema: Schema(`
 "query":{"type":"string","description":"Words from prompts, titles and notes."},
-"kind":{"enum":["image","video"]},
-"verdict":{"enum":["like","dislike","neutral"]},
-"models":{"type":"array","items":{"type":"string"}},
-"source":{"type":"string","description":"Where items came from, such as upload, frame or edit."},
-"review":{"enum":["pending","reviewed","reported"]},
-"favourite":{"type":"boolean"},
-"viewed":{"type":"boolean"},
-"set":{"type":"string"},
-"collection":{"type":"string"},
-"from":{"type":"string","description":"YYYY-MM-DD"},
-"until":{"type":"string","description":"YYYY-MM-DD, exclusive"},
-"trash":{"type":"boolean"},
-"sort":{"enum":["newest","oldest"]},
+"kind":{"enum":["image","video"],"description":"Only images or videos."},
+"verdict":{"enum":["like","dislike","neutral"],"description":"Only items with this rating."},
+"models":{"type":"array","items":{"type":"string"},"description":"Only items from these models."},
+"source":{"enum":["generation","upload","import","edit"],"description":"Where items came from."},
+"review":{"enum":["pending","reviewed","reported"],"description":"Only items in this review state."},
+"favourite":{"type":"boolean","description":"Only favourites, or only others."},
+"viewed":{"type":"boolean","description":"Only viewed items, or only unviewed ones."},
+"set":{"type":"string","description":"Only one result set."},
+"collection":{"type":"string","description":"Only one collection."},
+"from":{"type":"string","description":"Made on or after YYYY-MM-DD."},
+"until":{"type":"string","description":"Made before YYYY-MM-DD."},
+"trash":{"type":"boolean","description":"Search the trash instead."},
+"sort":{"enum":["newest","oldest","liked","disliked"],"description":"Order; defaults to newest."},
 "view":{"type":"string","description":"A saved gallery view's name; other filters add to it."},
 "sets":{"type":"boolean","description":"List result sets instead of items."},
-"limit":{"type":"integer","minimum":1,"maximum":50}`, ""),
-			Description: "Search the user's gallery with filters or a saved view, or list result sets and saved views. Returns items with signed links."},
-		"gallery": {Title: "Manage Gallery", Mutates: true, Destructive: true, Call: s.gallery, InputSchema: schemaFor(`
-"action":{"enum":["get","like","dislike","clear_rating","favourite","unfavourite","viewed","trash","restore","edit","report","review","versions","export","save_frame","video_edit"]},
-"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50},
-"title":{"type":"string"},
-"notes":{"type":"string"},
+"limit":{"type":"integer","minimum":1,"maximum":50,"description":"How many to return; defaults to 12."}`, ""),
+			Description: "Search the user's gallery with filters or a saved view, or list result sets. Returns items with signed links and the saved view names."},
+		"result": {Title: "Show Result", Call: s.result, InputSchema: Schema(`
+"action":{"enum":["get","versions","export"],"description":"get: items with links; versions: an item's lineage; export: a ZIP download link."},
+`+galleryIDs, `"action","ids"`),
+			Description: "Read gallery items with their links, an item's versions, or a link to download items as a ZIP."},
+		"gallery": {Title: "Manage Gallery", Mutates: true, Call: s.gallery, InputSchema: Schema(`
+"action":{"enum":["like","dislike","clear_rating","favourite","unfavourite","viewed","restore","details","report","review","save_frame","video_edit"],"description":"What to do to the items; details sets the title and notes."},
+`+galleryIDs+`,
+"title":{"type":"string","description":"details: the new title."},
+"notes":{"type":"string","description":"details: the new notes."},
 "issue":{"type":"string","description":"report: what is wrong, such as Hands: six fingers."},
-"review":{"enum":["pending","reviewed","reported"]},
+"review":{"enum":["pending","reviewed","reported"],"description":"review: the new review state."},
 "at":{"type":"number","description":"save_frame: seconds into the video."},
 "edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."}`, `"action","ids"`),
-			Description: "Act on gallery items: read, like, dislike, favourite, mark viewed, trash or restore, edit the title and notes, report an issue, set review state, read versions, export a ZIP link, save a video frame or edit a video."},
+			Description: "Act on gallery items: like, dislike, favourite, mark viewed, restore from the trash, set the title and notes, report an issue, set review state, save a video frame or edit a video."},
+		"trash": {Title: "Trash", Mutates: true, Destructive: true, MCPOnly: true, Call: s.trash, InputSchema: Schema(galleryIDs, `"ids"`),
+			Description: "Move gallery items to the trash, where they stay restorable for 30 days. Only when the user asks."},
 	}
 }
 
@@ -78,6 +85,11 @@ func (s Services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	}
 	if args.Limit < 1 || args.Limit > 50 || len(args.Query) > 512 {
 		return nil, invalid("keep the query under 512 bytes and the limit from 1 to 50")
+	}
+	switch args.Source {
+	case "", "generation", "upload", "import", "edit":
+	default:
+		return nil, invalid("choose a source of generation, upload, import or edit")
 	}
 	if args.Sets {
 		return s.Store.Sets(ctx, a.ID, "", args.Limit)
@@ -138,7 +150,7 @@ func (s Services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	}
 	out := make([]any, 0, len(items))
 	for _, m := range items {
-		out = append(out, mediaResult(m))
+		out = append(out, MediaLinks(m))
 	}
 	names := make([]string, 0, len(views))
 	for _, view := range views {
@@ -158,13 +170,20 @@ type galleryArgs struct {
 	Edit   string   `json:"edit"`
 }
 
-func (s Services) gallery(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func selection(ids []int64) error {
+	if !store.ValidSelection(ids) || len(ids) > 50 {
+		return invalid("name one to 50 distinct items")
+	}
+	return nil
+}
+
+func (s Services) result(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args galleryArgs
 	if err := Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	if !store.ValidSelection(args.IDs) || len(args.IDs) > 50 {
-		return nil, invalid("name one to 50 distinct items")
+	if err := selection(args.IDs); err != nil {
+		return nil, err
 	}
 	switch args.Action {
 	case "export":
@@ -177,18 +196,40 @@ func (s Services) gallery(ctx context.Context, a store.Account, raw json.RawMess
 			ids = append(ids, strconv.FormatInt(item.ID, 10))
 		}
 		return map[string]string{"archive": "/api/gallery/export?ids=" + url.QueryEscape(strings.Join(ids, ","))}, nil
-	case "save_frame", "video_edit", "edit", "versions":
+	case "versions":
 		if len(args.IDs) != 1 {
-			return nil, invalid(args.Action + " takes one item")
+			return nil, invalid("versions takes one item")
 		}
-	}
-	results := []any{}
-	for _, id := range args.IDs {
-		result, err := s.galleryAction(ctx, a, id, args)
-		if err != nil {
-			if errors.Is(err, ErrToolArguments) {
-				return nil, err
+		if _, err := s.Store.Media(ctx, a.ID, args.IDs[0]); err != nil {
+			return nil, err
+		}
+		versions, err := s.Store.Versions(ctx, a.ID, args.IDs[0])
+		out := make([]any, 0, len(versions))
+		for _, v := range versions {
+			out = append(out, MediaLinks(v))
+		}
+		return out, err
+	case "get":
+		return each(args.IDs, func(id int64) (any, error) {
+			item, err := s.Store.Media(ctx, a.ID, id)
+			if err == nil && item.DeletedAt != nil {
+				return map[string]any{"media": item, "trashed": true}, nil
 			}
+			return MediaLinks(item), err
+		})
+	}
+	return nil, invalid("choose get, versions or export")
+}
+
+// each runs an action per item and reports one item's failure beside the others' results.
+func each(ids []int64, act func(int64) (any, error)) (any, error) {
+	results := []any{}
+	for _, id := range ids {
+		result, err := act(id)
+		if errors.Is(err, ErrToolArguments) {
+			return nil, err
+		}
+		if err != nil {
 			results = append(results, map[string]any{"id": id, "error": refusalText(err)})
 			continue
 		}
@@ -203,10 +244,28 @@ func refusalText(err error) string {
 	switch {
 	case errors.As(err, &refused):
 		return refused.Message
-	case errors.Is(err, media.ErrFrame), errors.Is(err, media.ErrVideoEdit):
+	case errors.Is(err, media.ErrFrame), errors.Is(err, media.ErrVideoEdit), errors.Is(err, media.ErrNoVideo),
+		errors.Is(err, media.ErrFramePosition), errors.Is(err, store.ErrDetails), errors.Is(err, store.ErrIssue):
 		return err.Error()
 	}
 	return "Studio could not find or change this item"
+}
+
+func (s Services) gallery(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args galleryArgs
+	if err := Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	if err := selection(args.IDs); err != nil {
+		return nil, err
+	}
+	switch args.Action {
+	case "save_frame", "video_edit", "details":
+		if len(args.IDs) != 1 {
+			return nil, invalid(args.Action + " takes one item")
+		}
+	}
+	return each(args.IDs, func(id int64) (any, error) { return s.galleryAction(ctx, a, id, args) })
 }
 
 func (s Services) galleryAction(ctx context.Context, a store.Account, id int64, args galleryArgs) (any, error) {
@@ -215,32 +274,25 @@ func (s Services) galleryAction(ctx context.Context, a store.Account, id int64, 
 		if err == nil {
 			s.PublishCore(a.ID, "media.verdict", item)
 		}
-		return mediaResult(item), err
+		return MediaLinks(item), err
 	}
 	mark := func(marks store.MediaMarks) (any, error) {
 		item, err := s.Store.MarkMedia(ctx, a.ID, id, marks)
 		if err == nil {
 			s.PublishCore(a.ID, "media.marked", item)
 		}
-		return mediaResult(item), err
+		return MediaLinks(item), err
 	}
 	yes, no := true, false
 	switch args.Action {
-	case "get":
-		item, err := s.Store.Media(ctx, a.ID, id)
-		if err == nil && item.DeletedAt != nil {
-			return map[string]any{"media": item, "trashed": true}, nil
-		}
-		return mediaResult(item), err
 	case "like", "dislike":
 		return verdict(&args.Action)
 	case "clear_rating":
 		neutral := "neutral"
 		return verdict(&neutral)
-	case "favourite", "unfavourite":
-		if args.Action == "favourite" {
-			return mark(store.MediaMarks{Favourite: &yes})
-		}
+	case "favourite":
+		return mark(store.MediaMarks{Favourite: &yes})
+	case "unfavourite":
 		return mark(store.MediaMarks{Favourite: &no})
 	case "viewed":
 		return mark(store.MediaMarks{Viewed: &yes})
@@ -250,57 +302,63 @@ func (s Services) galleryAction(ctx context.Context, a store.Account, id int64, 
 		}
 		return mark(store.MediaMarks{Review: &args.Review})
 	case "report":
-		issue := strings.TrimSpace(args.Issue)
-		if issue == "" || len(issue) > 4096 {
-			return nil, invalid("describe the issue in under 4 KiB")
+		issue, err := store.CleanIssue(args.Issue)
+		if err != nil {
+			return nil, invalid(err.Error())
 		}
 		item, err := s.Store.ReportMedia(ctx, a.ID, id, issue)
 		if err == nil {
 			s.PublishCore(a.ID, "media.verdict", item)
 			s.PublishCore(a.ID, "media.marked", item)
 		}
-		return mediaResult(item), err
-	case "trash":
-		return map[string]any{"id": id, "trashed": true}, s.Media.Trash(ctx, a.ID, id)
+		return MediaLinks(item), err
 	case "restore":
 		item, err := s.Media.Restore(ctx, a.ID, id)
-		return mediaResult(item), err
-	case "edit":
-		if args.Title == nil && args.Notes == nil || args.Title != nil && len(*args.Title) > media.MaxTitle || args.Notes != nil && len(*args.Notes) > 16<<10 {
-			return nil, invalid("give a title or notes within their length limits")
+		return MediaLinks(item), err
+	case "details":
+		if err := store.CheckDetails(args.Title, args.Notes); err != nil {
+			return nil, invalid(err.Error())
 		}
 		item, err := s.Store.EditMedia(ctx, a.ID, id, args.Title, args.Notes)
 		if err == nil {
 			s.PublishCore(a.ID, "media.updated", item)
 		}
-		return mediaResult(item), err
-	case "versions":
-		if _, err := s.Store.Media(ctx, a.ID, id); err != nil {
-			return nil, err
-		}
-		versions, err := s.Store.Versions(ctx, a.ID, id)
-		out := make([]any, 0, len(versions))
-		for _, v := range versions {
-			out = append(out, mediaResult(v))
-		}
-		return out, err
+		return MediaLinks(item), err
 	case "save_frame", "video_edit":
 		item, err := s.Store.Media(ctx, a.ID, id)
 		if err != nil {
 			return nil, err
 		}
-		if item.Kind != "video" || item.DeletedAt != nil {
-			return nil, ToolError{"Choose an available video"}
-		}
 		if args.Action == "video_edit" {
+			if item.Kind != "video" || item.DeletedAt != nil {
+				return nil, ToolError{"Choose an available video"}
+			}
 			edited, err := s.Media.EditVideo(ctx, item, args.Edit)
-			return mediaResult(edited), err
+			return MediaLinks(edited), err
 		}
-		if args.At == nil || *args.At < 0 || item.Duration > 0 && *args.At >= item.Duration {
-			return nil, invalid(fmt.Sprintf("give at in seconds, within the video's %.1f seconds", item.Duration))
+		if args.At == nil {
+			return nil, invalid("give at, in seconds into the video")
+		}
+		if err := media.CheckFrame(item, *args.At); err != nil {
+			return nil, ToolError{err.Error()}
 		}
 		frame, err := s.Media.SaveFrame(ctx, item, *args.At)
-		return mediaResult(frame), err
+		return MediaLinks(frame), err
 	}
 	return nil, invalid("unknown gallery action")
+}
+
+func (s Services) trash(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		IDs []int64 `json:"ids"`
+	}
+	if err := Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	if err := selection(args.IDs); err != nil {
+		return nil, err
+	}
+	return each(args.IDs, func(id int64) (any, error) {
+		return map[string]any{"id": id, "trashed": true}, s.Media.Trash(ctx, a.ID, id)
+	})
 }

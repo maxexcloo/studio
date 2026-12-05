@@ -1,12 +1,16 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -130,7 +134,33 @@ func (s *service) authenticate(next http.Handler) http.Handler {
 			plugin.Internal(w, err)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
+		body, ok := requestBody(w, r)
+		if !ok {
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), authKey{}, p)))
 	})
+}
+
+// requestBody reads an MCP request. Only an upload call may exceed the usual 256 KiB, up to the
+// base64 of a 20 MB file.
+func requestBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	const usual = 256 << 10
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, int64(base64.StdEncoding.EncodedLen(maxBase64Upload))+usual))
+	if err != nil {
+		plugin.Problem(w, http.StatusRequestEntityTooLarge, "MCP request is too large")
+		return nil, false
+	}
+	if len(body) > usual {
+		var call struct {
+			Method string
+			Params struct{ Name string }
+		}
+		if json.Unmarshal(body, &call) != nil || call.Method != "tools/call" || call.Params.Name != "upload" {
+			plugin.Problem(w, http.StatusRequestEntityTooLarge, "Only upload takes more than 256 KiB")
+			return nil, false
+		}
+	}
+	return body, true
 }

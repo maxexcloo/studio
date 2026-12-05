@@ -115,7 +115,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				}
 				usable[name] = tool
 				offered = append(offered, radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{
-					Name: name, Description: tool.Description, Parameters: tool.InputSchema,
+					Name: name, Description: tool.Description, Parameters: tool.Schema(a.Role == store.Administrator),
 				}})
 			}
 		}

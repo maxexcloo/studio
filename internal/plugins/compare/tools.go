@@ -6,30 +6,52 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func (s *service) compareTool() plugin.Tool {
-	variant := `{"type":"object","additionalProperties":false,"properties":{"label":{"type":"string"},"kind":{"enum":["image","video","cloud.image","cloud.video"]},"model":{"type":"string"},"settings":{"type":"object"}},"required":["kind","model"]}`
-	return plugin.Tool{Title: "Compare", Generates: true, Mutates: true, Call: s.toolCall,
-		Description: "Run a side-by-side comparison, lettered A, B, C, that changes one thing (seed, prompt, size, model or a LoRA's strength) or lists each variant; then list comparisons, read one, pick its winner, rate it or run it again.",
-		InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
-"action":{"enum":["run","list","get","pick","rate","again"]},
-"title":{"type":"string"},
-"prompt":{"type":"string"},
+func (s *service) tools() map[string]plugin.Tool {
+	variant := `{"type":"object","additionalProperties":false,"properties":{
+"label":{"type":"string","description":"A short name for the variant."},
+"kind":{"enum":["image","video","cloud.image","cloud.video"],"description":"The job kind."},
+"model":{"type":"string","description":"The model ID."},
+"settings":{"type":"object","description":"Radiance request fields for this variant."}},"required":["kind","model"]}`
+	id := `"id":{"type":"integer","description":"The comparison."}`
+	return map[string]plugin.Tool{
+		"comparisons": {Title: "Comparisons", Call: s.toolCall("list", "get"), InputSchema: plugin.Schema(`
+"action":{"enum":["list","get"],"description":"list comparisons, or read one with its lettered variants."},
+`+id+`,
+"query":{"type":"string","description":"list: words from titles and prompts."}`, `"action"`),
+			Description: "List the user's comparisons or read one with its variants, lettered A, B, C."},
+		"variants": {Title: "Offer Variants", Generates: true, Mutates: true, Call: s.toolCall("run", "pick", "rate", "again"), InputSchema: plugin.Schema(`
+"action":{"enum":["run","pick","rate","again"],"description":"run a new comparison, pick its winner, rate it, or run it again."},
+"title":{"type":"string","description":"run: a title."},
+"prompt":{"type":"string","description":"run: the shared finished prompt."},
 "source":{"type":"integer","description":"run: the gallery item this comparison starts from."},
-"vary":{"type":"object","additionalProperties":false,"properties":{"axis":{"enum":["seed","prompt","size","model","strength"]},"base":` + variant + `,"values":{"type":"array","minItems":2,"maxItems":26},"lora":{"type":"string","description":"strength: the LoRA to vary."}},"required":["axis","base","values"]},
-"variants":{"type":"array","minItems":2,"maxItems":26,"items":` + variant + `},
-"id":{"type":"integer","description":"The comparison."},
-"winner":{"type":["integer","null"],"description":"pick: the winning media id, or null to clear."},
-"rating":{"enum":["like","dislike","neutral"]},
-"query":{"type":"string"}},"required":["action"]}`)}
+"vary":{"type":"object","additionalProperties":false,"description":"run: one base run that changes along one axis.","properties":{
+"axis":{"enum":["seed","prompt","size","model","strength"],"description":"What changes."},
+"base":`+variant+`,
+"values":{"type":"array","minItems":2,"maxItems":26,"description":"The seeds, prompts, sizes, model IDs or strengths to try."},
+"lora":{"type":"string","description":"strength: the LoRA to vary."}},"required":["axis","base","values"]},
+"variants":{"type":"array","minItems":2,"maxItems":26,"items":`+variant+`,"description":"run: each variant spelt out, instead of vary."},
+`+id+`,
+"winner":{"type":["integer","null"],"description":"pick: the winning media ID, or null to clear."},
+"rating":{"enum":["like","dislike","neutral"],"description":"rate: the comparison's rating."}`, `"action"`),
+			Description: "Run a side-by-side comparison, lettered A, B, C, that changes one thing (seed, prompt, size, model or a LoRA's strength) or lists each variant; then pick its winner, rate it or run it again."},
+	}
 }
 
-func (s *service) toolCall(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) toolCall(actions ...string) func(context.Context, store.Account, json.RawMessage) (any, error) {
+	return func(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+		return s.compareAction(ctx, a, raw, actions)
+	}
+}
+
+func (s *service) compareAction(ctx context.Context, a store.Account, raw json.RawMessage, actions []string) (any, error) {
 	var args struct {
 		Action   string         `json:"action"`
 		Title    string         `json:"title"`
@@ -44,6 +66,9 @@ func (s *service) toolCall(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
+	}
+	if !slices.Contains(actions, args.Action) {
+		return nil, plugin.ToolError{Message: "Choose " + strings.Join(actions, ", ")}
 	}
 	values := map[string]string{"id": strconv.FormatInt(args.ID, 10)}
 	switch args.Action {

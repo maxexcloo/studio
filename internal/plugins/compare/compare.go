@@ -51,7 +51,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "POST", Path: "/comparisons/{id}/variants", Handler: s.variants},
 			{Method: "PUT", Path: "/comparisons/{id}/winner", Handler: s.winner},
 		},
-		Tools: map[string]plugin.Tool{"compare": s.compareTool()},
+		Tools: s.tools(),
 	}, nil
 }
 

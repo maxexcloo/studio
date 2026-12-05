@@ -60,7 +60,8 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 		names[tool.Name] = true
 	}
 	chat := readJSON[map[string]radiance.ToolDefinition](t, request(t, f, "GET", "/api/plugins/chat/tools", "", nil, 200))
-	mcpOnly := []string{"handover", "review", "upload", "upload_link"}
+	// MCP alone offers the upload and review tools and every destructive one.
+	mcpOnly := []string{"delete_card", "delete_preset", "handover", "library_edit", "review", "trash", "upload", "upload_link"}
 	for _, name := range mcpOnly {
 		if !names[name] || chat[name].Name != "" {
 			t.Fatalf("%s should be offered to MCP only", name)
@@ -90,8 +91,8 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 	}
 	guest := fixture{url: f.url, client: &http.Client{Timeout: f.client.Timeout}}
 	var signed []struct{ File string }
-	if err := json.Unmarshal([]byte(call("gallery")), &signed); err != nil || len(signed) != 1 || !strings.HasPrefix(signed[0].File, f.url+"/mcp/media/") {
-		t.Fatal("gallery get did not return a signed link")
+	if err := json.Unmarshal([]byte(call("result")), &signed); err != nil || len(signed) != 1 || !strings.HasPrefix(signed[0].File, f.url+"/mcp/media/") {
+		t.Fatal("result get did not return a signed link")
 	}
 	request(t, guest, "GET", strings.TrimPrefix(signed[0].File, f.url), "", map[string]string{"Range": "bytes=0-2"}, 206).Body.Close()
 	request(t, f, "DELETE", "/api/plugins/mcp/tokens/"+token.ID, "", nil, 204).Body.Close()
