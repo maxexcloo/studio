@@ -55,73 +55,91 @@ func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) 
 }
 
 func (q *Queue) Admit(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
-	job, err := q.fallback(ctx, a, job)
-	if err != nil {
-		return job, err
-	}
-	job, err = q.prepare(ctx, a, job)
-	if err != nil {
-		return job, err
-	}
-	return q.Create(ctx, job)
+	jobs := []store.Job{job}
+	err := q.admit(ctx, a, jobs, nil)
+	return jobs[0], err
 }
 
 // AdmitBatch commits a card's jobs and links before any provider can start.
 func (q *Queue) AdmitBatch(ctx context.Context, a store.Account, jobs []store.Job, link func(context.Context, *sql.Tx, []store.Job) error) error {
+	return q.admit(ctx, a, jobs, link)
+}
+
+// admit prepares the jobs, then charges and saves them in one transaction. A cloud job that the
+// account's daily limit, counting the batch's earlier jobs, leaves no room for takes its prepared
+// local fallback's place when its provider offers one.
+func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, link func(context.Context, *sql.Tx, []store.Job) error) error {
 	if err := q.ctx.Err(); err != nil {
 		return err
 	}
+	fallbacks := make([]*store.Job, len(jobs))
 	for i, job := range jobs {
-		if q.providers[job.Kind] == nil {
-			return ErrUnknownKind
-		}
-		job, err := q.fallback(ctx, a, job)
+		prepared, local, err := q.prepareWithFallback(ctx, a, job)
 		if err != nil {
 			return err
 		}
-		prepared, err := q.prepare(ctx, a, job)
-		if err != nil {
-			return err
-		}
-		jobs[i] = prepared
+		jobs[i], fallbacks[i] = prepared, local
 	}
 	q.creating.Lock()
 	defer q.creating.Unlock()
-	saved, err := q.db.CreateJobBatch(ctx, jobs, link != nil, func(ctx context.Context, tx *sql.Tx, saved []store.Job) error {
-		for _, job := range saved {
-			if provider, ok := q.providers[job.Kind].(AccountProvider); ok {
-				if err := provider.Admit(ctx, tx, job); err != nil {
-					return err
-				}
-			}
-		}
-		if link == nil {
-			return nil
-		}
-		return link(ctx, tx, saved)
-	})
+	saved, err := q.db.CreateJobBatch(ctx, jobs, q.charge(fallbacks), link)
 	if err != nil {
 		return err
 	}
 	copy(jobs, saved)
 	for _, job := range saved {
 		q.dispatch(ctx, job)
+		if job.Fallback != "" {
+			q.hub.Publish(job.AccountID, "job.fallback", job)
+		}
 	}
 	return nil
 }
 
-// Check runs every admission check Admit does, the cloud daily limit included, without queueing.
+// prepareWithFallback prepares a job and, for a cloud job, the local job that takes its place
+// past the account's daily limit.
+func (q *Queue) prepareWithFallback(ctx context.Context, a store.Account, job store.Job) (store.Job, *store.Job, error) {
+	prepared, err := q.prepare(ctx, a, job)
+	if err != nil {
+		return job, nil, err
+	}
+	if q.providers[job.Kind] == nil {
+		return job, nil, ErrUnknownKind
+	}
+	if local, ok := q.fallback(ctx, a, prepared, FallbackLimit); ok {
+		return prepared, &local, nil
+	}
+	return prepared, nil, nil
+}
+
+// charge admits each job inside the saving transaction, so later jobs count the credits earlier
+// ones use; a cloud job past the limit takes its prepared fallback's place when it has one.
+func (q *Queue) charge(fallbacks []*store.Job) func(context.Context, *sql.Tx, int, store.Job) (store.Job, error) {
+	return func(ctx context.Context, tx *sql.Tx, i int, job store.Job) (store.Job, error) {
+		provider, ok := q.providers[job.Kind].(AccountProvider)
+		if !ok {
+			return job, nil
+		}
+		err := provider.Admit(ctx, tx, job)
+		if errors.Is(err, ErrDailyLimit) && fallbacks[i] != nil {
+			return *fallbacks[i], nil
+		}
+		return job, err
+	}
+}
+
+// Check runs every admission check Admit does, the cloud daily limit and its fallback included,
+// without queueing: it charges the job in a transaction it then rolls back.
 func (q *Queue) Check(ctx context.Context, a store.Account, job store.Job) error {
-	job, err := q.Prepare(ctx, a, job)
+	prepared, local, err := q.prepareWithFallback(ctx, a, job)
 	if err != nil {
 		return err
 	}
-	provider, ok := q.providers[job.Kind].(AccountProvider)
-	if !ok {
-		return nil
-	}
-	job.CreatedAt = time.Now().UnixMilli()
-	return q.db.DryRun(ctx, func(tx *sql.Tx) error { return provider.Admit(ctx, tx, job) })
+	prepared.CreatedAt = time.Now().UnixMilli()
+	return q.db.DryRun(ctx, func(tx *sql.Tx) error {
+		_, err := q.charge([]*store.Job{local})(ctx, tx, 0, prepared)
+		return err
+	})
 }
 
 // Prepare checks a job as Admit does and fills in the model's defaults without queueing it.

@@ -2,8 +2,11 @@ package cloud
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -13,23 +16,19 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Fallback sends a cloud job to the kind's local model once the account has used its daily cloud
-// generations, so Dream and chats keep running past the limit.
-func (p provider) Fallback(ctx context.Context, a store.Account, j store.Job) (store.Job, error) {
+// Fallback offers the kind's local model for a cloud job, when the settings name one the account
+// may use, so Dream and chats keep running past the daily limit or a refusal.
+func (p provider) Fallback(ctx context.Context, a store.Account, j store.Job, reason string) (store.Job, bool) {
 	model := p.fallback[p.kind]
-	if model == "" || !a.Access.Features["cloudModels"] || !a.AllowsModel(model) {
-		return j, nil
+	if model == "" || p.db.CheckModel(ctx, a, model) != nil {
+		return j, false
 	}
-	q, err := p.quota(ctx, a.ID, time.Now().UTC())
-	if err != nil || q.Used+p.Credits(j) <= q.Limit {
-		return j, err
-	}
-	request, err := localRequest(j, "limit")
+	request, err := localRequest(j, model, reason)
 	if err != nil {
-		return j, err
+		return j, false
 	}
-	j.Kind, j.Model, j.Request = p.kind, model, request
-	return j, nil
+	return store.Job{Kind: p.kind, Model: model, Request: request, ParentID: j.ParentID, ResultSet: j.ResultSet,
+		StagedSet: j.StagedSet, AccountID: j.AccountID}, true
 }
 
 // refusal names why the cloud refused a job, or returns "" for a failure a rerun can't avoid.
@@ -49,26 +48,35 @@ func refusal(err error) string {
 	return ""
 }
 
-// rerun moves a job the cloud refused onto the kind's local model, keeping its ID and links.
+// rerun refunds a job the cloud refused and moves it onto the kind's local model, keeping its ID
+// and links. Without a fallback the job fails with the cloud's error.
 func (p provider) rerun(ctx context.Context, j store.Job, r *queue.Reporter, err error) error {
-	reason, model := refusal(err), p.fallback[p.kind]
-	if reason == "" || model == "" {
+	reason := refusal(err)
+	if reason == "" {
 		return err
 	}
-	a, lookup := p.db.EnabledAccount(ctx, j.AccountID)
-	if lookup != nil || p.db.CheckModel(ctx, a, model) != nil {
-		return err
+	if refund := p.refund(ctx, j); refund != nil {
+		return errors.Join(err, refund)
 	}
-	request, lookup := localRequest(j, reason)
-	if lookup != nil {
-		return err
+	moved, fallback := r.Fallback(ctx, j, reason)
+	if !moved {
+		return errors.Join(err, fallback)
 	}
-	return r.Fallback(ctx, p.kind, model, request)
+	return fallback
 }
 
-// localRequest keeps the prompt, seed and size a Radiance model takes and records the cloud
-// model it replaces.
-func localRequest(j store.Job, reason string) (json.RawMessage, error) {
+// refund returns a refused job's cloud generations to the day it was charged to.
+func (p provider) refund(ctx context.Context, j store.Job) error {
+	day := time.UnixMilli(j.CreatedAt).UTC().Format(time.DateOnly)
+	return p.db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE cloud_usage SET count=max(0,count-?) WHERE account_id=? AND day=?`, p.Credits(j), j.AccountID, day)
+		return err
+	})
+}
+
+// localRequest keeps what a Radiance model takes from a cloud request (prompt, negative, seed and
+// size, from the aspect ratio when no size is set) and records the cloud model it replaces.
+func localRequest(j store.Job, model, reason string) (json.RawMessage, error) {
 	var in map[string]json.RawMessage
 	if err := json.Unmarshal(j.Request, &in); err != nil {
 		return nil, err
@@ -79,10 +87,33 @@ func localRequest(j store.Job, reason string) (json.RawMessage, error) {
 			out[key] = value
 		}
 	}
+	var aspect string
+	if _, sized := out["size"]; !sized && json.Unmarshal(in["aspect_ratio"], &aspect) == nil {
+		if size, ok := sizeFor(aspect); ok {
+			out["size"], _ = json.Marshal(size)
+		}
+	}
 	var seconds float64
 	if json.Unmarshal(in["duration"], &seconds) == nil && seconds > 0 && strings.HasSuffix(j.Kind, "video") {
 		out["seconds"], _ = json.Marshal(strconv.FormatFloat(seconds, 'f', -1, 64))
 	}
-	out["fallbackFrom"], _ = json.Marshal(map[string]string{"model": j.Model, "reason": reason})
+	message := "Cloud limit reached, ran locally on " + model
+	if reason == "moderation" {
+		message = "Grok refused, ran on " + model
+	}
+	out["fallbackFrom"], _ = json.Marshal(map[string]string{"model": j.Model, "reason": reason, "message": message})
 	return json.Marshal(out)
+}
+
+// sizeFor keeps an aspect ratio such as 16:9 at about one megapixel, in multiples of 16.
+func sizeFor(aspect string) (string, bool) {
+	w, h, ok := strings.Cut(aspect, ":")
+	x, errX := strconv.ParseFloat(w, 64)
+	y, errY := strconv.ParseFloat(h, 64)
+	if !ok || errX != nil || errY != nil || x <= 0 || y <= 0 || x/y > 4 || y/x > 4 {
+		return "", false
+	}
+	round := func(v float64) int { return max(16, int(math.Round(v/16))*16) }
+	const area = 1024 * 1024
+	return fmt.Sprintf("%dx%d", round(math.Sqrt(area*x/y)), round(math.Sqrt(area*y/x))), true
 }
