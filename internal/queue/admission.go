@@ -92,8 +92,20 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 		if job.Fallback != "" {
 			q.hub.Publish(job.AccountID, "job.fallback", job)
 		}
+		q.publishPrompt(ctx, job)
 	}
 	return nil
+}
+
+// publishPrompt tells the account's clients about the Recent prompt a job's insert recorded.
+func (q *Queue) publishPrompt(ctx context.Context, job store.Job) {
+	var request struct{ Prompt string }
+	if job.StagedSet != "" || json.Unmarshal(job.Request, &request) != nil || request.Prompt == "" {
+		return
+	}
+	if record, err := q.db.RecordedPrompt(ctx, job.AccountID, request.Prompt); err == nil {
+		q.hub.Publish(job.AccountID, "prompt.changed", record)
+	}
 }
 
 // prepareWithFallback prepares a job and, for a cloud job, the local job that takes its place

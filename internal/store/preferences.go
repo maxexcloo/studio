@@ -125,6 +125,14 @@ func (s *Store) Prompts(ctx context.Context, account int64, q string) ([]PromptR
 	return out, rows.Err()
 }
 
+// RecordedPrompt reads the history row a submitted job's prompt left, if the account keeps one.
+func (s *Store) RecordedPrompt(ctx context.Context, account int64, prompt string) (PromptRecord, error) {
+	var row PromptRecord
+	err := s.read.QueryRowContext(ctx, `SELECT id,prompt,model,kind,updated_at,pinned FROM prompt_history
+		WHERE account_id=? AND prompt=?`, account, prompt).Scan(&row.ID, &row.Prompt, &row.Model, &row.Kind, &row.UpdatedAt, &row.Pinned)
+	return row, err
+}
+
 func (s *Store) PinPrompt(ctx context.Context, account, id int64, pinned bool) (PromptRecord, error) {
 	var row PromptRecord
 	err := s.write.QueryRowContext(ctx, `UPDATE prompt_history SET pinned=? WHERE account_id=? AND id=?
