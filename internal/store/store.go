@@ -15,7 +15,14 @@ var migrations embed.FS
 
 type Store struct {
 	read, write *sql.DB
-	variety     *orders
+	variety     *recent[[]int64]
+	facets      *recent[revised[GalleryFacets]]
+}
+
+// revised is a value computed from an account's media at a media revision.
+type revised[V any] struct {
+	revision int64
+	value    V
 }
 
 func Open(ctx context.Context, path string) (*Store, error) {
@@ -44,7 +51,7 @@ func open(ctx context.Context, driver, dsn string) (*Store, error) {
 	}
 	write.SetMaxOpenConns(1)
 	read.SetMaxOpenConns(4)
-	s := &Store{read: read, write: write, variety: newOrders(16)}
+	s := &Store{read: read, write: write, variety: newRecent[[]int64](16), facets: newRecent[revised[GalleryFacets]](32)}
 	if err := s.migrate(ctx); err != nil {
 		s.Close()
 		return nil, err
