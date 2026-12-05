@@ -41,6 +41,21 @@ type Services struct {
 	Queue       *queue.Queue
 	Store       *store.Store
 	Publish     func(account int64, event string, payload any) error
+	// Library is filled in when the Library plugin loads; its functions stay nil otherwise.
+	Library *Library
+}
+
+// Library lets core tools read Library records without depending on its tables.
+type Library struct {
+	// Models lists the default size and steps of each model Library defines, of a kind or all.
+	Models func(ctx context.Context, kind string) (map[string]ModelDefaults, error)
+	// People lists the names of the account's saved people.
+	People func(ctx context.Context, a store.Account) ([]string, error)
+}
+
+type ModelDefaults struct {
+	Size  string
+	Steps int
 }
 
 type Contribution struct {
@@ -56,6 +71,7 @@ type Contribution struct {
 	Tools          map[string]Tool
 	Jobs           map[string]queue.Provider
 	Tasks          []func(context.Context)
+	Library        *Library
 }
 
 // Mount supplies a protocol handler with its own authentication.
@@ -78,14 +94,25 @@ type Tool struct {
 	// Generates marks tools that queue media generation, which chat limits per reply.
 	Generates bool
 	Mutates   bool
-	// Destructive marks a tool whose actions can delete or stop work.
+	// Destructive marks a tool that deletes work or resets what Studio learnt. Chat never offers
+	// one; MCP clients ask the user first.
 	Destructive bool
 	// Admin limits a tool to Studio administrators.
 	Admin       bool
 	MCPOnly     bool
 	Description string
 	InputSchema json.RawMessage
+	// AdminSchema replaces InputSchema for administrators, who may name more.
+	AdminSchema json.RawMessage
 	Call        func(context.Context, store.Account, json.RawMessage) (any, error)
+}
+
+// Schema is the input schema an account sees.
+func (t Tool) Schema(admin bool) json.RawMessage {
+	if admin && t.AdminSchema != nil {
+		return t.AdminSchema
+	}
+	return t.InputSchema
 }
 
 // Images is a tool result that carries pictures for a client model to look at, beside a JSON
@@ -108,6 +135,7 @@ func (t Tool) Allowed(a store.Account) bool {
 func Load(ctx context.Context, registered map[string]Plugin, configs map[string]config.Plugin, services Services, hub *events.Hub) (map[string]Contribution, error) {
 	loaded := make(map[string]Contribution)
 	services.PublishCore = hub.Publish
+	services.Library = &Library{}
 	services.Tools = services.studioTools()
 	services.Enabled = func(id string) bool { return configs[id].Enabled }
 	for _, id := range slices.Sorted(maps.Keys(configs)) {
@@ -133,6 +161,9 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 			return nil, fmt.Errorf("plugins.%s: %w", id, err)
 		}
 		declared = part.Events
+		if part.Library != nil {
+			*services.Library = *part.Library
+		}
 		if part.Migrations != nil {
 			if err := services.Store.MigratePlugin(ctx, id, part.Migrations); err != nil {
 				return nil, err
