@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
 const BUDGET_KB = 150;
-const dir = new URL("../build/", import.meta.url);
+const dir = new URL("../dist/", import.meta.url);
 const page = readFileSync(new URL("index.html", dir), "utf8");
 const files = [...page.matchAll(/(?:src|href)="\/(assets\/[^"]+)"/g)].map(
   (match) => match[1] ?? "",

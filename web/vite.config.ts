@@ -51,7 +51,7 @@ function serviceWorker(): Plugin {
 }
 
 export default defineConfig({
-  build: { outDir: "build", target: "es2023" },
+  build: { target: "es2023" },
   plugins: [react(), babel({ presets: [reactCompilerPreset()] }), serviceWorker()],
   server: { proxy: { "/api": "http://localhost:8787" } },
   test: { environment: "node" },
