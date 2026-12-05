@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -186,7 +187,13 @@ Candidates: `+string(candidates), input.Prompt)
 }
 
 func (s *service) askChange(ctx context.Context, input assistantInput, capabilities queue.Capabilities) (assistantDraft, error) {
-	current, _ := json.Marshal(input.Settings)
+	// The writer rewrites the prompt it is shown, so the prompt joins the settings unless they hold one.
+	settings := map[string]json.RawMessage{}
+	if input.Prompt != "" {
+		settings["prompt"], _ = json.Marshal(input.Prompt)
+	}
+	maps.Copy(settings, input.Settings)
+	current, _ := json.Marshal(settings)
 	if len(current) > 32768 {
 		return assistantDraft{}, plugin.ErrToolArguments
 	}

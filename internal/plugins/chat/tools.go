@@ -7,7 +7,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/library"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -124,48 +123,8 @@ func (s *service) editTool(ctx context.Context, a store.Account, raw json.RawMes
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	if args.Mode == "" {
-		args.Mode = "edit"
-	}
-	if (args.Template == "") == (args.Change == "") || args.Mode != "edit" && args.Mode != "recreate" {
-		return nil, plugin.ToolError{Message: "Give a template or a change, and edit or recreate"}
-	}
-	item, err := s.Store.Media(ctx, a.ID, args.ID)
-	if err != nil {
-		return nil, err
-	}
-	if item.DeletedAt != nil || item.Kind != "image" {
-		return nil, plugin.ToolError{Message: "Choose an available image"}
-	}
-	if args.GenerationModel == "" {
-		args.GenerationModel = item.Model
-	}
-	if args.GenerationModel == "" {
-		return nil, plugin.ToolError{Message: "This image has no model: name a generation_model that edits images"}
-	}
-	model, err := s.writer(ctx, a, args.Model)
-	if err != nil {
-		return refused(nil, err)
-	}
-	settings := map[string]json.RawMessage{}
-	settings["prompt"], _ = json.Marshal(item.Prompt)
-	draft, err := s.assist(ctx, a, assistantInput{Action: "ask-change", Model: model, GenerationModel: args.GenerationModel,
-		Change: args.Change, TemplateID: args.Template, Mode: args.Mode, Settings: settings})
-	if err != nil {
-		return refused(nil, err)
-	}
-	var prompt string
-	if json.Unmarshal(draft.Patch["prompt"], &prompt) != nil || prompt == "" {
-		return nil, plugin.ToolError{Message: "That change doesn't alter what the image shows"}
-	}
-	reuse := queue.Reuse{Prompt: &prompt, Model: args.GenerationModel, Count: args.Count}
-	if args.Mode == "edit" {
-		reuse.Reference = true
-	} else {
-		reuse.SameSeed = true
-	}
-	jobs, err := s.Queue.Recreate(ctx, a, []int64{item.ID}, reuse)
-	return refused(map[string]any{"prompt": prompt, "jobs": jobs}, err)
+	return refused(s.Edit(ctx, a, EditInput{ID: args.ID, Model: args.Model, GenerationModel: args.GenerationModel,
+		Template: args.Template, Change: args.Change, Mode: args.Mode, Count: args.Count}))
 }
 
 func (s *service) moreTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

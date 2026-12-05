@@ -55,6 +55,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "POST", Path: "/assistant/inspect", Handler: s.inspect},
 			{Method: "POST", Path: "/animate", Handler: s.animate(true)},
 			{Method: "POST", Path: "/animate/prompts", Handler: s.animate(false)},
+			{Method: "POST", Path: "/edit", Handler: s.edit},
 			{Method: "POST", Path: "/more", Handler: s.more},
 			{Method: "GET", Path: "/conversations", Handler: s.conversations},
 			{Method: "POST", Path: "/conversations", Handler: s.conversations},
@@ -111,6 +112,8 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, 400, err.Error())
 	case errors.Is(err, errReply):
 		plugin.Problem(w, 502, err.Error())
+	case errors.Is(err, context.DeadlineExceeded):
+		plugin.Problem(w, 504, "The chat model took too long to answer")
 	case errors.Is(err, errRunning):
 		plugin.Problem(w, 409, err.Error())
 	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.Is(err, queue.ErrAdapterAccess):

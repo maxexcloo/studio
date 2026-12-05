@@ -40,32 +40,19 @@ export function useViewerIterate(onQueued?: () => void) {
     profiles.find((profile) => profile.id === item.model && profile.edit) ??
     profiles.find((profile) => profile.edit);
 
-  /** Writes the change template into the prompt, then runs it as an edit or a recreate. */
+  /** Studio writes the change template into the prompt and queues it as an edit or a recreate. */
   const applyTemplate = (
     item: MediaItem,
     template: Style,
     mode: "edit" | "recreate",
     model: string,
-  ) =>
-    writes.assistant.mutate(
-      {
-        action: "ask-change",
-        generationModel: model,
-        mode,
-        model: writer ?? "",
-        prompt: item.prompt,
-        templateId: template.id,
-      },
-      {
-        onSuccess: (draft) =>
-          recreate(item, {
-            kind: item.kind,
-            model,
-            prompt: draft.text ?? item.prompt,
-            reference: mode === "edit",
-          }),
-      },
+  ) => {
+    tap();
+    writes.edit.mutate(
+      { generationModel: model, id: item.id, mode, model: writer, template: template.id },
+      { onSuccess: queued },
     );
+  };
 
   /** Change templates as one titled section, run as an edit or a recreate. */
   const changeSection = (item: MediaItem, mode: "edit" | "recreate", model: string): Action[] => {
