@@ -110,7 +110,19 @@ export type ViewerProps = {
   promptFocusRequest?: number;
   /** The AI menu behind the prompt's wand, as in the composer. */
   tools?: MenuProps;
+  /** Where the strip's items come from, such as the list it opened on, the set and versions. */
+  strip?: SegmentedProps;
+  /** The shown video's playback position in seconds, which the viewer keeps current. */
+  playbackRef?: { current: number };
+  /** Whether videos start muted; the viewer reports changes so the choice can be remembered. */
+  muted?: boolean;
+  onMutedChange?: (muted: boolean) => void;
+  /** Bump to zoom the shown image, as the + − 0 keys do on the web. */
+  zoomRequest?: { level: ZoomLevel; seq: number };
 };
+
+/** Fit shows the whole image, Fill covers the screen and Actual shows one image pixel per pixel. */
+export type ZoomLevel = "actual" | "fill" | "fit" | "in" | "out";
 
 export type PromptBarProps = {
   /** Composer chips: above the bar on iOS, under the prompt on the web. */

@@ -26,7 +26,12 @@ const copy = (text: string, what: string) =>
     () => notify(`Could not copy the ${what.toLowerCase()}`, "warning"),
   );
 
-export function useViewerItem(close: () => void) {
+/** A frame of a video as an image file, at a time in seconds. */
+const framePath = (item: MediaItem, at: number) =>
+  `/api/media/${item.id}/frame?at=${at.toFixed(2)}`;
+
+/** `playbackRef` holds the shown video's position, so frame actions take the frame on screen. */
+export function useViewerItem(close: () => void, playbackRef?: { current: number }) {
   const { deleteAction, rateAction, restoreAction, shareAction } = useMediaActions();
   const writes = useViewerWrites();
   /** A new item from this one (a kept frame or an edited video) opens in its place. */
@@ -97,18 +102,45 @@ export function useViewerItem(close: () => void) {
       ...(item.kind === "video"
         ? [
             {
-              key: "first-frame",
-              onPress: () => writes.keepFrame.mutate({ at: 0, item }, { onSuccess: open }),
-              title: "Keep First Frame",
-            },
-            {
-              key: "last-frame",
-              onPress: () =>
-                writes.keepFrame.mutate(
-                  { at: Math.max(0, item.duration - 0.05), item },
-                  { onSuccess: open },
-                ),
-              title: "Keep Last Frame",
+              inline: true,
+              key: "frames",
+              menu: [
+                {
+                  key: "keep-frame",
+                  onPress: () =>
+                    writes.keepFrame.mutate(
+                      { at: playbackRef?.current ?? 0, item },
+                      { onSuccess: open },
+                    ),
+                  title: "Keep This Frame",
+                },
+                {
+                  icon: "download" as const,
+                  key: "save-frame",
+                  onPress: () =>
+                    void saveMedia(
+                      framePath(item, playbackRef?.current ?? 0),
+                      `studio-${item.id}-frame.webp`,
+                    ).catch((error: Error) => notify(error.message, "warning")),
+                  title: "Save This Frame",
+                },
+                {
+                  key: "first-frame",
+                  onPress: () => writes.keepFrame.mutate({ at: 0, item }, { onSuccess: open }),
+                  title: "Keep First Frame",
+                },
+                {
+                  key: "last-frame",
+                  onPress: () =>
+                    writes.keepFrame.mutate(
+                      { at: Math.max(0, item.duration - 0.05), item },
+                      { onSuccess: open },
+                    ),
+                  title: "Keep Last Frame",
+                },
+              ],
+              onPress: () => undefined,
+              title: "Frames",
             },
             {
               inline: true,
@@ -140,5 +172,5 @@ export function useViewerItem(close: () => void) {
           deleteAction(item, close),
         ];
 
-  return { actions };
+  return { actions, report };
 }

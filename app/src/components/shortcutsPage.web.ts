@@ -32,6 +32,8 @@ const GROUPS: [string, [string, string][]][] = [
       ["Prompt", "P"],
       ["More Like This", "R"],
       ["Delete", "Delete"],
+      ["Zoom In or Out", "+ −"],
+      ["Fit", "0"],
       ["Close", "Esc"],
     ],
   ],
