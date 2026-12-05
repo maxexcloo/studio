@@ -134,8 +134,18 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if project.ID == 0 || project.Brief.Description != "Quiet beaches" {
 		t.Fatalf("project_edit did not save the project: %+v", project)
 	}
-	var explained map[string]any
+	var edited map[string]any
+	ok("edit_taste", `{"notes":"Soft coastal light","exclusions":{"add":["neon"]}}`, &edited)
+	var explained struct {
+		Preferences struct {
+			Notes      string
+			Exclusions []string
+		}
+	}
 	ok("taste", `{}`, &explained)
+	if explained.Preferences.Notes != "Soft coastal light" || len(explained.Preferences.Exclusions) != 1 {
+		t.Fatalf("edit_taste did not change the user's taste: %+v", explained)
+	}
 	var person map[string]any
 	ok("save_card", fmt.Sprintf(`{"id":"ann","name":"Ann","description":"red hair","references":[%d]}`, uploaded.Media.ID), &person)
 	var withPerson struct{ Jobs []struct{ Prompt string } }

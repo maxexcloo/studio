@@ -52,11 +52,13 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 		},
 		Tools: map[string]plugin.Tool{
 			"taste": {Title: "Taste", Call: s.tasteTool("explain"), InputSchema: plugin.Schema("", ""),
-				Description: "Explain what Studio has learnt from the user's ratings: what they like, what they pass over and from how many ratings."},
+				Description: "Read the user's taste: their own preferences (notes, favourites, prefer-less, exclusions and per-area guidance) and what Studio has learnt from their ratings."},
+			"edit_taste": {Title: "Edit Taste", Mutates: true, Call: s.editTasteTool, InputSchema: plugin.Schema(tasteEditSchema, ""),
+				Description: "Change the user's taste preferences when they ask: notes, favourites, prefer-less, exclusions and per-area guidance. Only the fields given change."},
 			"refresh_taste": {Title: "Refresh Taste", Mutates: true, Call: s.tasteTool("refresh"), InputSchema: plugin.Schema("", ""),
 				Description: "Relearn the user's taste from their latest ratings now."},
 			"reset_taste": {Title: "Reset Taste", Mutates: true, Destructive: true, MCPOnly: true, Call: s.tasteTool("reset"), InputSchema: plugin.Schema("", ""),
-				Description: "Forget everything Studio learnt from the user's ratings. Only when the user asks."},
+				Description: "Forget what Studio learnt from the user's ratings, keeping their own taste preferences. Only when the user asks."},
 		},
 		Migrations: migrations,
 		Events:     []string{"changed", "vectors", "refreshing"},
@@ -101,8 +103,29 @@ func (s *service) tasteTool(action string) func(context.Context, store.Account, 
 		case "refresh":
 			return plugin.Invoke(ctx, s.refresh, a, http.MethodPost, "/", nil, nil)
 		case "reset":
-			return plugin.Invoke(ctx, s.reset, a, http.MethodDelete, "/", nil, nil)
+			return plugin.Invoke(ctx, s.resetLearnt, a, http.MethodPost, "/", nil, nil)
 		}
-		return s.explanation(ctx, a.ID)
+		return s.profile(ctx, a.ID)
 	}
+}
+
+const tasteMarks = `{"type":"object","additionalProperties":false,"description":"Lists to add to or remove from.","properties":{
+"words":{"type":"array","items":{"type":"string"},"description":"Subjects or styles in a few words."},
+"models":{"type":"array","items":{"type":"string"},"description":"Model IDs."},
+"loras":{"type":"array","items":{"type":"string"},"description":"LoRA names."},
+"shapes":{"type":"array","items":{"type":"string"},"description":"Aspect shapes."},
+"tags":{"type":"array","items":{"type":"string"},"description":"Gallery tags."}}}`
+
+const tasteEditSchema = `"notes":{"type":"string","description":"The user's taste notes, replacing the old ones."},
+"favourites":{"type":"object","additionalProperties":false,"description":"Things to favour.","properties":{"add":` + tasteMarks + `,"remove":` + tasteMarks + `}},
+"less":{"type":"object","additionalProperties":false,"description":"Things to prefer less.","properties":{"add":` + tasteMarks + `,"remove":` + tasteMarks + `}},
+"exclusions":{"type":"object","additionalProperties":false,"description":"Things never to include.","properties":{"add":{"type":"array","items":{"type":"string"},"description":"Phrases to exclude."},"remove":{"type":"array","items":{"type":"string"},"description":"Phrases to allow again."}}},
+"areas":{"type":"object","description":"Per area (dream, suggestions, writing, chats): whether taste applies and the guidance to follow.","additionalProperties":{"type":"object","additionalProperties":false,"properties":{"taste":{"type":"boolean","description":"Whether taste shapes this area."},"guidance":{"type":"string","description":"Guidance for this area."}}}}`
+
+func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var edit preferenceEdit
+	if err := plugin.Arguments(raw, &edit); err != nil {
+		return nil, err
+	}
+	return plugin.Invoke(ctx, s.editProfile, a, http.MethodPatch, "/", nil, edit)
 }
