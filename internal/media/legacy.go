@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Import copies a legacy original into Studio's storage and records it.
+// Import copies a legacy original into Studio's storage and records it; Synced announces it.
 func (f *Files) Import(ctx context.Context, ref store.LegacyRef, input Input) (int64, error) {
 	batch, err := f.NewBatch()
 	if err != nil {
@@ -35,7 +35,8 @@ func (f *Files) Import(ctx context.Context, ref store.LegacyRef, input Input) (i
 	return item.record.ID, nil
 }
 
-// Reference records a legacy original where it lies, once LegacyThumbnail has made its thumbnail.
+// Reference records a legacy original where it lies, once LegacyThumbnail has made its
+// thumbnail; Synced announces it.
 func (f *Files) Reference(ctx context.Context, ref store.LegacyRef, record store.Media) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -81,20 +82,18 @@ func (f *Files) LegacyThumbnail(ctx context.Context, record store.Media) error {
 
 func (f *Files) record(ctx context.Context, ref store.LegacyRef, item *store.Media) error {
 	previous, err := f.db.ImportMedia(ctx, ref, item)
-	if err != nil {
+	if err != nil || previous == "" || previous == item.Path {
 		return err
 	}
-	if current, err := f.db.Media(ctx, item.AccountID, item.ID); err == nil {
-		kind := "media.updated"
-		if previous == "" {
-			kind = "media.created"
-		}
-		f.hub.Publish(item.AccountID, kind, current)
-	}
-	if previous != "" && previous != item.Path {
-		return f.cleanBlob(ctx, previous)
-	}
-	return nil
+	return f.cleanBlob(ctx, previous)
+}
+
+// Synced tells an account's clients that a legacy pass created or changed these media, once per
+// batch rather than once for each.
+func (f *Files) Synced(account int64, ids []int64) {
+	f.hub.Publish(account, "media.synced", struct {
+		IDs []int64 `json:"ids"`
+	}{ids})
 }
 
 // RemoveLegacy deletes imported media whose legacy gallery row is gone; keep lists the rows that remain.

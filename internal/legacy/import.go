@@ -110,6 +110,8 @@ type importer struct {
 	lineage          []lineage
 	history          []rawRecord
 	pending          []pendingItem
+	// synced holds the media each account's batch created or changed.
+	synced map[int64][]int64
 }
 
 // pendingItem is a gallery row waiting for its thumbnail before Studio records it.
@@ -169,7 +171,7 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 	}
 	i := importer{source: src, dry: o.db == nil, copy: o.copy, db: o.db, files: o.files, progress: o.progress,
 		owners: map[string]int64{}, items: map[itemRef]int64{}, jobs: map[itemRef]int64{}, keys: map[itemRef]int64{},
-		seen: []string{}, views: [][2]any{}, failed: o.failed, failures: map[string]string{}}
+		seen: []string{}, views: [][2]any{}, failed: o.failed, failures: map[string]string{}, synced: map[int64][]int64{}}
 	if o.failed != nil {
 		defer func() {
 			if err == nil {
@@ -367,6 +369,10 @@ func (i *importer) flush(ctx context.Context) error {
 		}
 	}
 	i.pending = i.pending[:0]
+	for account, ids := range i.synced {
+		i.files.Synced(account, ids)
+	}
+	clear(i.synced)
 	return nil
 }
 
@@ -466,6 +472,7 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 		if err != nil {
 			return 0, false, fmt.Errorf("copy and thumbnail legacy media record %d: %w", i.stats.Media+1, err)
 		}
+		i.synced[record.AccountID] = append(i.synced[record.AccountID], n)
 		return n, true, nil
 	}
 	if errors.Is(p.thumbnail, media.ErrThumbnail) {
@@ -485,7 +492,11 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 		i.skipDeleted(p.ref.Key, p.item)
 		return 0, false, nil
 	}
-	return n, err == nil, err
+	if err != nil {
+		return 0, false, err
+	}
+	i.synced[record.AccountID] = append(i.synced[record.AccountID], n)
+	return n, true, nil
 }
 
 // current reports whether Studio keeps its media for a gallery row as it is: legacy has not

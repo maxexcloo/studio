@@ -1802,6 +1802,7 @@ export interface StudioEventMap {
   "media.restored": StoreMedia;
   "media.share.created": { "id": string; "mediaId": number; };
   "media.share.revoked": { "id": string; "mediaId": number; };
+  "media.synced": { "ids": Array<number> | null; };
   "media.updated": StoreMedia;
   "media.verdict": StoreMedia;
   "model.policy.changed": { "accountId": number; "groupId": string; };
