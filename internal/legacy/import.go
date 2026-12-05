@@ -13,9 +13,11 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
@@ -96,6 +98,16 @@ type importer struct {
 	views       [][2]any
 	lineage     []lineage
 	history     []rawRecord
+	pending     []pendingItem
+}
+
+// pendingItem is a gallery row waiting for its thumbnail before Studio records it.
+type pendingItem struct {
+	ref       store.LegacyRef
+	item      legacyItem
+	name      string
+	record    store.Media
+	thumbnail error
 }
 
 // Run imports a stopped legacy installation or a snapshot into the Studio data directory
@@ -251,7 +263,10 @@ func (i *importer) gallery(ctx context.Context) error {
 			return err
 		}
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return i.flush(ctx)
 }
 
 func (i *importer) addItem(ctx context.Context, key, value string, item legacyItem) error {
@@ -285,24 +300,77 @@ func (i *importer) addItem(ctx context.Context, key, value string, item legacyIt
 		return nil
 	}
 	hash := sha256.Sum256([]byte(strconv.FormatInt(owner, 10) + "\x00" + value))
-	legacyRef := store.LegacyRef{Key: key, ItemID: item.ID, Hash: hex.EncodeToString(hash[:])}
-	record := item.record(owner, mediaMIME(item.Type, name))
-	n, ok, err := i.store(ctx, legacyRef, name, record)
+	p := pendingItem{ref: store.LegacyRef{Key: key, ItemID: item.ID, Hash: hex.EncodeToString(hash[:])}, item: item, name: name,
+		record: item.record(owner, mediaMIME(item.Type, name))}
+	if !i.copy {
+		p.record.Path = media.LegacyPrefix + name
+	}
+	i.pending = append(i.pending, p)
+	if len(i.pending) < thumbnailBatch {
+		return nil
+	}
+	return i.flush(ctx)
+}
+
+// thumbnailBatch bounds the gallery rows held in memory while their thumbnails are made.
+const thumbnailBatch = 64
+
+// flush makes the pending rows' missing thumbnails in parallel, then records the rows in gallery order.
+func (i *importer) flush(ctx context.Context) error {
+	if !i.dry && !i.copy {
+		i.thumbnails(ctx)
+	}
+	for _, p := range i.pending {
+		if err := i.add(ctx, p); err != nil {
+			return err
+		}
+	}
+	i.pending = i.pending[:0]
+	return nil
+}
+
+// thumbnails runs ffmpeg, itself single-threaded, on at most half the processors so requests stay fast.
+func (i *importer) thumbnails(ctx context.Context) {
+	jobs := make(chan *pendingItem)
+	var wg sync.WaitGroup
+	for range min(max(runtime.GOMAXPROCS(0)/2, 1), 4) {
+		wg.Go(func() {
+			for p := range jobs {
+				p.thumbnail = i.files.LegacyThumbnail(ctx, p.record)
+			}
+		})
+	}
+	paths := map[string]bool{}
+	for n := range i.pending {
+		p := &i.pending[n]
+		if p.record.MIME == "" || i.current(p.ref) || paths[p.record.Path] {
+			continue
+		}
+		paths[p.record.Path] = true
+		jobs <- p
+	}
+	close(jobs)
+	wg.Wait()
+}
+
+func (i *importer) add(ctx context.Context, p pendingItem) error {
+	item := p.item
+	n, ok, err := i.store(ctx, p)
 	if err != nil || !ok {
 		return err
 	}
-	ref := itemRef{item.OwnerID, first(item.ID, key)}
+	ref := itemRef{item.OwnerID, first(item.ID, p.ref.Key)}
 	if _, exists := i.items[ref]; exists {
 		i.mismatch("duplicate legacy media ID")
 	}
 	job := itemRef{item.OwnerID, item.JobID}
 	i.items[ref] = n
-	i.keys[itemRef{item.OwnerID, key}] = n
+	i.keys[itemRef{item.OwnerID, p.ref.Key}] = n
 	if job.item != "" && i.jobs[job] == 0 {
 		i.jobs[job] = n
 	}
 	i.stats.Media++
-	if record.Verdict != "neutral" {
+	if p.record.Verdict != "neutral" {
 		i.stats.Verdicts++
 	}
 	if item.ParentItemID != "" || item.ParentJobID != "" {
@@ -316,11 +384,12 @@ func (i *importer) addItem(ctx context.Context, key, value string, item legacyIt
 
 // store records a gallery row unless Studio already holds this version of it. Imports
 // copy the original into Studio's storage; syncs reference it in the legacy media folder.
-func (i *importer) store(ctx context.Context, ref store.LegacyRef, name string, record store.Media) (int64, bool, error) {
-	if old, ok := i.known[ref.Key]; ok && old.Hash == ref.Hash && !(i.copy && strings.HasPrefix(old.Path, media.LegacyPrefix)) {
-		return old.ID, true, nil
+func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error) {
+	ref, record := p.ref, p.record
+	if i.current(ref) {
+		return i.known[ref.Key].ID, true, nil
 	}
-	file, err := i.source.media(name)
+	file, err := i.source.media(p.name)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		i.skip("media file missing")
@@ -350,13 +419,22 @@ func (i *importer) store(ctx context.Context, ref store.LegacyRef, name string, 
 		}
 		return n, true, nil
 	}
-	record.Path = media.LegacyPrefix + name
-	n, err := i.files.Reference(ctx, ref, record)
+	var n int64
+	err = p.thumbnail
+	if err == nil {
+		n, err = i.files.Reference(ctx, ref, record)
+	}
 	if errors.Is(err, media.ErrThumbnail) {
 		i.skip("media thumbnail failed")
 		return 0, false, nil
 	}
 	return n, err == nil, err
+}
+
+// current reports whether Studio already holds this version of a gallery row.
+func (i *importer) current(ref store.LegacyRef) bool {
+	old, ok := i.known[ref.Key]
+	return ok && old.Hash == ref.Hash && !(i.copy && strings.HasPrefix(old.Path, media.LegacyPrefix))
 }
 
 func (item legacyItem) record(owner int64, mime string) store.Media {

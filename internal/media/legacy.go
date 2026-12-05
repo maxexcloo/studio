@@ -37,30 +37,27 @@ func (f *Files) Import(ctx context.Context, ref store.LegacyRef, input Input) (i
 	return item.record.ID, nil
 }
 
-// Reference records a legacy original where it lies, with a thumbnail in Studio's storage.
+// Reference records a legacy original where it lies, once LegacyThumbnail has made its thumbnail.
 func (f *Files) Reference(ctx context.Context, ref store.LegacyRef, record store.Media) (int64, error) {
-	thumb := f.thumbPath(record.Path)
-	if thumb == "" {
-		return 0, os.ErrInvalid
-	}
-	if _, err := os.Stat(thumb); errors.Is(err, os.ErrNotExist) {
-		if err := f.legacyThumbnail(ctx, record, thumb); err != nil {
-			return 0, err
-		}
-	} else if err != nil {
-		return 0, err
-	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	// The reaper may have removed an unused thumbnail since; the next sync makes it again.
-	if _, err := os.Stat(thumb); err != nil {
+	if _, err := os.Stat(f.thumbPath(record.Path)); err != nil {
 		return 0, fmt.Errorf("%w: %w", ErrThumbnail, err)
 	}
 	err := f.record(ctx, ref, &record)
 	return record.ID, err
 }
 
-func (f *Files) legacyThumbnail(ctx context.Context, record store.Media, thumb string) error {
+// LegacyThumbnail makes the thumbnail of a legacy original in Studio's storage unless it exists.
+func (f *Files) LegacyThumbnail(ctx context.Context, record store.Media) error {
+	thumb := f.thumbPath(record.Path)
+	if thumb == "" {
+		return os.ErrInvalid
+	}
+	if _, err := os.Stat(thumb); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	source, err := f.original(record)
 	if err != nil {
 		return err
