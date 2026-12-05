@@ -127,12 +127,19 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	var state map[string]any
 	ok("dream", `{"action":"status"}`, &state)
 	var project struct {
-		ID    int64
-		Brief struct{ Description string }
+		ID          int64
+		Favoured    bool
+		LocalTaste  bool
+		Constraints struct {
+			Aspects []string
+			Ranges  map[string]struct{ Min, Max float64 }
+		}
 	}
-	ok("project_edit", `{"action":"create","name":"Coast","enabled":true,"brief":{"description":"Quiet beaches"}}`, &project)
-	if project.ID == 0 || project.Brief.Description != "Quiet beaches" {
-		t.Fatalf("project_edit did not save the project: %+v", project)
+	ok("project_edit", `{"action":"create","name":"Coast","enabled":true,"favoured":true,"localTaste":true,
+		"brief":{"description":"Quiet beaches"},"constraints":{"aspects":["landscape"],"ranges":{"steps":{"min":8,"max":20}}}}`, &project)
+	if project.ID == 0 || !project.Favoured || !project.LocalTaste || len(project.Constraints.Aspects) != 1 ||
+		project.Constraints.Ranges["steps"].Max != 20 {
+		t.Fatalf("project_edit dropped the project's limits: %+v", project)
 	}
 	var edited map[string]any
 	ok("edit_taste", `{"notes":"Soft coastal light","exclusions":{"add":["neon"]}}`, &edited)

@@ -22,7 +22,21 @@ func (s *service) tools() map[string]plugin.Tool {
 "brief":{"type":"object","additionalProperties":false,"description":"What the project makes.","properties":{
 "description":{"type":"string","description":"The idea, in the user's words."},
 "styles":{"type":"string","description":"Looks to favour."},
-"avoid":{"type":"string","description":"What to keep out."}},"required":["description"]},
+"avoid":{"type":"string","description":"What to keep out."},
+"loras":{"type":"array","items":{"type":"string"},"description":"Favourite LoRAs, best first."}},"required":["description"]},
+"constraints":{"type":"object","additionalProperties":false,"description":"Limits the project's cards keep to; an empty list allows any.","properties":{
+"models":{"type":"array","items":{"type":"string"},"description":"Allowed model IDs."},
+"aspects":{"type":"array","items":{"enum":["landscape","portrait","square"]},"description":"Allowed orientations."},
+"resolutions":{"type":"array","items":{"type":"string"},"description":"Allowed sizes as WIDTHxHEIGHT."},
+"loras":{"type":"array","items":{"type":"string"},"description":"Allowed LoRAs."},
+"noLoras":{"type":"boolean","description":"Run without LoRAs."},
+"transparent":{"type":"boolean","description":"Images with or without a transparent background."},
+"ranges":{"type":"object","description":"Bounds for steps, cfg, seconds and count.","propertyNames":{"enum":["steps","cfg","seconds","count"]},
+"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"min":{"type":"number","description":"Lowest value."},"max":{"type":"number","description":"Highest value."}}}}}},
+"person":{"type":"string","description":"A saved person's ID the project's ideas feature."},
+"animationTheme":{"type":"string","description":"An Animate theme ID for the project's videos."},
+"localTaste":{"type":"boolean","description":"Keep the project's verdicts out of the user's taste."},
+"favoured":{"type":"boolean","description":"Give the project twice its share of Dream's project turns."},
 "enabled":{"type":"boolean","description":"Whether Dream works on the project."}`
 	return map[string]plugin.Tool{
 		"dream": {Title: "Dream", Call: s.dreamTool("status", "cards", "inbox"), InputSchema: plugin.Schema(`
@@ -47,7 +61,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "action":{"enum":["create","update","undo"],"description":"Create a project, update one at the version you read, or undo its last change."},
 `+project+`,
 `+fields, `"action"`),
-			Description: "Create or edit a Dream project and its brief, or undo its last change."},
+			Description: "Create or edit a Dream project: its brief, limits, person, animation theme, favoured and taste switches; or undo its last change."},
 		"delete_project": {Title: "Delete Dream Project", Mutates: true, Destructive: true, MCPOnly: true, Call: s.projectTool("delete"),
 			InputSchema: plugin.Schema(project, `"id"`), Description: "Delete a Dream project. Only when the user asks."},
 	}
@@ -144,9 +158,9 @@ func (s *service) projectAction(ctx context.Context, a store.Account, raw json.R
 		if args.Action == "create" {
 			args.ID = 0
 		}
-		saved, err := s.storeProject(ctx, a.ID, args.ID, args.projectInput)
+		saved, err := s.storeProject(ctx, a.ID, args.ID, args.projectInput, change{by: "chat"})
 		if errors.Is(err, plugin.ErrToolArguments) {
-			return nil, plugin.ToolError{Message: "Give a project name, brief and, for an update, the version you read"}
+			return nil, plugin.ToolError{Message: "Give a project name, brief, valid limits and, for an update, the version you read"}
 		}
 		return saved, err
 	case "undo":
