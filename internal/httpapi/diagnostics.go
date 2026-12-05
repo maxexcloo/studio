@@ -2,11 +2,14 @@ package httpapi
 
 import (
 	"encoding/json"
+	"log/slog"
 	"math"
 	"net/http"
+	"net/http/httptest"
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -22,11 +25,11 @@ type serviceDiagnostic struct {
 	State  string `json:"state"`
 	Models int    `json:"models"`
 	// Resident counts the models Radiance has loaded; Failed those that could not load.
-	Resident int           `json:"resident"`
-	Failed   int           `json:"failed"`
-	Queued   int           `json:"queued"`
-	Running  int           `json:"running"`
-	Usage    *plugin.Usage `json:"usage,omitempty"`
+	Resident int         `json:"resident"`
+	Failed   int         `json:"failed"`
+	Queued   int         `json:"queued"`
+	Running  int         `json:"running"`
+	Usage    *cloudUsage `json:"usage,omitempty"`
 }
 
 // servicesStatus fills the Status button: what Radiance serves by kind, the account's work on each
@@ -74,13 +77,7 @@ func (a API) servicesStatus(w http.ResponseWriter, r *http.Request, session auth
 	}
 	if cloud, ok := a.Plugins["cloud"]; ok && session.Account.Access.Features["cloudModels"] {
 		rows[3].State = "configured"
-		if cloud.Usage != nil {
-			usage, err := cloud.Usage(ctx, session.Account)
-			if !lookup(w, err) {
-				return
-			}
-			rows[3].Usage = &usage
-		}
+		rows[3].Usage = cloudUsageOf(r, cloud, session.Account)
 	}
 	send(w, 200, rows)
 }
@@ -208,4 +205,29 @@ func (a API) maintenance(w http.ResponseWriter, r *http.Request, session auth.Se
 		return
 	}
 	send(w, 200, map[string]any{"schema": version, "unfinished": len(waiting)})
+}
+
+type cloudUsage struct {
+	Used     int       `json:"used"`
+	Limit    int       `json:"limit"`
+	ResetsAt time.Time `json:"resetsAt"`
+}
+
+// cloudUsageOf reads the account's daily cloud usage from the Cloud plugin's own usage route. Status
+// leaves it out, rather than failing, when the plugin can't answer.
+func cloudUsageOf(r *http.Request, cloud plugin.Contribution, a store.Account) *cloudUsage {
+	for _, route := range cloud.Routes {
+		if route.Method != http.MethodGet || route.Path != "/usage" {
+			continue
+		}
+		w := httptest.NewRecorder()
+		route.Handler(w, r, a)
+		var usage cloudUsage
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &usage) != nil {
+			slog.Warn("read cloud usage for Status", "status", w.Code)
+			return nil
+		}
+		return &usage
+	}
+	return nil
 }

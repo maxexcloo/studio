@@ -2003,11 +2003,13 @@ export type DreamWeeklyCount = { "created": number; "decided": number; "kept": n
 
 export type HttpapiBulkResult = { "error"?: string; "id": number; };
 
+export type HttpapiCloudUsage = { "limit": number; "resetsAt": string; "used": number; };
+
 export type HttpapiJobSelectionInput = { "ids": Array<number> | null; };
 
 export type HttpapiMediaSelectionInput = { "ids": Array<number> | null; };
 
-export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "models": number; "queued": number; "resident": number; "running": number; "state": string; "usage"?: PluginUsage; };
+export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "models": number; "queued": number; "resident": number; "running": number; "state": string; "usage"?: HttpapiCloudUsage; };
 
 export type HttpapiUploadResult = { "error"?: string; "media"?: StoreMedia; "name": string; };
 
@@ -2028,8 +2030,6 @@ export type LibraryMergeEntryInput = { "id": string; "version": number; };
 export type LibraryProposal = { "accountId": number; "createdAt": number; "entry": LibraryEntry; "id": string; "status": string; "version": number; };
 
 export type McpToken = { "createdAt": number; "id": string; "label": string; };
-
-export type PluginUsage = { "limit": number; "resetsAt": string; "used": number; };
 
 export type PushAPNSSubscribeRequestInput = { "deviceId": string; "label": string; "token": string; };
 
