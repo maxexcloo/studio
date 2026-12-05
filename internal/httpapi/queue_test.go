@@ -37,6 +37,14 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 		t.Fatalf("group pause not reported: %+v", state)
 	}
 	request(t, f, "POST", "/api/queue/groups/999999/pause", "", nil, 404).Body.Close()
+	named := readJSON[pages[store.Job]](t, request(t, f, "GET", fmt.Sprint("/api/jobs?limit=1&group=", failing.GroupID), "", nil, 200))
+	if len(named.Items) != 1 || named.Items[0].ID != failing.ID || named.Items[0].Prompt != "a gum tree" {
+		t.Fatalf("a held group's jobs could not be listed to name it: %+v", named)
+	}
+	if other := readJSON[pages[store.Job]](t, request(t, f, "GET", "/api/jobs?group=999999", "", nil, 200)); len(other.Items) != 0 {
+		t.Fatalf("group filter leaked other jobs: %+v", other)
+	}
+	request(t, f, "GET", "/api/jobs?group=none", "", nil, 400).Body.Close()
 	request(t, f, "PUT", "/api/admin/queue", `{"paused":false}`, nil, 200).Body.Close()
 	if job := readJSON[store.Job](t, request(t, f, "GET", fmt.Sprint("/api/jobs/", failing.ID), "", nil, 200)); job.Status != "queued" {
 		t.Fatalf("paused group ran when the hold lifted: %+v", job)

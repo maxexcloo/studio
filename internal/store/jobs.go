@@ -130,14 +130,16 @@ func (s *Store) Job(ctx context.Context, account, id int64) (Job, error) {
 }
 
 // ListJobs lists unarchived jobs, newest first, optionally only those with the given statuses.
-func (s *Store) ListJobs(ctx context.Context, account, before int64, limit int, statuses ...string) ([]Job, error) {
+// ListJobs pages an account's jobs newest first, optionally only those in group (0 for any).
+func (s *Store) ListJobs(ctx context.Context, account, group, before int64, limit int, statuses ...string) ([]Job, error) {
 	wanted, err := json.Marshal(statuses)
 	if err != nil {
 		return nil, err
 	}
 	return s.jobs(ctx, jobSummaryColumns, `WHERE account_id = ? AND id < ? AND archived_at IS NULL
+		AND (? = 0 OR coalesce(group_id,id) = ?)
 		AND (json_array_length(?) = 0 OR status IN (SELECT value FROM json_each(?))) ORDER BY id DESC LIMIT ?`,
-		account, before, string(wanted), string(wanted), limit)
+		account, before, group, group, string(wanted), string(wanted), limit)
 }
 
 func (s *Store) Unfinished(ctx context.Context) ([]Job, error) {

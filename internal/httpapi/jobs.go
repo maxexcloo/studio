@@ -85,7 +85,15 @@ func (a API) listJobs(w http.ResponseWriter, r *http.Request, session auth.Sessi
 			}
 		}
 	}
-	jobs, err := a.DB.ListJobs(r.Context(), session.Account.ID, before, limit+1, statuses...)
+	var group int64
+	if raw := r.URL.Query().Get("group"); raw != "" {
+		var err error
+		if group, err = positive(raw); err != nil {
+			problem(w, http.StatusBadRequest, "Invalid job group")
+			return
+		}
+	}
+	jobs, err := a.DB.ListJobs(r.Context(), session.Account.ID, group, before, limit+1, statuses...)
 	if lookup(w, err) {
 		page(w, jobs, limit, func(job store.Job) int64 { return job.ID })
 	}

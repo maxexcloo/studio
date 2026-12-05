@@ -29,7 +29,7 @@ func (s Services) queue(ctx context.Context, a store.Account, raw json.RawMessag
 	if err := Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	jobs, err := s.Store.ListJobs(ctx, a.ID, math.MaxInt64, 25, args.Status...)
+	jobs, err := s.Store.ListJobs(ctx, a.ID, 0, math.MaxInt64, 25, args.Status...)
 	if err != nil {
 		return nil, err
 	}
