@@ -170,15 +170,36 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 	var maintenance struct{ Unfinished *int }
 	ok("maintenance", `{}`, &maintenance)
-	var settings struct{ Work struct{ VideoSeconds int } }
-	ok("set_settings", `{"videoSeconds":8}`, &settings)
+	var settings struct {
+		Work    struct{ VideoSeconds int }
+		Version int64
+	}
 	ok("settings", `{}`, &settings)
-	if maintenance.Unfinished == nil || settings.Work.VideoSeconds != 8 {
+	read := settings.Version
+	ok("set_settings", fmt.Sprintf(`{"videoSeconds":8,"version":%d}`, read), &settings)
+	for _, arguments := range []string{`{"videoSeconds":5}`, fmt.Sprintf(`{"videoSeconds":5,"version":%d}`, read)} {
+		if reply := call("set_settings", arguments); !reply.IsError {
+			t.Fatalf("set_settings saved %s over a newer version", arguments)
+		}
+	}
+	ok("settings", `{}`, &settings)
+	if maintenance.Unfinished == nil || settings.Work.VideoSeconds != 8 || settings.Version != read+1 {
 		t.Fatalf("admin maintenance and settings: %+v %+v", maintenance, settings)
 	}
-	var policy struct{ ImageLimit, VideoLimit int }
-	ok("set_dream_policy", `{"imageLimit":7}`, &policy)
-	if policy.ImageLimit != 7 {
+	var policy struct {
+		ImageLimit, VideoLimit int
+		Version                int64
+	}
+	ok("dream_policy", `{}`, &policy)
+	read = policy.Version
+	ok("set_dream_policy", fmt.Sprintf(`{"imageLimit":7,"version":%d}`, read), &policy)
+	for _, arguments := range []string{`{"imageLimit":5}`, fmt.Sprintf(`{"imageLimit":5,"version":%d}`, read)} {
+		if reply := call("set_dream_policy", arguments); !reply.IsError {
+			t.Fatalf("set_dream_policy saved %s over a newer version", arguments)
+		}
+	}
+	ok("dream_policy", `{}`, &policy)
+	if policy.ImageLimit != 7 || policy.Version != read+1 {
 		t.Fatalf("set_dream_policy: %+v", policy)
 	}
 	var explained struct {

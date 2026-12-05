@@ -705,7 +705,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: DreamPolicy;
+    response: DreamVersionedPolicy;
     transport: "json";
   };
   "GET /api/plugins/dream/projects": {
@@ -2088,8 +2088,8 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: DreamPolicyInput;
-    response: DreamPolicy;
+    request: DreamVersionedPolicyInput;
+    response: DreamVersionedPolicy;
     transport: "json";
   };
   "PUT /api/plugins/dream/projects/{id}": {
@@ -2346,8 +2346,6 @@ export type DreamPersonalInput = { "comparisonSize": string; "enabled": boolean;
 
 export type DreamPolicy = { "hardCeiling": boolean; "imageIdleMinutes": number; "imageLimit": number; "imageSwitchMinutes": number; "override": string; "unseenLimit": number; "videoIdleMinutes": number; "videoLimit": number; };
 
-export type DreamPolicyInput = { "hardCeiling": boolean; "imageIdleMinutes": number; "imageLimit": number; "imageSwitchMinutes": number; "override": string; "unseenLimit": number; "videoIdleMinutes": number; "videoLimit": number; };
-
 export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "constraints": DreamConstraints; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "person"?: string; "stats": DreamProjectStats; "version": number; };
 
 export type DreamProjectChange = { "at": number; "before": DreamProjectInput; "by": string; "fields": Array<string> | null; "undoable": boolean; "version": number; "why"?: string; };
@@ -2367,6 +2365,10 @@ export type DreamReasonCount = { "count": number; "reason": string; };
 export type DreamSpan = { "max"?: number; "min"?: number; };
 
 export type DreamSpanInput = { "max"?: number | null; "min"?: number | null; };
+
+export type DreamVersionedPolicy = { "hardCeiling": boolean; "imageIdleMinutes": number; "imageLimit": number; "imageSwitchMinutes": number; "override": string; "unseenLimit": number; "version"?: number; "videoIdleMinutes": number; "videoLimit": number; };
+
+export type DreamVersionedPolicyInput = { "hardCeiling": boolean; "imageIdleMinutes": number; "imageLimit": number; "imageSwitchMinutes": number; "override": string; "unseenLimit": number; "version"?: number | null; "videoIdleMinutes": number; "videoLimit": number; };
 
 export type DreamWeekNext = { "explore": number; "models": Array<string> | null; "projects": Array<string> | null; };
 

@@ -161,7 +161,7 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 		"delete":  func() error { _, err := f.db.PurgeGalleryBatch(t.Context(), other.ID, 1, 10); return err },
 		"failed":  func() error { _, err := f.db.ClearFailed(t.Context(), other.ID, nil); return err },
 		"usage":   func() error { return f.db.ClearUsage(t.Context(), other.ID) },
-		"setting": func() error { return f.db.SaveSetting(t.Context(), other.ID, "work", saved) },
+		"setting": func() error { return f.db.SaveSetting(t.Context(), other.ID, "work", saved, nil) },
 	} {
 		if err := call(); !errors.Is(err, store.ErrForbidden) {
 			t.Fatalf("%s: an ordinary account was not refused: %v", name, err)

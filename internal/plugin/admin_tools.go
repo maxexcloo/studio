@@ -3,6 +3,7 @@ package plugin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -25,7 +26,8 @@ func (s Services) adminTools() map[string]Tool {
 			Description: "Clear failed and cancelled work from the queue for one account or everyone. Only when asked."},
 		"settings": {Title: "Settings", Admin: true, Call: s.settings, InputSchema: Schema("", ""),
 			Description: "Read Studio's deployment settings and Where Work Runs: each kind's default model, where Dream runs and the starting video length."},
-		"set_settings": {Title: "Change Settings", Admin: true, Mutates: true, Call: s.setSettings, InputSchema: Schema(workSchema, ""),
+		"set_settings": {Title: "Change Settings", Admin: true, Mutates: true, Call: s.setSettings, InputSchema: Schema(workSchema+`,
+"version":{"type":"integer","minimum":0,"description":"The version settings returned."}`, `"version"`),
 			Description: "Change Where Work Runs for everyone. Read settings first; fields not given keep their value."},
 	}
 }
@@ -67,22 +69,34 @@ func (s Services) settings(ctx context.Context, _ store.Account, raw json.RawMes
 	if err := Arguments(raw, &struct{}{}); err != nil {
 		return nil, err
 	}
-	work, err := s.Store.Work(ctx)
-	return map[string]any{"publicUrl": s.PublicURL, "work": work}, err
+	work, version, err := s.Store.Work(ctx)
+	return map[string]any{"publicUrl": s.PublicURL, "work": work, "version": version}, err
 }
 
 func (s Services) setSettings(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	work, err := s.Store.Work(ctx)
-	if err != nil {
+	var args struct {
+		store.WorkDefaults
+		Version *int64 `json:"version"`
+	}
+	var err error
+	if args.WorkDefaults, _, err = s.Store.Work(ctx); err != nil {
 		return nil, err
 	}
-	if err := Arguments(raw, &work); err != nil {
+	if err := Arguments(raw, &args); err != nil {
 		return nil, err
 	}
+	if args.Version == nil {
+		return nil, ToolError{"Pass the version settings returned"}
+	}
+	work := args.WorkDefaults
 	if !work.Valid() {
 		return nil, ToolError{store.ErrWorkDefaults.Error()}
 	}
-	if err := s.Store.SaveSetting(ctx, a.ID, "work", work); err != nil {
+	err = s.Store.SaveSetting(ctx, a.ID, "work", work, args.Version)
+	if errors.Is(err, store.ErrStale) {
+		return nil, ToolError{err.Error()}
+	}
+	if err != nil {
 		return nil, err
 	}
 	recipients, err := s.Store.AccessRecipients(ctx, 0, "*")
@@ -92,5 +106,5 @@ func (s Services) setSettings(ctx context.Context, a store.Account, raw json.Raw
 	for _, id := range recipients {
 		s.PublishCore(id, "settings.work", map[string]any{"accountId": 0, "groupId": "*"})
 	}
-	return map[string]any{"work": work}, nil
+	return map[string]any{"work": work, "version": *args.Version + 1}, nil
 }

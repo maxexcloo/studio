@@ -74,20 +74,27 @@ func (s *Store) ClearUsage(ctx context.Context, actor int64) error {
 	})
 }
 
-// Setting reads an administrator's runtime setting into target, leaving it unchanged when unset.
-func (s *Store) Setting(ctx context.Context, key string, target any) error {
+// ErrStale is a settings change made over a version that has since changed.
+var ErrStale = errors.New("The setting changed since you read it; read it again")
+
+// Setting reads an administrator's runtime setting into target, leaving it unchanged when unset,
+// and returns its version, 0 while unset.
+func (s *Store) Setting(ctx context.Context, key string, target any) (int64, error) {
 	var raw string
-	err := s.read.QueryRowContext(ctx, "SELECT value FROM studio_settings WHERE key=?", key).Scan(&raw)
+	var version int64
+	err := s.read.QueryRowContext(ctx, "SELECT value,version FROM studio_settings WHERE key=?", key).Scan(&raw, &version)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+		return 0, nil
 	}
 	if err != nil {
-		return err
+		return 0, err
 	}
-	return json.Unmarshal([]byte(raw), target)
+	return version, json.Unmarshal([]byte(raw), target)
 }
 
-func (s *Store) SaveSetting(ctx context.Context, actor int64, key string, value any) error {
+// SaveSetting saves an administrator's runtime setting. Given a version, it saves only over that
+// version and otherwise fails with ErrStale.
+func (s *Store) SaveSetting(ctx context.Context, actor int64, key string, value any, version *int64) error {
 	raw, err := json.Marshal(value)
 	if err != nil {
 		return err
@@ -96,8 +103,17 @@ func (s *Store) SaveSetting(ctx context.Context, actor int64, key string, value 
 		if err := requireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO studio_settings VALUES (?,?)
-			ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, string(raw))
+		if version != nil {
+			var current int64
+			if err := tx.QueryRowContext(ctx, "SELECT coalesce((SELECT version FROM studio_settings WHERE key=?),0)", key).Scan(&current); err != nil {
+				return err
+			}
+			if current != *version {
+				return ErrStale
+			}
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO studio_settings(key,value) VALUES (?,?)
+			ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=version+1`, key, string(raw))
 		return err
 	})
 }

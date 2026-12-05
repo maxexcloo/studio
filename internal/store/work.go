@@ -36,10 +36,11 @@ func DefaultWork() WorkDefaults {
 	return WorkDefaults{DreamImageBackend: BackendRadiance, DreamVideoBackend: BackendRadiance}
 }
 
-// Work reads Where Work Runs.
-func (s *Store) Work(ctx context.Context) (WorkDefaults, error) {
+// Work reads Where Work Runs and its version.
+func (s *Store) Work(ctx context.Context) (WorkDefaults, int64, error) {
 	work := DefaultWork()
-	return work, s.Setting(ctx, "work", &work)
+	version, err := s.Setting(ctx, "work", &work)
+	return work, version, err
 }
 
 // DreamBackend is where Dream makes kind ("image" or "video").

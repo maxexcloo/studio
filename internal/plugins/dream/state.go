@@ -115,7 +115,7 @@ func (a accountState) provider(kind string) store.Backend {
 }
 
 func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Account) (accountState, error) {
-	work, err := s.Store.Work(ctx)
+	work, _, err := s.Store.Work(ctx)
 	if err != nil {
 		return accountState{}, err
 	}
