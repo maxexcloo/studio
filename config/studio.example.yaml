@@ -115,4 +115,3 @@ plugins:
     enabled: false
     # Set to your Radiance embedding model when enabled.
     # embedding-model: text-embed
-    # caption-model: vision-chat

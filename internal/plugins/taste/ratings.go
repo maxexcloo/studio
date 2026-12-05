@@ -111,16 +111,16 @@ func (s *service) samples(ctx context.Context, account int64) ([]sample, Prefere
 	var p Preferences
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `
-			WITH owned AS (SELECT id,prompt,title,model,verdict,created_at,kind,path,width,height,params FROM media
+			WITH owned AS (SELECT id,prompt,title,model,verdict,created_at,kind,path,width,height,params,caption,tags FROM media
 			    WHERE account_id=?1 AND deleted_at IS NULL),
 			state AS (SELECT verdict_cursor FROM taste_resets WHERE account_id=?1)
 			SELECT m.id,m.prompt,m.title,m.model,coalesce(nullif(
 			       (SELECT created_at FROM media_verdicts WHERE media_id=m.id ORDER BY id DESC LIMIT 1),0),m.created_at),
-			       CASE m.verdict WHEN 'like' THEN 1.0 ELSE -1.0 END AS weight,m.kind,m.path,m.width,m.height,m.params
+			       CASE m.verdict WHEN 'like' THEN 1.0 ELSE -1.0 END AS weight,m.kind,m.path,m.width,m.height,m.params,m.caption,m.tags
 			  FROM owned m WHERE m.verdict != 'neutral' AND (NOT EXISTS(SELECT 1 FROM state)
 			  OR EXISTS(SELECT 1 FROM media_verdicts WHERE media_id=m.id AND id>(SELECT verdict_cursor FROM state)))
 			UNION ALL
-			SELECT m.id,m.prompt,m.title,m.model,r.created_at,c.weight,m.kind,m.path,m.width,m.height,m.params
+			SELECT m.id,m.prompt,m.title,m.model,r.created_at,c.weight,m.kind,m.path,m.width,m.height,m.params,m.caption,m.tags
 			  FROM taste_choices c JOIN taste_ratings r ON r.id=c.rating_id
 			  JOIN owned m ON m.id=c.media_id WHERE r.account_id=?1
 			ORDER BY 5 DESC, 1 DESC LIMIT 160`, account)
@@ -132,11 +132,12 @@ func (s *service) samples(ctx context.Context, account int64) ([]sample, Prefere
 			var item sample
 			var at int64
 			var width, height float64
-			var params string
+			var params, tags string
 			if err := rows.Scan(&item.id, &item.prompt, &item.title, &item.model, &at, &item.weight, &item.kind, &item.path,
-				&width, &height, &params); err != nil {
+				&width, &height, &params, &item.caption, &tags); err != nil {
 				return err
 			}
+			item.setTags(tags)
 			item.loras, item.shape = loraNames([]byte(params)), shapeOf(width, height)
 			samples = append(samples, item)
 		}

@@ -102,8 +102,15 @@ func (s sample) text() string {
 	return strings.TrimSpace(strings.Join([]string{s.title, s.tags}, " "))
 }
 
+// setTags reads the caption tags the gallery describer wrote.
+func (s *sample) setTags(raw string) {
+	if json.Unmarshal([]byte(raw), &s.tagList) == nil {
+		s.tags = strings.Join(s.tagList, " ")
+	}
+}
+
 func (s sample) excluded(p Preferences) bool {
-	text := s.prompt + " " + s.title + " " + s.tags
+	text := s.prompt + " " + s.title + " " + s.tags + " " + s.caption
 	return slices.ContainsFunc(p.Exclusions, func(e string) bool { return mentions(text, e) })
 }
 

@@ -10,24 +10,21 @@ import (
 	"math"
 	"slices"
 	"strings"
-
-	"github.com/maxexcloo/studio/internal/store"
 )
 
 var errProvider = errors.New("Taste provider unavailable")
 
 type embedding struct {
-	key, text, path string
-	attempts        int
+	key, text string
+	attempts  int
 }
 
+// entry embeds what a person reads of an item: its prompt (or title and tags) and the caption
+// the gallery describer wrote, so a new caption refreshes its vector.
 func (s *service) entry(item sample) embedding {
-	var path string
-	if s.captionModel != "" && item.kind == "image" {
-		path = item.path
-	}
-	key := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{"1", s.model, s.captionModel, path, item.text()}, "\x00"))))
-	return embedding{key: key, text: item.text(), path: path}
+	text := strings.TrimSpace(item.text() + "\n" + item.caption)
+	key := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{"2", s.model, text}, "\x00"))))
+	return embedding{key: key, text: text}
 }
 
 func (s *service) vectors(ctx context.Context, account int64, samples []sample) ([][]float64, error) {
@@ -85,13 +82,6 @@ func (s *service) fill(ctx context.Context, account int64, batch []embedding) er
 	inputs := make([]string, 0, len(batch))
 	for _, entry := range batch {
 		text := truncate(strings.TrimSpace(entry.text), 1200)
-		if entry.path != "" {
-			caption, err := s.caption(ctx, store.Media{Path: entry.path})
-			if err != nil {
-				return err
-			}
-			text = strings.TrimSpace(text + "\n" + caption)
-		}
 		if text == "" {
 			text = "Untitled media"
 		}
@@ -139,18 +129,6 @@ func (s *service) fill(ctx context.Context, account int64, batch []embedding) er
 			SELECT rowid FROM taste_vectors WHERE account_id=? ORDER BY rowid DESC LIMIT -1 OFFSET 2048)`, account)
 		return err
 	})
-}
-
-func (s *service) caption(ctx context.Context, image store.Media) (string, error) {
-	content, err := s.Media.ThumbnailURL(image, 1<<20)
-	if err != nil {
-		return "", errProvider
-	}
-	caption, err := s.Radiance.Caption(ctx, s.captionModel, content)
-	if err != nil {
-		return "", errProvider
-	}
-	return truncate(caption, 320), nil
 }
 
 func (s *service) scores(ctx context.Context, account int64, training, candidates []sample) ([]float64, error) {

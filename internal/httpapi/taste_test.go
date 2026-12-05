@@ -24,14 +24,21 @@ import (
 
 func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	fakeFFmpeg(t)
-	var embeddingCalls, captions atomic.Int64
+	var embeddingCalls atomic.Int64
 	started, release := make(chan struct{}), make(chan struct{})
 	var unblock sync.Once
 	defer unblock.Do(func() { close(release) })
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/embeddings":
-			embeddingCalls.Add(1)
+			if embeddingCalls.Add(1) == 1 {
+				close(started)
+				select {
+				case <-release:
+				case <-r.Context().Done():
+					return
+				}
+			}
 			var input struct {
 				Model string
 				Input []string
@@ -63,20 +70,6 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 				return
 			}
 			switch body.Model {
-			case "fixture-vision":
-				if len(body.Messages) != 1 || !strings.Contains(string(body.Messages[0].Content), "data:image/webp;base64,") {
-					http.Error(w, "caption request missing thumbnail", 400)
-					return
-				}
-				if captions.Add(1) == 1 {
-					close(started)
-				}
-				select {
-				case <-release:
-				case <-r.Context().Done():
-					return
-				}
-				io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"soft light"}}]}`)
 			case "fixture-chat":
 				if len(body.Messages) != 2 || !strings.Contains(string(body.Messages[1].Content), "forest") {
 					http.Error(w, "proposal request missing taste examples", 400)
@@ -94,7 +87,7 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 
 	base := "/api/plugins/taste"
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"taste": taste.Plugin{}}, map[string]config.Plugin{
-		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed", "caption-model": "fixture-vision"}},
+		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
 	})
 	put := func(account int64, prompt string) store.Media {
 		t.Helper()
@@ -114,7 +107,8 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	}
 	secret := put(other.ID, "foreign subject")
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
-		if _, err := tx.Exec("UPDATE media SET legacy_item_id=? WHERE id=?", "existing", forest.ID); err != nil {
+		// The gallery describer's caption is what Taste embeds beside the prompt.
+		if _, err := tx.Exec("UPDATE media SET legacy_item_id=?,caption='soft light' WHERE id=?", "existing", forest.ID); err != nil {
 			return err
 		}
 		_, err := tx.Exec(`INSERT INTO legacy_import_records VALUES
@@ -162,20 +156,19 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	select {
 	case <-started:
 	case <-time.After(5 * time.Second):
-		t.Fatal("background caption did not start")
+		t.Fatal("background embedding did not start")
 	}
 	if list := rank(); len(list) != 2 || list[0].ID != city.ID || list[0].Score != 0 || list[1].Score != 0 {
 		t.Fatalf("rank did not return neutral with the provider blocked: %+v", list)
 	}
-	if captions.Load() != 1 || embeddingCalls.Load() != 0 {
+	if embeddingCalls.Load() != 1 {
 		t.Fatal("a rank request called the blocked provider")
 	}
 	unblock.Do(func() { close(release) })
-	for range 3 {
+	for ranked := false; !ranked; {
 		eventOf(t, events, "taste.vectors")
-	}
-	if list := rank(); len(list) != 2 || list[0].ID != forest.ID || list[0].Score <= 0 || list[1].Score >= 0 {
-		t.Fatalf("unexpected ranking: %+v", list)
+		list := rank()
+		ranked = len(list) == 2 && list[0].ID == forest.ID && list[0].Score > 0 && list[1].Score < 0
 	}
 	suggestion := readJSON[struct{ Text string }](t, request(t, f, "POST", base+"/prompts", `{"model":"fixture-chat"}`, nil, 200))
 	if !strings.Contains(suggestion.Text, "forest") {

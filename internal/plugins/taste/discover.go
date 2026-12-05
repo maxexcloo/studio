@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -40,7 +41,8 @@ func (s *service) discover(w http.ResponseWriter, r *http.Request, a store.Accou
 	}
 	candidates := make([]sample, 0, len(rows))
 	for _, m := range rows {
-		candidates = append(candidates, sample{id: m.ID, prompt: m.Prompt, title: m.Title, model: m.Model, kind: m.Kind, path: m.Path})
+		candidates = append(candidates, sample{id: m.ID, prompt: m.Prompt, title: m.Title, model: m.Model, kind: m.Kind, path: m.Path,
+			caption: m.Caption, tagList: m.Tags, tags: strings.Join(m.Tags, " ")})
 	}
 	results := []suggestion{}
 	training, err := s.training(ctx, a.ID)
