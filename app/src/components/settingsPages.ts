@@ -137,6 +137,7 @@ export function useSettingsPages(): Page[] {
   const signOut = useSignOut();
   const { current, patch } = usePreferences();
   const history = current.data?.promptHistory !== false;
+  const gallery = current.data ?? {};
   const admin = me?.role === "administrator";
   return [
     {
@@ -196,6 +197,34 @@ export function useSettingsPages(): Page[] {
           ],
           id: "prompts",
           title: "Prompts",
+        },
+        {
+          fields: [
+            {
+              description: "Shows each item's caption, or its title, under its tile.",
+              id: "captions",
+              kind: "toggle",
+              label: "Tile Captions",
+              onChange: (on) => patch.mutate({ tileCaptions: on }),
+              value: gallery.tileCaptions === true,
+            },
+            {
+              id: "work",
+              kind: "choice",
+              label: "Unfinished Work",
+              onChange: (value) => patch.mutate({ galleryWork: value }),
+              options: [
+                { label: "None", value: "none" },
+                { label: "Running", value: "running" },
+                { label: "Running & Queued", value: "queued" },
+              ],
+              style: "menu",
+              value: gallery.galleryWork ?? "none",
+            },
+          ],
+          footer: "Unfinished work shows at the top of the gallery while it runs.",
+          id: "gallery",
+          title: "Gallery",
         },
       ],
       title: "Preferences",
