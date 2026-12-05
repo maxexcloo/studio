@@ -5,6 +5,7 @@ import { api } from "studio-web";
 import type { StudioRequest } from "studio-web/types";
 
 import { useAccess, useLoras } from "@/data/compose";
+import { useModelLoading } from "@/data/modelLoading";
 import { type Profile, useChatModel } from "@/data/models";
 import { type Compose, setLoras, setPrompt, setSettings } from "@/state/compose";
 import { changeWithUndo } from "@/state/undo";
@@ -25,6 +26,7 @@ export function useAssistant(state: Compose, profile: Profile | undefined) {
         body: { ...input, generationModel: profile?.id ?? "", model: chat ?? "" },
       }),
   });
+  const status = useModelLoading(ask);
   const available = access.assistant && Boolean(chat) && Boolean(profile);
   const { prompt } = state;
 
@@ -105,11 +107,15 @@ export function useAssistant(state: Compose, profile: Profile | undefined) {
       },
     );
 
-  return { busy: ask.isPending, change, tools };
+  return { busy: ask.isPending, change, status, tools };
 }
 
 /** The viewer's wand: rewrite or fix the prompt shown under the media, for its model. */
-export function usePromptTools(model: string, prompt: string, apply: (text: string) => void) {
+export function usePromptTools(
+  model: string,
+  prompt: string,
+  apply: (text: string) => void,
+): { status?: string; tools: Action[] } {
   const access = useAccess();
   const chat = useChatModel();
   const ask = useMutation({
@@ -119,13 +125,15 @@ export function usePromptTools(model: string, prompt: string, apply: (text: stri
       }),
     onSuccess: (draft) => draft.text && apply(draft.text),
   });
-  if (!access.assistant || !chat) return [];
-  return [
+  const status = useModelLoading(ask);
+  if (!access.assistant || !chat) return { tools: [] };
+  const tools: Action[] = [
     {
       icon: "ai",
       key: "rewrite",
       onPress: () => prompt.trim() && ask.mutate("rewrite"),
       title: "Rewrite Prompt",
     },
-  ] satisfies Action[];
+  ];
+  return { ...(status ? { status } : {}), tools };
 }

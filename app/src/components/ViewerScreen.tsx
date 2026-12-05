@@ -102,7 +102,12 @@ export default function ViewerScreen() {
       prompt={prompt}
       promptFocusRequest={promptFocus}
       strip={strip}
-      tools={tools.length ? { actions: tools, icon: "ai", label: "AI for Prompt" } : undefined}
+      status={tools.status ?? iterate.status}
+      tools={
+        tools.tools.length
+          ? { actions: tools.tools, icon: "ai", label: "AI for Prompt" }
+          : undefined
+      }
       zoomRequest={zoom}
     />
   );

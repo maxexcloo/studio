@@ -4,8 +4,10 @@ import { StyleSheet, View } from "react-native";
 import type { DreamCard } from "studio-web";
 
 import { type AskTurn, useAskCard } from "@/data/dream";
+import { useModelLoading } from "@/data/modelLoading";
 import { Bubble } from "@/ui/Bubble";
 import { Button } from "@/ui/Button";
+import { Caption } from "@/ui/Caption";
 import { prompt } from "@/ui/feedback";
 import { Loading } from "@/ui/Loading";
 import { Sheet } from "@/ui/Sheet";
@@ -14,6 +16,7 @@ export type DreamAskProps = { card: DreamCard; onClose: () => void; question: st
 
 export default function DreamAsk({ card, onClose, question }: DreamAskProps) {
   const ask = useAskCard(card);
+  const loading = useModelLoading(ask);
   // The sheet mounts once per question from the menu, which starts a fresh conversation.
   const [turns, setTurns] = useState<AskTurn[]>(() => [{ content: question, role: "user" }]);
 
@@ -47,6 +50,7 @@ export default function DreamAsk({ card, onClose, question }: DreamAskProps) {
           <Bubble key={index} from={turn.role} text={turn.content} />
         ))}
         {ask.isPending && <Loading />}
+        {loading && <Caption text={loading} />}
         <Button disabled={ask.isPending} label="Ask Another…" onPress={() => void followUp()} />
       </View>
     </Sheet>

@@ -8,6 +8,7 @@ import { api } from "studio-web";
 
 import { useAccess } from "@/data/compose";
 import { useAllEntries } from "@/data/library";
+import { useModelLoading } from "@/data/modelLoading";
 import { type Profile, useChatModel } from "@/data/models";
 import { type Compose, setPrompt } from "@/state/compose";
 import { createStore } from "@/state/store";
@@ -85,7 +86,10 @@ export function mentionSuggestions(prompt: string, people: Person[]): Action[] {
 }
 
 /** The wand's Ideas and Inspire Me, which fill the Ideas chip. */
-export function useIdeaTools(state: Compose, profile: Profile | undefined): Action[] {
+export function useIdeaTools(
+  state: Compose,
+  profile: Profile | undefined,
+): { status?: string; tools: Action[] } {
   const access = useAccess();
   const chat = useChatModel();
   const offer = (text: string | undefined) => {
@@ -112,8 +116,9 @@ export function useIdeaTools(state: Compose, profile: Profile | undefined): Acti
       }),
     onSuccess: (answer) => offer(answer.text),
   });
-  if (!chat || !profile) return [];
-  return [
+  const status = useModelLoading(ideas, inspire);
+  if (!chat || !profile) return { tools: [] };
+  const tools: Action[] = [
     ...(access.assistant
       ? [
           {
@@ -138,6 +143,7 @@ export function useIdeaTools(state: Compose, profile: Profile | undefined): Acti
         ]
       : []),
   ];
+  return { ...(status ? { status } : {}), tools };
 }
 
 /** Each suggestion replaces the prompt; Dismiss clears them. */

@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { useAccess } from "@/data/compose";
 import type { MediaItem } from "@/data/media";
+import { useModelLoading } from "@/data/modelLoading";
 import { useChatModel, useProfiles } from "@/data/models";
 import { allows, type Style, useStyles, useViewerWrites } from "@/data/viewer";
 import { prompt as ask, tap } from "@/ui/feedback";
@@ -23,6 +24,7 @@ export function useViewerIterate(onQueued?: () => void) {
   const writes = useViewerWrites();
   const discover = useDiscover(writer, onQueued);
   const [count, setCount] = useState(1);
+  const status = useModelLoading(writes.edit, writes.animate, writes.motionPrompt, writes.more);
 
   const queued = () => {
     onQueued?.();
@@ -173,5 +175,5 @@ export function useViewerIterate(onQueued?: () => void) {
 
   /** Runs the item's settings again with this prompt. */
   const rerun = (item: MediaItem, prompt: string) => recreate(item, { prompt });
-  return { actions, rerun };
+  return { actions, rerun, status };
 }

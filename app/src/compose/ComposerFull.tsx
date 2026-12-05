@@ -76,7 +76,7 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
   const ideaTools = useIdeaTools(state, profile);
   const people = usePeople();
   const ideas = useSuggestions();
-  const tools = [...assistant.tools, ...ideaTools];
+  const tools = [...assistant.tools, ...ideaTools.tools];
   const submit = useSubmitJob();
   // A comparison's jobs arrive in the feed through their job events.
   const compare = useMutation({
@@ -203,6 +203,7 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
         value: state.kind,
       }}
       notice={blocker}
+      status={assistant.status ?? ideaTools.status}
       onChange={setPrompt}
       onClear={clearPrompt}
       onFiles={
