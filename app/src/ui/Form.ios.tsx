@@ -22,6 +22,7 @@ import {
   VStack,
 } from "@expo/ui/swift-ui";
 import {
+  accessibilityLabel,
   disabled,
   foregroundStyle,
   keyboardType,
@@ -57,7 +58,10 @@ function TextRow({ field }: { field: Extract<Field, { kind: "text" }> }) {
   return (
     <TextField
       axis={field.multiline ? "vertical" : "horizontal"}
-      modifiers={field.multiline ? [lineLimit({ max: 6, min: 2 })] : []}
+      modifiers={[
+        accessibilityLabel(field.label),
+        ...(field.multiline ? [lineLimit({ max: 6, min: 2 })] : []),
+      ]}
       onTextChange={field.onChange}
       placeholder={field.placeholder}
       text={text}
@@ -74,7 +78,11 @@ function NumberRow({ field }: { field: Extract<Field, { kind: "text" }> }) {
   }, [number.text, text]);
   return (
     <TextField
-      modifiers={[keyboardType("numbers-and-punctuation"), multilineTextAlignment("trailing")]}
+      modifiers={[
+        accessibilityLabel(field.label),
+        keyboardType("numbers-and-punctuation"),
+        multilineTextAlignment("trailing"),
+      ]}
       onFocusChange={(focused) => !focused && number.blur()}
       onTextChange={number.change}
       placeholder={field.placeholder}
