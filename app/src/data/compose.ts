@@ -90,6 +90,21 @@ export function useEstimate(body: JobBody | undefined) {
   return parts.join(" · ") || undefined;
 }
 
+/**
+ * Why Studio would refuse the run as set, such as a reference it can't use or a daily limit, from
+ * `POST /api/jobs/check` once the settings settle; undefined while it would run.
+ */
+export function useBlocker(body: JobBody | undefined) {
+  const settled = useSettled(body, 400);
+  const checked = useQuery({
+    enabled: Boolean(settled?.model && settled.request.prompt),
+    queryFn: ({ signal }) => api.request("POST /api/jobs/check", { body: settled!, signal }),
+    queryKey: ["compose", "check", settled],
+    retry: false,
+  }).data;
+  return checked?.problems?.map((problem) => problem.message).join(" ") || undefined;
+}
+
 /** Saves the settings as one of the user's Library presets for this model. */
 export async function savePreset(name: string, model: string, settings: Record<string, JSONValue>) {
   const id = `${model}-${Date.now().toString(36)}`;

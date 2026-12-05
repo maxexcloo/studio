@@ -9,6 +9,7 @@ import type { JSONValue } from "studio-web/types";
 import {
   savePreset,
   useAccess,
+  useBlocker,
   useEstimate,
   useLoras,
   usePrompts,
@@ -78,6 +79,7 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
   const [askText, setAskText] = useState("");
   const bodies = jobBodies(state, profiles);
   const estimate = useEstimate(bodies[0]);
+  const blocker = useBlocker(bodies[0]);
   const n = state.kind === "video" ? 1 : (valueOf(state, profile, "n") ?? 1);
   const chosenLoras = state.settings.loras?.length ?? 0;
   const chosenRefs = state.settings.referenceIds?.length ?? 0;
@@ -204,6 +206,7 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
         ],
         value: state.kind,
       }}
+      notice={blocker}
       onChange={setPrompt}
       onClear={clearPrompt}
       onFiles={
