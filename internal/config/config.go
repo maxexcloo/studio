@@ -64,6 +64,10 @@ type Radiance struct {
 	URL       string `yaml:"url"`
 	APIKeyEnv string `yaml:"api-key-env"`
 	APIKey    string `yaml:"-"`
+	// UpscaleTokenEnv names the worker token of the upscale sidecar served at Radiance's address;
+	// upscaling is unavailable without it.
+	UpscaleTokenEnv string `yaml:"upscale-token-env"`
+	UpscaleToken    string `yaml:"-"`
 }
 
 // Gallery names the Radiance models that describe and embed media in the background; each is optional.
@@ -161,7 +165,10 @@ func Load(path string) (Config, error) {
 	if err != nil {
 		return c, err
 	}
-	if c.Auth.Mode == "oidc" {
+	if c.Radiance.UpscaleTokenEnv != "" {
+		c.Radiance.UpscaleToken, err = secret(c.Radiance.UpscaleTokenEnv)
+	}
+	if err == nil && c.Auth.Mode == "oidc" {
 		c.Auth.ClientSecret, err = secret(c.Auth.ClientSecretEnv)
 	}
 	if apns := c.Push.APNS; err == nil && apns != nil {

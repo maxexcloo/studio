@@ -150,6 +150,11 @@ func (f *Files) Commit(ctx context.Context, job store.Job, batch *Batch) (store.
 	for _, m := range records {
 		f.hub.Publish(m.AccountID, "media.created", m)
 	}
+	if job.Kind == "upscale" && job.ParentID != nil {
+		if source, err := f.db.Media(ctx, job.AccountID, *job.ParentID); err == nil {
+			f.hub.Publish(source.AccountID, "media.updated", source)
+		}
+	}
 	return updated, nil
 }
 

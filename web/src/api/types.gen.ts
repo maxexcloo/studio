@@ -1124,6 +1124,14 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
+  "GET /api/upscale": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: QueueUpscaleOptions;
+    transport: "json";
+  };
   "GET /api/usage-statistics": {
     params: Record<string, never>;
     query: { "days"?: string; "owner"?: string; };
@@ -2491,6 +2499,10 @@ export type QueueCapabilities = { "audio"?: boolean; "inpaint"?: boolean; "kind"
 
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 
+export type QueueUpscaleEngine = { "id": string; "label": string; "qualities"?: Array<string>; "ready": boolean; };
+
+export type QueueUpscaleOptions = { "engines": Array<QueueUpscaleEngine> | null; "targets": Array<number> | null; };
+
 export type RadianceAdapterAction = { "action": string; "in_flight"?: number; "lora_name": string; };
 
 export type RadianceChatCall = { "function": RadianceChatFunction; "id": string; "type": string; };
@@ -2563,7 +2575,7 @@ export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number;
 
 export type StoreLayout = "fixed" | "full";
 
-export type StoreMedia = { "caption": string; "compared"?: boolean; "createdAt": number; "deletedAt"?: number; "duration": number; "fallback"?: string; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "setTitle"?: string; "source": string; "tags": Array<string> | null; "timing"?: StoreTiming; "title": string; "verdict": string; "viewedAt"?: number; "width": number; };
+export type StoreMedia = { "caption": string; "compared"?: boolean; "createdAt": number; "deletedAt"?: number; "duration": number; "fallback"?: string; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "setTitle"?: string; "source": string; "tags": Array<string> | null; "timing"?: StoreTiming; "title": string; "upscaleId"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreMediaMarksInput = { "favourite"?: boolean | null; "review"?: string | null; "reviewNote"?: string | null; "viewed"?: boolean | null; };
 
