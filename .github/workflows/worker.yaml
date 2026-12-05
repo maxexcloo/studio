@@ -12,7 +12,7 @@ on:
       - "!worker/**/*.md"
       - "!worker/upscale/**"
   push:
-    branches: [main]
+    branches: [legacy]
     paths: *worker
   workflow_dispatch:
 
@@ -28,7 +28,7 @@ concurrency:
 env:
   IMAGE_NAME: ghcr.io/${{ github.repository }}-worker
   MODEL_LIBRARY_IMAGE: ghcr.io/${{ github.repository }}-model-library:sha-${{ github.sha }}
-  PUBLISH: ${{ github.ref == 'refs/heads/main' }}
+  PUBLISH: ${{ github.ref == 'refs/heads/legacy' }}
 
 jobs:
   image:
@@ -98,11 +98,11 @@ jobs:
         with:
           flavor: latest=false
           images: ${{ env.IMAGE_NAME }}
-          tags: type=sha,format=long,enable={{is_default_branch}}
+          tags: type=sha,format=long
       - name: Build Worker For Verification
         uses: docker/build-push-action@v7
         with:
-          # The GPU image's layers exceed the GHA cache, so main publishes them to a registry cache
+          # The GPU image's layers exceed the GHA cache, so legacy publishes them to a registry cache
           # tag that later runs and pull requests reuse.
           cache-from: type=registry,ref=${{ env.IMAGE_NAME }}:buildcache
           context: .
