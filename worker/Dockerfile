@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM docker.io/stilldeadcode/radiance:2.4.1 AS radiance
+FROM docker.io/stilldeadcode/radiance:2.5.0 AS radiance
 
 FROM python:3.15.2-slim-trixie AS model-library
 
@@ -15,7 +15,7 @@ RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.l
         # renovate: datasource=pypi depName=hf-xet
         hf-xet==1.8.0 \
         # renovate: datasource=pypi depName=huggingface-hub
-        huggingface-hub==2.5.0
+        huggingface-hub==2.6.0
 # Radiance's prebuilt converter uses the host backend but links HIP's libraries.
 COPY --from=radiance /opt/radiance/bin/rad-convert /opt/radiance/bin/rad-info /opt/radiance/bin/
 COPY --from=radiance /opt/radiance/share /opt/radiance/share
@@ -64,7 +64,7 @@ RUN sed -i 's|http://download.opensuse.org/|https://download.opensuse.org/|g' /e
         libpcre2-8-0 libpcre2-16-0 libpcre2-32-0 python313 python313-dbm \
     && zypper clean --all \
     # renovate: datasource=pypi depName=uv
-    && python3 -m pip install --no-cache-dir uv==0.13.12
+    && python3 -m pip install --no-cache-dir uv==0.13.13
 # Radiance's rad-convert converts fine-tunes (studio_worker/convert.py). It comes last, so a
 # Radiance update changes only these layers.
 COPY --from=radiance /opt/radiance /opt/radiance
