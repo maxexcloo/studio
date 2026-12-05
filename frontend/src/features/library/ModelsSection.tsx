@@ -164,6 +164,12 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
               />
             )}
             <ToolbarAction
+              label="Download All"
+              icon={icons.download}
+              variant="default"
+              href="/api/plugins/library/export/models"
+            />
+            <ToolbarAction
               label="Civitai"
               icon={icons.browse}
               variant="default"
