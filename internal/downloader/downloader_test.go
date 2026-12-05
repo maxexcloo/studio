@@ -1,0 +1,314 @@
+package downloader
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+const content = "fixture adapter weights"
+
+func checksum(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+type fixture struct {
+	client      *Client
+	loras       string
+	models      string
+	hf, civitai *httptest.Server
+	server      *Server
+}
+
+// newFixture serves fake Hugging Face and Civitai sources and a downloader that trusts them.
+func newFixture(t *testing.T, maxBytes int64, hf, civitai http.HandlerFunc) fixture {
+	t.Helper()
+	f := fixture{loras: t.TempDir(), models: t.TempDir(), hf: httptest.NewServer(hf), civitai: httptest.NewServer(civitai)}
+	t.Cleanup(f.hf.Close)
+	t.Cleanup(f.civitai.Close)
+	ctx, cancel := context.WithCancel(context.Background())
+	server, err := New(ctx, Config{Key: "fixture-key", Directories: map[string]string{"loras": f.loras, "models": f.models},
+		MaxBytes: maxBytes, Sources: []Source{
+			{Origin: f.civitai.URL, Token: "civitai-token"},
+			{Origin: f.hf.URL, Token: "hf-token", HuggingFace: true},
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.interval = 0
+	api := httptest.NewServer(server.Handler())
+	t.Cleanup(func() { cancel(); server.Wait(); api.Close() })
+	f.client, f.server = NewClient(api.URL, "fixture-key"), server
+	return f
+}
+
+// huggingFace answers resolve links as Hugging Face does for LFS files: a redirect naming the
+// file's SHA-256 and size, then the bytes from another path.
+func huggingFace(t *testing.T, body, sha string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "/resolve/"):
+			if r.Header.Get("Authorization") != "Bearer hf-token" {
+				t.Errorf("Hugging Face request without its token")
+			}
+			w.Header().Set("X-Linked-Etag", `"`+sha+`"`)
+			w.Header().Set("X-Linked-Size", "23")
+			http.Redirect(w, r, "/cdn/blob", http.StatusFound)
+		case r.URL.Path == "/cdn/blob":
+			w.Write([]byte(body))
+		default:
+			http.NotFound(w, r)
+		}
+	}
+}
+
+func civitaiFiles(t *testing.T, body string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer civitai-token" {
+			t.Errorf("Civitai request without its token")
+		}
+		w.Write([]byte(body))
+	}
+}
+
+func follow(t *testing.T, f fixture, id string) []Download {
+	t.Helper()
+	var states []Download
+	if err := f.client.Follow(t.Context(), id, func(d Download) { states = append(states, d) }); err != nil {
+		t.Fatal(err)
+	}
+	return states
+}
+
+func finished(t *testing.T, f fixture, r Request) Download {
+	t.Helper()
+	d, err := f.client.Start(t.Context(), r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := follow(t, f, d.ID)
+	return states[len(states)-1]
+}
+
+func noTemps(t *testing.T, dirs ...string) {
+	t.Helper()
+	for _, dir := range dirs {
+		filepath.WalkDir(dir, func(p string, _ os.DirEntry, _ error) error {
+			if strings.HasSuffix(p, tempSuffix) {
+				t.Errorf("temp file left behind: %s", p)
+			}
+			return nil
+		})
+	}
+}
+
+func TestHuggingFaceChecksum(t *testing.T) {
+	f := newFixture(t, 1<<20, huggingFace(t, content, checksum(content)), civitaiFiles(t, content))
+	d := finished(t, f, Request{URL: f.hf.URL + "/org/repo/resolve/main/adapter.safetensors", Directory: "loras", Name: "h3/adapter.safetensors"})
+	if d.State != Done || !d.Verified || d.SHA256 != checksum(content) || d.Received != int64(len(content)) || d.Total != int64(len(content)) {
+		t.Fatalf("unexpected download: %+v", d)
+	}
+	if data, err := os.ReadFile(filepath.Join(f.loras, "h3", "adapter.safetensors")); err != nil || string(data) != content {
+		t.Fatalf("file not written: %v %q", err, data)
+	}
+	if d.Path != filepath.Join(f.loras, "h3", "adapter.safetensors") {
+		t.Fatalf("unexpected path %s", d.Path)
+	}
+
+	f = newFixture(t, 1<<20, huggingFace(t, content, checksum("other weights")), civitaiFiles(t, content))
+	d = finished(t, f, Request{URL: f.hf.URL + "/org/repo/resolve/main/adapter.safetensors", Directory: "loras", Name: "adapter.safetensors"})
+	if d.State != Failed || !strings.Contains(d.Error, "checksum") {
+		t.Fatalf("expected a checksum failure, got %+v", d)
+	}
+	if _, err := os.Stat(filepath.Join(f.loras, "adapter.safetensors")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a file that failed its checksum was kept")
+	}
+	noTemps(t, f.loras)
+}
+
+func TestCivitaiChecksum(t *testing.T) {
+	f := newFixture(t, 1<<20, huggingFace(t, content, checksum(content)), civitaiFiles(t, content))
+	url := f.civitai.URL + "/api/download/models/7"
+	d := finished(t, f, Request{URL: url, Directory: "models", Name: "model.rad", SHA256: strings.ToUpper(checksum(content))})
+	if d.State != Done || !d.Verified {
+		t.Fatalf("unexpected download: %+v", d)
+	}
+	d = finished(t, f, Request{URL: url, Directory: "loras", Name: "wrong.safetensors", SHA256: checksum("other")})
+	if d.State != Failed || !strings.Contains(d.Error, "checksum") {
+		t.Fatalf("expected a checksum failure, got %+v", d)
+	}
+	d = finished(t, f, Request{URL: url, Directory: "loras", Name: "unverified.safetensors"})
+	if d.State != Done || d.Verified {
+		t.Fatalf("a download without a published checksum is unverified: %+v", d)
+	}
+	noTemps(t, f.loras, f.models)
+}
+
+func TestSizeLimit(t *testing.T) {
+	stated := func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(content)) }
+	unstated := func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(content[:10]))
+		w.(http.Flusher).Flush()
+		w.Write([]byte(content[10:]))
+	}
+	for name, source := range map[string]http.HandlerFunc{"stated": stated, "unstated": unstated} {
+		f := newFixture(t, 16, huggingFace(t, content, checksum(content)), source)
+		d := finished(t, f, Request{URL: f.civitai.URL + "/file", Directory: "loras", Name: "big.safetensors"})
+		if d.State != Failed || !strings.Contains(d.Error, "limit") {
+			t.Fatalf("%s length: expected the size limit, got %+v", name, d)
+		}
+		noTemps(t, f.loras)
+	}
+}
+
+func TestRefusedPaths(t *testing.T) {
+	f := newFixture(t, 1<<20, huggingFace(t, content, checksum(content)), civitaiFiles(t, content))
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(f.loras, "escape")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outside, "secret.safetensors"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "secret.safetensors"), filepath.Join(f.loras, "link.safetensors")); err != nil {
+		t.Fatal(err)
+	}
+	url := f.civitai.URL + "/file"
+	for _, r := range []Request{
+		{URL: url, Directory: "loras", Name: "../x.safetensors"},
+		{URL: url, Directory: "loras", Name: "/tmp/x.safetensors"},
+		{URL: url, Directory: "loras", Name: "a/../x.safetensors"},
+		{URL: url, Directory: "loras", Name: ".hidden.safetensors"},
+		{URL: url, Directory: "loras", Name: "a/b/c.safetensors"},
+		{URL: url, Directory: "loras", Name: "x.bin"},
+		{URL: url, Directory: "models", Name: "sub/x.rad"},
+		{URL: url, Directory: "elsewhere", Name: "x.rad"},
+		{URL: "https://example.com/x", Directory: "loras", Name: "x.safetensors"},
+		{URL: url, Directory: "loras", Name: "x.safetensors", SHA256: "abc"},
+	} {
+		var refusal *Error
+		if _, err := f.client.Start(t.Context(), r); !errors.As(err, &refusal) || refusal.Status != 400 {
+			t.Errorf("%+v: expected a refusal, got %v", r, err)
+		}
+	}
+	// os.Root refuses a folder that leads outside the directory.
+	d := finished(t, f, Request{URL: url, Directory: "loras", Name: "escape/x.safetensors"})
+	if d.State != Failed {
+		t.Fatalf("wrote through a symlinked folder: %+v", d)
+	}
+	if _, err := os.Stat(filepath.Join(outside, "x.safetensors")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a file escaped the directory")
+	}
+	var refusal *Error
+	if err := f.client.Remove(t.Context(), "loras", "link.safetensors"); !errors.As(err, &refusal) || refusal.Status != 400 {
+		t.Fatalf("removed a symlink: %v", err)
+	}
+	if err := f.client.Remove(t.Context(), "loras", "escape/secret.safetensors"); err == nil {
+		t.Fatal("removed a file through a symlinked folder")
+	}
+	listing, err := f.client.List(t.Context())
+	if err != nil || len(listing.Files) != 0 {
+		t.Fatalf("listed links: %+v %v", listing, err)
+	}
+	if _, err := os.Stat(filepath.Join(outside, "secret.safetensors")); err != nil {
+		t.Fatal("a file outside the directory was removed")
+	}
+}
+
+func TestProgressListRemoveAndCancel(t *testing.T) {
+	release := make(chan struct{})
+	slow := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "23")
+		w.Write([]byte(content[:10]))
+		w.(http.Flusher).Flush()
+		if r.URL.Path == "/stalled" {
+			<-r.Context().Done()
+			return
+		}
+		select {
+		case <-release:
+			w.Write([]byte(content[10:]))
+		case <-r.Context().Done():
+		}
+	}
+	f := newFixture(t, 1<<20, huggingFace(t, content, checksum(content)), slow)
+	d, err := f.client.Start(t.Context(), Request{URL: f.civitai.URL + "/file", Directory: "loras", Name: "slow.safetensors"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var states []Download
+	err = f.client.Follow(t.Context(), d.ID, func(d Download) {
+		states = append(states, d)
+		if d.State == Downloading && d.Received == 10 {
+			if _, err := f.client.Start(t.Context(), Request{URL: f.civitai.URL + "/file", Directory: "loras", Name: "slow.safetensors"}); err == nil {
+				t.Error("started a second download of the same file")
+			}
+			close(release)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := states[len(states)-1]
+	if states[0].ID != d.ID || last.State != Done || last.Received != 23 || len(states) < 3 {
+		t.Fatalf("unexpected progress: %+v", states)
+	}
+
+	listing, err := f.client.List(t.Context())
+	if err != nil || len(listing.Files) != 1 || listing.Files[0].Name != "slow.safetensors" || listing.Files[0].Size != 23 ||
+		len(listing.Downloads) != 1 || listing.Downloads[0].State != Done {
+		t.Fatalf("unexpected listing: %+v %v", listing, err)
+	}
+	if _, err := f.client.Cancel(t.Context(), d.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.client.Remove(t.Context(), "loras", "slow.safetensors"); err != nil {
+		t.Fatal(err)
+	}
+	var refusal *Error
+	if err := f.client.Remove(t.Context(), "loras", "slow.safetensors"); !errors.As(err, &refusal) || refusal.Status != 404 {
+		t.Fatalf("expected a missing file, got %v", err)
+	}
+	if listing, err := f.client.List(t.Context()); err != nil || len(listing.Files) != 0 || len(listing.Downloads) != 0 {
+		t.Fatalf("expected an empty listing: %+v %v", listing, err)
+	}
+
+	// Cancelling a download in flight stops it and removes its temp file.
+	d, err = f.client.Start(t.Context(), Request{URL: f.civitai.URL + "/stalled", Directory: "loras", Name: "stopped.safetensors"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, done := context.WithTimeout(t.Context(), 5*time.Second)
+	defer done()
+	f.client.Follow(ctx, d.ID, func(state Download) {
+		if state.Received == 10 {
+			done()
+		}
+	})
+	if err := f.client.Remove(t.Context(), "loras", "stopped.safetensors"); !errors.As(err, &refusal) || refusal.Status != 409 {
+		t.Fatalf("removed a file while it downloads: %v", err)
+	}
+	stopped, err := f.client.Cancel(t.Context(), d.ID)
+	if err != nil || stopped.State != Cancelled {
+		t.Fatalf("expected a cancelled download, got %+v %v", stopped, err)
+	}
+	noTemps(t, f.loras)
+}
+
+func TestKeyRequired(t *testing.T) {
+	f := newFixture(t, 1<<20, huggingFace(t, content, checksum(content)), civitaiFiles(t, content))
+	f.client.key = "wrong"
+	var refusal *Error
+	if _, err := f.client.List(t.Context()); !errors.As(err, &refusal) || refusal.Status != 401 {
+		t.Fatalf("expected a refusal, got %v", err)
+	}
+}

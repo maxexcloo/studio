@@ -1,0 +1,222 @@
+package downloader
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path"
+	"strconv"
+	"strings"
+	"time"
+)
+
+var transport = &http.Transport{
+	Proxy:                 http.ProxyFromEnvironment,
+	ForceAttemptHTTP2:     true,
+	TLSHandshakeTimeout:   15 * time.Second,
+	ResponseHeaderTimeout: time.Minute,
+	IdleConnTimeout:       90 * time.Second,
+}
+
+var errStalled = errors.New("the source stopped sending data")
+
+func (s *Server) run(ctx context.Context, d *download) {
+	defer s.workers.Done()
+	defer d.cancel()
+	select {
+	case s.slots <- struct{}{}:
+		defer func() { <-s.slots }()
+	case <-ctx.Done():
+		s.finish(d, ctx.Err())
+		return
+	}
+	s.update(d, func(x *Download) { x.State = Downloading })
+	s.finish(d, s.fetch(ctx, d))
+}
+
+func (s *Server) finish(d *download, err error) {
+	s.update(d, func(x *Download) {
+		x.Finished = time.Now().UnixMilli()
+		switch {
+		case err == nil:
+			x.State = Done
+		case errors.Is(err, context.Canceled):
+			x.State, x.Error = Cancelled, ""
+		default:
+			x.State, x.Error = Failed, err.Error()
+		}
+	})
+}
+
+func isSHA256(value string) bool {
+	_, err := hex.DecodeString(value)
+	return err == nil && len(value) == 64
+}
+
+// headerSHA256 reads a SHA-256 from an ETag-style header value, or "".
+func headerSHA256(value string) string {
+	value = strings.ToLower(strings.Trim(strings.TrimPrefix(value, "W/"), `"`))
+	if isSHA256(value) {
+		return value
+	}
+	return ""
+}
+
+// fetch streams the file into a temp file beside its target, checks it and renames it into place.
+func (s *Server) fetch(ctx context.Context, d *download) (err error) {
+	root := s.roots[d.Directory]
+	if dir := path.Dir(d.Name); dir != "." {
+		if err := root.MkdirAll(dir, 0o755); err != nil {
+			return errors.New("could not create the folder")
+		}
+	}
+	temp := path.Join(path.Dir(d.Name), "."+path.Base(d.Name)+tempSuffix)
+	file, err := root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return errors.New("could not create the file")
+	}
+	defer func() {
+		if file != nil {
+			file.Close()
+		}
+		if err != nil {
+			root.Remove(temp)
+		}
+	}()
+
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.URL, nil)
+	if err != nil {
+		return err
+	}
+	if d.source.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+d.source.Token)
+	}
+	// Hugging Face answers LFS files with a redirect that names the file's SHA-256 and size.
+	var linked http.Header
+	client := &http.Client{Transport: transport, CheckRedirect: func(next *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("too many redirects")
+		}
+		if next.URL.Scheme != "https" && next.URL.Scheme != via[0].URL.Scheme {
+			return errors.New("the source redirected away from HTTPS")
+		}
+		if linked == nil && next.Response != nil && next.Response.Header.Get("X-Linked-Etag") != "" {
+			linked = next.Response.Header
+		}
+		return nil
+	}}
+	res, err := client.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
+		}
+		return fmt.Errorf("could not reach the source: %w", errors.Unwrap(err))
+	}
+	defer res.Body.Close()
+	switch {
+	case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
+		return errors.New("the source refused access; check its token")
+	case res.StatusCode == http.StatusNotFound:
+		return errors.New("the source has no such file")
+	case res.StatusCode != http.StatusOK:
+		return fmt.Errorf("the source answered HTTP %d", res.StatusCode)
+	}
+	if linked == nil {
+		linked = res.Header
+	}
+
+	expected := d.SHA256
+	if d.source.HuggingFace {
+		published := headerSHA256(linked.Get("X-Linked-Etag"))
+		if published == "" {
+			published = headerSHA256(res.Header.Get("ETag"))
+		}
+		if expected != "" && published != "" && published != expected {
+			return errors.New("the source's checksum differs from the one requested")
+		}
+		if expected == "" {
+			expected = published
+		}
+	}
+	total := res.ContentLength
+	if size, err := strconv.ParseInt(linked.Get("X-Linked-Size"), 10, 64); err == nil && size > 0 {
+		total = size
+	}
+	if total > s.cfg.MaxBytes {
+		return fmt.Errorf("the file is larger than the %d-byte limit", s.cfg.MaxBytes)
+	}
+	s.update(d, func(x *Download) {
+		x.Total = max(total, 0)
+	})
+
+	watchdog := time.AfterFunc(s.stall, func() { stop(errStalled) })
+	defer watchdog.Stop()
+	hash := sha256.New()
+	progress := &progress{s: s, d: d, watchdog: watchdog, stall: s.stall}
+	n, err := io.Copy(io.MultiWriter(file, hash, progress), io.LimitReader(res.Body, s.cfg.MaxBytes+1))
+	progress.publish()
+	switch {
+	case ctx.Err() != nil:
+		return context.Cause(ctx)
+	case err != nil:
+		return errors.New("the download was interrupted")
+	case n > s.cfg.MaxBytes:
+		return fmt.Errorf("the file is larger than the %d-byte limit", s.cfg.MaxBytes)
+	case total > 0 && n != total:
+		return errors.New("the download ended early")
+	}
+	if err := file.Sync(); err != nil {
+		return errors.New("could not write the file")
+	}
+	if err := file.Close(); err != nil {
+		return errors.New("could not write the file")
+	}
+	file = nil
+	sum := hex.EncodeToString(hash.Sum(nil))
+	if expected != "" && sum != expected {
+		return errors.New("the file's checksum doesn't match its source")
+	}
+	s.update(d, func(x *Download) { x.SHA256, x.Verified = sum, expected != "" })
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := root.Lstat(d.Name); err == nil {
+		return errors.New("a file with this name appeared while downloading")
+	}
+	if err := root.Rename(temp, d.Name); err != nil {
+		return errors.New("could not move the file into place")
+	}
+	return nil
+}
+
+// progress counts bytes, resets the stall watchdog and publishes the count at most once an
+// interval.
+type progress struct {
+	s        *Server
+	d        *download
+	watchdog *time.Timer
+	stall    time.Duration
+	received int64
+	last     time.Time
+}
+
+func (p *progress) Write(b []byte) (int, error) {
+	p.received += int64(len(b))
+	p.watchdog.Reset(p.stall)
+	if time.Since(p.last) >= p.s.interval {
+		p.publish()
+	}
+	return len(b), nil
+}
+
+func (p *progress) publish() {
+	p.last = time.Now()
+	received := p.received
+	p.s.update(p.d, func(x *Download) { x.Received = received })
+}
