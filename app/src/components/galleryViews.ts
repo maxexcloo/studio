@@ -3,18 +3,12 @@ import type { StoreGalleryFilterInput } from "studio-web/types";
 import { type GalleryState, initialGallery } from "@/data/gallery";
 // Gallery's view select: saved views and collections after the built-in views, the actions that
 // save, rename and delete them, and Add to Collection for a selection.
-import {
-  COLLECTION_LIMIT,
-  collectionMembers,
-  stateOf,
-  storedFilter,
-  useGalleryLists,
-} from "@/data/galleryViews";
-import { confirm, notify, prompt } from "@/ui/feedback";
+import { stateOf, storedFilter, useGalleryLists } from "@/data/galleryViews";
+import { confirm, prompt } from "@/ui/feedback";
 import type { Action } from "@/ui/types";
 
 export function useGalleryViews(state: GalleryState, change: (next: GalleryState) => void) {
-  const { collections, remove, saveCollection, saveView, views } = useGalleryLists();
+  const { addMembers, collections, remove, saveCollection, saveView, views } = useGalleryLists();
   const savedView = views.find((view) => view.id === state.saved);
   const collection = collections.find((each) => each.id === state.collection);
   const value = savedView
@@ -128,12 +122,8 @@ export function useGalleryViews(state: GalleryState, change: (next: GalleryState
   ];
 
   /** Adds media to a collection; the selection ends once Studio has saved it. */
-  const addTo = async (id: string, name: string, ids: number[], then: () => void) => {
-    const mediaIds = [...new Set([...(await collectionMembers(id)), ...ids])];
-    if (mediaIds.length > COLLECTION_LIMIT)
-      return notify(`A collection holds at most ${COLLECTION_LIMIT} items.`, "warning");
-    saveCollection.mutate({ id, mediaIds, name }, { onSuccess: then });
-  };
+  const addTo = (id: string, ids: number[], then: () => void) =>
+    addMembers.mutate({ id, ids }, { onSuccess: then });
 
   /** Add to Collection: each collection, then a new one. */
   const addToCollection = (ids: number[], then: () => void): Action => ({
@@ -142,10 +132,7 @@ export function useGalleryViews(state: GalleryState, change: (next: GalleryState
     menu: [
       ...collections.map((each) => ({
         key: each.id,
-        onPress: () =>
-          void addTo(each.id, each.name, ids, then).catch((error: Error) =>
-            notify(error.message, "warning"),
-          ),
+        onPress: () => addTo(each.id, ids, then),
         title: each.name,
       })),
       {

@@ -6,9 +6,6 @@ import type { StoreGalleryFilterInput, StoreView } from "studio-web/types";
 
 import { type GalleryState, initialGallery, type View } from "./gallery";
 
-/** Studio's limit on a collection's items (store.ValidSelection). */
-export const COLLECTION_LIMIT = 100;
-
 /** The stored filter for the gallery's current choices. */
 export function storedFilter(state: GalleryState): StoreGalleryFilterInput {
   return {
@@ -37,19 +34,6 @@ export function stateOf(view: StoreView): GalleryState {
     ...(filter.set ? { set: filter.set } : {}),
     view: filter.trash ? "trash" : kind,
   };
-}
-
-/**
- * Every member of a collection, trashed ones included, since saving replaces the whole list.
- * Studio has no add or remove member route yet.
- */
-export async function collectionMembers(id: string) {
-  const query = { collection: id, limit: String(COLLECTION_LIMIT) };
-  const [kept, trashed] = await Promise.all([
-    api.request("GET /api/media", { query }),
-    api.request("GET /api/media", { query: { ...query, trash: "1" } }),
-  ]);
-  return [...(kept.items ?? []), ...(trashed.items ?? [])].map((item) => item.id);
 }
 
 export type CollectionSave = { id?: string; mediaIds?: number[]; name: string };
@@ -85,6 +69,14 @@ export function useGalleryLists() {
             body: { mediaIds: mediaIds ?? [], name },
           }),
   });
+  /** Studio adds members atomically and refuses past the collection's limit. */
+  const addMembers = useMutation({
+    mutationFn: ({ id, ids }: { id: string; ids: number[] }) =>
+      api.request("POST /api/gallery/collections/{collection}/media", {
+        body: { ids },
+        params: { collection: id },
+      }),
+  });
   const remove = useMutation({
     mutationFn: ({ id, kind }: { id: string; kind: "collection" | "view" }) =>
       kind === "view"
@@ -93,5 +85,5 @@ export function useGalleryLists() {
             params: { collection: id },
           }),
   });
-  return { collections, remove, saveCollection, saveView, views };
+  return { addMembers, collections, remove, saveCollection, saveView, views };
 }
