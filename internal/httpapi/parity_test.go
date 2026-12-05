@@ -209,7 +209,7 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	if len(history) != 1 || !history[0].Pinned {
 		t.Fatal("clearing recent prompts removed a pin")
 	}
-	for _, body := range []string{`{"appearance":{"theme":"dark"}}`, `{"promptHistory":"off"}`, `{"tileCaptions":"on"}`, `{"galleryWork":"all"}`} {
+	for _, body := range []string{`{"appearance":{"theme":"dark"}}`, `{"appearance":{"background":"warm"}}`, `{"promptHistory":"off"}`, `{"tileCaptions":"on"}`, `{"galleryWork":"all"}`} {
 		request(t, f, "PATCH", "/api/preferences", body, nil, 400).Body.Close()
 	}
 	request(t, f, "PATCH", "/api/preferences", `{"galleryWork":"running","promptHistory":false,"tileCaptions":true}`, nil, 200).Body.Close()
@@ -219,6 +219,12 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 		prefs.GalleryWork == nil || *prefs.GalleryWork != "running" {
 		t.Fatalf("preferences did not merge: %+v", prefs)
 	}
+	request(t, f, "PATCH", "/api/preferences", `{"appearance":{"accent":"teal","density":"compact","theme":"warm"}}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/preferences", `{"appearance":{"density":null,"theme":"cool"}}`, nil, 200).Body.Close()
+	want := `"appearance":{"accent":"teal","density":"compact","theme":"cool"}`
+	until(t, events, func(ev event) bool {
+		return ev.kind == "preferences.changed" && strings.Contains(string(ev.data), want)
+	})
 	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"private prompt"}}`, radiancefake.ImageModel), nil, 202).Body.Close()
 	history = readJSON[[]store.PromptRecord](t, request(t, f, "GET", "/api/prompts", "", nil, 200))
 	if len(history) != 1 {

@@ -2488,6 +2488,8 @@ export type RedditPost = { "author": string; "createdAt": number; "id": string; 
 
 export type RedditSubredditState = "available" | "banned" | "missing" | "private" | "quarantined" | "rate-limited" | "restricted" | "unauthorised" | "unavailable" | "unknown";
 
+export type StoreAccent = "blue" | "cyan" | "grape" | "green" | "orange" | "pink" | "red" | "studio" | "teal" | "violet";
+
 export type StoreAccess = { "allModels": boolean; "features": Record<string, boolean> | null; "models": Array<string> | null; };
 
 export type StoreAccount = { "access": StoreAccess; "groupId": string | null; "id": number; "name": string; "role": string; };
@@ -2496,9 +2498,19 @@ export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null;
 
 export type StoreAdminState = { "accounts": Array<StoreAdminAccount> | null; "defaultGroup": string; "groups": Array<StoreGroup> | null; "restrictedModels": Array<string> | null; };
 
+export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreColourScheme; "corners"?: StoreCorners; "density"?: StoreDensity; "layout"?: StoreLayout; "motion"?: StoreMotion; "theme"?: StoreTheme; };
+
+export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "corners"?: StoreCorners | null; "density"?: StoreDensity | null; "layout"?: StoreLayout | null; "motion"?: StoreMotion | null; "theme"?: StoreTheme | null; };
+
 export type StoreBackend = "cloud" | "radiance";
 
 export type StoreCollection = { "count": number; "id": string; "name": string; };
+
+export type StoreColourScheme = "auto" | "dark" | "light";
+
+export type StoreCorners = "round" | "soft" | "square";
+
+export type StoreDensity = "comfortable" | "compact" | "standard";
 
 export type StoreDescriptionCounts = { "all": number; "missing": number; "outdated": number; };
 
@@ -2522,15 +2534,19 @@ export type StoreJob = { "createdAt": number; "error"?: string; "fallback"?: str
 
 export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number; "seconds"?: string; "seed"?: string; "size"?: string; "steps"?: number; };
 
+export type StoreLayout = "fixed" | "full";
+
 export type StoreMedia = { "caption": string; "createdAt": number; "deletedAt"?: number; "duration": number; "fallback"?: string; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "source": string; "tags": Array<string> | null; "timing"?: StoreTiming; "title": string; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreMediaMarksInput = { "favourite"?: boolean | null; "review"?: string | null; "reviewNote"?: string | null; "viewed"?: boolean | null; };
 
+export type StoreMotion = "fast" | "off" | "relaxed" | "standard";
+
 export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "videos": number; };
 
-export type StorePreferences = { "galleryWork"?: StoreGalleryWork; "promptHistory"?: boolean; "tileCaptions"?: boolean; };
+export type StorePreferences = { "appearance"?: StoreAppearance; "galleryWork"?: StoreGalleryWork; "promptHistory"?: boolean; "tileCaptions"?: boolean; };
 
-export type StorePreferencesInput = { "galleryWork"?: StoreGalleryWork | null; "promptHistory"?: boolean | null; "tileCaptions"?: boolean | null; };
+export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "galleryWork"?: StoreGalleryWork | null; "promptHistory"?: boolean | null; "tileCaptions"?: boolean | null; };
 
 export type StorePromptRecord = { "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; };
 
@@ -2549,6 +2565,8 @@ export type StoreSavedWork = { "version": number; "work": StoreWorkDefaults; };
 export type StoreSchemaVersions = { "plugins": Record<string, number> | null; "store": number; };
 
 export type StoreSessionDevice = { "createdAt": number; "current": boolean; "expiresAt": number; "id": string; };
+
+export type StoreTheme = "cool" | "default" | "neutral" | "warm";
 
 export type StoreTiming = { "finishedAt": number; "queuedAt": number; "startedAt"?: number; };
 
