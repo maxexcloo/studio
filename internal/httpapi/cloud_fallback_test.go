@@ -60,7 +60,7 @@ func TestCloudFallsBackToLocalModel(t *testing.T) {
 	}
 	if json.Unmarshal(item.Params, &params) != nil || params.FallbackFrom.Model != "grok-imagine-image" ||
 		params.FallbackFrom.Reason != "quota" || params.Seed != 7 || params.AspectRatio != nil || params.Size != "1024x1024" ||
-		done.Fallback != "Cloud limit reached, ran locally on "+radiancefake.ImageModel {
+		done.Fallback != "Cloud limit reached, ran locally on "+radiancefake.ImageModel || item.Fallback != done.Fallback {
 		t.Fatalf("fallback was not recorded: %s %+v", item.Params, done)
 	}
 	usage := readJSON[struct{ Used int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200))

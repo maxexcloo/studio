@@ -2488,7 +2488,7 @@ export type StoreJob = { "createdAt": number; "error"?: string; "fallback"?: str
 
 export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number; "seconds"?: string; "seed"?: string; "size"?: string; "steps"?: number; };
 
-export type StoreMedia = { "caption": string; "createdAt": number; "deletedAt"?: number; "duration": number; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "source": string; "tags": Array<string> | null; "timing"?: StoreTiming; "title": string; "verdict": string; "viewedAt"?: number; "width": number; };
+export type StoreMedia = { "caption": string; "createdAt": number; "deletedAt"?: number; "duration": number; "fallback"?: string; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "source": string; "tags": Array<string> | null; "timing"?: StoreTiming; "title": string; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreMediaMarksInput = { "favourite"?: boolean | null; "review"?: string | null; "reviewNote"?: string | null; "viewed"?: boolean | null; };
 

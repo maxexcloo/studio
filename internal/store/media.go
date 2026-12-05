@@ -41,6 +41,8 @@ type Media struct {
 	OriginDetail string   `json:"originDetail,omitempty"`
 	Caption      string   `json:"caption"`
 	Tags         []string `json:"tags"`
+	// Fallback says why a cloud run ran on a local model instead, from params.fallbackFrom.
+	Fallback string `json:"fallback,omitempty"`
 	// Timing is set only on a single item that a job made.
 	Timing *Timing `json:"timing,omitempty"`
 }
@@ -77,14 +79,31 @@ func scanMedia(row scanner) (Media, error) {
 		&m.MIME, &m.Prompt, &m.Model, &params, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.Source, &m.Favourite, &m.ViewedAt, &m.Review, &m.ReviewNote,
 		&m.Origin, &m.Caption, &tags, &m.OriginDetail)
 	m.Params = json.RawMessage(params)
+	m.Fallback = fallback(m.Params)
 	if err == nil {
 		err = json.Unmarshal([]byte(tags), &m.Tags)
 	}
 	return m, err
 }
 
+// fallback reads params.fallbackFrom: its message, or for legacy runs the cloud model it replaced
+// and the provider's reason.
+func fallback(params json.RawMessage) string {
+	var p struct {
+		FallbackFrom struct{ Message, Model, Reason string }
+	}
+	if json.Unmarshal(params, &p) != nil || p.FallbackFrom.Message != "" || p.FallbackFrom.Model == "" {
+		return p.FallbackFrom.Message
+	}
+	if p.FallbackFrom.Reason == "" {
+		return "Ran locally instead of " + p.FallbackFrom.Model
+	}
+	return "Ran locally instead of " + p.FallbackFrom.Model + ": " + p.FallbackFrom.Reason
+}
+
 func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 	m.CreatedAt = time.Now().UnixMilli()
+	m.Fallback = fallback(m.Params)
 	m.Tags = []string{}
 	columns, values := "", ""
 	args := []any{m.AccountID, m.Kind, m.Path, m.Width, m.Height, m.Duration, m.MIME, m.Prompt, m.Model,

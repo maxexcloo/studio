@@ -61,6 +61,7 @@ func (s *Store) ImportMedia(ctx context.Context, ref LegacyRef, item *Media) (st
 		if err != nil {
 			return err
 		}
+		item.Fallback = fallback(item.Params)
 		if _, err := tx.ExecContext(ctx, "DELETE FROM media_garbage WHERE path=?", item.Path); err != nil {
 			return err
 		}
