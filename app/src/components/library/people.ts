@@ -3,6 +3,7 @@ import { type KindForm, list } from "./fields";
 import { imagesField } from "./media";
 
 export const personForm: KindForm = {
+  needs: ["images"],
   initial: { referenceIds: [] },
   keys: ["legacyReferenceIds", "referenceIds"],
   sections: (data, set, context) => {

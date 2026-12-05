@@ -17,33 +17,39 @@ import {
 } from "./fields";
 import { imagesField } from "./media";
 
-type Lora = { name: string; strength: number };
+/** A LoRA entry as stored: its name, an optional strength and any keys this form does not know. */
+type Lora = Data & { name: string };
 
 const lorasOf = (data: Data): Lora[] =>
   list(data.loras).flatMap((each) => {
     const lora = object(each);
-    const strength = typeof lora.strength === "number" ? lora.strength : 1;
-    return typeof lora.name === "string" ? [{ name: lora.name, strength }] : [];
+    return typeof lora.name === "string" ? [{ ...lora, name: lora.name }] : [];
   });
+
+/** Radiance applies a LoRA at full strength when the entry names none. */
+const DEFAULT_STRENGTH = 1;
 
 function loraFields(data: Data, set: Setter, available: string[]): Field[] {
   const loras = lorasOf(data);
   const save = (next: Lora[]) => set({ loras: next.length ? (next as JSONValue) : undefined });
   const chosen = new Set(loras.map((lora) => lora.name));
   return [
-    ...loras.map((lora, index): Field => ({
-      format: (value) => value.toFixed(2),
-      id: `lora-${lora.name}`,
-      kind: "number",
-      label: lora.name,
-      max: 2,
-      min: 0,
-      onChange: (strength) =>
-        save(loras.map((each, at) => (at === index ? { ...each, strength } : each))),
-      step: 0.05,
-      style: "slider",
-      value: lora.strength,
-    })),
+    ...loras.map((lora, index): Field => {
+      const strength = typeof lora.strength === "number" ? lora.strength : undefined;
+      return {
+        format: (value) => (strength === undefined ? "Default" : value.toFixed(2)),
+        id: `lora-${lora.name}`,
+        kind: "number",
+        label: lora.name,
+        max: 2,
+        min: 0,
+        onChange: (next) =>
+          save(loras.map((each, at) => (at === index ? { ...each, strength: next } : each))),
+        step: 0.05,
+        style: "slider",
+        value: strength ?? DEFAULT_STRENGTH,
+      };
+    }),
     {
       actions: [
         ...available
@@ -51,7 +57,7 @@ function loraFields(data: Data, set: Setter, available: string[]): Field[] {
           .map((name) => ({
             icon: "lora" as const,
             key: name,
-            onPress: () => save([...loras, { name, strength: 1 }]),
+            onPress: () => save([...loras, { name }]),
             title: name,
           })),
         ...loras.map((lora) => ({
@@ -70,6 +76,7 @@ function loraFields(data: Data, set: Setter, available: string[]): Field[] {
 }
 
 export const presetForm: KindForm = {
+  needs: ["images", "loras", "models"],
   keys: [
     "background",
     "guidance_scale",

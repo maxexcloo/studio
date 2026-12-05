@@ -2,6 +2,7 @@
 import { choiceField, type KindForm, textField } from "./fields";
 
 export const bindingForm: KindForm = {
+  needs: ["guides", "models"],
   keys: ["guide", "model", "task"],
   sections: (data, set, context) => [
     {

@@ -2,26 +2,21 @@
 // knows, and every other key is kept as it was.
 import type { JSONValue } from "studio-web/types";
 
+import type { FormContext, Need } from "@/data/library";
 import type { Field, FormSection, Option } from "@/ui/types";
+
+export type { FormContext };
 
 export type Data = Record<string, JSONValue>;
 /** Sets keys on the data; `undefined` removes a key, so Radiance's own default applies. */
 export type Patch = Record<string, JSONValue | undefined>;
 export type Setter = (patch: Patch) => void;
 
-/** What a form needs beyond its record: Radiance's models, Library guides and recent images. */
-export type FormContext = {
-  admin: boolean;
-  guides: Option[];
-  images: { id: number; title: string }[];
-  /** The LoRAs Radiance offers for the record's model. */
-  loras: string[];
-  models: Option[];
-};
-
 export type KindForm = {
   /** A new record's data. */
   initial?: Data;
+  /** What the form reads beyond its record; nothing else loads. */
+  needs?: Need[];
   /** Keys this form edits; the rest show under Other Fields when present. */
   keys: string[];
   sections: (data: Data, set: Setter, context: FormContext) => FormSection[];

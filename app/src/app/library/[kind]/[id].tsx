@@ -6,8 +6,9 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { type Data, formFor, merged, otherOf, otherSection, withOther } from "@/components/library";
+import { readOnly } from "@/components/readOnly";
 import {
-  KINDS,
+  kindNames,
   type LibraryEntry,
   useDeleteEntry,
   useEntry,
@@ -49,10 +50,11 @@ export default function EntryScreen() {
     ...edits,
   };
   const canEdit = editable(kind);
-  const title =
-    KINDS.find((each) => each.kind === kind)?.title ?? (kind === "models" ? "Models" : "Library");
-  const noun = title.replace(/s$/, "");
-  const context = useFormContext(typeof current.model === "string" ? current.model : "");
+  const { noun } = kindNames(kind);
+  const context = useFormContext(
+    form.needs ?? [],
+    typeof current.model === "string" ? current.model : "",
+  );
 
   const change = (patch: Partial<Record>) => setEdits((previous) => ({ ...previous, ...patch }));
   const submit = () => {
@@ -168,34 +170,6 @@ export default function EntryScreen() {
       ) : null}
     </View>
   );
-}
-
-/** Shared records a member may read but not change: every row shows its value only. */
-function readOnly(sections: FormSection[]): FormSection[] {
-  return sections.map((section) => ({
-    ...section,
-    fields: section.fields.flatMap((field): Field[] => {
-      if (field.kind === "text")
-        return [{ id: field.id, kind: "value", label: field.label, value: field.value || "—" }];
-      if (field.kind === "toggle")
-        return [
-          { id: field.id, kind: "value", label: field.label, value: field.value ? "On" : "Off" },
-        ];
-      if (field.kind === "choice")
-        return [
-          {
-            id: field.id,
-            kind: "value",
-            label: field.label,
-            value: field.options.find((option) => option.value === field.value)?.label ?? "—",
-          },
-        ];
-      if (field.kind === "number")
-        return [{ id: field.id, kind: "value", label: field.label, value: String(field.value) }];
-      if (field.kind === "menu" || field.kind === "button") return [];
-      return [field];
-    }),
-  }));
 }
 
 const styles = StyleSheet.create({ screen: { backgroundColor: colours.grouped, flex: 1 } });
