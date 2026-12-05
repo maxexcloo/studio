@@ -25,6 +25,10 @@ When the user opts in, read `GET /api/push/key` and use its public key with `Pus
 
 In the service worker's `push` handler, read the `PushNotification` payload. The deep link and optional thumbnail URL are relative to the Studio origin. Use `notificationclick` to open the deep link in the installed app. Studio attempts Push delivery only when the account has no active SSE stream.
 
+## Legacy Import
+
+Stop the legacy Studio or restore a snapshot that keeps `studio.sqlite` and its WAL together, then run `studio import-legacy --from <legacy data dir> --dry-run --fail-on-mismatch` to check it without writing. Drop `--dry-run` to import into the configured data directory; reruns update records in place.
+
 ## Radiance Fixtures
 
 Run `go run ./cmd/fake-radiance` and point the Studio test configuration's `radiance.url` to `http://127.0.0.1:8090`. Use a disposable value for the configured API key environment variable. The fixture serves prebuilt images and videos and deterministic chat and embedding responses without a model or GPU.
