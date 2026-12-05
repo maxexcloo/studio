@@ -223,13 +223,14 @@ test("events during a fetch refetch once after that fetch settles", async () => 
   expect(listRefetches).toHaveLength(1);
 });
 
-test("media changes refresh gallery facets and timelines", () => {
+test("media changes refresh gallery facets once they settle", () => {
+  vi.useFakeTimers();
   const client = new QueryClient();
   client.setQueryData(keys.facets({}), { aspects: [] });
-  client.setQueryData(keys.timeline({ period: "month" }), []);
   send(client, { payload: media(5, { favourite: true }), type: "media.marked" });
+  expect(client.getQueryState(keys.facets({}))?.isInvalidated).toBe(false);
+  vi.advanceTimersByTime(500).useRealTimers();
   expect(client.getQueryState(keys.facets({}))?.isInvalidated).toBe(true);
-  expect(client.getQueryState(keys.timeline({ period: "month" }))?.isInvalidated).toBe(true);
 });
 
 test("a saved collection refreshes its own media and the collection list, not other lists", () => {

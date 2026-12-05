@@ -284,7 +284,7 @@ export function GalleryList({
   );
 }
 
-/** Reads the facet counts once the Filter popup first shows its panel. */
+/** Reads the facet counts while the Filter popup shows its panel. */
 function FacetsOpen({
   onOpen,
   children,
@@ -293,5 +293,6 @@ function FacetsOpen({
   children: ReactNode;
 }) {
   useEffect(() => onOpen(true), []);
+  useEffect(() => () => onOpen(false), []);
   return children;
 }
