@@ -7,7 +7,9 @@ import { type MediaItem, noun, ratingOf, titleOf } from "@/data/media";
 import { confirm, notify, share, tap } from "@/ui/feedback";
 import type { Action, Rating } from "@/ui/types";
 
-type Bulk = { action: "purge" | "restore" | "trash"; ids: number[] };
+type Bulk = { action: BulkAction; ids: number[] };
+/** What `POST /api/media/bulk` does to each item. */
+type BulkAction = "dislike" | "like" | "purge" | "reference" | "restore" | "trash";
 
 export function useMediaActions() {
   const verdict = useVerdict();
@@ -24,12 +26,31 @@ export function useMediaActions() {
     verdict.mutate({ id: item.id, verdict: ratingOf(item) === value ? "neutral" : value });
   };
 
-  /** Likes every item not liked yet; liking never clears a rating here. */
-  const like = (items: MediaItem[]) => {
+  /**
+   * Applies one bulk action to the selection. Studio answers per item, so items it could not change
+   * are named in one failure notice; changed items arrive through their events.
+   */
+  const apply = (action: BulkAction, items: MediaItem[], done?: string) => {
     tap();
-    for (const item of items)
-      if (ratingOf(item) !== "like") verdict.mutate({ id: item.id, verdict: "like" });
+    bulk.mutate(
+      { action, ids: items.map((item) => item.id) },
+      {
+        onSuccess: (results) => {
+          const failed = (results ?? []).filter((result) => result.error);
+          if (failed.length === 0) return done && notify(done, "success");
+          const reasons = [...new Set(failed.map((result) => result.error))].join(" ");
+          notify(`${failed.length} of ${items.length} not changed. ${reasons}`, "warning");
+        },
+      },
+    );
   };
+
+  /** Rates every item at once; choosing a rating here never clears one. */
+  const rateAll = (items: MediaItem[], value: Rating) => apply(value, items);
+
+  /** Saves images as composer references. */
+  const reference = (items: MediaItem[]) =>
+    apply("reference", items, items.length === 1 ? "Saved as a reference" : "Saved as references");
 
   /** Moves items to Trash after a confirmation named by the action, such as "Delete 3 Images". */
   const remove = async (items: MediaItem[], then?: () => void) => {
@@ -132,11 +153,12 @@ export function useMediaActions() {
 
   return {
     deleteAction,
-    like,
     mediaActions,
     purge,
     rate,
     rateAction,
+    rateAll,
+    reference,
     remove,
     restoreAction,
     restoreAll,
