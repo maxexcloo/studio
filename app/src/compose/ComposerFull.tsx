@@ -26,6 +26,7 @@ import {
   useCompose,
   valueOf,
 } from "@/state/compose";
+import { referenceSlots } from "@/state/references";
 import { notify, tap } from "@/ui/feedback";
 import { Menu } from "@/ui/Menu";
 import { OptionsForm } from "@/ui/OptionsForm";
@@ -33,14 +34,7 @@ import { PromptBar } from "@/ui/PromptBar";
 import type { Action } from "@/ui/types";
 
 import { useAssistant } from "./assistant";
-import {
-  countActions,
-  countLabel,
-  modelActions,
-  referenceActions,
-  sizeActions,
-  sizeChipLabel,
-} from "./chips";
+import { countActions, countLabel, modelActions, sizeActions, sizeChipLabel } from "./chips";
 import { comparison } from "./compare";
 import {
   characterActions,
@@ -52,6 +46,7 @@ import {
 } from "./ideas";
 import { loraActions } from "./loras";
 import { composerSections } from "./options";
+import { referenceActions, referenceLabel } from "./referenceChip";
 import { uploadFiles } from "./upload";
 
 export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void }) {
@@ -88,7 +83,6 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
   const blocker = useBlocker(bodies[0]);
   const n = state.kind === "video" ? 1 : (valueOf(state, profile, "n") ?? 1);
   const chosenLoras = state.settings.loras?.length ?? 0;
-  const chosenRefs = state.settings.referenceIds?.length ?? 0;
 
   const send = (prompt: string) => {
     if (!profile) return notify("No model is available", "warning");
@@ -114,7 +108,7 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
         <Menu
           actions={referenceActions(state, profile, references, gallery)}
           icon="reference"
-          label={chosenRefs ? `${chosenRefs} References` : "References"}
+          label={referenceLabel(state, profile)}
           variant="chip"
         />
       )}
@@ -221,8 +215,8 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
       onFiles={
         profile && profile.references > 0
           ? (files) =>
-              void uploadFiles(files, profile.references).catch((error: Error) =>
-                notify(`Could not upload the image: ${error.message}`, "warning"),
+              void uploadFiles(files, referenceSlots(state.videoMode, profile)).catch(
+                (error: Error) => notify(`Could not upload the image: ${error.message}`, "warning"),
               )
           : undefined
       }
