@@ -2,12 +2,13 @@
 // presets), LoRAs, reference images, recent prompts and the run estimate. Account events refresh
 // each list; nothing refetches on a timer.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
 import { api, queries, useStudioEvent } from "studio-web";
 import { libraryQueries } from "studio-web/library";
 import type { JSONValue, LibraryEntry } from "studio-web/types";
 
 import type { Tone } from "@/ui/types";
+
+import { useSettled } from "./settled";
 
 export type Kind = "image" | "video";
 type Card = { [key: string]: JSONValue };
@@ -142,18 +143,6 @@ export function usePrompts() {
       queryKey: keys.prompts,
     }).data ?? []
   );
-}
-
-/** A value that settles once it stops changing for a moment, such as settings for an estimate. */
-function useSettled<T>(value: T, ms: number) {
-  const [settled, setSettled] = useState(value);
-  const text = JSON.stringify(value);
-  useEffect(() => {
-    // JSON.stringify gives undefined for undefined, such as before any model is chosen.
-    const timer = setTimeout(() => setSettled(text === undefined ? text : JSON.parse(text)), ms);
-    return () => clearTimeout(timer);
-  }, [text, ms]);
-  return settled;
 }
 
 export type JobBody = { kind: Kind; model: string; request: Record<string, JSONValue> };

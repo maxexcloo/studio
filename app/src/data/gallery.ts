@@ -3,7 +3,6 @@
 // list the gallery already loaded.
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ImagePickerAsset } from "expo-image-picker";
-import { useEffect, useState } from "react";
 import { api, type MediaFilter, queries, useStudioEvent } from "studio-web";
 
 import { filePart } from "./upload";
@@ -59,16 +58,6 @@ export function filterFromParams(params: Partial<Record<string, string | string[
     if (typeof value === "string" && value) filter[key] = value;
   }
   return filter;
-}
-
-/** Waits for typing to pause before searching, so each keystroke is not a request. */
-export function useSettled(value: string, delay = 300) {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), delay);
-    return () => clearTimeout(timer);
-  }, [value, delay]);
-  return settled;
 }
 
 /** How many items match, from the per-day timeline; refreshed when media changes. */
