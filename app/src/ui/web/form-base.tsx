@@ -1,12 +1,12 @@
-// Legacy's setting rows: a label (and an optional muted description) on the left, the control on
-// the right, hairlines between rows and Title Case section headings in muted semibold. The Danger
-// Zone heading is red.
+// Legacy's setting rows, loaded with the first form shown: a label (and an optional muted
+// description) on the left, the control on the right, hairlines between rows and Title Case
+// section headings in muted semibold. The Danger Zone heading is red.
 import { cn } from "cn";
 import { ChevronDown } from "lucide-react";
 
-import { Control } from "./FormControl";
-import type { FormSection, FormViewProps } from "./types";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./web/collapsible";
+import { Control } from "../FormControl";
+import type { FormSection, FormViewProps } from "../types";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./collapsible";
 
 function Heading({ danger, title }: { danger?: boolean; title: string }) {
   return (
