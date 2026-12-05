@@ -283,6 +283,11 @@ var framing = []string{
 }
 var lighting = []string{"soft diffused light", "a warm rim light", "cool reflected light", "long directional shadows"}
 
+// rotation shares the deck between idea sources; repeat a source to weight it.
+// A project turn without an enabled project falls to Taste, and a Taste turn
+// without rated prompts explores.
+var rotation = []string{"project", "taste", "explore"}
+
 func (s *service) propose(ctx context.Context, account int64, state accountState) (card, error) {
 	prompts, err := taste.Inspiration(ctx, s.Store, account)
 	if err != nil {
@@ -301,9 +306,12 @@ func (s *service) propose(ctx context.Context, account int64, state accountState
 		if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM dream_cards WHERE account_id=?`, account).Scan(&count); err != nil {
 			return err
 		}
-		project, err := enabledProject(ctx, tx, account, count)
-		if err != nil {
-			return err
+		source := rotation[count%len(rotation)]
+		var project project
+		if source == "project" {
+			if project, err = enabledProject(ctx, tx, account, count/len(rotation)); err != nil {
+				return err
+			}
 		}
 		if project.ID != 0 {
 			c.ProjectID = &project.ID
@@ -315,7 +323,7 @@ func (s *service) propose(ctx context.Context, account int64, state accountState
 				c.Prompt += "\nAvoid: " + project.Brief.Avoid
 			}
 			c.Reason = "Following the project brief for " + project.Name
-		} else if len(prompts) > 0 && count%3 != 0 {
+		} else if len(prompts) > 0 && source != "explore" {
 			c.Prompt = trimPrompt(prompts[count%len(prompts)]) + "\nTry " + framing[count%len(framing)] + "."
 			c.Reason = "Learnt from your ratings"
 		} else {

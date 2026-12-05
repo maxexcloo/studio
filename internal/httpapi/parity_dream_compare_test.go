@@ -197,6 +197,11 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
 	request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 409).Body.Close()
+	for _, c := range dreamCards(t, f) {
+		if c.ID != items[0].ID && c.ProjectID != nil {
+			t.Fatalf("an enabled project took over the deck: %+v", c)
+		}
+	}
 	request(t, f, "PUT", card+"/verdict", `{"action":"pass"}`, nil, 204).Body.Close()
 	discards := readJSON[struct{ Cards []dreamCard }](t, request(t, f, "GET", dreamAPI+"/discarded", "", nil, 200))
 	if len(discards.Cards) != 1 || discards.Cards[0].ID != items[0].ID {
