@@ -77,7 +77,8 @@ func (s *Store) LegacyMedia(ctx context.Context) (map[string]LegacyMedia, error)
 	return out, rows.Err()
 }
 
-// RemoveLegacyMedia deletes imported media and tombstones whose legacy gallery row is gone and queues its files.
+// RemoveLegacyMedia deletes media referenced in the legacy folder and tombstones whose legacy
+// gallery row is gone, and queues their files. Copies in Studio's storage stay.
 func (s *Store) RemoveLegacyMedia(ctx context.Context, keep []string) ([]Media, error) {
 	keys, err := json.Marshal(keep)
 	if err != nil {
@@ -88,7 +89,7 @@ func (s *Store) RemoveLegacyMedia(ctx context.Context, keep []string) ([]Media, 
 		if _, err := tx.ExecContext(ctx, "DELETE FROM legacy_tombstones WHERE legacy_key NOT IN (SELECT value FROM json_each(?))", string(keys)); err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `DELETE FROM media WHERE legacy_key IS NOT NULL
+		rows, err := tx.QueryContext(ctx, `DELETE FROM media WHERE legacy_key IS NOT NULL AND path LIKE 'legacy:%'
 			AND legacy_key NOT IN (SELECT value FROM json_each(?)) RETURNING id,account_id,path`, string(keys))
 		if err != nil {
 			return err

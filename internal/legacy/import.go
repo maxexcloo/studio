@@ -450,10 +450,18 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 	return n, err == nil, err
 }
 
-// current reports whether Studio already holds this version of a gallery row.
+// current reports whether Studio keeps its media for a gallery row as it is: legacy has not
+// changed the row, or Studio holds its own copy of the original. A sync never repoints a copy
+// at legacy, and an import replaces only a copy an earlier import made of an older row.
 func (i *importer) current(ref store.LegacyRef) bool {
 	old, ok := i.known[ref.Key]
-	return ok && old.Hash == ref.Hash && !(i.copy && strings.HasPrefix(old.Path, media.LegacyPrefix))
+	if !ok || old.Deleted {
+		return false
+	}
+	if !strings.HasPrefix(old.Path, media.LegacyPrefix) {
+		return !i.copy || old.Hash == "" || old.Hash == ref.Hash
+	}
+	return !i.copy && old.Hash == ref.Hash
 }
 
 func (item legacyItem) record(owner int64, mime string) store.Media {
