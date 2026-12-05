@@ -5,8 +5,8 @@ import { router } from "expo-router";
 import { queries } from "studio-web";
 
 import { readOnly } from "@/components/readOnly";
+import { useAccountData } from "@/data/accounts";
 import { useAdminState, useDeleteAccount, useDraft, useSaveAccount } from "@/data/admin";
-import { useAccountData } from "@/data/studioAdmin";
 import { confirm, notify } from "@/ui/feedback";
 import type { FormSection } from "@/ui/types";
 

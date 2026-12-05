@@ -1,6 +1,5 @@
-// Studio-wide administration: Where Work Runs, Dream Policy, usage statistics, each account's
-// storage, and the gallery's description passes and failed items. Each change refetches what it
-// touched once it settles.
+// Studio-wide administration: Where Work Runs, Dream Policy, usage statistics, and the gallery's
+// description passes and failed items. Each change refetches what it touched once it settles.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, queries, StudioError } from "studio-web";
 import type { DreamPolicy, StoreWorkDefaults, StoreUsageRecord } from "studio-web/types";
@@ -11,7 +10,6 @@ export type Policy = DreamPolicy;
 const keys = {
   descriptions: ["admin", "descriptions"],
   failed: ["admin", "failed"],
-  owners: ["admin", "owners"],
   policy: ["admin", "dream-policy"],
   usageEvents: ["admin", "usage-events"],
   usageStatistics: (owner: number, days: number) => ["admin", "usage", owner, days],
@@ -95,27 +93,6 @@ export function usageByModel(rows: StoreUsageRecord[]): ModelUsage[] {
   );
 }
 
-/** Every account's gallery size and its last 30 days. */
-export const useOwners = (enabled = true) =>
-  useQuery(
-    read(keys.owners, (signal) => api.request("GET /api/gallery/owners", { signal }), enabled),
-  );
-
-export function useAccountData() {
-  const client = useQueryClient();
-  const refresh = () => client.invalidateQueries({ queryKey: keys.owners });
-  const deleteGallery = useMutation({
-    mutationFn: (id: number) =>
-      api.request("DELETE /api/admin/accounts/{id}/gallery", { params: { id: String(id) } }),
-    onSettled: refresh,
-  });
-  const resetTaste = useMutation({
-    mutationFn: (id: number) =>
-      api.request("POST /api/plugins/taste/accounts/{id}/reset", { params: { id: String(id) } }),
-  });
-  return { deleteGallery, resetTaste };
-}
-
 /** Captions and similarity vectors: how many are missing or outdated, and a pass to redo them. */
 export function useDescriptions() {
   const current = useQuery({
@@ -147,25 +124,4 @@ export function useFailedItems() {
     },
   });
   return { clear, current };
-}
-
-/** "1.2 GB" */
-export function sizeLabel(bytes: number) {
-  const units = ["Bytes", "KB", "MB", "GB", "TB"];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1000 && unit < units.length - 1) {
-    value /= 1000;
-    unit += 1;
-  }
-  return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
-}
-
-/** "3 h 20 min", "45 s" */
-export function durationLabel(milliseconds: number) {
-  const seconds = Math.round(milliseconds / 1000);
-  if (seconds < 60) return seconds === 0 && milliseconds > 0 ? "Under 1 s" : `${seconds} s`;
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }

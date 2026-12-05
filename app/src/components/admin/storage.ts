@@ -1,5 +1,6 @@
 // An account's gallery and what it made over the last 30 days, from every account's storage stats.
-import { durationLabel, sizeLabel, useOwners } from "@/data/studioAdmin";
+import { useOwners } from "@/data/accounts";
+import { durationLabel, sizeLabel } from "@/data/units";
 import type { FormSection } from "@/ui/types";
 
 const plural = (count: number, noun: string) => `${count} ${count === 1 ? noun : `${noun}s`}`;
