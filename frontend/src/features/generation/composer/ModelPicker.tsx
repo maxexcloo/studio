@@ -43,12 +43,15 @@ export function ModelSelect({
   profiles,
   value,
   onChange,
+  onClear,
   ...trigger
 }: {
   name: string;
   profiles: Profile[];
   value: string | null;
   onChange: (profile: Profile) => void;
+  /** Makes a `field` clearable, back to the default its `label` then names. */
+  onClear?: () => void;
 } & Partial<Pick<ChipSelectProps, "field" | "disabled" | "target" | "label" | "title">>) {
   const access = useAccess();
   const usage = useCloudUsage(access.cloud);
@@ -98,7 +101,9 @@ export function ModelSelect({
           />
         );
       }}
+      clearable={!!onClear}
       onChange={(id) => {
+        if (id === null) return onClear?.();
         const profile = profiles.find((each) => each.id === id);
         if (profile) onChange(profile);
       }}
