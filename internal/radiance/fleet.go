@@ -42,33 +42,26 @@ func (c *Client) LearnFleet(ctx context.Context, db *store.Store) error {
 	return db.SaveModelCapabilities(ctx, learnt)
 }
 
-// Load is what Radiance's whole fleet is doing, for every client: requests that hold a model and
-// requests waiting for one.
-type Load struct {
-	InFlight, Waiting int
+// FleetModel is one row of Radiance's fleet: its state, the requests it is running and the requests
+// waiting for it to open, with what it waits for.
+type FleetModel struct {
+	ID string `json:"id"`
+	// An adapter repeats its parent's queue and runs under its parent's leases.
+	Adapter    bool   `json:"adapter"`
+	State      string `json:"state"`
+	InFlight   int    `json:"in_flight"`
+	Waiting    int    `json:"waiting"`
+	WaitingFor string `json:"waiting_for"`
 }
 
-// FleetLoad reads the fleet's load from /admin/fleet, which Studio's key reads as an operator.
-func (c *Client) FleetLoad(ctx context.Context) (Load, error) {
+// FleetLoad reads what every model in Radiance's fleet is doing, for every client, from
+// /admin/fleet, which Studio's key reads as an operator.
+func (c *Client) FleetLoad(ctx context.Context) ([]FleetModel, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	var fleet struct {
-		Models []struct {
-			// An adapter repeats its parent's queue and runs under its parent's leases.
-			Adapter  bool `json:"adapter"`
-			InFlight int  `json:"in_flight"`
-			Waiting  int  `json:"waiting"`
-		} `json:"models"`
+		Models []FleetModel `json:"models"`
 	}
-	var load Load
-	if err := c.json(ctx, "GET", "/admin/fleet", nil, &fleet); err != nil {
-		return load, err
-	}
-	for _, model := range fleet.Models {
-		if !model.Adapter {
-			load.InFlight += model.InFlight
-			load.Waiting += model.Waiting
-		}
-	}
-	return load, nil
+	err := c.json(ctx, "GET", "/admin/fleet", nil, &fleet)
+	return fleet.Models, err
 }

@@ -94,7 +94,7 @@ func (s *service) fill(ctx context.Context, account int64, batch []embedding) er
 		inputs = append(inputs, text)
 	}
 	var vectors [][]float64
-	err := s.Background.Do(ctx, radiance.Embedding, func(ctx context.Context) (err error) {
+	err := s.Background.Do(ctx, radiance.Embedding, s.model, func(ctx context.Context) (err error) {
 		ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 		defer cancel()
 		vectors, err = s.Embed(ctx, s.model, inputs)

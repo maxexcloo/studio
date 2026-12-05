@@ -46,7 +46,7 @@ radiance:
 #   embedding-model: image-embed
 
 # Background AI work (gallery captions and embeddings, Taste vectors and Dream reviews) yields to
-# people: one request at a time, only while Radiance's fleet has nothing waiting, backing off
+# people: one request at a time, only while nothing waits for its model on Radiance, backing off
 # while Radiance is busy. Captions and reviews also wait until nothing runs, and for the window
 # when one is set. Without the block it runs at most 12 requests a minute at any time of day.
 # background:
