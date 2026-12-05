@@ -28,11 +28,16 @@ export type Profile = {
   kind: Kind;
   name: string;
   presets: LibraryEntry[];
-  /** Reference images a request may carry. */
+  /** The most reference images a request may carry, in any of the model's ways of taking them. */
   references: number;
   samplers: string[];
   status: string;
   tone: Tone;
+  /**
+   * Reference images a video model takes instead of start and end frames (its card's
+   * video_max_ref_images); 0 when it takes at most a start frame.
+   */
+  videoReferences: number;
 };
 
 /** Radiance's model states: a resident model runs at once, a cold one loads on first use. */
@@ -93,6 +98,7 @@ function useCloudModels(enabled: boolean): Profile[] {
         samplers: [],
         status: "Cloud",
         tone: "ok" as const,
+        videoReferences: 0,
       },
     ];
   });
@@ -127,6 +133,10 @@ export function useProfiles() {
     const record = object(row?.preset?.data);
     const [status, tone] = STATES[String(raw.state)] ?? ["Unknown", "warn"];
     const edit = capabilities.kind === "image" && object(raw.capabilities).image_edit === true;
+    const videoReferences =
+      capabilities.kind === "video"
+        ? Number(object(raw.capabilities).video_max_ref_images) || 0
+        : 0;
     return [
       {
         audio: Boolean(capabilities.audio),
@@ -139,11 +149,20 @@ export function useProfiles() {
         kind: capabilities.kind,
         name: row?.preset?.name || modelName(id),
         presets: row?.presets ?? [],
-        // Radiance's card states no image reference count; Studio's queue takes up to four.
-        references: capabilities.kind === "video" ? (capabilities.references ?? 0) : edit ? 4 : 0,
+        // Radiance's card states no image reference count; Studio's queue takes up to four. A
+        // video model with reference images takes start and end frames or that many references.
+        references:
+          capabilities.kind === "image"
+            ? edit
+              ? 4
+              : 0
+            : videoReferences > 0
+              ? Math.max(2, videoReferences)
+              : (capabilities.references ?? 0),
         samplers: capabilities.samplers ?? [],
         status,
         tone,
+        videoReferences,
       },
     ];
   });

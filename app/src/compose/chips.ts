@@ -1,29 +1,18 @@
-// The composer's chips as menu actions: model, references, LoRAs, size and count. Each list is
-// built from what the chosen model takes, so a chip only offers what will run.
-import type { StoreMedia } from "studio-web/types";
-
-import { titleOf } from "@/data/media";
+// The composer's model, size and count chips as menu actions. Each list is built from what the
+// chosen model takes, so a chip only offers what will run.
 import type { Profile } from "@/data/models";
-import {
-  addReference,
-  type Compose,
-  leadReference,
-  removeReference,
-  setModel,
-  setSettings,
-  valueOf,
-} from "@/state/compose";
-import { notify } from "@/ui/feedback";
+import { type Compose, setModel, setSettings, valueOf } from "@/state/compose";
 import type { Action } from "@/ui/types";
 
 import { ASPECTS, EDGES, edgeLabel, edgeOf, parseSize, sizeLabel, sizeOf, aspectOf } from "./size";
-import { uploadReference } from "./upload";
 
 /** What a model can do beyond the prompt, such as "Edits · Sound". */
 const abilities = (profile: Profile) =>
   [
     profile.edit && "Edits",
-    profile.kind === "video" && profile.references > 0 && "First Frame",
+    profile.videoReferences > 0
+      ? `Frames or ${profile.videoReferences} References`
+      : profile.kind === "video" && profile.references > 0 && "First Frame",
     profile.audio && "Sound",
   ]
     .filter(Boolean)
@@ -103,57 +92,3 @@ export const countActions = (state: Compose, profile: Profile | undefined): Acti
     selected: (valueOf(state, profile, "n") ?? 1) === n,
     title: countLabel(state.kind, n),
   }));
-
-/** Upload, saved references and recent gallery images, then the chosen ones to remove. */
-export function referenceActions(
-  state: Compose,
-  profile: Profile,
-  references: StoreMedia[],
-  gallery: StoreMedia[],
-): Action[] {
-  const chosen = state.settings.referenceIds ?? [];
-  const known = new Map([...gallery, ...references].map((item) => [item.id, item]));
-  const full = chosen.length >= profile.references;
-  const name = (id: number) => (known.get(id) ? titleOf(known.get(id)!) : "Reference");
-  const pick =
-    (detail: string) =>
-    (item: StoreMedia): Action => ({
-      detail,
-      icon: "image",
-      key: `${detail}-${item.id}`,
-      onPress: () => addReference(item.id, profile.references),
-      title: titleOf(item),
-    });
-  const offered = (list: StoreMedia[]) =>
-    list.filter((item) => item.kind === "image" && !chosen.includes(item.id)).slice(0, 6);
-  return [
-    ...(full
-      ? []
-      : [
-          {
-            icon: "upload" as const,
-            key: "upload",
-            onPress: () =>
-              void uploadReference(profile.references).catch((error: Error) =>
-                notify(`Could not upload the image: ${error.message}`, "warning"),
-              ),
-            title: "Upload Image",
-          },
-          ...offered(references).map(pick("Reference")),
-          ...offered(gallery).map(pick("Gallery")),
-        ]),
-    ...chosen.slice(1).map((id): Action => ({
-      icon: "reference",
-      key: `lead-${id}`,
-      onPress: () => leadReference(id),
-      section: "Chosen",
-      title: `Use ${name(id)} First`,
-    })),
-    ...chosen.map((id): Action => ({
-      destructive: true,
-      key: `remove-${id}`,
-      onPress: () => removeReference(id),
-      title: `Remove ${name(id)}`,
-    })),
-  ];
-}

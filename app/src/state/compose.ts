@@ -6,6 +6,7 @@ import type { JSONValue } from "studio-web/types";
 import type { JobBody } from "@/data/compose";
 import type { Kind, Profile } from "@/data/models";
 
+import { referenceRole, referenceSlots, type VideoMode } from "./references";
 import { createStore } from "./store";
 
 export type { Kind };
@@ -42,6 +43,8 @@ export type Compose = {
   preset: string | null;
   prompt: string;
   settings: Partial<Settings>;
+  /** Whether a video model that takes both reads its references as frames or as references. */
+  videoMode: VideoMode;
 };
 
 const store = createStore<Compose>({
@@ -52,6 +55,7 @@ const store = createStore<Compose>({
   preset: null,
   prompt: "",
   settings: {},
+  videoMode: "frames",
 });
 
 export const useCompose = store.useValue;
@@ -92,9 +96,16 @@ export function setModel(profile: Profile) {
     settings: {
       ...rest,
       ...(sampler && profile.samplers.includes(sampler) ? { sampler } : {}),
-      referenceIds: referenceIds.slice(0, profile.references),
+      referenceIds: referenceIds.slice(0, referenceSlots(store.get().videoMode, profile)),
     },
   });
+}
+
+/** Frames or references, for a video model that takes both; extra references are dropped. */
+export function setVideoMode(videoMode: VideoMode, profile: Profile) {
+  const ids = store.get().settings.referenceIds ?? [];
+  update({ videoMode });
+  setSettings({ referenceIds: ids.slice(0, referenceSlots(videoMode, profile)) });
 }
 
 /** Image or video: the first ready model of that kind takes over. */
@@ -184,8 +195,14 @@ export function jobBody(state: Compose, profile: Profile): JobBody {
     for (const key of ["n", "quality", "background"]) delete request[key];
   else delete request.seconds;
   if (Array.isArray(request.loras) && request.loras.length === 0) delete request.loras;
-  if (Array.isArray(request.referenceIds) && request.referenceIds.length === 0)
-    delete request.referenceIds;
+  const ids = Array.isArray(request.referenceIds) ? request.referenceIds : [];
+  if (ids.length === 0) delete request.referenceIds;
+  // A video's references say which part each plays; an image's are plain edit pictures.
+  else if (profile.kind === "video")
+    request.referenceIds = ids.map((id, index) => ({
+      id,
+      role: referenceRole(state.videoMode, profile, index),
+    }));
   return { kind: profile.kind, model: profile.id, request: { ...request, prompt: state.prompt } };
 }
 
