@@ -23,6 +23,10 @@ export type RequestOptions<R extends StudioRoute> = Params<R> &
     signal?: AbortSignal;
   };
 
+type UrlOptions<R extends StudioRoute> = Params<R> & { query?: Spec<R>["query"] };
+type UrlArgs<R extends StudioRoute> =
+  Empty<Spec<R>["params"]> extends true ? [options?: UrlOptions<R>] : [options: UrlOptions<R>];
+
 /** Options are optional only when the route takes no path parameters and no body. */
 type Args<R extends StudioRoute> =
   Empty<Spec<R>["params"]> extends true
@@ -74,14 +78,14 @@ async function failure(route: StudioRoute, response: Response) {
 }
 
 export function createClient(fetcher: typeof fetch, origin: string) {
+  function address(route: StudioRoute, params?: Record<string, string>, query?: Query) {
+    return origin + path(split(route).template, params) + search(query);
+  }
+
   /** The URL of a route, such as a media file for an image source. */
-  function url<R extends StudioRoute>(
-    route: R,
-    params?: Spec<R>["params"],
-    query?: Spec<R>["query"],
-  ) {
-    const { template } = split(route);
-    return origin + path(template, params as Record<string, string>) + search(query as Query);
+  function url<R extends StudioRoute>(route: R, ...[options]: UrlArgs<R>) {
+    const { params, query } = (options ?? {}) as UrlOptions<R>;
+    return address(route, params as Record<string, string>, query as Query);
   }
 
   async function request<R extends FetchRoute>(
@@ -97,7 +101,10 @@ export function createClient(fetcher: typeof fetch, origin: string) {
     }
     let response: Response;
     try {
-      response = await fetcher(url(route, params, query), init);
+      response = await fetcher(
+        address(route, params as Record<string, string>, query as Query),
+        init,
+      );
     } catch (error) {
       if (signal?.aborted) throw error;
       throw new StudioError(route, 0, error instanceof Error ? error.message : String(error));
