@@ -66,8 +66,9 @@ func (q quota) available() int {
 func (s *service) readPolicy(ctx context.Context, tx *sql.Tx) (policy, error) {
 	limits := policy{ImageLimit: s.ImageLimit, VideoLimit: s.VideoLimit, UnseenLimit: 60, HardCeiling: true,
 		ImageSwitchMinutes: 5, VideoIdleMinutes: 5}
-	err := tx.QueryRowContext(ctx, `SELECT image_limit,video_limit,unseen_limit,hard_ceiling,override,
-		image_idle_minutes,image_switch_minutes,video_idle_minutes FROM dream_policy WHERE id=1`).
+	err := tx.QueryRowContext(ctx, `SELECT image_limit,video_limit,coalesce(unseen_limit,?),coalesce(hard_ceiling,?),coalesce(override,?),
+		coalesce(image_idle_minutes,?),coalesce(image_switch_minutes,?),coalesce(video_idle_minutes,?) FROM dream_policy WHERE id=1`,
+		limits.UnseenLimit, limits.HardCeiling, limits.Override, limits.ImageIdleMinutes, limits.ImageSwitchMinutes, limits.VideoIdleMinutes).
 		Scan(&limits.ImageLimit, &limits.VideoLimit, &limits.UnseenLimit, &limits.HardCeiling, &limits.Override,
 			&limits.ImageIdleMinutes, &limits.ImageSwitchMinutes, &limits.VideoIdleMinutes)
 	if errors.Is(err, sql.ErrNoRows) {

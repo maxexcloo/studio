@@ -62,9 +62,10 @@ CREATE TABLE dream_inbox_runs (
     ran_at INTEGER NOT NULL
 );
 
-ALTER TABLE dream_policy ADD COLUMN unseen_limit INTEGER NOT NULL DEFAULT 60;
-ALTER TABLE dream_policy ADD COLUMN hard_ceiling INTEGER NOT NULL DEFAULT 1;
-ALTER TABLE dream_policy ADD COLUMN override TEXT NOT NULL DEFAULT '';
-ALTER TABLE dream_policy ADD COLUMN image_idle_minutes INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE dream_policy ADD COLUMN image_switch_minutes INTEGER NOT NULL DEFAULT 5;
-ALTER TABLE dream_policy ADD COLUMN video_idle_minutes INTEGER NOT NULL DEFAULT 5;
+-- Unset policy columns take the defaults in policy.go.
+ALTER TABLE dream_policy ADD COLUMN unseen_limit INTEGER;
+ALTER TABLE dream_policy ADD COLUMN hard_ceiling INTEGER;
+ALTER TABLE dream_policy ADD COLUMN override TEXT;
+ALTER TABLE dream_policy ADD COLUMN image_idle_minutes INTEGER;
+ALTER TABLE dream_policy ADD COLUMN image_switch_minutes INTEGER;
+ALTER TABLE dream_policy ADD COLUMN video_idle_minutes INTEGER;

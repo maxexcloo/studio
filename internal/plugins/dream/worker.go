@@ -175,7 +175,7 @@ func (v snapshot) kinds(s *service) []string {
 	}
 	var out []string
 	for _, kind := range []string{"image", "video"} {
-		if v.state.Settings.makes(kind) && len(s.models(kind, v.state.Settings.provider(kind))) > 0 {
+		if v.state.Effective.makes(kind) && len(s.models(kind, v.state.Effective.provider(kind))) > 0 {
 			out = append(out, kind)
 		}
 	}
@@ -215,7 +215,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	state := v.state
 	switch {
-	case !state.Settings.Enabled:
+	case !state.Effective.Enabled:
 		return s.transition(ctx, id, state.Version, off, "")
 	case state.Paused:
 		return nil
@@ -226,11 +226,11 @@ func (s *service) step(ctx context.Context, id int64) error {
 	case v.generating > 0 || state.Status == failed:
 		return nil
 	}
-	limit := state.Settings.unseen(v.rules)
+	limit := state.Effective.unseen(v.rules)
 	if limit > 0 && v.ready >= limit {
 		return s.transition(ctx, id, state.Version, waiting, fmt.Sprintf("Dream waits while %d cards are unseen; judge some to continue", limit))
 	}
-	if v.pending.ID == 0 && state.Settings.MixNew+state.Settings.MixComparisons+state.Settings.MixExisting == 0 {
+	if v.pending.ID == 0 && state.Effective.MixNew+state.Effective.MixComparisons+state.Effective.MixExisting == 0 {
 		return s.transition(ctx, id, state.Version, waiting, "All Dream Mix sources are off")
 	}
 	kinds := v.kinds(s)
@@ -264,7 +264,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		return nil
 	}
-	provider := state.Settings.provider(kind)
+	provider := state.Effective.provider(kind)
 	if v.pending.ID != 0 {
 		provider = v.pending.Provider
 	}
@@ -301,7 +301,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if allowance.available() < pending.Members {
 		return s.limited(ctx, id, state.Version, "Today’s Dream allowance cannot fit another "+pending.Format+" card")
 	}
-	jobs, inputs, err := s.makeJobs(ctx, a, pending, selected, state.Settings)
+	jobs, inputs, err := s.makeJobs(ctx, a, pending, selected, state.Effective)
 	if errors.Is(err, errLimits) {
 		return s.transition(ctx, id, state.Version, failed, err.Error())
 	}

@@ -163,7 +163,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		if current.Paused || current.Version != state.Version {
 			return errConflict
 		}
-		b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Settings, kind: kind, provider: provider,
+		b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
 			models: models, available: available, prompts: prompts, axes: axes}
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM dream_cards WHERE account_id=?`, a.ID).Scan(&b.count); err != nil {
 			return err
@@ -188,7 +188,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			counts[category(source)]++
 		}
 		rows.Close()
-		for _, group := range deckOrder(counts, current.Settings) {
+		for _, group := range deckOrder(counts, current.Effective) {
 			switch group {
 			case "new":
 				c, err = b.idea()

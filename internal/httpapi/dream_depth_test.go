@@ -201,11 +201,15 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 	}
 	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":4,"videoLimit":1,"unseenLimit":1,"hardCeiling":true,"override":"off"}`, nil, 200).Body.Close()
 	locked := readJSON[struct {
-		Locked   []string
-		Settings struct{ Enabled bool }
+		Locked              []string
+		Settings, Effective struct {
+			Enabled          bool
+			PauseAfterUnseen int
+		}
 	}](t, request(t, f, "GET", dreamAPI+"/state", "", nil, 200))
-	if locked.Settings.Enabled || len(locked.Locked) != 1 {
-		t.Fatalf("the override should turn Dream off and lock it: %+v", locked)
+	if locked.Effective.Enabled || !locked.Settings.Enabled || len(locked.Locked) != 1 ||
+		locked.Settings.PauseAfterUnseen != 60 || locked.Effective.PauseAfterUnseen != 1 {
+		t.Fatalf("the override and unseen limit should apply when read, leaving the saved settings: %+v", locked)
 	}
 	request(t, f, "PUT", dreamAPI+"/settings", `{"enabled":true}`, nil, 400).Body.Close()
 	waitState(t, f, "off", "")

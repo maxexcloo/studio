@@ -258,7 +258,7 @@ func (s *service) week(w http.ResponseWriter, r *http.Request, a store.Account) 
 		if err != nil {
 			return err
 		}
-		share, err := exploreShare(ctx, tx, a.ID, state.Settings.Exploration)
+		share, err := exploreShare(ctx, tx, a.ID, state.Effective.Exploration)
 		if err != nil {
 			return err
 		}

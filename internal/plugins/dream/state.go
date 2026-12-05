@@ -82,7 +82,15 @@ func (p personal) unseen(rules policy) int {
 	return limit
 }
 
-func (s *service) validSettings(p personal, a store.Account, rules policy) string {
+// validUnseen follows legacy: from 1 to the administrator's limit, or only 0 (never wait) when the limit is 0.
+func validUnseen(n int, rules policy) bool {
+	if rules.UnseenLimit == 0 {
+		return n == 0
+	}
+	return n >= 1 && n <= rules.UnseenLimit
+}
+
+func (s *service) validSettings(p personal, a store.Account) string {
 	for _, kind := range []string{"image", "video"} {
 		provider := p.provider(kind)
 		if provider != "radiance" && provider != "cloud" {
@@ -99,9 +107,6 @@ func (s *service) validSettings(p personal, a store.Account, rules policy) strin
 	if slices.Min(mix) < 0 || mix[0]+mix[1]+mix[2] > mixBudget {
 		return "Set the Dream mix to whole numbers totalling at most 100"
 	}
-	if rules.UnseenLimit == 0 && p.PauseAfterUnseen != 0 || rules.UnseenLimit > 0 && (p.PauseAfterUnseen < 1 || p.PauseAfterUnseen > rules.UnseenLimit) {
-		return "Set Pause After Unseen from 1 to " + strconv.Itoa(rules.UnseenLimit)
-	}
 	if !slices.Contains(comparisonSizes, p.ComparisonSize) || !slices.Contains(explorations, p.Exploration) ||
 		!slices.Contains(seriesChoices, p.ImageSeries) || !slices.Contains(remasterChoices, p.VideoRemasters) ||
 		!slices.Contains(videoSeconds, p.VideoSeconds) {
@@ -110,12 +115,15 @@ func (s *service) validSettings(p personal, a store.Account, rules policy) strin
 	return ""
 }
 
+// accountState holds the account's saved settings and, read with the policy, the settings Dream
+// follows: the administrator's override and unseen limit apply when read and are never saved.
 type accountState struct {
-	Paused   bool     `json:"paused"`
-	Status   string   `json:"status"`
-	Error    string   `json:"error,omitempty"`
-	Settings personal `json:"settings"`
-	Version  int64    `json:"-"`
+	Paused    bool     `json:"paused"`
+	Status    string   `json:"status"`
+	Error     string   `json:"error,omitempty"`
+	Settings  personal `json:"settings"`
+	Effective personal `json:"effective"`
+	Version   int64    `json:"-"`
 }
 
 func (s *service) readState(ctx context.Context, tx *sql.Tx, account int64) (accountState, error) {
@@ -132,14 +140,20 @@ func (s *service) readState(ctx context.Context, tx *sql.Tx, account int64) (acc
 		return a, err
 	}
 	rules, err := s.readPolicy(ctx, tx)
+	a.Effective = a.Settings.within(rules)
+	return a, err
+}
+
+// within is the settings as the policy lets Dream follow them.
+func (p personal) within(rules policy) personal {
 	switch rules.Override {
 	case "on":
-		a.Settings.Enabled = true
+		p.Enabled = true
 	case "off":
-		a.Settings.Enabled = false
+		p.Enabled = false
 	}
-	a.Settings.PauseAfterUnseen = a.Settings.unseen(rules)
-	return a, err
+	p.PauseAfterUnseen = p.unseen(rules)
+	return p
 }
 
 func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -179,7 +193,7 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 			locked = append(locked, "enabled")
 		}
 		plugin.JSON(w, 200, map[string]any{"paused": state.Paused, "status": state.Status, "error": state.Error,
-			"settings": state.Settings, "locked": locked, "defaults": s.defaults(),
+			"settings": state.Settings, "effective": state.Effective, "locked": locked, "defaults": s.defaults(),
 			"limits": map[string]any{"imageLimit": rules.ImageLimit, "videoLimit": rules.VideoLimit, "unseenLimit": rules.UnseenLimit, "hardCeiling": rules.HardCeiling},
 			"ready":  counts.Image.Ready + counts.Video.Ready, "pending": counts.Image.Pending + counts.Video.Pending, "counts": counts,
 			"allocation": allocated, "lastVisit": lastVisit, "image": images, "video": videos,
@@ -224,7 +238,11 @@ func (s *service) configure(w http.ResponseWriter, r *http.Request, a store.Acco
 		if decoder.Decode(&next) != nil {
 			return invalid("Choose one of the offered Dream settings")
 		}
-		if problem := s.validSettings(next, a, rules); problem != "" {
+		// A saved Pause After Unseen above a since-lowered limit stays saved; the limit applies when read.
+		if _, ok := patch["pauseAfterUnseen"]; ok && !validUnseen(next.PauseAfterUnseen, rules) {
+			return invalid("Set Pause After Unseen from 1 to " + strconv.Itoa(rules.UnseenLimit))
+		}
+		if problem := s.validSettings(next, a); problem != "" {
 			return invalid(problem)
 		}
 		state.Settings = next
@@ -254,7 +272,12 @@ func (s *service) change(w http.ResponseWriter, r *http.Request, a store.Account
 		if state.Paused {
 			state.Status = paused
 		}
-		if !state.Settings.Enabled {
+		rules, err := s.readPolicy(ctx, tx)
+		if err != nil {
+			return err
+		}
+		state.Effective = state.Settings.within(rules)
+		if !state.Effective.Enabled {
 			state.Status = off
 		}
 		settings, err := json.Marshal(state.Settings)
