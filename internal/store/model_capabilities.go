@@ -10,10 +10,12 @@ import (
 type KnownModel struct {
 	// Capabilities is the capabilities object of the model's last resident card.
 	Capabilities json.RawMessage
+	// Kind is the kind a plugin's model entry names, for a model never seen resident.
+	Kind string
 }
 
 func (s *Store) KnownModels(ctx context.Context) (map[string]KnownModel, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT model,card FROM model_capabilities")
+	rows, err := s.read.QueryContext(ctx, "SELECT model,card,coalesce(fallback_kind,'') FROM model_capabilities")
 	if err != nil {
 		return nil, err
 	}
@@ -22,10 +24,10 @@ func (s *Store) KnownModels(ctx context.Context) (map[string]KnownModel, error) 
 	for rows.Next() {
 		var model string
 		var card sql.NullString
-		if err := rows.Scan(&model, &card); err != nil {
+		k := KnownModel{}
+		if err := rows.Scan(&model, &card, &k.Kind); err != nil {
 			return nil, err
 		}
-		k := KnownModel{}
 		if card.Valid {
 			k.Capabilities = json.RawMessage(card.String)
 		}

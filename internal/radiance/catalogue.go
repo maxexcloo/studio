@@ -63,12 +63,17 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 		if json.Unmarshal(card, &model) != nil || json.Unmarshal(card, &fields) != nil || model.ID == "" {
 			continue
 		}
-		// A cold card carries no capabilities, so it takes those last seen resident.
+		// A cold card carries no capabilities, so it takes those last seen resident or, for a model
+		// never seen resident, those of the kind its Library entry names.
+		stored := known[model.ID].Capabilities
+		if kind := kindCapabilities[known[model.ID].Kind]; stored == nil && kind != "" {
+			stored = json.RawMessage(`{"` + kind + `":true}`)
+		}
 		if capabilities := present(fields["capabilities"]); capabilities != nil {
 			if !bytes.Equal(capabilities, known[model.ID].Capabilities) {
 				seen[model.ID] = capabilities
 			}
-		} else if stored := known[model.ID].Capabilities; stored != nil {
+		} else if stored != nil {
 			fields["capabilities"] = stored
 			if card, err = json.Marshal(fields); err != nil {
 				return nil, err
@@ -89,6 +94,8 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 	}
 	return models, nil
 }
+
+var kindCapabilities = map[string]string{"chat": "chat", "image": "image_generation", "video": "video_generation"}
 
 // present compacts a card's capabilities object, or returns nil when the card states none.
 func present(raw json.RawMessage) json.RawMessage {

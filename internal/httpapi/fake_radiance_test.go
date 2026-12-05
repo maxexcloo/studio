@@ -90,7 +90,7 @@ func TestColdModelsKeepTheirKind(t *testing.T) {
 	var cold atomic.Bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" && cold.Load() {
-			io.WriteString(w, `{"object":"list","data":[{"id":"fixture-image","state":"cold"},{"id":"fixture-video","state":"cold"},{"id":"fixture-cold","state":"cold"}]}`)
+			io.WriteString(w, `{"object":"list","data":[{"id":"fixture-image","state":"cold"},{"id":"fixture-video","state":"cold"},{"id":"library-video","state":"cold"},{"id":"fixture-cold","state":"cold"}]}`)
 			return
 		}
 		fake.ServeHTTP(w, r)
@@ -120,8 +120,9 @@ func TestColdModelsKeepTheirKind(t *testing.T) {
 		return strings.Join(got, ", ")
 	}
 	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/plugins/library/items/models/library-video", `{"name":"Library Video","data":{"kind":"video"}}`, nil, 201).Body.Close()
 	cold.Store(true)
-	want := "fixture-image image 0 true, fixture-video video 1 false, fixture-cold unknown 0 false"
+	want := "fixture-image image 0 true, fixture-video video 1 false, library-video video 0 false, fixture-cold unknown 0 false"
 	if got := kinds(); got != want {
 		t.Fatalf("cold models: %s", got)
 	}

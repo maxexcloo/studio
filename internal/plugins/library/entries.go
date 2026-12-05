@@ -110,10 +110,30 @@ func save(ctx context.Context, tx *sql.Tx, e Entry) (Entry, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return result, errConflict
 	}
-	if err == nil && result.Kind == modelKind && result.Uncensored {
-		_, err = tx.ExecContext(ctx, "INSERT OR IGNORE INTO restricted_models VALUES (?)", result.ID)
+	if err == nil {
+		err = describeModel(ctx, tx, result)
 	}
 	return result, err
+}
+
+// describeModel tells Studio's core what a model entry says of its model: that it is restricted,
+// and its kind until Radiance shows the model resident.
+func describeModel(ctx context.Context, tx *sql.Tx, e Entry) error {
+	if e.Kind != modelKind {
+		return nil
+	}
+	if e.Uncensored {
+		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO restricted_models VALUES (?)", e.ID); err != nil {
+			return err
+		}
+	}
+	var settings modelData
+	if err := json.Unmarshal(e.Data, &settings); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO model_capabilities(model,fallback_kind) VALUES (?,NULLIF(?,''))
+		ON CONFLICT(model) DO UPDATE SET fallback_kind=excluded.fallback_kind`, e.ID, settings.Kind)
+	return err
 }
 
 func validate(ctx context.Context, db *store.Store, e *Entry) error {
