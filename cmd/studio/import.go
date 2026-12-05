@@ -15,7 +15,8 @@ func importLegacy(ctx context.Context, args []string, out, progress io.Writer) e
 	flags := flag.NewFlagSet("import-legacy", flag.ContinueOnError)
 	flags.SetOutput(progress)
 	from := flags.String("from", "", "legacy data directory")
-	dry := flags.Bool("dry-run", false, "count records without writing")
+	dry := flags.Bool("dry-run", false, "report planned record counts and mismatches without writing")
+	failOnMismatch := flags.Bool("fail-on-mismatch", false, "return an error after reporting dry-run mismatches")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -23,7 +24,10 @@ func importLegacy(ctx context.Context, args []string, out, progress io.Writer) e
 		return err
 	}
 	if *from == "" || flags.NArg() != 0 {
-		return fmt.Errorf("usage: studio import-legacy --from <legacy data dir> [--dry-run]")
+		return fmt.Errorf("usage: studio import-legacy --from <legacy data dir> [--dry-run [--fail-on-mismatch]]")
+	}
+	if *failOnMismatch && !*dry {
+		return fmt.Errorf("--fail-on-mismatch requires --dry-run")
 	}
 	var target string
 	if !*dry {
@@ -43,5 +47,8 @@ func importLegacy(ctx context.Context, args []string, out, progress io.Writer) e
 		}
 	}
 	stats.Report(out, *dry)
+	if *failOnMismatch && stats.MismatchCount() != 0 {
+		return fmt.Errorf("legacy import preflight found %d mismatches", stats.MismatchCount())
+	}
 	return nil
 }

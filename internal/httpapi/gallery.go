@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -29,13 +30,16 @@ func validVerdict(v string) bool { return v == "like" || v == "dislike" || v == 
 func filterValid(f store.GalleryFilter) bool {
 	return (f.Kind == "" || f.Kind == "image" || f.Kind == "video") &&
 		(f.Verdict == "" || validVerdict(f.Verdict)) &&
+		(f.Source == "" || f.Source == "generation" || f.Source == "upload" || f.Source == "import" || f.Source == "edit") &&
+		(f.Review == "" || validReview(f.Review)) && len(f.Collection) <= 128 &&
 		(f.Sort == "" || f.Sort == "newest" || f.Sort == "oldest") &&
 		(f.From == nil || f.Until == nil || *f.From < *f.Until) && len(f.Models) <= 50 && len(f.Search) <= 512 && len(f.Set) <= 256
 }
 
 func parseGallery(values url.Values) (store.GalleryFilter, error) {
 	f := store.GalleryFilter{Kind: values.Get("kind"), Models: values["model"], Verdict: values.Get("verdict"),
-		Set: values.Get("set"), Search: values.Get("q"), Sort: values.Get("sort")}
+		Set: values.Get("set"), Search: values.Get("q"), Sort: values.Get("sort"),
+		Source: values.Get("source"), Review: values.Get("review"), Collection: values.Get("collection")}
 	for key, out := range map[string]**int64{"from": &f.From, "until": &f.Until} {
 		if v := values.Get(key); v != "" {
 			n, err := strconv.ParseInt(v, 10, 64)
@@ -52,7 +56,8 @@ func parseGallery(values url.Values) (store.GalleryFilter, error) {
 			*out = &n
 		}
 	}
-	for key, out := range map[string]func(bool){"trash": func(b bool) { f.Trash = b }, "has-video": func(b bool) { f.Video = &b }} {
+	for key, out := range map[string]func(bool){"trash": func(b bool) { f.Trash = b }, "has-video": func(b bool) { f.Video = &b },
+		"favourite": func(b bool) { f.Favourite = &b }, "viewed": func(b bool) { f.Viewed = &b }} {
 		if v := values.Get(key); v != "" {
 			b, err := strconv.ParseBool(v)
 			if err != nil {
@@ -91,7 +96,11 @@ func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 	if !ok {
 		return
 	}
-	items, err := a.DB.Gallery(r.Context(), session.Account.ID, f, cursor, limit+1)
+	owner, ok := galleryOwner(w, r, session)
+	if !ok {
+		return
+	}
+	items, err := a.DB.Gallery(r.Context(), owner, f, cursor, limit+1)
 	if !lookup(w, err) {
 		return
 	}
@@ -130,7 +139,7 @@ func (a API) editMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 	if !decode(w, r, &form) {
 		return
 	}
-	if (form.Title == nil && form.Notes == nil) || (form.Title != nil && len(*form.Title) > 240) || (form.Notes != nil && len(*form.Notes) > 16<<10) {
+	if (form.Title == nil && form.Notes == nil) || (form.Title != nil && len(*form.Title) > media.MaxTitle) || (form.Notes != nil && len(*form.Notes) > 16<<10) {
 		problem(w, http.StatusBadRequest, "Provide a title or notes within their length limits")
 		return
 	}

@@ -105,6 +105,17 @@ func (g *generator) writeRoute(out *bytes.Buffer, r route) error {
 		for _, header := range []string{"Authorization", "Accept", "MCP-Protocol-Version"} {
 			w.headers[header] = "string"
 		}
+	case method == "POST" && path == "/share":
+		w.media = "redirect"
+		w.input = map[string]bool{"FormData": true}
+		w.output = map[string]bool{"void": true}
+	case path == "/mcp/upload":
+		w.input = map[string]bool{"Blob": true}
+	case path == "/api/gallery/export" || path == "/mcp/export" || strings.HasSuffix(path, "/frame"):
+		w.media = "binary"
+		w.output = map[string]bool{"Blob": true}
+	case path == "/api/media/import" || path == "/api/reference-assets/upload":
+		w.input = map[string]bool{"FormData": true}
 	case path == "/share/{token}":
 		w.media = "html"
 		w.output = map[string]bool{"string": true}
@@ -329,7 +340,7 @@ func (g *generator) call(w *wireRoute, pkg *packages.Package, n *ast.CallExpr) {
 	case "WriteHeader":
 		if len(n.Args) == 1 {
 			value := pkg.TypesInfo.Types[n.Args[0]].Value
-			if value != nil && value.Kind() == constant.Int && value.ExactString() == "204" {
+			if value != nil && value.Kind() == constant.Int && (value.ExactString() == "204" || value.ExactString() == "202") {
 				w.output["void"] = true
 			}
 		}

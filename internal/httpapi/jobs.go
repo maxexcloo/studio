@@ -61,7 +61,7 @@ func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Sess
 		problem(w, http.StatusForbidden, err.Error())
 		return
 	}
-	if errors.Is(err, queue.ErrUnknownKind) || errors.Is(err, queue.ErrInvalidJob) {
+	if errors.Is(err, queue.ErrUnknownKind) || errors.Is(err, queue.ErrInvalidJob) || errors.Is(err, queue.ErrReference) {
 		problem(w, http.StatusBadRequest, err.Error())
 		return
 	}

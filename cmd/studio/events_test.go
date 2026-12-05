@@ -43,10 +43,14 @@ func TestEventStreamsShutdownAndReconnect(t *testing.T) {
 	}
 	me.Body.Close()
 	first := connectEvents(t, client, origin, "")
+	firstReader := bufio.NewReader(first)
+	if id := readEvent(t, firstReader, "heartbeat"); id == "" {
+		t.Fatal("opening heartbeat has no ID")
+	}
 	if err := hub.Publish(1, "job.queued", 1); err != nil {
 		t.Fatal(err)
 	}
-	firstID := readEvent(t, bufio.NewReader(first), "job.queued")
+	firstID := readEvent(t, firstReader, "job.queued")
 	if firstID == "" {
 		t.Fatal("queued event has no ID")
 	}
@@ -66,7 +70,7 @@ func TestEventStreamsShutdownAndReconnect(t *testing.T) {
 	if err := server.Shutdown(shutdown); err != nil {
 		t.Fatalf("open streams held up shutdown: %v", err)
 	}
-	if _, err := io.ReadAll(first); err != nil {
+	if _, err := io.ReadAll(firstReader); err != nil {
 		t.Fatalf("first connection did not close cleanly: %v", err)
 	}
 	if _, err := io.ReadAll(reader); err != nil {
@@ -76,8 +80,12 @@ func TestEventStreamsShutdownAndReconnect(t *testing.T) {
 	hub = events.New()
 	_, origin = serveEvents(t, accounts, hub)
 	restarted := bufio.NewReader(connectEvents(t, client, origin, lastID))
-	if id := readEvent(t, restarted, "reset"); id != "" {
-		t.Fatal("reset did not clear the expired Last-Event-ID")
+	resetID := readEvent(t, restarted, "reset")
+	if resetID == "" || resetID == lastID {
+		t.Fatal("reset did not replace the expired Last-Event-ID")
+	}
+	if id := readEvent(t, restarted, "heartbeat"); id != resetID {
+		t.Fatal("opening heartbeat lost the reset cursor")
 	}
 	if err := hub.Publish(1, "job.done", 1); err != nil {
 		t.Fatal(err)

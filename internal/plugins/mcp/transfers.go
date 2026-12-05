@@ -1,0 +1,120 @@
+package mcp
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func (s *service) transferLink(p principal, kind, object string, ttl time.Duration) string {
+	expires := strconv.FormatInt(time.Now().Add(ttl).Unix(), 10)
+	values := url.Values{"object": {object}, "token": {p.tokenID}, "expires": {expires},
+		"sig": {s.signature(p.tokenID, object, kind, expires)}}
+	return strings.TrimRight(s.PublicURL, "/") + "/mcp/" + kind + "?" + values.Encode()
+}
+
+func (s *service) verifyTransfer(w http.ResponseWriter, r *http.Request, kind, object string) (int64, int64, bool) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	values := r.URL.Query()
+	token, expires, signature := values.Get("token"), values.Get("expires"), values.Get("sig")
+	deadline, err := strconv.ParseInt(expires, 10, 64)
+	if err != nil || deadline <= time.Now().Unix() || object == "" || len(object) > 2048 ||
+		!hmac.Equal([]byte(signature), []byte(s.signature(token, object, kind, expires))) {
+		http.NotFound(w, r)
+		return 0, 0, false
+	}
+	var account int64
+	err = s.Store.Read(r.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(r.Context(), "SELECT account_id FROM mcp_tokens WHERE id=?", token).Scan(&account)
+	})
+	if err == nil {
+		_, err = s.Store.EnabledAccount(r.Context(), account)
+	}
+	if err != nil {
+		http.NotFound(w, r)
+		return 0, 0, false
+	}
+	return account, deadline, true
+}
+
+func (s *service) export(w http.ResponseWriter, r *http.Request) {
+	object := r.URL.Query().Get("object")
+	account, _, ok := s.verifyTransfer(w, r, "export", object)
+	if !ok {
+		return
+	}
+	var ids []int64
+	for _, value := range strings.Split(object, ",") {
+		id, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		ids = append(ids, id)
+	}
+	if !store.ValidSelection(ids) {
+		http.NotFound(w, r)
+		return
+	}
+	items, err := s.Store.VisibleMedia(r.Context(), account, ids)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	s.Media.Export(r.Context(), w, items)
+}
+
+func (s *service) uploadLink(ctx context.Context, a store.Account, _ json.RawMessage) (any, error) {
+	p, ok := ctx.Value(authKey{}).(principal)
+	if !ok || p.account.ID != a.ID {
+		return nil, store.ErrForbidden
+	}
+	return map[string]string{"method": "POST", "url": s.transferLink(p, "upload", rand.Text(), 5*time.Minute)}, nil
+}
+
+func (s *service) upload(w http.ResponseWriter, r *http.Request) {
+	nonce := r.URL.Query().Get("object")
+	account, deadline, ok := s.verifyTransfer(w, r, "upload", nonce)
+	if !ok {
+		return
+	}
+	input, err := media.Upload(http.MaxBytesReader(w, r.Body, media.MaxUpload), account, "", "upload")
+	if err != nil {
+		plugin.Problem(w, 422, "Upload an image or video")
+		return
+	}
+	ctx := r.Context()
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM mcp_upload_claims WHERE expires_at<=?", time.Now().Unix()); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `INSERT OR IGNORE INTO mcp_upload_claims VALUES (?,?) RETURNING nonce`, nonce, deadline).Scan(&nonce)
+	})
+	if err != nil {
+		input.Body.Close()
+		if err == sql.ErrNoRows {
+			http.NotFound(w, r)
+		} else {
+			plugin.Internal(w, err)
+		}
+		return
+	}
+	item, err := s.Media.Ingest(ctx, "mcp:"+nonce, input)
+	if err != nil {
+		plugin.Problem(w, 422, "Studio could not import this file")
+		return
+	}
+	plugin.JSON(w, 201, item)
+}

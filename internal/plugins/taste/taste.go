@@ -3,11 +3,13 @@ package taste
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 //go:embed migrations/*.sql
@@ -49,11 +51,21 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			"media.created": wake, "media.updated": wake, "media.restored": wake,
 			"media.verdict": wake, "taste.changed": wake, "dream.card": s.dreamChanged, "legacy.imported": wake,
 		},
+		Tools: map[string]plugin.Tool{"explain_taste": {
+			Description: "Explain the Studio preferences learnt from your ratings.",
+			InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`),
+			Call: func(ctx context.Context, a store.Account, _ json.RawMessage) (any, error) {
+				return s.explanation(ctx, a.ID)
+			},
+		}},
 		Migrations: migrations,
-		Events:     []string{"changed", "vectors"},
+		Events:     []string{"changed", "vectors", "refreshing"},
 		Tasks:      []func(context.Context){s.worker},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/explain", Handler: s.explain},
+			{Method: "GET", Path: "/discover", Handler: s.discover},
+			{Method: "GET", Path: "/similar/{id}", Handler: s.discover},
+			{Method: "POST", Path: "/refresh", Handler: s.refresh},
 			{Method: "POST", Path: "/prompts", Handler: s.prompts},
 			{Method: "POST", Path: "/rank", Handler: s.rank},
 			{Method: "POST", Path: "/ratings", Handler: s.addRating},

@@ -22,6 +22,7 @@ COPY --from=studio-binary /studio /studio
 COPY --from=studio-binary --chown=1000:1000 /data /data
 COPY --from=ffmpeg /etc/ssl/cert.pem /etc/ssl/certs/ca-certificates.crt
 COPY --from=ffmpeg /ffmpeg /usr/local/bin/ffmpeg
+COPY --from=ffmpeg /ffprobe /usr/local/bin/ffprobe
 COPY LICENSE NOTICE /
 ENV PATH=/usr/local/bin
 USER 1000:1000

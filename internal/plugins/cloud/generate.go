@@ -66,6 +66,7 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 			URL    string
 		}
 	}
+	r.Submitted()
 	if err := p.client.JSON(ctx, "POST", "/v1/images/generations", body, &response); err != nil {
 		return err
 	}

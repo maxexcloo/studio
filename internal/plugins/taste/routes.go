@@ -95,11 +95,19 @@ func traits(samples []sample) (liked, disliked []trait) {
 }
 
 func (s *service) explain(w http.ResponseWriter, r *http.Request, a store.Account) {
-	samples, err := s.training(r.Context(), a.ID)
+	result, err := s.explanation(r.Context(), a.ID)
 	if respond(w, err) {
-		liked, disliked := traits(samples)
-		plugin.JSON(w, 200, map[string]any{"summary": "Learnt from your ratings", "liked": liked, "disliked": disliked, "samples": len(samples)})
+		plugin.JSON(w, 200, result)
 	}
+}
+
+func (s *service) explanation(ctx context.Context, account int64) (map[string]any, error) {
+	samples, err := s.training(ctx, account)
+	if err != nil {
+		return nil, err
+	}
+	liked, disliked := traits(samples)
+	return map[string]any{"summary": "Learnt from your ratings", "liked": liked, "disliked": disliked, "samples": len(samples)}, nil
 }
 
 func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Account) {

@@ -75,7 +75,7 @@ func TestReapExpiredTrash(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	_, stream, _, unsubscribe := hub.Subscribe(a.ID, "fixture", "")
+	_, _, stream, _, unsubscribe := hub.Subscribe(a.ID, "fixture", "")
 	defer unsubscribe()
 	if err := files.reapExpired(ctx); err != nil {
 		t.Fatal(err)

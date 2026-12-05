@@ -1,0 +1,129 @@
+package media
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+var ErrVideoEdit = errors.New("Studio could not edit this video")
+
+var editSlot = make(chan struct{}, 1)
+
+func (f *Files) EditVideo(ctx context.Context, item store.Media, edit string) (store.Media, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	select {
+	case editSlot <- struct{}{}:
+		defer func() { <-editSlot }()
+	default:
+		return store.Media{}, errors.New("Another video edit is running. Try again when it finishes.")
+	}
+	source := filepath.Join(f.root, item.Path)
+	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file",
+		"-show_entries", "stream=codec_type,width,height,r_frame_rate:format=duration", "-of", "json", source)
+	result, err := cmd.Output()
+	if err != nil {
+		return store.Media{}, ErrVideoEdit
+	}
+	var info struct {
+		Format  struct{ Duration string }
+		Streams []struct {
+			Kind      string `json:"codec_type"`
+			Width     int
+			Height    int
+			FrameRate string `json:"r_frame_rate"`
+		}
+	}
+	if json.Unmarshal(result, &info) != nil {
+		return store.Media{}, ErrVideoEdit
+	}
+	duration, _ := strconv.ParseFloat(info.Format.Duration, 64)
+	var fps float64
+	var width, height int
+	for _, stream := range info.Streams {
+		if stream.Kind == "video" {
+			width, height = stream.Width, stream.Height
+			a, b, _ := strings.Cut(stream.FrameRate, "/")
+			n, _ := strconv.ParseFloat(a, 64)
+			d, _ := strconv.ParseFloat(b, 64)
+			if d > 0 {
+				fps = n / d
+			}
+			break
+		}
+	}
+	if duration <= 0 || duration > 120 || width <= 0 || height <= 0 || width > 3840 || height > 2160 || fps <= 0 || fps > 120 {
+		return store.Media{}, errors.New("Video edits require a readable clip of up to two minutes and 3840 × 2160")
+	}
+	var filter, audio string
+	switch edit {
+	case "reverse", "loop":
+		if float64(width)*float64(height)*duration*fps > 96e6 {
+			return store.Media{}, errors.New("That clip is too large to reverse. Try a shorter or smaller clip.")
+		}
+		filter, audio = "reverse", "areverse"
+		if edit == "loop" {
+			filter = "split[a][b];[b]reverse,trim=start_frame=1,setpts=PTS-STARTPTS[r];[a][r]concat=n=2:v=1:a=0"
+			audio = ""
+			duration = 2*duration - 1/fps
+		}
+	case "smooth":
+		if fps >= 60 {
+			return store.Media{}, errors.New("This clip already plays at 60 frames per second or more")
+		}
+		filter, audio = interpolate(min(60, 2*fps), duration), "anull"
+	case "slow":
+		duration *= 2
+		filter, audio = "setpts=2*PTS,"+interpolate(fps, duration), "atempo=0.5"
+	default:
+		return store.Media{}, ErrVideoEdit
+	}
+	if edit == "smooth" || edit == "slow" {
+		filter += fmt.Sprintf(",crop=%d:%d:0:0", width+width%2, height+height%2)
+	}
+	dir, err := os.MkdirTemp(f.root, ".staging-edit-")
+	if err != nil {
+		return store.Media{}, ErrVideoEdit
+	}
+	defer os.RemoveAll(dir)
+	target := filepath.Join(dir, "edit.mp4")
+	args := []string{"-nostdin", "-v", "error", "-protocol_whitelist", "file", "-threads", "2", "-i", source,
+		"-filter_threads", "2", "-filter_complex_threads", "2", "-vf", filter + ",pad=ceil(iw/2)*2:ceil(ih/2)*2",
+		"-map", "0:v:0", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-threads", "2", "-preset", "veryfast", "-movflags", "+faststart"}
+	if audio != "" {
+		args = append(args, "-map", "0:a:0?", "-af", audio, "-c:a", "aac")
+	}
+	if exec.CommandContext(ctx, "ffmpeg", append(args, target)...).Run() != nil {
+		return store.Media{}, ErrVideoEdit
+	}
+	body, err := os.Open(target)
+	if err != nil {
+		return store.Media{}, ErrVideoEdit
+	}
+	resultMedia, err := f.Ingest(ctx, rand.Text(), Input{Body: body, Record: store.Media{
+		AccountID: item.AccountID, Kind: "video", MIME: "video/mp4", Source: "edit",
+		Width: width + width%2, Height: height + height%2, Duration: duration,
+		Title: item.Title, Prompt: item.Prompt, Params: item.Params, Model: item.Model,
+		ParentID: &item.ID,
+	}})
+	if err != nil {
+		return store.Media{}, ErrVideoEdit
+	}
+	return resultMedia, nil
+}
+
+func interpolate(fps, duration float64) string {
+	return fmt.Sprintf("pad=max(32\\,ceil(iw/2)*2):max(32\\,ceil(ih/2)*2),tpad=stop_mode=clone:stop=3,minterpolate=fps=%.0f:mi_mode=mci,trim=duration=%.6f", math.Round(fps), duration)
+}

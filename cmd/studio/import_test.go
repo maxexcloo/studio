@@ -21,11 +21,29 @@ func TestImportLegacyFixture(t *testing.T) {
 	from := t.TempDir()
 	to := filepath.Join(t.TempDir(), "next")
 	legacyFixture(t, from)
+	source, err := sql.Open("sqlite", filepath.Join(from, "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := source.ExecContext(ctx, `
+		UPDATE studio_documents SET value=json_insert(value,'$.accounts[#]',json('{"id":"guest","username":"Guest","accessProfileId":"gone"}')) WHERE name='accounts';
+		INSERT INTO studio_gallery VALUES ('invalid','{');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	source.Close()
 	var out, progress bytes.Buffer
 	if err := importLegacy(ctx, []string{"--from", from, "--dry-run"}, &out, &progress); err != nil {
 		t.Fatal(err)
 	}
-	want := "Dry run: 1 accounts, 1 groups, 2 media, 1 skipped, 1 verdicts, 1 saved views, 1 lineage links, 3 history records"
+	want := `Dry run: 2 accounts, 1 groups, 2 media, 2 skipped, 1 verdicts, 1 saved views, 1 lineage links, 3 history records
+Gallery rows: 4 (0 unfinished)
+Mismatches: 2
+- invalid gallery record: 1
+- media file missing: 1
+Info:
+- account has no matching group: 1
+- account requires OIDC linking: 1`
 	if strings.TrimSpace(out.String()) != want {
 		t.Fatalf("unexpected dry run: %s", out.String())
 	}
@@ -70,7 +88,7 @@ func TestImportLegacyFixture(t *testing.T) {
 	}
 	base, child := items[0], items[1]
 	if child.ParentID == nil || *child.ParentID != base.ID || base.Verdict != "like" || base.Title != "Base Artwork" ||
-		base.Notes != "By the creek" || base.SetID != child.SetID || base.Path != child.Path ||
+		base.Notes != "By the creek" || base.Source != "import" || child.Source != "upload" || base.SetID != child.SetID || base.Path != child.Path ||
 		!strings.Contains(string(base.Params), `"seed":42`) {
 		t.Fatalf("unexpected import metadata: %+v %+v", base, child)
 	}
@@ -99,7 +117,7 @@ func TestImportLegacyFixture(t *testing.T) {
 	if _, err := db.Verdict(ctx, account.ID, base.ID, &localVerdict); err != nil {
 		t.Fatal(err)
 	}
-	source, err := sql.Open("sqlite", filepath.Join(from, "studio.sqlite"))
+	source, err = sql.Open("sqlite", filepath.Join(from, "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,8 +148,8 @@ func legacyFixture(t *testing.T, dir string) {
 		('dream:owner','{"history":[{"choice":"keep"}]}'),
 		('taste:owner','{"positive":["creek"]}');
 		INSERT INTO studio_gallery VALUES
-		('base','{"id":"base","jobId":"one","ownerId":"owner","type":"image","status":"done","url":"/comfy/view?type=media&subfolder=studio&filename=synthetic.png","createdAt":"2025-01-01T00:00:00Z","resultSet":{"id":"collection","title":"Collection"},"resultMetadata":{"title":"Base Artwork","notes":"By the creek"},"prompt":"a gum tree","model":"fixture","settings":{"seed":42},"rating":"liked"}'),
-		('child','{"id":"child","jobId":"two","ownerId":"owner","parentItemId":"base","type":"image","status":"done","url":"/comfy/view?type=media&subfolder=studio&filename=synthetic.png","createdAt":"2025-01-02T00:00:00Z","resultSet":{"id":"collection"},"dream":{"state":"kept"},"model":"fixture"}'),
+		('base','{"id":"base","jobId":"one","ownerId":"owner","type":"image","status":"done","uploaded":true,"source":{"url":"https://source.example/image"},"url":"/comfy/view?type=media&subfolder=studio&filename=synthetic.png","createdAt":"2025-01-01T00:00:00Z","resultSet":{"id":"collection","title":"Collection"},"resultMetadata":{"title":"Base Artwork","notes":"By the creek"},"prompt":"a gum tree","model":"fixture","settings":{"seed":42},"rating":"liked"}'),
+		('child','{"id":"child","jobId":"two","ownerId":"owner","parentItemId":"base","type":"image","status":"done","uploaded":true,"url":"/comfy/view?type=media&subfolder=studio&filename=synthetic.png","createdAt":"2025-01-02T00:00:00Z","resultSet":{"id":"collection"},"dream":{"state":"kept"},"model":"fixture"}'),
 		('missing','{"id":"missing","ownerId":"owner","type":"image","status":"done","url":"/comfy/view?type=media&subfolder=studio&filename=missing.png"}');
 	`); err != nil {
 		t.Fatal(err)

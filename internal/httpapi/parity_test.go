@@ -1,0 +1,228 @@
+package httpapi_test
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/remote"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestImportURL(t *testing.T) {
+	fakeFFmpeg(t)
+	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
+	public := remote.PublicMediaClient
+	t.Cleanup(func() { remote.PublicMediaClient = public })
+	remote.PublicMediaClient = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		body := io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))
+		return &http.Response{StatusCode: 200, ContentLength: -1, Header: http.Header{}, Body: body, Request: r}, nil
+	})}
+	res, err := f.client.Post(f.url+"/api/media/import/url", "application/json", strings.NewReader(`{"url":"https://media.example/gum.png"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := readJSON[store.Media](t, res)
+	if res.StatusCode != 201 || item.Source != "import" || item.Kind != "image" || item.Title != "gum.png" {
+		t.Fatalf("import returned %d: %+v", res.StatusCode, item)
+	}
+}
+
+func TestUploadRejectsMoreThanSixteenFiles(t *testing.T) {
+	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	for i := range 17 {
+		part, err := form.CreateFormFile("files", fmt.Sprint(i, ".txt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		part.Write([]byte("not media"))
+	}
+	if err := form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest("POST", f.url+"/api/media/import", &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	res, err := f.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 413 {
+		t.Fatalf("17 files returned %d", res.StatusCode)
+	}
+}
+
+func TestGalleryParityUploadReviewAndExport(t *testing.T) {
+	fakeFFmpeg(t)
+	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	part, err := form.CreateFormFile("files", "fixture.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = io.Copy(part, base64.NewDecoder(base64.StdEncoding, strings.NewReader(png))); err != nil {
+		t.Fatal(err)
+	}
+	if err = form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest("POST", f.url+"/api/media/import", &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	res, err := f.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != 201 {
+		data, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		t.Fatalf("upload returned %d: %s", res.StatusCode, data)
+	}
+	uploaded := readJSON[[]struct {
+		Media *store.Media
+		Error string
+	}](t, res)
+	if len(uploaded) != 1 || uploaded[0].Media == nil {
+		t.Fatalf("file was not imported: %+v", uploaded)
+	}
+	item := *uploaded[0].Media
+	if item.Source != "upload" || item.Kind != "image" || item.Title != "fixture.png" {
+		t.Fatalf("unexpected import: %+v", item)
+	}
+	itemPath := fmt.Sprint("/api/media/", item.ID)
+	marked := readJSON[store.Media](t, request(t, f, "PATCH", itemPath+"/marks",
+		`{"favourite":true,"viewed":true,"review":"reported","reviewNote":"Check the crop"}`, nil, 200))
+	if !marked.Favourite || marked.ViewedAt == nil || marked.Review != "reported" {
+		t.Fatalf("review marks not saved: %+v", marked)
+	}
+	c := readJSON[store.Collection](t, request(t, f, "POST", "/api/gallery/collections",
+		fmt.Sprintf(`{"name":"Fixture Collection","mediaIds":[%d]}`, item.ID), nil, 200))
+	filter := "?source=upload&review=reported&collection=" + c.ID + "&favourite=true&viewed=true"
+	items := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media"+filter, "", nil, 200))
+	if len(items.Items) != 1 || items.Items[0].ID != item.ID {
+		t.Fatalf("filter missed its item: %+v", items)
+	}
+	days := readJSON[[]store.GalleryDay](t, request(t, f, "GET", "/api/gallery/timeline"+filter, "", nil, 200))
+	if len(days) != 1 || days[0].Items != 1 {
+		t.Fatalf("timeline ignored filters: %+v", days)
+	}
+	ref := readJSON[store.Media](t, request(t, f, "POST", "/api/reference-assets/from-gallery", fmt.Sprintf(`{"mediaId":%d}`, item.ID), nil, 201))
+	if ref.ID != item.ID {
+		t.Fatal("reference changed the media identity")
+	}
+	request(t, f, "GET", fmt.Sprintf("/api/reference-assets/%d/file", ref.ID), "", nil, 200).Body.Close()
+	res = request(t, f, "POST", "/api/gallery/export", fmt.Sprintf(`{"ids":[%d]}`, item.ID), nil, 200)
+	raw, err := io.ReadAll(res.Body)
+	res.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil || len(z.File) != 2 || z.File[0].Name != "manifest.json" {
+		t.Fatalf("unexpected archive: %+v %v", z, err)
+	}
+	request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"ids":[%d],"action":"trash"}`, item.ID), nil, 200).Body.Close()
+	items = readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?trash=true", "", nil, 200))
+	if len(items.Items) != 1 || items.Items[0].DeletedAt == nil {
+		t.Fatal("bulk trash did not soft-delete the item")
+	}
+	request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"ids":[%d],"action":"restore"}`, item.ID), nil, 200).Body.Close()
+	request(t, f, "GET", itemPath+"/file", "", nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
+	recreated := readJSON[[]store.Job](t, request(t, f, "POST", "/api/media/recreate",
+		fmt.Sprintf(`{"ids":[%d],"model":"fixture-image","prompt":"Recreate the fixture"}`, item.ID), nil, 202))
+	if len(recreated) != 1 || recreated[0].ID == 0 || recreated[0].Status != "queued" ||
+		recreated[0].Prompt != "Recreate the fixture" || recreated[0].ParentID == nil || *recreated[0].ParentID != item.ID {
+		t.Fatalf("recreation did not return the persisted job: %+v", recreated)
+	}
+	request(t, f, "GET", fmt.Sprint("/api/jobs/", recreated[0].ID), "", nil, 200).Body.Close()
+	request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"ids":[%d],"action":"trash"}`, item.ID), nil, 200).Body.Close()
+	purged := readJSON[[]struct{ Error string }](t, request(t, f, "POST", "/api/media/bulk",
+		fmt.Sprintf(`{"ids":[%d],"action":"purge"}`, item.ID), nil, 200))
+	if len(purged) != 1 || purged[0].Error != "" {
+		t.Fatalf("bulk purge failed: %+v", purged)
+	}
+	request(t, f, "GET", itemPath, "", nil, 404).Body.Close()
+}
+
+func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
+	fakeFFmpeg(t)
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
+	result := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+		`{"kind":"image","model":%q,"request":{"prompt":"fixture held"}}`, radiancefake.ImageModel), nil, 202))
+	jobPath := fmt.Sprint("/api/jobs/", result.ID)
+	job := readJSON[store.Job](t, request(t, f, "PATCH", jobPath+"/position", `{"position":-5}`, nil, 200))
+	if job.Status != "queued" || job.QueuePosition != -5 {
+		t.Fatalf("held job was started or not moved: %+v", job)
+	}
+	cancelled := readJSON[[]store.Job](t, request(t, f, "POST", "/api/queue/cancel-waiting", "", nil, 200))
+	if len(cancelled) != 1 || cancelled[0].Status != "cancelled" || !cancelled[0].Retryable {
+		t.Fatalf("waiting job not cancelled: %+v", cancelled)
+	}
+	retry := readJSON[store.Job](t, request(t, f, "POST", jobPath+"/retry", "", nil, 202))
+	if retry.ID == result.ID || retry.Status != "queued" {
+		t.Fatalf("retry did not create a held job: %+v", retry)
+	}
+	events := stream(t, f, "")
+	request(t, f, "PUT", "/api/queue", `{"paused":false}`, nil, 200).Body.Close()
+	done := eventOf(t, events, "job.done")
+	if !strings.Contains(string(done.data), fmt.Sprintf(`"id":%d`, retry.ID)) {
+		t.Fatalf("wrong job completed: %s", done.data)
+	}
+	history := readJSON[[]store.PromptRecord](t, request(t, f, "GET", "/api/prompts", "", nil, 200))
+	if len(history) != 1 || history[0].Prompt != "fixture held" {
+		t.Fatalf("wrong prompt history: %+v", history)
+	}
+	request(t, f, "PATCH", fmt.Sprint("/api/prompts/", history[0].ID), `{"pinned":true}`, nil, 200).Body.Close()
+	request(t, f, "DELETE", "/api/prompts", "", nil, 204).Body.Close()
+	history = readJSON[[]store.PromptRecord](t, request(t, f, "GET", "/api/prompts", "", nil, 200))
+	if len(history) != 1 || !history[0].Pinned {
+		t.Fatal("clearing recent prompts removed a pin")
+	}
+	request(t, f, "PATCH", "/api/preferences", `{"appearance":{"theme":"dark"},"promptHistory":false}`, nil, 200).Body.Close()
+	prefs := readJSON[store.Preferences](t, request(t, f, "PATCH", "/api/preferences", `{"appearance":null}`, nil, 200))
+	if string(prefs["promptHistory"]) != "false" || len(prefs["appearance"]) != 0 {
+		t.Fatalf("preferences did not merge: %+v", prefs)
+	}
+	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"private prompt"}}`, radiancefake.ImageModel), nil, 202).Body.Close()
+	history = readJSON[[]store.PromptRecord](t, request(t, f, "GET", "/api/prompts", "", nil, 200))
+	if len(history) != 1 {
+		t.Fatalf("disabled prompt history recorded a prompt: %+v", history)
+	}
+	sessions := readJSON[[]store.SessionDevice](t, request(t, f, "GET", "/api/sessions", "", nil, 200))
+	if len(sessions) != 1 || !sessions[0].Current || sessions[0].ID == "" {
+		t.Fatalf("session inventory not usable: %+v", sessions)
+	}
+	request(t, f, "DELETE", "/api/sessions/"+sessions[0].ID, "", nil, 204).Body.Close()
+	res := request(t, f, "GET", "/api/sessions", "", nil, 200)
+	var next []store.SessionDevice
+	err := json.NewDecoder(res.Body).Decode(&next)
+	res.Body.Close()
+	if err != nil || len(next) != 1 || next[0].ID == sessions[0].ID {
+		t.Fatal("revoked session stayed active")
+	}
+}

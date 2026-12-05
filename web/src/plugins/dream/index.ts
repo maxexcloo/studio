@@ -18,9 +18,19 @@ export default {
       void client.invalidateQueries({ queryKey: keys.mediaLists });
       for (const id of changed) void client.invalidateQueries({ queryKey: keys.item(id) });
     },
-    "dream.quota": ({ kind, quota }, client) => {
-      if (kind === "image" || kind === "video") {
-        patch<DreamState>(client, dreamKeys.state, (state) => ({ ...state, [kind]: quota }));
+    "dream.quota": (payload, client) => {
+      if ("allocation" in payload) {
+        patch<DreamState>(client, dreamKeys.state, (state) => ({
+          ...state,
+          allocation: payload.allocation,
+        }));
+      } else if (!("quota" in payload)) {
+        void client.invalidateQueries({ queryKey: dreamKeys.state });
+      } else if (payload.kind === "image" || payload.kind === "video") {
+        patch<DreamState>(client, dreamKeys.state, (state) => ({
+          ...state,
+          [payload.kind]: payload.quota,
+        }));
       }
     },
     "dream.state": (settings, client) =>

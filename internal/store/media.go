@@ -8,28 +8,33 @@ import (
 )
 
 type Media struct {
-	Hidden    bool            `json:"hidden,omitempty"`
-	ID        int64           `json:"id"`
-	AccountID int64           `json:"-"`
-	Kind      string          `json:"kind"`
-	Path      string          `json:"-"`
-	Width     int             `json:"width"`
-	Height    int             `json:"height"`
-	Duration  float64         `json:"duration"`
-	MIME      string          `json:"mime"`
-	Prompt    string          `json:"prompt"`
-	Model     string          `json:"model"`
-	Params    json.RawMessage `json:"params"`
-	ParentID  *int64          `json:"parentId,omitempty"`
-	SetID     string          `json:"setId"`
-	DeletedAt *int64          `json:"deletedAt,omitempty"`
-	Title     string          `json:"title"`
-	Notes     string          `json:"notes"`
-	Verdict   string          `json:"verdict"`
-	CreatedAt int64           `json:"createdAt"`
+	Favourite  bool            `json:"favourite"`
+	ViewedAt   *int64          `json:"viewedAt,omitempty"`
+	Source     string          `json:"source"`
+	Review     string          `json:"review"`
+	ReviewNote string          `json:"reviewNote,omitempty"`
+	Hidden     bool            `json:"hidden,omitempty"`
+	ID         int64           `json:"id"`
+	AccountID  int64           `json:"-"`
+	Kind       string          `json:"kind"`
+	Path       string          `json:"-"`
+	Width      int             `json:"width"`
+	Height     int             `json:"height"`
+	Duration   float64         `json:"duration"`
+	MIME       string          `json:"mime"`
+	Prompt     string          `json:"prompt"`
+	Model      string          `json:"model"`
+	Params     json.RawMessage `json:"params"`
+	ParentID   *int64          `json:"parentId,omitempty"`
+	SetID      string          `json:"setId"`
+	DeletedAt  *int64          `json:"deletedAt,omitempty"`
+	Title      string          `json:"title"`
+	Notes      string          `json:"notes"`
+	Verdict    string          `json:"verdict"`
+	CreatedAt  int64           `json:"createdAt"`
 }
 
-const mediaColumns = "id, account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, deleted_at, title, notes, verdict, hidden"
+const mediaColumns = "id, account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, deleted_at, title, notes, verdict, hidden, source, favourite, viewed_at, review, review_note"
 
 type scanner interface {
 	Scan(...any) error
@@ -39,23 +44,62 @@ func scanMedia(row scanner) (Media, error) {
 	var m Media
 	var params string
 	err := row.Scan(&m.ID, &m.AccountID, &m.Kind, &m.Path, &m.Width, &m.Height, &m.Duration,
-		&m.MIME, &m.Prompt, &m.Model, &params, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden)
+		&m.MIME, &m.Prompt, &m.Model, &params, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.Source, &m.Favourite, &m.ViewedAt, &m.Review, &m.ReviewNote)
 	m.Params = json.RawMessage(params)
 	return m, err
 }
 
 func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 	m.CreatedAt = time.Now().UnixMilli()
-	m.Verdict = "neutral"
+	columns, values := "", ""
+	args := []any{m.AccountID, m.Kind, m.Path, m.Width, m.Height, m.Duration, m.MIME, m.Prompt, m.Model,
+		string(m.Params), m.ParentID, m.SetID, m.CreatedAt, m.Title, m.Notes, m.Hidden}
+	// An unnamed source takes the column default.
+	if m.Source != "" {
+		columns, values, args = ", source", ", ?", append(args, m.Source)
+	}
 	return tx.QueryRowContext(ctx, `
-		INSERT INTO media (account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, title, notes, hidden)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		m.AccountID, m.Kind, m.Path, m.Width, m.Height, m.Duration, m.MIME, m.Prompt, m.Model,
-		string(m.Params), m.ParentID, m.SetID, m.CreatedAt, m.Title, m.Notes, m.Hidden).Scan(&m.ID)
+		INSERT INTO media (account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, title, notes, hidden`+columns+`)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?`+values+`) RETURNING id, verdict, review, source`,
+		args...).Scan(&m.ID, &m.Verdict, &m.Review, &m.Source)
 }
 
 func (s *Store) Media(ctx context.Context, account, id int64) (Media, error) {
 	return scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id = ? AND id = ?", account, id))
+}
+
+// MaxSelection caps the media one request may select.
+const MaxSelection = 100
+
+// ValidSelection reports whether ids holds 1 to MaxSelection unique positive IDs.
+func ValidSelection(ids []int64) bool {
+	if len(ids) == 0 || len(ids) > MaxSelection {
+		return false
+	}
+	seen := map[int64]bool{}
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
+}
+
+// VisibleMedia reads the account's selected media and fails with sql.ErrNoRows if any is missing, trashed or hidden.
+func (s *Store) VisibleMedia(ctx context.Context, account int64, ids []int64) ([]Media, error) {
+	items := make([]Media, 0, len(ids))
+	for _, id := range ids {
+		m, err := s.Media(ctx, account, id)
+		if err == nil && (m.DeletedAt != nil || m.Hidden) {
+			err = sql.ErrNoRows
+		}
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, m)
+	}
+	return items, nil
 }
 
 func (s *Store) TrashMedia(ctx context.Context, account, id int64) (Media, error) {

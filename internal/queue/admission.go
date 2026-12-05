@@ -51,6 +51,10 @@ func (q *Queue) AdmitBatch(ctx context.Context, a store.Account, jobs []store.Jo
 	}
 	q.creating.Lock()
 	defer q.creating.Unlock()
+	paused, err := q.db.QueuePaused(ctx, a.ID)
+	if err != nil {
+		return err
+	}
 	saved, err := q.db.CreateJobBatch(ctx, jobs, func(ctx context.Context, tx *sql.Tx, saved []store.Job) error {
 		for _, job := range saved {
 			if provider, ok := q.providers[job.Kind].(AccountProvider); ok {
@@ -59,13 +63,17 @@ func (q *Queue) AdmitBatch(ctx context.Context, a store.Account, jobs []store.Jo
 				}
 			}
 		}
+		if link == nil {
+			return nil
+		}
 		return link(ctx, tx, saved)
 	})
 	if err != nil {
 		return err
 	}
+	copy(jobs, saved)
 	for _, job := range saved {
-		q.launch(job, true)
+		q.dispatch(job, paused)
 	}
 	return nil
 }
@@ -91,6 +99,9 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 		return job, err
 	}
 	maps.Copy(params, supplied)
+	if err := q.validateReferences(ctx, a.ID, job.Kind, params); err != nil {
+		return job, err
+	}
 	if !a.Access.Features["loras"] {
 		var prompt string
 		_ = json.Unmarshal(params["prompt"], &prompt)

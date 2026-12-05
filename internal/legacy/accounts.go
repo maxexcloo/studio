@@ -51,7 +51,7 @@ func importAccounts(ctx context.Context, db *store.Store, data legacyAccounts, l
 		}
 		for _, a := range data.Accounts {
 			if a.ID == "" {
-				return errors.New("legacy account has no ID")
+				continue
 			}
 			subject := "legacy:" + a.ID
 			if a.OIDC.Subject != "" && a.OIDC.Issuer != "" {

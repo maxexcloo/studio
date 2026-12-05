@@ -8,41 +8,68 @@ import (
 )
 
 type Job struct {
-	StagedSet  string          `json:"-"`
-	ID         int64           `json:"id"`
-	AccountID  int64           `json:"-"`
-	Kind       string          `json:"kind"`
-	Model      string          `json:"model"`
-	Request    json.RawMessage `json:"-"`
-	ParentID   *int64          `json:"parentId,omitempty"`
-	Status     string          `json:"status"`
-	Progress   int             `json:"progress"`
-	Error      string          `json:"error,omitempty"`
-	RadianceID string          `json:"-"`
-	ResultIDs  []int64         `json:"resultIds"`
-	CreatedAt  int64           `json:"createdAt"`
-	UpdatedAt  int64           `json:"updatedAt"`
+	ResultSet      string             `json:"setId,omitempty"`
+	QueuePosition  int                `json:"queuePosition"`
+	StagedSet      string             `json:"-"`
+	Retryable      bool               `json:"retryable"`
+	ID             int64              `json:"id"`
+	AccountID      int64              `json:"-"`
+	Kind           string             `json:"kind"`
+	Model          string             `json:"model"`
+	Prompt         string             `json:"prompt,omitempty"`
+	RequestSummary *JobRequestSummary `json:"requestSummary,omitempty"`
+	Request        json.RawMessage    `json:"-"`
+	ParentID       *int64             `json:"parentId,omitempty"`
+	Status         string             `json:"status"`
+	Progress       int                `json:"progress"`
+	Error          string             `json:"error,omitempty"`
+	RadianceID     string             `json:"-"`
+	ResultIDs      []int64            `json:"resultIds"`
+	CreatedAt      int64              `json:"createdAt"`
+	UpdatedAt      int64              `json:"updatedAt"`
+}
+
+type JobRequestSummary struct {
+	Size        *string `json:"size,omitempty"`
+	AspectRatio *string `json:"aspectRatio,omitempty"`
+	Seconds     *string `json:"seconds,omitempty"`
+	Seed        *string `json:"seed,omitempty"`
+	Steps       *int64  `json:"steps,omitempty"`
+	Count       *int64  `json:"count,omitempty"`
 }
 
 const jobPrefix = "id, account_id, kind, model, "
-const jobFields = ", parent_id, status, progress, error, radiance_id, result_ids, created_at, updated_at, staged_set"
-const jobColumns = jobPrefix + "request" + jobFields
-const jobSummaryColumns = jobPrefix + "'null'" + jobFields
+const jobFields = ", parent_id, status, progress, error, radiance_id, result_ids, created_at, updated_at, staged_set, queue_position, result_set, status IN ('failed','cancelled') AND NOT linked"
+const requestSummary = `, coalesce(CASE WHEN json_type(request,'$.prompt')='text' THEN substr(request->>'$.prompt',1,4096) END,''),
+	json_object(
+		'size', CASE WHEN json_type(request,'$.size')='text' THEN substr(request->>'$.size',1,32) END,
+		'aspectRatio', CASE WHEN json_type(request,'$.aspect_ratio')='text' THEN substr(request->>'$.aspect_ratio',1,16) END,
+		'seconds', CASE WHEN json_type(request,'$.seconds') IN ('text','integer','real') THEN substr(request->>'$.seconds',1,16) END,
+		'seed', CASE WHEN json_type(request,'$.seed')='integer' THEN '' || (request->'$.seed') END,
+		'steps', coalesce(CASE WHEN typeof(request->>'$.num_inference_steps')='integer' THEN request->>'$.num_inference_steps' END,
+			CASE WHEN typeof(request->>'$.steps')='integer' THEN request->>'$.steps' END),
+		'count', CASE WHEN typeof(request->>'$.n')='integer' THEN request->>'$.n' END)`
+const jobColumns = jobPrefix + "request" + jobFields + requestSummary
+const jobSummaryColumns = jobPrefix + "'null'" + jobFields + requestSummary
+const jobStateColumns = jobPrefix + "'null'" + jobFields + ", '', 'null'"
 
 func scanJob(row scanner) (Job, error) {
 	var j Job
-	var request, results string
+	var request, results, summary string
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Model, &request, &j.ParentID, &j.Status,
-		&j.Progress, &j.Error, &j.RadianceID, &results, &j.CreatedAt, &j.UpdatedAt, &j.StagedSet)
+		&j.Progress, &j.Error, &j.RadianceID, &results, &j.CreatedAt, &j.UpdatedAt, &j.StagedSet, &j.QueuePosition, &j.ResultSet, &j.Retryable, &j.Prompt, &summary)
 	j.Request = json.RawMessage(request)
 	if err == nil {
 		err = json.Unmarshal([]byte(results), &j.ResultIDs)
+	}
+	if err == nil {
+		err = json.Unmarshal([]byte(summary), &j.RequestSummary)
 	}
 	return j, err
 }
 
 func (s *Store) CreateJob(ctx context.Context, j Job) (Job, error) {
-	return insertJob(ctx, s.write, j)
+	return insertJob(ctx, s.write, j, false)
 }
 
 func (s *Store) CreateAdmittedJob(ctx context.Context, j Job, admit func(context.Context, *sql.Tx, Job) error) (Job, error) {
@@ -53,7 +80,7 @@ func (s *Store) CreateAdmittedJob(ctx context.Context, j Job, admit func(context
 			return err
 		}
 		var err error
-		saved, err = insertJob(ctx, tx, j)
+		saved, err = insertJob(ctx, tx, j, false)
 		return err
 	})
 	return saved, err
@@ -65,7 +92,7 @@ func (s *Store) CreateJobBatch(ctx context.Context, jobs []Job, link func(contex
 		now := time.Now().UnixMilli()
 		for _, job := range jobs {
 			job.CreatedAt = now
-			result, err := insertJob(ctx, tx, job)
+			result, err := insertJob(ctx, tx, job, link != nil)
 			if err != nil {
 				return err
 			}
@@ -78,16 +105,16 @@ func (s *Store) CreateJobBatch(ctx context.Context, jobs []Job, link func(contex
 
 func insertJob(ctx context.Context, writer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, j Job) (Job, error) {
+}, j Job, linked bool) (Job, error) {
 	now := j.CreatedAt
 	if now == 0 {
 		now = time.Now().UnixMilli()
 	}
 	return scanJob(writer.QueryRowContext(ctx, `
-		INSERT INTO jobs (account_id, kind, model, request, parent_id, status, created_at, updated_at, staged_set)
-		SELECT ?, ?, ?, ?, ?, 'queued', ?, ?, ?
+		INSERT INTO jobs (account_id, kind, model, request, parent_id, status, created_at, updated_at, staged_set, result_set, linked)
+		SELECT ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)
-		RETURNING `+jobColumns, j.AccountID, j.Kind, j.Model, string(j.Request), j.ParentID, now, now, j.StagedSet,
+		RETURNING `+jobColumns, j.AccountID, j.Kind, j.Model, string(j.Request), j.ParentID, now, now, j.StagedSet, j.ResultSet, linked,
 		j.ParentID, j.ParentID, j.AccountID))
 }
 
@@ -96,7 +123,7 @@ func (s *Store) Job(ctx context.Context, account, id int64) (Job, error) {
 }
 
 func (s *Store) ListJobs(ctx context.Context, account, before int64, limit int) ([]Job, error) {
-	return s.jobs(ctx, jobSummaryColumns, "WHERE account_id = ? AND id < ? ORDER BY id DESC LIMIT ?", account, before, limit)
+	return s.jobs(ctx, jobSummaryColumns, "WHERE account_id = ? AND id < ? AND archived_at IS NULL ORDER BY id DESC LIMIT ?", account, before, limit)
 }
 
 func (s *Store) Unfinished(ctx context.Context) ([]Job, error) {
@@ -123,9 +150,9 @@ func (s *Store) jobs(ctx context.Context, columns, filter string, args ...any) (
 func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 	updated, err := scanJob(s.write.QueryRowContext(ctx, `
 		UPDATE jobs SET status = ?, progress = ?, error = ?, radiance_id = ?, updated_at = ?
-		WHERE id = ? AND account_id = ? RETURNING `+jobSummaryColumns,
+		WHERE id = ? AND account_id = ? RETURNING `+jobStateColumns,
 		j.Status, j.Progress, j.Error, j.RadianceID, time.Now().UnixMilli(), j.ID, j.AccountID))
-	updated.Request = j.Request
+	updated.Request, updated.Prompt, updated.RequestSummary = j.Request, j.Prompt, j.RequestSummary
 	return updated, err
 }
 
@@ -142,6 +169,8 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 			results[i].ParentID = parent
 			if j.StagedSet != "" {
 				results[i].SetID, results[i].Hidden = j.StagedSet, true
+			} else if j.ResultSet != "" {
+				results[i].SetID = j.ResultSet
 			}
 			if err := insertMedia(ctx, tx, &results[i]); err != nil {
 				return err
@@ -157,9 +186,10 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 		}
 		completed, err = scanJob(tx.QueryRowContext(ctx, `
 			UPDATE jobs SET status = 'done', progress = 100, result_ids = ?, updated_at = ?
-			WHERE id = ? AND account_id = ? AND status = 'running' RETURNING `+jobSummaryColumns,
+			WHERE id = ? AND account_id = ? AND status = 'running' RETURNING `+jobStateColumns,
 			string(data), time.Now().UnixMilli(), j.ID, j.AccountID))
 		return err
 	})
+	completed.Prompt, completed.RequestSummary = j.Prompt, j.RequestSummary
 	return completed, err
 }

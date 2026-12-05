@@ -1,0 +1,224 @@
+package httpapi_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/cloud"
+	"github.com/maxexcloo/studio/internal/plugins/compare"
+	"github.com/maxexcloo/studio/internal/plugins/dream"
+	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func TestCompareRunVoteAndReuse(t *testing.T) {
+	fakeFFmpeg(t)
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"compare": compare.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"compare": {Enabled: true},
+		"taste":   {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}},
+	})
+	me := readJSON[struct {
+		ID             int64
+		EnabledPlugins []string
+	}](t, request(t, f, "GET", "/api/me", "", nil, 200))
+	if me.ID == 0 || !slices.Equal(me.EnabledPlugins, []string{"compare", "taste"}) {
+		t.Fatalf("plugin registry: %+v", me)
+	}
+	url := "/api/plugins/compare/comparisons"
+	events := stream(t, f, "")
+	input := fmt.Sprintf(`{"title":"Coral Study","prompt":"a coral garden","variants":[
+		{"kind":"image","model":%[1]q,"settings":{"seed":7}},
+		{"kind":"image","model":%[1]q,"settings":{"seed":8}}]}`, radiancefake.ImageModel)
+	type submitted struct {
+		ID     int64
+		JobIDs []int64
+	}
+	started := readJSON[submitted](t, request(t, f, "POST", url, input, nil, 202))
+	if len(started.JobIDs) != 2 {
+		t.Fatalf("wrong batch: %+v", started)
+	}
+	path := url + "/" + strconv.FormatInt(started.ID, 10)
+	eventOf(t, events, "job.done")
+	eventOf(t, events, "job.done")
+	type run struct {
+		ID       int64
+		WinnerID *int64
+		Status   string
+		Variants []struct {
+			MediaIDs []int64
+		}
+	}
+	got := readJSON[run](t, request(t, f, "GET", path, "", nil, 200))
+	if got.Status != "ready" || len(got.Variants) != 2 || len(got.Variants[1].MediaIDs) != 1 {
+		t.Fatalf("incomplete comparison: %+v", got)
+	}
+	winner := got.Variants[1].MediaIDs[0]
+	request(t, f, "PUT", path+"/winner", `{"mediaId":999999}`, nil, 404).Body.Close()
+	request(t, f, "PUT", path+"/winner", fmt.Sprintf(`{"mediaId":%d}`, winner), nil, 204).Body.Close()
+	eventOf(t, events, "taste.changed")
+	got = readJSON[run](t, request(t, f, "GET", path, "", nil, 200))
+	if got.WinnerID == nil || *got.WinnerID != winner {
+		t.Fatalf("winner was not stored: %+v", got)
+	}
+	request(t, f, "PUT", path+"/winner", `{"mediaId":null}`, nil, 204).Body.Close()
+	eventOf(t, events, "taste.changed")
+	trashed := fmt.Sprint("/api/media/", got.Variants[0].MediaIDs[0])
+	request(t, f, "DELETE", trashed, "", nil, 204).Body.Close()
+	if got = readJSON[run](t, request(t, f, "GET", path, "", nil, 200)); len(got.Variants[0].MediaIDs) != 0 {
+		t.Fatalf("comparison listed trashed media: %+v", got)
+	}
+	request(t, f, "POST", trashed+"/restore", "", nil, 200).Body.Close()
+	request(t, f, "PATCH", path, `{"rating":"like"}`, nil, 204).Body.Close()
+	filtered := readJSON[struct{ Comparisons []run }](t, request(t, f, "GET", url+"?q=coral&rating=like&kind=image&status=ready", "", nil, 200))
+	if len(filtered.Comparisons) != 1 {
+		t.Fatalf("comparison filters: %+v", filtered)
+	}
+	template := readJSON[struct {
+		Variants []struct {
+			Settings map[string]json.RawMessage
+		}
+	}](t, request(t, f, "GET", path+"/recreate", "", nil, 200))
+	if len(template.Variants) != 2 || string(template.Variants[0].Settings["seed"]) != "7" {
+		t.Fatalf("comparison template lost generation options: %+v", template)
+	}
+	appendInput := fmt.Sprintf(`{"variants":[{"label":"Detail","kind":"image","model":%q,"settings":{"seed":9}}]}`, radiancefake.ImageModel)
+	appended := readJSON[submitted](t, request(t, f, "POST", path+"/variants", appendInput, nil, 202))
+	if appended.ID != started.ID || len(appended.JobIDs) != 1 {
+		t.Fatalf("variant did not join the comparison: %+v", appended)
+	}
+	eventOf(t, events, "job.done")
+	request(t, f, "DELETE", path, "", nil, 204).Body.Close()
+	request(t, f, "POST", path+"/again", "", nil, 404).Body.Close()
+	request(t, f, "POST", path+"/restore", "", nil, 204).Body.Close()
+	rerun := readJSON[submitted](t, request(t, f, "POST", path+"/again", "", nil, 202))
+	if rerun.ID == started.ID || len(rerun.JobIDs) != 3 {
+		t.Fatalf("rerun should preserve the original: %+v", rerun)
+	}
+	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
+	request(t, f, "POST", path+"/again", "", nil, 202).Body.Close()
+	cancelled := readJSON[[]store.Job](t, request(t, f, "POST", "/api/queue/cancel-waiting", "", nil, 200))
+	if len(cancelled) != 3 || cancelled[0].Status != "cancelled" || cancelled[0].Retryable {
+		t.Fatalf("comparison jobs should not be retryable: %+v", cancelled)
+	}
+	request(t, f, "POST", fmt.Sprint("/api/jobs/", cancelled[0].ID, "/retry"), "", nil, 409).Body.Close()
+}
+
+func TestDreamUsesCloudJobs(t *testing.T) {
+	fakeFFmpeg(t)
+	t.Setenv("STUDIO_TEST_DREAM_CLOUD", "fixture")
+	radiance := httptest.NewServer(radiancefake.New())
+	defer radiance.Close()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var args struct{ Model, Prompt string }
+		if r.URL.Path != "/v1/images/generations" || json.NewDecoder(r.Body).Decode(&args) != nil ||
+			args.Model != "grok-imagine-image" || args.Prompt == "" || r.Header.Get("Authorization") != "Bearer fixture" {
+			http.Error(w, "bad gateway request", http.StatusBadRequest)
+			return
+		}
+		fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, png)
+	}))
+	defer upstream.Close()
+	f := pluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"cloud": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD", "daily-limit": 1}},
+		"dream": {Enabled: true, Settings: map[string]any{"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 2}},
+		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}},
+	})
+	events := stream(t, f, "")
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	waitDream(t, events, "dream.state", "quota_reached")
+	cards := dreamCards(t, f)
+	if len(cards) != 2 || cards[0].Status != "ready" || len(cards[0].Jobs) != 1 || cards[0].Jobs[0].Model != "grok-imagine-image" ||
+		len(cards[0].Jobs[0].MediaIDs) != 1 || cards[1].Status != "pending" || len(cards[1].Jobs) != 0 {
+		t.Fatalf("Cloud results or quota state were not reflected in Dream: %+v", cards)
+	}
+}
+
+func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
+	fakeFFmpeg(t)
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"compare": compare.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"compare": {Enabled: true},
+		"dream":   {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}, "image-daily-limit": 2}},
+		"taste":   {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}},
+	})
+	type inboxItem struct {
+		ID        int64
+		Status    string
+		AppliedID *int64
+	}
+	p := readJSON[inboxItem](t, request(t, f, "POST", dreamAPI+"/inbox", `{"draft":{
+		"name":"Reef","enabled":true,"brief":{"description":"a moonlit reef","styles":"documentary","avoid":"boats"}}}`, nil, 201))
+	decision := fmt.Sprintf("%s/inbox/%d/decision", dreamAPI, p.ID)
+	p = readJSON[inboxItem](t, request(t, f, "PUT", decision, `{"action":"dismiss"}`, nil, 200))
+	if p.Status != "dismissed" {
+		t.Fatalf("proposal was not dismissed: %+v", p)
+	}
+	request(t, f, "DELETE", decision, "", nil, 200).Body.Close()
+	p = readJSON[inboxItem](t, request(t, f, "PUT", decision, `{"action":"accept"}`, nil, 200))
+	if p.Status != "accepted" || p.AppliedID == nil {
+		t.Fatalf("proposal was not installed: %+v", p)
+	}
+	project := fmt.Sprintf("%s/projects/%d", dreamAPI, *p.AppliedID)
+	request(t, f, "PUT", project, `{"name":"Stale","enabled":true,"version":5,"brief":{"description":"a moonlit reef"}}`, nil, 409).Body.Close()
+	request(t, f, "POST", dreamAPI+"/visit", "", nil, 200).Body.Close()
+	visited := readJSON[struct{ Since *int64 }](t, request(t, f, "POST", dreamAPI+"/visit", "", nil, 200))
+	if visited.Since == nil {
+		t.Fatal("the previous visit was not recorded")
+	}
+	request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":1}`, nil, 200).Body.Close()
+	events := stream(t, f, "")
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	waitDream(t, events, "dream.state", "quota_reached")
+	items := dreamCards(t, f)
+	if len(items) != 1 || !strings.Contains(items[0].Reason, "Reef") || !strings.Contains(items[0].Prompt, "a moonlit reef") {
+		t.Fatalf("Dream did not schedule project work: %+v", items)
+	}
+	card := fmt.Sprintf("%s/cards/%d", dreamAPI, items[0].ID)
+	request(t, f, "PUT", card+"/notes", `{"text":"keep the glow"}`, nil, 204).Body.Close()
+	request(t, f, "PUT", card+"/review", `{"score":9,"note":"kept the brief"}`, nil, 204).Body.Close()
+	result := readJSON[struct {
+		Cards []struct {
+			Notes       string
+			ReviewScore *int
+		}
+	}](t, request(t, f, "GET", project+"/results", "", nil, 200))
+	if len(result.Cards) != 1 || result.Cards[0].Notes != "keep the glow" || result.Cards[0].ReviewScore == nil || *result.Cards[0].ReviewScore != 9 {
+		t.Fatalf("project sheet did not include review: %+v", result)
+	}
+	request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	waitDream(t, events, "dream.state", "quota_reached")
+	request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 409).Body.Close()
+	for _, c := range dreamCards(t, f) {
+		if c.ID != items[0].ID && c.ProjectID != nil {
+			t.Fatalf("an enabled project took over the deck: %+v", c)
+		}
+	}
+	request(t, f, "PUT", card+"/verdict", `{"action":"pass"}`, nil, 204).Body.Close()
+	discards := readJSON[struct{ Cards []dreamCard }](t, request(t, f, "GET", dreamAPI+"/discarded", "", nil, 200))
+	if len(discards.Cards) != 1 || discards.Cards[0].ID != items[0].ID {
+		t.Fatalf("discard view did not include the passed card: %+v", discards)
+	}
+	kept := dreamCards(t, f)[0].ID
+	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, kept), `{"action":"keep"}`, nil, 204).Body.Close()
+	results := readJSON[struct{ Results []struct{ CardID int64 } }](t, request(t, f, "GET", "/api/plugins/compare/comparisons/dream-kept", "", nil, 200))
+	if len(results.Results) != 1 || results.Results[0].CardID != kept {
+		t.Fatalf("comparisons did not find the kept result: %+v", results)
+	}
+	request(t, f, "GET", dreamAPI+"/week", "", nil, 200).Body.Close()
+	request(t, f, "GET", dreamAPI+"/keep-rates", "", nil, 200).Body.Close()
+}

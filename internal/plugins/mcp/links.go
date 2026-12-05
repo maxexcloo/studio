@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -45,6 +44,11 @@ func (s *service) result(ctx context.Context, v any) (any, error) {
 func (s *service) rewrite(p principal, value any) any {
 	switch v := value.(type) {
 	case string:
+		if query, ok := strings.CutPrefix(v, "/api/gallery/export?"); ok {
+			if values, err := url.ParseQuery(query); err == nil && values.Get("ids") != "" {
+				return s.transferLink(p, "export", values.Get("ids"), 15*time.Minute)
+			}
+		}
 		if name, ok := strings.CutPrefix(v, "/api/media/"); ok {
 			id, kind, ok := strings.Cut(name, "/")
 			if _, err := strconv.ParseInt(id, 10, 64); ok && err == nil && (kind == "file" || kind == "thumb") {
@@ -64,32 +68,18 @@ func (s *service) rewrite(p principal, value any) any {
 }
 
 func (s *service) asset(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	values := r.URL.Query()
-	token, expires, sig := values.Get("token"), values.Get("expires"), values.Get("sig")
 	id, kind := r.PathValue("id"), r.PathValue("kind")
-	exp, err := strconv.ParseInt(expires, 10, 64)
-	itemID, idErr := strconv.ParseInt(id, 10, 64)
-	if err != nil || idErr != nil || time.Now().Unix() >= exp || (kind != "file" && kind != "thumb") ||
-		!hmac.Equal([]byte(sig), []byte(s.signature(token, id, kind, expires))) {
+	itemID, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || (kind != "file" && kind != "thumb") {
 		http.NotFound(w, r)
 		return
 	}
-	var account int64
+	account, _, ok := s.verifyTransfer(w, r, kind, id)
+	if !ok {
+		return
+	}
 	ctx := r.Context()
-	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "SELECT account_id FROM mcp_tokens WHERE id=?", token).Scan(&account)
-	})
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	if _, err := s.Store.EnabledAccount(ctx, account); err != nil {
-		http.NotFound(w, r)
-		return
-	}
 	m, err := s.Store.Media(ctx, account, itemID)
 	if err != nil || m.DeletedAt != nil {
 		http.NotFound(w, r)

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
@@ -59,7 +60,7 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 		names[tool.Name] = true
 	}
 	chat := readJSON[map[string]radiance.ToolDefinition](t, request(t, f, "GET", "/api/plugins/chat/tools", "", nil, 200))
-	if len(names) != len(chat) || len(names) != 8 {
+	if len(names) != len(chat)+1 || !names["upload_link"] {
 		t.Fatalf("tool catalogues differ: MCP %v, Chat %v", names, chat)
 	}
 	for name := range chat {
@@ -205,5 +206,46 @@ func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 	second := readJSON[store.Media](t, request(t, f, "POST", "/api/plugins/reddit/posts/po12/import", `{"index":0}`, nil, 201))
 	if first.ID == 0 || first.ID != second.ID || second.Title != "Gum Tree" {
 		t.Fatalf("Reddit retry duplicated media: %+v %+v", first, second)
+	}
+}
+
+func TestCloudTextCreditsReadOnDemandAndCache(t *testing.T) {
+	t.Setenv("STUDIO_TEST_CLOUD_KEY", "fixture-gateway")
+	t.Setenv("STUDIO_TEST_CREDITS_KEY", "fixture-credit")
+	var calls atomic.Int64
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.URL.Path != "/user/balance" || r.Header.Get("Authorization") != "Bearer fixture-credit" {
+			http.Error(w, "unexpected credit request", 400)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"is_available":true,"balance_infos":[{"currency":"USD","total_balance":"2.50","topped_up_balance":"2.00"}]}`)
+	}))
+	defer upstream.Close()
+	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"cloud": cloud.Plugin{}},
+		map[string]config.Plugin{"cloud": {Enabled: true, Settings: map[string]any{
+			"url": upstream.URL, "api-key-env": "STUDIO_TEST_CLOUD_KEY", "daily-limit": 5,
+			"text-credits": []map[string]string{{"kind": "deepseek", "url": upstream.URL + "/user/balance", "api-key-env": "STUDIO_TEST_CREDITS_KEY"}},
+		}}})
+	if calls.Load() != 0 {
+		t.Fatal("credit balance was requested before an administrator asked for it")
+	}
+	type credit struct {
+		Provider string
+		Amounts  []struct {
+			Currency  string
+			Available float64
+		}
+	}
+	for range 2 {
+		result := readJSON[[]credit](t, request(t, f, "GET", "/api/plugins/cloud/text-credits", "", nil, 200))
+		if len(result) != 1 || result[0].Provider != "deepseek" || len(result[0].Amounts) != 1 ||
+			result[0].Amounts[0].Currency != "USD" || result[0].Amounts[0].Available != 2.50 {
+			t.Fatalf("wrong administrator balance: %+v", result)
+		}
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("cache made %d upstream calls", calls.Load())
 	}
 }

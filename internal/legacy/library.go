@@ -72,10 +72,12 @@ func (i *importer) people(ctx context.Context) ([]library.Entry, error) {
 		}
 		owner, ok := hashed[strings.TrimPrefix(name, "characters:")]
 		if !ok {
+			i.mismatch("people owner missing from accounts")
 			continue
 		}
 		account, ok := i.owners[owner]
 		if !ok {
+			i.mismatch("people owner missing from accounts")
 			continue
 		}
 		var doc struct {
@@ -89,6 +91,7 @@ func (i *importer) people(ctx context.Context) ([]library.Entry, error) {
 		}
 		for _, person := range doc.Characters {
 			if person.ID == "" || person.Name == "" {
+				i.mismatch("invalid person record")
 				continue
 			}
 			data := struct {
@@ -100,6 +103,7 @@ func (i *importer) people(ctx context.Context) ([]library.Entry, error) {
 					data.ReferenceIDs = append(data.ReferenceIDs, id)
 				} else {
 					data.Unresolved = append(data.Unresolved, ref)
+					i.mismatch("unresolved person reference")
 				}
 			}
 			body, _ := json.Marshal(data)
@@ -130,6 +134,7 @@ func (i *importer) presets(ctx context.Context, aliases map[string]string) ([]li
 		}
 		account, ok := i.owners[owner]
 		if !ok {
+			i.mismatch("preset owner missing from accounts")
 			continue
 		}
 		e, err := entry("presets", legacyID(id), id, []byte(raw))

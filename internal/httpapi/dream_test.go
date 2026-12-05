@@ -21,10 +21,10 @@ import (
 const dreamAPI = "/api/plugins/dream"
 
 type dreamCard struct {
-	ID                           int64
-	Format, Kind, Status, Reason string
-	ParentCardID                 *int64
-	Jobs                         []struct {
+	ID                                   int64
+	Format, Kind, Status, Reason, Prompt string
+	ParentCardID, ProjectID              *int64
+	Jobs                                 []struct {
 		ID       int64
 		Model    string
 		MediaIDs []int64

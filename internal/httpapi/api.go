@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -21,20 +23,23 @@ import (
 )
 
 type API struct {
-	Auth      *auth.Service
-	DB        *store.Store
-	Events    *events.Hub
-	Media     *media.Files
-	Queue     *queue.Queue
-	Radiance  *radiance.Client
-	PublicURL string
-	Plugins   map[string]plugin.Contribution
-	Push      *push.Service
+	Auth        *auth.Service
+	DB          *store.Store
+	Events      *events.Hub
+	Media       *media.Files
+	Queue       *queue.Queue
+	Radiance    *radiance.Client
+	PublicURL   string
+	Plugins     map[string]plugin.Contribution
+	Push        *push.Service
+	pluginNames []string
 }
 
 type handler func(http.ResponseWriter, *http.Request, auth.Session)
 
 func (a API) Handler() http.Handler {
+	a.pluginNames = slices.AppendSeq([]string{}, maps.Keys(a.Plugins))
+	slices.Sort(a.pluginNames)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) {
 		send(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -42,9 +47,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/auth/login", a.Auth.Login)
 	mux.HandleFunc("GET /api/auth/callback", a.Auth.Callback)
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
-	mux.HandleFunc("GET /api/me", a.authenticated(func(w http.ResponseWriter, r *http.Request, session auth.Session) {
-		send(w, http.StatusOK, session.Account)
-	}))
+	mux.HandleFunc("GET /api/me", a.authenticated(a.me))
 	mux.HandleFunc("GET /api/models", a.authenticated(a.models))
 	mux.HandleFunc("POST /api/jobs", a.authenticated(a.createJob))
 	mux.HandleFunc("GET /api/jobs", a.authenticated(a.listJobs))
@@ -85,6 +88,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/shares/{token}", a.publicShare)
 	mux.HandleFunc("GET /api/shares/{token}/{part}", a.publicShare)
 	mux.HandleFunc("GET /api/events", a.authenticated(a.stream))
+	a.mountParity(mux)
 	if a.Push != nil {
 		mux.HandleFunc("GET /api/push/key", a.authenticated(a.pushKey))
 		mux.HandleFunc("GET /api/push/subscriptions", a.authenticated(a.pushDevices))
@@ -240,4 +244,11 @@ func page[T any](w http.ResponseWriter, items []T, limit int, key func(T) int64)
 		result.NextCursor = strconv.FormatInt(key(items[limit-1]), 10)
 	}
 	send(w, http.StatusOK, result)
+}
+
+func (a API) me(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	send(w, 200, struct {
+		store.Account
+		EnabledPlugins []string `json:"enabledPlugins"`
+	}{session.Account, a.pluginNames})
 }

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"time"
 )
 
@@ -27,7 +28,7 @@ func (s *Store) SaveSession(ctx context.Context, account int64, hash string, exp
 	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= ?", time.Now().Unix()); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO sessions VALUES (?, ?, ?)", hash, account, expires.Unix()); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO sessions(token_hash,account_id,expires_at,public_id,created_at) VALUES (?,?,?,?,?)", hash, account, expires.Unix(), rand.Text(), time.Now().UnixMilli()); err != nil {
 		return err
 	}
 	return tx.Commit()

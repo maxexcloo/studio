@@ -28,6 +28,12 @@ plugins:
     api-key-env: STUDIO_CLOUD_API_KEY
     daily-limit: 10
     media-hosts: [imagine-public.x.ai]
+    # Read optional text provider balances for administrators on demand.
+    # text-credits:
+    #   - kind: deepseek
+    #     url: https://api.deepseek.com/user/balance
+    #     api-key-env: DEEPSEEK_API_KEY
+    #     dashboard-url: https://platform.deepseek.com/usage
   compare: { enabled: false }
   dream:
     enabled: false
@@ -36,7 +42,13 @@ plugins:
     # image-daily-limit: 12
     # video-models: [video-model-id]
     # video-daily-limit: 4
-  library: { enabled: false }
+    # cloud-image-models: [grok-imagine-image]
+    # cloud-video-models: [grok-imagine-video]
+  library:
+    enabled: false
+    # vision-model: vision-chat
+    # adapter-paths:
+    #   example-adapter: /models/loras/example.safetensors
   mcp:
     enabled: false
     signing-key-env: STUDIO_MCP_SIGNING_KEY
@@ -44,6 +56,7 @@ plugins:
     enabled: false
     url: https://oauth.reddit.com
     api-token-env: STUDIO_REDDIT_API_TOKEN
+    # vision-model: vision-chat
   taste:
     enabled: false
     # Set to your Radiance embedding model when enabled.

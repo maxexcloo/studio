@@ -83,7 +83,9 @@ export const submitMutation = (client: QueryClient) =>
         model: job.model,
         ...(job.parentId ? { parentId: job.parentId } : {}),
         progress: 0,
+        queuePosition: 0,
         resultIds: null,
+        retryable: false,
         status: "submitting",
         updatedAt: now,
       };

@@ -20,13 +20,15 @@ func schemaFor(properties, required string) json.RawMessage {
 
 func (s Services) studioTools() map[string]Tool {
 	byID := schemaFor(`"id":{"type":"integer"}`, `"id"`)
-	return map[string]Tool{
-		"generate":     {Description: "Queue an image or video with a supplied prompt and model ID.", InputSchema: schemaFor(`"kind":{"type":"string"},"model":{"type":"string"},"prompt":{"type":"string"},"settings":{"type":"object"}`, `"kind","model","prompt"`), Call: s.generate},
+	tools := map[string]Tool{
+		"generate":     {Generates: true, Mutates: true, Description: "Queue an image or video with a supplied prompt and model ID.", InputSchema: schemaFor(`"kind":{"type":"string"},"model":{"type":"string"},"prompt":{"type":"string"},"settings":{"type":"object"}`, `"kind","model","prompt"`), Call: s.generate},
 		"job_status":   {Description: "Read one job's progress and result media links when ready.", InputSchema: byID, Call: s.status},
 		"search_media": {Description: "Search your Studio gallery's prompts, titles and notes.", InputSchema: schemaFor(`"query":{"type":"string"}`, `"query"`), Call: s.search},
 		"get_media":    {Description: "Read one of your items and return Studio media links.", InputSchema: byID, Call: s.details},
-		"remix":        {Description: "Generate a variation of your gallery item with an optional revised prompt and model.", InputSchema: schemaFor(`"id":{"type":"integer"},"prompt":{"type":"string"},"model":{"type":"string"},"settings":{"type":"object"}`, `"id"`), Call: s.remix},
+		"remix":        {Generates: true, Mutates: true, Description: "Generate a variation of your gallery item with an optional revised prompt and model.", InputSchema: schemaFor(`"id":{"type":"integer"},"prompt":{"type":"string"},"model":{"type":"string"},"settings":{"type":"object"}`, `"id"`), Call: s.remix},
 	}
+	maps.Copy(tools, s.managementTools())
+	return tools
 }
 
 type gen struct {

@@ -104,11 +104,11 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	if err = db.SetPushPreferences(ctx, owner.ID, prefs); err != nil {
 		t.Fatal(err)
 	}
-	_, _, _, unsubscribe := hub.Subscribe(owner.ID, "fixture-live", "")
+	_, _, _, _, unsubscribe := hub.Subscribe(owner.ID, "fixture-live", "")
 	publish("job.done", job)
 	empty()
 	unsubscribe()
-	_, _, _, disconnectOther := hub.Subscribe(other.ID, "other-live", "")
+	_, _, _, _, disconnectOther := hub.Subscribe(other.ID, "other-live", "")
 	defer disconnectOther()
 	publish("job.done", job)
 	flush()

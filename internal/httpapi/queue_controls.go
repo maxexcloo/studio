@@ -1,0 +1,219 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"errors"
+	"maps"
+	"net/http"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func (a API) queueState(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	state, err := a.DB.QueueState(r.Context(), session.Account.ID)
+	if lookup(w, err) {
+		send(w, 200, state)
+	}
+}
+
+func (a API) pauseQueue(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	var form struct {
+		Paused bool `json:"paused"`
+	}
+	if !decode(w, r, &form) {
+		return
+	}
+	state, err := a.Queue.Pause(r.Context(), session.Account.ID, form.Paused)
+	if lookup(w, err) {
+		send(w, 200, state)
+	}
+}
+
+func (a API) cancelWaiting(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	jobs, err := a.Queue.CancelWaiting(r.Context(), session.Account.ID)
+	if lookup(w, err) {
+		send(w, 200, jobs)
+	}
+}
+
+func (a API) clearFailed(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	n, err := a.DB.ArchiveFailed(r.Context(), session.Account.ID)
+	if lookup(w, err) {
+		data := map[string]int64{"cleared": n}
+		a.Events.Publish(session.Account.ID, "queue.cleared", data)
+		send(w, 200, data)
+	}
+}
+
+func (a API) retryJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	n, ok := id(w, r)
+	if !ok {
+		return
+	}
+	job, err := a.Queue.Retry(r.Context(), session.Account, n)
+	if jobResult(w, err) {
+		send(w, 202, job)
+	}
+}
+
+func (a API) moveJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	n, ok := id(w, r)
+	if !ok {
+		return
+	}
+	var form struct {
+		Position int `json:"position"`
+	}
+	if !decode(w, r, &form) {
+		return
+	}
+	job, err := a.Queue.Move(r.Context(), session.Account.ID, n, form.Position)
+	if jobResult(w, err) {
+		send(w, 200, job)
+	}
+}
+
+func jobResult(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, queue.ErrJobState) || errors.Is(err, queue.ErrLinkedJob):
+		problem(w, 409, err.Error())
+	case errors.Is(err, queue.ErrDailyLimit):
+		problem(w, 429, err.Error())
+	case errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrModelAccess) || errors.Is(err, queue.ErrAdapterAccess):
+		problem(w, 403, err.Error())
+	case errors.Is(err, queue.ErrInvalidJob) || errors.Is(err, queue.ErrUnknownKind) || errors.Is(err, queue.ErrReference):
+		problem(w, 400, err.Error())
+	default:
+		return lookup(w, err)
+	}
+	return false
+}
+
+func (a API) recreateMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	var form struct {
+		mediaSelection
+		Prompt    *string                    `json:"prompt,omitempty"`
+		Model     string                     `json:"model,omitempty"`
+		Kind      string                     `json:"kind,omitempty"`
+		Settings  map[string]json.RawMessage `json:"settings,omitempty"`
+		Reference bool                       `json:"reference,omitempty"`
+	}
+	if !decode(w, r, &form) {
+		return
+	}
+	if !store.ValidSelection(form.IDs) || len(form.IDs) > 16 || form.Prompt != nil && len(*form.Prompt) > 16384 {
+		problem(w, 400, "Choose up to 16 unique media IDs and a valid prompt")
+		return
+	}
+	jobs := make([]store.Job, 0, len(form.IDs))
+	for _, id := range form.IDs {
+		item, err := a.DB.Media(r.Context(), session.Account.ID, id)
+		if !lookup(w, err) {
+			return
+		}
+		if item.DeletedAt != nil {
+			problem(w, 404, "Item not found")
+			return
+		}
+		params := map[string]json.RawMessage{}
+		kind, model, prompt := item.Kind, item.Model, item.Prompt
+		if form.Kind != "" {
+			kind = form.Kind
+		}
+		if form.Model != "" {
+			model = form.Model
+		}
+		if form.Prompt != nil {
+			prompt = *form.Prompt
+		}
+		if kind == item.Kind && model == item.Model {
+			_ = json.Unmarshal(item.Params, &params)
+		}
+		if params == nil {
+			params = map[string]json.RawMessage{}
+		}
+		delete(params, "seed")
+		delete(params, "referenceIds")
+		maps.Copy(params, form.Settings)
+		params["prompt"], _ = json.Marshal(prompt)
+		if form.Reference {
+			params["referenceIds"], _ = json.Marshal([]int64{item.ID})
+		}
+		kind = reusedJobKind(kind, model)
+		raw, err := json.Marshal(params)
+		if !lookup(w, err) {
+			return
+		}
+		jobs = append(jobs, store.Job{Kind: kind, Model: model, Request: raw, ParentID: &item.ID})
+	}
+	err := a.Queue.AdmitBatch(r.Context(), session.Account, jobs, nil)
+	if jobResult(w, err) {
+		send(w, 202, jobs)
+	}
+}
+
+func (a API) moreResults(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	var form struct {
+		Count  int     `json:"count"`
+		Prompt *string `json:"prompt,omitempty"`
+	}
+	if !decode(w, r, &form) {
+		return
+	}
+	if form.Count < 1 || form.Count > 4 || form.Prompt != nil && (strings.TrimSpace(*form.Prompt) == "" || len(*form.Prompt) > 16384) {
+		problem(w, 400, "Choose between one and four results and a valid prompt")
+		return
+	}
+	ctx, account := r.Context(), session.Account.ID
+	set := r.PathValue("set")
+	items, err := a.DB.Gallery(ctx, account, store.GalleryFilter{Set: set}, nil, 1)
+	if !lookup(w, err) {
+		return
+	}
+	if len(items) == 0 {
+		problem(w, 404, "Set not found")
+		return
+	}
+	item := items[0]
+	params := map[string]json.RawMessage{}
+	_ = json.Unmarshal(item.Params, &params)
+	if params == nil {
+		params = map[string]json.RawMessage{}
+	}
+	delete(params, "seed")
+	delete(params, "referenceIds")
+	prompt := item.Prompt
+	if form.Prompt != nil {
+		prompt = *form.Prompt
+	}
+	params["prompt"], _ = json.Marshal(prompt)
+	kind := reusedJobKind(item.Kind, item.Model)
+	count := form.Count
+	if kind == "image" {
+		params["n"], _ = json.Marshal(count)
+		count = 1
+	} else {
+		delete(params, "n")
+	}
+	raw, err := json.Marshal(params)
+	if !lookup(w, err) {
+		return
+	}
+	jobs := make([]store.Job, count)
+	for i := range jobs {
+		jobs[i] = store.Job{Kind: kind, Model: item.Model, Request: raw, ParentID: &item.ID, ResultSet: set}
+	}
+	if jobResult(w, a.Queue.AdmitBatch(ctx, session.Account, jobs, nil)) {
+		send(w, 202, jobs)
+	}
+}
+
+func reusedJobKind(kind, model string) string {
+	if strings.HasPrefix(model, "grok-imagine-"+kind) {
+		return "cloud." + kind
+	}
+	return kind
+}

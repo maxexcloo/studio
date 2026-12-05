@@ -7,7 +7,7 @@ import (
 
 func TestReplayAndConcurrentConnections(t *testing.T) {
 	h := New()
-	_, firstTab, firstDone, leave := h.Subscribe(1, "one", "")
+	_, _, firstTab, firstDone, leave := h.Subscribe(1, "one", "")
 	defer leave()
 	h.Publish(1, "first", 123)
 	first := <-firstTab
@@ -19,9 +19,9 @@ func TestReplayAndConcurrentConnections(t *testing.T) {
 	<-firstTab
 	<-firstTab
 
-	replay, secondTab, secondDone, leaveSecond := h.Subscribe(1, "one", first.ID)
+	_, replay, secondTab, secondDone, leaveSecond := h.Subscribe(1, "one", first.ID)
 	defer leaveSecond()
-	_, otherSession, otherDone, leaveOther := h.Subscribe(1, "two", "")
+	_, _, otherSession, otherDone, leaveOther := h.Subscribe(1, "two", "")
 	defer leaveOther()
 	var types []string
 	for _, e := range replay {
@@ -41,9 +41,9 @@ func TestReplayAndConcurrentConnections(t *testing.T) {
 			t.Fatal("expected event on every connection")
 		}
 	}
-	reset, _, _, other := h.Subscribe(2, "other-account", first.ID)
+	_, reset, _, _, other := h.Subscribe(2, "other-account", first.ID)
 	defer other()
-	if len(reset) != 1 || reset[0].Type != "reset" || reset[0].ID != "" {
+	if len(reset) != 1 || reset[0].Type != "reset" || reset[0].ID == "" {
 		t.Fatalf("unexpected reset: %+v", reset)
 	}
 	h.Disconnect("one")

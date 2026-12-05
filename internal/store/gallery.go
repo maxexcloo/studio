@@ -8,16 +8,21 @@ import (
 )
 
 type GalleryFilter struct {
-	Kind    string   `json:"kind,omitempty"`
-	Models  []string `json:"models,omitempty"`
-	Verdict string   `json:"verdict,omitempty"`
-	From    *int64   `json:"from,omitempty"`
-	Until   *int64   `json:"until,omitempty"`
-	Set     string   `json:"set,omitempty"`
-	Video   *bool    `json:"hasVideo,omitempty"`
-	Trash   bool     `json:"trash,omitempty"`
-	Search  string   `json:"q,omitempty"`
-	Sort    string   `json:"sort,omitempty"`
+	Source     string   `json:"source,omitempty"`
+	Review     string   `json:"review,omitempty"`
+	Favourite  *bool    `json:"favourite,omitempty"`
+	Viewed     *bool    `json:"viewed,omitempty"`
+	Collection string   `json:"collection,omitempty"`
+	Kind       string   `json:"kind,omitempty"`
+	Models     []string `json:"models,omitempty"`
+	Verdict    string   `json:"verdict,omitempty"`
+	From       *int64   `json:"from,omitempty"`
+	Until      *int64   `json:"until,omitempty"`
+	Set        string   `json:"set,omitempty"`
+	Video      *bool    `json:"hasVideo,omitempty"`
+	Trash      bool     `json:"trash,omitempty"`
+	Search     string   `json:"q,omitempty"`
+	Sort       string   `json:"sort,omitempty"`
 }
 
 type GalleryPosition struct {
@@ -26,11 +31,41 @@ type GalleryPosition struct {
 }
 
 func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter, cursor *GalleryPosition, limit int) ([]Media, error) {
+	where, args := galleryWhere(account, filter)
+	add := func(clause string, values ...any) { where = append(where, clause); args = append(args, values...) }
+	direction, comparison := " DESC", "<"
+	if filter.Sort == "oldest" {
+		direction, comparison = " ASC", ">"
+	}
+	if cursor != nil {
+		add("(created_at, id) "+comparison+" (?, ?)", cursor.Time, cursor.ID)
+	}
+	args = append(args, limit)
+	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE "+strings.Join(where, " AND ")+
+		" ORDER BY created_at"+direction+", id"+direction+" LIMIT ?", args...)
+}
+
+func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	where := []string{"account_id = ?", "hidden = 0", "(deleted_at IS NOT NULL) = ?"}
 	args := []any{account, filter.Trash}
 	add := func(clause string, values ...any) {
 		where = append(where, clause)
 		args = append(args, values...)
+	}
+	if filter.Source != "" {
+		add("source=?", filter.Source)
+	}
+	if filter.Review != "" {
+		add("review=?", filter.Review)
+	}
+	if filter.Favourite != nil {
+		add("favourite=?", *filter.Favourite)
+	}
+	if filter.Viewed != nil {
+		add("(viewed_at IS NOT NULL)=?", *filter.Viewed)
+	}
+	if filter.Collection != "" {
+		add("EXISTS (SELECT 1 FROM gallery_collection_media cm WHERE cm.account_id=media.account_id AND cm.collection_id=? AND cm.media_id=media.id)", filter.Collection)
 	}
 	if filter.Kind != "" {
 		add("kind = ?", filter.Kind)
@@ -65,16 +100,8 @@ func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter
 		}
 		add("id IN (SELECT rowid FROM media_search WHERE media_search MATCH ?)", strings.Join(words, " AND "))
 	}
-	direction, comparison := " DESC", "<"
-	if filter.Sort == "oldest" {
-		direction, comparison = " ASC", ">"
-	}
-	if cursor != nil {
-		add("(created_at, id) "+comparison+" (?, ?)", cursor.Time, cursor.ID)
-	}
-	args = append(args, limit)
-	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE "+strings.Join(where, " AND ")+
-		" ORDER BY created_at"+direction+", id"+direction+" LIMIT ?", args...)
+
+	return where, args
 }
 
 func (s *Store) Versions(ctx context.Context, account, item int64) ([]Media, error) {
