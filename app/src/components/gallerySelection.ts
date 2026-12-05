@@ -1,5 +1,6 @@
 // Gallery's Photos-style selection: picking media and failed runs, quick selects (All, Failed,
-// None) and what the selection can do: rate, collect, reference, recreate, retry, export, delete.
+// None) in the selection bar, and what the selection can do: rate, collect, reference, recreate,
+// retry, export and delete.
 import { useMutation } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -10,7 +11,7 @@ import { exportZip } from "@/data/export";
 import type { Entry } from "@/data/galleryEntries";
 import { useQueue } from "@/data/queue";
 import { notify, share, tap } from "@/ui/feedback";
-import type { Action, MenuProps } from "@/ui/types";
+import type { Action } from "@/ui/types";
 
 import { reportOutcomes } from "./outcomes";
 
@@ -62,7 +63,7 @@ export function useGallerySelection({ actions, addToCollection, entries, scope, 
       return next;
     });
 
-  const quick = (inSelection: boolean): Action[] => [
+  const quick: Action[] = [
     { key: "all", onPress: () => pick(() => true), title: "Select All" },
     {
       disabled: !failed,
@@ -70,13 +71,16 @@ export function useGallerySelection({ actions, addToCollection, entries, scope, 
       onPress: () => pick((entry) => entry.type === "failed"),
       title: "Select Failed",
     },
-    inSelection
-      ? { key: "none", onPress: () => setSelected(new Set()), title: "Select None" }
-      : { key: "items", onPress: () => setSelected(new Set()), title: "Select Items" },
+    { key: "none", onPress: () => setSelected(new Set()), title: "Select None" },
   ];
 
-  /** The toolbar's Select menu, before selecting. */
-  const selectMenu: MenuProps = { actions: quick(false), icon: "select", label: "Select" };
+  /** The toolbar's Select, before selecting. */
+  const selectAction: Action = {
+    icon: "select",
+    key: "select",
+    onPress: () => setSelected(new Set()),
+    title: "Select",
+  };
 
   const retryRuns = () =>
     retry.mutate(runs, {
@@ -140,7 +144,7 @@ export function useGallerySelection({ actions, addToCollection, entries, scope, 
         {
           icon: "select",
           key: "quick",
-          menu: quick(true),
+          menu: quick,
           onPress: () => undefined,
           title: "Select",
         },
@@ -162,7 +166,7 @@ export function useGallerySelection({ actions, addToCollection, entries, scope, 
         {
           icon: "select",
           key: "quick",
-          menu: quick(true),
+          menu: quick,
           onPress: () => undefined,
           title: "Select",
         },
@@ -170,14 +174,14 @@ export function useGallerySelection({ actions, addToCollection, entries, scope, 
           disabled: none,
           icon: "like",
           key: "like",
-          onPress: () => void (none || (actions.rateAll(media, "like"), end())),
+          onPress: () => (actions.rateAll(media, "like"), end()),
           title: "Like",
         },
         {
           disabled: none,
           icon: "dislike",
           key: "dislike",
-          onPress: () => void (none || (actions.rateAll(media, "dislike"), end())),
+          onPress: () => (actions.rateAll(media, "dislike"), end()),
           title: "Dislike",
         },
         {
@@ -193,7 +197,7 @@ export function useGallerySelection({ actions, addToCollection, entries, scope, 
           disabled: none,
           icon: "trash",
           key: "delete",
-          onPress: () => void (none || actions.remove(media, end)),
+          onPress: () => void actions.remove(media, end),
           title: "Delete",
         },
       ];
@@ -201,7 +205,7 @@ export function useGallerySelection({ actions, addToCollection, entries, scope, 
   return {
     end,
     selectAll: () => pick(() => true),
-    selectMenu,
+    selectAction,
     selected,
     selection: selected
       ? { actions: selectionActions, count: selected.size, onCancel: end }

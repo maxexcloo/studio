@@ -3,6 +3,7 @@
 // the media, and Photos-style selection.
 import { useQuery } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
+import { useState } from "react";
 import { StyleSheet } from "react-native";
 import { queries, useMediaList } from "studio-web";
 
@@ -105,9 +106,11 @@ export default function Gallery() {
     scope: JSON.stringify(filter),
     trash,
   });
+  const [searchFocus, setSearchFocus] = useState(0);
   useGalleryKeys({
     active: useIsFocused() && !showSets,
     onEscape: selection.selected ? selection.end : undefined,
+    onSearch: () => setSearchFocus((count) => count + 1),
     onSelectAll: selection.selectAll,
   });
   const noun = NOUNS[state.view];
@@ -163,7 +166,10 @@ export default function Gallery() {
   };
   const toolbar = (
     <Toolbar
-      actions={state.similar ? [closeSimilar] : []}
+      actions={[
+        ...(state.similar ? [closeSimilar] : []),
+        ...(showSets ? [] : [selection.selectAction]),
+      ]}
       count={count}
       density={density}
       filter={showSets ? undefined : filterMenu(state)}
@@ -173,10 +179,10 @@ export default function Gallery() {
           ? [dateMenu(state, timeline.months)]
           : []),
         ...(state.similar ? [strictnessMenu(state.similar)] : []),
-        ...(showSets ? [] : [selection.selectMenu]),
         importMenu,
       ]}
       search={{
+        focusRequest: searchFocus,
         onChange: (text) => change({ query: text }),
         placeholder: "Search",
         value: state.query,

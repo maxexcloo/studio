@@ -2,5 +2,6 @@
 export const useGalleryKeys = (_keys: {
   active: boolean;
   onEscape?: () => void;
+  onSearch: () => void;
   onSelectAll: () => void;
 }) => undefined;
