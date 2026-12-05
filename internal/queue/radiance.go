@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -50,7 +51,7 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	previews := 3
 	_ = json.Unmarshal(request["n"], &n)
 	_ = json.Unmarshal(request["partial_images"], &previews)
-	body, err := json.Marshal(request)
+	body, err := upstream(request)
 	if err != nil {
 		return err
 	}
@@ -100,7 +101,7 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	id := job.RadianceID
 	if id == "" {
 		id, err = reporter.Submit(func(ctx context.Context) (string, error) {
-			body, err := json.Marshal(request)
+			body, err := upstream(request)
 			if err != nil {
 				return "", err
 			}
@@ -152,6 +153,13 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 
 func (p videoProvider) Cancel(ctx context.Context, job store.Job) error {
 	return p.client.CancelVideo(ctx, job.RadianceID)
+}
+
+// upstream encodes a request without the fields Studio records only for itself.
+func upstream(request map[string]json.RawMessage) ([]byte, error) {
+	sent := maps.Clone(request)
+	delete(sent, "fallbackFrom")
+	return json.Marshal(sent)
 }
 
 func parameters(job store.Job) (map[string]json.RawMessage, error) {

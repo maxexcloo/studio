@@ -59,18 +59,26 @@ plugins:
     enabled: false
     url: https://civitai.com/api/v1
     api-token-env: CIVITAI_API_TOKEN
+    # Image hosts beyond image.civitai.com that Studio may download from to describe an image.
+    # media-hosts: [images.example.org]
+    # Describe Civitai images as prompts with a Radiance vision model.
+    # vision-model: vision-chat
   cloud:
     enabled: false
     url: https://cloud-gateway.example.org
     api-key-env: STUDIO_CLOUD_API_KEY
     daily-limit: 10
     media-hosts: [imagine-public.x.ai]
+    # Run cloud work on a local model when Grok refuses it or the daily limit is used.
+    # fallback: { image: example-image, video: example-video }
     # Read optional text provider balances for administrators on demand.
     # text-credits:
     #   - kind: deepseek
     #     url: https://api.deepseek.com/user/balance
     #     api-key-env: DEEPSEEK_API_KEY
     #     dashboard-url: https://platform.deepseek.com/usage
+    # dashboards:
+    #   - { label: Cloud Gateway, url: https://cloud-gateway.example.org/management.html }
   compare: { enabled: false }
   dream:
     enabled: false
@@ -93,6 +101,9 @@ plugins:
     enabled: false
     url: https://oauth.reddit.com
     api-token-env: STUDIO_REDDIT_API_TOKEN
+    # Image hosts Studio may download post media from, to import or describe it.
+    # media-hosts: [i.redd.it, preview.redd.it]
+    # Describe Reddit images as prompts with a Radiance vision model.
     # vision-model: vision-chat
   taste:
     enabled: false

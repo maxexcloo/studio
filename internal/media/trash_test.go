@@ -35,10 +35,11 @@ func TestReapExpiredTrash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	j, err := db.CreateJob(ctx, store.Job{AccountID: a.ID, Kind: "image", Model: "fixture", Request: []byte("{}")})
+	jobs, err := db.CreateJobBatch(ctx, []store.Job{{AccountID: a.ID, Kind: "image", Model: "fixture", Request: []byte("{}")}}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	j := jobs[0]
 	j.Status = "running"
 	if j, err = db.UpdateJob(ctx, j); err != nil {
 		t.Fatal(err)

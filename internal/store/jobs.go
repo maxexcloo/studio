@@ -11,9 +11,12 @@ type Job struct {
 	ResultSet     string `json:"setId,omitempty"`
 	QueuePosition int    `json:"queuePosition"`
 	// GroupID joins jobs admitted together; a lone job is its own group.
-	GroupID        int64              `json:"groupId"`
-	StagedSet      string             `json:"-"`
-	Retryable      bool               `json:"retryable"`
+	GroupID   int64  `json:"groupId"`
+	StagedSet string `json:"-"`
+	Retryable bool   `json:"retryable"`
+	// Fallback says why a cloud job ran on a local model instead, such as "Cloud limit reached,
+	// ran locally on qwen-image". The request's fallbackFrom holds it.
+	Fallback       string             `json:"fallback,omitempty"`
 	ID             int64              `json:"id"`
 	AccountID      int64              `json:"-"`
 	Kind           string             `json:"kind"`
@@ -41,7 +44,7 @@ type JobRequestSummary struct {
 }
 
 const jobPrefix = "id, account_id, kind, model, "
-const jobFields = ", parent_id, status, progress, error, radiance_id, result_ids, created_at, updated_at, staged_set, queue_position, result_set, status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id)"
+const jobFields = ", parent_id, status, progress, error, radiance_id, result_ids, created_at, updated_at, staged_set, queue_position, result_set, status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id), coalesce(request->>'$.fallbackFrom.message','')"
 const requestSummary = `, coalesce(CASE WHEN json_type(request,'$.prompt')='text' THEN substr(request->>'$.prompt',1,4096) END,''),
 	json_object(
 		'size', CASE WHEN json_type(request,'$.size')='text' THEN substr(request->>'$.size',1,32) END,
@@ -59,7 +62,7 @@ func scanJob(row scanner) (Job, error) {
 	var j Job
 	var request, results, summary string
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Model, &request, &j.ParentID, &j.Status,
-		&j.Progress, &j.Error, &j.RadianceID, &results, &j.CreatedAt, &j.UpdatedAt, &j.StagedSet, &j.QueuePosition, &j.ResultSet, &j.Retryable, &j.GroupID, &j.Prompt, &summary)
+		&j.Progress, &j.Error, &j.RadianceID, &results, &j.CreatedAt, &j.UpdatedAt, &j.StagedSet, &j.QueuePosition, &j.ResultSet, &j.Retryable, &j.GroupID, &j.Fallback, &j.Prompt, &summary)
 	j.Request = json.RawMessage(request)
 	if err == nil {
 		err = json.Unmarshal([]byte(results), &j.ResultIDs)
@@ -70,42 +73,37 @@ func scanJob(row scanner) (Job, error) {
 	return j, err
 }
 
-func (s *Store) CreateJob(ctx context.Context, j Job) (Job, error) {
-	return insertJob(ctx, s.write, j, false)
-}
-
-func (s *Store) CreateAdmittedJob(ctx context.Context, j Job, admit func(context.Context, *sql.Tx, Job) error) (Job, error) {
-	var saved Job
-	err := s.Write(ctx, func(tx *sql.Tx) error {
-		j.CreatedAt = time.Now().UnixMilli()
-		if err := admit(ctx, tx, j); err != nil {
-			return err
-		}
-		var err error
-		saved, err = insertJob(ctx, tx, j, false)
-		return err
-	})
-	return saved, err
-}
-
-// CreateJobBatch saves jobs as one group. Linked jobs belong to a Dream card or comparison,
-// which runs them again itself.
-func (s *Store) CreateJobBatch(ctx context.Context, jobs []Job, linked bool, admit func(context.Context, *sql.Tx, []Job) error) ([]Job, error) {
+// CreateJobBatch saves jobs as one group in one transaction. admit, when set, checks each job
+// before it is inserted and returns the job to insert, which may take another's place. link,
+// when set, joins the saved jobs to their Dream card or comparison and marks them linked, since
+// those run them again themselves.
+func (s *Store) CreateJobBatch(ctx context.Context, jobs []Job, admit func(context.Context, *sql.Tx, int, Job) (Job, error),
+	link func(context.Context, *sql.Tx, []Job) error) ([]Job, error) {
 	saved := make([]Job, 0, len(jobs))
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		now := time.Now().UnixMilli()
 		for i, job := range jobs {
 			job.CreatedAt = now
+			if admit != nil {
+				var err error
+				if job, err = admit(ctx, tx, i, job); err != nil {
+					return err
+				}
+				job.CreatedAt = now
+			}
 			if i > 0 && job.GroupID == 0 {
 				job.GroupID = saved[0].GroupID
 			}
-			result, err := insertJob(ctx, tx, job, linked)
+			result, err := insertJob(ctx, tx, job, link != nil)
 			if err != nil {
 				return err
 			}
 			saved = append(saved, result)
 		}
-		return admit(ctx, tx, saved)
+		if link == nil {
+			return nil
+		}
+		return link(ctx, tx, saved)
 	})
 	return saved, err
 }
@@ -174,6 +172,14 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 		j.Status, j.Progress, j.Error, j.RadianceID, time.Now().UnixMilli(), j.ID, j.AccountID))
 	updated.Request, updated.Prompt, updated.RequestSummary = j.Request, j.Prompt, j.RequestSummary
 	return updated, err
+}
+
+// RetargetJob moves a running job to another kind, model and request, clearing its remote ID.
+func (s *Store) RetargetJob(ctx context.Context, j Job) (Job, error) {
+	return scanJob(s.write.QueryRowContext(ctx, `
+		UPDATE jobs SET kind = ?, model = ?, request = ?, radiance_id = '', updated_at = ?
+		WHERE id = ? AND account_id = ? AND status = 'running' RETURNING `+jobStateColumns,
+		j.Kind, j.Model, string(j.Request), time.Now().UnixMilli(), j.ID, j.AccountID))
 }
 
 func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, error) {

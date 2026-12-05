@@ -2,6 +2,8 @@ package civitai
 
 import (
 	"embed"
+	"encoding/json"
+	"errors"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -19,28 +21,61 @@ var contents embed.FS
 type Plugin struct{}
 type service struct {
 	plugin.Services
-	client *remote.Client
+	client      *remote.Client
+	cache       *answers
+	hosts       []string
+	visionModel string
 }
 
 type model struct {
-	ID        int64          `json:"id"`
-	Name      string         `json:"name"`
-	Type      string         `json:"type"`
-	NSFW      bool           `json:"nsfw"`
-	Tags      []string       `json:"tags"`
-	Versions  []modelVersion `json:"modelVersions"`
-	Source    string         `json:"source,omitempty"`
-	Imported  bool           `json:"imported"`
-	Installed *bool          `json:"installed,omitempty"`
+	ID          int64       `json:"id"`
+	Name        string      `json:"name"`
+	Description string      `json:"description,omitempty"`
+	Type        string      `json:"type"`
+	NSFW        bool        `json:"nsfw"`
+	Tags        []string    `json:"tags"`
+	Creator     *creator    `json:"creator,omitempty"`
+	Stats       *modelStats `json:"stats,omitempty"`
+	// Licence terms, as Civitai names them.
+	AllowNoCredit         *bool           `json:"allowNoCredit,omitempty"`
+	AllowCommercialUse    json.RawMessage `json:"allowCommercialUse,omitempty"`
+	AllowDerivatives      *bool           `json:"allowDerivatives,omitempty"`
+	AllowDifferentLicense *bool           `json:"allowDifferentLicense,omitempty"`
+	Versions              []modelVersion  `json:"modelVersions"`
+	Source                string          `json:"source,omitempty"`
+	Imported              bool            `json:"imported"`
+	Installed             *bool           `json:"installed,omitempty"`
+}
+
+type creator struct {
+	Username string `json:"username"`
+	Image    string `json:"image,omitempty"`
+}
+
+type modelStats struct {
+	Downloads   int64   `json:"downloadCount"`
+	Likes       int64   `json:"thumbsUpCount"`
+	Rating      float64 `json:"rating"`
+	RatingCount int64   `json:"ratingCount"`
 }
 
 type modelVersion struct {
-	ID          int64       `json:"id"`
-	Name        string      `json:"name"`
-	BaseModel   string      `json:"baseModel"`
-	PublishedAt string      `json:"publishedAt,omitempty"`
-	Files       []modelFile `json:"files,omitempty"`
-	Imported    bool        `json:"imported"`
+	ID           int64          `json:"id"`
+	Name         string         `json:"name"`
+	BaseModel    string         `json:"baseModel"`
+	PublishedAt  string         `json:"publishedAt,omitempty"`
+	TrainedWords []string       `json:"trainedWords,omitempty"`
+	Files        []modelFile    `json:"files,omitempty"`
+	Images       []versionImage `json:"images,omitempty"`
+	Imported     bool           `json:"imported"`
+}
+
+type versionImage struct {
+	URL       string          `json:"url"`
+	Type      string          `json:"type,omitempty"`
+	NSFWLevel json.RawMessage `json:"nsfwLevel,omitempty"`
+	Width     int             `json:"width"`
+	Height    int             `json:"height"`
 }
 
 type modelFile struct {
@@ -52,8 +87,10 @@ type modelFile struct {
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
 	var cfg struct {
-		URL   string `yaml:"url"`
-		Token string `yaml:"api-token-env"`
+		URL         string   `yaml:"url"`
+		Token       string   `yaml:"api-token-env"`
+		Hosts       []string `yaml:"media-hosts"`
+		VisionModel string   `yaml:"vision-model"`
 	}
 	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
@@ -66,7 +103,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
-	s := &service{deps, client}
+	s := &service{Services: deps, client: client, cache: &answers{entries: map[string]answer{}},
+		hosts: append([]string{"image.civitai.com"}, cfg.Hosts...), visionModel: cfg.VisionModel}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations,
@@ -75,6 +113,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
 			{Method: "GET", Path: "/media", Handler: s.browse},
 			{Method: "GET", Path: "/media/{id}", Handler: s.mediaDetail},
+			{Method: "POST", Path: "/media/{id}/describe", Handler: s.describe},
+			{Method: "GET", Path: "/enums", Handler: s.enums},
 			{Method: "POST", Path: "/models/{id}/import", Handler: s.importReference},
 			{Method: "POST", Path: "/models/{id}/link", Handler: s.link},
 			{Method: "GET", Path: "/model-versions/{id}", Handler: s.versionDetail},
@@ -86,33 +126,71 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}, nil
 }
 
-func listing(r *http.Request) url.Values {
+// Civitai's rating levels: PG 1, PG-13 2, R 4, X 8 and XXX 16. Accounts without uncensored
+// access see PG and PG-13 only.
+const safeLevels = 1 | 2
+
+// ratingLevels reads the requested rating levels, limited to what the account may see.
+func ratingLevels(raw string, a store.Account) (int, bool) {
+	allowed := 31
+	if !a.Access.Features["uncensoredModels"] {
+		allowed = safeLevels
+	}
+	if raw == "" {
+		return allowed, true
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 || n > 31 || n&allowed == 0 {
+		return 0, false
+	}
+	return n & allowed, true
+}
+
+func listing(w http.ResponseWriter, r *http.Request) (url.Values, bool) {
+	q := r.URL.Query()
 	page := 1
-	if v, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && v > 0 && v <= 1000 {
+	if v, err := strconv.Atoi(q.Get("page")); err == nil && v > 0 && v <= 1000 {
 		page = v
 	}
 	values := url.Values{"limit": {"30"}, "page": {strconv.Itoa(page)}}
-	if cursor := r.URL.Query().Get("cursor"); cursor != "" && len(cursor) <= 512 {
+	if cursor := q.Get("cursor"); cursor != "" && len(cursor) <= 512 {
 		values.Set("cursor", cursor)
 		values.Del("page")
 	}
-	if sort := r.URL.Query().Get("sort"); sort != "" && len(sort) <= 80 {
-		values.Set("sort", sort)
+	for name, key := range map[string]string{"sort": "sort", "period": "period", "username": "username", "tag": "tag"} {
+		if value := q.Get(name); value != "" {
+			if len(value) > 80 {
+				plugin.Problem(w, 400, "Civitai filters must be shorter than 80 characters")
+				return nil, false
+			}
+			values.Set(key, value)
+		}
 	}
-	if period := r.URL.Query().Get("period"); period != "" && len(period) <= 40 {
-		values.Set("period", period)
+	bases := q["baseModel"]
+	if len(bases) > 10 {
+		plugin.Problem(w, 400, "Choose at most ten base models")
+		return nil, false
 	}
-	if base := r.URL.Query().Get("baseModel"); base != "" && len(base) <= 80 {
-		values.Set("baseModels", base)
+	for _, base := range bases {
+		if base == "" || len(base) > 80 {
+			plugin.Problem(w, 400, "Choose valid base models")
+			return nil, false
+		}
+		values.Add("baseModels", base)
 	}
-	if username := r.URL.Query().Get("username"); username != "" && len(username) <= 80 {
-		values.Set("username", username)
-	}
-	return values
+	return values, true
 }
 
 func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account) {
-	query := listing(r)
+	query, ok := listing(w, r)
+	if !ok {
+		return
+	}
+	levels, ok := ratingLevels(r.URL.Query().Get("rating"), a)
+	if !ok {
+		plugin.Problem(w, 400, "Choose rating levels your account can see")
+		return
+	}
 	q := r.URL.Query().Get("q")
 	if len(q) > 200 {
 		plugin.Problem(w, 400, "Search is too long")
@@ -121,26 +199,24 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	if q != "" {
 		query.Set("query", q)
 	}
-	switch r.URL.Query().Get("kind") {
-	case "model":
-		query.Set("types", "Checkpoint")
-	case "lora":
-		query.Set("types", "LORA")
-	case "":
-	default:
-		plugin.Problem(w, 400, "Choose a model or LoRA")
-		return
+	types := map[string]string{"model": "Checkpoint", "lora": "LORA", "locon": "LoCon", "vae": "VAE"}
+	for _, kind := range r.URL.Query()["kind"] {
+		if types[kind] == "" {
+			plugin.Problem(w, 400, "Choose models, LoRAs, LoCons or VAEs")
+			return
+		}
+		query.Add("types", types[kind])
 	}
-	allow := a.Access.Features["uncensoredModels"]
-	if !allow {
-		query.Set("nsfw", "false")
-	}
+	// Civitai filters models by a mature switch only, where true includes mature models beside
+	// the rest; finer levels apply to their media and version images.
+	allow := levels&^safeLevels != 0
+	query.Set("nsfw", strconv.FormatBool(allow))
 	var list struct {
 		Items    []model
 		Metadata struct{ NextPage, NextCursor string }
 	}
-	if err := s.client.JSON(r.Context(), "GET", "/models?"+query.Encode(), nil, &list); err != nil {
-		plugin.Problem(w, 502, "Could not search Civitai")
+	if err := s.get(r.Context(), "/models?"+query.Encode(), &list); err != nil {
+		failed(w, err, "Could not search Civitai")
 		return
 	}
 	items := []model{}
@@ -149,7 +225,7 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 			items = append(items, m)
 		}
 	}
-	if err := s.annotate(r.Context(), a, items); err != nil {
+	if err := s.annotate(r.Context(), a, items, levels); err != nil {
 		plugin.Internal(w, err)
 		return
 	}
@@ -164,11 +240,11 @@ func (s *service) load(w http.ResponseWriter, r *http.Request, a store.Account) 
 		plugin.Problem(w, 400, "Choose a Civitai model ID")
 		return m, false
 	}
-	if err := s.client.JSON(r.Context(), "GET", "/models/"+strconv.FormatInt(id, 10), nil, &m); err != nil {
+	if err := s.get(r.Context(), "/models/"+strconv.FormatInt(id, 10), &m); err != nil {
 		if upstream, ok := err.(*remote.Error); ok && upstream.Status == 404 {
 			plugin.Problem(w, 404, "Civitai model not found")
 		} else {
-			plugin.Problem(w, 502, "Could not load the Civitai model")
+			failed(w, err, "Could not load the Civitai model")
 		}
 		return m, false
 	}
@@ -179,10 +255,40 @@ func (s *service) load(w http.ResponseWriter, r *http.Request, a store.Account) 
 	return m, true
 }
 
+// failed reports an upstream failure, telling the account when Civitai is limiting requests.
+func failed(w http.ResponseWriter, err error, message string) {
+	if errors.Is(err, errBusy) {
+		plugin.Problem(w, 503, err.Error())
+	} else {
+		plugin.Problem(w, 502, message)
+	}
+}
+
+// enums lists Civitai's base models for the browse filters.
+func (s *service) enums(w http.ResponseWriter, r *http.Request, _ store.Account) {
+	var reply struct {
+		Active []string `json:"ActiveBaseModel"`
+		All    []string `json:"BaseModel"`
+	}
+	if err := s.get(r.Context(), "/enums", &reply); err != nil {
+		failed(w, err, "Could not load Civitai's base models")
+		return
+	}
+	bases := reply.Active
+	if len(bases) == 0 {
+		bases = reply.All
+	}
+	if bases == nil {
+		bases = []string{}
+	}
+	plugin.JSON(w, 200, map[string][]string{"baseModels": bases})
+}
+
 func (s *service) detail(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if m, ok := s.load(w, r, a); ok {
 		items := []model{m}
-		if err := s.annotate(r.Context(), a, items); err != nil {
+		levels, _ := ratingLevels("", a)
+		if err := s.annotate(r.Context(), a, items, levels); err != nil {
 			plugin.Internal(w, err)
 			return
 		}

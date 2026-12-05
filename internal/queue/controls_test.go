@@ -59,7 +59,7 @@ func TestUnpauseSubmitsInQueueOrder(t *testing.T) {
 	}
 	var last store.Job
 	for _, model := range []string{"first", "second", "third", "fourth"} {
-		last, err = q.Create(ctx, store.Job{AccountID: account.ID, Kind: "image", Model: model, Request: []byte("{}")})
+		last, err = q.Admit(ctx, account, store.Job{Kind: "image", Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
 		if err != nil {
 			t.Fatal(err)
 		}

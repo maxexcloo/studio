@@ -164,7 +164,7 @@ func (b animateBrief) instruction(model string, extend, described bool) string {
 		add("This model makes no sound: describe only what is seen, with no quoted dialogue, sound or music; show anyone talking by their lips and gestures.")
 	}
 	add(fmt.Sprintf("Omit filler (stunning, breathtaking, beautiful, masterpiece, smooth, dynamic). Describe only what the viewer sees%s Write about %d words unless the guide sets a length.", seen, words))
-	add(americanEnglish)
+	add(plugin.AmericanEnglish)
 	add("Reply with only the prompt in plain text, without preamble, Markdown or enclosing quotes.")
 	add("Theme: " + b.theme)
 	if len(b.modifiers) > 0 {

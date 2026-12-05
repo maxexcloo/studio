@@ -33,6 +33,7 @@ type service struct {
 	client      *remote.Client
 	hosts       []string
 	visionModel string
+	statuses    *statusCache
 }
 
 var community = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
@@ -64,11 +65,14 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if deps.Media == nil {
 		return plugin.Contribution{}, fmt.Errorf("Reddit requires the media store")
 	}
-	s := &service{Services: deps, client: client, visionModel: cfg.VisionModel,
+	s := &service{Services: deps, client: client, visionModel: cfg.VisionModel, statuses: &statusCache{entries: map[string]statusEntry{}},
 		hosts: append([]string{"i.redd.it", "v.redd.it", "preview.redd.it", "external-preview.redd.it"}, cfg.Hosts...)}
 	migrations, _ := fs.Sub(contents, "migrations")
-	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed"}, Routes: []plugin.Route{
+	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed"}, Routes: []plugin.Route{
 		{Method: "GET", Path: "/subreddits/{name}", Handler: s.feed}, {Method: "GET", Path: "/users/{name}", Handler: s.feed},
+		{Method: "GET", Path: "/subreddits/{name}/status", Handler: s.status},
+		{Method: "GET", Path: "/feeds", Handler: s.listFeeds}, {Method: "PUT", Path: "/feeds", Handler: s.saveFeeds},
+		{Method: "DELETE", Path: "/feeds/{id}", Handler: s.deleteFeed}, {Method: "GET", Path: "/feeds/{id}/posts", Handler: s.feedPosts},
 		{Method: "GET", Path: "/search", Handler: s.search},
 		{Method: "GET", Path: "/posts/{id}", Handler: s.postDetail},
 		{Method: "GET", Path: "/resolve", Handler: s.resolve},
@@ -179,19 +183,34 @@ func (s *service) normalise(raw sourcePost) (post, bool) {
 	return p, len(p.Media) > 0
 }
 
+// listingSort reads a listing's sort; a user's posts have no Rising listing.
+func listingSort(w http.ResponseWriter, r *http.Request, user bool) (string, bool) {
+	sort := r.URL.Query().Get("sort")
+	switch sort {
+	case "":
+		return "new", true
+	case "new", "hot", "top", "controversial":
+		return sort, true
+	case "rising":
+		if !user {
+			return sort, true
+		}
+		plugin.Problem(w, 400, "Rising is available for subreddits")
+		return "", false
+	}
+	plugin.Problem(w, 400, "Choose new, hot, top, rising or controversial")
+	return "", false
+}
+
 func (s *service) feed(w http.ResponseWriter, r *http.Request, a store.Account) {
 	name := r.PathValue("name")
 	if !community.MatchString(name) {
 		plugin.Problem(w, 400, "Choose a subreddit or user")
 		return
 	}
-	sort := r.URL.Query().Get("sort")
-	switch sort {
-	case "":
-		sort = "new"
-	case "new", "hot", "top", "rising", "controversial":
-	default:
-		plugin.Problem(w, 400, "Choose new, hot, top, rising or controversial")
+	user := strings.Contains(r.Pattern, "/users/")
+	sort, ok := listingSort(w, r, user)
+	if !ok {
 		return
 	}
 	query, ok := feedQuery(w, r)
@@ -199,11 +218,7 @@ func (s *service) feed(w http.ResponseWriter, r *http.Request, a store.Account) 
 		return
 	}
 	endpoint := "/r/" + name + "/" + sort + ".json"
-	if strings.Contains(r.Pattern, "/users/") {
-		if sort == "rising" {
-			plugin.Problem(w, 400, "Rising is available for subreddits")
-			return
-		}
+	if user {
 		endpoint = "/user/" + name + "/submitted.json"
 		query.Set("sort", sort)
 	}

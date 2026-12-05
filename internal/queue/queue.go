@@ -91,28 +91,6 @@ func (q *Queue) Resume() error {
 	return nil
 }
 
-func (q *Queue) Create(ctx context.Context, job store.Job) (store.Job, error) {
-	if q.providers[job.Kind] == nil {
-		return job, ErrUnknownKind
-	}
-	if err := q.ctx.Err(); err != nil {
-		return job, err
-	}
-	q.creating.Lock()
-	defer q.creating.Unlock()
-	var err error
-	if provider, ok := q.providers[job.Kind].(AccountProvider); ok {
-		job, err = q.db.CreateAdmittedJob(ctx, job, provider.Admit)
-	} else {
-		job, err = q.db.CreateJob(ctx, job)
-	}
-	if err != nil {
-		return job, err
-	}
-	q.dispatch(ctx, job)
-	return job, nil
-}
-
 func (q *Queue) activeRun(id int64) *run {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -270,7 +248,8 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	active.mu.Unlock()
 
 	if job.Status == "cancelling" {
-		err = q.cancelRemote(provider, job)
+		// A cloud job that fell back runs, and cancels, on its new provider.
+		err = q.cancelRemote(q.providers[job.Kind], job)
 		if q.ctx.Err() != nil {
 			return q.ctx.Err()
 		}

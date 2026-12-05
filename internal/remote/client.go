@@ -19,7 +19,11 @@ type Client struct {
 	http  *http.Client
 }
 
-type Error struct{ Status int }
+// Error is an upstream refusal with the start of its body, which can name the reason.
+type Error struct {
+	Status int
+	Detail string
+}
 
 func (e *Error) Error() string { return fmt.Sprintf("upstream returned HTTP %d", e.Status) }
 
@@ -51,7 +55,8 @@ func (c *Client) JSON(ctx context.Context, method, path string, body []byte, out
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return &Error{res.StatusCode}
+		detail, _ := io.ReadAll(io.LimitReader(res.Body, 2<<10))
+		return &Error{res.StatusCode, string(detail)}
 	}
 	if out == nil {
 		return nil
@@ -92,7 +97,7 @@ func (c *Client) Download(ctx context.Context, raw string, hosts []string) (io.R
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		res.Body.Close()
-		return nil, &Error{res.StatusCode}
+		return nil, &Error{Status: res.StatusCode}
 	}
 	if res.ContentLength > maxMedia {
 		res.Body.Close()

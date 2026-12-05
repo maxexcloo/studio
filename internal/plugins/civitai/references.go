@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -59,14 +60,20 @@ func (s *service) publishImport(ctx context.Context, kind, id string) {
 	}
 }
 
-func (s *service) annotate(ctx context.Context, account store.Account, models []model) error {
+// annotate marks imports and links on models and keeps only the version images at the rating
+// levels asked for, which never exceed what the account may see.
+func (s *service) annotate(ctx context.Context, account store.Account, models []model, levels int) error {
 	keys := []string{}
 	for i := range models {
 		m := &models[i]
 		m.Source = modelURL(m.ID)
 		keys = append(keys, refID(m.ID, 0))
-		for _, v := range m.Versions {
+		for j := range m.Versions {
+			v := &m.Versions[j]
 			keys = append(keys, refID(m.ID, v.ID))
+			v.Images = slices.DeleteFunc(v.Images, func(image versionImage) bool {
+				return levelBits(strings.Trim(string(image.NSFWLevel), `"`))&levels == 0
+			})
 		}
 	}
 	if s.Enabled("library") {
@@ -198,12 +205,12 @@ func (s *service) loadVersion(w http.ResponseWriter, r *http.Request, a store.Ac
 		plugin.Problem(w, 400, "Choose a Civitai version ID")
 		return v, false
 	}
-	if err := s.client.JSON(r.Context(), "GET", "/model-versions/"+strconv.FormatInt(id, 10), nil, &v); err != nil {
+	if err := s.get(r.Context(), "/model-versions/"+strconv.FormatInt(id, 10), &v); err != nil {
 		var upstream *remote.Error
 		if errors.As(err, &upstream) && upstream.Status == 404 {
 			plugin.Problem(w, 404, "Civitai version not found")
 		} else {
-			plugin.Problem(w, 502, "Could not load Civitai version")
+			failed(w, err, "Could not load Civitai version")
 		}
 		return v, false
 	}

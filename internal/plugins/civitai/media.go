@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -35,7 +36,15 @@ type mediaPage struct {
 }
 
 func (s *service) browse(w http.ResponseWriter, r *http.Request, a store.Account) {
-	query := listing(r)
+	query, ok := listing(w, r)
+	if !ok {
+		return
+	}
+	levels, ok := ratingLevels(r.URL.Query().Get("rating"), a)
+	if !ok {
+		plugin.Problem(w, 400, "Choose rating levels your account can see")
+		return
+	}
 	if value := r.URL.Query().Get("modelId"); value != "" {
 		id, err := strconv.ParseInt(value, 10, 64)
 		if err != nil || id <= 0 {
@@ -59,9 +68,9 @@ func (s *service) browse(w http.ResponseWriter, r *http.Request, a store.Account
 		plugin.Problem(w, 400, "Choose images or videos")
 		return
 	}
-	result, err := s.readMedia(r.Context(), query, a.Access.Features["uncensoredModels"])
+	result, err := s.readMedia(r.Context(), query, levels)
 	if err != nil {
-		plugin.Problem(w, 502, "Could not load Civitai media")
+		failed(w, err, "Could not load Civitai media")
 		return
 	}
 	if term := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))); term != "" {
@@ -85,13 +94,14 @@ func (s *service) mediaDetail(w http.ResponseWriter, r *http.Request, a store.Ac
 		return
 	}
 	query := url.Values{"imageId": {strconv.FormatInt(id, 10)}, "limit": {"1"}}
-	items, err := s.readMedia(r.Context(), query, a.Access.Features["uncensoredModels"])
+	levels, _ := ratingLevels("", a)
+	items, err := s.readMedia(r.Context(), query, levels)
 	if err != nil {
 		var upstream *remote.Error
 		if errors.As(err, &upstream) && upstream.Status == 404 {
 			plugin.Problem(w, 404, "Civitai media not found")
 		} else {
-			plugin.Problem(w, 502, "Could not load Civitai media")
+			failed(w, err, "Could not load Civitai media")
 		}
 		return
 	}
@@ -104,10 +114,27 @@ func (s *service) mediaDetail(w http.ResponseWriter, r *http.Request, a store.Ac
 	plugin.Problem(w, 404, "Civitai media not found")
 }
 
-func (s *service) readMedia(ctx context.Context, query url.Values, allow bool) (mediaPage, error) {
-	if !allow {
-		query.Set("nsfw", "None")
+// levelBits reads Civitai's rating level, a bit or an older name, as rating level bits.
+func levelBits(level string) int {
+	switch level {
+	case "None":
+		return 1
+	case "Soft":
+		return 2
+	case "Mature":
+		return 4
+	case "X":
+		return 8
 	}
+	n, err := strconv.Atoi(level)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
+}
+
+func (s *service) readMedia(ctx context.Context, query url.Values, levels int) (mediaPage, error) {
+	query.Set("browsingLevel", strconv.Itoa(levels))
 	query.Set("withMeta", "true")
 	var list struct {
 		Items []struct {
@@ -123,7 +150,7 @@ func (s *service) readMedia(ctx context.Context, query url.Values, allow bool) (
 		}
 		Metadata struct{ NextPage, NextCursor string }
 	}
-	if err := s.client.JSON(ctx, "GET", "/images?"+query.Encode(), nil, &list); err != nil {
+	if err := s.get(ctx, "/images?"+query.Encode(), &list); err != nil {
 		return mediaPage{}, err
 	}
 	result := mediaPage{Items: []item{}, HasNext: list.Metadata.NextPage != "" || list.Metadata.NextCursor != "", Next: list.Metadata.NextCursor}
@@ -141,7 +168,7 @@ func (s *service) readMedia(ctx context.Context, query url.Values, allow bool) (
 		if len(raw.BrowsingLevel) != 0 && string(raw.BrowsingLevel) != "null" {
 			level = strings.Trim(string(raw.BrowsingLevel), "\"")
 		}
-		if !allow && level != "None" && level != "1" {
+		if levelBits(level)&levels == 0 {
 			continue
 		}
 		result.Items = append(result.Items, item{ID: raw.ID, URL: link.String(), Kind: kind, Width: raw.Width,
@@ -149,4 +176,34 @@ func (s *service) readMedia(ctx context.Context, query url.Values, allow bool) (
 			Source: fmt.Sprintf("https://civitai.com/images/%d", raw.ID)})
 	}
 	return result, nil
+}
+
+// describe writes a prompt that recreates a Civitai image with the configured vision model,
+// keeping the image's own negative prompt.
+func (s *service) describe(w http.ResponseWriter, r *http.Request, a store.Account) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		plugin.Problem(w, 400, "Choose a Civitai media ID")
+		return
+	}
+	levels, _ := ratingLevels("", a)
+	page, err := s.readMedia(r.Context(), url.Values{"imageId": {strconv.FormatInt(id, 10)}, "limit": {"1"}}, levels)
+	if err != nil {
+		failed(w, err, "Could not load Civitai media")
+		return
+	}
+	index := slices.IndexFunc(page.Items, func(i item) bool { return i.ID == id && i.Kind == "image" })
+	if index < 0 {
+		plugin.Problem(w, 404, "Civitai image not found")
+		return
+	}
+	prompt, ok := s.DescribeRemoteImage(w, r, a, s.client, s.hosts, s.visionModel, page.Items[index].URL)
+	if !ok {
+		return
+	}
+	var meta struct {
+		Negative string `json:"negativePrompt"`
+	}
+	_ = json.Unmarshal(page.Items[index].Meta, &meta)
+	plugin.JSON(w, 200, map[string]string{"prompt": prompt, "negative": meta.Negative})
 }
