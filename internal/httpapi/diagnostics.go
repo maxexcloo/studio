@@ -114,13 +114,9 @@ func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		Seconds *float64 `json:"seconds,omitempty"`
 		Samples int      `json:"samples"`
 		Credits int      `json:"credits,omitempty"`
-	}{Samples: len(history)}
+	}{Samples: len(history), Credits: a.Queue.Credits(job)}
 	if seconds, ok := expectedSeconds(job.Request, history); ok {
 		result.Seconds = &seconds
-	}
-	// Each cloud job uses one of the account's daily cloud generations.
-	if strings.HasPrefix(form.Kind, "cloud.") {
-		result.Credits = 1
 	}
 	send(w, 200, result)
 }

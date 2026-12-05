@@ -14,6 +14,8 @@ import (
 type AccountProvider interface {
 	Authorize(context.Context, store.Account, string) error
 	Admit(context.Context, *sql.Tx, store.Job) error
+	// Credits is how many of the account's daily cloud generations the job uses.
+	Credits(store.Job) int
 }
 
 var ErrInvalidJob = errors.New("invalid generation request")
@@ -84,6 +86,13 @@ func (q *Queue) Prepare(ctx context.Context, a store.Account, job store.Job) (st
 		return job, ErrUnknownKind
 	}
 	return q.prepare(ctx, a, job)
+}
+
+func (q *Queue) Credits(job store.Job) int {
+	if provider, ok := q.providers[job.Kind].(AccountProvider); ok {
+		return provider.Credits(job)
+	}
+	return 0
 }
 
 func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
