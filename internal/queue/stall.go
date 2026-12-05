@@ -54,18 +54,23 @@ func (r *run) stall() bool {
 }
 
 // stopStalled fails a stalled run once its provider has stopped it, or with why it could not.
-// The caller holds active.mu.
+// A run without an upstream ID, such as an image stream Studio closed, can't be confirmed stopped,
+// so it is abandoned. The caller holds active.mu.
 func (q *Queue) stopStalled(active *run, stop error) error {
 	job := active.job
 	minutes := int(active.stalled / time.Minute)
 	job.Status = "failed"
+	outcome := "Stopped"
+	if job.RadianceID == "" {
+		outcome = "Stalled and abandoned"
+	}
 	switch {
 	case stop != nil:
 		job.Error = fmt.Sprintf("No progress for %d min, and stopping it failed: %v", minutes, stop)
 	case job.Retried:
-		job.Error = fmt.Sprintf("Stopped: no progress for %d min, again after an automatic retry.", minutes)
+		job.Error = fmt.Sprintf("%s: no progress for %d min, again after an automatic retry.", outcome, minutes)
 	default:
-		job.Error = fmt.Sprintf("Stopped: no progress for %d min.", minutes)
+		job.Error = fmt.Sprintf("%s: no progress for %d min.", outcome, minutes)
 	}
 	return q.update(active, job, "job.failed")
 }

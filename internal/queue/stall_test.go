@@ -16,8 +16,10 @@ import (
 )
 
 // staller waits upstream for queued, reports progress each step, then hangs until stopped. Its
-// Cancel waits for cancelled to close when that is set.
+// Cancel waits for cancelled to close when that is set. A streamed run has no upstream ID, as
+// Radiance image streams don't.
 type staller struct {
+	streamed  bool
 	queued    time.Duration
 	steps     int
 	step      time.Duration
@@ -32,7 +34,9 @@ func (s *staller) Run(ctx context.Context, _ store.Job, reporter *queue.Reporter
 	s.mu.Lock()
 	s.runs++
 	s.mu.Unlock()
-	if _, err := reporter.Submit(func(context.Context) (string, error) { return "upstream", nil }); err != nil {
+	if s.streamed {
+		reporter.Submitted()
+	} else if _, err := reporter.Submit(func(context.Context) (string, error) { return "upstream", nil }); err != nil {
 		return err
 	}
 	time.Sleep(s.queued)
@@ -140,6 +144,22 @@ func TestStalledJobRetriesOnceThenFails(t *testing.T) {
 		}
 		if want := "Stopped: no progress for 10 min, again after an automatic retry."; jobs[0].Error != want {
 			t.Fatalf("error %q, want %q", jobs[0].Error, want)
+		}
+	})
+}
+
+// Closing a stalled stream can't confirm Radiance stopped it, so the job says it was abandoned.
+func TestStalledStreamIsAbandoned(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		provider := &staller{streamed: true}
+		f := stallQueue(t, provider)
+		time.Sleep(11 * time.Minute)
+		synctest.Wait()
+		if got := f.status(t, f.job.ID); got.Status != "failed" || got.Error != "Stalled and abandoned: no progress for 10 min." {
+			t.Fatalf("stalled stream is %s (%q), want failed as abandoned", got.Status, got.Error)
+		}
+		if jobs := f.jobs(t); len(jobs) != 1 || !jobs[0].Retried || provider.count() != 2 {
+			t.Fatalf("after the stall: %+v after %d runs, want one automatic retry", jobs, provider.count())
 		}
 	})
 }
