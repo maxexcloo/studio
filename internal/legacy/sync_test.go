@@ -317,3 +317,38 @@ func TestSyncMapsOriginsCaptionsAndViews(t *testing.T) {
 		t.Fatalf("view filters: %+v", view)
 	}
 }
+
+func TestSyncRemapKeepsStudioEdits(t *testing.T) {
+	h := newHarness(t)
+	h.item("fresh", `"caption":{"text":"A fox.","tags":["fox"]},"dream":{"cardId":"c"}`)
+	h.item("redescribed", `"caption":{"text":"A hare.","tags":["hare"]}`)
+	h.sync()
+	// As an older mapping left them: legacy unchanged, without the fields it lacked, and edited in Studio since.
+	h.edit(`UPDATE media SET legacy_hash='v1:'||substr(legacy_hash,4),origin='',caption='',tags='[]',described='';
+		UPDATE legacy_hashes SET hash='v1:'||substr(hash,4);
+		UPDATE media SET title='Next Title' WHERE legacy_key='fresh';
+		UPDATE media SET caption='A rabbit.',tags='["rabbit"]',described='current' WHERE legacy_key='redescribed';
+		UPDATE account_groups SET name='Next Users' WHERE id='user';
+		UPDATE gallery_views SET name='Next View';`)
+	h.syncer.fingerprint = ""
+	h.sync()
+
+	if got := h.next(`SELECT title||'|'||origin||'|'||caption||'|'||tags||'|'||described FROM media WHERE legacy_key='fresh'`); got != `Next Title|dream|A fox.|["fox"]|legacy` {
+		t.Fatalf("remapped row: %s", got)
+	}
+	if got := h.next(`SELECT caption||'|'||tags||'|'||described FROM media WHERE legacy_key='redescribed'`); got != `A rabbit.|["rabbit"]|current` {
+		t.Fatalf("remap replaced Studio's caption: %s", got)
+	}
+	if got := h.next(`SELECT g.name||' '||v.name FROM account_groups g, gallery_views v WHERE g.id='user'`); got != "Next Users Next View" {
+		t.Fatalf("remap replaced Studio's edits: %s", got)
+	}
+	if got := h.next(`SELECT count(*) FROM media WHERE legacy_hash NOT LIKE 'v2:%'`) + h.next(`SELECT count(*) FROM legacy_hashes WHERE hash NOT LIKE 'v2:%'`); got != "00" {
+		t.Fatalf("hashes left on the older mapping: %s", got)
+	}
+
+	h.item("redescribed", `"caption":{"text":"A grey hare.","tags":["hare"]}`)
+	h.sync()
+	if got := h.next(`SELECT caption||'|'||described FROM media WHERE legacy_key='redescribed'`); got != `A grey hare.|legacy` {
+		t.Fatalf("changed legacy caption: %s", got)
+	}
+}
