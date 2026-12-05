@@ -61,8 +61,28 @@ export default {
         return { ...thread, messages: [...(thread.messages ?? []), message] };
       });
     },
-    "chat.turn": ({ conversationId, status }, client) => {
+    "chat.turn": ({ conversationId, error, status, turn }, client) => {
       if (status !== "running") setDraft(client, conversationId);
+      // A finished turn changes only the conversation's status and error.
+      const settle = (conversation: Conversation) =>
+        conversation.id === conversationId && conversation.turn === turn
+          ? { ...conversation, error, status }
+          : conversation;
+      client.setQueryData<List>(chatKeys.conversations, (list) =>
+        list
+          ? {
+              ...list,
+              pages: list.pages.map((page) => ({
+                ...page,
+                items: page.items?.map(settle) ?? null,
+              })),
+            }
+          : list,
+      );
+      client.setQueryData<Thread>(
+        chatKeys.conversation(conversationId),
+        (thread) => thread && { ...thread, conversation: settle(thread.conversation) },
+      );
     },
   },
   id: "chat",

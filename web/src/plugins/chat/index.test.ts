@@ -28,3 +28,28 @@ test("a reply streams into a draft that its saved message replaces once", () => 
   expect(client.getQueryData<Drafts>(chatKeys.drafts)?.c1).toBeUndefined();
   expect(client.getQueryData<Thread>(chatKeys.conversation("c1"))?.messages).toEqual([message]);
 });
+
+test("a finished turn settles its conversation in the list and the open thread", () => {
+  const client = new QueryClient();
+  const registry = createRegistry([chat]);
+  const running = { ...conversation, turn: "t1" };
+  client.setQueryData(chatKeys.conversations, {
+    pageParams: [undefined],
+    pages: [{ items: [running], nextAfter: "" }],
+  });
+  client.setQueryData<Thread>(chatKeys.conversation("c1"), {
+    conversation: running,
+    messages: [],
+    nextAfter: 0,
+  });
+  registry.handle(client, {
+    payload: { conversationId: "c1", error: "Failed", status: "failed", turn: "t1" },
+    type: "chat.turn",
+  } as Parameters<typeof registry.handle>[1]);
+  const thread = client.getQueryData<Thread>(chatKeys.conversation("c1"));
+  expect(thread?.conversation).toMatchObject({ error: "Failed", status: "failed" });
+  const list = client.getQueryData<{ pages: { items: (typeof running)[] }[] }>(
+    chatKeys.conversations,
+  );
+  expect(list?.pages[0]?.items[0]?.status).toBe("failed");
+});
