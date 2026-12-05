@@ -1,4 +1,3 @@
-import type { ResultContext } from "./characters.ts";
 import type { DreamInputs, DreamPair } from "./dream.ts";
 import type { Review } from "./projects.ts";
 import type { ResultMetadata } from "./result-metadata.ts";
@@ -109,8 +108,6 @@ export interface MediaItem {
     variation?: string;
     caption?: string;
     source?: string;
-    character?: { id: string; name: string };
-    context?: ResultContext;
   };
   dream?: {
     prompt: string;

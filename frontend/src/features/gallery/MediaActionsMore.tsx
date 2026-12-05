@@ -139,23 +139,6 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
   const taste = useQuery(queries.me()).data?.enabledPlugins?.includes("taste");
   const more = (scope: "image" | "set") =>
     writes.more.mutate({ count: 2, id: item.id, model: writer!, scope }, { onSuccess: queued });
-  const savePerson = (name: string) => {
-    const id = `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now().toString(36)}`;
-    void api
-      .request("PUT /api/plugins/library/items/{kind}/{id...}", {
-        body: {
-          data: { referenceIds: [item.id] },
-          description: "",
-          id,
-          kind: "people",
-          name,
-          uncensored: false,
-          version: 0,
-        },
-        params: { id, kind: "people" },
-      })
-      .catch(failure);
-  };
   const image = item.kind === "image";
   const choices: Action[] = [
     ...(writing && image
@@ -195,17 +178,7 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
       ? [
           itemAction("savePerson", {
             label: "Save Person…",
-            onClick: () =>
-              dialogs.open({
-                kind: "text",
-                request: {
-                  title: "Save Person",
-                  action: "Save",
-                  label: "Name",
-                  placeholder: "Name",
-                  send: savePerson,
-                },
-              }),
+            onClick: () => dialogs.open({ kind: "person" }),
           }),
         ]
       : []),

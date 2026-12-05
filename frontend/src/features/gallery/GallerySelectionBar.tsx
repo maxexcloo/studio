@@ -153,6 +153,7 @@ export function GallerySelectionBar({
         onSave={actions.naming.create}
         onClose={actions.naming.close}
       />
+      {actions.person}
     </>
   );
 }
