@@ -144,8 +144,10 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 	}
 	out := GalleryFacets{Models: []FacetValue{}, LoRAs: []FacetValue{}, Tags: []FacetValue{}, Sizes: []FacetValue{}, Aspects: []FacetValue{}, Origins: []FacetValue{}}
 	counts := map[*[]FacetValue]map[string]int{&out.Models: {}, &out.Sizes: {}, &out.Aspects: {}, &out.Origins: {}}
-	scan := func(tx *sql.Tx, query string, row func(*sql.Rows) error) error {
-		rows, err := tx.QueryContext(ctx, kept+query, args...)
+	scan := func(db interface {
+		QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	}, query string, row func(*sql.Rows) error) error {
+		rows, err := db.QueryContext(ctx, kept+query, args...)
 		if err != nil {
 			return err
 		}
@@ -165,6 +167,11 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 			return err
 		}
 	}
+	// Tags take longest, so they are counted beside the rest on another connection.
+	tagged := make(chan error, 1)
+	go func() {
+		tagged <- scan(s.read, "SELECT t.tag, count(*) FROM kept JOIN media_tags t ON t.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 200", listed(&out.Tags))
+	}()
 	err := s.Read(ctx, func(tx *sql.Tx) error {
 		// One scan groups the plain columns; LoRAs and tags join their indexed tables.
 		if err := scan(tx, "SELECT model, "+sizes+" END, "+aspects+" END, CASE origin WHEN '' THEN 'other' ELSE origin END, count(*) FROM kept GROUP BY 1, 2, 3, 4",
@@ -183,11 +190,11 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 			}); err != nil {
 			return err
 		}
-		if err := scan(tx, "SELECT l.name, count(*) FROM kept JOIN media_loras l ON l.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1", listed(&out.LoRAs)); err != nil {
-			return err
-		}
-		return scan(tx, "SELECT t.tag, count(*) FROM kept JOIN media_tags t ON t.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 200", listed(&out.Tags))
+		return scan(tx, "SELECT l.name, count(*) FROM kept JOIN media_loras l ON l.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1", listed(&out.LoRAs))
 	})
+	if tagErr := <-tagged; err == nil {
+		err = tagErr
+	}
 	sizeOrder := func(id string) int {
 		return slices.IndexFunc(GallerySizes, func(band struct {
 			ID       string
