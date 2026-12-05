@@ -128,7 +128,7 @@ func (s *service) ask(w http.ResponseWriter, r *http.Request, a store.Account) {
 
 func askError(w http.ResponseWriter, err error) bool {
 	if errors.As(err, new(*radiance.HTTPError)) {
-		plugin.Problem(w, http.StatusBadGateway, "Radiance could not complete the request")
+		plugin.Upstream(w, err)
 		return false
 	}
 	return replyError(w, err)

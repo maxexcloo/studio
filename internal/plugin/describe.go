@@ -65,7 +65,7 @@ func (s Services) DescribeRemoteImage(w http.ResponseWriter, r *http.Request, a 
 	}
 	prompt, err := s.Radiance.Vision(ctx, visionModel, describeInstruction, []string{"data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)})
 	if err != nil {
-		Problem(w, http.StatusBadGateway, "Radiance could not describe the image")
+		Upstream(w, err)
 		return "", false
 	}
 	return strings.TrimSpace(prompt), true

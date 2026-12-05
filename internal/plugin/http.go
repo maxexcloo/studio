@@ -1,11 +1,14 @@
 package plugin
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
+
+	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 func JSON(w http.ResponseWriter, status int, v any) {
@@ -21,6 +24,25 @@ func Problem(w http.ResponseWriter, status int, message string) {
 func Internal(w http.ResponseWriter, err error) {
 	slog.Error("Studio plugin request", "error", err)
 	Problem(w, http.StatusInternalServerError, "Studio could not complete the request")
+}
+
+// Upstream answers a failed Radiance call with Radiance's own message: its refusals (4xx) as
+// they stand, 503 while a model cannot be served yet, and any other failure as 502.
+func Upstream(w http.ResponseWriter, err error) {
+	var response *radiance.HTTPError
+	switch {
+	case errors.As(err, &response) && response.Status >= 400 && response.Status < 500:
+		Problem(w, response.Status, response.Message)
+	case errors.As(err, &response) && response.Status == http.StatusServiceUnavailable:
+		Problem(w, response.Status, response.Error())
+	case errors.As(err, &response):
+		Problem(w, http.StatusBadGateway, response.Error())
+	case errors.Is(err, context.DeadlineExceeded):
+		Problem(w, http.StatusGatewayTimeout, "Radiance did not answer in time")
+	default:
+		slog.Warn("Radiance request", "error", err)
+		Problem(w, http.StatusBadGateway, "Radiance could not complete the request")
+	}
 }
 
 func Decode(w http.ResponseWriter, r *http.Request, v any) bool {

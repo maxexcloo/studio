@@ -150,6 +150,11 @@ func TestLoRAsCarryTheirCatalogueFamily(t *testing.T) {
 	if got := list(); got != "[{"+radiancefake.Adapter+" sdxl}]" {
 		t.Fatalf("a LoRA did not carry its catalogue family: %s", got)
 	}
+	refused := readJSON[struct{ Error string }](t,
+		request(t, f, "GET", "/api/plugins/library/loras?model="+radiancefake.ColdModel, "", nil, 503))
+	if refused.Error != "Radiance returned HTTP 503: model 'fixture-cold' could not be loaded" {
+		t.Fatalf("a model Radiance could not load hid Radiance's reason: %q", refused.Error)
+	}
 }
 
 func TestEstimateScalesRecentJobs(t *testing.T) {

@@ -9,7 +9,6 @@ import (
 	"strconv"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -113,7 +112,7 @@ func (l library) item(w http.ResponseWriter, r *http.Request, a store.Account) {
 func (l library) models(w http.ResponseWriter, r *http.Request, a store.Account) {
 	models, err := l.Radiance.Catalogue(r.Context(), l.Store, a)
 	if err != nil {
-		upstream(w, err)
+		plugin.Upstream(w, err)
 		return
 	}
 	records, err := l.modelRecords(r.Context())
@@ -171,7 +170,7 @@ func (l library) loras(w http.ResponseWriter, r *http.Request, a store.Account) 
 	ctx := r.Context()
 	result, err := l.Radiance.LoRAs(ctx, model)
 	if err != nil {
-		upstream(w, err)
+		plugin.Upstream(w, err)
 		return
 	}
 	var list struct {
@@ -230,7 +229,7 @@ func (l library) validateLoras(w http.ResponseWriter, r *http.Request, a store.A
 	}
 	result, err := l.Radiance.ValidateLoRAs(r.Context(), body)
 	if err != nil {
-		upstream(w, err)
+		plugin.Upstream(w, err)
 		return
 	}
 	plugin.JSON(w, 200, result)
@@ -246,15 +245,6 @@ func (l library) canUseLoras(w http.ResponseWriter, ctx context.Context, a store
 		return false
 	}
 	return respond(w, l.Store.CheckModel(ctx, a, model))
-}
-
-func upstream(w http.ResponseWriter, err error) {
-	var response *radiance.HTTPError
-	if errors.As(err, &response) && response.Status >= 400 && response.Status < 500 {
-		plugin.Problem(w, response.Status, response.Message)
-		return
-	}
-	plugin.Problem(w, 502, "Radiance could not complete the request")
 }
 
 func (l library) modelPresets(ctx context.Context, a store.Account) (map[string][]Entry, error) {

@@ -46,7 +46,7 @@ func (l library) describe(w http.ResponseWriter, r *http.Request, a store.Accoun
 	}
 	description, err := l.Radiance.Caption(ctx, l.visionModel, content)
 	if err != nil {
-		upstream(w, err)
+		plugin.Upstream(w, err)
 		return
 	}
 	plugin.JSON(w, 200, map[string]string{"description": description})
