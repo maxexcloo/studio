@@ -289,7 +289,7 @@ var lighting = []string{"soft diffused light", "a warm rim light", "cool reflect
 var rotation = []string{"project", "taste", "explore"}
 
 func (s *service) propose(ctx context.Context, account int64, state accountState) (card, error) {
-	prompts, err := taste.Inspiration(ctx, s.Store, account)
+	prompts, err := taste.Inspiration(ctx, s.Store, account, "dream")
 	if err != nil {
 		return card{}, err
 	}

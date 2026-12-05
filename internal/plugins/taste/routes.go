@@ -3,6 +3,7 @@ package taste
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -52,42 +53,47 @@ func (s *service) rank(w http.ResponseWriter, r *http.Request, a store.Account) 
 	plugin.JSON(w, 200, map[string]any{"items": result, "samples": len(training)})
 }
 
+// A trait is a learnt word or model, named as Favourites, Prefer Less and Exclusions mark it.
 type trait struct {
 	Name  string  `json:"name"`
+	Kind  string  `json:"kind"`
 	Score float64 `json:"score"`
 }
 
 func traits(samples []sample) (liked, disliked []trait) {
-	weights := map[string]float64{}
+	weights := map[trait]float64{}
 	for _, item := range samples {
-		names := map[string]bool{}
+		names := map[trait]bool{}
 		if item.model != "" {
-			names["Model "+item.model] = true
+			names[trait{Name: item.model, Kind: "models"}] = true
 		}
 		for _, word := range strings.FieldsFunc(strings.ToLower(truncate(item.prompt+" "+item.title+" "+item.tags, 1600)),
 			func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsNumber(c) }) {
 			if len(word) < 4 || strings.Contains(" about after again background before could from have into just made make more only over same some than that their them then there these they this through under very what when where which while will with would ", " "+word+" ") {
 				continue
 			}
-			names[word] = true
+			names[trait{Name: word, Kind: "words"}] = true
 		}
 		for name := range names {
 			weights[name] += item.weight
 		}
 	}
 	liked, disliked = []trait{}, []trait{}
-	for name, w := range weights {
+	for t, w := range weights {
 		if w > 0 {
-			liked = append(liked, trait{name, w})
+			liked = append(liked, trait{t.Name, t.Kind, w})
 		} else if w < 0 {
-			disliked = append(disliked, trait{name, -w})
+			disliked = append(disliked, trait{t.Name, t.Kind, -w})
 		}
 	}
 	order := func(a, b trait) int {
 		if n := cmp.Compare(b.Score, a.Score); n != 0 {
 			return n
 		}
-		return cmp.Compare(a.Name, b.Name)
+		if n := cmp.Compare(a.Name, b.Name); n != 0 {
+			return n
+		}
+		return cmp.Compare(a.Kind, b.Kind)
 	}
 	slices.SortFunc(liked, order)
 	slices.SortFunc(disliked, order)
@@ -106,7 +112,16 @@ func (s *service) explanation(ctx context.Context, account int64) (map[string]an
 	if err != nil {
 		return nil, err
 	}
+	var p Preferences
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+		p, err = readPreferences(ctx, tx, account)
+		return err
+	}); err != nil {
+		return nil, err
+	}
 	liked, disliked := traits(samples)
+	open := func(t trait) bool { return owned(p, t) }
+	liked, disliked = slices.DeleteFunc(liked, open), slices.DeleteFunc(disliked, open)
 	return map[string]any{"summary": "Learnt from your ratings", "liked": liked, "disliked": disliked, "samples": len(samples)}, nil
 }
 

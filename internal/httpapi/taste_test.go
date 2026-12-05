@@ -203,3 +203,102 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 		t.Fatalf("reset did not clear ranking: %+v", list)
 	}
 }
+
+func TestTasteProfileSteersLearning(t *testing.T) {
+	fakeFFmpeg(t)
+	upstream := httptest.NewServer(http.NotFoundHandler())
+	defer upstream.Close()
+	base := "/api/plugins/taste"
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"taste": taste.Plugin{}}, map[string]config.Plugin{
+		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
+	})
+	like := func(account int64, prompt string) {
+		t.Helper()
+		item, err := f.files.Ingest(t.Context(), "steer:"+prompt, media.Input{
+			Record: store.Media{AccountID: account, Kind: "image", MIME: "image/png", Prompt: prompt, Model: "fixture-image", Params: json.RawMessage("{}")},
+			Body:   io.NopCloser(strings.NewReader(prompt)),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.db.Verdict(t.Context(), account, item.ID, new("like")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	like(1, "misty forest lantern")
+	like(1, "clown circus tent")
+	type profile struct {
+		Preferences taste.Preferences
+		Learnt      struct {
+			Samples int
+			Liked   []struct{ Name, Kind string }
+		}
+	}
+	read := func() profile { return readJSON[profile](t, request(t, f, "GET", base+"/profile", "", nil, 200)) }
+	names := func(p profile) string {
+		var out []string
+		for _, l := range p.Learnt.Liked {
+			out = append(out, l.Kind+":"+l.Name)
+		}
+		return strings.Join(out, " ")
+	}
+	if p := read(); !p.Preferences.Areas.Dream.Taste || p.Preferences.Areas.Writing.Taste || !strings.Contains(names(p), "words:clown") || !strings.Contains(names(p), "models:fixture-image") {
+		t.Fatalf("wrong default profile: %+v", p)
+	}
+
+	for _, body := range []string{`{"areas":{"imagine":{"taste":true}}}`, `{"notes":"` + strings.Repeat("x", 2001) + `"}`,
+		`{"favourites":{"shapes":["wide"]}}`, `{"exclusions":["` + strings.Repeat("y", 81) + `"]}`, `{"unknown":1}`} {
+		request(t, f, "PATCH", base+"/profile", body, nil, 400).Body.Close()
+	}
+	p := readJSON[profile](t, request(t, f, "PATCH", base+"/profile",
+		`{"notes":" Warm palettes ","exclusions":["Clown","clown"," "],"favourites":{"words":["lantern"],"shapes":["0.666"],"tags":["Red Dress"]},
+		  "less":{"models":["fixture-image"]},"areas":{"dream":{"guidance":"Keep it calm"}}}`, nil, 200))
+	got := p.Preferences
+	if got.Notes != "Warm palettes" || len(got.Exclusions) != 1 || got.Favourites.Shapes[0] != "0.67" || got.Favourites.Tags[0] != "red dress" ||
+		got.Areas.Dream.Guidance != "Keep it calm" || !got.Areas.Dream.Taste {
+		t.Fatalf("preferences not cleaned and saved: %+v", got)
+	}
+	if n := names(p); strings.Contains(n, "clown") || strings.Contains(n, "lantern") || strings.Contains(n, "fixture-image") {
+		t.Fatalf("learnt kept marked or excluded traits: %s", n)
+	}
+
+	prompts, err := taste.Inspiration(t.Context(), f.db, 1, "dream")
+	if err != nil || len(prompts) != 1 || prompts[0] != "misty forest lantern\nKeep it calm" {
+		t.Fatalf("Dream inspiration ignored steering: %q %v", prompts, err)
+	}
+	steering, err := taste.SteeringFor(t.Context(), f.db, 1, "dream")
+	if err != nil || !strings.Contains(strings.Join(steering.Lines(), "\n"), "Never include these or anything equivalent: Clown") ||
+		!strings.Contains(steering.Learnt, "Likes ") {
+		t.Fatalf("wrong steering: %+v %v", steering, err)
+	}
+	request(t, f, "PATCH", base+"/profile", `{"areas":{"dream":{"taste":false}}}`, nil, 200).Body.Close()
+	if prompts, err := taste.Inspiration(t.Context(), f.db, 1, "dream"); err != nil || len(prompts) != 0 {
+		t.Fatalf("Dream used taste with its area off: %q %v", prompts, err)
+	}
+	if steering, err := taste.SteeringFor(t.Context(), f.db, 1, "dream"); err != nil || steering.Notes != "" || len(steering.Exclusions) != 1 {
+		t.Fatalf("an area off still needs its exclusions only: %+v %v", steering, err)
+	}
+
+	other, err := f.db.Account(t.Context(), "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	like(other.ID, "foreign lighthouse")
+	request(t, f, "POST", fmt.Sprintf("%s/accounts/%d/reset", base, other.ID), "", nil, 204).Body.Close()
+	request(t, f, "POST", base+"/accounts/999/reset", "", nil, 404).Body.Close()
+	if prompts, err := taste.Inspiration(t.Context(), f.db, other.ID, "dream"); err != nil || len(prompts) != 0 {
+		t.Fatalf("administrator reset kept the account's learning: %q %v", prompts, err)
+	}
+	if p := read(); p.Learnt.Samples != 2 {
+		t.Fatalf("resetting another account touched this one: %+v", p)
+	}
+
+	request(t, f, "POST", base+"/reset", "", nil, 204).Body.Close()
+	if p := read(); p.Learnt.Samples != 0 || p.Preferences.Notes != "Warm palettes" {
+		t.Fatalf("Reset Learnt lost preferences or kept learning: %+v", p)
+	}
+	request(t, f, "DELETE", base+"/profile", "", nil, 204).Body.Close()
+	if p := read(); p.Preferences.Notes != "" || len(p.Preferences.Exclusions) != 0 || !p.Preferences.Areas.Dream.Taste {
+		t.Fatalf("Clear Profile kept preferences: %+v", p)
+	}
+}

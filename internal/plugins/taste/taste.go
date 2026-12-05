@@ -69,7 +69,11 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "POST", Path: "/rank", Handler: s.rank},
 			{Method: "POST", Path: "/ratings", Handler: s.addRating},
 			{Method: "DELETE", Path: "/ratings/{id}", Handler: s.undoRating},
-			{Method: "DELETE", Path: "/profile", Handler: s.reset},
+			{Method: "GET", Path: "/profile", Handler: s.readProfile},
+			{Method: "PATCH", Path: "/profile", Handler: s.editProfile},
+			{Method: "POST", Path: "/reset", Handler: s.resetLearnt},
+			{Method: "DELETE", Path: "/profile", Handler: s.clearProfile},
+			{Method: "POST", Path: "/accounts/{id}/reset", Handler: s.resetOwner},
 		},
 	}, nil
 }

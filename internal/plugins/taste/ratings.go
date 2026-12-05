@@ -82,29 +82,6 @@ func (s *service) undoRating(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 }
 
-func (s *service) reset(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM taste_ratings WHERE account_id=?", a.ID); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM taste_work WHERE account_id=?", a.ID); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM taste_vectors WHERE account_id=?", a.ID); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO taste_resets VALUES (?, coalesce(
-			(SELECT seq FROM sqlite_sequence WHERE name='media_verdicts'), 0))
-			ON CONFLICT(account_id) DO UPDATE SET verdict_cursor=excluded.verdict_cursor`, a.ID)
-		return err
-	})
-	if respond(w, err) {
-		s.Publish(a.ID, "changed", map[string]string{"action": "reset"})
-		w.WriteHeader(204)
-	}
-}
-
 func respond(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:
@@ -154,7 +131,12 @@ func (s *service) training(ctx context.Context, account int64) ([]sample, error)
 			return err
 		}
 		legacy, err := legacySamples(ctx, tx, account)
+		if err != nil {
+			return err
+		}
 		samples = append(samples, legacy...)
+		p, err := readPreferences(ctx, tx, account)
+		steer(samples, p)
 		return err
 	})
 	return samples, err
