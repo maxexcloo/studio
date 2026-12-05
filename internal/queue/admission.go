@@ -172,6 +172,9 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 	if params == nil {
 		params = map[string]json.RawMessage{}
 	}
+	if err := plainReferences(job.Kind, params); err != nil {
+		return job, FieldError{"request.referenceIds", err}
+	}
 	if q.prepareHook != nil {
 		if err := q.prepareHook(ctx, a, job, params); err != nil {
 			return job, err
