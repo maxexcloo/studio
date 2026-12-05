@@ -1,5 +1,7 @@
 import {
   Gauge,
+  Star,
+  ZoomIn,
   Download,
   ArrowDownUp,
   ArrowUp,
@@ -65,6 +67,7 @@ export const icons: Record<IconName, LucideIcon> = {
   download: Download,
   disliked: ThumbsDown,
   dream: Moon,
+  favourite: Star,
   edit: Pencil,
   filter: ListFilter,
   flag: Flag,
@@ -97,6 +100,7 @@ export const icons: Record<IconName, LucideIcon> = {
   upload: Upload,
   vary: Copy,
   video: Film,
+  zoom: ZoomIn,
 };
 
 /** Icons drawn filled: the chosen rating. */

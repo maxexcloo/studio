@@ -10,45 +10,14 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { Menu } from "./Menu";
 import { Panel } from "./Sheet";
-import type { Action, ViewerItem, ViewerProps } from "./types";
+import type { ViewerProps } from "./types";
 import { usePhone } from "./useWide";
 import { Button } from "./web/button";
 import { PromptField, PromptSend } from "./web/prompt";
+import { IconAction, slide, Strip, ZoomMenu, zoomTo } from "./web/viewer-parts";
 
 /** Room PhotoSwipe leaves around the media: the title above, the measured dock below. */
 const TOP = 72;
-
-/** Videos play in the browser's own player, inset like images to clear the chrome. */
-const slide = (each: ViewerItem) =>
-  each.kind === "video"
-    ? {
-        html: `<div class="absolute inset-x-0 sm:inset-x-[72px] top-[72px] bottom-(--viewer-dock)"><video class="size-full object-contain" src="${each.src}" poster="${each.thumb}" controls autoplay loop playsinline></video></div>`,
-      }
-    : {
-        alt: each.title,
-        element: document.querySelector<HTMLElement>(`[data-zoom="${each.id}"]`) ?? undefined,
-        height: each.height,
-        msrc: each.thumb,
-        src: each.src,
-        width: each.width,
-      };
-
-/** The viewer has its own page, shown over the screen it was opened from. */
-function IconAction({ action }: { action: Action }) {
-  return (
-    <Button
-      aria-label={action.title}
-      aria-pressed={action.selected}
-      className={action.destructive ? "text-destructive" : undefined}
-      onClick={action.onPress}
-      size="icon"
-      title={action.title}
-      variant="ghost"
-    >
-      <Icon color="currentColor" name={action.icon ?? "more"} size={18} />
-    </Button>
-  );
-}
 
 export function Viewer({
   actions,
@@ -57,14 +26,19 @@ export function Viewer({
   index,
   items,
   iterate,
+  muted = false,
   onClose,
   onDetailsOpenChange,
   onIndexChange,
+  onMutedChange,
   onPrompt,
   onPromptChange,
+  playbackRef,
   prompt,
   promptFocusRequest,
+  strip: source,
   tools,
+  zoomRequest,
 }: ViewerProps) {
   const phone = usePhone();
   const stage = useRef<HTMLDivElement>(null);
@@ -75,10 +49,13 @@ export function Viewer({
   useEffect(() => {
     if (promptFocusRequest) field.current?.focus();
   }, [promptFocusRequest]);
-  const callbacks = useRef({ onClose, onIndexChange });
+  const callbacks = useRef({ muted, onClose, onIndexChange, onMutedChange, playbackRef });
   useEffect(() => {
-    callbacks.current = { onClose, onIndexChange };
+    callbacks.current = { muted, onClose, onIndexChange, onMutedChange, playbackRef };
   });
+  useEffect(() => {
+    if (zoomRequest) zoomTo(gallery.current, zoomRequest.level);
+  }, [zoomRequest]);
   const item = items[index];
   // PhotoSwipe owns the slides once open, built from the items it opened on.
   const [opening] = useState({ index, items });
@@ -92,7 +69,7 @@ export function Viewer({
       bgOpacity: 0,
       close: false,
       counter: false,
-      dataSource: opening.items.map(slide),
+      dataSource: opening.items.map((each) => slide(each, callbacks.current.muted)),
       index: opening.index,
       paddingFn: (viewport) => {
         const bottom = (dock.current?.offsetHeight ?? 0) + 12;
@@ -114,7 +91,24 @@ export function Viewer({
       if (target instanceof Element && target.closest('[role="menu"], input, textarea'))
         event.preventDefault();
     });
-    pswp.on("change", () => callbacks.current.onIndexChange(pswp.currIndex));
+    pswp.on("change", () => {
+      // Each video starts as the remembered choice, and Save Frame reads the shown one's time.
+      if (callbacks.current.playbackRef) callbacks.current.playbackRef.current = 0;
+      for (const video of stage.current?.querySelectorAll("video") ?? [])
+        video.muted = callbacks.current.muted;
+      callbacks.current.onIndexChange(pswp.currIndex);
+    });
+    const time = (event: Event) => {
+      const { playbackRef: clock } = callbacks.current;
+      if (clock && event.target instanceof HTMLVideoElement)
+        clock.current = event.target.currentTime;
+    };
+    const volume = (event: Event) => {
+      if (event.target instanceof HTMLVideoElement)
+        callbacks.current.onMutedChange?.(event.target.muted);
+    };
+    stage.current?.addEventListener("timeupdate", time, true);
+    stage.current?.addEventListener("volumechange", volume, true);
     pswp.on("destroy", () => !leaving && callbacks.current.onClose());
     pswp.init();
     gallery.current = pswp;
@@ -127,7 +121,10 @@ export function Viewer({
       pswp.updateSize(true);
     });
     if (dock.current) resized.observe(dock.current);
+    const host = stage.current;
     return () => {
+      host?.removeEventListener("timeupdate", time, true);
+      host?.removeEventListener("volumechange", volume, true);
       leaving = true;
       resized.disconnect();
       pswp.destroy();
@@ -154,6 +151,7 @@ export function Viewer({
             <p className="truncate text-xs text-muted-foreground tabular-nums">{item?.subtitle}</p>
           </div>
           <div className="flex-1" />
+          {item?.kind === "image" && <ZoomMenu pswp={gallery} />}
           <Button
             aria-label="Info"
             aria-pressed={detailsOpen}
@@ -200,25 +198,13 @@ export function Viewer({
           ref={dock}
           className="studio-chrome absolute inset-x-0 bottom-0 z-10 flex flex-col items-center gap-3 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pb-4"
         >
-          {items.length > 1 && (
-            <div
-              ref={strip}
-              className="flex max-w-full gap-1.5 overflow-x-auto px-2 py-1 [scrollbar-width:none]"
-            >
-              {items.map((each, at) => (
-                <button
-                  key={each.id}
-                  aria-current={at === index}
-                  aria-label={each.title}
-                  className="size-12 shrink-0 overflow-hidden rounded-lg opacity-70 transition-opacity duration-160 hover:opacity-100 aria-[current=true]:opacity-100 aria-[current=true]:ring-2 aria-[current=true]:ring-primary"
-                  onClick={() => gallery.current?.goTo(at)}
-                  type="button"
-                >
-                  <img alt="" className="size-full object-cover" src={each.thumb} />
-                </button>
-              ))}
-            </div>
-          )}
+          <Strip
+            current={index}
+            items={items}
+            onPick={(at) => gallery.current?.goTo(at)}
+            source={source}
+            strip={strip}
+          />
           <form
             className="glass w-full max-w-3xl rounded-2xl p-2 shadow-xl ring-1 ring-border"
             onSubmit={(event) => {

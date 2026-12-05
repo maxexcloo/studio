@@ -21,6 +21,7 @@ export const symbols: Record<IconName, SFSymbol> = {
   download: "arrow.down.circle",
   disliked: "hand.thumbsdown.fill",
   dream: "moon",
+  favourite: "star",
   edit: "pencil",
   filter: "line.3.horizontal.decrease",
   flag: "flag",
@@ -53,4 +54,5 @@ export const symbols: Record<IconName, SFSymbol> = {
   upload: "square.and.arrow.up.on.square",
   vary: "square.on.square",
   video: "video",
+  zoom: "plus.magnifyingglass",
 };

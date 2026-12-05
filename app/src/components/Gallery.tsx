@@ -24,6 +24,7 @@ import { useGallerySelection } from "@/components/gallerySelection";
 import { useGalleryViews } from "@/components/galleryViews";
 import { PromptDock } from "@/components/PromptDock";
 import { SetTile } from "@/components/SetTile";
+import { useTileActions } from "@/components/tileActions";
 import { UnfinishedWorkRow } from "@/components/UnfinishedWorkRow";
 import { byDate, filterOf, useSets, useTimeline } from "@/data/gallery";
 import { type Entry, entriesOf, sectionsOf } from "@/data/galleryEntries";
@@ -80,6 +81,7 @@ const showsFailed = (state: GalleryState) =>
 export default function Gallery() {
   const density = useDensity();
   const actions = useMediaActions();
+  const tileActions = useTileActions();
   const state = galleryStore.useValue();
   const query = useSettled(state.query);
   const filter = filterOf({ ...state, query });
@@ -250,7 +252,7 @@ export default function Gallery() {
           ) : (
             <MediaTile
               actions={[
-                ...actions.mediaActions(entry.item),
+                ...tileActions(entry.item),
                 ...(trash ? [] : [similarAction(entry.item.id)]),
               ]}
               badge={timeLabel(entry.createdAt)}

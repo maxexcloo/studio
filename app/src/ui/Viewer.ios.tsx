@@ -4,108 +4,30 @@
 // a set strip and a bottom toolbar led by the amber Iterate menu. Details open in a sheet.
 import { Image } from "expo-image";
 import { Stack } from "expo-router";
-import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useRef, useState } from "react";
 import {
   FlatList,
   Pressable,
-  ScrollView,
-  type ScrollViewInstance,
   StatusBar,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
-import { GestureDetector, useExclusiveGestures, useTapGesture } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { mediaSource } from "studio-web";
 
 import { colours, primary, type } from "@/theme";
 
 import { symbols } from "./icons";
-import { ZoomTarget } from "./LinkMenu";
 import { PromptBar } from "./PromptBar";
+import { Segmented } from "./Segmented";
 import { Sheet } from "./Sheet";
 import { ToolbarItems } from "./ToolbarItems";
 import type { ViewerItem, ViewerProps } from "./types";
+import { ViewerPage } from "./ViewerPage";
 
-const ZOOM = 3;
 const STRIP = 40;
-
-/** A video plays only while it is the current page, with the system's own controls. */
-function Video({ active, item }: { active: boolean; item: ViewerItem }) {
-  const { height, width } = useWindowDimensions();
-  const player = useVideoPlayer(mediaSource(item.src), (each) => {
-    each.loop = true;
-  });
-  useEffect(() => {
-    if (active) player.play();
-    else player.pause();
-  }, [active, player]);
-  return (
-    <VideoView contentFit="contain" nativeControls player={player} style={{ height, width }} />
-  );
-}
-
-function Page({
-  active,
-  item,
-  onTap,
-  zoomTarget,
-}: {
-  active: boolean;
-  item: ViewerItem;
-  onTap: () => void;
-  zoomTarget: boolean;
-}) {
-  const { height, width } = useWindowDimensions();
-  const scroll = useRef<ScrollViewInstance>(null);
-  const zoomed = useRef(false);
-  const doubleTap = useTapGesture({
-    numberOfTaps: 2,
-    onActivate: (event) => {
-      const scale = zoomed.current ? 1 : ZOOM;
-      const size = { height: height / scale, width: width / scale };
-      scroll.current?.scrollResponderZoomTo({
-        ...size,
-        animated: true,
-        x: zoomed.current ? 0 : event.x - size.width / 2,
-        y: zoomed.current ? 0 : event.y - size.height / 2,
-      });
-    },
-    runOnJS: true,
-  });
-  const singleTap = useTapGesture({ onActivate: onTap, runOnJS: true });
-  if (item.kind === "video") return <Video active={active} item={item} />;
-  const image = (
-    <Image
-      contentFit="contain"
-      placeholder={mediaSource(item.thumb)}
-      source={mediaSource(item.src)}
-      style={{ height, width }}
-    />
-  );
-  return (
-    <GestureDetector gesture={useExclusiveGestures(doubleTap, singleTap)}>
-      <ScrollView
-        ref={scroll}
-        bouncesZoom
-        centerContent
-        contentInsetAdjustmentBehavior="never"
-        maximumZoomScale={ZOOM}
-        minimumZoomScale={1}
-        onScroll={(event) => (zoomed.current = (event.nativeEvent.zoomScale ?? 1) > 1)}
-        scrollEventThrottle={64}
-        showsHorizontalScrollIndicator={false}
-        showsVerticalScrollIndicator={false}
-        style={{ height, width }}
-      >
-        {zoomTarget ? <ZoomTarget>{image}</ZoomTarget> : image}
-      </ScrollView>
-    </GestureDetector>
-  );
-}
 
 /**
  * The viewer measures its own safe area: under the native bottom toolbar, the bottom inset of a
@@ -126,12 +48,16 @@ function ViewerBody({
   index,
   items,
   iterate,
+  muted,
   onClose,
   onDetailsOpenChange,
   onIndexChange,
+  onMutedChange,
   onPrompt,
   onPromptChange,
+  playbackRef,
   prompt,
+  strip: source,
   tools,
 }: ViewerProps) {
   const { width } = useWindowDimensions();
@@ -191,10 +117,13 @@ function ViewerBody({
         }
         pagingEnabled
         renderItem={({ index: at, item: each }) => (
-          <Page
+          <ViewerPage
             active={at === index}
             item={each}
+            muted={muted}
+            onMutedChange={onMutedChange}
             onTap={() => setChrome(!chrome)}
+            playbackRef={playbackRef}
             zoomTarget={at === first}
           />
         )}
@@ -202,6 +131,16 @@ function ViewerBody({
         style={{ backgroundColor: chrome ? colours.background : "#000", flex: 1 }}
         windowSize={3}
       />
+      {chrome && source && (
+        <View
+          style={[
+            styles.source,
+            { bottom: insets.bottom + bar + (items.length > 1 ? STRIP + 8 : 0) },
+          ]}
+        >
+          <Segmented {...source} />
+        </View>
+      )}
       {chrome && items.length > 1 && (
         <FlatList
           ref={strip}
@@ -278,6 +217,7 @@ const styles = StyleSheet.create({
   current: { marginHorizontal: 4, opacity: 1, width: STRIP * 1.3 },
   meta: { ...type.footnote, color: colours.muted, textAlign: "center" },
   name: { ...type.headline, color: colours.text, textAlign: "center" },
+  source: { left: 16, position: "absolute", right: 16 },
   strip: { flexGrow: 0, left: 0, position: "absolute", right: 0 },
   thumb: { height: STRIP, opacity: 0.75, width: STRIP },
   title: { alignItems: "center", maxWidth: 240 },
