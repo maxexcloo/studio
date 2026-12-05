@@ -62,18 +62,13 @@ func (q *Queue) Resume() error {
 	if err != nil {
 		return err
 	}
-	pauses := map[int64]bool{}
 	for _, job := range jobs {
 		if job.Status == "queued" && q.providers[job.Kind] != nil {
-			paused, found := pauses[job.AccountID]
-			if !found {
-				paused, err = q.db.QueuePaused(q.ctx, job.AccountID)
-				if err != nil {
-					return err
-				}
-				pauses[job.AccountID] = paused
+			held, err := q.db.JobHeld(q.ctx, job.AccountID, job.GroupID)
+			if err != nil {
+				slog.Error("read queue hold; the job stays queued", "job", job.ID, "error", err)
 			}
-			if paused {
+			if held || err != nil {
 				continue
 			}
 		}
@@ -104,10 +99,7 @@ func (q *Queue) Create(ctx context.Context, job store.Job) (store.Job, error) {
 	}
 	q.creating.Lock()
 	defer q.creating.Unlock()
-	paused, err := q.db.QueuePaused(ctx, job.AccountID)
-	if err != nil {
-		return job, err
-	}
+	var err error
 	if provider, ok := q.providers[job.Kind].(AccountProvider); ok {
 		job, err = q.db.CreateAdmittedJob(ctx, job, provider.Admit)
 	} else {
@@ -116,7 +108,7 @@ func (q *Queue) Create(ctx context.Context, job store.Job) (store.Job, error) {
 	if err != nil {
 		return job, err
 	}
-	q.dispatch(job, paused)
+	q.dispatch(ctx, job)
 	return job, nil
 }
 
@@ -300,6 +292,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	if err == nil {
 		active.job = job
 		q.hub.Publish(job.AccountID, "job.done", job)
+		q.settled(job)
 		return nil
 	}
 	if q.ctx.Err() != nil {
@@ -340,7 +333,17 @@ func (q *Queue) update(active *run, job store.Job, event string) error {
 	if event != "" {
 		q.hub.Publish(job.AccountID, event, updated)
 	}
+	if updated.Status == "failed" || updated.Status == "cancelled" {
+		q.settled(updated)
+	}
 	return nil
+}
+
+// settled drops the job's group pause once the whole group has finished.
+func (q *Queue) settled(job store.Job) {
+	if err := q.db.ClearGroupHold(context.WithoutCancel(q.ctx), job.AccountID, job.GroupID); err != nil {
+		slog.Error("clear a finished group's pause", "group", job.GroupID, "error", err)
+	}
 }
 
 func wait(ctx context.Context, delay time.Duration) error {

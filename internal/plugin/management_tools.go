@@ -65,7 +65,7 @@ func (s Services) controlJobs(ctx context.Context, a store.Account, raw json.Raw
 	case "cancel_waiting":
 		return s.Queue.CancelWaiting(ctx, a.ID)
 	case "clear_failed":
-		n, err := s.Store.ArchiveFailed(ctx, a.ID)
+		n, err := s.Store.ArchiveFailed(ctx, a.ID, 0)
 		if err == nil {
 			s.PublishCore(a.ID, "queue.cleared", map[string]int64{"cleared": n})
 		}

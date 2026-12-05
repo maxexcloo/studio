@@ -76,9 +76,11 @@ export const submitMutation = (client: QueryClient) =>
     },
     onMutate: (job) => {
       const now = Date.now();
+      const id = --placeholders;
       const placeholder: StoreJob = {
         createdAt: now,
-        id: --placeholders,
+        groupId: id,
+        id,
         kind: job.kind,
         model: job.model,
         ...(job.parentId ? { parentId: job.parentId } : {}),

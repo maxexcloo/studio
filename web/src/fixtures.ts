@@ -28,6 +28,7 @@ export const media = (id: number, extra: Partial<StoreMedia> = {}): StoreMedia =
 
 export const job = (id: number, extra: Partial<StoreJob> = {}): StoreJob => ({
   createdAt: id,
+  groupId: id,
   id,
   kind: "image",
   model: "fixture",

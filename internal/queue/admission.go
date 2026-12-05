@@ -53,11 +53,7 @@ func (q *Queue) AdmitBatch(ctx context.Context, a store.Account, jobs []store.Jo
 	}
 	q.creating.Lock()
 	defer q.creating.Unlock()
-	paused, err := q.db.QueuePaused(ctx, a.ID)
-	if err != nil {
-		return err
-	}
-	saved, err := q.db.CreateJobBatch(ctx, jobs, func(ctx context.Context, tx *sql.Tx, saved []store.Job) error {
+	saved, err := q.db.CreateJobBatch(ctx, jobs, link != nil, func(ctx context.Context, tx *sql.Tx, saved []store.Job) error {
 		for _, job := range saved {
 			if provider, ok := q.providers[job.Kind].(AccountProvider); ok {
 				if err := provider.Admit(ctx, tx, job); err != nil {
@@ -75,7 +71,7 @@ func (q *Queue) AdmitBatch(ctx context.Context, a store.Account, jobs []store.Jo
 	}
 	copy(jobs, saved)
 	for _, job := range saved {
-		q.dispatch(job, paused)
+		q.dispatch(ctx, job)
 	}
 	return nil
 }

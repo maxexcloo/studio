@@ -204,6 +204,14 @@ export interface StudioRoutes {
     response: Record<string, number> | null;
     transport: "json";
   };
+  "DELETE /api/queue/groups/{group}/failed": {
+    params: { "group": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Record<string, number> | null;
+    transport: "json";
+  };
   "DELETE /api/reference-assets/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -310,7 +318,7 @@ export interface StudioRoutes {
   };
   "GET /api/jobs": {
     params: Record<string, never>;
-    query: { "cursor"?: string; "limit"?: string; };
+    query: { "cursor"?: string; "limit"?: string; "status"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "items": Array<StoreJob> | null; "nextCursor"?: string; };
@@ -1516,12 +1524,76 @@ export interface StudioRoutes {
     response: StorePushDevice;
     transport: "json";
   };
+  "POST /api/queue/cancel": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiJobSelectionInput;
+    response: Array<StoreJob> | null;
+    transport: "json";
+  };
   "POST /api/queue/cancel-waiting": {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
     response: Array<StoreJob> | null;
+    transport: "json";
+  };
+  "POST /api/queue/groups/{group}/cancel": {
+    params: { "group": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<StoreJob> | null;
+    transport: "json";
+  };
+  "POST /api/queue/groups/{group}/cancel-waiting": {
+    params: { "group": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<StoreJob> | null;
+    transport: "json";
+  };
+  "POST /api/queue/groups/{group}/pause": {
+    params: { "group": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: StoreQueueState;
+    transport: "json";
+  };
+  "POST /api/queue/groups/{group}/resume": {
+    params: { "group": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: StoreQueueState;
+    transport: "json";
+  };
+  "POST /api/queue/groups/{group}/retry-failed": {
+    params: { "group": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<QueueRetryOutcome> | null;
+    transport: "json";
+  };
+  "POST /api/queue/retry": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiJobSelectionInput;
+    response: Array<QueueRetryOutcome> | null;
+    transport: "json";
+  };
+  "POST /api/queue/retry-failed": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<QueueRetryOutcome> | null;
     transport: "json";
   };
   "POST /api/reference-assets/from-gallery": {
@@ -1602,6 +1674,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "model": string; "uncensored": boolean; };
     response: void;
+    transport: "json";
+  };
+  "PUT /api/admin/queue": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "paused": boolean; };
+    response: StoreQueueState;
     transport: "json";
   };
   "PUT /api/gallery/collections/{collection}": {
@@ -1923,9 +2003,13 @@ export type DreamWeeklyCount = { "created": number; "decided": number; "kept": n
 
 export type HttpapiBulkResult = { "error"?: string; "id": number; };
 
+export type HttpapiCloudUsage = { "limit": number; "resetsAt": string; "used": number; };
+
+export type HttpapiJobSelectionInput = { "ids": Array<number> | null; };
+
 export type HttpapiMediaSelectionInput = { "ids": Array<number> | null; };
 
-export type HttpapiServiceDiagnostic = { "id": string; "models": number; "state": string; };
+export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "models": number; "queued": number; "resident": number; "running": number; "state": string; "usage"?: HttpapiCloudUsage; };
 
 export type HttpapiUploadResult = { "error"?: string; "media"?: StoreMedia; "name": string; };
 
@@ -1961,6 +2045,8 @@ export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "
 
 export type QueueCapabilities = { "audio"?: boolean; "kind"?: string; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; };
 
+export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
+
 export type RadianceAdapterAction = { "action": string; "in_flight"?: number; "lora_name": string; };
 
 export type RadianceChatCall = { "function": RadianceChatFunction; "id": string; "type": string; };
@@ -1995,7 +2081,7 @@ export type StoreGroup = { "allModels": boolean; "features": Record<string, bool
 
 export type StoreGroupInput = { "allModels": boolean; "features": Record<string, boolean> | null; "id": string; "models": Array<string> | null; "name": string; };
 
-export type StoreJob = { "createdAt": number; "error"?: string; "id": number; "kind": string; "model": string; "parentId"?: number; "progress": number; "prompt"?: string; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "resultIds": Array<number> | null; "retryable": boolean; "setId"?: string; "status": string; "updatedAt": number; };
+export type StoreJob = { "createdAt": number; "error"?: string; "groupId": number; "id": number; "kind": string; "model": string; "parentId"?: number; "progress": number; "prompt"?: string; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "resultIds": Array<number> | null; "retryable": boolean; "setId"?: string; "status": string; "updatedAt": number; };
 
 export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number; "seconds"?: string; "seed"?: string; "size"?: string; "steps"?: number; };
 
@@ -2015,7 +2101,7 @@ export type StorePushPreferences = { "dreamPaused": boolean; "dreamQuota": boole
 
 export type StorePushPreferencesInput = { "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
 
-export type StoreQueueState = { "failed": number; "paused": boolean; "queued": number; "running": number; };
+export type StoreQueueState = { "failed": number; "held": boolean; "heldGroups": Array<number> | null; "paused": boolean; "queued": number; "running": number; };
 
 export type StoreSchemaVersions = { "plugins": Record<string, number> | null; "store": number; };
 

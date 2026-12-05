@@ -1,0 +1,118 @@
+package httpapi_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
+	fakeFFmpeg(t)
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	events := stream(t, f, "")
+
+	request(t, f, "PUT", "/api/admin/queue", `{"paused":true}`, nil, 200).Body.Close()
+	state := readJSON[store.QueueState](t, request(t, f, "GET", "/api/queue", "", nil, 200))
+	if !state.Held || state.Paused {
+		t.Fatalf("hold not reported apart from the account pause: %+v", state)
+	}
+	// Radiance refuses an unknown model, so the job fails without making media.
+	failing := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"missing","request":{"prompt":"a gum tree"}}`, nil, 202))
+	if failing.Status != "queued" || failing.GroupID != failing.ID {
+		t.Fatalf("held job started or has no group: %+v", failing)
+	}
+	group := fmt.Sprint("/api/queue/groups/", failing.GroupID)
+	state = readJSON[store.QueueState](t, request(t, f, "POST", group+"/pause", "", nil, 200))
+	if len(state.HeldGroups) != 1 || state.HeldGroups[0] != failing.GroupID {
+		t.Fatalf("group pause not reported: %+v", state)
+	}
+	request(t, f, "POST", "/api/queue/groups/999999/pause", "", nil, 404).Body.Close()
+	request(t, f, "PUT", "/api/admin/queue", `{"paused":false}`, nil, 200).Body.Close()
+	if job := readJSON[store.Job](t, request(t, f, "GET", fmt.Sprint("/api/jobs/", failing.ID), "", nil, 200)); job.Status != "queued" {
+		t.Fatalf("paused group ran when the hold lifted: %+v", job)
+	}
+	request(t, f, "POST", group+"/resume", "", nil, 200).Body.Close()
+	eventOf(t, events, "job.failed")
+
+	failed := readJSON[pages[store.Job]](t, request(t, f, "GET", "/api/jobs?status=failed", "", nil, 200))
+	if len(failed.Items) != 1 || failed.Items[0].ID != failing.ID {
+		t.Fatalf("failed filter wrong: %+v", failed)
+	}
+	request(t, f, "GET", "/api/jobs?status=broken", "", nil, 400).Body.Close()
+	outcomes := readJSON[[]queue.RetryOutcome](t, request(t, f, "POST", "/api/queue/retry", fmt.Sprintf(`{"ids":[%d,999999]}`, failing.ID), nil, 202))
+	if len(outcomes) != 2 || outcomes[0].Job == nil || outcomes[0].Job.GroupID != failing.GroupID || outcomes[1].Error != "Job not found" {
+		t.Fatalf("retry outcomes wrong: %+v", outcomes)
+	}
+	eventOf(t, events, "job.failed")
+	failed = readJSON[pages[store.Job]](t, request(t, f, "GET", "/api/jobs?status=failed", "", nil, 200))
+	if len(failed.Items) != 1 || failed.Items[0].ID != outcomes[0].Job.ID {
+		t.Fatalf("retried original still listed: %+v", failed)
+	}
+	outcomes = readJSON[[]queue.RetryOutcome](t, request(t, f, "POST", group+"/retry-failed", "", nil, 202))
+	if len(outcomes) != 1 || outcomes[0].Job == nil {
+		t.Fatalf("group retry wrong: %+v", outcomes)
+	}
+	eventOf(t, events, "job.failed")
+	cleared := readJSON[map[string]int64](t, request(t, f, "DELETE", group+"/failed", "", nil, 200))
+	if cleared["cleared"] != 1 {
+		t.Fatalf("group clear wrong: %+v", cleared)
+	}
+	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
+	waiting := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"missing","request":{"prompt":"a wattle"}}`, nil, 202))
+	stopped := readJSON[[]store.Job](t, request(t, f, "POST", "/api/queue/cancel", fmt.Sprintf(`{"ids":[%d]}`, waiting.ID), nil, 200))
+	if len(stopped) != 1 || stopped[0].Status != "cancelled" {
+		t.Fatalf("bulk cancel wrong: %+v", stopped)
+	}
+
+	var items []store.Media
+	for _, kind := range []string{"image", "video"} {
+		item, err := f.files.Ingest(t.Context(), "fixture-"+kind, media.Input{Record: store.Media{AccountID: 1, Kind: kind, MIME: kind + "/fixture",
+			Params: json.RawMessage("{}")}, Body: io.NopCloser(strings.NewReader("fixture media"))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		items = append(items, item)
+	}
+	ids := fmt.Sprintf(`[%d,%d]`, items[0].ID, items[1].ID)
+	type result struct {
+		ID    int64
+		Error string
+	}
+	liked := readJSON[[]result](t, request(t, f, "POST", "/api/media/bulk", `{"action":"dislike","ids":`+ids+`}`, nil, 200))
+	if len(liked) != 2 || liked[0].Error != "" || liked[1].Error != "" {
+		t.Fatalf("bulk dislike failed: %+v", liked)
+	}
+	if item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", items[1].ID), "", nil, 200)); item.Verdict != "dislike" {
+		t.Fatalf("verdict not saved: %+v", item)
+	}
+	refs := readJSON[[]result](t, request(t, f, "POST", "/api/media/bulk", `{"action":"reference","ids":`+ids+`}`, nil, 200))
+	if refs[0].Error != "" || refs[1].Error == "" {
+		t.Fatalf("bulk reference should take only the image: %+v", refs)
+	}
+	saved := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/reference-assets", "", nil, 200))
+	if len(saved.Items) != 1 || saved.Items[0].ID != items[0].ID {
+		t.Fatalf("references wrong: %+v", saved)
+	}
+	request(t, f, "POST", "/api/reference-assets/from-gallery", fmt.Sprintf(`{"mediaId":%d}`, items[1].ID), nil, 422).Body.Close()
+	request(t, f, "POST", "/api/reference-assets/from-gallery", `{"mediaId":999999}`, nil, 404).Body.Close()
+
+	type row struct {
+		ID                                        string
+		State                                     string
+		Models, Resident, Failed, Queued, Running int
+	}
+	rows := readJSON[[]row](t, request(t, f, "GET", "/api/services/status", "", nil, 200))
+	if rows[0].ID != "images" || rows[0].State != "ready" || rows[0].Resident != 1 || rows[3].State != "disabled" {
+		t.Fatalf("service rows wrong: %+v", rows)
+	}
+}

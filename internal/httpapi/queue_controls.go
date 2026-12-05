@@ -40,11 +40,144 @@ func (a API) cancelWaiting(w http.ResponseWriter, r *http.Request, session auth.
 }
 
 func (a API) clearFailed(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, err := a.DB.ArchiveFailed(r.Context(), session.Account.ID)
+	a.archiveFailed(w, r, session.Account.ID, 0)
+}
+
+func (a API) archiveFailed(w http.ResponseWriter, r *http.Request, account, group int64) {
+	n, err := a.DB.ArchiveFailed(r.Context(), account, group)
 	if lookup(w, err) {
 		data := map[string]int64{"cleared": n}
-		a.Events.Publish(session.Account.ID, "queue.cleared", data)
+		a.Events.Publish(account, "queue.cleared", data)
 		send(w, 200, data)
+	}
+}
+
+func groupID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	n, err := positive(r.PathValue("group"))
+	if err != nil {
+		problem(w, http.StatusNotFound, "Job group not found")
+	}
+	return n, err == nil
+}
+
+func (a API) pauseGroup(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	a.holdGroup(w, r, session, true)
+}
+
+func (a API) resumeGroup(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	a.holdGroup(w, r, session, false)
+}
+
+func (a API) holdGroup(w http.ResponseWriter, r *http.Request, session auth.Session, paused bool) {
+	group, ok := groupID(w, r)
+	if !ok {
+		return
+	}
+	state, err := a.Queue.PauseGroup(r.Context(), session.Account.ID, group, paused)
+	if lookup(w, err) {
+		send(w, 200, state)
+	}
+}
+
+func (a API) cancelGroup(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	a.stopGroup(w, r, session, false)
+}
+
+func (a API) cancelWaitingGroup(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	a.stopGroup(w, r, session, true)
+}
+
+func (a API) stopGroup(w http.ResponseWriter, r *http.Request, session auth.Session, waitingOnly bool) {
+	group, ok := groupID(w, r)
+	if !ok {
+		return
+	}
+	jobs, err := a.Queue.CancelGroup(r.Context(), session.Account.ID, group, waitingOnly)
+	if lookup(w, err) {
+		send(w, 200, jobs)
+	}
+}
+
+func (a API) retryFailedGroup(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	group, ok := groupID(w, r)
+	if !ok {
+		return
+	}
+	outcomes, err := a.Queue.RetryFailed(r.Context(), session.Account, group)
+	if lookup(w, err) {
+		send(w, 202, outcomes)
+	}
+}
+
+func (a API) clearFailedGroup(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	group, ok := groupID(w, r)
+	if ok {
+		a.archiveFailed(w, r, session.Account.ID, group)
+	}
+}
+
+type jobSelection struct {
+	IDs []int64 `json:"ids"`
+}
+
+func (a API) selectedJobs(w http.ResponseWriter, r *http.Request) ([]int64, bool) {
+	var form jobSelection
+	if !decode(w, r, &form) {
+		return nil, false
+	}
+	if !store.ValidSelection(form.IDs) {
+		problem(w, 400, "Choose up to 100 unique job IDs")
+		return nil, false
+	}
+	return form.IDs, true
+}
+
+func (a API) retryJobs(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	ids, ok := a.selectedJobs(w, r)
+	if !ok {
+		return
+	}
+	outcomes, err := a.Queue.RetryEach(r.Context(), session.Account, ids)
+	if lookup(w, err) {
+		send(w, 202, outcomes)
+	}
+}
+
+func (a API) retryFailed(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	outcomes, err := a.Queue.RetryFailed(r.Context(), session.Account, 0)
+	if lookup(w, err) {
+		send(w, 202, outcomes)
+	}
+}
+
+func (a API) cancelJobs(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	ids, ok := a.selectedJobs(w, r)
+	if !ok {
+		return
+	}
+	jobs, err := a.Queue.CancelEach(r.Context(), session.Account.ID, ids)
+	if lookup(w, err) {
+		send(w, 200, jobs)
+	}
+}
+
+func (a API) holdQueue(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	if session.Account.Role != store.Administrator {
+		adminResult(w, store.ErrForbidden)
+		return
+	}
+	var form struct {
+		Paused bool `json:"paused"`
+	}
+	if !decode(w, r, &form) {
+		return
+	}
+	if !lookup(w, a.Queue.Hold(r.Context(), form.Paused)) {
+		return
+	}
+	state, err := a.DB.QueueState(r.Context(), session.Account.ID)
+	if lookup(w, err) {
+		send(w, 200, state)
 	}
 }
 

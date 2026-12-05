@@ -12,7 +12,9 @@ import (
 )
 
 type Model struct {
-	ID           string `json:"id"`
+	ID string `json:"id"`
+	// State is the model's place in Radiance's router: cold, loading, resident, closing, failed or parked.
+	State        string `json:"state"`
 	Capabilities struct {
 		Image           bool     `json:"image_generation"`
 		ImageEdit       bool     `json:"image_edit"`

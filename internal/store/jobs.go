@@ -8,8 +8,10 @@ import (
 )
 
 type Job struct {
-	ResultSet      string             `json:"setId,omitempty"`
-	QueuePosition  int                `json:"queuePosition"`
+	ResultSet     string `json:"setId,omitempty"`
+	QueuePosition int    `json:"queuePosition"`
+	// GroupID joins jobs admitted together; a lone job is its own group.
+	GroupID        int64              `json:"groupId"`
 	StagedSet      string             `json:"-"`
 	Retryable      bool               `json:"retryable"`
 	ID             int64              `json:"id"`
@@ -39,7 +41,7 @@ type JobRequestSummary struct {
 }
 
 const jobPrefix = "id, account_id, kind, model, "
-const jobFields = ", parent_id, status, progress, error, radiance_id, result_ids, created_at, updated_at, staged_set, queue_position, result_set, status IN ('failed','cancelled') AND NOT linked"
+const jobFields = ", parent_id, status, progress, error, radiance_id, result_ids, created_at, updated_at, staged_set, queue_position, result_set, status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id)"
 const requestSummary = `, coalesce(CASE WHEN json_type(request,'$.prompt')='text' THEN substr(request->>'$.prompt',1,4096) END,''),
 	json_object(
 		'size', CASE WHEN json_type(request,'$.size')='text' THEN substr(request->>'$.size',1,32) END,
@@ -57,7 +59,7 @@ func scanJob(row scanner) (Job, error) {
 	var j Job
 	var request, results, summary string
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Model, &request, &j.ParentID, &j.Status,
-		&j.Progress, &j.Error, &j.RadianceID, &results, &j.CreatedAt, &j.UpdatedAt, &j.StagedSet, &j.QueuePosition, &j.ResultSet, &j.Retryable, &j.Prompt, &summary)
+		&j.Progress, &j.Error, &j.RadianceID, &results, &j.CreatedAt, &j.UpdatedAt, &j.StagedSet, &j.QueuePosition, &j.ResultSet, &j.Retryable, &j.GroupID, &j.Prompt, &summary)
 	j.Request = json.RawMessage(request)
 	if err == nil {
 		err = json.Unmarshal([]byte(results), &j.ResultIDs)
@@ -86,19 +88,24 @@ func (s *Store) CreateAdmittedJob(ctx context.Context, j Job, admit func(context
 	return saved, err
 }
 
-func (s *Store) CreateJobBatch(ctx context.Context, jobs []Job, link func(context.Context, *sql.Tx, []Job) error) ([]Job, error) {
+// CreateJobBatch saves jobs as one group. Linked jobs belong to a Dream card or comparison,
+// which runs them again itself.
+func (s *Store) CreateJobBatch(ctx context.Context, jobs []Job, linked bool, admit func(context.Context, *sql.Tx, []Job) error) ([]Job, error) {
 	saved := make([]Job, 0, len(jobs))
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		now := time.Now().UnixMilli()
-		for _, job := range jobs {
+		for i, job := range jobs {
 			job.CreatedAt = now
-			result, err := insertJob(ctx, tx, job, link != nil)
+			if i > 0 && job.GroupID == 0 {
+				job.GroupID = saved[0].GroupID
+			}
+			result, err := insertJob(ctx, tx, job, linked)
 			if err != nil {
 				return err
 			}
 			saved = append(saved, result)
 		}
-		return link(ctx, tx, saved)
+		return admit(ctx, tx, saved)
 	})
 	return saved, err
 }
@@ -111,10 +118,10 @@ func insertJob(ctx context.Context, writer interface {
 		now = time.Now().UnixMilli()
 	}
 	return scanJob(writer.QueryRowContext(ctx, `
-		INSERT INTO jobs (account_id, kind, model, request, parent_id, status, created_at, updated_at, staged_set, result_set, linked)
-		SELECT ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?
+		INSERT INTO jobs (account_id, kind, model, request, parent_id, status, created_at, updated_at, staged_set, result_set, linked, group_id)
+		SELECT ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, nullif(?, 0)
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)
-		RETURNING `+jobColumns, j.AccountID, j.Kind, j.Model, string(j.Request), j.ParentID, now, now, j.StagedSet, j.ResultSet, linked,
+		RETURNING `+jobColumns, j.AccountID, j.Kind, j.Model, string(j.Request), j.ParentID, now, now, j.StagedSet, j.ResultSet, linked, j.GroupID,
 		j.ParentID, j.ParentID, j.AccountID))
 }
 
@@ -122,8 +129,15 @@ func (s *Store) Job(ctx context.Context, account, id int64) (Job, error) {
 	return scanJob(s.read.QueryRowContext(ctx, "SELECT "+jobSummaryColumns+" FROM jobs WHERE account_id = ? AND id = ?", account, id))
 }
 
-func (s *Store) ListJobs(ctx context.Context, account, before int64, limit int) ([]Job, error) {
-	return s.jobs(ctx, jobSummaryColumns, "WHERE account_id = ? AND id < ? AND archived_at IS NULL ORDER BY id DESC LIMIT ?", account, before, limit)
+// ListJobs lists unarchived jobs, newest first, optionally only those with the given statuses.
+func (s *Store) ListJobs(ctx context.Context, account, before int64, limit int, statuses ...string) ([]Job, error) {
+	wanted, err := json.Marshal(statuses)
+	if err != nil {
+		return nil, err
+	}
+	return s.jobs(ctx, jobSummaryColumns, `WHERE account_id = ? AND id < ? AND archived_at IS NULL
+		AND (json_array_length(?) = 0 OR status IN (SELECT value FROM json_each(?))) ORDER BY id DESC LIMIT ?`,
+		account, before, string(wanted), string(wanted), limit)
 }
 
 func (s *Store) Unfinished(ctx context.Context) ([]Job, error) {

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"crypto/rand"
+	"errors"
 	"io"
 	"math"
 	"net/http"
@@ -97,6 +98,10 @@ func (a API) uploadReference(w http.ResponseWriter, r *http.Request, session aut
 
 func (a API) saveReference(w http.ResponseWriter, r *http.Request, account, n int64) {
 	item, err := a.DB.AddReference(r.Context(), account, n)
+	if errors.Is(err, store.ErrNotImage) {
+		problem(w, 422, "Choose an image as a reference")
+		return
+	}
 	if lookup(w, err) {
 		a.Events.Publish(account, "reference.saved", item)
 		send(w, 201, item)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -80,7 +81,17 @@ func (a API) listJobs(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	if !ok {
 		return
 	}
-	jobs, err := a.DB.ListJobs(r.Context(), session.Account.ID, before, limit+1)
+	var statuses []string
+	if raw := r.URL.Query().Get("status"); raw != "" {
+		statuses = strings.Split(raw, ",")
+		for _, status := range statuses {
+			if !slices.Contains([]string{"queued", "running", "cancelling", "done", "failed", "cancelled"}, status) {
+				problem(w, http.StatusBadRequest, "Unknown job status")
+				return
+			}
+		}
+	}
+	jobs, err := a.DB.ListJobs(r.Context(), session.Account.ID, before, limit+1, statuses...)
 	if lookup(w, err) {
 		page(w, jobs, limit, func(job store.Job) int64 { return job.ID })
 	}
