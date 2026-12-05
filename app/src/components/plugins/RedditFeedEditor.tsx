@@ -3,20 +3,12 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 
-import { feedId, subredditsOf, useAvailability, useFeeds } from "@/data/reddit";
+import { AVAILABILITY, feedId, subredditsOf, useAvailability, useFeeds } from "@/data/reddit";
 import { useSettled } from "@/data/settled";
 import { confirm } from "@/ui/feedback";
-import type { Field, FormSection, Tone } from "@/ui/types";
+import type { Field, FormSection } from "@/ui/types";
 
 import { Editor } from "../admin/Editor";
-
-const STATES: Record<string, [string, Tone]> = {
-  available: ["Available", "ok"],
-  banned: ["Banned", "bad"],
-  private: ["Private", "bad"],
-  restricted: ["Restricted", "warn"],
-  unknown: ["Unknown", "warn"],
-};
 
 type Draft = { mode: "subreddits" | "user"; name: string; subreddits: string; user: string };
 
@@ -113,8 +105,14 @@ export default function RedditFeedEditor() {
       ? [
           {
             fields: statuses.map(({ name, status }): Field => {
-              const [label, tone] = STATES[status ?? ""] ?? ["Checking", undefined];
-              return { id: name, kind: "value", label: `r/${name}`, tone, value: label };
+              const state = status && AVAILABILITY[status];
+              return {
+                id: name,
+                kind: "value",
+                label: `r/${name}`,
+                tone: state?.tone,
+                value: state?.label ?? "Checking",
+              };
             }),
             id: "availability",
             title: "Availability",

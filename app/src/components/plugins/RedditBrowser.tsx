@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Linking, ScrollView, StyleSheet, View } from "react-native";
 
 import {
+  AVAILABILITY,
   coverOf,
   feedId,
   periodApplies,
@@ -41,11 +42,6 @@ const PERIODS: [string, string][] = [
   ["all", "All Time"],
 ];
 const title = (word: string) => word[0]!.toUpperCase() + word.slice(1);
-const STATUS: Record<string, string> = {
-  banned: "is banned",
-  private: "is private",
-  restricted: "is restricted",
-};
 
 export default function RedditBrowser() {
   const feeds = useFeeds();
@@ -146,9 +142,9 @@ export default function RedditBrowser() {
           <Menu key={index} {...chip} />
         ))}
       </ScrollView>
-      {subreddit && status && STATUS[status] && (
+      {subreddit && status && AVAILABILITY[status].reason && (
         <Caption
-          text={`r/${subreddit} ${STATUS[status]}, so Reddit shows nothing from it.`}
+          text={`r/${subreddit} ${AVAILABILITY[status].reason}, so Reddit shows nothing from it.`}
           tone="danger"
         />
       )}

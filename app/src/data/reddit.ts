@@ -9,7 +9,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { api, useStudioEvent } from "studio-web";
-import type { RedditFeed, RedditPost } from "studio-web/types";
+import type { RedditFeed, RedditPost, RedditSubredditState } from "studio-web/types";
 
 export type { RedditFeed, RedditPost };
 
@@ -163,3 +163,24 @@ export const coverOf = (post: RedditPost) =>
 /** Recreate takes a post with exactly one image. */
 export const recreatable = (post: RedditPost) =>
   post.media?.length === 1 && post.media[0]?.kind === "image";
+
+/** How each subreddit state reads: a label and status dot, and why browsing shows nothing. */
+export const AVAILABILITY: Record<
+  RedditSubredditState,
+  { label: string; reason?: string; tone: "bad" | "ok" | "warn" }
+> = {
+  available: { label: "Available", tone: "ok" },
+  banned: { label: "Banned", reason: "is banned", tone: "bad" },
+  missing: { label: "Not Found", reason: "doesn't exist", tone: "bad" },
+  private: { label: "Private", reason: "is private", tone: "bad" },
+  quarantined: { label: "Quarantined", reason: "is quarantined", tone: "warn" },
+  "rate-limited": { label: "Rate Limited", reason: "is rate limited by Reddit", tone: "warn" },
+  restricted: { label: "Restricted", reason: "is restricted", tone: "warn" },
+  unauthorised: {
+    label: "Not Authorised",
+    reason: "needs Reddit access Studio lacks",
+    tone: "bad",
+  },
+  unavailable: { label: "Unavailable", reason: "is unavailable", tone: "bad" },
+  unknown: { label: "Unknown", tone: "warn" },
+};
