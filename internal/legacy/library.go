@@ -50,8 +50,17 @@ func (i *importer) library(ctx context.Context, hasPresets bool) ([]library.Entr
 	if i.dry {
 		return records, nil
 	}
-	return records, library.Import(ctx, i.db, records)
+	var changed []library.Entry
+	for _, e := range records {
+		if i.changed("library", libraryKey(e.Owner, e.Kind, e.ID), rowHash(e.Name, e.Description, string(e.Data), e.Uncensored)) {
+			changed = append(changed, e)
+		}
+	}
+	return records, library.Import(ctx, i.db, changed)
 }
+
+// libraryKey matches the hash key prune derives from library_items.
+func libraryKey(owner int64, kind, id string) string { return fmt.Sprintf("%d:%s:%s", owner, kind, id) }
 
 func (i *importer) people(ctx context.Context) ([]library.Entry, error) {
 	hashed := map[string]string{"": ""}

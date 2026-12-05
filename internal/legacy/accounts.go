@@ -12,10 +12,10 @@ import (
 )
 
 // importAccounts also counts Studio accounts whose legacy account is gone; it leaves them as they are.
-func importAccounts(ctx context.Context, db *store.Store, data legacyAccounts, local bool) (map[string]int64, int, error) {
+func (i *importer) importAccounts(ctx context.Context, data legacyAccounts, local bool) (map[string]int64, int, error) {
 	owners := map[string]int64{}
 	var gone int
-	err := db.Write(ctx, func(tx *sql.Tx) error {
+	err := i.db.Write(ctx, func(tx *sql.Tx) error {
 		for id, g := range data.Profiles {
 			if id == "" {
 				continue
@@ -26,6 +26,9 @@ func importAccounts(ctx context.Context, db *store.Store, data legacyAccounts, l
 			}
 			models, _ := json.Marshal(g.GenerationProfiles)
 			flags, _ := json.Marshal(features)
+			if !i.changed("group", id, rowHash(g.Name, string(models), g.AllModels, string(flags))) {
+				continue
+			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO account_groups VALUES (?,?,?,?,?)
 				ON CONFLICT(id) DO UPDATE SET name=excluded.name,models=excluded.models,all_models=excluded.all_models,features=excluded.features`,
 				id, g.Name, string(models), g.AllModels, string(flags)); err != nil {
@@ -42,8 +45,10 @@ func importAccounts(ctx context.Context, db *store.Store, data legacyAccounts, l
 				}
 			}
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE account_defaults SET group_id=?", group); err != nil {
-			return err
+		if i.changed("default-group", "", rowHash(group)) {
+			if _, err := tx.ExecContext(ctx, "UPDATE account_defaults SET group_id=?", group); err != nil {
+				return err
+			}
 		}
 		if local {
 			var id int64
@@ -74,9 +79,14 @@ func importAccounts(ctx context.Context, db *store.Store, data legacyAccounts, l
 				}
 				groupID = &id
 			}
+			changed := i.changed("account", a.ID, rowHash(subject, a.Username, role, groupID, disabled))
 			var id int64
 			err := tx.QueryRowContext(ctx, `SELECT id FROM accounts WHERE legacy_id=? OR (legacy_id IS NULL AND subject=?)
 				ORDER BY legacy_id IS NULL LIMIT 1`, a.ID, subject).Scan(&id)
+			if err == nil && !changed {
+				owners[a.ID] = id
+				continue
+			}
 			switch {
 			case errors.Is(err, sql.ErrNoRows):
 				err = tx.QueryRowContext(ctx, `INSERT INTO accounts(subject,name,role,group_id,disabled,legacy_id) VALUES(?,?,?,?,?,?)

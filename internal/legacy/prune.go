@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 
 	"github.com/maxexcloo/studio/internal/plugins/library"
 )
@@ -29,28 +30,47 @@ func (i *importer) prune(ctx context.Context, records []library.Entry) error {
 	}
 	return i.db.Write(ctx, func(tx *sql.Tx) error {
 		for _, q := range []struct {
-			query string
-			keep  any
+			kind, query string
+			keep        any
 		}{
-			{"DELETE FROM legacy_import_records WHERE source_key NOT IN (SELECT value FROM json_each(?))", history},
-			{`DELETE FROM gallery_views WHERE id LIKE 'legacy:%' AND NOT EXISTS (SELECT 1 FROM json_each(?)
-				WHERE value->>0=gallery_views.account_id AND value->>1=gallery_views.id)`, i.views},
-			{`DELETE FROM library_items WHERE id LIKE 'legacy:%' AND NOT EXISTS (SELECT 1 FROM json_each(?)
-				WHERE value->>0=library_items.owner_id AND value->>1=library_items.kind AND value->>2=library_items.id)`, entries},
+			{"", "DELETE FROM legacy_import_records WHERE source_key NOT IN (SELECT value FROM json_each(?)) RETURNING ''", history},
+			{"view", `DELETE FROM gallery_views WHERE id LIKE 'legacy:%' AND NOT EXISTS (SELECT 1 FROM json_each(?)
+				WHERE value->>0=gallery_views.account_id AND value->>1=gallery_views.id) RETURNING account_id||':'||id`, i.views},
+			{"library", `DELETE FROM library_items WHERE id LIKE 'legacy:%' AND NOT EXISTS (SELECT 1 FROM json_each(?)
+				WHERE value->>0=library_items.owner_id AND value->>1=library_items.kind AND value->>2=library_items.id)
+				RETURNING owner_id||':'||kind||':'||id`, entries},
 		} {
 			keep, err := json.Marshal(q.keep)
 			if err != nil {
 				return err
 			}
-			result, err := tx.ExecContext(ctx, q.query, string(keep))
+			rows, err := tx.QueryContext(ctx, q.query, string(keep))
 			if err != nil {
 				return err
 			}
-			n, err := result.RowsAffected()
-			if err != nil {
+			var gone []string
+			for rows.Next() {
+				var key string
+				if err := rows.Scan(&key); err != nil {
+					rows.Close()
+					return err
+				}
+				gone = append(gone, key)
+			}
+			if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 				return err
 			}
-			i.stats.Removed += int(n)
+			i.stats.Removed += len(gone)
+			// A row legacy brings back must apply again.
+			if q.kind != "" && len(gone) > 0 {
+				keys, err := json.Marshal(gone)
+				if err != nil {
+					return err
+				}
+				if _, err := tx.ExecContext(ctx, "DELETE FROM legacy_hashes WHERE kind=? AND key IN (SELECT value FROM json_each(?))", q.kind, string(keys)); err != nil {
+					return err
+				}
+			}
 		}
 		return nil
 	})

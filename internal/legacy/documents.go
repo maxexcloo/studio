@@ -3,6 +3,8 @@ package legacy
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -64,8 +66,10 @@ func (i *importer) documents(ctx context.Context) error {
 			if preferences.UncensoredModels != nil {
 				off["uncensoredModels"] = !*preferences.UncensoredModels
 			}
-			if err := i.importPreferences(ctx, owner, off); err != nil {
-				return err
+			if i.changed("preferences", strconv.FormatInt(owner, 10), rowHash(off)) {
+				if err := i.importPreferences(ctx, owner, off); err != nil {
+					return err
+				}
 			}
 		}
 		for _, view := range preferences.GalleryViews {
@@ -108,8 +112,12 @@ func (i *importer) documents(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			i.views = append(i.views, [2]any{owner, "legacy:" + view.ID})
-			if err := i.db.PutView(ctx, owner, store.View{ID: "legacy:" + view.ID, Name: view.Name, Filters: data}); err != nil {
+			id := "legacy:" + view.ID
+			i.views = append(i.views, [2]any{owner, id})
+			if !i.changed("view", fmt.Sprintf("%d:%s", owner, id), rowHash(view.Name, string(data))) {
+				continue
+			}
+			if err := i.db.PutView(ctx, owner, store.View{ID: id, Name: view.Name, Filters: data}); err != nil {
 				return err
 			}
 		}

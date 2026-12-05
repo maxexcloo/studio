@@ -3,9 +3,7 @@ package legacy
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,7 +13,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -96,11 +93,13 @@ type importer struct {
 	deleted map[itemRef]bool
 	keys    map[itemRef]int64
 	known   map[string]store.LegacyMedia
-	seen    []string
-	views   [][2]any
-	lineage []lineage
-	history []rawRecord
-	pending []pendingItem
+	// hashes holds what Studio last applied of each other legacy row, and hashed what this pass applies.
+	hashes, hashed map[hashKey]string
+	seen           []string
+	views          [][2]any
+	lineage        []lineage
+	history        []rawRecord
+	pending        []pendingItem
 }
 
 // pendingItem is a gallery row waiting for its thumbnail before Studio records it.
@@ -198,8 +197,11 @@ func run(ctx context.Context, o options) (Stats, error) {
 		i.owners[a.ID] = 0
 	}
 	if !i.dry {
+		if err := i.loadHashes(ctx); err != nil {
+			return i.stats, err
+		}
 		var gone int
-		i.owners, gone, err = importAccounts(ctx, i.db, accounts, local)
+		i.owners, gone, err = i.importAccounts(ctx, accounts, local)
 		if err != nil {
 			return i.stats, err
 		}
@@ -226,6 +228,9 @@ func run(ctx context.Context, o options) (Stats, error) {
 	}
 	if i.dry {
 		return i.stats, nil
+	}
+	if err := i.saveHashes(ctx); err != nil {
+		return i.stats, err
 	}
 	return i.stats, i.prune(ctx, records)
 }
@@ -310,8 +315,7 @@ func (i *importer) addItem(ctx context.Context, key, value string, item legacyIt
 		i.skipDeleted(key, item)
 		return nil
 	}
-	hash := sha256.Sum256([]byte(strconv.FormatInt(owner, 10) + "\x00" + value))
-	p := pendingItem{ref: store.LegacyRef{Key: key, ItemID: item.ID, Hash: hex.EncodeToString(hash[:])}, item: item, name: name,
+	p := pendingItem{ref: store.LegacyRef{Key: key, ItemID: item.ID, Hash: rowHash(owner, value)}, item: item, name: name,
 		record: item.record(owner, mediaMIME(item.Type, name))}
 	if !i.copy {
 		p.record.Path = media.LegacyPrefix + name
