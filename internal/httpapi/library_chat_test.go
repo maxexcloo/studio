@@ -290,6 +290,7 @@ func TestPromptAssistantKeepsToWhatTheModelTakes(t *testing.T) {
 		LoRAs   []struct{ Name string }
 		Patch   map[string]json.RawMessage
 		Ignored []string
+		Action  string
 	}
 	loras := readJSON[draft](t, request(t, f, "POST", path, `{"action":"loras","model":"fixture-chat","generationModel":"fixture-image",
 		"prompt":"fixture:reply {\"loras\":[{\"name\":\"invented\"},{\"name\":\"fixture-adapter\",\"strength\":0.7,\"reason\":\"fits\"}]}"}`, nil, 200))
@@ -297,10 +298,21 @@ func TestPromptAssistantKeepsToWhatTheModelTakes(t *testing.T) {
 		t.Fatalf("suggested LoRAs outside the model's list: %+v", loras)
 	}
 	change := readJSON[draft](t, request(t, f, "POST", path, `{"action":"ask-change","model":"fixture-chat","generationModel":"fixture-video",
-		"settings":{"prompt":"a gum tree","seconds":5},"change":"fixture:reply {\"seconds\":8,\"sampler\":\"res_multistep\",\"seed\":2.5,\"fps\":30}"}`, nil, 200))
+		"settings":{"prompt":"a gum tree","seconds":5},"change":"fixture:reply {\"action\":\"recreate\",\"seconds\":8,\"sampler\":\"res_multistep\",\"seed\":2.5,\"fps\":30}"}`, nil, 200))
 	if patch, _ := json.Marshal(change.Patch); string(patch) != `{"sampler":"res_multistep"}` ||
-		fmt.Sprint(change.Ignored) != "[fps seconds seed]" {
+		fmt.Sprint(change.Ignored) != "[fps seconds seed]" || change.Action != "recreate" {
 		t.Fatalf("ask-change patch was not checked against the model: %+v", change)
+	}
+	// A video model can't be edited, and a chosen action must be one offered unless the mode fixes it.
+	ask := func(mode, reply string, status int) draft {
+		return readJSON[draft](t, request(t, f, "POST", path, fmt.Sprintf(`{"action":"ask-change","model":"fixture-chat","generationModel":"fixture-video",
+			"prompt":"a gum tree","mode":%q,"change":%q}`, mode, "fixture:reply "+reply), nil, status))
+	}
+	ask("", `{"action":"edit","prompt":"a gum tree at dusk"}`, 502)
+	ask("edit", `{"prompt":"a gum tree at dusk"}`, 400)
+	if fixed := ask("animate", `{"action":"recreate","prompt":"the gum tree sways"}`, 200); fixed.Action != "animate" ||
+		string(fixed.Patch["prompt"]) != `"the gum tree sways"` {
+		t.Fatalf("a fixed mode was not the action: %+v", fixed)
 	}
 	request(t, f, "POST", path, `{"action":"song","model":"fixture-chat","generationModel":"fixture-image","prompt":"a gum tree"}`, nil, 400).Body.Close()
 	song := readJSON[draft](t, request(t, f, "POST", path, `{"action":"song","model":"fixture-chat","generationModel":"fixture-video","prompt":"a gum tree"}`, nil, 200))

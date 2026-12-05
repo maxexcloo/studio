@@ -108,19 +108,8 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		}
 		brief.modifiers = append(brief.modifiers, style.Instruction)
 	}
-	if s.Enabled("library") {
-		guides, err := library.BoundGuides(ctx, s.Store, a, input.GenerationModel, "animate")
-		if err != nil {
-			return brief, err
-		}
-		for _, guide := range guides {
-			var data struct{ Instruction string }
-			if json.Unmarshal(guide.Data, &data) == nil && data.Instruction != "" {
-				brief.guides = append(brief.guides, data.Instruction)
-			}
-		}
-	}
-	return brief, nil
+	brief.guides, err = s.guides(ctx, a, input.GenerationModel, "animate")
+	return brief, err
 }
 
 // instruction assembles the motion writer's system prompt, following legacy's Animate & Extend.
