@@ -23,6 +23,8 @@ auth:
   # admin-subject: the trusted OIDC subject that can bootstrap the first administrator
   # client-id: studio
   # client-secret-env: STUDIO_OIDC_CLIENT_SECRET
+  # The iPhone app's sign-in redirect; native sign-in is off without it.
+  # native-redirect-uri: studio://auth
 
 radiance:
   url: http://radiance:8000

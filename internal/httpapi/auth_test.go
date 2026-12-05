@@ -49,7 +49,9 @@ func TestSingleUserSession(t *testing.T) {
 	}
 }
 
-func TestOIDCCookieSession(t *testing.T) {
+// oidcStudio serves Studio with sign-in through a fake OpenID Connect issuer. The
+// issuer checks the PKCE proof against the authorisation URL stored in redirect.
+func oidcStudio(t *testing.T, native string) (fixture, *atomic.Pointer[url.URL]) {
 	key, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -83,27 +85,31 @@ func TestOIDCCookieSession(t *testing.T) {
 	}))
 	issuer = "http://" + provider.Listener.Addr().String()
 	provider.Start()
-	defer provider.Close()
+	t.Cleanup(provider.Close)
 
 	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	service, err := auth.New(t.Context(), db, config.Auth{Mode: "oidc", Issuer: issuer, ClientID: "studio", ClientSecret: "fixture"}, "https://studio.example")
+	t.Cleanup(func() { db.Close() })
+	service, err := auth.New(t.Context(), db, config.Auth{Mode: "oidc", Issuer: issuer, ClientID: "studio", ClientSecret: "fixture", NativeRedirectURI: native}, "https://studio.example")
 	if err != nil {
 		t.Fatal(err)
 	}
 	server := httptest.NewTLSServer(httpapi.API{Auth: service, DB: db, Queue: queue.New(t.Context(), db, nil, nil, nil), Events: events.New(), PublicURL: "https://studio.example"}.Handler())
-	defer server.Close()
+	t.Cleanup(server.Close)
 	client := server.Client()
 	client.Jar, err = cookiejar.New(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	f := fixture{url: server.URL, client: client}
+	return fixture{url: server.URL, client: client, db: db}, &redirect
+}
 
+func TestOIDCCookieSession(t *testing.T) {
+	f, redirect := oidcStudio(t, "")
+	db := f.db
 	request(t, f, "GET", "/api/me", "", nil, 401).Body.Close()
 	request(t, f, "GET", "/api/auth/callback?code=fixture-code&state=wrong", "", nil, 401).Body.Close()
 	login := request(t, f, "GET", "/api/auth/login", "", nil, 303)
@@ -149,6 +155,53 @@ func TestOIDCCookieSession(t *testing.T) {
 	request(t, f, "POST", "/api/auth/logout", "", foreign, 204).Body.Close()
 	request(t, f, "GET", "/api/me", "", bearer, 401).Body.Close()
 	request(t, f, "GET", "/api/me", "", map[string]string{"Cookie": session.Name + "=" + session.Value}, 401).Body.Close()
+}
+
+func TestNativeSignIn(t *testing.T) {
+	f, redirect := oidcStudio(t, "studio://auth")
+	verifier := "fixture-verifier-fixture-verifier-fixture-verifier"
+	proof := sha256.Sum256([]byte(verifier))
+	native := "/api/auth/login?code_challenge_method=S256&code_challenge=" + base64.RawURLEncoding.EncodeToString(proof[:])
+	request(t, f, "GET", native+"&redirect_uri=studio%3A%2F%2Felsewhere", "", nil, 400).Body.Close()
+	signIn := func() string {
+		login := request(t, f, "GET", native+"&redirect_uri=studio%3A%2F%2Fauth", "", nil, 303)
+		login.Body.Close()
+		start, err := login.Location()
+		if err != nil {
+			t.Fatal(err)
+		}
+		redirect.Store(start)
+		callback := request(t, f, "GET", "/api/auth/callback?code=fixture-code&state="+url.QueryEscape(start.Query().Get("state")), "", nil, 303)
+		callback.Body.Close()
+		app, err := callback.Location()
+		if err != nil || app.Scheme != "studio" || app.Host != "auth" || app.Query().Get("code") == "" {
+			t.Fatalf("unexpected native redirect: %v", err)
+		}
+		for _, cookie := range callback.Cookies() {
+			if cookie.Name == "studio_session" {
+				t.Fatal("native sign-in set a session cookie")
+			}
+		}
+		return app.Query().Get("code")
+	}
+	redeem := func(code, verifier string, status int) *http.Response {
+		body, _ := json.Marshal(map[string]string{"code": code, "codeVerifier": verifier})
+		return request(t, f, "POST", "/api/auth/token", string(body), nil, status)
+	}
+
+	redeem(signIn(), verifier+"-wrong", 400).Body.Close()
+	code := signIn()
+	token := readJSON[struct{ Token string }](t, redeem(code, verifier, 200)).Token
+	redeem(code, verifier, 400).Body.Close()
+
+	bearer := map[string]string{"Authorization": "Bearer " + token}
+	if readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", bearer, 200)).Name != "Studio Member" {
+		t.Fatal("bearer token did not resolve to the signed-in user")
+	}
+	stream := request(t, f, "GET", "/api/events", "", bearer, 200)
+	stream.Body.Close()
+	request(t, f, "POST", "/api/auth/logout", "", bearer, 204).Body.Close()
+	request(t, f, "GET", "/api/me", "", bearer, 401).Body.Close()
 }
 
 func TestAppShellFallback(t *testing.T) {

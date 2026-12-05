@@ -14,6 +14,21 @@ import (
 const loginCookie = "studio_oidc"
 
 func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	native := query.Has("redirect_uri")
+	if native && !s.nativeLogin(query) {
+		http.Error(w, "Native sign-in is not allowed", http.StatusBadRequest)
+		return
+	}
+	if s.local && native {
+		account, err := s.db.Account(r.Context(), "local", "Studio")
+		if err != nil {
+			http.Error(w, "Could not start session", http.StatusInternalServerError)
+			return
+		}
+		s.redirectNative(w, r, account, query.Get("code_challenge"))
+		return
+	}
 	if s.local {
 		if _, err := s.Authenticate(w, r); err != nil {
 			http.Error(w, "Could not start session", http.StatusInternalServerError)
@@ -23,7 +38,11 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state, nonce, verifier := oauth2.GenerateVerifier(), oauth2.GenerateVerifier(), oauth2.GenerateVerifier()
-	s.cookie(w, loginCookie, strings.Join([]string{state, nonce, verifier}, "."), 600)
+	parts := []string{state, nonce, verifier}
+	if native {
+		parts = append(parts, query.Get("code_challenge"))
+	}
+	s.cookie(w, loginCookie, strings.Join(parts, "."), 600)
 	http.Redirect(w, r, s.oauth.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), http.StatusSeeOther)
 }
 
@@ -42,7 +61,7 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 	}
 	parts := strings.Split(cookie.Value, ".")
 	query := r.URL.Query()
-	if len(parts) != 3 || subtle.ConstantTimeCompare([]byte(query.Get("state")), []byte(parts[0])) != 1 || query.Get("code") == "" {
+	if len(parts) < 3 || len(parts) > 4 || subtle.ConstantTimeCompare([]byte(query.Get("state")), []byte(parts[0])) != 1 || query.Get("code") == "" {
 		http.Error(w, denied, http.StatusUnauthorized)
 		return
 	}
@@ -76,6 +95,10 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 	account, err := s.db.SignIn(ctx, s.Identity(id.Subject), name, id.Subject == s.adminSubject)
 	if errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, denied, http.StatusForbidden)
+		return
+	}
+	if err == nil && len(parts) == 4 {
+		s.redirectNative(w, r, account, parts[3])
 		return
 	}
 	if err == nil {

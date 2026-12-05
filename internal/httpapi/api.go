@@ -47,6 +47,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/auth/login", a.Auth.Login)
 	mux.HandleFunc("GET /api/auth/callback", a.Auth.Callback)
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
+	mux.HandleFunc("POST /api/auth/token", a.token)
 	mux.HandleFunc("GET /api/me", a.authenticated(a.me))
 	mux.HandleFunc("GET /api/models", a.authenticated(a.models))
 	mux.HandleFunc("POST /api/jobs", a.authenticated(a.createJob))
@@ -168,6 +169,28 @@ func (a API) logout(w http.ResponseWriter, r *http.Request) {
 	}
 	a.Events.Disconnect(key)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a API) token(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Code         string `json:"code"`
+		CodeVerifier string `json:"codeVerifier"`
+	}
+	if !decode(w, r, &input) {
+		return
+	}
+	token, err := a.Auth.Redeem(r.Context(), input.Code, input.CodeVerifier)
+	if errors.Is(err, auth.ErrCode) {
+		problem(w, http.StatusBadRequest, "Sign-in code is invalid or expired")
+		return
+	}
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	send(w, http.StatusOK, struct {
+		Token string `json:"token"`
+	}{token})
 }
 
 func send(w http.ResponseWriter, status int, value any) {

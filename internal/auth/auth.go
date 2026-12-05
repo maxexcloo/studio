@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -23,11 +24,14 @@ type Service struct {
 	db           *store.Store
 	adminSubject string
 	issuer       string
+	native       string
 	local        bool
 	secure       bool
 	client       *http.Client
 	oauth        oauth2.Config
 	verifier     *oidc.IDTokenVerifier
+	mu           sync.Mutex
+	codes        map[string]grant
 }
 
 type Session struct {
@@ -36,7 +40,8 @@ type Session struct {
 }
 
 func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string) (*Service, error) {
-	s := &Service{db: db, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject, secure: strings.HasPrefix(publicURL, "https://")}
+	s := &Service{db: db, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject, native: cfg.NativeRedirectURI,
+		secure: strings.HasPrefix(publicURL, "https://"), codes: map[string]grant{}}
 	if cfg.Mode == "single-user" {
 		_, err := db.Account(ctx, "local", "Studio")
 		s.local = true
@@ -115,10 +120,15 @@ func (s *Service) Logout(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+func (s *Service) session(ctx context.Context, account store.Account) (token, key string, err error) {
+	token = oauth2.GenerateVerifier()
+	key = hash(token)
+	return token, key, s.db.SaveSession(ctx, account.ID, key, time.Now().Add(sessionAge))
+}
+
 func (s *Service) start(w http.ResponseWriter, r *http.Request, account store.Account) (Session, error) {
-	token := oauth2.GenerateVerifier()
-	key := hash(token)
-	if err := s.db.SaveSession(r.Context(), account.ID, key, time.Now().Add(sessionAge)); err != nil {
+	token, key, err := s.session(r.Context(), account)
+	if err != nil {
 		return Session{}, err
 	}
 	s.cookie(w, sessionCookie, token, int(sessionAge.Seconds()))
