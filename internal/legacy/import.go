@@ -459,7 +459,11 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 	if i.current(ref) {
 		return i.known[ref.Key].ID, true, nil
 	}
-	file, err := i.source.media(p.name)
+	if record.MIME == "" {
+		i.skip("unsupported media file extension")
+		return 0, false, nil
+	}
+	file, err := i.source.media(p.name, i.copy)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		i.skip("media file missing")
@@ -473,16 +477,10 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 	case err != nil:
 		return 0, false, err
 	}
-	if record.MIME == "" || i.dry || !i.copy {
-		file.Close()
-	}
-	switch {
-	case record.MIME == "":
-		i.skip("unsupported media file extension")
-		return 0, false, nil
-	case i.dry:
+	if i.dry {
 		return int64(i.stats.Media + 1), true, nil
-	case i.copy:
+	}
+	if i.copy {
 		n, err := i.files.Import(ctx, ref, media.Input{Record: record, Body: file})
 		if errors.Is(err, media.ErrThumbnail) {
 			i.thumbnailFailed(ref)

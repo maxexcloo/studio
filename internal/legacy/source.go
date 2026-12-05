@@ -229,11 +229,23 @@ func mediaName(raw string) (string, error) {
 	return path.Join(dir, name), nil
 }
 
-func (s *source) media(name string) (*os.File, error) {
+// media opens a legacy original, or with open false only checks it.
+func (s *source) media(name string, open bool) (*os.File, error) {
 	if s.mediaRoot == nil {
 		return nil, os.ErrNotExist
 	}
-	file, err := s.mediaRoot.Open(filepath.FromSlash(name))
+	name = filepath.FromSlash(name)
+	if !open {
+		info, err := s.mediaRoot.Stat(name)
+		if err != nil {
+			return nil, err
+		}
+		if !info.Mode().IsRegular() || info.Size() == 0 {
+			return nil, os.ErrInvalid
+		}
+		return nil, nil
+	}
+	file, err := s.mediaRoot.Open(name)
 	if err != nil {
 		return nil, err
 	}
