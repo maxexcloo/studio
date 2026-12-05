@@ -44,6 +44,7 @@ export function useMediaActions(item: StoreMedia, options: MediaActionOptions): 
       itemAction("titleNotes", {
         onClick: () => dialogs.open({ kind: "notes" }),
       }),
+    rating.favourite,
     rating.like,
     rating.dislike,
     report,
