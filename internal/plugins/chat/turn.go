@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -144,7 +145,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					if tool.Generates {
 						generations++
 					}
-					result, err = tool.Call(ctx, a, json.RawMessage(call.Function.Arguments))
+					result, err = tool.Call(queue.WithOrigin(ctx, "chat"), a, json.RawMessage(call.Function.Arguments))
 					if err != nil {
 						message := "Studio could not complete this tool"
 						if errors.Is(err, plugin.ErrToolArguments) || errors.Is(err, store.ErrModelAccess) || errors.Is(err, store.ErrForbidden) {

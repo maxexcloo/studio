@@ -104,7 +104,7 @@ func (s *service) server(admin bool) *sdk.Server {
 				if !tool.Allowed(p.account) {
 					return toolError(store.ErrForbidden.Error()), nil
 				}
-				value, err := tool.Call(ctx, p.account, request.Params.Arguments)
+				value, err := tool.Call(queue.WithOrigin(ctx, "chat"), p.account, request.Params.Arguments)
 				if err != nil {
 					return toolError(refusal(err)), nil
 				}

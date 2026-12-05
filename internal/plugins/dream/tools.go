@@ -3,6 +3,7 @@ package dream
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -27,10 +28,25 @@ func (s *service) tools() map[string]plugin.Tool {
 "id":{"type":"integer"},
 "version":{"type":"integer","minimum":1,"description":"update: the version you read."},
 "name":{"type":"string"},
-"brief":{"type":"object","additionalProperties":false,"properties":{"description":{"type":"string"},"styles":{"type":"string"},"avoid":{"type":"string"}},"required":["description"]},
+"brief":{"type":"object","additionalProperties":false,"properties":{"description":{"type":"string"},"styles":{"type":"string"},"avoid":{"type":"string"},
+"loras":{"type":"array","items":{"type":"string"},"description":"Favourite LoRAs, best first."}},"required":["description"]},
+"constraints":{"type":"object","additionalProperties":false,"description":"Limits the project's cards keep to; an empty list allows any.","properties":{
+"models":{"type":"array","items":{"type":"string"}},
+"aspects":{"type":"array","items":{"enum":["landscape","portrait","square"]}},
+"resolutions":{"type":"array","items":{"type":"string","description":"WIDTHxHEIGHT"}},
+"loras":{"type":"array","items":{"type":"string"}},
+"noLoras":{"type":"boolean"},
+"sound":{"type":"boolean"},
+"transparent":{"type":"boolean"},
+"ranges":{"type":"object","description":"Bounds for steps, cfg, denoise, fps, frames and count.","propertyNames":{"enum":["steps","cfg","denoise","fps","frames","count"]},
+"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"min":{"type":"number"},"max":{"type":"number"}}}}}},
+"person":{"type":"string","description":"A saved person's id the project's ideas feature."},
+"animationTheme":{"type":"string","description":"An Animate theme id for the project's videos."},
+"localTaste":{"type":"boolean","description":"Keep the project's verdicts out of the user's taste."},
+"priority":{"type":"integer","minimum":1,"maximum":5,"description":"Weighs the project's share of Dream's project turns."},
 "enabled":{"type":"boolean"},
 "archived":{"type":"boolean","description":"list: archived projects."}},"required":["action"]}`),
-			Description: "List, read, create, edit, undo or delete the user's Dream projects and their briefs, or read a project's results."},
+			Description: "List, read, create, edit, undo or delete the user's Dream projects: their briefs, limits, priority, person, animation theme and taste switch; or read a project's results."},
 	}
 }
 
@@ -94,10 +110,18 @@ func (s *service) projectTool(ctx context.Context, a store.Account, raw json.Raw
 		return call(s.project, http.MethodGet, "/", id, nil)
 	case "results":
 		return call(s.projectResults, http.MethodGet, "/", id, nil)
-	case "create":
-		return call(s.createProject, http.MethodPost, "/", nil, args.projectInput)
-	case "update":
-		return call(s.editProject, http.MethodPut, "/", id, args.projectInput)
+	case "create", "update":
+		if !a.Access.Features["dream"] {
+			return nil, store.ErrForbidden
+		}
+		if args.Action == "create" {
+			args.ID = 0
+		}
+		saved, err := s.storeProject(ctx, a.ID, args.ID, args.projectInput, change{by: "chat"})
+		if errors.Is(err, plugin.ErrToolArguments) {
+			return nil, plugin.ToolError{Message: "Give a project name, brief, valid limits and, for an update, the version you read"}
+		}
+		return saved, err
 	case "undo":
 		return call(s.undoProject, http.MethodPost, "/", id, nil)
 	case "delete":

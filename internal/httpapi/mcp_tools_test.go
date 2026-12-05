@@ -55,6 +55,15 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		}
 	}
 
+	events := stream(t, f, "")
+	var plain struct{ Jobs []struct{ ID int64 } }
+	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","models":[%q]}`, radiancefake.ImageModel), &plain)
+	done := readJSONBytes[store.Job](t, eventOf(t, events, "job.done").data)
+	made, err := f.db.Media(t.Context(), 1, done.ResultIDs[0])
+	if err != nil || done.ID != plain.Jobs[0].ID || made.Origin != "chat" {
+		t.Fatalf("tool-made media should have the chat origin: %+v %v", made, err)
+	}
+
 	var uploaded struct{ Media store.Media }
 	ok("upload", fmt.Sprintf(`{"content_base64":%q,"filename":"gum.png"}`, png), &uploaded)
 	if uploaded.Media.ID == 0 || uploaded.Media.Kind != "image" {
@@ -114,6 +123,21 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 	var state map[string]any
 	ok("dream", `{"action":"status"}`, &state)
+	var project struct {
+		ID          int64
+		Priority    int
+		LocalTaste  bool
+		Constraints struct {
+			Aspects []string
+			Ranges  map[string]struct{ Min, Max float64 }
+		}
+	}
+	ok("dream_project", `{"action":"create","name":"Coast","enabled":true,"priority":3,"localTaste":true,
+		"brief":{"description":"Quiet beaches"},"constraints":{"aspects":["landscape"],"ranges":{"steps":{"min":8,"max":20}}}}`, &project)
+	if project.ID == 0 || project.Priority != 3 || !project.LocalTaste || len(project.Constraints.Aspects) != 1 ||
+		project.Constraints.Ranges["steps"].Max != 20 {
+		t.Fatalf("dream_project dropped the project's limits: %+v", project)
+	}
 	var explained map[string]any
 	ok("taste", `{"action":"explain"}`, &explained)
 	var person map[string]any
@@ -126,4 +150,13 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if reply := call("library_edit", `{"action":"save","kind":"styles","id":"animate:mist","name":"Mist","data":{"kind":"animate","instruction":"Mist rolls in."}}`); reply.IsError {
 		t.Fatalf("an administrator could not edit Library: %+v", reply)
 	}
+}
+
+func readJSONBytes[T any](t *testing.T, data []byte) T {
+	t.Helper()
+	var value T
+	if err := json.Unmarshal(data, &value); err != nil {
+		t.Fatal(err)
+	}
+	return value
 }

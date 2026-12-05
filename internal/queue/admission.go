@@ -198,6 +198,9 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 		return job, err
 	}
 	job.AccountID, job.Request = a.ID, body
+	if origin, ok := ctx.Value(originKey{}).(string); ok && job.Origin == "" {
+		job.Origin = origin
+	}
 	return job, nil
 }
 
@@ -219,3 +222,10 @@ type FieldError struct {
 
 func (e FieldError) Error() string { return e.Err.Error() }
 func (e FieldError) Unwrap() error { return e.Err }
+
+type originKey struct{}
+
+// WithOrigin marks the jobs queued under ctx, such as chat for chat and MCP tool calls.
+func WithOrigin(ctx context.Context, origin string) context.Context {
+	return context.WithValue(ctx, originKey{}, origin)
+}
