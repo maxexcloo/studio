@@ -7,6 +7,7 @@ import { useMe } from "@/data/settings";
 import { FormView } from "@/ui/Form";
 import type { Field } from "@/ui/types";
 
+import Approvals from "./library/Approvals";
 import type { Page } from "./pages";
 import RedditFeeds from "./plugins/RedditFeeds";
 
@@ -175,7 +176,7 @@ function useSourcePages(): Page[] {
 }
 
 export function useLibraryPages(): Page[] {
-  const { kinds } = useKinds();
+  const { admin, kinds } = useKinds();
   const sources = useSourcePages();
   return [
     { body: <Models />, group: "Generation", icon: "image", id: "models", title: "Models" },
@@ -187,5 +188,16 @@ export function useLibraryPages(): Page[] {
       title,
     })),
     ...sources,
+    ...(admin
+      ? [
+          {
+            body: <Approvals />,
+            group: "Review",
+            icon: "check" as const,
+            id: "approvals",
+            title: "Approvals",
+          },
+        ]
+      : []),
   ];
 }

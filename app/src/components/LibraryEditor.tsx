@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 
 import { type Data, formFor, merged, otherOf, otherSection, withOther } from "@/components/library";
+import { useVersionsSection } from "@/components/library/versions";
 import { readOnly } from "@/components/readOnly";
 import {
   kindNames,
@@ -52,6 +53,8 @@ export function LibraryEditor() {
     form.needs ?? [],
     typeof current.model === "string" ? current.model : "",
   );
+
+  const versions = useVersionsSection(loaded, canEdit);
 
   const change = (patch: Partial<Record>) => setEdits((previous) => ({ ...previous, ...patch }));
   const submit = () => {
@@ -124,6 +127,7 @@ export function LibraryEditor() {
     { fields: identity, id: "record" },
     ...form.sections(current, (patch) => setData(merged(current, patch)), context),
     ...otherSection(otherOf(current, form.keys), other, setOther),
+    ...versions,
     ...(loaded && canEdit
       ? [
           {
