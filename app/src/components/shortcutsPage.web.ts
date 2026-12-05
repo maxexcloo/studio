@@ -26,6 +26,12 @@ const GROUPS: [string, [string, string][]][] = [
     "Viewer",
     [
       ["Previous or Next", "← →"],
+      ["Like", "F"],
+      ["Dislike", "D"],
+      ["Edit with Prompt", "E"],
+      ["Prompt", "P"],
+      ["More Like This", "R"],
+      ["Delete", "Delete"],
       ["Close", "Esc"],
     ],
   ],

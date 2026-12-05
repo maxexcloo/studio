@@ -63,6 +63,7 @@ export function Viewer({
   onPrompt,
   onPromptChange,
   prompt,
+  promptFocusRequest,
   tools,
 }: ViewerProps) {
   const phone = usePhone();
@@ -70,6 +71,10 @@ export function Viewer({
   const dock = useRef<HTMLDivElement>(null);
   const gallery = useRef<PhotoSwipe>(null);
   const strip = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (promptFocusRequest) field.current?.focus();
+  }, [promptFocusRequest]);
   const callbacks = useRef({ onClose, onIndexChange });
   useEffect(() => {
     callbacks.current = { onClose, onIndexChange };
@@ -221,6 +226,7 @@ export function Viewer({
           >
             <div className="flex items-end gap-1">
               <PromptField
+                ref={field}
                 onChange={onPromptChange}
                 onSubmit={submit}
                 placeholder="Prompt…"

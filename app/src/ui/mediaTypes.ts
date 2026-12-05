@@ -106,6 +106,8 @@ export type ViewerProps = {
   onPromptChange: (prompt: string) => void;
   /** The prompt under the media, which the wand and Iterate also read. */
   prompt: string;
+  /** Bump to focus the prompt, as the P key does on the web. */
+  promptFocusRequest?: number;
   /** The AI menu behind the prompt's wand, as in the composer. */
   tools?: MenuProps;
 };

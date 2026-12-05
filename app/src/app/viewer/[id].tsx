@@ -8,6 +8,7 @@ import { queries, useMediaItem, useMediaList } from "studio-web";
 import { detailRows } from "@/components/viewerDetails";
 import { useViewerItem } from "@/components/viewerItem";
 import { useViewerIterate } from "@/components/viewerIterate";
+import { useViewerKeys } from "@/components/viewerKeys";
 import { usePromptTools } from "@/compose/assistant";
 import { type MediaItem, viewerItemOf } from "@/data/media";
 import { filterFromParams } from "@/data/viewerFilter";
@@ -47,6 +48,12 @@ export default function ViewerScreen() {
   const prompt = edited && edited.id === item?.id ? edited.prompt : (item?.prompt ?? "");
   const itemActions = useViewerItem(close);
   const iterate = useViewerIterate(close);
+  const [promptFocus, setPromptFocus] = useState(0);
+  useViewerKeys({
+    actions: item ? itemActions.actions(item) : [],
+    iterate: item && !item.deletedAt ? iterate.actions(item, prompt) : [],
+    onPrompt: () => setPromptFocus((count) => count + 1),
+  });
   const tools = usePromptTools(
     item?.model ?? "",
     prompt,
@@ -90,6 +97,7 @@ export default function ViewerScreen() {
       onPrompt={(text) => iterate.rerun(item, text)}
       onPromptChange={(text) => setEdited({ id: item.id, prompt: text })}
       prompt={prompt}
+      promptFocusRequest={promptFocus}
       tools={tools.length ? { actions: tools, icon: "ai", label: "AI for Prompt" } : undefined}
     />
   );
