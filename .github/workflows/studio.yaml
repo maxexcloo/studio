@@ -101,6 +101,13 @@ jobs:
             ~/.cache/go-build
             ~/.npm
             ~/go/pkg/mod
+      # Metro's transform cache (os.tmpdir()/metro-cache) lets the Expo export reuse unchanged
+      # modules; each run saves its own and restores the latest for the same lockfile.
+      - uses: actions/cache@v6
+        with:
+          key: metro-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}
+          path: /tmp/metro-cache
+          restore-keys: metro-${{ hashFiles('package-lock.json') }}-
       - name: Set Up Project Tools
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
