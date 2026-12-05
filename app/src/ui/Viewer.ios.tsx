@@ -57,6 +57,7 @@ function ViewerBody({
   onPromptChange,
   playbackRef,
   prompt,
+  status,
   strip: source,
   tools,
 }: ViewerProps) {
@@ -168,6 +169,7 @@ function ViewerBody({
           onChange={onPromptChange}
           onSubmit={onPrompt}
           placeholder="Prompt…"
+          status={status}
           tools={tools}
           value={prompt}
         />

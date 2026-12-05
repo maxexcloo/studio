@@ -108,6 +108,8 @@ export type ViewerProps = {
   prompt: string;
   /** Bump to focus the prompt, as the P key does on the web. */
   promptFocusRequest?: number;
+  /** Work in progress under the prompt that doesn't block it, such as "Loading model…". */
+  status?: string;
   /** The AI menu behind the prompt's wand, as in the composer. */
   tools?: MenuProps;
   /** Where the strip's items come from, such as the list it opened on, the set and versions. */
@@ -139,6 +141,8 @@ export type PromptBarProps = {
   mode?: SegmentedProps;
   /** Why the prompt can't run as set, shown under it; send is disabled while it shows. */
   notice?: string;
+  /** Work in progress that doesn't block send, such as "Loading model…", shown under the bar. */
+  status?: string;
   onChange: (text: string) => void;
   onClear?: () => void;
   /** Images pasted into or dropped on the bar (web). */

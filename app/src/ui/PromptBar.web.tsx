@@ -22,6 +22,7 @@ export function PromptBar({
   history,
   mode,
   notice,
+  status,
   onChange,
   onClear,
   onFiles,
@@ -73,7 +74,11 @@ export function PromptBar({
       ))}
     </div>
   );
-  const below = notice && <p className="px-3 pt-1 text-xs text-destructive">{notice}</p>;
+  const below = notice ? (
+    <p className="px-3 pt-1 text-xs text-destructive">{notice}</p>
+  ) : (
+    status && <p className="px-3 pt-1 text-xs text-muted-foreground">{status}</p>
+  );
   const images = (list: FileList | undefined) =>
     [...(list ?? [])].filter((file) => file.type.startsWith("image/"));
   const footer = (

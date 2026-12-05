@@ -36,6 +36,7 @@ export function Viewer({
   playbackRef,
   prompt,
   promptFocusRequest,
+  status,
   strip: source,
   tools,
   zoomRequest,
@@ -223,6 +224,7 @@ export function Viewer({
               {tools && <Menu {...tools} variant="icon" />}
               <PromptSend disabled={!prompt.trim()} />
             </div>
+            {status && <p className="px-3 pt-1 text-xs text-muted-foreground">{status}</p>}
             <div className="flex items-center gap-0.5 overflow-x-auto px-1 pt-1 [scrollbar-width:none]">
               {iterate.map((action) =>
                 action.menu ? (

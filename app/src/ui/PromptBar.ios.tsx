@@ -29,6 +29,7 @@ export function PromptBar({
   history,
   mode,
   notice,
+  status,
   onChange,
   onClear,
   onLayout,
@@ -137,7 +138,7 @@ export function PromptBar({
           />
         </Host>
       </GlassView>
-      {notice && <Caption text={notice} tone="danger" />}
+      {notice ? <Caption text={notice} tone="danger" /> : status && <Caption text={status} />}
     </KeyboardStickyView>
   );
 }
