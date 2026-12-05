@@ -155,6 +155,13 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	if got := readJSON[work](t, request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != saved {
 		t.Fatalf("work defaults not saved: %+v", got)
 	}
+	var published struct {
+		Work    work
+		Version int64
+	}
+	if err := json.Unmarshal(eventOf(t, events, "settings.work").data, &published); err != nil || published.Work != saved || published.Version != 1 {
+		t.Fatalf("settings.work did not carry the saved defaults: %+v %v", published, err)
+	}
 
 	for name, call := range map[string]func() error{
 		"owners":  func() error { _, err := f.db.OwnerStats(t.Context(), other.ID); return err },

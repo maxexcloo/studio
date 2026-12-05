@@ -48,7 +48,7 @@ func (g *generator) writeEvents(out *bytes.Buffer, pkgs []*packages.Package) err
 					}
 					wire := g.expression(pkg, payload, false)
 					for _, event := range names {
-						if pkg.Name != "httpapi" && pkg.Name != "queue" && pkg.Name != "media" {
+						if pkg.Name != "httpapi" && pkg.Name != "queue" && pkg.Name != "media" && pkg.Name != "gallery" {
 							event = pkg.Name + "." + event
 						}
 						if events[event] == nil {

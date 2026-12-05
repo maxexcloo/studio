@@ -133,6 +133,16 @@ func TestGroupGrantsAndAdminIsolation(t *testing.T) {
 	}
 	request(t, f, "DELETE", "/api/admin/groups/"+group.ID, "", nil, 409).Body.Close()
 	request(t, f, "DELETE", "/api/admin/accounts/1", "", nil, 409).Body.Close()
+	// Single-user mode keeps accounts it creates under local, where no one signs in as them.
+	created := readJSON[store.AdminAccount](t, request(t, f, "POST", "/api/admin/accounts", `{"name":"Second","role":"administrator","subject":"second"}`, nil, 201))
+	if created.Subject != "local second" {
+		t.Fatalf("single-user account identity: %+v", created)
+	}
+	request(t, f, "POST", "/api/admin/accounts", `{"name":"Third","role":"user"}`, nil, 400).Body.Close()
+	// Nor do they hold back the first OIDC administrator should the database later move to OIDC.
+	if boss, err := f.db.SignIn(t.Context(), "https://issuer.example boss", "Boss", true); err != nil || boss.Role != store.Administrator {
+		t.Fatalf("bootstrap administrator: %+v %v", boss, err)
+	}
 	request(t, f, "PATCH", fmt.Sprintf("/api/admin/accounts/%d", user.ID), `{"role":"owner"}`, nil, 400).Body.Close()
 	if edited := readJSON[store.AdminAccount](t, request(t, f, "PATCH", fmt.Sprintf("/api/admin/accounts/%d", user.ID), `{"disabled":true}`, nil, 200)); edited.Name != "A User" || edited.Role != store.User || edited.GroupID == nil || *edited.GroupID != group.ID {
 		t.Fatalf("a partial edit changed other fields: %+v", edited)

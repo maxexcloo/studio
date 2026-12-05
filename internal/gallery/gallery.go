@@ -38,6 +38,9 @@ type Service struct {
 	Version string
 	wake    chan struct{}
 	vectors *vectorCache
+	// reported is when Run last told administrators what is left; unreported marks work since.
+	reported   time.Time
+	unreported bool
 }
 
 const instruction = `Describe this image for a searchable media library. Reply with JSON only, in this shape: {"title": "...", "caption": "...", "tags": ["..."]}.
@@ -85,6 +88,7 @@ func (s *Service) Run(ctx context.Context) {
 	var backoff time.Duration
 	for ctx.Err() == nil {
 		worked, backfill, err := s.step(ctx)
+		s.report(ctx, worked)
 		var due time.Time
 		wake := s.wake
 		switch {
@@ -116,6 +120,26 @@ func (s *Service) Run(ctx context.Context) {
 		}
 		timer.Stop()
 	}
+}
+
+// report tells administrators what the pass has left, at most once a second while it works and
+// once more when it stops.
+func (s *Service) report(ctx context.Context, worked bool) {
+	s.unreported = s.unreported || worked
+	if !s.unreported || worked && time.Since(s.reported) < time.Second {
+		return
+	}
+	status, err := s.Status(ctx)
+	// No account and no group leave the administrators.
+	admins, recipientsErr := s.db.AccessRecipients(ctx, 0, "")
+	if err = errors.Join(err, recipientsErr); err != nil {
+		slog.Warn("Gallery description progress", "error", err)
+		return
+	}
+	for _, id := range admins {
+		s.hub.Publish(id, "descriptions.progress", status)
+	}
+	s.reported, s.unreported = time.Now(), false
 }
 
 // step does one caption and one batch of vectors while the queue is idle, reporting whether it

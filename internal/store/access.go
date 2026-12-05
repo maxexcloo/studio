@@ -99,7 +99,7 @@ func (s *Store) SignIn(ctx context.Context, subject, name string, bootstrap bool
 		if bootstrap {
 			if _, err := tx.ExecContext(ctx, `UPDATE accounts SET role='administrator',group_id=NULL WHERE id=?
 				AND NOT EXISTS(SELECT 1 FROM accounts WHERE role='administrator' AND disabled=0 AND deleted=0
-				AND subject<>'local' AND subject NOT LIKE 'legacy:%')`, id); err != nil {
+				AND subject<>'local' AND subject NOT LIKE 'local %' AND subject NOT LIKE 'legacy:%')`, id); err != nil {
 				return err
 			}
 		}

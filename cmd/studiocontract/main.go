@@ -50,7 +50,7 @@ func main() {
 
 func generate(root string, check bool) error {
 	pkgs, err := packages.Load(&packages.Config{Dir: root, Mode: packages.LoadSyntax},
-		"./internal/httpapi", "./internal/auth", "./internal/push", "./internal/queue", "./internal/media", "./internal/plugins/...", rpcPackage)
+		"./internal/httpapi", "./internal/auth", "./internal/gallery", "./internal/push", "./internal/queue", "./internal/media", "./internal/plugins/...", rpcPackage)
 	if err != nil {
 		return err
 	}

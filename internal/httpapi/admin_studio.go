@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"cmp"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -101,12 +102,22 @@ func (a API) workDefaults(w http.ResponseWriter, r *http.Request, session auth.S
 		if !adminResult(w, a.DB.SaveSetting(r.Context(), session.Account.ID, "work", work, nil)) {
 			return
 		}
-		a.notifyAccess(r, "settings.work", 0, "*")
 	}
-	work, _, err := a.DB.Work(r.Context())
-	if lookup(w, err) {
-		send(w, http.StatusOK, work)
+	work, version, err := a.DB.Work(r.Context())
+	if !lookup(w, err) {
+		return
 	}
+	if r.Method == http.MethodPut {
+		// Every account reads Where Work Runs.
+		ids, err := a.DB.AccessRecipients(r.Context(), 0, "*")
+		if err != nil {
+			slog.Error("find access event recipients", "error", err)
+		}
+		for _, id := range ids {
+			a.Events.Publish(id, "settings.work", store.SavedWork{Work: work, Version: version})
+		}
+	}
+	send(w, http.StatusOK, work)
 }
 
 // failedItems is Settings › Studio › Delete Failed Items: failed and cancelled work by account,

@@ -596,6 +596,14 @@ export interface StudioRoutes {
     response: CivitaiModel;
     transport: "json";
   };
+  "GET /api/plugins/cloud/fallbacks": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "data": Array<CloudFallbackModel> | null; };
+    transport: "json";
+  };
   "GET /api/plugins/cloud/models": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2170,6 +2178,7 @@ export interface StudioEventMap {
   "civitai.model.linked": { "id": number; };
   "cloud.quota": CloudQuotaStatus;
   "compare.changed": CompareChange;
+  "descriptions.progress": GalleryStatus;
   "dream.card": { "error": string; "id": number; "status": string; } | { "galleryAdded": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; "verdict": string; } | { "galleryAdded": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; } | { "galleryRemoved": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; } | { "id": number; "notes": string; } | { "id": number; "reviewNote": string; "reviewScore": number | null; } | { "id": number; "reviewScore": number; "reviewed": number; } | { "id": number; "status": string; };
   "dream.project": { "action": string; "id": number; } | { "action": string; "project": DreamProject | null; } | { "action": string; "project": DreamProject; };
   "dream.proposal": DreamProposal | { "cleared": number; };
@@ -2220,7 +2229,7 @@ export interface StudioEventMap {
   "reference.saved": StoreMedia;
   "reset": Record<string, never>;
   "session.revoked": { "id": string; };
-  "settings.work": { "accountId": number; "groupId": string; };
+  "settings.work": StoreSavedWork;
   "taste.changed": { "action": string; "ratingId": number; } | { "action": string; };
   "taste.refreshing": null;
   "taste.vectors": null;
@@ -2277,6 +2286,8 @@ export type CivitaiVersionImage = { "height": number; "nsfwLevel"?: JSONValue; "
 export type CloudCreditAmount = { "available": number; "balance"?: number; "currency": string; "granted"?: number; "keyLimit"?: number; "keySpent"?: number; "reserved"?: number; "toppedUp"?: number; };
 
 export type CloudDashboard = { "label": string; "url": string; };
+
+export type CloudFallbackModel = { "kind": string; "model": string; };
 
 export type CloudQuotaStatus = { "limit": number; "resetsAt": string; "used": number; };
 
@@ -2444,7 +2455,7 @@ export type RadianceToolDefinition = { "description": string; "name": string; "p
 
 export type RedditAsset = { "height"?: number; "kind": string; "url": string; "width"?: number; };
 
-export type RedditAvailability = { "similar": string; "status": string; "subreddit": string; };
+export type RedditAvailability = { "similar": string; "status": RedditSubredditState; "subreddit": string; };
 
 export type RedditBookmark = { "id": string; "kind": string; "list": string; "savedAt": number; };
 
@@ -2453,6 +2464,8 @@ export type RedditFeed = { "id": string; "name": string; "subreddits": Array<str
 export type RedditFeedInput = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
 
 export type RedditPost = { "author": string; "createdAt": number; "id": string; "media": Array<RedditAsset> | null; "nsfw": boolean; "subreddit": string; "title": string; "url": string; };
+
+export type RedditSubredditState = "available" | "banned" | "missing" | "private" | "quarantined" | "rate-limited" | "restricted" | "unauthorised" | "unavailable" | "unknown";
 
 export type StoreAccess = { "allModels": boolean; "features": Record<string, boolean> | null; "models": Array<string> | null; };
 
@@ -2488,7 +2501,7 @@ export type StoreJob = { "createdAt": number; "error"?: string; "fallback"?: str
 
 export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number; "seconds"?: string; "seed"?: string; "size"?: string; "steps"?: number; };
 
-export type StoreMedia = { "caption": string; "createdAt": number; "deletedAt"?: number; "duration": number; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "source": string; "tags": Array<string> | null; "timing"?: StoreTiming; "title": string; "verdict": string; "viewedAt"?: number; "width": number; };
+export type StoreMedia = { "caption": string; "createdAt": number; "deletedAt"?: number; "duration": number; "fallback"?: string; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "source": string; "tags": Array<string> | null; "timing"?: StoreTiming; "title": string; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreMediaMarksInput = { "favourite"?: boolean | null; "review"?: string | null; "reviewNote"?: string | null; "viewed"?: boolean | null; };
 
@@ -2509,6 +2522,8 @@ export type StorePushPreferencesInput = { "dreamPaused": boolean; "dreamQuota": 
 export type StoreQueueState = { "failed": number; "held": boolean; "heldGroups": Array<number> | null; "paused": boolean; "queued": number; "running": number; };
 
 export type StoreRecent = { "cloudJobs": number; "gpuMilliseconds": number; "images": number; "videos": number; };
+
+export type StoreSavedWork = { "version": number; "work": StoreWorkDefaults; };
 
 export type StoreSchemaVersions = { "plugins": Record<string, number> | null; "store": number; };
 
