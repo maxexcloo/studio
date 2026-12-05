@@ -127,6 +127,9 @@ func (s *source) snapshot() (bool, error) {
 	return before == after, err
 }
 
+// libraryFiles are the files and folders of legacy's data folder that the Library reads.
+var libraryFiles = []string{"guides", "history/prompt-instructions", "presets.json", "prompt-styles.json", "templates.json", "workflows"}
+
 // fingerprint identifies the state of the legacy database in dir without copying it.
 func fingerprint(dir string) (string, error) {
 	root, err := os.OpenRoot(dir)
@@ -138,23 +141,28 @@ func fingerprint(dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// Library files live beside the database and can change without it.
-	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
-		switch {
-		case err != nil:
+	// The Library files the pass reads live beside the database and can change without it.
+	for _, top := range libraryFiles {
+		err = fs.WalkDir(root.FS(), top, func(name string, entry fs.DirEntry, err error) error {
+			switch {
+			case errors.Is(err, fs.ErrNotExist) && name == top:
+				return nil
+			case err != nil:
+				return err
+			case entry.IsDir():
+				return nil
+			}
+			info, err := entry.Info()
+			if err == nil {
+				out += fmt.Sprintf("%s %d %d ", name, info.Size(), info.ModTime().UnixNano())
+			}
 			return err
-		case entry.IsDir() && name == "media":
-			return fs.SkipDir
-		case entry.IsDir() || strings.HasPrefix(name, database):
-			return nil
+		})
+		if err != nil {
+			return "", err
 		}
-		info, err := entry.Info()
-		if err == nil {
-			out += fmt.Sprintf("%s %d %d ", name, info.Size(), info.ModTime().UnixNano())
-		}
-		return err
-	})
-	return out, err
+	}
+	return out, nil
 }
 
 // state reads the headers of the database and its WAL and, with stat, their sizes and

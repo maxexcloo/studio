@@ -668,3 +668,30 @@ func TestSyncCivitaiImports(t *testing.T) {
 		}
 	}
 }
+
+func TestFingerprintCoversOnlyLibraryFiles(t *testing.T) {
+	h := newHarness(t)
+	current := func() string {
+		t.Helper()
+		out, err := fingerprint(h.from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	start := current()
+	// Legacy writes these beside its database for every gallery row; the pass reads none of them.
+	for _, name := range []string{".thumbnails/a.webp", ".video-previews/a.mp4", "exports/a.zip", "imported-images/1.png", "media/b.png"} {
+		h.file(name, "x")
+	}
+	if current() != start {
+		t.Fatal("fingerprint covers files the pass does not read")
+	}
+	for _, name := range []string{"guides/prompting.json", "history/prompt-instructions/a/1.json", "presets.json", "prompt-styles.json", "templates.json", "workflows/a.json"} {
+		before := current()
+		h.file(name, "changed")
+		if current() == before {
+			t.Fatalf("fingerprint misses %s", name)
+		}
+	}
+}
