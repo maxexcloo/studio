@@ -172,7 +172,7 @@ export const icons = {
   browse: Globe,
   /** People: Library › People. */
   character: ContactRound,
-  /** The chat site (LibreChat): its page and Chat About This. */
+  /** Chat: its mode and Chat About This. */
   chat: MessageCircle,
   clear: X,
   /** Clear Failed: failed generations leave the queue. */
