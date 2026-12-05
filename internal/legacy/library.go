@@ -45,6 +45,8 @@ func (i *importer) library(ctx context.Context, hasPresets bool) ([]library.Entr
 			return nil, fmt.Errorf("read legacy presets: %w", err)
 		}
 		records = append(records, more...)
+	} else {
+		i.missing("presets", "legacy:")
 	}
 	i.stats.Library = len(records)
 	if i.dry {
@@ -174,11 +176,28 @@ func entry(kind, id, fallback string, raw []byte) (library.Entry, error) {
 		Description: fields.Description, Data: raw, Uncensored: fields.Uncensored}, nil
 }
 
+// missing notes a Library source legacy lacks, which leaves Studio's records of it unknown
+// rather than deleted, so prune keeps them.
+func (i *importer) missing(kind, prefix string) {
+	i.unknown = append(i.unknown, [2]string{kind, prefix})
+}
+
+// read passes on the error of reading a Library source, noting the source as missing.
+func (i *importer) read(err error, kind, prefix string) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		i.missing(kind, prefix)
+		return nil
+	}
+	return err
+}
+
 func (i *importer) fileEntries() ([]library.Entry, error) {
 	source := i.source.root.FS()
 	var records []library.Entry
 	folders, err := fs.ReadDir(source, "workflows")
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) {
+		i.missing("profiles", "legacy:")
+	} else if err != nil {
 		return nil, err
 	}
 	drafts := map[string]struct{ AIDrafted bool }{}
@@ -212,7 +231,7 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 		}
 	}
 	more, err := guideEntries(source)
-	if err != nil {
+	if err := i.read(err, "guides", "legacy:"); err != nil {
 		return nil, err
 	}
 	records = append(records, more...)
@@ -222,20 +241,20 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 		{"shared-presets", "presets.json", "presets"},
 	} {
 		more, err := collectionFile(source, collection.kind, collection.path, collection.key)
-		if err != nil {
+		if err := i.read(err, collection.kind, "legacy:"); err != nil {
 			return nil, err
 		}
 		records = append(records, more...)
 	}
 	more, err = instructionEntries(source)
-	return append(records, more...), err
+	if err := i.read(err, "templates", "legacy:instruction:"); err != nil {
+		return nil, err
+	}
+	return append(records, more...), nil
 }
 
 func guideEntries(source fs.FS) ([]library.Entry, error) {
 	body, err := fs.ReadFile(source, "guides/prompting.json")
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
 	if err != nil {
 		return nil, err
 	}
@@ -273,9 +292,6 @@ func guideEntries(source fs.FS) ([]library.Entry, error) {
 
 func collectionFile(source fs.FS, kind, name, key string) ([]library.Entry, error) {
 	raw, err := fs.ReadFile(source, name)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
 	if err != nil {
 		return nil, err
 	}

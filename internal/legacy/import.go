@@ -95,11 +95,13 @@ type importer struct {
 	known   map[string]store.LegacyMedia
 	// hashes holds what Studio last applied of each other legacy row, and hashed what this pass applies.
 	hashes, hashed map[hashKey]string
-	seen           []string
-	views          [][2]any
-	lineage        []lineage
-	history        []rawRecord
-	pending        []pendingItem
+	// unknown lists Library kinds and ID prefixes whose legacy source is missing.
+	unknown [][2]string
+	seen    []string
+	views   [][2]any
+	lineage []lineage
+	history []rawRecord
+	pending []pendingItem
 }
 
 // pendingItem is a gallery row waiting for its thumbnail before Studio records it.

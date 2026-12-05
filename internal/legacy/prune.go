@@ -5,17 +5,55 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"strings"
 
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugins/library"
 )
 
+// pruneAllowed refuses removals that look like an emptied or swapped legacy source rather than
+// deletions. A pass removes up to 5 records of a kind freely; more only while they are at most
+// 5% of the records Studio holds of that kind, and never more than 50.
+func pruneAllowed(held, removing int) bool {
+	return removing <= 5 || (removing <= 50 && removing*20 <= held)
+}
+
+// withhold reports removals a pass refused, which an administrator resolves in legacy.
+func (i *importer) withhold(records string, held, removing int) {
+	slog.Warn("Withhold legacy removals", "records", records, "removing", removing, "held", held)
+	i.mismatch("removals withheld: " + records)
+}
+
 // prune mirrors deletions: records Studio imported from legacy rows that are gone are
-// removed. Accounts and models, which may be Studio's own, stay.
+// removed. Accounts and models, which may be Studio's own, stay, as do Library records
+// whose legacy source file is missing.
 func (i *importer) prune(ctx context.Context, records []library.Entry) error {
-	removed, err := i.files.RemoveLegacy(ctx, i.seen)
-	i.stats.Removed += removed
-	if err != nil {
-		return err
+	if i.stats.GalleryRows == 0 {
+		i.withhold("legacy gallery is empty", 0, 0)
+		return nil
+	}
+	seen := make(map[string]bool, len(i.seen))
+	for _, key := range i.seen {
+		seen[key] = true
+	}
+	var held, removing int
+	for key, m := range i.known {
+		if !m.Deleted && strings.HasPrefix(m.Path, media.LegacyPrefix) {
+			held++
+			if !seen[key] {
+				removing++
+			}
+		}
+	}
+	if pruneAllowed(held, removing) {
+		removed, err := i.files.RemoveLegacy(ctx, i.seen)
+		i.stats.Removed += removed
+		if err != nil {
+			return err
+		}
+	} else {
+		i.withhold("media", held, removing)
 	}
 	history := make([]string, 0, len(i.history))
 	for _, r := range i.history {
@@ -30,21 +68,35 @@ func (i *importer) prune(ctx context.Context, records []library.Entry) error {
 	}
 	return i.db.Write(ctx, func(tx *sql.Tx) error {
 		for _, q := range []struct {
-			kind, query string
-			keep        any
+			records, kind, table, scope, gone, key string
+			args                                   []any
 		}{
-			{"", "DELETE FROM legacy_import_records WHERE source_key NOT IN (SELECT value FROM json_each(?)) RETURNING ''", history},
-			{"view", `DELETE FROM gallery_views WHERE id LIKE 'legacy:%' AND NOT EXISTS (SELECT 1 FROM json_each(?)
-				WHERE value->>0=gallery_views.account_id AND value->>1=gallery_views.id) RETURNING account_id||':'||id`, i.views},
-			{"library", `DELETE FROM library_items WHERE id LIKE 'legacy:%' AND NOT EXISTS (SELECT 1 FROM json_each(?)
-				WHERE value->>0=library_items.owner_id AND value->>1=library_items.kind AND value->>2=library_items.id)
-				RETURNING owner_id||':'||kind||':'||id`, entries},
+			{"history", "", "legacy_import_records", "1", "source_key NOT IN (SELECT value FROM json_each(?1))", "''", []any{history}},
+			{"saved views", "view", "gallery_views", "id LIKE 'legacy:%'", `NOT EXISTS (SELECT 1 FROM json_each(?1)
+				WHERE value->>0=gallery_views.account_id AND value->>1=gallery_views.id)`, "account_id||':'||id", []any{i.views}},
+			{"Library", "library", "library_items", `id LIKE 'legacy:%' AND NOT EXISTS (SELECT 1 FROM json_each(?2)
+				WHERE value->>0=library_items.kind AND substr(library_items.id,1,length(value->>1))=value->>1)`, `NOT EXISTS (SELECT 1 FROM json_each(?1)
+				WHERE value->>0=library_items.owner_id AND value->>1=library_items.kind AND value->>2=library_items.id)`,
+				"owner_id||':'||kind||':'||id", []any{entries, i.unknown}},
 		} {
-			keep, err := json.Marshal(q.keep)
-			if err != nil {
+			args := make([]any, len(q.args))
+			for n, arg := range q.args {
+				data, err := json.Marshal(arg)
+				if err != nil {
+					return err
+				}
+				args[n] = string(data)
+			}
+			var held, removing int
+			if err := tx.QueryRowContext(ctx, "SELECT count(*), count(*) FILTER (WHERE "+q.gone+") FROM "+q.table+" WHERE "+q.scope,
+				args...).Scan(&held, &removing); err != nil {
 				return err
 			}
-			rows, err := tx.QueryContext(ctx, q.query, string(keep))
+			if !pruneAllowed(held, removing) {
+				i.withhold(q.records, held, removing)
+				continue
+			}
+			rows, err := tx.QueryContext(ctx, "DELETE FROM "+q.table+" WHERE "+q.scope+" AND "+q.gone+" RETURNING "+q.key, args...)
 			if err != nil {
 				return err
 			}
@@ -61,7 +113,7 @@ func (i *importer) prune(ctx context.Context, records []library.Entry) error {
 				return err
 			}
 			i.stats.Removed += len(gone)
-			// A row legacy brings back must apply again.
+			// A record legacy brings back must apply again.
 			if q.kind != "" && len(gone) > 0 {
 				keys, err := json.Marshal(gone)
 				if err != nil {

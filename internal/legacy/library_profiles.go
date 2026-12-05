@@ -63,9 +63,6 @@ func profileEntries(filename string, raw []byte) (library.Entry, library.Entry, 
 func instructionEntries(source fs.FS) ([]library.Entry, error) {
 	const root = "history/prompt-instructions"
 	dirs, err := fs.ReadDir(source, root)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
 	if err != nil {
 		return nil, err
 	}
