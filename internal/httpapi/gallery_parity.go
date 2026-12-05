@@ -95,7 +95,7 @@ func (a API) bulkMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 	if !decode(w, r, &form) {
 		return
 	}
-	if !store.ValidSelection(form.IDs) || !slices.Contains([]string{"trash", "restore", "purge"}, form.Action) {
+	if !store.ValidSelection(form.IDs) || !slices.Contains([]string{"trash", "restore", "purge", "like", "dislike", "neutral", "reference"}, form.Action) {
 		problem(w, 400, "Choose up to 100 unique media IDs and a bulk action")
 		return
 	}
@@ -111,10 +111,26 @@ func (a API) bulkMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 			_, err = a.Media.Restore(ctx, account, id)
 		case "purge":
 			err = a.Media.Purge(ctx, account, id, time.Now().UnixMilli())
+		case "like", "dislike", "neutral":
+			var m store.Media
+			if m, err = a.DB.Verdict(ctx, account, id, &form.Action); err == nil {
+				a.Events.Publish(account, "media.verdict", m)
+			}
+		case "reference":
+			var m store.Media
+			if m, err = a.DB.Media(ctx, account, id); err == nil && m.Kind != "image" {
+				item.Error = "Choose an image as a reference"
+				break
+			}
+			if m, err = a.DB.AddReference(ctx, account, id); err == nil {
+				a.Events.Publish(account, "reference.saved", m)
+			}
 		}
-		if errors.Is(err, sql.ErrNoRows) {
+		switch {
+		case item.Error != "":
+		case errors.Is(err, sql.ErrNoRows):
 			item.Error = "Item not found"
-		} else if err != nil {
+		case err != nil:
 			item.Error = "Studio could not update this item"
 		}
 		results = append(results, item)
