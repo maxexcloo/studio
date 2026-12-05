@@ -580,13 +580,14 @@ func (i *importer) finish(ctx context.Context) error {
 	})
 }
 
+// importPreferences sets only the toggles legacy has, keeping Studio's others.
 func (i *importer) importPreferences(ctx context.Context, id int64, off map[string]bool) error {
 	data, err := json.Marshal(off)
 	if err != nil {
 		return err
 	}
 	return i.db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "UPDATE accounts SET feature_off=? WHERE id=?", string(data), id)
+		_, err := tx.ExecContext(ctx, "UPDATE accounts SET feature_off=json_patch(feature_off,?) WHERE id=?", string(data), id)
 		return err
 	})
 }
