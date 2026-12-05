@@ -1,9 +1,9 @@
 import { patch } from "../../cache/lists.ts";
 import { keys } from "../../cache/queries.ts";
-import { definePlugin } from "../define.ts";
+import type { StudioPlugin } from "../define.ts";
 import { dreamKeys, type DreamState } from "./queries.ts";
 
-export default definePlugin({
+export default {
   events: {
     // A card change moves its jobs, media and the pending and ready counts together.
     "dream.card": (card, client) => {
@@ -31,4 +31,4 @@ export default definePlugin({
   },
   id: "dream",
   title: "Dream",
-});
+} satisfies StudioPlugin;

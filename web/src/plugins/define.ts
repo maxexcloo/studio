@@ -53,7 +53,3 @@ export type StudioPlugin = {
   spaces?: Space[];
   title: string;
 };
-
-export function definePlugin(plugin: StudioPlugin) {
-  return plugin;
-}

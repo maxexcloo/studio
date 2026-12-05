@@ -16,7 +16,6 @@ export type { FeedEntry, JobPhase } from "./jobs/lifecycle.ts";
 export { pageLifecycle, useOnline } from "./platform/network.ts";
 export { catalogue } from "./plugins/catalogue.ts";
 export {
-  definePlugin,
   type ComposerTool,
   type Host,
   type ItemAction,
