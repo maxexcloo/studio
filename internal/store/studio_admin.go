@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -101,15 +102,16 @@ func (s *Store) SaveSetting(ctx context.Context, actor int64, key string, value 
 	})
 }
 
-// OwnerStats is an account's gallery and what it made over the last UsageDays.
+// OwnerStats is an account's gallery, the bytes its files take and what it made over the last
+// UsageDays.
 type OwnerStats struct {
-	Items     int64    `json:"items"`
-	Images    int64    `json:"images"`
-	Videos    int64    `json:"videos"`
-	Bytes     int64    `json:"bytes"`
-	Recent    Recent   `json:"recent"`
-	Paths     []string `json:"-"`
-	AccountID int64    `json:"accountId"`
+	AccountID int64  `json:"accountId"`
+	Name      string `json:"name"`
+	Items     int64  `json:"items"`
+	Images    int64  `json:"images"`
+	Videos    int64  `json:"videos"`
+	Bytes     int64  `json:"bytes"`
+	Recent    Recent `json:"recent"`
 }
 
 // Recent counts finished outputs, cloud jobs and the GPU time of local jobs.
@@ -120,76 +122,70 @@ type Recent struct {
 	GPUMilliseconds int64 `json:"gpuMilliseconds"`
 }
 
-// OwnerStats lists each account's visible gallery, the files it holds (trash included, as they
-// stay on disk until purged) and its recent usage. Sizes are the caller's to measure.
-func (s *Store) OwnerStats(ctx context.Context, actor int64, now time.Time) (map[int64]*OwnerStats, error) {
-	out := map[int64]*OwnerStats{}
-	owner := func(id int64) *OwnerStats {
-		if out[id] == nil {
-			out[id] = &OwnerStats{AccountID: id, Paths: []string{}}
-		}
-		return out[id]
-	}
+// OwnerStats lists every account with its visible gallery, the bytes of the files it holds
+// (trash and legacy originals included, each file once) and its recent usage.
+func (s *Store) OwnerStats(ctx context.Context, actor int64) ([]OwnerStats, error) {
+	out := []OwnerStats{}
 	err := s.Read(ctx, func(tx *sql.Tx) error {
 		if err := requireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT m.account_id,m.path,m.hidden=0 AND m.deleted_at IS NULL,m.kind
-			FROM media m JOIN accounts a ON a.id=m.account_id WHERE a.deleted=0`)
+		rows, err := tx.QueryContext(ctx, `SELECT a.id,a.name,
+			  (SELECT count(*) FROM media m WHERE m.account_id=a.id AND m.hidden=0 AND m.deleted_at IS NULL AND m.kind='image'),
+			  (SELECT count(*) FROM media m WHERE m.account_id=a.id AND m.hidden=0 AND m.deleted_at IS NULL AND m.kind='video'),
+			  (SELECT coalesce(sum(size),0) FROM (SELECT max(coalesce(m.bytes,0)) AS size FROM media m
+			      WHERE m.account_id=a.id GROUP BY m.path))
+			FROM accounts a WHERE a.deleted=0 ORDER BY a.id`)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var id int64
-			var path, kind string
-			var visible bool
-			if err := rows.Scan(&id, &path, &visible, &kind); err != nil {
+			var o OwnerStats
+			if err := rows.Scan(&o.AccountID, &o.Name, &o.Images, &o.Videos, &o.Bytes); err != nil {
 				return err
 			}
-			o := owner(id)
-			o.Paths = append(o.Paths, path)
-			if visible {
-				o.Items++
-				if kind == "video" {
-					o.Videos++
-				} else {
-					o.Images++
-				}
-			}
+			o.Items = o.Images + o.Videos
+			out = append(out, o)
 		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		recent, err := tx.QueryContext(ctx, `SELECT j.account_id,
-			  sum(CASE WHEN j.kind LIKE '%video' THEN 0 ELSE json_array_length(j.result_ids) END),
-			  sum(CASE WHEN j.kind LIKE '%video' THEN json_array_length(j.result_ids) ELSE 0 END),
-			  sum(j.kind LIKE 'cloud.%'),
-			  sum(CASE WHEN j.kind NOT LIKE 'cloud.%' AND j.updated_at>j.started_at THEN j.updated_at-j.started_at ELSE 0 END)
-			FROM jobs j JOIN accounts a ON a.id=j.account_id
-			WHERE a.deleted=0 AND j.status='done' AND j.created_at>=? GROUP BY j.account_id`,
-			now.Add(-UsageDays*24*time.Hour).UnixMilli())
-		if err != nil {
-			return err
-		}
-		defer recent.Close()
-		for recent.Next() {
-			var id int64
-			var r Recent
-			if err := recent.Scan(&id, &r.Images, &r.Videos, &r.CloudJobs, &r.GPUMilliseconds); err != nil {
-				return err
-			}
-			owner(id).Recent = r
-		}
-		return recent.Err()
+		return rows.Err()
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		usage, err := s.Usage(ctx, out[i].AccountID, UsageDays)
+		if err != nil {
+			return nil, err
+		}
+		r := &out[i].Recent
+		for _, row := range usage {
+			cloud := strings.HasPrefix(row.Kind, "cloud.")
+			if strings.HasSuffix(row.Kind, "video") {
+				r.Videos += row.Outputs
+			} else {
+				r.Images += row.Outputs
+			}
+			if cloud {
+				r.CloudJobs += row.Completed
+			} else {
+				r.GPUMilliseconds += row.Milliseconds
+			}
+		}
+	}
+	return out, nil
 }
 
-// ExpireGallery moves every item an account has to the end of its trash retention, for the
-// reaper to purge with its files. It returns how many items it took.
-func (s *Store) ExpireGallery(ctx context.Context, actor, account int64, expired time.Time) (int64, error) {
-	var n int64
+// PurgedMedia is a purged item and the file it used.
+type PurgedMedia struct {
+	ID   int64
+	Path string
+}
+
+// PurgeGalleryBatch deletes up to limit of an account's items, recording their files as garbage
+// for the caller or the reaper to remove.
+func (s *Store) PurgeGalleryBatch(ctx context.Context, actor, account int64, limit int) ([]PurgedMedia, error) {
+	var out []PurgedMedia
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		if err := requireAdmin(ctx, tx, actor); err != nil {
 			return err
@@ -197,15 +193,47 @@ func (s *Store) ExpireGallery(ctx context.Context, actor, account int64, expired
 		if err := tx.QueryRowContext(ctx, "SELECT id FROM accounts WHERE id=? AND deleted=0", account).Scan(&account); err != nil {
 			return err
 		}
-		result, err := tx.ExecContext(ctx, `UPDATE media SET deleted_at=? WHERE account_id=?
-			AND (deleted_at IS NULL OR deleted_at>?)`, expired.UnixMilli(), account, expired.UnixMilli())
+		rows, err := tx.QueryContext(ctx, `DELETE FROM media WHERE id IN (SELECT id FROM media WHERE account_id=? LIMIT ?)
+			RETURNING id,path`, account, limit)
 		if err != nil {
 			return err
 		}
-		n, err = result.RowsAffected()
-		return err
+		for rows.Next() {
+			var m PurgedMedia
+			if err := rows.Scan(&m.ID, &m.Path); err != nil {
+				rows.Close()
+				return err
+			}
+			out = append(out, m)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, m := range out {
+			if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO media_garbage VALUES (?)", m.Path); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
-	return n, err
+	return out, err
+}
+
+// UnmeasuredMedia lists media stored before Studio recorded sizes.
+func (s *Store) UnmeasuredMedia(ctx context.Context, limit int) ([]Media, error) {
+	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE bytes IS NULL ORDER BY id LIMIT ?", limit)
+}
+
+func (s *Store) SetMediaSizes(ctx context.Context, sizes map[int64]int64) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		for id, size := range sizes {
+			if _, err := tx.ExecContext(ctx, "UPDATE media SET bytes=? WHERE id=?", size, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // FailedCounts counts each account's failed and cancelled jobs still listed.

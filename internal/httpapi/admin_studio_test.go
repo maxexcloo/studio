@@ -21,7 +21,6 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	upstream := httptest.NewServer(http.NotFoundHandler())
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)
-	go f.files.Reap(t.Context())
 	other, err := f.db.Account(t.Context(), "other", "Other")
 	if err != nil {
 		t.Fatal(err)
@@ -53,15 +52,26 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	type owner struct {
-		AccountID                    int64
-		Items, Images, Videos, Bytes int64
-		Recent                       store.Recent
+	idle, err := f.db.Account(t.Context(), "idle", "Idle")
+	if err != nil {
+		t.Fatal(err)
 	}
-	owners := readJSON[[]owner](t, request(t, f, "GET", "/api/gallery/owners", "", nil, 200))
-	if len(owners) != 2 || owners[0].Items != 2 || owners[0].Images != 2 || owners[0].Bytes <= int64(len("mine one")) ||
-		owners[0].Recent != (store.Recent{Images: 2, Videos: 1, CloudJobs: 1, GPUMilliseconds: 500}) || owners[1].Videos != 1 {
+	owners := readJSON[[]store.OwnerStats](t, request(t, f, "GET", "/api/gallery/owners", "", nil, 200))
+	thumb := int64(len("fixture thumb"))
+	if len(owners) != 3 || owners[0].Items != 2 || owners[0].Images != 2 || owners[0].Bytes != int64(len("mine onemine two"))+2*thumb ||
+		owners[0].Recent != (store.Recent{Images: 2, Videos: 1, CloudJobs: 1, GPUMilliseconds: 500}) || owners[1].Videos != 1 ||
+		owners[2] != (store.OwnerStats{AccountID: idle.ID, Name: "Idle"}) {
 		t.Fatalf("wrong owner statistics: %+v", owners)
+	}
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE media SET bytes=NULL")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.files.Measure(t.Context())
+	if again := readJSON[[]store.OwnerStats](t, request(t, f, "GET", "/api/gallery/owners", "", nil, 200)); again[0].Bytes != owners[0].Bytes || again[1].Bytes != owners[1].Bytes {
+		t.Fatalf("measuring stored media disagreed with ingest: %+v %+v", again, owners)
 	}
 
 	type failed struct {
@@ -79,20 +89,20 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	}
 
 	events := stream(t, f, "")
-	if got := readJSON[struct{ Removed int64 }](t, request(t, f, "DELETE", "/api/gallery/owners/1", "", nil, 200)); got.Removed != 2 {
+	if got := readJSON[struct{ Removed int64 }](t, request(t, f, "DELETE", "/api/admin/accounts/1/gallery", "", nil, 200)); got.Removed != 2 {
 		t.Fatalf("wrong deleted count: %+v", got)
 	}
-	eventOf(t, events, "gallery.deleted")
-	eventOf(t, events, "media.purged")
-	eventOf(t, events, "media.purged")
-	owners = readJSON[[]owner](t, request(t, f, "GET", "/api/gallery/owners", "", nil, 200))
-	if len(owners) != 2 || owners[0].Items != 0 || owners[0].Bytes != 0 || owners[1].Items != 1 {
+	if purged := eventOf(t, events, "gallery.purged"); !strings.Contains(string(purged.data), `"ids":[`) {
+		t.Fatalf("wrong purge event: %s", purged.data)
+	}
+	owners = readJSON[[]store.OwnerStats](t, request(t, f, "GET", "/api/gallery/owners", "", nil, 200))
+	if len(owners) != 3 || owners[0].Items != 0 || owners[0].Bytes != 0 || owners[1].Items != 1 {
 		t.Fatalf("Delete Gallery left items or took another account's: %+v", owners)
 	}
 	if _, err := f.db.Media(t.Context(), other.ID, kept.ID); err != nil {
 		t.Fatalf("another account's item went: %v", err)
 	}
-	request(t, f, "DELETE", "/api/gallery/owners/999", "", nil, 404).Body.Close()
+	request(t, f, "DELETE", "/api/admin/accounts/999/gallery", "", nil, 404).Body.Close()
 
 	type usage struct {
 		Enabled bool
@@ -100,15 +110,15 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 		Totals  []store.UsageTotal
 	}
 	event := `{"action":"composer-submitted","surface":"composer","outcome":"accepted","wait":"under-1s"}`
-	request(t, f, "POST", "/api/usage-statistics", event, nil, 204).Body.Close()
-	if got := readJSON[usage](t, request(t, f, "GET", "/api/usage-statistics", "", nil, 200)); got.Enabled || len(got.Totals) != 0 || got.Days != 30 {
+	request(t, f, "POST", "/api/usage-events", event, nil, 204).Body.Close()
+	if got := readJSON[usage](t, request(t, f, "GET", "/api/admin/usage-events", "", nil, 200)); got.Enabled || len(got.Totals) != 0 || got.Days != 30 {
 		t.Fatalf("usage counted while off: %+v", got)
 	}
-	request(t, f, "PUT", "/api/usage-statistics", `{"enabled":true}`, nil, 200).Body.Close()
-	request(t, f, "POST", "/api/usage-statistics", `{"action":"suggestion-picked","surface":"composer","outcome":"selected","wait":"1-to-5s"}`, nil, 400).Body.Close()
-	request(t, f, "POST", "/api/usage-statistics", event, nil, 204).Body.Close()
-	request(t, f, "POST", "/api/usage-statistics", event, nil, 204).Body.Close()
-	if got := readJSON[usage](t, request(t, f, "GET", "/api/usage-statistics", "", nil, 200)); len(got.Totals) != 1 || got.Totals[0].Count != 2 {
+	request(t, f, "PUT", "/api/admin/usage-events", `{"enabled":true}`, nil, 200).Body.Close()
+	request(t, f, "POST", "/api/usage-events", `{"action":"suggestion-picked","surface":"composer","outcome":"selected","wait":"1-to-5s"}`, nil, 400).Body.Close()
+	request(t, f, "POST", "/api/usage-events", event, nil, 204).Body.Close()
+	request(t, f, "POST", "/api/usage-events", event, nil, 204).Body.Close()
+	if got := readJSON[usage](t, request(t, f, "GET", "/api/admin/usage-events", "", nil, 200)); len(got.Totals) != 1 || got.Totals[0].Count != 2 {
 		t.Fatalf("wrong usage totals: %+v", got)
 	}
 	e := store.UsageEvent{Action: "suggestions-opened", Surface: "dream", Outcome: "ready", Wait: "under-1s"}
@@ -124,7 +134,7 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	}); err != nil || days != 1 {
 		t.Fatalf("recording did not prune old days: %d %v", days, err)
 	}
-	if got := readJSON[usage](t, request(t, f, "DELETE", "/api/usage-statistics", "", nil, 200)); len(got.Totals) != 0 || !got.Enabled {
+	if got := readJSON[usage](t, request(t, f, "DELETE", "/api/admin/usage-events", "", nil, 200)); len(got.Totals) != 0 || !got.Enabled {
 		t.Fatalf("clear kept totals or switched off: %+v", got)
 	}
 
@@ -136,19 +146,19 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	if got := readJSON[work](t, request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != (work{DreamImageBackend: "local", DreamVideoBackend: "local"}) {
 		t.Fatalf("wrong work defaults: %+v", got)
 	}
-	request(t, f, "PUT", "/api/settings/work", `{"dreamImageBackend":"gpu","dreamVideoBackend":"local","videoSeconds":5}`, nil, 400).Body.Close()
-	request(t, f, "PUT", "/api/settings/work", `{"dreamImageBackend":"local","dreamVideoBackend":"local","videoSeconds":7}`, nil, 400).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"gpu","dreamVideoBackend":"local","videoSeconds":5}`, nil, 400).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"local","dreamVideoBackend":"local","videoSeconds":7}`, nil, 400).Body.Close()
 	saved := work{ImageModel: "image-model", VideoModel: "video-model", EditModel: "edit-model", TextModel: "text-model", DreamImageBackend: "local", DreamVideoBackend: "cloud", VideoSeconds: 8}
 	body, _ := json.Marshal(map[string]any{"imageModel": saved.ImageModel, "videoModel": saved.VideoModel, "editModel": saved.EditModel,
 		"textModel": saved.TextModel, "dreamImageBackend": "local", "dreamVideoBackend": "cloud", "videoSeconds": 8})
-	request(t, f, "PUT", "/api/settings/work", string(body), nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", string(body), nil, 200).Body.Close()
 	if got := readJSON[work](t, request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != saved {
 		t.Fatalf("work defaults not saved: %+v", got)
 	}
 
 	for name, call := range map[string]func() error{
-		"owners":  func() error { _, err := f.db.OwnerStats(t.Context(), other.ID, time.Now()); return err },
-		"delete":  func() error { _, err := f.db.ExpireGallery(t.Context(), other.ID, 1, time.Now()); return err },
+		"owners":  func() error { _, err := f.db.OwnerStats(t.Context(), other.ID); return err },
+		"delete":  func() error { _, err := f.db.PurgeGalleryBatch(t.Context(), other.ID, 1, 10); return err },
 		"failed":  func() error { _, err := f.db.ClearFailed(t.Context(), other.ID, nil); return err },
 		"usage":   func() error { return f.db.ClearUsage(t.Context(), other.ID) },
 		"setting": func() error { return f.db.SaveSetting(t.Context(), other.ID, "work", saved) },

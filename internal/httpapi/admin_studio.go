@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"net/http"
 	"slices"
 	"strconv"
@@ -11,26 +12,13 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// owners is Settings › Users' storage and usage columns: each account's gallery, the bytes its
-// files take and what it made over the last 30 days.
+// owners is Settings › Users' storage and usage columns: every account with its gallery, the
+// bytes its files take and what it made over the last 30 days.
 func (a API) owners(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	stats, err := a.DB.OwnerStats(r.Context(), session.Account.ID, time.Now())
-	if !adminResult(w, err) {
-		return
+	owners, err := a.DB.OwnerStats(r.Context(), session.Account.ID)
+	if adminResult(w, err) {
+		send(w, http.StatusOK, owners)
 	}
-	owners := make([]store.OwnerStats, 0, len(stats))
-	for _, owner := range stats {
-		seen := map[string]bool{}
-		for _, path := range owner.Paths {
-			if !seen[path] {
-				seen[path] = true
-				owner.Bytes += a.Media.Size(path)
-			}
-		}
-		owners = append(owners, *owner)
-	}
-	slices.SortFunc(owners, func(x, y store.OwnerStats) int { return int(x.AccountID - y.AccountID) })
-	send(w, http.StatusOK, owners)
 }
 
 // deleteGallery is an administrator's Delete Gallery: every item of the account and its files.
@@ -41,7 +29,6 @@ func (a API) deleteGallery(w http.ResponseWriter, r *http.Request, session auth.
 	}
 	n, err := a.Media.DeleteGallery(r.Context(), session.Account.ID, account)
 	if adminResult(w, err) {
-		a.Events.Publish(account, "gallery.deleted", map[string]int64{"removed": n})
 		send(w, http.StatusOK, map[string]int64{"removed": n})
 	}
 }
@@ -58,12 +45,12 @@ type usageSetting struct {
 	Enabled bool `json:"enabled"`
 }
 
-// usageStatistics counts interface actions while an administrator collects them; it never
-// records who acted.
-func (a API) usageStatistics(w http.ResponseWriter, r *http.Request, session auth.Session) {
+// usageEvents counts interface actions while an administrator collects them (POST), and lets
+// administrators read, switch and clear the counts; it never records who acted.
+func (a API) usageEvents(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	ctx := r.Context()
 	var setting usageSetting
-	if !lookup(w, a.DB.Setting(ctx, "usage-statistics", &setting)) {
+	if !lookup(w, a.DB.Setting(ctx, "usage-events", &setting)) {
 		return
 	}
 	switch r.Method {
@@ -84,7 +71,7 @@ func (a API) usageStatistics(w http.ResponseWriter, r *http.Request, session aut
 		w.WriteHeader(http.StatusNoContent)
 		return
 	case http.MethodPut:
-		if !decode(w, r, &setting) || !adminResult(w, a.DB.SaveSetting(ctx, session.Account.ID, "usage-statistics", setting)) {
+		if !decode(w, r, &setting) || !adminResult(w, a.DB.SaveSetting(ctx, session.Account.ID, "usage-events", setting)) {
 			return
 		}
 	case http.MethodDelete:
@@ -179,6 +166,6 @@ func (a API) failedItems(w http.ResponseWriter, r *http.Request, session auth.Se
 		result.Total += n
 		result.Owners = append(result.Owners, owner{account, n})
 	}
-	slices.SortFunc(result.Owners, func(x, y owner) int { return int(x.AccountID - y.AccountID) })
+	slices.SortFunc(result.Owners, func(x, y owner) int { return cmp.Compare(x.AccountID, y.AccountID) })
 	send(w, http.StatusOK, result)
 }

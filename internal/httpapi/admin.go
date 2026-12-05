@@ -55,10 +55,12 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 			return
 		}
 	}
-	remove := r.Method == http.MethodDelete
-	if !remove {
-		// Each change is explicit: a field left out keeps its value, so a partial edit can never
-		// re-enable or demote an account.
+	var saved store.AdminAccount
+	var err error
+	switch r.Method {
+	case http.MethodDelete:
+		saved, err = a.DB.SaveAdminAccount(r.Context(), session.Account.ID, target, true)
+	default:
 		var form struct {
 			Name     *string `json:"name,omitempty"`
 			Role     *string `json:"role,omitempty"`
@@ -69,56 +71,53 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 		if !decode(w, r, &form) {
 			return
 		}
-		if target.ID != 0 {
-			state, err := a.DB.Admin(r.Context(), session.Account.ID)
-			if !adminResult(w, err) {
-				return
-			}
-			i := slices.IndexFunc(state.Accounts, func(c store.AdminAccount) bool { return c.ID == target.ID })
-			if i < 0 {
-				problem(w, http.StatusNotFound, "Account not found")
-				return
-			}
-			target = state.Accounts[i]
-			target.Subject = ""
-		}
 		if form.Name != nil {
-			target.Name = strings.TrimSpace(*form.Name)
+			*form.Name = strings.TrimSpace(*form.Name)
 		}
-		if form.Role != nil {
-			target.Role = *form.Role
-		}
-		if form.GroupID != nil {
-			target.GroupID = form.GroupID
-		}
-		if form.Disabled != nil {
-			target.Disabled = *form.Disabled
-		}
-		target.Subject = a.Auth.Identity(strings.TrimSpace(form.Subject))
-		if target.Name == "" || len(target.Name) > 128 || (target.Role != store.Administrator && target.Role != store.User) ||
-			(target.ID == 0 && target.Subject == "") || (form.Subject != "" && target.Subject == "") || len(form.Subject) > 512 {
-			problem(w, http.StatusBadRequest, "Provide a name, valid role and a configured OIDC subject for new accounts")
+		patch := store.AccountPatch{Name: form.Name, Role: form.Role, GroupID: form.GroupID, Disabled: form.Disabled,
+			Subject: a.Auth.Identity(strings.TrimSpace(form.Subject))}
+		if (form.Subject != "" && patch.Subject == "") || len(form.Subject) > 512 || (r.Method == http.MethodPost && patch.Subject == "") {
+			problem(w, http.StatusBadRequest, "Provide a configured OIDC subject for new accounts")
 			return
 		}
-		if target.Role == store.Administrator {
-			target.GroupID = nil
+		if r.Method == http.MethodPost {
+			target.Subject = patch.Subject
+			if form.Name != nil {
+				target.Name = *form.Name
+			}
+			if form.Role != nil {
+				target.Role = *form.Role
+			}
+			if form.Disabled != nil {
+				target.Disabled = *form.Disabled
+			}
+			target.GroupID = form.GroupID
+			if target.Name == "" || len(target.Name) > 128 || (target.Role != store.Administrator && target.Role != store.User) {
+				err = store.ErrInvalidAccount
+				break
+			}
+			saved, err = a.DB.SaveAdminAccount(r.Context(), session.Account.ID, target, false)
+		} else {
+			saved, err = a.DB.EditAdminAccount(r.Context(), session.Account.ID, target.ID, patch)
 		}
 	}
-	saved, err := a.DB.SaveAdminAccount(r.Context(), session.Account.ID, target, remove)
+	if errors.Is(err, store.ErrInvalidAccount) {
+		problem(w, http.StatusBadRequest, "Provide a name of up to 128 characters and a valid role")
+		return
+	}
 	if !adminResult(w, err) {
 		return
 	}
 	a.notifyAccess(r, "account.changed", saved.ID, "")
 	a.Events.DisconnectAccount(saved.ID)
-	if remove {
+	switch r.Method {
+	case http.MethodDelete:
 		w.WriteHeader(http.StatusNoContent)
-		return
+	case http.MethodPost:
+		send(w, http.StatusCreated, saved)
+	default:
+		send(w, http.StatusOK, saved)
 	}
-	status := http.StatusOK
-	if r.Method == http.MethodPost {
-		status = http.StatusCreated
-	}
-	send(w, status, saved)
 }
 
 func (a API) adminGroup(w http.ResponseWriter, r *http.Request, session auth.Session) {
