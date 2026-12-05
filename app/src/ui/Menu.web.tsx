@@ -1,20 +1,13 @@
 // A shadcn (Base UI) dropdown menu, 220 px wide: icons or status dots lead, a check follows the
 // chosen label, and destructive items come last after a separator.
 import { Check, ChevronDown } from "lucide-react";
-import { type ComponentType, Fragment, type ReactNode, useState } from "react";
+import { Fragment, useState } from "react";
 
 import { Icon } from "./Icon";
 import { sections, splitActions } from "./splitActions";
 import type { Action, MenuProps, Tone } from "./types";
 import { Button } from "./web/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "./web/dropdown-menu";
-import { Submenu } from "./web/submenu";
+import { Dropdown, type MenuParts } from "./web/menus";
 
 const DOTS = { bad: "bg-bad", ok: "bg-ok", warn: "bg-warn" } as const;
 export const Dot = ({ tone }: { tone?: Tone }) =>
@@ -45,20 +38,8 @@ export const ordered = (actions: Action[]) => {
   return { risky, safe };
 };
 
-export function MenuItems({
-  actions,
-  Item,
-  Separator,
-}: {
-  actions: Action[];
-  Item: ComponentType<{
-    children: ReactNode;
-    disabled?: boolean;
-    onClick: () => void;
-    variant: "default" | "destructive";
-  }>;
-  Separator: ComponentType;
-}) {
+export function MenuItems({ actions, parts }: { actions: Action[]; parts: MenuParts }) {
+  const { Item, Separator, Submenu } = parts;
   const { risky, safe } = ordered(actions);
   // A nested menu opens as a submenu, or shows as a titled section of this one when inline.
   const item = (action: Action, index: number) =>
@@ -68,7 +49,7 @@ export function MenuItems({
         disabled={action.disabled}
         label={<ActionContent action={action} />}
       >
-        <MenuItems actions={action.menu} Item={Item} Separator={Separator} />
+        <MenuItems actions={action.menu} parts={parts} />
       </Submenu>
     ) : action.menu ? (
       <Fragment key={action.key}>
@@ -76,7 +57,7 @@ export function MenuItems({
         <div className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
           {action.title}
         </div>
-        <MenuItems actions={action.menu} Item={Item} Separator={Separator} />
+        <MenuItems actions={action.menu} parts={parts} />
       </Fragment>
     ) : (
       <Item
@@ -165,52 +146,47 @@ export function Menu({
 }: MenuProps) {
   const [query, setQuery] = useState("");
   return (
-    <DropdownMenu onOpenChange={(open) => !open && setQuery("")}>
-      <DropdownMenuTrigger
-        render={
-          variant === "icon" ? (
-            <Button
-              aria-label={label}
-              size={size === "lg" ? "icon-lg" : "icon"}
-              title={label}
-              variant="ghost"
-            />
-          ) : variant === "chip" ? (
-            <Button
-              aria-label={iconOnly ? label : undefined}
-              className={iconOnly ? undefined : "max-w-64"}
-              size={iconOnly ? "icon" : "sm"}
-              title={iconOnly ? label : undefined}
-              variant="outline"
-            />
-          ) : variant === "plain" ? (
-            <Button size="sm" variant="ghost" />
-          ) : (
-            <Button />
-          )
-        }
-      >
-        {variant === "icon" ? (
-          <Icon color="currentColor" name={icon ?? "more"} size={size === "lg" ? 20 : 18} />
+    <Dropdown
+      align={variant === "icon" ? "end" : "start"}
+      className="max-h-96 w-auto max-w-80 min-w-55"
+      content={(parts) => (
+        <>
+          {searchable && <MenuSearch onChange={setQuery} value={query} />}
+          <MenuItems actions={searchable ? matching(actions, query) : actions} parts={parts} />
+        </>
+      )}
+      onOpenChange={(open) => !open && setQuery("")}
+      trigger={
+        variant === "icon" ? (
+          <Button
+            aria-label={label}
+            size={size === "lg" ? "icon-lg" : "icon"}
+            title={label}
+            variant="ghost"
+          />
+        ) : variant === "chip" ? (
+          <Button
+            aria-label={iconOnly ? label : undefined}
+            className={iconOnly ? undefined : "max-w-64"}
+            size={iconOnly ? "icon" : "sm"}
+            title={iconOnly ? label : undefined}
+            variant="outline"
+          />
+        ) : variant === "plain" ? (
+          <Button size="sm" variant="ghost" />
         ) : (
-          <>
-            <ChipContent icon={icon} iconOnly={iconOnly} label={label} tone={tone} />
-            {!iconOnly && <ChevronDown className="size-3.5 opacity-70" />}
-          </>
-        )}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align={variant === "icon" ? "end" : "start"}
-        className="max-h-96 w-auto max-w-80 min-w-55"
-        sideOffset={8}
-      >
-        {searchable && <MenuSearch onChange={setQuery} value={query} />}
-        <MenuItems
-          actions={searchable ? matching(actions, query) : actions}
-          Item={DropdownMenuItem}
-          Separator={DropdownMenuSeparator}
-        />
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <Button />
+        )
+      }
+    >
+      {variant === "icon" ? (
+        <Icon color="currentColor" name={icon ?? "more"} size={size === "lg" ? 20 : 18} />
+      ) : (
+        <>
+          <ChipContent icon={icon} iconOnly={iconOnly} label={label} tone={tone} />
+          {!iconOnly && <ChevronDown className="size-3.5 opacity-70" />}
+        </>
+      )}
+    </Dropdown>
   );
 }

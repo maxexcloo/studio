@@ -2,7 +2,7 @@
 import type { Slider as SliderPrimitive } from "@base-ui/react/slider";
 import { lazy, Suspense } from "react";
 
-const Base = lazy(() => import("./slider-base").then((module) => ({ default: module.Slider })));
+const Base = lazy(() => import("./popups").then((module) => ({ default: module.Slider })));
 
 export function Slider(props: SliderPrimitive.Root.Props) {
   return (

@@ -12,20 +12,7 @@ import { MenuItems } from "./Menu";
 import type { MediaTileProps, Rating } from "./types";
 import { Badge } from "./web/badge";
 import { Button } from "./web/button";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "./web/context-menu";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "./web/dropdown-menu";
+import { ContextMenu, Dropdown } from "./web/menus";
 
 /** Revealed by hover or keyboard focus; touch screens without hover never show it. */
 const overlay =
@@ -102,21 +89,20 @@ export function MediaTile({
       {image}
     </button>
   ) : href && !status ? (
-    <ContextMenu>
-      <ContextMenuTrigger className="absolute inset-0" data-zoom={zoom}>
-        <Link
-          aria-label={media?.title}
-          className="absolute inset-0 outline-none"
-          href={href}
-          // RN Web's Link needs a style to render a plain block.
-          style={{ position: "absolute", inset: 0 }}
-        >
-          {image}
-        </Link>
-      </ContextMenuTrigger>
-      <ContextMenuContent className="w-55">
-        <MenuItems actions={actions} Item={ContextMenuItem} Separator={ContextMenuSeparator} />
-      </ContextMenuContent>
+    <ContextMenu
+      content={(parts) => <MenuItems actions={actions} parts={parts} />}
+      triggerClassName="absolute inset-0"
+      zoom={zoom}
+    >
+      <Link
+        aria-label={media?.title}
+        className="absolute inset-0 outline-none"
+        href={href}
+        // RN Web's Link needs a style to render a plain block.
+        style={{ position: "absolute", inset: 0 }}
+      >
+        {image}
+      </Link>
     </ContextMenu>
   ) : (
     image
@@ -190,20 +176,14 @@ export function MediaTile({
           actions.length > 0 && (
             <>
               <div className={cn("absolute top-2 right-2", overlay)}>
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    render={<Button aria-label="More" size="icon-sm" variant="glass" />}
-                  >
-                    <Icon color="currentColor" name="more" size={16} />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-55">
-                    <MenuItems
-                      actions={actions}
-                      Item={DropdownMenuItem}
-                      Separator={DropdownMenuSeparator}
-                    />
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <Dropdown
+                  align="end"
+                  content={(parts) => <MenuItems actions={actions} parts={parts} />}
+                  sideOffset={4}
+                  trigger={<Button aria-label="More" size="icon-sm" variant="glass" />}
+                >
+                  <Icon color="currentColor" name="more" size={16} />
+                </Dropdown>
               </div>
               {onRate && (
                 <div className="absolute right-2 bottom-2 flex gap-1">

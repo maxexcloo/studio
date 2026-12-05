@@ -12,8 +12,8 @@ export type PromptRequest = PromptOptions & { resolve: (text: string | null) => 
 export const pending = createStore<ConfirmRequest | null>(null);
 export const asking = createStore<PromptRequest | null>(null);
 const used = createStore({ dialogs: false, toasts: false });
-const Dialogs = lazy(() => import("./web/dialogs"));
-const Toasts = lazy(() => import("./web/toasts"));
+const Dialogs = lazy(() => import("./web/popups").then((module) => ({ default: module.Dialogs })));
+const Toasts = lazy(() => import("./web/popups").then((module) => ({ default: module.Toasts })));
 
 const want = (part: "dialogs" | "toasts") => {
   if (!used.get()[part]) used.set({ ...used.get(), [part]: true });
@@ -35,12 +35,7 @@ export function ConfirmHost() {
   // Fetch these shortly after start, so a notice still shows when the network has since failed
   // and the first sheet (such as the phone composer) opens at once.
   useEffect(() => {
-    const prefetch = () =>
-      void Promise.all([
-        import("./web/dialogs"),
-        import("./web/panel-base"),
-        import("./web/toasts"),
-      ]);
+    const prefetch = () => void import("./web/popups");
     const timer = setTimeout(prefetch, 3000);
     return () => clearTimeout(timer);
   }, []);
@@ -54,7 +49,7 @@ export function ConfirmHost() {
 
 function toast(message: string, error = false) {
   want("toasts");
-  void import("./web/toasts").then(({ show }) => show({ error, message }));
+  void import("./web/popups").then(({ show }) => show({ error, message }));
 }
 
 export const share: Share = async ({ title, url }) => {

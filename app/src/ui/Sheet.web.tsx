@@ -1,10 +1,10 @@
 // Sheets: a centred dialog on desktop and a drawer from the bottom on phones (web/panel-base.tsx).
-// The panel loads the first time a sheet opens, so pages that never open one stay light.
+// The panel loads with the other popups after the first paint (web/popups.ts).
 import { lazy, type ReactNode, Suspense, useState } from "react";
 
 import type { SheetProps } from "./types";
 
-const Base = lazy(() => import("./web/panel-base"));
+const Base = lazy(() => import("./web/popups").then((module) => ({ default: module.Panel })));
 
 export type PanelProps = SheetProps & { footer?: ReactNode; full?: boolean };
 

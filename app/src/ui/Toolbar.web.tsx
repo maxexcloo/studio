@@ -10,13 +10,7 @@ import { DensityControl, SearchField } from "./ToolbarFields";
 import type { Action, MenuProps, SegmentedProps, ToolbarProps } from "./types";
 import { usePhone } from "./useWide";
 import { Button } from "./web/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "./web/dropdown-menu";
+import { Dropdown as LazyDropdown } from "./web/menus";
 
 const Band = ({ children }: { children: ReactNode }) => (
   <div className="glass relative z-20 flex h-16 shrink-0 items-center gap-2 border-b px-3 sm:px-5">
@@ -34,12 +28,12 @@ function Dropdown({
   trigger: ReactElement;
 }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={trigger}>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-55" sideOffset={8}>
-        <MenuItems actions={actions} Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <LazyDropdown
+      content={(parts) => <MenuItems actions={actions} parts={parts} />}
+      trigger={trigger}
+    >
+      {children}
+    </LazyDropdown>
   );
 }
 
@@ -61,17 +55,19 @@ function ViewSelect({
   }));
   // Choices first, then a divider before the actions that save or change views.
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button aria-label={label} size="sm" variant="ghost" />}>
-        <span className="text-base font-semibold">{chosen?.label ?? label}</span>
-        <ChevronDown className="size-4 opacity-70" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-55" sideOffset={8}>
-        <MenuItems actions={choices} Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
-        {extra.length > 0 && <DropdownMenuSeparator />}
-        <MenuItems actions={extra} Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <LazyDropdown
+      content={(parts) => (
+        <>
+          <MenuItems actions={choices} parts={parts} />
+          {extra.length > 0 && <parts.Separator />}
+          <MenuItems actions={extra} parts={parts} />
+        </>
+      )}
+      trigger={<Button aria-label={label} size="sm" variant="ghost" />}
+    >
+      <span className="text-base font-semibold">{chosen?.label ?? label}</span>
+      <ChevronDown className="size-4 opacity-70" />
+    </LazyDropdown>
   );
 }
 
