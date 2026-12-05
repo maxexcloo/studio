@@ -1,8 +1,9 @@
 // Actions offered on media wherever it appears: stream, gallery and viewer, in one order. Items in
 // Trash offer Restore and Delete Permanently instead.
-import { useMutation } from "@tanstack/react-query";
-import { api, origin, useRestore, useTrash, useVerdict } from "studio-web";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { api, keys, origin, queries, useRestore, useTrash, useVerdict } from "studio-web";
 
+import { reportOutcomes } from "@/components/outcomes";
 import { type MediaItem, noun, ratingOf, titleOf } from "@/data/media";
 import { confirm, notify, share, tap } from "@/ui/feedback";
 import type { Action, Rating } from "@/ui/types";
@@ -12,6 +13,7 @@ type Bulk = { action: BulkAction; ids: number[] };
 type BulkAction = "dislike" | "like" | "purge" | "reference" | "restore" | "trash";
 
 export function useMediaActions() {
+  const client = useQueryClient();
   const verdict = useVerdict();
   const trash = useTrash();
   const restore = useRestore();
@@ -35,12 +37,7 @@ export function useMediaActions() {
     bulk.mutate(
       { action, ids: items.map((item) => item.id) },
       {
-        onSuccess: (results) => {
-          const failed = (results ?? []).filter((result) => result.error);
-          if (failed.length === 0) return done && notify(done, "success");
-          const reasons = [...new Set(failed.map((result) => result.error))].join(" ");
-          notify(`${failed.length} of ${items.length} not changed. ${reasons}`, "warning");
-        },
+        onSuccess: (results) => void reportOutcomes(results, items.length, "changed", done),
       },
     );
   };
@@ -87,10 +84,13 @@ export function useMediaActions() {
    */
   const shareItem = async (item: MediaItem) => {
     const params = { id: String(item.id) };
-    const existing = await api.request("GET /api/media/{id}/shares", { params }).catch(() => null);
+    const existing = await client.fetchQuery(queries.shares(item.id)).catch(() => null);
     const link =
       existing?.find((each) => each.url) ??
       (await api.request("POST /api/media/{id}/shares", { params }).catch(() => null));
+    // A new link joins the item's share list.
+    if (link && !existing?.includes(link))
+      void client.invalidateQueries({ queryKey: keys.shares(item.id) });
     if (!link?.url) return notify("Could not create a share link", "warning");
     await share({
       title: titleOf(item),
