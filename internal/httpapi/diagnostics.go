@@ -57,16 +57,11 @@ func (a API) diagnostics(w http.ResponseWriter, r *http.Request, session auth.Se
 	}
 	var stats runtime.MemStats
 	runtime.ReadMemStats(&stats)
-	names := make([]string, 0, len(a.Plugins))
-	for name := range a.Plugins {
-		names = append(names, name)
-	}
-	slices.Sort(names)
 	send(w, 200, struct {
 		Queue     store.QueueState `json:"queue"`
 		Plugins   []string         `json:"plugins"`
 		HeapBytes uint64           `json:"heapBytes"`
-	}{state, names, stats.HeapAlloc})
+	}{state, a.pluginNames, stats.HeapAlloc})
 }
 
 func (a API) usage(w http.ResponseWriter, r *http.Request, session auth.Session) {

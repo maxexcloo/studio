@@ -33,11 +33,14 @@ type API struct {
 	Plugins      map[string]plugin.Contribution
 	Push         *push.Service
 	ImportClient *http.Client
+	pluginNames  []string
 }
 
 type handler func(http.ResponseWriter, *http.Request, auth.Session)
 
 func (a API) Handler() http.Handler {
+	a.pluginNames = slices.AppendSeq([]string{}, maps.Keys(a.Plugins))
+	slices.Sort(a.pluginNames)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) {
 		send(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -245,9 +248,8 @@ func page[T any](w http.ResponseWriter, items []T, limit int, key func(T) int64)
 }
 
 func (a API) me(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	ids := slices.Sorted(maps.Keys(a.Plugins))
 	send(w, 200, struct {
 		store.Account
 		EnabledPlugins []string `json:"enabledPlugins"`
-	}{session.Account, append([]string{}, ids...)})
+	}{session.Account, a.pluginNames})
 }

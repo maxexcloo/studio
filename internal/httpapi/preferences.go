@@ -110,15 +110,10 @@ func (a API) deploymentSettings(w http.ResponseWriter, r *http.Request, session 
 		problem(w, 403, "Administrator access required")
 		return
 	}
-	names := make([]string, 0, len(a.Plugins))
-	for name := range a.Plugins {
-		names = append(names, name)
-	}
-	slices.Sort(names)
 	send(w, 200, struct {
 		URL        string   `json:"publicUrl"`
 		Plugins    []string `json:"plugins"`
 		SingleUser bool     `json:"singleUser"`
 	}{
-		a.PublicURL, names, session.Account.Local})
+		a.PublicURL, a.pluginNames, session.Account.Local})
 }
