@@ -1,8 +1,3 @@
-import { useLocalSearchParams } from "expo-router";
+import { lazyScreen } from "@/components/lazyScreen";
 
-import { AccountEditor } from "@/components/admin/AccountEditor";
-
-export default function AccountScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  return <AccountEditor id={id} />;
-}
+export default lazyScreen("AccountScreen");

@@ -1,8 +1,3 @@
-import { useLocalSearchParams } from "expo-router";
+import { lazyScreen } from "@/components/lazyScreen";
 
-import { GroupEditor } from "@/components/admin/GroupEditor";
-
-export default function GroupScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  return <GroupEditor id={id} />;
-}
+export default lazyScreen("GroupScreen");
