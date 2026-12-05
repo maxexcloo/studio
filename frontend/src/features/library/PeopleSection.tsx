@@ -13,6 +13,7 @@ import {
 } from "@mantine/core";
 import { type ReactNode, useState } from "react";
 
+import { plural } from "../../../shared/plural";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
@@ -29,6 +30,7 @@ import {
   personImages,
   useAllEntries,
   useLibraryAccess,
+  wordsOf,
 } from "./entries";
 import { NameIdeas } from "./NameIdeas";
 import { PersonImages } from "./PersonImages";
@@ -135,6 +137,8 @@ function PersonCard({ person, menu }: { person: LibraryEntry; menu: ReactNode })
   const preview = useMediaPreview();
   const images = personImages(dataOf(person));
   const [cover] = images;
+  // Images legacy Studio kept that its import couldn't find (internal/legacy/library.go).
+  const missing = wordsOf(dataOf(person).legacyReferenceIds).length;
   const actions = (
     <Menu position="bottom-end">
       <PopupTooltip label="Actions">
@@ -191,6 +195,11 @@ function PersonCard({ person, menu }: { person: LibraryEntry; menu: ReactNode })
         {person.description && (
           <Text size="sm" c="dimmed" lineClamp={1}>
             {person.description}
+          </Text>
+        )}
+        {missing > 0 && (
+          <Text size="xs" c="dimmed">
+            {plural(missing, "image")} not found in the gallery
           </Text>
         )}
       </Stack>
