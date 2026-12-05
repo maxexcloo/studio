@@ -87,7 +87,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	if err != nil {
 		return nil, err
 	}
-	history := []radiance.ChatMessage{{Role: "system", Content: instruction}}
+	steering, err := s.taste(ctx, account, "chats")
+	if err != nil {
+		return nil, err
+	}
+	history := []radiance.ChatMessage{{Role: "system", Content: instruction + steering}}
 	for _, m := range records {
 		history = append(history, m.ChatMessage)
 	}

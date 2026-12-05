@@ -1,0 +1,58 @@
+package taste
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func TestMentionsMatchesWholeWords(t *testing.T) {
+	for _, c := range []struct {
+		text, phrase string
+		want         bool
+	}{{"A black cat sleeps", "cat", true}, {"category art", "cat", false}, {"a clownfish", "clown", false},
+		{"Misty Forest, dawn", "misty forest", true}, {"neon-lit street", "neon", true}, {"x", "", false}} {
+		if got := mentions(c.text, c.phrase); got != c.want {
+			t.Errorf("mentions(%q, %q) = %v", c.text, c.phrase, got)
+		}
+	}
+}
+
+func TestMarksSteerAsLegacyScoresDid(t *testing.T) {
+	samples := []sample{
+		{model: "alpha", loras: []string{"ink"}, shape: "0.67", weight: 1},
+		{model: "alpha", loras: []string{"ink"}, shape: "0.67", weight: 1},
+		{model: "beta", loras: []string{"oil"}, shape: "1.5", weight: 1},
+		{model: "gamma", weight: -1},
+	}
+	p := defaultPreferences()
+	p.Favourites.LoRAs, p.Favourites.Models, p.Less.Shapes = []string{"oil", "chalk"}, []string{"gamma"}, []string{"0.67"}
+	liked, _ := traits(samples, p)
+	score := map[string]float64{}
+	for _, t := range liked {
+		score[t.Kind+":"+t.Name] = t.Score
+	}
+	// A favourite scores its own (never below 0) plus its family's best; one never seen scores
+	// that best; Prefer Less keeps a quarter.
+	want := map[string]float64{"loras:oil": 3, "loras:chalk": 2, "loras:ink": 2, "models:gamma": 2, "models:alpha": 2, "shapes:0.67": 0.5, "shapes:1.5": 1}
+	for name, w := range want {
+		if score[name] != w {
+			t.Errorf("%s scored %v, want %v (%v)", name, score[name], w, score)
+		}
+	}
+
+	steer(samples, p)
+	if samples[0].weight != 0.25 || samples[2].weight != 2 || samples[3].weight != -1 {
+		t.Fatalf("liked samples not steered as their marks say, or a disliked one changed: %+v", samples)
+	}
+}
+
+func TestOnlyAdministratorsResetAnotherAccount(t *testing.T) {
+	w := httptest.NewRecorder()
+	(&service{}).resetOwner(w, httptest.NewRequest(http.MethodPost, "/accounts/2/reset", nil), store.Account{ID: 1, Role: store.User})
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("an ordinary account reset another's taste: %d", w.Code)
+	}
+}

@@ -1,6 +1,7 @@
 package taste
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"slices"
@@ -11,8 +12,15 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func Inspiration(ctx context.Context, db *store.Store, account int64) ([]string, error) {
+// Inspiration lists the account's best-liked prompts for an area, steered by its preferences:
+// none while the area's taste is off, and none naming an excluded subject. Guidance is for text
+// writers (SteeringFor), never added to these prompts.
+func Inspiration(ctx context.Context, db *store.Store, account int64, area string) ([]string, error) {
 	s := service{Services: plugin.Services{Store: db}}
+	steering, err := s.steering(ctx, account, area)
+	if err != nil || !steering.On {
+		return nil, err
+	}
 	samples, err := s.training(ctx, account)
 	if err != nil {
 		return nil, err
@@ -27,17 +35,10 @@ func Inspiration(ctx context.Context, db *store.Store, account int64) ([]string,
 			liked[prompt] += item.weight
 		}
 	}
-	prompts = slices.DeleteFunc(prompts, func(p string) bool { return liked[p] <= 0 })
-	slices.SortStableFunc(prompts, func(a, b string) int {
-		switch {
-		case liked[a] > liked[b]:
-			return -1
-		case liked[a] < liked[b]:
-			return 1
-		default:
-			return 0
-		}
+	prompts = slices.DeleteFunc(prompts, func(p string) bool {
+		return liked[p] <= 0 || slices.ContainsFunc(steering.Exclusions, func(e string) bool { return mentions(p, e) })
 	})
+	slices.SortStableFunc(prompts, func(a, b string) int { return cmp.Compare(liked[b], liked[a]) })
 	return prompts[:min(12, len(prompts))], nil
 }
 

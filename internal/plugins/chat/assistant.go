@@ -114,7 +114,11 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if instruction == "" {
 		return assistantDraft{}, plugin.ErrToolArguments
 	}
-	reply, err := s.write(ctx, input.Model, instruction, text)
+	steering, err := s.taste(ctx, a.ID, "writing")
+	if err != nil {
+		return assistantDraft{}, err
+	}
+	reply, err := s.write(ctx, input.Model, instruction+steering, text)
 	return assistantDraft{Text: reply}, err
 }
 

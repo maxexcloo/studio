@@ -16,20 +16,29 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	fakeFFmpeg(t)
-	var embeddingCalls, captions atomic.Int64
+	var embeddingCalls atomic.Int64
 	started, release := make(chan struct{}), make(chan struct{})
 	var unblock sync.Once
 	defer unblock.Do(func() { close(release) })
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/embeddings":
-			embeddingCalls.Add(1)
+			if embeddingCalls.Add(1) == 1 {
+				close(started)
+				select {
+				case <-release:
+				case <-r.Context().Done():
+					return
+				}
+			}
 			var input struct {
 				Model string
 				Input []string
@@ -61,20 +70,6 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 				return
 			}
 			switch body.Model {
-			case "fixture-vision":
-				if len(body.Messages) != 1 || !strings.Contains(string(body.Messages[0].Content), "data:image/webp;base64,") {
-					http.Error(w, "caption request missing thumbnail", 400)
-					return
-				}
-				if captions.Add(1) == 1 {
-					close(started)
-				}
-				select {
-				case <-release:
-				case <-r.Context().Done():
-					return
-				}
-				io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"soft light"}}]}`)
 			case "fixture-chat":
 				if len(body.Messages) != 2 || !strings.Contains(string(body.Messages[1].Content), "forest") {
 					http.Error(w, "proposal request missing taste examples", 400)
@@ -92,7 +87,7 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 
 	base := "/api/plugins/taste"
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"taste": taste.Plugin{}}, map[string]config.Plugin{
-		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed", "caption-model": "fixture-vision"}},
+		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
 	})
 	put := func(account int64, prompt string) store.Media {
 		t.Helper()
@@ -112,7 +107,8 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	}
 	secret := put(other.ID, "foreign subject")
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
-		if _, err := tx.Exec("UPDATE media SET legacy_item_id=? WHERE id=?", "existing", forest.ID); err != nil {
+		// The gallery describer's caption is what Taste embeds beside the prompt.
+		if _, err := tx.Exec("UPDATE media SET legacy_item_id=?,caption='soft light' WHERE id=?", "existing", forest.ID); err != nil {
 			return err
 		}
 		_, err := tx.Exec(`INSERT INTO legacy_import_records VALUES
@@ -160,20 +156,19 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	select {
 	case <-started:
 	case <-time.After(5 * time.Second):
-		t.Fatal("background caption did not start")
+		t.Fatal("background embedding did not start")
 	}
 	if list := rank(); len(list) != 2 || list[0].ID != city.ID || list[0].Score != 0 || list[1].Score != 0 {
 		t.Fatalf("rank did not return neutral with the provider blocked: %+v", list)
 	}
-	if captions.Load() != 1 || embeddingCalls.Load() != 0 {
+	if embeddingCalls.Load() != 1 {
 		t.Fatal("a rank request called the blocked provider")
 	}
 	unblock.Do(func() { close(release) })
-	for range 3 {
+	for ranked := false; !ranked; {
 		eventOf(t, events, "taste.vectors")
-	}
-	if list := rank(); len(list) != 2 || list[0].ID != forest.ID || list[0].Score <= 0 || list[1].Score >= 0 {
-		t.Fatalf("unexpected ranking: %+v", list)
+		list := rank()
+		ranked = len(list) == 2 && list[0].ID == forest.ID && list[0].Score > 0 && list[1].Score < 0
 	}
 	suggestion := readJSON[struct{ Text string }](t, request(t, f, "POST", base+"/prompts", `{"model":"fixture-chat"}`, nil, 200))
 	if !strings.Contains(suggestion.Text, "forest") {
@@ -201,5 +196,131 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	}
 	if list := rank(); list[0].ID != city.ID || list[0].Score != 0 || list[1].Score != 0 {
 		t.Fatalf("reset did not clear ranking: %+v", list)
+	}
+}
+
+func TestTasteProfileSteersLearning(t *testing.T) {
+	fakeFFmpeg(t)
+	fake := radiancefake.New()
+	var system atomic.Value
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/chat/completions" {
+			body, _ := io.ReadAll(r.Body)
+			var input struct{ Messages []struct{ Content string } }
+			if json.Unmarshal(body, &input) == nil && len(input.Messages) > 0 {
+				system.Store(input.Messages[0].Content)
+			}
+			r.Body = io.NopCloser(strings.NewReader(string(body)))
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	base := "/api/plugins/taste"
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"chat": {Enabled: true}, "taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
+	})
+	like := func(account int64, prompt string) {
+		t.Helper()
+		item, err := f.files.Ingest(t.Context(), "steer:"+prompt, media.Input{
+			Record: store.Media{AccountID: account, Kind: "image", MIME: "image/png", Prompt: prompt, Model: "fixture-image", Params: json.RawMessage("{}")},
+			Body:   io.NopCloser(strings.NewReader(prompt)),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.db.Verdict(t.Context(), account, item.ID, new("like")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	like(1, "misty forest lantern")
+	like(1, "clown circus tent")
+	like(1, "clownfish reef")
+	type profile struct {
+		Preferences taste.Preferences
+		Learnt      struct {
+			Samples int
+			Liked   []struct{ Name, Kind string }
+		}
+	}
+	read := func() profile { return readJSON[profile](t, request(t, f, "GET", base+"/profile", "", nil, 200)) }
+	patch := func(body string) profile {
+		t.Helper()
+		return readJSON[profile](t, request(t, f, "PATCH", base+"/profile", body, nil, 200))
+	}
+	names := func(p profile) string {
+		var out []string
+		for _, l := range p.Learnt.Liked {
+			out = append(out, l.Kind+":"+l.Name)
+		}
+		return strings.Join(out, " ")
+	}
+	if p := read(); !p.Preferences.Areas.Dream.Taste || p.Preferences.Areas.Writing.Taste || !strings.Contains(names(p), "words:clown") || !strings.Contains(names(p), "models:fixture-image") {
+		t.Fatalf("wrong default profile: %+v", p)
+	}
+
+	for _, body := range []string{`{"areas":{"imagine":{"taste":true}}}`, `{"notes":"` + strings.Repeat("x", 2001) + `"}`,
+		`{"favourites":{"add":{"shapes":["wide"]}}}`, `{"exclusions":{"add":["` + strings.Repeat("y", 81) + `"]}}`, `{"exclusions":["clown"]}`,
+		`{"favourites":{"add":{"models":["a","b","c","d","e","f","g","h","i"]}}}`, `{"unknown":1}`} {
+		request(t, f, "PATCH", base+"/profile", body, nil, 400).Body.Close()
+	}
+	p := patch(`{"notes":" Warm palettes ","exclusions":{"add":["Clown","clown"," "]},"less":{"add":{"models":["fixture-image"],"tags":["Red Dress"]}},
+		"areas":{"dream":{"guidance":"Keep it calm"},"writing":{"guidance":"Keep it short"}}}`)
+	// Each edit adds or removes single entries, so a second client's edit keeps the first's.
+	p = patch(`{"favourites":{"add":{"shapes":["0.666"],"words":["lantern"],"tags":["red dress"]}},"exclusions":{"add":["neon"]}}`)
+	got := p.Preferences
+	if got.Notes != "Warm palettes" || fmt.Sprint(got.Exclusions) != "[Clown neon]" || got.Favourites.Shapes[0] != "0.67" ||
+		fmt.Sprint(got.Favourites.Tags) != "[red dress]" || len(got.Less.Tags) != 0 || fmt.Sprint(got.Less.Models) != "[fixture-image]" ||
+		got.Areas.Dream.Guidance != "Keep it calm" || !got.Areas.Dream.Taste {
+		t.Fatalf("preferences not cleaned and saved: %+v", got)
+	}
+	if n := names(p); strings.Contains(n, "words:clown ") || strings.Contains(n, "lantern") || strings.Contains(n, "fixture-image") || !strings.Contains(n, "clownfish") {
+		t.Fatalf("learnt kept marked or excluded traits, or excluded a different word: %s", n)
+	}
+
+	prompts, err := taste.Inspiration(t.Context(), f.db, 1, "dream")
+	if err != nil || fmt.Sprint(prompts) != "[clownfish reef misty forest lantern]" && fmt.Sprint(prompts) != "[misty forest lantern clownfish reef]" {
+		t.Fatalf("Dream inspiration ignored exclusions or carried guidance: %q %v", prompts, err)
+	}
+	steering, err := taste.SteeringFor(t.Context(), f.db, 1, "dream")
+	lines := strings.Join(steering.Lines(), "\n")
+	if err != nil || !strings.Contains(lines, "Their guidance: Keep it calm") || !strings.Contains(lines, "Never include these or anything equivalent: Clown, neon") ||
+		!strings.Contains(lines, "Use these models less: fixture-image") || !strings.Contains(lines, "Favourite shapes: Portrait 2:3") ||
+		!strings.Contains(steering.Learnt, "Likes ") {
+		t.Fatalf("wrong steering: %s %+v %v", lines, steering, err)
+	}
+	request(t, f, "POST", "/api/plugins/chat/assistant", `{"action":"rewrite","model":"`+radiancefake.ChatModel+`","prompt":"a forest"}`, nil, 200).Body.Close()
+	if sent, _ := system.Load().(string); !strings.Contains(sent, "Their guidance: Keep it short") || !strings.Contains(sent, "Never include these or anything equivalent: Clown, neon") ||
+		strings.Contains(sent, "Warm palettes") {
+		t.Fatalf("the prompt writer missed the writing area's steering, or used notes while it is off: %s", sent)
+	}
+	patch(`{"areas":{"dream":{"taste":false}},"exclusions":{"remove":["NEON"]},"favourites":{"remove":{"shapes":["0.67"]}}}`)
+	if prompts, err := taste.Inspiration(t.Context(), f.db, 1, "dream"); err != nil || len(prompts) != 0 {
+		t.Fatalf("Dream used taste with its area off: %q %v", prompts, err)
+	}
+	if steering, err := taste.SteeringFor(t.Context(), f.db, 1, "dream"); err != nil || steering.Notes != "" || fmt.Sprint(steering.Exclusions) != "[Clown]" {
+		t.Fatalf("an area off still needs its exclusions only: %+v %v", steering, err)
+	}
+
+	other, err := f.db.Account(t.Context(), "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	like(other.ID, "foreign lighthouse")
+	request(t, f, "POST", fmt.Sprintf("%s/accounts/%d/reset", base, other.ID), "", nil, 204).Body.Close()
+	request(t, f, "POST", base+"/accounts/999/reset", "", nil, 404).Body.Close()
+	if prompts, err := taste.Inspiration(t.Context(), f.db, other.ID, "dream"); err != nil || len(prompts) != 0 {
+		t.Fatalf("administrator reset kept the account's learning: %q %v", prompts, err)
+	}
+	if p := read(); p.Learnt.Samples != 3 {
+		t.Fatalf("resetting another account touched this one: %+v", p)
+	}
+
+	request(t, f, "POST", base+"/reset", "", nil, 204).Body.Close()
+	if p := read(); p.Learnt.Samples != 0 || p.Preferences.Notes != "Warm palettes" {
+		t.Fatalf("Reset Learnt lost preferences or kept learning: %+v", p)
+	}
+	request(t, f, "DELETE", base+"/profile", "", nil, 204).Body.Close()
+	if p := read(); p.Preferences.Notes != "" || len(p.Preferences.Exclusions) != 0 || !p.Preferences.Areas.Dream.Taste {
+		t.Fatalf("Clear Profile kept preferences: %+v", p)
 	}
 }

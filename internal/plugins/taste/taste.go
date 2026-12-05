@@ -24,26 +24,24 @@ type embedder interface {
 type service struct {
 	plugin.Services
 	embedder
-	model        string
-	captionModel string
-	wake         chan struct{}
+	model string
+	wake  chan struct{}
 }
 
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
 	var cfg struct {
 		EmbeddingModel string `yaml:"embedding-model"`
-		CaptionModel   string `yaml:"caption-model"`
 	}
 	if err := plugin.Settings(settings, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
-	if deps.Radiance == nil || (cfg.CaptionModel != "" && deps.Media == nil) {
-		return plugin.Contribution{}, errors.New("Taste requires Radiance and media storage for captions")
+	if deps.Radiance == nil {
+		return plugin.Contribution{}, errors.New("Taste requires Radiance")
 	}
 	if strings.TrimSpace(cfg.EmbeddingModel) == "" {
 		return plugin.Contribution{}, errors.New("embedding-model is required")
 	}
-	s := &service{Services: deps, embedder: deps.Radiance, model: cfg.EmbeddingModel, captionModel: cfg.CaptionModel, wake: make(chan struct{}, 1)}
+	s := &service{Services: deps, embedder: deps.Radiance, model: cfg.EmbeddingModel, wake: make(chan struct{}, 1)}
 	migrations, _ := fs.Sub(schema, "migrations")
 	wake := func(int64, any) { s.signal() }
 	return plugin.Contribution{
@@ -69,7 +67,11 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "POST", Path: "/rank", Handler: s.rank},
 			{Method: "POST", Path: "/ratings", Handler: s.addRating},
 			{Method: "DELETE", Path: "/ratings/{id}", Handler: s.undoRating},
-			{Method: "DELETE", Path: "/profile", Handler: s.reset},
+			{Method: "GET", Path: "/profile", Handler: s.readProfile},
+			{Method: "PATCH", Path: "/profile", Handler: s.editProfile},
+			{Method: "POST", Path: "/reset", Handler: s.resetLearnt},
+			{Method: "DELETE", Path: "/profile", Handler: s.clearProfile},
+			{Method: "POST", Path: "/accounts/{id}/reset", Handler: s.resetOwner},
 		},
 	}, nil
 }
@@ -77,15 +79,9 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 type sample struct {
 	id                         int64
 	prompt, title, model, tags string
-	kind, path                 string
+	kind, path, shape, caption string
+	tagList, loras             []string
 	weight                     float64
-}
-
-func (s sample) text() string {
-	if s.prompt != "" {
-		return s.prompt
-	}
-	return strings.TrimSpace(strings.Join([]string{s.title, s.tags}, " "))
 }
 
 func (s *service) dreamChanged(_ int64, value any) {

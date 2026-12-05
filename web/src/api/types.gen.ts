@@ -932,6 +932,14 @@ export interface StudioRoutes {
     response: Record<string, JSONValue> | null;
     transport: "json";
   };
+  "GET /api/plugins/taste/profile": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: TasteProfile;
+    transport: "json";
+  };
   "GET /api/preferences": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1146,6 +1154,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "rating"?: string | null; "title"?: string | null; };
     response: void;
+    transport: "json";
+  };
+  "PATCH /api/plugins/taste/profile": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: TastePreferenceEditInput;
+    response: TasteProfile;
     transport: "json";
   };
   "PATCH /api/preferences": {
@@ -1652,6 +1668,14 @@ export interface StudioRoutes {
     response: { "prompt": string; "source": string; };
     transport: "json";
   };
+  "POST /api/plugins/taste/accounts/{id}/reset": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "POST /api/plugins/taste/prompts": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1677,6 +1701,14 @@ export interface StudioRoutes {
     transport: "json";
   };
   "POST /api/plugins/taste/refresh": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
+  "POST /api/plugins/taste/reset": {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
@@ -2391,6 +2423,26 @@ export type StoreView = { "count": number; "filters": JSONValue; "id": string; "
 export type StudioRPCRequest = { "id"?: string | number | null; "jsonrpc": "2.0"; "method": string; "params"?: JSONValue; };
 
 export type StudioRPCResponse = { "id"?: string | number | null; "jsonrpc": "2.0"; "result": JSONValue; } | { "error": { "code": number; "data"?: JSONValue; "message": string; }; "id"?: string | number | null; "jsonrpc": "2.0"; };
+
+export type TasteArea = { "guidance": string; "taste": boolean; };
+
+export type TasteAreaEditInput = { "guidance"?: string | null; "taste"?: boolean | null; };
+
+export type TasteAreas = { "chats": TasteArea; "dream": TasteArea; "suggestions": TasteArea; "writing": TasteArea; };
+
+export type TasteListEditInput = { "add"?: Array<string> | null; "remove"?: Array<string> | null; };
+
+export type TasteMarks = { "loras": Array<string> | null; "models": Array<string> | null; "shapes": Array<string> | null; "tags": Array<string> | null; "words": Array<string> | null; };
+
+export type TasteMarksEditInput = { "add": TasteMarksInput; "remove": TasteMarksInput; };
+
+export type TasteMarksInput = { "loras": Array<string> | null; "models": Array<string> | null; "shapes": Array<string> | null; "tags": Array<string> | null; "words": Array<string> | null; };
+
+export type TastePreferenceEditInput = { "areas"?: Record<string, TasteAreaEditInput> | null; "exclusions"?: TasteListEditInput | null; "favourites"?: TasteMarksEditInput | null; "less"?: TasteMarksEditInput | null; "notes"?: string | null; };
+
+export type TastePreferences = { "areas": TasteAreas; "exclusions": Array<string> | null; "favourites": TasteMarks; "less": TasteMarks; "notes": string; };
+
+export type TasteProfile = { "learnt": Record<string, JSONValue> | null; "preferences": TastePreferences; };
 
 export type TasteRatingInput = { "otherId"?: number; "score"?: number; "setId"?: string; "winnerId"?: number; };
 
