@@ -26,6 +26,7 @@ import {
   disabled,
   foregroundStyle,
   keyboardType,
+  labelStyle,
   lineLimit,
   multilineTextAlignment,
   pickerStyle,
@@ -162,10 +163,17 @@ function Row({ field }: { field: Field }) {
     case "text":
       return <LabelledText field={field} />;
     case "menu":
+      // The row names the item; the menu is a plain trailing ⋯, so the label isn't repeated.
       return (
-        <Menu label={field.label}>
-          <MenuItems actions={field.actions} />
-        </Menu>
+        <LabeledContent label={field.label}>
+          <Menu
+            label={`${field.label} Actions`}
+            modifiers={[labelStyle("iconOnly")]}
+            systemImage="ellipsis"
+          >
+            <MenuItems actions={field.actions} />
+          </Menu>
+        </LabeledContent>
       );
     case "button":
       return field.label ? (

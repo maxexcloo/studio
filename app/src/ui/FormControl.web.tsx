@@ -189,7 +189,12 @@ export function Control({ field }: { field: Field }) {
     case "menu":
       return (
         <Row label={field.label}>
-          <Menu actions={field.actions} icon="add" label={field.label} variant="chip" />
+          <Menu
+            actions={field.actions}
+            icon="more"
+            label={`${field.label} Actions`}
+            variant="icon"
+          />
         </Row>
       );
     case "button":
