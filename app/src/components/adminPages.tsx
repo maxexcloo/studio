@@ -1,9 +1,8 @@
 // Administration, for administrators only: accounts, groups, uncensored models, where work runs,
-// Dream Policy, usage, gallery upkeep and the services Studio depends on.
+// Dream Policy, usage and gallery upkeep.
 import { lazy } from "react";
 
-import { useMe, useServices } from "@/data/settings";
-import type { Tone } from "@/ui/types";
+import { useMe } from "@/data/settings";
 
 import type { Page } from "./pages";
 
@@ -18,15 +17,7 @@ const ModelPolicy = body("ModelPolicy");
 const UsageStatistics = body("UsageStatistics");
 const WorkDefaults = body("WorkDefaults");
 
-const TONES: Record<string, Tone> = {
-  configured: "ok",
-  offline: "bad",
-  ready: "ok",
-  unavailable: "warn",
-};
-
 export function useAdminPages(admin: boolean): Page[] {
-  const services = useServices(admin);
   const dream = !!useMe().data?.enabledPlugins?.includes("dream");
   if (!admin) return [];
   return [
@@ -82,26 +73,6 @@ export function useAdminPages(admin: boolean): Page[] {
       icon: "gallery",
       id: "gallery-upkeep",
       title: "Gallery Upkeep",
-    },
-    {
-      group: "Administration",
-      icon: "options",
-      id: "services",
-      sections: [
-        {
-          fields: (services.data ?? []).map((service) => ({
-            description: `${service.models} ${service.models === 1 ? "Model" : "Models"}`,
-            id: service.id,
-            kind: "value" as const,
-            label: service.id,
-            tone: TONES[service.state],
-            value: service.state[0]?.toUpperCase() + service.state.slice(1),
-          })),
-          footer: services.isError ? "Service status could not load." : undefined,
-          id: "services",
-        },
-      ],
-      title: "Services",
     },
   ];
 }
