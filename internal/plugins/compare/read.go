@@ -43,7 +43,7 @@ type variant struct {
 
 type listOptions struct {
 	id       int64
-	before   int64
+	cursor   int64
 	oldest   bool
 	archived bool
 	status   string
@@ -56,14 +56,14 @@ func (s *service) list(w http.ResponseWriter, r *http.Request, a store.Account) 
 	values := r.URL.Query()
 	opts := listOptions{oldest: values.Get("sort") == "oldest", status: values.Get("status"),
 		rating: values.Get("rating"), kind: values.Get("kind"), search: strings.TrimSpace(values.Get("q")),
-		archived: values.Get("archived") == "true", before: math.MaxInt64}
+		archived: values.Get("archived") == "true", cursor: math.MaxInt64}
 	if opts.oldest {
-		opts.before = 0
+		opts.cursor = 0
 	}
 	var err error
-	if cursor := values.Get("before"); cursor != "" {
-		opts.before, err = strconv.ParseInt(cursor, 10, 64)
-		if err != nil || opts.before <= 0 {
+	if raw := values.Get("cursor"); raw != "" {
+		opts.cursor, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil || opts.cursor <= 0 {
 			plugin.Problem(w, http.StatusBadRequest, "Invalid comparison cursor")
 			return
 		}
@@ -90,7 +90,7 @@ func (s *service) detail(w http.ResponseWriter, r *http.Request, a store.Account
 	if !ok {
 		return
 	}
-	list, err := s.read(r.Context(), a.ID, listOptions{id: id, before: math.MaxInt64})
+	list, err := s.read(r.Context(), a.ID, listOptions{id: id, cursor: math.MaxInt64})
 	if err == nil && len(list) == 0 {
 		err = sql.ErrNoRows
 	}
@@ -126,7 +126,7 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 				ORDER BY v.position)
 		  FROM comparison_variants v LEFT JOIN jobs j ON j.id=v.job_id WHERE v.comparison_id=page.id)
 		FROM page ORDER BY CASE WHEN ?4 THEN id ELSE -id END`,
-			account, opts.id, opts.archived, opts.oldest, opts.before, opts.rating, opts.search, opts.kind, opts.status, pageSize+1)
+			account, opts.id, opts.archived, opts.oldest, opts.cursor, opts.rating, opts.search, opts.kind, opts.status, pageSize+1)
 		if err != nil {
 			return err
 		}

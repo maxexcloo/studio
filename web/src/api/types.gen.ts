@@ -518,7 +518,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/compare/comparisons": {
     params: Record<string, never>;
-    query: { "archived"?: string; "before"?: string; "kind"?: string; "q"?: string; "rating"?: string; "sort"?: string; "status"?: string; };
+    query: { "archived"?: string; "cursor"?: string; "kind"?: string; "q"?: string; "rating"?: string; "sort"?: string; "status"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "comparisons": Array<CompareComparison> | null; "nextCursor": string; };
