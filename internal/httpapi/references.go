@@ -3,7 +3,6 @@ package httpapi
 import (
 	"bytes"
 	"errors"
-	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -141,16 +140,16 @@ func (a API) videoFrame(w http.ResponseWriter, r *http.Request, account, n int64
 }
 
 func (a API) frameSource(w http.ResponseWriter, r *http.Request, account, n int64, at float64) (store.Media, bool) {
-	if at < 0 || at > 21600 || math.IsNaN(at) {
-		problem(w, 400, "Invalid video frame position")
+	if errors.Is(media.CheckFrame(store.Media{Kind: "video"}, at), media.ErrFramePosition) {
+		problem(w, 400, media.ErrFramePosition.Error())
 		return store.Media{}, false
 	}
 	item, err := a.DB.Media(r.Context(), account, n)
 	if !lookup(w, err) {
 		return store.Media{}, false
 	}
-	if item.Kind != "video" || item.DeletedAt != nil || item.Duration > 0 && at >= item.Duration {
-		problem(w, 422, "Frame is outside an available video")
+	if err := media.CheckFrame(item, at); err != nil {
+		problem(w, 422, err.Error())
 		return store.Media{}, false
 	}
 	return item, true

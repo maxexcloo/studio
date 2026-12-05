@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"io"
+	"math"
 	"os/exec"
 	"strconv"
 
@@ -40,3 +41,17 @@ func (f *Files) SaveFrame(ctx context.Context, item store.Media, seconds float64
 }
 
 var ErrFrame = errors.New("Studio could not read this video frame")
+
+var ErrFramePosition = errors.New("Invalid video frame position")
+var ErrNoVideo = errors.New("Frame is outside an available video")
+
+// CheckFrame checks that a frame position lies within an available video.
+func CheckFrame(item store.Media, seconds float64) error {
+	if seconds < 0 || seconds > 21600 || math.IsNaN(seconds) {
+		return ErrFramePosition
+	}
+	if item.Kind != "video" || item.DeletedAt != nil || item.Duration > 0 && seconds >= item.Duration {
+		return ErrNoVideo
+	}
+	return nil
+}

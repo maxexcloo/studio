@@ -14,7 +14,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/gallery"
-	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -213,8 +212,8 @@ func (a API) editMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 	if !decode(w, r, &form) {
 		return
 	}
-	if (form.Title == nil && form.Notes == nil) || (form.Title != nil && len(*form.Title) > media.MaxTitle) || (form.Notes != nil && len(*form.Notes) > 16<<10) {
-		problem(w, http.StatusBadRequest, "Provide a title or notes within their length limits")
+	if err := store.CheckDetails(form.Title, form.Notes); err != nil {
+		problem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	item, err := a.DB.EditMedia(r.Context(), session.Account.ID, n, form.Title, form.Notes)

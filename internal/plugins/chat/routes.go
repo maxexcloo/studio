@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -141,7 +142,7 @@ func (s *service) listTools(w http.ResponseWriter, r *http.Request, a store.Acco
 	out := map[string]radiance.ToolDefinition{}
 	for name, tool := range s.Tools {
 		if allowedTool(name, tool, a, true) {
-			out[name] = radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: tool.InputSchema}
+			out[name] = radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: tool.Schema(a.Role == store.Administrator)}
 		}
 	}
 	plugin.JSON(w, 200, out)
@@ -162,7 +163,7 @@ func (s *service) callTool(w http.ResponseWriter, r *http.Request, a store.Accou
 	if !plugin.Decode(w, r, &raw) {
 		return
 	}
-	result, err := tool.Call(r.Context(), a, raw)
+	result, err := tool.Call(queue.WithOrigin(r.Context(), "chat"), a, raw)
 	if respond(w, err) {
 		plugin.JSON(w, 200, result)
 	}

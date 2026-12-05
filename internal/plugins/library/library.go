@@ -48,7 +48,8 @@ func (Plugin) Configure(services plugin.Services, settings map[string]any) (plug
 	}
 	l := library{Services: services, adapterPaths: cfg.AdapterPaths, visionModel: cfg.VisionModel}
 	return plugin.Contribution{
-		Migrations: migrations(), Init: l.seed, Prepare: l.prepare, Expand: l.mentions, Tools: l.tools(),
+		Migrations: migrations(), Init: l.seed, Prepare: l.prepare, Expand: l.mentions,
+		Library: &plugin.Library{Models: l.modelDefaults, People: l.peopleNames}, Tools: l.tools(),
 		Events: []string{"item.saved", "item.deleted", "proposal.changed", "adapter.changed", "lora.rated"},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: l.models},

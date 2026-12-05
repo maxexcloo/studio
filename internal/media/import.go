@@ -17,10 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-const (
-	MaxTitle  = 240
-	MaxUpload = 128 << 20
-)
+const MaxUpload = 128 << 20
 
 var ErrMediaType = errors.New("Studio accepts images and videos")
 
@@ -58,8 +55,8 @@ func Upload(input io.ReadCloser, owner int64, filename, source string) (Input, e
 	if title == "." || title == "/" {
 		title = ""
 	}
-	if len(title) > MaxTitle {
-		title = strings.ToValidUTF8(title[:MaxTitle], "")
+	if len(title) > store.MaxTitle {
+		title = strings.ToValidUTF8(title[:store.MaxTitle], "")
 	}
 	record := store.Media{AccountID: owner, Kind: kind, MIME: format, Params: []byte("{}"), Title: title,
 		Width: width, Height: height, Source: source}

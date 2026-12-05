@@ -123,10 +123,10 @@ func TestFakeRadianceTextProtocol(t *testing.T) {
 		t.Fatalf("chat: %+v %v", reply, err)
 	}
 	tools := []radiance.ChatTool{{Type: "function", Function: radiance.ToolDefinition{
-		Name: "search_media", Parameters: json.RawMessage(`{"type":"object"}`),
+		Name: "search", Parameters: json.RawMessage(`{"type":"object"}`),
 	}}}
 	reply, err = client.Chat(ctx, radiancefake.ChatModel, []radiance.ChatMessage{{Role: "user", Content: "fixture:tool"}}, tools, nil)
-	if err != nil || len(reply.Calls) != 1 || reply.Calls[0].Function.Name != "search_media" {
+	if err != nil || len(reply.Calls) != 1 || reply.Calls[0].Function.Name != "search" {
 		t.Fatalf("tool call: %+v %v", reply, err)
 	}
 	caption, err := client.Caption(ctx, radiancefake.ChatModel, "data:image/png;base64,aW1hZ2U=")
