@@ -8,6 +8,14 @@ import type { StoreAdminAccount, StoreGroup, StudioRequest } from "studio-web/ty
 export type Account = StoreAdminAccount;
 export type Group = StoreGroup;
 export type AccountInput = StudioRequest<"POST /api/admin/accounts">;
+/** An account as its form edits it; every field is set, unlike the partial update Studio takes. */
+export type AccountForm = {
+  disabled: boolean;
+  groupId: string | null;
+  name: string;
+  role: string;
+  subject?: string;
+};
 
 /** The group features an administrator can grant (internal/httpapi/admin.go). */
 export const FEATURES: [string, string][] = [
@@ -47,7 +55,7 @@ function useAdminMutation<T>(run: (input: T) => Promise<unknown>) {
 export const useSaveAccount = () =>
   useAdminMutation(({ id, ...body }: AccountInput & { id?: number }) =>
     id
-      ? api.request("PUT /api/admin/accounts/{id}", { body, params: { id: String(id) } })
+      ? api.request("PATCH /api/admin/accounts/{id}", { body, params: { id: String(id) } })
       : api.request("POST /api/admin/accounts", { body }),
   );
 

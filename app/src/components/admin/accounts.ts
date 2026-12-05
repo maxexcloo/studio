@@ -1,5 +1,5 @@
 // The rows of one account: name, role, group and Disabled, or a new account with its subject.
-import type { Account, AccountInput } from "@/data/admin";
+import type { Account, AccountForm } from "@/data/admin";
 import type { Field, Option } from "@/ui/types";
 
 const ROLES: Option[] = [
@@ -7,7 +7,7 @@ const ROLES: Option[] = [
   { label: "Administrator", value: "administrator" },
 ];
 
-export const inputOf = (account?: Account): AccountInput => ({
+export const inputOf = (account?: Account): AccountForm => ({
   disabled: account?.disabled ?? false,
   groupId: account?.groupId ?? null,
   name: account?.name ?? "",
@@ -16,8 +16,8 @@ export const inputOf = (account?: Account): AccountInput => ({
 
 /** Name, role, group and Disabled for one account, or a new one with its subject. */
 export function accountFields(
-  input: AccountInput,
-  change: (patch: Partial<AccountInput>) => void,
+  input: AccountForm,
+  change: (patch: Partial<AccountForm>) => void,
   groups: Option[],
   fresh: boolean,
 ): Field[] {
