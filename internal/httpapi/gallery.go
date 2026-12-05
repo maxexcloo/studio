@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"cmp"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -255,4 +256,31 @@ func (a API) listSets(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		result.NextCursor = strconv.Itoa(offset + limit)
 	}
 	send(w, http.StatusOK, result)
+}
+
+func (a API) titleSet(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	var form struct{ Title string }
+	if !decode(w, r, &form) {
+		return
+	}
+	title := strings.TrimSpace(form.Title)
+	if len(title) > store.MaxTitle {
+		problem(w, http.StatusBadRequest, "Keep the set title within its length limit")
+		return
+	}
+	filter := store.GalleryFilter{Set: r.PathValue("set")}
+	found, err := a.DB.Sets(r.Context(), session.Account.ID, filter, 0, 1)
+	if err == nil && len(found) == 0 {
+		err = sql.ErrNoRows
+	}
+	if err == nil {
+		err = a.DB.TitleSet(r.Context(), session.Account.ID, filter.Set, title)
+	}
+	if err == nil {
+		found, err = a.DB.Sets(r.Context(), session.Account.ID, filter, 0, 1)
+	}
+	if lookup(w, err) {
+		a.Events.Publish(session.Account.ID, "set.updated", found[0])
+		send(w, http.StatusOK, found[0])
+	}
 }

@@ -333,6 +333,28 @@ func TestGalleryExcludesDisliked(t *testing.T) {
 	}
 }
 
+func TestSetTitles(t *testing.T) {
+	fakeFFmpeg(t)
+	f := studio(t, t.TempDir(), "")
+	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "walk", "{}", 64, 64, 1000}, {"image", "Creek", "walk", "{}", 64, 64, 2000}})
+	events := stream(t, f, "")
+	set := readJSON[store.GallerySet](t, request(t, f, "PUT", "/api/sets/walk", `{"title":" Morning Walk "}`, nil, 200))
+	if set.Title != "Morning Walk" || set.Name != "Morning Walk" || set.Members != 2 {
+		t.Fatalf("set title: %+v", set)
+	}
+	eventOf(t, events, "set.updated")
+	sets := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets", "", nil, 200))
+	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", items[1]), "", nil, 200))
+	if len(sets.Items) != 1 || sets.Items[0].Title != "Morning Walk" || item.SetTitle != "Morning Walk" {
+		t.Fatalf("set title not returned: %+v %+v", sets, item)
+	}
+	request(t, f, "PUT", "/api/sets/nowhere", `{"title":"Lost"}`, nil, 404).Body.Close()
+	request(t, f, "PUT", "/api/sets/walk", `{"title":"`+strings.Repeat("a", store.MaxTitle+1)+`"}`, nil, 400).Body.Close()
+	if set = readJSON[store.GallerySet](t, request(t, f, "PUT", "/api/sets/walk", `{"title":""}`, nil, 200)); set.Title != "" || set.Name != "Gum trees" {
+		t.Fatalf("cleared set title: %+v", set)
+	}
+}
+
 func TestGalleryFiltersComparedItems(t *testing.T) {
 	fakeFFmpeg(t)
 	f := pluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"compare": compare.Plugin{}}, map[string]config.Plugin{"compare": {Enabled: true}})

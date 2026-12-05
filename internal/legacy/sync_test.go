@@ -379,6 +379,34 @@ func TestSyncHidesDislikedInViews(t *testing.T) {
 	}
 }
 
+func TestSyncTitlesSets(t *testing.T) {
+	h := newHarness(t)
+	h.item("a", `"resultSet":{"id":"s","title":"Harbour Study"}`)
+	h.item("b", `"resultSet":{"id":"s","title":"Harbour Study"}`)
+	h.sync()
+	title := `SELECT group_concat(title) FROM set_titles WHERE set_id='legacy:set:s'`
+	if got := h.next(title); got != "Harbour Study" {
+		t.Fatalf("set title: %q", got)
+	}
+	h.edit(`UPDATE set_titles SET title='Next Set'`)
+	h.syncer.fingerprint = ""
+	h.sync()
+	if got := h.next(title); got != "Next Set" {
+		t.Fatalf("sync replaced Studio's title: %q", got)
+	}
+
+	h.item("a", `"resultSet":{"id":"s","title":"Harbour at Night"}`)
+	h.sync()
+	if got := h.next(title); got != "Harbour at Night" {
+		t.Fatalf("legacy rename: %q", got)
+	}
+	h.legacy(`DELETE FROM studio_gallery WHERE key IN ('a','b')`)
+	h.sync()
+	if got := h.next(`SELECT count(*) FROM set_titles`); got != "0" {
+		t.Fatalf("set title outlived its set: %s", got)
+	}
+}
+
 func TestSyncRemapKeepsStudioEdits(t *testing.T) {
 	h := newHarness(t)
 	h.item("fresh", `"caption":{"text":"A fox.","tags":["fox"]},"dream":{"cardId":"c"}`)

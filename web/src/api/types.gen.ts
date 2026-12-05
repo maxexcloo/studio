@@ -2180,6 +2180,14 @@ export interface StudioRoutes {
     response: StoreQueueState;
     transport: "json";
   };
+  "PUT /api/sets/{set}": {
+    params: { "set": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "title": string; };
+    response: StoreGallerySet;
+    transport: "json";
+  };
   "PUT /api/settings/notifications": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2254,6 +2262,7 @@ export interface StudioEventMap {
   "reference.saved": StoreMedia;
   "reset": Record<string, never>;
   "session.revoked": { "id": string; };
+  "set.updated": StoreGallerySet;
   "settings.work": StoreSavedWork;
   "taste.changed": { "action": string; "ratingId": number; } | { "action": string; };
   "taste.refreshing": null;
@@ -2532,7 +2541,7 @@ export type StoreGalleryFilterInput = { "aspects"?: Array<string> | null; "colle
 
 export type StoreGalleryPeriod = { "items": number; "period": string; };
 
-export type StoreGallerySet = { "cover"?: number; "hasVideo": boolean; "id": string; "latest": number; "members": number; "name": string; };
+export type StoreGallerySet = { "cover"?: number; "hasVideo": boolean; "id": string; "latest": number; "members": number; "name": string; "title"?: string; };
 
 export type StoreGalleryWork = "none" | "queued" | "running";
 
@@ -2546,7 +2555,7 @@ export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number;
 
 export type StoreLayout = "fixed" | "full";
 
-export type StoreMedia = { "caption": string; "createdAt": number; "deletedAt"?: number; "duration": number; "fallback"?: string; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "source": string; "tags": Array<string> | null; "timing"?: StoreTiming; "title": string; "verdict": string; "viewedAt"?: number; "width": number; };
+export type StoreMedia = { "caption": string; "createdAt": number; "deletedAt"?: number; "duration": number; "fallback"?: string; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "setTitle"?: string; "source": string; "tags": Array<string> | null; "timing"?: StoreTiming; "title": string; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreMediaMarksInput = { "favourite"?: boolean | null; "review"?: string | null; "reviewNote"?: string | null; "viewed"?: boolean | null; };
 

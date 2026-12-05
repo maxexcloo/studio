@@ -80,7 +80,7 @@ func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter
 	switch {
 	case len(filter.IDs) > 0:
 		ids, _ := json.Marshal(filter.IDs)
-		return s.galleryRows(ctx, "SELECT "+qualified("media")+" FROM media JOIN json_each(?) rank ON rank.value = media.id WHERE "+clause+
+		return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media JOIN json_each(?) rank ON rank.value = media.id WHERE "+clause+
 			" ORDER BY rank.key LIMIT ? OFFSET ?", append(append([]any{string(ids)}, args...), limit, offset)...)
 	case filter.Sort == "liked" || filter.Sort == "disliked":
 		verdict := strings.TrimSuffix(filter.Sort, "d")
@@ -158,14 +158,6 @@ func (s *Store) varietyOrder(ctx context.Context, account int64, filter GalleryF
 	}
 	s.variety.put(string(key), order)
 	return order, nil
-}
-
-func qualified(table string) string {
-	columns := strings.Split(mediaColumns, ", ")
-	for i, column := range columns {
-		columns[i] = table + "." + column
-	}
-	return strings.Join(columns, ", ")
 }
 
 func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
@@ -355,8 +347,11 @@ func setVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *str
 }
 
 type GallerySet struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
+	ID string `json:"id"`
+	// Name is the set's title, else its newest title or prompt.
+	Name string `json:"name"`
+	// Title is the set's own title, when it has one.
+	Title    string `json:"title,omitempty"`
 	Members  int    `json:"members"`
 	HasVideo bool   `json:"hasVideo"`
 	Latest   int64  `json:"latest"`
@@ -378,7 +373,8 @@ func ValidSetSort(sort string) bool {
 // Sets groups the items a filter keeps by set, in filter.Sort's order.
 func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, offset, limit int) ([]GallerySet, error) {
 	where, args := galleryWhere(account, filter)
-	rows, err := s.read.QueryContext(ctx, `SELECT set_id, coalesce(nullif(max(title), ''), max(prompt)) AS name, count(*) AS members,
+	own := "(SELECT title FROM set_titles t WHERE t.account_id = media.account_id AND t.set_id = media.set_id)"
+	rows, err := s.read.QueryContext(ctx, `SELECT set_id, coalesce(`+own+`, ''), coalesce(`+own+`, nullif(max(title), ''), max(prompt)) AS name, count(*) AS members,
 		max(kind = 'video'), max(created_at) AS latest,
 		(SELECT id FROM media AS cover WHERE cover.account_id = media.account_id AND cover.set_id = media.set_id
 			AND cover.hidden = 0 AND cover.deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1) FROM media WHERE set_id <> '' AND `+strings.Join(where, " AND ")+`
@@ -390,10 +386,21 @@ func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, o
 	result := []GallerySet{}
 	for rows.Next() {
 		var set GallerySet
-		if err := rows.Scan(&set.ID, &set.Name, &set.Members, &set.HasVideo, &set.Latest, &set.Cover); err != nil {
+		if err := rows.Scan(&set.ID, &set.Title, &set.Name, &set.Members, &set.HasVideo, &set.Latest, &set.Cover); err != nil {
 			return nil, err
 		}
 		result = append(result, set)
 	}
 	return result, rows.Err()
+}
+
+// TitleSet names one of the account's sets; an empty title clears it.
+func (s *Store) TitleSet(ctx context.Context, account int64, set, title string) error {
+	if title == "" {
+		_, err := s.write.ExecContext(ctx, "DELETE FROM set_titles WHERE account_id = ? AND set_id = ?", account, set)
+		return err
+	}
+	_, err := s.write.ExecContext(ctx, `INSERT INTO set_titles VALUES (?, ?, ?)
+		ON CONFLICT (account_id, set_id) DO UPDATE SET title = excluded.title`, account, set, title)
+	return err
 }

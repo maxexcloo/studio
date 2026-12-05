@@ -108,15 +108,22 @@ type importer struct {
 	failed, failures map[string]string
 	seen             []string
 	views            [][2]any
-	lineage          []lineage
-	history          []rawRecord
-	pending          []pendingItem
+	// sets holds each legacy result set's first non-empty title, keyed by account and Studio set ID.
+	sets    map[setRef]string
+	lineage []lineage
+	history []rawRecord
+	pending []pendingItem
 	// remapped holds the rows waiting for fields a newer mapping adds.
 	remapped []pendingItem
 	// synced holds the media each account's batch created or changed.
 	synced map[int64][]int64
 	// thumbnailTime and writeTime add up the gallery's thumbnails and media writes.
 	thumbnailTime, writeTime time.Duration
+}
+
+type setRef struct {
+	owner int64
+	id    string
 }
 
 // pendingItem is a gallery row waiting for its thumbnail before Studio records it.
@@ -178,7 +185,7 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 	}
 	i := importer{source: src, dry: o.db == nil, copy: o.copy, db: o.db, files: o.files, progress: o.progress,
 		owners: map[string]int64{}, items: map[itemRef]int64{}, jobs: map[itemRef]int64{}, keys: map[itemRef]int64{},
-		seen: []string{}, views: [][2]any{}, failed: o.failed, failures: map[string]string{}, synced: map[int64][]int64{}}
+		seen: []string{}, views: [][2]any{}, sets: map[setRef]string{}, failed: o.failed, failures: map[string]string{}, synced: map[int64][]int64{}}
 	if o.failed != nil {
 		defer func() {
 			if err == nil {
@@ -359,6 +366,12 @@ func (i *importer) addItem(ctx context.Context, key, value string, item legacyIt
 	if i.known[key].Deleted {
 		i.skipDeleted(key, item)
 		return nil
+	}
+	if item.ResultSet.ID != "" {
+		ref := setRef{owner, "legacy:set:" + item.ResultSet.ID}
+		if i.sets[ref] == "" {
+			i.sets[ref] = strings.TrimSpace(item.ResultSet.Title)
+		}
 	}
 	p := pendingItem{ref: store.LegacyRef{Key: key, ItemID: item.ID, Hash: rowHash(owner, value)}, item: item, name: name,
 		record: item.record(owner, mediaMIME(item.Type, name))}
@@ -691,6 +704,25 @@ func (i *importer) finish(ctx context.Context) error {
 	i.stats.Lineage = len(parents)
 	if i.dry {
 		return nil
+	}
+	// A set's title has its own hash, so Studio's rename stands until legacy renames the set.
+	var titled []setRef
+	for ref, title := range i.sets {
+		if i.changed("set", fmt.Sprintf("%d:%s", ref.owner, ref.id), rowHash(title)) {
+			titled = append(titled, ref)
+		}
+	}
+	if err := i.writeBatches(ctx, len(titled), func(tx *sql.Tx, n int) error {
+		ref := titled[n]
+		if i.sets[ref] == "" {
+			_, err := tx.ExecContext(ctx, "DELETE FROM set_titles WHERE account_id=? AND set_id=?", ref.owner, ref.id)
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "INSERT INTO set_titles VALUES (?,?,?) ON CONFLICT(account_id,set_id) DO UPDATE SET title=excluded.title",
+			ref.owner, ref.id, i.sets[ref])
+		return err
+	}); err != nil {
+		return err
 	}
 	children := slices.Collect(maps.Values(i.items))
 	err := i.writeBatches(ctx, len(children), func(tx *sql.Tx, n int) error {

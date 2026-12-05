@@ -59,6 +59,10 @@ func (i *importer) prune(ctx context.Context, records []library.Entry) error {
 	for _, r := range i.history {
 		history = append(history, r.key)
 	}
+	sets := make([][2]any, 0, len(i.sets))
+	for ref := range i.sets {
+		sets = append(sets, [2]any{ref.owner, ref.id})
+	}
 	entries := make([][3]any, 0, len(records))
 	for _, e := range records {
 		entries = append(entries, [3]any{e.Owner, e.Kind, e.ID})
@@ -74,6 +78,8 @@ func (i *importer) prune(ctx context.Context, records []library.Entry) error {
 			{"history", "", "legacy_import_records", "1", "source_key NOT IN (SELECT value FROM json_each(?1))", "''", []any{history}},
 			{"saved views", "view", "gallery_views", "id LIKE 'legacy:%'", `NOT EXISTS (SELECT 1 FROM json_each(?1)
 				WHERE value->>0=gallery_views.account_id AND value->>1=gallery_views.id)`, "account_id||':'||id", []any{i.views}},
+			{"set titles", "set", "set_titles", "set_id LIKE 'legacy:set:%'", `NOT EXISTS (SELECT 1 FROM json_each(?1)
+				WHERE value->>0=set_titles.account_id AND value->>1=set_titles.set_id)`, "account_id||':'||set_id", []any{sets}},
 			{"Library", "library", "library_items", `id LIKE 'legacy:%' AND NOT EXISTS (SELECT 1 FROM json_each(?2)
 				WHERE value->>0=library_items.kind AND substr(library_items.id,1,length(value->>1))=value->>1)`, `NOT EXISTS (SELECT 1 FROM json_each(?1)
 				WHERE value->>0=library_items.owner_id AND value->>1=library_items.kind AND value->>2=library_items.id)`,
