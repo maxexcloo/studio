@@ -4,13 +4,13 @@ import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { queries, useMediaItem, useMediaList } from "studio-web";
-import type { JSONValue } from "studio-web/types";
 
-import { useMediaActions } from "@/actions";
-import { useIterate } from "@/components/iterate";
+import { detailRows } from "@/components/viewerDetails";
+import { useViewerItem } from "@/components/viewerItem";
+import { useViewerIterate } from "@/components/viewerIterate";
 import { usePromptTools } from "@/compose/assistant";
 import { filterFromParams } from "@/data/gallery";
-import { dayLabel, type MediaItem, timeLabel, viewerItemOf } from "@/data/media";
+import { type MediaItem, viewerItemOf } from "@/data/media";
 import { DetailList } from "@/ui/DetailList";
 import { Empty } from "@/ui/Empty";
 import { Loading } from "@/ui/Loading";
@@ -19,37 +19,8 @@ import { Viewer } from "@/ui/Viewer";
 
 const close = () => (router.canGoBack() ? router.back() : router.replace("/gallery"));
 
-/** Generation settings worth showing, by their Radiance names. */
-const SETTINGS: [string, string][] = [
-  ["size", "Size"],
-  ["num_inference_steps", "Steps"],
-  ["guidance_scale", "Guidance"],
-  ["sampler", "Sampler"],
-  ["seconds", "Length"],
-  ["negative_prompt", "Negative Prompt"],
-  ["seed", "Seed"],
-];
-
-/** Where a run that left its first model went instead, such as a cloud limit sending it local. */
-function fallbackOf(params: Record<string, JSONValue>) {
-  const from = params.fallbackFrom;
-  if (!from || typeof from !== "object" || Array.isArray(from)) return "";
-  return typeof from.message === "string" ? from.message : "";
-}
-
 function Details({ item }: { item: MediaItem }) {
-  const params = (item.params ?? {}) as Record<string, JSONValue>;
-  const rows: [string, string][] = [
-    ["Prompt", item.prompt],
-    ["Made", `${timeLabel(item.createdAt)}, ${dayLabel(item.createdAt)}`],
-    ["Model", item.model],
-    ["Fallback", fallbackOf(params)],
-    ["Dimensions", `${item.width} × ${item.height}`],
-    ...SETTINGS.flatMap(([key, label]): [string, string][] =>
-      params[key] === undefined || params[key] === "" ? [] : [[label, String(params[key])]],
-    ),
-  ];
-  return <DetailList rows={rows.filter(([, value]) => value)} />;
+  return <DetailList rows={detailRows(item)} />;
 }
 
 export default function ViewerScreen() {
@@ -72,8 +43,8 @@ export default function ViewerScreen() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [edited, setEdited] = useState<{ id: number; prompt: string }>();
   const prompt = edited && edited.id === item?.id ? edited.prompt : (item?.prompt ?? "");
-  const { mediaActions } = useMediaActions();
-  const iterate = useIterate(close);
+  const itemActions = useViewerItem(close);
+  const iterate = useViewerIterate(close);
   const tools = usePromptTools(
     item?.model ?? "",
     prompt,
@@ -98,10 +69,9 @@ export default function ViewerScreen() {
       </Screen>
     );
 
-  const actions = mediaActions(item, close);
   return (
     <Viewer
-      actions={actions}
+      actions={itemActions.actions(item)}
       details={<Details item={item} />}
       detailsOpen={detailsOpen}
       index={index}

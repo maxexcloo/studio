@@ -45,7 +45,16 @@ export function filterOf({
   return filter;
 }
 
-const FILTER_KEYS = ["collection", "kind", "q", "set", "sort", "trash", "verdict"] as const;
+const FILTER_KEYS = [
+  "collection",
+  "kind",
+  "q",
+  "set",
+  "similar",
+  "sort",
+  "trash",
+  "verdict",
+] as const;
 
 /** Route params for `/viewer/[id]`: the item's id plus the list filter. */
 export const viewerParams = (id: number, filter: MediaFilter) => ({ ...filter, id: String(id) });
