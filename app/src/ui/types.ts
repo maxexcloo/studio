@@ -4,60 +4,8 @@ import type { Href } from "expo-router";
 import type { ReactNode } from "react";
 import type { ColorValue, StyleProp, ViewStyle } from "react-native";
 
+import type { IconName } from "./iconNames";
 import type { Badge } from "./spaceTypes";
-
-/** Icons by meaning; each platform maps them to SF Symbols or Lucide. */
-export type IconName =
-  | "add"
-  | "ai"
-  | "aspect"
-  | "back"
-  | "bookmark"
-  | "chat"
-  | "chats"
-  | "check"
-  | "chevron"
-  | "close"
-  | "compare"
-  | "copy"
-  | "create"
-  | "details"
-  | "dislike"
-  | "download"
-  | "disliked"
-  | "dream"
-  | "edit"
-  | "filter"
-  | "flag"
-  | "gallery"
-  | "history"
-  | "image"
-  | "import"
-  | "iterate"
-  | "library"
-  | "like"
-  | "liked"
-  | "lora"
-  | "more"
-  | "new"
-  | "next"
-  | "options"
-  | "pass"
-  | "person"
-  | "previous"
-  | "reference"
-  | "retry"
-  | "select"
-  | "send"
-  | "settings"
-  | "share"
-  | "sort"
-  | "status"
-  | "trash"
-  | "undo"
-  | "upload"
-  | "vary"
-  | "video";
 
 /** Colour roles; iOS resolves them to system colours, the web to web.css tokens. */
 export type Palette = Record<
@@ -83,6 +31,8 @@ export type Palette = Record<
 /** A dot beside an option: ready, loading or unavailable. */
 export type Tone = "bad" | "ok" | "warn";
 export type Rating = "dislike" | "like";
+
+export type * from "./iconNames";
 
 export type * from "./formTypes";
 export type * from "./mediaTypes";

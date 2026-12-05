@@ -53,4 +53,5 @@ export const symbols: Record<IconName, SFSymbol> = {
   upload: "square.and.arrow.up.on.square",
   vary: "square.on.square",
   video: "video",
+  zoom: "plus.magnifyingglass",
 };

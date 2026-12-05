@@ -1,5 +1,6 @@
 import {
   Gauge,
+  ZoomIn,
   Download,
   ArrowDownUp,
   ArrowUp,
@@ -97,6 +98,7 @@ export const icons: Record<IconName, LucideIcon> = {
   upload: Upload,
   vary: Copy,
   video: Film,
+  zoom: ZoomIn,
 };
 
 /** Icons drawn filled: the chosen rating. */
