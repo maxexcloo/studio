@@ -22,12 +22,6 @@ export const menuBrief = (text: string) => {
   const cut = line.slice(0, maxMenuBrief - 1);
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 1)).replace(/[\s,;:.-]+$/, "")}…`;
 };
-/** Maximum reference images supplied to a composer suggestion. */
-export const maxSuggestionReferences = 4;
-/** Improve Prompt's general-purpose choices, in menu order. */
-export const improveMainPresets = ["enhance", "guide", "structure", "concise", "fix"];
-export const isAestheticPreset = (id: string) =>
-  id !== "custom" && !improveMainPresets.includes(id);
 /** How a requested change is carried out; a composer draft has nothing to upscale. */
 export const changeActions = ["edit", "recreate", "animate", "upscale"] as const;
 export type ChangeAction = (typeof changeActions)[number];

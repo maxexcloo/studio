@@ -1,5 +1,4 @@
 import { ActionIcon, Badge, Text, Tooltip } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import {
   type QueryKey,
   type UseQueryOptions,
@@ -9,7 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { ArrowUp } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 
 import {
   type Change,
@@ -30,11 +29,7 @@ import { keepResultMenus } from "../taste/suggestions";
 import { recordUsage } from "../usage/recordUsage";
 import { SuggestionImpression } from "../usage/SuggestionImpression";
 import { changeSummary } from "./changeSummary";
-import {
-  type AssistantChangeOption,
-  type AssistantOption,
-  assistantQuery,
-} from "./PromptAssistant";
+import type { AssistantChangeOption } from "./PromptAssistant";
 
 import classes from "./AskChange.module.css";
 
@@ -48,85 +43,6 @@ const actionLabels: Record<ChangeAction, string> = {
 /** What a proposal puts in the field: an upscale keeps the prompt, so it names the change. */
 export const proposalText = (proposal: Change) =>
   proposal.action === "upscale" ? proposal.label : proposal.prompt;
-
-/**
- * Ask for a Change: the prompt assistant turns a change in plain words into the action it picks
- * and that action's prompt, which `show` puts in the field in place of `typed`; Undo hands `typed`
- * to `restore`. Asking again while a proposal shows replaces it and keeps the first `typed`.
- */
-export function useAskChange<T>({
-  ask,
-  show,
-  restore,
-  scope,
-}: {
-  /** Asks for `request` to the text `typed`, as it was before any proposal. */
-  ask: (request: ChangeRequest, typed: T) => Promise<Suggestions<Change>>;
-  show?: (proposal: Change, typed: T) => void;
-  restore?: (typed: T) => void;
-  scope: string;
-}) {
-  const assistant = useQuery(assistantQuery);
-  const [change, setChange] = useState<{ proposal: Change; typed: T } | null>(null);
-  const latestScope = useRef(scope);
-  latestScope.current = scope;
-  const version = useRef(0);
-  useEffect(
-    () => () => {
-      version.current++;
-    },
-    [],
-  );
-  const mutation = useMutation({
-    mutationFn: ({
-      text,
-      typed,
-    }: {
-      text: ChangeRequest;
-      typed: T;
-      version: number;
-      scope: string;
-      onProposed?: (proposal: Change, typed: T) => void;
-    }) => ask(text, typed),
-    onSuccess: (answer, request) => {
-      if (request.version !== version.current || request.scope !== latestScope.current) return;
-      const { typed } = request;
-      if (answer.reason) return void notifications.show({ message: answer.reason });
-      const proposal = answer.suggestions[0];
-      setChange({ proposal, typed });
-      show?.(proposal, typed);
-      request.onProposed?.(proposal, typed);
-    },
-  });
-  return {
-    available: Boolean(assistant.data?.available),
-    proposal: change?.proposal,
-    /** What the proposal replaced, which Undo restores. */
-    typed: change?.typed,
-    pending:
-      mutation.isPending &&
-      mutation.variables?.version === version.current &&
-      mutation.variables.scope === scope,
-    send: (text: ChangeRequest, typed: T, onProposed?: (proposal: Change, typed: T) => void) =>
-      mutation.mutate({
-        text,
-        typed: change?.typed ?? typed,
-        scope,
-        version: ++version.current,
-        onProposed,
-      }),
-    undo() {
-      version.current++;
-      if (change) restore?.(change.typed);
-      setChange(null);
-    },
-    /** Ends the review once the proposal runs. */
-    done() {
-      version.current++;
-      setChange(null);
-    },
-  };
-}
 
 /** While a proposal stands, Undo leads its box's AI menu in a group of its own. */
 export const proposalUndo = (undo: (() => void) | false | null | undefined): ActionGroups =>
@@ -370,20 +286,6 @@ function templateChoices<T extends AssistantChangeOption>(
   }
   for (const members of groups.values()) members.sort((a, b) => compareNames(a.label, b.label));
   return choices.sort((a, b) => compareNames(a.label, b.label));
-}
-
-export function instructionTemplates(
-  options: (AssistantOption & { instruction?: string })[],
-  pick: (request: string, actions: undefined, id: string) => void,
-  disabled?: boolean,
-) {
-  return templateChoices(
-    options.filter((option): option is AssistantOption & { instruction: string } =>
-      Boolean(option.instruction),
-    ),
-    ({ instruction, id }) => pick(instruction, undefined, id),
-    disabled,
-  );
 }
 
 export function useEditableChangeTemplates(scope: string) {

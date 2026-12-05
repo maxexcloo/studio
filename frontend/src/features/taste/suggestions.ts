@@ -1,7 +1,6 @@
 import { type QueryClient, type QueryKey, queryOptions } from "@tanstack/react-query";
 
-import type { ComposerInput } from "../../../shared/generation-input";
-import type { MediaItem, ReferenceAsset } from "../../../shared/media";
+import type { MediaItem } from "../../../shared/media";
 import {
   type Change,
   type ChangeAction,
@@ -9,27 +8,10 @@ import {
   type ImageChangeAction,
   type ImageInspection,
   type NextStep,
-  type PromptIdea,
   type ResultSuggestionMenus,
   type Suggestions,
-  maxSuggestionReferences,
 } from "../../../shared/suggestions.ts";
 import { post } from "../../api.ts";
-
-export function draftSuggestionContext(
-  { kind, profileId }: Pick<ComposerInput, "kind" | "profileId">,
-  references: ReferenceAsset[],
-) {
-  return {
-    kind,
-    profileId: profileId || undefined,
-    referenceIds: references.length
-      ? references.slice(0, maxSuggestionReferences).map(({ id }) => id)
-      : undefined,
-  };
-}
-
-type DraftContext = ReturnType<typeof draftSuggestionContext>;
 
 // An empty saved read becomes stale so a later opening can find newly prepared ideas.
 const cached = {
@@ -37,21 +19,8 @@ const cached = {
     query.state.data?.suggestions.length ? 10 * 60_000 : 0,
 } as const;
 
-/** The composer's AI menu offers ideas for an empty prompt or a draft with applied cards. */
 /** Every suggestion list, which taste and preference changes make stale. */
 export const suggestionsKey = ["suggestions"] as const;
-
-export const promptIdeasQuery = (context: DraftContext, fresh = false) =>
-  queryOptions({
-    queryKey: [...suggestionsKey, "composer", context],
-    queryFn: ({ signal }) =>
-      post<Suggestions<PromptIdea>>(
-        "/api/suggestions",
-        { surface: "composer", ...context, fresh },
-        signal,
-      ),
-    ...cached,
-  });
 
 /** The result a suggestion is for; imports and uploads have no job. */
 type Result = Pick<MediaItem, "id" | "jobId">;
@@ -160,27 +129,6 @@ export async function keepResultMenus(
   cacheResultMenus(client, resultMenuKeys(result), menus);
 }
 
-/** Short changes for the composer's draft prompt; `fresh` asks for different ones. */
-export const askDraftSteps = (
-  context: DraftContext,
-  prompt: string,
-  fresh = false,
-  signal?: AbortSignal,
-) =>
-  post<Suggestions<NextStep>>(
-    "/api/suggestions",
-    { surface: "draft", ...context, prompt, fresh },
-    signal,
-  );
-
-/** The composer's draft changes, offered as an image's next steps are. */
-export const draftStepsQuery = (context: DraftContext, prompt: string) =>
-  queryOptions({
-    queryKey: [...suggestionsKey, "draft", context, prompt],
-    queryFn: ({ signal }) => askDraftSteps(context, prompt, false, signal),
-    ...cached,
-  });
-
 const changeRequestBody = (request: ChangeRequest) =>
   typeof request === "string" ? { request: request.trim() } : request;
 
@@ -203,18 +151,3 @@ export const askChange = (
 
 export const inspectImage = (result: Result, upscaled: boolean) =>
   post<ImageInspection>("/api/suggestions/inspect", { ...resultIds(result), upscaled });
-
-/** The same for the composer's draft prompt, which has no result yet. */
-export const askDraftChange = (
-  context: DraftContext,
-  prompt: string,
-  request: ChangeRequest,
-  actions: ChangeAction[],
-) =>
-  post<Suggestions<Change>>("/api/suggestions", {
-    surface: "draft",
-    ...context,
-    prompt,
-    ...changeRequestBody(request),
-    actions,
-  });
