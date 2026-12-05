@@ -1,0 +1,186 @@
+import { SegmentedControl, Stack, Switch, Text } from "@mantine/core";
+import { useQuery } from "@tanstack/react-query";
+import { type DreamState, api, dreamKeys, dreamQueries } from "studio-web";
+import type { DreamPersonal } from "studio-web/types";
+
+import { LoadFailed } from "../../ui/LoadFailed";
+import { LoadingState } from "../../ui/LoadingState";
+import { NumberSetting } from "../../ui/NumberSetting";
+import { SettingGroup, SettingRow } from "../../ui/SettingRows";
+import { useSave } from "./useSave";
+
+type Mix = "mixComparisons" | "mixExisting" | "mixNew";
+type Choice = "comparisonSize" | "exploration" | "imageSeries" | "videoRemasters";
+const mixBudget = 100;
+const choices: Record<Choice, Record<string, string>> = {
+  comparisonSize: { auto: "Auto", two: "Two Sides", preferThree: "Prefer Three" },
+  exploration: { adaptive: "Adaptive", familiar: "Familiar", adventurous: "Adventurous" },
+  imageSeries: { off: "Off", occasional: "Occasional", moreOften: "More Often" },
+  videoRemasters: { never: "Never", whenEligible: "When Eligible" },
+};
+
+/** Settings › Dream: the account's own Dream, within the administrator's Dream Policy. */
+export function DreamPreferences() {
+  const state = useQuery(dreamQueries.state());
+  const save = useSave<DreamState, Partial<DreamPersonal>>({
+    queryKey: dreamKeys.state,
+    run: async (body) => {
+      await api.request("PUT /api/plugins/dream/settings", { body });
+    },
+    apply: (data, patch) => ({ ...data, settings: { ...data.settings, ...patch } }),
+  });
+  const allocate = useSave<DreamState, DreamState["allocation"]>({
+    queryKey: dreamKeys.state,
+    run: async (body) => {
+      await api.request("PUT /api/plugins/dream/allocation", { body });
+    },
+    apply: (data, allocation) => ({ ...data, allocation }),
+  });
+  const data = state.data;
+  if (!data)
+    return state.error ? (
+      <LoadFailed error={state.error}>Couldn't load Dream.</LoadFailed>
+    ) : (
+      <LoadingState fill label="Loading Dream" />
+    );
+  const { allocation, limits, settings } = data;
+  const locked = (key: keyof DreamPersonal) => data.locked?.includes(key) ?? false;
+  const note = (key: keyof DreamPersonal) => (locked(key) ? " Set by an administrator." : "");
+  const making = settings.images || settings.videos;
+  const toggle = (key: "enabled" | "images" | "videos", label: string, description: string) => (
+    <SettingRow label={label} description={description + note(key)}>
+      <Switch
+        aria-label={label}
+        checked={settings[key]}
+        disabled={locked(key)}
+        onChange={(event) => save.mutate({ [key]: event.currentTarget.checked })}
+      />
+    </SettingRow>
+  );
+  const source = (key: Mix, label: string, description: string) => (
+    <SettingRow label={label} description={`${description} Set 0 to turn it off.${note(key)}`}>
+      <NumberSetting
+        key={settings[key]}
+        label={label}
+        value={settings[key]}
+        min={0}
+        max={
+          mixBudget -
+          settings.mixComparisons -
+          settings.mixExisting -
+          settings.mixNew +
+          settings[key]
+        }
+        disabled={!making || locked(key)}
+        onSave={(value) => save.mutate({ [key]: value })}
+      />
+    </SettingRow>
+  );
+  const choice = (key: Choice, label: string, description: string, disabled: boolean) => (
+    <SettingRow wide label={label} description={description + note(key)}>
+      <SegmentedControl
+        fullWidth
+        aria-label={label}
+        value={settings[key]}
+        disabled={disabled || locked(key)}
+        data={Object.entries(choices[key]).map(([value, label]) => ({ value, label }))}
+        onChange={(value) => save.mutate({ [key]: value })}
+      />
+    </SettingRow>
+  );
+  const daily = (kind: "image" | "video", label: string) => {
+    const ceiling = limits[`${kind}Limit`];
+    const value = allocation[`${kind}Limit`] ?? ceiling;
+    return (
+      <SettingRow
+        label={label}
+        description={`The most ${kind}s Dream makes a day, up to ${ceiling}.`}
+      >
+        <NumberSetting
+          key={value}
+          label={label}
+          value={value}
+          min={0}
+          max={ceiling}
+          disabled={!settings[`${kind}s`]}
+          onSave={(next) => allocate.mutate({ ...allocation, [`${kind}Limit`]: next })}
+        />
+      </SettingRow>
+    );
+  };
+  return (
+    <Stack gap="lg">
+      {/* Owner order: General, Mix, Images, Videos. */}
+      <SettingGroup title="General">
+        {(data.paused || data.error) && (
+          <Text size="xs" c="dimmed" role="status" aria-label="Dream Status">
+            {data.paused ? "Dream is paused. Resume it from Dream." : data.error}
+          </Text>
+        )}
+        {toggle("enabled", "Dream", "Make new media while Studio is idle.")}
+        {toggle("images", "Make Images", "Generate still images while Studio is idle.")}
+        {toggle("videos", "Make Videos", "Animate images you keep or like.")}
+        <SettingRow
+          label="Pause After Unseen"
+          description={
+            (limits.unseenLimit
+              ? `Dream waits while this many cards are unseen, up to ${limits.unseenLimit}.`
+              : "The administrator has disabled the unseen limit.") + note("pauseAfterUnseen")
+          }
+        >
+          <NumberSetting
+            key={settings.pauseAfterUnseen}
+            label="Pause After Unseen"
+            value={settings.pauseAfterUnseen}
+            min={limits.unseenLimit ? 1 : 0}
+            max={limits.unseenLimit}
+            disabled={!settings.enabled || !limits.unseenLimit || locked("pauseAfterUnseen")}
+            onSave={(pauseAfterUnseen) => save.mutate({ pauseAfterUnseen })}
+          />
+        </SettingRow>
+      </SettingGroup>
+      <SettingGroup title="Mix">
+        <Text size="xs" c="dimmed">
+          Set all three sources to 0 to stop Dream from starting new work.
+        </Text>
+        {choice(
+          "comparisonSize",
+          "Comparison Size",
+          "Choose how many sides Dream compares when there's room.",
+          !settings.images || !settings.mixComparisons,
+        )}
+        {source(
+          "mixComparisons",
+          "Comparisons",
+          "Compare how models or settings handle the same prompt.",
+        )}
+        {source(
+          "mixExisting",
+          "Existing Work",
+          "Recreate, vary or build a series from images you've kept or liked.",
+        )}
+        {choice(
+          "exploration",
+          "Exploration",
+          "Bias New Ideas towards familiar territory or trying something different.",
+          !settings.images || !settings.mixNew,
+        )}
+        {choice(
+          "imageSeries",
+          "Image Series",
+          "Choose how often Dream starts a four-image outing from existing work.",
+          !settings.images || !settings.mixExisting,
+        )}
+        {source("mixNew", "New Ideas", "Create images from fresh prompts shaped by your taste.")}
+        {choice(
+          "videoRemasters",
+          "Video Remasters",
+          "Let Dream remaster kept or liked clips once on eligible models.",
+          !settings.videos,
+        )}
+      </SettingGroup>
+      <SettingGroup title="Images">{daily("image", "Daily Images")}</SettingGroup>
+      <SettingGroup title="Videos">{daily("video", "Daily Videos")}</SettingGroup>
+    </Stack>
+  );
+}

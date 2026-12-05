@@ -1,18 +1,22 @@
-import { Alert, Button, Group, SegmentedControl, Stack, Switch } from "@mantine/core";
+import { Button, SegmentedControl, Stack, Switch } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
+import { api, keys, queries } from "studio-web";
+import type { StoreGalleryWork, StorePreferences, StudioResponse } from "studio-web/types";
 
-import type { GalleryWorkPreference } from "../../../shared/account-preferences";
+import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
-import { useKeepRecentPrompts } from "../generation/PromptHistory";
-import { preferencesQuery, useSavePreferences, useTileCaptions } from "./accountPreferences";
+import { useAccount } from "../auth/AccountGate";
+import { useKeepRecent } from "../generation/composer/recentData";
+import { useSave } from "./useSave";
 
-const galleryWorkChoices = [
+const galleryWorkChoices: { value: StoreGalleryWork; label: string }[] = [
   { value: "none", label: "None" },
   { value: "running", label: "In Progress" },
   { value: "queued", label: "Queued" },
 ];
 
+/** What the account may turn off for itself of what its group grants. */
 const modelChoices = [
   {
     key: "loras",
@@ -25,74 +29,51 @@ const modelChoices = [
     description: "Offer uncensored models and allow explicit prompt ideas and Dream themes.",
   },
 ] as const;
-/** Which unfinished work the gallery shows: none (unsaved), work in progress, or queued work too. */
-function GalleryWork() {
-  const status = useQuery(preferencesQuery).data;
-  const save = useSavePreferences();
-  if (!status) return null;
-  return (
-    <SettingRow
-      wide
-      label="Unfinished Work"
-      description="Choose which generations appear in the gallery before they finish."
-    >
-      <SegmentedControl
-        aria-label="Unfinished Work"
-        fullWidth
-        data={galleryWorkChoices}
-        value={status.preferences.galleryWork || "none"}
-        onChange={(choice) => save.mutate({ galleryWork: choice as GalleryWorkPreference })}
-      />
-    </SettingRow>
-  );
+type ModelChoice = (typeof modelChoices)[number]["key"];
+type Me = StudioResponse<"GET /api/me">;
+
+function usePreference() {
+  return useSave<StorePreferences, StorePreferences>({
+    queryKey: keys.preferences,
+    run: (body) => api.request("PATCH /api/preferences", { body }),
+    apply: (data, patch) => ({ ...data, ...patch }),
+  });
 }
 
-function PreferenceLoadFailed({
-  title,
-  error,
-  fetching,
-  retry,
-}: {
-  title: string;
-  error: Error;
-  fetching: boolean;
-  retry: () => void;
-}) {
-  return (
-    <Alert color="red" title={title}>
-      <Group justify="space-between">
-        {error.message}
-        <Button variant="default" disabled={fetching} onClick={retry}>
-          Retry
-        </Button>
-      </Group>
-    </Alert>
-  );
+/** Turning a choice off narrows the account's features; Studio stores the whole set it turned off. */
+function useModelAccess() {
+  return useSave<Me, Record<ModelChoice, boolean>>({
+    queryKey: keys.me,
+    // Studio answers with the account alone, so /api/me refetches for its plugins and version.
+    run: async (on) => {
+      await api.request("PUT /api/me/features", {
+        body: { loras: !on.loras, uncensoredModels: !on.uncensoredModels },
+      });
+    },
+    apply: (account, on) => ({
+      ...account,
+      access: { ...account.access, features: { ...account.access.features, ...on } },
+    }),
+  });
 }
 
 /** Settings › Preferences: how Studio works for this account, saved with it. */
 export function Preferences() {
-  const keep = useKeepRecentPrompts(true);
-  const [tileCaptions, setTileCaptions] = useTileCaptions();
-  const preferences = useQuery(preferencesQuery);
-  const { data } = preferences;
-  const save = useSavePreferences();
+  const preferences = useQuery(queries.preferences());
+  const features = useAccount().data?.access.features ?? {};
+  const save = usePreference();
+  const access = useModelAccess();
+  const recent = useKeepRecent();
+  const data = preferences.data;
   if (!data)
     return preferences.error ? (
-      <PreferenceLoadFailed
-        title="Couldn't Load Preferences"
-        error={preferences.error}
-        fetching={preferences.isFetching}
-        retry={() => void preferences.refetch()}
-      />
+      <LoadFailed error={preferences.error}>Couldn't load Preferences.</LoadFailed>
     ) : (
       <LoadingState fill label="Loading Preferences" />
     );
-  const access = modelChoices.filter(({ key }) => data.grants[key]);
-  const { history } = keep;
+  const on = { loras: !!features.loras, uncensoredModels: !!features.uncensoredModels };
   return (
     <Stack gap="lg">
-      {/* Settings run A–Z, then Export. */}
       <SettingGroup title="Gallery">
         <SettingRow
           label="Tile Captions"
@@ -100,11 +81,23 @@ export function Preferences() {
         >
           <Switch
             aria-label="Tile Captions"
-            checked={tileCaptions}
-            onChange={(event) => setTileCaptions(event.currentTarget.checked)}
+            checked={!!data.tileCaptions}
+            onChange={(event) => save.mutate({ tileCaptions: event.currentTarget.checked })}
           />
         </SettingRow>
-        <GalleryWork />
+        <SettingRow
+          wide
+          label="Unfinished Work"
+          description="Choose which generations appear in the gallery before they finish."
+        >
+          <SegmentedControl
+            aria-label="Unfinished Work"
+            fullWidth
+            data={galleryWorkChoices}
+            value={data.galleryWork ?? "none"}
+            onChange={(choice) => save.mutate({ galleryWork: choice as StoreGalleryWork })}
+          />
+        </SettingRow>
         <SettingRow
           label="Export Gallery"
           description="Download every finished image and video as one ZIP."
@@ -120,41 +113,28 @@ export function Preferences() {
           </Button>
         </SettingRow>
       </SettingGroup>
-      {access.length > 0 && (
-        <SettingGroup title="Model Access">
-          {access.map(({ key, label, description }) => (
-            <SettingRow key={key} label={label} description={description}>
-              <Switch
-                aria-label={label}
-                checked={data.preferences[key]}
-                onChange={(event) => save.mutate({ [key]: event.currentTarget.checked })}
-              />
-            </SettingRow>
-          ))}
-        </SettingGroup>
-      )}
-      <SettingGroup title="Prompts">
-        {history.data ? (
-          <SettingRow
-            label="Keep Recent Prompts"
-            description="Offer your recent prompts in the composer's history. Pinned prompts stay either way."
-          >
+      <SettingGroup title="Model Access">
+        {modelChoices.map(({ key, label, description }) => (
+          <SettingRow key={key} label={label} description={description}>
             <Switch
-              aria-label="Keep Recent Prompts"
-              checked={history.data.enabled}
-              onChange={(event) => keep.change.mutate(event.currentTarget.checked)}
+              aria-label={label}
+              checked={on[key]}
+              onChange={(event) => access.mutate({ ...on, [key]: event.currentTarget.checked })}
             />
           </SettingRow>
-        ) : history.error ? (
-          <PreferenceLoadFailed
-            title="Couldn't Load Prompt Preferences"
-            error={history.error}
-            fetching={history.isFetching}
-            retry={() => void history.refetch()}
+        ))}
+      </SettingGroup>
+      <SettingGroup title="Prompts">
+        <SettingRow
+          label="Keep Recent Prompts"
+          description="Offer your recent prompts in the composer's history. Pinned prompts stay either way."
+        >
+          <Switch
+            aria-label="Keep Recent Prompts"
+            checked={!!recent.keep}
+            onChange={(event) => recent.change.mutate(event.currentTarget.checked)}
           />
-        ) : (
-          <LoadingState label="Loading Prompt Preferences" />
-        )}
+        </SettingRow>
       </SettingGroup>
     </Stack>
   );

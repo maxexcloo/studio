@@ -4,7 +4,7 @@ import {
   useWorkspaceSection,
   visibleSections,
 } from "../../ui/WorkspaceSections";
-import { useGroupFeature, useIsAdmin, useMultiUser } from "../auth/AccountGate";
+import { useIsAdmin, useMultiUser, usePlugin } from "../auth/AccountGate";
 
 // Insights, personal settings and administration, each by name, with About last.
 const settingSections = {
@@ -91,19 +91,25 @@ const settingSections = {
     apart: true,
   },
 };
-const multiUserOnly = new Set(["account", "groups", "users"]);
+const multiUserOnly = new Set(["groups", "users"]);
+/** Sections that need a plugin Studio runs and the account's group allows. */
+const pluginOf: Record<string, string> = {
+  dream: "dream",
+  "dream-policy": "dream",
+  "learnt-taste": "taste",
+  taste: "taste",
+};
 export function useSettingsNavigation() {
   const multi = useMultiUser();
   const admin = useIsAdmin();
-  const dream = useGroupFeature("dream");
-  const initial = multi ? "account" : dream ? "dream" : "preferences";
+  const plugins: Record<string, boolean> = { dream: usePlugin("dream"), taste: usePlugin("taste") };
   return {
     admin,
     options: visibleSections(
       settingSections,
       admin,
-      (key) => (multi || !multiUserOnly.has(key)) && (key !== "dream" || dream),
-    ).map((section) => (section.value === initial ? { ...section, initial: true } : section)),
+      (key) => (multi || !multiUserOnly.has(key)) && (!pluginOf[key] || plugins[pluginOf[key]!]),
+    ).map((section) => (section.value === "account" ? { ...section, initial: true } : section)),
   };
 }
 /** The open Settings section, or "" outside Settings. */

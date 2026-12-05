@@ -61,8 +61,6 @@
         "src/features/runtime/RuntimeWorkloads.tsx",
         "src/features/settings/GroupsAdmin.tsx",
         "src/features/settings/UsersAdmin.tsx",
-        "src/features/taste/LearntTaste.tsx",
-        "src/features/taste/TasteProfile.tsx",
         "src/ui/ActionBar.tsx",
         "src/ui/DataTable.tsx",
         "src/ui/SectionToolbar.tsx",
