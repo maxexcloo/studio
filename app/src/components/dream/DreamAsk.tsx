@@ -1,5 +1,4 @@
-// Questions about a Dream card, answered by Radiance chat in a sheet. Loads on first use, so the
-// Dream space stays light.
+// Questions about a Dream card, answered by Radiance chat in a sheet.
 import { useEffect, useEffectEvent, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import type { DreamCard } from "studio-web";

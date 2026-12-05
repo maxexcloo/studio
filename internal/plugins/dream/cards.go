@@ -178,7 +178,7 @@ func (s *service) history(w http.ResponseWriter, r *http.Request, a store.Accoun
 			UNION ALL
 			SELECT 'next:'||printf('%020d',c.id),json_object('id',c.id,'kind',c.kind,'format',c.format,'source',c.source,'verdict',c.verdict,
 			  'passReason',c.pass_reason,'prompt',c.prompt,'decidedAt',c.decided_at,'notes',c.notes,'projectId',c.project_id,
-			  'members',(SELECT json_group_array(json_object('mediaId',m.media_id,'choice',m.choice)) FROM dream_members m WHERE m.card_id=c.id AND m.choice!=''))
+			  'members',json((SELECT json_group_array(json_object('mediaId',m.media_id,'choice',m.choice)) FROM dream_members m WHERE m.card_id=c.id AND m.choice!='')))
 			  FROM dream_cards c WHERE c.account_id=?1 AND c.status='decided' AND (?3='' OR c.kind=?3)
 			) SELECT source,record FROM history WHERE (?2='' OR source<?2) ORDER BY source DESC LIMIT 51`,
 			a.ID, r.URL.Query().Get("before"), r.URL.Query().Get("kind"))

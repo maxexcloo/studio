@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./chat": "./src/plugins/chat/queries.ts",
+    "./dream": "./src/plugins/dream/views.ts",
     "./library": "./src/plugins/library/queries.ts",
     "./pwa": "./src/pwa/register.ts",
     "./types": "./src/api/types.gen.ts"

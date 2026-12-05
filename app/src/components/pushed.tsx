@@ -5,6 +5,11 @@ import { useLocalSearchParams } from "expo-router";
 import { AccountEditor } from "./admin/AccountEditor";
 import { GroupEditor } from "./admin/GroupEditor";
 
+export { default as DreamDeck } from "./dream/Deck";
+export { DreamViewScreen } from "./dream/DreamView";
+export { DreamProjectEditor } from "./dream/ProjectEditor";
+export { DreamProjectScreen, DreamResultsScreen } from "./dream/Project";
+export { DreamProjectsScreen } from "./dream/Projects";
 export { LibraryEditor } from "./LibraryEditor";
 export { default as LibraryScreen } from "./LibraryScreen";
 export { default as PageScreen } from "./PageScreen";

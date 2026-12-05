@@ -16,6 +16,8 @@ import { confirm } from "@/ui/feedback";
 import type { Field, FormSection } from "@/ui/types";
 
 import { useAdminPages } from "./adminPages";
+// Shares Dream's data with the deck in the pushed chunk, so it loads with it.
+import DreamSettings from "./dream/DreamSettings";
 import type { Page } from "./pages";
 import { useQueuePage } from "./queuePage";
 import { shortcutsPages } from "./shortcutsPage";
@@ -197,6 +199,17 @@ export function useSettingsPages(): Page[] {
       ],
       title: "Preferences",
     },
+    ...(me?.enabledPlugins?.includes("dream") && me.access.features?.dream !== false
+      ? [
+          {
+            body: createElement(DreamSettings),
+            group: "Personal",
+            icon: "dream" as const,
+            id: "dream",
+            title: "Dream",
+          },
+        ]
+      : []),
     ...(me?.enabledPlugins?.includes("mcp")
       ? [
           {

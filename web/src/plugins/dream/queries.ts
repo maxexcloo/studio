@@ -5,18 +5,32 @@ import type { DreamCard, StudioResponse } from "../../api/types.gen.ts";
 
 export type DreamState = StudioResponse<"GET /api/plugins/dream/state">;
 export type DreamCards = StudioResponse<"GET /api/plugins/dream/cards">;
+export type DreamKind = "image" | "video";
+/** The card lists beyond the deck, newest first. */
+export type DreamView = "discarded" | "review";
 export type { DreamCard };
 
+// Every key starts with ["plugin", "dream"], so one invalidation of `all` refreshes Dream.
 export const dreamKeys = {
+  all: ["plugin", "dream"],
   cards: ["plugin", "dream", "cards"],
+  changes: (id: number) => ["plugin", "dream", "projects", id, "changes"] as const,
+  history: ["plugin", "dream", "history"],
+  inbox: ["plugin", "dream", "inbox"],
+  project: (id: number) => ["plugin", "dream", "projects", id] as const,
+  projects: ["plugin", "dream", "projects"],
+  results: (id: number) => ["plugin", "dream", "projects", id, "results"] as const,
   state: ["plugin", "dream", "state"],
+  view: (view: DreamView) => ["plugin", "dream", "view", view] as const,
+  week: ["plugin", "dream", "week"],
 } as const;
 
 export const dreamQueries = {
-  cards: () =>
+  cards: (kind: DreamKind) =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/dream/cards", { signal }),
-      queryKey: dreamKeys.cards,
+      queryFn: ({ signal }) =>
+        api.request("GET /api/plugins/dream/cards", { query: { kind }, signal }),
+      queryKey: [...dreamKeys.cards, kind],
     }),
   state: () =>
     queryOptions({

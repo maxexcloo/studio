@@ -5,10 +5,9 @@ import { dreamKeys, type DreamState } from "./queries.ts";
 
 export default {
   events: {
-    // A card change moves its jobs, media and the pending and ready counts together.
+    // A card change moves its jobs, media, counts and every view and project it shows in.
     "dream.card": (card, client) => {
-      void client.invalidateQueries({ queryKey: dreamKeys.cards });
-      void client.invalidateQueries({ queryKey: dreamKeys.state });
+      void client.invalidateQueries({ queryKey: dreamKeys.all });
       // Keeping or withdrawing a verdict adds media to or removes it from the gallery.
       const changed = [
         ...("galleryAdded" in card ? (card.galleryAdded ?? []) : []),
@@ -18,6 +17,8 @@ export default {
       void client.invalidateQueries({ queryKey: keys.mediaLists });
       for (const id of changed) void client.invalidateQueries({ queryKey: keys.item(id) });
     },
+    "dream.project": (_, client) => void client.invalidateQueries({ queryKey: dreamKeys.all }),
+    "dream.proposal": (_, client) => void client.invalidateQueries({ queryKey: dreamKeys.inbox }),
     "dream.quota": (payload, client) => {
       if ("allocation" in payload) {
         patch<DreamState>(client, dreamKeys.state, (state) => ({
