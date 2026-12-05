@@ -185,6 +185,7 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 	}
 	defer src.close()
 	snapshot := time.Since(start)
+	fmt.Fprintf(o.progress, "Copied the legacy database in %s\n", snapshot.Round(time.Millisecond))
 	accounts, err := src.accounts(ctx)
 	if err != nil {
 		return Stats{}, fmt.Errorf("read legacy accounts: %w", err)
@@ -256,8 +257,9 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 			return i.stats, err
 		}
 	}
-	fmt.Fprintf(i.progress, "Read %d legacy accounts and %d groups\n", i.stats.Accounts, i.stats.Groups)
 	scan := time.Now()
+	fmt.Fprintf(i.progress, "Read %d legacy accounts, %d groups and %d Studio media in %s\n", i.stats.Accounts, i.stats.Groups, len(i.known),
+		scan.Sub(start.Add(snapshot)).Round(time.Millisecond))
 	if err := i.gallery(ctx); err != nil {
 		return i.stats, fmt.Errorf("read legacy gallery: %w", err)
 	}
@@ -267,11 +269,14 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 	if err := i.shares(ctx); err != nil {
 		return i.stats, fmt.Errorf("read legacy result links: %w", err)
 	}
-	writes := time.Now()
-	scanTime := writes.Sub(scan) - i.thumbnailTime - i.writeTime
+	finish := time.Now()
+	scanTime := finish.Sub(scan) - i.thumbnailTime - i.writeTime
+	fmt.Fprintf(i.progress, "Read %d gallery rows (%d media, %d written) in %s\n", i.stats.GalleryRows, i.stats.Media, i.written,
+		finish.Sub(scan).Round(time.Millisecond))
 	if err := i.finish(ctx); err != nil {
 		return i.stats, err
 	}
+	library := time.Now()
 	records, err := i.library(ctx, hasPresets)
 	if err != nil {
 		return i.stats, err
@@ -283,12 +288,13 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 	}
 	prune := time.Now()
 	if !i.dry {
+		fmt.Fprintf(i.progress, "Read %d Library records; removing records no longer in legacy\n", len(records))
 		if err := i.prune(ctx, records); err != nil {
 			return i.stats, err
 		}
 	}
-	slog.Info("Legacy pass timings", "snapshot", snapshot, "scan", scanTime, "thumbnails", i.thumbnailTime,
-		"writes", i.writeTime+prune.Sub(writes), "prune", time.Since(prune))
+	slog.Info("Legacy pass timings", "snapshot", snapshot, "setup", scan.Sub(start.Add(snapshot)), "scan", scanTime, "thumbnails", i.thumbnailTime,
+		"writes", i.writeTime, "finish", library.Sub(finish), "library", prune.Sub(library), "prune", time.Since(prune))
 	return i.stats, nil
 }
 

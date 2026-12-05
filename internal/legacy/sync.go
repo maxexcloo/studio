@@ -115,7 +115,6 @@ func (s *Syncer) run(ctx context.Context) {
 		if status.Last != nil {
 			result.Stats = status.Last.Stats
 		}
-		slog.Info("Legacy Studio is unchanged")
 	default:
 		slog.Info("Synced legacy Studio", "media", stats.Media, "removed", stats.Removed, "mismatches", stats.MismatchCount())
 		s.hub.Publish(0, "legacy.imported", nil)
@@ -131,10 +130,16 @@ func (s *Syncer) sync(ctx context.Context) (Stats, bool, error) {
 	if err := differentTarget(s.source, s.dataDir); err != nil {
 		return Stats{}, false, err
 	}
+	start := time.Now()
 	fingerprint, err := fingerprint(s.source)
-	if err != nil || fingerprint == s.fingerprint {
+	if err != nil {
 		return Stats{}, false, err
 	}
+	if fingerprint == s.fingerprint {
+		slog.Info("Legacy Studio is unchanged", "checked", time.Since(start))
+		return Stats{}, false, nil
+	}
+	slog.Info("Sync legacy Studio", "progress", "Legacy Studio changed", "checked", time.Since(start))
 	scratch, err := snapshotDir(s.dataDir)
 	if err != nil {
 		return Stats{}, false, err

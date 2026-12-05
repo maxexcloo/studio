@@ -668,3 +668,62 @@ func TestSyncCivitaiImports(t *testing.T) {
 		}
 	}
 }
+
+func TestFingerprintCoversOnlyLibraryFiles(t *testing.T) {
+	h := newHarness(t)
+	current := func() string {
+		t.Helper()
+		out, err := fingerprint(h.from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	start := current()
+	// Legacy writes these beside its database for every gallery row; the pass reads none of them.
+	for _, name := range []string{".thumbnails/a.webp", ".video-previews/a.mp4", "exports/a.zip", "imported-images/1.png", "media/b.png"} {
+		h.file(name, "x")
+	}
+	if current() != start {
+		t.Fatal("fingerprint covers files the pass does not read")
+	}
+	for _, name := range []string{"guides/prompting.json", "history/prompt-instructions/a/1.json", "presets.json", "prompt-styles.json", "templates.json", "workflows/a.json"} {
+		before := current()
+		h.file(name, "changed")
+		if current() == before {
+			t.Fatalf("fingerprint misses %s", name)
+		}
+	}
+}
+
+func TestSyncRewritesOnlyChangedRowsWithoutThumbnails(t *testing.T) {
+	h := newHarness(t)
+	h.item("first", `"jobId":"job","index":0`)
+	h.item("second", `"jobId":"job","index":1`)
+	h.sync()
+	hashes := `SELECT group_concat(legacy_key||'='||legacy_hash,' ') FROM (SELECT * FROM media ORDER BY legacy_key)`
+	before := h.next(hashes)
+
+	bin := t.TempDir()
+	calls := filepath.Join(bin, "calls")
+	script := "#!/bin/sh\nfor a do :; done\necho run >> " + calls + "\nprintf thumb > \"$a\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	h.item("second", `"jobId":"job","index":1.0`)
+	h.sync()
+	if _, err := os.Stat(calls); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a changed index remade an existing thumbnail: %v", err)
+	}
+	after := h.next(hashes)
+	var changed []string
+	for n, pair := range strings.Fields(after) {
+		if pair != strings.Fields(before)[n] {
+			changed = append(changed, pair[:strings.Index(pair, "=")])
+		}
+	}
+	if !slices.Equal(changed, []string{"second"}) {
+		t.Fatalf("rewrote %v", changed)
+	}
+}
