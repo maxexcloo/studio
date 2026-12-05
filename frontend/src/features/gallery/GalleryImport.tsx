@@ -1,14 +1,12 @@
 import { Alert, Button, Menu, Stack, Text, TextInput } from "@mantine/core";
 import { useFileDialog } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { useLocation, useSearchParams } from "react-router";
 import { api } from "studio-web";
 
 import { mediaMimes } from "../../../shared/media";
 import { plural } from "../../../shared/plural";
-import { redlibPagePath } from "../../../shared/redlib";
 import { menuWidth } from "../../theme";
 import { ActionMenuItems } from "../../ui/ActionBar";
 import { canReadClipboard, readClipboard } from "../../ui/clipboard";
@@ -17,11 +15,10 @@ import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { PopupTooltip } from "../../ui/PopupTooltip";
-import { PortingDialog } from "../../ui/Porting";
 import { usePhone } from "../../ui/usePhone";
-import { useAccount } from "../auth/AccountGate";
 import { useCivitaiLink } from "../civitai/useCivitaiLink";
 import { chipProps } from "../generation/chip";
+import { useRedditLink } from "../reddit/useRedditLink";
 
 /** Every file a drop holds, walking into dropped folders; call it inside the drop handler. */
 export async function droppedFiles(data: DataTransfer): Promise<File[]> {
@@ -51,17 +48,46 @@ async function entryFiles(entry: FileSystemEntry): Promise<File[]> {
   return (await Promise.all(children.map(entryFiles))).flat();
 }
 
+const redditPost = /^https?:\/\/(?:[\w-]+\.)?(?:reddit\.com|redd\.it)\//i;
+
+/** Saves every image and video of a Reddit post, reporting any it couldn't. */
+async function importRedditPost(url: string) {
+  const post = await api.request("GET /api/plugins/reddit/resolve", { query: { url } });
+  const media = post.media ?? [];
+  const results = await Promise.allSettled(
+    media.map((_, index) =>
+      api.request("POST /api/plugins/reddit/posts/{id}/import", {
+        params: { id: post.id },
+        body: { index },
+      }),
+    ),
+  );
+  const failed = results.flatMap((result) =>
+    result.status === "rejected" ? [(result.reason as Error).message] : [],
+  );
+  if (failed.length === media.length) throw new Error(`Nothing was imported. ${failed[0]}`);
+  if (failed.length)
+    throw new Error(
+      `${plural(media.length - failed.length, "item")} added to Uploads. ${failed[0]}`,
+    );
+}
+
 /**
  * Uploads each supported image and video in turn to the account's Uploads, reporting failures or
- * skipped files, and imports links. `onUploaded` hears when at least one arrived; the gallery
- * shows it through its event.
+ * skipped files, and imports links: a Reddit post's media where the Reddit plugin runs, else the
+ * image or video linked. `onUploaded` hears when at least one arrived; the gallery shows it
+ * through its event.
  */
 export function useGalleryUpload(onUploaded: () => void) {
   const [uploading, setUploading] = useState(false);
+  const reddit = useRedditLink().available;
   const link = useMutation({
     meta: { inlineError: true },
-    mutationFn: (url: string) =>
-      api.request("POST /api/media/import/url", { body: { url: url.trim() } }),
+    mutationFn: async (url: string) => {
+      const trimmed = url.trim();
+      if (reddit && redditPost.test(trimmed)) await importRedditPost(trimmed);
+      else await api.request("POST /api/media/import/url", { body: { url: trimmed } });
+    },
     onSuccess: onUploaded,
   });
   async function upload(files: File[]) {
@@ -110,25 +136,8 @@ export function useGalleryUpload(onUploaded: () => void) {
 export function GalleryImport({ upload }: { upload: ReturnType<typeof useGalleryUpload> }) {
   const phone = usePhone();
   const [importing, setImporting] = useState(false);
-  const location = useLocation();
-  const [params, setParams] = useSearchParams();
-  const redlibPage = redlibPagePath(params.get("redlib"));
-  const setRedlibPage = (page?: string) => {
-    const next = new URLSearchParams(params);
-    if (page) next.set("redlib", page);
-    else next.delete("redlib");
-    void setParams(next, { replace: true, state: location.state });
-  };
   const civitai = useCivitaiLink();
-  const reddit = Boolean(useAccount().data?.enabledPlugins?.includes("reddit"));
-  // The Redlib site Import embeds and the address it links to, as the Reddit plugin names them.
-  const { redlibEmbedUrl: redlibOrigin } =
-    useQuery({
-      enabled: reddit,
-      queryFn: ({ signal }) => api.request("GET /api/plugins/reddit/redlib", { signal }),
-      queryKey: ["reddit", "redlib"],
-    }).data ?? {};
-  const separateRedlib = redlibOrigin && redlibOrigin !== window.location.origin;
+  const reddit = useRedditLink();
   const [url, setUrl] = useState("");
   const closeImport = () => {
     if (!upload.link.isPending) setImporting(false);
@@ -165,22 +174,23 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
           <ActionMenuItems
             groups={[
               [
-                {
-                  id: "browse-civitai",
-                  label: "Civitai…",
-                  icon: icons.browse,
-                  onClick: () => civitai.open("models"),
-                },
-                ...(separateRedlib
+                ...(civitai.available
+                  ? [
+                      {
+                        id: "browse-civitai",
+                        label: "Civitai…",
+                        icon: icons.browse,
+                        onClick: () => civitai.open("models"),
+                      },
+                    ]
+                  : []),
+                ...(reddit.available
                   ? [
                       {
                         id: "browse-reddit",
                         label: "Reddit…",
                         icon: icons.browse,
-                        onClick: () => {
-                          upload.link.reset();
-                          setRedlibPage("/");
-                        },
+                        onClick: reddit.open,
                       },
                     ]
                   : []),
@@ -224,9 +234,6 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
           />
         </Menu.Dropdown>
       </Menu>
-      {redlibPage && separateRedlib && (
-        <PortingDialog name="Reddit" onClose={() => setRedlibPage()} />
-      )}
       <PhoneModal
         opened={importing}
         onClose={closeImport}
@@ -249,7 +256,9 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
         >
           <Stack>
             <Text size="sm" c="dimmed">
-              Save an image or a video to your private Uploads.
+              {reddit.available
+                ? "Save an image, a video or a Reddit post to your private Uploads."
+                : "Save an image or a video to your private Uploads."}
             </Text>
             <TextInput
               aria-label="Link"

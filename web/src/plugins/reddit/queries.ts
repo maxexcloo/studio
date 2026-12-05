@@ -27,8 +27,9 @@ export type RedditSource =
   | { kind: "user"; name: string };
 export type RedditListing = { source: RedditSource; sort: string; period: string };
 
-/** Top and Controversial cover a period; the other sorts don't. */
-export const redditTimed = (sort: string) => sort === "top" || sort === "controversial";
+/** Top and Controversial cover a period, as does every search sort but New. */
+export const redditTimed = (sort: string, search = false) =>
+  search ? sort !== "new" : sort === "top" || sort === "controversial";
 
 /** Every Reddit query sits under one root, which the plugin's events refresh. */
 export const redditKeys = {
@@ -42,7 +43,8 @@ export const redditKeys = {
 } as const;
 
 function posts({ source, sort, period }: RedditListing, after: string, signal: AbortSignal) {
-  const query = { after: after || undefined, sort, period: redditTimed(sort) ? period : undefined };
+  const timed = redditTimed(sort, source.kind === "search");
+  const query = { after: after || undefined, sort, period: timed ? period : undefined };
   switch (source.kind) {
     case "feed":
       return api.request("GET /api/plugins/reddit/feeds/{id}/posts", {

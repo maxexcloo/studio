@@ -1,26 +1,19 @@
 /**
  * Browse Civitai's pages, as paths: `/models`, `/images` and `/videos` with their search and
- * filters, and `/models/<id>` for one model. The browser's link (`?civitai=`), bookmarks and Studio's API
- * (`/api/civitai<path>`) share them, so each is checked once here.
+ * filters, and `/models/<id>` for one model, as the browser's link (`?civitai=`) names them.
  */
-/** Civitai's sites: civitai.com, and civitai.red for mature content. Links from either work. */
-export const civitaiHosts = ["civitai.com", "civitai.red"];
-
-export const isCivitaiHost = (host: string) => civitaiHosts.includes(host);
-
-/** A host of Civitai's or under one, such as its media host image.civitai.com. */
-export const isCivitaiDomain = (host: string) =>
-  civitaiHosts.some((site) => host === site || host.endsWith(`.${site}`));
+/** Civitai's sites: civitai.com, and civitai.red for mature content. */
+const civitaiHosts = ["civitai.com", "civitai.red"];
 
 /** Civitai's page for a model or image (`/models/1`), on civitai.red where it is mature. */
 export const civitaiSiteUrl = (path: string, mature = false) =>
   `https://${civitaiHosts[mature ? 1 : 0]}${path}`;
 
 export const civitaiModelTypes = [
-  { value: "Checkpoint", label: "Checkpoints" },
-  { value: "LoCon", label: "LoCons" },
-  { value: "LORA", label: "LoRAs" },
-  { value: "VAE", label: "VAEs" },
+  { value: "model", label: "Checkpoints" },
+  { value: "locon", label: "LoCons" },
+  { value: "lora", label: "LoRAs" },
+  { value: "vae", label: "VAEs" },
 ];
 export const civitaiModelSorts = ["Highest Rated", "Most Downloaded", "Most Liked", "Newest"];
 export const civitaiImageSorts = ["Most Comments", "Most Reactions", "Newest"];
@@ -63,11 +56,9 @@ export interface CivitaiSearch {
   view: (typeof civitaiViews)[number]["value"];
   /** Words a model's name or description has; images and videos can't be searched by text. */
   query: string;
-  /** A tag the models carry, or the name of a selected media tag. */
+  /** A tag the models carry. */
   tag: string;
-  /** Media tags are identified by Civitai's numeric IDs. */
-  tagId?: number;
-  /** A search of prompts and tags on the media pages already loaded. */
+  /** A search of the pages already loaded. */
   prompt: string;
   ratings: string[];
   types: string[];
@@ -79,16 +70,9 @@ export interface CivitaiSearch {
   /** Images or videos made with one model version. */
   modelVersionId?: number;
 }
-export type CivitaiModelPage = { view: "model"; id: number; ratings: string[] };
-export type CivitaiPage = CivitaiSearch | CivitaiModelPage;
-
-/** A saved creator or search: its name and the page it opens. */
-export interface CivitaiBookmark {
-  id: string;
-  name: string;
-  path: string;
-}
-export const maxCivitaiBookmarks = 100;
+/** One model, or one image or video. */
+export type CivitaiItemPage = { view: "media" | "model"; id: number; ratings: string[] };
+export type CivitaiPage = CivitaiSearch | CivitaiItemPage;
 
 /** What a path leaves out: the sort and period it shows unless it says otherwise. */
 const defaults = {
@@ -146,11 +130,11 @@ export function civitaiPage(value: unknown): CivitaiPage | undefined {
   const params = url.searchParams;
   const ratings = [...new Set(params.getAll("rating"))];
   if (ratings.some((rating) => !civitaiRatings.some(({ value }) => value === rating))) return;
-  const model = /^\/models\/(\d+)$/.exec(url.pathname);
-  if (model) {
-    const modelId = id(model[1]);
-    if (modelId && [...params.keys()].every((key) => key === "rating"))
-      return { view: "model", id: modelId, ratings };
+  const item = /^\/(models|media)\/(\d+)$/.exec(url.pathname);
+  if (item) {
+    const itemId = id(item[2]!);
+    if (itemId && [...params.keys()].every((key) => key === "rating"))
+      return { view: item[1] === "models" ? "model" : "media", id: itemId, ratings };
     return;
   }
   const view = civitaiViews.find(({ value }) => `/${value}` === url.pathname)?.value;
@@ -158,24 +142,13 @@ export function civitaiPage(value: unknown): CivitaiPage | undefined {
   const allowed =
     view === "models"
       ? ["baseModels", "period", "query", "rating", "sort", "tag", "types", "username"]
-      : [
-          "baseModels",
-          "modelVersionId",
-          "period",
-          "prompt",
-          "rating",
-          "sort",
-          "tag",
-          "tagId",
-          "username",
-        ];
+      : ["baseModels", "modelVersionId", "period", "prompt", "rating", "sort", "username"];
   if ([...params.keys()].some((key) => !allowed.includes(key))) return;
   const search = civitaiSearch(view, {
     query: params.get("query")?.trim() ?? "",
     tag: params.get("tag")?.trim() ?? "",
     prompt: params.get("prompt")?.trim() ?? "",
     ratings,
-    ...(params.has("tagId") && { tagId: id(params.get("tagId")) }),
     types: params.getAll("types"),
     baseModels: params.getAll("baseModels"),
     sort: params.get("sort") ?? defaults[view].sort,
@@ -187,8 +160,7 @@ export function civitaiPage(value: unknown): CivitaiPage | undefined {
     search.query.length > 200 ||
     search.prompt.length > 200 ||
     search.tag.length > 60 ||
-    (params.has("tagId") && !search.tagId) ||
-    (view !== "models" && search.tag && !search.tagId) ||
+    (view !== "models" && search.tag) ||
     search.types.length > civitaiModelTypes.length ||
     !search.types.every((type) => civitaiModelTypes.some(({ value }) => value === type)) ||
     search.baseModels.length > maxCivitaiBaseModels ||
@@ -202,88 +174,38 @@ export function civitaiPage(value: unknown): CivitaiPage | undefined {
   return search;
 }
 
+/** One model, or one image or video, rather than a listing. */
+export const isCivitaiItem = (page: CivitaiPage): page is CivitaiItemPage =>
+  page.view === "model" || page.view === "media";
+
 /** A page's path, leaving out what it doesn't change. */
 export function civitaiPath(page: CivitaiPage) {
   const params = new URLSearchParams();
-  if (page.view !== "model") {
-    if (page.query) params.set("query", page.query);
-    if (page.tag) params.set("tag", page.tag);
-    if (page.tagId) params.set("tagId", String(page.tagId));
-    if (page.prompt) params.set("prompt", page.prompt);
-  }
   for (const { value } of civitaiRatings)
     if (page.ratings.includes(value)) params.append("rating", value);
-  if (page.view !== "model") {
-    for (const type of page.types) params.append("types", type);
-    for (const name of page.baseModels) params.append("baseModels", name);
-    if (page.sort !== defaults[page.view].sort) params.set("sort", page.sort);
-    if (page.period !== defaults[page.view].period) params.set("period", page.period);
-    if (page.username) params.set("username", page.username);
-    if (page.modelVersionId) params.set("modelVersionId", String(page.modelVersionId));
+  if (isCivitaiItem(page)) {
+    const path = `/${page.view === "model" ? "models" : "media"}/${page.id}`;
+    return params.size ? `${path}?${params}` : path;
   }
-  const search = params.toString();
-  const path = page.view === "model" ? `/models/${page.id}` : `/${page.view}`;
-  return search ? `${path}?${search}` : path;
+  const search = new URLSearchParams();
+  if (page.query) search.set("query", page.query);
+  if (page.tag) search.set("tag", page.tag);
+  if (page.prompt) search.set("prompt", page.prompt);
+  for (const [key, value] of params) search.append(key, value);
+  for (const type of page.types) search.append("types", type);
+  for (const name of page.baseModels) search.append("baseModels", name);
+  if (page.sort !== defaults[page.view].sort) search.set("sort", page.sort);
+  if (page.period !== defaults[page.view].period) search.set("period", page.period);
+  if (page.username) search.set("username", page.username);
+  if (page.modelVersionId) search.set("modelVersionId", String(page.modelVersionId));
+  return search.size ? `/${page.view}?${search}` : `/${page.view}`;
 }
 
 /** How many filters a search has on. */
 export const civitaiFilterCount = (page: CivitaiSearch) =>
   page.types.length +
   page.baseModels.length +
-  Number(Boolean(page.tag || page.tagId)) +
+  Number(Boolean(page.tag)) +
   Number(Boolean(page.prompt)) +
   Number(Boolean(page.ratings.length)) +
   Number(Boolean(page.modelVersionId));
-
-export const isCivitaiSort = (page: CivitaiSearch) => page.sort === defaults[page.view].sort;
-
-/**
- * What the page shown can be saved as: a creator's models or images, or a search that narrows the
- * listing. A listing with nothing chosen has nothing to save.
- */
-export function civitaiBookmarkTarget(page: CivitaiSearch) {
-  const view = civitaiViews.find(({ value }) => value === page.view)!.label;
-  if (page.username)
-    return {
-      name: `${page.username}'s ${view}`,
-      path: civitaiPath(civitaiCreator(page.view, page.username)),
-      creator: true,
-    };
-  const path = civitaiPath(page);
-  if (path === `/${page.view}`) return;
-  const type = (value: string) => civitaiModelTypes.find((entry) => entry.value === value)?.label;
-  const period = civitaiPeriods.find(({ value }) => value === page.period)?.label;
-  const name = [
-    view,
-    page.query && `"${page.query}"`,
-    page.tag && `#${page.tag}`,
-    page.prompt && `"${page.prompt}"`,
-    ...civitaiRatings.filter(({ value }) => page.ratings.includes(value)).map(({ label }) => label),
-    ...page.types.map(type),
-    ...page.baseModels,
-    page.modelVersionId && `Version ${page.modelVersionId}`,
-    !isCivitaiSort(page) && page.sort,
-    page.period !== defaults[page.view].period && period,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return { name: name.slice(0, 80), path, creator: false };
-}
-
-export function isCivitaiBookmark(value: unknown): value is CivitaiBookmark {
-  const bookmark = value as CivitaiBookmark;
-  if (
-    !bookmark ||
-    typeof bookmark !== "object" ||
-    Object.keys(bookmark).length !== 3 ||
-    typeof bookmark.id !== "string" ||
-    !bookmark.id ||
-    bookmark.id.length > 64 ||
-    typeof bookmark.name !== "string" ||
-    !bookmark.name.trim() ||
-    bookmark.name.length > 80
-  )
-    return false;
-  const page = civitaiPage(bookmark.path);
-  return Boolean(page && page.view !== "model" && civitaiPath(page) === bookmark.path);
-}

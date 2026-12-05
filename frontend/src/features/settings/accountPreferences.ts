@@ -3,9 +3,7 @@ import { queries } from "studio-web";
 
 import type { Preferences } from "../../../shared/account-preferences";
 import { type ActionSettings, actionSettingDefaults } from "../../../shared/action-settings";
-import type { CivitaiBookmark } from "../../../shared/civitai";
 import type { SavedGalleryView } from "../../../shared/gallery-filters";
-import type { RedlibFeed } from "../../../shared/redlib";
 import { api } from "../../api";
 import { useAccount } from "../auth/AccountGate";
 import { galleryKey } from "../gallery/queries";
@@ -28,9 +26,7 @@ export const preferencesQuery = queryOptions({
 const saveKey = ["save-preferences"] as const;
 /** A list saved whole names the copy it replaces, so a change made elsewhere isn't lost. */
 type PreferencePatch = Partial<Preferences> & {
-  previousCivitaiBookmarks?: CivitaiBookmark[];
   previousGalleryViews?: SavedGalleryView[];
-  previousRedlibFeeds?: RedlibFeed[];
 };
 
 /**
@@ -52,12 +48,7 @@ export function useSavePreferences(inlineError = false) {
         body: JSON.stringify(patch),
       });
     },
-    onMutate: ({
-      previousCivitaiBookmarks: _bookmarks,
-      previousGalleryViews: _views,
-      previousRedlibFeeds: _feeds,
-      ...patch
-    }) =>
+    onMutate: ({ previousGalleryViews: _views, ...patch }) =>
       client.setQueryData(
         preferencesQuery.queryKey,
         (status) =>

@@ -1,28 +1,30 @@
 import { Anchor, Badge, Group, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
+import { type CivitaiItem, civitaiQueries } from "studio-web/civitai";
 
 import { civitaiRating, civitaiSiteUrl } from "../../../shared/civitai";
 import { formatDateTime } from "../../ui/dates";
 import { DetailSection, DetailTable, DetailText } from "../../ui/DetailSection";
-import { type CivitaiImage, type CivitaiResource, civitaiResourceVersionQuery } from "./queries";
-
-const number = new Intl.NumberFormat("en-AU");
+import { type CivitaiResource, mature, metaOf, ratingBits, resourcesOf, text } from "./items";
 
 function Resource({ item }: { item: CivitaiResource }) {
-  const version = useQuery(civitaiResourceVersionQuery(item.versionId)).data?.version;
+  const version = useQuery({
+    ...civitaiQueries.version(item.versionId ?? 0),
+    enabled: item.versionId !== undefined,
+  }).data;
   const path = version?.modelId && `/models/${version.modelId}?modelVersionId=${version.id}`;
   const label =
-    [version?.model, version?.name].filter(Boolean).join(" · ") ||
+    [version?.model.name, version?.name].filter(Boolean).join(" · ") ||
     item.name ||
     (item.versionId ? `Version ${item.versionId}` : item.hash);
-  const detail = [version?.type ?? item.type, version?.baseModel].filter(Boolean).join(" · ");
+  const detail = [version?.model.type ?? item.type, version?.baseModel].filter(Boolean).join(" · ");
   return (
     <Group gap="xs" wrap="nowrap" align="start">
       <div style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
         {path ? (
           <Anchor
             size="sm"
-            href={civitaiSiteUrl(path, version.mature)}
+            href={civitaiSiteUrl(path, Boolean(version.model.nsfw))}
             target="_blank"
             rel="noreferrer"
           >
@@ -37,7 +39,7 @@ function Resource({ item }: { item: CivitaiResource }) {
           </Text>
         )}
       </div>
-      {item.weight != null && (
+      {item.weight !== undefined && (
         <Badge variant="default" radius="sm" aria-label={`Weight ${item.weight}`}>
           {item.weight}
         </Badge>
@@ -50,54 +52,38 @@ export function CivitaiMediaDetails({
   item,
   onCreator,
 }: {
-  item: CivitaiImage;
+  item: CivitaiItem;
   onCreator: () => void;
 }) {
-  const metadata = item.metadata;
-  const prompt = metadata?.prompt ?? item.recipe?.prompt;
-  const negative = metadata?.negative ?? item.recipe?.negative;
-  const settings = { ...item.recipe?.settings, ...metadata?.settings };
-  const recorded = (key: string) => {
-    const value = settings[key];
-    return typeof value === "number" || typeof value === "string" ? value : undefined;
-  };
+  const meta = metaOf(item);
+  const prompt = text(meta.prompt);
+  const negative = text(meta.negativePrompt);
+  const resources = resourcesOf(item);
   const size = item.width > 0 && item.height > 0 ? `${item.width} × ${item.height}` : undefined;
-  const generatedSize =
-    recorded("width") && recorded("height")
-      ? `${recorded("width")} × ${recorded("height")}`
-      : undefined;
-  const reactions = [
-    ["comments", "Comments"],
-    ["cries", "Cries"],
-    ["dislikes", "Dislikes"],
-    ["hearts", "Hearts"],
-    ["laughs", "Laughs"],
-    ["likes", "Likes"],
-  ] as const;
+  const generatedSize = text(meta.Size).replace("x", " × ") || undefined;
   return (
     <>
       <DetailTable
         title="Media Details"
         rows={[
-          ["Base Model", item.baseModel],
           [
             "Creator",
-            item.creator && (
+            item.username && (
               <Anchor component="button" size="sm" onClick={onCreator}>
-                {item.creator}
+                {item.username}
               </Anchor>
             ),
           ],
-          ["Date", metadata?.createdAt && formatDateTime(metadata.createdAt)],
-          ["Model", metadata?.model],
-          ["NSFW Rating", civitaiRating(metadata?.browsingLevel)],
+          ["Date", item.createdAt && formatDateTime(item.createdAt)],
+          ["Model", text(meta.Model) || undefined],
+          ["NSFW Rating", civitaiRating(ratingBits(item.nsfwLevel))],
           ["Size", size],
           [
             "Source",
             <Anchor
               key="source"
               size="sm"
-              href={civitaiSiteUrl(`/images/${item.id}`, item.mature)}
+              href={civitaiSiteUrl(`/images/${item.id}`, mature(item.nsfwLevel))}
               target="_blank"
               rel="noreferrer"
             >
@@ -106,9 +92,9 @@ export function CivitaiMediaDetails({
           ],
         ]}
       />
-      {!!metadata?.resources?.length && (
+      {resources.length > 0 && (
         <DetailSection title="Resources">
-          {metadata.resources.map((resource, index) => (
+          {resources.map((resource, index) => (
             <Resource
               key={`${resource.versionId ?? resource.name ?? resource.hash}:${index}`}
               item={resource}
@@ -122,7 +108,7 @@ export function CivitaiMediaDetails({
         </DetailSection>
       ) : (
         <Text size="sm" c="dimmed">
-          Civitai has no prompt for this {item.type}.
+          Civitai has no prompt for this {item.kind}.
         </Text>
       )}
       {negative && (
@@ -133,22 +119,12 @@ export function CivitaiMediaDetails({
       <DetailTable
         title="Settings"
         rows={[
-          ["CFG", recorded("cfg")],
-          ["FPS", recorded("fps")],
-          ["Frames", recorded("frames")],
-          ["Sampler", recorded("sampler")],
-          ["Schedule", recorded("scheduler")],
-          ["Seed", recorded("seed")],
+          ["CFG", text(meta.cfgScale) || undefined],
+          ["Sampler", text(meta.sampler) || undefined],
+          ["Seed", text(meta.seed) || undefined],
           ["Size", generatedSize !== size ? generatedSize : undefined],
-          ["Steps", recorded("steps")],
+          ["Steps", text(meta.steps) || undefined],
         ]}
-      />
-      <DetailTable
-        title="Reactions"
-        rows={reactions.map(([key, label]) => {
-          const value = metadata?.reactions[key];
-          return [label, value === undefined ? undefined : number.format(value)];
-        })}
       />
     </>
   );

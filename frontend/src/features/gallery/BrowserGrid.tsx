@@ -6,25 +6,31 @@ import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
-import { useGridRows } from "../gallery/gridLayout";
-import { videoDuration } from "../gallery/mediaLabels";
-import { MorePages } from "../gallery/MorePages";
-import { VideoDurationBadge } from "../gallery/VideoDurationBadge";
-import type { CivitaiPicture } from "./queries";
+import { useGridRows } from "./gridLayout";
+import { MorePages } from "./MorePages";
 
-import classes from "./Civitai.module.css";
+import classes from "./Browser.module.css";
 
-interface CivitaiTile {
-  key: number;
+/** A site's picture: the full image or video, and a still for tiles. */
+export interface BrowserPicture {
+  url: string;
+  thumbnailUrl: string;
+  type: "image" | "video";
+  width: number;
+  height: number;
+}
+
+interface BrowserTile {
+  key: number | string;
   /** The tile's accessible name, which says what opening it shows. */
   label: string;
-  picture?: CivitaiPicture;
+  picture?: BrowserPicture;
   title: string;
   detail: string;
 }
 
 /** A thumbnail that loads as it nears the view and plays nothing; a video shows its first frame. */
-export function CivitaiThumbnail({ picture }: { picture?: CivitaiPicture }) {
+export function BrowserThumbnail({ picture }: { picture?: BrowserPicture }) {
   return (
     <span className={classes.picture}>
       {picture && (
@@ -36,7 +42,6 @@ export function CivitaiThumbnail({ picture }: { picture?: CivitaiPicture }) {
           referrerPolicy="no-referrer"
         />
       )}
-      {picture && <VideoDurationBadge duration={videoDuration(picture)} />}
       {picture?.type === "video" && (
         <Badge className={classes.badge} variant="default" leftSection={<icons.video size={12} />}>
           Video
@@ -47,10 +52,10 @@ export function CivitaiThumbnail({ picture }: { picture?: CivitaiPicture }) {
 }
 
 /**
- * One Civitai listing: equal tiles in a virtualised grid that scrolls on its own, loading further
+ * One listing of an embedded browser (Civitai, Reddit): equal tiles in a virtualised grid that scrolls on its own, loading further
  * pages as its end nears.
  */
-export function CivitaiGrid({
+export function BrowserGrid({
   label,
   columns: tileColumns,
   listing,
@@ -69,11 +74,11 @@ export function CivitaiGrid({
   /** The listing's search and filters, which reset a failed page's Retry. */
   results: string;
   positions: Map<string, number>;
-  tiles: CivitaiTile[];
+  tiles: BrowserTile[];
   empty: string;
   onOpen: (index: number) => void;
   manualPaging?: boolean;
-  selected?: Set<number>;
+  selected?: ReadonlySet<number | string>;
   selectingDisabled?: boolean;
 }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -131,7 +136,7 @@ export function CivitaiGrid({
               aria-description={tile.detail}
               onClick={() => onOpen(start + offset)}
             >
-              <CivitaiThumbnail picture={tile.picture} />
+              <BrowserThumbnail picture={tile.picture} />
               <Text size="sm" fw={500} truncate>
                 {tile.title}
               </Text>
