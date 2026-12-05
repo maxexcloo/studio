@@ -14,6 +14,7 @@ import {
   mediaOf,
   memberName,
   titleOf,
+  useCardNotes,
   type useDreamActions,
 } from "@/data/dream";
 import { thumbPath } from "@/data/media";
@@ -24,6 +25,7 @@ import { Menu } from "@/ui/Menu";
 import { StageBar } from "@/ui/Stage";
 import { ThrowCard } from "@/ui/ThrowCard";
 
+import { CardDetails } from "./CardDetails";
 import { cardMenu } from "./cardMenu";
 import DreamAsk from "./DreamAsk";
 
@@ -47,6 +49,8 @@ export function DeckCard({ actions, canUndo, card, next, onDecided, onUndo, tabs
   const [shown, setShown] = useState(0);
   const [choices, setChoices] = useState<Record<number, Choice>>({});
   const [asking, setAsking] = useState<string>();
+  const [detailed, setDetailed] = useState(false);
+  const notes = useCardNotes();
   const media = members[Math.min(shown, members.length - 1)];
   const name = several ? ` ${memberName(card, shown)}` : "";
 
@@ -176,6 +180,7 @@ export function DeckCard({ actions, canUndo, card, next, onDecided, onUndo, tabs
             actions={cardMenu({
               ask: setAsking,
               card,
+              details: () => setDetailed(true),
               judgeAll: (choice, reason) => (tap(), send(choice, reason)),
               judgeShown: judge,
               more: () => {
@@ -189,6 +194,7 @@ export function DeckCard({ actions, canUndo, card, next, onDecided, onUndo, tabs
                 );
                 onDecided();
               },
+              writeNotes: (text) => notes.mutate({ card, text }),
             })}
             icon="more"
             label="Card"
@@ -196,6 +202,7 @@ export function DeckCard({ actions, canUndo, card, next, onDecided, onUndo, tabs
           />
         </BarSide>
       </StageBar>
+      {detailed && <CardDetails card={card} onClose={() => setDetailed(false)} />}
       {asking && (
         <DreamAsk key={asking} card={card} onClose={() => setAsking(undefined)} question={asking} />
       )}

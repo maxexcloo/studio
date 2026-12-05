@@ -68,7 +68,14 @@ export function ResultGrid({
       renderItem={(result) => (
         <MediaTile
           actions={actions(result)}
-          badge={result.choice ? (BADGES[result.choice] ?? result.choice) : undefined}
+          badge={
+            [
+              result.choice && (BADGES[result.choice] ?? result.choice),
+              result.review !== undefined && `${result.review}/10`,
+            ]
+              .filter(Boolean)
+              .join(" · ") || undefined
+          }
           href={{ params: { id: String(result.media) }, pathname: "/viewer/[id]" }}
           media={{
             id: String(result.media),

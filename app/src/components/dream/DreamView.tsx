@@ -2,12 +2,13 @@
 // This Week's summary.
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import type { DreamCard } from "studio-web";
 
-import type { DreamKind } from "@/data/dream";
+import { type DreamKind, useCardNotes } from "@/data/dream";
 import { useCardView, useHistory, useViewActions, type Result } from "@/data/dreamViews";
 import { Caption } from "@/ui/Caption";
 import { Empty } from "@/ui/Empty";
-import { confirm, notify } from "@/ui/feedback";
+import { confirm, notify, prompt } from "@/ui/feedback";
 import { Header } from "@/ui/Header";
 import { Screen } from "@/ui/Screen";
 import type { Action, MenuProps } from "@/ui/types";
@@ -38,17 +39,38 @@ const kindMenu = (kind: DreamKind, onChange: (kind: DreamKind) => void): MenuPro
 function Review({ kind }: { kind: DreamKind }) {
   const { list, results } = useCardView("review", kind);
   const { undo } = useViewActions();
-  const actions = (result: Result): Action[] =>
-    result.card?.status === "decided"
+  const notes = useCardNotes();
+  const writeNotes = async (card: DreamCard) => {
+    const text = await prompt({
+      confirm: "Save",
+      placeholder: "What to remember about this card",
+      title: "Card Notes",
+      value: card.notes ?? "",
+    });
+    if (text !== null) notes.mutate({ card, text: text.trim() });
+  };
+  const actions = (result: Result): Action[] => [
+    ...(result.card
       ? [
           {
-            icon: "undo",
+            icon: "edit" as const,
+            key: "notes",
+            onPress: () => result.card && void writeNotes(result.card),
+            title: result.card.notes ? "Edit Notes…" : "Add Notes…",
+          },
+        ]
+      : []),
+    ...(result.card?.status === "decided"
+      ? [
+          {
+            icon: "undo" as const,
             key: "undo",
             onPress: () => result.card && undo.mutate(result.card),
             title: "Undo Verdict",
           },
         ]
-      : [];
+      : []),
+  ];
   return <ResultGrid actions={actions} empty="No cards yet." list={list} results={results} />;
 }
 
