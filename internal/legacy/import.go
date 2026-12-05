@@ -328,7 +328,14 @@ func (i *importer) gallery(ctx context.Context) error {
 		i.seen = append(i.seen, key)
 		var item legacyItem
 		if err := json.Unmarshal([]byte(value), &item); err != nil {
-			i.skip("invalid gallery record")
+			reason := "invalid gallery record"
+			// Naming the field shows which shape legacy wrote.
+			var field *json.UnmarshalTypeError
+			if errors.As(err, &field) {
+				kind, _, _ := strings.Cut(field.Value, " ")
+				reason += ": " + field.Field + " is " + kind
+			}
+			i.skip(reason)
 			continue
 		}
 		if err := i.addItem(ctx, key, value, item); err != nil {

@@ -593,6 +593,7 @@ func TestSyncImportsResultLinksAsShares(t *testing.T) {
 
 func TestSyncSkipsUnreadableLibraryRecords(t *testing.T) {
 	h := newHarness(t)
+	h.item("odd", `"width":"wide"`)
 	h.file("workflows/linked.json", `{"studio":{"id":"linked","kind":"image"},"graph":{
 		"4":{"class_type":"UNETLoader","inputs":{"unet_name":"base"}},
 		"8":{"class_type":"RadianceImageGenerate","inputs":{"model":["4",0]}},
@@ -600,7 +601,10 @@ func TestSyncSkipsUnreadableLibraryRecords(t *testing.T) {
 	h.file("workflows/link-only.json", `{"studio":{"id":"link-only","kind":"image"},
 		"8":{"class_type":"RadianceImageGenerate","inputs":{"model":["4",0]}}}`)
 	h.file("templates.json", `[{"id":"keep","name":"Keep"},{"id":"gone","name":"Gone"}]`)
-	h.sync()
+	first := h.sync()
+	if first.Stats.Mismatches["invalid gallery record: width is string"] != 1 {
+		t.Fatalf("gallery record of another shape: %+v", first.Stats.Mismatches)
+	}
 	items := `SELECT group_concat(kind||' '||id,', ') FROM (SELECT * FROM library_items WHERE kind<>'templates' OR id NOT LIKE 'legacy:instruction:%' ORDER BY kind,id)`
 	if got := h.next(items); got != "models linked-model, profiles legacy:link-only, profiles legacy:linked, styles legacy:natural, templates legacy:gone, templates legacy:keep" {
 		t.Fatalf("Library from linked graphs: %s", got)
