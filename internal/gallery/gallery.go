@@ -82,25 +82,35 @@ func (s *Service) signal() {
 func (s *Service) Run(ctx context.Context) {
 	var passes sync.WaitGroup
 	if s.vision != "" {
-		passes.Go(func() { s.pass(ctx, s.wakes[0], s.caption) })
+		passes.Go(func() { s.pass(ctx, "captions", s.wakes[0], s.caption) })
 	}
 	if s.embedding != "" {
 		if err := s.db.KeepVectors(ctx, s.embedding); err != nil {
 			slog.Warn("Gallery vectors", "error", err)
 		}
-		passes.Go(func() { s.pass(ctx, s.wakes[1], s.embedNext) })
+		passes.Go(func() { s.pass(ctx, "vectors", s.wakes[1], s.embedNext) })
 	}
 	passes.Wait()
 }
 
 // pass runs step until ctx ends, waiting for new media or the next retry once it finds nothing.
-func (s *Service) pass(ctx context.Context, wake chan struct{}, step func(context.Context) (bool, error)) {
+func (s *Service) pass(ctx context.Context, name string, wake chan struct{}, step func(context.Context) (bool, error)) {
 	timer := time.NewTimer(time.Hour)
 	timer.Stop()
 	defer timer.Stop()
+	slog.Info("Gallery pass starts", "pass", name)
+	working := true
 	for ctx.Err() == nil {
 		worked, err := step(ctx)
 		s.report(ctx, worked)
+		if worked != working && err == nil && ctx.Err() == nil {
+			working = worked
+			if worked {
+				slog.Info("Gallery pass works", "pass", name)
+			} else {
+				slog.Info("Gallery pass is idle", "pass", name)
+			}
+		}
 		if worked && err == nil {
 			continue
 		}
