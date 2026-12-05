@@ -518,7 +518,8 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, "", err
 		}
-		if errors.Is(err, sql.ErrNoRows) {
+		// An archived project no longer constrains its cards.
+		if errors.Is(err, sql.ErrNoRows) || p.Archived {
 			p = nil
 		}
 	}

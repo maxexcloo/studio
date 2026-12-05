@@ -417,7 +417,7 @@ func (s *service) retry(w http.ResponseWriter, r *http.Request, a store.Account)
 	ctx := r.Context()
 	var changed []int64
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `UPDATE dream_cards SET status='pending',error='' WHERE account_id=? AND status='failed' RETURNING id`, a.ID)
+		rows, err := tx.QueryContext(ctx, `UPDATE dream_cards SET status='pending',error='',attempts=0 WHERE account_id=? AND status='failed' RETURNING id`, a.ID)
 		if err != nil {
 			return err
 		}

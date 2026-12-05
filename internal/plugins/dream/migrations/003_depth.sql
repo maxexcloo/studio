@@ -14,6 +14,7 @@ ALTER TABLE dream_cards ADD COLUMN source TEXT NOT NULL DEFAULT '';
 ALTER TABLE dream_cards ADD COLUMN question TEXT NOT NULL DEFAULT '';
 ALTER TABLE dream_cards ADD COLUMN inputs TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(inputs));
 ALTER TABLE dream_cards ADD COLUMN pass_reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE dream_cards ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX dream_cards_decided ON dream_cards(account_id,decided_at) WHERE status='decided';
 
 ALTER TABLE dream_jobs ADD COLUMN label TEXT NOT NULL DEFAULT '';
