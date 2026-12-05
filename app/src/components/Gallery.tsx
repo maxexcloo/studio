@@ -8,6 +8,7 @@ import { StyleSheet } from "react-native";
 import { queries, useMediaList } from "studio-web";
 
 import { useMediaActions } from "@/actions";
+import { FailedTile } from "@/components/FailedTile";
 import {
   dateMenu,
   filterMenu,
@@ -20,14 +21,13 @@ import { importMenu } from "@/components/galleryImport";
 import { useGalleryKeys } from "@/components/galleryKeys";
 import { useGallerySelection } from "@/components/gallerySelection";
 import { useGalleryViews } from "@/components/galleryViews";
-import { reportOutcomes } from "@/components/outcomes";
 import { PromptDock } from "@/components/PromptDock";
 import { SetTile } from "@/components/SetTile";
 import { UnfinishedWorkRow } from "@/components/UnfinishedWorkRow";
 import { byDate, filterOf, useSets, useTimeline } from "@/data/gallery";
 import { type Entry, entriesOf, sectionsOf } from "@/data/galleryEntries";
 import { ratingOf, tileOf, timeLabel, titleOf } from "@/data/media";
-import { useFailedJobs, useQueue } from "@/data/queue";
+import { useFailedJobs } from "@/data/queue";
 import { useSettled } from "@/data/settled";
 import { viewerParams } from "@/data/viewerFilter";
 import {
@@ -79,7 +79,6 @@ const showsFailed = (state: GalleryState) =>
 export default function Gallery() {
   const density = useDensity();
   const actions = useMediaActions();
-  const { retry } = useQueue();
   const state = galleryStore.useValue();
   const query = useSettled(state.query);
   const filter = filterOf({ ...state, query });
@@ -237,8 +236,6 @@ export default function Gallery() {
           selected: selection.selected.has(entry.key),
         }
       : undefined;
-  const retryRun = (id: number) =>
-    retry.mutate([id], { onSuccess: (outcomes) => void reportOutcomes(outcomes, 1, "retried") });
 
   return (
     <>
@@ -256,24 +253,7 @@ export default function Gallery() {
         onEndReached={more}
         renderItem={(entry) =>
           entry.type === "failed" ? (
-            <MediaTile
-              actions={[
-                {
-                  icon: "retry",
-                  key: "retry",
-                  onPress: () => retryRun(entry.job.id),
-                  title: "Retry",
-                },
-              ]}
-              badge={timeLabel(entry.createdAt)}
-              selection={pick(entry)}
-              status={{
-                failed: true,
-                label: entry.job.error || "Generation failed",
-                onRetry: () => retryRun(entry.job.id),
-              }}
-              style={StyleSheet.absoluteFill}
-            />
+            <FailedTile job={entry.job} selection={pick(entry)} />
           ) : (
             <MediaTile
               actions={[
