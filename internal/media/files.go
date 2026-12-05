@@ -59,6 +59,8 @@ func thumbnail(ctx context.Context, input, output string) error {
 		"-c:v", "libwebp", "-threads", "1", "-f", "webp", output).Run()
 }
 
+var ErrThumbnail = errors.New("Studio could not make a thumbnail")
+
 type staged struct {
 	record      store.Media
 	file, thumb string
@@ -85,7 +87,7 @@ func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (sta
 	item.record.Path = filepath.Join(digest[:2], digest)
 	err = f.thumbnail(ctx, item.file, item.thumb)
 	if err != nil {
-		err = fmt.Errorf("create media thumbnail: %w", err)
+		err = fmt.Errorf("%w: %w", ErrThumbnail, err)
 	}
 	return item, err
 }

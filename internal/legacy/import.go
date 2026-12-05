@@ -23,20 +23,22 @@ import (
 )
 
 type Stats struct {
-	Accounts    int            `json:"accounts"`
-	Groups      int            `json:"groups"`
-	Media       int            `json:"media"`
-	Skipped     int            `json:"skipped"`
-	Verdicts    int            `json:"verdicts"`
-	Views       int            `json:"views"`
-	Lineage     int            `json:"lineage"`
-	History     int            `json:"history"`
-	Library     int            `json:"library"`
-	GalleryRows int            `json:"galleryRows"`
-	Unfinished  int            `json:"unfinished"`
-	Removed     int            `json:"removed"`
-	Info        map[string]int `json:"info,omitempty"`
-	Mismatches  map[string]int `json:"mismatches,omitempty"`
+	Accounts    int `json:"accounts"`
+	Groups      int `json:"groups"`
+	Media       int `json:"media"`
+	Skipped     int `json:"skipped"`
+	Verdicts    int `json:"verdicts"`
+	Views       int `json:"views"`
+	Lineage     int `json:"lineage"`
+	History     int `json:"history"`
+	Library     int `json:"library"`
+	GalleryRows int `json:"galleryRows"`
+	Unfinished  int `json:"unfinished"`
+	Removed     int `json:"removed"`
+	// ThumbnailFailures lists the gallery rows skipped because ffmpeg could not make their thumbnail.
+	ThumbnailFailures []string       `json:"thumbnailFailures,omitempty"`
+	Info              map[string]int `json:"info,omitempty"`
+	Mismatches        map[string]int `json:"mismatches,omitempty"`
 }
 
 func (s Stats) Report(w io.Writer, dry bool) {
@@ -51,6 +53,9 @@ func (s Stats) Report(w io.Writer, dry bool) {
 	}
 	if s.Removed > 0 {
 		fmt.Fprintf(w, "Removed: %d records no longer in legacy\n", s.Removed)
+	}
+	if len(s.ThumbnailFailures) > 0 {
+		fmt.Fprintf(w, "Thumbnails failed: %s\n", strings.Join(s.ThumbnailFailures, ", "))
 	}
 	fmt.Fprintf(w, "Gallery rows: %d (%d unfinished)\nMismatches: %d\n", s.GalleryRows, s.Unfinished, s.MismatchCount())
 	reportCounts(w, s.Mismatches)
@@ -97,11 +102,14 @@ type importer struct {
 	hashes, hashed map[hashKey]string
 	// unknown lists Library kinds and ID prefixes whose legacy source is missing.
 	unknown [][2]string
-	seen    []string
-	views   [][2]any
-	lineage []lineage
-	history []rawRecord
-	pending []pendingItem
+	// failed holds the rows whose thumbnail failed in earlier passes, by key and hash, and
+	// failures those failing in this one.
+	failed, failures map[string]string
+	seen             []string
+	views            [][2]any
+	lineage          []lineage
+	history          []rawRecord
+	pending          []pendingItem
 }
 
 // pendingItem is a gallery row waiting for its thumbnail before Studio records it.
@@ -145,9 +153,11 @@ type options struct {
 	files         *media.Files
 	copy          bool
 	progress      io.Writer
+	// failed carries thumbnail failures from pass to pass, so an unchanged row is not retried.
+	failed map[string]string
 }
 
-func run(ctx context.Context, o options) (Stats, error) {
+func run(ctx context.Context, o options) (_ Stats, err error) {
 	src, err := openSource(ctx, o.from, o.scratch)
 	if err != nil {
 		return Stats{}, err
@@ -159,7 +169,15 @@ func run(ctx context.Context, o options) (Stats, error) {
 	}
 	i := importer{source: src, dry: o.db == nil, copy: o.copy, db: o.db, files: o.files, progress: o.progress,
 		owners: map[string]int64{}, items: map[itemRef]int64{}, jobs: map[itemRef]int64{}, keys: map[itemRef]int64{},
-		seen: []string{}, views: [][2]any{}}
+		seen: []string{}, views: [][2]any{}, failed: o.failed, failures: map[string]string{}}
+	if o.failed != nil {
+		defer func() {
+			if err == nil {
+				clear(o.failed)
+			}
+			maps.Copy(o.failed, i.failures)
+		}()
+	}
 	var local bool
 	err = src.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM studio_gallery
 		WHERE CASE WHEN json_valid(value) THEN coalesce(json_extract(value,'$.ownerId'),'')='' ELSE 0 END) OR
@@ -364,6 +382,10 @@ func (i *importer) thumbnails(ctx context.Context) {
 			continue
 		}
 		paths[p.record.Path] = true
+		if i.failed[p.ref.Key] == p.ref.Hash {
+			p.thumbnail = media.ErrThumbnail
+			continue
+		}
 		jobs <- p
 	}
 	close(jobs)
@@ -431,17 +453,25 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 		return int64(i.stats.Media + 1), true, nil
 	case i.copy:
 		n, err := i.files.Import(ctx, ref, media.Input{Record: record, Body: file})
+		if errors.Is(err, media.ErrThumbnail) {
+			i.thumbnailFailed(ref)
+			return 0, false, nil
+		}
 		if err != nil {
 			return 0, false, fmt.Errorf("copy and thumbnail legacy media record %d: %w", i.stats.Media+1, err)
 		}
 		return n, true, nil
 	}
-	var n int64
-	err = p.thumbnail
-	if err == nil {
-		n, err = i.files.Reference(ctx, ref, record)
+	if errors.Is(p.thumbnail, media.ErrThumbnail) {
+		i.thumbnailFailed(ref)
+		return 0, false, nil
 	}
+	if p.thumbnail != nil {
+		return 0, false, p.thumbnail
+	}
+	n, err := i.files.Reference(ctx, ref, record)
 	if errors.Is(err, media.ErrThumbnail) {
+		// The thumbnail went after it was made, or another row's failed; a later pass retries.
 		i.skip("media thumbnail failed")
 		return 0, false, nil
 	}
@@ -537,6 +567,13 @@ func (i *importer) skipDeleted(key string, item legacyItem) {
 	if item.JobID != "" {
 		i.deleted[itemRef{item.OwnerID, item.JobID}] = true
 	}
+}
+
+// thumbnailFailed skips a row whose thumbnail ffmpeg could not make until legacy changes it.
+func (i *importer) thumbnailFailed(ref store.LegacyRef) {
+	i.skip("media thumbnail failed")
+	i.failures[ref.Key] = ref.Hash
+	i.stats.ThumbnailFailures = append(i.stats.ThumbnailFailures, ref.Key)
 }
 
 func (i *importer) skip(reason string) {

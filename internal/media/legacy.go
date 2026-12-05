@@ -11,8 +11,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-var ErrThumbnail = errors.New("Studio could not make a thumbnail")
-
 // Import copies a legacy original into Studio's storage and records it.
 func (f *Files) Import(ctx context.Context, ref store.LegacyRef, input Input) (int64, error) {
 	batch, err := f.NewBatch()

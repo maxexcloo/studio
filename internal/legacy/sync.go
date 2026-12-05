@@ -25,8 +25,10 @@ type Syncer struct {
 	files           *media.Files
 	hub             *events.Hub
 	trigger         chan struct{}
-	mu              sync.Mutex
-	status          SyncStatus
+	// failed is touched only by the running sync.
+	failed map[string]string
+	mu     sync.Mutex
+	status SyncStatus
 }
 
 type SyncStatus struct {
@@ -44,7 +46,7 @@ type SyncResult struct {
 }
 
 func NewSyncer(source, dataDir string, interval time.Duration, db *store.Store, files *media.Files, hub *events.Hub) *Syncer {
-	return &Syncer{source: source, dataDir: dataDir, interval: interval, db: db, files: files, hub: hub, trigger: make(chan struct{}, 1)}
+	return &Syncer{source: source, dataDir: dataDir, interval: interval, db: db, files: files, hub: hub, trigger: make(chan struct{}, 1), failed: map[string]string{}}
 }
 
 func (s *Syncer) Status() SyncStatus {
@@ -128,7 +130,7 @@ func (s *Syncer) sync(ctx context.Context) (Stats, error) {
 	if err != nil {
 		return Stats{}, err
 	}
-	return run(ctx, options{from: s.source, scratch: scratch, db: s.db, files: s.files, progress: progressLog{}})
+	return run(ctx, options{from: s.source, scratch: scratch, db: s.db, files: s.files, progress: progressLog{}, failed: s.failed})
 }
 
 type progressLog struct{}
