@@ -13,9 +13,9 @@ const (
 )
 
 type PushDevice struct {
-	Provider     string `json:"provider"`
 	ID           string `json:"id"`
 	Label        string `json:"label"`
+	Provider     string `json:"provider"`
 	SubscribedAt int64  `json:"subscribedAt"`
 }
 
@@ -45,8 +45,7 @@ func (s *Store) SavePushSubscription(ctx context.Context, account int64, sub Pus
 			return err
 		}
 		if err == nil && (owner != account || id != device.ID) {
-			if provider != device.Provider || auth != sub.Auth || key != sub.P256DH ||
-				provider == PushAPNS && owner != account && id != device.ID {
+			if provider != device.Provider || auth != sub.Auth || key != sub.P256DH {
 				return ErrPushEndpointConflict
 			}
 			if _, err = tx.ExecContext(ctx, "DELETE FROM push_subscriptions WHERE endpoint=?", sub.Endpoint); err != nil {

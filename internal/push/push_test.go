@@ -68,21 +68,23 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	hub := events.New()
 	var sent, sentAPNS []Notification
 	status := http.StatusCreated
-	s, err := New(dir, "https://studio.example", db, hub, func(_ context.Context, device store.PushSubscription, msg Notification) (int, error) {
+	s, err := New(dir, "https://studio.example", nil, db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.send = func(_ context.Context, device store.PushSubscription, msg Notification) (Result, error) {
 		if device.ID != sub.ID {
 			t.Fatalf("delivery crossed accounts: %s", device.ID)
 		}
 		sent = append(sent, msg)
-		return status, nil
-	}, func(_ context.Context, device store.PushSubscription, msg Notification) (int, error) {
+		return Result{Expired: status == http.StatusGone, Status: status}, nil
+	}
+	s.apns = func(_ context.Context, device store.PushSubscription, msg Notification) (Result, error) {
 		if device.ID != native.ID || device.Provider != store.PushAPNS {
 			t.Fatal("the APNs sender received the wrong installation")
 		}
 		sentAPNS = append(sentAPNS, msg)
-		return status, nil
-	})
-	if err != nil {
-		t.Fatal(err)
+		return Result{Expired: status == http.StatusGone, Status: status}, nil
 	}
 	publish := func(kind string, v any) {
 		t.Helper()
@@ -190,8 +192,8 @@ func TestVAPIDKeysPersistAndTransportEncrypts(t *testing.T) {
 		}
 		return &http.Response{StatusCode: http.StatusCreated, Body: http.NoBody}, nil
 	}))
-	status, err := send(t.Context(), testSubscription(t, "fixture-phone"), Notification{Title: "fixture notification", URL: "/jobs/1"})
-	if err != nil || status != http.StatusCreated {
-		t.Fatalf("fake Web Push returned %d %v", status, err)
+	result, err := send(t.Context(), testSubscription(t, "fixture-phone"), Notification{Title: "fixture notification", URL: "/jobs/1"})
+	if err != nil || result != (Result{Status: http.StatusCreated}) {
+		t.Fatalf("fake Web Push returned %+v %v", result, err)
 	}
 }

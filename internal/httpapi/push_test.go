@@ -1,13 +1,15 @@
 package httpapi_test
 
 import (
-	"context"
 	"crypto/ecdh"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"io"
-	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -33,11 +35,17 @@ func TestPushDevicesAndSettingsAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	hub := events.New()
-	svc, err := push.New(dir, "http://localhost", db, hub, nil,
-		func(context.Context, store.PushSubscription, push.Notification) (int, error) {
-			t.Error("registering a device sent a notification")
-			return http.StatusOK, nil
-		})
+	signer, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The service never runs here, so nothing reaches Apple.
+	svc, err := push.New(dir, "http://localhost", &push.APNS{Environment: "sandbox", KeyID: "fixture-key", TeamID: "fixture-team",
+		Topic: "example.studio", Key: string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))}, db, hub)
 	if err != nil {
 		t.Fatal(err)
 	}

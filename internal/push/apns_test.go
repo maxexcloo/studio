@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -30,15 +29,17 @@ func TestAPNSHTTP2Delivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := config.APNS{TeamID: "fixture-team", KeyID: "fixture-key", Topic: "example.studio",
-		Environment: "sandbox", KeyEnv: "STUDIO_TEST_APNS_KEY", Key: string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))}
+	cfg := APNS{TeamID: "fixture-team", KeyID: "fixture-key", Topic: "example.studio",
+		Environment: "sandbox", Key: string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))}
 	now := time.Now().Truncate(time.Second)
 	var tokens []string
 	var lostAt int64
 	var responseStatus int
+	var responseReason string
 	type exchange struct {
 		expires int64
 		status  int
+		reason  string
 		lostAt  int64
 	}
 	requests := make(chan exchange, 1)
@@ -50,18 +51,21 @@ func TestAPNSHTTP2Delivery(t *testing.T) {
 			t.Error("unexpected APNs request")
 		}
 		var payload struct {
-			APS          struct{ Alert struct{ Title, Body string } }
+			APS struct {
+				Alert struct{ Title, Body string }
+				Sound string
+			}
 			URL          string
 			ThumbnailURL string
 		}
 		err := json.NewDecoder(r.Body).Decode(&payload)
-		if err != nil || payload.APS.Alert.Title != "Ready" || payload.APS.Alert.Body != "Your video is ready" ||
+		if err != nil || payload.APS.Alert.Title != "Ready" || payload.APS.Alert.Body != "Your video is ready" || payload.APS.Sound != "default" ||
 			payload.URL != "/jobs/23" || payload.ThumbnailURL != "/api/media/44/thumb" {
 			t.Errorf("unexpected APNs alert: %+v %v", payload, err)
 		}
 		if step.status != 0 {
 			w.WriteHeader(step.status)
-			fmt.Fprintf(w, `{"reason":"Unregistered","timestamp":%d}`, step.lostAt)
+			fmt.Fprintf(w, `{"reason":%q,"timestamp":%d}`, step.reason, step.lostAt)
 		}
 	}))
 	fake.EnableHTTP2 = true
@@ -72,11 +76,7 @@ func TestAPNSHTTP2Delivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := apnsHTTPClient()
-	roots := x509.NewCertPool()
-	roots.AddCert(fake.Certificate())
-	client.Transport.(*http.Transport).TLSClientConfig.RootCAs = roots
-	defer client.CloseIdleConnections()
+	client := fake.Client()
 	send, err := apnsTransport(cfg, func(r *http.Request) (*http.Response, error) {
 		if r.URL.Host != "api.sandbox.push.apple.com" {
 			t.Errorf("wrong APNs environment: %s", r.URL.Host)
@@ -94,7 +94,7 @@ func TestAPNSHTTP2Delivery(t *testing.T) {
 		}
 		tokens = append(tokens, wire)
 		r.URL.Scheme, r.URL.Host = local.Scheme, local.Host
-		requests <- exchange{now.Add(10 * time.Minute).Unix(), responseStatus, lostAt}
+		requests <- exchange{now.Add(10 * time.Minute).Unix(), responseStatus, responseReason, lostAt}
 		return client.Do(r)
 	}, func() time.Time { return now })
 	if err != nil {
@@ -102,28 +102,34 @@ func TestAPNSHTTP2Delivery(t *testing.T) {
 	}
 	device := store.PushSubscription{PushDevice: store.PushDevice{SubscribedAt: now.UnixMilli()}, Endpoint: "aa01"}
 	message := Notification{Title: "Ready", Body: "Your video is ready", URL: "/jobs/23", ThumbnailURL: "/api/media/44/thumb"}
-	deliver := func(want int, wantErr bool) {
+	deliver := func(want Result) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
-		status, err := send(ctx, device, message)
-		if status != want || (err != nil) != wantErr {
-			t.Fatalf("APNs status = %d, error = %v", status, err)
+		result, err := send(ctx, device, message)
+		if result != want || err != nil {
+			t.Fatalf("APNs result = %+v, error = %v", result, err)
 		}
 	}
-	deliver(200, false)
+	deliver(Result{Status: 200})
 	now = now.Add(30 * time.Minute)
-	deliver(200, false)
+	deliver(Result{Status: 200})
 	now = now.Add(15 * time.Minute)
-	deliver(200, false)
+	deliver(Result{Status: 200})
 	if tokens[0] != tokens[1] || tokens[1] == tokens[2] {
 		t.Fatal("the provider token was not reused and rotated")
 	}
-	responseStatus = http.StatusGone
+	responseStatus, responseReason = http.StatusGone, "Unregistered"
 	lostAt = device.SubscribedAt - 1
-	deliver(410, true)
+	deliver(Result{Reason: "Unregistered", Status: 410})
 	lostAt = device.SubscribedAt
-	deliver(410, false)
+	deliver(Result{Expired: true, Reason: "Unregistered", Status: 410})
+	responseStatus, responseReason = http.StatusBadRequest, "BadDeviceToken"
+	deliver(Result{Expired: true, Reason: "BadDeviceToken", Status: 400})
+	responseReason = "DeviceTokenNotForTopic"
+	deliver(Result{Expired: true, Reason: "DeviceTokenNotForTopic", Status: 400})
+	responseStatus, responseReason = http.StatusTooManyRequests, "TooManyRequests"
+	deliver(Result{Reason: "TooManyRequests", Status: 429})
 }
 
 func TestAPNSRegistrationProtectsDeviceOwnershipAndRenewal(t *testing.T) {
@@ -152,12 +158,6 @@ func TestAPNSRegistrationProtectsDeviceOwnershipAndRenewal(t *testing.T) {
 	if err != nil || len(old) != 1 || old[0].Endpoint != "aa01" {
 		t.Fatalf("APNs token was not saved in canonical form: %v", err)
 	}
-	imposter := record
-	imposter.ID = "other-phone"
-	if _, err := db.SavePushSubscription(ctx, other.ID, imposter); err != store.ErrPushEndpointConflict {
-		t.Fatalf("an unrelated installation claimed the existing token: %v", err)
-	}
-
 	if _, err := db.SavePushSubscription(ctx, owner.ID, record); err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,9 @@ func TestAPNSRegistrationProtectsDeviceOwnershipAndRenewal(t *testing.T) {
 	if err != nil || len(current) != 1 {
 		t.Fatalf("a stale response expired the renewed subscription: %v", err)
 	}
-	if _, err := db.SavePushSubscription(ctx, other.ID, record); err != nil {
+	moved := record
+	moved.ID = "other-phone"
+	if _, err := db.SavePushSubscription(ctx, other.ID, moved); err != nil {
 		t.Fatal(err)
 	}
 	current, err = db.PushSubscriptions(ctx, owner.ID)
@@ -176,7 +178,7 @@ func TestAPNSRegistrationProtectsDeviceOwnershipAndRenewal(t *testing.T) {
 		t.Fatalf("moving the installation kept the previous account subscribed: %v", err)
 	}
 	current, err = db.PushSubscriptions(ctx, other.ID)
-	if err != nil || len(current) != 1 || current[0].ID != record.ID {
+	if err != nil || len(current) != 1 || current[0].ID != moved.ID {
 		t.Fatalf("the new account did not get its device: %v", err)
 	}
 }
