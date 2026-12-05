@@ -1,0 +1,242 @@
+package httpapi_test
+
+import (
+	"bufio"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/dream"
+	"github.com/maxexcloo/studio/internal/plugins/taste"
+)
+
+const dreamAPI = "/api/plugins/dream"
+
+type dreamCard struct {
+	ID                           int64
+	Format, Kind, Status, Reason string
+	ParentCardID                 *int64
+	Jobs                         []struct {
+		ID       int64
+		Model    string
+		MediaIDs []int64
+	}
+}
+
+func dreamFixture(t *testing.T, url string, limit int) fixture {
+	t.Helper()
+	return pluginStudio(t, url, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{"fixture-image-a", "fixture-image-b"}, "image-daily-limit": limit,
+			"video-models": []string{"fixture-video"}, "video-daily-limit": 1}},
+		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
+	})
+}
+
+func dreamCards(t *testing.T, f fixture) []dreamCard {
+	t.Helper()
+	return readJSON[struct{ Cards []dreamCard }](t, request(t, f, "GET", dreamAPI+"/cards", "", nil, 200)).Cards
+}
+
+func waitDream(t *testing.T, events *bufio.Reader, name, state string) {
+	t.Helper()
+	until(t, events, func(e event) bool {
+		if e.kind != name {
+			return false
+		}
+		var data struct{ Status string }
+		return json.Unmarshal(e.data, &data) == nil && data.Status == state
+	})
+}
+
+func dreamModels(w http.ResponseWriter) {
+	io.WriteString(w, `{"data":[{"id":"fixture-image-a","capabilities":{"image_generation":true}},{"id":"fixture-image-b","capabilities":{"image_generation":true}},{"id":"fixture-video","capabilities":{"video_generation":true}}]}`)
+}
+
+func dreamEmbeddings(w http.ResponseWriter, r *http.Request) {
+	var input struct{ Input []string }
+	if json.NewDecoder(r.Body).Decode(&input) != nil {
+		http.Error(w, "bad embedding", 400)
+		return
+	}
+	rows := make([]map[string]any, len(input.Input))
+	for i := range rows {
+		rows[i] = map[string]any{"index": i, "embedding": []float64{1, 0}}
+	}
+	json.NewEncoder(w).Encode(map[string]any{"data": rows})
+}
+
+func dreamImage(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	fmt.Fprintf(w, "data: {\"type\":\"image_generation.completed\",\"index\":0,\"b64_json\":%q,\"size\":\"1x1\",\"output_format\":\"png\"}\n\n", png)
+}
+
+func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
+	fakeFFmpeg(t)
+	var jobs atomic.Int64
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			dreamModels(w)
+		case "/v1/images/generations":
+			var input struct{ Model, Prompt string }
+			if json.NewDecoder(r.Body).Decode(&input) != nil || !strings.HasPrefix(input.Model, "fixture-image-") || input.Prompt == "" {
+				http.Error(w, "bad image", 400)
+				return
+			}
+			jobs.Add(1)
+			dreamImage(w)
+		case "/v1/embeddings":
+			dreamEmbeddings(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	f := dreamFixture(t, upstream.URL, 2)
+	other, err := f.db.Account(t.Context(), "second-owner", "Second owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO legacy_import_records VALUES
+			('dream:local',1,'dream','{"recent":["fixture dream"],"settings":{"enabled":true}}'),
+			('gallery:legacy',1,'dream-item','{"state":"kept"}'),
+			('dream:foreign',?,'dream','{"recent":["foreign record"]}')`, other.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if history := readJSON[struct {
+		History []struct {
+			Source string
+			Record json.RawMessage
+		}
+	}](t,
+		request(t, f, "GET", dreamAPI+"/history", "", nil, 200)); len(history.History) != 2 ||
+		!strings.Contains(string(history.History[0].Record)+string(history.History[1].Record), "fixture dream") {
+		t.Fatalf("legacy Dream history was not recovered: %+v", history)
+	}
+	if jobs.Load() != 0 {
+		t.Fatal("history import activated Dream")
+	}
+	request(t, f, "PUT", dreamAPI+"/settings", `{"format":"pair","kind":"image"}`, nil, 200).Body.Close()
+	events := stream(t, f, "")
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	waitDream(t, events, "dream.state", "quota_reached")
+	cards := dreamCards(t, f)
+	if len(cards) != 1 || cards[0].Format != "pair" || cards[0].Status != "ready" || len(cards[0].Jobs) != 2 ||
+		cards[0].Jobs[0].Model == cards[0].Jobs[1].Model || !strings.HasPrefix(cards[0].Reason, "Exploring") {
+		t.Fatalf("expected two explored variants: %+v", cards)
+	}
+	c := cards[0]
+	mediaID := c.Jobs[0].MediaIDs[0]
+	request(t, f, "GET", fmt.Sprintf("/api/media/%d/file", mediaID), "", nil, 200).Body.Close()
+	if list := readJSON[pages[json.RawMessage]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 0 {
+		t.Fatal("undecided Dream results entered the gallery")
+	}
+	verdict := fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, c.ID)
+	request(t, f, "PUT", verdict, `{"action":"love"}`, nil, 204).Body.Close()
+	waitDream(t, events, "dream.card", "decided")
+	cards = dreamCards(t, f)
+	if len(cards) != 1 || cards[0].Status != "pending" || cards[0].ParentCardID == nil || *cards[0].ParentCardID != c.ID || jobs.Load() != 2 {
+		t.Fatalf("love variation should wait for quota: %+v, jobs %d", cards, jobs.Load())
+	}
+	variationID := cards[0].ID
+	if e := readJSON[struct{ Samples int }](t, request(t, f, "GET", "/api/plugins/taste/explain", "", nil, 200)); e.Samples != 2 {
+		t.Fatalf("love did not contribute feedback: %+v", e)
+	}
+	if q := readJSON[struct{ Limit, Used int }](t, request(t, f, "POST", dreamAPI+"/accounts/1/quota", `{"kind":"image","additional":2}`, nil, 200)); q.Limit != 4 || q.Used != 2 {
+		t.Fatalf("wrong raised quota: %+v", q)
+	}
+	waitDream(t, events, "dream.card", "ready")
+	cards = dreamCards(t, f)
+	if len(cards) != 1 || cards[0].ID != variationID || len(cards[0].Jobs) != 2 || jobs.Load() != 4 {
+		t.Fatalf("raised quota did not release the variations: %+v", cards)
+	}
+	request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
+	request(t, f, "DELETE", verdict, "", nil, 204).Body.Close()
+	cards = dreamCards(t, f)
+	if len(cards) != 1 || cards[0].ID != c.ID || cards[0].Status != "ready" {
+		t.Fatalf("undo did not withdraw the variations: %+v", cards)
+	}
+	if e := readJSON[struct{ Samples int }](t, request(t, f, "GET", "/api/plugins/taste/explain", "", nil, 200)); e.Samples != 0 {
+		t.Fatalf("undo retained feedback: %+v", e)
+	}
+	if list := readJSON[pages[json.RawMessage]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 0 {
+		t.Fatal("undo left gallery items visible")
+	}
+	request(t, f, "PUT", verdict, fmt.Sprintf(`{"action":"winner","winnerId":%d}`, mediaID), nil, 204).Body.Close()
+	if list := readJSON[pages[struct{ ID int64 }]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 1 || list.Items[0].ID != mediaID {
+		t.Fatalf("only the winning variant should enter the gallery: %+v", list)
+	}
+}
+
+func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
+	fakeFFmpeg(t)
+	var offline, broken atomic.Bool
+	offline.Store(true)
+	broken.Store(true)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			if offline.Load() {
+				http.Error(w, "offline", 503)
+				return
+			}
+			dreamModels(w)
+		case "POST /v1/images/generations":
+			if broken.Load() {
+				http.Error(w, "bad generation", 400)
+				return
+			}
+			dreamImage(w)
+		case "POST /v1/videos":
+			io.WriteString(w, `{"id":"fixture-video-job","status":"queued"}`)
+		case "GET /v1/videos/fixture-video-job":
+			io.WriteString(w, `{"id":"fixture-video-job","status":"completed","seconds":"2","size":"16x16"}`)
+		case "GET /v1/videos/fixture-video-job/content":
+			io.WriteString(w, "synthetic video")
+		case "POST /v1/embeddings":
+			dreamEmbeddings(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	f := dreamFixture(t, upstream.URL, 6)
+	request(t, f, "PUT", dreamAPI+"/settings", `{"format":"set","kind":"image"}`, nil, 200).Body.Close()
+	events := stream(t, f, "")
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.state", "offline")
+	offline.Store(false)
+	waitDream(t, events, "dream.card", "failed")
+	waitDream(t, events, "dream.state", "failed")
+	broken.Store(false)
+	request(t, f, "POST", dreamAPI+"/retry", "", nil, 204).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	waitDream(t, events, "dream.state", "quota_reached")
+	cards := dreamCards(t, f)
+	if len(cards) != 1 || cards[0].Format != "set" || len(cards[0].Jobs) != 3 {
+		t.Fatalf("retry did not replace the failed set: %+v", cards)
+	}
+	id := cards[0].ID
+	m := cards[0].Jobs[0].MediaIDs[0]
+	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, id), fmt.Sprintf(`{"action":"rate","ratings":{"%d":-0.5}}`, m), nil, 204).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"format":"single","kind":"video"}`, nil, 200).Body.Close()
+	until(t, events, func(e event) bool {
+		return e.kind == "dream.card" && strings.Contains(string(e.data), `"status":"ready"`)
+	})
+	cards = dreamCards(t, f)
+	if len(cards) != 1 || cards[0].Kind != "video" || len(cards[0].Jobs) != 1 || len(cards[0].Jobs[0].MediaIDs) != 1 {
+		t.Fatalf("video did not use its separate allowance: %+v", cards)
+	}
+}

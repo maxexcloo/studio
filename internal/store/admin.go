@@ -1,0 +1,260 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+)
+
+type AdminAccount struct {
+	ID       int64   `json:"id"`
+	Name     string  `json:"name"`
+	Subject  string  `json:"identity"`
+	Role     string  `json:"role"`
+	GroupID  *string `json:"groupId"`
+	Disabled bool    `json:"disabled"`
+}
+
+type AdminState struct {
+	Accounts         []AdminAccount `json:"accounts"`
+	Groups           []Group        `json:"groups"`
+	RestrictedModels []string       `json:"restrictedModels"`
+	DefaultGroup     string         `json:"defaultGroup"`
+}
+
+func (s *Store) Admin(ctx context.Context, actor int64) (AdminState, error) {
+	state := AdminState{Accounts: []AdminAccount{}, Groups: []Group{}}
+	err := s.Read(ctx, func(tx *sql.Tx) error {
+		if err := requireAdmin(ctx, tx, actor); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, "SELECT id,name,subject,role,group_id,disabled FROM accounts WHERE deleted=0 ORDER BY id")
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var a AdminAccount
+			if err := rows.Scan(&a.ID, &a.Name, &a.Subject, &a.Role, &a.GroupID, &a.Disabled); err != nil {
+				return err
+			}
+			state.Accounts = append(state.Accounts, a)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		groups, err := tx.QueryContext(ctx, "SELECT id,name,models,all_models,features FROM account_groups ORDER BY name,id")
+		if err != nil {
+			return err
+		}
+		defer groups.Close()
+		for groups.Next() {
+			var g Group
+			var models, features string
+			if err := groups.Scan(&g.ID, &g.Name, &models, &g.AllModels, &features); err != nil {
+				return err
+			}
+			if err := json.Unmarshal([]byte(models), &g.Models); err != nil {
+				return err
+			}
+			if err := json.Unmarshal([]byte(features), &g.Features); err != nil {
+				return err
+			}
+			state.Groups = append(state.Groups, g)
+		}
+		if err := groups.Err(); err != nil {
+			return err
+		}
+		policies, err := tx.QueryContext(ctx, "SELECT model FROM restricted_models ORDER BY model")
+		if err != nil {
+			return err
+		}
+		defer policies.Close()
+		state.RestrictedModels = []string{}
+		for policies.Next() {
+			var model string
+			if err := policies.Scan(&model); err != nil {
+				return err
+			}
+			state.RestrictedModels = append(state.RestrictedModels, model)
+		}
+		if err := policies.Err(); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, "SELECT group_id FROM account_defaults").Scan(&state.DefaultGroup)
+	})
+	return state, err
+}
+
+func (s *Store) SaveGroup(ctx context.Context, actor int64, group Group) error {
+	models, err := json.Marshal(group.Models)
+	if err != nil {
+		return err
+	}
+	features, err := json.Marshal(group.Features)
+	if err != nil {
+		return err
+	}
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		if err := requireAdmin(ctx, tx, actor); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO account_groups VALUES (?,?,?,?,?)
+			ON CONFLICT(id) DO UPDATE SET name=excluded.name,models=excluded.models,all_models=excluded.all_models,features=excluded.features`,
+			group.ID, group.Name, string(models), group.AllModels, string(features))
+		return err
+	})
+}
+
+func (s *Store) DeleteGroup(ctx context.Context, actor int64, id string) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		if err := requireAdmin(ctx, tx, actor); err != nil {
+			return err
+		}
+		var used bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE group_id=? UNION ALL
+			 SELECT 1 FROM account_defaults WHERE group_id=?)`, id, id).Scan(&used); err != nil {
+			return err
+		}
+		if used {
+			return ErrAccountConflict
+		}
+		return tx.QueryRowContext(ctx, "DELETE FROM account_groups WHERE id=? RETURNING id", id).Scan(&id)
+	})
+}
+
+func (s *Store) SetDefaultGroup(ctx context.Context, actor int64, id string) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		if err := requireAdmin(ctx, tx, actor); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `UPDATE account_defaults SET group_id=? WHERE EXISTS(
+			SELECT 1 FROM account_groups WHERE id=?) RETURNING group_id`, id, id).Scan(&id)
+	})
+}
+
+func (s *Store) SaveAdminAccount(ctx context.Context, actor int64, a AdminAccount, remove bool) (AdminAccount, error) {
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		if err := requireAdmin(ctx, tx, actor); err != nil {
+			return err
+		}
+		if a.ID == actor {
+			return ErrAccountConflict
+		}
+		if remove {
+			if err := tx.QueryRowContext(ctx, `UPDATE accounts SET deleted=1, disabled=1,group_id=NULL
+				WHERE id=? AND deleted=0 RETURNING id`, a.ID).Scan(&a.ID); err != nil {
+				return err
+			}
+		} else {
+			if a.Role == Administrator {
+				a.GroupID = nil
+			} else {
+				group := ""
+				if a.GroupID != nil {
+					group = *a.GroupID
+				}
+				err := tx.QueryRowContext(ctx, `SELECT id FROM account_groups WHERE
+					id=coalesce(nullif(?,''),(SELECT group_id FROM account_defaults))`, group).Scan(&group)
+				if errors.Is(err, sql.ErrNoRows) {
+					return ErrAccountConflict
+				}
+				if err != nil {
+					return err
+				}
+				a.GroupID = &group
+			}
+			if a.Subject != "" {
+				var exists bool
+				if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE subject=? AND id<>?)`, a.Subject, a.ID).Scan(&exists); err != nil {
+					return err
+				}
+				if exists {
+					return ErrAccountConflict
+				}
+			}
+			if a.Role == User {
+				if a.GroupID == nil {
+					a.GroupID = new(string)
+					if err := tx.QueryRowContext(ctx, "SELECT group_id FROM account_defaults").Scan(a.GroupID); err != nil {
+						return err
+					}
+				}
+				var exists bool
+				if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM account_groups WHERE id=?)", *a.GroupID).Scan(&exists); err != nil {
+					return err
+				}
+				if !exists {
+					return ErrAccountConflict
+				}
+			}
+			if a.ID == 0 {
+				return tx.QueryRowContext(ctx, `INSERT INTO accounts(subject,name,role,group_id,disabled) VALUES(?,?,?,?,?)
+					RETURNING id`, a.Subject, a.Name, a.Role, a.GroupID, a.Disabled).Scan(&a.ID)
+			}
+			if err := tx.QueryRowContext(ctx, `UPDATE accounts SET name=?,role=?,group_id=?,disabled=?,subject=coalesce(nullif(?,''),subject)
+					WHERE id=? AND deleted=0 RETURNING subject`, a.Name, a.Role, a.GroupID, a.Disabled, a.Subject, a.ID).Scan(&a.Subject); err != nil {
+				return err
+			}
+		}
+		_, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE account_id=?", a.ID)
+		return err
+	})
+	return a, err
+}
+
+func (s *Store) AccessRecipients(ctx context.Context, account int64, group string) ([]int64, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT id FROM accounts WHERE deleted=0 AND
+		(id=? OR (disabled=0 AND (role='administrator' OR group_id=? OR ?='*')))`, account, group, group)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+func (s *Store) RestrictedModel(ctx context.Context, model string) (bool, error) {
+	var restricted bool
+	err := s.read.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM restricted_models WHERE model=?)", model).Scan(&restricted)
+	return restricted, err
+}
+
+func (s *Store) RestrictedModels(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.read.QueryContext(ctx, "SELECT model FROM restricted_models ORDER BY model")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := map[string]bool{}
+	for rows.Next() {
+		var model string
+		if err := rows.Scan(&model); err != nil {
+			return nil, err
+		}
+		result[model] = true
+	}
+	return result, rows.Err()
+}
+
+func (s *Store) SetRestrictedModel(ctx context.Context, actor int64, model string, restricted bool) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		if err := requireAdmin(ctx, tx, actor); err != nil {
+			return err
+		}
+		query := "DELETE FROM restricted_models WHERE model=?"
+		if restricted {
+			query = "INSERT OR IGNORE INTO restricted_models VALUES(?)"
+		}
+		_, err := tx.ExecContext(ctx, query, model)
+		return err
+	})
+}

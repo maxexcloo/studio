@@ -1,0 +1,147 @@
+package library
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/http"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+//go:embed migrations/*.sql seeds.json
+var contents embed.FS
+
+// The built-ins cover the Radiance profile and censored instructions from the legacy seeds.
+func migrations() fs.FS {
+	files, _ := fs.Sub(contents, "migrations")
+	return files
+}
+
+func Migrate(ctx context.Context, db *store.Store) error {
+	return db.MigratePlugin(ctx, "library", migrations())
+}
+
+type Plugin struct{}
+type library struct{ plugin.Services }
+
+func (Plugin) Configure(services plugin.Services, settings map[string]any) (plugin.Contribution, error) {
+	if len(settings) != 0 {
+		return plugin.Contribution{}, fmt.Errorf("unknown Library settings")
+	}
+	if services.Store == nil || services.Radiance == nil {
+		return plugin.Contribution{}, fmt.Errorf("Library requires storage and Radiance")
+	}
+	l := library{services}
+	return plugin.Contribution{
+		Migrations: migrations(), Init: l.seed, Defaults: l.defaults, Tools: l.tools(),
+		Events: []string{"item.saved", "item.deleted", "proposal.changed"},
+		Routes: []plugin.Route{
+			{Method: "GET", Path: "/models", Handler: l.models},
+			{Method: "GET", Path: "/loras", Handler: l.loras},
+			{Method: "POST", Path: "/loras/validate", Handler: l.validateLoras},
+			{Method: "GET", Path: "/items/{kind}", Handler: l.list},
+			{Method: "GET", Path: "/items/{kind}/{id...}", Handler: l.item},
+			{Method: "PUT", Path: "/items/{kind}/{id...}", Handler: l.item},
+			{Method: "DELETE", Path: "/items/{kind}/{id...}", Handler: l.item},
+			{Method: "GET", Path: "/proposals", Handler: l.proposals},
+			{Method: "POST", Path: "/proposals", Handler: l.proposals},
+			{Method: "POST", Path: "/proposals/{id}/decision", Handler: l.decide},
+		},
+	}, nil
+}
+
+func (l library) seed(ctx context.Context) error {
+	return l.Store.Write(ctx, func(tx *sql.Tx) error {
+		var seeded, occupied bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM library_seeded),
+			EXISTS(SELECT 1 FROM library_items)`).Scan(&seeded, &occupied); err != nil {
+			return err
+		}
+		if seeded {
+			return nil
+		}
+		if !occupied {
+			raw, err := contents.ReadFile("seeds.json")
+			if err != nil {
+				return err
+			}
+			var builtins []Entry
+			if err := json.Unmarshal(raw, &builtins); err != nil {
+				return err
+			}
+			for _, entry := range builtins {
+				if entry.Uncensored {
+					return fmt.Errorf("uncensored Library seed %s", entry.ID)
+				}
+				if _, err := save(ctx, tx, entry); err != nil {
+					return err
+				}
+			}
+		}
+		_, err := tx.ExecContext(ctx, "INSERT INTO library_seeded VALUES (1)")
+		return err
+	})
+}
+
+type modelData struct {
+	Kind     string                     `json:"kind"`
+	Defaults map[string]json.RawMessage `json:"defaults"`
+}
+
+func (l library) defaults(ctx context.Context, account store.Account, model, kind string) (map[string]json.RawMessage, error) {
+	e, err := get(ctx, l.Store, 0, modelKind, model)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if e.Uncensored && !account.Access.Features["uncensoredModels"] {
+		return nil, store.ErrModelAccess
+	}
+	var settings modelData
+	if err := json.Unmarshal(e.Data, &settings); err != nil {
+		return nil, err
+	}
+	if settings.Kind != kind {
+		return nil, nil
+	}
+	return settings.Defaults, nil
+}
+
+func (l library) changed(ctx context.Context, event string, e Entry) {
+	payload := map[string]any{"id": e.ID, "kind": e.Kind, "version": e.Version}
+	if e.Owner != 0 {
+		l.Publish(e.Owner, event, payload)
+		return
+	}
+	if accounts, err := l.Store.AccessRecipients(ctx, 0, "*"); err == nil {
+		for _, id := range accounts {
+			l.Publish(id, event, payload)
+		}
+	}
+}
+
+func respond(w http.ResponseWriter, err error) bool {
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, errInvalid):
+		plugin.Problem(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, errConflict):
+		plugin.Problem(w, http.StatusConflict, err.Error())
+	case errors.Is(err, sql.ErrNoRows):
+		plugin.Problem(w, http.StatusNotFound, "Library record not found")
+	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess):
+		plugin.Problem(w, http.StatusForbidden, err.Error())
+	default:
+		plugin.Internal(w, err)
+	}
+	return false
+}

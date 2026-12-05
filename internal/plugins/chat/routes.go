@@ -1,0 +1,169 @@
+package chat
+
+import (
+	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func (s *service) conversations(w http.ResponseWriter, r *http.Request, a store.Account) {
+	if r.Method != http.MethodPost {
+		var at int64
+		var id string
+		if cursor := r.URL.Query().Get("after"); cursor != "" {
+			date, token, ok := strings.Cut(cursor, ".")
+			n, err := strconv.ParseInt(date, 10, 64)
+			if !ok || token == "" || err != nil {
+				respond(w, errInput)
+				return
+			}
+			at, id = n, token
+		}
+		items, err := s.list(r.Context(), a.ID, at, id, 101)
+		if !respond(w, err) {
+			return
+		}
+		next := ""
+		if len(items) > 100 {
+			items = items[:100]
+			next = strconv.FormatInt(items[99].UpdatedAt, 10) + "." + items[99].ID
+		}
+		plugin.JSON(w, 200, map[string]any{"items": items, "nextAfter": next})
+		return
+	}
+	c := Conversation{ID: rand.Text(), Title: "New Conversation", Status: "idle", UpdatedAt: time.Now().UnixMilli()}
+	var form struct {
+		Title string `json:"title,omitempty"`
+		Model string `json:"model"`
+	}
+	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	if strings.TrimSpace(form.Title) != "" {
+		c.Title = strings.TrimSpace(form.Title)
+	}
+	if len(c.Title) > 160 {
+		respond(w, errInput)
+		return
+	}
+	if _, err := s.model(r.Context(), a, form.Model); !respond(w, err) {
+		return
+	}
+	c.Model = form.Model
+	err := s.Store.Write(r.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(r.Context(), "INSERT INTO chat_conversations VALUES (?,?,?,?,?,?,?,?)",
+			c.ID, a.ID, c.Title, c.Model, c.Status, "", "", c.UpdatedAt)
+		return err
+	})
+	if respond(w, err) {
+		s.Publish(a.ID, "conversation.changed", c)
+		plugin.JSON(w, 201, c)
+	}
+}
+
+func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.Account) {
+	ctx, id := r.Context(), r.PathValue("id")
+	c, err := s.lookup(ctx, a.ID, id)
+	if !respond(w, err) {
+		return
+	}
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		var after int64
+		if text := r.URL.Query().Get("after"); text != "" {
+			after, err = strconv.ParseInt(text, 10, 64)
+			if err != nil || after < 0 {
+				respond(w, errInput)
+				return
+			}
+		}
+		items, err := s.records(ctx, a.ID, id, after, false)
+		if !respond(w, err) {
+			return
+		}
+		var next int64
+		if len(items) > 100 {
+			items = items[:100]
+			next = items[99].ID
+		}
+		plugin.JSON(w, 200, map[string]any{"conversation": c, "messages": items, "nextAfter": next})
+	case http.MethodPut:
+		var form struct{ Title, Model string }
+		if !plugin.Decode(w, r, &form) {
+			return
+		}
+		form.Title = strings.TrimSpace(form.Title)
+		if form.Title == "" || len(form.Title) > 160 {
+			respond(w, errInput)
+			return
+		}
+		if _, err := s.model(ctx, a, form.Model); !respond(w, err) {
+			return
+		}
+		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+			var err error
+			c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET title=?,model=?,updated_at=?
+				WHERE account_id=? AND id=? AND status<>'running' RETURNING `+fields, form.Title, form.Model, time.Now().UnixMilli(), a.ID, id))
+			if err == sql.ErrNoRows {
+				return errRunning
+			}
+			return err
+		})
+		if respond(w, err) {
+			s.Publish(a.ID, "conversation.changed", c)
+			plugin.JSON(w, 200, c)
+		}
+	case http.MethodDelete:
+		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+			err := tx.QueryRowContext(ctx, `DELETE FROM chat_conversations WHERE account_id=? AND id=? AND status<>'running'
+				RETURNING id`, a.ID, id).Scan(&id)
+			if err == sql.ErrNoRows {
+				return errRunning
+			}
+			return err
+		})
+		if respond(w, err) {
+			s.Publish(a.ID, "conversation.deleted", map[string]string{"id": id})
+			w.WriteHeader(204)
+		}
+	}
+}
+
+func (s *service) listTools(w http.ResponseWriter, r *http.Request, a store.Account) {
+	out := map[string]radiance.ToolDefinition{}
+	for name, tool := range s.Tools {
+		if allowedTool(name, a, true) {
+			out[name] = radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: tool.InputSchema}
+		}
+	}
+	plugin.JSON(w, 200, out)
+}
+
+func (s *service) callTool(w http.ResponseWriter, r *http.Request, a store.Account) {
+	name := r.PathValue("tool")
+	tool, ok := s.Tools[name]
+	if !ok {
+		respond(w, sql.ErrNoRows)
+		return
+	}
+	if !allowedTool(name, a, true) {
+		respond(w, store.ErrForbidden)
+		return
+	}
+	var raw json.RawMessage
+	if !plugin.Decode(w, r, &raw) {
+		return
+	}
+	result, err := tool.Call(r.Context(), a, raw)
+	if respond(w, err) {
+		plugin.JSON(w, 200, result)
+	}
+}

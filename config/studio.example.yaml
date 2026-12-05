@@ -1,0 +1,51 @@
+# Set STUDIO_CONFIG to the path of your copy of this file.
+listen: "0.0.0.0:8787"
+public-url: http://localhost:8787
+data-dir: /data
+
+auth:
+  # Use single-user only on a trusted local interface. For OIDC, use an HTTPS public-url.
+  mode: single-user
+  # issuer: https://login.example.org
+  # admin-subject: the trusted OIDC subject that can bootstrap the first administrator
+  # client-id: studio
+  # client-secret-env: STUDIO_OIDC_CLIENT_SECRET
+
+radiance:
+  url: http://radiance:8000
+  api-key-env: RADIANCE_API_KEY
+
+plugins:
+  # Enable Chat and Library when their API endpoints are needed.
+  chat: { enabled: false }
+  civitai:
+    enabled: false
+    url: https://civitai.com/api/v1
+    api-token-env: CIVITAI_API_TOKEN
+  cloud:
+    enabled: false
+    url: https://cloud-gateway.example.org
+    api-key-env: STUDIO_CLOUD_API_KEY
+    daily-limit: 10
+    media-hosts: [imagine-public.x.ai]
+  compare: { enabled: false }
+  dream:
+    enabled: false
+    # Requires Taste. Accounts resume Dream explicitly.
+    # image-models: [image-model-id]
+    # image-daily-limit: 12
+    # video-models: [video-model-id]
+    # video-daily-limit: 4
+  library: { enabled: false }
+  mcp:
+    enabled: false
+    signing-key-env: STUDIO_MCP_SIGNING_KEY
+  reddit:
+    enabled: false
+    url: https://oauth.reddit.com
+    api-token-env: STUDIO_REDDIT_API_TOKEN
+  taste:
+    enabled: false
+    # Set to your Radiance embedding model when enabled.
+    # embedding-model: text-embed
+    # caption-model: vision-chat

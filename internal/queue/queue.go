@@ -1,0 +1,319 @@
+package queue
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+type Provider interface {
+	Run(context.Context, store.Job, *Reporter) error
+	Cancel(context.Context, store.Job) error
+}
+
+var ErrUnknownKind = errors.New("unknown job kind")
+var ErrFinishing = errors.New("job results are being saved")
+
+type Preview struct {
+	MIME string
+	Data []byte
+}
+
+type Queue struct {
+	ctx       context.Context
+	db        *store.Store
+	files     *media.Files
+	hub       *events.Hub
+	defaults  Defaults
+	providers map[string]Provider
+
+	creating sync.Mutex
+	mu       sync.Mutex
+	active   map[int64]*run
+	wg       sync.WaitGroup
+}
+
+type run struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+
+	mu        sync.Mutex
+	job       store.Job
+	finishing bool
+	previews  map[int]Preview
+}
+
+func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
+	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run)}
+}
+
+func (q *Queue) Resume() error {
+	jobs, err := q.db.Unfinished(q.ctx)
+	if err != nil {
+		return err
+	}
+	for _, job := range jobs {
+		switch {
+		case job.Status == "cancelling" && job.RadianceID == "":
+			job.Status = "cancelled"
+			err = q.update(&run{job: job}, job, "job.cancelled")
+		case q.providers[job.Kind] == nil || (job.Status == "running" && job.RadianceID == ""):
+			job.Status = "failed"
+			job.Error = fmt.Sprintf("%s generation was interrupted by a Studio restart before a resumable job ID was available", job.Kind)
+			err = q.update(&run{job: job}, job, "job.failed")
+		default:
+			q.launch(job, false)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (q *Queue) Create(ctx context.Context, job store.Job) (store.Job, error) {
+	if q.providers[job.Kind] == nil {
+		return job, ErrUnknownKind
+	}
+	if err := q.ctx.Err(); err != nil {
+		return job, err
+	}
+	q.creating.Lock()
+	defer q.creating.Unlock()
+	var err error
+	if provider, ok := q.providers[job.Kind].(AccountProvider); ok {
+		job, err = q.db.CreateAdmittedJob(ctx, job, provider.Admit)
+	} else {
+		job, err = q.db.CreateJob(ctx, job)
+	}
+	if err != nil {
+		return job, err
+	}
+	q.launch(job, true)
+	return job, nil
+}
+
+func (q *Queue) activeRun(id int64) *run {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.active[id]
+}
+
+func (q *Queue) Preview(account, id int64, index int) (Preview, bool) {
+	active := q.activeRun(id)
+	if active == nil {
+		return Preview{}, false
+	}
+	active.mu.Lock()
+	defer active.mu.Unlock()
+	if active.job.AccountID != account {
+		return Preview{}, false
+	}
+	preview, ok := active.previews[index]
+	return preview, ok
+}
+
+func (q *Queue) Cancel(ctx context.Context, account, id int64) (store.Job, error) {
+	active := q.activeRun(id)
+	if active == nil {
+		// A list request can see the queued row while Create is still registering it.
+		q.creating.Lock()
+		active = q.activeRun(id)
+		if active == nil {
+			job, err := q.db.Job(ctx, account, id)
+			q.creating.Unlock()
+			return job, err
+		}
+		q.creating.Unlock()
+	}
+
+	active.mu.Lock()
+	defer active.mu.Unlock()
+	job := active.job
+	if job.AccountID != account {
+		return store.Job{}, sql.ErrNoRows
+	}
+	if active.finishing {
+		return job, ErrFinishing
+	}
+	switch job.Status {
+	case "queued", "running":
+		job.Status = "cancelling"
+		if err := q.update(active, job, "job.cancelling"); err != nil {
+			return job, err
+		}
+		active.previews = nil
+		active.cancel()
+	}
+	return active.job, nil
+}
+
+func (q *Queue) Wait() { q.wg.Wait() }
+
+// Drain gives work without a remote ID time to finish before the host interrupts it.
+func (q *Queue) Drain(ctx context.Context) {
+	q.mu.Lock()
+	active := make([]*run, 0, len(q.active))
+	for _, run := range q.active {
+		active = append(active, run)
+	}
+	q.mu.Unlock()
+	for _, run := range active {
+		run.mu.Lock()
+		wait := run.job.RadianceID == ""
+		run.mu.Unlock()
+		if wait {
+			select {
+			case <-run.done:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}
+}
+
+func (q *Queue) launch(job store.Job, announce bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	ctx, cancel := context.WithCancel(q.ctx)
+	active := &run{job: job, cancel: cancel, done: make(chan struct{})}
+	q.active[job.ID] = active
+	if announce {
+		q.hub.Publish(job.AccountID, "job.queued", job)
+	}
+	q.wg.Go(func() {
+		defer cancel()
+		if err := q.process(ctx, active); err != nil && q.ctx.Err() == nil {
+			slog.Error("update generation job", "id", job.ID, "error", err)
+		}
+		q.mu.Lock()
+		delete(q.active, job.ID)
+		close(active.done)
+		q.mu.Unlock()
+	})
+}
+
+func (q *Queue) start(active *run) (store.Job, error) {
+	active.mu.Lock()
+	defer active.mu.Unlock()
+	job := active.job
+	if job.Status == "queued" {
+		job.Status = "running"
+		if err := q.update(active, job, "job.progress"); err != nil {
+			return job, err
+		}
+	}
+	return active.job, nil
+}
+
+func (q *Queue) process(ctx context.Context, active *run) error {
+	if err := q.ctx.Err(); err != nil {
+		return err
+	}
+	job, err := q.start(active)
+	if err != nil {
+		return err
+	}
+	provider := q.providers[job.Kind]
+	var batch *media.Batch
+	if job.Status == "running" {
+		batch, err = q.files.NewBatch()
+		if err == nil {
+			defer batch.Close()
+			err = provider.Run(ctx, job, &Reporter{q, active, batch})
+		}
+	}
+	active.mu.Lock()
+	job = active.job
+	active.previews = nil
+	active.finishing = job.Status != "cancelling"
+	active.mu.Unlock()
+
+	if job.Status == "cancelling" {
+		err = q.cancelRemote(provider, job)
+		if q.ctx.Err() != nil {
+			return q.ctx.Err()
+		}
+		active.mu.Lock()
+		defer active.mu.Unlock()
+		if err != nil {
+			job.Status, job.Error = "failed", err.Error()
+			return q.update(active, job, "job.failed")
+		}
+		job.Status = "cancelled"
+		return q.update(active, job, "job.cancelled")
+	}
+
+	if q.ctx.Err() != nil {
+		return q.ctx.Err()
+	}
+	if err == nil {
+		job, err = q.files.Commit(ctx, job, batch)
+	}
+	active.mu.Lock()
+	defer active.mu.Unlock()
+	defer func() { active.finishing = false }()
+	if err == nil {
+		active.job = job
+		q.hub.Publish(job.AccountID, "job.done", job)
+		return nil
+	}
+	if q.ctx.Err() != nil {
+		return q.ctx.Err()
+	}
+	job.Status, job.Error = "failed", err.Error()
+	return q.update(active, job, "job.failed")
+}
+
+func (q *Queue) cancelRemote(provider Provider, job store.Job) error {
+	if job.RadianceID == "" {
+		return nil
+	}
+	const attempts = 3
+	var err error
+	for i := range attempts {
+		if i > 0 {
+			if err := wait(q.ctx, time.Duration(i)*500*time.Millisecond); err != nil {
+				return err
+			}
+		}
+		ctx, cancel := context.WithTimeout(q.ctx, 5*time.Second)
+		err = provider.Cancel(ctx, job)
+		cancel()
+		if err == nil {
+			return nil
+		}
+	}
+	return fmt.Errorf("could not cancel upstream job after %d attempts: %w", attempts, err)
+}
+
+func (q *Queue) update(active *run, job store.Job, event string) error {
+	updated, err := q.db.UpdateJob(context.WithoutCancel(q.ctx), job)
+	if err != nil {
+		return err
+	}
+	active.job = updated
+	if event != "" {
+		q.hub.Publish(job.AccountID, event, updated)
+	}
+	return nil
+}
+
+func wait(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}

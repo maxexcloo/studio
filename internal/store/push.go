@@ -1,0 +1,104 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+)
+
+type PushDevice struct {
+	ID           string `json:"id"`
+	Label        string `json:"label"`
+	SubscribedAt int64  `json:"subscribedAt"`
+}
+
+type PushSubscription struct {
+	PushDevice
+	Endpoint string `json:"-"`
+	Auth     string `json:"-"`
+	P256DH   string `json:"-"`
+}
+
+type PushPreferences struct {
+	JobDone     bool `json:"jobDone"`
+	JobFailed   bool `json:"jobFailed"`
+	DreamQuota  bool `json:"dreamQuota"`
+	DreamPaused bool `json:"dreamPaused"`
+}
+
+var ErrPushEndpointConflict = errors.New("this browser subscription is already registered")
+
+func (s *Store) SavePushSubscription(ctx context.Context, account int64, sub PushSubscription) (PushDevice, error) {
+	device := sub.PushDevice
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		var owner int64
+		var id, auth, key string
+		err := tx.QueryRowContext(ctx, "SELECT account_id,device_id,auth,p256dh FROM push_subscriptions WHERE endpoint=?", sub.Endpoint).Scan(&owner, &id, &auth, &key)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err == nil && (owner != account || id != device.ID) {
+			if auth != sub.Auth || key != sub.P256DH {
+				return ErrPushEndpointConflict
+			}
+			if _, err = tx.ExecContext(ctx, "DELETE FROM push_subscriptions WHERE endpoint=?", sub.Endpoint); err != nil {
+				return err
+			}
+		}
+		return tx.QueryRowContext(ctx, `INSERT INTO push_subscriptions VALUES (?,?,?,?,?,?,?)
+		  ON CONFLICT(account_id,device_id) DO UPDATE SET label=excluded.label,endpoint=excluded.endpoint,
+		    auth=excluded.auth,p256dh=excluded.p256dh,
+		    subscribed_at=CASE WHEN endpoint=excluded.endpoint AND auth=excluded.auth AND p256dh=excluded.p256dh
+		      THEN subscribed_at ELSE excluded.subscribed_at END RETURNING subscribed_at`,
+			account, device.ID, device.Label, sub.Endpoint, sub.Auth, sub.P256DH, time.Now().UnixMilli()).Scan(&device.SubscribedAt)
+	})
+	return device, err
+}
+
+func (s *Store) PushSubscriptions(ctx context.Context, account int64) ([]PushSubscription, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT device_id,label,endpoint,auth,p256dh,subscribed_at FROM push_subscriptions
+		WHERE account_id=? ORDER BY subscribed_at,device_id`, account)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []PushSubscription{}
+	for rows.Next() {
+		var sub PushSubscription
+		if err := rows.Scan(&sub.ID, &sub.Label, &sub.Endpoint, &sub.Auth, &sub.P256DH, &sub.SubscribedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, sub)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) DeletePushSubscription(ctx context.Context, account int64, id string) error {
+	_, err := s.write.ExecContext(ctx, "DELETE FROM push_subscriptions WHERE account_id=? AND device_id=?", account, id)
+	return err
+}
+
+func (s *Store) ExpirePushSubscription(ctx context.Context, account int64, sub PushSubscription) error {
+	_, err := s.write.ExecContext(ctx, `DELETE FROM push_subscriptions
+		WHERE account_id=? AND device_id=? AND endpoint=? AND auth=? AND p256dh=? AND subscribed_at=?`,
+		account, sub.ID, sub.Endpoint, sub.Auth, sub.P256DH, sub.SubscribedAt)
+	return err
+}
+
+func (s *Store) PushPreferences(ctx context.Context, account int64) (PushPreferences, error) {
+	var prefs PushPreferences
+	err := s.read.QueryRowContext(ctx, `SELECT job_done,job_failed,dream_quota,dream_paused FROM push_preferences WHERE account_id=?`, account).
+		Scan(&prefs.JobDone, &prefs.JobFailed, &prefs.DreamQuota, &prefs.DreamPaused)
+	if errors.Is(err, sql.ErrNoRows) {
+		return prefs, nil
+	}
+	return prefs, err
+}
+
+func (s *Store) SetPushPreferences(ctx context.Context, account int64, prefs PushPreferences) error {
+	_, err := s.write.ExecContext(ctx, `INSERT INTO push_preferences VALUES (?,?,?,?,?)
+		ON CONFLICT(account_id) DO UPDATE SET job_done=excluded.job_done,job_failed=excluded.job_failed,
+		dream_quota=excluded.dream_quota,dream_paused=excluded.dream_paused`, account, prefs.JobDone, prefs.JobFailed, prefs.DreamQuota, prefs.DreamPaused)
+	return err
+}

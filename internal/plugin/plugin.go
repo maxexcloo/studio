@@ -1,0 +1,137 @@
+// Package plugin defines the contract for compiled Studio extensions. The binary registers
+// factories by ID and loads only entries enabled in studio.yaml. A factory reads its config
+// and declares contributions without starting work. The host applies append-only, lexically
+// ordered SQL migrations before starting background tasks or serving routes.
+//
+// Plugin routes live below /api/plugins/<id> and require a Studio session. Event and job names
+// are prefixed with the plugin ID. Background tasks return when their context is cancelled.
+// Settings and MCP tool input schemas are JSON Schema documents. MCP transport is a consumer
+// of the registered tool definitions.
+package plugin
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"maps"
+	"net/http"
+	"slices"
+
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+type Plugin interface {
+	Configure(services Services, settings map[string]any) (Contribution, error)
+}
+
+type Services struct {
+	Media     *media.Files
+	PublicURL string
+	Tools     map[string]Tool
+	Enabled   func(string) bool
+	Context   context.Context
+	Radiance  *radiance.Client
+	Queue     *queue.Queue
+	Store     *store.Store
+	Publish   func(account int64, event string, payload any) error
+}
+
+type Contribution struct {
+	Mounts         []Mount
+	Init           func(context.Context) error
+	Defaults       queue.Defaults
+	Routes         []Route
+	Events         []string
+	Observe        map[string]func(int64, any)
+	Migrations     fs.FS
+	SettingsSchema json.RawMessage
+	Tools          map[string]Tool
+	Jobs           map[string]queue.Provider
+	Tasks          []func(context.Context)
+}
+
+// Mount supplies a protocol handler with its own authentication.
+type Mount struct {
+	Pattern string
+	Methods []string // Supported methods when the protocol handler dispatches a path-only mount.
+	Handler http.Handler
+}
+
+type Route struct {
+	Method  string
+	Path    string
+	Handler func(http.ResponseWriter, *http.Request, store.Account)
+}
+
+type Tool struct {
+	Description string
+	InputSchema json.RawMessage
+	Call        func(context.Context, store.Account, json.RawMessage) (any, error)
+}
+
+func Load(ctx context.Context, registered map[string]Plugin, configs map[string]config.Plugin, services Services, hub *events.Hub) (map[string]Contribution, error) {
+	loaded := make(map[string]Contribution)
+	services.Tools = services.studioTools()
+	services.Enabled = func(id string) bool { return configs[id].Enabled }
+	for _, id := range slices.Sorted(maps.Keys(configs)) {
+		cfg := configs[id]
+		if !cfg.Enabled {
+			continue
+		}
+		factory := registered[id]
+		if factory == nil {
+			return nil, fmt.Errorf("plugins.%s.enabled: plugin is unavailable in this Studio binary", id)
+		}
+		var declared []string
+		deps := services
+		deps.Context = ctx
+		deps.Publish = func(account int64, event string, payload any) error {
+			if !slices.Contains(declared, event) {
+				return fmt.Errorf("plugin %s has no event %s", id, event)
+			}
+			return hub.Publish(account, id+"."+event, payload)
+		}
+		part, err := factory.Configure(deps, cfg.Settings)
+		if err != nil {
+			return nil, fmt.Errorf("plugins.%s: %w", id, err)
+		}
+		declared = part.Events
+		if part.Migrations != nil {
+			if err := services.Store.MigratePlugin(ctx, id, part.Migrations); err != nil {
+				return nil, err
+			}
+		}
+		for name, tool := range part.Tools {
+			if _, exists := services.Tools[name]; exists {
+				return nil, fmt.Errorf("plugin %s registered duplicate tool %s", id, name)
+			}
+			services.Tools[name] = tool
+		}
+		for event, observe := range part.Observe {
+			hub.Observe(event, observe)
+		}
+		loaded[id] = part
+	}
+	for _, id := range slices.Sorted(maps.Keys(loaded)) {
+		if init := loaded[id].Init; init != nil {
+			if err := init(ctx); err != nil {
+				return nil, fmt.Errorf("initialise plugin %s: %w", id, err)
+			}
+		}
+	}
+	return loaded, nil
+}
+
+func AddProviders(providers map[string]queue.Provider, loaded map[string]Contribution) {
+	for id, part := range loaded {
+		for name, provider := range part.Jobs {
+			providers[id+"."+name] = provider
+		}
+	}
+}

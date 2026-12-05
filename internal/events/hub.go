@@ -1,0 +1,168 @@
+package events
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"sync"
+)
+
+const replayCount = 128
+
+type Event struct {
+	ID   string
+	Type string
+	Data []byte
+}
+
+type subscription struct {
+	session string
+	events  chan Event
+	done    chan struct{}
+}
+
+type feed struct {
+	connections map[string]*subscription
+	replay      []Event
+	next        int
+}
+
+func (f *feed) after(id string) []Event {
+	if id == "" {
+		return nil
+	}
+	var replay []Event
+	found := false
+	for i := range f.replay {
+		ev := f.replay[(f.next+i)%len(f.replay)]
+		if found {
+			replay = append(replay, ev)
+		}
+		found = found || ev.ID == id
+	}
+	if !found {
+		return []Event{{Type: "reset", Data: []byte("{}")}}
+	}
+	return replay
+}
+
+func (f *feed) disconnect(id string) {
+	if s := f.connections[id]; s != nil {
+		close(s.done)
+		delete(f.connections, id)
+	}
+}
+
+type Hub struct {
+	mu        sync.Mutex
+	feeds     map[int64]*feed
+	observers map[string][]func(int64, any)
+	closed    bool
+}
+
+func New() *Hub {
+	return &Hub{feeds: make(map[int64]*feed), observers: make(map[string][]func(int64, any))}
+}
+
+// account is called with mu held.
+func (h *Hub) account(id int64) *feed {
+	f := h.feeds[id]
+	if f == nil {
+		f = &feed{connections: make(map[string]*subscription)}
+		h.feeds[id] = f
+	}
+	return f
+}
+
+// Observe registers a local consumer. Callbacks must return promptly and may publish later.
+func (h *Hub) Observe(kind string, notify func(int64, any)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.observers[kind] = append(h.observers[kind], notify)
+}
+
+func (h *Hub) Publish(account int64, kind string, value any) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	ev := Event{ID: rand.Text(), Type: kind, Data: data}
+	h.mu.Lock()
+	f := h.account(account)
+	if len(f.replay) < replayCount {
+		f.replay = append(f.replay, ev)
+	} else {
+		f.replay[f.next] = ev
+		f.next = (f.next + 1) % replayCount
+	}
+	for id, subscriber := range f.connections {
+		select {
+		case subscriber.events <- ev:
+		default:
+			f.disconnect(id)
+		}
+	}
+	notify := h.observers[kind]
+	h.mu.Unlock()
+	for _, observer := range notify {
+		observer(account, value)
+	}
+	return nil
+}
+
+func (h *Hub) Subscribe(account int64, session, lastID string) ([]Event, <-chan Event, <-chan struct{}, func()) {
+	id := rand.Text()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	s := &subscription{session: session, events: make(chan Event, replayCount), done: make(chan struct{})}
+	if h.closed {
+		close(s.done)
+		return nil, s.events, s.done, func() {}
+	}
+	f := h.account(account)
+	f.connections[id] = s
+	return f.after(lastID), s.events, s.done, func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		f.disconnect(id)
+	}
+}
+
+func (h *Hub) HasConnections(account int64) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	f := h.feeds[account]
+	return !h.closed && f != nil && len(f.connections) > 0
+}
+
+func (h *Hub) Disconnect(session string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, f := range h.feeds {
+		for id, s := range f.connections {
+			if s.session == session {
+				f.disconnect(id)
+			}
+		}
+	}
+}
+
+func (h *Hub) Close() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.closed = true
+	for _, f := range h.feeds {
+		for id := range f.connections {
+			f.disconnect(id)
+		}
+	}
+}
+
+func (h *Hub) DisconnectAccount(account int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if f := h.feeds[account]; f != nil {
+		for id := range f.connections {
+			f.disconnect(id)
+		}
+	}
+}

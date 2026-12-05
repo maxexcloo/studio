@@ -1,0 +1,97 @@
+package radiance
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Client struct {
+	url, key string
+	http     *http.Client
+}
+
+func New(origin, key string) *Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = 2 * time.Minute
+	return &Client{
+		url: strings.TrimRight(origin, "/"), key: key,
+		http: &http.Client{
+			Transport:     transport,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}
+}
+
+type HTTPError struct {
+	Status  int
+	Message string
+}
+
+func (e *HTTPError) Error() string {
+	return fmt.Sprintf("Radiance returned HTTP %d: %s", e.Status, e.Message)
+}
+
+func Temporary(err error) bool {
+	var response *HTTPError
+	return !errors.As(err, &response) || response.Status == 429 || response.Status >= 500
+}
+
+type errorBody struct {
+	Error struct {
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+func (c *Client) request(ctx context.Context, method, path string, payload []byte) (io.ReadCloser, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.url+path, bytes.NewReader(payload))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.key)
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		defer res.Body.Close()
+		var body errorBody
+		_ = json.NewDecoder(io.LimitReader(res.Body, 16<<10)).Decode(&body)
+		return nil, &HTTPError{Status: res.StatusCode, Message: body.Error.Message}
+	}
+	return res.Body, nil
+}
+
+func (c *Client) json(ctx context.Context, method, path string, payload []byte, target any) error {
+	body, err := c.request(ctx, method, path, payload)
+	if err != nil {
+		return err
+	}
+	defer body.Close()
+	return json.NewDecoder(io.LimitReader(body, 8<<20)).Decode(target)
+}
+
+func (c *Client) Models(ctx context.Context) (json.RawMessage, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	var models json.RawMessage
+	err := c.json(ctx, http.MethodGet, "/v1/models", nil, &models)
+	return models, err
+}
+
+func Size(value string) (int, int) {
+	width, height, _ := strings.Cut(value, "x")
+	w, _ := strconv.Atoi(width)
+	h, _ := strconv.Atoi(height)
+	return w, h
+}

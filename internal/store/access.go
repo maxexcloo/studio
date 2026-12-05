@@ -1,0 +1,151 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"slices"
+)
+
+const Administrator = "administrator"
+const User = "user"
+
+var ErrForbidden = errors.New("administrator access required")
+var ErrAccountConflict = errors.New("account or group conflicts with existing access settings")
+
+var features = []string{"characters", "cloudModels", "dream", "loras", "promptAssistant", "uncensoredModels"}
+
+type Group struct {
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Models    []string        `json:"models"`
+	AllModels bool            `json:"allModels"`
+	Features  map[string]bool `json:"features"`
+}
+
+type Access struct {
+	AllModels bool            `json:"allModels"`
+	Models    []string        `json:"models"`
+	Features  map[string]bool `json:"features"`
+}
+
+func (a Account) AllowsModel(model string) bool {
+	return a.Access.AllModels || slices.Contains(a.Access.Models, model)
+}
+
+const accountFields = `a.id,a.name,a.role,a.group_id,g.all_models,g.models,g.features,a.feature_off,a.subject='local'`
+const enabledAccount = `a.disabled=0 AND a.deleted=0 AND (a.role='administrator' OR g.id IS NOT NULL)`
+
+func scanAccount(row scanner) (Account, error) {
+	var a Account
+	var models, granted, off *string
+	var all *bool
+	err := row.Scan(&a.ID, &a.Name, &a.Role, &a.GroupID, &all, &models, &granted, &off, &a.Local)
+	if err != nil {
+		return a, err
+	}
+	a.Access.Models = []string{}
+	a.Access.Features = make(map[string]bool, len(features))
+	group, narrowed := map[string]bool{}, map[string]bool{}
+	if off != nil {
+		if err := json.Unmarshal([]byte(*off), &narrowed); err != nil {
+			return a, err
+		}
+	}
+	if granted != nil {
+		if err := json.Unmarshal([]byte(*granted), &group); err != nil {
+			return a, err
+		}
+	}
+	if models != nil && *models != "null" {
+		if err := json.Unmarshal([]byte(*models), &a.Access.Models); err != nil {
+			return a, err
+		}
+	}
+	admin := a.Role == Administrator
+	a.Access.AllModels = admin || (all != nil && *all)
+	for _, key := range features {
+		a.Access.Features[key] = (admin || group[key]) && !narrowed[key]
+	}
+	return a, nil
+}
+
+func fetchAccount(ctx context.Context, tx *sql.Tx, id int64) (Account, error) {
+	return scanAccount(tx.QueryRowContext(ctx, "SELECT "+accountFields+
+		" FROM accounts a LEFT JOIN account_groups g ON g.id=a.group_id WHERE a.id=? AND "+enabledAccount, id))
+}
+
+func requireAdmin(ctx context.Context, tx *sql.Tx, actor int64) error {
+	var allowed bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE id=? AND role='administrator' AND disabled=0 AND deleted=0)`, actor).Scan(&allowed)
+	if err == nil && !allowed {
+		return ErrForbidden
+	}
+	return err
+}
+
+func (s *Store) SignIn(ctx context.Context, subject, name string, bootstrap bool) (Account, error) {
+	var account Account
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		var id int64
+		err := tx.QueryRowContext(ctx, `INSERT INTO accounts(subject,name,role,group_id)
+			VALUES (?,?,CASE WHEN ? THEN 'administrator' ELSE 'user' END,(SELECT group_id FROM account_defaults))
+			ON CONFLICT(subject) DO UPDATE SET subject=excluded.subject WHERE accounts.deleted=0 AND accounts.disabled=0
+			RETURNING id`, subject, name, subject == "local").Scan(&id)
+		if err != nil {
+			return err
+		}
+		if bootstrap {
+			if _, err := tx.ExecContext(ctx, `UPDATE accounts SET role='administrator',group_id=NULL WHERE id=?
+				AND NOT EXISTS(SELECT 1 FROM accounts WHERE role='administrator' AND disabled=0 AND deleted=0
+				AND subject<>'local' AND subject NOT LIKE 'legacy:%')`, id); err != nil {
+				return err
+			}
+		}
+		account, err = fetchAccount(ctx, tx, id)
+		return err
+	})
+	return account, err
+}
+
+func (s *Store) SetPersonalFeatures(ctx context.Context, id int64, off map[string]bool) (Account, error) {
+	var a Account
+	data, err := json.Marshal(off)
+	if err != nil {
+		return a, err
+	}
+	err = s.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE accounts SET feature_off=? WHERE id=?", string(data), id); err != nil {
+			return err
+		}
+		var err error
+		a, err = fetchAccount(ctx, tx, id)
+		return err
+	})
+	return a, err
+}
+
+var ErrModelAccess = errors.New("your account does not have access to this model")
+
+func (s *Store) CheckModel(ctx context.Context, a Account, model string) error {
+	if !a.AllowsModel(model) {
+		return ErrModelAccess
+	}
+	if a.Access.Features["uncensoredModels"] {
+		return nil
+	}
+	restricted, err := s.RestrictedModel(ctx, model)
+	if err != nil {
+		return err
+	}
+	if restricted {
+		return ErrModelAccess
+	}
+	return nil
+}
+
+func (s *Store) EnabledAccount(ctx context.Context, id int64) (Account, error) {
+	return scanAccount(s.read.QueryRowContext(ctx, "SELECT "+accountFields+
+		" FROM accounts a LEFT JOIN account_groups g ON g.id=a.group_id WHERE a.id=? AND "+enabledAccount, id))
+}

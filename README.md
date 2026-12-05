@@ -1,38 +1,27 @@
 # Studio
 
-Studio is a workspace for generating and refining images and videos with ComfyUI, Radiance or cloud providers. Chat clients can use the same workspace through MCP.
+Studio is a workspace for generating and refining images and videos with [Radiance](https://github.com/maxexcloo/radiance). It is a single Go binary with its web app embedded.
 
-## Run With Docker
+## Run
 
-On Linux with Docker Engine and an amd64 host, start a local Studio with a named volume.
+Copy [`config/studio.example.yaml`](config/studio.example.yaml), point `radiance.url` at your Radiance server and set `STUDIO_CONFIG` to the copy. Secrets are read from the environment variables the file names.
+
+Build the web app first so the image embeds it rather than a placeholder page.
 
 ```sh
-docker run -d --name studio --restart unless-stopped --network host -e HOST=127.0.0.1 -v studio-data:/data ghcr.io/maxexcloo/studio:latest
+npm --prefix web ci && npm --prefix web run build
+docker build -t studio .
+docker run -d --name studio -p 127.0.0.1:8787:8787 -e STUDIO_CONFIG=/etc/studio/studio.yaml -e RADIANCE_API_KEY -v "$PWD/studio.yaml:/etc/studio/studio.yaml:ro" -v studio-data:/data studio
 ```
 
-Open <http://127.0.0.1:8787>. Studio runs on your computer and stores its media and settings in `studio-data`. To generate, [connect a worker](CONFIGURATION.md#workers) or [configure a cloud provider](CONFIGURATION.md#cloud-models). For network access, set up [accounts and HTTPS](CONFIGURATION.md#accounts--single-sign-on). Without host networking, such as on Docker Desktop, [create an administrator in the container](CONFIGURATION.md#docker).
-
-[Configuration](CONFIGURATION.md) · [Docker Compose](CONFIGURATION.md#docker) · [Kubernetes](CONFIGURATION.md#kubernetes) · [Radiance](CONFIGURATION.md#radiance) · [LibreChat & Open WebUI](CONFIGURATION.md#mcp--chat-gateway) · [Sample Profiles](config/profiles/) · [Releases](https://github.com/maxexcloo/studio/releases)
-
-| Gallery                                          | Viewer                                                           |
-| ------------------------------------------------ | ---------------------------------------------------------------- |
-| ![Sample image gallery](screenshots/gallery.png) | ![Sample viewer with generation actions](screenshots/viewer.png) |
-
-Screenshots use demo data and [Unsplash photographs](https://unsplash.com/license).
+[`config/compose.yaml`](config/compose.yaml) runs Radiance and Studio side by side.
 
 ## Development
 
-Install the [Node version in package.json](package.json) and use [Mise](https://mise.jdx.dev/).
+Use [Mise](https://mise.jdx.dev/): `mise run setup`, then `mise run check` for the Go and web checks and `mise run build` for a binary with the web app. [`web/README.md`](web/README.md) covers the web app and its client contract.
 
-```sh
-mise run setup
-mise run dev
-```
-
-Open the address printed by the development server. Use `mise run dev:demo` for a preview with sample data and no GPU. Run `mise run test` for the app tests. The full `mise run check` needs the shared Mise tasks configured in [CI](.github/workflows/container.yaml).
-
-Without Mise, install FFmpeg, run `npm ci` and start `node dev.ts --demo`.
+The app that runs at studio.excloo.com until Studio replaces it lives on the [`legacy`](https://github.com/maxexcloo/studio/tree/legacy) branch.
 
 ## Credits & Licence
 
-Studio is a hard fork of [HEISS UI](https://github.com/tristmeister/HEISS-UI), based on [J-AI Studio](https://github.com/jasperdevs/J-AI-Studio). Studio is licensed under [AGPL-3.0](LICENSE). The HEISS UI and J-AI Studio code, and the MantineHub theme adapted from RubixCube Innovations, keep their MIT copyright and licence notices in [NOTICE](NOTICE).
+Studio began as a hard fork of [HEISS UI](https://github.com/tristmeister/HEISS-UI), based on [J-AI Studio](https://github.com/jasperdevs/J-AI-Studio). Studio is licensed under [AGPL-3.0](LICENSE). The MIT copyright and licence notices for HEISS UI, J-AI Studio and the MantineHub theme are kept in [NOTICE](NOTICE).

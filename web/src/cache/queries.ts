@@ -1,0 +1,110 @@
+// Query keys and options for the core routes. Events keep these fresh, so none goes stale on a
+// timer; each root key is owned by one event handler in cache/events.ts.
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+
+import { api } from "../api/client.ts";
+import type { StudioRoutes } from "../api/types.gen.ts";
+
+export type MediaFilter = Omit<StudioRoutes["GET /api/media"]["query"], "cursor" | "limit">;
+export type Page<T> = { items: T[] | null; nextCursor?: string };
+
+export const keys = {
+  admin: ["admin"],
+  item: (id: number) => ["item", id],
+  job: (id: number) => ["job", id],
+  jobs: ["jobs"],
+  me: ["me"],
+  media: (filter: MediaFilter) => ["media", filter],
+  mediaLists: ["media"],
+  models: ["models"],
+  notifications: ["notifications"],
+  previews: ["previews"],
+  pushDevices: ["push-devices"],
+  sets: ["sets"],
+  shares: (id: number) => ["item", id, "shares"],
+  versions: (id: number) => ["item", id, "versions"],
+  views: ["views"],
+} as const;
+
+const nextCursor = <T>(page: Page<T>) => page.nextCursor;
+
+export const queries = {
+  admin: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/admin", { signal }),
+      queryKey: keys.admin,
+    }),
+  item: (id: number) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/media/{id}", { params: { id: String(id) }, signal }),
+      queryKey: keys.item(id),
+    }),
+  job: (id: number) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/jobs/{id}", { params: { id: String(id) }, signal }),
+      queryKey: keys.job(id),
+    }),
+  jobs: () =>
+    infiniteQueryOptions({
+      getNextPageParam: nextCursor,
+      initialPageParam: undefined as string | undefined,
+      queryFn: ({ pageParam, signal }) =>
+        api.request("GET /api/jobs", { query: { cursor: pageParam }, signal }),
+      queryKey: keys.jobs,
+    }),
+  me: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/me", { signal }),
+      queryKey: keys.me,
+    }),
+  media: (filter: MediaFilter) =>
+    infiniteQueryOptions({
+      getNextPageParam: nextCursor,
+      initialPageParam: undefined as string | undefined,
+      queryFn: ({ pageParam, signal }) =>
+        api.request("GET /api/media", { query: { ...filter, cursor: pageParam }, signal }),
+      queryKey: keys.media(filter),
+    }),
+  models: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/models", { signal }),
+      queryKey: keys.models,
+    }),
+  notifications: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/settings/notifications", { signal }),
+      queryKey: keys.notifications,
+    }),
+  pushDevices: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/push/subscriptions", { signal }),
+      queryKey: keys.pushDevices,
+    }),
+  sets: () =>
+    infiniteQueryOptions({
+      getNextPageParam: nextCursor,
+      initialPageParam: undefined as string | undefined,
+      queryFn: ({ pageParam, signal }) =>
+        api.request("GET /api/sets", { query: { cursor: pageParam }, signal }),
+      queryKey: keys.sets,
+    }),
+  shares: (id: number) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/media/{id}/shares", { params: { id: String(id) }, signal }),
+      queryKey: keys.shares(id),
+    }),
+  versions: (id: number) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/media/{id}/versions", { params: { id: String(id) }, signal }),
+      queryKey: keys.versions(id),
+    }),
+  views: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/gallery/views", { signal }),
+      queryKey: keys.views,
+    }),
+};

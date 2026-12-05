@@ -2,13 +2,16 @@
 /.aws/
 /.codex/
 /.orca/
+/.studio-ci/
+/studio
 data/
 dist/
 node_modules/
 # Internal docs, design notes and anything else not meant for the public repo.
 /private/
-/test-results/
 *.log
 *.tsbuildinfo
+studio-vapid.json
+.studio-vapid-*
 .env
 .env.*

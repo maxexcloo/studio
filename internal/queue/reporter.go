@@ -1,0 +1,69 @@
+package queue
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/maxexcloo/studio/internal/media"
+)
+
+type Reporter struct {
+	queue *Queue
+	run   *run
+	batch *media.Batch
+}
+
+func (r *Reporter) Progress(progress int) error {
+	q := r.queue
+	r.run.mu.Lock()
+	defer r.run.mu.Unlock()
+	job := r.run.job
+	progress = min(progress, 99)
+	if job.Status != "running" || r.run.finishing || progress <= job.Progress {
+		return nil
+	}
+	job.Progress = progress
+	return q.update(r.run, job, "job.progress")
+}
+
+func (r *Reporter) Partial(index, step int, preview Preview) {
+	r.run.mu.Lock()
+	defer r.run.mu.Unlock()
+	job := r.run.job
+	if job.Status != "running" || r.run.finishing {
+		return
+	}
+	if r.run.previews == nil {
+		r.run.previews = make(map[int]Preview)
+	}
+	r.run.previews[index] = preview
+	r.queue.hub.Publish(job.AccountID, "job.partial", struct {
+		Index int    `json:"index"`
+		Step  int    `json:"step"`
+		URL   string `json:"url"`
+	}{index, step, fmt.Sprintf("/api/jobs/%d/previews/%d", job.ID, index)})
+}
+
+// Submit lets an in-flight request return a cancellable ID even if the user cancels.
+func (r *Reporter) Submit(start func(context.Context) (string, error)) (string, error) {
+	q := r.queue
+	r.run.mu.Lock()
+	cancelled := r.run.job.Status == "cancelling"
+	r.run.mu.Unlock()
+	if cancelled {
+		return "", context.Canceled
+	}
+	id, err := start(q.ctx)
+	if err != nil {
+		return "", err
+	}
+	r.run.mu.Lock()
+	defer r.run.mu.Unlock()
+	job := r.run.job
+	job.RadianceID = id
+	return id, q.update(r.run, job, "")
+}
+
+func (r *Reporter) Save(ctx context.Context, input media.Input) error {
+	return r.batch.Add(ctx, input)
+}

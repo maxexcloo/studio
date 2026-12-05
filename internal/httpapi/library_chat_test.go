@@ -1,0 +1,265 @@
+package httpapi_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat"
+	"github.com/maxexcloo/studio/internal/plugins/library"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func libraryStudio(t *testing.T, url string) fixture {
+	t.Helper()
+	return pluginStudio(t, url, map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}},
+		map[string]config.Plugin{"chat": {Enabled: true}, "library": {Enabled: true}})
+}
+
+func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin, flags map[string]config.Plugin) fixture {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authn, err := auth.New(ctx, db, config.Auth{Mode: "single-user"}, "http://localhost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := radiance.New(url, "fake-secret")
+	jobsProviders := queue.RadianceProviders(client, time.Second)
+	jobs := queue.New(ctx, db, files, hub, jobsProviders)
+	server := httptest.NewUnstartedServer(nil)
+	origin := "http://" + server.Listener.Addr().String()
+	enabled, err := plugin.Load(ctx, registered, flags, plugin.Services{Store: db, Radiance: client, Queue: jobs, Media: files, PublicURL: origin}, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs.SetDefaults(enabled["library"].Defaults)
+	plugin.AddProviders(jobsProviders, enabled)
+	var tasks sync.WaitGroup
+	for _, part := range enabled {
+		for _, task := range part.Tasks {
+			tasks.Go(func() { task(ctx) })
+		}
+	}
+	t.Cleanup(func() { cancel(); tasks.Wait(); jobs.Wait() })
+	server.Config.Handler = httpapi.API{DB: db, Auth: authn, Events: hub, Media: files, Queue: jobs, Radiance: client, Plugins: enabled, PublicURL: origin}.Handler()
+	server.Start()
+	t.Cleanup(func() { server.CloseClientConnections(); server.Close() })
+	jar, _ := cookiejar.New(nil)
+	f := fixture{url: server.URL, client: &http.Client{Jar: jar, Timeout: 8 * time.Second}, db: db, files: files}
+	request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
+	return f
+}
+
+type libraryItem struct {
+	ID, Name string
+	Version  int64
+}
+
+func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			io.WriteString(w, `{"data":[{"id":"qwen-image-2.1-iq8r","capabilities":{"image_generation":true}}]}`)
+		case "GET /v1/loras":
+			if r.URL.Query().Get("model") != "qwen-image-2.1-iq8r" {
+				http.Error(w, "model missing", 400)
+				return
+			}
+			io.WriteString(w, `{"data":[{"id":"fixture-adapter"}]}`)
+		case "POST /v1/loras/validate":
+			var args struct {
+				Model string
+				LoRAs []string
+			}
+			if json.NewDecoder(r.Body).Decode(&args) != nil || len(args.LoRAs) != 1 || args.Model != "qwen-image-2.1-iq8r" {
+				http.Error(w, "bad adapter request", 400)
+				return
+			}
+			io.WriteString(w, `{"compatibility":"compatible"}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	f := libraryStudio(t, upstream.URL)
+	base := "/api/plugins/library"
+	type modelList struct {
+		Data []struct{ Preset *libraryItem }
+	}
+	models := readJSON[modelList](t, request(t, f, "GET", base+"/models", "", nil, 200))
+	if len(models.Data) != 1 || models.Data[0].Preset == nil || models.Data[0].Preset.Version != 1 {
+		t.Fatal("model preset not seeded")
+	}
+	target := base + "/items/models/qwen-image-2.1-iq8r"
+	edit := `{"version":1,"name":"Updated Model","data":{"kind":"image","defaults":{"size":"512x512","num_inference_steps":18}}}`
+	ev := stream(t, f, "")
+	saved := readJSON[libraryItem](t, request(t, f, "PUT", target, edit, nil, 200))
+	if saved.Version != 2 {
+		t.Fatal("version did not increase")
+	}
+	eventOf(t, ev, "library.item.saved")
+	request(t, f, "PUT", target, edit, nil, 409).Body.Close()
+	p := readJSON[struct{ ID string }](t, request(t, f, "POST", base+"/proposals", `{"kind":"templates","id":"scene","name":"Forest Scene","data":{"instruction":"Describe the setting."}}`, nil, 201))
+	request(t, f, "POST", base+"/proposals/"+p.ID+"/decision", `{"version":1,"decision":"accept"}`, nil, 200).Body.Close()
+	request(t, f, "POST", base+"/proposals/"+p.ID+"/decision", `{"version":1,"decision":"decline"}`, nil, 409).Body.Close()
+	list := readJSON[pages[libraryItem]](t, request(t, f, "GET", base+"/items/templates?q=Forest", "", nil, 200))
+	if len(list.Items) != 1 || list.Items[0].ID != "scene" {
+		t.Fatalf("proposal created wrong result: %+v", list.Items)
+	}
+	request(t, f, "DELETE", base+"/items/templates/scene?version=1", "", nil, 204).Body.Close()
+	request(t, f, "GET", base+"/loras?model=qwen-image-2.1-iq8r", "", nil, 200).Body.Close()
+	request(t, f, "PUT", base+"/items/presets/crisp", `{"name":"Crisp","data":{"model":"qwen-image-2.1-iq8r","settings":{"size":"384x384"}}}`, nil, 201).Body.Close()
+	withPresets := readJSON[struct {
+		Data []struct{ Presets []libraryItem }
+	}](t, request(t, f, "GET", base+"/models", "", nil, 200))
+	if len(withPresets.Data) != 1 || len(withPresets.Data[0].Presets) != 1 {
+		t.Fatal("model presets were not merged")
+	}
+	check := readJSON[struct{ Compatibility string }](t, request(t, f, "POST", base+"/loras/validate", `{"model":"qwen-image-2.1-iq8r","loras":["fixture-adapter"]}`, nil, 200))
+	if check.Compatibility != "compatible" {
+		t.Fatal("adapter validation was not forwarded")
+	}
+	request(t, f, "PUT", base+"/items/models/aaa-fixture", `{"name":"Restricted","uncensored":true,"data":{"kind":"image"}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
+	visible := readJSON[pages[libraryItem]](t, request(t, f, "GET", base+"/items/models?limit=1", "", nil, 200))
+	if len(visible.Items) != 1 || visible.Items[0].ID != "qwen-image-2.1-iq8r" || visible.NextCursor != "" {
+		t.Fatalf("model pagination exposed a restricted preset or cursor: %+v", visible)
+	}
+}
+
+func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
+	fakeFFmpeg(t)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			io.WriteString(w, `{"data":[{"id":"chat-fixture","capabilities":{"chat":true,"tools":true}},{"id":"qwen-image-2.1-iq8r","capabilities":{"image_generation":true}}]}`)
+		case "/v1/chat/completions":
+			var body struct {
+				Messages []radiance.ChatMessage
+				Tools    []radiance.ChatTool
+				Stream   bool
+			}
+			if json.NewDecoder(r.Body).Decode(&body) != nil || len(body.Messages) < 2 || !body.Stream {
+				http.Error(w, "invalid chat", 400)
+				return
+			}
+			last := body.Messages[len(body.Messages)-1]
+			writeChunk := func(s string) { fmt.Fprintf(w, "data: %s\n\n", s) }
+			w.Header().Set("Content-Type", "text/event-stream")
+			switch {
+			case last.Role == "tool" && strings.Contains(last.Content, "/api/jobs/"):
+				writeChunk(`{"choices":[{"delta":{"content":"Queued the image."},"finish_reason":null}]}`)
+				writeChunk(`{"choices":[{"delta":{},"finish_reason":"stop"}]}`)
+			case last.Content == "rewrite this":
+				writeChunk(`{"choices":[{"delta":{"content":"A clear prompt."},"finish_reason":"stop"}]}`)
+			case last.Content == "make an image":
+				generation := false
+				for _, tool := range body.Tools {
+					generation = generation || tool.Function.Name == "generate"
+				}
+				if !generation {
+					http.Error(w, "generation unavailable", 400)
+					return
+				}
+				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call1","type":"function","function":{"name":"generate","arguments":"{\"kind\":\"image\",\"model\":\"qwen-image-2.1-iq8r\","}}]}}]}`)
+				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"prompt\":\"A gum tree\"}"}}]},"finish_reason":"tool_calls"}]}`)
+			default:
+				for _, tool := range body.Tools {
+					if tool.Function.Name == "generate" || tool.Function.Name == "remix" {
+						http.Error(w, "generation offered without consent", 400)
+						return
+					}
+				}
+				writeChunk(`{"choices":[{"delta":{"content":"Ready."},"finish_reason":"stop"}]}`)
+			}
+			writeChunk("[DONE]")
+		case "/v1/images/generations":
+			var body struct {
+				Size  string
+				Steps int `json:"num_inference_steps"`
+			}
+			if json.NewDecoder(r.Body).Decode(&body) != nil || body.Size != "1024x1024" || body.Steps != 28 {
+				http.Error(w, "missing Library defaults", 400)
+				return
+			}
+			fmt.Fprintf(w, "data: {\"type\":\"image_generation.completed\",\"b64_json\":%q,\"size\":\"1x1\",\"output_format\":\"png\"}\n\n", png)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	f := libraryStudio(t, upstream.URL)
+	base := "/api/plugins/chat"
+	type modelList struct{ Data []struct{ ID string } }
+	models := readJSON[modelList](t, request(t, f, "GET", base+"/models", "", nil, 200))
+	if len(models.Data) != 1 || models.Data[0].ID != "chat-fixture" {
+		t.Fatalf("wrong chat models: %+v", models)
+	}
+	conversation := readJSON[struct{ ID string }](t, request(t, f, "POST", base+"/conversations", `{"title":"Fixture","model":"chat-fixture"}`, nil, 201))
+	path := base + "/conversations/" + conversation.ID
+	ev := stream(t, f, "")
+	request(t, f, "POST", path+"/messages", `{"content":"hello"}`, nil, 202).Body.Close()
+	turn := eventOf(t, ev, "chat.turn")
+	checkpoint := turn.id
+	if !strings.Contains(string(turn.data), `"status":"idle"`) {
+		t.Fatalf("turn failed: %s", turn.data)
+	}
+	request(t, f, "POST", path+"/messages", `{"content":"make an image","allowGeneration":true}`, nil, 202).Body.Close()
+	delta := eventOf(t, ev, "chat.delta")
+	if !strings.Contains(string(delta.data), "Queued the image.") {
+		t.Fatalf("unexpected chat delta: %s", delta.data)
+	}
+	turn = eventOf(t, ev, "chat.turn")
+	if !strings.Contains(string(turn.data), `"status":"idle"`) {
+		t.Fatalf("turn failed: %s", turn.data)
+	}
+	history := readJSON[struct{ Messages []radiance.ChatMessage }](t, request(t, f, "GET", path, "", nil, 200))
+	if len(history.Messages) != 6 || history.Messages[4].Role != "tool" || history.Messages[4].ToolCallID != "call1" {
+		t.Fatalf("unexpected history: %+v", history.Messages)
+	}
+	// Replay from before generation so a fast job completion is visible even if it arrived first.
+	replay := stream(t, f, checkpoint)
+	eventOf(t, replay, "job.done")
+	tools := readJSON[map[string]radiance.ToolDefinition](t, request(t, f, "GET", base+"/tools", "", nil, 200))
+	for _, name := range []string{"generate", "job_status", "search_media", "get_media", "remix", "library_lookup", "rewrite_prompt", "suggest_prompt"} {
+		if tools[name].Name != name {
+			t.Fatalf("missing %s in catalogue: %+v", name, tools)
+		}
+	}
+	if len(tools) != 8 {
+		t.Fatalf("unexpected tool catalogue: %+v", tools)
+	}
+	written := readJSON[map[string]string](t, request(t, f, "POST", base+"/tools/rewrite_prompt", `{"model":"chat-fixture","prompt":"rewrite this"}`, nil, 200))
+	if written["text"] != "A clear prompt." {
+		t.Fatalf("prompt assistant response: %+v", written)
+	}
+}

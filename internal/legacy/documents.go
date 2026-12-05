@@ -1,0 +1,113 @@
+package legacy
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+type rawRecord struct {
+	key, kind string
+	owner     *int64
+	value     string
+}
+
+func (i *importer) documents(ctx context.Context) error {
+	rows, err := i.source.db.QueryContext(ctx, `SELECT name,value FROM studio_documents WHERE
+		name LIKE 'preferences:%' OR name LIKE 'dream:%' OR name LIKE 'taste:%' ORDER BY name`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name, value string
+		if err := rows.Scan(&name, &value); err != nil {
+			return err
+		}
+		kind, id, _ := strings.Cut(name, ":")
+		owner, known := i.owners[id]
+		if kind != "preferences" {
+			i.stats.History++
+			if !i.dry {
+				var key *int64
+				if known {
+					key = &owner
+				}
+				i.history = append(i.history, rawRecord{name, kind, key, value})
+			}
+			continue
+		}
+		if !known {
+			continue
+		}
+		var preferences struct {
+			LoRAs            *bool
+			UncensoredModels *bool
+			GalleryViews     []struct {
+				ID, Name, Search, Sort string
+				Filters                json.RawMessage
+			}
+		}
+		if err := json.Unmarshal([]byte(value), &preferences); err != nil {
+			return err
+		}
+		if !i.dry && (preferences.LoRAs != nil || preferences.UncensoredModels != nil) {
+			off := map[string]bool{}
+			if preferences.LoRAs != nil {
+				off["loras"] = !*preferences.LoRAs
+			}
+			if preferences.UncensoredModels != nil {
+				off["uncensoredModels"] = !*preferences.UncensoredModels
+			}
+			if err := i.importPreferences(ctx, owner, off); err != nil {
+				return err
+			}
+		}
+		for _, view := range preferences.GalleryViews {
+			if view.ID == "" || strings.TrimSpace(view.Name) == "" {
+				continue
+			}
+			i.stats.Views++
+			if i.dry {
+				continue
+			}
+			var filter struct {
+				store.GalleryFilter
+				Legacy     json.RawMessage `json:"legacy"`
+				LegacySort string          `json:"legacySort"`
+			}
+			filter.Search = view.Search
+			filter.Legacy, filter.LegacySort = view.Filters, view.Sort
+			if view.Sort == "oldest" || view.Sort == "newest" {
+				filter.Sort = view.Sort
+			}
+			var old struct {
+				Models []string `json:"model"`
+				Rating string
+				Kind   string
+			}
+			_ = json.Unmarshal(view.Filters, &old)
+			filter.Models = old.Models
+			filter.Kind = old.Kind
+			if old.Rating == "liked" {
+				filter.Verdict = "like"
+			}
+			if old.Rating == "disliked" {
+				filter.Verdict = "dislike"
+			}
+			if old.Rating == "unrated" {
+				filter.Verdict = "neutral"
+			}
+			data, err := json.Marshal(filter)
+			if err != nil {
+				return err
+			}
+			if err := i.db.PutView(ctx, owner, store.View{ID: "legacy:" + view.ID, Name: view.Name, Filters: data}); err != nil {
+				return err
+			}
+		}
+	}
+	return rows.Err()
+}

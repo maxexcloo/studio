@@ -1,0 +1,184 @@
+package push
+
+import (
+	"context"
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func testSubscription(t *testing.T, id string) store.PushSubscription {
+	t.Helper()
+	key, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := SubscribeRequest{DeviceID: id, Label: "iPhone", Subscription: BrowserSubscription{
+		Endpoint: "https://web.push.apple.com/" + id, Keys: BrowserKeys{
+			Auth:   base64.RawURLEncoding.EncodeToString(make([]byte, 16)),
+			P256DH: base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()),
+		},
+	}}
+	sub, err := req.Record()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sub
+}
+
+func TestBackgroundDeliveryAndPreferences(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	owner, err := db.SignIn(ctx, "owner", "Owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := db.SignIn(ctx, "other", "Other", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub := testSubscription(t, "fixture-phone")
+	if _, err = db.SavePushSubscription(ctx, owner.ID, sub); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.SavePushSubscription(ctx, other.ID, testSubscription(t, "fixture-other")); err != nil {
+		t.Fatal(err)
+	}
+	hub := events.New()
+	var sent []Notification
+	status := http.StatusCreated
+	s, err := New(dir, "https://studio.example", db, hub, func(_ context.Context, device store.PushSubscription, msg Notification) (int, error) {
+		if device.ID != sub.ID {
+			t.Fatalf("delivery crossed accounts: %s", device.ID)
+		}
+		sent = append(sent, msg)
+		return status, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	publish := func(kind string, v any) {
+		t.Helper()
+		if err := hub.Publish(owner.ID, kind, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	flush := func() {
+		t.Helper()
+		select {
+		case item := <-s.pending:
+			s.deliver(ctx, item)
+		default:
+			t.Fatal("expected a queued notification")
+		}
+	}
+	empty := func() {
+		t.Helper()
+		select {
+		case item := <-s.pending:
+			t.Fatalf("unexpected queued notification: %+v", item)
+		default:
+		}
+	}
+	job := store.Job{ID: 20, ResultIDs: []int64{90}}
+	publish("job.done", job)
+	flush()
+	if len(sent) != 0 {
+		t.Fatal("notifications should be off for a new account")
+	}
+	prefs := store.PushPreferences{JobDone: true, JobFailed: true, DreamQuota: true, DreamPaused: true}
+	if err = db.SetPushPreferences(ctx, owner.ID, prefs); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _, unsubscribe := hub.Subscribe(owner.ID, "fixture-live", "")
+	publish("job.done", job)
+	empty()
+	unsubscribe()
+	_, _, _, disconnectOther := hub.Subscribe(other.ID, "other-live", "")
+	defer disconnectOther()
+	publish("job.done", job)
+	flush()
+	if len(sent) != 1 || sent[0].URL != "/jobs/20" || sent[0].ThumbnailURL != "/api/media/90/thumb" {
+		t.Fatalf("bad job notification: %+v", sent)
+	}
+	publish("job.failed", job)
+	flush()
+	if len(sent) != 2 || sent[1].ThumbnailURL != "" || sent[1].Title != "Generation failed" {
+		t.Fatalf("bad failure notification: %+v", sent)
+	}
+	for _, state := range []string{"quota_reached", "paused"} {
+		publish("dream.state", struct {
+			Status string `json:"status"`
+		}{state})
+		flush()
+		publish("dream.state", map[string]string{"status": state})
+		empty()
+	}
+	if len(sent) != 4 || sent[2].URL != "/dream" || sent[3].Title != "Dream paused" {
+		t.Fatalf("bad Dream notifications: %+v", sent)
+	}
+	status = http.StatusGone
+	publish("job.done", job)
+	flush()
+	subs, err := db.PushSubscriptions(ctx, owner.ID)
+	if err != nil || len(subs) != 0 {
+		t.Fatalf("gone device retained: %v %v", subs, err)
+	}
+	subs, err = db.PushSubscriptions(ctx, other.ID)
+	if err != nil || len(subs) != 1 {
+		t.Fatalf("other account's device was removed: %v %v", subs, err)
+	}
+}
+
+type clientFunc func(*http.Request) (*http.Response, error)
+
+func (f clientFunc) Do(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestVAPIDKeysPersistAndTransportEncrypts(t *testing.T) {
+	dir := t.TempDir()
+	pair, err := loadKeys(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	persisted, err := loadKeys(dir)
+	if err != nil || pair != persisted {
+		t.Fatalf("VAPID key did not persist: %v", err)
+	}
+	info, err := os.Stat(filepath.Join(dir, "studio-vapid.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("VAPID key file mode %s", info.Mode())
+	}
+
+	send := transport(pair, "https://studio.example", clientFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method != "POST" || r.URL.Host != "web.push.apple.com" || r.Header.Get("Content-Encoding") != "aes128gcm" ||
+			!strings.HasPrefix(r.Header.Get("Authorization"), "vapid t=") || r.Header.Get("TTL") != "600" {
+			t.Fatal("unexpected Web Push request headers")
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil || len(body) < 100 || strings.Contains(string(body), "fixture notification") {
+			t.Fatal("Web Push data was not encrypted")
+		}
+		return &http.Response{StatusCode: http.StatusCreated, Body: http.NoBody}, nil
+	}))
+	status, err := send(t.Context(), testSubscription(t, "fixture-phone"), Notification{Title: "fixture notification", URL: "/jobs/1"})
+	if err != nil || status != http.StatusCreated {
+		t.Fatalf("fake Web Push returned %d %v", status, err)
+	}
+}

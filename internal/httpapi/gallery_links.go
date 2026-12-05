@@ -1,0 +1,115 @@
+package httpapi
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func (a API) views(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	owner := session.Account.ID
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		views, err := a.DB.Views(r.Context(), owner)
+		if lookup(w, err) {
+			send(w, http.StatusOK, views)
+		}
+	case http.MethodDelete:
+		id := r.PathValue("view")
+		if lookup(w, a.DB.DeleteView(r.Context(), owner, id)) {
+			a.Events.Publish(owner, "gallery.view.deleted", map[string]string{"id": id})
+			w.WriteHeader(http.StatusNoContent)
+		}
+	default:
+		var form struct {
+			Name    string
+			Filters store.GalleryFilter
+		}
+		if !decode(w, r, &form) {
+			return
+		}
+		form.Name = strings.TrimSpace(form.Name)
+		if form.Name == "" || len(form.Name) > 80 || !filterValid(form.Filters) {
+			problem(w, http.StatusBadRequest, "Provide a view name and valid filters")
+			return
+		}
+		id := r.PathValue("view")
+		status := http.StatusOK
+		if id == "" {
+			id = rand.Text()
+			status = http.StatusCreated
+		}
+		if len(id) > 128 {
+			problem(w, http.StatusBadRequest, "Invalid view ID")
+			return
+		}
+		raw, err := json.Marshal(form.Filters)
+		if err != nil {
+			internal(w, err)
+			return
+		}
+		view := store.View{ID: id, Name: form.Name, Filters: raw}
+		if lookup(w, a.DB.PutView(r.Context(), owner, view)) {
+			a.Events.Publish(owner, "gallery.view.saved", view)
+			send(w, status, view)
+		}
+	}
+}
+
+func (a API) shares(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	item, ok := id(w, r)
+	if !ok {
+		return
+	}
+	owner := session.Account.ID
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		if _, err := a.DB.Media(r.Context(), owner, item); !lookup(w, err) {
+			return
+		}
+		links, err := a.DB.Shares(r.Context(), owner, item)
+		if lookup(w, err) {
+			send(w, http.StatusOK, links)
+		}
+	case http.MethodPost:
+		link, token, err := a.DB.CreateShare(r.Context(), owner, item)
+		if lookup(w, err) {
+			a.Events.Publish(owner, "media.share.created", map[string]any{"id": link.ID, "mediaId": item})
+			send(w, http.StatusCreated, struct {
+				store.Share
+				URL string `json:"url"`
+			}{link, "/share/" + token})
+		}
+	case http.MethodDelete:
+		key := r.PathValue("share")
+		if lookup(w, a.DB.RevokeShare(r.Context(), owner, item, key)) {
+			a.Events.Publish(owner, "media.share.revoked", map[string]any{"id": key, "mediaId": item})
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}
+}
+
+func (a API) publicShare(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	token := r.PathValue("token")
+	item, err := a.DB.SharedMedia(r.Context(), token)
+	if !lookup(w, err) {
+		return
+	}
+	switch r.PathValue("part") {
+	case "file", "thumb":
+		a.serveMedia(w, r, item, r.PathValue("part") == "thumb", true)
+	case "":
+		base := "/api/shares/" + token
+		send(w, http.StatusOK, map[string]any{
+			"title": item.Title, "kind": item.Kind, "width": item.Width, "height": item.Height, "duration": item.Duration,
+			"mime": item.MIME, "file": base + "/file", "thumbnail": base + "/thumb",
+		})
+	default:
+		problem(w, http.StatusNotFound, "Share route not found")
+	}
+}

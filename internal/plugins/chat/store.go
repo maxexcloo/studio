@@ -1,0 +1,125 @@
+package chat
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/radiance"
+)
+
+type Conversation struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Model     string `json:"model"`
+	Status    string `json:"status"`
+	Error     string `json:"error,omitempty"`
+	Turn      string `json:"turn,omitempty"`
+	UpdatedAt int64  `json:"updatedAt"`
+}
+
+type Message struct {
+	ID   int64  `json:"id"`
+	Turn string `json:"turn"`
+	radiance.ChatMessage
+}
+
+const fields = "id,title,model,status,error,turn,updated_at"
+
+func scan(row interface{ Scan(...any) error }) (Conversation, error) {
+	var c Conversation
+	err := row.Scan(&c.ID, &c.Title, &c.Model, &c.Status, &c.Error, &c.Turn, &c.UpdatedAt)
+	return c, err
+}
+
+func (s *service) lookup(ctx context.Context, account int64, id string) (Conversation, error) {
+	var c Conversation
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		var err error
+		c, err = scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM chat_conversations WHERE account_id=? AND id=?", account, id))
+		return err
+	})
+	return c, err
+}
+
+func (s *service) list(ctx context.Context, account int64, afterTime int64, afterID string, limit int) ([]Conversation, error) {
+	out := []Conversation{}
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT "+fields+` FROM chat_conversations WHERE account_id=? AND (?='' OR (updated_at,id)<(?,?))
+			ORDER BY updated_at DESC,id DESC LIMIT ?`, account, afterID, afterTime, afterID, limit)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			c, err := scan(rows)
+			if err != nil {
+				return err
+			}
+			out = append(out, c)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+func (s *service) records(ctx context.Context, account int64, id string, after int64, history bool) ([]Message, error) {
+	out := []Message{}
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		args := []any{id, account, id}
+		query := `SELECT id,turn,value FROM chat_messages WHERE conversation_id=(SELECT id FROM chat_conversations
+			WHERE account_id=? AND id=?) AND id > ? ORDER BY id LIMIT 101`
+		args = []any{account, id, after}
+		if history {
+			query = `SELECT id,turn,value FROM chat_messages WHERE conversation_id=(SELECT id FROM chat_conversations
+				WHERE account_id=? AND id=?) AND id >= COALESCE((SELECT id FROM chat_messages
+				WHERE conversation_id=? AND role='user' ORDER BY id DESC LIMIT 1 OFFSET 11),0) ORDER BY id`
+			args = []any{account, id, id}
+		}
+		rows, err := tx.QueryContext(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var m Message
+			var raw string
+			if err := rows.Scan(&m.ID, &m.Turn, &raw); err != nil {
+				return err
+			}
+			if err := json.Unmarshal([]byte(raw), &m.ChatMessage); err != nil {
+				return err
+			}
+			out = append(out, m)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...radiance.ChatMessage) ([]Message, error) {
+	out := make([]Message, 0, len(items))
+	for _, item := range items {
+		data, err := json.Marshal(item)
+		if err != nil {
+			return nil, err
+		}
+		m := Message{Turn: c.Turn, ChatMessage: item}
+		err = tx.QueryRowContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,value) VALUES (?,?,?,?)
+			RETURNING id`, c.ID, c.Turn, item.Role, string(data)).Scan(&m.ID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+func (s *service) initial(ctx context.Context) error {
+	return s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE chat_conversations SET status='failed',error='Studio restarted during this reply', updated_at=?
+			WHERE status='running'`, time.Now().UnixMilli())
+		return err
+	})
+}

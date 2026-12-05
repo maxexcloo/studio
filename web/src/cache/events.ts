@@ -1,0 +1,81 @@
+// Applies core account events to the query cache. Each event patches or invalidates only the
+// queries it affects; `reset` (the server could not replay a gap) refetches everything active.
+// Plugin events (prefixed with the plugin ID) go to the plugin's own handlers.
+import type { QueryClient } from "@tanstack/react-query";
+
+import type { StoreView, StudioEvent } from "../api/types.gen.ts";
+import { addPreview, upsertJob } from "./jobs.ts";
+import { patch } from "./lists.ts";
+import { cachedMedia, purgeMedia, upsertMedia } from "./media.ts";
+import { keys } from "./queries.ts";
+
+export function applyEvent(client: QueryClient, event: StudioEvent) {
+  switch (event.type) {
+    case "reset":
+      // Previews exist only as events; running jobs send newer ones.
+      void client.invalidateQueries({
+        predicate: (query) => query.queryKey[0] !== keys.previews[0],
+      });
+      break;
+    case "job.cancelled":
+    case "job.cancelling":
+    case "job.done":
+    case "job.failed":
+    case "job.progress":
+    case "job.queued":
+      upsertJob(client, event.payload);
+      break;
+    case "job.partial":
+      addPreview(client, event.payload);
+      break;
+    case "media.created":
+    case "media.deleted":
+    case "media.restored":
+      upsertMedia(client, event.payload);
+      if (event.payload.setId) void client.invalidateQueries({ queryKey: keys.sets });
+      break;
+    case "media.updated":
+    case "media.verdict":
+      upsertMedia(client, event.payload);
+      break;
+    case "media.purged": {
+      const setId = cachedMedia(client, event.payload.id)?.setId;
+      purgeMedia(client, event.payload.id);
+      if (setId !== "") void client.invalidateQueries({ queryKey: keys.sets });
+      break;
+    }
+    case "media.share.created":
+    case "media.share.revoked":
+      void client.invalidateQueries({ queryKey: keys.shares(event.payload.mediaId) });
+      break;
+    case "gallery.view.saved": {
+      // A new view's place in the list is the server's to decide.
+      const view = event.payload;
+      const views = client.getQueryData<StoreView[] | null>(keys.views);
+      if (views?.some((v) => v.id === view.id)) {
+        patch<StoreView[]>(client, keys.views, (list) =>
+          list.map((v) => (v.id === view.id ? view : v)),
+        );
+      } else {
+        void client.invalidateQueries({ queryKey: keys.views });
+      }
+      break;
+    }
+    case "gallery.view.deleted": {
+      const { id } = event.payload;
+      patch<StoreView[] | null>(
+        client,
+        keys.views,
+        (views) => views?.filter((v) => v.id !== id) ?? null,
+      );
+      break;
+    }
+    case "account.changed":
+    case "group.changed":
+    case "group.default":
+    case "model.policy.changed":
+      for (const queryKey of [keys.me, keys.models, keys.admin])
+        void client.invalidateQueries({ queryKey });
+      break;
+  }
+}

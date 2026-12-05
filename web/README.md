@@ -1,0 +1,26 @@
+# Studio Next Web
+
+The Studio Next web app: a typed client, an event-fed query cache, job lifecycle hooks, web plugins and the PWA layer. `src/index.ts` lists what the UI builds on.
+
+```sh
+npm ci
+npm run dev          # Proxies /api to a Studio on localhost:8787
+npm run check        # Lint and types
+npm test             # Unit tests
+npm run build        # Fails when the entry exceeds 150 KB gzip
+STUDIO_BINARY=/path/to/studio npm run test:server
+```
+
+## Client Contract
+
+Run `go generate ./web` from the repository root after changing a Go handler or event payload. Studio Next CI checks that `web/src/api/types.gen.ts` matches the Go source. Import `StudioRequest<"METHOD /path">` and `StudioResponse<"METHOD /path">` for JSON bodies, or look up the path parameters, query and transport in `StudioRoutes`. Provider-defined JSON is represented by `JSONValue`.
+
+## Account Events
+
+`startSync` opens one authenticated stream on `/api/events` over `fetch`, so every reconnect sends `Last-Event-ID` and the server replays what was missed. `StudioEventMap` maps each event name to its JSON payload. A `reset` event means the server could not replay the gap, so every active query refetches. Heartbeats are SSE comments.
+
+## Web Push
+
+When the user opts in, read `GET /api/push/key` and use its public key with `PushManager.subscribe` as the application server key. Send the browser's subscription JSON, a stable device ID and a label to `POST /api/push/subscriptions`. Use `PUT /api/settings/notifications` to opt into individual notification kinds. To remove a device, call `DELETE /api/push/subscriptions/{id}` and unsubscribe it in the browser.
+
+In the service worker's `push` handler, read the `PushNotification` payload. The deep link and optional thumbnail URL are relative to the Studio origin. Use `notificationclick` to open the deep link in the installed app. Studio attempts Push delivery only when the account has no active SSE stream.

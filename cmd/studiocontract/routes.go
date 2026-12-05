@@ -1,0 +1,359 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"go/ast"
+	"go/constant"
+	"go/types"
+	"regexp"
+	"strings"
+
+	"golang.org/x/tools/go/packages"
+)
+
+type route struct {
+	pattern string
+	source  *packages.Package
+	handler ast.Expr
+}
+
+func (g *generator) routes(pkg *packages.Package) []route {
+	var list []route
+	for _, file := range pkg.Syntax {
+		ast.Inspect(file, func(node ast.Node) bool {
+			switch n := node.(type) {
+			case *ast.CallExpr:
+				if pkg.Name != "httpapi" || name(n.Fun) != "HandleFunc" || len(n.Args) != 2 {
+					return true
+				}
+				if pattern := literal(pkg, n.Args[0]); strings.Contains(pattern, " ") {
+					list = append(list, route{pattern, pkg, n.Args[1]})
+				}
+			case *ast.CompositeLit:
+				t := pkg.TypesInfo.TypeOf(n)
+				if t == nil {
+					return true
+				}
+				fields := members(n)
+				switch t.String() {
+				case module + "/internal/plugin.Route":
+					if fields["Handler"] == nil {
+						return true
+					}
+					pattern := literal(pkg, fields["Method"]) + " /api/plugins/" + pkg.Name + literal(pkg, fields["Path"])
+					list = append(list, route{pattern, pkg, fields["Handler"]})
+				case module + "/internal/plugin.Mount":
+					if fields["Handler"] == nil {
+						return true
+					}
+					pattern := literal(pkg, fields["Pattern"])
+					if !strings.Contains(pattern, " ") {
+						if methods, ok := fields["Methods"].(*ast.CompositeLit); ok && len(methods.Elts) > 0 {
+							for _, method := range methods.Elts {
+								list = append(list, route{literal(pkg, method) + " " + pattern, pkg, fields["Handler"]})
+							}
+						} else {
+							list = append(list, route{pattern, pkg, fields["Handler"]})
+						}
+					} else {
+						list = append(list, route{pattern, pkg, fields["Handler"]})
+					}
+				}
+			}
+			return true
+		})
+	}
+	return list
+}
+
+func members(n *ast.CompositeLit) map[string]ast.Expr {
+	fields := map[string]ast.Expr{}
+	for _, element := range n.Elts {
+		if kv, ok := element.(*ast.KeyValueExpr); ok {
+			fields[name(kv.Key)] = kv.Value
+		}
+	}
+	return fields
+}
+
+type wireRoute struct {
+	method, media  string
+	query, headers map[string]string
+	input, output  map[string]bool
+	visited        map[*types.Func]bool
+	queryKeys      map[types.Object][]string
+}
+
+var routeParameters = regexp.MustCompile(`\{([^{}]+)\}`)
+
+func (g *generator) writeRoute(out *bytes.Buffer, r route) error {
+	method, path, _ := strings.Cut(r.pattern, " ")
+	w := &wireRoute{method: method, media: "json", query: map[string]string{}, headers: map[string]string{},
+		input: map[string]bool{}, output: map[string]bool{}, visited: map[*types.Func]bool{}, queryKeys: map[types.Object][]string{}}
+	g.handler(w, r.source, r.handler)
+	switch {
+	case path == "/api/events":
+		w.media = "event-stream"
+		w.output = map[string]bool{"StudioEvent": true}
+	case path == "/mcp":
+		w.media = "json-rpc"
+		w.output = map[string]bool{"StudioRPCResponse | void": true}
+		if method == "POST" {
+			w.input["StudioRPCRequest"] = true
+		}
+		for _, header := range []string{"Authorization", "Accept", "MCP-Protocol-Version"} {
+			w.headers[header] = "string"
+		}
+	case path == "/share/{token}":
+		w.media = "html"
+		w.output = map[string]bool{"string": true}
+	case strings.HasPrefix(path, "/api/auth/") && method == "GET":
+		w.media = "redirect"
+		w.output = map[string]bool{"void": true}
+	case strings.HasPrefix(path, "/mcp/media/") || path == "/api/shares/{token}/{part}" ||
+		strings.Contains(path, "/previews/") || strings.HasSuffix(path, "/file") || strings.HasSuffix(path, "/thumb"):
+		w.media = "binary"
+		w.output = map[string]bool{"Blob": true}
+		w.headers["Range"] = "string"
+	}
+	if len(w.output) == 0 {
+		return fmt.Errorf("could not find a response for %s", r.pattern)
+	}
+	params := map[string]string{}
+	for _, match := range routeParameters.FindAllStringSubmatch(path, -1) {
+		key := strings.TrimSuffix(match[1], "...")
+		params[key] = "string"
+		delete(w.query, key)
+	}
+	if method == r.pattern || path == "" || method == "" {
+		return fmt.Errorf("mount %s must declare its supported methods", r.pattern)
+	}
+	fmt.Fprintf(out, "  %q: {\n    params: %s;\n    query: %s;\n    headers: %s;\n    request: %s;\n    response: %s;\n    transport: %q;\n  };\n",
+		r.pattern, object(params, false), object(w.query, true), object(w.headers, true), union(w.input), union(w.output), w.media)
+	return nil
+}
+
+func union(types map[string]bool) string {
+	if len(types) == 0 {
+		return "void"
+	}
+	return strings.Join(sortedKeys(types), " | ")
+}
+
+func (g *generator) handler(w *wireRoute, pkg *packages.Package, e ast.Expr) {
+	switch expr := e.(type) {
+	case *ast.CallExpr:
+		if len(expr.Args) == 1 && (name(expr.Fun) == "authenticated" || name(expr.Fun) == "access" || name(expr.Fun) == "HandlerFunc") {
+			g.handler(w, pkg, expr.Args[0])
+			return
+		}
+		g.method(w, function(pkg, expr.Fun))
+	case *ast.FuncLit:
+		g.inspect(w, pkg, expr.Body)
+	default:
+		g.method(w, function(pkg, e))
+	}
+}
+
+func (g *generator) method(w *wireRoute, fn *types.Func) {
+	src, ok := g.functions[fn]
+	if !ok || src.body == nil || w.visited[fn] {
+		return
+	}
+	w.visited[fn] = true
+	g.inspect(w, src.pkg, src.body)
+}
+
+func (g *generator) inspect(w *wireRoute, pkg *packages.Package, body *ast.BlockStmt) {
+	conditions := map[types.Object]bool{}
+	var scan func(ast.Node) bool
+	scan = func(node ast.Node) bool {
+		if n, ok := node.(*ast.CallExpr); ok {
+			g.call(w, pkg, n)
+		}
+		switch n := node.(type) {
+		case *ast.BlockStmt:
+			for _, stmt := range n.List {
+				if a, ok := stmt.(*ast.AssignStmt); ok && len(a.Lhs) == 1 && len(a.Rhs) == 1 {
+					if id, ok := a.Lhs[0].(*ast.Ident); ok {
+						if b, ok := methodTest(pkg, a.Rhs[0], w.method, conditions); ok {
+							conditions[pkg.TypesInfo.ObjectOf(id)] = b
+						}
+					}
+				}
+				if i, ok := stmt.(*ast.IfStmt); ok {
+					if b, ok := methodTest(pkg, i.Cond, w.method, conditions); ok {
+						chosen := ast.Stmt(i.Body)
+						if !b {
+							chosen = i.Else
+						}
+						if chosen != nil {
+							ast.Inspect(chosen, scan)
+							if block, ok := chosen.(*ast.BlockStmt); ok && trailingReturn(block.List) {
+								break
+							}
+						}
+						continue
+					}
+				}
+				ast.Inspect(stmt, scan)
+			}
+			return false
+		case *ast.RangeStmt:
+			if id, ok := n.Key.(*ast.Ident); ok {
+				if lit, ok := n.X.(*ast.CompositeLit); ok {
+					for _, elt := range lit.Elts {
+						if pair, ok := elt.(*ast.KeyValueExpr); ok {
+							if key := literal(pkg, pair.Key); key != "" {
+								obj := pkg.TypesInfo.ObjectOf(id)
+								w.queryKeys[obj] = append(w.queryKeys[obj], key)
+							}
+						}
+					}
+				}
+			}
+		case *ast.IndexExpr:
+			if t := pkg.TypesInfo.TypeOf(n.X); t != nil && t.String() == "net/url.Values" {
+				if key := literal(pkg, n.Index); key != "" {
+					w.query[key] = "string | string[]"
+				}
+			}
+		case *ast.SwitchStmt:
+			if methodSelector(n.Tag) {
+				var fallback *ast.CaseClause
+				for _, stmt := range n.Body.List {
+					c := stmt.(*ast.CaseClause)
+					if len(c.List) == 0 {
+						fallback = c
+					}
+					for _, e := range c.List {
+						if literal(pkg, e) == w.method {
+							ast.Inspect(c, scan)
+							return false
+						}
+					}
+				}
+				if fallback != nil {
+					ast.Inspect(fallback, scan)
+				}
+				return false
+			}
+		}
+		return node != nil
+	}
+	ast.Inspect(body, scan)
+}
+
+func trailingReturn(stmts []ast.Stmt) bool {
+	if len(stmts) == 0 {
+		return false
+	}
+	_, ok := stmts[len(stmts)-1].(*ast.ReturnStmt)
+	return ok
+}
+
+func methodSelector(e ast.Expr) bool {
+	if s, ok := e.(*ast.SelectorExpr); ok {
+		return name(s.X) == "r" && s.Sel.Name == "Method"
+	}
+	return false
+}
+
+func methodTest(pkg *packages.Package, e ast.Expr, method string, conditions map[types.Object]bool) (bool, bool) {
+	switch n := e.(type) {
+	case *ast.Ident:
+		v, ok := conditions[pkg.TypesInfo.ObjectOf(n)]
+		return v, ok
+	case *ast.ParenExpr:
+		return methodTest(pkg, n.X, method, conditions)
+	case *ast.UnaryExpr:
+		if n.Op.String() == "!" {
+			v, ok := methodTest(pkg, n.X, method, conditions)
+			return !v, ok
+		}
+	case *ast.BinaryExpr:
+		op := n.Op.String()
+		if (op == "==" || op == "!=") && methodSelector(n.X) && literal(pkg, n.Y) != "" {
+			return (literal(pkg, n.Y) == method) == (op == "=="), true
+		}
+		if op == "||" || op == "&&" {
+			a, aok := methodTest(pkg, n.X, method, conditions)
+			b, bok := methodTest(pkg, n.Y, method, conditions)
+			if op == "||" {
+				return a || b, aok && bok
+			}
+			return a && b, aok && bok
+		}
+	}
+	return false, false
+}
+
+func (g *generator) call(w *wireRoute, pkg *packages.Package, n *ast.CallExpr) {
+	fn := name(n.Fun)
+	switch fn {
+	case "send", "JSON":
+		if len(n.Args) == 3 && name(n.Args[0]) == "w" {
+			w.output[g.expression(pkg, n.Args[2], false)] = true
+		}
+		return
+	case "lookup", "problem", "Problem", "internal", "Internal", "respond", "upstream", "replyError", "adminResult":
+		return
+	case "Decode", "decode":
+		if len(n.Args) == 3 || len(n.Args) == 1 && name(n.Fun) == "Decode" {
+			last := n.Args[len(n.Args)-1]
+			if ref, ok := last.(*ast.UnaryExpr); ok && ref.Op.String() == "&" {
+				w.input[g.expression(pkg, ref.X, true)] = true
+			}
+		}
+		return
+	case "Get":
+		s, ok := n.Fun.(*ast.SelectorExpr)
+		if !ok || len(n.Args) != 1 {
+			break
+		}
+		var keys []string
+		if key := literal(pkg, n.Args[0]); key != "" {
+			keys = []string{key}
+		} else if id, ok := n.Args[0].(*ast.Ident); ok {
+			keys = w.queryKeys[pkg.TypesInfo.ObjectOf(id)]
+		}
+		for _, key := range keys {
+			switch pkg.TypesInfo.TypeOf(s.X).String() {
+			case "net/url.Values":
+				w.query[key] = "string"
+			case "net/http.Header":
+				w.headers[key] = "string"
+			}
+		}
+	case "WriteHeader":
+		if len(n.Args) == 1 {
+			value := pkg.TypesInfo.Types[n.Args[0]].Value
+			if value != nil && value.Kind() == constant.Int && value.ExactString() == "204" {
+				w.output["void"] = true
+			}
+		}
+	case "page":
+		if len(n.Args) >= 2 && pkg.Name == "httpapi" {
+			slice, _ := pkg.TypesInfo.TypeOf(n.Args[1]).Underlying().(*types.Slice)
+			if slice != nil {
+				t, err := types.Instantiate(nil, pkg.Types.Scope().Lookup("listPage").Type(), []types.Type{slice.Elem()}, true)
+				if err == nil {
+					w.output[g.goType(t, false, false)] = true
+				}
+			}
+		}
+		return
+	}
+	f := function(pkg, n.Fun)
+	if f == nil || f.Pkg() == nil || f.Pkg().Path() != pkg.PkgPath {
+		return
+	}
+	for _, arg := range n.Args {
+		t := pkg.TypesInfo.TypeOf(arg)
+		if t != nil && (t.String() == "*net/http.Request" || t.String() == "net/url.Values" || t.String() == "net/http.ResponseWriter") {
+			g.method(w, f)
+			break
+		}
+	}
+}

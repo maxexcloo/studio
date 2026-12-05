@@ -1,0 +1,139 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"io"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func TestEventStreamsShutdownAndReconnect(t *testing.T) {
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	accounts, err := auth.New(t.Context(), db, config.Auth{Mode: "single-user"}, "http://localhost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Jar: jar, Timeout: 5 * time.Second}
+
+	hub := events.New()
+	server, origin := serveEvents(t, accounts, hub)
+	me, err := client.Get(origin + "/api/me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	me.Body.Close()
+	first := connectEvents(t, client, origin, "")
+	if err := hub.Publish(1, "job.queued", 1); err != nil {
+		t.Fatal(err)
+	}
+	firstID := readEvent(t, bufio.NewReader(first), "job.queued")
+	if firstID == "" {
+		t.Fatal("queued event has no ID")
+	}
+
+	if err := hub.Publish(1, "job.progress", 1); err != nil {
+		t.Fatal(err)
+	}
+	reconnect := connectEvents(t, client, origin, firstID)
+	reader := bufio.NewReader(reconnect)
+	lastID := readEvent(t, reader, "job.progress")
+	if lastID == "" || lastID == firstID {
+		t.Fatal("replayed progress has the wrong ID")
+	}
+
+	shutdown, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	if err := server.Shutdown(shutdown); err != nil {
+		t.Fatalf("open streams held up shutdown: %v", err)
+	}
+	if _, err := io.ReadAll(first); err != nil {
+		t.Fatalf("first connection did not close cleanly: %v", err)
+	}
+	if _, err := io.ReadAll(reader); err != nil {
+		t.Fatalf("second connection did not close cleanly: %v", err)
+	}
+
+	hub = events.New()
+	_, origin = serveEvents(t, accounts, hub)
+	restarted := bufio.NewReader(connectEvents(t, client, origin, lastID))
+	if id := readEvent(t, restarted, "reset"); id != "" {
+		t.Fatal("reset did not clear the expired Last-Event-ID")
+	}
+	if err := hub.Publish(1, "job.done", 1); err != nil {
+		t.Fatal(err)
+	}
+	readEvent(t, restarted, "job.done")
+}
+
+func serveEvents(t *testing.T, accounts *auth.Service, hub *events.Hub) (*http.Server, string) {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := httpapi.API{Auth: accounts, Events: hub}
+	server := newServer(t.Context(), listener.Addr().String(), api)
+	t.Cleanup(func() { server.Close() })
+	go server.Serve(listener)
+	return server, "http://" + listener.Addr().String()
+}
+
+func connectEvents(t *testing.T, client *http.Client, origin, last string) io.ReadCloser {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, origin+"/api/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Last-Event-ID", last)
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { res.Body.Close() })
+	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("unexpected stream response: %s", res.Status)
+	}
+	return res.Body
+}
+
+func readEvent(t *testing.T, reader *bufio.Reader, want string) string {
+	t.Helper()
+	var id, kind string
+	for {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			t.Fatalf("reading %s event: %v", want, err)
+		}
+		switch {
+		case line == "\n" && kind != "":
+			if kind != want {
+				t.Fatalf("got %s event, want %s", kind, want)
+			}
+			return id
+		case strings.HasPrefix(line, "id: "):
+			id = strings.TrimSpace(strings.TrimPrefix(line, "id: "))
+		case strings.HasPrefix(line, "event: "):
+			kind = strings.TrimSpace(strings.TrimPrefix(line, "event: "))
+		}
+	}
+}

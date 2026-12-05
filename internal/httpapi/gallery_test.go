@@ -1,0 +1,128 @@
+package httpapi_test
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func TestGalleryFiltersLineageAndShares(t *testing.T) {
+	fakeFFmpeg(t)
+	f := studio(t, t.TempDir(), "")
+	var ids []int64
+	for index, kind := range []string{"image", "video", "image"} {
+		record := store.Media{AccountID: 1, Kind: kind, MIME: kind + "/png", Prompt: "River with gum trees", Model: "fixture",
+			SetID: "generation", Verdict: "neutral", Params: []byte("{}"), CreatedAt: int64(index+1) * 1000}
+		if index == 2 {
+			record.SetID = "another"
+			record.Prompt = "City streets"
+		}
+		id, err := f.files.Import(t.Context(), fmt.Sprint(index), fmt.Sprint(index), media.Input{Record: record, Body: io.NopCloser(strings.NewReader("fixture media"))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), "UPDATE media SET parent_id=? WHERE id=?", ids[0], ids[2])
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	stream := stream(t, f, "")
+	itemPath := fmt.Sprintf("/api/media/%d", ids[0])
+	item := readJSON[store.Media](t, request(t, f, "PATCH", itemPath, `{"title":"<Artwork>","notes":"Bottlebrush by the creek"}`, nil, 200))
+	if item.Notes == "" {
+		t.Fatal("metadata missing")
+	}
+	eventOf(t, stream, "media.updated")
+	request(t, f, "PUT", itemPath+"/verdict", `{"verdict":"like"}`, nil, 200).Body.Close()
+	eventOf(t, stream, "media.verdict")
+	request(t, f, "PUT", itemPath+"/verdict", `{"verdict":"dislike"}`, nil, 200).Body.Close()
+	undo := readJSON[store.Media](t, request(t, f, "DELETE", itemPath+"/verdict", "", nil, 200))
+	if undo.Verdict != "like" {
+		t.Fatalf("undo returned %q", undo.Verdict)
+	}
+	search := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?q=bottlebrush+River&verdict=like&kind=image&model=fixture&from=1000&until=2000&has-video=true", "", nil, 200))
+	if len(search.Items) != 1 || search.Items[0].ID != ids[0] {
+		t.Fatalf("wrong search result: %+v", search)
+	}
+	sets := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets", "", nil, 200))
+	if len(sets.Items) != 2 || sets.Items[1].Members != 2 || !sets.Items[1].HasVideo {
+		t.Fatalf("wrong gallery sets: %+v", sets)
+	}
+	first := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/sets/generation/media?sort=oldest&limit=1", "", nil, 200))
+	if len(first.Items) != 1 || first.Items[0].ID != ids[0] || first.NextCursor == "" {
+		t.Fatalf("wrong first set page: %+v", first)
+	}
+	next := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/sets/generation/media?sort=oldest&limit=1&cursor="+first.NextCursor, "", nil, 200))
+	if len(next.Items) != 1 || next.Items[0].ID != ids[1] || next.NextCursor != "" {
+		t.Fatalf("wrong second set page: %+v", next)
+	}
+	versions := readJSON[[]store.Media](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d/versions", ids[2]), "", nil, 200))
+	if len(versions) != 2 || versions[0].ID != ids[0] || versions[1].ID != ids[2] {
+		t.Fatal("wrong lineage")
+	}
+	view := readJSON[store.View](t, request(t, f, "POST", "/api/gallery/views", `{"name":"Creek","filters":{"q":"Bottlebrush","trash":false}}`, nil, 201))
+	request(t, f, "PUT", "/api/gallery/views/"+view.ID, `{"name":"Streams","filters":{"kind":"video"}}`, nil, 200).Body.Close()
+	views := readJSON[[]store.View](t, request(t, f, "GET", "/api/gallery/views", "", nil, 200))
+	if len(views) != 1 || views[0].Name != "Streams" {
+		t.Fatal("view was not updated")
+	}
+	request(t, f, "DELETE", "/api/gallery/views/"+view.ID, "", nil, 204).Body.Close()
+	link := readJSON[struct{ ID, URL string }](t, request(t, f, "POST", itemPath+"/shares", "", nil, 201))
+	public := fixture{url: f.url, client: &http.Client{Timeout: f.client.Timeout}}
+	response := request(t, public, "GET", link.URL, "", nil, 200)
+	page, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if !strings.Contains(string(page), "&lt;Artwork&gt;") || strings.Contains(string(page), "Bottlebrush") || response.Header.Get("Cache-Control") != "no-store" {
+		t.Fatal("unexpected public page")
+	}
+	sharePath := strings.Replace(link.URL, "/share/", "/api/shares/", 1)
+	publicMedia := readJSON[map[string]json.RawMessage](t, request(t, public, "GET", sharePath, "", nil, 200))
+	if publicMedia["notes"] != nil || publicMedia["params"] != nil || publicMedia["file"] == nil {
+		t.Fatal("unexpected public metadata")
+	}
+	request(t, public, "GET", sharePath+"/file", "", map[string]string{"Range": "bytes=0-6"}, 206).Body.Close()
+	request(t, f, "DELETE", itemPath+"/shares/"+link.ID, "", nil, 204).Body.Close()
+	request(t, public, "GET", sharePath+"/file", "", nil, 404).Body.Close()
+}
+
+func TestGroupGrantsAndAdminIsolation(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"data":[{"id":"allowed"},{"id":"hidden"}]}`)
+	}))
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	group := readJSON[store.Group](t, request(t, f, "POST", "/api/admin/groups", `{"name":"Selected","models":["allowed"],"features":{"loras":false}}`, nil, 201))
+	request(t, f, "PUT", "/api/admin/default-group", fmt.Sprintf(`{"groupId":%q}`, group.ID), nil, 204).Body.Close()
+	user, err := f.db.SignIn(t.Context(), "fixture user", "A User", false)
+	if err != nil || user.GroupID == nil || *user.GroupID != group.ID || user.Access.Features["loras"] {
+		t.Fatalf("wrong effective grant: %+v %v", user, err)
+	}
+	if !user.AllowsModel("allowed") || user.AllowsModel("hidden") {
+		t.Fatal("wrong model grant")
+	}
+	if err := f.db.SaveGroup(t.Context(), user.ID, group); err != store.ErrForbidden {
+		t.Fatalf("ordinary user edited group: %v", err)
+	}
+	request(t, f, "PUT", "/api/admin/model-policy", `{"model":"allowed","uncensored":true}`, nil, 204).Body.Close()
+	restricted, err := f.db.RestrictedModel(t.Context(), "allowed")
+	if err != nil || !restricted {
+		t.Fatalf("model policy not saved: %v", err)
+	}
+	request(t, f, "DELETE", "/api/admin/groups/"+group.ID, "", nil, 409).Body.Close()
+	request(t, f, "DELETE", "/api/admin/accounts/1", "", nil, 409).Body.Close()
+	request(t, f, "PUT", fmt.Sprintf("/api/admin/accounts/%d", user.ID), `{"name":"A User","role":"user","disabled":true}`, nil, 200).Body.Close()
+	if _, err := f.db.SignIn(t.Context(), "fixture user", "A User", false); err != sql.ErrNoRows {
+		t.Fatalf("disabled account signed in: %v", err)
+	}
+}

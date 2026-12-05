@@ -1,0 +1,160 @@
+import { QueryClient } from "@tanstack/react-query";
+import { expect, test, vi } from "vitest";
+
+import type { StoreJob, StoreMedia, StudioEvent } from "../api/types.gen.ts";
+import { ids, job, media, pages } from "../fixtures.ts";
+import { applyEvent } from "./events.ts";
+import type { Previews } from "./jobs.ts";
+import type { Pages } from "./lists.ts";
+import { keys, type MediaFilter } from "./queries.ts";
+
+const send = (client: QueryClient, event: StudioEvent) => applyEvent(client, event);
+
+function seed(filters: MediaFilter[], data: Pages<StoreMedia>) {
+  const client = new QueryClient();
+  for (const filter of filters) client.setQueryData(keys.media(filter), data);
+  return client;
+}
+
+test("a new item joins the lists it matches, in order", () => {
+  const all: MediaFilter = {};
+  const liked: MediaFilter = { verdict: "like" };
+  const client = seed([all, liked], pages([[media(9), media(5)]]));
+  send(client, { payload: media(7), type: "media.created" });
+  expect(ids(client, keys.media(all))).toEqual([[9, 7, 5]]);
+  expect(ids(client, keys.media(liked))).toEqual([[9, 5]]);
+});
+
+test("an item older than everything loaded waits for its own page", () => {
+  const client = seed([{}], pages([[media(9), media(5)]], "cursor"));
+  send(client, { payload: media(2), type: "media.created" });
+  expect(ids(client, keys.media({}))).toEqual([[9, 5]]);
+});
+
+test("oldest-first lists take new items at the end once fully loaded", () => {
+  const client = seed([{ sort: "oldest" }], pages([[media(1), media(5)]]));
+  send(client, { payload: media(7), type: "media.created" });
+  expect(ids(client, keys.media({ sort: "oldest" }))).toEqual([[1, 5, 7]]);
+});
+
+test("a verdict moves an item between filtered lists and updates its own query", () => {
+  const liked: MediaFilter = { verdict: "like" };
+  const client = seed([{}, liked], pages([[media(9), media(5)]]));
+  client.setQueryData(keys.media(liked), pages([[media(9, { verdict: "like" })]]));
+  client.setQueryData(keys.item(5), media(5));
+  send(client, { payload: media(5, { verdict: "like" }), type: "media.verdict" });
+  send(client, { payload: media(9), type: "media.verdict" });
+  expect(ids(client, keys.media(liked))).toEqual([[5]]);
+  expect(client.getQueryData<StoreMedia>(keys.item(5))?.verdict).toBe("like");
+  expect(ids(client, keys.media({}))).toEqual([[9, 5]]);
+});
+
+test("trash and restore move an item between the gallery and Trash", () => {
+  const trash: MediaFilter = { trash: "true" };
+  const client = seed([{}], pages([[media(9), media(5)]]));
+  client.setQueryData(keys.media(trash), pages([[]]));
+  send(client, { payload: media(5, { deletedAt: 1 }), type: "media.deleted" });
+  expect(ids(client, keys.media({}))).toEqual([[9]]);
+  expect(ids(client, keys.media(trash))).toEqual([[5]]);
+  send(client, { payload: media(5), type: "media.restored" });
+  expect(ids(client, keys.media({}))).toEqual([[9, 5]]);
+  expect(ids(client, keys.media(trash))).toEqual([[]]);
+});
+
+test("filters only the server can evaluate are refetched, not guessed", () => {
+  const search: MediaFilter = { q: "gum tree" };
+  const client = seed([search, { kind: "video" }], pages([[media(9)]]));
+  send(client, { payload: media(7), type: "media.created" });
+  expect(client.getQueryState(keys.media(search))?.isInvalidated).toBe(true);
+  expect(client.getQueryState(keys.media({ kind: "video" }))?.isInvalidated).toBe(false);
+  expect(ids(client, keys.media(search))).toEqual([[9]]);
+});
+
+test("a purge removes the item everywhere and refreshes sets only when it had one", () => {
+  const client = seed([{}], pages([[media(9), media(5, { setId: "s" })]]));
+  client.setQueryData(keys.item(5), media(5, { setId: "s" }));
+  client.setQueryData(keys.versions(9), [media(9), media(5)]);
+  client.setQueryData(keys.sets, pages([[]]));
+  send(client, { payload: { id: 9 }, type: "media.purged" });
+  expect(client.getQueryState(keys.sets)?.isInvalidated).toBe(false);
+  send(client, { payload: { id: 5 }, type: "media.purged" });
+  expect(ids(client, keys.media({}))).toEqual([[]]);
+  expect(client.getQueryData(keys.item(5))).toBeUndefined();
+  expect(client.getQueryState(keys.sets)?.isInvalidated).toBe(true);
+});
+
+test("a new version refreshes the family it joins", () => {
+  const client = new QueryClient();
+  client.setQueryData(keys.versions(1), [media(1)]);
+  client.setQueryData(keys.versions(8), [media(8)]);
+  send(client, { payload: media(2, { parentId: 1 }), type: "media.created" });
+  expect(client.getQueryState(keys.versions(1))?.isInvalidated).toBe(true);
+  expect(client.getQueryState(keys.versions(8))?.isInvalidated).toBe(false);
+});
+
+test("job events build the feed, attach partial previews and drop them when finished", () => {
+  const client = new QueryClient();
+  client.setQueryData(keys.jobs, pages([[job(3)]]));
+  send(client, { payload: job(4), type: "job.queued" });
+  send(client, {
+    payload: job(4, { progress: 25, status: "running", updatedAt: 10 }),
+    type: "job.progress",
+  });
+  const partial = (index: number, step: number) =>
+    send(client, {
+      payload: { index, step, url: `/api/jobs/4/previews/${index}` },
+      type: "job.partial",
+    });
+  partial(1, 1);
+  partial(0, 1);
+  partial(0, 2);
+  send(client, { payload: {}, type: "reset" });
+  expect(ids(client, keys.jobs)).toEqual([[4, 3]]);
+  expect(client.getQueryData<Previews>(keys.previews)?.[4]?.map((p) => p.url)).toEqual([
+    "/api/jobs/4/previews/0?step=2",
+    "/api/jobs/4/previews/1?step=1",
+  ]);
+  send(client, {
+    payload: job(4, { resultIds: [7], status: "done", updatedAt: 20 }),
+    type: "job.done",
+  });
+  expect(client.getQueryData<Previews>(keys.previews)?.[4]).toBeUndefined();
+  send(client, { payload: job(4, { status: "running", updatedAt: 10 }), type: "job.progress" });
+  expect(client.getQueryData<Pages<StoreJob>>(keys.jobs)?.pages[0]?.items?.[0]?.status).toBe(
+    "done",
+  );
+});
+
+test("views patch in place, while a new view and a replay gap refetch", () => {
+  const client = new QueryClient();
+  client.setQueryData(keys.views, [{ filters: null, id: "a", name: "A" }]);
+  client.setQueryData(keys.me, { id: 1 });
+  send(client, {
+    payload: { filters: null, id: "a", name: "Renamed" },
+    type: "gallery.view.saved",
+  });
+  expect(client.getQueryData(keys.views)).toEqual([{ filters: null, id: "a", name: "Renamed" }]);
+  expect(client.getQueryState(keys.views)?.isInvalidated).toBe(false);
+  send(client, { payload: { filters: null, id: "b", name: "B" }, type: "gallery.view.saved" });
+  expect(client.getQueryState(keys.views)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(keys.me)?.isInvalidated).toBe(false);
+  send(client, { payload: {}, type: "reset" });
+  expect(client.getQueryState(keys.me)?.isInvalidated).toBe(true);
+});
+
+test("events during a fetch refetch once after that fetch settles", async () => {
+  const client = new QueryClient();
+  let answer!: (value: Pages<StoreMedia>) => void;
+  const fetching = client.fetchQuery({
+    queryFn: () => new Promise<Pages<StoreMedia>>((resolve) => (answer = resolve)),
+    queryKey: keys.media({}),
+  });
+  const refetch = vi.spyOn(client, "invalidateQueries");
+  send(client, { payload: media(7), type: "media.created" });
+  send(client, { payload: media(8), type: "media.created" });
+  answer(pages([[media(5)]]));
+  await fetching;
+  await Promise.resolve();
+  expect(client.getQueryState(keys.media({}))?.isInvalidated).toBe(true);
+  expect(refetch).toHaveBeenCalledTimes(1);
+});
