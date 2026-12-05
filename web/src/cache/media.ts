@@ -78,10 +78,13 @@ export function upsertMedia(client: QueryClient, item: StoreMedia) {
     const member = family.some((version) => version.id === item.id);
     const parent =
       item.parentId !== undefined && family.some((version) => version.id === item.parentId);
-    if (member)
+    const listed = item.deletedAt === undefined && !item.hidden;
+    if (member && listed)
       patch(client, query.queryKey, (data: StoreMedia[]) =>
         data.map((v) => (v.id === item.id ? item : v)),
       );
+    else if (member)
+      patch(client, query.queryKey, (data: StoreMedia[]) => data.filter((v) => v.id !== item.id));
     else if (parent) void client.invalidateQueries({ exact: true, queryKey: query.queryKey });
   }
 }
