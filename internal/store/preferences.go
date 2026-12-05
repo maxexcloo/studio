@@ -5,13 +5,26 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 )
 
 // Preferences are the account's own settings; a patch changes only the fields it sets.
 type Preferences struct {
+	// GalleryWork is which unfinished work the gallery shows (GalleryWorkChoices); unset means none.
+	GalleryWork *string `json:"galleryWork,omitempty"`
 	// PromptHistory records submitted prompts for Recent; unset means on.
 	PromptHistory *bool `json:"promptHistory,omitempty"`
+	// TileCaptions shows captions on gallery tiles; unset means off.
+	TileCaptions *bool `json:"tileCaptions,omitempty"`
+}
+
+// GalleryWorkChoices are the gallery's Unfinished Work choices: none, work in progress, or queued work too.
+var GalleryWorkChoices = []string{"none", "running", "queued"}
+
+// Valid reports whether every set preference holds one of its choices.
+func (p Preferences) Valid() bool {
+	return p.GalleryWork == nil || slices.Contains(GalleryWorkChoices, *p.GalleryWork)
 }
 
 func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, error) {
