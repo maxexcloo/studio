@@ -101,6 +101,7 @@ function Named({ action, phone }: { action: Action; phone: boolean }) {
       aria-label={phone ? action.title : undefined}
       aria-pressed={action.selected}
       className={action.destructive ? "text-destructive" : undefined}
+      disabled={action.disabled}
       onClick={action.onPress}
       size={phone ? "icon" : "sm"}
       title={action.title}
@@ -149,13 +150,20 @@ function DensityControl({ max, min, onChange, value }: Density) {
 }
 
 /** A named menu, such as Import: an outline pill with a chevron because it opens a picker. */
-function NamedMenu({ actions, icon, label, phone }: MenuProps & { phone: boolean }) {
+function NamedMenu({
+  actions,
+  disabled,
+  icon,
+  label,
+  phone,
+}: MenuProps & { disabled?: boolean; phone: boolean }) {
   return (
     <Dropdown
       actions={actions}
       trigger={
         <Button
           aria-label={phone ? label : undefined}
+          disabled={disabled}
           size={phone ? "icon" : "sm"}
           variant="outline"
         />
@@ -196,12 +204,17 @@ export function Toolbar({
             <NamedMenu
               key={action.key}
               actions={action.menu}
+              disabled={action.disabled}
               icon={action.icon}
               label={action.title}
               phone={phone}
             />
           ) : (
-            <Named key={action.key} action={action} phone={phone} />
+            <Named
+              key={action.key}
+              action={{ ...action, disabled: action.disabled ?? selection.count === 0 }}
+              phone={phone}
+            />
           ),
         )}
       </Band>
