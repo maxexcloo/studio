@@ -39,6 +39,8 @@ type Services struct {
 	Enabled     func(string) bool
 	Context     context.Context
 	Radiance    *radiance.Client
+	// Background paces every background request to Radiance; foreground requests skip it.
+	Background *radiance.Background
 	// Downloader is nil when studio.yaml names no downloader.
 	Downloader *downloader.Client
 	Queue      *queue.Queue

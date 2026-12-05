@@ -1,5 +1,6 @@
 // Package gallery describes and embeds gallery media in the background, so search, tags, titles
-// and Similar can find it. Work follows media events and known retry times; nothing polls, and
+// and Similar can find it. Captions and vectors are separate passes, so cheap vectors never wait
+// for captions. Work follows media events and known retry times, paced by Radiance's Background;
 // no request waits on Radiance.
 package gallery
 
@@ -13,6 +14,7 @@ import (
 	"log/slog"
 	"math"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -28,17 +30,20 @@ type Radiance interface {
 }
 
 type Service struct {
-	db        *store.Store
-	files     *media.Files
-	radiance  Radiance
-	hub       *events.Hub
-	vision    string
-	embedding string
+	db         *store.Store
+	files      *media.Files
+	radiance   Radiance
+	background *radiance.Background
+	hub        *events.Hub
+	vision     string
+	embedding  string
 	// Version names the caption instructions and model; a pass redoes captions from others.
 	Version string
-	wake    chan struct{}
+	// wakes holds the caption and vector passes' wake channels.
+	wakes   [2]chan struct{}
 	vectors *vectorCache
-	// reported is when Run last told administrators what is left; unreported marks work since.
+	// reported is when a pass last told administrators what is left; unreported marks work since.
+	mu         sync.Mutex
 	reported   time.Time
 	unreported bool
 }
@@ -49,18 +54,15 @@ caption: one or two plain sentences on what the image shows: subject, setting, c
 tags: up to 15 short lowercase tags of one or two words each, for what is visible.
 Describe only what the image shows.`
 
-// backfillPause spaces out items older than a day, so catching up an archive stays gentle.
-const backfillPause = 5 * time.Second
-
 // New returns nil when neither model is set: the gallery then has no captions, tags or Similar.
-func New(db *store.Store, files *media.Files, client Radiance, hub *events.Hub, vision, embedding string) *Service {
+func New(db *store.Store, files *media.Files, client Radiance, background *radiance.Background, hub *events.Hub, vision, embedding string) *Service {
 	if vision == "" && embedding == "" {
 		return nil
 	}
 	sum := sha256.Sum256([]byte(vision + "\x00" + instruction))
-	s := &Service{db: db, files: files, radiance: client, hub: hub, vision: vision, embedding: embedding,
-		Version: hex.EncodeToString(sum[:6]), wake: make(chan struct{}, 1), vectors: newVectorCache(4)}
-	// New media wakes the worker, and so does a job ending, since it waits for an idle queue.
+	s := &Service{db: db, files: files, radiance: client, background: background, hub: hub, vision: vision, embedding: embedding,
+		Version: hex.EncodeToString(sum[:6]), wakes: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}, vectors: newVectorCache(4)}
+	// New media wakes the passes, and so does a job ending, since captions wait for an idle queue.
 	for _, event := range []string{"media.created", "media.restored", "legacy.imported", "dream.card", "job.done", "job.failed", "job.cancelled"} {
 		hub.Observe(event, func(int64, any) { s.signal() })
 	}
@@ -68,45 +70,46 @@ func New(db *store.Store, files *media.Files, client Radiance, hub *events.Hub, 
 }
 
 func (s *Service) signal() {
-	select {
-	case s.wake <- struct{}{}:
-	default:
+	for _, wake := range s.wakes {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
 	}
 }
 
-// Run describes and embeds new media until ctx ends. It works only while the queue is idle,
-// leaving the GPU to people, and backs off while Radiance can't be reached.
+// Run describes and embeds new media until ctx ends.
 func (s *Service) Run(ctx context.Context) {
+	var passes sync.WaitGroup
+	if s.vision != "" {
+		passes.Go(func() { s.pass(ctx, s.wakes[0], s.caption) })
+	}
 	if s.embedding != "" {
 		if err := s.db.KeepVectors(ctx, s.embedding); err != nil {
 			slog.Warn("Gallery vectors", "error", err)
 		}
+		passes.Go(func() { s.pass(ctx, s.wakes[1], s.embedNext) })
 	}
+	passes.Wait()
+}
+
+// pass runs step until ctx ends, waiting for new media or the next retry once it finds nothing.
+func (s *Service) pass(ctx context.Context, wake chan struct{}, step func(context.Context) (bool, error)) {
 	timer := time.NewTimer(time.Hour)
 	timer.Stop()
 	defer timer.Stop()
-	var backoff time.Duration
 	for ctx.Err() == nil {
-		worked, backfill, err := s.step(ctx)
+		worked, err := step(ctx)
 		s.report(ctx, worked)
-		var due time.Time
-		wake := s.wake
-		switch {
-		case err != nil && ctx.Err() == nil:
-			// New media can't end a backoff: it waits for the same Radiance.
-			backoff = min(max(2*backoff, 5*time.Second), 5*time.Minute)
-			slog.Warn("Gallery description", "error", err, "retry", backoff)
-			due, wake = time.Now().Add(backoff), nil
-		case worked && !backfill:
-			backoff = 0
+		if worked && err == nil {
 			continue
-		case worked:
-			backoff, due = 0, time.Now().Add(backfillPause)
-		default:
-			backoff = 0
-			if due, err = s.db.NextRetry(ctx); err != nil {
-				due = time.Now().Add(time.Minute)
-			}
+		}
+		var due time.Time
+		if err != nil && ctx.Err() == nil {
+			slog.Warn("Gallery description", "error", err)
+			due = time.Now().Add(time.Minute)
+		} else if due, err = s.db.NextRetry(ctx); err != nil {
+			due = time.Now().Add(time.Minute)
 		}
 		var fire <-chan time.Time
 		if !due.IsZero() {
@@ -122,9 +125,11 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
-// report tells administrators what the pass has left, at most once a second while it works and
-// once more when it stops.
+// report tells administrators what the passes have left, at most once a second while they work
+// and once more when they stop.
 func (s *Service) report(ctx context.Context, worked bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.unreported = s.unreported || worked
 	if !s.unreported || worked && time.Since(s.reported) < time.Second {
 		return
@@ -142,34 +147,29 @@ func (s *Service) report(ctx context.Context, worked bool) {
 	s.reported, s.unreported = time.Now(), false
 }
 
-// step does one caption and one batch of vectors while the queue is idle, reporting whether it
-// worked and whether that was old media. An error means Radiance can't be reached.
-func (s *Service) step(ctx context.Context) (bool, bool, error) {
+// caption describes the newest undescribed item while Studio's queue is idle, reporting whether
+// there was one.
+func (s *Service) caption(ctx context.Context) (bool, error) {
 	if idle, err := s.db.QueueIdle(ctx); err != nil || !idle {
-		return false, false, err
+		return false, err
 	}
-	worked, recent := false, time.Now().Add(-24*time.Hour).UnixMilli()
-	backfill := true
-	if s.vision != "" {
-		item, err := s.db.Undescribed(ctx)
-		if err == nil {
-			worked, backfill = true, item.CreatedAt < recent
-			err = s.describe(ctx, item)
-		}
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return worked, backfill, err
-		}
+	item, err := s.db.Undescribed(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
 	}
-	if s.embedding != "" {
-		items, err := s.db.Unembedded(ctx, 8)
-		if err != nil {
-			return worked, backfill, err
-		}
-		if len(items) > 0 {
-			return true, backfill && items[0].CreatedAt < recent, s.embed(ctx, items)
-		}
+	if err != nil {
+		return false, err
 	}
-	return worked, backfill, nil
+	return true, s.describe(ctx, item)
+}
+
+// embedNext embeds the newest items without a vector, reporting whether there were any.
+func (s *Service) embedNext(ctx context.Context) (bool, error) {
+	items, err := s.db.Unembedded(ctx, 8)
+	if err != nil || len(items) == 0 {
+		return false, err
+	}
+	return true, s.embed(ctx, items)
 }
 
 func (s *Service) describe(ctx context.Context, item store.Media) error {
@@ -181,11 +181,16 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 	if item.Prompt != "" {
 		prompt += "\nThe prompt it was made from, as context only: " + truncate(item.Prompt, 1000)
 	}
-	request, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	reply, err := s.radiance.VisionReply(request, s.vision, prompt, []string{image}, 400)
-	if unreachable(err) {
+	var reply string
+	err = s.background.Do(ctx, radiance.Vision, func(ctx context.Context) (err error) {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+		reply, err = s.radiance.VisionReply(ctx, s.vision, prompt, []string{image}, 400)
 		return err
+	})
+	// A busy Radiance holds the item for Background's next turn.
+	if radiance.Busy(err) || ctx.Err() != nil {
+		return nil
 	}
 	d, ok := parse(reply)
 	if err != nil || !ok {
@@ -238,12 +243,16 @@ func (s *Service) embed(ctx context.Context, items []store.Media) error {
 	if len(kept) == 0 {
 		return nil
 	}
-	request, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	vectors, err := s.radiance.EmbedImages(request, s.embedding, images)
-	switch {
-	case unreachable(err):
+	var vectors [][]float64
+	err := s.background.Do(ctx, radiance.Embedding, func(ctx context.Context) (err error) {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+		vectors, err = s.radiance.EmbedImages(ctx, s.embedding, images)
 		return err
+	})
+	switch {
+	case radiance.Busy(err) || ctx.Err() != nil:
+		return nil
 	case err != nil && len(kept) > 1:
 		for _, item := range kept {
 			if err := s.embed(ctx, []store.Media{item}); err != nil {
@@ -262,16 +271,6 @@ func (s *Service) embed(ctx context.Context, items []store.Media) error {
 		s.vectors.add(item.AccountID, item.ID, vector)
 	}
 	return nil
-}
-
-// unreachable reports Radiance being out of reach or busy (429, 503), which holds all work;
-// any other failure counts against the item alone.
-func unreachable(err error) bool {
-	var response *radiance.HTTPError
-	if !errors.As(err, &response) {
-		return err != nil
-	}
-	return response.Status == 429 || response.Status == 503
 }
 
 func unit(vector []float64) []float32 {
