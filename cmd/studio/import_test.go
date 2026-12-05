@@ -21,12 +21,30 @@ func TestImportLegacyFixture(t *testing.T) {
 	from := t.TempDir()
 	to := filepath.Join(t.TempDir(), "next")
 	legacyFixture(t, from)
+	source, err := sql.Open("sqlite", filepath.Join(from, "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := source.ExecContext(ctx, `
+		UPDATE studio_documents SET value=json_insert(value,'$.accounts[#]',json('{"id":"guest","username":"Guest","accessProfileId":"gone"}')) WHERE name='accounts';
+		INSERT INTO studio_gallery VALUES ('invalid','{');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	source.Close()
 	var out, progress bytes.Buffer
 	if err := importLegacy(ctx, []string{"--from", from, "--dry-run"}, &out, &progress); err != nil {
 		t.Fatal(err)
 	}
-	want := "Dry run: 1 accounts, 1 groups, 2 media, 1 skipped, 1 verdicts, 1 saved views, 1 lineage links, 3 history records"
-	if strings.TrimSpace(out.String()) != want+"\nGallery rows: 3 (0 unfinished)\nMismatches: 1\n- media file missing: 1" {
+	want := `Dry run: 2 accounts, 1 groups, 2 media, 2 skipped, 1 verdicts, 1 saved views, 1 lineage links, 3 history records
+Gallery rows: 4 (0 unfinished)
+Mismatches: 2
+- invalid gallery record: 1
+- media file missing: 1
+Info:
+- account has no matching group: 1
+- account requires OIDC linking: 1`
+	if strings.TrimSpace(out.String()) != want {
 		t.Fatalf("unexpected dry run: %s", out.String())
 	}
 	t.Log(strings.TrimSpace(out.String()))
@@ -99,7 +117,7 @@ func TestImportLegacyFixture(t *testing.T) {
 	if _, err := db.Verdict(ctx, account.ID, base.ID, &localVerdict); err != nil {
 		t.Fatal(err)
 	}
-	source, err := sql.Open("sqlite", filepath.Join(from, "studio.sqlite"))
+	source, err = sql.Open("sqlite", filepath.Join(from, "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}

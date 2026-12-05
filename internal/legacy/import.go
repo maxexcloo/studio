@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,7 +23,7 @@ import (
 type Stats struct {
 	Accounts, Groups, Media, Skipped, Verdicts, Views, Lineage, History int
 	Library, GalleryRows, Unfinished                                    int
-	Mismatches                                                          map[string]int
+	Info, Mismatches                                                    map[string]int
 }
 
 func (s Stats) Report(w io.Writer, dry bool) {
@@ -35,16 +36,17 @@ func (s Stats) Report(w io.Writer, dry bool) {
 	if s.Library > 0 {
 		fmt.Fprintf(w, "Library: %d records\n", s.Library)
 	}
-	if dry {
-		fmt.Fprintf(w, "Gallery rows: %d (%d unfinished)\nMismatches: %d\n", s.GalleryRows, s.Unfinished, s.MismatchCount())
-		var reasons []string
-		for reason := range s.Mismatches {
-			reasons = append(reasons, reason)
-		}
-		slices.Sort(reasons)
-		for _, reason := range reasons {
-			fmt.Fprintf(w, "- %s: %d\n", reason, s.Mismatches[reason])
-		}
+	fmt.Fprintf(w, "Gallery rows: %d (%d unfinished)\nMismatches: %d\n", s.GalleryRows, s.Unfinished, s.MismatchCount())
+	reportCounts(w, s.Mismatches)
+	if len(s.Info) > 0 {
+		fmt.Fprintln(w, "Info:")
+		reportCounts(w, s.Info)
+	}
+}
+
+func reportCounts(w io.Writer, counts map[string]int) {
+	for _, reason := range slices.Sorted(maps.Keys(counts)) {
+		fmt.Fprintf(w, "- %s: %d\n", reason, counts[reason])
 	}
 }
 
@@ -118,10 +120,10 @@ func Run(ctx context.Context, from, to string, dry bool, progress io.Writer) (St
 			i.mismatch("duplicate legacy account ID")
 		}
 		if a.OIDC.Subject == "" || a.OIDC.Issuer == "" {
-			i.mismatch("account requires OIDC linking")
+			i.note("account requires OIDC linking")
 		}
 		if _, ok := accounts.Profiles[a.AccessProfileID]; !ok && a.Role != store.Administrator {
-			i.mismatch("account has no matching group")
+			i.note("account has no matching group")
 		}
 		i.owners[a.ID] = 0
 	}
@@ -190,9 +192,6 @@ func (i *importer) gallery(ctx context.Context) error {
 		i.stats.GalleryRows++
 		var item legacyItem
 		if err := json.Unmarshal([]byte(value), &item); err != nil {
-			if !i.dry {
-				return err
-			}
 			i.skip("invalid gallery record")
 			continue
 		}
@@ -330,6 +329,13 @@ func (i *importer) mismatch(reason string) {
 		i.stats.Mismatches = make(map[string]int)
 	}
 	i.stats.Mismatches[reason]++
+}
+
+func (i *importer) note(reason string) {
+	if i.stats.Info == nil {
+		i.stats.Info = make(map[string]int)
+	}
+	i.stats.Info[reason]++
 }
 
 func (i *importer) skip(reason string) {
