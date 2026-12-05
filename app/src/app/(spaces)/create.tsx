@@ -8,6 +8,7 @@ import { FailedRuns } from "@/components/FailedRuns";
 import { Run } from "@/components/Run";
 import { Composer } from "@/compose/Composer";
 import { useProfiles } from "@/data/compose";
+import { useQueue } from "@/data/queue";
 import { colours, columnWidth } from "@/theme";
 import { Empty } from "@/ui/Empty";
 import { useInsets } from "@/ui/insets";
@@ -18,6 +19,9 @@ const DOCK = 140;
 
 export default function Create() {
   const feed = useFeed();
+  // One queue read for every run: a waiting run can be held with the runs submitted beside it.
+  const { holdGroup, state } = useQueue();
+  const held = new Set(state.data?.heldGroups ?? []);
   const { profiles } = useProfiles();
   const insets = useInsets();
   const list = useRef<FlatList>(null);
@@ -51,7 +55,17 @@ export default function Create() {
           feed.hasNextPage && !feed.isFetchingNextPage && void feed.fetchNextPage()
         }
         renderItem={({ index, item }) => (
-          <Run entry={item} lead={index === 0} name={names.get(item.job.model) ?? item.job.model} />
+          <Run
+            entry={item}
+            held={held.has(item.job.groupId)}
+            lead={index === 0}
+            name={names.get(item.job.model) ?? item.job.model}
+            onHold={
+              holdGroup.isPending
+                ? undefined
+                : (on) => holdGroup.mutate({ group: item.job.groupId, held: on })
+            }
+          />
         )}
         scrollIndicatorInsets={{ top: insets.top }}
       />
