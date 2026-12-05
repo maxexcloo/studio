@@ -27,6 +27,8 @@ async function openReferenceChoices(page: Page) {
 async function choose(page: Page, title: string) {
   const choices = page.getByRole("region", { name: "Reference Choices", exact: true });
   await choices.getByRole("textbox", { name: "Search Gallery", exact: true }).fill(title);
+  // The search settles to the one match before it is chosen, so the list doesn't change under it.
+  await expect(choices.getByRole("listitem")).toHaveCount(1);
   await choices.getByRole("button", { name: `Use reference: ${title}`, exact: true }).click();
 }
 
