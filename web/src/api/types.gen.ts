@@ -1444,6 +1444,14 @@ export interface StudioRoutes {
     response: ChatConversation;
     transport: "json";
   };
+  "POST /api/plugins/chat/edit": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: ChatEditInputInput;
+    response: ChatEditResult;
+    transport: "json";
+  };
   "POST /api/plugins/chat/more": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2250,6 +2258,10 @@ export type ChatAssistantDraft = { "ignored"?: Array<string>; "loras"?: Array<Ch
 export type ChatAssistantInputInput = { "action": string; "change"?: string; "generationModel"?: string; "issue"?: string; "mode"?: string; "model": string; "prompt"?: string; "settings"?: Record<string, JSONValue> | null; "templateId"?: string; };
 
 export type ChatConversation = { "error"?: string; "id": string; "model": string; "status": string; "title": string; "turn"?: string; "updatedAt": number; };
+
+export type ChatEditInputInput = { "change"?: string; "count"?: number; "generationModel"?: string; "id": number; "mode"?: string; "model"?: string; "template"?: string; };
+
+export type ChatEditResult = { "jobs": Array<StoreJob> | null; "prompt": string; };
 
 export type ChatInspection = { "issue"?: string; "reason"?: string; "status": string; };
 

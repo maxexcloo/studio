@@ -104,6 +104,34 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	edit("change:wider", "edit", 400)
 	edit("animate:action", "edit", 400)
 
+	jobs := func() int {
+		t.Helper()
+		listed, err := f.db.ListJobs(t.Context(), 1, 0, 0, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(listed)
+	}
+	before := jobs()
+	const change = "/api/plugins/chat/edit"
+	changed := func(fields string, status int) map[string]string {
+		return readJSON[map[string]string](t, request(t, f, "POST", change, fmt.Sprintf(`{"id":%d,"model":"fixture-chat",%s}`, item.ID, fields), nil, status))
+	}
+	// A failed or empty rewrite queues nothing rather than rerunning the source without it.
+	if refused := changed(`"template":"change:relight"`, 502); refused["error"] != "the chat model returned an unusable reply" {
+		t.Fatalf("failed edit hid the assistant's reason: %+v", refused)
+	}
+	changed(`"change":"fixture:reply {}"`, 400)
+	if after := jobs(); after != before {
+		t.Fatalf("a failed edit queued %d jobs", after-before)
+	}
+	edited := readJSON[struct{ Jobs []store.Job }](t, request(t, f, "POST", change,
+		fmt.Sprintf(`{"id":%d,"model":"fixture-chat","change":"fixture:reply {\"prompt\":\"a gum tree in golden light\"}"}`, item.ID), nil, 202))
+	if params := requestOf(t, f, edited.Jobs[0].ID); len(edited.Jobs) != 1 || string(params["prompt"]) != `"a gum tree in golden light"` ||
+		string(params["referenceIds"]) != fmt.Sprintf("[%d]", item.ID) {
+		t.Fatalf("Edit queued the wrong job: %+v %s", edited, params)
+	}
+
 	varied := generated(t, f, `fixture:reply {"prompts":["a gum tree at dawn","a gum tree at dusk","a third"]}`)
 	more := readJSON[[]store.Job](t, request(t, f, "POST", "/api/plugins/chat/more",
 		fmt.Sprintf(`{"id":%d,"count":2,"model":"fixture-chat"}`, varied.ID), nil, 202))
