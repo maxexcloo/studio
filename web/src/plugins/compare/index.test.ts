@@ -1,0 +1,24 @@
+import { QueryClient } from "@tanstack/react-query";
+import { expect, test } from "vitest";
+
+import type { StoreJob } from "../../api/types.gen.ts";
+import compare from "./index.ts";
+import { type Comparison, compareKeys } from "./queries.ts";
+
+const comparison = (id: number, jobId: number) =>
+  ({ id, variants: [{ jobId }] }) as unknown as Comparison;
+
+test("a finished job refreshes only the comparisons that hold it", () => {
+  const client = new QueryClient();
+  client.setQueryData(compareKeys.comparison(1), comparison(1, 10));
+  client.setQueryData(compareKeys.comparison(2), comparison(2, 20));
+  client.setQueryData(compareKeys.list({}), {
+    pageParams: [undefined],
+    pages: [{ comparisons: [comparison(1, 10)], nextCursor: "" }],
+  });
+  compare.events["job.done"]({ id: 10 } as StoreJob, client);
+  const stale = (key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated;
+  expect(stale(compareKeys.comparison(1))).toBe(true);
+  expect(stale(compareKeys.list({}))).toBe(true);
+  expect(stale(compareKeys.comparison(2))).toBe(false);
+});
