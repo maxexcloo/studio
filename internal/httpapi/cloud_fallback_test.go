@@ -36,6 +36,12 @@ func TestCloudFallsBackToLocalModel(t *testing.T) {
 		"cloud": {Enabled: true, Settings: map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 1,
 			"fallback": map[string]any{"image": radiancefake.ImageModel}}},
 	})
+	fallbacks := readJSON[struct {
+		Data []struct{ Kind, Model string }
+	}](t, request(t, f, "GET", "/api/plugins/cloud/fallbacks", "", nil, 200))
+	if len(fallbacks.Data) != 1 || fallbacks.Data[0].Kind != "cloud.image" || fallbacks.Data[0].Model != radiancefake.ImageModel {
+		t.Fatalf("fallbacks: %+v", fallbacks)
+	}
 	ev := stream(t, f, "")
 	body := `{"kind":"cloud.image","model":"grok-imagine-image","request":{"prompt":"A gum tree","seed":7,"aspect_ratio":"1:1"}}`
 	refused := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202))

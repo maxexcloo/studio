@@ -75,6 +75,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	return plugin.Contribution{Migrations: migrations, Events: []string{"quota"},
 		Jobs: map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}},
 		Routes: []plugin.Route{
+			{Method: "GET", Path: "/fallbacks", Handler: c.fallbacks},
 			{Method: "GET", Path: "/models", Handler: c.models},
 			{Method: "GET", Path: "/usage", Handler: c.usage},
 			{Method: "GET", Path: "/text-credits", Handler: credits.serve},
@@ -132,6 +133,28 @@ func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) 
 			if matches(kind, m.ID) {
 				items = append(items, map[string]string{"id": m.ID, "kind": "cloud." + kind})
 			}
+		}
+	}
+	plugin.JSON(w, 200, map[string]any{"data": items})
+}
+
+// fallbackModel is the local model that takes a cloud kind's work (cloud.image or cloud.video).
+type fallbackModel struct {
+	Kind  string `json:"kind"`
+	Model string `json:"model"`
+}
+
+// fallbacks lists the local model each cloud kind falls back to, among those the account may use.
+func (c *cloud) fallbacks(w http.ResponseWriter, r *http.Request, a store.Account) {
+	if !a.Access.Features["cloudModels"] {
+		plugin.Problem(w, 403, "Your group does not grant cloud model access")
+		return
+	}
+	items := []fallbackModel{}
+	for _, kind := range []string{"image", "video"} {
+		model := c.fallback[kind]
+		if model != "" && c.db.CheckModel(r.Context(), a, model) == nil {
+			items = append(items, fallbackModel{"cloud." + kind, model})
 		}
 	}
 	plugin.JSON(w, 200, map[string]any{"data": items})

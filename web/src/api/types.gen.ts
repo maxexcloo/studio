@@ -596,6 +596,14 @@ export interface StudioRoutes {
     response: CivitaiModel;
     transport: "json";
   };
+  "GET /api/plugins/cloud/fallbacks": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "data": Array<CloudFallbackModel> | null; };
+    transport: "json";
+  };
   "GET /api/plugins/cloud/models": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2277,6 +2285,8 @@ export type CivitaiVersionImage = { "height": number; "nsfwLevel"?: JSONValue; "
 export type CloudCreditAmount = { "available": number; "balance"?: number; "currency": string; "granted"?: number; "keyLimit"?: number; "keySpent"?: number; "reserved"?: number; "toppedUp"?: number; };
 
 export type CloudDashboard = { "label": string; "url": string; };
+
+export type CloudFallbackModel = { "kind": string; "model": string; };
 
 export type CloudQuotaStatus = { "limit": number; "resetsAt": string; "used": number; };
 
