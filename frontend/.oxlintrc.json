@@ -16,7 +16,7 @@
   },
   "overrides": [
     {
-      "files": ["scripts/**", "vite.config.ts", "**/*.test.ts"],
+      "files": ["e2e/**", "playwright.config.ts", "scripts/**", "vite.config.ts", "**/*.test.ts"],
       "env": {
         "node": true
       },

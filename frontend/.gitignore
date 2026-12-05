@@ -2,3 +2,5 @@
 !/dist/
 /dist/*
 !/dist/index.html
+/playwright-report/
+/test-results/

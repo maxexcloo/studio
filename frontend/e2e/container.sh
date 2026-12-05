@@ -1,0 +1,14 @@
+#!/bin/sh
+# Builds Studio on the host and runs Playwright with the given arguments in the Playwright image
+# that matches the lockfile, so local runs and CI render identically.
+set -eu
+cd "$(dirname "$0")/../.."
+npm run build -w frontend
+CGO_ENABLED=0 go build -trimpath -o .studio-ci/e2e/studio ./cmd/studio
+CGO_ENABLED=0 go build -trimpath -o .studio-ci/e2e/fake-radiance ./cmd/fake-radiance
+version="$(node -p 'require("@playwright/test/package.json").version')"
+engine="$(command -v podman || command -v docker)"
+exec "$engine" run --rm --init --ipc=host --security-opt label=disable \
+  -e CI -e FAKE_RADIANCE_BINARY=/work/.studio-ci/e2e/fake-radiance -e STUDIO_BINARY=/work/.studio-ci/e2e/studio \
+  -v "$PWD:/work" -w /work/frontend "mcr.microsoft.com/playwright:v$version-noble" \
+  npx playwright test "$@"

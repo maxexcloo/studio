@@ -18,7 +18,7 @@ docker run -d --name studio -p 127.0.0.1:8787:8787 -e RADIANCE_API_KEY -v "$PWD/
 
 ## Development
 
-Use [Mise](https://mise.jdx.dev/): `mise run setup`, then `mise run check` for the Go and web checks and `mise run build` for a binary with the web app. With a Studio running, `STUDIO_ORIGIN=http://127.0.0.1:8787 npm run dev -w frontend` serves the web app with hot reload. [`web/README.md`](web/README.md) covers its data layer and client contract.
+Use [Mise](https://mise.jdx.dev/): `mise run setup`, then `mise run check` for the Go and web checks and `mise run build` for a binary with the web app. With a Studio running, `STUDIO_ORIGIN=http://127.0.0.1:8787 npm run dev -w frontend` serves the web app with hot reload. [`web/README.md`](web/README.md) covers its data layer and client contract. `mise run screenshots` compares key screens with the baseline in [`frontend/e2e/screenshots`](frontend/e2e/screenshots) in the Playwright container (Podman or Docker), and `mise run screenshots:update` regenerates it.
 
 The app that runs at studio.excloo.com until Studio replaces it lives on the [`legacy`](https://github.com/maxexcloo/studio/tree/legacy) branch, and the parked Expo app on [`expo`](https://github.com/maxexcloo/studio/tree/expo).
 
