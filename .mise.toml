@@ -22,7 +22,7 @@ depends = [
 ]
 
 [tasks."check:app"]
-run = "npm run check -w app"
+run = ["npm run check -w app", "cd app && npx expo install --check"]
 
 [tasks."check:go"]
 run = '''

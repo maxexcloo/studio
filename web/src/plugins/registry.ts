@@ -6,7 +6,7 @@ import type { StudioPlugin } from "./define.ts";
 export type Catalogue = Record<string, () => Promise<{ default: StudioPlugin }>>;
 
 const byOrder = <T extends { order: number }>(items: T[]) =>
-  items.toSorted((a, b) => a.order - b.order);
+  items.sort((a, b) => a.order - b.order);
 
 /** Flattens plugins into ordered contribution lists and one event dispatcher. */
 export function createRegistry(plugins: StudioPlugin[]) {

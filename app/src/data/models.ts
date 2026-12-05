@@ -167,7 +167,7 @@ export function useProfiles() {
     ];
   });
   const order = (profile: Profile) => GROUPS.indexOf(profile.group);
-  const profiles = [...local, ...clouds].toSorted(
+  const profiles = [...local, ...clouds].sort(
     (a, b) => order(a) - order(b) || a.name.localeCompare(b.name),
   );
   return { ...models, profiles };

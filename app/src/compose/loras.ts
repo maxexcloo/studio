@@ -39,7 +39,7 @@ export function loraActions(
       name,
       title: info?.name ?? modelName(name),
     }))
-    .toSorted(
+    .sort(
       (a, b) =>
         Number(a.group === OTHER) - Number(b.group === OTHER) ||
         a.group.localeCompare(b.group) ||
