@@ -188,7 +188,19 @@ test("events during a fetch refetch once after that fetch settles", async () => 
   await fetching;
   await Promise.resolve();
   expect(client.getQueryState(keys.media({}))?.isInvalidated).toBe(true);
-  expect(refetch).toHaveBeenCalledTimes(1);
+  const listRefetches = refetch.mock.calls.filter(
+    ([filters]) => filters?.queryKey?.[0] === "media",
+  );
+  expect(listRefetches).toHaveLength(1);
+});
+
+test("media changes refresh gallery facets and timelines", () => {
+  const client = new QueryClient();
+  client.setQueryData(keys.facets({}), { aspects: [] });
+  client.setQueryData(keys.timeline({ period: "month" }), []);
+  send(client, { payload: media(5, { favourite: true }), type: "media.marked" });
+  expect(client.getQueryState(keys.facets({}))?.isInvalidated).toBe(true);
+  expect(client.getQueryState(keys.timeline({ period: "month" }))?.isInvalidated).toBe(true);
 });
 
 test("a saved collection refreshes its own media and the collection list, not other lists", () => {
@@ -225,6 +237,23 @@ test("queue counts go stale when a job changes state, not on its progress", () =
   client.setQueryData(keys.queue, state);
   send(client, { payload: { ...job(4), progress: 50, status: "running" }, type: "job.progress" });
   expect(client.getQueryState(keys.queue)?.isInvalidated).toBe(false);
+});
+
+test("the queue lists unfinished and failed jobs and refetches when counts disagree", () => {
+  const client = new QueryClient();
+  const listed = () => client.getQueryData<StoreJob[]>(keys.queueJobs)?.map((each) => each.id);
+  client.setQueryData(keys.queueJobs, [job(4)]);
+  send(client, { payload: job(5), type: "job.queued" });
+  send(client, { payload: { ...job(4), status: "done" }, type: "job.done" });
+  expect(listed()).toEqual([5]);
+  send(client, { payload: { ...job(5), status: "failed" }, type: "job.failed" });
+  expect(listed()).toEqual([5]);
+  const state = { failed: 1, held: false, heldGroups: [], paused: false, queued: 0, running: 0 };
+  send(client, { payload: state, type: "queue.state" });
+  expect(client.getQueryState(keys.queueJobs)?.isInvalidated).toBe(false);
+  // A retry archived the failed job; only the counts say so.
+  send(client, { payload: { ...state, failed: 0, queued: 1 }, type: "queue.state" });
+  expect(client.getQueryState(keys.queueJobs)?.isInvalidated).toBe(true);
 });
 
 test("changed preferences replace the cached ones", () => {

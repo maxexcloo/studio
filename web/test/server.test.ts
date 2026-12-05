@@ -18,7 +18,7 @@ import { keys, queries } from "../src/cache/queries.ts";
 import { createQueryClient, startSync, type Sync } from "../src/sync.ts";
 
 // Node has no page to hide or take offline.
-vi.mock("../src/platform/lifecycle.web.ts", () => ({
+vi.mock("../src/platform/lifecycle.ts", () => ({
   lifecycle: { online: () => true, subscribe: () => () => {}, visible: () => true },
 }));
 
@@ -97,8 +97,6 @@ beforeAll(async () => {
   await writeFile(join(dir, "studio.yaml"), config);
   studio = spawn(binary, ["--config", join(dir, "studio.yaml")], {
     env: {
-      // Expo's global types, loaded by the native unit tests, require NODE_ENV.
-      NODE_ENV: "test",
       PATH: `${dir}${delimiter}${process.env.PATH}`,
       RADIANCE_API_KEY: "fixture-key",
     },

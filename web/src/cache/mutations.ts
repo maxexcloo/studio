@@ -4,12 +4,17 @@
 import { mutationOptions, type QueryClient } from "@tanstack/react-query";
 
 import { api } from "../api/client.ts";
-import type { StoreJob, StoreMedia, StudioRequest } from "../api/types.gen.ts";
+import type {
+  StoreJob,
+  StoreMedia,
+  StoreMediaMarksInput,
+  StudioRequest,
+} from "../api/types.gen.ts";
 import { cachedJob, removeJob, upsertJob } from "./jobs.ts";
 import { cachedMedia, upsertMedia } from "./media.ts";
 
 export type Verdict = "dislike" | "like" | "neutral";
-type MediaFields = Pick<StoreMedia, "deletedAt" | "verdict">;
+type MediaFields = Pick<StoreMedia, "deletedAt" | "favourite" | "verdict" | "viewedAt">;
 type MediaChange = { id: number; previous?: Partial<MediaFields> };
 
 /** Applies new field values to a cached item and remembers the values they replaced. */
@@ -45,9 +50,20 @@ export const verdictMutation = (client: QueryClient) =>
       verdict === null ? { id } : changeMedia(client, id, { verdict }),
   });
 
-/** A favourite is a "like" verdict; favouriting a favourite clears it. */
-export const favouriteVerdict = (item: StoreMedia): Verdict =>
-  item.verdict === "like" ? "neutral" : "like";
+/** Marks an item favourite or viewed; a favourite is a star kept apart from its verdict. */
+export const marksMutation = (client: QueryClient) =>
+  mutationOptions({
+    mutationFn: ({ id, marks }: { id: number; marks: StoreMediaMarksInput }) =>
+      api.request("PATCH /api/media/{id}/marks", { body: marks, params: { id: String(id) } }),
+    onError: rollBackMedia(client),
+    onMutate: ({ id, marks }) =>
+      changeMedia(client, id, {
+        ...(typeof marks.favourite === "boolean" ? { favourite: marks.favourite } : {}),
+        ...(typeof marks.viewed === "boolean"
+          ? { viewedAt: marks.viewed ? Date.now() : undefined }
+          : {}),
+      }),
+  });
 
 export const trashMutation = (client: QueryClient) =>
   mutationOptions({

@@ -1,0 +1,45 @@
+// What every item action shares: the account's access, the models, the writing model, the writes
+// and dialogs, and what happens once a run is queued or a draft staged in the composer.
+import type { StoreJob } from "studio-web/types";
+
+import { useAccess } from "../generation/composer/access";
+import type { Draft } from "../generation/composer/draft";
+import { useChatModel, useProfiles } from "../generation/composer/models";
+import { useStageDraft } from "../generation/openComposer";
+import type { ItemDialogs } from "./MediaActionsDialogs";
+import { useItemWrites } from "./MediaActionsWrites";
+
+export type ActionOptions = {
+  dialogs: ItemDialogs;
+  /** Runs queued from the item, which the viewer follows in its strip. */
+  onQueued?: (jobs: StoreJob[]) => void;
+  /** The action left for the composer or another view. */
+  onLeave?: () => void;
+  /** The seconds into a video the viewer shows, for frame actions; else its first frame. */
+  playback?: () => number | undefined;
+};
+
+export function useItemContext({ dialogs, onQueued, onLeave, playback }: ActionOptions) {
+  const access = useAccess();
+  const { profiles } = useProfiles();
+  const writer = useChatModel();
+  const stageDraft = useStageDraft();
+  return {
+    access,
+    dialogs,
+    profiles,
+    writer,
+    /** The prompt assistant can write: it is on for the account and a chat model serves it. */
+    writing: access.assistant && Boolean(writer),
+    writes: useItemWrites(),
+    playback: () => playback?.() ?? 0,
+    queued: (jobs: StoreJob[] | null) => onQueued?.(jobs ?? []),
+    leave: () => onLeave?.(),
+    stage: (draft: Draft) => {
+      onLeave?.();
+      stageDraft(draft);
+    },
+  };
+}
+
+export type ItemContext = ReturnType<typeof useItemContext>;

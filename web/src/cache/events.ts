@@ -4,7 +4,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import type { StoreView, StudioEvent } from "../api/types.gen.ts";
-import { addPreview, cachedJob, upsertJob } from "./jobs.ts";
+import { addPreview, cachedJob, queueDrifted, upsertJob } from "./jobs.ts";
 import { patch } from "./lists.ts";
 import { cachedMedia, purgeMedia, upsertMedia } from "./media.ts";
 import { keys, type MediaFilter } from "./queries.ts";
@@ -25,18 +25,23 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "job.moved":
     case "job.progress":
     case "job.queued": {
-      // Queue counts change when a job changes state (queued, started, finished), not on progress.
+      // Queue counts and each service's load change when a job changes state (queued, started,
+      // finished), not on progress.
       const moved = cachedJob(client, event.payload.id)?.status !== event.payload.status;
       upsertJob(client, event.payload);
-      if (moved) void client.invalidateQueries({ queryKey: keys.queue });
+      if (moved)
+        for (const queryKey of [keys.queue, keys.services])
+          void client.invalidateQueries({ queryKey });
       if (event.type === "job.failed") void client.invalidateQueries({ queryKey: keys.failedJobs });
       break;
     }
     case "queue.state":
       client.setQueryData(keys.queue, event.payload);
+      if (queueDrifted(client, event.payload))
+        void client.invalidateQueries({ queryKey: keys.queueJobs });
       break;
     case "queue.cleared":
-      for (const queryKey of [keys.failedJobs, keys.jobs, keys.queue])
+      for (const queryKey of [keys.failedJobs, keys.jobs, keys.queue, keys.queueJobs])
         void client.invalidateQueries({ queryKey });
       break;
     case "job.partial":
@@ -46,12 +51,14 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "media.deleted":
     case "media.restored":
       upsertMedia(client, event.payload);
+      refreshSummaries(client);
       if (event.payload.setId) void client.invalidateQueries({ queryKey: keys.sets });
       break;
     case "media.marked":
     case "media.updated":
     case "media.verdict":
       upsertMedia(client, event.payload);
+      refreshSummaries(client);
       break;
     case "media.synced":
       // A legacy sync changed media in a batch; lists and the changed items refetch.
@@ -61,10 +68,12 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
         ...(event.payload.ids ?? []).map(keys.item),
       ])
         void client.invalidateQueries({ queryKey });
+      refreshSummaries(client);
       break;
     case "media.purged": {
       const setId = cachedMedia(client, event.payload.id)?.setId;
       purgeMedia(client, event.payload.id);
+      refreshSummaries(client);
       if (setId !== "") void client.invalidateQueries({ queryKey: keys.sets });
       break;
     }
@@ -117,4 +126,10 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
         void client.invalidateQueries({ queryKey });
       break;
   }
+}
+
+/** Facet counts and timelines summarise the whole gallery, so any media change rereads them. */
+function refreshSummaries(client: QueryClient) {
+  for (const queryKey of [keys.facetLists, keys.timelines])
+    void client.invalidateQueries({ queryKey });
 }

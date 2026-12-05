@@ -12,6 +12,7 @@ export default {
     "library.adapter.changed": refresh,
     "library.item.deleted": refresh,
     "library.item.saved": refresh,
+    "library.lora.rated": refresh,
   },
   id: "library",
   title: "Library",

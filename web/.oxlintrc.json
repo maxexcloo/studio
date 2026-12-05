@@ -7,49 +7,9 @@
   },
   "overrides": [
     {
-      "files": ["src/**"],
-      "env": {
-        "browser": false
-      },
-      "globals": {
-        "AbortController": "readonly",
-        "Headers": "readonly",
-        "ReadableStream": "readonly",
-        "Response": "readonly",
-        "TextDecoder": "readonly",
-        "TextEncoder": "readonly",
-        "URL": "readonly",
-        "URLSearchParams": "readonly",
-        "btoa": "readonly",
-        "clearTimeout": "readonly",
-        "FormData": "readonly",
-        "fetch": "readonly",
-        "queueMicrotask": "readonly",
-        "setTimeout": "readonly"
-      },
-      "rules": {
-        "eslint/no-undef": "error"
-      }
-    },
-    {
-      "files": ["src/**/*.web.ts", "src/pwa/**"],
-      "env": {
-        "browser": true
-      },
-      "globals": {
-        "process": "readonly"
-      }
-    },
-    {
       "files": ["src/**/*.test.ts", "src/fixtures.ts"],
       "env": {
         "node": true
-      }
-    },
-    {
-      "files": ["src/**/*.native.*"],
-      "globals": {
-        "process": "readonly"
       }
     },
     {

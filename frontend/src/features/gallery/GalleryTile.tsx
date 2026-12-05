@@ -1,0 +1,166 @@
+import { Checkbox, Text, UnstyledButton } from "@mantine/core";
+import { type MouseEvent, type ReactNode, memo } from "react";
+import type { StoreMedia } from "studio-web/types";
+
+import { icons } from "../../ui/icons";
+import { useTouch } from "../../ui/usePhone";
+import { galleryReferenceType } from "../generation/composer/referenceInput";
+import { mediaFile, mediaThumb } from "../generation/composer/referenceMedia";
+import { durationLabel, itemTitle, originBadge, timestamp } from "./itemLabels";
+import type { TileSlot } from "./MediaGrid";
+import { useTilePicture } from "./useTilePicture";
+import { VideoDurationBadge } from "./VideoDurationBadge";
+
+import classes from "./MediaTile.module.css";
+
+export type CaptionMode = "hover" | "none" | "pinned";
+
+/** One finished item's tile: its picture, badges and caption, with actions or a selection box. */
+export const GalleryTile = memo(function GalleryTile({
+  item,
+  slot,
+  caption,
+  detail,
+  selecting,
+  selected,
+  actions,
+  onActivate,
+  onMenu,
+  onToggle,
+}: {
+  item: StoreMedia;
+  slot: TileSlot;
+  caption: CaptionMode;
+  /** The caption's second line, such as the model's name. */
+  detail: string;
+  selecting: boolean;
+  selected: boolean;
+  actions: ReactNode;
+  /** A click: the page selects or opens. */
+  onActivate: (item: StoreMedia, event: MouseEvent) => void;
+  /** Right-click, the Menu key or Shift+F10, at a point; true when a menu opened. */
+  onMenu: (item: StoreMedia, x: number, y: number) => boolean;
+  onToggle: (item: StoreMedia) => void;
+}) {
+  const touch = useTouch();
+  const video = item.kind === "video";
+  const title = itemTitle(item);
+  const picture = useTilePicture({
+    // Past what the thumbnail covers, an image shows its full file.
+    renditions:
+      slot.large && !video ? [mediaFile(item.id), mediaThumb(item.id)] : [mediaThumb(item.id)],
+    width: item.width,
+    height: item.height,
+    eager: slot.eager,
+    retryLabel: selecting ? undefined : `Retry Preview: ${title}`,
+  });
+  const time = timestamp(item.createdAt);
+  const badge = originBadge(item);
+  const duration = durationLabel(item);
+  return (
+    <div
+      className={classes.tile}
+      style={slot.style}
+      data-selected={selected || undefined}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse")
+          void event.currentTarget
+            .querySelector("video")
+            ?.play()
+            .catch(() => {});
+      }}
+      onPointerLeave={(event) => {
+        const preview = event.currentTarget.querySelector("video");
+        if (!preview) return;
+        preview.pause();
+        delete preview.dataset.previewing;
+      }}
+      onContextMenu={(event) => {
+        if (onMenu(item, event.clientX, event.clientY)) event.preventDefault();
+      }}
+    >
+      <UnstyledButton
+        className={classes.button}
+        data-media-id={`m${item.id}`}
+        aria-label={`${selecting ? "Select" : "Open"} ${item.kind}: ${title}`}
+        aria-description={badge?.label}
+        aria-pressed={selecting ? selected : undefined}
+        draggable={!touch}
+        onKeyDown={(event) => {
+          if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+            const rect = event.currentTarget.getBoundingClientRect();
+            if (onMenu(item, rect.left + 16, rect.top + 16)) event.preventDefault();
+            return;
+          }
+          slot.onKeyDown(event);
+        }}
+        onDragStart={(event) => {
+          event.dataTransfer.effectAllowed = "copy";
+          event.dataTransfer.setData(
+            galleryReferenceType,
+            JSON.stringify({ id: item.id, type: item.kind }),
+          );
+        }}
+        onClick={(event) => onActivate(item, event)}
+      >
+        {video && (
+          <video
+            className={`${classes.media} ${classes.videoPreview}`}
+            data-loaded
+            // A mouse over the tile plays the clip; leaving returns to the still.
+            src={mediaFile(item.id)}
+            preload="none"
+            muted
+            loop
+            playsInline
+            aria-hidden
+            onPlaying={(event) => {
+              event.currentTarget.dataset.previewing = "";
+            }}
+          />
+        )}
+        {picture.pictures}
+        {caption !== "none" && (
+          <div className={classes.caption} data-pinned={caption === "pinned" || undefined}>
+            <Text size="sm" fw={500} lineClamp={caption === "pinned" && detail ? 1 : 2}>
+              {title}
+            </Text>
+            {detail && (
+              <Text size="xs" opacity={0.8} lineClamp={1}>
+                {detail}
+              </Text>
+            )}
+          </div>
+        )}
+        <span className={classes.metadata}>
+          <VideoDurationBadge duration={duration} inline />
+          {badge && (
+            <span className={classes.sourceBadge} title={badge.label} aria-hidden>
+              <badge.icon size={12} />
+            </span>
+          )}
+          {item.favourite && (
+            <span className={classes.sourceBadge} title="Favourite" aria-hidden>
+              <icons.favourite size={12} fill="currentColor" />
+            </span>
+          )}
+          <time className={classes.timestamp} dateTime={time.value}>
+            {time.time}
+            <span className={classes.timestampDate}>, {time.day}</span>
+          </time>
+        </span>
+      </UnstyledButton>
+      {picture.retry}
+      {selecting ? (
+        <Checkbox
+          className={classes.check}
+          checked={selected}
+          aria-label={`Select ${title}`}
+          onChange={() => onToggle(item)}
+        />
+      ) : (
+        actions
+      )}
+    </div>
+  );
+});

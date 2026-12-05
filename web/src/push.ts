@@ -1,4 +1,4 @@
-// Push opt-in for this device: Web Push in browsers, APNs in the iPhone app.
+// Web Push opt-in for this browser.
 import {
   mutationOptions,
   queryOptions,

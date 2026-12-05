@@ -1,0 +1,155 @@
+// A comparison from the composer: the draft run as variants that differ along one axis, queued
+// together by the Compare plugin (`POST /api/plugins/compare/comparisons`). Variants share one
+// seed unless the seed is what changes, so only the axis differs.
+import type { JSONValue, StudioRequest } from "studio-web/types";
+
+import type { CompareSetup, Draft } from "./draft";
+import type { Profile } from "./models";
+import { jobBody, promptWithTriggers } from "./request";
+
+export type ComparisonBody = StudioRequest<"POST /api/plugins/compare/comparisons">;
+type Variant = NonNullable<ComparisonBody["variants"]>[number];
+
+export const maxVariants = 26;
+
+export const compareAxes: { label: string; value: CompareSetup["axis"] }[] = [
+  { label: "LoRA", value: "lora" },
+  { label: "Model", value: "model" },
+  { label: "Prompt", value: "prompt" },
+  { label: "Resolution", value: "size" },
+  { label: "Seed", value: "seed" },
+];
+
+export const newComparison = (axis: CompareSetup["axis"]): CompareSetup => ({
+  axis,
+  loras: [],
+  mix: false,
+  models: [],
+  seeds: 4,
+  sizes: [],
+  without: true,
+});
+
+/** Each line of the prompt is one variant on the Prompt axis. */
+export const promptLines = (prompt: string) =>
+  prompt
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+const randomSeed = () => Math.floor(Math.random() * 2 ** 31);
+
+/** Every mix of the chosen strengths, one LoRA's strength (or none) at a time. */
+function loraMixes(setup: CompareSetup) {
+  type Mix = { name: string; strength: number }[];
+  const choices = setup.loras.filter((lora) => lora.strengths.length);
+  if (!setup.mix || choices.length < 2)
+    return [
+      ...(setup.without ? [[] as Mix] : []),
+      ...choices.flatMap((lora) =>
+        lora.strengths.map((strength) => [{ name: lora.name, strength }]),
+      ),
+    ];
+  let mixes: Mix[] = [[]];
+  for (const lora of choices)
+    mixes = mixes.flatMap((mix) => [
+      mix,
+      ...lora.strengths.map((strength) => [...mix, { name: lora.name, strength }]),
+    ]);
+  return setup.without ? mixes : mixes.filter((mix) => mix.length);
+}
+
+/** The variants a comparison set up on the draft runs. */
+export function comparisonVariants(
+  draft: Draft,
+  profile: Profile,
+  profiles: Profile[],
+  words: Map<string, string[]>,
+): Variant[] {
+  const setup = draft.compare;
+  if (!setup) return [];
+  const base = jobBody({ ...draft, settings: { ...draft.settings, n: 1 } }, profile, words);
+  const settings = (changes: Record<string, JSONValue> = {}) => {
+    const { prompt: _prompt, ...rest } = (base.request ?? {}) as Record<string, JSONValue>;
+    return { ...rest, ...changes };
+  };
+  const variant = (label: string, changes?: Record<string, JSONValue>): Variant => ({
+    kind: base.kind,
+    label,
+    model: base.model,
+    settings: settings(changes),
+  });
+  switch (setup.axis) {
+    case "model":
+      return [profile.id, ...setup.models.filter((id) => id !== profile.id)].flatMap((id) => {
+        const other = profiles.find((each) => each.id === id);
+        if (!other) return [];
+        const body = jobBody(
+          {
+            ...draft,
+            loras: id === profile.id ? draft.loras : [],
+            settings: { ...draft.settings, n: 1 },
+          },
+          other,
+          words,
+        );
+        const { prompt: _prompt, ...rest } = (body.request ?? {}) as Record<string, JSONValue>;
+        return [{ kind: body.kind, label: other.name, model: other.id, settings: rest }];
+      });
+    case "prompt":
+      return promptLines(draft.prompt).map((line, index) =>
+        variant(`Prompt ${index + 1}`, { prompt: promptWithTriggers(line, draft.loras, words) }),
+      );
+    case "seed": {
+      const first = draft.settings.seed ?? randomSeed();
+      return Array.from({ length: setup.seeds }, (_, index) => {
+        const seed = index ? randomSeed() : first;
+        return variant(`Seed ${seed}`, { seed });
+      });
+    }
+    case "size":
+      return setup.sizes.map((size) => variant(size.replace("x", " × "), { size }));
+    case "lora": {
+      const others = draft.loras.filter(
+        (lora) => lora.enabled && !setup.loras.some((each) => each.name === lora.name),
+      );
+      return loraMixes(setup).map((mix) =>
+        variant(
+          mix.length ? mix.map((lora) => `${lora.name} ${lora.strength}`).join(" + ") : "Without",
+          {
+            loras: [
+              ...others.map((lora) => `${lora.name}:${lora.strength}`),
+              ...mix.map((lora) => `${lora.name}:${lora.strength}`),
+            ],
+          },
+        ),
+      );
+    }
+  }
+}
+
+/** The comparison request, or why it can't run yet. */
+export function comparisonRun(
+  draft: Draft,
+  profile: Profile,
+  profiles: Profile[],
+  words: Map<string, string[]>,
+): { body?: ComparisonBody; blockedReason?: string; count: number } {
+  const variants = comparisonVariants(draft, profile, profiles, words);
+  const count = variants.length;
+  if (count < 2 || count > maxVariants)
+    return { blockedReason: `Choose 2–${maxVariants} variants to compare.`, count };
+  const keys = variants.map((each) => JSON.stringify([each.model, each.settings]));
+  if (new Set(keys).size < keys.length)
+    return { blockedReason: "Change a variant so each one differs.", count };
+  // Variants share one seed unless the seed is what changes.
+  const seed = draft.settings.seed ?? randomSeed();
+  const shared = variants.map((each) =>
+    draft.compare?.axis === "seed" || !each.settings
+      ? each
+      : { ...each, settings: { seed, ...each.settings } },
+  );
+  const prompt =
+    draft.compare?.axis === "prompt" ? (promptLines(draft.prompt)[0] ?? "") : draft.prompt;
+  return { body: { prompt, title: prompt.slice(0, 200), variants: shared }, count };
+}

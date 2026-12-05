@@ -1,0 +1,102 @@
+import { ActionIcon, Group, Menu, Tooltip } from "@mantine/core";
+import type { StoreMedia } from "studio-web/types";
+
+import { menuWidth } from "../../theme";
+import { useActionMenuBounds } from "../../ui/ActionBar";
+import { icons } from "../../ui/icons";
+import { PopupTooltip } from "../../ui/PopupTooltip";
+import { ratingLabel } from "./itemActions";
+import { itemTitle } from "./itemLabels";
+import { MediaActionMenu } from "./MediaActions";
+import type { ItemDialogs } from "./MediaActionsDialogs";
+import type { Rating } from "./rate";
+
+import classes from "./MediaTileActions.module.css";
+
+/** Like and Dislike over a gallery tile, and its ⋯ menu of the item's actions. */
+export function MediaTileActions({
+  item,
+  opened,
+  onOpenedChange,
+  onSelect,
+  rate,
+  hideMore,
+  dialogs,
+}: {
+  item: StoreMedia;
+  opened: boolean;
+  onOpenedChange: (opened: boolean) => void;
+  onSelect: () => void;
+  /** The gallery's one rating action, shared by its tiles. */
+  rate: (item: StoreMedia, rating: Rating) => void;
+  /** Hides ⋯ for a tile whose menu opens by holding; the hidden button still anchors it. */
+  hideMore: boolean;
+  /** The gallery's one set of item dialogs, which outlive the closing menu. */
+  dialogs: ItemDialogs;
+}) {
+  const name = itemTitle(item);
+  const menuBounds = useActionMenuBounds(opened);
+  return (
+    <Group
+      className={classes.actions}
+      data-opened={opened || undefined}
+      gap={4}
+      justify="flex-end"
+      align="flex-start"
+      wrap="nowrap"
+      role="group"
+      aria-label={`Actions for ${name}`}
+    >
+      {!item.deletedAt && (
+        <Group className={classes.ratings} data-tile-ratings gap={4} wrap="nowrap">
+          {(["like", "dislike"] as const).map((id) => {
+            const pressed = item.verdict === id;
+            const Icon = icons[id];
+            const label = ratingLabel(id);
+            return (
+              <Tooltip key={id} label={label}>
+                <ActionIcon
+                  className={classes.control}
+                  aria-label={`${label} ${name}`}
+                  aria-pressed={pressed}
+                  variant="default"
+                  size={28}
+                  data-touch-target
+                  onClick={() => rate(item, id)}
+                >
+                  <Icon size={16} fill={pressed ? "currentColor" : "none"} />
+                </ActionIcon>
+              </Tooltip>
+            );
+          })}
+        </Group>
+      )}
+      <Menu
+        {...menuBounds}
+        opened={opened}
+        onChange={onOpenedChange}
+        position="bottom-end"
+        width={menuWidth}
+      >
+        <PopupTooltip label="Actions">
+          <Menu.Target>
+            <ActionIcon
+              className={`${classes.control} ${classes.more}`}
+              data-hidden={hideMore || undefined}
+              aria-label={`Actions for ${name}`}
+              variant="default"
+              size={28}
+            >
+              <icons.more size={16} />
+            </ActionIcon>
+          </Menu.Target>
+        </PopupTooltip>
+        <Menu.Dropdown>
+          {opened && (
+            <MediaActionMenu item={item} titleNotes dialogs={dialogs} onSelect={onSelect} />
+          )}
+        </Menu.Dropdown>
+      </Menu>
+    </Group>
+  );
+}

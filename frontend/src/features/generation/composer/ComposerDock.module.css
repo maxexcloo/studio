@@ -1,0 +1,25 @@
+.dock {
+  composes: floatingDock from "../../../theme/layout.module.css";
+}
+
+.dock textarea {
+  font-size: 1rem;
+}
+
+.surface {
+  transition: border-color var(--studio-motion-duration) var(--studio-ease-enter);
+}
+
+.surface:focus-within {
+  border-color: var(--mantine-color-dimmed);
+}
+
+.compactSurface {
+  padding: 0.5rem;
+}
+
+/* Files or a gallery tile dragged over the dock show where they will land. */
+.dock[data-reference-drop] :is(.surface, .compactSurface) {
+  outline: 2px dashed var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}

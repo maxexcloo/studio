@@ -1,0 +1,125 @@
+import { Badge } from "@mantine/core";
+import { memo } from "react";
+
+import { plural } from "../../../../shared/plural";
+import { ChipOption, ChipSelect, type ChipSelectProps } from "../ChipSelect";
+import { useAccess } from "./access";
+import { type Profile, familyLabel, modelGroups, useCloudFallbacks, useCloudUsage } from "./models";
+import { selectModel, useComposerProfile } from "./profile";
+
+/** A shared name gains the part of the ID that differs, such as "· fp8". */
+export function modelLabel(profile: Profile, profiles: Profile[]) {
+  const twins = profiles.filter((other) => other.name === profile.name);
+  if (twins.length < 2) return profile.name;
+  const words = (other: Profile) => other.id.split("-");
+  const own = words(profile);
+  const others = twins.map(words);
+  const shared = (at: (parts: string[]) => string | undefined) =>
+    others.every((parts) => at(parts) === at(own));
+  let start = 0;
+  while (start < own.length - 1 && shared((parts) => parts[start])) start++;
+  let end = own.length;
+  while (end - 1 > start && shared((parts) => parts.at(end - own.length - 1))) end--;
+  return `${profile.name} · ${own.slice(start, end).join("-")}`;
+}
+
+/** What sets a model apart: its family and the references, frames and sound it takes. */
+function abilities(profile: Profile) {
+  return [
+    profile.family && familyLabel(profile.family),
+    profile.references > 0 && `${plural(profile.references, "Reference")} · Edit`,
+    profile.frames.end ? "Start & End Frames" : profile.frames.start && "Start Frame",
+    profile.videoReferences > 0 && plural(profile.videoReferences, "Reference"),
+    profile.audio && "Sound",
+  ].filter(Boolean);
+}
+
+/**
+ * Every model choice: the composer's chip, or a `field` in a Settings row, grouped by state
+ * (Ready, Loading, Loads on Use, Cloud, Unavailable), each with its family and abilities.
+ */
+export function ModelSelect({
+  name,
+  profiles,
+  value,
+  onChange,
+  ...trigger
+}: {
+  name: string;
+  profiles: Profile[];
+  value: string | null;
+  onChange: (profile: Profile) => void;
+} & Partial<Pick<ChipSelectProps, "field" | "disabled" | "target" | "label" | "title">>) {
+  const access = useAccess();
+  const usage = useCloudUsage(access.cloud);
+  const fallbacks = useCloudFallbacks(access.cloud);
+  const selected = profiles.find((profile) => profile.id === value);
+  const atLimit = Boolean(usage && usage.limit > 0 && usage.used >= usage.limit);
+  const cloudNote = (profile: Profile) => {
+    const fallback = fallbacks?.find((each) => each.kind === `cloud.${profile.kind}`)?.model;
+    const local = fallback && profiles.find((each) => each.id === fallback)?.name;
+    return [
+      usage && usage.limit > 0 && `${usage.used} of ${usage.limit} Today`,
+      local && (atLimit ? `Runs on ${local} until the limit resets` : `Falls back to ${local}`),
+    ].filter(Boolean);
+  };
+  const statusOf = (profile: Profile) =>
+    profile.cloud && atLimit ? { color: "yellow", status: "Limit Reached" } : profile;
+  const label = selected && modelLabel(selected, profiles);
+  const status = selected && statusOf(selected);
+  return (
+    <ChipSelect
+      name={name}
+      searchable
+      nothingFoundMessage="No matches."
+      data={modelGroups.flatMap((group) => {
+        const items = profiles
+          .filter((profile) => profile.group === group)
+          .map((profile) => ({ label: modelLabel(profile, profiles), value: profile.id }));
+        return items.length ? [{ group, items }] : [];
+      })}
+      value={selected?.id ?? null}
+      renderOption={({ option, checked }) => {
+        const profile = profiles.find((each) => each.id === option.value);
+        const shown = profile && statusOf(profile);
+        return (
+          <ChipOption
+            label={option.label}
+            description={
+              profile && (profile.cloud ? cloudNote(profile) : abilities(profile)).join(" · ")
+            }
+            checked={checked}
+            badges={
+              shown &&
+              !["Ready", "Cloud"].includes(shown.status) && (
+                <Badge color={shown.color}>{shown.status}</Badge>
+              )
+            }
+          />
+        );
+      }}
+      onChange={(id) => {
+        const profile = profiles.find((each) => each.id === id);
+        if (profile) onChange(profile);
+      }}
+      swatch={status?.color}
+      title={label && [label, status?.status].join(" · ")}
+      label={label || "Choose a Model"}
+      {...trigger}
+    />
+  );
+}
+
+/** The composer's Model chip: the draft's output's models. */
+export const ModelPicker = memo(function ModelPicker() {
+  const { ofKind, profile, work } = useComposerProfile();
+  return (
+    <ModelSelect
+      name="Model"
+      target={{ "data-profile-picker": true }}
+      profiles={ofKind}
+      value={profile?.id ?? null}
+      onChange={(next) => selectModel(next, work?.videoSeconds)}
+    />
+  );
+});

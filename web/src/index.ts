@@ -1,21 +1,30 @@
-// The data and sync layer the app builds on, on iPhone and the web. Web-only code (the service
-// worker and its update flow) imports src/pwa/register.ts itself.
+// The data and sync layer the web app builds on. The service worker's page side is in
+// src/pwa/register.ts (`studio-web/pwa`).
 export { api, createClient, StudioError, type StudioClient } from "./api/client.ts";
 export {
   useFavourite,
   useMediaItem,
+  useMarks,
   useMediaList,
   useRestore,
   useTrash,
   useVerdict,
 } from "./cache/hooks.ts";
-export { keys, queries, type MediaFilter } from "./cache/queries.ts";
+export { composerKeys, composerQueries } from "./cache/composer.ts";
+export { submitMutation } from "./cache/mutations.ts";
+export {
+  keys,
+  queries,
+  type FacetFilter,
+  type MediaFilter,
+  type SetFilter,
+  type TimelineFilter,
+} from "./cache/queries.ts";
 export type { Preview } from "./cache/jobs.ts";
 export type { StreamState } from "./events/stream.ts";
-export { useCancelJob, useFeed, useJob, useSubmitJob } from "./jobs/hooks.ts";
+export { useCancelJob, useFeed, useJob, usePreviews, useSubmitJob } from "./jobs/hooks.ts";
 export type { FeedEntry, JobPhase } from "./jobs/lifecycle.ts";
-export { mediaSource, origin } from "./platform/http";
-export { useNotifications } from "./platform/push";
+export { origin } from "./platform/http";
 export { useSignIn, useSignOut } from "./platform/session";
 export { catalogue } from "./plugins/catalogue.ts";
 export {

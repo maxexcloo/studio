@@ -14,12 +14,12 @@ export function mayReload(now: number, last: number | undefined) {
 }
 
 /**
- * Call from the app's error boundary. A route chunk that a newer deploy removed fails to load as
- * an AsyncRequireError; reloading picks up the new build. Returns whether the page reloads.
+ * Call when a route chunk fails to load, as one a newer deploy removed does; reloading picks up
+ * the new build. Returns whether the page reloads.
  */
-export function reloadForChunk(error: Error) {
+export function reloadForChunk() {
   const last = Number(sessionStorage.getItem(RELOADED_AT)) || undefined;
-  if (error.name !== "AsyncRequireError" || !mayReload(Date.now(), last)) return false;
+  if (!mayReload(Date.now(), last)) return false;
   sessionStorage.setItem(RELOADED_AT, String(Date.now()));
   location.reload();
   return true;

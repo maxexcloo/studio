@@ -1,0 +1,234 @@
+.row {
+  display: flex;
+}
+
+/* The viewer's floating bar: compact controls in divided groups. */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--studio-floating-gap, 0px));
+  margin-inline: auto;
+  padding: 4px;
+}
+
+/* The prompt field sits above the centred action row. */
+.bar[data-dock] {
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: min(100%, var(--studio-composer-width));
+  max-width: none;
+}
+
+:where(:root:not([data-phone])) .bar[data-dock] {
+  width: max-content;
+  max-width: min(100%, var(--studio-composer-width));
+}
+
+:where(:root[data-phone]) .bar[data-dock] {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding-inline: max(4px, var(--studio-safe-left)) max(4px, var(--studio-safe-right));
+  padding-bottom: max(4px, calc(var(--studio-safe-bottom) - var(--mantine-spacing-xs)));
+}
+
+/* Other bars' actions scroll sideways when they outgrow the bar; trailing controls stay put. */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+/* Fitted actions span the bar, so they overflow only when they don't fit rather than by rounding. */
+.actions[data-fit] {
+  width: 100%;
+  justify-content: safe center;
+}
+
+/* The viewer's actions take further centred rows, a whole group at a time, instead of scrolling. */
+.actions[data-wrap] {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px var(--mantine-spacing-xs);
+  overflow-x: visible;
+}
+
+.group {
+  display: flex;
+  gap: 2px;
+}
+
+.divider {
+  align-self: stretch;
+  flex-shrink: 0;
+  margin: 6px 4px;
+}
+
+.action {
+  flex-shrink: 0;
+  transition:
+    background-color var(--studio-motion-duration) var(--studio-ease-enter),
+    color var(--studio-motion-duration) var(--studio-ease-enter);
+}
+
+/* Phone item actions share a bounded, centred row equally, so every gap matches whatever the
+   action; verdict bars opt into equal names below. */
+.actions[data-stacked] {
+  width: 100%;
+  max-width: 26rem;
+  margin-inline: auto;
+  justify-content: center;
+  gap: 0;
+}
+
+.actions[data-stacked] .divider {
+  margin-inline: 4px;
+}
+
+/* Narrow sides leave room for touch screens' wider minimum targets. */
+.actions[data-stacked] .stacked {
+  height: auto;
+  padding: 4px 3px;
+}
+
+.stackedLabel {
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 500;
+}
+
+.stackedLabel > span {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* The ▾ beside a name stays small where touch screens enlarge icons (theme/controls.module.css). */
+.actions[data-stacked] .stackedLabel > span :global(svg.lucide.lucide-chevron-down) {
+  width: 10px;
+  height: 10px;
+}
+
+/* A phone bar's unnamed controls take equal shares at their touch height, their icons centred and
+   any ▾ small beside the icon's lower corner, outside the flow; the theme's touch minimum width is
+   an inline style. */
+.actions[data-stacked] .action:not(.stacked) {
+  position: relative;
+  flex: 1 1 0;
+  width: auto;
+  max-width: 48px;
+  min-width: 0 !important;
+  padding-inline: 0;
+}
+
+/* Clear of the 20 px touch icon, however narrow the control, so it may overhang its edge. */
+.actions[data-stacked] .options {
+  overflow: visible;
+}
+
+.actions[data-stacked] .chevron {
+  position: absolute;
+  inset-inline-start: calc(50% + 11px);
+  bottom: 6px;
+  margin: 0;
+}
+
+/* A fitted bar whose names have all gone draws each ▾ closer. */
+.actions[data-tight] .options {
+  padding-inline: 2px 1px;
+}
+
+.actions[data-tight] .chevron {
+  margin-inline-start: 0;
+}
+
+.actions:is([data-tight], [data-stacked]) .chevron svg {
+  width: 10px;
+  height: 10px;
+}
+
+/* An icon with options: its ▾ close beside it, over Mantine's Button padding whatever the CSS order. */
+.actions .options {
+  padding-inline: 8px 6px;
+}
+
+.actions .chevron {
+  margin-inline-start: 2px;
+}
+
+/* A menu's setting (Cloud, Fast or Quality) sits at its top, as wide as its rows. */
+.choice {
+  padding: 4px;
+}
+
+:global([data-menu-dropdown]):has(> .sideOptions) {
+  --studio-action-menu-overflow: visible;
+}
+
+:global([data-menu-dropdown]):has(> .menuPage) {
+  display: flex;
+  flex-direction: column;
+}
+
+.menuPage {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.menuPage > :not(.menuOptions) {
+  flex-shrink: 0;
+}
+
+.menuOptions {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.menuTitle {
+  max-width: 8rem;
+}
+
+/* A setting's switch sits at the row's end and leaves the press to the row. */
+.switch {
+  pointer-events: none;
+}
+
+/* Voting choices keep their names and share the available row equally. */
+.actions[data-equal] {
+  width: 100%;
+  gap: var(--mantine-spacing-xs);
+}
+
+.actions[data-equal] .action {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0 !important;
+}
+
+.actions[data-scroll-row] {
+  width: auto;
+  max-width: none;
+  margin-inline: auto 0;
+  column-gap: var(--mantine-spacing-xs);
+  overflow-x: visible;
+}
+
+/* A width rather than a flex basis, so WebKit counts it when sizing the scrolling row. */
+.actions[data-stacked][data-scroll-row] .action {
+  flex: none;
+  width: var(--ai-size, var(--button-height));
+}
+
+.actions[data-scroll-row] .divider {
+  margin: var(--mantine-spacing-xs) 0;
+}

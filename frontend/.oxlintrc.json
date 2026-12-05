@@ -1,0 +1,91 @@
+{
+  "$schema": "../node_modules/oxlint/configuration_schema.json",
+  "extends": ["../.oxlintrc.json"],
+  "env": {
+    "browser": true,
+    "es2024": true
+  },
+  "rules": {
+    "react-hooks/exhaustive-deps": "off",
+    "react/immutability": "off",
+    "react/preserve-manual-memoization": "off",
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
+    "react/static-components": "off",
+    "unicorn/no-useless-spread": "off"
+  },
+  "overrides": [
+    {
+      "files": ["scripts/**", "vite.config.ts", "**/*.test.ts"],
+      "env": {
+        "node": true
+      },
+      "rules": {
+        "eslint/no-console": "off"
+      }
+    },
+    {
+      "files": [
+        "shared/dream.ts",
+        "shared/profiles.ts",
+        "src/features/civitai/CivitaiBrowser.tsx",
+        "src/features/compare/ComparePage.tsx",
+        "src/features/compare/ComparisonList.tsx",
+        "src/features/dream/DreamCard.tsx",
+        "src/features/dream/DreamDeck.tsx",
+        "src/features/dream/DreamVideo.tsx",
+        "src/features/dream/ProjectCard.tsx",
+        "src/features/dream/ProjectForm.tsx",
+        "src/features/dream/ProjectInbox.tsx",
+        "src/features/dream/ProjectSheet.tsx",
+        "src/features/gallery/AnimateDialog.tsx",
+        "src/features/gallery/GalleryFilters.tsx",
+        "src/features/gallery/GalleryRedlib.tsx",
+        "src/features/gallery/GalleryRedlibFeed.tsx",
+        "src/features/gallery/MediaTile.tsx",
+        "src/features/gallery/UpscaleControls.tsx",
+        "src/features/gallery/useMediaAction.ts",
+        "src/features/generation/AskChange.tsx",
+        "src/features/generation/GalleryChoices.tsx",
+        "src/features/generation/GenerationProvider.tsx",
+        "src/features/generation/LoraPicker.tsx",
+        "src/features/generation/Picker.tsx",
+        "src/features/generation/PresetPicker.tsx",
+        "src/features/generation/PromptAssistant.tsx",
+        "src/features/generation/PromptFields.tsx",
+        "src/features/generation/PromptHistory.tsx",
+        "src/features/generation/ReferenceSlots.tsx",
+        "src/features/generation/references.ts",
+        "src/features/library/DefinitionEditor.tsx",
+        "src/features/library/LibraryCatalogueTable.tsx",
+        "src/features/library/LibraryImportReview.tsx",
+        "src/features/library/LibraryImports.tsx",
+        "src/features/library/LibraryPresets.tsx",
+        "src/features/library/ProfileDefinitions.tsx",
+        "src/features/library/PromptInstructions.tsx",
+        "src/features/library/PromptStyles.tsx",
+        "src/features/library/WorkflowConnections.tsx",
+        "src/features/runtime/Benchmarks.tsx",
+        "src/features/runtime/RuntimeWorkloads.tsx",
+        "src/features/settings/GroupsAdmin.tsx",
+        "src/features/settings/UsersAdmin.tsx",
+        "src/features/taste/LearntTaste.tsx",
+        "src/features/taste/TasteProfile.tsx",
+        "src/ui/ActionBar.tsx",
+        "src/ui/DataTable.tsx",
+        "src/ui/SectionToolbar.tsx",
+        "src/ui/TextBox.tsx",
+        "src/ui/icons.ts"
+      ],
+      "rules": {
+        "eslint/max-lines": "off"
+      }
+    },
+    {
+      "files": ["src/features/gallery/GalleryPage.tsx"],
+      "rules": {
+        "eslint/no-restricted-globals": "off"
+      }
+    }
+  ]
+}

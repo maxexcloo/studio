@@ -1,0 +1,65 @@
+.mode {
+  container-type: inline-size;
+}
+
+/* The search keeps its width as the count loads and gives up width first; the toolbar's buttons keep
+   their labels whole. */
+.search {
+  flex: 0 1 24rem;
+  min-width: 6rem;
+}
+
+.mode > :global(.mantine-Button-root) {
+  flex-shrink: 0;
+}
+
+/* The phone toolbar scrolls sideways until search opens. Padding keeps focus rings in view. */
+:root[data-phone] .mode:not([data-search-open]) {
+  margin: -4px;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mode[data-search-open] > :global(.mantine-Button-root) {
+  max-width: 100%;
+}
+
+.searchOpen {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The chips take the row's free width and scroll sideways, so filters never change its height.
+   Phones, short of room, give them a row of their own. */
+.chips {
+  flex: 1;
+  min-width: 0;
+}
+
+.wrappedChips > *,
+.wrappedChips :global(.mantine-Button-root) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.wrappedChips :global(.mantine-Button-label) {
+  display: block;
+  text-overflow: ellipsis;
+}
+
+.slider {
+  width: var(--studio-tile-slider-width, 88px);
+}
+
+.count {
+  white-space: nowrap;
+}
+
+/* A tablet's toolbar has no room for the count and the slider; the size buttons stay. */
+@container (max-width: 56rem) {
+  .mode .count:not([data-keep-count]),
+  .mode .slider {
+    display: none;
+  }
+}

@@ -1,0 +1,75 @@
+/* Every row leads with one slot as wide as its drag handle, so titles line up. */
+.row {
+  --queue-lead: 1.75rem;
+  /* Progress and sizes keep their width as their digits change. */
+  font-variant-numeric: tabular-nums;
+}
+
+@media (pointer: coarse) {
+  .row {
+    --queue-lead: 2.75rem;
+  }
+}
+
+.lead {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--queue-lead);
+}
+
+.row + .row {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.toggle {
+  flex: 1;
+  min-width: 0;
+  border-radius: var(--mantine-radius-sm);
+}
+
+/* Under the row's text, past its leading slot and the gap after it. */
+.details {
+  padding-left: calc(var(--queue-lead) + var(--mantine-spacing-sm));
+}
+
+.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chevron {
+  flex-shrink: 0;
+  color: var(--mantine-color-dimmed);
+  transition: transform var(--studio-motion-duration) var(--studio-ease-enter);
+}
+
+.chevron[data-opened] {
+  transform: rotate(180deg);
+}
+
+/* A set's jobs sit under its title, past its leading slot. */
+.set {
+  padding-left: calc(var(--queue-lead) + var(--mantine-spacing-sm));
+}
+
+.set > .row {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.kind {
+  color: var(--mantine-color-dimmed);
+}
+
+.kind[data-alert] {
+  color: var(--mantine-color-red-6);
+}
+
+.handle {
+  cursor: grab;
+  touch-action: none;
+}
+
+.handle[data-dragging] {
+  cursor: grabbing;
+}

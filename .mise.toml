@@ -7,12 +7,12 @@ node = "latest"
 run = "node web/scripts/browser-sign-in.ts"
 
 [tasks.build]
-run = "npm run build -w app && go build -trimpath -o studio ./cmd/studio"
+run = "npm run build -w frontend && go build -trimpath -o studio ./cmd/studio"
 
 [tasks.check]
 depends = [
   "check:actions",
-  "check:app",
+  "check:frontend",
   "check:go",
   "check:mise",
   "check:oxfmt",
@@ -21,8 +21,13 @@ depends = [
   "check:whitespace",
 ]
 
-[tasks."check:app"]
-run = ["npm run check -w app", "cd app && npx expo install --check"]
+[tasks."check:frontend"]
+dir = "frontend"
+run = '''
+set -eu
+npm run check
+npm test
+'''
 
 [tasks."check:go"]
 run = '''

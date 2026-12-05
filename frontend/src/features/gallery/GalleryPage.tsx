@@ -1,0 +1,267 @@
+import { useQuery } from "@tanstack/react-query";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { type Location, Navigate, useLocation, useNavigate } from "react-router";
+import { queries } from "studio-web";
+import type { StoreMedia } from "studio-web/types";
+
+import { lazyLoaded } from "../../ui/lazyLoaded";
+import { failure } from "../../ui/notify";
+import { ComposerDock } from "../generation/ComposerDock";
+import type { OpenComposerState } from "../generation/openComposer";
+import { GalleryList } from "./GalleryList";
+import { type Kind, type ShownChoice, type Transient, emptyFilters } from "./galleryState";
+import { MediaViewer } from "./lazyMedia";
+import { useGalleryChoice } from "./useGalleryChoice";
+import { type ListRoute, useGalleryListing } from "./useGalleryListing";
+import { type GalleryView, useGalleryViews } from "./useGalleryViews";
+import {
+  galleryPath,
+  galleryRouteView,
+  galleryViewPath,
+  viewerPath,
+  viewerPathId,
+} from "./viewerLink";
+
+const [GallerySets] = lazyLoaded(() =>
+  import("./GallerySets").then((module) => module.GallerySets),
+);
+
+type PageState = Transient &
+  OpenComposerState & {
+    compose?: boolean;
+    shareFailed?: boolean;
+    shared?: string;
+    /** The item opened from the gallery, so closing it goes Back. */
+    viewer?: boolean;
+  };
+
+/**
+ * Links already shared carried the gallery's state as query parameters; they move into history
+ * state. The installed app's share target arrives as `?compose=1&shared=<id>`.
+ */
+function cleanLocation({ pathname, search, state }: Location) {
+  const params = new URLSearchParams(search);
+  // Browsers opened over the gallery keep their pages.
+  const kept = new URLSearchParams(
+    [...params].filter(([name]) => name === "civitai" || name === "redlib"),
+  );
+  const next: PageState = { ...(state as PageState | null) };
+  for (const name of ["q", "set", "shared", "similar"] as const) {
+    const value = params.get(name);
+    if (value) next[name] = value;
+  }
+  if (params.get("compose") === "1") next.compose = true;
+  if (params.get("shareFailed") === "1") next.shareFailed = true;
+  return { pathname, search: kept.size ? `?${kept}` : "", state: next };
+}
+
+export function GalleryPage({ activeRouteKey }: { activeRouteKey: string }) {
+  const location = useLocation();
+  const route = galleryRouteView(location.pathname);
+  if (route === "chats") return <Navigate to={location.pathname.replace(/\/chats$/, "")} replace />;
+  if (location.search) {
+    const clean = cleanLocation(location);
+    if (clean.search !== location.search)
+      return <Navigate to={clean} state={clean.state} replace />;
+  }
+  return <Gallery activeRouteKey={activeRouteKey} />;
+}
+
+function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const state = (location.state ?? {}) as PageState;
+  const route = galleryRouteView(location.pathname);
+  const listRoute: ListRoute = route === "review" || route === "comparisons" ? route : undefined;
+  const gallery = useGalleryChoice();
+  const { choice, setTransient } = gallery;
+  const kind = choice.kind;
+  const itemId = Number(viewerPathId(location.pathname)) || 0;
+  const listing = useGalleryListing(choice, listRoute, route !== "sets");
+  const latest = useRef({ location, activeRouteKey });
+  latest.current = { location, activeRouteKey };
+  const viewButton = useRef<HTMLButtonElement>(null);
+  const [chipLabels, setChipLabels] = useState<string[]>([]);
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  /** Shows a view: route views push an entry Back leaves; list views change state in place. */
+  const showView = (view: GalleryView, saved?: ShownChoice) => {
+    const base = galleryPath(kind);
+    const keep = (change: Partial<PageState>) =>
+      void navigate(base, {
+        replace: Boolean(route),
+        state: {
+          ...(route ? {} : state),
+          similar: undefined,
+          set: undefined,
+          until: undefined,
+          ...change,
+        },
+      });
+    if (view === "review" || view === "sets" || view === "comparisons") {
+      void navigate(galleryViewPath(kind, view), { replace: Boolean(route) });
+      return;
+    }
+    if (saved) {
+      gallery.show(saved);
+      return keep({ collection: undefined, trash: undefined });
+    }
+    if (view.startsWith("collection:"))
+      return keep({ collection: view.slice(11), trash: undefined });
+    if (view === "trash") return keep({ collection: undefined, trash: true });
+    gallery.show({
+      filters: emptyFilters,
+      query: "",
+      sort: choice.sort,
+      uploads: view === "uploads",
+    });
+    keep({ collection: undefined, trash: undefined });
+  };
+  const views = useGalleryViews({
+    choice,
+    route,
+    chipLabels,
+    selecting,
+    onChange: showView,
+    ref: viewButton,
+  });
+  useEffect(() => {
+    if (!state.home) return;
+    gallery.show({ filters: emptyFilters, query: "", sort: choice.sort, uploads: false });
+    setTransient({ home: undefined });
+  }, [state.home]);
+  // Similar ranks from the top.
+  useEffect(() => {
+    if (state.similar) window.scrollTo({ top: 0 });
+  }, [state.similar]);
+  // A caption tag in Details links here with `q`: it becomes the search.
+  useEffect(() => {
+    if (state.q === undefined) return;
+    gallery.setQuery(state.q);
+    setTransient({ q: undefined });
+  }, [state.q]);
+  useEffect(() => {
+    if (!state.shareFailed) return;
+    failure("Studio couldn't add the shared file.");
+    setTransient({ shareFailed: undefined } as Partial<Transient>);
+  }, [state.shareFailed]);
+  // `useOpenComposer` asks once; `compose` keeps the composer open through a reload.
+  const [opening, setOpening] = useState("");
+  useEffect(() => {
+    if (!state.openComposer) return;
+    setOpening(location.key);
+    setTransient({ openComposer: undefined } as Partial<Transient>);
+  }, [state.openComposer]);
+  const source = state.returnToSource;
+  const backToSource = useCallback(() => {
+    // A run may finish after the person has already left its composer.
+    const current = latest.current;
+    if (
+      current.location.key === current.activeRouteKey &&
+      (current.location.state as PageState | null)?.returnToSource === source
+    )
+      void navigate(-1);
+  }, [navigate, source]);
+  const switchKind = useCallback(
+    (next: Kind) => {
+      const { compose, returnToSource, set, similar } = (latest.current.location.state ??
+        {}) as PageState;
+      void navigate(galleryPath(next), {
+        replace: Boolean(returnToSource),
+        state: { compose, returnToSource, set, similar },
+      });
+    },
+    [navigate],
+  );
+  // The viewer: an item opened from the list, or a linked one read on its own.
+  const listed = itemId ? listing.items.find((item) => item.id === itemId) : undefined;
+  const linked = useQuery({ ...queries.item(itemId), enabled: Boolean(itemId && !listed) });
+  const shown = listed ?? (itemId ? linked.data : undefined);
+  const openItem = useCallback(
+    (item: StoreMedia) => {
+      setFocusKey(null);
+      void navigate(viewerPath({ id: String(item.id), type: item.kind as Kind }), {
+        state: { ...(latest.current.location.state as object), viewer: true },
+      });
+    },
+    [navigate],
+  );
+  const showItem = useCallback(
+    (item: StoreMedia) =>
+      void navigate(viewerPath({ id: String(item.id), type: item.kind as Kind }), {
+        replace: true,
+        state: latest.current.location.state,
+      }),
+    [navigate],
+  );
+  const closeViewer = useCallback(() => {
+    const current = latest.current;
+    if (current.activeRouteKey !== current.location.key) return;
+    if ((current.location.state as PageState | null)?.viewer) void navigate(-1);
+    else void navigate(galleryPath(kind), { replace: true, state: current.location.state });
+  }, [navigate, kind]);
+  // The viewer nearing the last loaded item loads the next page, so navigation carries on.
+  const { older } = listing.list;
+  const shownIndex = shown ? listing.items.indexOf(shown) : -1;
+  useEffect(() => {
+    if (
+      shownIndex >= 0 &&
+      listing.items.length - shownIndex <= 3 &&
+      older.hasNextPage &&
+      !older.isFetching
+    )
+      void older.fetchNextPage();
+  }, [shownIndex, listing.items.length, older.hasNextPage, older.isFetching]);
+  const dock = !selecting && route !== "sets" && (
+    <ComposerDock
+      compose={Boolean(state.compose)}
+      shared={state.shared ?? ""}
+      opening={opening}
+      onBack={source ? backToSource : undefined}
+      onDropState={(name) => setTransient({ [name]: undefined } as Partial<Transient>)}
+      onKindChange={switchKind}
+      onCompared={(id) => void navigate(`/compare/${id}`)}
+    />
+  );
+  return (
+    <>
+      {route === "sets" ? (
+        <Suspense fallback={null}>
+          <GallerySets
+            kind={kind}
+            view={views.menu}
+            onOpen={(set) =>
+              void navigate(galleryPath(kind), { state: { set: set.id } satisfies PageState })
+            }
+          />
+        </Suspense>
+      ) : (
+        <GalleryList
+          gallery={gallery}
+          listing={listing}
+          route={listRoute}
+          view={views.menu}
+          viewButton={viewButton}
+          viewer={Boolean(itemId)}
+          focusKey={focusKey}
+          onChips={setChipLabels}
+          onSelecting={setSelecting}
+          onOpen={openItem}
+          dock={dock}
+        />
+      )}
+      {views.dialogs}
+      {shown && (
+        <MediaViewer
+          quiet
+          item={shown}
+          items={listing.items}
+          navigate={showItem}
+          follow={openItem}
+          onReturnFocus={(item: StoreMedia) => setFocusKey(`m${item.id}`)}
+          close={closeViewer}
+        />
+      )}
+    </>
+  );
+}

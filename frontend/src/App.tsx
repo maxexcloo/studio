@@ -1,0 +1,153 @@
+import { AppShell, FocusTrap } from "@mantine/core";
+import { type ReactNode, useEffect } from "react";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
+
+import { AccountGate, usePlugin } from "./features/auth/AccountGate";
+import { useRemembered } from "./features/auth/useRemembered";
+import { GalleryPage } from "./features/gallery/GalleryPage";
+import { viewerPathId } from "./features/gallery/viewerLink";
+import { GenerationProvider } from "./features/generation/GenerationProvider";
+import { SettingsTitle } from "./features/settings/SettingsNavigation";
+import { SettingsPage } from "./features/settings/SettingsPage";
+import { AppHeader } from "./features/shell/AppHeader";
+import { useAppearance } from "./ui/Appearance";
+import { PhoneModal } from "./ui/PhoneModal";
+import { closeWhenTop } from "./ui/popupClicks";
+import { PortingDialog, PortingState } from "./ui/Porting";
+import { useHeldWhile } from "./ui/useHeldWhile";
+import { DialogKeyboard } from "./ui/useKeyboard";
+import { useLastWhileClosing } from "./ui/useLastWhileClosing";
+import { usePhone } from "./ui/usePhone";
+import { workspaceModal } from "./ui/workspaceModal";
+const noSections: Partial<Record<"library" | "settings", string>> = {};
+function Workspace() {
+  const { appearance } = useAppearance();
+  const dream = usePlugin("dream");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const phone = usePhone();
+  const overlay =
+    location.pathname === "/library"
+      ? "library"
+      : location.pathname === "/settings"
+        ? "settings"
+        : null;
+  // Library or Settings keeps showing where it was while it fades out.
+  const panelLocation = useLastWhileClosing(overlay ? location : null) ?? location;
+  const panel = panelLocation.pathname === "/library" ? "library" : "settings";
+  const atPanel = (element: ReactNode) => (
+    <Routes location={panelLocation}>
+      <Route path="*" element={element} />
+    </Routes>
+  );
+  // Opening Library or Settings resumes the last section.
+  const [sections, setSections] = useRemembered("sections", noSections);
+  useEffect(() => {
+    if (overlay && location.hash) setSections((saved) => ({ ...saved, [overlay]: location.hash }));
+  }, [overlay, location.hash, setSections]);
+  const resumeSection = !location.hash && overlay && sections[overlay];
+  const sectionRedirect = resumeSection ? { hash: resumeSection, search: location.search } : null;
+  const background = location.state?.backgroundLocation || {
+    pathname: "/images",
+    search: "",
+    hash: "",
+  };
+  const pageLocation = overlay ? background : location;
+  const workspaceLocation = pageLocation;
+  const mode = workspaceLocation.pathname;
+  const gallery = /^\/(?:images|videos)(?:\/|$)/.test(mode);
+  // The viewer covers the header, which keeps its last render while the viewer steps.
+  const header = useHeldWhile(
+    <AppHeader mode={mode} />,
+    !overlay && Boolean(viewerPathId(location.pathname)),
+  );
+  if (mode.startsWith("/dream") && !dream) return <Navigate to="/images" replace />;
+  return (
+    <AppShell
+      // The installed app draws under the status bar, so the header grows by its inset.
+      header={{ height: "var(--studio-header-height)" }}
+      padding={{ base: "sm", md: "lg" }}
+      // The header and the page's sticky controls follow one inset in the same frame.
+      transitionDuration={0}
+    >
+      <AppShell.Header withBorder={!gallery}>{header}</AppShell.Header>
+      <AppShell.Main>
+        <div
+          className="studio-page studio-content"
+          style={{
+            maxWidth: appearance.layout === "fixed" ? "var(--studio-workspace-width)" : undefined,
+          }}
+        >
+          <Routes location={workspaceLocation}>
+            <Route path="/images/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
+            <Route path="/videos/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
+            <Route path="/compare/:id" element={<PortingState name="Comparisons" />} />
+            {["/dream/:view?", "/dream/projects/:projectId"].map((path) => (
+              <Route key={path} path={path} element={<PortingState name="Dream" />} />
+            ))}
+            <Route path="*" element={<Navigate to="/images" replace />} />
+          </Routes>
+        </div>
+      </AppShell.Main>
+      <PhoneModal
+        id="workspace"
+        opened={!!overlay}
+        onClose={closeWhenTop("workspace", () =>
+          location.state?.backgroundLocation
+            ? navigate(-1)
+            : navigate("/images", { replace: true }),
+        )}
+        title={
+          phone
+            ? atPanel(panel === "library" ? "Library" : <SettingsTitle />)
+            : panel === "library"
+              ? "Library"
+              : "Settings"
+        }
+        closeButtonProps={{
+          "aria-label": `Close ${panel === "library" ? "Library" : "Settings"}`,
+        }}
+        size={workspaceModal.size}
+        styles={{
+          content: {
+            height: phone ? "100dvh" : workspaceModal.height,
+            display: "flex",
+            flexDirection: "column",
+          },
+          header: { flexShrink: 0 },
+          // A step above its sections' headings.
+          title: { fontSize: "var(--mantine-h3-font-size)" },
+          // The size container WorkspaceSections' navigation fills.
+          body: { flex: 1, minHeight: 0, overflowY: "auto", containerType: "size" },
+        }}
+      >
+        {/* Initial focus lands here, so the close button doesn't show a focus ring on open. */}
+        <FocusTrap.InitialFocus />
+        {sectionRedirect ? (
+          <Navigate
+            to={{ pathname: location.pathname, ...sectionRedirect }}
+            replace
+            state={location.state}
+          />
+        ) : (
+          atPanel(panel === "library" ? <PortingState name="Library" /> : <SettingsPage />)
+        )}
+      </PhoneModal>
+      {/* Browse Civitai opens over any page, Library included, from its link. */}
+      {new URLSearchParams(location.search).has("civitai") && (
+        <PortingDialog name="Civitai" onClose={() => navigate({ search: "" }, { replace: true })} />
+      )}
+    </AppShell>
+  );
+}
+export function App() {
+  return (
+    <AccountGate>
+      {/* Outside the workspace, which follows the URL, so the drafts don't render with each step. */}
+      <GenerationProvider>
+        <DialogKeyboard />
+        <Workspace />
+      </GenerationProvider>
+    </AccountGate>
+  );
+}

@@ -1,0 +1,10 @@
+.controls {
+  composes: stageControls from "../../theme/layout.module.css";
+  --stage-controls-right-inset: var(--studio-safe-right);
+}
+/* The zoom level keeps one width as it changes. */
+.percentage {
+  display: inline-block;
+  min-width: 4ch;
+  font-variant-numeric: tabular-nums;
+}
