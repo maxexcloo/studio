@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -62,5 +63,28 @@ func TestLearnFleetStoresColdModelCapabilities(t *testing.T) {
 	}
 	if string(known["cold-image"].Capabilities) != `{"image_generation":true,"chat":false}` || len(known) != 1 {
 		t.Fatalf("fleet capabilities were not stored by model: %+v", known)
+	}
+}
+
+// Radiance restarting behind the proxy answers 502 or 503; its next other answer is a reconnect.
+func TestServerErrorsCountAsDown(t *testing.T) {
+	var status atomic.Int32
+	status.Store(http.StatusBadGateway)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(int(status.Load()))
+		w.Write([]byte(`{"data":[]}`))
+	}))
+	defer server.Close()
+	reconnected := make(chan struct{}, 1)
+	client := New(server.URL, "fixture")
+	client.OnReconnect(func() { reconnected <- struct{}{} })
+
+	client.Models(t.Context())
+	status.Store(http.StatusNotFound)
+	client.Models(t.Context())
+	select {
+	case <-reconnected:
+	case <-time.After(5 * time.Second):
+		t.Fatal("answering after a 5xx did not count as a reconnect")
 	}
 }
