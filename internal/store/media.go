@@ -51,16 +51,17 @@ func scanMedia(row scanner) (Media, error) {
 
 func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 	m.CreatedAt = time.Now().UnixMilli()
-	m.Verdict = "neutral"
-	m.Review = "pending"
-	if m.Source == "" {
-		m.Source = "generation"
+	columns, values := "", ""
+	args := []any{m.AccountID, m.Kind, m.Path, m.Width, m.Height, m.Duration, m.MIME, m.Prompt, m.Model,
+		string(m.Params), m.ParentID, m.SetID, m.CreatedAt, m.Title, m.Notes, m.Hidden}
+	// An unnamed source takes the column default.
+	if m.Source != "" {
+		columns, values, args = ", source", ", ?", append(args, m.Source)
 	}
 	return tx.QueryRowContext(ctx, `
-		INSERT INTO media (account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, title, notes, hidden, source)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		m.AccountID, m.Kind, m.Path, m.Width, m.Height, m.Duration, m.MIME, m.Prompt, m.Model,
-		string(m.Params), m.ParentID, m.SetID, m.CreatedAt, m.Title, m.Notes, m.Hidden, m.Source).Scan(&m.ID)
+		INSERT INTO media (account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, title, notes, hidden`+columns+`)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?`+values+`) RETURNING id, verdict, review, source`,
+		args...).Scan(&m.ID, &m.Verdict, &m.Review, &m.Source)
 }
 
 func (s *Store) Media(ctx context.Context, account, id int64) (Media, error) {

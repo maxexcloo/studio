@@ -7,9 +7,6 @@ import (
 
 func (s *Store) ImportMedia(ctx context.Context, key, legacyID string, item *Media) (string, error) {
 	var previous string
-	if item.Source == "" {
-		item.Source = "generation"
-	}
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, "SELECT path FROM media WHERE legacy_key=?", key).Scan(&previous)
 		if err != nil && err != sql.ErrNoRows {
