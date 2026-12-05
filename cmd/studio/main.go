@@ -127,6 +127,13 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		return err
 	}
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey)
+	learnFleet := func() {
+		if err := client.LearnFleet(ctx, db); err != nil && ctx.Err() == nil {
+			slog.Warn("Studio could not read model capabilities from Radiance's fleet", "error", err)
+		}
+	}
+	client.OnReconnect(learnFleet)
+	go learnFleet()
 	providers := queue.RadianceProviders(client, time.Second)
 	jobCtx, stopJobs := context.WithCancel(context.Background())
 	jobs := queue.New(jobCtx, db, files, hub, providers)
