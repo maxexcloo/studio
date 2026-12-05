@@ -48,7 +48,9 @@ func (i *importer) documents(ctx context.Context) error {
 			continue
 		}
 		var preferences struct {
+			GalleryWork      *string
 			LoRAs            *bool
+			TileCaptions     *bool
 			UncensoredModels *bool
 			GalleryViews     []struct {
 				ID, Name, Search, Sort string
@@ -70,6 +72,17 @@ func (i *importer) documents(ctx context.Context) error {
 				if err := i.importPreferences(ctx, owner, off); err != nil {
 					return err
 				}
+			}
+		}
+		own := store.Preferences{GalleryWork: preferences.GalleryWork, TileCaptions: preferences.TileCaptions}
+		if !own.Valid() {
+			i.mismatch("invalid gallery work preference")
+			own.GalleryWork = nil
+		}
+		if !i.dry && own != (store.Preferences{}) &&
+			i.changed("account-preferences", strconv.FormatInt(owner, 10), rowHash(own)) {
+			if _, err := i.db.PatchPreferences(ctx, owner, own); err != nil {
+				return err
 			}
 		}
 		for _, view := range preferences.GalleryViews {
