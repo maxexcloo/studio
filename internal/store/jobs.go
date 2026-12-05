@@ -98,9 +98,6 @@ func (s *Store) CreateJobBatch(ctx context.Context, jobs []Job, link func(contex
 			}
 			saved = append(saved, result)
 		}
-		if link == nil {
-			return nil
-		}
 		return link(ctx, tx, saved)
 	})
 	return saved, err
