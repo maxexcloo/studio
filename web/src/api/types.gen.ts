@@ -156,6 +156,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/reddit/feeds/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void | { "items": Array<RedditFeed> | null; };
+    transport: "json";
+  };
   "DELETE /api/plugins/taste/profile": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -468,9 +476,17 @@ export interface StudioRoutes {
     response: { "items": Array<CivitaiBookmark> | null; };
     transport: "json";
   };
+  "GET /api/plugins/civitai/enums": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "baseModels": Array<string> | null; };
+    transport: "json";
+  };
   "GET /api/plugins/civitai/media": {
     params: Record<string, never>;
-    query: { "baseModel"?: string; "cursor"?: string; "kind"?: string; "modelId"?: string; "page"?: string; "period"?: string; "q"?: string; "sort"?: string; "type"?: string; "username"?: string; "versionId"?: string; };
+    query: { "baseModel"?: string | string[]; "cursor"?: string; "kind"?: string; "modelId"?: string; "page"?: string; "period"?: string; "q"?: string; "rating"?: string; "sort"?: string; "tag"?: string; "type"?: string; "username"?: string; "versionId"?: string; };
     headers: Record<string, never>;
     request: void;
     response: CivitaiMediaPage;
@@ -494,7 +510,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/civitai/models": {
     params: Record<string, never>;
-    query: { "baseModel"?: string; "cursor"?: string; "kind"?: string; "page"?: string; "period"?: string; "q"?: string; "sort"?: string; "username"?: string; };
+    query: { "baseModel"?: string | string[]; "cursor"?: string; "kind"?: string | string[]; "page"?: string; "period"?: string; "q"?: string; "rating"?: string; "sort"?: string; "tag"?: string; "username"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "hasNext": boolean; "items": Array<CivitaiModel> | null; "nextCursor": string; };
@@ -521,7 +537,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: Array<CloudTextCredit> | null;
+    response: { "dashboards": Array<CloudDashboard> | null; "providers": Array<CloudTextCredit> | null; };
     transport: "json";
   };
   "GET /api/plugins/cloud/usage": {
@@ -780,6 +796,22 @@ export interface StudioRoutes {
     response: { "items": Array<RedditBookmark> | null; };
     transport: "json";
   };
+  "GET /api/plugins/reddit/feeds": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<RedditFeed> | null; };
+    transport: "json";
+  };
+  "GET /api/plugins/reddit/feeds/{id}/posts": {
+    params: { "id": string; };
+    query: { "after"?: string; "period"?: string; "sort"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "after": string; "items": Array<RedditPost> | null; };
+    transport: "json";
+  };
   "GET /api/plugins/reddit/posts/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -810,6 +842,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: { "after": string; "items": Array<RedditPost> | null; };
+    transport: "json";
+  };
+  "GET /api/plugins/reddit/subreddits/{name}/status": {
+    params: { "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: RedditAvailability;
     transport: "json";
   };
   "GET /api/plugins/reddit/users/{name}": {
@@ -1290,6 +1330,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: JSONValue;
     response: JSONValue;
+    transport: "json";
+  };
+  "POST /api/plugins/civitai/media/{id}/describe": {
+    params: { "id": string; };
+    query: { "type"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "negative": string; "prompt": string; };
     transport: "json";
   };
   "POST /api/plugins/civitai/model-versions/{id}/import": {
@@ -1892,6 +1940,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "PUT /api/plugins/reddit/feeds": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "feeds": Array<RedditFeedInput> | null; };
+    response: { "items": Array<RedditFeed> | null; };
+    transport: "json";
+  };
   "PUT /api/queue": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1965,6 +2021,7 @@ export interface StudioEventMap {
   "queue.cleared": { "cleared": number; };
   "queue.state": StoreQueueState;
   "reddit.bookmark.changed": { "action": string; "id": string; "kind": string; "list": string; };
+  "reddit.feeds.changed": { "action": string; "id": string; } | { "action": string; };
   "reference.deleted": { "id": number; };
   "reference.saved": StoreMedia;
   "reset": Record<string, never>;
@@ -2002,25 +2059,33 @@ export type ChatMotionDraft = { "error"?: string; "id": number; "prompt"?: strin
 
 export type CivitaiBookmark = { "id": number; "kind": string; "savedAt": number; };
 
+export type CivitaiCreator = { "image"?: string; "username": string; };
+
 export type CivitaiItem = { "createdAt"?: string; "height": number; "id": number; "kind": string; "meta": JSONValue; "nsfwLevel": string; "source": string; "url": string; "username": string; "width": number; };
 
 export type CivitaiMediaPage = { "hasNext": boolean; "items": Array<CivitaiItem> | null; "nextCursor": string; };
 
-export type CivitaiModel = { "id": number; "imported": boolean; "installed"?: boolean; "modelVersions": Array<CivitaiModelVersion> | null; "name": string; "nsfw": boolean; "source"?: string; "tags": Array<string> | null; "type": string; };
+export type CivitaiModel = { "allowCommercialUse"?: JSONValue; "allowDerivatives"?: boolean; "allowDifferentLicense"?: boolean; "allowNoCredit"?: boolean; "creator"?: CivitaiCreator; "description"?: string; "id": number; "imported": boolean; "installed"?: boolean; "modelVersions": Array<CivitaiModelVersion> | null; "name": string; "nsfw": boolean; "source"?: string; "stats"?: CivitaiModelStats; "tags": Array<string> | null; "type": string; };
 
 export type CivitaiModelFile = { "id": number; "name": string; "sizeKB": number; "type": string; };
 
-export type CivitaiModelVersion = { "baseModel": string; "files"?: Array<CivitaiModelFile>; "id": number; "imported": boolean; "name": string; "publishedAt"?: string; };
+export type CivitaiModelStats = { "downloadCount": number; "rating": number; "ratingCount": number; "thumbsUpCount": number; };
+
+export type CivitaiModelVersion = { "baseModel": string; "files"?: Array<CivitaiModelFile>; "id": number; "images"?: Array<CivitaiVersionImage>; "imported": boolean; "name": string; "publishedAt"?: string; "trainedWords"?: Array<string>; };
 
 export type CivitaiReference = { "id": string; "kind": string; "source": string; };
 
-export type CivitaiVersionDetail = { "baseModel": string; "files"?: Array<CivitaiModelFile>; "id": number; "imported": boolean; "model": { "name": string; "nsfw": boolean | null; "type": string; }; "modelId": number; "name": string; "publishedAt"?: string; };
+export type CivitaiVersionDetail = { "baseModel": string; "files"?: Array<CivitaiModelFile>; "id": number; "images"?: Array<CivitaiVersionImage>; "imported": boolean; "model": { "name": string; "nsfw": boolean | null; "type": string; }; "modelId": number; "name": string; "publishedAt"?: string; "trainedWords"?: Array<string>; };
+
+export type CivitaiVersionImage = { "height": number; "nsfwLevel"?: JSONValue; "type"?: string; "url": string; "width": number; };
 
 export type CloudCreditAmount = { "available": number; "balance"?: number; "currency": string; "granted"?: number; "keyLimit"?: number; "keySpent"?: number; "reserved"?: number; "toppedUp"?: number; };
 
+export type CloudDashboard = { "label": string; "url": string; };
+
 export type CloudQuotaStatus = { "limit": number; "resetsAt": string; "used": number; };
 
-export type CloudTextCredit = { "amounts"?: Array<CloudCreditAmount>; "dashboardUrl"?: string; "provider": string; "reason"?: string; };
+export type CloudTextCredit = { "amounts"?: Array<CloudCreditAmount>; "dashboardUrl"?: string; "label": string; "provider": string; "reason"?: string; };
 
 export type CompareChange = { "action": string; "id": number; };
 
@@ -2150,7 +2215,13 @@ export type RadianceToolDefinition = { "description": string; "name": string; "p
 
 export type RedditAsset = { "height"?: number; "kind": string; "url": string; "width"?: number; };
 
+export type RedditAvailability = { "similar": string; "status": string; "subreddit": string; };
+
 export type RedditBookmark = { "id": string; "kind": string; "list": string; "savedAt": number; };
+
+export type RedditFeed = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
+
+export type RedditFeedInput = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
 
 export type RedditPost = { "author": string; "createdAt": number; "id": string; "media": Array<RedditAsset> | null; "nsfw": boolean; "subreddit": string; "title": string; "url": string; };
 

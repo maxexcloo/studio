@@ -59,6 +59,8 @@ plugins:
     enabled: false
     url: https://civitai.com/api/v1
     api-token-env: CIVITAI_API_TOKEN
+    # Describe Civitai images as prompts with a Radiance vision model.
+    # vision-model: vision-chat
   cloud:
     enabled: false
     url: https://cloud-gateway.example.org

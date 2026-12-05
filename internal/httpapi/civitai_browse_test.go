@@ -1,0 +1,78 @@
+package httpapi_test
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"sync/atomic"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/civitai"
+)
+
+func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
+	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-civitai")
+	var models, images atomic.Int64
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		switch r.URL.Path {
+		case "/models":
+			models.Add(1)
+			if !slices.Equal(q["types"], []string{"LoCon", "VAE"}) || !slices.Equal(q["baseModels"], []string{"SDXL 1.0", "Flux.1 D"}) ||
+				q.Get("tag") != "landscape" || q.Get("nsfw") != "false" {
+				http.Error(w, "unexpected model filters "+r.URL.RawQuery, 400)
+				return
+			}
+			io.WriteString(w, `{"items":[{"id":42,"name":"Fixture","type":"LoCon","description":"<p>Gum trees</p>","stats":{"downloadCount":9,"thumbsUpCount":3,"rating":4.5,"ratingCount":2},"allowDerivatives":true,"modelVersions":[{"id":11,"baseModel":"SDXL 1.0","trainedWords":["gum tree"]}]}]}`)
+		case "/images":
+			images.Add(1)
+			if q.Get("browsingLevel") == "31" {
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+			io.WriteString(w, `{"items":[{"id":1,"url":"https://image.civitai.com/a.png","nsfwLevel":1},{"id":2,"url":"https://image.civitai.com/b.png","nsfwLevel":8}]}`)
+		case "/enums":
+			io.WriteString(w, `{"ActiveBaseModel":["SDXL 1.0","Flux.1 D"]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"civitai": civitai.Plugin{}},
+		map[string]config.Plugin{"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-token-env": "STUDIO_TEST_CIVITAI"}}})
+	const c = "/api/plugins/civitai"
+	path := c + "/models?kind=locon&kind=vae&baseModel=SDXL+1.0&baseModel=Flux.1+D&tag=landscape&rating=3"
+	for range 2 {
+		list := readJSON[struct {
+			Items []struct {
+				Description string
+				Stats       struct{ DownloadCount int }
+				Versions    []struct{ TrainedWords []string } `json:"modelVersions"`
+			}
+		}](t, request(t, f, "GET", path, "", nil, 200))
+		if len(list.Items) != 1 || list.Items[0].Stats.DownloadCount != 9 || list.Items[0].Versions[0].TrainedWords[0] != "gum tree" {
+			t.Fatalf("model detail fields missing: %+v", list)
+		}
+	}
+	if models.Load() != 1 {
+		t.Fatalf("Civitai answers were not shared: %d requests", models.Load())
+	}
+	request(t, f, "GET", c+"/models?kind=checkpoint", "", nil, 400).Body.Close()
+	safe := readJSON[struct{ Items []struct{ ID int } }](t, request(t, f, "GET", c+"/media?rating=1", "", nil, 200))
+	if len(safe.Items) != 1 || safe.Items[0].ID != 1 {
+		t.Fatalf("rating levels were not applied: %+v", safe)
+	}
+	enums := readJSON[struct{ BaseModels []string }](t, request(t, f, "GET", c+"/enums", "", nil, 200))
+	if len(enums.BaseModels) != 2 {
+		t.Fatalf("base models: %+v", enums)
+	}
+	request(t, f, "GET", c+"/media", "", nil, 503).Body.Close()
+	request(t, f, "GET", c+"/media?rating=2", "", nil, 503).Body.Close()
+	if images.Load() != 2 {
+		t.Fatalf("Studio kept asking Civitai while it was limiting requests: %d", images.Load())
+	}
+	request(t, f, "POST", c+"/media/1/describe", "", nil, 503).Body.Close()
+}
