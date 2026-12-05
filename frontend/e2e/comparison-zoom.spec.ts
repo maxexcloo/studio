@@ -6,8 +6,8 @@ test("Split's zoom keeps both layers aligned while panning and using its keyboar
 }, testInfo) => {
   const title = unique("Portrait Pair");
   const mediaIds = [
-    await upload(request, "Portrait A.png", [190, 90, 40]),
-    await upload(request, "Portrait B.png", [40, 90, 190]),
+    await upload(request, "Portrait A.png", [190, 90, 40], [800, 1200]),
+    await upload(request, "Portrait B.png", [40, 90, 190], [800, 1200]),
   ];
   const created = await request.post("/api/plugins/compare/comparisons", {
     data: { title, mediaIds },
@@ -22,7 +22,7 @@ test("Split's zoom keeps both layers aligned while panning and using its keyboar
   const picture = page.getByRole("button", { name: "Change Comparison Zoom", exact: true });
   const first = page.getByRole("img", { name: "Variant A", exact: true });
   const second = page.getByRole("img", { name: "Variant B", exact: true });
-  await expect.poll(() => second.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(384);
+  await expect.poll(() => second.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(800);
   const fitted = async () => {
     const image = (await second.boundingBox())!;
     const frame = (await viewport.boundingBox())!;
@@ -41,7 +41,8 @@ test("Split's zoom keeps both layers aligned while panning and using its keyboar
   await expect.poll(async () => (await second.boundingBox())!.width).toBeGreaterThan(fitWidth);
   await expect(viewport).toHaveAttribute("data-zoom-mode", "Custom");
   const frame = (await viewport.boundingBox())!;
-  await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
+  // Clear of the divider down the middle.
+  await page.mouse.move(frame.x + frame.width / 4, frame.y + frame.height / 4);
   const beforeWheel = (await second.boundingBox())!.width;
   if (testInfo.project.use.browserName === "webkit")
     await page.getByRole("button", { name: "Zoom In", exact: true }).click();
