@@ -60,14 +60,19 @@ function ViewSelect({
     selected: option.value === value,
     title: option.label,
   }));
+  // Choices first, then a divider before the actions that save or change views.
   return (
-    <Dropdown
-      actions={[...choices, ...extra]}
-      trigger={<Button aria-label={label} size="sm" variant="ghost" />}
-    >
-      <span className="text-base font-semibold">{chosen?.label ?? label}</span>
-      <ChevronDown className="size-4 opacity-70" />
-    </Dropdown>
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button aria-label={label} size="sm" variant="ghost" />}>
+        <span className="text-base font-semibold">{chosen?.label ?? label}</span>
+        <ChevronDown className="size-4 opacity-70" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-55" sideOffset={8}>
+        <MenuItems actions={choices} Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
+        {extra.length > 0 && <DropdownMenuSeparator />}
+        <MenuItems actions={extra} Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

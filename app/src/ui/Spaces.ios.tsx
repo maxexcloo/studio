@@ -139,18 +139,23 @@ export function Spaces({ spaces: all }: SpacesProps) {
           <Stack.Toolbar.Button onPress={bar.selection.onCancel} variant="done">
             Cancel
           </Stack.Toolbar.Button>
-        ) : actions.length === 1 && !bar?.filter ? (
+        ) : actions.length === 1 && !bar?.filter && !bar?.menus?.length ? (
           <Stack.Toolbar.Button
             accessibilityLabel={actions[0]!.title}
             icon={symbols[actions[0]!.icon ?? "more"]}
             onPress={actions[0]!.onPress}
           />
         ) : (
-          actions.length > 0 && (
+          (actions.length > 0 || !!bar?.menus?.length) && (
             <Stack.Toolbar.Menu
               accessibilityLabel={bar?.filter?.label ?? "Options"}
               icon={symbols[bar?.filter?.icon ?? "more"]}
             >
+              {bar?.menus?.map((menu) => (
+                <Stack.Toolbar.Menu key={menu.label} inline title={menu.label}>
+                  <Items actions={menu.actions} />
+                </Stack.Toolbar.Menu>
+              ))}
               <Items actions={actions} />
             </Stack.Toolbar.Menu>
           )
