@@ -55,7 +55,11 @@ func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) 
 }
 
 func (q *Queue) Admit(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
-	job, err := q.prepare(ctx, a, job)
+	job, err := q.fallback(ctx, a, job)
+	if err != nil {
+		return job, err
+	}
+	job, err = q.prepare(ctx, a, job)
 	if err != nil {
 		return job, err
 	}
@@ -70,6 +74,10 @@ func (q *Queue) AdmitBatch(ctx context.Context, a store.Account, jobs []store.Jo
 	for i, job := range jobs {
 		if q.providers[job.Kind] == nil {
 			return ErrUnknownKind
+		}
+		job, err := q.fallback(ctx, a, job)
+		if err != nil {
+			return err
 		}
 		prepared, err := q.prepare(ctx, a, job)
 		if err != nil {

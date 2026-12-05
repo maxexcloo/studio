@@ -176,6 +176,14 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 	return updated, err
 }
 
+// RetargetJob moves a running job to another kind, model and request, clearing its remote ID.
+func (s *Store) RetargetJob(ctx context.Context, j Job) (Job, error) {
+	return scanJob(s.write.QueryRowContext(ctx, `
+		UPDATE jobs SET kind = ?, model = ?, request = ?, radiance_id = '', updated_at = ?
+		WHERE id = ? AND account_id = ? AND status = 'running' RETURNING `+jobStateColumns,
+		j.Kind, j.Model, string(j.Request), time.Now().UnixMilli(), j.ID, j.AccountID))
+}
+
 func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, error) {
 	var completed Job
 	err := s.Write(ctx, func(tx *sql.Tx) error {

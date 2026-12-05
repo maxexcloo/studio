@@ -65,6 +65,8 @@ plugins:
     api-key-env: STUDIO_CLOUD_API_KEY
     daily-limit: 10
     media-hosts: [imagine-public.x.ai]
+    # Run cloud work on a local model when Grok refuses it or the daily limit is used.
+    # fallback: { image: example-image, video: example-video }
     # Read optional text provider balances for administrators on demand.
     # text-credits:
     #   - kind: deepseek

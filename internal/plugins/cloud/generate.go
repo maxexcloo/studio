@@ -68,7 +68,7 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 	}
 	r.Submitted()
 	if err := p.client.JSON(ctx, "POST", "/v1/images/generations", body, &response); err != nil {
-		return err
+		return p.rerun(ctx, j, r, err)
 	}
 	if len(response.Data) != 1 {
 		return errors.New("cloud provider returned an unexpected image count")
@@ -118,7 +118,7 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 			return response.RequestID, err
 		})
 		if err != nil {
-			return err
+			return p.rerun(ctx, j, r, err)
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)

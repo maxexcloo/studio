@@ -23,11 +23,12 @@ var migration embed.FS
 
 type Plugin struct{}
 type cloud struct {
-	Publish func(int64, string, any) error
-	db      *store.Store
-	client  *remote.Client
-	limit   int
-	hosts   []string
+	Publish  func(int64, string, any) error
+	db       *store.Store
+	client   *remote.Client
+	limit    int
+	hosts    []string
+	fallback map[string]string
 }
 type provider struct {
 	*cloud
@@ -41,6 +42,9 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 		Limit   int            `yaml:"daily-limit"`
 		Hosts   []string       `yaml:"media-hosts"`
 		Credits []creditSource `yaml:"text-credits"`
+		// Fallback names the local model per kind that takes cloud work Grok refuses or the
+		// account's daily limit leaves no room for.
+		Fallback map[string]string `yaml:"fallback"`
 	}
 	if err := plugin.Settings(settings, &cfg); err != nil {
 		return plugin.Contribution{}, err
@@ -60,7 +64,12 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
-	c := &cloud{deps.Publish, deps.Store, client, cfg.Limit, cfg.Hosts}
+	for kind, model := range cfg.Fallback {
+		if (kind != "image" && kind != "video") || strings.TrimSpace(model) == "" || matches(kind, model) {
+			return plugin.Contribution{}, errors.New("fallback names a local image or video model per kind")
+		}
+	}
+	c := &cloud{deps.Publish, deps.Store, client, cfg.Limit, cfg.Hosts, cfg.Fallback}
 	migrations, _ := fs.Sub(migration, "migrations")
 	return plugin.Contribution{Migrations: migrations, Events: []string{"quota"},
 		Jobs: map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}},
