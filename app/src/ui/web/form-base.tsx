@@ -3,7 +3,9 @@
 // section headings in muted semibold. The Danger Zone heading is red.
 import { cn } from "cn";
 import { ChevronDown } from "lucide-react";
+import { use } from "react";
 
+import { FormColumn } from "../FormColumn";
 import { Control } from "../FormControl";
 import type { FormSection, FormViewProps } from "../types";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./collapsible";
@@ -62,9 +64,12 @@ export function Sections({ sections }: FormViewProps) {
 
 /** A scrolling page of rows. On desktop the page's own column sets the edge its title shares. */
 export function FormView({ sections }: FormViewProps) {
+  const column = use(FormColumn);
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="w-full max-w-3xl px-4 pb-24 lg:px-0">
+      <div
+        className={cn("w-full max-w-3xl pb-24", column ? "px-4 lg:px-0" : "mx-auto px-4 sm:px-5")}
+      >
         <List sections={sections} />
       </div>
     </div>
