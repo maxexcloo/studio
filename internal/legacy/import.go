@@ -378,7 +378,7 @@ func (i *importer) addItem(ctx context.Context, key, value string, item legacyIt
 		i.skip("unsupported gallery media kind")
 		return nil
 	}
-	name, err := mediaName(item.URL)
+	name, err := item.mediaName()
 	if err != nil {
 		i.skip("invalid media reference or file")
 		return nil
@@ -503,8 +503,8 @@ func (i *importer) add(ctx context.Context, p pendingItem) error {
 	if job.item != "" && i.jobs[job] == 0 {
 		i.jobs[job] = n
 	}
-	if job.item != "" && item.Index != nil {
-		i.outputs[outputRef{job, *item.Index}] = n
+	if index, ok := item.outputIndex(); job.item != "" && ok {
+		i.outputs[outputRef{job, index}] = n
 	}
 	i.stats.Media++
 	if p.record.Verdict != "neutral" {

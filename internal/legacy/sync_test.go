@@ -66,9 +66,7 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := files.UseLegacy(filepath.Join(h.from, "media")); err != nil {
-		t.Fatal(err)
-	}
+	files.UseLegacy(h.from)
 	h.db, h.syncer = db, NewSyncer(h.from, h.to, time.Hour, db, files, events.New())
 	return h
 }
@@ -545,17 +543,21 @@ func TestLegacyChangeStylesTakeTheirGroups(t *testing.T) {
 func TestSyncImportsResultLinksAsShares(t *testing.T) {
 	h := newHarness(t)
 	h.item("first", `"jobId":"job","index":0`)
-	h.item("second", `"jobId":"job","index":1`)
+	// Legacy reads an output's index with Number, so a float or string form names the same output.
+	h.item("second", `"jobId":"job","index":1.0`)
+	h.item("third", `"jobId":"job","index":"2"`)
+	h.item("between", `"jobId":"job","index":2.5`)
 	h.legacy(`CREATE TABLE studio_mcp_links (id TEXT PRIMARY KEY,key TEXT NOT NULL,value TEXT NOT NULL);
 		INSERT INTO studio_mcp_links VALUES
 		('Output0001','k','{"audience":"https://studio.example","owner":"owner","jobId":"job","index":1}'),
+		('Output0002','k','{"audience":"https://studio.example","owner":"owner","jobId":"job","index":2}'),
 		('JobPage001','k','{"audience":"https://studio.example","owner":"owner","jobId":"job","page":true}'),
 		('ItemLink01','k','{"audience":"https://studio.example","owner":"owner","item":"r3"}'),
 		('AllLinks01','k','{"audience":"https://studio.example","owner":"owner","all":true,"scope":"s"}'),
 		('Member0001','k','{"audience":"https://studio.example","owner":"member","jobId":"job","index":1}'),
 		('Stranger01','k','{"audience":"https://studio.example","owner":"stranger","item":"r3"}');`)
 	first := h.sync()
-	if first.Stats.Shares != 3 || first.Stats.Info["result link to several results"] != 1 ||
+	if first.Stats.Shares != 4 || first.Stats.Skipped != 0 || first.Stats.Info["result link to several results"] != 1 ||
 		first.Stats.Info["result link to media not in Studio"] != 1 || first.Stats.Info["result link owner missing from accounts"] != 1 {
 		t.Fatalf("first sync: %+v", first.Stats)
 	}
@@ -570,7 +572,7 @@ func TestSyncImportsResultLinksAsShares(t *testing.T) {
 		}
 		return h.next(fmt.Sprintf(`SELECT legacy_key||' '||(SELECT legacy_id FROM accounts WHERE id=account_id) FROM media WHERE id=%d`, item.ID))
 	}
-	for token, want := range map[string]string{"Output0001": "second owner", "JobPage001": "first owner", "ItemLink01": "r3 owner", "AllLinks01": "", "Member0001": ""} {
+	for token, want := range map[string]string{"Output0001": "second owner", "Output0002": "third owner", "JobPage001": "first owner", "ItemLink01": "r3 owner", "AllLinks01": "", "Member0001": ""} {
 		if got := shared(token); got != want {
 			t.Fatalf("%s shares %q, want %q", token, got, want)
 		}
@@ -583,7 +585,7 @@ func TestSyncImportsResultLinksAsShares(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.legacy(`DELETE FROM studio_mcp_links WHERE id='ItemLink01'`)
-	if again := h.sync(); again.Stats.Shares != 2 || again.Stats.Removed != 1 {
+	if again := h.sync(); again.Stats.Shares != 3 || again.Stats.Removed != 1 {
 		t.Fatalf("second sync: %+v", again.Stats)
 	}
 	if shared("Output0001") != "" || shared("ItemLink01") != "" || shared("JobPage001") != "first owner" {
@@ -626,5 +628,43 @@ func TestSyncSkipsUnreadableLibraryRecords(t *testing.T) {
 	}
 	if got := h.next(items); got != "models linked-model, profiles legacy:link-only, profiles legacy:linked, styles legacy:natural, templates legacy:keep, templates legacy:new" {
 		t.Fatalf("Library after unreadable records: %s", got)
+	}
+}
+
+func TestSyncCivitaiImports(t *testing.T) {
+	h := newHarness(t)
+	h.legacy(`INSERT INTO studio_gallery VALUES
+		('c1','{"id":"civitai:123","ownerId":"owner","type":"image","status":"done","url":"/api/presets/123/media"}'),
+		('c2','{"id":"civitai:456","ownerId":"member","type":"video","status":"done","url":"/api/presets/456/media"}'),
+		('c3','{"id":"civitai:7","ownerId":"owner","type":"image","status":"done","url":"/api/presets/8/media"}')`)
+	h.file("imported-images/123.png", "image")
+	h.file("imported-images/456.mp4", "video")
+	h.file("imported-images/8.png", "other")
+
+	// A cutover copies them; a sync references them where they lie.
+	copied, err := Run(t.Context(), h.from, t.TempDir(), false, io.Discard)
+	if err != nil || copied.Media != 10 || copied.Mismatches["invalid media reference or file"] != 1 {
+		t.Fatalf("cutover: %+v %v", copied, err)
+	}
+	if synced := h.sync(); synced.Stats.Media != 10 || synced.Stats.Mismatches["invalid media reference or file"] != 1 {
+		t.Fatalf("sync: %+v", synced.Stats)
+	}
+	for key, want := range map[string]string{"c1": "image", "c2": "video"} {
+		var item store.Media
+		if err := h.db.Read(t.Context(), func(tx *sql.Tx) error {
+			return tx.QueryRowContext(t.Context(), `SELECT path,(SELECT legacy_id FROM accounts WHERE id=account_id) FROM media WHERE legacy_key=?`, key).
+				Scan(&item.Path, &item.Kind)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		file, err := h.syncer.files.Open(item, false)
+		if err != nil {
+			t.Fatalf("%s at %s: %v", key, item.Path, err)
+		}
+		data, _ := io.ReadAll(file)
+		file.Close()
+		if string(data) != want || item.Kind != map[string]string{"c1": "owner", "c2": "member"}[key] {
+			t.Fatalf("%s serves %q to %s", key, data, item.Kind)
+		}
 	}
 }

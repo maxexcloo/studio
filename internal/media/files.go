@@ -24,10 +24,11 @@ type Input struct {
 }
 
 type Files struct {
-	db        *store.Store
-	hub       *events.Hub
-	root      string
-	legacy    *os.Root
+	db   *store.Store
+	hub  *events.Hub
+	root string
+	// legacy is the read-only legacy data folder, or empty.
+	legacy    string
 	thumbnail func(context.Context, string, string) error
 	mu        sync.Mutex
 }
@@ -185,14 +186,38 @@ func (f *Files) install(item staged) error {
 	return nil
 }
 
-// LegacyPrefix marks a media path relative to the read-only legacy media folder.
-const LegacyPrefix = "legacy:"
+const (
+	// LegacyPrefix marks a media path relative to the read-only legacy media folder.
+	LegacyPrefix = "legacy:"
+	// LegacyImports starts a legacy path in legacy's imported-images folder instead; no
+	// legacy media path starts with a dot.
+	LegacyImports = ".imported-images/"
+)
 
-// UseLegacy serves media imported by reference from the legacy media folder dir.
-func (f *Files) UseLegacy(dir string) error {
-	root, err := os.OpenRoot(dir)
-	f.legacy = root
-	return err
+// UseLegacy serves media imported by reference from the legacy data folder dir.
+func (f *Files) UseLegacy(dir string) { f.legacy = dir }
+
+// inLegacy runs use on the legacy folder holding a legacy path, confined to that folder, and
+// the path's name there; ok is false for a path in Studio's storage. The folder opens for each
+// use, as legacy may make it after Studio starts.
+func (f *Files) inLegacy(path string, use func(root *os.Root, name string) error) (ok bool, err error) {
+	name, ok := strings.CutPrefix(path, LegacyPrefix)
+	if !ok {
+		return false, nil
+	}
+	if f.legacy == "" {
+		return true, os.ErrNotExist
+	}
+	dir := "media"
+	if file, imported := strings.CutPrefix(name, LegacyImports); imported {
+		dir, name = "imported-images", file
+	}
+	root, err := os.OpenRoot(filepath.Join(f.legacy, dir))
+	if err != nil {
+		return true, err
+	}
+	defer root.Close()
+	return true, use(root, filepath.FromSlash(name))
 }
 
 func (f *Files) thumbPath(path string) string {
@@ -209,30 +234,29 @@ func (f *Files) Open(record store.Media, thumb bool) (*os.File, error) {
 	if thumb {
 		return os.Open(f.thumbPath(record.Path))
 	}
-	name, ok := strings.CutPrefix(record.Path, LegacyPrefix)
+	var file *os.File
+	ok, err := f.inLegacy(record.Path, func(root *os.Root, name string) (err error) {
+		file, err = root.Open(name)
+		return err
+	})
 	if !ok {
 		return os.Open(filepath.Join(f.root, record.Path))
 	}
-	if f.legacy == nil {
-		return nil, os.ErrNotExist
-	}
-	return f.legacy.Open(filepath.FromSlash(name))
+	return file, err
 }
 
 // original names the original file for ffmpeg.
 func (f *Files) original(record store.Media) (string, error) {
-	name, ok := strings.CutPrefix(record.Path, LegacyPrefix)
+	var original string
+	ok, err := f.inLegacy(record.Path, func(root *os.Root, name string) error {
+		original = filepath.Join(root.Name(), name)
+		_, err := root.Stat(name)
+		return err
+	})
 	if !ok {
 		return filepath.Join(f.root, record.Path), nil
 	}
-	if f.legacy == nil {
-		return "", os.ErrNotExist
-	}
-	name = filepath.FromSlash(name)
-	if _, err := f.legacy.Stat(name); err != nil {
-		return "", err
-	}
-	return filepath.Join(f.legacy.Name(), name), nil
+	return original, err
 }
 
 func (f *Files) removeUnused(ctx context.Context, records []store.Media) {
