@@ -103,6 +103,8 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 	if len(saved.Items) != 1 || saved.Items[0].ID != items[0].ID {
 		t.Fatalf("references wrong: %+v", saved)
 	}
+	request(t, f, "POST", "/api/reference-assets/from-gallery", fmt.Sprintf(`{"mediaId":%d}`, items[1].ID), nil, 422).Body.Close()
+	request(t, f, "POST", "/api/reference-assets/from-gallery", `{"mediaId":999999}`, nil, 404).Body.Close()
 
 	type row struct {
 		ID                                        string

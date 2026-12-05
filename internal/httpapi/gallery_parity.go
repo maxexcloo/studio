@@ -118,12 +118,10 @@ func (a API) bulkMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 			}
 		case "reference":
 			var m store.Media
-			if m, err = a.DB.Media(ctx, account, id); err == nil && m.Kind != "image" {
-				item.Error = "Choose an image as a reference"
-				break
-			}
 			if m, err = a.DB.AddReference(ctx, account, id); err == nil {
 				a.Events.Publish(account, "reference.saved", m)
+			} else if errors.Is(err, store.ErrNotImage) {
+				item.Error = "Choose an image as a reference"
 			}
 		}
 		switch {
