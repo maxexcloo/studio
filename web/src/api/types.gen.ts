@@ -825,7 +825,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: Record<string, JSONValue> | null;
+    response: StorePreferences;
     transport: "json";
   };
   "GET /api/prompts": {
@@ -1024,8 +1024,8 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: Record<string, JSONValue> | null;
-    response: Record<string, JSONValue> | null;
+    request: StorePreferencesInput;
+    response: StorePreferences;
     transport: "json";
   };
   "PATCH /api/prompts/{id}": {
@@ -1806,7 +1806,7 @@ export interface StudioEventMap {
   "media.updated": StoreMedia;
   "media.verdict": StoreMedia;
   "model.policy.changed": { "accountId": number; "groupId": string; };
-  "preferences.changed": Record<string, JSONValue> | null;
+  "preferences.changed": StorePreferences;
   "prompt.changed": StorePromptRecord;
   "prompt.removed": { "id"?: string; };
   "queue.cleared": { "cleared": number; };
@@ -2002,6 +2002,10 @@ export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number;
 export type StoreMedia = { "createdAt": number; "deletedAt"?: number; "duration": number; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "source": string; "title": string; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreMediaMarksInput = { "favourite"?: boolean | null; "review"?: string | null; "reviewNote"?: string | null; "viewed"?: boolean | null; };
+
+export type StorePreferences = { "promptHistory"?: boolean; };
+
+export type StorePreferencesInput = { "promptHistory"?: boolean | null; };
 
 export type StorePromptRecord = { "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; };
 

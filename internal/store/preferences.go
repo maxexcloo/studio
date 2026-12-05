@@ -8,12 +8,16 @@ import (
 	"time"
 )
 
-type Preferences map[string]json.RawMessage
+// Preferences are the account's own settings; a patch changes only the fields it sets.
+type Preferences struct {
+	// PromptHistory records submitted prompts for Recent; unset means on.
+	PromptHistory *bool `json:"promptHistory,omitempty"`
+}
 
 func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, error) {
 	var raw string
+	var out Preferences
 	err := s.read.QueryRowContext(ctx, `SELECT value FROM account_preferences WHERE account_id=?`, account).Scan(&raw)
-	out := Preferences{}
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, nil
 	}
@@ -26,12 +30,12 @@ func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, er
 func (s *Store) PatchPreferences(ctx context.Context, account int64, patch Preferences) (Preferences, error) {
 	raw, err := json.Marshal(patch)
 	if err != nil {
-		return nil, err
+		return Preferences{}, err
 	}
 	var merged string
 	err = s.write.QueryRowContext(ctx, `INSERT INTO account_preferences VALUES (?1,json_patch('{}',?2))
 		ON CONFLICT(account_id) DO UPDATE SET value=json_patch(value,?2) RETURNING value`, account, string(raw)).Scan(&merged)
-	out := Preferences{}
+	var out Preferences
 	if err == nil {
 		err = json.Unmarshal([]byte(merged), &out)
 	}

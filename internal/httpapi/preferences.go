@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"net/http"
-	"slices"
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/store"
@@ -20,16 +19,6 @@ func (a API) preferences(w http.ResponseWriter, r *http.Request, session auth.Se
 	var form store.Preferences
 	if !decode(w, r, &form) {
 		return
-	}
-	for key, value := range form {
-		if !slices.Contains([]string{"appearance", "keyboard", "gallery", "composer", "promptHistory", "dream", "taste"}, key) ||
-			len(value) > 8192 || key == "promptHistory" && string(value) != "true" && string(value) != "false" && string(value) != "null" {
-			problem(w, 400, "Invalid account preference")
-			return
-		}
-	}
-	if form == nil {
-		form = store.Preferences{}
 	}
 	prefs, err := a.DB.PatchPreferences(ctx, account, form)
 	if lookup(w, err) {

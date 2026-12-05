@@ -13,7 +13,7 @@ func TestAccountStreamResumesFromOpeningHeartbeatAndReset(t *testing.T) {
 	if first.id == "" {
 		t.Fatal("fresh stream did not send a cursor")
 	}
-	request(t, f, "PATCH", "/api/preferences", `{"appearance":{"theme":"dark"}}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/preferences", `{"promptHistory":false}`, nil, 200).Body.Close()
 	reconnected := request(t, f, "GET", "/api/events", "", map[string]string{"Last-Event-ID": first.id}, 200)
 	reader := bufio.NewReader(reconnected.Body)
 	missed := until(t, reader, func(event) bool { return true })
@@ -29,7 +29,7 @@ func TestAccountStreamResumesFromOpeningHeartbeatAndReset(t *testing.T) {
 	if reset.id != missed.id {
 		t.Fatalf("reset did not give the account's current cursor: %+v", reset)
 	}
-	request(t, f, "PATCH", "/api/preferences", `{"appearance":{"theme":"light"}}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/preferences", `{"promptHistory":true}`, nil, 200).Body.Close()
 	missed = eventOf(t, stream(t, f, reset.id), "preferences.changed")
 	if missed.id == "" || missed.id == reset.id {
 		t.Fatalf("reset cursor lost a missed event: %+v", missed)
