@@ -5,7 +5,6 @@ import type { StoreJob } from "studio-web/types";
 import type { StoreMedia } from "studio-web/types";
 
 import type { ActionGroups } from "../../ui/ActionBar";
-import { useRemembered } from "../auth/useRemembered";
 import { useProfiles } from "../generation/composer/models";
 import { mediaFile } from "../generation/composer/referenceMedia";
 import { namedItemActions } from "./itemActions";
@@ -18,9 +17,11 @@ import { MediaJobStatus } from "./MediaJobStatus";
 import { ViewerActionGroups } from "./MediaViewerActions";
 import { MediaViewerDock, useViewerShow } from "./MediaViewerDock";
 import { MediaViewerPrompt } from "./MediaViewerPrompt";
+import { useUpscaleShown } from "./upscale";
 import { ViewerFrame } from "./ViewerFrame";
 import type { PageRetry } from "./ViewerMoveButton";
 import { mediaPicture, mediaTitle } from "./ViewerPicture";
+import { useProposals } from "./viewerReview";
 
 /** The keys that run the viewer's actions (Settings › Keyboard Shortcuts lists them). */
 const actionKeys = {
@@ -106,15 +107,17 @@ export function MediaViewer({
   const client = useQueryClient();
   const { profiles } = useProfiles();
   const show = useViewerShow(item, items);
-  const pictures = useMemo(() => show.items.map(mediaPicture), [show.items]);
-  const results = show.show === "results";
-  const listed = pictures.find(({ media }) => media.id === item.id) ?? mediaPicture(item);
-  // An upscaled image shows its copy unless Show Upscale is off; Compare Upscale lasts while the
-  // item shows.
-  const [upscaleShown, setUpscaleShown] = useRemembered("upscale-shown", true);
+  // Compare Upscale lasts while the item shows.
+  const [upscaleShown, setUpscaleShown] = useUpscaleShown();
   const [comparing, setComparing] = useState<number>();
+  const pictures = useMemo(
+    () => show.items.map((each) => mediaPicture(each, upscaleShown)),
+    [show.items, upscaleShown],
+  );
+  const results = show.show === "results";
+  const picture =
+    pictures.find(({ media }) => media.id === item.id) ?? mediaPicture(item, upscaleShown);
   const upscale = item.upscaleId;
-  const picture = upscale && upscaleShown ? { ...listed, url: mediaFile(upscale) } : listed;
   const comparison = upscale !== undefined && comparing === item.id && (
     <MediaComparison
       first={{ src: mediaFile(item.id), label: "Original" }}
@@ -135,6 +138,11 @@ export function MediaViewer({
   useMarkViewed(item);
   const restore = useRef(true);
   const [drafts, setDrafts] = useState<Record<number, string>>({});
+  // A proposal fills its item's field, keeping what was typed there for Undo.
+  const review = useProposals((shown, proposal) => {
+    review.set(shown.id, { ...proposal, typed: drafts[shown.id] });
+    setDrafts((all) => ({ ...all, [shown.id]: proposal.prompt }));
+  });
   const dialogs = useItemDialogs(item, close);
   const groups = useRef<ActionGroups>([]);
   groups.current = useMediaActions(item, {
@@ -143,6 +151,7 @@ export function MediaViewer({
       restore.current = false;
     },
     playback: () => playback(item),
+    propose: (ask) => review.ask(item, ask),
     upscale: {
       shown: upscaleShown,
       setShown: setUpscaleShown,
@@ -201,6 +210,10 @@ export function MediaViewer({
                   draft={drafts[item.id]}
                   setDraft={(prompt) => setDrafts((all) => ({ ...all, [item.id]: prompt }))}
                   dialogs={dialogs}
+                  proposal={review.proposals[item.id]}
+                  asking={review.asking === item.id}
+                  propose={(ask) => review.ask(item, ask)}
+                  settle={() => review.set(item.id, undefined)}
                 />
                 <ViewerActionGroups groups={groups.current} labelled={namedItemActions} />
               </>

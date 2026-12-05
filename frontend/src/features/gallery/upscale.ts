@@ -1,7 +1,9 @@
 // Upscale: an image's upscale job on the sidecar beside Radiance (`kind: "upscale"`, the engine as
 // its model, the image as its parent), which keeps the result as the image's hidden copy
-// (`upscaleId`). The viewer can show that copy in place of the original or compare the two.
+// (`upscaleId`). Show Upscale (`mediaSource.ts`) puts that copy in the original's place; the viewer
+// can also compare the two.
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { api, queries, useCancelJob, useSubmitJob } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
@@ -10,6 +12,16 @@ import { icons } from "../../ui/icons";
 import { usePhone } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
 import { itemAction } from "./itemActions";
+import { shownId } from "./mediaSource";
+
+/** Show Upscale: whether an upscaled image shows its upscale (the default) or its original. */
+export const useUpscaleShown = () => useRemembered("upscale-shown", true);
+
+/** `shownId` with the account's Show Upscale. */
+export function useShownId(item: Pick<StoreMedia, "id" | "upscaleId">) {
+  const [upscaleShown] = useUpscaleShown();
+  return shownId(item, upscaleShown);
+}
 
 /** The viewer's choices about an upscaled image: show the copy, or compare it with the original. */
 export type UpscaleView = {
@@ -30,13 +42,22 @@ export const useUpscaleOptions = (enabled: boolean) =>
     retry: false,
   }).data;
 
-/** The item's upscale still queued or running, which Stop Upscale cancels. */
-function useRunningUpscale(item: StoreMedia) {
-  return useQuery(queries.queueJobs()).data?.find(
-    (job) =>
-      job.kind === "upscale" &&
-      job.parentId === item.id &&
-      ["queued", "running", "cancelling"].includes(job.status),
+/** Each image's upscale still queued or running, by the image's ID, which Stop Upscale cancels. */
+export function useRunningUpscales() {
+  const jobs = useQuery(queries.queueJobs()).data;
+  return useMemo(
+    () =>
+      new Map(
+        (jobs ?? [])
+          .filter(
+            (job) =>
+              job.kind === "upscale" &&
+              job.parentId !== undefined &&
+              ["queued", "running", "cancelling"].includes(job.status),
+          )
+          .map((job) => [job.parentId!, job]),
+      ),
+    [jobs],
   );
 }
 
@@ -150,7 +171,7 @@ export function useUpscaleAction(item: StoreMedia, view?: UpscaleView): Action |
   const phone = usePhone();
   const image = item.kind === "image" && !item.deletedAt;
   const choices = useUpscaleChoices(image);
-  const running = useRunningUpscale(item);
+  const running = useRunningUpscales().get(item.id);
   const submit = useSubmitJob();
   const cancel = useCancelJob();
   if (!image) return null;

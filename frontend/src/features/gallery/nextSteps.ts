@@ -13,7 +13,11 @@ const choices = (steps?: ChatNextStep[]): Choice[] =>
   (steps ?? []).map(({ brief, label, request }) => ({ brief, label, text: request }));
 
 /** The item's suggestions for one menu, as menu items with Refresh, and `load` for its opening. */
-export function useNextSteps(item: StoreMedia, mode: Mode, onPick: (request: string) => void) {
+export function useNextSteps(
+  item: StoreMedia,
+  mode: Mode,
+  onPick: (request: string, label: string) => void,
+) {
   const client = useQueryClient();
   const chat = useChatModel();
   // Motion ideas come with an image's suggestions when no mode narrows them.

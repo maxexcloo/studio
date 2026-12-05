@@ -70,7 +70,8 @@ export function choiceActions({
   list?: Choice[];
   loading: boolean;
   error?: string;
-  onPick: (text: string) => void;
+  /** Gets the suggestion's text and its label. */
+  onPick: (text: string, label: string) => void;
   onRefresh: () => void;
 }): Choices {
   const options: Action[] = list?.length
@@ -78,7 +79,7 @@ export function choiceActions({
         id: `suggestion:${index}`,
         label,
         description: brief,
-        onClick: () => onPick(text),
+        onClick: () => onPick(text, label),
       }))
     : [
         {

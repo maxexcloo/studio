@@ -12,6 +12,7 @@ import { useItemDialogs } from "./MediaActionsDialogs";
 import type { TileSlot } from "./MediaGrid";
 import { MediaTileActions } from "./MediaTileActions";
 import { type Rating, useRate } from "./rate";
+import { useRunningUpscales } from "./upscale";
 import type { GallerySelection } from "./useGallerySelection";
 import { useHoldToSelect } from "./useHoldToSelect";
 import { WorkTile } from "./WorkTile";
@@ -42,6 +43,7 @@ export function useTileRenderer({
   const dialogs = useItemDialogs(menuItem);
   const rate = useRate();
   const retry = useQueueControls().retry;
+  const upscales = useRunningUpscales();
   const latest = useRef({ entries, selection, onOpen, onSelectionMenu, rate, dialogs });
   latest.current = { entries, selection, onOpen, onSelectionMenu, rate, dialogs };
   /** Opens a tile's menu, or closes it with null. */
@@ -119,6 +121,7 @@ export function useTileRenderer({
           slot={slot}
           caption={caption}
           detail={modelName(entry.item.model)}
+          upscale={upscales.get(entry.item.id)}
           selecting={selecting}
           selected={selected.has(entry.key)}
           onActivate={onActivate}
@@ -140,7 +143,17 @@ export function useTileRenderer({
           }
         />
       ),
-    [selecting, selected, caption, menuKey, phone, retry.isPending, retry.variables, menuItem],
+    [
+      selecting,
+      selected,
+      caption,
+      menuKey,
+      phone,
+      retry.isPending,
+      retry.variables,
+      menuItem,
+      upscales,
+    ],
   );
   return { render, handlers: hold.handlers, dialogs: dialogs.dialogs };
 }

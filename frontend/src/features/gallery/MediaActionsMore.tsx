@@ -13,6 +13,7 @@ import { failure } from "../../ui/notify";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
 import { detailText } from "./MediaDetailsRows";
+import { useShownId } from "./upscale";
 import type { GalleryState } from "./viewerLink";
 
 /** Report's preset issues: its menu's choices. */
@@ -211,16 +212,22 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
   return choices.length ? itemAction("discover", { menu: [choices] }) : null;
 }
 
-/** Share: copy the details or prompt, download the file, or copy a public link to it. */
+/**
+ * Share: copy the details or prompt, download the file, or copy a public link to it. The link and
+ * download are of the upscale while Show Upscale is on.
+ */
 export function useShareAction(item: StoreMedia, context: ItemContext): Action {
   const client = useQueryClient();
-  const extension = item.mime.split("/")[1]?.replace("jpeg", "jpg") ?? "bin";
+  const shown = useShownId(item);
+  // An upscale is always a PNG (internal/queue/upscale.go).
+  const extension =
+    shown === item.id ? (item.mime.split("/")[1]?.replace("jpeg", "jpg") ?? "bin") : "png";
   const link = async () => {
-    const existing = await client.fetchQuery(queries.shares(item.id));
+    const existing = await client.fetchQuery(queries.shares(shown));
     const share =
       existing?.find((each) => each.url) ??
-      (await api.request("POST /api/media/{id}/shares", { params: { id: String(item.id) } }));
-    void client.invalidateQueries({ queryKey: keys.shares(item.id) });
+      (await api.request("POST /api/media/{id}/shares", { params: { id: String(shown) } }));
+    void client.invalidateQueries({ queryKey: keys.shares(shown) });
     return share.url!.startsWith("/") ? origin + share.url : share.url!;
   };
   return itemAction("share", {
@@ -250,7 +257,7 @@ export function useShareAction(item: StoreMedia, context: ItemContext): Action {
           label: "Download",
           icon: icons.download,
           link: {
-            href: api.url("GET /api/media/{id}/file", { params: { id: String(item.id) } }),
+            href: api.url("GET /api/media/{id}/file", { params: { id: String(shown) } }),
             download: `studio-${item.id}.${extension}`,
           },
         },

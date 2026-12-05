@@ -19,8 +19,9 @@ import { useSelectionAnimate } from "./animateMenu";
 import { type BulkAction, bulkMedia } from "./bulk";
 import { mediaKey, workKey } from "./galleryData";
 import { itemAction, itemActionGroups } from "./itemActions";
+import { shownId } from "./mediaSource";
 import { showDisliked } from "./rate";
-import { useSelectionUpscale } from "./upscale";
+import { useSelectionUpscale, useUpscaleShown } from "./upscale";
 import type { GallerySelection } from "./useGallerySelection";
 
 /** Studio exports and shares up to this many items at once, and compares up to 26 images. */
@@ -37,12 +38,13 @@ async function exportZip(items: StoreMedia[]) {
   setTimeout(() => URL.revokeObjectURL(href), 60_000);
 }
 
-async function shareFiles(items: StoreMedia[]) {
+/** Shares the files, each an upscale while Show Upscale is on. */
+async function shareFiles(items: StoreMedia[], upscaleShown: boolean) {
   const files = await Promise.all(
     items.map(async (item) => {
-      const blob = await (await fetch(`/api/media/${item.id}/file`)).blob();
-      return new File([blob], `Studio ${item.id}.${item.mime.split("/")[1] ?? "bin"}`, {
-        type: item.mime,
+      const blob = await (await fetch(`/api/media/${shownId(item, upscaleShown)}/file`)).blob();
+      return new File([blob], `Studio ${item.id}.${blob.type.split("/")[1] ?? "bin"}`, {
+        type: blob.type,
       });
     }),
   );
@@ -53,6 +55,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
   const phone = usePhone();
   const [confirming, setConfirming] = useState<"delete" | "purge" | null>(null);
   const items = selection.items;
+  const [upscaleShown] = useUpscaleShown();
   const jobs = selection.jobs;
   const images = items.filter((item) => item.kind === "image");
   const retryable = jobs.filter((job) => job.status === "failed" && job.retryable);
@@ -123,7 +126,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
     return true;
   };
   const download = () => !tooMany(exportLimit) && run.mutate(() => exportZip(items));
-  const share = () => !tooMany(shareLimit) && run.mutate(() => shareFiles(items));
+  const share = () => !tooMany(shareLimit) && run.mutate(() => shareFiles(items, upscaleShown));
   const rate = (rating: "dislike" | "like") => {
     const all = items.every((item) => item.verdict === rating);
     const was = new Map(items.map((item) => [item.id, item.verdict]));
