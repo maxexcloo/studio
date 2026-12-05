@@ -5,6 +5,13 @@ import (
 	"database/sql"
 )
 
+// UnfinishedCount counts queued, running and cancelling jobs.
+func (s *Store) UnfinishedCount(ctx context.Context) (int, error) {
+	var n int
+	err := s.read.QueryRowContext(ctx, "SELECT count(*) FROM jobs WHERE status IN ('queued','running','cancelling')").Scan(&n)
+	return n, err
+}
+
 type SchemaVersions struct {
 	Store   int            `json:"store"`
 	Plugins map[string]int `json:"plugins"`

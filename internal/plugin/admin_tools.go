@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 
-	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -13,15 +13,12 @@ const workSchema = `"imageModel":{"type":"string","description":"Default image m
 "videoModel":{"type":"string","description":"Default video model ID."},
 "editModel":{"type":"string","description":"Default model for image edits."},
 "textModel":{"type":"string","description":"Default chat model for prompt writing."},
-"dreamImageBackend":{"enum":["local","cloud"],"description":"Where Dream makes images."},
-"dreamVideoBackend":{"enum":["local","cloud"],"description":"Where Dream makes videos."},
+"dreamImageBackend":{"enum":["radiance","cloud"],"description":"Where Dream makes images."},
+"dreamVideoBackend":{"enum":["radiance","cloud"],"description":"Where Dream makes videos."},
 "videoSeconds":{"enum":[0,5,8,10,15],"description":"Starting video length; 0 keeps each model's own."}`
 
 func (s Services) adminTools() map[string]Tool {
 	return map[string]Tool{
-		"import": {Title: "Import", Mutates: true, Call: s.importURL, InputSchema: Schema(
-			`"url":{"type":"string","description":"A public link to an image or video, such as a Reddit post's media."}`, `"url"`),
-			Description: "Save an image or video from a public link into the user's gallery as an import. Model and LoRA files can't be installed from here yet."},
 		"maintenance": {Title: "Maintenance", Admin: true, Call: s.maintenance, InputSchema: Schema("", ""),
 			Description: "Read Studio's schema versions, how much work is unfinished and each account's failed and cancelled work."},
 		"clear_failed_items": {Title: "Clear Failed Items", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.clearFailedItems,
@@ -29,24 +26,10 @@ func (s Services) adminTools() map[string]Tool {
 			Description: "Clear failed and cancelled work from the queue for one account or everyone. Only when asked."},
 		"settings": {Title: "Settings", Admin: true, Call: s.settings, InputSchema: Schema("", ""),
 			Description: "Read Studio's deployment settings and Where Work Runs: each kind's default model, where Dream runs and the starting video length."},
-		"set_settings": {Title: "Change Settings", Admin: true, Mutates: true, Call: s.setSettings, InputSchema: Schema(workSchema, ""),
+		"set_settings": {Title: "Change Settings", Admin: true, Mutates: true, Call: s.setSettings, InputSchema: Schema(workSchema+`,
+"version":{"type":"integer","minimum":0,"description":"The version settings returned."}`, `"version"`),
 			Description: "Change Where Work Runs for everyone. Read settings first; fields not given keep their value."},
 	}
-}
-
-func (s Services) importURL(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	var args struct {
-		URL string `json:"url"`
-	}
-	if err := Arguments(raw, &args); err != nil {
-		return nil, err
-	}
-	item, err := s.Media.ImportURL(ctx, a.ID, args.URL)
-	var refused media.ImportError
-	if errors.As(err, &refused) {
-		return nil, ToolError{refused.Message}
-	}
-	return MediaLinks(item), err
 }
 
 func (s Services) maintenance(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -57,12 +40,12 @@ func (s Services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 	if err != nil {
 		return nil, err
 	}
-	unfinished, err := s.Store.Unfinished(ctx)
+	unfinished, err := s.Store.UnfinishedCount(ctx)
 	if err != nil {
 		return nil, err
 	}
 	failed, err := s.Store.FailedCounts(ctx, a.ID)
-	return map[string]any{"schema": versions, "unfinished": len(unfinished), "failedByAccount": failed}, err
+	return map[string]any{"schema": versions, "unfinished": unfinished, "failedByAccount": failed}, err
 }
 
 func (s Services) clearFailedItems(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -73,41 +56,55 @@ func (s Services) clearFailedItems(ctx context.Context, a store.Account, raw jso
 		return nil, err
 	}
 	cleared, err := s.Store.ClearFailed(ctx, a.ID, args.Account)
-	for account, n := range cleared {
-		s.PublishCore(account, "queue.cleared", map[string]int64{"cleared": n})
-	}
-	return map[string]any{"clearedByAccount": cleared}, err
-}
-
-func (s Services) settings(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	if err := Arguments(raw, &struct{}{}); err != nil {
-		return nil, err
-	}
-	if a.Role != store.Administrator {
-		return nil, store.ErrForbidden
-	}
-	work, err := s.Store.Work(ctx)
-	return map[string]any{"publicUrl": s.PublicURL, "work": work}, err
-}
-
-func (s Services) setSettings(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	work, err := s.Store.Work(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err := Arguments(raw, &work); err != nil {
+	for account, n := range cleared {
+		s.PublishCore(account, "queue.cleared", map[string]int64{"cleared": n})
+	}
+	return map[string]any{"clearedByAccount": cleared}, nil
+}
+
+func (s Services) settings(ctx context.Context, _ store.Account, raw json.RawMessage) (any, error) {
+	if err := Arguments(raw, &struct{}{}); err != nil {
 		return nil, err
 	}
+	work, version, err := s.Store.Work(ctx)
+	return map[string]any{"publicUrl": s.PublicURL, "work": work, "version": version}, err
+}
+
+func (s Services) setSettings(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		store.WorkDefaults
+		Version *int64 `json:"version"`
+	}
+	var err error
+	if args.WorkDefaults, _, err = s.Store.Work(ctx); err != nil {
+		return nil, err
+	}
+	if err := Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	if args.Version == nil {
+		return nil, ToolError{"Pass the version settings returned"}
+	}
+	work := args.WorkDefaults
 	if !work.Valid() {
 		return nil, ToolError{store.ErrWorkDefaults.Error()}
 	}
-	if err := s.Store.SaveSetting(ctx, a.ID, "work", work); err != nil {
+	err = s.Store.SaveSetting(ctx, a.ID, "work", work, args.Version)
+	if errors.Is(err, store.ErrStale) {
+		return nil, ToolError{err.Error()}
+	}
+	if err != nil {
 		return nil, err
 	}
-	if recipients, err := s.Store.AccessRecipients(ctx, 0, "*"); err == nil {
-		for _, id := range recipients {
-			s.PublishCore(id, "settings.work", map[string]any{"accountId": 0, "groupId": "*"})
-		}
+	recipients, err := s.Store.AccessRecipients(ctx, 0, "*")
+	if err != nil {
+		slog.Error("find access event recipients", "error", err)
 	}
-	return map[string]any{"work": work}, nil
+	for _, id := range recipients {
+		s.PublishCore(id, "settings.work", map[string]any{"accountId": 0, "groupId": "*"})
+	}
+	return map[string]any{"work": work, "version": *args.Version + 1}, nil
 }

@@ -254,7 +254,7 @@ func (s *service) week(w http.ResponseWriter, r *http.Request, a store.Account) 
 			reasons = append(reasons, row)
 		}
 		why.Close()
-		state, err := s.readState(ctx, tx, a.ID)
+		state, err := s.readState(ctx, tx, a)
 		if err != nil {
 			return err
 		}

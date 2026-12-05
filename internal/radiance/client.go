@@ -17,12 +17,13 @@ import (
 type Client struct {
 	url, key string
 	http     *http.Client
-	// down is set when Radiance could not be reached, so the next answer counts as a reconnect.
+	// down is set when Radiance could not be reached or answered 5xx, as it does through the proxy
+	// while restarting, so the next other answer counts as a reconnect.
 	down        atomic.Bool
 	reconnected func()
 }
 
-// OnReconnect runs f, in its own goroutine, whenever Radiance answers after being unreachable.
+// OnReconnect runs f, in its own goroutine, whenever Radiance answers after being down.
 // Set it before the client is used.
 func (c *Client) OnReconnect(f func()) { c.reconnected = f }
 
@@ -74,7 +75,9 @@ func (c *Client) request(ctx context.Context, method, path string, payload []byt
 		}
 		return nil, err
 	}
-	if c.down.CompareAndSwap(true, false) && c.reconnected != nil {
+	if res.StatusCode >= 500 {
+		c.down.Store(true)
+	} else if c.down.CompareAndSwap(true, false) && c.reconnected != nil {
 		go c.reconnected()
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {

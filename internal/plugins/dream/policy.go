@@ -24,6 +24,14 @@ type policy struct {
 	ImageIdleMinutes   int    `json:"imageIdleMinutes"`
 	ImageSwitchMinutes int    `json:"imageSwitchMinutes"`
 	VideoIdleMinutes   int    `json:"videoIdleMinutes"`
+	// version counts the policy's saves, 0 before the first.
+	version int64
+}
+
+// versionedPolicy is the policy with its version; a change naming a version saves only over it.
+type versionedPolicy struct {
+	policy
+	Version *int64 `json:"version,omitempty"`
 }
 
 const maxDelayMinutes = 120
@@ -67,10 +75,10 @@ func (s *service) readPolicy(ctx context.Context, tx *sql.Tx) (policy, error) {
 	limits := policy{ImageLimit: s.ImageLimit, VideoLimit: s.VideoLimit, UnseenLimit: 60, HardCeiling: true,
 		ImageSwitchMinutes: 5, VideoIdleMinutes: 5}
 	err := tx.QueryRowContext(ctx, `SELECT image_limit,video_limit,coalesce(unseen_limit,?),coalesce(hard_ceiling,?),coalesce(override,?),
-		coalesce(image_idle_minutes,?),coalesce(image_switch_minutes,?),coalesce(video_idle_minutes,?) FROM dream_policy WHERE id=1`,
+		coalesce(image_idle_minutes,?),coalesce(image_switch_minutes,?),coalesce(video_idle_minutes,?),version FROM dream_policy WHERE id=1`,
 		limits.UnseenLimit, limits.HardCeiling, limits.Override, limits.ImageIdleMinutes, limits.ImageSwitchMinutes, limits.VideoIdleMinutes).
 		Scan(&limits.ImageLimit, &limits.VideoLimit, &limits.UnseenLimit, &limits.HardCeiling, &limits.Override,
-			&limits.ImageIdleMinutes, &limits.ImageSwitchMinutes, &limits.VideoIdleMinutes)
+			&limits.ImageIdleMinutes, &limits.ImageSwitchMinutes, &limits.VideoIdleMinutes, &limits.version)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
@@ -130,7 +138,7 @@ func (s *service) getPolicy(w http.ResponseWriter, r *http.Request, a store.Acco
 		return err
 	})
 	if replyError(w, err) {
-		plugin.JSON(w, http.StatusOK, value)
+		plugin.JSON(w, http.StatusOK, versionedPolicy{value, &value.version})
 	}
 }
 
@@ -139,30 +147,40 @@ func (s *service) setPolicy(w http.ResponseWriter, r *http.Request, a store.Acco
 		replyError(w, store.ErrForbidden)
 		return
 	}
-	var value policy
-	if !plugin.Decode(w, r, &value) {
+	var input versionedPolicy
+	if !plugin.Decode(w, r, &input) {
 		return
 	}
+	value := input.policy
 	if !value.valid() {
 		plugin.Problem(w, http.StatusBadRequest, "Set daily limits up to 10,000, the unseen limit up to 2,000, delays up to 120 minutes and the override to on, off or none")
 		return
 	}
 	ctx := r.Context()
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO dream_policy(id,image_limit,video_limit,unseen_limit,hard_ceiling,override,
+		if input.Version != nil {
+			current, err := s.readPolicy(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if current.version != *input.Version {
+				return errConflict
+			}
+		}
+		return tx.QueryRowContext(ctx, `INSERT INTO dream_policy(id,image_limit,video_limit,unseen_limit,hard_ceiling,override,
 			image_idle_minutes,image_switch_minutes,video_idle_minutes) VALUES (1,?,?,?,?,?,?,?,?) ON CONFLICT(id)
 			DO UPDATE SET image_limit=excluded.image_limit,video_limit=excluded.video_limit,unseen_limit=excluded.unseen_limit,
 			hard_ceiling=excluded.hard_ceiling,override=excluded.override,image_idle_minutes=excluded.image_idle_minutes,
-			image_switch_minutes=excluded.image_switch_minutes,video_idle_minutes=excluded.video_idle_minutes`,
+			image_switch_minutes=excluded.image_switch_minutes,video_idle_minutes=excluded.video_idle_minutes,version=version+1
+			RETURNING version`,
 			value.ImageLimit, value.VideoLimit, value.UnseenLimit, value.HardCeiling, value.Override,
-			value.ImageIdleMinutes, value.ImageSwitchMinutes, value.VideoIdleMinutes)
-		return err
+			value.ImageIdleMinutes, value.ImageSwitchMinutes, value.VideoIdleMinutes).Scan(&value.version)
 	})
 	if replyError(w, err) {
 		// Admission always reads the committed policy, including when a restock was already due.
 		_ = s.startup(s.Context)
 		s.Publish(a.ID, "quota", map[string]any{"policy": value})
-		plugin.JSON(w, http.StatusOK, value)
+		plugin.JSON(w, http.StatusOK, versionedPolicy{value, &value.version})
 	}
 }
 
@@ -253,7 +271,7 @@ func (s *service) raise(w http.ResponseWriter, r *http.Request, a store.Account)
 	if !plugin.Decode(w, r, &input) {
 		return
 	}
-	if len(s.models(input.Kind, "radiance"))+len(s.models(input.Kind, "cloud")) == 0 || input.Additional <= 0 || input.Additional > 1000 {
+	if len(s.models(input.Kind, store.BackendRadiance))+len(s.models(input.Kind, store.BackendCloud)) == 0 || input.Additional <= 0 || input.Additional > 1000 {
 		plugin.Problem(w, 400, "Choose a configured kind and raise today’s limit by 1 to 1,000")
 		return
 	}

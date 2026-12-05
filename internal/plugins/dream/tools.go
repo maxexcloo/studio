@@ -63,8 +63,9 @@ func (s *service) tools() map[string]plugin.Tool {
 "override":{"enum":["","on","off"],"description":"Force Dream on or off for everyone; empty leaves each account's choice."},
 "imageIdleMinutes":{"type":"integer","minimum":0,"maximum":120,"description":"Idle minutes before Dream makes images."},
 "imageSwitchMinutes":{"type":"integer","minimum":0,"maximum":120,"description":"Minutes before Dream switches from images."},
-"videoIdleMinutes":{"type":"integer","minimum":0,"maximum":120,"description":"Idle minutes before Dream makes videos."}`, ""),
-			Description: "Change Dream's policy for everyone. Fields not given keep their value. Only when asked."},
+"videoIdleMinutes":{"type":"integer","minimum":0,"maximum":120,"description":"Idle minutes before Dream makes videos."},
+"version":{"type":"integer","minimum":0,"description":"The version dream_policy returned."}`, `"version"`),
+			Description: "Change Dream's policy for everyone. Read dream_policy first; fields not given keep their value. Only when asked."},
 		"dream_variations": {Title: "Dream Variations", Generates: true, Mutates: true, Call: s.dreamTool("variations"), InputSchema: plugin.Schema(card+`,
 "media":{"type":"integer","description":"The kept member of a pair or set to vary."},
 "count":{"type":"integer","minimum":1,"maximum":8,"description":"How many new seeds to queue."}`, `"card","count"`),
@@ -201,14 +202,17 @@ func (s *service) policyTool(write bool) func(context.Context, store.Account, js
 		if err != nil || !write {
 			return current, err
 		}
-		var value policy
+		var args versionedPolicy
 		data, _ := json.Marshal(current)
-		if err := json.Unmarshal(data, &value); err != nil {
+		if err := json.Unmarshal(data, &args.policy); err != nil {
 			return nil, err
 		}
-		if err := plugin.Arguments(raw, &value); err != nil {
+		if err := plugin.Arguments(raw, &args); err != nil {
 			return nil, err
 		}
-		return plugin.Invoke(ctx, s.setPolicy, a, http.MethodPut, "/", nil, value)
+		if args.Version == nil {
+			return nil, plugin.ToolError{Message: "Pass the version dream_policy returned"}
+		}
+		return plugin.Invoke(ctx, s.setPolicy, a, http.MethodPut, "/", nil, args)
 	}
 }

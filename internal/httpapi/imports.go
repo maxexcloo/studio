@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"crypto/rand"
 	"errors"
 	"io"
 	"net/http"
@@ -11,14 +10,6 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
 )
-
-func (a API) ingest(r *http.Request, body io.ReadCloser, owner int64, filename, source string) (store.Media, error) {
-	input, err := media.Upload(body, owner, filename, source)
-	if err != nil {
-		return store.Media{}, err
-	}
-	return a.Media.Ingest(r.Context(), rand.Text(), input)
-}
 
 type uploadResult struct {
 	Name  string       `json:"name"`
@@ -52,7 +43,7 @@ func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int6
 			problem(w, 413, "Send at most 16 files at once")
 			return nil, false
 		}
-		item, err := a.ingest(r, http.MaxBytesReader(w, part, media.MaxUpload), account, filename, "upload")
+		item, err := a.Media.Receive(r.Context(), http.MaxBytesReader(w, part, media.MaxUpload), account, filename, "upload")
 		row := uploadResult{Name: filename}
 		if err != nil {
 			row.Error = "Studio could not import this file"

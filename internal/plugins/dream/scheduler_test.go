@@ -54,7 +54,7 @@ func TestIdleDreamDoesNotReadStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := service{Services: plugin.Services{Store: db, Publish: func(int64, string, any) error { return nil }},
+	s := service{Services: plugin.Services{Store: db, Publish: func(int64, string, any) error { return nil }, Enabled: func(string) bool { return false }},
 		settings: settings{ImageLimit: 10, ImageModels: []string{"fixture"}}, scheduler: newScheduler()}
 	settled := make(chan error, 1)
 	finished := make(chan struct{})

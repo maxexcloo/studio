@@ -3,8 +3,10 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/types"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -69,6 +71,12 @@ func (g *generator) goType(t types.Type, request, alias bool) string {
 				return "string"
 			}
 			if alias && strings.HasPrefix(path, module+"/internal/") {
+				// A string type with constants of its own is a union of their values.
+				if values := enumValues(t); len(values) > 0 {
+					typeName := upperFirst(obj.Pkg().Name()) + upperFirst(obj.Name())
+					g.named[typeName] = strings.Join(values, " | ")
+					return typeName
+				}
 				if _, ok := t.Underlying().(*types.Struct); ok {
 					prefix := upperFirst(obj.Pkg().Name())
 					typeName := prefix + upperFirst(obj.Name())
@@ -149,6 +157,21 @@ func (g *generator) fields(t *types.Struct, request bool, props map[string]strin
 		}
 		props[key] = fieldType
 	}
+}
+
+func enumValues(t *types.Named) []string {
+	var values []string
+	if basic, ok := t.Underlying().(*types.Basic); !ok || basic.Info()&types.IsString == 0 {
+		return nil
+	}
+	scope := t.Obj().Pkg().Scope()
+	for _, name := range scope.Names() {
+		if c, ok := scope.Lookup(name).(*types.Const); ok && types.Identical(c.Type(), t) {
+			values = append(values, strconv.Quote(constant.StringVal(c.Val())))
+		}
+	}
+	slices.Sort(values)
+	return values
 }
 
 func upperFirst(name string) string {

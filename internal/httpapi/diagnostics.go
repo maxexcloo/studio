@@ -200,11 +200,11 @@ func (a API) maintenance(w http.ResponseWriter, r *http.Request, session auth.Se
 	if !lookup(w, err) {
 		return
 	}
-	waiting, err := a.DB.Unfinished(r.Context())
+	waiting, err := a.DB.UnfinishedCount(r.Context())
 	if !lookup(w, err) {
 		return
 	}
-	send(w, 200, map[string]any{"schema": version, "unfinished": len(waiting)})
+	send(w, 200, map[string]any{"schema": version, "unfinished": waiting})
 }
 
 type cloudUsage struct {

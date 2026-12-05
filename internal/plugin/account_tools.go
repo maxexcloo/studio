@@ -3,6 +3,7 @@ package plugin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -37,14 +38,15 @@ func (s Services) setPreferences(ctx context.Context, a store.Account, raw json.
 	if args.Changes == (store.Preferences{}) {
 		return nil, invalid("name a preference to change")
 	}
-	if !args.Changes.Valid() {
-		return nil, invalid("set galleryWork to none, running or queued")
-	}
 	prefs, err := s.Store.PatchPreferences(ctx, a.ID, args.Changes)
-	if err == nil {
-		s.PublishCore(a.ID, "preferences.changed", prefs)
+	if errors.Is(err, store.ErrPreferences) {
+		return nil, ToolError{err.Error()}
 	}
-	return map[string]any{"preferences": prefs}, err
+	if err != nil {
+		return nil, err
+	}
+	s.PublishCore(a.ID, "preferences.changed", prefs)
+	return map[string]any{"preferences": prefs}, nil
 }
 
 func (s Services) accounts(ctx context.Context, a store.Account, _ json.RawMessage) (any, error) {

@@ -49,7 +49,7 @@ type usageSetting struct {
 func (a API) usageEvents(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	ctx := r.Context()
 	var setting usageSetting
-	if !lookup(w, a.DB.Setting(ctx, "usage-events", &setting)) {
+	if _, err := a.DB.Setting(ctx, "usage-events", &setting); !lookup(w, err) {
 		return
 	}
 	switch r.Method {
@@ -70,7 +70,7 @@ func (a API) usageEvents(w http.ResponseWriter, r *http.Request, session auth.Se
 		w.WriteHeader(http.StatusNoContent)
 		return
 	case http.MethodPut:
-		if !decode(w, r, &setting) || !adminResult(w, a.DB.SaveSetting(ctx, session.Account.ID, "usage-events", setting)) {
+		if !decode(w, r, &setting) || !adminResult(w, a.DB.SaveSetting(ctx, session.Account.ID, "usage-events", setting, nil)) {
 			return
 		}
 	case http.MethodDelete:
@@ -98,12 +98,12 @@ func (a API) workDefaults(w http.ResponseWriter, r *http.Request, session auth.S
 			problem(w, http.StatusBadRequest, store.ErrWorkDefaults.Error())
 			return
 		}
-		if !adminResult(w, a.DB.SaveSetting(r.Context(), session.Account.ID, "work", work)) {
+		if !adminResult(w, a.DB.SaveSetting(r.Context(), session.Account.ID, "work", work, nil)) {
 			return
 		}
 		a.notifyAccess(r, "settings.work", 0, "*")
 	}
-	work, err := a.DB.Work(r.Context())
+	work, _, err := a.DB.Work(r.Context())
 	if lookup(w, err) {
 		send(w, http.StatusOK, work)
 	}

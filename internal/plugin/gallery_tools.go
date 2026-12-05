@@ -44,6 +44,9 @@ func (s Services) galleryTools() map[string]Tool {
 "sets":{"type":"boolean","description":"List result sets instead of items."},
 "limit":{"type":"integer","minimum":1,"maximum":50,"description":"How many to return; defaults to 12."}`, ""),
 			Description: "Search the user's gallery with filters or a saved view, or list result sets. Returns items with signed links and the saved view names."},
+		"import": {Title: "Import", Mutates: true, Call: s.importURL, InputSchema: Schema(
+			`"url":{"type":"string","description":"A public link to an image or video, such as a Reddit post's media."}`, `"url"`),
+			Description: "Save an image or video from a public link into the user's gallery as an import."},
 		"result": {Title: "Show Result", Call: s.result, InputSchema: Schema(`
 "action":{"enum":["get","versions","export"],"description":"get: items with links; versions: an item's lineage; export: a ZIP download link."},
 `+galleryIDs, `"action","ids"`),
@@ -381,4 +384,19 @@ func (s Services) trash(ctx context.Context, a store.Account, raw json.RawMessag
 	return each(args.IDs, func(id int64) (any, error) {
 		return map[string]any{"id": id, "trashed": true}, s.Media.Trash(ctx, a.ID, id)
 	})
+}
+
+func (s Services) importURL(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		URL string `json:"url"`
+	}
+	if err := Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	item, err := s.Media.ImportURL(ctx, a.ID, args.URL)
+	var refused media.ImportError
+	if errors.As(err, &refused) {
+		return nil, ToolError{refused.Message}
+	}
+	return MediaLinks(item), err
 }

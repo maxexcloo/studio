@@ -48,7 +48,7 @@ func (i *importer) documents(ctx context.Context) error {
 			continue
 		}
 		var preferences struct {
-			GalleryWork      *string
+			GalleryWork      *store.GalleryWork
 			LoRAs            *bool
 			TileCaptions     *bool
 			UncensoredModels *bool
