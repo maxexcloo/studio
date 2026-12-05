@@ -136,8 +136,8 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 	loaded := make(map[string]Contribution)
 	services.PublishCore = hub.Publish
 	services.Library = &Library{}
-	services.Tools = services.studioTools()
 	services.Enabled = func(id string) bool { return configs[id].Enabled }
+	services.Tools = services.studioTools()
 	for _, id := range slices.Sorted(maps.Keys(configs)) {
 		cfg := configs[id]
 		if !cfg.Enabled {

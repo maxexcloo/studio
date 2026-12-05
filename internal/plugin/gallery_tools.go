@@ -22,7 +22,14 @@ func (s Services) galleryTools() map[string]Tool {
 "kind":{"enum":["image","video"],"description":"Only images or videos."},
 "verdict":{"enum":["like","dislike","neutral"],"description":"Only items with this rating."},
 "models":{"type":"array","items":{"type":"string"},"description":"Only items from these models."},
-"source":{"enum":["generation","upload","import","edit"],"description":"Where items came from."},
+"source":{"enum":["generation","upload","import","edit","frame"],"description":"Where items came from."},
+"loras":{"type":"array","items":{"type":"string"},"description":"Only items made with any of these LoRAs."},
+"tags":{"type":"array","items":{"type":"string"},"description":"Only items with any of these tags."},
+"sizes":{"type":"array","items":{"enum":["up-to-1k","1k-1.5k","1.5k-2k","over-2k"]},"description":"Only items whose long edge is in these bands."},
+"aspects":{"type":"array","items":{"enum":["landscape","portrait","square"]},"description":"Only items of these shapes."},
+"origins":{"type":"array","items":{"enum":["chat","dream","other"]},"description":"Only items made in a chat, by Dream, or anywhere else."},
+"comparison":{"enum":["compared","standalone"],"description":"Only items in a comparison, or only those outside one."},
+"originals":{"type":"boolean","description":"Only originals, not their edits and variations."},
 "review":{"enum":["pending","reviewed","reported"],"description":"Only items in this review state."},
 "favourite":{"type":"boolean","description":"Only favourites, or only others."},
 "viewed":{"type":"boolean","description":"Only viewed items, or only unviewed ones."},
@@ -31,7 +38,8 @@ func (s Services) galleryTools() map[string]Tool {
 "from":{"type":"string","description":"Made on or after YYYY-MM-DD."},
 "until":{"type":"string","description":"Made before YYYY-MM-DD."},
 "trash":{"type":"boolean","description":"Search the trash instead."},
-"sort":{"enum":["newest","oldest","liked","disliked"],"description":"Order; defaults to newest."},
+"sort":{"enum":["newest","oldest","liked","disliked","random","variety"],"description":"Order; defaults to newest. random and variety take a seed."},
+"seed":{"type":"string","description":"random and variety: repeat the same order with the same seed."},
 "view":{"type":"string","description":"A saved gallery view's name; other filters add to it."},
 "sets":{"type":"boolean","description":"List result sets instead of items."},
 "limit":{"type":"integer","minimum":1,"maximum":50,"description":"How many to return; defaults to 12."}`, ""),
@@ -70,6 +78,14 @@ type searchArgs struct {
 	Until      string   `json:"until"`
 	Trash      bool     `json:"trash"`
 	Sort       string   `json:"sort"`
+	Seed       string   `json:"seed"`
+	LoRAs      []string `json:"loras"`
+	Tags       []string `json:"tags"`
+	Sizes      []string `json:"sizes"`
+	Aspects    []string `json:"aspects"`
+	Origins    []string `json:"origins"`
+	Comparison string   `json:"comparison"`
+	Originals  bool     `json:"originals"`
 	View       string   `json:"view"`
 	Sets       bool     `json:"sets"`
 	Limit      int      `json:"limit"`
@@ -85,11 +101,6 @@ func (s Services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	}
 	if args.Limit < 1 || args.Limit > 50 || len(args.Query) > 512 {
 		return nil, invalid("keep the query under 512 bytes and the limit from 1 to 50")
-	}
-	switch args.Source {
-	case "", "generation", "upload", "import", "edit":
-	default:
-		return nil, invalid("choose a source of generation, upload, import or edit")
 	}
 	if args.Sets {
 		return s.Store.Sets(ctx, a.ID, store.GalleryFilter{}, 0, args.Limit)
@@ -123,8 +134,14 @@ func (s Services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	text(&filter.Set, args.Set)
 	text(&filter.Collection, args.Collection)
 	text(&filter.Sort, args.Sort)
-	if len(args.Models) > 0 {
-		filter.Models = args.Models
+	text(&filter.Seed, args.Seed)
+	text(&filter.Comparison, args.Comparison)
+	filter.Originals = filter.Originals || args.Originals
+	for _, list := range []struct{ from, to *[]string }{{&args.Models, &filter.Models}, {&args.LoRAs, &filter.LoRAs},
+		{&args.Tags, &filter.Tags}, {&args.Sizes, &filter.Sizes}, {&args.Aspects, &filter.Aspects}, {&args.Origins, &filter.Origins}} {
+		if len(*list.from) > 0 {
+			*list.to = *list.from
+		}
 	}
 	if args.Favourite != nil {
 		filter.Favourite = args.Favourite
@@ -143,6 +160,9 @@ func (s Services) search(ctx context.Context, a store.Account, raw json.RawMessa
 		}
 		ms := day.UnixMilli()
 		*target = &ms
+	}
+	if !filter.Valid(s.Enabled("compare")) {
+		return nil, invalid("use the listed filter values; comparison needs the Compare plugin")
 	}
 	items, err := s.Store.Gallery(ctx, a.ID, filter, nil, args.Limit)
 	if err != nil {
