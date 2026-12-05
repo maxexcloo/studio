@@ -55,9 +55,10 @@ export default function Gallery() {
   const query = useSettled(state.query);
   const filter = filterOf({ ...state, query });
   const showSets = state.view === "sets" && !state.set;
-  const list = useMediaList(filter);
-  const sets = useSets();
-  const total = useCount(filter);
+  // Sets and the media list each load only while shown.
+  const list = useMediaList(filter, { enabled: !showSets });
+  const sets = useSets(showSets);
+  const total = useCount(filter, !showSets);
   const [selected, setSelected] = useState<ReadonlySet<number> | null>(null);
   /** Any change leaves a saved view, whose filter it no longer matches. */
   const change = (next: Partial<GalleryState>) => {

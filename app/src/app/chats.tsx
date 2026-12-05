@@ -54,7 +54,11 @@ export default function Chats() {
             <Empty icon="chats" title={query ? "No chats match." : "No chats."} />
           )
         }
-        onEndReached={() => conversations.hasNextPage && void conversations.fetchNextPage()}
+        onEndReached={() =>
+          conversations.hasNextPage &&
+          !conversations.isFetchingNextPage &&
+          void conversations.fetchNextPage()
+        }
         renderItem={({ item: chat }) => (
           <ListRow
             actions={[
