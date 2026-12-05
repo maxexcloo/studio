@@ -29,6 +29,8 @@ type runInput struct {
 	SourceID *int64         `json:"sourceId,omitempty"`
 	Variants []variantInput `json:"variants,omitempty"`
 	Vary     *variation     `json:"vary,omitempty"`
+	// MediaIDs compares existing images instead of generating variants.
+	MediaIDs []int64 `json:"mediaIds,omitempty"`
 }
 
 type submission struct {
@@ -41,10 +43,77 @@ func (s *service) run(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !plugin.Decode(w, r, &input) {
 		return
 	}
+	if len(input.MediaIDs) > 0 {
+		out, err := s.fromMedia(r.Context(), a, input)
+		if respond(w, err) {
+			plugin.JSON(w, http.StatusCreated, out)
+		}
+		return
+	}
 	out, err := s.create(r.Context(), a, input, nil)
 	if respond(w, err) {
 		plugin.JSON(w, http.StatusAccepted, out)
 	}
+}
+
+// fromMedia compares 2 to 26 of the account's images as they are. Each variant keeps its image's
+// model and settings, so Again generates them afresh. Without a prompt, the first image's names it.
+func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput) (submission, error) {
+	input.Title = strings.TrimSpace(input.Title)
+	if input.Title == "" {
+		input.Title = "Comparison"
+	}
+	if len(input.Variants) > 0 || input.Vary != nil || input.SourceID != nil || len(input.MediaIDs) < 2 ||
+		len(input.MediaIDs) > maxVariants || !store.ValidSelection(input.MediaIDs) || utf8.RuneCountInString(input.Title) > 200 {
+		return submission{}, errInput
+	}
+	items, err := s.Store.VisibleMedia(ctx, a.ID, input.MediaIDs)
+	if err != nil {
+		return submission{}, err
+	}
+	prompt := strings.TrimSpace(input.Prompt)
+	if prompt == "" {
+		prompt = items[0].Prompt
+	}
+	if len(prompt) > 16384 {
+		return submission{}, errInput
+	}
+	requests := make([]string, len(items))
+	for i, item := range items {
+		if item.Kind != "image" {
+			return submission{}, errInput
+		}
+		settings := map[string]json.RawMessage{}
+		if err := json.Unmarshal(item.Params, &settings); err != nil || settings == nil {
+			settings = map[string]json.RawMessage{}
+		}
+		settings["prompt"], _ = json.Marshal(item.Prompt)
+		request, err := json.Marshal(settings)
+		if err != nil {
+			return submission{}, err
+		}
+		requests[i] = string(request)
+	}
+	out := submission{JobIDs: []int64{}}
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `INSERT INTO comparisons(account_id,title,prompt,created_at) VALUES (?,?,?,?) RETURNING id`,
+			a.ID, input.Title, prompt, time.Now().UnixMilli()).Scan(&out.ID)
+		if err != nil {
+			return err
+		}
+		for i, item := range items {
+			_, err := tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,media_id)
+				VALUES (?,?,'',?,?,?,?)`, out.ID, i, item.Kind, item.Model, requests[i], item.ID)
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err == nil {
+		s.changed(a.ID, out.ID, "created")
+	}
+	return out, err
 }
 
 func (s *service) create(ctx context.Context, a store.Account, input runInput, parent *int64) (submission, error) {
@@ -164,7 +233,7 @@ func comparisonJobs(input runInput) ([]store.Job, error) {
 
 func insertVariants(ctx context.Context, tx *sql.Tx, out *submission, start int, jobs []store.Job, variants []variantInput) error {
 	for i, job := range jobs {
-		_, err := tx.ExecContext(ctx, "INSERT INTO comparison_variants VALUES (?,?,?,?,?,?,?)",
+		_, err := tx.ExecContext(ctx, "INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,job_id) VALUES (?,?,?,?,?,?,?)",
 			out.ID, start+i, strings.TrimSpace(variants[i].Label), job.Kind, job.Model, string(job.Request), job.ID)
 		if err != nil {
 			return err

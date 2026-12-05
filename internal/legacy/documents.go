@@ -161,13 +161,25 @@ func (i *importer) documents(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			id := "legacy:" + view.ID
-			i.views = append(i.views, [2]any{owner, id})
-			if !i.changed("view", fmt.Sprintf("%d:%s", owner, id), rowHash(view.Name, string(data))) {
-				continue
-			}
-			if err := i.db.PutView(ctx, owner, store.View{ID: id, Name: view.Name, Filters: data}); err != nil {
+			// Legacy's gallery left disliked items out unless a view showed only them or sorted them first.
+			// The flag has its own hash, so applying it leaves Studio's edits to the rest of the view.
+			filter.ExcludeDisliked = old.Rating != "disliked" && view.Sort != "disliked"
+			full, err := json.Marshal(filter)
+			if err != nil {
 				return err
+			}
+			id := "legacy:" + view.ID
+			key := fmt.Sprintf("%d:%s", owner, id)
+			i.views = append(i.views, [2]any{owner, id})
+			if i.changed("view", key, rowHash(view.Name, string(data))) {
+				if err := i.db.PutView(ctx, owner, store.View{ID: id, Name: view.Name, Filters: full}); err != nil {
+					return err
+				}
+			}
+			if i.changed("view-disliked", key, rowHash(filter.ExcludeDisliked)) {
+				if err := i.db.ExcludeDisliked(ctx, owner, id, filter.ExcludeDisliked); err != nil {
+					return err
+				}
 			}
 		}
 	}

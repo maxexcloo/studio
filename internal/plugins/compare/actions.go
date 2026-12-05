@@ -103,8 +103,8 @@ func (s *service) winner(w http.ResponseWriter, r *http.Request, a store.Account
 		var weights map[int64]float64
 		if input.MediaID != nil {
 			weights = map[int64]float64{}
-			rows, err := tx.QueryContext(ctx, `SELECT m.id FROM comparison_variants v JOIN jobs j ON j.id=v.job_id
-				JOIN json_each(j.result_ids) ids JOIN media m ON m.id=ids.value
+			rows, err := tx.QueryContext(ctx, `SELECT m.id FROM comparison_variants v LEFT JOIN jobs j ON j.id=v.job_id
+				JOIN json_each(`+variantMedia+`) ids JOIN media m ON m.id=ids.value
 				WHERE v.comparison_id=? AND m.account_id=? AND m.deleted_at IS NULL AND NOT m.hidden`, id, a.ID)
 			if err != nil {
 				return err

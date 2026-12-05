@@ -33,6 +33,10 @@ type Media struct {
 	Notes      string          `json:"notes"`
 	Verdict    string          `json:"verdict"`
 	CreatedAt  int64           `json:"createdAt"`
+	// SetTitle is the set's own title, when it has one.
+	SetTitle string `json:"setTitle,omitempty"`
+	// Compared says a comparison includes this item.
+	Compared bool `json:"compared,omitempty"`
 	// Bytes is what the original and its thumbnail take, set as media is stored.
 	Bytes int64 `json:"-"`
 	// Origin is chat, dream or empty for anything else.
@@ -66,7 +70,13 @@ func (s *Store) MediaTiming(ctx context.Context, account, id int64) (*Timing, er
 	return &t, err
 }
 
-const mediaColumns = "id, account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, deleted_at, title, notes, verdict, hidden, source, favourite, viewed_at, review, review_note, origin, caption, tags, origin_detail"
+// mediaColumns names each column by table, as json_each joins share some names.
+const mediaColumns = `media.id, media.account_id, media.kind, media.path, media.width, media.height, media.duration, media.mime,
+	media.prompt, media.model, media.params, media.parent_id, media.set_id, media.created_at, media.deleted_at, media.title, media.notes,
+	media.verdict, media.hidden, media.source, media.favourite, media.viewed_at, media.review, media.review_note, media.origin,
+	media.caption, media.tags, media.origin_detail,
+	coalesce((SELECT title FROM set_titles WHERE account_id = media.account_id AND set_id = media.set_id), ''),
+	media.id IN (SELECT media_id FROM compared_media)`
 
 type scanner interface {
 	Scan(...any) error
@@ -77,7 +87,7 @@ func scanMedia(row scanner) (Media, error) {
 	var params, tags string
 	err := row.Scan(&m.ID, &m.AccountID, &m.Kind, &m.Path, &m.Width, &m.Height, &m.Duration,
 		&m.MIME, &m.Prompt, &m.Model, &params, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.Source, &m.Favourite, &m.ViewedAt, &m.Review, &m.ReviewNote,
-		&m.Origin, &m.Caption, &tags, &m.OriginDetail)
+		&m.Origin, &m.Caption, &tags, &m.OriginDetail, &m.SetTitle, &m.Compared)
 	m.Params = json.RawMessage(params)
 	m.Fallback = fallback(m.Params)
 	if err == nil {

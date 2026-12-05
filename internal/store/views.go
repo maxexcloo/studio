@@ -50,6 +50,13 @@ func (s *Store) PutView(ctx context.Context, account int64, v View) error {
 	return err
 }
 
+// ExcludeDisliked sets only a saved view's excludeDisliked filter.
+func (s *Store) ExcludeDisliked(ctx context.Context, account int64, id string, exclude bool) error {
+	_, err := s.write.ExecContext(ctx, `UPDATE gallery_views SET filters=iif(?, json_set(filters,'$.excludeDisliked',json('true')),
+		json_remove(filters,'$.excludeDisliked')) WHERE account_id=? AND id=?`, exclude, account, id)
+	return err
+}
+
 func (s *Store) DeleteView(ctx context.Context, account int64, id string) error {
 	return s.write.QueryRowContext(ctx, "DELETE FROM gallery_views WHERE account_id=? AND id=? RETURNING id", account, id).Scan(&id)
 }

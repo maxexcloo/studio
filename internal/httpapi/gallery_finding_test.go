@@ -314,18 +314,102 @@ func TestSimilarIsOffWithoutAnEmbeddingModel(t *testing.T) {
 	request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 409).Body.Close()
 }
 
+func TestGalleryExcludesDisliked(t *testing.T) {
+	fakeFFmpeg(t)
+	f := studio(t, t.TempDir(), "")
+	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "walk", "{}", 64, 64, 1000}, {"image", "Creek", "walk", "{}", 64, 64, 2000}})
+	exec(t, f, "UPDATE media SET verdict = 'dislike' WHERE id = ?", items[0])
+	if got := ids(t, f, "/api/media?exclude-disliked=true"); !slices.Equal(got, items[1:]) {
+		t.Fatalf("disliked listed: %v", got)
+	}
+	days := readJSON[[]store.GalleryPeriod](t, request(t, f, "GET", "/api/gallery/timeline?period=day&exclude-disliked=true", "", nil, 200))
+	facets := readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters?exclude-disliked=true", "", nil, 200))
+	if len(days) != 1 || days[0].Items != 1 || len(facets.Models) != 1 || facets.Models[0].Count != 1 {
+		t.Fatalf("disliked counted: %+v %+v", days, facets)
+	}
+	request(t, f, "POST", "/api/gallery/views", `{"name":"Kept","filters":{"excludeDisliked":true}}`, nil, 201).Body.Close()
+	if views := readJSON[[]store.View](t, request(t, f, "GET", "/api/gallery/views", "", nil, 200)); len(views) != 1 || views[0].Count != 1 {
+		t.Fatalf("saved view counted disliked: %+v", views)
+	}
+}
+
+func TestSetTitles(t *testing.T) {
+	fakeFFmpeg(t)
+	f := studio(t, t.TempDir(), "")
+	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "walk", "{}", 64, 64, 1000}, {"image", "Creek", "walk", "{}", 64, 64, 2000}})
+	events := stream(t, f, "")
+	set := readJSON[store.GallerySet](t, request(t, f, "PUT", "/api/sets/walk", `{"title":" Morning Walk "}`, nil, 200))
+	if set.Title != "Morning Walk" || set.Name != "Morning Walk" || set.Members != 2 {
+		t.Fatalf("set title: %+v", set)
+	}
+	eventOf(t, events, "set.updated")
+	sets := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets", "", nil, 200))
+	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", items[1]), "", nil, 200))
+	if len(sets.Items) != 1 || sets.Items[0].Title != "Morning Walk" || item.SetTitle != "Morning Walk" {
+		t.Fatalf("set title not returned: %+v %+v", sets, item)
+	}
+	request(t, f, "PUT", "/api/sets/nowhere", `{"title":"Lost"}`, nil, 404).Body.Close()
+	request(t, f, "PUT", "/api/sets/walk", `{"title":"`+strings.Repeat("a", store.MaxTitle+1)+`"}`, nil, 400).Body.Close()
+	if set = readJSON[store.GallerySet](t, request(t, f, "PUT", "/api/sets/walk", `{"title":""}`, nil, 200)); set.Title != "" || set.Name != "Gum trees" {
+		t.Fatalf("cleared set title: %+v", set)
+	}
+}
+
 func TestGalleryFiltersComparedItems(t *testing.T) {
 	fakeFFmpeg(t)
 	f := pluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"compare": compare.Plugin{}}, map[string]config.Plugin{"compare": {Enabled: true}})
-	items := addItems(t, f, []fixtureItem{{"image", "Variant", "", "{}", 64, 64, 1000}, {"image", "Alone", "", "{}", 64, 64, 2000}})
+	items := addItems(t, f, []fixtureItem{{"image", "Variant", "", "{}", 64, 64, 1000}, {"image", "Alone", "", "{}", 64, 64, 2000},
+		{"image", "Another", "", `{"seed":4}`, 64, 64, 3000}, {"video", "Clip", "", "{}", 64, 64, 4000}})
 	exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,status,result_ids,created_at,updated_at) VALUES (1,'image','fixture','{}','done',?,0,0)`,
 		fmt.Sprintf("[%d]", items[0]))
 	exec(t, f, "INSERT INTO comparisons(account_id,title,prompt,created_at) VALUES (1,'','Variant',0)")
-	exec(t, f, "INSERT INTO comparison_variants VALUES (1,0,'A','image','fixture','{}',(SELECT max(id) FROM jobs))")
+	exec(t, f, "INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,job_id) VALUES (1,0,'A','image','fixture','{}',(SELECT max(id) FROM jobs))")
 	if got := ids(t, f, "/api/media?comparison=compared"); !slices.Equal(got, items[:1]) {
 		t.Fatalf("compared: %v", got)
 	}
-	if got := ids(t, f, "/api/media?comparison=standalone"); !slices.Equal(got, items[1:]) {
+	if got := ids(t, f, "/api/media?comparison=standalone"); !slices.Equal(got, []int64{items[3], items[2], items[1]}) {
 		t.Fatalf("standalone: %v", got)
+	}
+	page := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media", "", nil, 200))
+	if len(page.Items) != 4 || page.Items[2].Compared || !page.Items[3].Compared {
+		t.Fatalf("compared flags: %+v", page.Items)
+	}
+
+	// Existing images compare without generating.
+	more := items[2:]
+	url := "/api/plugins/compare/comparisons"
+	for body, status := range map[string]int{
+		fmt.Sprintf(`{"mediaIds":[%d]}`, items[1]):                       400,
+		fmt.Sprintf(`{"mediaIds":[%d,%d]}`, items[1], items[1]):          400,
+		fmt.Sprintf(`{"mediaIds":[%d,%d]}`, items[1], more[1]):           400,
+		fmt.Sprintf(`{"mediaIds":[%d,999999]}`, items[1]):                404,
+		`{"mediaIds":[` + strings.Repeat("1,", 26) + `1]}`:               400,
+		fmt.Sprintf(`{"mediaIds":[%d,%d],"vary":{}}`, items[1], more[0]): 400,
+	} {
+		request(t, f, "POST", url, body, nil, status).Body.Close()
+	}
+	created := readJSON[struct{ ID int64 }](t, request(t, f, "POST", url, fmt.Sprintf(`{"mediaIds":[%d,%d]}`, items[1], more[0]), nil, 201))
+	path := fmt.Sprint(url, "/", created.ID)
+	type variant struct {
+		Status   string
+		MediaIDs []int64
+	}
+	got := readJSON[struct {
+		Title, Prompt, Status string
+		Variants              []variant
+	}](t, request(t, f, "GET", path, "", nil, 200))
+	if got.Title != "Comparison" || got.Prompt != "Alone" || got.Status != "ready" || len(got.Variants) != 2 ||
+		!slices.Equal(got.Variants[1].MediaIDs, more[:1]) || got.Variants[0].Status != "done" {
+		t.Fatalf("comparison from media: %+v", got)
+	}
+	request(t, f, "PUT", path+"/winner", fmt.Sprintf(`{"mediaId":%d}`, more[0]), nil, 204).Body.Close()
+	template := readJSON[struct {
+		Variants []struct{ Settings map[string]json.RawMessage }
+	}](t, request(t, f, "GET", path+"/recreate", "", nil, 200))
+	if string(template.Variants[1].Settings["seed"]) != "4" || string(template.Variants[1].Settings["prompt"]) != `"Another"` {
+		t.Fatalf("media variant template: %+v", template)
+	}
+	if got := ids(t, f, "/api/media?comparison=standalone"); !slices.Equal(got, items[3:]) {
+		t.Fatalf("standalone after comparing media: %v", got)
 	}
 }

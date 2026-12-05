@@ -354,9 +354,57 @@ func TestSyncMapsOriginsCaptionsAndViews(t *testing.T) {
 	unviewed := false
 	want := store.GalleryFilter{Search: "fox", Sort: "liked", Models: []string{"m"}, LoRAs: []string{"l"}, Tags: []string{"fox"},
 		Sizes: []string{"over-2k"}, Aspects: []string{"square"}, Origins: []string{"dream", "other"}, Comparison: "compared",
-		Viewed: &unviewed, Verdict: "neutral"}
+		Viewed: &unviewed, Verdict: "neutral", ExcludeDisliked: true}
 	if !reflect.DeepEqual(view, want) {
 		t.Fatalf("view filters: %+v", view)
+	}
+}
+
+func TestSyncHidesDislikedInViews(t *testing.T) {
+	h := newHarness(t)
+	h.legacy(`UPDATE studio_documents SET value='{"galleryViews":[{"id":"all","name":"All","filters":{}},
+		{"id":"bad","name":"Bad","filters":{"rating":"disliked"}}]}' WHERE name='preferences:owner'`)
+	h.sync()
+	excluded := `SELECT group_concat(id||'='||coalesce(filters->>'excludeDisliked',0)) FROM (SELECT * FROM gallery_views ORDER BY id)`
+	if got := h.next(excluded); got != "legacy:all=1,legacy:bad=0" {
+		t.Fatalf("views hiding disliked: %s", got)
+	}
+
+	// As a sync before the flag left it, with the views renamed in Studio since.
+	h.edit(`DELETE FROM legacy_hashes WHERE kind='view-disliked';
+		UPDATE gallery_views SET name='Next View', filters=json_remove(filters,'$.excludeDisliked')`)
+	h.syncer.fingerprint = ""
+	h.sync()
+	if got := h.next(excluded) + " " + h.next(`SELECT group_concat(DISTINCT name) FROM gallery_views`); got != "legacy:all=1,legacy:bad=0 Next View" {
+		t.Fatalf("sync replaced Studio's edits: %s", got)
+	}
+}
+
+func TestSyncTitlesSets(t *testing.T) {
+	h := newHarness(t)
+	h.item("a", `"resultSet":{"id":"s","title":"Harbour Study"}`)
+	h.item("b", `"resultSet":{"id":"s","title":"Harbour Study"}`)
+	h.sync()
+	title := `SELECT group_concat(title) FROM set_titles WHERE set_id='legacy:set:s'`
+	if got := h.next(title); got != "Harbour Study" {
+		t.Fatalf("set title: %q", got)
+	}
+	h.edit(`UPDATE set_titles SET title='Next Set'`)
+	h.syncer.fingerprint = ""
+	h.sync()
+	if got := h.next(title); got != "Next Set" {
+		t.Fatalf("sync replaced Studio's title: %q", got)
+	}
+
+	h.item("a", `"resultSet":{"id":"s","title":"Harbour at Night"}`)
+	h.sync()
+	if got := h.next(title); got != "Harbour at Night" {
+		t.Fatalf("legacy rename: %q", got)
+	}
+	h.legacy(`DELETE FROM studio_gallery WHERE key IN ('a','b')`)
+	h.sync()
+	if got := h.next(`SELECT count(*) FROM set_titles`); got != "0" {
+		t.Fatalf("set title outlived its set: %s", got)
 	}
 }
 
