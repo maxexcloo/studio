@@ -1,10 +1,12 @@
 // Legacy's composer dock: a glass bar floating above the page with the prompt, the AI wand and the
 // amber send. With composer chips it expands in place on focus (desktop) or opens as a full-height
 // drawer (phones) to show the chips and a footer: Image or Video, Clear, Recent and the primary.
-// It collapses once focus leaves the dock and its popups (React focus events bubble out of portals).
+// It collapses on a press outside the dock and its popups, or when focus moves to something outside
+// them: the dock's capture handlers see presses and focus in its popups too, because React events
+// pass through portals. A closing menu drops focus to the page, which doesn't count.
 import { cn } from "cn";
 import { X } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Menu } from "./Menu";
 import { Segmented } from "./Segmented";
@@ -31,7 +33,24 @@ export function PromptBar({
 }: PromptBarProps) {
   const phone = usePhone();
   const [expanded, setExpanded] = useState(false);
-  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Set by a press or focus inside the dock or its popups, before the page's listeners see it.
+  const inside = useRef(false);
+  useEffect(() => {
+    if (!expanded || phone) return;
+    const outside = () => {
+      if (!inside.current) setExpanded(false);
+      inside.current = false;
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, [expanded, phone]);
+  const within = () => {
+    inside.current = true;
+  };
   const composer = Boolean(accessory);
   const empty = !value.trim();
   const blocked = empty || Boolean(notice);
@@ -81,14 +100,12 @@ export function PromptBar({
         "glass pointer-events-auto mx-auto w-full max-w-[820px] rounded-2xl shadow-xl ring-1 ring-border transition-[padding] duration-160",
         full ? "p-4 ring-muted-foreground/40" : "p-2",
       )}
-      onBlur={() => {
-        if (!full) return;
-        leaving.current = setTimeout(() => setExpanded(false));
-      }}
+      // Capture: popups such as menu items stop the press from bubbling.
+      onPointerDownCapture={within}
       onFocus={() => {
-        clearTimeout(leaving.current);
         if (composer && !phone) setExpanded(true);
       }}
+      onFocusCapture={within}
       onDragOver={(event) => {
         if (onFiles && event.dataTransfer.types.includes("Files")) event.preventDefault();
       }}
