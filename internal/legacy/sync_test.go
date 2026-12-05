@@ -467,3 +467,52 @@ func TestLegacyChangeStylesTakeTheirGroups(t *testing.T) {
 		t.Fatalf("legacy change style groups: %v", got)
 	}
 }
+
+func TestSyncImportsResultLinksAsShares(t *testing.T) {
+	h := newHarness(t)
+	h.item("first", `"jobId":"job","index":0`)
+	h.item("second", `"jobId":"job","index":1`)
+	h.legacy(`CREATE TABLE studio_mcp_links (id TEXT PRIMARY KEY,key TEXT NOT NULL,value TEXT NOT NULL);
+		INSERT INTO studio_mcp_links VALUES
+		('Output0001','k','{"audience":"https://studio.example","owner":"owner","jobId":"job","index":1}'),
+		('JobPage001','k','{"audience":"https://studio.example","owner":"owner","jobId":"job","page":true}'),
+		('ItemLink01','k','{"audience":"https://studio.example","owner":"owner","item":"r3"}'),
+		('AllLinks01','k','{"audience":"https://studio.example","owner":"owner","all":true,"scope":"s"}'),
+		('Member0001','k','{"audience":"https://studio.example","owner":"member","jobId":"job","index":1}'),
+		('Stranger01','k','{"audience":"https://studio.example","owner":"stranger","item":"r3"}');`)
+	first := h.sync()
+	if first.Stats.Shares != 3 || first.Stats.Info["result link to several results"] != 1 ||
+		first.Stats.Info["result link to media not in Studio"] != 1 || first.Stats.Info["result link owner missing from accounts"] != 1 {
+		t.Fatalf("first sync: %+v", first.Stats)
+	}
+	shared := func(token string) string {
+		t.Helper()
+		item, err := h.db.SharedMedia(t.Context(), token)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ""
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h.next(fmt.Sprintf(`SELECT legacy_key||' '||(SELECT legacy_id FROM accounts WHERE id=account_id) FROM media WHERE id=%d`, item.ID))
+	}
+	for token, want := range map[string]string{"Output0001": "second owner", "JobPage001": "first owner", "ItemLink01": "r3 owner", "AllLinks01": "", "Member0001": ""} {
+		if got := shared(token); got != want {
+			t.Fatalf("%s shares %q, want %q", token, got, want)
+		}
+	}
+
+	// A share revoked in Studio stays revoked; one whose legacy link is gone goes.
+	owner, _ := strconv.ParseInt(h.next(`SELECT id FROM accounts WHERE legacy_id='owner'`), 10, 64)
+	item, _ := strconv.ParseInt(h.next(`SELECT id FROM media WHERE legacy_key='second'`), 10, 64)
+	if err := h.db.RevokeShare(t.Context(), owner, item, "legacy:Output0001"); err != nil {
+		t.Fatal(err)
+	}
+	h.legacy(`DELETE FROM studio_mcp_links WHERE id='ItemLink01'`)
+	if again := h.sync(); again.Stats.Shares != 2 || again.Stats.Removed != 1 {
+		t.Fatalf("second sync: %+v", again.Stats)
+	}
+	if shared("Output0001") != "" || shared("ItemLink01") != "" || shared("JobPage001") != "first owner" {
+		t.Fatal("a revoked share came back or a gone link stayed")
+	}
+}

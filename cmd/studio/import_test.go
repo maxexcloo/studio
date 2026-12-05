@@ -38,6 +38,8 @@ func TestImportLegacyFixture(t *testing.T) {
 	if _, err := source.ExecContext(ctx, `
 		UPDATE studio_documents SET value=json_insert(value,'$.accounts[#]',json('{"id":"guest","username":"Guest","accessProfileId":"gone"}')) WHERE name='accounts';
 		INSERT INTO studio_gallery VALUES ('invalid','{');
+		CREATE TABLE studio_mcp_links (id TEXT PRIMARY KEY,key TEXT NOT NULL,value TEXT NOT NULL);
+		INSERT INTO studio_mcp_links VALUES ('BaseLink01','k','{"audience":"https://studio.example","owner":"owner","item":"base"}');
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +48,7 @@ func TestImportLegacyFixture(t *testing.T) {
 	if err := importLegacy(ctx, "", []string{"--from", from, "--dry-run"}, &out, &progress); err != nil {
 		t.Fatal(err)
 	}
-	want := `Dry run: 2 accounts, 1 groups, 2 media, 2 skipped, 1 verdicts, 1 saved views, 1 lineage links, 3 history records
+	want := `Dry run: 2 accounts, 1 groups, 2 media, 2 skipped, 1 verdicts, 1 saved views, 1 share links, 1 lineage links, 3 history records
 Gallery rows: 4 (0 unfinished)
 Mismatches: 2
 - invalid gallery record: 1
@@ -105,6 +107,9 @@ Info:
 		if _, err := os.Stat(filepath.Join(to, "studio", name)); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if shared, err := db.SharedMedia(ctx, "BaseLink01"); err != nil || shared.ID != base.ID {
+		t.Fatalf("result link share: %+v %v", shared, err)
 	}
 	views, err := db.Views(ctx, account.ID)
 	if err != nil || len(views) != 1 || !strings.Contains(string(views[0].Filters), `"models":["fixture"]`) {

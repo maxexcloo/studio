@@ -30,6 +30,7 @@ type Stats struct {
 	Skipped     int `json:"skipped"`
 	Verdicts    int `json:"verdicts"`
 	Views       int `json:"views"`
+	Shares      int `json:"shares"`
 	Lineage     int `json:"lineage"`
 	History     int `json:"history"`
 	Library     int `json:"library"`
@@ -47,8 +48,8 @@ func (s Stats) Report(w io.Writer, dry bool) {
 	if dry {
 		label = "Dry run"
 	}
-	fmt.Fprintf(w, "%s: %d accounts, %d groups, %d media, %d skipped, %d verdicts, %d saved views, %d lineage links, %d history records\n",
-		label, s.Accounts, s.Groups, s.Media, s.Skipped, s.Verdicts, s.Views, s.Lineage, s.History)
+	fmt.Fprintf(w, "%s: %d accounts, %d groups, %d media, %d skipped, %d verdicts, %d saved views, %d share links, %d lineage links, %d history records\n",
+		label, s.Accounts, s.Groups, s.Media, s.Skipped, s.Verdicts, s.Views, s.Shares, s.Lineage, s.History)
 	if s.Library > 0 {
 		fmt.Fprintf(w, "Library: %d records\n", s.Library)
 	}
@@ -95,6 +96,7 @@ type importer struct {
 	stats       Stats
 	owners      map[string]int64
 	items, jobs map[itemRef]int64
+	outputs     map[outputRef]int64
 	// deleted holds item and job references whose media Studio deleted, so lineage to them is expected.
 	deleted map[itemRef]bool
 	keys    map[itemRef]int64
@@ -109,7 +111,9 @@ type importer struct {
 	seen             []string
 	views            [][2]any
 	// sets holds each legacy result set's first non-empty title, keyed by account and Studio set ID.
-	sets    map[setRef]string
+	sets map[setRef]string
+	// links holds the IDs of the shares legacy result links map to.
+	links   []string
 	lineage []lineage
 	history []rawRecord
 	pending []pendingItem
@@ -184,8 +188,9 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 		return Stats{}, fmt.Errorf("read legacy accounts: %w", err)
 	}
 	i := importer{source: src, dry: o.db == nil, copy: o.copy, db: o.db, files: o.files, progress: o.progress,
-		owners: map[string]int64{}, items: map[itemRef]int64{}, jobs: map[itemRef]int64{}, keys: map[itemRef]int64{},
-		seen: []string{}, views: [][2]any{}, sets: map[setRef]string{}, failed: o.failed, failures: map[string]string{}, synced: map[int64][]int64{}}
+		owners: map[string]int64{}, items: map[itemRef]int64{}, jobs: map[itemRef]int64{}, outputs: map[outputRef]int64{},
+		keys: map[itemRef]int64{}, seen: []string{}, views: [][2]any{}, sets: map[setRef]string{}, links: []string{},
+		failed: o.failed, failures: map[string]string{}, synced: map[int64][]int64{}}
 	if o.failed != nil {
 		defer func() {
 			if err == nil {
@@ -256,6 +261,9 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 	}
 	if err := i.documents(ctx); err != nil {
 		return i.stats, fmt.Errorf("read legacy documents: %w", err)
+	}
+	if err := i.shares(ctx); err != nil {
+		return i.stats, fmt.Errorf("read legacy result links: %w", err)
 	}
 	writes := time.Now()
 	scanTime := writes.Sub(scan) - i.thumbnailTime - i.writeTime
@@ -478,6 +486,9 @@ func (i *importer) add(ctx context.Context, p pendingItem) error {
 	i.keys[itemRef{item.OwnerID, p.ref.Key}] = n
 	if job.item != "" && i.jobs[job] == 0 {
 		i.jobs[job] = n
+	}
+	if job.item != "" && item.Index != nil {
+		i.outputs[outputRef{job, *item.Index}] = n
 	}
 	i.stats.Media++
 	if p.record.Verdict != "neutral" {

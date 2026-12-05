@@ -84,6 +84,7 @@ func (i *importer) prune(ctx context.Context, records []library.Entry) error {
 				WHERE value->>0=library_items.kind AND substr(library_items.id,1,length(value->>1))=value->>1)`, `NOT EXISTS (SELECT 1 FROM json_each(?1)
 				WHERE value->>0=library_items.owner_id AND value->>1=library_items.kind AND value->>2=library_items.id)`,
 				"owner_id||':'||kind||':'||id", []any{entries, i.unknown}},
+			{"share links", "share", "media_shares", "id LIKE 'legacy:%'", "id NOT IN (SELECT value FROM json_each(?1))", "id", []any{i.links}},
 		} {
 			args := make([]any, len(q.args))
 			for n, arg := range q.args {
