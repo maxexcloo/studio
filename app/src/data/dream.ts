@@ -197,3 +197,30 @@ export function useAskCard(card: DreamCard) {
       }),
   });
 }
+
+/** Where a card's idea came from, as its details name it. */
+export const SOURCES: Record<string, string> = {
+  animate: "Animation",
+  comparison: "Comparison",
+  explore: "New Idea",
+  love: "From a Like",
+  project: "Project",
+  remaster: "Remaster",
+  revisit: "Revisit",
+  series: "Series",
+  steer: "More Like This",
+  taste: "From Your Taste",
+};
+
+/** Saves the card's own notes, which Dream reads with its other signals. */
+export function useCardNotes() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ card, text }: { card: DreamCard; text: string }) =>
+      api.request("PUT /api/plugins/dream/cards/{id}/notes", {
+        body: { text },
+        params: { id: String(card.id) },
+      }),
+    onSettled: () => client.invalidateQueries({ queryKey: dreamKeys.all }),
+  });
+}

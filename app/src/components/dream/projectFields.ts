@@ -139,6 +139,8 @@ export function projectSections(
   form: ProjectForm,
   change: (patch: Partial<ProjectForm>) => void,
   people: Option[],
+  /** Suggest or Improve Brief, while the assistant is available. */
+  writeBrief?: Field,
 ): FormSection[] {
   const range = (key: Range, end: "max" | "min", label: string): Field => ({
     id: `${key}-${end}`,
@@ -162,6 +164,7 @@ export function projectSections(
           change,
           true,
         ),
+        ...(writeBrief ? [writeBrief] : []),
         text("styles", "Style", "How it looks: medium, light, mood.", form, change, true),
         text("avoid", "Avoid", "What prompts must never name, separated by commas.", form, change),
       ],

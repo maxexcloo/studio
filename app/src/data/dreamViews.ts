@@ -16,6 +16,8 @@ export type Result = {
   key: string;
   kind: DreamKind;
   media: number;
+  /** Dream's own score for the result against its project's brief, out of 10. */
+  review?: number;
   title: string;
 };
 
@@ -28,16 +30,17 @@ export const CHOICE_LABELS: Record<string, string> = {
 /** A card's results; `only` keeps the members with that choice, such as Discards' passes. */
 export function resultsOf(cards: DreamCard[], only?: string): Result[] {
   return cards.flatMap((card) => {
-    const choices = new Map((card.choices ?? []).map((each) => [each.mediaId, each.choice]));
+    const members = new Map((card.choices ?? []).map((each) => [each.mediaId, each]));
     return mediaOf(card)
-      .filter((media) => only === undefined || choices.get(media) === only)
+      .filter((media) => only === undefined || members.get(media)?.choice === only)
       .map((media) => ({
         at: card.createdAt,
         card,
-        choice: choices.get(media) || (card.status === "failed" ? "failed" : undefined),
+        choice: members.get(media)?.choice || (card.status === "failed" ? "failed" : undefined),
         key: `${card.id}:${media}`,
         kind: card.kind === "video" ? "video" : "image",
         media,
+        review: members.get(media)?.reviewScore ?? card.reviewScore,
         title: titleOf(card),
       }));
   });

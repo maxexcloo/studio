@@ -1,5 +1,5 @@
-// The card's ⋯ menu: questions for Radiance chat about the card, More Like This and Variations for
-// a single result, a pass with its reason for the result shown, and for a pair or set the verdicts
+// The card's ⋯ menu: questions for Radiance chat about the card, its details and notes, More Like
+// This and Variations for a single result, a pass with its reason for the result shown, and for a pair or set the verdicts
 // that judge every member at once.
 import type { DreamCard } from "studio-web";
 
@@ -16,17 +16,21 @@ const VARIATIONS = [1, 2, 4];
 export function cardMenu({
   ask,
   card,
+  details,
   judgeAll,
   judgeShown,
   more,
   variations,
+  writeNotes,
 }: {
   ask: (question: string) => void;
   card: DreamCard;
+  details: () => void;
   judgeAll: (choice: Choice, reason?: string) => void;
   judgeShown: (choice: Choice, reason?: string) => void;
   more: () => void;
   variations: (count: number) => void;
+  writeNotes: (text: string) => void;
 }): Action[] {
   const several = mediaOf(card).length > 1;
   const single: Action[] = several
@@ -75,8 +79,24 @@ export function cardMenu({
       title: "Ask…",
     },
   ];
+  const about: Action[] = [
+    { icon: "details", key: "details", onPress: details, title: "Details" },
+    {
+      icon: "edit",
+      key: "notes",
+      onPress: () =>
+        void prompt({
+          confirm: "Save",
+          placeholder: "What to remember about this card",
+          title: "Card Notes",
+          value: card.notes ?? "",
+        }).then((text) => text !== null && writeNotes(text.trim())),
+      title: card.notes ? "Edit Notes…" : "Add Notes…",
+    },
+  ];
   return [
     ...questions,
+    ...about,
     ...single,
     {
       icon: "pass",

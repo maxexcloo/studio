@@ -1,5 +1,6 @@
 // A Dream project's editor: new, an existing project, or a suggestion from the Inbox accepted with
-// edits. It loads what it edits first, then keeps the edits until saved.
+// edits. It loads what it edits first, then keeps the edits until saved. The assistant can write or
+// improve the brief.
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 
@@ -10,6 +11,7 @@ import {
   useInbox,
   useInboxActions,
   useProject,
+  useBriefWriter,
   useProjectActions,
 } from "@/data/dreamProjects";
 import { useEntries } from "@/data/library";
@@ -18,6 +20,7 @@ import { FormView } from "@/ui/Form";
 import { Header } from "@/ui/Header";
 import { Loading } from "@/ui/Loading";
 import { Screen } from "@/ui/Screen";
+import type { Field } from "@/ui/types";
 
 import { formOf, inputFrom, type ProjectForm, projectSections } from "./projectFields";
 
@@ -39,6 +42,26 @@ function Editor({
   }));
   const change = (patch: Partial<ProjectForm>) =>
     setForm((previous) => ({ ...previous, ...patch }));
+  const writer = useBriefWriter();
+  const written = form.description.trim() !== "";
+  const writeBrief: Field | undefined = writer.available
+    ? {
+        action: {
+          disabled: writer.write.isPending || !(form.name.trim() || written),
+          icon: "ai",
+          key: "write-brief",
+          onPress: () =>
+            writer.write.mutate(
+              { brief: form.description.trim(), name: form.name.trim() },
+              { onSuccess: ({ text }) => text && change({ description: text.trim() }) },
+            ),
+          title: written ? "Improve Brief" : "Suggest Brief",
+        },
+        description: "Studio's chat model writes it from the name and what's there.",
+        id: "write-brief",
+        kind: "button",
+      }
+    : undefined;
   const save = () => {
     if (!form.name.trim() || !form.description.trim())
       return notify("Name the project and write its brief.", "warning");
@@ -47,7 +70,7 @@ function Editor({
   return (
     <>
       <Header action={{ icon: "check", key: "save", onPress: save, title: verb }} title={title} />
-      <FormView sections={projectSections(form, change, people)} />
+      <FormView sections={projectSections(form, change, people, writeBrief)} />
     </>
   );
 }
