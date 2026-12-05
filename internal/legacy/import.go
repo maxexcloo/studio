@@ -178,12 +178,12 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 			maps.Copy(o.failed, i.failures)
 		}()
 	}
+	// Ownerless gallery rows also make a legacy Studio single-user; the gallery scan finds them.
 	var local bool
-	err = src.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM studio_gallery
-		WHERE CASE WHEN json_valid(value) THEN coalesce(json_extract(value,'$.ownerId'),'')='' ELSE 0 END) OR
-		EXISTS(SELECT 1 FROM studio_documents WHERE name IN ('preferences:','dream:','taste:','characters:'))`).Scan(&local)
+	err = src.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM studio_documents
+		WHERE name IN ('preferences:','dream:','taste:','characters:'))`).Scan(&local)
 	if err != nil {
-		return i.stats, fmt.Errorf("read legacy gallery schema: %w", err)
+		return i.stats, fmt.Errorf("read legacy documents: %w", err)
 	}
 	hasPresets, err := src.hasTable(ctx, "studio_user_presets")
 	if err != nil {
@@ -196,10 +196,6 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 	}
 	i.stats.Accounts = len(accounts.Accounts)
 	i.stats.Groups = len(accounts.Profiles)
-	if local {
-		i.stats.Accounts++
-		i.owners[""] = 0
-	}
 	for _, a := range accounts.Accounts {
 		if a.ID == "" {
 			i.mismatch("account missing its legacy ID")
@@ -221,7 +217,7 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 			return i.stats, err
 		}
 		var gone int
-		i.owners, gone, err = i.importAccounts(ctx, accounts, local)
+		i.owners, gone, err = i.importAccounts(ctx, accounts)
 		if err != nil {
 			return i.stats, err
 		}
@@ -229,6 +225,11 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 			i.note("account no longer in legacy")
 		}
 		if i.known, err = i.db.LegacyMedia(ctx); err != nil {
+			return i.stats, err
+		}
+	}
+	if local {
+		if err := i.addLocal(ctx); err != nil {
 			return i.stats, err
 		}
 	}
@@ -302,6 +303,11 @@ func (i *importer) gallery(ctx context.Context) error {
 }
 
 func (i *importer) addItem(ctx context.Context, key, value string, item legacyItem) error {
+	if _, ok := i.owners[""]; !ok && item.OwnerID == "" {
+		if err := i.addLocal(ctx); err != nil {
+			return err
+		}
+	}
 	owner, known := i.owners[item.OwnerID]
 	if len(item.Dream) > 0 && string(item.Dream) != "null" {
 		i.stats.History++

@@ -12,7 +12,7 @@ import (
 )
 
 // importAccounts also counts Studio accounts whose legacy account is gone; it leaves them as they are.
-func (i *importer) importAccounts(ctx context.Context, data legacyAccounts, local bool) (map[string]int64, int, error) {
+func (i *importer) importAccounts(ctx context.Context, data legacyAccounts) (map[string]int64, int, error) {
 	owners := map[string]int64{}
 	var gone int
 	err := i.db.Write(ctx, func(tx *sql.Tx) error {
@@ -49,14 +49,6 @@ func (i *importer) importAccounts(ctx context.Context, data legacyAccounts, loca
 			if _, err := tx.ExecContext(ctx, "UPDATE account_defaults SET group_id=?", group); err != nil {
 				return err
 			}
-		}
-		if local {
-			var id int64
-			if err := tx.QueryRowContext(ctx, `INSERT INTO accounts(subject,name,role) VALUES ('local','Studio','administrator')
-				ON CONFLICT(subject) DO UPDATE SET subject=excluded.subject RETURNING id`).Scan(&id); err != nil {
-				return err
-			}
-			owners[""] = id
 		}
 		for _, a := range data.Accounts {
 			if a.ID == "" {
@@ -112,4 +104,20 @@ func (i *importer) importAccounts(ctx context.Context, data legacyAccounts, loca
 			AND legacy_id NOT IN (SELECT value FROM json_each(?))`, string(ids)).Scan(&gone)
 	})
 	return owners, gone, err
+}
+
+// addLocal maps the data of a single-user legacy Studio, which has no owner, to Studio's local account.
+func (i *importer) addLocal(ctx context.Context) error {
+	i.stats.Accounts++
+	i.owners[""] = 0
+	if i.dry {
+		return nil
+	}
+	return i.db.Write(ctx, func(tx *sql.Tx) error {
+		var id int64
+		err := tx.QueryRowContext(ctx, `INSERT INTO accounts(subject,name,role) VALUES ('local','Studio','administrator')
+			ON CONFLICT(subject) DO UPDATE SET subject=excluded.subject RETURNING id`).Scan(&id)
+		i.owners[""] = id
+		return err
+	})
 }
