@@ -3,7 +3,6 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
-	"maps"
 	"net/http"
 	"strings"
 
@@ -209,80 +208,39 @@ func (a API) moveJob(w http.ResponseWriter, r *http.Request, session auth.Sessio
 	}
 }
 
+// jobResult answers a refused job with its status and, for a request field, that field's path.
 func jobResult(w http.ResponseWriter, err error) bool {
+	status := 0
 	switch {
-	case errors.Is(err, queue.ErrJobState) || errors.Is(err, queue.ErrLinkedJob):
-		problem(w, 409, err.Error())
+	case errors.Is(err, queue.ErrJobState) || errors.Is(err, queue.ErrLinkedJob) || errors.Is(err, queue.ErrFinishing):
+		status = 409
 	case errors.Is(err, queue.ErrDailyLimit):
-		problem(w, 429, err.Error())
+		status = 429
 	case errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrModelAccess) || errors.Is(err, queue.ErrAdapterAccess):
-		problem(w, 403, err.Error())
+		status = 403
 	case errors.Is(err, queue.ErrInvalidJob) || errors.Is(err, queue.ErrUnknownKind) || errors.Is(err, queue.ErrReference):
-		problem(w, 400, err.Error())
+		status = 400
 	default:
 		return lookup(w, err)
 	}
+	body := map[string]string{"error": err.Error()}
+	var field queue.FieldError
+	if errors.As(err, &field) {
+		body["field"] = field.Field
+	}
+	send(w, status, body)
 	return false
 }
 
 func (a API) recreateMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	var form struct {
 		mediaSelection
-		Prompt    *string                    `json:"prompt,omitempty"`
-		Model     string                     `json:"model,omitempty"`
-		Kind      string                     `json:"kind,omitempty"`
-		Settings  map[string]json.RawMessage `json:"settings,omitempty"`
-		Reference bool                       `json:"reference,omitempty"`
+		queue.Reuse
 	}
 	if !decode(w, r, &form) {
 		return
 	}
-	if !store.ValidSelection(form.IDs) || len(form.IDs) > 16 || form.Prompt != nil && len(*form.Prompt) > 16384 {
-		problem(w, 400, "Choose up to 16 unique media IDs and a valid prompt")
-		return
-	}
-	jobs := make([]store.Job, 0, len(form.IDs))
-	for _, id := range form.IDs {
-		item, err := a.DB.Media(r.Context(), session.Account.ID, id)
-		if !lookup(w, err) {
-			return
-		}
-		if item.DeletedAt != nil {
-			problem(w, 404, "Item not found")
-			return
-		}
-		params := map[string]json.RawMessage{}
-		kind, model, prompt := item.Kind, item.Model, item.Prompt
-		if form.Kind != "" {
-			kind = form.Kind
-		}
-		if form.Model != "" {
-			model = form.Model
-		}
-		if form.Prompt != nil {
-			prompt = *form.Prompt
-		}
-		if kind == item.Kind && model == item.Model {
-			_ = json.Unmarshal(item.Params, &params)
-		}
-		if params == nil {
-			params = map[string]json.RawMessage{}
-		}
-		delete(params, "seed")
-		delete(params, "referenceIds")
-		maps.Copy(params, form.Settings)
-		params["prompt"], _ = json.Marshal(prompt)
-		if form.Reference {
-			params["referenceIds"], _ = json.Marshal([]int64{item.ID})
-		}
-		kind = reusedJobKind(kind, model)
-		raw, err := json.Marshal(params)
-		if !lookup(w, err) {
-			return
-		}
-		jobs = append(jobs, store.Job{Kind: kind, Model: model, Request: raw, ParentID: &item.ID})
-	}
-	err := a.Queue.AdmitBatch(r.Context(), session.Account, jobs, nil)
+	jobs, err := a.Queue.Recreate(r.Context(), session.Account, form.IDs, form.Reuse)
 	if jobResult(w, err) {
 		send(w, 202, jobs)
 	}
@@ -323,7 +281,7 @@ func (a API) moreResults(w http.ResponseWriter, r *http.Request, session auth.Se
 		prompt = *form.Prompt
 	}
 	params["prompt"], _ = json.Marshal(prompt)
-	kind := reusedJobKind(item.Kind, item.Model)
+	kind := queue.ReusedKind(item.Kind, item.Model)
 	count := form.Count
 	if kind == "image" {
 		params["n"], _ = json.Marshal(count)
@@ -342,11 +300,4 @@ func (a API) moreResults(w http.ResponseWriter, r *http.Request, session auth.Se
 	if jobResult(w, a.Queue.AdmitBatch(ctx, session.Account, jobs, nil)) {
 		send(w, 202, jobs)
 	}
-}
-
-func reusedJobKind(kind, model string) string {
-	if strings.HasPrefix(model, "grok-imagine-"+kind) {
-		return "cloud." + kind
-	}
-	return kind
 }
