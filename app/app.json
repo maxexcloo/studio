@@ -9,7 +9,8 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.excloo.studio",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "icon": "./assets/studio.icon"
     },
     "web": {
       "output": "single",
