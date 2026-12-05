@@ -1,5 +1,6 @@
 // Native iPhone Push: the raw APNs device token (not an Expo push token) registered with Studio's
 // APNs route, notification links, and a badge that clears once the app is seen.
+import { getIosPushNotificationServiceEnvironmentAsync } from "expo-application";
 import { randomUUID } from "expo-crypto";
 import * as Notifications from "expo-notifications";
 import { deleteItemAsync, getItem, setItem } from "expo-secure-store";
@@ -25,18 +26,17 @@ async function deviceToken() {
   return token.data;
 }
 
-/**
- * Registering the same device ID again replaces the token Studio holds for it. Development builds
- * get sandbox tokens; TestFlight and App Store builds get production ones.
- */
-const register = (device: Device, token: string) =>
+/** The APNs environment of the app's signed aps-environment entitlement, which its tokens belong to. */
+async function environment() {
+  const signed = await getIosPushNotificationServiceEnvironmentAsync();
+  if (!signed) throw new Error("Push needs an iPhone");
+  return signed === "development" ? "sandbox" : "production";
+}
+
+/** Registering the same device ID again replaces the token Studio holds for it. */
+const register = async (device: Device, token: string) =>
   api.request("POST /api/push/apns", {
-    body: {
-      deviceId: device.id,
-      environment: process.env.NODE_ENV === "development" ? "sandbox" : "production",
-      label: device.label,
-      token,
-    },
+    body: { deviceId: device.id, environment: await environment(), label: device.label, token },
   });
 
 export async function pushStatus(): Promise<PushStatus> {
