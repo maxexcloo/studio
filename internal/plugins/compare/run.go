@@ -14,7 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-const maxVariants = 8
+const maxVariants = 26
 
 type variantInput struct {
 	Label    string                     `json:"label,omitempty"`
@@ -27,7 +27,8 @@ type runInput struct {
 	Title    string         `json:"title,omitempty"`
 	Prompt   string         `json:"prompt"`
 	SourceID *int64         `json:"sourceId,omitempty"`
-	Variants []variantInput `json:"variants"`
+	Variants []variantInput `json:"variants,omitempty"`
+	Vary     *variation     `json:"vary,omitempty"`
 }
 
 type submission struct {
@@ -49,6 +50,16 @@ func (s *service) run(w http.ResponseWriter, r *http.Request, a store.Account) {
 func (s *service) create(ctx context.Context, a store.Account, input runInput, parent *int64) (submission, error) {
 	input.Prompt = strings.TrimSpace(input.Prompt)
 	input.Title = strings.TrimSpace(input.Title)
+	if input.Vary != nil {
+		if len(input.Variants) > 0 {
+			return submission{}, errInput
+		}
+		variants, err := input.Vary.variants()
+		if err != nil {
+			return submission{}, err
+		}
+		input.Variants, input.Vary = variants, nil
+	}
 	if input.Title == "" {
 		input.Title = "Comparison"
 	}
@@ -135,8 +146,8 @@ func comparisonJobs(input runInput) ([]store.Job, error) {
 			return nil, errInput
 		}
 		params := make(map[string]json.RawMessage, len(variant.Settings)+1)
-		maps.Copy(params, variant.Settings)
 		params["prompt"] = prompt
+		maps.Copy(params, variant.Settings)
 		request, err := json.Marshal(params)
 		if err != nil {
 			return nil, err
@@ -208,7 +219,11 @@ func (s *service) template(ctx context.Context, account, id int64) (runInput, er
 			if err := json.Unmarshal([]byte(request), &variant.Settings); err != nil {
 				return err
 			}
-			delete(variant.Settings, "prompt")
+			// A prompt comparison keeps each variant's own prompt.
+			var prompt string
+			if json.Unmarshal(variant.Settings["prompt"], &prompt) == nil && prompt == input.Prompt {
+				delete(variant.Settings, "prompt")
+			}
 			input.Variants = append(input.Variants, variant)
 		}
 		return rows.Err()

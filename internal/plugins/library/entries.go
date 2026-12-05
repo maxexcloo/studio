@@ -125,10 +125,19 @@ func validate(ctx context.Context, db *store.Store, e *Entry) error {
 	}
 	switch e.Kind {
 	case presetKind, "shared-presets":
+		// A LoRA stack preset (parts ["loras"]) names a model family instead of a model.
 		var preset struct {
-			Model string `json:"model"`
+			Model  string            `json:"model"`
+			Family string            `json:"family"`
+			Parts  []string          `json:"parts"`
+			LoRAs  []json.RawMessage `json:"loras"`
 		}
-		if json.Unmarshal(e.Data, &preset) != nil || strings.TrimSpace(preset.Model) == "" {
+		if json.Unmarshal(e.Data, &preset) != nil {
+			return errInvalid
+		}
+		stack := len(preset.Parts) == 1 && preset.Parts[0] == "loras"
+		if stack && (len(preset.LoRAs) == 0 || strings.TrimSpace(preset.Family) == "" && strings.TrimSpace(preset.Model) == "") ||
+			!stack && strings.TrimSpace(preset.Model) == "" {
 			return errInvalid
 		}
 	case modelKind:
