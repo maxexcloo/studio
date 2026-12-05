@@ -16,7 +16,7 @@ func TestImportLegacyLibrary(t *testing.T) {
 	from := t.TempDir()
 	legacyFixture(t, from)
 	files := map[string]string{
-		"workflows/fixture.json":                     `{"studio":{"id":"fixture-profile","name":"Fixture Profile","kind":"image","defaults":{"width":384,"height":256,"steps":12}},"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":"fixture"}}}}`,
+		"workflows/fixture.json":                     `{"studio":{"id":"fixture-profile","name":"Fixture Profile","kind":"image","family":"sdxl","defaults":{"width":384,"height":256,"steps":12}},"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":"fixture"}}}}`,
 		"guides/prompting.json":                      `{"packs":{"fixture":{"title":"Fixture Guide","text":"Describe the setting."}},"families":{"image":"fixture"}}`,
 		"prompt-styles.json":                         `{"styles":[{"id":"natural","kind":"improve","label":"Natural","instruction":"Use natural light."}],"meta":{"version":1}}`,
 		"templates.json":                             `{"templates":[{"id":"place","title":"Place","text":"Describe the place."}]}`,
@@ -82,7 +82,7 @@ func TestImportLegacyLibrary(t *testing.T) {
 	if err := next.QueryRow("SELECT count(*) FROM library_items WHERE version=1").Scan(&count); err != nil || count != 10 {
 		t.Fatalf("Library import duplicated or modified records: %d %v", count, err)
 	}
-	var reference, preset string
+	var reference, preset, family string
 	if err := next.QueryRow("SELECT json_extract(data,'$.referenceIds') FROM library_items WHERE kind='people'").Scan(&reference); err != nil ||
 		reference == "[]" {
 		t.Fatalf("reference wasn't resolved: %q %v", reference, err)
@@ -90,5 +90,8 @@ func TestImportLegacyLibrary(t *testing.T) {
 	if err := next.QueryRow("SELECT json_extract(data,'$.model') FROM library_items WHERE kind='presets'").Scan(&preset); err != nil ||
 		preset != "fixture" {
 		t.Fatalf("preset model wasn't resolved: %q %v", preset, err)
+	}
+	if err := next.QueryRow("SELECT family FROM model_capabilities WHERE model='fixture'").Scan(&family); err != nil || family != "sdxl" {
+		t.Fatalf("the profile's family didn't reach its model: %q %v", family, err)
 	}
 }

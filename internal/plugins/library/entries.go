@@ -117,7 +117,7 @@ func save(ctx context.Context, tx *sql.Tx, e Entry) (Entry, error) {
 }
 
 // describeModel tells Studio's core what a model entry says of its model: that it is restricted,
-// and its kind until Radiance shows the model resident.
+// its family, and its kind until Radiance shows the model resident.
 func describeModel(ctx context.Context, tx *sql.Tx, e Entry) error {
 	if e.Kind != modelKind {
 		return nil
@@ -131,8 +131,8 @@ func describeModel(ctx context.Context, tx *sql.Tx, e Entry) error {
 	if err := json.Unmarshal(e.Data, &settings); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO model_capabilities(model,fallback_kind) VALUES (?,NULLIF(?,''))
-		ON CONFLICT(model) DO UPDATE SET fallback_kind=excluded.fallback_kind`, e.ID, settings.Kind)
+	_, err := tx.ExecContext(ctx, `INSERT INTO model_capabilities(model,fallback_kind,family) VALUES (?,NULLIF(?,''),NULLIF(?,''))
+		ON CONFLICT(model) DO UPDATE SET fallback_kind=excluded.fallback_kind,family=excluded.family`, e.ID, settings.Kind, settings.Family)
 	return err
 }
 

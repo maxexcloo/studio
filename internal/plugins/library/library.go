@@ -117,6 +117,7 @@ func (l library) seed(ctx context.Context) error {
 
 type modelData struct {
 	Kind     string                     `json:"kind"`
+	Family   string                     `json:"family"`
 	Defaults map[string]json.RawMessage `json:"defaults"`
 }
 

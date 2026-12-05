@@ -32,6 +32,8 @@ type Model struct {
 		Rerank     bool `json:"rerank"`
 	} `json:"capabilities"`
 	Card json.RawMessage `json:"-"`
+	// Family is the model family its Library entry names; Radiance's card states none.
+	Family string `json:"-"`
 }
 
 func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.Account) ([]Model, error) {
@@ -85,7 +87,7 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 			}
 		}
 		if account.AllowsModel(model.ID) && !restricted[model.ID] {
-			model.Card = card
+			model.Card, model.Family = card, known[model.ID].Family
 			models = append(models, model)
 		}
 	}

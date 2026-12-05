@@ -497,7 +497,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<{ "capabilities": QueueCapabilities; "card": JSONValue; "id": string; }> | null; "object": string; };
+    response: { "data": Array<{ "capabilities": QueueCapabilities; "card": JSONValue; "family"?: string; "id": string; }> | null; "object": string; };
     transport: "json";
   };
   "GET /api/ping": {
