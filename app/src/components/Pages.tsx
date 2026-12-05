@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { Suspense, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { lastPage, rememberPage } from "@/data/lastPage";
 import { colours, type } from "@/theme";
 import { FormView } from "@/ui/Form";
 import { Header } from "@/ui/Header";
@@ -17,8 +18,8 @@ import type { Page } from "./pages";
 
 const groupsOf = (pages: Page[]) => [...new Set(pages.map((page) => page.group))];
 
-/** The pages as navigation rows, grouped. */
-export const pageList = (pages: Page[]): FormSection[] =>
+/** The pages as navigation rows, grouped; opening one remembers it for next time. */
+export const pageList = (pages: Page[], title: string): FormSection[] =>
   groupsOf(pages).map((group) => ({
     fields: pages
       .filter((page) => page.group === group)
@@ -27,7 +28,10 @@ export const pageList = (pages: Page[]): FormSection[] =>
         id: page.id,
         kind: "link" as const,
         label: page.title,
-        onPress: () => router.push({ params: { id: page.id }, pathname: "/page/[id]" }),
+        onPress: () => {
+          rememberPage(title, page.id);
+          router.push({ params: { id: page.id }, pathname: "/page/[id]" });
+        },
       })),
     id: group,
     title: group,
@@ -43,12 +47,16 @@ export const PageBody = ({ page }: { page: Page }) =>
 
 export function Pages({ pages, title }: { pages: Page[]; title: string }) {
   const wide = useWide();
-  const [open, setOpen] = useState(pages[0]?.id);
+  const [open, setOpen] = useState(() => lastPage(title) ?? pages[0]?.id);
+  const choose = (id: string) => {
+    rememberPage(title, id);
+    setOpen(id);
+  };
   if (!wide)
     return (
       <Screen below grouped>
         <Header large title={title} />
-        <FormView sections={pageList(pages)} />
+        <FormView sections={pageList(pages, title)} />
       </Screen>
     );
   const page = pages.find((each) => each.id === open) ?? pages[0]!;
@@ -69,7 +77,7 @@ export function Pages({ pages, title }: { pages: Page[]; title: string }) {
                       key={each.id}
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
-                      onPress={() => setOpen(each.id)}
+                      onPress={() => choose(each.id)}
                       style={[styles.row, active && styles.active]}
                     >
                       <Icon
