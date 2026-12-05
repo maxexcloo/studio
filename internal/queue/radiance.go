@@ -56,6 +56,7 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	}
 	completed := 0
 	seen := make(map[int]bool)
+	reporter.Submitted()
 	err = p.client.Images(ctx, endpoint, body, func(image radiance.Image) error {
 		mime := "image/" + image.Format
 		if strings.HasSuffix(image.Type, ".partial_image") {

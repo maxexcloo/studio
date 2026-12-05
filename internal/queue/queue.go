@@ -42,9 +42,10 @@ type Queue struct {
 }
 
 type run struct {
-	cancel    context.CancelFunc
-	done      chan struct{}
-	submitted chan struct{}
+	cancel     context.CancelFunc
+	done       chan struct{}
+	submitOnce sync.Once
+	submitted  chan struct{}
 
 	mu        sync.Mutex
 	job       store.Job
@@ -262,7 +263,6 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 			defer batch.Close()
 			job, err = q.withReferences(ctx, job)
 			if err == nil {
-				close(active.submitted)
 				err = provider.Run(ctx, job, &Reporter{q, active, batch})
 			}
 		}

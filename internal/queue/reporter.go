@@ -44,8 +44,13 @@ func (r *Reporter) Partial(index, step int, preview Preview) {
 	}{index, step, fmt.Sprintf("/api/jobs/%d/previews/%d", job.ID, index)})
 }
 
+// Submitted lets the next unpaused job start; Submit calls it once the provider has the job.
+// Streaming providers call it just before sending their request.
+func (r *Reporter) Submitted() { r.run.submitOnce.Do(func() { close(r.run.submitted) }) }
+
 // Submit lets an in-flight request return a cancellable ID even if the user cancels.
 func (r *Reporter) Submit(start func(context.Context) (string, error)) (string, error) {
+	defer r.Submitted()
 	q := r.queue
 	r.run.mu.Lock()
 	cancelled := r.run.job.Status == "cancelling"

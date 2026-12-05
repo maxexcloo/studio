@@ -19,11 +19,14 @@ type recorder struct {
 	models []string
 }
 
-func (r *recorder) Run(_ context.Context, job store.Job, _ *queue.Reporter) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.models = append(r.models, job.Model)
-	return errors.New("recorded")
+func (r *recorder) Run(_ context.Context, job store.Job, reporter *queue.Reporter) error {
+	_, err := reporter.Submit(func(context.Context) (string, error) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.models = append(r.models, job.Model)
+		return "", errors.New("recorded")
+	})
+	return err
 }
 
 func (*recorder) Cancel(context.Context, store.Job) error { return nil }
@@ -67,6 +70,7 @@ func TestUnpauseSubmitsInQueueOrder(t *testing.T) {
 	if _, err := q.Pause(ctx, account.ID, false); err != nil {
 		t.Fatal(err)
 	}
+	q.Wait()
 	provider.mu.Lock()
 	defer provider.mu.Unlock()
 	if want := []string{"fourth", "first", "second", "third"}; !slices.Equal(provider.models, want) {
