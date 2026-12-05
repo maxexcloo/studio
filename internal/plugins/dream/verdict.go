@@ -537,6 +537,13 @@ func (s *service) variations(w http.ResponseWriter, r *http.Request, a store.Acc
 			return err
 		}
 		ready = c.Status == "ready"
+		if c.ProjectID != nil {
+			if p, err := getProject(ctx, tx, a.ID, *c.ProjectID); err == nil && !p.Archived {
+				input.Count = countWithin(input.Count, p.Constraints)
+			} else if !errors.Is(err, sql.ErrNoRows) && err != nil {
+				return err
+			}
+		}
 		if c.Kind != "image" || (ready && c.Members != 1) || (!ready && c.Status != "decided") {
 			return errVerdict
 		}

@@ -583,8 +583,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	return jobs, string(why), nil
 }
 
-// constrain keeps a project card's request within the project's limits: its LoRAs (adding a
-// favourite when none is set), its ranges, its sizes and aspects, sound and transparency.
+// constrain keeps a project card's request within the project's limits.
 func (s *service) constrain(ctx context.Context, a store.Account, job store.Job, p project, index int) (store.Job, error) {
 	prepared, err := s.Queue.Prepare(ctx, a, job)
 	if err != nil {
@@ -594,6 +593,15 @@ func (s *service) constrain(ctx context.Context, a store.Account, job store.Job,
 	if err := json.Unmarshal(prepared.Request, &params); err != nil {
 		return job, err
 	}
+	kind := strings.TrimPrefix(job.Kind, "cloud.")
+	applyLimits(params, p, kind, a.Access.Features["loras"], index)
+	job.Request, err = json.Marshal(params)
+	return job, err
+}
+
+// applyLimits sets a request's LoRAs (adding a favourite when none is set), ranges, size and
+// transparency from a project's limits, whether or not the model's defaults name them.
+func applyLimits(params map[string]any, p project, kind string, loraAccess bool, index int) {
 	c := p.Constraints
 	loras, _ := params["loras"].([]any)
 	if c.NoLoRAs {
@@ -605,7 +613,7 @@ func (s *service) constrain(ctx context.Context, a store.Account, job store.Job,
 			return !slices.Contains(c.LoRAs, name)
 		})
 	}
-	if len(loras) == 0 && !c.NoLoRAs && a.Access.Features["loras"] {
+	if len(loras) == 0 && !c.NoLoRAs && loraAccess {
 		for _, favourite := range p.Brief.LoRAs {
 			if len(c.LoRAs) == 0 || slices.Contains(c.LoRAs, favourite) {
 				loras = []any{map[string]any{"name": favourite, "weight": 1}}
@@ -621,9 +629,17 @@ func (s *service) constrain(ctx context.Context, a store.Account, job store.Job,
 	}
 	for name, r := range c.Ranges {
 		key := rangeParams[name]
-		value, ok := params[key].(float64)
-		if !ok {
+		if key == "n" || (key == "seconds") != (kind == "video") {
 			continue
+		}
+		value, known := number(params[key])
+		switch {
+		case !known && r.Min != nil && r.Max != nil:
+			value = (*r.Min + *r.Max) / 2
+		case !known && r.Min != nil:
+			value = *r.Min
+		case !known:
+			value = *r.Max
 		}
 		if r.Min != nil {
 			value = max(value, *r.Min)
@@ -631,10 +647,13 @@ func (s *service) constrain(ctx context.Context, a store.Account, job store.Job,
 		if r.Max != nil {
 			value = min(value, *r.Max)
 		}
-		if key != "guidance_scale" && key != "strength" {
-			value = math.Round(value)
+		if key == "guidance_scale" {
+			params[key] = math.Round(value*10) / 10
+		} else if key == "seconds" {
+			params[key] = strconv.Itoa(int(math.Round(value)))
+		} else {
+			params[key] = math.Round(value)
 		}
-		params[key] = value
 	}
 	if len(c.Resolutions) > 0 {
 		params["size"] = c.Resolutions[index%len(c.Resolutions)]
@@ -646,14 +665,36 @@ func (s *service) constrain(ctx context.Context, a store.Account, job store.Job,
 		}
 		params["size"] = aspectSize(width*height, c.Aspects[index%len(c.Aspects)])
 	}
-	if _, ok := params["sound"]; ok && c.Sound != nil {
-		params["sound"] = *c.Sound
-	}
-	if _, ok := params["background"]; ok && c.Transparent != nil {
+	if c.Transparent != nil && kind == "image" {
 		params["background"] = map[bool]string{true: "transparent", false: "opaque"}[*c.Transparent]
 	}
-	job.Request, err = json.Marshal(params)
-	return job, err
+}
+
+// number reads a request number, which seconds carry as text.
+func number(value any) (float64, bool) {
+	switch v := value.(type) {
+	case float64:
+		return v, true
+	case string:
+		n, err := strconv.ParseFloat(v, 64)
+		return n, err == nil
+	}
+	return 0, false
+}
+
+// countWithin keeps a variations count within a project's count range.
+func countWithin(count int, c constraints) int {
+	r, ok := c.Ranges["count"]
+	if !ok {
+		return count
+	}
+	if r.Min != nil {
+		count = max(count, int(math.Ceil(*r.Min)))
+	}
+	if r.Max != nil {
+		count = min(count, int(*r.Max))
+	}
+	return max(1, min(8, count))
 }
 
 // aspectSize is a size of about this many pixels in an orientation, in multiples of 16.

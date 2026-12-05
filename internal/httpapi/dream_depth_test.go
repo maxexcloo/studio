@@ -23,6 +23,7 @@ type depthCard struct {
 	Source   string
 	Question string
 	SourceID *int64
+	Error    string
 	Inputs   map[string]any
 	Choices  []struct {
 		MediaID     int64
@@ -351,5 +352,23 @@ func TestDreamInboxDecisions(t *testing.T) {
 	}](t, request(t, f, "GET", dreamAPI+"/week", "", nil, 200))
 	if len(week.Next.Projects) != 1 || week.Next.Projects[0] != "Night Reef" {
 		t.Fatalf("This Week should name the projects Dream leans on: %+v", week)
+	}
+}
+
+func TestDreamFailsAnUnmakeableCardAlone(t *testing.T) {
+	fakeFFmpeg(t)
+	f := depthFixture(t, dreamUpstream(t, ""), 2, nil)
+	request(t, f, "POST", dreamAPI+"/projects", `{"name":"Reef","enabled":true,"brief":{"description":"a moonlit reef"},
+		"constraints":{"models":["missing-model"]}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
+	events := stream(t, f, "")
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	cards := depthCards(t, f, "/cards")
+	if len(cards) != 2 || cards[0].Status != "failed" || !strings.Contains(cards[0].Error, "project") || cards[1].Status != "ready" {
+		t.Fatalf("the project card should fail on its own and Dream move on: %+v", cards)
+	}
+	if state := readJSON[struct{ Status string }](t, request(t, f, "GET", dreamAPI+"/state", "", nil, 200)); state.Status == "failed" {
+		t.Fatal("an unmakeable card should not stop the account")
 	}
 }

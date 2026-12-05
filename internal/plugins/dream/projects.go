@@ -31,21 +31,21 @@ type span struct {
 }
 
 // constraints are the request settings a project's cards keep to: a list allows only its values
-// and an empty one any; NoLoRAs runs without LoRAs.
+// and an empty one any; NoLoRAs runs without LoRAs. Legacy's sound, FPS, frames and denoise limits
+// have no Radiance request field, so a clip's length is limited in seconds instead.
 type constraints struct {
 	Models      []string        `json:"models,omitempty"`
 	Aspects     []string        `json:"aspects,omitempty"`
 	Resolutions []string        `json:"resolutions,omitempty"`
 	LoRAs       []string        `json:"loras,omitempty"`
 	NoLoRAs     bool            `json:"noLoras,omitempty"`
-	Sound       *bool           `json:"sound,omitempty"`
 	Transparent *bool           `json:"transparent,omitempty"`
 	Ranges      map[string]span `json:"ranges,omitempty"`
 }
 
-// rangeParams maps a project range to its Radiance request field.
-var rangeParams = map[string]string{"steps": "num_inference_steps", "cfg": "guidance_scale", "denoise": "strength",
-	"fps": "fps", "frames": "num_frames", "count": "n"}
+// rangeParams maps a project range to its Radiance request field. Count applies to variations;
+// a Dream card's job always makes one result.
+var rangeParams = map[string]string{"steps": "num_inference_steps", "cfg": "guidance_scale", "seconds": "seconds", "count": "n"}
 
 var aspects = []string{"landscape", "portrait", "square"}
 var resolution = regexp.MustCompile(`^[1-9][0-9]{1,4}x[1-9][0-9]{1,4}$`)

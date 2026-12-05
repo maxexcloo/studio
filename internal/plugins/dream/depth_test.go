@@ -3,6 +3,7 @@ package dream
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"io/fs"
 	"math"
 	"path/filepath"
@@ -154,5 +155,47 @@ func TestRuleProposals(t *testing.T) {
 	}
 	if p := proposals[1]; p.Kind != "brief" || p.Draft.Brief.Avoid != "boats, malformed hands" || len(p.Evidence) != issueLeast {
 		t.Errorf("three hand reports should propose avoiding them: %+v", p)
+	}
+}
+
+func TestProjectLimits(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	yes := true
+	for _, test := range []struct {
+		name   string
+		c      constraints
+		kind   string
+		params map[string]any
+		key    string
+		want   any
+	}{
+		{"steps clamp", constraints{Ranges: map[string]span{"steps": {Max: f(4)}}}, "image", map[string]any{"num_inference_steps": 30.0}, "num_inference_steps", 4.0},
+		{"steps set", constraints{Ranges: map[string]span{"steps": {Min: f(8), Max: f(12)}}}, "image", map[string]any{}, "num_inference_steps", 10.0},
+		{"cfg set", constraints{Ranges: map[string]span{"cfg": {Min: f(3.5)}}}, "image", map[string]any{}, "guidance_scale", 3.5},
+		{"seconds clamp", constraints{Ranges: map[string]span{"seconds": {Max: f(5)}}}, "video", map[string]any{"seconds": "8"}, "seconds", "5"},
+		{"seconds set", constraints{Ranges: map[string]span{"seconds": {Min: f(6)}}}, "video", map[string]any{}, "seconds", "6"},
+		{"seconds skip images", constraints{Ranges: map[string]span{"seconds": {Min: f(6)}}}, "image", map[string]any{}, "seconds", nil},
+		{"count stays", constraints{Ranges: map[string]span{"count": {Min: f(3)}}}, "image", map[string]any{"n": 1.0}, "n", 1.0},
+		{"transparent", constraints{Transparent: &yes}, "image", map[string]any{}, "background", "transparent"},
+		{"resolution", constraints{Resolutions: []string{"640x480"}}, "image", map[string]any{"size": "1024x1024"}, "size", "640x480"},
+		{"aspect", constraints{Aspects: []string{"portrait"}}, "image", map[string]any{"size": "1024x1024"}, "size", "832x1264"},
+		{"no loras", constraints{NoLoRAs: true}, "image", map[string]any{"loras": []any{map[string]any{"name": "a"}}}, "loras", nil},
+		{"allowed loras", constraints{LoRAs: []string{"b"}}, "image", map[string]any{"loras": []any{map[string]any{"name": "a"}, map[string]any{"name": "b"}}}, "loras",
+			[]any{map[string]any{"name": "b"}}},
+	} {
+		applyLimits(test.params, project{Constraints: test.c}, test.kind, true, 0)
+		got, _ := json.Marshal(test.params[test.key])
+		want, _ := json.Marshal(test.want)
+		if string(got) != string(want) {
+			t.Errorf("%s: %s is %s, want %s", test.name, test.key, got, want)
+		}
+	}
+	params := map[string]any{}
+	applyLimits(params, project{Brief: brief{LoRAs: []string{"fav"}}}, "image", true, 0)
+	if got, _ := json.Marshal(params["loras"]); string(got) != `[{"name":"fav","weight":1}]` {
+		t.Errorf("a favourite LoRA should join a request without one: %s", got)
+	}
+	if n := countWithin(1, constraints{Ranges: map[string]span{"count": {Min: f(2), Max: f(3)}}}); n != 2 {
+		t.Errorf("variations should keep to the count range: %d", n)
 	}
 }
