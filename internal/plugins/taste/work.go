@@ -192,10 +192,12 @@ func (s *service) cycle(ctx context.Context) (bool, time.Time, error) {
 		}
 		return false, time.UnixMilli(*due), nil
 	}
-	request, cancel := context.WithTimeout(ctx, 45*time.Second)
-	defer cancel()
-	if err := s.fill(request, account, batch); err == nil {
+	switch err := s.fill(ctx, account, batch); {
+	case err == nil:
 		s.Publish(account, "vectors", nil)
+		return true, time.Time{}, nil
+	case errors.Is(err, errBusy):
+		// The batch waits for Background's next turn without counting against it.
 		return true, time.Time{}, nil
 	}
 	return true, time.Time{}, s.Store.Write(ctx, func(tx *sql.Tx) error {

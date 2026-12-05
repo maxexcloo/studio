@@ -10,9 +10,15 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/radiance"
 )
 
-var errProvider = errors.New("Taste provider unavailable")
+var (
+	errProvider = errors.New("Taste provider unavailable")
+	errBusy     = errors.New("Radiance is busy")
+)
 
 type embedding struct {
 	key, text string
@@ -87,7 +93,16 @@ func (s *service) fill(ctx context.Context, account int64, batch []embedding) er
 		}
 		inputs = append(inputs, text)
 	}
-	vectors, err := s.Embed(ctx, s.model, inputs)
+	var vectors [][]float64
+	err := s.Background.Do(ctx, radiance.Embedding, func(ctx context.Context) (err error) {
+		ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		defer cancel()
+		vectors, err = s.Embed(ctx, s.model, inputs)
+		return err
+	})
+	if radiance.Busy(err) || ctx.Err() != nil {
+		return errBusy
+	}
 	if err != nil || len(vectors) != len(batch) || len(vectors[0]) == 0 {
 		return errProvider
 	}
