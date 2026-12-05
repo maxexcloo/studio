@@ -337,7 +337,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: StoreAccount;
+    response: { "access": StoreAccess; "enabledPlugins": Array<string> | null; "groupId": string | null; "id": number; "name": string; "role": string; };
     transport: "json";
   };
   "GET /api/media": {
@@ -1919,7 +1919,9 @@ export type StoreGroup = { "allModels": boolean; "features": Record<string, bool
 
 export type StoreGroupInput = { "allModels": boolean; "features": Record<string, boolean> | null; "id": string; "models": Array<string> | null; "name": string; };
 
-export type StoreJob = { "createdAt": number; "error"?: string; "id": number; "kind": string; "model": string; "parentId"?: number; "progress": number; "queuePosition": number; "resultIds": Array<number> | null; "setId"?: string; "status": string; "updatedAt": number; };
+export type StoreJob = { "createdAt": number; "error"?: string; "id": number; "kind": string; "model": string; "parentId"?: number; "progress": number; "prompt"?: string; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "resultIds": Array<number> | null; "setId"?: string; "status": string; "updatedAt": number; };
+
+export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number; "seconds"?: string; "seed"?: string; "size"?: string; "steps"?: number; };
 
 export type StoreMedia = { "createdAt": number; "deletedAt"?: number; "duration": number; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "source": string; "title": string; "verdict": string; "viewedAt"?: number; "width": number; };
 

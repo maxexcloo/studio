@@ -4,7 +4,9 @@ package main
 import (
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"time"
@@ -16,13 +18,17 @@ func main() {
 	address := flag.String("listen", "127.0.0.1:8090", "HTTP address for the local fixture server")
 	flag.Parse()
 
+	listener, err := net.Listen("tcp", *address)
+	if err != nil {
+		slog.Error("Radiance fixture", "error", err)
+		os.Exit(1)
+	}
+	fmt.Printf("http://%s\n", listener.Addr())
 	server := &http.Server{
-		Addr:              *address,
 		Handler:           radiancefake.New(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
-	slog.Info("Radiance fixture listening", "address", *address)
-	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
 		slog.Error("Radiance fixture", "error", err)
 		os.Exit(1)
 	}

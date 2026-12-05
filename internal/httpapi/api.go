@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -43,9 +45,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/auth/login", a.Auth.Login)
 	mux.HandleFunc("GET /api/auth/callback", a.Auth.Callback)
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
-	mux.HandleFunc("GET /api/me", a.authenticated(func(w http.ResponseWriter, r *http.Request, session auth.Session) {
-		send(w, http.StatusOK, session.Account)
-	}))
+	mux.HandleFunc("GET /api/me", a.authenticated(a.me))
 	mux.HandleFunc("GET /api/models", a.authenticated(a.models))
 	mux.HandleFunc("POST /api/jobs", a.authenticated(a.createJob))
 	mux.HandleFunc("GET /api/jobs", a.authenticated(a.listJobs))
@@ -242,4 +242,12 @@ func page[T any](w http.ResponseWriter, items []T, limit int, key func(T) int64)
 		result.NextCursor = strconv.FormatInt(key(items[limit-1]), 10)
 	}
 	send(w, http.StatusOK, result)
+}
+
+func (a API) me(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	ids := slices.Sorted(maps.Keys(a.Plugins))
+	send(w, 200, struct {
+		store.Account
+		EnabledPlugins []string `json:"enabledPlugins"`
+	}{session.Account, append([]string{}, ids...)})
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -34,6 +35,13 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 		"compare": {Enabled: true},
 		"taste":   {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
 	})
+	me := readJSON[struct {
+		ID             int64
+		EnabledPlugins []string
+	}](t, request(t, f, "GET", "/api/me", "", nil, 200))
+	if me.ID == 0 || !slices.Equal(me.EnabledPlugins, []string{"compare", "taste"}) {
+		t.Fatalf("plugin registry: %+v", me)
+	}
 	url := "/api/plugins/compare/comparisons"
 	events := stream(t, f, "")
 	input := `{"title":"Coral Study","prompt":"a coral garden","variants":[

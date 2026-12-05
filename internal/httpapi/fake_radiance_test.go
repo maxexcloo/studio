@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -21,12 +22,26 @@ func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
 		{"image", radiancefake.ImageModel, "image/png"},
 		{"video", radiancefake.VideoModel, "video/mp4"},
 	} {
-		body := fmt.Sprintf(`{"kind":%q,"model":%q,"request":{"prompt":"Recorded fixture"}}`, fixture.kind, fixture.model)
+		body := fmt.Sprintf(`{"kind":%q,"model":%q,"request":{"prompt":"Recorded fixture","seed":42,"size":"64x48","privateProviderOption":"must not appear"}}`, fixture.kind, fixture.model)
 		job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202))
+		assertSummary := func(data []byte) {
+			t.Helper()
+			var brief store.Job
+			if err := json.Unmarshal(data, &brief); err != nil || brief.Prompt != "Recorded fixture" ||
+				brief.RequestSummary == nil || brief.RequestSummary.Seed == nil || *brief.RequestSummary.Seed != "42" ||
+				brief.RequestSummary.Size == nil || *brief.RequestSummary.Size != "64x48" ||
+				strings.Contains(string(data), "privateProviderOption") {
+				t.Fatalf("job summary: %s %v", data, err)
+			}
+		}
+		assertSummary(eventOf(t, events, "job.queued").data)
 		if fixture.kind == "image" {
 			eventOf(t, events, "job.partial")
 		}
+		assertSummary(eventOf(t, events, "job.progress").data)
 		done := eventOf(t, events, "job.done")
+		assertSummary(done.data)
+		assertSummary(readJSON[json.RawMessage](t, request(t, f, "GET", fmt.Sprintf("/api/jobs/%d", job.ID), "", nil, 200)))
 		var result store.Job
 		if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || len(result.ResultIDs) != 1 {
 			t.Fatalf("job result: %s %v", done.data, err)
