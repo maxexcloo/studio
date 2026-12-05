@@ -22,7 +22,8 @@ import type { Page } from "./pages";
 import { useQueuePage } from "./queuePage";
 import { shortcutsPages } from "./shortcutsPage";
 
-// Loads when the MCP page first opens.
+// Each loads when its page first opens.
+const CloudPage = lazy(() => import("./plugins/CloudPage"));
 const McpPage = lazy(() => import("./McpPage"));
 
 const PUSH_NOTES = {
@@ -218,6 +219,17 @@ export function useSettingsPages(): Page[] {
             icon: "share" as const,
             id: "mcp",
             title: "MCP",
+          },
+        ]
+      : []),
+    ...(me?.enabledPlugins?.includes("cloud")
+      ? [
+          {
+            body: createElement(CloudPage),
+            group: "Personal",
+            icon: "image" as const,
+            id: "cloud",
+            title: "Cloud",
           },
         ]
       : []),
