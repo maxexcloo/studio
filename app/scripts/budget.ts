@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
-const BUDGET_KB = 520;
+const BUDGET_KB = 515;
 const dist = new URL("../dist/", import.meta.url);
 const page = readFileSync(new URL("index.html", dist), "utf8");
 const files = [...new Set([...page.matchAll(/(?:src|href)="\/(_expo\/[^"]+)"/g)].map((m) => m[1]))];

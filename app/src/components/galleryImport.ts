@@ -1,12 +1,13 @@
-// Gallery's Import menu: files from the device's photo library, or media at a URL.
-import * as ImagePicker from "expo-image-picker";
-
+// Gallery's Import menu: files from the device's photo library, or media at a URL. The picker
+// loads when first used.
 import { importFiles, importUrl, nameOf } from "@/data/gallery";
 import { notify, prompt } from "@/ui/feedback";
 import type { MenuProps } from "@/ui/types";
 
 async function pickImport() {
-  const picked = await ImagePicker.launchImageLibraryAsync({
+  const picked = await (
+    await import("expo-image-picker")
+  ).launchImageLibraryAsync({
     allowsMultipleSelection: true,
     mediaTypes: ["images", "videos"],
   });

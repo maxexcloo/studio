@@ -60,7 +60,7 @@ export default function McpPage() {
                 destructive: true,
                 key: "revoke",
                 onPress: async () => {
-                  const message = "MCP clients using it lose access at once.";
+                  const message = `${token.label}. MCP clients using it lose access at once.`;
                   if (await confirm({ confirm: "Revoke", message, title: "Revoke Token" }))
                     revoke.mutate(token.id);
                 },
