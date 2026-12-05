@@ -60,7 +60,13 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 		names[tool.Name] = true
 	}
 	chat := readJSON[map[string]radiance.ToolDefinition](t, request(t, f, "GET", "/api/plugins/chat/tools", "", nil, 200))
-	if len(names) != len(chat)+1 || !names["upload_link"] {
+	mcpOnly := []string{"handover", "review", "upload", "upload_link"}
+	for _, name := range mcpOnly {
+		if !names[name] || chat[name].Name != "" {
+			t.Fatalf("%s should be offered to MCP only", name)
+		}
+	}
+	if len(names) != len(chat)+len(mcpOnly) {
 		t.Fatalf("tool catalogues differ: MCP %v, Chat %v", names, chat)
 	}
 	for name := range chat {
@@ -70,7 +76,7 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 	}
 	call := func(name string) string {
 		t.Helper()
-		data := fmt.Sprintf(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":%q,"arguments":{"id":%d}}}`, name, item.ID)
+		data := fmt.Sprintf(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":%q,"arguments":{"action":"get","ids":[%d]}}}`, name, item.ID)
 		res := readJSON[struct {
 			Result struct {
 				IsError bool
@@ -83,13 +89,13 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 		return res.Result.Content[0].Text
 	}
 	guest := fixture{url: f.url, client: &http.Client{Timeout: f.client.Timeout}}
-	var signed struct{ File string }
-	if err := json.Unmarshal([]byte(call("get_media")), &signed); err != nil || !strings.HasPrefix(signed.File, f.url+"/mcp/media/") {
-		t.Fatal("get_media did not return a signed link")
+	var signed []struct{ File string }
+	if err := json.Unmarshal([]byte(call("gallery")), &signed); err != nil || len(signed) != 1 || !strings.HasPrefix(signed[0].File, f.url+"/mcp/media/") {
+		t.Fatal("gallery get did not return a signed link")
 	}
-	request(t, guest, "GET", strings.TrimPrefix(signed.File, f.url), "", map[string]string{"Range": "bytes=0-2"}, 206).Body.Close()
+	request(t, guest, "GET", strings.TrimPrefix(signed[0].File, f.url), "", map[string]string{"Range": "bytes=0-2"}, 206).Body.Close()
 	request(t, f, "DELETE", "/api/plugins/mcp/tokens/"+token.ID, "", nil, 204).Body.Close()
-	request(t, guest, "GET", strings.TrimPrefix(signed.File, f.url), "", nil, 404).Body.Close()
+	request(t, guest, "GET", strings.TrimPrefix(signed[0].File, f.url), "", nil, 404).Body.Close()
 	request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":5,"method":"tools/list"}`, headers, 401).Body.Close()
 }
 

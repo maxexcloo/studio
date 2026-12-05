@@ -178,7 +178,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 			writeChunk := func(s string) { fmt.Fprintf(w, "data: %s\n\n", s) }
 			w.Header().Set("Content-Type", "text/event-stream")
 			switch {
-			case last.Role == "tool" && strings.Contains(last.Content, "/api/jobs/"):
+			case last.Role == "tool" && strings.Contains(last.Content, `"jobs":[{"id":`):
 				writeChunk(`{"choices":[{"delta":{"content":"Queued the image."},"finish_reason":null}]}`)
 				writeChunk(`{"choices":[{"delta":{},"finish_reason":"stop"}]}`)
 			case last.Content == "rewrite this":
@@ -194,13 +194,13 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 				}
 				// Queue controls before the generation must not use up the reply's generation limit.
 				for i := range 4 {
-					writeChunk(fmt.Sprintf(`{"choices":[{"delta":{"tool_calls":[{"index":%d,"id":"control%d","type":"function","function":{"name":"control_queue","arguments":"{\"action\":\"clear_failed\"}"}}]}}]}`, i, i))
+					writeChunk(fmt.Sprintf(`{"choices":[{"delta":{"tool_calls":[{"index":%d,"id":"control%d","type":"function","function":{"name":"queue","arguments":"{\"action\":\"clear_failed\"}"}}]}}]}`, i, i))
 				}
-				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":4,"id":"call1","type":"function","function":{"name":"generate","arguments":"{\"kind\":\"image\",\"model\":\"qwen-image-2.1-iq8r\","}}]}}]}`)
+				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":4,"id":"call1","type":"function","function":{"name":"generate","arguments":"{\"kind\":\"image\",\"models\":[\"qwen-image-2.1-iq8r\"],"}}]}}]}`)
 				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":4,"function":{"arguments":"\"prompt\":\"A gum tree\"}"}}]},"finish_reason":"tool_calls"}]}`)
 			default:
 				for _, tool := range body.Tools {
-					if tool.Function.Name == "generate" || tool.Function.Name == "remix" {
+					if tool.Function.Name == "generate" || tool.Function.Name == "reuse" {
 						http.Error(w, "generation offered without consent", 400)
 						return
 					}
@@ -250,14 +250,14 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	}
 	history := readJSON[struct{ Messages []radiance.ChatMessage }](t, request(t, f, "GET", path, "", nil, 200))
 	if len(history.Messages) != 10 || history.Messages[8].Role != "tool" || history.Messages[8].ToolCallID != "call1" ||
-		!strings.Contains(history.Messages[8].Content, "/api/jobs/") {
+		!strings.Contains(history.Messages[8].Content, `"jobs":[{"id":`) {
 		t.Fatalf("unexpected history: %+v", history.Messages)
 	}
 	// Replay from before generation so a fast job completion is visible even if it arrived first.
 	replay := stream(t, f, checkpoint)
 	eventOf(t, replay, "job.done")
 	tools := readJSON[map[string]radiance.ToolDefinition](t, request(t, f, "GET", base+"/tools", "", nil, 200))
-	for _, name := range []string{"generate", "job_status", "search_media", "get_media", "remix", "library_lookup", "rewrite_prompt", "suggest_prompt"} {
+	for _, name := range []string{"generate", "job_status", "search", "gallery", "reuse", "library", "rewrite_prompt", "suggest_prompt", "animate", "edit", "more_like_this"} {
 		if tools[name].Name != name {
 			t.Fatalf("missing %s in catalogue: %+v", name, tools)
 		}

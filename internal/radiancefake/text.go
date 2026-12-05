@@ -147,12 +147,12 @@ func chat(w http.ResponseWriter, r *http.Request) {
 	tool := false
 	if last.Role == "user" && content == "fixture:tool" {
 		for _, definition := range input.Tools {
-			tool = tool || definition.Function.Name == "search_media"
+			tool = tool || definition.Function.Name == "search"
 		}
 	}
 	call := map[string]any{
 		"id": "call_fixture", "type": "function",
-		"function": map[string]string{"name": "search_media", "arguments": `{"query":"fixture"}`},
+		"function": map[string]string{"name": "search", "arguments": `{"query":"fixture"}`},
 	}
 	finish := "stop"
 	if tool {
