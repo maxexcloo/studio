@@ -61,7 +61,7 @@ export function ProfilesGroup() {
                   flags={
                     <RowFlags row={row}>{row.entry.uncensored && <UncensoredFlag />}</RowFlags>
                   }
-                  openLabel={`Open ${name(row.entry)}`}
+                  openLabel={`Edit ${name(row.entry)}`}
                   onOpen={() => records.open(row)}
                 />
               ),

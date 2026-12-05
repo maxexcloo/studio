@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 
 import { icons } from "../../ui/icons";
 import { ToolbarAction } from "../../ui/SectionToolbar";
+import { usePhone } from "../../ui/usePhone";
 import { useCivitaiLink } from "../civitai/useCivitaiLink";
 import { familyLabel, modelName, object } from "../generation/composer/models";
 import { DuplicatesDialog, useDuplicates } from "./DuplicatesDialog";
@@ -29,6 +30,7 @@ const states: Record<string, [string, string?]> = {
 /** Library › Models: Radiance's models with their Library records, and legacy profiles below. */
 export function ModelsSection({ heading }: { heading: ReactNode }) {
   const civitai = useCivitaiLink();
+  const phone = usePhone();
   const radiance = useLibraryModels();
   const records = useAllEntries("models");
   const drafts = useDrafts("models", true);
@@ -40,21 +42,30 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
   const cards = new Map(radiance.rows.map(({ card, id }) => [id, card]));
   const saved = new Set(records.items.map(({ id }) => id));
   // A Radiance model without a record shows as one to create, named from its ID.
-  const unsaved: LibraryEntry[] = radiance.rows
-    .filter(({ id }) => !saved.has(id))
-    .map(({ card, id }) => {
-      const can = object(card.capabilities);
-      const kind = can.video_generation ? "video" : can.chat ? "chat" : "image";
-      return {
-        data: { defaults: {}, kind },
+  const unsaved: LibraryEntry[] = radiance.rows.flatMap(({ card, id }) => {
+    const can = object(card.capabilities);
+    const kind = can.video_generation
+      ? "video"
+      : can.image_generation
+        ? "image"
+        : can.chat
+          ? "chat"
+          : undefined;
+    // Embedding and other models have no Library record.
+    if (!kind || saved.has(id)) return [];
+    const data = { defaults: {}, kind };
+    return [
+      {
+        data,
         description: "",
         id,
         kind: "models",
         name: modelName(id),
         uncensored: false,
         version: 0,
-      };
-    });
+      },
+    ];
+  });
   const rows: Row[] = [
     ...withDrafts(
       records.items,
@@ -120,9 +131,14 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
             key: "guide",
             header: "Guide",
             sortValue: guideOf,
+            // Folded under the name on phones, where the guide needs its label.
             cell: (row) => (
-              <Text size="sm" c={guideOf(row) ? undefined : "dimmed"}>
-                {guideOf(row) ?? "None"}
+              <Text size={phone ? "xs" : "sm"} c={guideOf(row) && !phone ? undefined : "dimmed"}>
+                {phone
+                  ? guideOf(row)
+                    ? `Guide: ${guideOf(row)}`
+                    : "No Guide"
+                  : (guideOf(row) ?? "None")}
               </Text>
             ),
           },

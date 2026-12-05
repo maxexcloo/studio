@@ -36,9 +36,10 @@ export const versionColumn: Column = {
   key: "version",
   header: "Version",
   sortValue: ({ entry }) => entry.version,
-  cell: ({ entry, saved }) => (
+  // A draft of a new record reads Draft; an uncatalogued one has no version yet.
+  cell: ({ entry, draft, saved }) => (
     <Text size="xs" c="dimmed">
-      {saved ? `v${entry.version}` : "Draft"}
+      {saved ? `v${entry.version}` : draft ? "Draft" : ""}
     </Text>
   ),
 };
@@ -101,7 +102,7 @@ export function RecordSection({
       <TableRecord
         name={name(row)}
         flags={<RowFlags row={row}>{flags?.(row)}</RowFlags>}
-        openLabel={`Open ${name(row)}`}
+        openLabel={`Edit ${name(row)}`}
         onOpen={() => onOpen(row)}
         detail={detail?.(row)}
       />
