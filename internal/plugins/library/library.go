@@ -47,10 +47,16 @@ func (Plugin) Configure(services plugin.Services, settings map[string]any) (plug
 		return plugin.Contribution{}, fmt.Errorf("Library requires storage and Radiance")
 	}
 	l := library{Services: services, adapterPaths: cfg.AdapterPaths, visionModel: cfg.VisionModel}
+	shared := &plugin.Library{Models: l.modelDefaults, People: l.peopleNames}
+	var tasks []func(context.Context)
+	if l.Downloader != nil {
+		shared.Download = l.download
+		tasks = append(tasks, l.followRunning)
+	}
 	return plugin.Contribution{
 		Migrations: migrations(), Init: l.seed, Prepare: l.prepare, Expand: l.mentions,
-		Library: &plugin.Library{Models: l.modelDefaults, People: l.peopleNames}, Tools: l.tools(),
-		Events: []string{"item.saved", "item.deleted", "proposal.changed", "adapter.changed", "lora.rated"},
+		Library: shared, Tools: l.tools(), Tasks: tasks,
+		Events: []string{"item.saved", "item.deleted", "proposal.changed", "adapter.changed", "lora.rated", "download", "file.removed"},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: l.models},
 			{Method: "GET", Path: "/loras", Handler: l.loras},
@@ -61,6 +67,10 @@ func (Plugin) Configure(services plugin.Services, settings map[string]any) (plug
 			{Method: "POST", Path: "/loras/previews", Handler: l.previewAdapter},
 			{Method: "POST", Path: "/loras/activation", Handler: l.changeAdapter},
 			{Method: "DELETE", Path: "/loras/activation", Handler: l.changeAdapter},
+			{Method: "GET", Path: "/files", Handler: l.files},
+			{Method: "POST", Path: "/files", Handler: l.addFile},
+			{Method: "DELETE", Path: "/files/{directory}/{name...}", Handler: l.removeFile},
+			{Method: "DELETE", Path: "/downloads/{id}", Handler: l.cancelDownload},
 			{Method: "GET", Path: "/guides/bound", Handler: l.guides},
 			{Method: "POST", Path: "/imports/media/{id}/describe", Handler: l.describe},
 			{Method: "POST", Path: "/imports/profiles/{id}/draft", Handler: l.draftProfile},

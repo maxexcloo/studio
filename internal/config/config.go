@@ -13,15 +13,16 @@ import (
 )
 
 type Config struct {
-	Server   Server            `yaml:"server"`
-	DataDir  string            `yaml:"data-dir"`
-	Auth     Auth              `yaml:"auth"`
-	Radiance Radiance          `yaml:"radiance"`
-	Gallery  Gallery           `yaml:"gallery"`
-	Push     Push              `yaml:"push"`
-	Legacy   *Legacy           `yaml:"legacy"`
-	Shares   *Shares           `yaml:"shares"`
-	Plugins  map[string]Plugin `yaml:"plugins"`
+	Server     Server            `yaml:"server"`
+	DataDir    string            `yaml:"data-dir"`
+	Auth       Auth              `yaml:"auth"`
+	Radiance   Radiance          `yaml:"radiance"`
+	Downloader *Downloader       `yaml:"downloader"`
+	Gallery    Gallery           `yaml:"gallery"`
+	Push       Push              `yaml:"push"`
+	Legacy     *Legacy           `yaml:"legacy"`
+	Shares     *Shares           `yaml:"shares"`
+	Plugins    map[string]Plugin `yaml:"plugins"`
 }
 
 // Legacy names a read-only legacy Studio data directory to sync from until cutover.
@@ -68,6 +69,14 @@ type Radiance struct {
 	// upscaling is unavailable without it.
 	UpscaleTokenEnv string `yaml:"upscale-token-env"`
 	UpscaleToken    string `yaml:"-"`
+}
+
+// Downloader is the sidecar beside Radiance that fetches model and LoRA files; downloads are
+// unavailable without it.
+type Downloader struct {
+	URL    string `yaml:"url"`
+	KeyEnv string `yaml:"key-env"`
+	Key    string `yaml:"-"`
 }
 
 // Gallery names the Radiance models that describe and embed media in the background; each is optional.
@@ -156,6 +165,9 @@ func Load(path string) (Config, error) {
 	if c.Shares != nil {
 		fields = append(fields, field{"shares.signing-key-env", c.Shares.SigningKeyEnv})
 	}
+	if d := c.Downloader; d != nil {
+		fields = append(fields, field{"downloader.url", d.URL}, field{"downloader.key-env", d.KeyEnv})
+	}
 	for _, field := range fields {
 		if field.value == "" {
 			return c, fmt.Errorf("%s is required", field.name)
@@ -170,6 +182,9 @@ func Load(path string) (Config, error) {
 	}
 	if err == nil && c.Auth.Mode == "oidc" {
 		c.Auth.ClientSecret, err = secret(c.Auth.ClientSecretEnv)
+	}
+	if d := c.Downloader; err == nil && d != nil {
+		d.Key, err = secret(d.KeyEnv)
 	}
 	if apns := c.Push.APNS; err == nil && apns != nil {
 		apns.Key, err = secret(apns.KeyEnv)

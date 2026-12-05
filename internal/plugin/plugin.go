@@ -19,6 +19,7 @@ import (
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/downloader"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -38,9 +39,11 @@ type Services struct {
 	Enabled     func(string) bool
 	Context     context.Context
 	Radiance    *radiance.Client
-	Queue       *queue.Queue
-	Store       *store.Store
-	Publish     func(account int64, event string, payload any) error
+	// Downloader is nil when studio.yaml names no downloader.
+	Downloader *downloader.Client
+	Queue      *queue.Queue
+	Store      *store.Store
+	Publish    func(account int64, event string, payload any) error
 	// Library is filled in when the Library plugin loads; its functions stay nil otherwise.
 	Library *Library
 }
@@ -51,6 +54,8 @@ type Library struct {
 	Models func(ctx context.Context, kind string) (map[string]ModelDefaults, error)
 	// People lists the names of the account's saved people.
 	People func(ctx context.Context, a store.Account) ([]string, error)
+	// Download starts a file download and tells administrators how it goes.
+	Download func(ctx context.Context, request downloader.Request) (downloader.Download, error)
 }
 
 type ModelDefaults struct {

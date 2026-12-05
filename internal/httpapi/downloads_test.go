@@ -1,0 +1,123 @@
+package httpapi_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/downloader"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/civitai"
+	"github.com/maxexcloo/studio/internal/plugins/library"
+)
+
+func TestModelFileDownloads(t *testing.T) {
+	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-civitai")
+	const weights = "fixture LoRA weights"
+	sum := sha256.Sum256([]byte(weights))
+	upstream := httptest.NewUnstartedServer(nil)
+	upstream.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/model-versions/38":
+			fmt.Fprintf(w, `{"id":38,"modelId":42,"model":{"name":"Fixture","type":"LORA","nsfw":false},"files":[
+				{"id":1,"name":"fixture-pruned.safetensors","type":"Pruned Model"},
+				{"id":2,"name":"fixture.safetensors","type":"Model","primary":true,"downloadUrl":"http://%s/api/download/models/38","hashes":{"SHA256":"%X"}}]}`,
+				r.Host, sum)
+		case "/api/v1/model-versions/39":
+			io.WriteString(w, `{"id":39,"modelId":43,"model":{"name":"Checkpoint","type":"Checkpoint","nsfw":false}}`)
+		case "/api/download/models/38", "/org/repo/resolve/main/other.safetensors":
+			io.WriteString(w, weights)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	upstream.Start()
+	defer upstream.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	loras := t.TempDir()
+	sidecar, err := downloader.New(ctx, downloader.Config{Key: "fixture-key", MaxBytes: 1 << 20,
+		Directories: map[string]string{"loras": loras, "models": t.TempDir()},
+		Sources:     []downloader.Source{{Origin: upstream.URL}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := httptest.NewServer(sidecar.Handler())
+	t.Cleanup(func() { cancel(); sidecar.Wait(); api.Close() })
+
+	plugins := map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "library": library.Plugin{}}
+	flags := map[string]config.Plugin{"library": {Enabled: true},
+		"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/api/v1", "api-token-env": "STUDIO_TEST_CIVITAI"}}}
+
+	unavailable := pluginStudio(t, "http://127.0.0.1:1", plugins, flags)
+	request(t, unavailable, "GET", "/api/plugins/library/files", "", nil, 503).Body.Close()
+	request(t, unavailable, "POST", "/api/plugins/library/files", `{"url":"`+upstream.URL+`/x","directory":"loras"}`, nil, 503).Body.Close()
+	request(t, unavailable, "POST", "/api/plugins/civitai/model-versions/38/install", "", nil, 503).Body.Close()
+
+	f := pluginStudio(t, "http://127.0.0.1:1", plugins, flags, func(s *plugin.Services) {
+		s.Downloader = downloader.NewClient(api.URL, "fixture-key")
+	})
+	events := stream(t, f, "")
+	done := func(name string) downloader.Download {
+		t.Helper()
+		ev := until(t, events, func(ev event) bool {
+			return ev.kind == "library.download" && bytes.Contains(ev.data, []byte(`"state":"done"`)) &&
+				bytes.Contains(ev.data, []byte(`"name":"`+name+`"`))
+		})
+		var d downloader.Download
+		if err := json.Unmarshal(ev.data, &d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+
+	installed := readJSON[downloader.Download](t, request(t, f, "POST", "/api/plugins/civitai/model-versions/38/install", "", nil, 202))
+	if installed.Name != "fixture.safetensors" || installed.Directory != "loras" || installed.SHA256 != hex.EncodeToString(sum[:]) {
+		t.Fatalf("installed the wrong file: %+v", installed)
+	}
+	if d := done("fixture.safetensors"); !d.Verified {
+		t.Fatalf("Civitai's checksum was not checked: %+v", d)
+	}
+	if data, err := os.ReadFile(filepath.Join(loras, "fixture.safetensors")); err != nil || string(data) != weights {
+		t.Fatalf("LoRA not installed: %v", err)
+	}
+	request(t, f, "POST", "/api/plugins/civitai/model-versions/38/install", "", nil, 409).Body.Close()
+	request(t, f, "POST", "/api/plugins/civitai/model-versions/39/install", "", nil, 400).Body.Close()
+
+	link := `{"url":"` + upstream.URL + `/org/repo/resolve/main/other.safetensors","directory":"loras"}`
+	request(t, f, "POST", "/api/plugins/library/files", link, nil, 202).Body.Close()
+	done("other.safetensors")
+	request(t, f, "POST", "/api/plugins/library/files", `{"url":"https://example.com/x.safetensors","directory":"loras"}`, nil, 400).Body.Close()
+	request(t, f, "POST", "/api/plugins/library/files", `{"url":"`+upstream.URL+`/x","directory":"loras","name":"../x.safetensors"}`, nil, 400).Body.Close()
+
+	listing := readJSON[downloader.Listing](t, request(t, f, "GET", "/api/plugins/library/files", "", nil, 200))
+	if len(listing.Files) != 2 || len(listing.Downloads) != 2 {
+		t.Fatalf("unexpected listing: %+v", listing)
+	}
+	request(t, f, "DELETE", "/api/plugins/library/files/loras/other.safetensors", "", nil, 200).Body.Close()
+	eventOf(t, events, "library.file.removed")
+	request(t, f, "DELETE", "/api/plugins/library/files/loras/other.safetensors", "", nil, 404).Body.Close()
+	request(t, f, "DELETE", "/api/plugins/library/downloads/"+installed.ID, "", nil, 200).Body.Close()
+
+	err = f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), "UPDATE accounts SET role='user', group_id='user'")
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request(t, f, "GET", "/api/plugins/library/files", "", nil, 403).Body.Close()
+	request(t, f, "POST", "/api/plugins/library/files", link, nil, 403).Body.Close()
+	request(t, f, "DELETE", "/api/plugins/library/files/loras/fixture.safetensors", "", nil, 403).Body.Close()
+	request(t, f, "POST", "/api/plugins/civitai/model-versions/38/install", "", nil, 403).Body.Close()
+}

@@ -79,10 +79,15 @@ type versionImage struct {
 }
 
 type modelFile struct {
-	ID     int64   `json:"id"`
-	Name   string  `json:"name"`
-	Type   string  `json:"type"`
-	SizeKB float64 `json:"sizeKB"`
+	ID          int64   `json:"id"`
+	Name        string  `json:"name"`
+	Type        string  `json:"type"`
+	SizeKB      float64 `json:"sizeKB"`
+	Primary     bool    `json:"primary,omitempty"`
+	DownloadURL string  `json:"downloadUrl,omitempty"`
+	Hashes      struct {
+		SHA256 string `json:"SHA256,omitempty"`
+	} `json:"hashes"`
 }
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
@@ -119,6 +124,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "POST", Path: "/models/{id}/link", Handler: s.link},
 			{Method: "GET", Path: "/model-versions/{id}", Handler: s.versionDetail},
 			{Method: "POST", Path: "/model-versions/{id}/import", Handler: s.importVersion},
+			{Method: "POST", Path: "/model-versions/{id}/install", Handler: s.install},
 			{Method: "GET", Path: "/bookmarks", Handler: s.bookmarks},
 			{Method: "PUT", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
 			{Method: "DELETE", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},

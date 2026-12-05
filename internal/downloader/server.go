@@ -1,0 +1,431 @@
+package downloader
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Source is a host files may come from, with the token sent only to it.
+type Source struct {
+	// Origin is the scheme and host a URL must start with, such as https://huggingface.co.
+	Origin string
+	Token  string
+	// HuggingFace marks a source whose LFS responses name each file's SHA-256 in X-Linked-Etag.
+	HuggingFace bool
+}
+
+type Config struct {
+	Key string
+	// Directories maps "loras" and "models" to the folders they write into.
+	Directories map[string]string
+	MaxBytes    int64
+	Sources     []Source
+}
+
+// What each directory accepts. Models stay at the top level so a part of a directory-shaped
+// model is never listed or removed. LoRAs may sit one folder deep and keep to the names Radiance
+// discovers under its lora-dir (core/engine_lora.cpp valid_name and discovered_adapters).
+var directories = map[string]struct {
+	extensions []string
+	nested     bool
+}{
+	"loras":  {[]string{".safetensors"}, true},
+	"models": {[]string{".gguf", ".rad", ".safetensors"}, false},
+}
+
+func loraName(name string) bool {
+	stem := strings.TrimSuffix(name, path.Ext(name))
+	if len(stem) > 200 || strings.Contains(stem, "..") || strings.Count(stem, "/") > 1 {
+		return false
+	}
+	for _, c := range stem {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("_-./ ()+,", c)) {
+			return false
+		}
+	}
+	return true
+}
+
+const (
+	running = 2
+	// kept bounds how many finished downloads stay listed.
+	kept       = 50
+	tempSuffix = ".studio-download"
+)
+
+type Server struct {
+	cfg      Config
+	roots    map[string]*os.Root
+	ctx      context.Context
+	slots    chan struct{}
+	workers  sync.WaitGroup
+	interval time.Duration
+	stall    time.Duration
+
+	mu        sync.Mutex
+	downloads map[string]*download
+}
+
+type download struct {
+	Download
+	source Source
+	cancel context.CancelFunc
+	// changed is closed and replaced whenever the download changes, waking its watchers.
+	changed chan struct{}
+}
+
+// New opens the directories and removes temp files a previous run left. Downloads stop when ctx
+// ends.
+func New(ctx context.Context, cfg Config) (*Server, error) {
+	s := &Server{cfg: cfg, roots: map[string]*os.Root{}, ctx: ctx, slots: make(chan struct{}, running),
+		interval: time.Second, stall: 2 * time.Minute, downloads: map[string]*download{}}
+	for name := range directories {
+		dir := cfg.Directories[name]
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return nil, err
+		}
+		s.roots[name] = root
+		err = fs.WalkDir(root.FS(), ".", func(p string, entry fs.DirEntry, err error) error {
+			if err == nil && entry.Type().IsRegular() && strings.HasSuffix(p, tempSuffix) {
+				err = root.Remove(p)
+			}
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
+}
+
+// Wait returns once every download has stopped.
+func (s *Server) Wait() { s.workers.Wait() }
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
+	mux.HandleFunc("GET /v1/files", s.list)
+	mux.HandleFunc("DELETE /v1/files/{directory}/{name...}", s.remove)
+	mux.HandleFunc("POST /v1/downloads", s.start)
+	mux.HandleFunc("GET /v1/downloads/{id}", s.get)
+	mux.HandleFunc("GET /v1/downloads/{id}/events", s.events)
+	mux.HandleFunc("DELETE /v1/downloads/{id}", s.cancel)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+		if r.URL.Path != "/health" && (!strings.EqualFold(scheme, "Bearer") ||
+			subtle.ConstantTimeCompare([]byte(token), []byte(s.cfg.Key)) != 1) {
+			problem(w, http.StatusUnauthorized, "Authorization required")
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func reply(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func problem(w http.ResponseWriter, status int, message string) {
+	reply(w, status, map[string]string{"error": message})
+}
+
+// checkName reports why a name can't be written in a directory, or nil.
+func checkName(directory, name string) error {
+	rules, ok := directories[directory]
+	switch {
+	case !ok:
+		return errors.New("choose the loras or models directory")
+	case len(name) > 512 || !filepath.IsLocal(name) || path.Clean(name) != name || strings.ContainsAny(name, "\\:\x00"):
+		return errors.New("name the file with a plain relative path")
+	case !rules.nested && strings.Contains(name, "/"):
+		return errors.New("models go at the top of the models directory")
+	}
+	for part := range strings.SplitSeq(name, "/") {
+		if strings.HasPrefix(part, ".") || len(part) > 255 {
+			return errors.New("file and folder names can't start with a dot or exceed 255 bytes")
+		}
+	}
+	if !slices.Contains(rules.extensions, path.Ext(name)) {
+		return errors.New(directory + " accepts " + strings.Join(rules.extensions, ", ") + " files")
+	}
+	if directory == "loras" && !loraName(name) {
+		return errors.New("LoRA names use letters, digits, spaces and _-.()+, at most one folder deep")
+	}
+	return nil
+}
+
+func (s *Server) path(directory, name string) string {
+	return filepath.Join(s.cfg.Directories[directory], filepath.FromSlash(name))
+}
+
+func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
+	listing := Listing{Files: []File{}, Downloads: []Download{}}
+	for _, directory := range slices.Sorted(func(yield func(string) bool) {
+		for name := range directories {
+			if !yield(name) {
+				return
+			}
+		}
+	}) {
+		root := s.roots[directory]
+		err := fs.WalkDir(root.FS(), ".", func(p string, entry fs.DirEntry, err error) error {
+			switch {
+			case err != nil:
+				return err
+			case p == ".":
+				return nil
+			case strings.HasPrefix(entry.Name(), "."):
+				if entry.IsDir() {
+					return fs.SkipDir
+				}
+				return nil
+			case entry.IsDir():
+				if !directories[directory].nested || strings.Contains(p, "/") {
+					return fs.SkipDir
+				}
+				return nil
+			case !entry.Type().IsRegular() || checkName(directory, p) != nil:
+				return nil
+			}
+			info, err := entry.Info()
+			if err != nil {
+				return err
+			}
+			listing.Files = append(listing.Files, File{Directory: directory, Name: p, Path: s.path(directory, p),
+				Size: info.Size(), Modified: info.ModTime().UnixMilli()})
+			return nil
+		})
+		if err != nil {
+			problem(w, http.StatusInternalServerError, "Could not list "+directory)
+			return
+		}
+	}
+	s.mu.Lock()
+	for _, d := range s.downloads {
+		listing.Downloads = append(listing.Downloads, d.Download)
+	}
+	s.mu.Unlock()
+	sort.Slice(listing.Downloads, func(i, j int) bool { return listing.Downloads[i].Started < listing.Downloads[j].Started })
+	reply(w, http.StatusOK, listing)
+}
+
+// busy reports whether a download in flight writes the file.
+func (s *Server) busy(directory, name string) bool {
+	for _, d := range s.downloads {
+		if d.Active() && d.Directory == directory && d.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) remove(w http.ResponseWriter, r *http.Request) {
+	directory, name := r.PathValue("directory"), r.PathValue("name")
+	if err := checkName(directory, name); err != nil {
+		problem(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.busy(directory, name) {
+		problem(w, http.StatusConflict, "The file is still downloading")
+		return
+	}
+	root := s.roots[directory]
+	info, err := root.Lstat(name)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		problem(w, http.StatusNotFound, "File not found")
+	case err != nil:
+		problem(w, http.StatusInternalServerError, "Could not read the file")
+	case !info.Mode().IsRegular():
+		problem(w, http.StatusBadRequest, "Only regular files can be removed")
+	default:
+		if err := root.Remove(name); err != nil {
+			problem(w, http.StatusInternalServerError, "Could not remove the file")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (s *Server) source(raw string) (Source, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil || u.Host == "" {
+		return Source{}, false
+	}
+	for _, source := range s.cfg.Sources {
+		if origin, err := url.Parse(source.Origin); err == nil && origin.Scheme == u.Scheme && origin.Host == u.Host {
+			return source, true
+		}
+	}
+	return Source{}, false
+}
+
+func (s *Server) start(w http.ResponseWriter, r *http.Request) {
+	var req Request
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&req) != nil {
+		problem(w, http.StatusBadRequest, "Invalid JSON request")
+		return
+	}
+	req.SHA256 = strings.ToLower(req.SHA256)
+	source, ok := s.source(req.URL)
+	if !ok {
+		problem(w, http.StatusBadRequest, "Download from Hugging Face or Civitai")
+		return
+	}
+	if err := checkName(req.Directory, req.Name); err != nil {
+		problem(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if req.SHA256 != "" && !isSHA256(req.SHA256) {
+		problem(w, http.StatusBadRequest, "Give the checksum as 64 hexadecimal digits")
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.roots[req.Directory].Lstat(req.Name); err == nil || s.busy(req.Directory, req.Name) {
+		problem(w, http.StatusConflict, "The file already exists or is downloading")
+		return
+	}
+	ctx, cancel := context.WithCancel(s.ctx)
+	d := &download{source: source, cancel: cancel, changed: make(chan struct{}), Download: Download{
+		ID: rand.Text(), URL: req.URL, Directory: req.Directory, Name: req.Name, Path: s.path(req.Directory, req.Name),
+		State: Queued, SHA256: req.SHA256, Started: time.Now().UnixMilli()}}
+	s.downloads[d.ID] = d
+	s.prune()
+	s.workers.Add(1)
+	go s.run(ctx, d)
+	reply(w, http.StatusAccepted, d.Download)
+}
+
+// prune forgets the oldest finished downloads beyond the kept number. Callers hold s.mu.
+func (s *Server) prune() {
+	var finished []*download
+	for _, d := range s.downloads {
+		if !d.Active() {
+			finished = append(finished, d)
+		}
+	}
+	sort.Slice(finished, func(i, j int) bool { return finished[i].Finished < finished[j].Finished })
+	for len(finished) > kept {
+		delete(s.downloads, finished[0].ID)
+		finished = finished[1:]
+	}
+}
+
+// update changes a download and wakes its watchers.
+func (s *Server) update(d *download, change func(*Download)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	change(&d.Download)
+	close(d.changed)
+	d.changed = make(chan struct{})
+}
+
+func (s *Server) lookup(w http.ResponseWriter, r *http.Request) (*download, bool) {
+	s.mu.Lock()
+	d, ok := s.downloads[r.PathValue("id")]
+	s.mu.Unlock()
+	if !ok {
+		problem(w, http.StatusNotFound, "Download not found")
+	}
+	return d, ok
+}
+
+func (s *Server) snapshot(d *download) (Download, chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return d.Download, d.changed
+}
+
+func (s *Server) get(w http.ResponseWriter, r *http.Request) {
+	if d, ok := s.lookup(w, r); ok {
+		current, _ := s.snapshot(d)
+		reply(w, http.StatusOK, current)
+	}
+}
+
+// events streams a download's state as JSON lines until it finishes.
+func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.lookup(w, r)
+	if !ok {
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.Header().Set("Cache-Control", "no-store")
+	flusher, _ := w.(http.Flusher)
+	encoder := json.NewEncoder(w)
+	for {
+		current, changed := s.snapshot(d)
+		if encoder.Encode(current) != nil {
+			return
+		}
+		if flusher != nil {
+			flusher.Flush()
+		}
+		if !current.Active() {
+			return
+		}
+		select {
+		case <-changed:
+		case <-r.Context().Done():
+			return
+		}
+	}
+}
+
+func (s *Server) cancel(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.lookup(w, r)
+	if !ok {
+		return
+	}
+	s.mu.Lock()
+	current := d.Download
+	if !current.Active() {
+		delete(s.downloads, d.ID)
+	}
+	s.mu.Unlock()
+	if current.Active() {
+		d.cancel()
+		// The worker records the cancellation once it has removed its temp file.
+		<-s.ended(d)
+		current, _ = s.snapshot(d)
+	}
+	reply(w, http.StatusOK, current)
+}
+
+// ended closes once a download has finished.
+func (s *Server) ended(d *download) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			current, changed := s.snapshot(d)
+			if !current.Active() {
+				return
+			}
+			<-changed
+		}
+	}()
+	return done
+}
