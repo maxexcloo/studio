@@ -73,8 +73,7 @@ func (s *service) start(w http.ResponseWriter, r *http.Request, a store.Account)
 		s.Publish(a.ID, "message", map[string]any{"conversationId": c.ID, "message": m})
 	}
 	s.wg.Go(func() {
-		work, cancel := context.WithTimeout(s.Context, 3*time.Minute)
-		defer cancel()
+		work := radiance.WithLoading(s.Context, radiance.Loading(r.Context()))
 		last, err := s.turn(work, a.ID, c, model.Capabilities.Tools, form.AllowGeneration)
 		s.finish(work, a, c, last, err)
 	})

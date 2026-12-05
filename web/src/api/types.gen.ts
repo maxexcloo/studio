@@ -2217,6 +2217,7 @@ export interface StudioEventMap {
   "media.synced": { "ids": Array<number> | null; };
   "media.updated": StoreMedia;
   "media.verdict": StoreMedia;
+  "model.loading": { "model": string; };
   "model.policy.changed": { "accountId": number; "groupId": string; };
   "preferences.changed": StorePreferences;
   "prompt.changed": StorePromptRecord;
