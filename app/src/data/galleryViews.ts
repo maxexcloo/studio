@@ -4,35 +4,79 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, queries } from "studio-web";
 import type { StoreGalleryFilterInput, StoreView } from "studio-web/types";
 
-import { type GalleryState, initialGallery, type View } from "./gallery";
+import { type GalleryState, initialGallery, type Sort, type View } from "@/state/gallery";
 
-/** The stored filter for the gallery's current choices. */
+const VIEW_FILTERS: Partial<Record<View, StoreGalleryFilterInput>> = {
+  comparisons: { comparison: "compared" },
+  image: { kind: "image" },
+  review: { review: "pending" },
+  trash: { trash: true },
+  uploads: { source: "upload" },
+  video: { kind: "video" },
+};
+
+const SORTS: Sort[] = ["disliked", "liked", "oldest", "random", "variety"];
+const list = (values: string[]) => (values.length ? values : undefined);
+
+/** The stored filter for the gallery's current choices; the date scrubber's place is not kept. */
 export function storedFilter(state: GalleryState): StoreGalleryFilterInput {
-  return {
-    ...(state.view === "image" || state.view === "video" ? { kind: state.view } : {}),
-    ...(state.view === "trash" ? { trash: true } : {}),
-    ...(state.query.trim() ? { q: state.query.trim() } : {}),
-    ...(state.rating !== "all" ? { verdict: state.rating } : {}),
-    ...(state.newest ? {} : { sort: "oldest" }),
-    ...(state.set ? { set: state.set } : {}),
-    ...(state.collection ? { collection: state.collection } : {}),
+  const filter: StoreGalleryFilterInput = {
+    ...VIEW_FILTERS[state.view],
+    aspects: list(state.aspects),
+    loras: list(state.loras),
+    models: list(state.models),
+    origins: list(state.origins),
+    sizes: list(state.sizes),
+    tags: list(state.tags),
   };
+  if (state.collection) filter.collection = state.collection;
+  if (state.comparison && state.view !== "comparisons") filter.comparison = state.comparison;
+  if (state.favourite) filter.favourite = true;
+  if (state.originals) filter.originals = true;
+  if (state.unviewed) filter.viewed = false;
+  if (state.query.trim()) filter.q = state.query.trim();
+  if (state.rating !== "all") filter.verdict = state.rating;
+  if (state.sort !== "newest") filter.sort = state.sort;
+  if (state.set) filter.set = state.set;
+  return Object.fromEntries(
+    Object.entries(filter).filter(([, value]) => value !== undefined),
+  ) as StoreGalleryFilterInput;
 }
 
-/** A saved view's filter as gallery choices; filters the gallery has no control for are dropped. */
+function viewOf(filter: StoreGalleryFilterInput): View {
+  if (filter.trash) return "trash";
+  if (filter.source === "upload") return "uploads";
+  if (filter.review === "pending") return "review";
+  if (filter.kind === "image" || filter.kind === "video") return filter.kind;
+  return filter.comparison === "compared" ? "comparisons" : "all";
+}
+
+/** A saved view's filter as gallery choices. */
 export function stateOf(view: StoreView): GalleryState {
   const filter = (view.filters ?? {}) as StoreGalleryFilterInput;
-  const kind: View = filter.kind === "image" || filter.kind === "video" ? filter.kind : "all";
-  const rating = filter.verdict === "like" || filter.verdict === "dislike" ? filter.verdict : "all";
+  const shown = viewOf(filter);
+  const comparison = filter.comparison === "compared" || filter.comparison === "standalone";
   return {
     ...initialGallery,
+    aspects: filter.aspects ?? [],
     ...(filter.collection ? { collection: filter.collection } : {}),
-    newest: filter.sort !== "oldest",
+    ...(comparison && shown !== "comparisons"
+      ? { comparison: filter.comparison as "compared" | "standalone" }
+      : {}),
+    favourite: filter.favourite === true,
+    loras: filter.loras ?? [],
+    models: filter.models ?? [],
+    origins: filter.origins ?? [],
+    originals: filter.originals === true,
     query: filter.q ?? "",
-    rating,
+    rating: filter.verdict === "like" || filter.verdict === "dislike" ? filter.verdict : "all",
     saved: view.id,
     ...(filter.set ? { set: filter.set } : {}),
-    view: filter.trash ? "trash" : kind,
+    sizes: filter.sizes ?? [],
+    sort: SORTS.find((sort) => sort === filter.sort) ?? "newest",
+    tags: filter.tags ?? [],
+    unviewed: filter.viewed === false,
+    view: shown,
   };
 }
 

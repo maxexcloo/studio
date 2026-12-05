@@ -1,9 +1,9 @@
 import type { StoreGalleryFilterInput } from "studio-web/types";
 
-import { type GalleryState, initialGallery } from "@/data/gallery";
 // Gallery's view select: saved views and collections after the built-in views, the actions that
 // save, rename and delete them, and Add to Collection for a selection.
 import { stateOf, storedFilter, useGalleryLists } from "@/data/galleryViews";
+import { type GalleryState, initialGallery } from "@/state/gallery";
 import { confirm, prompt } from "@/ui/feedback";
 import type { Action } from "@/ui/types";
 

@@ -1,7 +1,7 @@
-// Studio's media as screens show it: file and thumbnail paths, ratings, labels and day sections.
+// Studio's media as screens show it: file and thumbnail paths, ratings, labels and days.
 import type { StoreMedia } from "studio-web/types";
 
-import type { GridSection, Rating, TileMedia, ViewerItem } from "@/ui/types";
+import type { Rating, TileMedia, ViewerItem } from "@/ui/types";
 
 export type MediaItem = StoreMedia;
 
@@ -61,18 +61,6 @@ export const timeLabel = (time: number) => {
   const hours = date.getHours();
   return `${hours % 12 || 12}:${String(date.getMinutes()).padStart(2, "0")} ${hours < 12 ? "am" : "pm"}`;
 };
-
-/** Items grouped by the day they were made, in the order given. */
-export function byDay(list: MediaItem[]) {
-  const days: GridSection<MediaItem>[] = [];
-  for (const item of list) {
-    const title = dayLabel(item.createdAt);
-    const last = days.at(-1);
-    if (last?.title === title) last.items.push(item);
-    else days.push({ items: [item], key: title, title });
-  }
-  return days;
-}
 
 /** "Image", "3 Videos" or "2 Items", for confirmations such as "Delete 3 Images". */
 export function noun(items: MediaItem[]) {

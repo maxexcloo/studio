@@ -8,6 +8,7 @@ import type { JSONValue } from "studio-web/types";
 import { savePreset as save, useAccess } from "@/data/compose";
 import type { MediaItem } from "@/data/media";
 import { useViewerWrites } from "@/data/viewer";
+import { viewerParams } from "@/data/viewerFilter";
 import { notify, prompt, tap } from "@/ui/feedback";
 import type { Action } from "@/ui/types";
 
@@ -40,7 +41,7 @@ export function useDiscover(writer: string | undefined, onQueued?: () => void) {
     const first = found?.items?.[0];
     if (!first) return notify("Nothing similar yet.", "warning");
     router.push({
-      params: { id: String(first.id), similar: String(item.id) },
+      params: viewerParams(first.id, { similar: String(item.id) }),
       pathname: "/viewer/[id]",
     });
   };

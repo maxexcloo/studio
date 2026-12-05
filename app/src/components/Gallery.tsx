@@ -1,26 +1,40 @@
-// Gallery: every piece by day, with Images, Videos, Sets and Trash as views inside it, search,
-// rating filters, density and Photos-style selection.
-import { useState } from "react";
+// Gallery: every piece by day, with views (Images, Videos, Uploads, Review, Comparisons, Sets and
+// Trash), search, filters with counts, every order, a date scrubber, Similar, failed runs among
+// the media, and Photos-style selection.
+import { useIsFocused } from "expo-router";
 import { StyleSheet } from "react-native";
 import { useMediaList } from "studio-web";
 
 import { useMediaActions } from "@/actions";
+import {
+  dateMenu,
+  filterMenu,
+  similarAction,
+  sortLabel,
+  sortMenu,
+  strictnessMenu,
+} from "@/components/galleryFilters";
 import { importMenu } from "@/components/galleryImport";
+import { useGalleryKeys } from "@/components/galleryKeys";
+import { useGallerySelection } from "@/components/gallerySelection";
 import { useGalleryViews } from "@/components/galleryViews";
+import { reportOutcomes } from "@/components/outcomes";
 import { PromptDock } from "@/components/PromptDock";
 import { SetTile } from "@/components/SetTile";
-import {
-  filterOf,
-  type GalleryState,
-  initialGallery,
-  type RatingFilter,
-  useCount,
-  useSets,
-  type View,
-  viewerParams,
-} from "@/data/gallery";
-import { byDay, type MediaItem, ratingOf, tileOf, timeLabel } from "@/data/media";
+import { byDate, filterOf, useSets, useTimeline } from "@/data/gallery";
+import { type Entry, entriesOf, sectionsOf } from "@/data/galleryEntries";
+import { ratingOf, tileOf, timeLabel } from "@/data/media";
+import { useFailedJobs, useQueue } from "@/data/queue";
 import { useSettled } from "@/data/settled";
+import { viewerParams } from "@/data/viewerFilter";
+import {
+  changeGallery,
+  filterCount,
+  type GalleryState,
+  galleryStore,
+  initialGallery,
+  type View,
+} from "@/state/gallery";
 import { Empty } from "@/ui/Empty";
 import { Loading } from "@/ui/Loading";
 import { MediaGrid } from "@/ui/MediaGrid";
@@ -33,100 +47,73 @@ const VIEWS: [View, string, IconName][] = [
   ["all", "Gallery", "gallery"],
   ["image", "Images", "image"],
   ["video", "Videos", "video"],
+  ["uploads", "Uploads", "upload"],
+  ["review", "Review", "flag"],
+  ["comparisons", "Comparisons", "compare"],
   ["sets", "Sets", "compare"],
   ["trash", "Trash", "trash"],
 ];
-const RATINGS: [RatingFilter, string][] = [
-  ["all", "Any Rating"],
-  ["like", "Liked"],
-  ["dislike", "Disliked"],
-];
 const NOUNS: Record<View, string> = {
   all: "Items",
+  comparisons: "Items",
   image: "Images",
+  review: "Items",
   sets: "Sets",
   trash: "Items",
+  uploads: "Uploads",
   video: "Videos",
 };
+
+/** Failed runs show only in the plain views, since no filter applies to them. */
+const showsFailed = (state: GalleryState) =>
+  (state.view === "all" || state.view === "image" || state.view === "video") &&
+  !state.collection &&
+  !state.set &&
+  !state.query.trim() &&
+  filterCount(state) === 0 &&
+  byDate(state);
 
 export default function Gallery() {
   const density = useDensity();
   const actions = useMediaActions();
-  const [state, setState] = useState<GalleryState>(initialGallery);
+  const { retry } = useQueue();
+  const state = galleryStore.useValue();
   const query = useSettled(state.query);
   const filter = filterOf({ ...state, query });
   const showSets = state.view === "sets" && !state.set;
   // Sets and the media list each load only while shown.
   const list = useMediaList(filter, { enabled: !showSets });
   const sets = useSets(showSets);
-  const total = useCount(filter, !showSets);
-  const [selected, setSelected] = useState<ReadonlySet<number> | null>(null);
-  /** Any change leaves a saved view, whose filter it no longer matches. */
-  const change = (next: Partial<GalleryState>) => {
-    setSelected(null);
-    setState((previous) => ({ ...previous, saved: undefined, ...next }));
-  };
-  const views = useGalleryViews(state, (next) => {
-    setSelected(null);
-    setState(next);
+  const timeline = useTimeline(filter, !showSets && !state.similar);
+  const failedRuns = useFailedJobs().jobs.filter(
+    (job) => state.view === "all" || job.kind === state.view,
+  );
+  const entries = entriesOf(list.items, showsFailed(state) ? failedRuns : [], {
+    complete: !list.hasNextPage,
+    oldest: state.sort === "oldest",
   });
+  const change = changeGallery;
+  const views = useGalleryViews(state, galleryStore.set);
   const trash = state.view === "trash";
+  const selection = useGallerySelection({
+    actions,
+    addToCollection: views.addToCollection,
+    entries,
+    scope: JSON.stringify(filter),
+    trash,
+  });
+  useGalleryKeys({
+    active: useIsFocused() && !showSets,
+    onEscape: selection.selected ? selection.end : undefined,
+    onSelectAll: selection.selectAll,
+  });
   const noun = NOUNS[state.view];
   const filtered =
-    state.query !== "" || state.rating !== "all" || state.view !== "all" || !!state.collection;
-
-  const toggle = (id: number) =>
-    setSelected((previous) => {
-      const next = new Set(previous);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
-  const picked = list.items.filter((item) => selected?.has(item.id));
-  const done = () => setSelected(null);
-  const selectionActions: Action[] = trash
-    ? [
-        {
-          icon: "undo",
-          key: "restore",
-          onPress: () => actions.restoreAll(picked, done),
-          title: "Restore",
-        },
-        {
-          destructive: true,
-          icon: "trash",
-          key: "purge",
-          onPress: () => void actions.purge(picked, done),
-          title: "Delete",
-        },
-      ]
-    : [
-        {
-          icon: "like",
-          key: "like",
-          onPress: () => (actions.rateAll(picked, "like"), done()),
-          title: "Like",
-        },
-        {
-          icon: "dislike",
-          key: "dislike",
-          onPress: () => (actions.rateAll(picked, "dislike"), done()),
-          title: "Dislike",
-        },
-        {
-          icon: "reference",
-          key: "reference",
-          onPress: () => (actions.reference(picked), done()),
-          title: "Use as Reference",
-        },
-        views.addToCollection(Array.from(selected ?? []), done),
-        {
-          destructive: true,
-          icon: "trash",
-          key: "delete",
-          onPress: () => void actions.remove(picked, done),
-          title: "Delete",
-        },
-      ];
+    state.query !== "" ||
+    filterCount(state) > 0 ||
+    state.view !== "all" ||
+    !!state.collection ||
+    !!state.similar;
 
   const source = showSets ? sets : list;
   const empty = source.isPending ? (
@@ -135,7 +122,7 @@ export default function Gallery() {
     <Empty
       action={{ key: "retry", onPress: () => void source.refetch(), title: "Retry" }}
       failed
-      title={`Could not load ${noun.toLowerCase()}.`}
+      title={state.similar ? source.error.message : `Could not load ${noun.toLowerCase()}.`}
     />
   ) : (
     <Empty
@@ -148,50 +135,44 @@ export default function Gallery() {
       title={`No ${noun.toLowerCase()}.`}
     />
   );
-  const count = showSets
-    ? `${sets.items.length}${sets.hasNextPage ? "+" : ""} Sets`
-    : total === undefined
+  const total = source.isError
+    ? undefined
+    : state.similar
+      ? list.items.length + (list.hasNextPage ? 1 : 0)
+      : showSets
+        ? sets.items.length
+        : timeline.total;
+  const count =
+    total === undefined
       ? undefined
-      : `${total} ${total === 1 ? noun.replace(/s$/, "") : noun}`;
+      : `${total}${(showSets ? sets : list).hasNextPage && (showSets || state.similar) ? "+" : ""} ${
+          showSets ? "Sets" : total === 1 ? noun.replace(/s$/, "") : noun
+        }`;
   const more = () => {
     if (source.hasNextPage && !source.isFetchingNextPage) void source.fetchNextPage();
   };
 
+  const closeSimilar: Action = {
+    icon: "close",
+    key: "close-similar",
+    onPress: () => change({ similar: undefined }),
+    title: "Show All",
+  };
   const toolbar = (
     <Toolbar
-      actions={
-        showSets
-          ? []
-          : [
-              {
-                icon: "select" as const,
-                key: "select",
-                onPress: () => setSelected(new Set()),
-                title: "Select",
-              },
-            ]
-      }
+      actions={state.similar ? [closeSimilar] : []}
       count={count}
-      menus={[importMenu]}
       density={density}
-      filter={{
-        actions: [
-          ...RATINGS.map(([value, title]) => ({
-            key: value,
-            onPress: () => change({ rating: value }),
-            selected: state.rating === value,
-            title,
-          })),
-          {
-            icon: "sort",
-            key: "sort",
-            onPress: () => change({ newest: !state.newest }),
-            title: state.newest ? "Oldest First" : "Newest First",
-          },
-        ],
-        icon: "filter",
-        label: "Filter",
-      }}
+      filter={showSets ? undefined : filterMenu(state)}
+      menus={[
+        ...(showSets || state.similar ? [] : [sortMenu(state)]),
+        ...(!showSets && byDate(state) && timeline.months.length > 1
+          ? [dateMenu(state, timeline.months)]
+          : []),
+        ...(state.similar ? [strictnessMenu(state.similar)] : []),
+        ...(showSets ? [] : [selection.selectMenu]),
+        importMenu,
+      ]}
       search={{
         onChange: (text) => change({ query: text }),
         placeholder: "Search",
@@ -201,18 +182,21 @@ export default function Gallery() {
         label: "View",
         onChange: (value) =>
           views.choose(value) ||
-          change({ collection: undefined, set: undefined, view: value as View }),
+          change({
+            collection: undefined,
+            set: undefined,
+            similar: undefined,
+            view: value as View,
+          }),
         options: [
           ...VIEWS.map(([value, label, icon]) => ({ icon, label, value })),
           ...views.options,
         ],
         value: views.value,
       }}
-      selection={
-        selected ? { actions: selectionActions, count: selected.size, onCancel: done } : undefined
-      }
+      selection={selection.selection}
       space="gallery"
-      title={state.set ? "Set" : undefined}
+      title={state.set ? "Set" : state.similar ? "Similar" : undefined}
       viewActions={views.viewActions}
     />
   );
@@ -237,35 +221,69 @@ export default function Gallery() {
       />
     );
 
+  const pick = (entry: Entry) =>
+    selection.selected
+      ? {
+          onToggle: () => selection.toggle(entry.key),
+          selected: selection.selected.has(entry.key),
+        }
+      : undefined;
+  const retryRun = (id: number) =>
+    retry.mutate([id], { onSuccess: (outcomes) => void reportOutcomes(outcomes, 1, "retried") });
+
   return (
     <>
-      <MediaGrid<MediaItem>
+      <MediaGrid<Entry>
         columns={density.value}
         empty={empty}
         header={toolbar}
-        keyOf={(item) => String(item.id)}
+        keyOf={(entry) => entry.key}
         onColumnsChange={density.onChange}
         onEndReached={more}
-        renderItem={(item) => (
-          <MediaTile
-            actions={actions.mediaActions(item)}
-            badge={timeLabel(item.createdAt)}
-            href={{ params: viewerParams(item.id, filter), pathname: "/viewer/[id]" }}
-            media={tileOf(item)}
-            onRate={trash ? undefined : (value) => actions.rate(item, value)}
-            rating={ratingOf(item)}
-            selection={
-              selected
-                ? { onToggle: () => toggle(item.id), selected: selected.has(item.id) }
-                : undefined
-            }
-            style={StyleSheet.absoluteFill}
-            zoom={String(item.id)}
-          />
+        renderItem={(entry) =>
+          entry.type === "failed" ? (
+            <MediaTile
+              actions={[
+                {
+                  icon: "retry",
+                  key: "retry",
+                  onPress: () => retryRun(entry.job.id),
+                  title: "Retry",
+                },
+              ]}
+              badge={timeLabel(entry.createdAt)}
+              selection={pick(entry)}
+              status={{
+                failed: true,
+                label: entry.job.error || "Generation failed",
+                onRetry: () => retryRun(entry.job.id),
+              }}
+              style={StyleSheet.absoluteFill}
+            />
+          ) : (
+            <MediaTile
+              actions={[
+                ...actions.mediaActions(entry.item),
+                ...(trash ? [] : [similarAction(entry.item.id)]),
+              ]}
+              badge={timeLabel(entry.createdAt)}
+              href={{ params: viewerParams(entry.item.id, filter), pathname: "/viewer/[id]" }}
+              media={tileOf(entry.item)}
+              onRate={trash ? undefined : (value) => actions.rate(entry.item, value)}
+              rating={ratingOf(entry.item)}
+              selection={pick(entry)}
+              style={StyleSheet.absoluteFill}
+              zoom={String(entry.item.id)}
+            />
+          )
+        }
+        sections={sectionsOf(
+          entries,
+          byDate(state),
+          state.similar ? "Similar Items" : sortLabel(state.sort),
         )}
-        sections={byDay(list.items)}
       />
-      {!selected && <PromptDock />}
+      {!selection.selected && <PromptDock />}
     </>
   );
 }
