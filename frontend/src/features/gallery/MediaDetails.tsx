@@ -8,6 +8,7 @@ import { CopyDetail, DetailSection, DetailTable, DetailText } from "../../ui/Det
 import { useProfiles } from "../generation/composer/models";
 import { Caption, LineageFlow, PartLabel, ReferenceLink } from "./MediaDetailsParts";
 import {
+  changesFrom,
   lorasOf,
   modelName,
   outputRows,
@@ -79,7 +80,14 @@ export function MediaDetails({
       {(flow || item.setId || item.originDetail) && (
         <DetailSection title="Lineage">
           <Stack gap="sm">
-            {flow && <LineageFlow item={item} versions={versions} open={open} />}
+            {flow && (
+              <LineageFlow
+                item={item}
+                versions={versions}
+                changes={(source) => changesFrom(source, item, profiles)}
+                open={open}
+              />
+            )}
             {item.setId && (
               <Anchor
                 component={Link}

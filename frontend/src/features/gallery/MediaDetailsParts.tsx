@@ -1,4 +1,4 @@
-import { Anchor, Badge, Group, Image, Text, Tooltip, UnstyledButton } from "@mantine/core";
+import { Anchor, Badge, Group, Image, Stack, Text, Tooltip, UnstyledButton } from "@mantine/core";
 import { type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { StoreMedia } from "studio-web/types";
@@ -152,16 +152,20 @@ function RelatedLink({
 export function LineageFlow({
   item,
   versions,
+  changes,
   open,
 }: {
   item: StoreMedia;
   versions: StoreMedia[];
+  /** What this result changed from the one it was made from. */
+  changes: (source: StoreMedia) => string[];
   open?: (item: StoreMedia) => void;
 }) {
   const source = versions.find(({ id }) => id === item.parentId);
   const original =
     versions[0]?.id !== item.id && versions[0]?.id !== source?.id ? versions[0] : undefined;
   const children = versions.filter(({ parentId }) => parentId === item.id);
+  const changed = source ? changes(source) : [];
   return (
     <ol className={classes.flow}>
       {original && (
@@ -192,6 +196,18 @@ export function LineageFlow({
             </span>
           </li>
         )
+      )}
+      {!!changed.length && (
+        <li data-gap>
+          <Stack gap={2}>
+            <PartLabel>Changes From Source</PartLabel>
+            {changed.map((line) => (
+              <Text key={line} size="xs" c="dimmed">
+                {line}
+              </Text>
+            ))}
+          </Stack>
+        </li>
       )}
       <li className={classes.step} data-current>
         <span className={classes.marker} />
