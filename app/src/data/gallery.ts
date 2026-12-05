@@ -93,21 +93,6 @@ export function useSets() {
   return { ...sets, items: (sets.data?.pages ?? []).flatMap((page) => page.items ?? []) };
 }
 
-/** A set's newest item, as its cover; the set list itself names no media. */
-export function useSetCover(set: string) {
-  return useQuery({
-    queryFn: async ({ signal }) => {
-      const page = await api.request("GET /api/sets/{set}/media", {
-        params: { set },
-        query: { limit: "1" },
-        signal,
-      });
-      return page.items?.[0] ?? null;
-    },
-    queryKey: ["sets", set, "cover"],
-  });
-}
-
 /** Uploads picked files and returns the names Studio could not import. */
 export async function importFiles(assets: ImagePickerAsset[]) {
   const form = new FormData();
