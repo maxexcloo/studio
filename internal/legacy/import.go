@@ -113,12 +113,17 @@ type pendingItem struct {
 }
 
 // Run imports a stopped legacy installation or a snapshot into the Studio data directory
-// to, copying its media into Studio's storage. With dry, it only reads and reports.
+// to, copying its media into Studio's storage. With dry, it only reads and reports, and
+// snapshots the database under TMPDIR.
 func Run(ctx context.Context, from, to string, dry bool, progress io.Writer) (Stats, error) {
 	if dry {
-		return run(ctx, options{from: from, progress: progress})
+		return run(ctx, options{from: from, scratch: os.TempDir(), progress: progress})
 	}
 	if err := differentTarget(from, to); err != nil {
+		return Stats{}, err
+	}
+	scratch, err := snapshotDir(to)
+	if err != nil {
 		return Stats{}, err
 	}
 	db, err := store.Open(ctx, filepath.Join(to, database))
@@ -130,7 +135,7 @@ func Run(ctx context.Context, from, to string, dry bool, progress io.Writer) (St
 	if err != nil {
 		return Stats{}, err
 	}
-	return run(ctx, options{from: from, db: db, files: files, copy: true, progress: progress})
+	return run(ctx, options{from: from, scratch: scratch, db: db, files: files, copy: true, progress: progress})
 }
 
 type options struct {

@@ -22,8 +22,8 @@ type source struct {
 	scratch   string
 }
 
-// openSource snapshots the legacy database into a scratch directory under scratch (or
-// TMPDIR when empty) because the legacy app may still be writing it.
+// openSource snapshots the legacy database into a new folder under scratch because the
+// legacy app may still be writing it.
 func openSource(ctx context.Context, dir, scratch string) (_ *source, err error) {
 	absolute, err := filepath.Abs(dir)
 	if err != nil {
@@ -91,7 +91,15 @@ func openSource(ctx context.Context, dir, scratch string) (_ *source, err error)
 const (
 	database         = "studio.sqlite"
 	snapshotAttempts = 5
+	snapshots        = ".legacy-snapshots"
 )
+
+// snapshotDir returns the folder for database snapshots in a Studio data directory, as
+// the runtime image has no /tmp.
+func snapshotDir(dataDir string) (string, error) {
+	dir := filepath.Join(dataDir, snapshots)
+	return dir, os.MkdirAll(dir, 0o700)
+}
 
 // snapshot copies the database and then its WAL. A checkpoint during the copy only
 // rewrites pages the copied WAL still holds; a WAL reset or a rewritten database header

@@ -64,6 +64,10 @@ func (s *Syncer) Start() bool {
 
 // Run syncs at once and then each interval after the last sync finishes.
 func (s *Syncer) Run(ctx context.Context) {
+	// Snapshots left by a crash; each pass removes its own.
+	if err := os.RemoveAll(filepath.Join(s.dataDir, snapshots)); err != nil {
+		slog.Warn("Remove legacy snapshots", "error", err)
+	}
 	timer := time.NewTimer(0)
 	defer timer.Stop()
 	for {
@@ -120,14 +124,10 @@ func (s *Syncer) sync(ctx context.Context) (Stats, error) {
 	if err := differentTarget(s.source, s.dataDir); err != nil {
 		return Stats{}, err
 	}
-	scratch := filepath.Join(s.dataDir, ".legacy-snapshots")
-	if err := os.RemoveAll(scratch); err != nil {
+	scratch, err := snapshotDir(s.dataDir)
+	if err != nil {
 		return Stats{}, err
 	}
-	if err := os.Mkdir(scratch, 0o700); err != nil {
-		return Stats{}, err
-	}
-	defer os.RemoveAll(scratch)
 	return run(ctx, options{from: s.source, scratch: scratch, db: s.db, files: s.files, progress: progressLog{}})
 }
 
