@@ -1,13 +1,22 @@
 import { patch } from "../../cache/lists.ts";
+import { keys } from "../../cache/queries.ts";
 import { definePlugin } from "../define.ts";
 import { dreamKeys, type DreamState } from "./queries.ts";
 
 export default definePlugin({
   events: {
     // A card change moves its jobs, media and the pending and ready counts together.
-    "dream.card": (_card, client) => {
+    "dream.card": (card, client) => {
       void client.invalidateQueries({ queryKey: dreamKeys.cards });
       void client.invalidateQueries({ queryKey: dreamKeys.state });
+      // Keeping or withdrawing a verdict adds media to or removes it from the gallery.
+      const changed = [
+        ...("galleryAdded" in card ? (card.galleryAdded ?? []) : []),
+        ...("galleryRemoved" in card ? (card.galleryRemoved ?? []) : []),
+      ];
+      if (changed.length === 0) return;
+      void client.invalidateQueries({ queryKey: keys.mediaLists });
+      for (const id of changed) void client.invalidateQueries({ queryKey: keys.item(id) });
     },
     "dream.quota": ({ kind, quota }, client) => {
       if (kind === "image" || kind === "video") {
