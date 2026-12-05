@@ -1,71 +1,19 @@
-[env]
-_.path = ["node_modules/.bin"]
-
 [tools]
-ffmpeg = "latest"
+go = "latest"
 
 # Development
 [tasks.build]
-run = "npm run build"
+run = "npm --prefix web run build && go build -trimpath -o studio ./cmd/studio"
 
 [tasks.check]
-depends = ["check:app", "check:python", "check:shell", "test:python"]
-
-[tasks."check:app"]
-depends = ["check:static", "test"]
-
-[tasks."check:static"]
-depends = [
-  "check:actions",
-  "check:apostrophes",
-  "check:mise",
-  "check:oxfmt",
-  "check:oxlint",
-  "check:typescript",
-  "check:updates",
-  "check:whitespace",
-]
-
-# Copy uses straight apostrophes.
-[tasks."check:apostrophes"]
-run = "! git grep -n '’' -- backend frontend/src shared"
-
-[tasks."check:oxlint"]
-run = "oxlint --deny-warnings"
-
-[tasks.dev]
-run = "node dev.ts"
-
-[tasks."dev:demo"]
-run = "node dev.ts --demo"
-
-[tasks.test]
 run = '''
-node --test --test-timeout=60000 ${STUDIO_TEST_SHARD:+--test-shard="$STUDIO_TEST_SHARD"} 'backend/**/*.test.ts' 'frontend/**/*.test.ts' 'shared/**/*.test.ts'
+go run ./cmd/studiocontract -check
+go vet ./...
+go test ./...
+npm --prefix web run check
+npm --prefix web test
 '''
-
-[tasks."test:browser"]
-run = "playwright test"
-
-# Native bridge checks live with each custom node, outside tests/.
-[tasks."test:python"]
-depends = ["test:python:upscale", "test:python:worker"]
-
-[tasks."test:python:upscale"]
-run = "PYTHONPATH=worker python -B -m unittest discover -s worker/upscale -p 'test_*.py'"
-
-[tasks."test:python:worker"]
-run = "PYTHONPATH=worker/comfyui python -B -m unittest discover -s worker/comfyui/studio_worker -p 'test_*.py'"
-
-# Scripts
-# Signs agent-browser in to live Studio and LibreChat as the Git user, through kubectl exec.
-[tasks."browser-sign-in"]
-run = "node backend/commands/browser-sign-in.ts"
-
-# Replays the prompt assistant evals through live Bifrost on demand, never in CI; --record refreshes the fixtures.
-[tasks."eval:assistant"]
-run = "node backend/commands/assistant-eval.ts"
 
 # Setup
 [tasks.setup]
-run = "npm ci --no-audit --no-fund"
+run = "npm --prefix web ci --no-audit --no-fund"

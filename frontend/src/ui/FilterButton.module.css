@@ -1,9 +1,0 @@
-.button {
-  flex-shrink: 0;
-  font-weight: 500;
-}
-
-.button.icon {
-  width: var(--button-height);
-  padding-inline: 0;
-}
