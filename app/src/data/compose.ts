@@ -31,12 +31,18 @@ const keys = {
   references: ["compose", "references"],
 };
 
-export function useLoras(model: string | undefined) {
+/** The LoRAs Radiance offers a model, and whether that list has arrived (ready). */
+export function useLoraList(model: string | undefined) {
   const { loras } = useAccess();
   const list = useQuery({ ...libraryQueries.loras(model ?? ""), enabled: loras && Boolean(model) });
   const data = object(list.data ?? null).data;
-  return Array.isArray(data) ? data.map((each) => String(object(each).id)).filter(Boolean) : [];
+  const ids = Array.isArray(data)
+    ? data.map((each) => String(object(each).id)).filter(Boolean)
+    : [];
+  return { ids, ready: list.isSuccess };
 }
+
+export const useLoras = (model: string | undefined) => useLoraList(model).ids;
 
 export function useReferences() {
   const client = useQueryClient();

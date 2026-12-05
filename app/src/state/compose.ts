@@ -87,10 +87,13 @@ export function profileFor(state: Compose, profiles: Profile[]) {
   );
 }
 
-/** Switches model, keeping the prompt and what the new model also takes. */
+/**
+ * Switches model, keeping the prompt and what the new model also takes. LoRAs stay until the new
+ * model's list arrives; the composer then drops those it doesn't offer (`keepLoras`).
+ */
 export function setModel(profile: Profile) {
   const { settings } = store.get();
-  const { loras: _loras, referenceIds = [], sampler, ...rest } = settings;
+  const { referenceIds = [], sampler, ...rest } = settings;
   update({
     compare: store.get().compare.filter((id) => id !== profile.id),
     kind: profile.kind,
@@ -136,6 +139,19 @@ export function toggleLora(name: string) {
 }
 
 export const setLoras = (loras: Lora[]) => setSettings({ loras });
+
+/** Drops the chosen LoRAs a model doesn't offer and returns their names, keeping any preset. */
+export function keepLoras(offered: string[]) {
+  const { preset, settings } = store.get();
+  const chosen = settings.loras ?? [];
+  const removed = chosen.filter((lora) => !offered.includes(lora.name)).map((lora) => lora.name);
+  if (removed.length)
+    update({
+      preset,
+      settings: { ...settings, loras: chosen.filter((lora) => offered.includes(lora.name)) },
+    });
+  return removed;
+}
 
 export function addReference(id: number, slots: number) {
   const ids = store.get().settings.referenceIds ?? [];

@@ -2,7 +2,7 @@
 // on demand its chips (model, references, LoRAs, size and count) and Options, which holds Compare,
 // Presets and the rest.
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, useMediaList, useSubmitJob } from "studio-web";
 
 import {
@@ -10,7 +10,7 @@ import {
   useAccess,
   useBlocker,
   useEstimate,
-  useLoras,
+  useLoraList,
   usePrompts,
   useReferences,
 } from "@/data/compose";
@@ -19,6 +19,7 @@ import { useCloudUsage, useProfiles } from "@/data/models";
 import {
   clearPrompt,
   jobBodies,
+  keepLoras,
   profileFor,
   setKind,
   setPrompt,
@@ -56,7 +57,16 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
   const profile = profileFor(state, profiles);
   const access = useAccess();
   const cloudUsage = useCloudUsage(access.cloud);
-  const loras = useLoras(profile?.cloud ? undefined : profile?.id);
+  const loraList = useLoraList(profile?.cloud ? undefined : profile?.id);
+  const loras = loraList.ids;
+  const offered = loraList.ready ? loras.join("\n") : undefined;
+  // A model change keeps the chosen LoRAs until the new model's list arrives, then drops the rest.
+  useEffect(() => {
+    if (offered === undefined || !profile) return;
+    const removed = keepLoras(offered ? offered.split("\n") : []);
+    if (removed.length)
+      notify(`${profile.name} doesn't take ${removed.join(", ")}, so removed`, "warning");
+  }, [offered, profile]);
   const catalogue = useLoraCatalogue();
   const ratings = useLoraRatings();
   const references = useReferences();
@@ -130,7 +140,7 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
         <Menu
           actions={loraActions(state, profile, loras, catalogue, ratings)}
           icon="lora"
-          label={chosenLoras ? `${chosenLoras} LoRAs` : "LoRAs"}
+          label={chosenLoras === 1 ? "1 LoRA" : chosenLoras ? `${chosenLoras} LoRAs` : "LoRAs"}
           searchable
           variant="chip"
         />
