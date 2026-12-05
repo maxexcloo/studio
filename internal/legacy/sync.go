@@ -2,7 +2,6 @@ package legacy
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -14,8 +13,6 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
 )
-
-var ErrBusy = errors.New("a legacy sync is already running")
 
 // Syncer keeps a running Studio current with a live legacy data directory, one sync at a time.
 type Syncer struct {
@@ -88,14 +85,6 @@ func (s *Syncer) Run(ctx context.Context) {
 	}
 }
 
-// Sync runs one sync now and waits for it.
-func (s *Syncer) Sync(ctx context.Context) (SyncResult, error) {
-	if !s.begin() {
-		return SyncResult{}, ErrBusy
-	}
-	return s.run(ctx), nil
-}
-
 func (s *Syncer) begin() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -106,7 +95,7 @@ func (s *Syncer) begin() bool {
 	return true
 }
 
-func (s *Syncer) run(ctx context.Context) SyncResult {
+func (s *Syncer) run(ctx context.Context) {
 	status := s.Status()
 	result := SyncResult{StartedAt: status.StartedAt, Outcome: "succeeded"}
 	stats, ran, err := s.sync(ctx)
@@ -129,7 +118,6 @@ func (s *Syncer) run(ctx context.Context) SyncResult {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.status = SyncStatus{Last: &result}
-	return result
 }
 
 // sync runs a pass unless the legacy database is as the last successful pass found it.
