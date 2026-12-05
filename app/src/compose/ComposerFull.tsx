@@ -41,6 +41,7 @@ import {
   sizeActions,
   sizeChipLabel,
 } from "./chips";
+import { comparison } from "./compare";
 import {
   characterActions,
   ideaActions,
@@ -76,6 +77,11 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
     mutationFn: () => api.request("DELETE /api/prompts"),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["compose", "prompts"] }),
   });
+  // A comparison's jobs arrive in the feed through their job events.
+  const compare = useMutation({
+    mutationFn: (body: NonNullable<ReturnType<typeof comparison>>) =>
+      api.request("POST /api/plugins/compare/comparisons", { body }),
+  });
   const [askText, setAskText] = useState("");
   const bodies = jobBodies(state, profiles);
   const estimate = useEstimate(bodies[0]);
@@ -87,7 +93,9 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
   const send = (prompt: string) => {
     if (!profile) return notify("No model is available", "warning");
     tap();
-    for (const body of jobBodies({ ...state, prompt }, profiles)) submit.mutate(body);
+    const varied = access.compare ? comparison({ ...state, prompt }, profiles) : undefined;
+    if (varied) compare.mutate(varied);
+    else for (const body of jobBodies({ ...state, prompt }, profiles)) submit.mutate(body);
     setPrompt("");
     onSubmitted?.();
   };
@@ -154,6 +162,7 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
         label="Options"
         sections={composerSections({
           askText,
+          comparisons: access.compare,
           change: access.assistant ? assistant.change : undefined,
           estimate,
           profile,

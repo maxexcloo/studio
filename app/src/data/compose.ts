@@ -19,6 +19,7 @@ export function useAccess() {
     inspiration: Boolean(
       me?.access.features?.promptAssistant && me.enabledPlugins?.includes("taste"),
     ),
+    compare: Boolean(me?.enabledPlugins?.includes("compare")),
     cloud: Boolean(me?.access.features?.cloudModels && me.enabledPlugins?.includes("cloud")),
     library: Boolean(me?.enabledPlugins?.includes("library")),
     loras: Boolean(me?.access.features?.loras && me.enabledPlugins?.includes("library")),

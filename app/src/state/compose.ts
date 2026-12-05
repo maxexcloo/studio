@@ -28,7 +28,12 @@ export type Settings = {
   size: string;
 };
 
+/** What a comparison varies, through the Compare plugin; models also run without it. */
+export type Axis = "model" | "prompt" | "seed" | "size" | "strength";
+
 export type Compose = {
+  /** What a comparison varies; null runs the prompt once. */
+  axis: Axis | null;
   /** Extra models the same prompt also runs on. */
   compare: string[];
   kind: Kind;
@@ -40,6 +45,7 @@ export type Compose = {
 };
 
 const store = createStore<Compose>({
+  axis: null,
   compare: [],
   kind: "image",
   model: "",
@@ -93,11 +99,15 @@ export function setModel(profile: Profile) {
 
 /** Image or video: the first ready model of that kind takes over. */
 export const setKind = (kind: Kind) =>
-  update({ compare: [], kind, model: "", preset: null, settings: {} });
+  update({ axis: null, compare: [], kind, model: "", preset: null, settings: {} });
+
+export const setAxis = (axis: Axis | null) =>
+  update({ axis, ...(axis === "model" ? {} : { compare: [] }) });
 
 export function toggleCompare(id: string) {
   const { compare } = store.get();
   update({
+    axis: "model",
     compare: compare.includes(id) ? compare.filter((each) => each !== id) : [...compare, id],
   });
 }
@@ -139,7 +149,7 @@ export function applyPreset(id: string, data: JSONValue) {
   });
 }
 
-export const resetSettings = () => update({ compare: [], preset: null, settings: {} });
+export const resetSettings = () => update({ axis: null, compare: [], preset: null, settings: {} });
 
 /** The value a field has now: the user's change, else the model's Library default. */
 export function valueOf<K extends keyof Settings>(
@@ -183,6 +193,7 @@ export function jobBody(state: Compose, profile: Profile): JobBody {
 export function jobBodies(state: Compose, profiles: Profile[]) {
   const main = profileFor(state, profiles);
   if (!main) return [];
-  const others = profiles.filter((profile) => state.compare.includes(profile.id));
+  const others =
+    state.axis === "model" ? profiles.filter((profile) => state.compare.includes(profile.id)) : [];
   return [main, ...others].map((profile) => jobBody(state, profile));
 }
