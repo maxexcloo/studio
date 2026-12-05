@@ -13,7 +13,8 @@ function routeFilter(choice: GalleryChoice, route: ListRoute): MediaFilter {
   const filter = filterOf(choice);
   if (route === "review")
     return { ...filter, source: undefined, trash: undefined, verdict: "neutral" };
-  if (route === "comparisons") return { ...filter, comparison: "compared", kind: "image" };
+  if (route === "comparisons")
+    return { ...filter, comparison: "compared", "exclude-disliked": undefined, kind: "image" };
   return filter;
 }
 
@@ -40,14 +41,7 @@ export function useGalleryListing(choice: GalleryChoice, route: ListRoute, enabl
     enabled && plain && !choice.query && !filtered(choice.filters) && dated,
   );
   const older = list.older;
-  // All leaves disliked items out; the Disliked filter shows them.
-  const items = useMemo(
-    () =>
-      choice.filters.rating || route
-        ? list.items
-        : list.items.filter((item) => item.verdict !== "dislike"),
-    [list.items, choice.filters.rating, route],
-  );
+  const items = list.items;
   const entries: GalleryEntry[] = useMemo(
     () =>
       entriesOf(items, plain ? work : [], {

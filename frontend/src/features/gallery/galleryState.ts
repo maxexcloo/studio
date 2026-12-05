@@ -111,7 +111,9 @@ function filterParams(filters: GalleryFilters): MediaFilter {
   if (filters.date) filter.from = String(startOfDays(dateDays[filters.date]));
   if (filters.favourite) filter.favourite = "true";
   if (filters.originals) filter.originals = "true";
+  // All leaves disliked items out; the Disliked rating shows them.
   if (filters.rating) filter.verdict = filters.rating;
+  else filter["exclude-disliked"] = "true";
   if (filters.viewed) filter.viewed = String(filters.viewed === "viewed");
   return filter;
 }
@@ -177,6 +179,7 @@ export function storedFilter({ filters, kind, query, sort, uploads }: GalleryCho
   const filter: StoreGalleryFilterInput = {
     aspects: list(filters.aspects),
     comparison: filters.comparison || undefined,
+    excludeDisliked: !filters.rating || undefined,
     favourite: filters.favourite || undefined,
     kind,
     loras: list(filters.loras),

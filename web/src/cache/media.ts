@@ -44,6 +44,7 @@ export function matches(filter: MediaFilter, item: StoreMedia): boolean | undefi
     (item.deletedAt !== undefined) === truthy(filter.trash ?? ""),
     !filter.kind || item.kind === filter.kind,
     !filter.verdict || item.verdict === filter.verdict,
+    !truthy(filter["exclude-disliked"] ?? "") || item.verdict !== "dislike",
     !filter.set || item.setId === filter.set,
     models.length === 0 || models.includes(item.model),
     !from || item.createdAt >= from,

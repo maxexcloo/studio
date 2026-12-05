@@ -49,6 +49,15 @@ test("a verdict moves an item between filtered lists and updates its own query",
   expect(ids(client, keys.media({}))).toEqual([[9, 5]]);
 });
 
+test("a dislike leaves lists that exclude disliked items, and Undo brings it back", () => {
+  const all: MediaFilter = { "exclude-disliked": "true" };
+  const client = seed([all], pages([[media(9), media(5)]]));
+  send(client, { payload: media(5, { verdict: "dislike" }), type: "media.verdict" });
+  expect(ids(client, keys.media(all))).toEqual([[9]]);
+  send(client, { payload: media(5), type: "media.verdict" });
+  expect(ids(client, keys.media(all))).toEqual([[9, 5]]);
+});
+
 test("trash and restore move an item between the gallery and Trash", () => {
   const trash: MediaFilter = { trash: "true" };
   const client = seed([{}], pages([[media(9), media(5)]]));
