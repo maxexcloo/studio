@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import { expect, test } from "vitest";
 
 import type { ComposerInput } from "../../../shared/generation-input";
 import type { MediaItem } from "../../../shared/media";
@@ -42,38 +41,40 @@ const cloud = {
 } as Profile;
 
 test("Length uses the selected profile's seconds or offset frame grid without changing steps", () => {
-  assert.equal(animationInput(input, cloud, 10).duration, 10);
+  expect(animationInput(input, cloud, 10).duration).toBe(10);
   const next = animationInput(input, local, 10);
-  assert.equal(next.frames, 243);
-  assert.equal(next.fps, 24);
-  assert.equal(next.steps, 8);
+  expect(next.frames).toBe(243);
+  expect(next.fps).toBe(24);
+  expect(next.steps).toBe(8);
   const choices = lengthChoices(next, local)!;
-  assert.equal(choices.value, "243");
-  assert.ok(choices.data.some((option) => option.value === "243" && option.label === "10s"));
-  assert.ok(choices.data.every((option) => (Number(option.value) - 5) % 17 === 0));
-  assert.ok(
+  expect(choices.value).toBe("243");
+  expect(
+    choices.data.some((option) => option.value === "243" && option.label === "10s"),
+  ).toBeTruthy();
+  expect(choices.data.every((option) => (Number(option.value) - 5) % 17 === 0)).toBeTruthy();
+  expect(
     choices.data.every((option) => Number(option.value) >= 124 && Number(option.value) <= 362),
-  );
+  ).toBeTruthy();
 });
 
 test("unsupported remembered lengths use the new profile's default and fixed controls stay disabled", () => {
-  assert.equal(animationInput(input, local, 3).frames, 192);
-  assert.equal(animationInput(input, cloud, 30).duration, 6);
-  assert.equal(animationInput(input, local, null).frames, 192);
+  expect(animationInput(input, local, 3).frames).toBe(192);
+  expect(animationInput(input, cloud, 30).duration).toBe(6);
+  expect(animationInput(input, local, null).frames).toBe(192);
   for (const fixed of [
     { ...local, capabilities: { frames: false } },
     { ...local, constraints: { frames: { min: 192, max: 192 } } },
     { ...local, defaults: { ...local.defaults, fps: 0 } },
   ]) {
-    assert.equal(lengthChoices(animationInput(input, fixed, 10), fixed), null);
-    assert.equal(animationInput(input, fixed, 10).frames, 192);
+    expect(lengthChoices(animationInput(input, fixed, 10), fixed)).toBe(null);
+    expect(animationInput(input, fixed, 10).frames).toBe(192);
   }
 });
 
 test("reference mode and the reference-capable backend own timing and limits", () => {
   const reference = { ...local, imageModes: { reference: { defaults: { fps: 30, frames: 243 } } } };
-  assert.equal(animationInput(input, reference, 8).frames, 243);
-  assert.equal(animationInput(input, reference, 8).fps, 30);
+  expect(animationInput(input, reference, 8).frames).toBe(243);
+  expect(animationInput(input, reference, 8).fps).toBe(30);
   const combined = {
     ...cloud,
     backend: "cloud",
@@ -82,7 +83,7 @@ test("reference mode and the reference-capable backend own timing and limits", (
       { id: "local", label: "Local", references: 1, profile: local },
     ],
   };
-  assert.equal(animationInput(input, combined, 10).frames, 243);
+  expect(animationInput(input, combined, 10).frames).toBe(243);
 });
 
 test("extending keeps its exact profile on Fast and Quality; Cloud and unavailable profiles resolve anew", () => {
@@ -95,11 +96,11 @@ test("extending keeps its exact profile on Fast and Quality; Cloud and unavailab
     settings: { profileId: local.id },
   } as MediaItem;
   const own = local;
-  assert.equal(retainedAnimationProfile([cloud, own], item, "local"), own);
-  assert.equal(retainedAnimationProfile([cloud, own], item), own);
-  assert.equal(retainedAnimationProfile([cloud, own], item, "cloud"), undefined);
-  assert.equal(retainedAnimationProfile([{ ...own, ready: false }], item, "local"), undefined);
-  assert.equal(retainedAnimationProfile([own], { ...item, type: "image" }, "local"), undefined);
+  expect(retainedAnimationProfile([cloud, own], item, "local")).toBe(own);
+  expect(retainedAnimationProfile([cloud, own], item)).toBe(own);
+  expect(retainedAnimationProfile([cloud, own], item, "cloud")).toBeUndefined();
+  expect(retainedAnimationProfile([{ ...own, ready: false }], item, "local")).toBeUndefined();
+  expect(retainedAnimationProfile([own], { ...item, type: "image" }, "local")).toBeUndefined();
 });
 
 test("prepared review and queued input share timing, exact reference slots and source lineage", () => {
@@ -123,13 +124,12 @@ test("prepared review and queued input share timing, exact reference slots and s
       "referenceAssets",
       "referenceDetails",
     ] as const)
-      assert.deepEqual(
-        (queued as Record<string, unknown>)[key],
+      expect((queued as Record<string, unknown>)[key]).toStrictEqual(
         (writing as Record<string, unknown>)[key],
       );
-    assert.deepEqual(queued.referenceAssets, [
+    expect(queued.referenceAssets).toStrictEqual([
       { assetId: "source-frame", slot: "first", strength: 0.7 },
     ]);
-    assert.equal(queued.referenceDetails[0].galleryItemId, "source");
+    expect(queued.referenceDetails[0].galleryItemId).toBe("source");
   }
 });

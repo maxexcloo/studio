@@ -7,7 +7,7 @@
     "build": "vite build && node scripts/service-worker.ts && node scripts/budget.ts && node scripts/compress.ts",
     "check": "oxlint --deny-warnings && tsc --noEmit",
     "dev": "vite",
-    "test": "node --test 'shared/**/*.test.ts' 'src/**/*.test.ts'"
+    "test": "vitest run"
   },
   "dependencies": {
     "@dnd-kit/dom": "^0.5.3",
@@ -33,6 +33,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "oxlint": "^1.96.0",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1"
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }

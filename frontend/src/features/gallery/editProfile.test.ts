@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import { expect, test } from "vitest";
 
 import type { MediaItem } from "../../../shared/media";
 import type { Profile } from "../../../shared/profiles";
@@ -30,22 +29,22 @@ const krea = { ...editor("krea", "Krea 2", "krea2"), capabilities: {} };
 test("edits prefer a full editor, keeping LoRAs within the source's family", () => {
   const profiles = [kleinFast, kleinBase, kreaTurbo, krea];
   // A distilled source edits on its family's full model rather than itself.
-  assert.equal(automaticEditProfile(profiles, item("klein"))?.id, "klein-base");
+  expect(automaticEditProfile(profiles, item("klein"))?.id).toBe("klein-base");
   // Without LoRAs a full editor wins over a distilled one of the source's family.
-  assert.equal(automaticEditProfile(profiles, item("krea"))?.id, "klein-base");
+  expect(automaticEditProfile(profiles, item("krea"))?.id).toBe("klein-base");
   const zero = item("krea", ["Film"]);
   zero.settings!.loras = [{ name: "Film", strength: 0, enabled: true }];
-  assert.equal(automaticEditProfile(profiles, zero)?.id, "klein-base");
+  expect(automaticEditProfile(profiles, zero)?.id).toBe("klein-base");
   // With LoRAs the source's family wins, so they carry over.
-  assert.equal(automaticEditProfile(profiles, item("krea", ["curvy"]))?.id, "krea-turbo");
+  expect(automaticEditProfile(profiles, item("krea", ["curvy"]))?.id).toBe("krea-turbo");
   // Studio's default edit model wins where it can edit.
-  assert.equal(automaticEditProfile(profiles, item("klein"), "krea-turbo")?.id, "krea-turbo");
-  assert.equal(automaticEditProfile(profiles, item("klein"), "krea")?.id, "klein-base");
+  expect(automaticEditProfile(profiles, item("klein"), "krea-turbo")?.id).toBe("krea-turbo");
+  expect(automaticEditProfile(profiles, item("klein"), "krea")?.id).toBe("klein-base");
   // A ready local editor, even a distilled one, wins over Cloud.
   const grok = editor("grok", "Grok Imagine", "grok", "cloud");
-  assert.equal(automaticEditProfile([grok, kreaTurbo], item("krea"))?.id, "krea-turbo");
-  assert.equal(automaticEditProfile([grok], item("krea"))?.id, "grok");
+  expect(automaticEditProfile([grok, kreaTurbo], item("krea"))?.id).toBe("krea-turbo");
+  expect(automaticEditProfile([grok], item("krea"))?.id).toBe("grok");
   // An unready editor is passed over.
   const parked = { ...kleinBase, availability: "parked" as const };
-  assert.equal(automaticEditProfile([kleinFast, parked], item("klein"))?.id, "klein");
+  expect(automaticEditProfile([kleinFast, parked], item("klein"))?.id).toBe("klein");
 });

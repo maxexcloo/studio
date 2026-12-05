@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import { expect, test } from "vitest";
 
 import type { ComposerInput } from "../../../shared/generation-input.ts";
 import { type Profile, profileOnBackend } from "../../../shared/profiles.ts";
@@ -47,9 +46,9 @@ test("A generation omits incompatible LoRAs without changing the staged stack", 
     "wash.safetensors": { families: ["ink", "wash"] },
   };
   const staged = structuredClone(draft);
-  assert.deepEqual(generationInput(draft, other, [], metadata).loras, [draft.loras[1]]);
-  assert.deepEqual(generationInput(draft, compatible, [], metadata).loras, staged.loras);
-  assert.deepEqual(draft, staged);
+  expect(generationInput(draft, other, [], metadata).loras).toStrictEqual([draft.loras[1]]);
+  expect(generationInput(draft, compatible, [], metadata).loras).toStrictEqual(staged.loras);
+  expect(draft).toStrictEqual(staged);
 });
 
 test("A backend projection uses only its own recipe and image modes", () => {
@@ -76,9 +75,9 @@ test("A backend projection uses only its own recipe and image modes", () => {
     imageModes: { reference: { defaults: { cfg: 4 } } },
   };
   const selected = profileOnBackend(combined, "comfyui");
-  assert.equal(selected?.backend, "comfyui");
-  assert.equal(selected.recipe, undefined);
-  assert.equal(selected.editReferences, undefined);
-  assert.equal(selected.keepsCharacters, undefined);
-  assert.equal(selected.imageModes, undefined);
+  expect(selected?.backend).toBe("comfyui");
+  expect(selected?.recipe).toBeUndefined();
+  expect(selected?.editReferences).toBeUndefined();
+  expect(selected?.keepsCharacters).toBeUndefined();
+  expect(selected?.imageModes).toBeUndefined();
 });

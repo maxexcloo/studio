@@ -1,7 +1,5 @@
-import assert from "node:assert/strict";
-import test from "node:test";
-
 import type { StoreJob } from "studio-web/types";
+import { expect, test } from "vitest";
 
 import { linePositions, newPositions, queueEntries } from "./queueModel.ts";
 
@@ -29,22 +27,19 @@ test("rows run in dispatch order with groups together and Dream after the accoun
     job(5, { queuePosition: -1 }),
     job(6, { status: "running" }),
   ]);
-  assert.deepEqual(
-    entries.map((entry) => entry.id),
-    ["6", "5", "group:3", "2", "1"],
-  );
+  expect(entries.map((entry) => entry.id)).toStrictEqual(["6", "5", "group:3", "2", "1"]);
 });
 
 test("moving rows renumbers only the jobs whose place changes, ahead of later work", () => {
   const entries = queueEntries([job(1, { queuePosition: -2 }), job(2, { queuePosition: -1 })]);
-  assert.deepEqual(newPositions([...entries].reverse()), [
+  expect(newPositions([...entries].reverse())).toStrictEqual([
     { id: 2, position: -2 },
     { id: 1, position: -1 },
   ]);
-  assert.deepEqual(newPositions(entries), []);
+  expect(newPositions(entries)).toStrictEqual([]);
 });
 
 test("held jobs keep no place in line", () => {
   const state = { failed: 0, held: false, heldGroups: [1], paused: false, queued: 2, running: 0 };
-  assert.deepEqual([...linePositions([job(1), job(2)], state)], [[2, 1]]);
+  expect([...linePositions([job(1), job(2)], state)]).toStrictEqual([[2, 1]]);
 });

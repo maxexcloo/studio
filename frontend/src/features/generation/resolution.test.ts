@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import { expect, test } from "vitest";
 
 import type { ComposerInput } from "../../../shared/generation-input";
 import type { Profile } from "../../../shared/profiles";
@@ -23,58 +22,61 @@ const profile = {
 const input = { kind: "image", width: 1536, height: 864 };
 
 test("only confirmed native tiers within the profile's limits are available", () => {
-  assert.deepEqual(availableResolutions(profile, input), ["1K", "2K"]);
-  assert.deepEqual(availableResolutions({ ...profile, native: {} }, input), ["1K"]);
+  expect(availableResolutions(profile, input)).toStrictEqual(["1K", "2K"]);
+  expect(availableResolutions({ ...profile, native: {} }, input)).toStrictEqual(["1K"]);
   const four = { ...profile, native: { "2k": "yes", "4k": "yes" } };
-  assert.deepEqual(availableResolutions(four, input), ["1K", "2K", "4K"]);
+  expect(availableResolutions(four, input)).toStrictEqual(["1K", "2K", "4K"]);
   const limited = {
     ...four,
     constraints: { ...four.constraints, width: { min: 64, max: 2304, step: 32 } },
   };
-  assert.deepEqual(availableResolutions(limited, input), ["1K", "2K"]);
-  assert.deepEqual(availableResolutions(limited, { width: 864, height: 1536 }), ["1K", "2K", "4K"]);
-  assert.equal(selectedResolution({ ...input, resolutionTier: "4K" }, profile), undefined);
+  expect(availableResolutions(limited, input)).toStrictEqual(["1K", "2K"]);
+  expect(availableResolutions(limited, { width: 864, height: 1536 })).toStrictEqual([
+    "1K",
+    "2K",
+    "4K",
+  ]);
+  expect(selectedResolution({ ...input, resolutionTier: "4K" }, profile)).toBeUndefined();
 });
 
 test("native tiers set actual dimensions without adding or replacing explicit upscale settings", () => {
   const sized = withResolution({ ...input, resolutionTier: "2K" }, profile);
-  assert.deepEqual([sized.width, sized.height], [2048, 1152]);
-  assert.equal("autoUpscale" in sized, false);
-  assert.equal("tiledDecode" in sized && sized.tiledDecode, true);
+  expect([sized.width, sized.height]).toStrictEqual([2048, 1152]);
+  expect("autoUpscale" in sized).toBe(false);
+  expect("tiledDecode" in sized && sized.tiledDecode).toBe(true);
   const autoUpscale = { quality: "high", target: 4096 };
   const explicit = withResolution({ ...input, resolutionTier: "2K", autoUpscale }, profile);
-  assert.equal(explicit.autoUpscale, autoUpscale);
-  assert.deepEqual(withResolution(sized, profile), sized);
-  assert.throws(
-    () => withResolution({ ...input, resolutionTier: "4K" }, profile),
+  expect(explicit.autoUpscale).toBe(autoUpscale);
+  expect(withResolution(sized, profile)).toStrictEqual(sized);
+  expect(() => withResolution({ ...input, resolutionTier: "4K" }, profile)).toThrow(
     /native resolution.*1K, 2K/,
   );
   const four = withResolution(
     { ...input, resolutionTier: "4K" },
     { ...profile, native: { "4k": "yes" } },
   );
-  assert.deepEqual([four.width, four.height], [4096, 2304]);
-  assert.equal("autoUpscale" in four, false);
+  expect([four.width, four.height]).toStrictEqual([4096, 2304]);
+  expect("autoUpscale" in four).toBe(false);
 });
 
 test("pixel sizes, references, masks, videos and provider resolutions keep their own sizing", () => {
   const explicit = { ...input, width: 2048, height: 1152 };
-  assert.equal(withResolution(explicit, profile), explicit);
+  expect(withResolution(explicit, profile)).toBe(explicit);
   for (const run of [
     { ...input, inpaint: { mask: "painted" } },
     { ...input, kind: "video" },
     { ...input, referenceAssets: [{ assetId: "own-asset" }] },
   ]) {
     const framed = { ...profile, aspectPolicy: "reference" };
-    assert.equal(resolutionApplies(run, framed), false);
-    assert.deepEqual(availableResolutions(framed, run), []);
-    assert.equal(withResolution(run, framed), run);
+    expect(resolutionApplies(run, framed)).toBe(false);
+    expect(availableResolutions(framed, run)).toStrictEqual([]);
+    expect(withResolution(run, framed)).toBe(run);
   }
   const provider = { ...profile, options: { resolutions: ["1k", "2k"] } };
-  assert.equal(resolutionApplies(input, provider), false);
-  assert.deepEqual(availableResolutions(provider), []);
-  assert.deepEqual(availableResolutions({ ...profile, constraints: {} }), []);
-  assert.equal(
+  expect(resolutionApplies(input, provider)).toBe(false);
+  expect(availableResolutions(provider)).toStrictEqual([]);
+  expect(availableResolutions({ ...profile, constraints: {} })).toStrictEqual([]);
+  expect(
     resolutionApplies(
       { ...input, referenceAssets: [{}], referenceRole: "reference" },
       {
@@ -82,8 +84,7 @@ test("pixel sizes, references, masks, videos and provider resolutions keep their
         aspectPolicy: "reference",
       },
     ),
-    true,
-  );
+  ).toBe(true);
 });
 
 const listedProfile: Profile = {
@@ -108,9 +109,9 @@ test("new image drafts select a supported preset for their profile", () => {
     ],
   };
   const configured = profileStartingSize(portrait);
-  assert.deepEqual(configured, { width: 864, height: 1152, resolutionTier: "1K" });
+  expect(configured).toStrictEqual({ width: 864, height: 1152, resolutionTier: "1K" });
   // The profile's own tier keeps its presets' sizes; another tier scales them to its edge.
-  assert.deepEqual(withResolution({ kind: "image", ...configured }, portrait), {
+  expect(withResolution({ kind: "image", ...configured }, portrait)).toStrictEqual({
     kind: "image",
     width: 864,
     height: 1152,
@@ -123,10 +124,10 @@ test("new image drafts select a supported preset for their profile", () => {
       native: { "2k": "yes" },
     },
   );
-  assert.deepEqual([larger.width, larger.height], [1536, 2048]);
+  expect([larger.width, larger.height]).toStrictEqual([1536, 2048]);
   const native = profileStartingSize({ ...portrait, options: { resolutions: ["1k", "2k"] } });
-  assert.deepEqual(native, { width: 864, height: 1152, resolution: "1k" });
-  assert.deepEqual(profileStartingSize({ ...portrait, kind: "video" }), {
+  expect(native).toStrictEqual({ width: 864, height: 1152, resolution: "1k" });
+  expect(profileStartingSize({ ...portrait, kind: "video" })).toStrictEqual({
     width: 864,
     height: 1152,
   });
@@ -140,17 +141,16 @@ test("new image drafts select a supported preset for their profile", () => {
       { label: "9:16", w: 768, h: 1376 },
     ],
   };
-  assert.deepEqual(profileStartingSize(landscape), configured);
-  assert.deepEqual(
+  expect(profileStartingSize(landscape)).toStrictEqual(configured);
+  expect(
     profileStartingSize({ ...landscape, kind: "video", options: { resolutions: ["480p"] } }),
-    { width: 768, height: 1376 },
-  );
-  assert.deepEqual(profileStartingSize({ ...landscape, aspectPolicy: "fixed" }), {
+  ).toStrictEqual({ width: 768, height: 1376 });
+  expect(profileStartingSize({ ...landscape, aspectPolicy: "fixed" })).toStrictEqual({
     width: 1152,
     height: 864,
   });
   const flexible = profileStartingSize({ ...landscape, aspectPresets: [] });
-  assert.ok(flexible.width < flexible.height);
+  expect(flexible.width < flexible.height).toBeTruthy();
 });
 
 const draft: ComposerInput = {
@@ -174,13 +174,13 @@ test("generation payload preserves tierless configured defaults and exact draft 
   for (const size of [2048, 3104]) {
     const configured = { ...listedProfile, defaults: { width: size, height: size } };
     const result = generationInput({ ...draft, ...configured.defaults }, configured, []);
-    assert.deepEqual([result.width, result.height], [size, size]);
-    assert.equal(result.resolutionTier, undefined);
-    assert.equal("autoUpscale" in result, false);
+    expect([result.width, result.height]).toStrictEqual([size, size]);
+    expect(result.resolutionTier).toBeUndefined();
+    expect("autoUpscale" in result).toBe(false);
   }
   const result = generationInput(draft, listedProfile, []);
-  assert.deepEqual([result.width, result.height], [1536, 864]);
-  assert.equal(selectedResolution(draft, listedProfile), undefined);
+  expect([result.width, result.height]).toStrictEqual([1536, 864]);
+  expect(selectedResolution(draft, listedProfile)).toBeUndefined();
 });
 
 test("generation payload applies supported explicit tiers and clears unsupported remembered tiers", () => {
@@ -189,13 +189,13 @@ test("generation payload applies supported explicit tiers and clears unsupported
     ["2K", [2048, 1152]],
   ] as const) {
     const result = generationInput({ ...draft, resolutionTier: tier }, listedProfile, []);
-    assert.deepEqual([result.width, result.height], size);
-    assert.equal(result.resolutionTier, tier);
-    assert.equal("autoUpscale" in result, false);
+    expect([result.width, result.height]).toStrictEqual(size);
+    expect(result.resolutionTier).toBe(tier);
+    expect("autoUpscale" in result).toBe(false);
   }
   const result = generationInput({ ...draft, resolutionTier: "4K" }, listedProfile, []);
-  assert.deepEqual([result.width, result.height], [draft.width, draft.height]);
-  assert.equal(result.resolutionTier, undefined);
+  expect([result.width, result.height]).toStrictEqual([draft.width, draft.height]);
+  expect(result.resolutionTier).toBeUndefined();
 });
 
 test("generation payload retains provider enum sizing despite a remembered pixel tier", () => {
@@ -209,7 +209,7 @@ test("generation payload retains provider enum sizing despite a remembered pixel
     provider,
     [],
   );
-  assert.equal(result.resolution, "2k");
-  assert.deepEqual([result.width, result.height], [2048, 2048]);
-  assert.equal(result.resolutionTier, undefined);
+  expect(result.resolution).toBe("2k");
+  expect([result.width, result.height]).toStrictEqual([2048, 2048]);
+  expect(result.resolutionTier).toBeUndefined();
 });

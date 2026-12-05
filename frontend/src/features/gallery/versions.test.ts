@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import { expect, test } from "vitest";
 
 import type { MediaItem } from "../../../shared/media";
 import type { QueueJob } from "../../types";
@@ -28,26 +27,24 @@ const items = [latest, again, other, edit, original];
 
 test("a version tree keeps each branch together, including a saved automatic redo", () => {
   const tree = versionTree(items, versionSources(items, []));
-  assert.deepEqual(
-    tree.map(({ item, source, depth }) => [item.id, source, depth]),
-    [
-      ["original", undefined, 0],
-      ["other", "original", 1],
-      ["edit", "original", 1],
-      ["again", "edit", 2],
-      ["latest", "edit", 2],
-    ],
-  );
+  expect(tree.map(({ item, source, depth }) => [item.id, source, depth])).toStrictEqual([
+    ["original", undefined, 0],
+    ["other", "original", 1],
+    ["edit", "original", 1],
+    ["again", "edit", 2],
+    ["latest", "edit", 2],
+  ]);
 });
 
 test("groups hold only versions, ordered by their latest, not runs sharing a session or prompt", () => {
   const unrelated = result("unrelated", 5);
   const derived = result("derived", 6, "latest", true);
   const groups = versionGroups([derived, unrelated, ...items], []);
-  assert.deepEqual(
-    groups.map((group) => group.map(({ id }) => id)),
-    [["derived"], ["unrelated"], ["original", "other", "edit", "again", "latest"]],
-  );
+  expect(groups.map((group) => group.map(({ id }) => id))).toStrictEqual([
+    ["derived"],
+    ["unrelated"],
+    ["original", "other", "edit", "again", "latest"],
+  ]);
 });
 
 test("an in-flight version joins only the named result of a multi-result run", () => {
@@ -93,7 +90,7 @@ test("an in-flight version joins only the named result of a multi-result run", (
     outputs: [],
   };
 
-  assert.deepEqual(versionGroups([pending, sibling, first], [source, rerun]), [
+  expect(versionGroups([pending, sibling, first], [source, rerun])).toStrictEqual([
     [first, pending],
     [sibling],
   ]);
@@ -101,25 +98,24 @@ test("an in-flight version joins only the named result of a multi-result run", (
 
 test("a version whose source is not loaded starts its own tree", () => {
   const groups = versionGroups([latest, again, edit], []);
-  assert.deepEqual(
-    groups.map((group) => group.map(({ id }) => id)),
-    [["edit", "again", "latest"]],
-  );
+  expect(groups.map((group) => group.map(({ id }) => id))).toStrictEqual([
+    ["edit", "again", "latest"],
+  ]);
 });
 
 test("a result without an ID yet is an original of its own", () => {
   const pending = { ...result("pending", 5), id: undefined } as unknown as MediaItem;
   const groups = versionGroups([pending, ...items], []);
-  assert.deepEqual(
-    groups.map((group) => group.map(({ id }) => id)),
-    [[undefined], ["original", "other", "edit", "again", "latest"]],
-  );
+  expect(groups.map((group) => group.map(({ id }) => id))).toStrictEqual([
+    [undefined],
+    ["original", "other", "edit", "again", "latest"],
+  ]);
 });
 
 test("Details finds the direct source, original, and both kinds of direct offshoot", () => {
   const later = result("later", 6, latest.id);
   const derived = result("derived", 5, latest.id, true);
-  assert.deepEqual(derivations(latest, [later, derived, ...items], []), {
+  expect(derivations(latest, [later, derived, ...items], [])).toStrictEqual({
     sourceId: edit.id,
     source: edit,
     original,
@@ -128,7 +124,7 @@ test("Details finds the direct source, original, and both kinds of direct offsho
   });
   // A partially loaded chain still identifies its immediate source.
   const partial = derivations(latest, [latest, edit], []);
-  assert.equal(partial.source, edit);
-  assert.equal(partial.original, undefined);
-  assert.equal(derivations(latest, [latest], []).sourceId, edit.id);
+  expect(partial.source).toBe(edit);
+  expect(partial.original).toBeUndefined();
+  expect(derivations(latest, [latest], []).sourceId).toBe(edit.id);
 });
