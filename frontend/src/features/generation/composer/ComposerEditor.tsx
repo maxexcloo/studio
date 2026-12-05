@@ -80,7 +80,16 @@ export function ComposerEditor({
   }, [focusPrompt, isPending]);
   if (isPending) return <LoadingState label="Loading Models" />;
   const { blockedReason } = submit;
-  const inputs = <ChipRail />;
+  const inputs = (
+    <>
+      <ChipRail />
+      {submit.estimate && (
+        <Text size="xs" c="dimmed">
+          {submit.estimate}
+        </Text>
+      )}
+    </>
+  );
   return (
     <form
       data-generation-editor
@@ -153,8 +162,8 @@ export function ComposerEditor({
               <RecentButton />
             </div>
             <Tooltip
-              label={blockedReason || submit.estimate}
-              disabled={phone || !(blockedReason || submit.estimate)}
+              label={blockedReason}
+              disabled={phone || !blockedReason}
               events={{ focus: true, hover: true, touch: false }}
             >
               <Button
