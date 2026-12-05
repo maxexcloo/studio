@@ -53,3 +53,29 @@ func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
 		}
 	}
 }
+
+func TestModelsCarryComposerCapabilities(t *testing.T) {
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	defer f.stop()
+	models := readJSON[struct {
+		Data []struct {
+			ID           string
+			Capabilities json.RawMessage
+		}
+	}](t, request(t, f, "GET", "/api/models", "", nil, 200))
+	got := map[string]string{}
+	for _, model := range models.Data {
+		got[model.ID] = string(model.Capabilities)
+	}
+	want := map[string]string{
+		radiancefake.ImageModel: `{"kind":"image","references":4}`,
+		radiancefake.VideoModel: `{"kind":"video","samplers":["euler","res_multistep"],"audio":true}`,
+		radiancefake.ChatModel:  `{}`,
+		radiancefake.EmbedModel: `{}`,
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("capabilities: %v", got)
+	}
+}

@@ -401,7 +401,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<JSONValue> | null; "object": string; };
+    response: { "data": Array<{ "capabilities": QueueCapabilities; "card": JSONValue; "id": string; }> | null; "object": string; };
     transport: "json";
   };
   "GET /api/ping": {
@@ -1925,6 +1925,8 @@ export type PushNotification = { "badge"?: number; "body": string; "thumbnailUrl
 export type PushPublicKey = { "publicKey": string; };
 
 export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "subscription": PushBrowserSubscriptionInput; };
+
+export type QueueCapabilities = { "audio"?: boolean; "kind"?: string; "references"?: number; "samplers"?: Array<string>; };
 
 export type RadianceAdapterAction = { "action": string; "in_flight"?: number; "lora_name": string; };
 
