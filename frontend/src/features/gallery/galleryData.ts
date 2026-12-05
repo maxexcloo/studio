@@ -56,7 +56,8 @@ export function useTimeline(filter: MediaFilter, enabled: boolean) {
 
 /**
  * Each facet's values with how many items have them. Facet choices are left out, so every value
- * stays offered while others in its facet are chosen.
+ * stays offered while others in its facet are chosen. They load only while the filter panel is
+ * open, and afresh each time it opens.
  */
 export function useFacets(filter: MediaFilter, enabled: boolean) {
   const {
@@ -68,7 +69,7 @@ export function useFacets(filter: MediaFilter, enabled: boolean) {
     tag: _tag,
     ...rest
   } = summaryFilter(filter);
-  return useQuery({ ...queries.facets(rest), enabled });
+  return useQuery({ ...queries.facets(rest), enabled, staleTime: 0 });
 }
 
 /** Which unfinished work the account shows among its media (Settings › Preferences). */
