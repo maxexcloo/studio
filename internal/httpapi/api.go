@@ -24,16 +24,18 @@ import (
 )
 
 type API struct {
-	Auth        *auth.Service
-	DB          *store.Store
-	Events      *events.Hub
-	Media       *media.Files
-	Queue       *queue.Queue
-	Radiance    *radiance.Client
-	PublicURL   string
-	Plugins     map[string]plugin.Contribution
-	Push        *push.Service
-	Legacy      *legacy.Syncer
+	Auth      *auth.Service
+	DB        *store.Store
+	Events    *events.Hub
+	Media     *media.Files
+	Queue     *queue.Queue
+	Radiance  *radiance.Client
+	PublicURL string
+	Plugins   map[string]plugin.Contribution
+	Push      *push.Service
+	Legacy    *legacy.Syncer
+	// ShareKey signs share links so they can be listed again; without it each link is shown once.
+	ShareKey    []byte
 	pluginNames []string
 }
 

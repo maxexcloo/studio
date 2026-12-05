@@ -57,7 +57,8 @@ func studio(t *testing.T, dir, upstream string) fixture {
 	if err := jobs.Resume(); err != nil {
 		t.Fatal(err)
 	}
-	api := httpapi.API{Auth: accounts, DB: db, Events: hub, Media: files, Queue: jobs, Radiance: rad, PublicURL: "http://localhost"}
+	api := httpapi.API{Auth: accounts, DB: db, Events: hub, Media: files, Queue: jobs, Radiance: rad, PublicURL: "http://localhost",
+		ShareKey: []byte("fixture share key of at least 32 bytes")}
 	server := httptest.NewServer(api.Handler())
 	stop := sync.OnceFunc(func() {
 		cancel()

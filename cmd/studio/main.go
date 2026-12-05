@@ -139,9 +139,14 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if err := jobs.Resume(); err != nil {
 		return err
 	}
+	var shareKey []byte
+	if cfg.Shares != nil {
+		shareKey = []byte(cfg.Shares.SigningKey)
+	}
 	server := newServer(ctx, cfg.Server.Address(), httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files,
 		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService, Legacy: syncer,
+		ShareKey: shareKey,
 	})
 	var tasks sync.WaitGroup
 	tasks.Go(func() { files.Reap(ctx) })

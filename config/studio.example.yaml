@@ -41,6 +41,11 @@ radiance:
 #     key-env: STUDIO_APNS_KEY
 # Set STUDIO_APNS_KEY to the multiline PEM contents of the Apple .p8 key.
 
+# Sign share links so owners can copy an existing link again; without a key each link
+# is shown only when it is made. Set the variable to at least 32 random bytes.
+# shares:
+#   signing-key-env: STUDIO_SHARE_SIGNING_KEY
+
 # Sync a live legacy Studio until cutover. Mount its data folder read-only; Studio
 # never writes to it and serves legacy media from it.
 # legacy:

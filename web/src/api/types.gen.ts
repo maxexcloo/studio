@@ -385,7 +385,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: Array<StoreShare> | null;
+    response: Array<{ "createdAt": number; "id": string; "url"?: string; }> | null;
     transport: "json";
   };
   "GET /api/media/{id}/thumb": {
@@ -2016,8 +2016,6 @@ export type StoreQueueState = { "failed": number; "paused": boolean; "queued": n
 export type StoreSchemaVersions = { "plugins": Record<string, number> | null; "store": number; };
 
 export type StoreSessionDevice = { "createdAt": number; "current": boolean; "expiresAt": number; "id": string; };
-
-export type StoreShare = { "createdAt": number; "id": string; };
 
 export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "model": string; "outputs": number; };
 

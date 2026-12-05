@@ -1,0 +1,1 @@
+ALTER TABLE media_shares ADD COLUMN salt TEXT NOT NULL DEFAULT '';
