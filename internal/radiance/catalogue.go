@@ -116,8 +116,10 @@ func present(raw json.RawMessage) json.RawMessage {
 	return out.Bytes()
 }
 
+// LoRAs lists a model's adapters. Radiance loads a cold model before it can answer, so the call
+// waits up to LoadWait.
 func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), LoadWait)
 	defer cancel()
 	var out json.RawMessage
 	err := c.json(ctx, http.MethodGet, "/v1/loras?model="+url.QueryEscape(model), nil, &out)
