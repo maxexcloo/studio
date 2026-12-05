@@ -67,6 +67,9 @@ test("The viewer steps between neighbouring items with the arrow keys @shared", 
   await generate(request, { prompt: newer });
   await page.goto("/images");
   await tile(page, newer).click();
+  await expect(
+    viewer(page).getByRole("button", { name: "Generation Details", exact: true }),
+  ).toBeFocused();
   const url = page.url();
   await page.keyboard.press("ArrowRight");
   await expect(page).not.toHaveURL(url);

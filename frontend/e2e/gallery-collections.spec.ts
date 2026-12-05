@@ -18,7 +18,6 @@ test("A selection becomes a new collection the view menu opens", async ({ page, 
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await page.getByRole("button", { name: "Select Items" }).click();
 
   await chooseView(page, name);
   await expect(tile(page, kept)).toBeVisible();

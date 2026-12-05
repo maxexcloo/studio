@@ -1,6 +1,6 @@
 import { expect, generate, isPhone, test, unique, viewer } from "./fixtures";
 
-test("A changed prompt in the viewer makes a new version it then shows", async ({
+test("A changed prompt in the viewer adds a version beside the original", async ({
   page,
   request,
 }) => {
@@ -14,12 +14,13 @@ test("A changed prompt in the viewer makes a new version it then shows", async (
   await expect(send).toBeDisabled();
   await prompt.fill(changed);
   await send.click();
+  // The viewer stays on the original, whose versions now include the new one.
+  await expect(prompt).toHaveValue(original);
+  if (isPhone(page)) return;
+  await viewer(page).getByText("Versions", { exact: true }).first().click();
+  await viewer(page).getByRole("button", { name: "Show Version 2", exact: true }).click();
   await expect(page).not.toHaveURL(new RegExp(`/images/${media}$`));
   await expect(prompt).toHaveValue(changed);
-
-  if (isPhone(page)) return;
-  // Desktop keeps the strip open: the new version leads its original.
-  await viewer(page).getByRole("radio", { name: "Versions", exact: true }).check({ force: true });
   await viewer(page).getByRole("button", { name: "Show Version 1", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
 });

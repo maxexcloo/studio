@@ -49,12 +49,12 @@ test("An empty prompt holds Generate back and Clear's Undo restores the draft", 
 test("The model chip lists Radiance's models for the output", async ({ page }) => {
   await page.goto("/images");
   const composer = await expandComposer(page);
-  await composer.getByRole("button", { name: "Model", exact: true }).click();
+  await composer.getByRole("combobox", { name: "Model", exact: true }).click();
   await expect(page.getByRole("option", { name: /^Fixture Image/ })).toBeVisible();
   // Video models belong to the Videos composer.
   await expect(page.getByRole("option", { name: /^Fixture Video/ })).toHaveCount(0);
   await page.getByRole("option", { name: /^Fixture Image/ }).click();
-  await expect(composer.getByRole("button", { name: "Model", exact: true })).toContainText(
+  await expect(composer.getByRole("combobox", { name: "Model", exact: true })).toContainText(
     "Fixture Image",
   );
 });
@@ -65,7 +65,7 @@ test("Count queues several images from one prompt", async ({ page }) => {
   const composer = await expandComposer(page);
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
   await finishTyping(page);
-  await composer.getByRole("button", { name: "Count", exact: true }).click();
+  await composer.getByRole("combobox", { name: "Count", exact: true }).click();
   await page.getByRole("option", { name: "2 Images", exact: true }).click();
   await composer.getByRole("button", { name: "Generate Images", exact: true }).click();
   await expect(tile(page, prompt)).toHaveCount(2);

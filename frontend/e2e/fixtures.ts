@@ -177,7 +177,7 @@ export async function expandComposer(page: Page) {
   const composer = page
     .getByRole("region", { name: "Generate", exact: true })
     .or(page.getByRole("dialog", { name: "Generate", exact: true }));
-  await expect(composer.getByRole("button", { name: "Model", exact: true })).toBeVisible();
+  await expect(composer.getByRole("combobox", { name: "Model", exact: true })).toBeVisible();
   return composer;
 }
 

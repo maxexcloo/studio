@@ -14,7 +14,7 @@ test("Library opens on Presets and groups Model Setup, Prompting and Yours @shar
 }) => {
   await page.goto("/images");
   await page.getByRole("link", { name: "Library", exact: true }).click();
-  await expect(page).toHaveURL(/\/library#presets$/);
+  await expect(page.getByRole("region", { name: "Library: Presets", exact: true })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Library Sections", exact: true });
   const group = (name: string) => nav.getByRole("group", { name, exact: true });
   await expect(group("Model Setup").getByRole("link")).toHaveText(["LoRAs", "Models"]);

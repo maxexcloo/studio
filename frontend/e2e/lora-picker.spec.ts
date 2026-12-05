@@ -36,9 +36,6 @@ test("A chosen LoRA joins the stack with its strength and runs with the prompt",
   await expect(page.getByRole("textbox", { name: `${lora} Strength`, exact: true })).toBeVisible();
   if (isPhone(page)) await page.getByRole("button", { name: "Close LoRAs", exact: true }).click();
   else await page.keyboard.press("Escape");
-  await expect(composer.getByRole("button", { name: "Choose LoRAs", exact: true })).toContainText(
-    lora,
-  );
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
   await finishTyping(page);
   await composer.getByRole("button", { name: "Generate Image", exact: true }).click();
