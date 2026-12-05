@@ -1,0 +1,95 @@
+package queue
+
+import (
+	"encoding/json"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/radiance"
+)
+
+// Capabilities is what a job request can set for a Radiance model, read from its model card.
+// The card states no result count, sizes, steps, guidance or video length, nor how many
+// references an image model takes, so those are left out and Radiance checks them when the job
+// runs.
+type Capabilities struct {
+	Kind         string   `json:"kind,omitempty"`
+	References   int      `json:"references,omitempty"`
+	PromptTokens int      `json:"promptTokens,omitempty"`
+	Samplers     []string `json:"samplers,omitempty"`
+	Audio        bool     `json:"audio,omitempty"`
+}
+
+func ModelCapabilities(m radiance.Model) Capabilities {
+	switch {
+	case m.Capabilities.Image:
+		return Capabilities{Kind: "image"}
+	case m.Capabilities.Video:
+		// Studio sends a video at most one reference image. Radiance advertises a soundtrack
+		// schedule shift only for a model that makes sound.
+		return Capabilities{Kind: "video", References: min(m.Capabilities.VideoMaxRefs, 1), PromptTokens: m.Capabilities.VideoMaxText,
+			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil}
+	}
+	return Capabilities{}
+}
+
+func (c Capabilities) settings() []string {
+	switch {
+	case c.Kind == "video" && len(c.Samplers) > 0:
+		return []string{"prompt", "negative_prompt", "seed", "sampler"}
+	case c.Kind != "":
+		return []string{"prompt", "negative_prompt", "seed"}
+	}
+	return nil
+}
+
+// Describe names the settings this model's requests take, for a prompt writer.
+func (c Capabilities) Describe() string {
+	text := "text"
+	if c.PromptTokens > 0 {
+		text = "text of at most " + strconv.Itoa(c.PromptTokens) + " tokens"
+	}
+	hints := map[string]string{
+		"prompt": text, "negative_prompt": text, "seed": "integer, -1 for random",
+		"sampler": "one of " + strings.Join(c.Samplers, ", "),
+	}
+	parts := []string{}
+	for _, key := range c.settings() {
+		parts = append(parts, key+" ("+hints[key]+")")
+	}
+	return strings.Join(parts, ", ")
+}
+
+// Patch keeps the settings this model's requests take, with values of the right type, and names
+// the rest. Radiance checks prompt length in tokens when the job runs.
+func (c Capabilities) Patch(settings map[string]json.RawMessage) (map[string]json.RawMessage, []string) {
+	valid, ignored := map[string]json.RawMessage{}, []string{}
+	for key, value := range settings {
+		if slices.Contains(c.settings(), key) && c.accepts(key, value) {
+			valid[key] = value
+		} else {
+			ignored = append(ignored, key)
+		}
+	}
+	slices.Sort(ignored)
+	return valid, ignored
+}
+
+func (c Capabilities) accepts(key string, raw json.RawMessage) bool {
+	var text string
+	isText := json.Unmarshal(raw, &text) == nil && string(raw) != "null"
+	switch key {
+	case "prompt":
+		return isText && strings.TrimSpace(text) != "" && len(text) <= 16384
+	case "negative_prompt":
+		return isText && len(text) <= 16384
+	case "seed":
+		// Only a bare JSON integer parses, never a fraction, exponent, string or null.
+		seed, err := strconv.ParseInt(string(raw), 10, 64)
+		return err == nil && seed >= -1
+	case "sampler":
+		return isText && slices.Contains(c.Samplers, text)
+	}
+	return false
+}

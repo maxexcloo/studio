@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
 
@@ -14,9 +15,9 @@ type UsageRecord struct {
 	Outputs   int64  `json:"outputs"`
 }
 
-type ModelTiming struct {
-	Completed    int64 `json:"completed"`
-	Milliseconds int64 `json:"milliseconds"`
+type JobTiming struct {
+	Milliseconds int64
+	Request      json.RawMessage
 }
 
 func (s *Store) Usage(ctx context.Context, account int64, days int) ([]UsageRecord, error) {
@@ -40,10 +41,24 @@ func (s *Store) Usage(ctx context.Context, account int64, days int) ([]UsageReco
 	return items, rows.Err()
 }
 
-func (s *Store) Timing(ctx context.Context, account int64, kind, model string) (ModelTiming, error) {
-	var result ModelTiming
-	err := s.read.QueryRowContext(ctx, `SELECT count(*),coalesce(cast(avg(ms) AS INTEGER),0)
-	  FROM (SELECT updated_at-created_at AS ms FROM jobs WHERE account_id=? AND kind=? AND model=? AND status='done'
-	        ORDER BY created_at DESC LIMIT 20)`, account, kind, model).Scan(&result.Completed, &result.Milliseconds)
-	return result, err
+// RecentTimings returns how long the account's last 20 finished jobs for a model ran, from the
+// provider taking each job to its results.
+func (s *Store) RecentTimings(ctx context.Context, account int64, kind, model string) ([]JobTiming, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT updated_at-started_at,request FROM jobs
+	  WHERE account_id=? AND kind=? AND model=? AND status='done' AND updated_at>started_at
+	  ORDER BY created_at DESC LIMIT 20`, account, kind, model)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []JobTiming{}
+	for rows.Next() {
+		var ms int64
+		var request string
+		if err := rows.Scan(&ms, &request); err != nil {
+			return nil, err
+		}
+		items = append(items, JobTiming{ms, json.RawMessage(request)})
+	}
+	return items, rows.Err()
 }

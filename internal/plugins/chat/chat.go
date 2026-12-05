@@ -77,6 +77,10 @@ func (s *service) model(ctx context.Context, a store.Account, id string) (radian
 	if err != nil {
 		return radiance.Model{}, err
 	}
+	return chatModel(models, id)
+}
+
+func chatModel(models []radiance.Model, id string) (radiance.Model, error) {
 	for _, m := range models {
 		if m.ID == id && m.Capabilities.Chat {
 			return m, nil
@@ -91,8 +95,10 @@ func respond(w http.ResponseWriter, err error) bool {
 		return true
 	case errors.Is(err, sql.ErrNoRows):
 		plugin.Problem(w, 404, "Chat record not found")
-	case errors.Is(err, errModel), errors.Is(err, errInput), errors.Is(err, plugin.ErrToolArguments):
+	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, plugin.ErrToolArguments):
 		plugin.Problem(w, 400, err.Error())
+	case errors.Is(err, errReply):
+		plugin.Problem(w, 502, err.Error())
 	case errors.Is(err, errRunning):
 		plugin.Problem(w, 409, err.Error())
 	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess):

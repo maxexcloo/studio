@@ -19,11 +19,16 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		problem(w, http.StatusBadGateway, "Could not load models from Radiance")
 		return
 	}
-	cards := make([]json.RawMessage, 0, len(models))
-	for _, model := range models {
-		cards = append(cards, model.Card)
+	type entry struct {
+		ID           string             `json:"id"`
+		Card         json.RawMessage    `json:"card"`
+		Capabilities queue.Capabilities `json:"capabilities"`
 	}
-	send(w, http.StatusOK, map[string]any{"object": "list", "data": cards})
+	entries := make([]entry, 0, len(models))
+	for _, model := range models {
+		entries = append(entries, entry{model.ID, model.Card, queue.ModelCapabilities(model)})
+	}
+	send(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
 }
 
 func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Session) {

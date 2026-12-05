@@ -29,10 +29,10 @@ func TestFakeRadianceMediaProtocol(t *testing.T) {
 	var models struct {
 		Data []struct {
 			ID           string
-			Capabilities map[string]bool
+			Capabilities map[string]any
 		}
 	}
-	if err := json.Unmarshal(catalogue, &models); err != nil || len(models.Data) != 4 || !models.Data[3].Capabilities["embedding"] {
+	if err := json.Unmarshal(catalogue, &models); err != nil || len(models.Data) != 4 || models.Data[3].Capabilities["embedding"] != true {
 		t.Fatalf("catalogue: %s %v", catalogue, err)
 	}
 	for _, route := range []struct{ path, prefix string }{{"generations", "image_generation"}, {"edits", "image_edit"}} {

@@ -14,6 +14,8 @@ import (
 type AccountProvider interface {
 	Authorize(context.Context, store.Account, string) error
 	Admit(context.Context, *sql.Tx, store.Job) error
+	// Credits is how many of the account's daily cloud generations the job uses.
+	Credits(store.Job) int
 }
 
 var ErrInvalidJob = errors.New("invalid generation request")
@@ -76,6 +78,21 @@ func (q *Queue) AdmitBatch(ctx context.Context, a store.Account, jobs []store.Jo
 		q.dispatch(job, paused)
 	}
 	return nil
+}
+
+// Prepare checks a job as Admit does and fills in the model's defaults without queueing it.
+func (q *Queue) Prepare(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
+	if q.providers[job.Kind] == nil {
+		return job, ErrUnknownKind
+	}
+	return q.prepare(ctx, a, job)
+}
+
+func (q *Queue) Credits(job store.Job) int {
+	if provider, ok := q.providers[job.Kind].(AccountProvider); ok {
+		return provider.Credits(job)
+	}
+	return 0
 }
 
 func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {

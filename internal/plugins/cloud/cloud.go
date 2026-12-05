@@ -96,15 +96,16 @@ func (p provider) Admit(ctx context.Context, tx *sql.Tx, j store.Job) error {
 	}
 	day := time.UnixMilli(j.CreatedAt).UTC().Format(time.DateOnly)
 	var n int
-	err := tx.QueryRowContext(ctx, `INSERT INTO cloud_usage VALUES(?,?,1)
-		ON CONFLICT(account_id,day) DO UPDATE SET count=count+1 WHERE count < ?3+
+	err := tx.QueryRowContext(ctx, `INSERT INTO cloud_usage VALUES(?1,?2,?4)
+		ON CONFLICT(account_id,day) DO UPDATE SET count=count+?4 WHERE count+?4 <= ?3+
 		coalesce((SELECT extra FROM cloud_quota WHERE account_id=?1 AND day=?2),0)
-		RETURNING count`, j.AccountID, day, p.limit).Scan(&n)
+		RETURNING count`, j.AccountID, day, p.limit, p.Credits(j)).Scan(&n)
 	if errors.Is(err, sql.ErrNoRows) {
 		return queue.ErrDailyLimit
 	}
 	return err
 }
+func (provider) Credits(store.Job) int { return 1 }
 func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !a.Access.Features["cloudModels"] {
 		plugin.Problem(w, 403, "Your group does not grant cloud model access")

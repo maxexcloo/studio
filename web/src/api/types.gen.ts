@@ -401,7 +401,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<JSONValue> | null; "object": string; };
+    response: { "data": Array<{ "capabilities": QueueCapabilities; "card": JSONValue; "id": string; }> | null; "object": string; };
     transport: "json";
   };
   "GET /api/ping": {
@@ -1056,8 +1056,8 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "kind": string; "model": string; };
-    response: StoreModelTiming;
+    request: { "kind": string; "model": string; "request": JSONValue; };
+    response: { "credits"?: number; "samples": number; "seconds"?: number; };
     transport: "json";
   };
   "POST /api/gallery/collections": {
@@ -1802,13 +1802,15 @@ export type StudioResponse<R extends StudioRoute> = StudioRoutes[R]["response"];
 export type StudioEventName = keyof StudioEventMap;
 export type StudioEvent = { [K in StudioEventName]: { type: K; payload: StudioEventMap[K] } }[StudioEventName];
 
-export type ChatAssistantDraft = { "text": string; };
+export type ChatAssistantDraft = { "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "patch"?: Record<string, JSONValue>; "text"?: string; };
 
-export type ChatAssistantInputInput = { "action": string; "generationModel"?: string; "issue"?: string; "model": string; "prompt": string; };
+export type ChatAssistantInputInput = { "action": string; "change"?: string; "generationModel"?: string; "issue"?: string; "model": string; "prompt"?: string; "settings"?: Record<string, JSONValue> | null; };
 
 export type ChatConversation = { "error"?: string; "id": string; "model": string; "status": string; "title": string; "turn"?: string; "updatedAt": number; };
 
 export type ChatInspection = { "issue"?: string; "reason"?: string; "status": string; };
+
+export type ChatLoraPick = { "name": string; "reason": string; "strength": number; };
 
 export type ChatMessage = { "content"?: string; "id": number; "role": string; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; };
 
@@ -1926,6 +1928,8 @@ export type PushPublicKey = { "publicKey": string; };
 
 export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "subscription": PushBrowserSubscriptionInput; };
 
+export type QueueCapabilities = { "audio"?: boolean; "kind"?: string; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; };
+
 export type RadianceAdapterAction = { "action": string; "in_flight"?: number; "lora_name": string; };
 
 export type RadianceChatCall = { "function": RadianceChatFunction; "id": string; "type": string; };
@@ -1967,8 +1971,6 @@ export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number;
 export type StoreMedia = { "createdAt": number; "deletedAt"?: number; "duration": number; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "source": string; "title": string; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreMediaMarksInput = { "favourite"?: boolean | null; "review"?: string | null; "reviewNote"?: string | null; "viewed"?: boolean | null; };
-
-export type StoreModelTiming = { "completed": number; "milliseconds": number; };
 
 export type StorePromptRecord = { "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; };
 

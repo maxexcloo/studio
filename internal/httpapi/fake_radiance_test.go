@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
@@ -52,4 +53,64 @@ func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
 			t.Fatalf("media type: %v", response.Header)
 		}
 	}
+}
+
+func TestModelsCarryComposerCapabilities(t *testing.T) {
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	defer f.stop()
+	models := readJSON[struct {
+		Data []struct {
+			ID           string
+			Capabilities json.RawMessage
+		}
+	}](t, request(t, f, "GET", "/api/models", "", nil, 200))
+	got := map[string]string{}
+	for _, model := range models.Data {
+		got[model.ID] = string(model.Capabilities)
+	}
+	want := map[string]string{
+		radiancefake.ImageModel: `{"kind":"image"}`,
+		radiancefake.VideoModel: `{"kind":"video","references":1,"promptTokens":512,"samplers":["euler","res_multistep"],"audio":true}`,
+		radiancefake.ChatModel:  `{}`,
+		radiancefake.EmbedModel: `{}`,
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("capabilities: %v", got)
+	}
+}
+
+func TestEstimateScalesRecentJobs(t *testing.T) {
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	defer f.stop()
+	type estimate struct {
+		Seconds *float64
+		Samples int
+	}
+	path, body := "/api/estimate", `{"kind":"image","model":"fixture-image","request":{"prompt":"a gum tree","n":2,"num_inference_steps":10}}`
+	if got := readJSON[estimate](t, request(t, f, "POST", path, body, nil, 200)); got.Samples != 0 || got.Seconds != nil {
+		t.Fatalf("estimate without history: %+v", got)
+	}
+	me := readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", nil, 200))
+	// Queued from 0 to 1000 ms, then ran 4 s; the job without a start time has no run time.
+	err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,created_at,started_at,updated_at)
+			VALUES (?1,'image','fixture-image','{"num_inference_steps":20}','done',0,1000,5000),
+			       (?1,'image','fixture-image','{"num_inference_steps":20}','done',0,NULL,90000)`, me.ID)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readJSON[estimate](t, request(t, f, "POST", path, body, nil, 200)); got.Samples != 1 || got.Seconds == nil || *got.Seconds != 2 {
+		t.Fatalf("estimate should halve the steps of a 4 s run and keep two results in parallel: %+v", got)
+	}
+	unbounded := `{"kind":"image","model":"fixture-image","request":{"prompt":"a gum tree","num_inference_steps":1e308}}`
+	if got := readJSON[estimate](t, request(t, f, "POST", path, unbounded, nil, 200)); got.Seconds != nil {
+		t.Fatalf("estimate should leave out a time it cannot compute: %+v", got)
+	}
+	request(t, f, "POST", path, `{"kind":"sound","model":"fixture-image","request":{}}`, nil, 400).Body.Close()
 }

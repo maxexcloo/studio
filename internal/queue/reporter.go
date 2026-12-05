@@ -3,6 +3,7 @@ package queue
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/maxexcloo/studio/internal/media"
 )
@@ -44,9 +45,19 @@ func (r *Reporter) Partial(index, step int, preview Preview) {
 	}{index, step, fmt.Sprintf("/api/jobs/%d/previews/%d", job.ID, index)})
 }
 
-// Submitted lets the next unpaused job start; Submit calls it once the provider has the job.
-// Streaming providers call it just before sending their request.
-func (r *Reporter) Submitted() { r.run.submitOnce.Do(func() { close(r.run.submitted) }) }
+// Submitted records the job's start and lets the next unpaused job start; Submit calls it once
+// the provider has the job. Streaming providers call it just before sending their request.
+func (r *Reporter) Submitted() {
+	r.run.submitOnce.Do(func() {
+		r.run.mu.Lock()
+		id := r.run.job.ID
+		r.run.mu.Unlock()
+		if err := r.queue.db.StartJob(context.WithoutCancel(r.queue.ctx), id); err != nil {
+			slog.Error("record generation job start", "id", id, "error", err)
+		}
+		close(r.run.submitted)
+	})
+}
 
 // Submit lets an in-flight request return a cancellable ID even if the user cancels.
 func (r *Reporter) Submit(start func(context.Context) (string, error)) (string, error) {
