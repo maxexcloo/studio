@@ -1,21 +1,9 @@
 // Web Push opt-in against Studio's VAPID routes. iPhone offers Push only in the installed app.
-import {
-  mutationOptions,
-  queryOptions,
-  useMutation,
-  useQuery,
-  useQueryClient,
-  type QueryClient,
-} from "@tanstack/react-query";
-
 import { api } from "../api/client.ts";
-import { keys } from "../cache/queries.ts";
-import { workerRegistration } from "./register.ts";
-
-export type PushStatus = "denied" | "install" | "off" | "on" | "unsupported";
+import type { PushStatus } from "../push.ts";
+import { workerRegistration } from "../pwa/register.ts";
 
 const DEVICE = "studio-push-device";
-const statusKey = ["push-status"] as const;
 
 function standalone() {
   return (
@@ -43,7 +31,7 @@ export function decodeKey(base64url: string) {
 const sameKey = (current: ArrayBuffer | null, key: Uint8Array) =>
   current?.byteLength === key.length && new Uint8Array(current).every((byte, i) => byte === key[i]);
 
-async function status(): Promise<PushStatus> {
+export async function pushStatus(): Promise<PushStatus> {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
     return /iPhone|iPad/.test(navigator.userAgent) && !standalone() ? "install" : "unsupported";
   }
@@ -58,7 +46,7 @@ async function status(): Promise<PushStatus> {
 }
 
 /** Must run from a tap: browsers ask for permission only in response to the user. */
-async function enable(label: string) {
+export async function enablePush(label: string) {
   if ((await Notification.requestPermission()) !== "granted")
     throw new Error("Notifications are not allowed");
   const [{ publicKey }, registration] = await Promise.all([
@@ -89,30 +77,16 @@ async function enable(label: string) {
   return api.request("POST /api/push/subscriptions", { body });
 }
 
-async function disable() {
+/** Forgets this browser's subscription whatever Studio answers. */
+export async function disablePush() {
   const id = localStorage.getItem(DEVICE);
-  if (id) await api.request("DELETE /api/push/subscriptions/{id}", { params: { id } });
-  const registration = await workerRegistration;
-  await (await registration?.pushManager.getSubscription())?.unsubscribe();
+  try {
+    if (id) await api.request("DELETE /api/push/subscriptions/{id}", { params: { id } });
+  } finally {
+    const registration = await workerRegistration;
+    await (await registration?.pushManager.getSubscription())?.unsubscribe();
+  }
 }
 
-function settle(client: QueryClient) {
-  return () =>
-    Promise.all([
-      client.invalidateQueries({ queryKey: statusKey }),
-      client.invalidateQueries({ queryKey: keys.pushDevices }),
-    ]);
-}
-
-export function usePushStatus() {
-  return useQuery(queryOptions({ queryFn: status, queryKey: statusKey }));
-}
-
-/** Subscribes this device; call `mutate(label)` from a tap. */
-export function useEnablePush() {
-  return useMutation(mutationOptions({ mutationFn: enable, onSettled: settle(useQueryClient()) }));
-}
-
-export function useDisablePush() {
-  return useMutation(mutationOptions({ mutationFn: disable, onSettled: settle(useQueryClient()) }));
-}
+/** The service worker opens notification links and clears the badge, so the page has no part. */
+export function useNotifications(_open: (url: string) => void) {}

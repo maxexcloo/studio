@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import type { StudioEventMap, StudioEventName } from "./api/types.gen.ts";
+import { lifecycle } from "./platform/lifecycle";
 import type { Sync } from "./sync.ts";
 
 const SyncContext = createContext<Sync | null>(null);
@@ -55,4 +56,8 @@ export function useStudioEvent<K extends StudioEventName>(
   const { bus } = useSync();
   const onEvent = useEffectEvent(receive);
   useEffect(() => bus.on(name, (payload) => onEvent(payload)), [bus, name]);
+}
+
+export function useOnline() {
+  return useSyncExternalStore(lifecycle.subscribe, lifecycle.online, () => true);
 }

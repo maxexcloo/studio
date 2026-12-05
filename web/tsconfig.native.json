@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "moduleSuffixes": [".native", ""],
+    "types": []
+  },
+  "include": ["src/index.ts", "src/platform/runtime.native.d.ts"],
+  "exclude": []
+}

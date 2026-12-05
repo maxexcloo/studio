@@ -2,6 +2,8 @@
 // reload a minute for chunks a newer deploy removed, and clearing notices once the app is seen.
 import { useSyncExternalStore } from "react";
 
+import { api } from "../api/client.ts";
+
 const RELOAD_SPACING_MS = 60_000;
 const RELOADED_AT = "studio-chunk-reload";
 
@@ -25,6 +27,8 @@ async function clearAttention(registration: ServiceWorkerRegistration) {
   if (document.visibilityState !== "visible") return;
   for (const note of await registration.getNotifications()) note.close();
   await navigator.clearAppBadge?.().catch(() => {});
+  // The iPhone app's badge counts the same unseen jobs.
+  await api.request("POST /api/push/seen").catch(() => {});
 }
 
 let settle!: (registration: ServiceWorkerRegistration | undefined) => void;

@@ -1,11 +1,11 @@
 # Studio Next Web
 
-The Studio Next web app: a typed client, an event-fed query cache, job lifecycle hooks, web plugins and the PWA layer. `src/index.ts` lists what the UI builds on.
+The Studio Next data layer and web app: a typed client, an event-fed query cache, job lifecycle hooks, plugins and the PWA layer. `src/index.ts` lists what the UI builds on, in the Expo app on iPhone and on the web.
 
 ```sh
 npm ci
 npm run dev          # Proxies /api to a Studio on localhost:8787
-npm run check        # Lint and types
+npm run check        # Lint, and types for the web and native builds
 npm test             # Unit tests
 npm run build        # Fails when the entry exceeds 150 KB gzip
 STUDIO_BINARY=/path/to/studio npm run test:server
@@ -14,6 +14,12 @@ STUDIO_BINARY=/path/to/studio npm run test:server
 ## Client Contract
 
 Run `go generate ./web` from the repository root after changing a Go handler or event payload. Studio Next CI checks that `web/src/api/types.gen.ts` matches the Go source. Import `StudioRequest<"METHOD /path">` and `StudioResponse<"METHOD /path">` for JSON bodies, or look up the path parameters, query and transport in `StudioRoutes`. Provider-defined JSON is represented by `JSONValue`.
+
+## Platforms
+
+Shared code never touches browser globals; lint enforces it. Each `src/platform/` module has a `.web.ts` and a `.native.ts` file with the same exports, which Vite and Metro choose by platform: the server origin and fetch, app foreground and network state, sign-in, and Push. Import them without an extension so the bundler can choose. Web-only code, such as the service worker and its update flow in `src/pwa/`, is imported only by the web entry.
+
+The native app talks to the server named by `EXPO_PUBLIC_STUDIO_ORIGIN` through `expo/fetch`, which streams the event stream's body. It signs in through the system authentication browser and sends the resulting session token as a bearer token. Show media with `mediaSource(path)`, which adds that token on native. Mount `useNotifications(open)` once in the root layout to follow notification links and keep the APNs token registered.
 
 ## Account Events
 

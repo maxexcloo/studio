@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { StudioEvent } from "../api/types.gen.ts";
+import { server } from "../fixtures.ts";
 import { createParser, type Message } from "./parse.ts";
 import { openStream, retryDelay, type Lifecycle } from "./stream.ts";
 
@@ -20,32 +21,6 @@ function lifecycle() {
     for (const listener of listeners) listener();
   };
   return { set, value };
-}
-
-/** A fetch whose every call returns a stream the test writes to and ends. */
-function server() {
-  const calls: {
-    headers: Record<string, string>;
-    signal: AbortSignal;
-    write: (text: string) => void;
-    end: () => void;
-  }[] = [];
-  const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
-    let controller!: ReadableStreamDefaultController<Uint8Array>;
-    const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
-    const signal = init?.signal as AbortSignal;
-    signal.addEventListener("abort", () =>
-      controller.error(new DOMException("Aborted", "AbortError")),
-    );
-    calls.push({
-      end: () => controller.close(),
-      headers: init?.headers as Record<string, string>,
-      signal,
-      write: (text) => controller.enqueue(new TextEncoder().encode(text)),
-    });
-    return new Response(body, { status: 200 });
-  });
-  return { calls, fetch: fetch as unknown as typeof globalThis.fetch };
 }
 
 const flush = () => vi.advanceTimersByTimeAsync(0);

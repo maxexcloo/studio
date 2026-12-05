@@ -56,6 +56,9 @@ function serviceWorker(): Plugin {
 export default defineConfig({
   build: { target: "es2023" },
   plugins: [react(), babel({ presets: [reactCompilerPreset()] }), serviceWorker()],
+  resolve: {
+    extensions: [".web.ts", ".web.tsx", ".mjs", ".js", ".mts", ".ts", ".jsx", ".tsx", ".json"],
+  },
   server: { proxy: { "/api": "http://localhost:8787" } },
   test: { environment: "node" },
 });
