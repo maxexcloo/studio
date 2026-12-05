@@ -4,6 +4,7 @@ import { router } from "expo-router";
 
 import { useMediaActions } from "@/actions";
 import { copyText, saveMedia } from "@/data/device";
+import { useMarks } from "@/data/marks";
 import { filePath, type MediaItem, titleOf } from "@/data/media";
 import { useViewerWrites } from "@/data/viewer";
 import { notify, prompt } from "@/ui/feedback";
@@ -34,6 +35,16 @@ const framePath = (item: MediaItem, at: number) =>
 export function useViewerItem(close: () => void, playbackRef?: { current: number }) {
   const { deleteAction, rateAction, restoreAction, shareAction } = useMediaActions();
   const writes = useViewerWrites();
+  const marks = useMarks();
+
+  /** Favourites stand apart from ratings, as in legacy: a star kept with the item. */
+  const favourite = (item: MediaItem): Action => ({
+    icon: "favourite",
+    key: "favourite",
+    onPress: () => marks.mutate({ body: { favourite: !item.favourite }, item }),
+    selected: item.favourite,
+    title: item.favourite ? "Unfavourite" : "Favourite",
+  });
   /** A new item from this one (a kept frame or an edited video) opens in its place. */
   const open = (made: MediaItem) => router.setParams({ id: String(made.id) });
 
@@ -168,9 +179,10 @@ export function useViewerItem(close: () => void, playbackRef?: { current: number
           share(item),
           rateAction(item, "like"),
           rateAction(item, "dislike"),
+          favourite(item),
           more(item),
           deleteAction(item, close),
         ];
 
-  return { actions, report };
+  return { actions, favourite, report };
 }

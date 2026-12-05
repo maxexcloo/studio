@@ -47,6 +47,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       upsertMedia(client, event.payload);
       if (event.payload.setId) void client.invalidateQueries({ queryKey: keys.sets });
       break;
+    case "media.marked":
     case "media.updated":
     case "media.verdict":
       upsertMedia(client, event.payload);

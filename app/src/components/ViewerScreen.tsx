@@ -10,6 +10,7 @@ import { useViewerItems } from "@/components/viewerItems";
 import { useViewerIterate } from "@/components/viewerIterate";
 import { useViewerKeys } from "@/components/viewerKeys";
 import { usePromptTools } from "@/compose/assistant";
+import { useMarkViewed } from "@/data/marks";
 import { type MediaItem, viewerItemOf } from "@/data/media";
 import { rememberVideoMuted, videoMuted } from "@/data/videoMute";
 import { DetailList } from "@/ui/DetailList";
@@ -38,6 +39,7 @@ export default function ViewerScreen() {
   const [muted, setMuted] = useState(videoMuted);
   const [zoom, setZoom] = useState<{ level: ZoomLevel; seq: number }>();
   const playbackRef = useRef(0);
+  useMarkViewed(item);
   const prompt = edited && edited.id === item?.id ? edited.prompt : (item?.prompt ?? "");
   const itemActions = useViewerItem(close, playbackRef);
   const iterate = useViewerIterate(close);

@@ -18,6 +18,7 @@ export type IconName =
   | "download"
   | "disliked"
   | "dream"
+  | "favourite"
   | "edit"
   | "filter"
   | "flag"

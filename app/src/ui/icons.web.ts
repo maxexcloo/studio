@@ -1,5 +1,6 @@
 import {
   Gauge,
+  Star,
   ZoomIn,
   Download,
   ArrowDownUp,
@@ -66,6 +67,7 @@ export const icons: Record<IconName, LucideIcon> = {
   download: Download,
   disliked: ThumbsDown,
   dream: Moon,
+  favourite: Star,
   edit: Pencil,
   filter: ListFilter,
   flag: Flag,
