@@ -72,6 +72,35 @@ export function metaLine(item: StoreMedia, profiles: Profile[]) {
     .join(" · ");
 }
 
+/** What a version changed from the result it was made from, one line each. */
+export function changesFrom(source: StoreMedia, item: StoreMedia, profiles: Profile[]) {
+  const before = paramsOf(source);
+  const after = paramsOf(item);
+  const loras = (params: Params) =>
+    new Map(lorasOf(params).map(({ name, strength }) => [name, strength]));
+  const [was, now] = [loras(before), loras(after)];
+  const references = (params: Params) =>
+    referencesOf(params)
+      .map(({ id, role }) => `${role}:${id}`)
+      .join();
+  return [
+    source.model !== item.model &&
+      `Model: ${modelName(source, profiles)} → ${modelName(item, profiles)}`,
+    before.seed != null &&
+      after.seed != null &&
+      before.seed !== after.seed &&
+      `Seed: ${String(before.seed)} → ${String(after.seed)}`,
+    ...[...now].map(([name, strength]) =>
+      !was.has(name)
+        ? `Added ${name}`
+        : was.get(name) !== strength && `${name}: ${was.get(name)} → ${strength}`,
+    ),
+    ...[...was.keys()].map((name) => !now.has(name) && `Removed ${name}`),
+    source.prompt !== item.prompt && "Prompt changed",
+    references(before) !== references(after) && "References changed",
+  ].filter((line): line is string => Boolean(line));
+}
+
 export const settingRows = (item: StoreMedia): [string, string][] => {
   const params = paramsOf(item);
   return settings.map(([key, label]) => [label, params[key] == null ? "" : String(params[key])]);

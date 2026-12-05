@@ -7,6 +7,35 @@ import type { Action, ActionGroups } from "../../../ui/ActionBar";
 import { icons } from "../../../ui/icons";
 
 type Choices = { options: Action[]; refresh: Action };
+/** A template and the group whose submenu holds it; General holds ungrouped ones. */
+export type Template = Action & { group?: string };
+/** A suggestion as the assistant offers it: a label, a one-line brief and what picking it sends. */
+export type Choice = { label: string; brief?: string; text: string };
+
+/** Templates in their groups' submenus, the groups A–Z, each keeping the order it was given. */
+function templateGroups(templates: Template[]): Action[] {
+  const groups = new Map<string, Action[]>();
+  for (const { group = "General", ...action } of templates)
+    groups.set(group, [...(groups.get(group) ?? []), action]);
+  return [...groups]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([group, actions]) => ({ id: `template-group:${group}`, label: group, menu: [actions] }));
+}
+
+/** Library styles as templates under their group, A–Z within it. */
+export const styleTemplates = (
+  styles: LibraryStyle[],
+  action: (style: LibraryStyle) => Partial<Action>,
+): Template[] =>
+  [...styles]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((style) => ({
+      id: `change:${style.id}`,
+      label: style.name,
+      description: style.description,
+      group: style.group,
+      ...action(style),
+    }));
 
 export const assistMenu = ({
   settings = [],
@@ -16,18 +45,13 @@ export const assistMenu = ({
   others = [],
 }: {
   settings?: Action[];
-  templates: Action[];
+  templates: Template[];
   suggestions?: Choices;
   custom?: Action[];
   others?: ActionGroups;
 }): ActionGroups => [
   settings,
-  [
-    ...(templates.length
-      ? [{ id: "template-group:general", label: "General", menu: [templates] }]
-      : []),
-    ...(suggestions?.options ?? []),
-  ],
+  [...templateGroups(templates), ...(suggestions?.options ?? [])],
   [...custom, ...(suggestions ? [suggestions.refresh] : [])],
   ...others,
 ];
@@ -43,16 +67,17 @@ export function choiceActions({
   onPick,
   onRefresh,
 }: {
-  list?: string[];
+  list?: Choice[];
   loading: boolean;
   error?: string;
   onPick: (text: string) => void;
   onRefresh: () => void;
 }): Choices {
   const options: Action[] = list?.length
-    ? list.map((text, index) => ({
+    ? list.map(({ label, brief, text }, index) => ({
         id: `suggestion:${index}`,
-        label: text,
+        label,
+        description: brief,
         onClick: () => onPick(text),
       }))
     : [
@@ -80,7 +105,7 @@ export function choiceActions({
 export const templateTools = (
   templates: LibraryStyle[],
   send: (templateId: string) => void,
-  suggestions?: { list: string[]; onPick: (text: string) => void },
+  suggestions?: { list: Choice[]; onPick: (text: string) => void },
 ): Action => ({
   heading: false,
   icon: icons.assistant,
@@ -88,29 +113,49 @@ export const templateTools = (
   label: "AI",
   menu: [
     [
-      ...(templates.length
-        ? [
-            {
-              id: "change-group:general",
-              label: "General",
-              menu: [
-                [...templates]
-                  .sort((a, b) => a.name.localeCompare(b.name))
-                  .map((template) => ({
-                    description: template.description,
-                    id: `change:${template.id}`,
-                    label: template.name,
-                    onClick: () => send(template.id),
-                  })),
-              ],
-            },
-          ]
-        : []),
-      ...(suggestions?.list ?? []).map((text, index) => ({
+      ...templateGroups(styleTemplates(templates, (style) => ({ onClick: () => send(style.id) }))),
+      ...(suggestions?.list ?? []).map(({ label, brief, text }, index) => ({
         id: `request:${index}`,
-        label: text,
+        label,
+        description: brief,
         onClick: () => suggestions!.onPick(text),
       })),
     ],
   ],
 });
+
+/** The main Improve Prompt styles, which lead General in this order; the rest sit under Styles. */
+const mainStyles = ["enhance", "guide", "structure", "concise", "fix"].map((id) => `improve:${id}`);
+
+/**
+ * Improve Prompt's styles, the last used checked; with one style or none it is a single Improve
+ * Prompt.
+ */
+export function improveTemplates(
+  styles: LibraryStyle[],
+  chosen: string,
+  improve: (templateId?: string) => void,
+): Template[] {
+  if (styles.length < 2)
+    return [
+      {
+        description: "Rewrite it so the model renders it well",
+        id: "style:rewrite",
+        label: "Improve Prompt",
+        onClick: () => improve(styles[0]?.id),
+      },
+    ];
+  const rank = (style: LibraryStyle) =>
+    mainStyles.includes(style.id) ? mainStyles.indexOf(style.id) : mainStyles.length;
+  const sorted = [...styles].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  // The last one used, else the first main style.
+  const checked = styles.some((style) => style.id === chosen) ? chosen : sorted[0]!.id;
+  return sorted.map((style) => ({
+    checked: style.id === checked,
+    description: style.description,
+    group: mainStyles.includes(style.id) ? "General" : "Styles",
+    id: `style:${style.id}`,
+    label: style.name,
+    onClick: () => improve(style.id),
+  }));
+}

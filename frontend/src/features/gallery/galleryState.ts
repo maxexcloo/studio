@@ -51,12 +51,17 @@ export const sortLabels = {
   oldest: "Oldest First",
   liked: "Liked First",
   disliked: "Disliked First",
+  random: "Random",
+  variety: "Variety",
 };
 export type Sort = keyof typeof sortLabels;
 export const sortGroups = [
   { newest: sortLabels.newest, oldest: sortLabels.oldest },
   { liked: sortLabels.liked, disliked: sortLabels.disliked },
+  { random: sortLabels.random, variety: sortLabels.variety },
 ];
+/** Random and Variety keep one order for the session, so paging and returning agree. */
+const shuffleSeed = String(Math.floor(Math.random() * 2 ** 31));
 
 export type Strictness = "close" | "loose" | "similar";
 
@@ -106,7 +111,9 @@ function filterParams(filters: GalleryFilters): MediaFilter {
   if (filters.date) filter.from = String(startOfDays(dateDays[filters.date]));
   if (filters.favourite) filter.favourite = "true";
   if (filters.originals) filter.originals = "true";
+  // All leaves disliked items out; the Disliked rating shows them.
   if (filters.rating) filter.verdict = filters.rating;
+  else filter["exclude-disliked"] = "true";
   if (filters.viewed) filter.viewed = String(filters.viewed === "viewed");
   return filter;
 }
@@ -132,8 +139,21 @@ export function filterOf({
     filter.similar = transient.similar;
     filter.strictness = strictness;
   } else if (sort !== "newest") filter.sort = sort;
+  if (filter.sort === "random" || filter.sort === "variety") filter.seed = shuffleSeed;
   return filter;
 }
+
+/** What a gallery shows on arriving from another mode's tab: no search or filters, its order kept. */
+export const homeChoice = (sort: Sort): ShownChoice => ({
+  filters: emptyFilters,
+  query: "",
+  sort,
+  uploads: false,
+});
+
+/** The list a mode's tab opens, which the header warms as the pointer or focus reaches it. */
+export const homeFilter = (kind: Kind, sort: Sort, transient: Transient) =>
+  filterOf({ ...homeChoice(sort), kind, strictness: "similar", transient });
 
 /** Whether the list runs by date, so it has day sections and a date scrubber. */
 export const byDate = ({ sort, transient }: GalleryChoice) =>
@@ -141,7 +161,14 @@ export const byDate = ({ sort, transient }: GalleryChoice) =>
 
 /** A list filter's summaries (facets, timeline) cover the same items in no order. */
 export function summaryFilter(filter: MediaFilter) {
-  const { similar: _similar, sort, strictness: _strictness, until: _until, ...rest } = filter;
+  const {
+    seed: _seed,
+    similar: _similar,
+    sort,
+    strictness: _strictness,
+    until: _until,
+    ...rest
+  } = filter;
   return sort === "oldest" ? { ...rest, sort } : rest;
 }
 
@@ -152,6 +179,7 @@ export function storedFilter({ filters, kind, query, sort, uploads }: GalleryCho
   const filter: StoreGalleryFilterInput = {
     aspects: list(filters.aspects),
     comparison: filters.comparison || undefined,
+    excludeDisliked: !filters.rating || undefined,
     favourite: filters.favourite || undefined,
     kind,
     loras: list(filters.loras),

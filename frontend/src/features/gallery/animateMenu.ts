@@ -1,48 +1,155 @@
 // Animate: Library themes, up to three modifiers on top of the chosen theme, a length, a custom
 // motion and a motion prompt to review first. Without a chat model it animates directly.
+import { api } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
 import { useRemembered } from "../auth/useRemembered";
+import { useAccess } from "../generation/composer/access";
+import { useStyles } from "../generation/composer/assistData";
 import { assistMenu } from "../generation/composer/assistMenu";
+import { type Profile, useChatModel, useProfiles } from "../generation/composer/models";
 import { itemDraft } from "../generation/openComposer";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
-import { useStyles } from "./MediaActionsWrites";
+import { useNextSteps } from "./nextSteps";
 
 const lengths = [4, 6, 8, 10];
 const maxModifiers = 3;
 
-export function useAnimateAction(item: StoreMedia, context: ItemContext): Action | null {
-  const { access, dialogs, profiles, queued, stage, writer, writes } = context;
-  const writing = context.writing;
-  const styles = useStyles("animate", access.library && writing);
+/**
+ * Animate's remembered Length and Modifiers and its themes, which an item's menu and the gallery
+ * selection's share; `body` asks for the chosen ones.
+ */
+function useAnimateChoices(enabled: boolean) {
+  const styles = useStyles("animate", enabled);
   const [seconds, setSeconds] = useRemembered("animate-seconds", 0);
   const [modifiers, setModifiers] = useRemembered<string[]>("animate-modifiers", []);
-  // An image animates as a video's start; a video continues on any video model.
-  const video = profiles.find(
+  const offered = styles.filter((style) => style.modifier);
+  const ticked = modifiers.filter((id) => offered.some((style) => style.id === id));
+  const settings: Action[] = [
+    {
+      id: "animate-length",
+      label: "Length",
+      choice: {
+        value: String(seconds),
+        options: [0, ...lengths].map((value) => ({
+          value: String(value),
+          label: value ? `${value} s` : "Default",
+        })),
+        onChange: (value) => setSeconds(Number(value)),
+      },
+    },
+    ...(offered.length
+      ? [
+          {
+            id: "animate-modifiers",
+            label: "Modifiers",
+            icon: icons.prompt,
+            menu: [
+              offered.map((style): Action => ({
+                id: `modifier:${style.id}`,
+                label: style.name,
+                checked: ticked.includes(style.id),
+                disabled: !ticked.includes(style.id) && ticked.length >= maxModifiers,
+                keepOpen: true,
+                onClick: () =>
+                  setModifiers(
+                    ticked.includes(style.id)
+                      ? ticked.filter((id) => id !== style.id)
+                      : [...ticked, style.id],
+                  ),
+              })),
+            ],
+          },
+        ]
+      : []),
+  ];
+  return {
+    seconds,
+    settings,
+    themes: styles.filter((style) => !style.modifier).sort((a, b) => a.name.localeCompare(b.name)),
+    body: (ids: number[], generationModel: string, model: string | undefined) => ({
+      generationModel,
+      ids,
+      model,
+      modifiers: ticked,
+      ...(seconds ? { seconds } : {}),
+    }),
+  };
+}
+
+/** The first video model that starts from an image, or for a video, any local video model. */
+const animator = (profiles: Profile[], kind: string) =>
+  profiles.find(
     (profile) =>
       profile.kind === "video" &&
       !profile.cloud &&
-      (item.kind === "video" || profile.frames.start || profile.videoReferences > 0),
+      (kind === "video" || profile.frames.start || profile.videoReferences > 0),
   );
+
+/** The selection's Animate ▾: Length, Modifiers, then a theme queues each finished image. */
+export function useSelectionAnimate(
+  images: StoreMedia[],
+  run: (work: () => Promise<unknown>) => void,
+  busy: boolean,
+): Action | false {
+  const access = useAccess();
+  const writer = useChatModel();
+  const { profiles } = useProfiles();
+  const writing = access.assistant && Boolean(writer);
+  const choices = useAnimateChoices(access.library && writing);
+  const video = animator(profiles, "image");
+  if (!images.length || !writing || !video || !choices.themes.length) return false;
+  return itemAction("animate", {
+    loading: busy,
+    menu: assistMenu({
+      settings: choices.settings,
+      templates: choices.themes.map((style) => ({
+        id: `animate:${style.id}`,
+        label: style.name,
+        description: style.description,
+        onClick: () =>
+          run(() =>
+            api.request("POST /api/plugins/chat/animate", {
+              body: {
+                ...choices.body(
+                  images.map((image) => image.id),
+                  video.id,
+                  writer,
+                ),
+                theme: style.id,
+              },
+            }),
+          ),
+      })),
+    }),
+  });
+}
+
+export function useAnimateAction(item: StoreMedia, context: ItemContext): Action | null {
+  const { access, dialogs, profiles, queued, stage, writer, writes } = context;
+  const writing = context.writing;
+  const choices = useAnimateChoices(access.library && writing);
+  const { seconds } = choices;
+  // An image animates as a video's start; a video continues on any video model.
+  const video = animator(profiles, item.kind);
   const busy = writes.animate.isPending || writes.motionPrompt.isPending;
-  const offered = styles.filter((style) => style.modifier);
-  const ticked = modifiers.filter((id) => offered.some((style) => style.id === id));
   const body = (extra: { instruction?: string; prompt?: string; theme?: string }) => ({
-    generationModel: video!.id,
-    ids: [item.id],
-    model: writer,
-    modifiers: ticked,
-    ...(seconds ? { seconds } : {}),
+    ...choices.body([item.id], video!.id, writer),
     ...extra,
   });
   const animate = (extra: { instruction?: string; prompt?: string; theme?: string }) =>
     writes.animate.mutate(body(extra), {
       onSuccess: ({ jobs }) => queued(jobs),
     });
+  // An image's motion ideas, each animating what it describes.
+  const motion = useNextSteps(item, "motion", (instruction) =>
+    animate({ instruction, theme: "custom" }),
+  );
+  const image = item.kind === "image";
   const review = () =>
     writes.motionPrompt.mutate(body({}), {
       onSuccess: ({ prompts }) => {
@@ -85,58 +192,20 @@ export function useAnimateAction(item: StoreMedia, context: ItemContext): Action
           { onSuccess: queued },
         ),
     });
-  const themes = styles.filter((style) => !style.modifier);
   return itemAction("animate", {
     disabled: !video,
     loading: busy,
+    onOpen: image ? motion.load : undefined,
     menu: assistMenu({
-      settings: [
-        {
-          id: "animate-length",
-          label: "Length",
-          choice: {
-            value: String(seconds),
-            options: [0, ...lengths].map((value) => ({
-              value: String(value),
-              label: value ? `${value} s` : "Default",
-            })),
-            onChange: (value) => setSeconds(Number(value)),
-          },
-        },
-        ...(offered.length
-          ? [
-              {
-                id: "animate-modifiers",
-                label: "Modifiers",
-                icon: icons.prompt,
-                menu: [
-                  offered.map((style): Action => ({
-                    id: `modifier:${style.id}`,
-                    label: style.name,
-                    checked: ticked.includes(style.id),
-                    disabled: !ticked.includes(style.id) && ticked.length >= maxModifiers,
-                    keepOpen: true,
-                    onClick: () =>
-                      setModifiers(
-                        ticked.includes(style.id)
-                          ? ticked.filter((id) => id !== style.id)
-                          : [...ticked, style.id],
-                      ),
-                  })),
-                ],
-              },
-            ]
-          : []),
-      ],
-      templates: themes
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((style) => ({
-          id: `animate:${style.id}`,
-          label: style.name,
-          description: style.description,
-          disabled: busy,
-          onClick: () => animate({ theme: style.id }),
-        })),
+      settings: choices.settings,
+      suggestions: image ? motion.suggestions : undefined,
+      templates: choices.themes.map((style) => ({
+        id: `animate:${style.id}`,
+        label: style.name,
+        description: style.description,
+        disabled: busy,
+        onClick: () => animate({ theme: style.id }),
+      })),
       custom: [
         {
           id: "animate-custom",

@@ -6,13 +6,15 @@ import {
   Center,
   Image,
   SimpleGrid,
+  ActionIcon,
   Stack,
+  Tooltip,
   VisuallyHidden,
 } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { queries } from "studio-web";
+import { api, queries } from "studio-web";
 import type { StoreGallerySet } from "studio-web/types";
 
 import { plural } from "../../../shared/plural";
@@ -26,6 +28,7 @@ import { CollectionCard } from "./CollectionCard";
 import type { Kind } from "./galleryState";
 import { GalleryToolbar } from "./GalleryToolbar";
 import { MorePages } from "./MorePages";
+import { NameDialog } from "./NameDialog";
 import { useGalleryColumns } from "./useGalleryLayout";
 
 import toolbarClasses from "../../ui/PageToolbar.module.css";
@@ -40,6 +43,8 @@ const setSorts = {
   nameReverse: "Name Z–A",
 };
 type SetSort = keyof typeof setSorts;
+
+const setTitle = (set: StoreGallerySet) => set.title || set.name || "Untitled Set";
 
 /** Where the list was when a set opened, so Back returns to it. */
 let returning: { id: string; top: number } | null = null;
@@ -58,6 +63,14 @@ export function GallerySets({
   const [query, setQuery] = useState("");
   const [search] = useDebouncedValue(query.trim(), 250);
   const [sort, setSort] = useRemembered<SetSort>("gallery-sets-sort", "newest");
+  const [renaming, setRenaming] = useState<StoreGallerySet>();
+  // The set.updated event retitles the set's card and items.
+  const rename = useMutation({
+    meta: { inlineError: true },
+    mutationFn: ({ id, title }: { id: string; title: string }) =>
+      api.request("PUT /api/sets/{set}", { body: { title }, params: { set: id } }),
+    onSuccess: () => setRenaming(undefined),
+  });
   const filter = { kind, ...(search && { q: search }), ...(sort !== "newest" && { sort }) };
   const listing = useInfiniteQuery(queries.sets(filter));
   const sets = listing.data?.pages.flatMap((page) => page.items ?? []) ?? [];
@@ -103,7 +116,20 @@ export function GallerySets({
           {sets.map((set) => (
             <CollectionCard
               key={set.id}
-              title={set.name || "Untitled Set"}
+              title={setTitle(set)}
+              trailing={
+                <Tooltip label="Rename Set…">
+                  <ActionIcon
+                    aria-label={`Rename ${setTitle(set)}`}
+                    variant="subtle"
+                    color="gray"
+                    size="sm"
+                    onClick={() => setRenaming(set)}
+                  >
+                    <icons.rename size={14} />
+                  </ActionIcon>
+                </Tooltip>
+              }
               details={[
                 plural(set.members, "Item"),
                 <time key="latest" dateTime={new Date(set.latest).toISOString()}>
@@ -114,7 +140,7 @@ export function GallerySets({
                 <Anchor
                   ref={returning?.id === set.id ? opened : undefined}
                   component="button"
-                  aria-label={set.name || "Untitled Set"}
+                  aria-label={setTitle(set)}
                   display="block"
                   w="100%"
                   onClick={() => {
@@ -144,6 +170,21 @@ export function GallerySets({
         <EmptyState>{search ? "No matches." : "No sets."}</EmptyState>
       )}
       <MorePages listing={listing} results={JSON.stringify(filter)} />
+      <NameDialog
+        key={renaming?.id ?? ""}
+        opened={renaming !== undefined}
+        title="Rename Set"
+        noun="set"
+        initial={renaming ? setTitle(renaming) : ""}
+        pending={rename.isPending}
+        error={rename.error?.message}
+        taken={() => false}
+        onSave={(title) => renaming && rename.mutate({ id: renaming.id, title })}
+        onClose={() => {
+          setRenaming(undefined);
+          rename.reset();
+        }}
+      />
     </Stack>
   );
 }

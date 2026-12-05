@@ -18,7 +18,9 @@ const newer = (a: StoreJob, b: StoreJob) => rank(a) > rank(b);
 export function upsertJob(client: QueryClient, job: StoreJob) {
   const known = cachedJob(client, job.id);
   if (known && known.updatedAt > job.updatedAt) return;
-  patch<StoreJob>(client, keys.job(job.id), () => job);
+  // Kept even when nothing shows the job, so a slower, older copy (a submit's answer arriving
+  // after the job's events) is recognised as stale.
+  client.setQueryData(keys.job(job.id), job);
   patch<Pages<StoreJob>>(client, keys.jobs, (pages) =>
     contains(pages, job.id) ? replace(pages, job) : insert(pages, job, newer),
   );
@@ -49,11 +51,15 @@ export function removeJob(client: QueryClient, id: number) {
   patch<Pages<StoreJob>>(client, keys.jobs, (pages) => remove(pages, id));
 }
 
+/** The newest cached copy of a job: its own, or one a refetched list holds. */
 export function cachedJob(client: QueryClient, id: number) {
-  return (
-    client.getQueryData<StoreJob>(keys.job(id)) ??
-    find(client.getQueryData<Pages<StoreJob>>(keys.jobs), id) ??
-    client.getQueryData<StoreJob[]>(keys.queueJobs)?.find((job) => job.id === id)
+  return [
+    client.getQueryData<StoreJob>(keys.job(id)),
+    find(client.getQueryData<Pages<StoreJob>>(keys.jobs), id),
+    client.getQueryData<StoreJob[]>(keys.queueJobs)?.find((job) => job.id === id),
+  ].reduce<StoreJob | undefined>(
+    (newest, copy) => (copy && (!newest || copy.updatedAt > newest.updatedAt) ? copy : newest),
+    undefined,
   );
 }
 

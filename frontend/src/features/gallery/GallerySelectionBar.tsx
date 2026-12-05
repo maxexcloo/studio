@@ -14,6 +14,7 @@ import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
 import { useSurfaceKeys } from "../../ui/useSurfaceKeys";
 import { namedItemActions } from "./itemActions";
+import { NameDialog } from "./NameDialog";
 import type { GallerySelection } from "./useGallerySelection";
 import { useSelectionActions } from "./useSelectionActions";
 
@@ -139,6 +140,19 @@ export function GallerySelectionBar({
           ? `Delete ${itemsLabel(actions.deletable)} and their files? This can't be undone.`
           : `Move ${itemsLabel(actions.deletable)} to Trash? You can restore items from Trash.`}
       </ConfirmDialog>
+      <NameDialog
+        key={String(actions.naming.opened)}
+        opened={actions.naming.opened}
+        title="New Collection"
+        noun="collection"
+        action="Create"
+        initial=""
+        pending={actions.naming.pending}
+        error={actions.naming.error}
+        taken={actions.naming.taken}
+        onSave={actions.naming.create}
+        onClose={actions.naming.close}
+      />
     </>
   );
 }

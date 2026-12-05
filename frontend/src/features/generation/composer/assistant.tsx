@@ -5,17 +5,23 @@ import { Badge, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useMutation } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { JSONValue } from "studio-web/types";
 
 import type { Action } from "../../../ui/ActionBar";
 import { icons } from "../../../ui/icons";
-import { changeSummary } from "../changeSummary";
+import { useRemembered } from "../../auth/useRemembered";
 import { CustomDialog } from "../CustomDialog";
 import { useAccess } from "./access";
-import { type AssistInput, askAssistant, useAssistChoices, useChangeTemplates } from "./assistData";
-import { assistMenu, choiceActions, templateTools } from "./assistMenu";
-import { applyWithUndo, ideaLabel, setStanding, undoStanding, useStanding } from "./assistStore";
-import { type Draft, getDraft, setDraft, type Settings, useDraft } from "./draft";
+import { type AssistInput, askAssistant, useAssistChoices, useStyles } from "./assistData";
+import { assistMenu, choiceActions, improveTemplates, templateTools } from "./assistMenu";
+import {
+  applyProposal,
+  applyWithUndo,
+  ideaLabel,
+  setStanding,
+  undoStanding,
+  useStanding,
+} from "./assistStore";
+import { type Draft, getDraft, setDraft, useDraft } from "./draft";
 import { useChatModel } from "./models";
 import { useComposerProfile } from "./profile";
 import { composerMutations } from "./settled";
@@ -44,13 +50,6 @@ const working: Record<string, string> = {
   rewrite: "Improving Prompt…",
   song: "Writing Soundtrack…",
 };
-const settingKeys = new Set([
-  "guidance_scale",
-  "negative_prompt",
-  "num_inference_steps",
-  "sampler",
-  "seed",
-]);
 const changed = "Your inputs changed while the assistant worked. Try again to use them.";
 
 export function usePromptAssist(): PromptAssist {
@@ -65,12 +64,16 @@ export function usePromptAssist(): PromptAssist {
   const [request, setRequest] = useState("");
   const controller = useRef<AbortController>(undefined);
   const available = Boolean(access.assistant && chat && profile && !profile.cloud);
-  const templates = useChangeTemplates(available);
+  const templates = useStyles("change", available && access.library);
+  const styles = useStyles("improve", available && access.library);
+  const [style, setStyle] = useRemembered("improve-style", "");
   // Suggestions change the prompt as typed, before any proposal.
   const typed = standing?.type === "proposal" ? standing.before.prompt : prompt;
   const choices = useAssistChoices(profile?.id, typed);
   const mode = kind === "video" ? undefined : referenced ? "edit" : "recreate";
   const badge = kind === "video" ? "Animate" : referenced ? "Edit" : "Generate";
+  // The action ask-change chose, as the proposal's badge: a recreation generates afresh.
+  const badges = { animate: "Animate", edit: "Edit", recreate: "Generate" };
   const assist = useMutation({
     mutationKey: composerMutations.assistant,
     mutationFn: ({ input }: { input: AssistInput; base: Draft }) => {
@@ -89,7 +92,12 @@ export function usePromptAssist(): PromptAssist {
         return void notifications.show({ message: changed });
       const text = answer.text?.trim();
       if (input.action === "ask-change")
-        return applyChange(answer.patch ?? {}, answer.ignored, before);
+        return applyProposal(
+          answer.patch ?? {},
+          answer.ignored,
+          before,
+          answer.action ? badges[answer.action] : badge,
+        );
       if (!text)
         return void notifications.show({ message: "The assistant returned an empty prompt." });
       if (input.action === "rewrite")
@@ -106,36 +114,6 @@ export function usePromptAssist(): PromptAssist {
         }));
     },
   });
-  function applyChange(
-    patch: Record<string, JSONValue>,
-    ignored: string[] | undefined,
-    before: Draft,
-  ) {
-    const { prompt: written, ...fields } = patch;
-    const settings = Object.fromEntries(
-      Object.entries(fields).filter(([key]) => settingKeys.has(key)),
-    );
-    const skipped = [
-      ...(ignored ?? []),
-      ...Object.keys(fields).filter((key) => !settingKeys.has(key)),
-    ];
-    if (skipped.length) notifications.show({ message: `Not changed: ${skipped.join(", ")}` });
-    if (typeof written !== "string" && !Object.keys(settings).length)
-      return void notifications.show({ message: "Nothing to change for that request." });
-    const next = typeof written === "string" && written.trim() ? written : getDraft().prompt;
-    setDraft((draft) => ({
-      ...draft,
-      prompt: next,
-      settings: { ...draft.settings, ...(settings as Partial<Settings>) },
-    }));
-    setStanding({
-      badge,
-      before,
-      label: changeSummary(before.prompt, next, 160) || "Changed the prompt",
-      prompt: next,
-      type: "proposal",
-    });
-  }
   // A different model, output or references ends work for the old ones.
   useEffect(() => () => controller.current?.abort(), [profile?.id, kind, referenced]);
   const run = (input: AssistInput) => {
@@ -150,7 +128,8 @@ export function usePromptAssist(): PromptAssist {
       action: "ask-change",
       prompt: typed,
       ...change,
-      ...(change.templateId && mode && { mode }),
+      // An image draft edits or recreates; a video one lets the assistant choose.
+      ...(mode && { mode }),
     });
   const pickIdea = (idea: string) => {
     const before = getDraft();
@@ -221,14 +200,10 @@ export function usePromptAssist(): PromptAssist {
               suggestions: choices.available ? choiceActions(suggestionGroup) : undefined,
               templates: empty
                 ? []
-                : [
-                    {
-                      description: "Rewrite it so the model renders it well",
-                      id: "style:rewrite",
-                      label: "Improve Prompt",
-                      onClick: () => run({ action: "rewrite", prompt }),
-                    },
-                  ],
+                : improveTemplates(styles, style, (templateId) => {
+                    if (templateId) setStyle(templateId);
+                    run({ action: "rewrite", prompt, ...(templateId && { templateId }) });
+                  }),
             }),
             onOpen: choices.load,
           }

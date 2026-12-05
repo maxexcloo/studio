@@ -3,9 +3,9 @@
 // Plugin events (prefixed with the plugin ID) go to the plugin's own handlers.
 import type { QueryClient } from "@tanstack/react-query";
 
-import type { StoreView, StudioEvent } from "../api/types.gen.ts";
+import type { StoreMedia, StoreView, StudioEvent } from "../api/types.gen.ts";
 import { addPreview, cachedJob, queueDrifted, upsertJob } from "./jobs.ts";
-import { patch } from "./lists.ts";
+import { type Pages, patch } from "./lists.ts";
 import { cachedMedia, purgeMedia, upsertMedia } from "./media.ts";
 import { keys, type MediaFilter } from "./queries.ts";
 
@@ -75,6 +75,23 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       purgeMedia(client, event.payload.id);
       refreshSummaries(client);
       if (setId !== "") void client.invalidateQueries({ queryKey: keys.sets });
+      break;
+    }
+    case "set.updated": {
+      // A set's title shows on its card and on each of its items.
+      const { id, title } = event.payload;
+      void client.invalidateQueries({ queryKey: keys.sets });
+      const titled = (item: StoreMedia) =>
+        item.setId === id ? { ...item, setTitle: title } : item;
+      client.setQueriesData<Pages<StoreMedia>>(
+        { queryKey: keys.mediaLists },
+        (data) =>
+          data && {
+            ...data,
+            pages: data.pages.map((page) => ({ ...page, items: page.items?.map(titled) ?? null })),
+          },
+      );
+      client.setQueriesData<StoreMedia>({ queryKey: ["item"] }, (item) => item && titled(item));
       break;
     }
     case "media.share.created":

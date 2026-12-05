@@ -15,6 +15,9 @@ import {
 import { useSimilarStrictness } from "./similarStrictness";
 import { galleryKind } from "./viewerLink";
 
+/** The gallery's remembered order, which the header's tabs warm their list with. */
+export const useGallerySort = () => useRemembered<Sort>("gallery-sort", "newest");
+
 /**
  * The gallery's choices: filters, order and Uploads are remembered per account; the search lasts
  * while the page does; a set, collection, Similar, Trash and the date jump live in history state.
@@ -26,7 +29,7 @@ export function useGalleryChoice() {
   const kind: Kind = galleryKind(location.pathname) ?? "image";
   const transient = (location.state ?? {}) as Transient;
   const [filters, setFilters] = useRemembered<GalleryFilters>("gallery-filters", emptyFilters);
-  const [sort, setSort] = useRemembered<Sort>("gallery-sort", "newest");
+  const [sort, setSort] = useGallerySort();
   const [uploads, setUploads] = useRemembered("gallery-uploads", false);
   const [strictness, setStrictness] = useSimilarStrictness();
   const [query, setQueryText] = useState("");

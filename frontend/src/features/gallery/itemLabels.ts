@@ -43,6 +43,7 @@ export function durationLabel(item: Pick<StoreMedia, "duration" | "kind">) {
 
 const badges = {
   chat: { icon: icons.chat, label: "From Chat" },
+  compared: { icon: icons.compare, label: "In Comparison" },
   dream: { icon: icons.dream, label: "From Dream" },
   edit: { icon: icons.recreate, label: "From Edit or Recreate" },
   import: { icon: icons.import, label: "From Import" },
@@ -50,7 +51,8 @@ const badges = {
 };
 
 /** Where a finished item came from, when not a plain generation. */
-export function originBadge(item: Pick<StoreMedia, "origin" | "parentId" | "source">) {
+export function originBadge(item: Pick<StoreMedia, "compared" | "origin" | "parentId" | "source">) {
+  if (item.compared) return badges.compared;
   if (item.source === "upload") return badges.upload;
   if (item.source === "import") return badges.import;
   if (item.origin === "dream" || item.origin === "chat") return badges[item.origin];

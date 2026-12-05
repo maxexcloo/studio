@@ -1,12 +1,13 @@
 // The prompt assistant's server side: Studio's chat model (`POST /api/plugins/chat/assistant`)
-// rewrites, writes negatives and soundtracks, suggests changes and applies asked-for changes;
-// Taste writes ideas for an empty prompt; Library lists the change templates.
+// rewrites in a style, writes negatives and soundtracks, suggests changes and applies asked-for
+// changes; Taste writes ideas for an empty prompt; Library lists the styles.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "studio-web";
 import type { StudioRequest } from "studio-web/types";
 
 import { useAccess } from "./access";
-import { splitIdeas } from "./assistStore";
+import type { Choice } from "./assistMenu";
+import { ideaLabel, splitIdeas } from "./assistStore";
 import { useChatModel } from "./models";
 
 export type AssistInput = Omit<StudioRequest<"POST /api/plugins/chat/assistant">, "model">;
@@ -16,21 +17,18 @@ export const askAssistant = (model: string, input: AssistInput, signal?: AbortSi
   api.request("POST /api/plugins/chat/assistant", { body: { ...input, model }, signal });
 
 /** Suggestions stay fresh ten minutes when there are some, and are asked again when empty. */
-const fresh = (list: string[]) => (list.length ? 10 * 60 * 1000 : 0);
+const fresh = (list: unknown[]) => (list.length ? 10 * 60 * 1000 : 0);
 
-/** The Library's change templates, for Ask for a Change. */
-export function useChangeTemplates(enabled: boolean) {
-  const { library } = useAccess();
+/** Built-in and Library styles of one kind (Improve Prompt, Animate, change); Library events refresh them. */
+export function useStyles(kind: "animate" | "change" | "improve", enabled: boolean) {
   return (
     useQuery({
-      enabled: enabled && library,
+      enabled,
       queryFn: ({ signal }) =>
-        api.request("GET /api/plugins/library/styles/{kind}", {
-          params: { kind: "change" },
-          signal,
-        }),
-      queryKey: ["composer", "change-templates"],
-    }).data?.items ?? []
+        api.request("GET /api/plugins/library/styles/{kind}", { params: { kind }, signal }),
+      queryKey: ["plugin", "library", "styles", kind],
+      select: (answer) => answer.items ?? [],
+    }).data ?? []
   );
 }
 
@@ -46,12 +44,19 @@ export function useAssistChoices(model: string | undefined, prompt: string) {
   const ideas = !trimmed;
   const queryKey = ["composer", ideas ? "ideas" : "suggestions", model, trimmed];
   const available = Boolean(chat && model && (ideas ? access.taste : access.assistant));
-  const queryFn = async () => {
-    const text = ideas
-      ? (await api.request("POST /api/plugins/taste/prompts", { body: { model: chat! } })).text
-      : (await askAssistant(chat!, { action: "suggest", generationModel: model, prompt: trimmed }))
-          .text;
-    return splitIdeas(text ?? "");
+  const queryFn = async (): Promise<Choice[]> => {
+    if (!ideas) {
+      const { steps } = await askAssistant(chat!, {
+        action: "suggest",
+        generationModel: model,
+        prompt: trimmed,
+      });
+      return (steps ?? []).map(({ brief, label, request }) => ({ brief, label, text: request }));
+    }
+    const { text } = await api.request("POST /api/plugins/taste/prompts", {
+      body: { model: chat! },
+    });
+    return splitIdeas(text ?? "").map((idea) => ({ label: ideaLabel(idea), text: idea }));
   };
   const query = useQuery({
     enabled: false,

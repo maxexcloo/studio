@@ -3,7 +3,7 @@ import { Button, Group, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
-import { api, keys, origin, queries, useVerdict } from "studio-web";
+import { api, keys, origin, queries, useFavourite, useVerdict } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import type { Action } from "../../ui/ActionBar";
@@ -48,6 +48,7 @@ function showDisliked(undo: () => void) {
 /** Like and Dislike toggle; a dislike offers Undo, which takes back the latest verdict. */
 export function useRating(item: StoreMedia) {
   const verdict = useVerdict();
+  const favourite = useFavourite();
   const rate = (value: "like" | "dislike") => {
     const next = item.verdict === value ? "neutral" : value;
     verdict.mutate(
@@ -59,6 +60,10 @@ export function useRating(item: StoreMedia) {
     );
   };
   return {
+    favourite: itemAction("favourite", {
+      pressed: item.favourite,
+      onClick: () => favourite.toggle(item),
+    }),
     like: itemAction("like", { pressed: item.verdict === "like", onClick: () => rate("like") }),
     dislike: itemAction("dislike", {
       pressed: item.verdict === "dislike",

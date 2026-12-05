@@ -1,10 +1,21 @@
-import { Badge, Collapse, Group, Image, Stack, Text, UnstyledButton } from "@mantine/core";
+import {
+  ActionIcon,
+  Badge,
+  Collapse,
+  Group,
+  Image,
+  Menu,
+  Stack,
+  Text,
+  UnstyledButton,
+} from "@mantine/core";
 import { type ReactNode, useId, useState } from "react";
 import { usePreviews, useCancelJob } from "studio-web";
 import type { StoreJob } from "studio-web/types";
 
 import { icons } from "../../ui/icons";
 import { NameWithFlags } from "../../ui/NameWithFlags";
+import { PopupTooltip } from "../../ui/PopupTooltip";
 import {
   isDream,
   isFailed,
@@ -40,19 +51,13 @@ function LivePreviews({ job }: { job: StoreJob }) {
   );
 }
 
-/** What a run asked for, shown under its row once opened. */
+/** What a run asked for, shown under its row once opened; the title shows its whole prompt. */
 function JobDetails({ job, reason }: { job: StoreJob; reason: string }) {
-  const prompt = job.prompt?.trim();
   return (
     <Stack gap={6} pb="xs" className={classes.details}>
       {reason && (
         <Text size="xs" c={isFailed(job) ? "red" : "dimmed"} className={classes.text}>
           {reason}
-        </Text>
-      )}
-      {prompt && (
-        <Text size="sm" className={classes.text}>
-          {prompt}
         </Text>
       )}
       <Text size="xs" c="dimmed">
@@ -113,23 +118,48 @@ export function QueueRow({
         onClick={() => controls.retry.mutate(job.id)}
       />,
     );
-  if (isWaiting(job) && !isDream(job))
+  const stopping = job.status === "cancelling" || (stop.isPending && stop.variables === job.id);
+  if (isWaiting(job))
     actions.push(
-      <RowButton
-        key="hold"
-        label={groupHeld ? "Resume" : "Pause"}
-        icon={groupHeld ? icons.resume : icons.pause}
-        disabled={controls.holdGroup.isPending}
-        onClick={() => controls.holdGroup.mutate({ id: job.groupId, held: !groupHeld })}
-      />,
+      <Menu key="menu" position="bottom-end">
+        <PopupTooltip label="Generation Actions">
+          <Menu.Target>
+            <ActionIcon aria-label="Generation Actions" variant="subtle" color="gray">
+              <icons.more size={16} />
+            </ActionIcon>
+          </Menu.Target>
+        </PopupTooltip>
+        <Menu.Dropdown>
+          {!isDream(job) && (
+            <>
+              <Menu.Item
+                leftSection={groupHeld ? <icons.resume size={16} /> : <icons.pause size={16} />}
+                disabled={controls.holdGroup.isPending}
+                onClick={() => controls.holdGroup.mutate({ id: job.groupId, held: !groupHeld })}
+              >
+                {groupHeld ? "Resume" : "Pause"}
+              </Menu.Item>
+              <Menu.Divider />
+            </>
+          )}
+          <Menu.Item
+            color="red"
+            leftSection={<icons.stop size={16} />}
+            disabled={stopping}
+            onClick={() => stop.mutate(job.id)}
+          >
+            Stop
+          </Menu.Item>
+        </Menu.Dropdown>
+      </Menu>,
     );
-  if (isWaiting(job) || job.status === "running" || job.status === "cancelling")
+  else if (job.status === "running" || job.status === "cancelling")
     actions.push(
       <RowButton
         key="stop"
         label={job.status === "cancelling" ? "Stopping" : "Stop"}
         icon={icons.stop}
-        disabled={job.status === "cancelling" || (stop.isPending && stop.variables === job.id)}
+        disabled={stopping}
         onClick={() => stop.mutate(job.id)}
       />,
     );
@@ -153,8 +183,12 @@ export function QueueRow({
           <Stack gap={2}>
             <NameWithFlags
               name={
-                <Text size="sm" lineClamp={2}>
-                  {jobTitle(job)}
+                <Text
+                  size="sm"
+                  lineClamp={opened ? undefined : 2}
+                  className={opened ? classes.text : undefined}
+                >
+                  {(opened && job.prompt?.trim()) || jobTitle(job)}
                 </Text>
               }
               flags={isDream(job) && <Badge color="gray">Dream</Badge>}

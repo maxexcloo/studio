@@ -6,12 +6,14 @@ import type { StoreMedia } from "studio-web/types";
 import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { useFlash } from "../../ui/useFlash";
-import { assistMenu } from "../generation/composer/assistMenu";
+import { useStyles } from "../generation/composer/assistData";
+import { assistMenu, styleTemplates } from "../generation/composer/assistMenu";
 import { draftFor } from "../generation/composer/draft";
 import { itemDraft } from "../generation/openComposer";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
-import { allows, useStyles } from "./MediaActionsWrites";
+import { allows } from "./MediaActionsWrites";
+import { useNextSteps } from "./nextSteps";
 
 const videoEdits = [
   {
@@ -63,6 +65,7 @@ export function useEditAction(item: StoreMedia, context: ItemContext): Action {
   const { access, dialogs, profiles, queued, writer, writes, writing } = context;
   const templates = useStyles("change", access.library && writing && item.kind === "image");
   const [saved, flash] = useFlash<string>();
+  const steps = useNextSteps(item, "edit", (change) => edit({ change }));
   if (item.kind === "video") {
     const { keepFrame, videoEdit } = writes;
     return itemAction("edit", {
@@ -130,18 +133,14 @@ export function useEditAction(item: StoreMedia, context: ItemContext): Action {
   return itemAction("edit", {
     disabled: !editor,
     loading: busy,
+    onOpen: writing ? steps.load : undefined,
     menu: writing
       ? assistMenu({
-          templates: templates
-            .filter((style) => allows(style, "edit"))
-            .sort((a, b) => a.name.localeCompare(b.name))
-            .map((style) => ({
-              id: `change:${style.id}`,
-              label: style.name,
-              description: style.description,
-              disabled: busy,
-              onClick: () => edit({ template: style.id }),
-            })),
+          templates: styleTemplates(
+            templates.filter((style) => allows(style, "edit")),
+            (style) => ({ disabled: busy, onClick: () => edit({ template: style.id }) }),
+          ),
+          suggestions: steps.suggestions,
           custom: [
             {
               id: "edit-custom",

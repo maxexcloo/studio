@@ -1,27 +1,32 @@
 import { notifications } from "@mantine/notifications";
 // What the gallery selection can do. Only the actions that apply to what is selected show; a
 // finished action ends the selection, keeping selected only the items it failed for.
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { api } from "studio-web";
+import { useNavigate } from "react-router";
+import { api, queries } from "studio-web";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
 import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
 import { usePhone } from "../../ui/usePhone";
+import { useAccess } from "../generation/composer/access";
 import { useProfiles } from "../generation/composer/models";
 import { useReferenceInput } from "../generation/composer/referenceInput";
 import { useOpenComposer } from "../generation/openComposer";
+import { useSelectionAnimate } from "./animateMenu";
 import { type BulkAction, bulkMedia } from "./bulk";
 import { mediaKey, workKey } from "./galleryData";
 import { itemAction, itemActionGroups } from "./itemActions";
 import { showDisliked } from "./rate";
+import { useSelectionUpscale } from "./upscale";
 import type { GallerySelection } from "./useGallerySelection";
 
-/** Studio exports and shares up to this many items at once. */
+/** Studio exports and shares up to this many items at once, and compares up to 26 images. */
 const exportLimit = 100;
 const shareLimit = 20;
+const compareLimit = 26;
 
 async function exportZip(items: StoreMedia[]) {
   const zip = await api.request("POST /api/gallery/export", {
@@ -95,6 +100,16 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
         body: { ids: images.map((item) => item.id), ...(model && { model }) },
       });
     });
+  const access = useAccess();
+  const navigate = useNavigate();
+  const compare = () =>
+    !tooMany(compareLimit) &&
+    run.mutate(async () => {
+      const { id } = await api.request("POST /api/plugins/compare/comparisons", {
+        body: { mediaIds: images.map((item) => item.id), prompt: "" },
+      });
+      void navigate(`/compare/${id}`);
+    });
   const references = useReferenceInput();
   const openComposer = useOpenComposer();
   const placeReferences = () =>
@@ -123,7 +138,29 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
       });
     });
   };
+  const collections = useQuery(queries.collections()).data ?? [];
+  const [naming, setNaming] = useState(false);
+  const ids = items.map((item) => item.id);
+  const addTo = (collection: string) =>
+    run.mutate(async () => {
+      await api.request("POST /api/gallery/collections/{collection}/media", {
+        body: { ids },
+        params: { collection },
+      });
+    });
+  const create = useMutation({
+    meta: { inlineError: true },
+    mutationFn: (name: string) =>
+      api.request("POST /api/gallery/collections", { body: { mediaIds: ids, name } }),
+    onSuccess: () => {
+      setNaming(false);
+      settle();
+    },
+  });
   const busy = run.isPending;
+  const queue = (work: () => Promise<unknown>) => run.mutate(async () => void (await work()));
+  const animate = useSelectionAnimate(images, queue, busy);
+  const upscale = useSelectionUpscale(images, queue, busy);
   const canShare = phone && "share" in navigator && items.length > 0;
   const actions: (Action | false)[] = trash
     ? [
@@ -135,6 +172,8 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
     : [
         retryable.length > 0 && itemAction("retry", { disabled: busy, onClick: retry }),
         stoppable.length > 0 && itemAction("stop", { disabled: busy, onClick: stop }),
+        animate,
+        upscale,
         images.length > 0 &&
           itemAction("recreate", {
             loading: busy,
@@ -146,6 +185,9 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
                   icon: icons.recreate,
                   onClick: () => recreate(),
                 },
+                ...(access.compare && images.length > 1
+                  ? [{ id: "compare", label: "Compare", icon: icons.compare, onClick: compare }]
+                  : []),
               ],
               profiles
                 .filter((profile) => profile.kind === "image" && profile.group !== "Unavailable")
@@ -181,6 +223,25 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
                 onClick: download,
               })),
         items.length > 0 &&
+          itemAction("collection", {
+            loading: busy,
+            menu: [
+              collections.map((collection) => ({
+                id: `collection:${collection.id}`,
+                label: collection.name,
+                onClick: () => addTo(collection.id),
+              })),
+              [
+                {
+                  id: "new-collection",
+                  label: "New Collection…",
+                  icon: icons.add,
+                  onClick: () => setNaming(true),
+                },
+              ],
+            ],
+          }),
+        items.length > 0 &&
           itemAction("like", {
             pressed: items.every((item) => item.verdict === "like"),
             disabled: busy,
@@ -207,5 +268,20 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
       bulk(action);
     },
     deletable: items.length,
+    /** New Collection's dialog, holding the selection. */
+    naming: {
+      opened: naming,
+      pending: create.isPending,
+      error: create.error?.message,
+      taken: (name: string) =>
+        collections.some(
+          (collection) => collection.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
+        ),
+      create: (name: string) => create.mutate(name),
+      close: () => {
+        setNaming(false);
+        create.reset();
+      },
+    },
   };
 }

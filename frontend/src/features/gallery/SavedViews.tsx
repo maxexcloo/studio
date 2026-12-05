@@ -1,12 +1,11 @@
-import { Button, Modal, Stack, TextInput } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { api, queries } from "studio-web";
 import type { StoreGalleryFilterInput, StoreView } from "studio-web/types";
 
-import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
-import { closeWhenTop } from "../../ui/popupClicks";
+import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { type GalleryChoice, choiceOf, filtered, sortLabels, storedFilter } from "./galleryState";
+import { NameDialog } from "./NameDialog";
 
 const stored = (view: StoreView) => (view.filters ?? {}) as StoreGalleryFilterInput;
 const same = (a: StoreGalleryFilterInput, b: StoreGalleryFilterInput) =>
@@ -96,6 +95,7 @@ export function useSavedViews(choice: GalleryChoice, chipLabels: string[]) {
           key={naming || ""}
           opened={naming !== null}
           title={naming === "rename" ? "Rename View" : "Save View"}
+          noun="view"
           initial={naming === "rename" ? current?.name || "" : suggested}
           pending={save.isPending}
           error={save.error?.message}
@@ -139,54 +139,4 @@ export function useSavedViews(choice: GalleryChoice, chipLabels: string[]) {
       </>
     ),
   };
-}
-
-function NameDialog({
-  opened,
-  title,
-  initial,
-  pending,
-  error,
-  taken,
-  onSave,
-  onClose,
-}: {
-  opened: boolean;
-  title: string;
-  initial: string;
-  pending: boolean;
-  error?: string;
-  taken: (name: string) => boolean;
-  onSave: (name: string) => void;
-  onClose: () => void;
-}) {
-  const id = useId();
-  const [name, setName] = useState(initial);
-  const trimmed = name.trim();
-  const duplicate = Boolean(trimmed) && taken(trimmed);
-  const submit = () => {
-    if (trimmed && !duplicate && !pending) onSave(trimmed);
-  };
-  return (
-    <Modal id={id} opened={opened} onClose={closeWhenTop(id, onClose)} title={title}>
-      <Stack gap="md">
-        <TextInput
-          aria-label="Name"
-          data-autofocus
-          maxLength={80}
-          value={name}
-          error={(duplicate && "A view has this name") || error}
-          onChange={(event) => setName(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) submit();
-          }}
-        />
-        <DialogFooter onCancel={onClose} pending={pending}>
-          <Button disabled={!trimmed || duplicate || pending} onClick={submit}>
-            Save
-          </Button>
-        </DialogFooter>
-      </Stack>
-    </Modal>
-  );
 }

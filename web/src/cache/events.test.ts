@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 import type { StoreJob, StoreMedia, StudioEvent } from "../api/types.gen.ts";
 import { ids, job, media, pages } from "../fixtures.ts";
 import { applyEvent } from "./events.ts";
-import type { Previews } from "./jobs.ts";
+import { type Previews, upsertJob } from "./jobs.ts";
 import type { Pages } from "./lists.ts";
 import { keys, type MediaFilter } from "./queries.ts";
 
@@ -47,6 +47,27 @@ test("a verdict moves an item between filtered lists and updates its own query",
   expect(ids(client, keys.media(liked))).toEqual([[5]]);
   expect(client.getQueryData<StoreMedia>(keys.item(5))?.verdict).toBe("like");
   expect(ids(client, keys.media({}))).toEqual([[9, 5]]);
+});
+
+test("a dislike leaves lists that exclude disliked items, and Undo brings it back", () => {
+  const all: MediaFilter = { "exclude-disliked": "true" };
+  const client = seed([all], pages([[media(9), media(5)]]));
+  send(client, { payload: media(5, { verdict: "dislike" }), type: "media.verdict" });
+  expect(ids(client, keys.media(all))).toEqual([[9]]);
+  send(client, { payload: media(5), type: "media.verdict" });
+  expect(ids(client, keys.media(all))).toEqual([[9, 5]]);
+});
+
+test("a titled set renames its items and refreshes the sets", () => {
+  const client = seed([{}], pages([[media(9, { setId: "s" }), media(5)]]));
+  client.setQueryData(keys.sets, []);
+  send(client, {
+    payload: { hasVideo: false, id: "s", latest: 0, members: 1, name: "s", title: "Night" },
+    type: "set.updated",
+  });
+  const items = client.getQueryData<Pages<StoreMedia>>(keys.media({}))?.pages[0]?.items;
+  expect(items?.map((item) => item.setTitle)).toEqual(["Night", undefined]);
+  expect(client.getQueryState(keys.sets)?.isInvalidated).toBe(true);
 });
 
 test("trash and restore move an item between the gallery and Trash", () => {
@@ -137,6 +158,14 @@ test("job events build the feed, attach partial previews and drop them when fini
   expect(client.getQueryData<Pages<StoreJob>>(keys.jobs)?.pages[0]?.items?.[0]?.status).toBe(
     "done",
   );
+});
+
+test("a job's older copy arriving after its events leaves the queue as they left it", () => {
+  const client = new QueryClient();
+  client.setQueryData(keys.queueJobs, []);
+  send(client, { payload: job(4, { status: "done", updatedAt: 20 }), type: "job.done" });
+  upsertJob(client, job(4, { status: "queued", updatedAt: 10 }));
+  expect(client.getQueryData<StoreJob[]>(keys.queueJobs)).toEqual([]);
 });
 
 test("a cloud fallback updates the job with its message", () => {
