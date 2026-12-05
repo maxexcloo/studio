@@ -5,15 +5,41 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
+	"strconv"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// policy is the administrator's Dream policy for every account.
 type policy struct {
-	ImageLimit int `json:"imageLimit"`
-	VideoLimit int `json:"videoLimit"`
+	ImageLimit  int  `json:"imageLimit"`
+	VideoLimit  int  `json:"videoLimit"`
+	UnseenLimit int  `json:"unseenLimit"`
+	HardCeiling bool `json:"hardCeiling"`
+	// Override forces Dream on or off for every account; empty leaves each account's choice.
+	Override           string `json:"override"`
+	ImageIdleMinutes   int    `json:"imageIdleMinutes"`
+	ImageSwitchMinutes int    `json:"imageSwitchMinutes"`
+	VideoIdleMinutes   int    `json:"videoIdleMinutes"`
+}
+
+const maxDelayMinutes = 120
+
+func (p policy) valid() bool {
+	delays := []int{p.ImageIdleMinutes, p.ImageSwitchMinutes, p.VideoIdleMinutes}
+	return validLimit(p.ImageLimit) && validLimit(p.VideoLimit) && p.UnseenLimit >= 0 && p.UnseenLimit <= 2000 &&
+		(p.Override == "" || p.Override == "on" || p.Override == "off") &&
+		slices.Min(delays) >= 0 && slices.Max(delays) <= maxDelayMinutes
+}
+
+func (p policy) idle(kind string) time.Duration {
+	if kind == "video" {
+		return time.Duration(p.VideoIdleMinutes) * time.Minute
+	}
+	return time.Duration(p.ImageIdleMinutes) * time.Minute
 }
 
 type allocation struct {
@@ -26,17 +52,27 @@ type quota struct {
 	Ceiling  int `json:"ceiling"`
 	Used     int `json:"used"`
 	Admitted int `json:"admitted"`
+	// Hard makes the ceiling count every admission, so Reset Limit cannot pass it.
+	Hard bool `json:"hard"`
 }
 
 func (q quota) available() int {
+	if !q.Hard {
+		return max(0, q.Limit-q.Used)
+	}
 	return max(0, min(q.Limit-q.Used, q.Ceiling-q.Admitted))
 }
 
 func (s *service) readPolicy(ctx context.Context, tx *sql.Tx) (policy, error) {
-	var limits policy
-	err := tx.QueryRowContext(ctx, "SELECT image_limit,video_limit FROM dream_policy WHERE id=1").Scan(&limits.ImageLimit, &limits.VideoLimit)
+	limits := policy{ImageLimit: s.ImageLimit, VideoLimit: s.VideoLimit, UnseenLimit: 60, HardCeiling: true,
+		ImageSwitchMinutes: 5, VideoIdleMinutes: 5}
+	err := tx.QueryRowContext(ctx, `SELECT image_limit,video_limit,coalesce(unseen_limit,?),coalesce(hard_ceiling,?),coalesce(override,?),
+		coalesce(image_idle_minutes,?),coalesce(image_switch_minutes,?),coalesce(video_idle_minutes,?) FROM dream_policy WHERE id=1`,
+		limits.UnseenLimit, limits.HardCeiling, limits.Override, limits.ImageIdleMinutes, limits.ImageSwitchMinutes, limits.VideoIdleMinutes).
+		Scan(&limits.ImageLimit, &limits.VideoLimit, &limits.UnseenLimit, &limits.HardCeiling, &limits.Override,
+			&limits.ImageIdleMinutes, &limits.ImageSwitchMinutes, &limits.VideoIdleMinutes)
 	if errors.Is(err, sql.ErrNoRows) {
-		return policy{ImageLimit: s.ImageLimit, VideoLimit: s.VideoLimit}, nil
+		err = nil
 	}
 	return limits, err
 }
@@ -65,7 +101,7 @@ func (s *service) allowance(ctx context.Context, tx *sql.Tx, account int64, kind
 	if kind == "video" {
 		limit, preferred = rules.VideoLimit, byAccount.VideoLimit
 	}
-	q := quota{Ceiling: limit, Limit: limit}
+	q := quota{Ceiling: limit, Limit: limit, Hard: rules.HardCeiling}
 	if preferred != nil {
 		q.Limit = min(q.Limit, *preferred)
 	}
@@ -107,14 +143,19 @@ func (s *service) setPolicy(w http.ResponseWriter, r *http.Request, a store.Acco
 	if !plugin.Decode(w, r, &value) {
 		return
 	}
-	if !validLimit(value.ImageLimit) || !validLimit(value.VideoLimit) {
-		plugin.Problem(w, http.StatusBadRequest, "Dream limits must be between zero and 10,000")
+	if !value.valid() {
+		plugin.Problem(w, http.StatusBadRequest, "Set daily limits up to 10,000, the unseen limit up to 2,000, delays up to 120 minutes and the override to on, off or none")
 		return
 	}
 	ctx := r.Context()
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO dream_policy VALUES (1,?,?) ON CONFLICT(id)
-			DO UPDATE SET image_limit=excluded.image_limit,video_limit=excluded.video_limit`, value.ImageLimit, value.VideoLimit)
+		_, err := tx.ExecContext(ctx, `INSERT INTO dream_policy(id,image_limit,video_limit,unseen_limit,hard_ceiling,override,
+			image_idle_minutes,image_switch_minutes,video_idle_minutes) VALUES (1,?,?,?,?,?,?,?,?) ON CONFLICT(id)
+			DO UPDATE SET image_limit=excluded.image_limit,video_limit=excluded.video_limit,unseen_limit=excluded.unseen_limit,
+			hard_ceiling=excluded.hard_ceiling,override=excluded.override,image_idle_minutes=excluded.image_idle_minutes,
+			image_switch_minutes=excluded.image_switch_minutes,video_idle_minutes=excluded.video_idle_minutes`,
+			value.ImageLimit, value.VideoLimit, value.UnseenLimit, value.HardCeiling, value.Override,
+			value.ImageIdleMinutes, value.ImageSwitchMinutes, value.VideoIdleMinutes)
 		return err
 	})
 	if replyError(w, err) {
@@ -170,7 +211,7 @@ func (s *service) resetLimit(w http.ResponseWriter, r *http.Request, a store.Acc
 		if err != nil {
 			return err
 		}
-		if q.Limit == 0 || q.Used < q.Limit || q.Admitted >= q.Ceiling {
+		if q.Limit == 0 || q.Used < q.Limit || (q.Hard && q.Admitted >= q.Ceiling) {
 			return errConflict
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO dream_quota_resets(account_id,day,kind,last_job_id)
@@ -191,5 +232,50 @@ func (s *service) resetLimit(w http.ResponseWriter, r *http.Request, a store.Acc
 		s.Publish(a.ID, "quota", map[string]any{"kind": input.Kind, "quota": q})
 		s.signal(a.ID)
 		plugin.JSON(w, http.StatusOK, q)
+	}
+}
+
+// raise adds to an account's allowance for today, as an administrator.
+func (s *service) raise(w http.ResponseWriter, r *http.Request, a store.Account) {
+	if a.Role != store.Administrator {
+		replyError(w, store.ErrForbidden)
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		plugin.Problem(w, 400, "Invalid account ID")
+		return
+	}
+	var input struct {
+		Kind       string
+		Additional int
+	}
+	if !plugin.Decode(w, r, &input) {
+		return
+	}
+	if len(s.models(input.Kind, "radiance"))+len(s.models(input.Kind, "cloud")) == 0 || input.Additional <= 0 || input.Additional > 1000 {
+		plugin.Problem(w, 400, "Choose a configured kind and raise today’s limit by 1 to 1,000")
+		return
+	}
+	ctx := r.Context()
+	if _, err = s.Store.EnabledAccount(ctx, id); !replyError(w, err) {
+		return
+	}
+	now := time.Now()
+	var q quota
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO dream_quota VALUES (?,?,?,?)
+			ON CONFLICT(account_id,day,kind) DO UPDATE SET extra=extra+excluded.extra`,
+			id, now.UTC().Format(time.DateOnly), input.Kind, input.Additional)
+		if err != nil {
+			return err
+		}
+		q, err = s.allowance(ctx, tx, id, input.Kind, now)
+		return err
+	})
+	if replyError(w, err) {
+		s.Publish(id, "quota", map[string]any{"kind": input.Kind, "quota": q})
+		s.signal(id)
+		plugin.JSON(w, 200, q)
 	}
 }

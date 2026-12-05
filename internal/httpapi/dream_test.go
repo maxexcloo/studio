@@ -127,31 +127,32 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	if jobs.Load() != 0 {
 		t.Fatal("history import activated Dream")
 	}
-	request(t, f, "PUT", dreamAPI+"/settings", `{"format":"pair","kind":"image"}`, nil, 200).Body.Close()
+	liked := likedImage(t, f, 2)
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":100,"mixExisting":0,"comparisonSize":"two"}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
 	cards := dreamCards(t, f)
 	if len(cards) != 1 || cards[0].Format != "pair" || cards[0].Status != "ready" || len(cards[0].Jobs) != 2 ||
-		cards[0].Jobs[0].Model == cards[0].Jobs[1].Model || !strings.HasPrefix(cards[0].Reason, "Exploring") {
-		t.Fatalf("expected two explored variants: %+v", cards)
+		cards[0].Jobs[0].Model == cards[0].Jobs[1].Model || !strings.HasPrefix(cards[0].Reason, "Comparing") {
+		t.Fatalf("expected two models compared: %+v", cards)
 	}
 	c := cards[0]
 	mediaID := c.Jobs[0].MediaIDs[0]
 	request(t, f, "GET", fmt.Sprintf("/api/media/%d/file", mediaID), "", nil, 200).Body.Close()
-	if list := readJSON[pages[json.RawMessage]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 0 {
+	if list := readJSON[pages[json.RawMessage]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 1 {
 		t.Fatal("undecided Dream results entered the gallery")
 	}
 	verdict := fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, c.ID)
 	request(t, f, "PUT", verdict, `{"action":"love"}`, nil, 204).Body.Close()
 	waitDream(t, events, "dream.card", "decided")
 	cards = dreamCards(t, f)
-	if len(cards) != 1 || cards[0].Status != "pending" || cards[0].ParentCardID == nil || *cards[0].ParentCardID != c.ID || jobs.Load() != 2 {
+	if len(cards) != 1 || cards[0].Status != "pending" || cards[0].ParentCardID == nil || *cards[0].ParentCardID != c.ID || jobs.Load() != 3 {
 		t.Fatalf("love variation should wait for quota: %+v, jobs %d", cards, jobs.Load())
 	}
 	variationID := cards[0].ID
-	if e := readJSON[struct{ Samples int }](t, request(t, f, "GET", "/api/plugins/taste/explain", "", nil, 200)); e.Samples != 2 {
+	if e := readJSON[struct{ Samples int }](t, request(t, f, "GET", "/api/plugins/taste/explain", "", nil, 200)); e.Samples != 3 {
 		t.Fatalf("love did not contribute feedback: %+v", e)
 	}
 	if q := readJSON[struct{ Limit, Used int }](t, request(t, f, "POST", dreamAPI+"/accounts/1/quota", `{"kind":"image","additional":2}`, nil, 200)); q.Limit != 4 || q.Used != 2 {
@@ -159,7 +160,7 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	}
 	waitDream(t, events, "dream.card", "ready")
 	cards = dreamCards(t, f)
-	if len(cards) != 1 || cards[0].ID != variationID || len(cards[0].Jobs) != 2 || jobs.Load() != 4 {
+	if len(cards) != 1 || cards[0].ID != variationID || len(cards[0].Jobs) != 2 || jobs.Load() != 5 {
 		t.Fatalf("raised quota did not release the variations: %+v", cards)
 	}
 	request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
@@ -168,14 +169,14 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	if len(cards) != 1 || cards[0].ID != c.ID || cards[0].Status != "ready" {
 		t.Fatalf("undo did not withdraw the variations: %+v", cards)
 	}
-	if e := readJSON[struct{ Samples int }](t, request(t, f, "GET", "/api/plugins/taste/explain", "", nil, 200)); e.Samples != 0 {
+	if e := readJSON[struct{ Samples int }](t, request(t, f, "GET", "/api/plugins/taste/explain", "", nil, 200)); e.Samples != 1 {
 		t.Fatalf("undo retained feedback: %+v", e)
 	}
-	if list := readJSON[pages[json.RawMessage]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 0 {
+	if list := readJSON[pages[json.RawMessage]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 1 {
 		t.Fatal("undo left gallery items visible")
 	}
 	request(t, f, "PUT", verdict, fmt.Sprintf(`{"action":"winner","winnerId":%d}`, mediaID), nil, 204).Body.Close()
-	if list := readJSON[pages[struct{ ID int64 }]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 1 || list.Items[0].ID != mediaID {
+	if list := readJSON[pages[struct{ ID int64 }]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 2 || list.Items[0].ID != mediaID || list.Items[1].ID != liked {
 		t.Fatalf("only the winning variant should enter the gallery: %+v", list)
 	}
 }
@@ -212,8 +213,8 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 		}
 	}))
 	defer upstream.Close()
-	f := dreamFixture(t, upstream.URL, 6)
-	request(t, f, "PUT", dreamAPI+"/settings", `{"format":"set","kind":"image"}`, nil, 200).Body.Close()
+	f := dreamFixture(t, upstream.URL, 2)
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.state", "offline")
@@ -225,13 +226,13 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
 	cards := dreamCards(t, f)
-	if len(cards) != 1 || cards[0].Format != "set" || len(cards[0].Jobs) != 3 {
+	if len(cards) != 1 || cards[0].Format != "single" || len(cards[0].Jobs) != 1 {
 		t.Fatalf("retry did not replace the failed set: %+v", cards)
 	}
 	id := cards[0].ID
 	m := cards[0].Jobs[0].MediaIDs[0]
 	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, id), fmt.Sprintf(`{"action":"rate","ratings":{"%d":-0.5}}`, m), nil, 204).Body.Close()
-	request(t, f, "PUT", dreamAPI+"/settings", `{"format":"single","kind":"video"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"images":false,"videos":true}`, nil, 200).Body.Close()
 	until(t, events, func(e event) bool {
 		return e.kind == "dream.card" && strings.Contains(string(e.data), `"status":"ready"`)
 	})

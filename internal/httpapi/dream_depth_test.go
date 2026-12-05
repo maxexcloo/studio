@@ -1,0 +1,431 @@
+package httpapi_test
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/dream"
+	"github.com/maxexcloo/studio/internal/plugins/taste"
+)
+
+type depthCard struct {
+	dreamCard
+	Members  int
+	Source   string
+	Question string
+	SourceID *int64
+	Error    string
+	Inputs   map[string]any
+	Choices  []struct {
+		MediaID     int64
+		Choice      string
+		ReviewScore *int
+	}
+}
+
+// dreamUpstream is a fake Radiance for Dream: two image models and a video model, and a chat
+// model that answers vision reviews with `review`.
+func dreamUpstream(t *testing.T, review string) string {
+	t.Helper()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			dreamModels(w)
+		case "POST /v1/images/generations":
+			dreamImage(w)
+		case "POST /v1/embeddings":
+			dreamEmbeddings(w, r)
+		case "POST /v1/chat/completions":
+			body, _ := io.ReadAll(r.Body)
+			content := "no proposals"
+			if strings.Contains(string(body), "image_url") {
+				content = review
+			}
+			json.NewEncoder(w).Encode(map[string]any{"choices": []map[string]any{{"message": map[string]string{"role": "assistant", "content": content}}}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(upstream.Close)
+	return upstream.URL
+}
+
+func depthFixture(t *testing.T, url string, limit int, extra map[string]any) fixture {
+	t.Helper()
+	settings := map[string]any{"image-models": []string{"fixture-image-a", "fixture-image-b"}, "image-daily-limit": limit,
+		"video-models": []string{"fixture-video"}, "video-daily-limit": 1}
+	for key, value := range extra {
+		settings[key] = value
+	}
+	return pluginStudio(t, url, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"dream": {Enabled: true, Settings: settings},
+		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
+	})
+}
+
+func depthCards(t *testing.T, f fixture, path string) []depthCard {
+	t.Helper()
+	return readJSON[struct{ Cards []depthCard }](t, request(t, f, "GET", dreamAPI+path, "", nil, 200)).Cards
+}
+
+func mediaVerdict(t *testing.T, f fixture, id int64) string {
+	t.Helper()
+	return readJSON[struct{ Verdict string }](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", id), "", nil, 200)).Verdict
+}
+
+func galleryIDs(t *testing.T, f fixture) []int64 {
+	t.Helper()
+	var ids []int64
+	for _, item := range readJSON[pages[struct{ ID int64 }]](t, request(t, f, "GET", "/api/media", "", nil, 200)).Items {
+		ids = append(ids, item.ID)
+	}
+	return ids
+}
+
+// likedImage makes and likes an image for Dream to compare and revisit, with the model switch
+// delay off so that job doesn't hold Dream.
+func likedImage(t *testing.T, f fixture, limit int) int64 {
+	t.Helper()
+	request(t, f, "PUT", dreamAPI+"/policy", fmt.Sprintf(`{"imageLimit":%d,"videoLimit":1,"unseenLimit":60,"hardCeiling":true}`, limit), nil, 200).Body.Close()
+	events := stream(t, f, "")
+	job := readJSON[struct{ ID int64 }](t, request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture-image-a","request":{"prompt":"a lantern in fog"}}`, nil, 202))
+	done := eventOf(t, events, "job.done")
+	var result struct {
+		ID        int64
+		ResultIDs []int64
+	}
+	if json.Unmarshal(done.data, &result) != nil || result.ID != job.ID || len(result.ResultIDs) != 1 {
+		t.Fatalf("the liked image was not made: %s", done.data)
+	}
+	request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", result.ResultIDs[0]), `{"verdict":"like"}`, nil, 200).Body.Close()
+	return result.ResultIDs[0]
+}
+
+func waitState(t *testing.T, f fixture, status, text string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		state := readJSON[struct{ Status, Error string }](t, request(t, f, "GET", dreamAPI+"/state", "", nil, 200))
+		if state.Status == status && strings.Contains(state.Error, text) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("Dream stayed %s (%s), want %s (%s)", state.Status, state.Error, status, text)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
+	fakeFFmpeg(t)
+	f := depthFixture(t, dreamUpstream(t, ""), 2, nil)
+	liked := likedImage(t, f, 2)
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":100,"mixExisting":0,"comparisonSize":"two"}`, nil, 200).Body.Close()
+	events := stream(t, f, "")
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.state", "quota_reached")
+	cards := depthCards(t, f, "/cards")
+	if len(cards) != 1 || cards[0].Members != 2 || cards[0].Source != "comparison" || cards[0].Question == "" ||
+		cards[0].Inputs["axis"] != "model" || cards[0].SourceID == nil || *cards[0].SourceID != liked {
+		t.Fatalf("expected a two-way model comparison with its Why: %+v", cards)
+	}
+	c := cards[0]
+	a, b := c.Jobs[0].MediaIDs[0], c.Jobs[1].MediaIDs[0]
+	verdict := fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, c.ID)
+	request(t, f, "PUT", verdict, fmt.Sprintf(`{"action":"members","members":{"%d":"keep"}}`, a), nil, 400).Body.Close()
+	request(t, f, "PUT", verdict, `{"action":"keep","reason":"taste"}`, nil, 400).Body.Close()
+	request(t, f, "PUT", verdict, fmt.Sprintf(`{"action":"members","members":{"%d":"like","%d":"pass"},"reason":"taste"}`, a, b), nil, 204).Body.Close()
+	if ids := galleryIDs(t, f); len(ids) != 2 || ids[0] != a {
+		t.Fatalf("only the liked member should join the gallery: %v", ids)
+	}
+	if mediaVerdict(t, f, a) != "like" || mediaVerdict(t, f, b) != "dislike" {
+		t.Fatal("a Super Like and a Not My Taste pass should set the media verdicts")
+	}
+	learnt := readJSON[struct{ Learnt map[string]float64 }](t, request(t, f, "GET", dreamAPI+"/keep-rates", "", nil, 200)).Learnt
+	if learnt["model:"+c.Jobs[0].Model] <= 0 || learnt["model:"+c.Jobs[1].Model] >= 0 {
+		t.Fatalf("the answer should teach which model won: %v", learnt)
+	}
+	pending := depthCards(t, f, "/cards")
+	if len(pending) != 1 || pending[0].Source != "love" || pending[0].SourceID == nil || *pending[0].SourceID != a {
+		t.Fatalf("the liked member should grow a variation card: %+v", pending)
+	}
+	discards := depthCards(t, f, "/discarded")
+	if len(discards) != 1 || discards[0].ID != c.ID || len(discards[0].Choices) != 2 {
+		t.Fatalf("the passed member should list in Discards: %+v", discards)
+	}
+	history := readJSON[struct {
+		History []struct{ Record struct{ PassReason string } }
+	}](t, request(t, f, "GET", dreamAPI+"/history?kind=image", "", nil, 200))
+	if len(history.History) != 1 || history.History[0].Record.PassReason != "taste" {
+		t.Fatalf("history should keep the pass reason: %+v", history)
+	}
+	request(t, f, "POST", fmt.Sprintf("%s/discarded/%d/accept", dreamAPI, b), "", nil, 204).Body.Close()
+	if ids := galleryIDs(t, f); len(ids) != 3 || mediaVerdict(t, f, b) != "neutral" {
+		t.Fatalf("accepting a discard should keep it and take back its dislike: %v", ids)
+	}
+	request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
+	request(t, f, "DELETE", verdict, "", nil, 204).Body.Close()
+	if mediaVerdict(t, f, a) != "neutral" || len(galleryIDs(t, f)) != 1 {
+		t.Fatal("undo should restore the verdicts and take the members back out of the gallery")
+	}
+	if e := readJSON[struct{ Samples int }](t, request(t, f, "GET", "/api/plugins/taste/explain", "", nil, 200)); e.Samples != 1 {
+		t.Fatalf("undo should leave only the gallery like, taking back the accepted discard's rating: %+v", e)
+	}
+	request(t, f, "PUT", verdict, `{"action":"pass","reason":"glitch"}`, nil, 204).Body.Close()
+	if mediaVerdict(t, f, a) != "neutral" || mediaVerdict(t, f, b) != "neutral" {
+		t.Fatal("a Glitch pass says nothing about taste")
+	}
+	deleted := readJSON[struct{ Deleted int }](t, request(t, f, "DELETE", dreamAPI+"/discarded", "", nil, 200))
+	if deleted.Deleted != 2 || len(depthCards(t, f, "/discarded")) != 0 {
+		t.Fatalf("Delete All should remove both passed members: %+v", deleted)
+	}
+	request(t, f, "GET", fmt.Sprintf("/api/media/%d", a), "", nil, 404).Body.Close()
+}
+
+func TestDreamSettingsPolicyAndDelays(t *testing.T) {
+	fakeFFmpeg(t)
+	f := depthFixture(t, dreamUpstream(t, ""), 4, nil)
+	state := readJSON[struct {
+		Settings struct {
+			MixNew           int
+			Images, Videos   bool
+			PauseAfterUnseen int
+		}
+	}](t, request(t, f, "GET", dreamAPI+"/state", "", nil, 200))
+	if state.Settings.MixNew != 40 || !state.Settings.Images || !state.Settings.Videos || state.Settings.PauseAfterUnseen != 60 {
+		t.Fatalf("Dream should start from legacy's defaults: %+v", state)
+	}
+	for _, body := range []string{`{"bogus":1}`, `{"mixNew":90}`, `{"pauseAfterUnseen":500}`, `{"exploration":"wild"}`, `{"videoSeconds":7}`} {
+		request(t, f, "PUT", dreamAPI+"/settings", body, nil, 400).Body.Close()
+	}
+	policy := `{"imageLimit":4,"videoLimit":1,"unseenLimit":1,"hardCeiling":true,"override":"","imageIdleMinutes":%d,"imageSwitchMinutes":0,"videoIdleMinutes":0}`
+	request(t, f, "PUT", dreamAPI+"/policy", fmt.Sprintf(policy, 500), nil, 400).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/policy", fmt.Sprintf(policy, 120), nil, 200).Body.Close()
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		now := time.Now().UnixMilli()
+		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image','fixture-image-a','{}','done',?,?)`, now, now)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitState(t, f, "waiting", "most recent generation request")
+	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
+		t.Fatalf("the idle delay should hold Dream: %+v", cards)
+	}
+	request(t, f, "PUT", dreamAPI+"/policy", fmt.Sprintf(policy, 0), nil, 200).Body.Close()
+	waitState(t, f, "waiting", "1 cards are unseen")
+	if cards := depthCards(t, f, "/cards"); len(cards) != 1 || cards[0].Status != "ready" {
+		t.Fatalf("Dream should stop at the unseen limit: %+v", cards)
+	}
+	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":4,"videoLimit":1,"unseenLimit":1,"hardCeiling":true,"override":"off"}`, nil, 200).Body.Close()
+	locked := readJSON[struct {
+		Locked              []string
+		Settings, Effective struct {
+			Enabled          bool
+			PauseAfterUnseen int
+		}
+	}](t, request(t, f, "GET", dreamAPI+"/state", "", nil, 200))
+	if locked.Effective.Enabled || !locked.Settings.Enabled || len(locked.Locked) != 1 ||
+		locked.Settings.PauseAfterUnseen != 60 || locked.Effective.PauseAfterUnseen != 1 {
+		t.Fatalf("the override and unseen limit should apply when read, leaving the saved settings: %+v", locked)
+	}
+	request(t, f, "PUT", dreamAPI+"/settings", `{"enabled":true}`, nil, 400).Body.Close()
+	waitState(t, f, "off", "")
+}
+
+func TestDreamMoreLikeThisAndVariations(t *testing.T) {
+	fakeFFmpeg(t)
+	f := depthFixture(t, dreamUpstream(t, ""), 6, nil)
+	// The variations job would otherwise hold Dream's next model switch.
+	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":6,"videoLimit":1,"unseenLimit":60,"hardCeiling":true}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":1}`, nil, 200).Body.Close()
+	events := stream(t, f, "")
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.state", "quota_reached")
+	first := depthCards(t, f, "/cards")[0]
+	job := readJSON[struct{ ID int64 }](t, request(t, f, "POST", fmt.Sprintf("%s/cards/%d/variations", dreamAPI, first.ID), `{"count":2}`, nil, 202))
+	var raw string
+	var parent int64
+	if err := f.db.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRow("SELECT request,parent_id FROM jobs WHERE id=?", job.ID).Scan(&raw, &parent)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var params struct {
+		N    int
+		Seed *uint64
+	}
+	if json.Unmarshal([]byte(raw), &params) != nil || params.N != 2 || params.Seed != nil || parent != first.Jobs[0].MediaIDs[0] {
+		t.Fatalf("variations should queue new seeds of the result: %s (parent %d)", raw, parent)
+	}
+	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":0,"mixExisting":100}`, nil, 200).Body.Close()
+	request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	second := depthCards(t, f, "/cards")[0]
+	if second.ID == first.ID || second.Source != "revisit" || second.SourceID == nil || *second.SourceID != first.Jobs[0].MediaIDs[0] {
+		t.Fatalf("existing work should revisit the kept result: %+v", second)
+	}
+	request(t, f, "POST", fmt.Sprintf("%s/cards/%d/more", dreamAPI, second.ID), `{}`, nil, 204).Body.Close()
+	request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	steered := depthCards(t, f, "/cards")
+	if len(steered) != 1 || steered[0].Source != "steer" || steered[0].SourceID == nil ||
+		*steered[0].SourceID != second.Jobs[0].MediaIDs[0] || !strings.Contains(steered[0].Prompt, second.Prompt) {
+		t.Fatalf("More Like This should steer the next idea: %+v", steered)
+	}
+}
+
+func TestDreamProjectLimitsChangesAndReview(t *testing.T) {
+	fakeFFmpeg(t)
+	f := depthFixture(t, dreamUpstream(t, `{"score":3,"note":"the reef is missing"}`), 3, map[string]any{"vision-model": "fixture-chat"})
+	created := readJSON[struct {
+		ID, Version int64
+		Favoured    bool
+	}](t, request(t, f, "POST", dreamAPI+"/projects", `{"name":"Reef","enabled":true,"favoured":true,"localTaste":true,
+		"brief":{"description":"a moonlit reef"},"constraints":{"models":["fixture-image-b"],"resolutions":["640x480"],"ranges":{"steps":{"max":4}}}}`, nil, 201))
+	if !created.Favoured {
+		t.Fatalf("the project lost its favour: %+v", created)
+	}
+	request(t, f, "POST", dreamAPI+"/projects", `{"name":"Bad","enabled":true,"brief":{"description":"x"},"constraints":{"aspects":["wide"]}}`, nil, 400).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":1}`, nil, 200).Body.Close()
+	events := stream(t, f, "")
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	until(t, events, func(e event) bool { return e.kind == "dream.card" && strings.Contains(string(e.data), `"reviewed"`) })
+	project := fmt.Sprintf("%s/projects/%d", dreamAPI, created.ID)
+	results := depthCards(t, f, fmt.Sprintf("/projects/%d/results", created.ID))
+	if len(results) != 1 || len(results[0].Jobs) != 1 || results[0].Jobs[0].Model != "fixture-image-b" ||
+		len(results[0].Choices) != 1 || results[0].Choices[0].ReviewScore == nil || *results[0].Choices[0].ReviewScore != 3 {
+		t.Fatalf("the project card should keep to its models and carry its review: %+v", results)
+	}
+	var raw string
+	if err := f.db.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRow("SELECT request FROM jobs WHERE id=?", results[0].Jobs[0].ID).Scan(&raw)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(raw, `"size":"640x480"`) {
+		t.Fatalf("the project card should use its resolution: %s", raw)
+	}
+	stats := readJSON[struct {
+		Stats struct {
+			Missed int
+			Review *float64
+			Share  float64
+		}
+	}](t, request(t, f, "GET", project, "", nil, 200))
+	if stats.Stats.Missed != 1 || stats.Stats.Review == nil || *stats.Stats.Review != 3 || stats.Stats.Share != 1 {
+		t.Fatalf("the project stats should count the reviewed miss: %+v", stats)
+	}
+	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, results[0].ID), `{"action":"love"}`, nil, 204).Body.Close()
+	if mediaVerdict(t, f, results[0].Jobs[0].MediaIDs[0]) != "neutral" {
+		t.Fatal("a project that keeps its taste local should not set media verdicts")
+	}
+	request(t, f, "PUT", project, fmt.Sprintf(`{"name":"Reef","enabled":true,"version":%d,"brief":{"description":"a moonlit reef"}}`, created.Version), nil, 200).Body.Close()
+	changes := readJSON[struct {
+		Changes []struct {
+			By       string
+			Fields   []string
+			Undoable bool
+		}
+	}](t, request(t, f, "GET", project+"/changes", "", nil, 200))
+	if len(changes.Changes) != 1 || changes.Changes[0].By != "you" || !changes.Changes[0].Undoable ||
+		strings.Join(changes.Changes[0].Fields, ",") != "constraints,localTaste,favoured" {
+		t.Fatalf("the changes log should name what changed: %+v", changes)
+	}
+}
+
+func TestDreamInboxDecisions(t *testing.T) {
+	fakeFFmpeg(t)
+	f := depthFixture(t, dreamUpstream(t, ""), 2, nil)
+	type item struct {
+		ID        int64
+		Status    string
+		Reason    string
+		AppliedID *int64
+	}
+	p := readJSON[item](t, request(t, f, "POST", dreamAPI+"/inbox", `{"draft":{"name":"Reef","enabled":true,"brief":{"description":"a moonlit reef"}},"why":"You liked reefs"}`, nil, 201))
+	decision := fmt.Sprintf("%s/inbox/%d/decision", dreamAPI, p.ID)
+	request(t, f, "PUT", decision, `{"action":"dismiss","reason":"`+strings.Repeat("x", 201)+`"}`, nil, 400).Body.Close()
+	if p = readJSON[item](t, request(t, f, "PUT", decision, `{"action":"dismiss","reason":"Not now"}`, nil, 200)); p.Reason != "Not now" {
+		t.Fatalf("the decline reason was lost: %+v", p)
+	}
+	request(t, f, "DELETE", decision, "", nil, 200).Body.Close()
+	p = readJSON[item](t, request(t, f, "PUT", decision, `{"action":"accept","draft":{"name":"Night Reef","enabled":true,"brief":{"description":"a moonlit reef"}}}`, nil, 200))
+	named := readJSON[struct{ Name string }](t, request(t, f, "GET", fmt.Sprintf("%s/projects/%d", dreamAPI, *p.AppliedID), "", nil, 200))
+	if named.Name != "Night Reef" {
+		t.Fatalf("accept should apply the person's edits: %+v", named)
+	}
+	request(t, f, "POST", dreamAPI+"/inbox", `{"draft":{"name":"Dunes","enabled":true,"brief":{"description":"dunes at dusk"}}}`, nil, 201).Body.Close()
+	if cleared := readJSON[struct{ Dismissed int }](t, request(t, f, "POST", dreamAPI+"/inbox/clear", `{"reason":"Later"}`, nil, 200)); cleared.Dismissed != 1 {
+		t.Fatalf("Clear should dismiss the pending proposal: %+v", cleared)
+	}
+	week := readJSON[struct {
+		Next struct{ Projects []string }
+	}](t, request(t, f, "GET", dreamAPI+"/week", "", nil, 200))
+	if len(week.Next.Projects) != 1 || week.Next.Projects[0] != "Night Reef" {
+		t.Fatalf("This Week should name the projects Dream leans on: %+v", week)
+	}
+}
+
+func TestDreamFailsAnUnmakeableCardAlone(t *testing.T) {
+	fakeFFmpeg(t)
+	f := depthFixture(t, dreamUpstream(t, ""), 2, nil)
+	request(t, f, "POST", dreamAPI+"/projects", `{"name":"Reef","enabled":true,"brief":{"description":"a moonlit reef"},
+		"constraints":{"models":["missing-model"]}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
+	events := stream(t, f, "")
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	cards := depthCards(t, f, "/cards")
+	if len(cards) != 2 || cards[0].Status != "failed" || !strings.Contains(cards[0].Error, "project") || cards[1].Status != "ready" {
+		t.Fatalf("the project card should fail on its own and Dream move on: %+v", cards)
+	}
+	if state := readJSON[struct{ Status string }](t, request(t, f, "GET", dreamAPI+"/state", "", nil, 200)); state.Status == "failed" {
+		t.Fatal("an unmakeable card should not stop the account")
+	}
+}
+
+func TestDreamFollowsTasteExclusionsAndSwitch(t *testing.T) {
+	fakeFFmpeg(t)
+	f := depthFixture(t, dreamUpstream(t, ""), 4, nil)
+	liked := likedImage(t, f, 4)
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"exclusions":{"add":["lantern"]}}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":0,"mixExisting":100}`, nil, 200).Body.Close()
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitState(t, f, "quota_reached", "cannot fit")
+	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
+		t.Fatalf("Dream revisited an excluded subject: %+v", cards)
+	}
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"exclusions":{"remove":["lantern"]},"areas":{"dream":{"taste":false}}}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"exploration":"familiar"}`, nil, 200).Body.Close()
+	waitState(t, f, "quota_reached", "cannot fit")
+	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
+		t.Fatalf("with Dream's taste off, a gallery like should not start Dream work: %+v", cards)
+	}
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":{"dream":{"taste":true}}}`, nil, 200).Body.Close()
+	events := stream(t, f, "")
+	request(t, f, "PUT", dreamAPI+"/settings", `{"exploration":"adaptive"}`, nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	cards := depthCards(t, f, "/cards")
+	if len(cards) != 1 || cards[0].Source != "revisit" || cards[0].SourceID == nil || *cards[0].SourceID != liked {
+		t.Fatalf("Dream should revisit the liked image again: %+v", cards)
+	}
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":{"dream":{"taste":false}}}`, nil, 200).Body.Close()
+	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, cards[0].ID), `{"action":"love"}`, nil, 204).Body.Close()
+	if mediaVerdict(t, f, cards[0].Jobs[0].MediaIDs[0]) != "neutral" {
+		t.Fatal("with Dream's taste off, a Super Like should stay out of the taste")
+	}
+}

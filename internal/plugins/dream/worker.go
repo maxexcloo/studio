@@ -3,16 +3,13 @@ package dream
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -21,6 +18,8 @@ const (
 	learning     = "learning"
 	exploring    = "exploring"
 	paused       = "paused"
+	off          = "off"
+	waiting      = "waiting"
 	quotaReached = "quota_reached"
 	offline      = "offline"
 	failed       = "failed"
@@ -56,6 +55,12 @@ func (s *service) limited(ctx context.Context, id, version int64, message string
 	return s.transition(ctx, id, version, quotaReached, message)
 }
 
+// wait holds Dream until a known time, such as the end of an idle or model switch delay.
+func (s *service) wait(ctx context.Context, id, version int64, until time.Time, message string) error {
+	s.schedule(id, until)
+	return s.transition(ctx, id, version, waiting, message)
+}
+
 func (s *service) transition(ctx context.Context, id int64, version int64, status, message string) error {
 	var changed bool
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -76,8 +81,9 @@ func (s *service) transition(ctx context.Context, id int64, version int64, statu
 
 func (s *service) reconcile(ctx context.Context, account int64) error {
 	type change struct {
-		ID     int64
-		Status string
+		ID      int64
+		Status  string
+		Project bool
 	}
 	var changes []change
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -90,14 +96,14 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 		  WHERE c.account_id=? AND c.status='generating' AND NOT EXISTS (
 		        SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 		        WHERE d.card_id=c.id AND d.active=1 AND j.status IN ('queued','running','cancelling'))
-		  RETURNING id,status`, account)
+		  RETURNING id,status,project_id IS NOT NULL`, account)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var c change
-			if err := rows.Scan(&c.ID, &c.Status); err != nil {
+			if err := rows.Scan(&c.ID, &c.Status, &c.Project); err != nil {
 				return err
 			}
 			changes = append(changes, c)
@@ -107,9 +113,98 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 	if err == nil {
 		for _, c := range changes {
 			s.Publish(account, "card", map[string]any{"id": c.ID, "status": c.Status})
+			if c.Status == "ready" && c.Project && s.VisionModel != "" {
+				s.reviews.signal(account)
+			}
 		}
 	}
 	return err
+}
+
+// snapshot is what one scheduling step reads before it decides.
+type snapshot struct {
+	state      accountState
+	rules      policy
+	pending    []card
+	ready      int
+	generating int
+	problem    string
+	allowance  map[string]quota
+	ownJob     int64
+}
+
+func (s *service) read(ctx context.Context, account int64) (snapshot, error) {
+	v := snapshot{allowance: map[string]quota{}}
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		var err error
+		if v.state, err = s.readState(ctx, tx, account); err != nil {
+			return err
+		}
+		if v.rules, err = s.readPolicy(ctx, tx); err != nil {
+			return err
+		}
+		// Only generation failures stop the account; a card that could not be made failed on its own.
+		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='ready'),0),coalesce(sum(status='generating'),0),
+		    coalesce(max(CASE WHEN status='failed' AND EXISTS(SELECT 1 FROM dream_jobs d WHERE d.card_id=dream_cards.id AND d.active) THEN error END),''),
+		    coalesce((SELECT max(created_at) FROM jobs WHERE account_id=?1 AND staged_set NOT LIKE 'dream:%'),0)
+		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.ready, &v.generating, &v.problem, &v.ownJob); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT id,format,members,source,kind,prompt,reason,source_id,parent_card,project_id,provider,inputs
+		    FROM dream_cards WHERE account_id=? AND status='pending' ORDER BY (parent_card IS NOT NULL) DESC,id LIMIT 20`, account)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var c card
+			var inputs []byte
+			if err := rows.Scan(&c.ID, &c.Format, &c.Members, &c.Source, &c.Kind, &c.Prompt, &c.Reason,
+				&c.SourceID, &c.ParentCard, &c.ProjectID, &c.Provider, &inputs); err != nil {
+				rows.Close()
+				return err
+			}
+			c.Inputs = inputs
+			v.pending = append(v.pending, c)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, kind := range []string{"image", "video"} {
+			if v.allowance[kind], err = s.allowance(ctx, tx, account, kind, time.Now()); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return v, err
+}
+
+// kinds lists the media kinds Dream may make next, the one furthest behind its daily limit first.
+func (v snapshot) kinds(s *service) []string {
+	var out []string
+	for _, kind := range []string{"image", "video"} {
+		if v.state.Effective.makes(kind) && len(s.models(kind, v.state.Effective.provider(kind))) > 0 {
+			out = append(out, kind)
+		}
+	}
+	share := func(kind string) float64 {
+		q := v.allowance[kind]
+		if q.Limit == 0 {
+			return 1
+		}
+		return float64(q.Used) / float64(q.Limit)
+	}
+	slices.SortStableFunc(out, func(a, b string) int {
+		switch {
+		case share(a) < share(b):
+			return -1
+		case share(a) > share(b):
+			return 1
+		}
+		return 0
+	})
+	return out
 }
 
 func (s *service) step(ctx context.Context, id int64) error {
@@ -123,67 +218,81 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	var state accountState
-	var pending card
-	var ready, generating int
-	var problem string
-	var allowance quota
-	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		var err error
-		state, err = s.readState(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if state.Paused || !a.Access.Features["dream"] {
-			return nil
-		}
-		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='ready'),0),coalesce(sum(status='generating'),0),
-		    coalesce(max(CASE WHEN status='failed' THEN error END),'') FROM dream_cards WHERE account_id=?`, id).
-			Scan(&ready, &generating, &problem); err != nil {
-			return err
-		}
-		err = tx.QueryRowContext(ctx, `SELECT id,format,kind,prompt,reason,source_id,parent_card,project_id,provider
-		    FROM dream_cards WHERE account_id=? AND status='pending' ORDER BY (parent_card IS NOT NULL) DESC,id LIMIT 1`, id).
-			Scan(&pending.ID, &pending.Format, &pending.Kind, &pending.Prompt, &pending.Reason, &pending.SourceID, &pending.ParentCard, &pending.ProjectID, &pending.Provider)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		kind := state.Kind
-		if pending.ID != 0 {
-			kind = pending.Kind
-		}
-		allowance, err = s.allowance(ctx, tx, id, kind, time.Now())
-		return err
-	})
-	if err != nil || state.Paused {
+	v, err := s.read(ctx, id)
+	if err != nil {
 		return err
 	}
-	if !a.Access.Features["dream"] {
+	state := v.state
+	switch {
+	case !state.Effective.Enabled:
+		return s.transition(ctx, id, state.Version, off, "")
+	case state.Paused:
+		return nil
+	case !a.Access.Features["dream"]:
 		return s.transition(ctx, id, state.Version, paused, "Dream access is disabled")
-	}
-	if problem != "" {
-		return s.transition(ctx, id, state.Version, failed, problem)
-	}
-	if generating > 0 || state.Status == failed {
+	case v.problem != "":
+		return s.transition(ctx, id, state.Version, failed, v.problem)
+	case v.generating > 0 || state.Status == failed:
 		return nil
 	}
-	format := state.Format
-	if pending.ID != 0 {
-		format = pending.Format
+	limit := state.Effective.unseen(v.rules)
+	if limit > 0 && v.ready >= limit {
+		return s.transition(ctx, id, state.Version, waiting, fmt.Sprintf("Dream waits while %d cards are unseen; judge some to continue", limit))
 	}
-	if allowance.available() < members(format) {
-		return s.limited(ctx, id, state.Version, "Today’s Dream quota cannot fit another "+format+" card")
+	// A pending card whose kind or provider was turned off since is withdrawn.
+	var stale []int64
+	v.pending = slices.DeleteFunc(v.pending, func(c card) bool {
+		off := !state.Effective.makes(c.Kind) || state.Effective.provider(c.Kind) != c.Provider
+		if off {
+			stale = append(stale, c.ID)
+		}
+		return off
+	})
+	if err := s.withdraw(ctx, id, stale); err != nil {
+		return err
 	}
-	if ready >= bufferSize {
-		if state.Status == quotaReached {
-			return s.transition(ctx, id, state.Version, learning, "")
+	if len(v.pending) == 0 && state.Effective.MixNew+state.Effective.MixComparisons+state.Effective.MixExisting == 0 {
+		return s.transition(ctx, id, state.Version, waiting, "All Dream Mix sources are off")
+	}
+	kinds := v.kinds(s)
+	// Kinds with a card already waiting go first.
+	slices.SortStableFunc(kinds, func(x, y string) int {
+		has := func(kind string) bool {
+			return slices.ContainsFunc(v.pending, func(c card) bool { return c.Kind == kind })
+		}
+		return boolOrder(has(y)) - boolOrder(has(x))
+	})
+	if len(kinds) == 0 {
+		return s.transition(ctx, id, state.Version, waiting, "Turn on Make Images or Make Videos")
+	}
+	now := time.Now()
+	var kind string
+	var until time.Time
+	var capped bool
+	for _, candidate := range kinds {
+		if due := time.UnixMilli(v.ownJob).Add(v.rules.idle(candidate)); v.rules.idle(candidate) > 0 && now.Before(due) {
+			if until.IsZero() || due.Before(until) {
+				until = due
+			}
+			continue
+		}
+		if v.allowance[candidate].available() == 0 {
+			capped = true
+			continue
+		}
+		kind = candidate
+		break
+	}
+	if kind == "" {
+		if !until.IsZero() {
+			return s.wait(ctx, id, state.Version, until, "Dream waits after your most recent generation request")
+		}
+		if capped {
+			return s.limited(ctx, id, state.Version, "Dream has made today’s share")
 		}
 		return nil
 	}
-	kind, provider := state.Kind, state.Provider
-	if pending.ID != 0 {
-		kind, provider = pending.Kind, pending.Provider
-	}
+	provider := state.Effective.provider(kind)
 	selected := slices.Clone(s.models(kind, provider))
 	if provider == "cloud" {
 		if !s.Enabled("cloud") || !a.Access.Features["cloudModels"] {
@@ -203,15 +312,38 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if len(selected) == 0 {
 		return s.transition(ctx, id, state.Version, failed, "No configured Dream model is available to this account")
 	}
-	if pending.ID == 0 {
-		pending, err = s.propose(ctx, a.ID, state)
+	var catalogue map[string][]string
+	if provider == "radiance" && kind == "image" {
+		catalogue = s.loraCatalogue(ctx, a, selected)
+	}
+	allowance := v.allowance[kind]
+	// A pending card too large for what today allows waits for tomorrow while smaller cards go ahead.
+	i := slices.IndexFunc(v.pending, func(c card) bool { return c.Kind == kind && c.Members <= allowance.available() })
+	var pending card
+	if i >= 0 {
+		pending = v.pending[i]
+	} else {
+		pending, err = s.propose(ctx, a, state, kind, provider, selected, allowance.available(), catalogue, s.shapes(ctx, a, jobKind(kind, provider), selected))
+		if errors.Is(err, errNothing) {
+			return s.limited(ctx, id, state.Version, "Today’s Dream allowance cannot fit another card")
+		}
 		if err != nil {
 			return err
 		}
 	}
-	jobs, err := makeJobs(pending, selected)
+	jobs, inputs, err := s.makeJobs(ctx, a, pending, selected, state.Effective, catalogue)
+	if errors.Is(err, errLimits) {
+		return s.failCard(ctx, id, pending.ID, err.Error())
+	}
 	if err != nil {
 		return err
+	}
+	if provider == "radiance" && v.rules.ImageSwitchMinutes > 0 && kind == "image" {
+		if due, err := s.switchDue(ctx, jobs, v.rules); err != nil {
+			return err
+		} else if now.Before(due) {
+			return s.wait(ctx, id, state.Version, due, "Dream waits for Studio to be idle before changing the model")
+		}
 	}
 	err = s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		stateNow, err := s.readState(ctx, tx, id)
@@ -229,17 +361,17 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return errQuota
 		}
 		var actual int64
-		err = tx.QueryRowContext(ctx, `UPDATE dream_cards SET status='generating',error='' WHERE id=? AND account_id=?
-		    AND status='pending' AND (SELECT count(*) FROM dream_cards WHERE account_id=? AND status IN ('generating','ready')) < ?
-		    RETURNING id`, pending.ID, id, id, bufferSize).Scan(&actual)
+		err = tx.QueryRowContext(ctx, `UPDATE dream_cards SET status='generating',error='',inputs=json_patch(inputs,?) WHERE id=? AND account_id=?
+		    AND status='pending' AND (?=0 OR (SELECT count(*) FROM dream_cards WHERE account_id=? AND status IN ('generating','ready')) < ?)
+		    RETURNING id`, inputs, pending.ID, id, limit, id, limit).Scan(&actual)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errConflict
 		}
 		if err != nil {
 			return err
 		}
-		for _, job := range jobs {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO dream_jobs(card_id,job_id) VALUES (?,?)", actual, job.ID); err != nil {
+		for i, job := range jobs {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO dream_jobs(card_id,job_id,label) VALUES (?,?,?)", actual, job.ID, labels(pending)[i]); err != nil {
 				return err
 			}
 		}
@@ -255,7 +387,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return s.transition(ctx, id, state.Version, failed, "Studio could not admit the Dream generation")
+		return s.admissionFailed(ctx, id, pending.ID, err)
 	}
 	s.Publish(id, "card", map[string]any{"id": pending.ID, "status": "generating"})
 	status := learning
@@ -265,106 +397,74 @@ func (s *service) step(ctx context.Context, id int64) error {
 	return s.transition(ctx, id, state.Version, status, "")
 }
 
-var subjects = []string{
-	"an observatory above a sea of clouds in blue twilight",
-	"a ceramic market after rain, reflected in the cobblestones",
-	"an abandoned railway reclaimed by yellow wildflowers",
-	"an alpine lake beneath shifting ribbons of dawn light",
-	"the silhouette of a lighthouse in wind-driven sea spray",
-	"a sunlit courtyard of terracotta, climbing vines and patterned shadows",
-	"a small boat drifting through bioluminescent coastal water",
-	"a desert rock arch at dusk, under the first bright stars",
-}
-
-var framing = []string{
-	"a wide composition with a clear foreground",
-	"an off-centre subject and generous negative space",
-	"a close composition with a tactile texture",
-}
-var lighting = []string{"soft diffused light", "a warm rim light", "cool reflected light", "long directional shadows"}
-
-// rotation shares the deck between idea sources; repeat a source to weight it.
-// A project turn without an enabled project falls to Taste, and a Taste turn
-// without rated prompts explores.
-var rotation = []string{"project", "taste", "explore"}
-
-func (s *service) propose(ctx context.Context, account int64, state accountState) (card, error) {
-	prompts, err := taste.Inspiration(ctx, s.Store, account, "dream")
-	if err != nil {
-		return card{}, err
-	}
-	c := card{Format: state.Format, Kind: state.Kind, Provider: state.Provider, CreatedAt: time.Now().UnixMilli()}
-	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		current, err := s.readState(ctx, tx, account)
-		if err != nil {
-			return err
-		}
-		if current.Paused || current.Version != state.Version {
-			return errConflict
-		}
-		var count int
-		if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM dream_cards WHERE account_id=?`, account).Scan(&count); err != nil {
-			return err
-		}
-		source := rotation[count%len(rotation)]
-		var project project
-		if source == "project" {
-			if project, err = enabledProject(ctx, tx, account, count/len(rotation)); err != nil {
-				return err
-			}
-		}
-		if project.ID != 0 {
-			c.ProjectID = &project.ID
-			c.Prompt = project.Brief.Description
-			if project.Brief.Styles != "" {
-				c.Prompt += "\nStyle: " + project.Brief.Styles
-			}
-			if project.Brief.Avoid != "" {
-				c.Prompt += "\nAvoid: " + project.Brief.Avoid
-			}
-			c.Reason = "Following the project brief for " + project.Name
-		} else if len(prompts) > 0 && source != "explore" {
-			c.Prompt = trimPrompt(prompts[count%len(prompts)]) + "\nTry " + framing[count%len(framing)] + "."
-			c.Reason = "Learnt from your ratings"
-		} else {
-			var legacyCount int
-			if err := tx.QueryRowContext(ctx, `SELECT min(count(*),100) FROM dream_legacy_history h,
-				json_each(h.value,'$.recent') WHERE h.account_id=? AND h.kind='dream'`, account).Scan(&legacyCount); err != nil {
-				return err
-			}
-			index := count + legacyCount
-			subject := subjects[index%len(subjects)]
-			frame := framing[(index/len(subjects))%len(framing)]
-			light := lighting[(index/(len(subjects)*len(framing)))%len(lighting)]
-			c.Prompt = "Create a scene of " + subject + " with " + frame + " and " + light + "."
-			c.Reason = "Exploring " + subject
-		}
-		if c.Kind == "video" {
-			c.Prompt += " Use natural motion and a deliberate camera move."
-		}
-		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,project_id,provider)
-			VALUES (?,?,?,'pending',?,?,?,?,?) RETURNING id`, account, c.Format, c.Kind, c.Prompt, c.Reason, c.CreatedAt, c.ProjectID, c.Provider).Scan(&c.ID)
+// failCard fails one card that cannot be made, with its reason, and moves on to the next.
+func (s *service) failCard(ctx context.Context, account, id int64, message string) error {
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='failed',error=? WHERE id=? AND account_id=? AND status='pending'`, message, id, account)
+		return err
 	})
-	return c, err
+	if err == nil {
+		s.Publish(account, "card", map[string]any{"id": id, "status": "failed", "error": message})
+		s.signal(account)
+	}
+	return err
 }
 
-func makeJobs(c card, models []string) ([]store.Job, error) {
-	jobs := make([]store.Job, 0, members(c.Format))
-	start := rand.IntN(len(models))
-	seed := rand.Uint32()
-	kind := c.Kind
-	if c.Provider == "cloud" {
-		kind = "cloud." + kind
+// admissionAttempts is how often Dream tries to admit a card before failing it.
+const admissionAttempts = 3
+
+// admissionFailed counts a refused admission against its card, failing the card after
+// admissionAttempts; until then the scheduler retries with backoff.
+func (s *service) admissionFailed(ctx context.Context, account, id int64, cause error) error {
+	var attempts int
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `UPDATE dream_cards SET attempts=attempts+1 WHERE id=? AND account_id=? RETURNING attempts`, id, account).Scan(&attempts)
+	})
+	if err != nil {
+		return err
 	}
-	for i := range members(c.Format) {
-		request, err := json.Marshal(map[string]any{"prompt": c.Prompt, "seed": uint64(seed) + uint64(i)})
+	if attempts >= admissionAttempts {
+		return s.failCard(ctx, account, id, "Studio could not admit this Dream card: "+cause.Error())
+	}
+	return cause
+}
+
+// withdraw takes pending cards out of the deck.
+func (s *service) withdraw(ctx context.Context, account int64, ids []int64) error {
+	for _, id := range ids {
+		err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='withdrawn' WHERE id=? AND account_id=? AND status='pending'`, id, account)
+			return err
+		})
 		if err != nil {
-			return nil, fmt.Errorf("encode Dream input: %w", err)
+			return err
 		}
-		jobs = append(jobs, store.Job{Kind: kind, Model: models[(start+i)%len(models)], Request: request,
-			ParentID: c.SourceID, StagedSet: "dream:" + strconv.FormatInt(c.ID, 10)})
+		s.Publish(account, "card", map[string]any{"id": id, "status": "withdrawn"})
 	}
-	return jobs, nil
+	return nil
+}
+
+// switchDue is when Dream may change the Radiance image model: once the queue has been idle for the
+// policy's switch delay since the last work on another model.
+func (s *service) switchDue(ctx context.Context, jobs []store.Job, rules policy) (time.Time, error) {
+	var loaded string
+	var busy bool
+	var idleSince int64
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT model FROM jobs WHERE kind='image' AND status IN ('running','done')
+			ORDER BY updated_at DESC,id DESC LIMIT 1),''),
+			EXISTS(SELECT 1 FROM jobs WHERE staged_set NOT LIKE 'dream:%' AND status IN ('queued','running','cancelling')),
+			coalesce((SELECT max(updated_at) FROM jobs WHERE staged_set NOT LIKE 'dream:%'),0)`).Scan(&loaded, &busy, &idleSince)
+		return err
+	})
+	if err != nil || loaded == "" || !slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Model != loaded }) {
+		return time.Time{}, err
+	}
+	since := time.UnixMilli(idleSince)
+	if busy {
+		since = time.Now()
+	}
+	return since.Add(time.Duration(rules.ImageSwitchMinutes) * time.Minute), nil
 }
 
 func trimPrompt(prompt string) string {
@@ -374,4 +474,28 @@ func trimPrompt(prompt string) string {
 		}
 	}
 	return prompt
+}
+
+func stagedSet(id int64) string { return "dream:" + strconv.FormatInt(id, 10) }
+
+func sentence(text string) string {
+	text = strings.TrimSpace(text)
+	if text == "" || strings.HasSuffix(text, ".") {
+		return text
+	}
+	return text + "."
+}
+
+func boolOrder(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func jobKind(kind, provider string) string {
+	if provider == "cloud" {
+		return "cloud." + kind
+	}
+	return kind
 }

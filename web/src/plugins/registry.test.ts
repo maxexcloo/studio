@@ -39,7 +39,10 @@ test("only enabled plugins load, and their contributions merge in order", async 
   expect(registry.spaces.map((space) => space.id)).toEqual(["chat", "dream"]);
   expect(registry.itemActions.map((action) => action.id)).toEqual(["ask", "dream-from"]);
   const client = new QueryClient();
-  const payload = { kind: "image", quota: { admitted: 1, ceiling: 3, limit: 3, used: 1 } };
+  const payload = {
+    kind: "image",
+    quota: { admitted: 1, ceiling: 3, hard: true, limit: 3, used: 1 },
+  };
   registry.handle(client, { payload, type: "dream.quota" });
   registry.handle(client, { payload: {}, type: "reset" });
   expect(quota).toHaveBeenCalledExactlyOnceWith(payload, client);

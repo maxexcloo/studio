@@ -3,6 +3,7 @@ package dream
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -13,54 +14,127 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// feedback is a card verdict. Members rates each result on its own: keep (Accept), like (Super
+// Like) or pass; Reason says why a pass passed.
 type feedback struct {
 	Action   string            `json:"action"`
 	WinnerID int64             `json:"winnerId,omitempty"`
 	Ratings  map[int64]float64 `json:"ratings,omitempty"`
+	Members  map[int64]string  `json:"members,omitempty"`
+	Reason   string            `json:"reason,omitempty"`
 }
 
 var errVerdict = errors.New("invalid verdict for this Dream card")
 
-func (v feedback) weigh(ids []int64) (map[int64]float64, error) {
+// Not My Taste and a plain Pass (skip) dislike a result; Too Similar and Glitch say nothing about taste.
+var passReasons = []string{"taste", "similar", "glitch", "skip"}
+
+func disliking(reason string) bool { return reason == "taste" || reason == "skip" }
+
+const passWeight = -.35
+
+// choice is one member's outcome: its verdict and its weight in the taste rating.
+type choice struct {
+	verdict string
+	weight  float64
+}
+
+func (v feedback) choose(ids []int64) (map[int64]choice, error) {
+	n := float64(len(ids))
 	if len(ids) == 0 {
 		return nil, errConflict
 	}
-	weights := map[int64]float64{}
-	if v.Action == "winner" {
-		if len(ids) != 2 || !slices.Contains(ids, v.WinnerID) || len(v.Ratings) != 0 {
-			return nil, errVerdict
-		}
-		weights[v.WinnerID] = 1
-		return weights, nil
-	}
-	if v.WinnerID != 0 {
+	if v.Reason != "" && (!slices.Contains(passReasons, v.Reason) || (v.Action != "pass" && v.Action != "neither" && v.Action != "members")) {
 		return nil, errVerdict
 	}
-	if v.Action == "rate" {
-		if len(v.Ratings) == 0 || len(v.Ratings) > len(ids) {
+	// A whole-card Pass or Neither without a reason is a plain Pass, which dislikes. A member passed
+	// within Rate Each dislikes only with a disliking reason; otherwise it stays as it was.
+	reason := v.Reason
+	if reason == "" && v.Action != "members" {
+		reason = "skip"
+	}
+	pass := 0.0
+	if disliking(reason) {
+		pass = passWeight
+	}
+	out := map[int64]choice{}
+	all := func(verdict string, weight float64) {
+		for _, id := range ids {
+			out[id] = choice{verdict, weight / n}
+		}
+	}
+	if (v.WinnerID != 0) != (v.Action == "winner") || (len(v.Ratings) != 0) != (v.Action == "rate") || (len(v.Members) != 0) != (v.Action == "members") {
+		return nil, errVerdict
+	}
+	switch v.Action {
+	case "keep":
+		all("keep", 1)
+	case "love":
+		all("like", 2)
+	case "pass":
+		all("pass", pass*n)
+	case "tie":
+		all("keep", .5)
+	case "neither":
+		if pass < 0 {
+			all("pass", -1)
+		} else {
+			all("pass", 0)
+		}
+	case "winner":
+		if !slices.Contains(ids, v.WinnerID) {
 			return nil, errVerdict
 		}
+		all("pass", 0)
+		out[v.WinnerID] = choice{"keep", 1}
+	case "rate":
+		if len(v.Ratings) > len(ids) {
+			return nil, errVerdict
+		}
+		all("pass", 0)
 		for id, score := range v.Ratings {
 			if !slices.Contains(ids, id) || score < -1 || score > 1 {
 				return nil, errVerdict
 			}
-			if score != 0 {
-				weights[id] = score / float64(len(v.Ratings))
+			out[id] = choice{"pass", score / float64(len(v.Ratings))}
+			if score > 0 {
+				out[id] = choice{"keep", score / float64(len(v.Ratings))}
 			}
 		}
-		return weights, nil
-	}
-	if len(v.Ratings) != 0 {
+	case "members":
+		if len(v.Members) != len(ids) {
+			return nil, errVerdict
+		}
+		for id, verdict := range v.Members {
+			weight := map[string]float64{"keep": 1, "like": 2, "pass": pass}[verdict]
+			if !slices.Contains(ids, id) || (weight == 0 && verdict != "pass") {
+				return nil, errVerdict
+			}
+			out[id] = choice{verdict, weight / n}
+		}
+	default:
 		return nil, errVerdict
 	}
-	weight := map[string]float64{"keep": 1, "love": 2, "pass": -.35, "tie": .5, "neither": -1}[v.Action]
-	if weight == 0 || ((v.Action == "tie" || v.Action == "neither") && len(ids) < 2) {
+	if (v.Action == "tie" || v.Action == "neither" || v.Action == "winner") && len(ids) < 2 {
 		return nil, errVerdict
 	}
-	for _, id := range ids {
-		weights[id] = weight / float64(len(ids))
-	}
-	return weights, nil
+	return out, nil
+}
+
+// cardRow is what a decision reads about its card.
+type cardRow struct {
+	card
+	teaches bool
+}
+
+func readCard(ctx context.Context, tx *sql.Tx, account, id int64) (cardRow, error) {
+	var c cardRow
+	err := tx.QueryRowContext(ctx, `SELECT c.status,c.kind,c.prompt,c.format,c.members,c.project_id,c.provider,c.source_id,
+		coalesce((SELECT json_extract(p.options,'$.localTaste') FROM dream_projects p WHERE p.id=c.project_id),0)=0
+		FROM dream_cards c WHERE c.id=? AND c.account_id=?`, id, account).
+		Scan(&c.Status, &c.Kind, &c.Prompt, &c.Format, &c.Members, &c.ProjectID, &c.Provider, &c.SourceID, &c.teaches)
+	c.ID = id
+	return c, err
 }
 
 func (s *service) verdict(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -72,54 +146,10 @@ func (s *service) verdict(w http.ResponseWriter, r *http.Request, a store.Accoun
 	if !plugin.Decode(w, r, &vote) {
 		return
 	}
-	ctx := r.Context()
-	var variation int64
-	var kept []int64
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		var c card
-		if err := tx.QueryRowContext(ctx, `SELECT status,kind,prompt,format,project_id,provider FROM dream_cards WHERE id=? AND account_id=?`, id, a.ID).
-			Scan(&c.Status, &c.Kind, &c.Prompt, &c.Format, &c.ProjectID, &c.Provider); err != nil {
-			return err
-		}
-		if c.Status != "ready" {
-			return errConflict
-		}
-		ids, err := resultIDs(ctx, tx, id, a.ID)
-		if err != nil {
-			return err
-		}
-		if len(ids) != members(c.Format) {
-			return errConflict
-		}
-		weights, err := vote.weigh(ids)
-		if err != nil {
-			return err
-		}
-		var rating *int64
-		if len(weights) != 0 {
-			n, err := taste.RecordDream(ctx, tx, a.ID, weights)
-			if err != nil {
-				return err
-			}
-			rating = &n
-		}
-		for _, media := range ids {
-			if weights[media] > 0 {
-				kept = append(kept, media)
-				if _, err := tx.ExecContext(ctx, "UPDATE media SET hidden=0 WHERE id=? AND account_id=?", media, a.ID); err != nil {
-					return err
-				}
-			}
-		}
-		now := time.Now().UnixMilli()
-		if _, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='decided',verdict=?,rating_id=?,decided_at=? WHERE id=?`,
-			vote.Action, rating, now, id); err != nil {
-			return err
-		}
-		if vote.Action == "love" {
-			err = tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,source_id,parent_card,created_at,project_id,provider)
-				VALUES (?,'pair',?,'pending',?,'Growing an idea you loved',?,?,?,?,?) RETURNING id`, a.ID, c.Kind, c.Prompt, ids[0], id, now, c.ProjectID, c.Provider).Scan(&variation)
-		}
+	var outcome decision
+	err := s.Store.Write(r.Context(), func(tx *sql.Tx) error {
+		var err error
+		outcome, err = s.decide(r.Context(), tx, a.ID, id, vote)
 		return err
 	})
 	if errors.Is(err, errVerdict) {
@@ -127,13 +157,136 @@ func (s *service) verdict(w http.ResponseWriter, r *http.Request, a store.Accoun
 		return
 	}
 	if replyError(w, err) {
-		s.Publish(a.ID, "card", map[string]any{"id": id, "status": "decided", "verdict": vote.Action, "tasteChanged": true, "galleryAdded": kept})
-		if variation != 0 {
-			s.Publish(a.ID, "card", map[string]any{"id": variation, "status": "pending"})
-		}
-		s.signal(a.ID)
+		s.decided(a.ID, id, vote.Action, outcome)
 		w.WriteHeader(204)
 	}
+}
+
+type decision struct {
+	kept      []int64
+	variation int64
+}
+
+// decide records a verdict on a ready card: its members' choices, the taste rating, the media
+// verdicts a like or a disliking pass sets, and a variation card for the first liked result.
+func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vote feedback) (decision, error) {
+	var out decision
+	c, err := readCard(ctx, tx, account, id)
+	if err != nil {
+		return out, err
+	}
+	if c.Status != "ready" {
+		return out, errConflict
+	}
+	// While Dream's taste is off, its verdicts stay out of the account's taste.
+	if c.teaches, err = s.teaching(ctx, account, c.teaches); err != nil {
+		return out, err
+	}
+	ids, err := resultIDs(ctx, tx, id, account)
+	if err != nil {
+		return out, err
+	}
+	if len(ids) != c.Members {
+		return out, errConflict
+	}
+	choices, err := vote.choose(ids)
+	if err != nil {
+		return out, err
+	}
+	weights := map[int64]float64{}
+	var liked int64
+	for _, media := range ids {
+		ch := choices[media]
+		verdict := ""
+		if c.teaches {
+			switch {
+			case ch.verdict == "like":
+				verdict = "like"
+			case ch.verdict == "pass" && ch.weight < 0 && vote.Action != "rate":
+				verdict = "dislike"
+			case ch.weight != 0:
+				weights[media] = ch.weight
+			}
+		}
+		if err := setMember(ctx, tx, account, id, media, ch.verdict, verdict); err != nil {
+			return out, err
+		}
+		if ch.verdict != "pass" {
+			out.kept = append(out.kept, media)
+		}
+		if ch.verdict == "like" && liked == 0 {
+			liked = media
+		}
+	}
+	var rating *int64
+	if len(weights) != 0 {
+		n, err := taste.RecordDream(ctx, tx, account, weights)
+		if err != nil {
+			return out, err
+		}
+		rating = &n
+	}
+	now := time.Now().UnixMilli()
+	reason := vote.Reason
+	if reason == "" && (vote.Action == "pass" || vote.Action == "neither") {
+		reason = "skip"
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='decided',verdict=?,rating_id=?,decided_at=?,pass_reason=? WHERE id=?`,
+		vote.Action, rating, now, reason, id); err != nil {
+		return out, err
+	}
+	if liked != 0 {
+		err = tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,question,kind,status,prompt,reason,source_id,parent_card,created_at,project_id,provider,inputs)
+			VALUES (?,'pair',2,'love','Which take?',?,'pending',?,'Growing an idea you loved',?,?,?,?,?,json_object('idea','love','sourceMedia',?)) RETURNING id`,
+			account, c.Kind, c.Prompt, liked, id, now, c.ProjectID, c.Provider, liked).Scan(&out.variation)
+	}
+	return out, err
+}
+
+// setMember stores a member's choice and, for a like or disliking pass, its media verdict, keeping
+// the verdict it replaced for Undo. Kept and liked results join the gallery.
+func setMember(ctx context.Context, tx *sql.Tx, account, card, media int64, choice, verdict string) error {
+	var previous *string
+	if verdict != "" {
+		var current string
+		if err := tx.QueryRowContext(ctx, "SELECT verdict FROM media WHERE id=? AND account_id=?", media, account).Scan(&current); err != nil {
+			return err
+		}
+		if current != verdict {
+			previous = &current
+			if _, err := tx.ExecContext(ctx, "INSERT INTO media_verdicts(media_id,previous,created_at) VALUES (?,?,?)", media, current, time.Now().UnixMilli()); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", verdict, media); err != nil {
+				return err
+			}
+		}
+	}
+	if choice != "pass" {
+		if _, err := tx.ExecContext(ctx, "UPDATE media SET hidden=0 WHERE id=? AND account_id=?", media, account); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO dream_members(card_id,media_id,choice,previous_verdict) VALUES (?,?,?,?)
+		ON CONFLICT(card_id,media_id) DO UPDATE SET choice=excluded.choice,previous_verdict=excluded.previous_verdict`, card, media, choice, previous)
+	return err
+}
+
+func (s *service) decided(account, id int64, action string, outcome decision) {
+	s.Publish(account, "card", map[string]any{"id": id, "status": "decided", "verdict": action, "tasteChanged": true, "galleryAdded": outcome.kept})
+	if outcome.variation != 0 {
+		s.Publish(account, "card", map[string]any{"id": outcome.variation, "status": "pending"})
+	}
+	s.signal(account)
+	s.proposals.signal(account)
+}
+
+func (s *service) teaching(ctx context.Context, account int64, project bool) (bool, error) {
+	if !project {
+		return false, nil
+	}
+	steering, err := taste.SteeringFor(ctx, s.Store, account, "dream")
+	return steering.On, err
 }
 
 func resultIDs(ctx context.Context, tx *sql.Tx, cardID, account int64) ([]int64, error) {
@@ -206,6 +359,9 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 				return err
 			}
 		}
+		if err := restoreVerdicts(ctx, tx, a.ID, id); err != nil {
+			return err
+		}
 		hidden, err := tx.QueryContext(ctx, `UPDATE media SET hidden=1 WHERE account_id=? AND hidden=0 AND id IN (
 			SELECT result.value FROM dream_jobs d JOIN jobs j ON j.id=d.job_id JOIN json_each(j.result_ids) result
 			WHERE d.card_id=? AND d.active=1) RETURNING id`, a.ID, id)
@@ -225,11 +381,16 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 			return err
 		}
 		hidden.Close()
-		if _, err := tx.ExecContext(ctx, "UPDATE dream_cards SET status='withdrawn' WHERE parent_card=? AND status!='withdrawn'", id); err != nil {
-			return err
+		for _, query := range []string{
+			"UPDATE dream_cards SET status='withdrawn' WHERE parent_card=? AND status!='withdrawn'",
+			"DELETE FROM dream_steers WHERE card_id=?",
+			"UPDATE dream_cards SET status='ready',verdict='',decided_at=NULL,rating_id=NULL,pass_reason='' WHERE id=?",
+		} {
+			if _, err := tx.ExecContext(ctx, query, id); err != nil {
+				return err
+			}
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE dream_cards SET status='ready',verdict='',decided_at=NULL,rating_id=NULL WHERE id=?", id)
-		return err
+		return nil
 	})
 	if replyError(w, err) {
 		for _, job := range cancelled {
@@ -244,11 +405,31 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 	}
 }
 
+// restoreVerdicts puts back the media verdicts a card's decision set and clears its member choices.
+func restoreVerdicts(ctx context.Context, tx *sql.Tx, account, card int64) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM media_verdicts WHERE id IN (SELECT (SELECT v.id FROM media_verdicts v
+		WHERE v.media_id=m.media_id ORDER BY v.id DESC LIMIT 1) FROM dream_members m WHERE m.card_id=? AND m.previous_verdict IS NOT NULL)`, card)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE media SET verdict=(SELECT m.previous_verdict FROM dream_members m
+		WHERE m.card_id=?1 AND m.media_id=media.id) WHERE account_id=?2 AND id IN
+		(SELECT media_id FROM dream_members WHERE card_id=?1 AND previous_verdict IS NOT NULL)`, card, account); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM taste_ratings WHERE account_id=? AND id IN
+		(SELECT rating_id FROM dream_members WHERE card_id=?)`, account, card); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE dream_members SET choice='',previous_verdict=NULL,rating_id=NULL WHERE card_id=?", card)
+	return err
+}
+
 func (s *service) retry(w http.ResponseWriter, r *http.Request, a store.Account) {
 	ctx := r.Context()
 	var changed []int64
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `UPDATE dream_cards SET status='pending',error='' WHERE account_id=? AND status='failed' RETURNING id`, a.ID)
+		rows, err := tx.QueryContext(ctx, `UPDATE dream_cards SET status='pending',error='',attempts=0 WHERE account_id=? AND status='failed' RETURNING id`, a.ID)
 		if err != nil {
 			return err
 		}
@@ -280,4 +461,247 @@ func (s *service) retry(w http.ResponseWriter, r *http.Request, a store.Account)
 		s.signal(a.ID)
 		w.WriteHeader(204)
 	}
+}
+
+// more keeps a single card's result (or names a kept member of a decided card) and steers the
+// next new image ideas toward it, as legacy's More Like This did.
+func (s *service) more(w http.ResponseWriter, r *http.Request, a store.Account) {
+	id, ok := cardID(w, r)
+	if !ok {
+		return
+	}
+	var input struct {
+		MediaID int64 `json:"mediaId,omitempty"`
+	}
+	if !plugin.Decode(w, r, &input) {
+		return
+	}
+	ctx := r.Context()
+	var outcome *decision
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		c, err := readCard(ctx, tx, a.ID, id)
+		if err != nil {
+			return err
+		}
+		if c.Status == "ready" {
+			if c.Members != 1 {
+				return errVerdict
+			}
+			kept, err := s.decide(ctx, tx, a.ID, id, feedback{Action: "keep"})
+			if err != nil {
+				return err
+			}
+			outcome = &kept
+			input.MediaID = kept.kept[0]
+		}
+		var chosen string
+		if err := tx.QueryRowContext(ctx, `SELECT choice FROM dream_members WHERE card_id=? AND media_id=?`, id, input.MediaID).Scan(&chosen); err != nil {
+			return err
+		}
+		if chosen != "keep" && chosen != "like" {
+			return errVerdict
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO dream_steers VALUES (?,?,?,?) ON CONFLICT(account_id)
+			DO UPDATE SET card_id=excluded.card_id,media_id=excluded.media_id,remaining=excluded.remaining`, a.ID, id, input.MediaID, steerCount)
+		return err
+	})
+	if errors.Is(err, errVerdict) {
+		plugin.Problem(w, 409, "Choose a kept result, or rate the whole card first")
+		return
+	}
+	if replyError(w, err) {
+		if outcome != nil {
+			s.decided(a.ID, id, "keep", *outcome)
+		} else {
+			s.signal(a.ID)
+		}
+		w.WriteHeader(204)
+	}
+}
+
+// steerCount is how many new image ideas More Like This steers.
+const steerCount = 2
+
+// variations keeps a result and queues new seeds of it as the account's own job, which joins the
+// gallery as it finishes.
+func (s *service) variations(w http.ResponseWriter, r *http.Request, a store.Account) {
+	id, ok := cardID(w, r)
+	if !ok {
+		return
+	}
+	var input struct {
+		MediaID int64 `json:"mediaId,omitempty"`
+		Count   int   `json:"count"`
+	}
+	if !plugin.Decode(w, r, &input) {
+		return
+	}
+	if input.Count < 1 || input.Count > 8 {
+		plugin.Problem(w, 400, "Choose 1 to 8 variations")
+		return
+	}
+	ctx := r.Context()
+	var source store.Job
+	var ready bool
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		c, err := readCard(ctx, tx, a.ID, id)
+		if err != nil {
+			return err
+		}
+		ready = c.Status == "ready"
+		if c.ProjectID != nil {
+			if p, err := getProject(ctx, tx, a.ID, *c.ProjectID); err == nil && !p.Archived {
+				input.Count = countWithin(input.Count, p.Constraints)
+			} else if !errors.Is(err, sql.ErrNoRows) && err != nil {
+				return err
+			}
+		}
+		if c.Kind != "image" || (ready && c.Members != 1) || (!ready && c.Status != "decided") {
+			return errVerdict
+		}
+		if ready {
+			ids, err := resultIDs(ctx, tx, id, a.ID)
+			if err != nil || len(ids) != 1 {
+				return errors.Join(err, errConflict)
+			}
+			input.MediaID = ids[0]
+		}
+		var chosen string
+		if !ready {
+			if err := tx.QueryRowContext(ctx, "SELECT choice FROM dream_members WHERE card_id=? AND media_id=?", id, input.MediaID).Scan(&chosen); err != nil {
+				return err
+			}
+			if chosen != "keep" && chosen != "like" {
+				return errVerdict
+			}
+		}
+		var request []byte
+		err = tx.QueryRowContext(ctx, `SELECT j.kind,j.model,j.request FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
+			JOIN json_each(j.result_ids) r WHERE d.card_id=? AND d.active AND r.value=? AND j.account_id=?`, id, input.MediaID, a.ID).
+			Scan(&source.Kind, &source.Model, &request)
+		source.Request = request
+		return err
+	})
+	if errors.Is(err, errVerdict) {
+		plugin.Problem(w, 409, "Variations are for a single image card or a kept image")
+		return
+	}
+	if !replyError(w, err) {
+		return
+	}
+	var params map[string]json.RawMessage
+	if err := json.Unmarshal(source.Request, &params); !replyError(w, err) {
+		return
+	}
+	delete(params, "seed")
+	params["n"], _ = json.Marshal(input.Count)
+	body, _ := json.Marshal(params)
+	job, err := s.Queue.Admit(ctx, a, store.Job{Kind: source.Kind, Model: source.Model, Request: body, ParentID: &input.MediaID})
+	if !replyError(w, err) {
+		return
+	}
+	if ready {
+		var outcome decision
+		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+			var err error
+			outcome, err = s.decide(ctx, tx, a.ID, id, feedback{Action: "keep"})
+			return err
+		})
+		if errors.Is(err, errConflict) {
+			err = nil
+		} else if err == nil {
+			s.decided(a.ID, id, "keep", outcome)
+		}
+		if !replyError(w, err) {
+			return
+		}
+	}
+	plugin.JSON(w, http.StatusAccepted, job)
+}
+
+// acceptDiscard keeps a passed result after all, taking back any dislike its pass set.
+func (s *service) acceptDiscard(w http.ResponseWriter, r *http.Request, a store.Account) {
+	id, ok := cardID(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	var card int64
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		var previous *string
+		var teaches bool
+		err := tx.QueryRowContext(ctx, `SELECT m.card_id,m.previous_verdict,coalesce((SELECT json_extract(p.options,'$.localTaste')
+			FROM dream_projects p WHERE p.id=c.project_id),0)=0 FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
+			JOIN media x ON x.id=m.media_id WHERE m.media_id=? AND m.choice='pass' AND c.account_id=? AND x.deleted_at IS NULL`, id, a.ID).
+			Scan(&card, &previous, &teaches)
+		if err != nil {
+			return err
+		}
+		if teaches, err = s.teaching(ctx, a.ID, teaches); err != nil {
+			return err
+		}
+		if previous != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO media_verdicts(media_id,previous,created_at) SELECT id,verdict,? FROM media WHERE id=?",
+				time.Now().UnixMilli(), id); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", *previous, id); err != nil {
+				return err
+			}
+		}
+		var rating *int64
+		if teaches {
+			n, err := taste.RecordDream(ctx, tx, a.ID, map[int64]float64{id: 1})
+			if err != nil {
+				return err
+			}
+			rating = &n
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE media SET hidden=0 WHERE id=? AND account_id=?", id, a.ID); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE dream_members SET choice='keep',previous_verdict=NULL,rating_id=? WHERE card_id=? AND media_id=?", rating, card, id)
+		return err
+	})
+	if replyError(w, err) {
+		s.Publish(a.ID, "card", map[string]any{"id": card, "status": "decided", "tasteChanged": true, "galleryAdded": []int64{id}})
+		w.WriteHeader(204)
+	}
+}
+
+// deleteDiscards removes every passed result for good, as legacy's Delete All did.
+func (s *service) deleteDiscards(w http.ResponseWriter, r *http.Request, a store.Account) {
+	ctx := r.Context()
+	var ids []int64
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT m.id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id
+			JOIN media m ON m.id=dm.media_id WHERE c.account_id=?1 AND m.account_id=?1 AND dm.choice='pass'
+			AND c.status='decided' AND m.hidden AND m.deleted_at IS NULL ORDER BY m.id`, a.ID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		}
+		return rows.Err()
+	})
+	if !replyError(w, err) {
+		return
+	}
+	for _, id := range ids {
+		if err := s.Media.Trash(ctx, a.ID, id); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			replyError(w, err)
+			return
+		}
+		if err := s.Media.Purge(ctx, a.ID, id, time.Now().UnixMilli()); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			replyError(w, err)
+			return
+		}
+	}
+	plugin.JSON(w, http.StatusOK, map[string]int{"deleted": len(ids)})
 }

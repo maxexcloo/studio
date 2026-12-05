@@ -91,10 +91,13 @@ plugins:
     # Requires Taste. Accounts resume Dream explicitly.
     # image-models: [image-model-id]
     # image-daily-limit: 12
+    # Best first: Dream remasters kept videos on the first video model.
     # video-models: [video-model-id]
     # video-daily-limit: 4
     # cloud-image-models: [grok-imagine-image]
     # cloud-video-models: [grok-imagine-video]
+    # A vision chat model reviews project results against their briefs and writes Inbox proposals.
+    # vision-model: vision-chat
   library:
     enabled: false
     # vision-model: vision-chat

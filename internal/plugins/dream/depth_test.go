@@ -1,0 +1,329 @@
+package dream
+
+import (
+	"database/sql"
+	"encoding/json"
+	"io/fs"
+	"math"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func TestVerdictChoices(t *testing.T) {
+	ids := []int64{1, 2, 3}
+	for _, test := range []struct {
+		vote feedback
+		want map[int64]string
+	}{
+		{feedback{Action: "members", Members: map[int64]string{1: "keep", 2: "like", 3: "pass"}}, map[int64]string{1: "keep", 2: "like", 3: "pass"}},
+		{feedback{Action: "winner", WinnerID: 2}, map[int64]string{1: "pass", 2: "keep", 3: "pass"}},
+		{feedback{Action: "pass", Reason: "similar"}, map[int64]string{1: "pass", 2: "pass", 3: "pass"}},
+	} {
+		got, err := test.vote.choose(ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for id, verdict := range test.want {
+			if got[id].verdict != verdict {
+				t.Errorf("%+v: member %d is %s, want %s", test.vote, id, got[id].verdict, verdict)
+			}
+		}
+		if test.vote.Reason == "similar" && got[1].weight != 0 {
+			t.Error("a Too Similar pass should not weigh on taste")
+		}
+	}
+	for _, test := range []struct {
+		vote   feedback
+		weight float64
+	}{
+		{feedback{Action: "members", Members: map[int64]string{1: "keep", 2: "pass", 3: "pass"}}, 0},
+		{feedback{Action: "members", Members: map[int64]string{1: "keep", 2: "pass", 3: "pass"}, Reason: "taste"}, passWeight / 3},
+		{feedback{Action: "neither", Reason: "glitch"}, 0},
+		{feedback{Action: "neither"}, -1.0 / 3},
+	} {
+		got, err := test.vote.choose(ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if math.Abs(got[2].weight-test.weight) > 1e-9 {
+			t.Errorf("%+v: a passed member weighs %v, want %v", test.vote, got[2].weight, test.weight)
+		}
+	}
+	for _, bad := range []feedback{
+		{Action: "members", Members: map[int64]string{1: "keep"}},
+		{Action: "members", Members: map[int64]string{1: "keep", 2: "keep", 9: "keep"}},
+		{Action: "keep", Reason: "taste"},
+		{Action: "pass", Reason: "bored"},
+		{Action: "winner", WinnerID: 9},
+	} {
+		if _, err := bad.choose(ids); err == nil {
+			t.Errorf("%+v should be refused", bad)
+		}
+	}
+}
+
+func TestDeckMixAndTurns(t *testing.T) {
+	p := personal{MixNew: 40, MixComparisons: 30, MixExisting: 30}
+	if order := deckOrder(map[string]int{}, p); strings.Join(order, ",") != "new,comparison,existing" {
+		t.Fatalf("an empty deck starts with the largest share: %v", order)
+	}
+	if order := deckOrder(map[string]int{"new": 8, "comparison": 1, "existing": 1}, p); order[0] == "new" {
+		t.Fatalf("the share furthest behind goes first: %v", order)
+	}
+	if order := deckOrder(map[string]int{}, personal{MixExisting: 100}); strings.Join(order, ",") != "existing" {
+		t.Fatalf("sources at zero are off: %v", order)
+	}
+	turns := 0
+	for n := range 100 {
+		if turn(n, .25) {
+			turns++
+		}
+	}
+	if turns != 25 {
+		t.Fatalf("a quarter share should take 25 of 100 turns, took %d", turns)
+	}
+	if got := aspectSize(1024*1024, "landscape"); got != "1248x848" {
+		t.Fatalf("landscape size: %s", got)
+	}
+}
+
+func TestRuleProposals(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	var proposals []proposal
+	var err error
+	err = db.Write(ctx, func(tx *sql.Tx) error {
+		now := time.Now().UnixMilli()
+		var project int64
+		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_projects(account_id,name,description,styles,avoid,enabled)
+			VALUES (?,'Reef','a moonlit reef','','boats',1) RETURNING id`, a.ID).Scan(&project); err != nil {
+			return err
+		}
+		for i := range judgedLeast {
+			var media, card int64
+			review, note := "pending", ""
+			if i < issueLeast {
+				review, note = "reported", "Hands are wrong"
+			}
+			if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at,review,review_note)
+				VALUES (?,'image','x',1,1,0,'image/png','reef','m','{}','',?,?,?) RETURNING id`, a.ID, now, review, note).Scan(&media); err != nil {
+				return err
+			}
+			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,decided_at,project_id)
+				VALUES (?,'single','image','decided','reef','x',?,?,?) RETURNING id`, a.ID, now, now, project).Scan(&card); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO dream_members(card_id,media_id,choice) VALUES (?,?,?)`, card, media,
+				map[bool]string{true: "keep", false: "pass"}[i == 0]); err != nil {
+				return err
+			}
+		}
+		proposals, err = ruleProposals(ctx, tx, a.ID)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(proposals) != 2 {
+		t.Fatalf("expected a pause and an Avoid edit: %+v", proposals)
+	}
+	if proposals[0].Kind != "pacing" || proposals[0].Draft.Enabled || proposals[0].Title != "Pause Reef" {
+		t.Errorf("a project keeping 1 of 12 should be proposed for a pause: %+v", proposals[0])
+	}
+	if p := proposals[1]; p.Kind != "brief" || p.Draft.Brief.Avoid != "boats, malformed hands" || len(p.Evidence) != issueLeast {
+		t.Errorf("three hand reports should propose avoiding them: %+v", p)
+	}
+}
+
+func TestProjectLimits(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	yes := true
+	for _, test := range []struct {
+		name   string
+		c      constraints
+		kind   string
+		params map[string]any
+		key    string
+		want   any
+	}{
+		{"steps clamp", constraints{Ranges: map[string]span{"steps": {Max: f(4)}}}, "image", map[string]any{"num_inference_steps": 30.0}, "num_inference_steps", 4.0},
+		{"steps set", constraints{Ranges: map[string]span{"steps": {Min: f(8), Max: f(12)}}}, "image", map[string]any{}, "num_inference_steps", 10.0},
+		{"cfg set", constraints{Ranges: map[string]span{"cfg": {Min: f(3.5)}}}, "image", map[string]any{}, "guidance_scale", 3.5},
+		{"seconds clamp", constraints{Ranges: map[string]span{"seconds": {Max: f(5)}}}, "video", map[string]any{"seconds": "8"}, "seconds", "5"},
+		{"seconds set", constraints{Ranges: map[string]span{"seconds": {Min: f(6)}}}, "video", map[string]any{}, "seconds", "6"},
+		{"seconds skip images", constraints{Ranges: map[string]span{"seconds": {Min: f(6)}}}, "image", map[string]any{}, "seconds", nil},
+		{"count stays", constraints{Ranges: map[string]span{"count": {Min: f(3)}}}, "image", map[string]any{"n": 1.0}, "n", 1.0},
+		{"transparent", constraints{Transparent: &yes}, "image", map[string]any{}, "background", "transparent"},
+		{"resolution", constraints{Resolutions: []string{"640x480"}}, "image", map[string]any{"size": "1024x1024"}, "size", "640x480"},
+		{"aspect", constraints{Aspects: []string{"portrait"}}, "image", map[string]any{"size": "1024x1024"}, "size", "832x1264"},
+		{"no loras", constraints{NoLoRAs: true}, "image", map[string]any{"loras": []any{map[string]any{"name": "a"}}}, "loras", nil},
+		{"allowed loras", constraints{LoRAs: []string{"b"}}, "image", map[string]any{"loras": []any{map[string]any{"name": "a"}, map[string]any{"name": "b"}}}, "loras",
+			[]any{map[string]any{"name": "b"}}},
+	} {
+		applyLimits(test.params, project{Constraints: test.c}, test.kind, true, 0)
+		got, _ := json.Marshal(test.params[test.key])
+		want, _ := json.Marshal(test.want)
+		if string(got) != string(want) {
+			t.Errorf("%s: %s is %s, want %s", test.name, test.key, got, want)
+		}
+	}
+	params := map[string]any{}
+	applyLimits(params, project{Brief: brief{LoRAs: []string{"fav"}}}, "image", true, 0)
+	if got, _ := json.Marshal(params["loras"]); string(got) != `[{"name":"fav","weight":1}]` {
+		t.Errorf("a favourite LoRA should join a request without one: %s", got)
+	}
+	if n := countWithin(1, constraints{Ranges: map[string]span{"count": {Min: f(2), Max: f(3)}}}); n != 2 {
+		t.Errorf("variations should keep to the count range: %d", n)
+	}
+}
+
+func TestComparisonAxesKeepToProjectLimits(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	source := base{model: "a", params: map[string]any{"num_inference_steps": 30.0, "guidance_scale": 5.0,
+		"loras": []any{map[string]any{"name": "ink", "weight": 1.0}}}}
+	names := func(axes []axis) []string {
+		var out []string
+		for _, x := range axes {
+			out = append(out, x.name)
+		}
+		return out
+	}
+	all := comparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"ink", "glow"}}, nil, nil)
+	if got := strings.Join(names(all), ","); got != "model,lora,strength,steps,cfg" {
+		t.Fatalf("every axis should be offered without limits: %s", got)
+	}
+	limited := comparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"ink", "glow"}}, &project{Constraints: constraints{
+		Models: []string{"a"}, NoLoRAs: true, Ranges: map[string]span{"steps": {Min: f(30), Max: f(30)}, "cfg": {Max: f(4)}},
+	}}, nil)
+	if got := strings.Join(names(limited), ","); got != "cfg" {
+		t.Fatalf("limits should drop the model, LoRA and fixed steps axes: %s", got)
+	}
+	for _, s := range limited[0].sides {
+		if s.Params["guidance_scale"].(float64) > 4 {
+			t.Fatalf("a side broke the guidance limit: %+v", s)
+		}
+	}
+	if comparisonAxes(source, []string{"b"}, nil, nil, nil) != nil {
+		t.Fatal("a base whose model is not allowed cannot be compared")
+	}
+}
+
+func TestRemasterTargets(t *testing.T) {
+	quality := shape{rank: 3, width: 832, height: 480}
+	fast := shape{rank: 1, width: 1280, height: 720}
+	if !quality.remasters(fast, true, 832, 480) {
+		t.Error("a stronger tier at the same frame remasters")
+	}
+	if fast.remasters(quality, true, 832, 480) {
+		t.Error("a weaker tier never remasters, even larger")
+	}
+	if !fast.remasters(shape{rank: 1}, true, 832, 480) || fast.remasters(shape{rank: 1}, true, 1200, 700) {
+		t.Error("the same tier remasters only at 1.25 times the pixels")
+	}
+}
+
+func TestPreferencesFromComparisons(t *testing.T) {
+	scores := map[string]float64{"lora:glow": 1, "strength:glow@0.8": .5, "steps:a:20": .4, "model:b": 2}
+	params := map[string]any{}
+	prefer(params, "a", scores, []string{"glow"}, 0)
+	if got, _ := json.Marshal(params); string(got) != `{"loras":[{"name":"glow","weight":0.8}],"num_inference_steps":20}` {
+		t.Fatalf("learnt preferences should shape the request: %s", got)
+	}
+	picks := map[string]int{}
+	for range 300 {
+		picks[pickModel([]string{"a", "b"}, scores)]++
+	}
+	if picks["b"] <= picks["a"] {
+		t.Fatalf("a favoured model should be drawn more: %v", picks)
+	}
+}
+
+func TestTurnShares(t *testing.T) {
+	good, poor := 9.0, 2.0
+	shares := turnShares([]project{
+		{ID: 1, Enabled: true, Stats: projectStats{Kept: 9, Discarded: 1, Review: &good}},
+		{ID: 2, Enabled: true, Stats: projectStats{Kept: 1, Discarded: 9, Review: &poor}},
+		{ID: 3, Enabled: true, Favoured: true},
+		{ID: 4, Enabled: false},
+	})
+	if shares[4] != 0 || shares[1] <= shares[2] || shares[2] < turnFloor/3 {
+		t.Fatalf("shares should follow results, keep a floor and skip paused projects: %v", shares)
+	}
+	if total := shares[1] + shares[2] + shares[3]; math.Abs(total-1) > 1e-9 {
+		t.Fatalf("shares should add up to every project turn: %v", total)
+	}
+}
+
+func dreamStore(t *testing.T) (*store.Store, store.Account) {
+	t.Helper()
+	ctx := t.Context()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	migrations, _ := fs.Sub(schema, "migrations")
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "CREATE TABLE taste_ratings(id INTEGER PRIMARY KEY)")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MigratePlugin(ctx, "dream", migrations); err != nil {
+		t.Fatal(err)
+	}
+	a, err := db.SignIn(ctx, "fixture-owner", "Owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return db, a
+}
+
+func TestReviewsBackOffAndProposalsReArm(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	proposals, reviews := newScheduler(), newScheduler()
+	s := &service{Services: plugin.Services{Store: db}, proposals: &proposals, reviews: &reviews}
+	var card, media int64
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at)
+			VALUES (?,'image','x',1,1,0,'image/png','reef','m','{}','',0) RETURNING id`, a.ID).Scan(&media); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at)
+			VALUES (?,'single','image','ready','reef','x',0) RETURNING id`, a.ID).Scan(&card); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO dream_inbox_runs VALUES (?,0,?)`, a.ID, time.Now().Add(time.Hour).UnixMilli())
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range reviewAttempts {
+		if err := s.reviewFailed(ctx, a.ID, card, media); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var attempts int
+	var due int64
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT review_attempts,review_due FROM dream_members WHERE card_id=?", card).Scan(&attempts, &due)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if attempts != reviewAttempts || time.Until(time.UnixMilli(due)) < 4*time.Minute {
+		t.Fatalf("a failing review should back off and be set aside: %d attempts, due in %v", attempts, time.Until(time.UnixMilli(due)))
+	}
+	if err := s.proposalStartup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if at, ok := proposals.waiting[a.ID]; !ok || time.Until(at) < 50*time.Minute {
+		t.Fatalf("a deferred proposal batch should be re-armed on startup: %v", at)
+	}
+}

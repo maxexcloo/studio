@@ -92,7 +92,7 @@ export default function Dream() {
   const actions = useDreamActions();
   const [decided, setDecided] = useState<DreamCard[]>([]);
   const [shown, setShown] = useState(0);
-  const paused = state.data?.settings.paused ?? false;
+  const paused = state.data?.paused ?? false;
 
   if (!enabled) return <Waiting title="Dream is off for this account." />;
   if (cards.isError || state.isError) {
@@ -107,8 +107,8 @@ export default function Dream() {
   }
   if (!current) {
     if (cards.isPending || state.isPending) return <Waiting title="Loading Dream." />;
-    const { image, settings } = state.data;
-    if (settings.error) return <Waiting failed title={settings.error} />;
+    const { error, image } = state.data;
+    if (error) return <Waiting failed title={error} />;
     if (paused)
       return (
         <Waiting
