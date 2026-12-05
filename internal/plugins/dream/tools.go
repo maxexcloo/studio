@@ -52,7 +52,7 @@ func (s *service) projectSaveTool(ctx context.Context, a store.Account, raw json
 	if json.Unmarshal(raw, &input) != nil || input.ID < 0 {
 		return nil, plugin.ErrToolArguments
 	}
-	return s.storeProject(ctx, a.ID, input.ID, input.projectInput)
+	return s.storeProject(ctx, a.ID, input.ID, input.projectInput, change{by: "chat"})
 }
 
 func (s *service) cardListTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

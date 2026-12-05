@@ -39,11 +39,11 @@ func TestIdleDreamDoesNotReadStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = db.Write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,format,kind,status)
-			VALUES (?,0,'single','image','exploring')`, a.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,settings)
+			VALUES (?,0,'exploring','{"pauseAfterUnseen":3}')`, a.ID); err != nil {
 			return err
 		}
-		for range bufferSize {
+		for range 3 {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at)
 				VALUES (?,'single','image','ready','fixture','fixture',0)`, a.ID); err != nil {
 				return err

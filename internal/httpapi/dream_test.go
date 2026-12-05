@@ -127,7 +127,7 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	if jobs.Load() != 0 {
 		t.Fatal("history import activated Dream")
 	}
-	request(t, f, "PUT", dreamAPI+"/settings", `{"format":"pair","kind":"image"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":100,"mixExisting":0,"comparisonSize":"two"}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
@@ -212,8 +212,8 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 		}
 	}))
 	defer upstream.Close()
-	f := dreamFixture(t, upstream.URL, 6)
-	request(t, f, "PUT", dreamAPI+"/settings", `{"format":"set","kind":"image"}`, nil, 200).Body.Close()
+	f := dreamFixture(t, upstream.URL, 4)
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":100,"mixExisting":0}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.state", "offline")
@@ -225,13 +225,13 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
 	cards := dreamCards(t, f)
-	if len(cards) != 1 || cards[0].Format != "set" || len(cards[0].Jobs) != 3 {
+	if len(cards) != 1 || cards[0].Format != "pair" || len(cards[0].Jobs) != 2 {
 		t.Fatalf("retry did not replace the failed set: %+v", cards)
 	}
 	id := cards[0].ID
 	m := cards[0].Jobs[0].MediaIDs[0]
 	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, id), fmt.Sprintf(`{"action":"rate","ratings":{"%d":-0.5}}`, m), nil, 204).Body.Close()
-	request(t, f, "PUT", dreamAPI+"/settings", `{"format":"single","kind":"video"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"images":false,"videos":true,"mixNew":100,"mixComparisons":0}`, nil, 200).Body.Close()
 	until(t, events, func(e event) bool {
 		return e.kind == "dream.card" && strings.Contains(string(e.data), `"status":"ready"`)
 	})

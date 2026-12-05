@@ -16,8 +16,6 @@ import (
 //go:embed migrations/*.sql
 var schema embed.FS
 
-const bufferSize = 3
-
 var errConflict = errors.New("the Dream card or settings changed")
 var errQuota = errors.New("Dream daily quota reached")
 
@@ -30,12 +28,16 @@ type settings struct {
 	VideoModels      []string `yaml:"video-models"`
 	ImageLimit       int      `yaml:"image-daily-limit"`
 	VideoLimit       int      `yaml:"video-daily-limit"`
+	// VisionModel reviews project results against their briefs and writes Inbox proposals.
+	VisionModel string `yaml:"vision-model"`
 }
 
 type service struct {
 	plugin.Services
 	settings
 	scheduler
+	proposals *scheduler
+	reviews   *scheduler
 }
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
@@ -58,12 +60,23 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if len(cfg.VideoModels)+len(cfg.CloudVideoModels) > 0 && cfg.VideoLimit <= 0 {
 		return plugin.Contribution{}, errors.New("video-daily-limit is required")
 	}
-	s := &service{Services: deps, settings: cfg, scheduler: newScheduler()}
+	if cfg.VisionModel != "" && deps.Media == nil {
+		return plugin.Contribution{}, errors.New("vision-model requires media storage")
+	}
+	proposals, reviews := newScheduler(), newScheduler()
+	s := &service{Services: deps, settings: cfg, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews}
 	migrations, _ := fs.Sub(schema, "migrations")
+	tasks := []func(context.Context){s.worker, func(ctx context.Context) {
+		s.proposals.run(ctx, func(context.Context) error { return nil }, s.proposalStep)
+	}}
+	if cfg.VisionModel != "" {
+		tasks = append(tasks, func(ctx context.Context) { s.reviews.run(ctx, s.reviewStartup, s.reviewStep) })
+	}
 	return plugin.Contribution{
 		Tools:      s.tools(),
-		Migrations: migrations, Events: []string{"state", "card", "quota", "project", "proposal"}, Tasks: []func(context.Context){s.worker},
-		Observe: map[string]func(int64, any){"job.done": s.jobFinished, "job.failed": s.jobFinished, "job.cancelled": s.jobFinished},
+		Migrations: migrations, Events: []string{"state", "card", "quota", "project", "proposal"}, Tasks: tasks,
+		Observe: map[string]func(int64, any){"job.done": s.jobFinished, "job.failed": s.jobFinished, "job.cancelled": s.jobFinished,
+			"media.marked": s.observeMark},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/state", Handler: s.access(s.state)},
 			{Method: "GET", Path: "/count", Handler: s.access(s.cardCounts)},
@@ -82,11 +95,13 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "POST", Path: "/projects", Handler: s.access(s.createProject)},
 			{Method: "GET", Path: "/projects/{id}", Handler: s.access(s.project)},
 			{Method: "PUT", Path: "/projects/{id}", Handler: s.access(s.editProject)},
+			{Method: "GET", Path: "/projects/{id}/changes", Handler: s.access(s.projectChanges)},
 			{Method: "DELETE", Path: "/projects/{id}", Handler: s.access(s.archiveProject)},
 			{Method: "POST", Path: "/projects/{id}/undo", Handler: s.access(s.undoProject)},
 			{Method: "GET", Path: "/projects/{id}/results", Handler: s.access(s.projectResults)},
 			{Method: "GET", Path: "/inbox", Handler: s.access(s.inbox)},
 			{Method: "POST", Path: "/inbox", Handler: s.access(s.proposeProject)},
+			{Method: "POST", Path: "/inbox/clear", Handler: s.access(s.clearInbox)},
 			{Method: "PUT", Path: "/inbox/{id}/decision", Handler: s.access(s.decideProposal)},
 			{Method: "DELETE", Path: "/inbox/{id}/decision", Handler: s.access(s.undoProposal)},
 			{Method: "PUT", Path: "/settings", Handler: s.access(s.configure)},
@@ -97,6 +112,10 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "POST", Path: "/retry", Handler: s.access(s.retry)},
 			{Method: "PUT", Path: "/cards/{id}/verdict", Handler: s.access(s.verdict)},
 			{Method: "DELETE", Path: "/cards/{id}/verdict", Handler: s.access(s.undo)},
+			{Method: "POST", Path: "/cards/{id}/more", Handler: s.access(s.more)},
+			{Method: "POST", Path: "/cards/{id}/variations", Handler: s.access(s.variations)},
+			{Method: "DELETE", Path: "/discarded", Handler: s.access(s.deleteDiscards)},
+			{Method: "POST", Path: "/discarded/{id}/accept", Handler: s.access(s.acceptDiscard)},
 			{Method: "POST", Path: "/accounts/{id}/quota", Handler: s.raise},
 		},
 	}, nil
@@ -153,14 +172,4 @@ func (s *service) models(kind, provider string) []string {
 		return s.VideoModels
 	}
 	return nil
-}
-
-func members(format string) int {
-	switch format {
-	case "pair":
-		return 2
-	case "set":
-		return 3
-	}
-	return 1
 }

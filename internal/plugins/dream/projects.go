@@ -3,9 +3,13 @@ package dream
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
+	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -16,23 +20,89 @@ type brief struct {
 	Description string `json:"description"`
 	Styles      string `json:"styles,omitempty"`
 	Avoid       string `json:"avoid,omitempty"`
+	// LoRAs are the project's favourite LoRAs, best first.
+	LoRAs []string `json:"loras,omitempty"`
+}
+
+// span bounds a number a project's requests keep to.
+type span struct {
+	Min *float64 `json:"min,omitempty"`
+	Max *float64 `json:"max,omitempty"`
+}
+
+// constraints are the request settings a project's cards keep to: a list allows only its values
+// and an empty one any; NoLoRAs runs without LoRAs.
+type constraints struct {
+	Models      []string        `json:"models,omitempty"`
+	Aspects     []string        `json:"aspects,omitempty"`
+	Resolutions []string        `json:"resolutions,omitempty"`
+	LoRAs       []string        `json:"loras,omitempty"`
+	NoLoRAs     bool            `json:"noLoras,omitempty"`
+	Sound       *bool           `json:"sound,omitempty"`
+	Transparent *bool           `json:"transparent,omitempty"`
+	Ranges      map[string]span `json:"ranges,omitempty"`
+}
+
+// rangeParams maps a project range to its Radiance request field.
+var rangeParams = map[string]string{"steps": "num_inference_steps", "cfg": "guidance_scale", "denoise": "strength",
+	"fps": "fps", "frames": "num_frames", "count": "n"}
+
+var aspects = []string{"landscape", "portrait", "square"}
+var resolution = regexp.MustCompile(`^[1-9][0-9]{1,4}x[1-9][0-9]{1,4}$`)
+
+// options are the project settings beyond its name and brief text.
+type options struct {
+	LoRAs       []string    `json:"loras,omitempty"`
+	Constraints constraints `json:"constraints"`
+	// Person is a Library person the project's ideas feature, with their references.
+	Person string `json:"person,omitempty"`
+	// AnimationTheme is the motion direction for the project's animated images.
+	AnimationTheme string `json:"animationTheme,omitempty"`
+	// LocalTaste keeps the project's verdicts out of the account's taste.
+	LocalTaste bool `json:"localTaste,omitempty"`
+}
+
+type projectStats struct {
+	Kept      int      `json:"kept"`
+	Liked     int      `json:"liked"`
+	Discarded int      `json:"discarded"`
+	Missed    int      `json:"missed"`
+	Review    *float64 `json:"review"`
+	// Share is the project's part of Dream's project turns, from 0 to 1.
+	Share float64 `json:"share"`
 }
 
 type project struct {
-	ID       int64  `json:"id"`
-	Name     string `json:"name"`
-	Brief    brief  `json:"brief"`
-	Enabled  bool   `json:"enabled"`
-	Archived bool   `json:"archived"`
-	Version  int64  `json:"version"`
-	Cards    int    `json:"cards"`
+	ID             int64        `json:"id"`
+	Name           string       `json:"name"`
+	Brief          brief        `json:"brief"`
+	Constraints    constraints  `json:"constraints"`
+	Person         string       `json:"person,omitempty"`
+	AnimationTheme string       `json:"animationTheme,omitempty"`
+	LocalTaste     bool         `json:"localTaste"`
+	Priority       int          `json:"priority"`
+	Enabled        bool         `json:"enabled"`
+	Archived       bool         `json:"archived"`
+	Version        int64        `json:"version"`
+	Cards          int          `json:"cards"`
+	Stats          projectStats `json:"stats"`
 }
 
 type projectInput struct {
-	Name    string `json:"name"`
-	Brief   brief  `json:"brief"`
-	Enabled bool   `json:"enabled"`
-	Version int64  `json:"version,omitempty"`
+	Name           string      `json:"name"`
+	Brief          brief       `json:"brief"`
+	Constraints    constraints `json:"constraints"`
+	Person         string      `json:"person,omitempty"`
+	AnimationTheme string      `json:"animationTheme,omitempty"`
+	LocalTaste     bool        `json:"localTaste,omitempty"`
+	// Priority weighs the project's share of project turns, 1 to 5; 0 is 1.
+	Priority int   `json:"priority,omitempty"`
+	Enabled  bool  `json:"enabled"`
+	Version  int64 `json:"version,omitempty"`
+}
+
+func validNames(values []string, limit int) bool {
+	return len(values) <= 20 && !slices.ContainsFunc(values, func(v string) bool { return strings.TrimSpace(v) == "" || len(v) > limit })
 }
 
 func (f *projectInput) valid() bool {
@@ -40,29 +110,78 @@ func (f *projectInput) valid() bool {
 	f.Brief.Description = strings.TrimSpace(f.Brief.Description)
 	f.Brief.Styles = strings.TrimSpace(f.Brief.Styles)
 	f.Brief.Avoid = strings.TrimSpace(f.Brief.Avoid)
+	if f.Priority == 0 {
+		f.Priority = 1
+	}
+	c := f.Constraints
+	for name, r := range c.Ranges {
+		if rangeParams[name] == "" || (r.Min == nil && r.Max == nil) || (r.Min != nil && (*r.Min < 0 || *r.Min > 10000)) ||
+			(r.Max != nil && (*r.Max < 0 || *r.Max > 10000)) || (r.Min != nil && r.Max != nil && *r.Min > *r.Max) {
+			return false
+		}
+	}
 	return f.Name != "" && utf8.RuneCountInString(f.Name) <= 100 && f.Brief.Description != "" &&
-		len(f.Brief.Description) <= 8192 && len(f.Brief.Styles) <= 2048 && len(f.Brief.Avoid) <= 2048
+		len(f.Brief.Description) <= 8192 && len(f.Brief.Styles) <= 2048 && len(f.Brief.Avoid) <= 2048 &&
+		validNames(f.Brief.LoRAs, 256) && validNames(c.Models, 256) && validNames(c.LoRAs, 256) &&
+		!(c.NoLoRAs && len(c.LoRAs) > 0) && validNames(c.Resolutions, 16) &&
+		!slices.ContainsFunc(c.Resolutions, func(v string) bool { return !resolution.MatchString(v) }) &&
+		!slices.ContainsFunc(c.Aspects, func(v string) bool { return !slices.Contains(aspects, v) }) &&
+		len(f.Person) <= 256 && len(f.AnimationTheme) <= 2048 && f.Priority >= 1 && f.Priority <= 5
 }
 
-const projectFields = "p.id,p.name,p.description,p.styles,p.avoid,p.enabled,p.archived,p.version"
+func (f projectInput) options() string {
+	raw, _ := json.Marshal(options{LoRAs: f.Brief.LoRAs, Constraints: f.Constraints, Person: f.Person,
+		AnimationTheme: f.AnimationTheme, LocalTaste: f.LocalTaste})
+	return string(raw)
+}
+
+func (p project) input() projectInput {
+	return projectInput{Name: p.Name, Brief: p.Brief, Constraints: p.Constraints, Person: p.Person,
+		AnimationTheme: p.AnimationTheme, LocalTaste: p.LocalTaste, Priority: p.Priority, Enabled: p.Enabled}
+}
+
+const projectFields = "p.id,p.name,p.description,p.styles,p.avoid,p.options,p.priority,p.enabled,p.archived,p.version"
+
+// projectCounts reads a project's card count and member stats.
+const projectCounts = `,(SELECT count(*) FROM dream_cards c WHERE c.account_id=p.account_id AND c.project_id=p.id),
+	(SELECT json_object('kept',count(CASE m.choice WHEN 'keep' THEN 1 END),'liked',count(CASE m.choice WHEN 'like' THEN 1 END),
+		'discarded',count(CASE m.choice WHEN 'pass' THEN 1 END),'missed',count(CASE WHEN m.review_score<=4 THEN 1 END),
+		'review',avg(m.review_score),
+		'share',CASE WHEN p.enabled AND NOT p.archived THEN p.priority*1.0/(SELECT sum(priority) FROM dream_projects
+			WHERE account_id=p.account_id AND enabled AND NOT archived) ELSE 0 END)
+	 FROM dream_cards c JOIN dream_members m ON m.card_id=c.id WHERE c.account_id=p.account_id AND c.project_id=p.id)`
 
 func scanProject(row interface{ Scan(...any) error }) (project, error) {
 	var p project
-	err := row.Scan(&p.ID, &p.Name, &p.Brief.Description, &p.Brief.Styles,
-		&p.Brief.Avoid, &p.Enabled, &p.Archived, &p.Version, &p.Cards)
+	var raw, stats []byte
+	err := row.Scan(&p.ID, &p.Name, &p.Brief.Description, &p.Brief.Styles, &p.Brief.Avoid, &raw, &p.Priority,
+		&p.Enabled, &p.Archived, &p.Version, &p.Cards, &stats)
+	if err != nil {
+		return p, err
+	}
+	var o options
+	if err := json.Unmarshal(raw, &o); err != nil {
+		return p, err
+	}
+	p.Brief.LoRAs, p.Constraints, p.Person, p.AnimationTheme, p.LocalTaste = o.LoRAs, o.Constraints, o.Person, o.AnimationTheme, o.LocalTaste
+	if stats != nil {
+		err = json.Unmarshal(stats, &p.Stats)
+	}
 	return p, err
 }
 
 func getProject(ctx context.Context, tx *sql.Tx, account, id int64) (project, error) {
-	return scanProject(tx.QueryRowContext(ctx, "SELECT "+projectFields+`,
-		(SELECT count(*) FROM dream_cards c WHERE c.account_id=p.account_id AND c.project_id=p.id)
+	return scanProject(tx.QueryRowContext(ctx, "SELECT "+projectFields+projectCounts+`
 		FROM dream_projects p WHERE p.account_id=? AND p.id=?`, account, id))
 }
 
-func enabledProject(ctx context.Context, tx *sql.Tx, account int64, index int) (project, error) {
-	p, err := scanProject(tx.QueryRowContext(ctx, "SELECT "+projectFields+`,0 FROM dream_projects p
-		WHERE p.account_id=?1 AND p.enabled AND NOT p.archived ORDER BY p.id LIMIT 1 OFFSET
-		(SELECT ?2 % max(count(*),1) FROM dream_projects WHERE account_id=?1 AND enabled AND NOT archived)`, account, index))
+// enabledProject picks the enabled project furthest below its priority's share of the recent
+// project cards, so projects take turns by weight.
+func enabledProject(ctx context.Context, tx *sql.Tx, account int64) (project, error) {
+	p, err := scanProject(tx.QueryRowContext(ctx, "SELECT "+projectFields+`,0,NULL FROM dream_projects p
+		WHERE p.account_id=?1 AND p.enabled AND NOT p.archived
+		ORDER BY (SELECT count(*) FROM (SELECT project_id FROM dream_cards WHERE account_id=?1 AND project_id IS NOT NULL
+			ORDER BY id DESC LIMIT 50) WHERE project_id=p.id)*1.0/p.priority, p.id LIMIT 1`, account))
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
@@ -79,10 +198,8 @@ func (s *service) projects(w http.ResponseWriter, r *http.Request, a store.Accou
 func (s *service) listProjects(ctx context.Context, account int64, archived bool) ([]project, error) {
 	list := []project{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT "+projectFields+`,
-			(SELECT count(*) FROM dream_cards c WHERE c.account_id=p.account_id AND c.project_id=p.id)
-			FROM dream_projects p WHERE p.account_id=? AND p.archived=? ORDER BY p.id`,
-			account, archived)
+		rows, err := tx.QueryContext(ctx, "SELECT "+projectFields+projectCounts+`
+			FROM dream_projects p WHERE p.account_id=? AND p.archived=? ORDER BY p.id`, account, archived)
 		if err != nil {
 			return err
 		}
@@ -132,9 +249,9 @@ func (s *service) saveProject(w http.ResponseWriter, r *http.Request, a store.Ac
 	if !plugin.Decode(w, r, &input) {
 		return
 	}
-	p, err := s.storeProject(r.Context(), a.ID, id, input)
+	p, err := s.storeProject(r.Context(), a.ID, id, input, change{by: "you"})
 	if errors.Is(err, plugin.ErrToolArguments) {
-		plugin.Problem(w, http.StatusBadRequest, "Provide a project name, brief and the current version for edits")
+		plugin.Problem(w, http.StatusBadRequest, "Provide a project name, brief, valid limits and the current version for edits")
 		return
 	}
 	if replyError(w, err) {
@@ -146,14 +263,17 @@ func (s *service) saveProject(w http.ResponseWriter, r *http.Request, a store.Ac
 	}
 }
 
-func (s *service) storeProject(ctx context.Context, account, id int64, input projectInput) (project, error) {
+// change names who changed a project (you, chat or dream) and why.
+type change struct{ by, why string }
+
+func (s *service) storeProject(ctx context.Context, account, id int64, input projectInput, by change) (project, error) {
 	if !input.valid() || (id > 0 && input.Version <= 0) {
 		return project{}, plugin.ErrToolArguments
 	}
 	var p project
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		p, err = writeProject(ctx, tx, account, id, input)
+		p, err = writeProject(ctx, tx, account, id, input, by)
 		return err
 	})
 	if err == nil {
@@ -163,11 +283,14 @@ func (s *service) storeProject(ctx context.Context, account, id int64, input pro
 	return p, err
 }
 
-func writeProject(ctx context.Context, tx *sql.Tx, account, id int64, input projectInput) (project, error) {
+func writeProject(ctx context.Context, tx *sql.Tx, account, id int64, input projectInput, by change) (project, error) {
+	if !input.valid() {
+		return project{}, plugin.ErrToolArguments
+	}
 	if id == 0 {
-		err := tx.QueryRowContext(ctx, `INSERT INTO dream_projects(account_id,name,description,styles,avoid,enabled)
-			VALUES (?,?,?,?,?,?) RETURNING id`, account, input.Name, input.Brief.Description,
-			input.Brief.Styles, input.Brief.Avoid, input.Enabled).Scan(&id)
+		err := tx.QueryRowContext(ctx, `INSERT INTO dream_projects(account_id,name,description,styles,avoid,options,priority,enabled)
+			VALUES (?,?,?,?,?,?,?,?) RETURNING id`, account, input.Name, input.Brief.Description,
+			input.Brief.Styles, input.Brief.Avoid, input.options(), input.Priority, input.Enabled).Scan(&id)
 		if err != nil {
 			return project{}, err
 		}
@@ -180,21 +303,23 @@ func writeProject(ctx context.Context, tx *sql.Tx, account, id int64, input proj
 	if existing.Archived || existing.Version != input.Version {
 		return project{}, errConflict
 	}
-	if err := rememberProject(ctx, tx, existing); err != nil {
+	if err := rememberProject(ctx, tx, existing, by); err != nil {
 		return project{}, err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE dream_projects SET name=?,description=?,styles=?,avoid=?,enabled=?,version=version+1
+	_, err = tx.ExecContext(ctx, `UPDATE dream_projects SET name=?,description=?,styles=?,avoid=?,options=?,priority=?,enabled=?,version=version+1
 		WHERE account_id=? AND id=?`, input.Name, input.Brief.Description, input.Brief.Styles,
-		input.Brief.Avoid, input.Enabled, account, id)
+		input.Brief.Avoid, input.options(), input.Priority, input.Enabled, account, id)
 	if err != nil {
 		return project{}, err
 	}
 	return getProject(ctx, tx, account, id)
 }
 
-func rememberProject(ctx context.Context, tx *sql.Tx, current project) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO dream_project_versions VALUES (?,?,?,?,?,?,?)", current.ID, current.Version,
-		current.Name, current.Brief.Description, current.Brief.Styles, current.Brief.Avoid, current.Enabled)
+func rememberProject(ctx context.Context, tx *sql.Tx, current project, by change) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO dream_project_versions(project_id,version,name,description,styles,avoid,enabled,
+		options,priority,changed_by,why,changed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, current.ID, current.Version,
+		current.Name, current.Brief.Description, current.Brief.Styles, current.Brief.Avoid, current.Enabled,
+		current.input().options(), current.Priority, by.by, by.why, time.Now().UnixMilli())
 	return err
 }
 
@@ -205,7 +330,7 @@ func (s *service) archiveProject(w http.ResponseWriter, r *http.Request, a store
 	}
 	ctx := r.Context()
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		return archiveProject(ctx, tx, a.ID, id)
+		return archiveProject(ctx, tx, a.ID, id, change{by: "you"})
 	})
 	if replyError(w, err) {
 		s.Publish(a.ID, "project", map[string]any{"id": id, "action": "archived"})
@@ -214,7 +339,7 @@ func (s *service) archiveProject(w http.ResponseWriter, r *http.Request, a store
 	}
 }
 
-func archiveProject(ctx context.Context, tx *sql.Tx, account, id int64) error {
+func archiveProject(ctx context.Context, tx *sql.Tx, account, id int64, by change) error {
 	current, err := getProject(ctx, tx, account, id)
 	if err != nil {
 		return err
@@ -222,7 +347,7 @@ func archiveProject(ctx context.Context, tx *sql.Tx, account, id int64) error {
 	if current.Archived {
 		return errConflict
 	}
-	if err := rememberProject(ctx, tx, current); err != nil {
+	if err := rememberProject(ctx, tx, current, by); err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, "UPDATE dream_projects SET archived=1,enabled=0,version=version+1 WHERE id=?", id)
@@ -253,17 +378,91 @@ func revertProject(ctx context.Context, tx *sql.Tx, account, id int64) (project,
 		return project{}, err
 	}
 	var p project
+	var raw []byte
 	err := tx.QueryRowContext(ctx, `DELETE FROM dream_project_versions WHERE project_id=?1 AND version=
 		(SELECT max(version) FROM dream_project_versions WHERE project_id=?1)
-		RETURNING name,description,styles,avoid,enabled`, id).
-		Scan(&p.Name, &p.Brief.Description, &p.Brief.Styles, &p.Brief.Avoid, &p.Enabled)
+		RETURNING name,description,styles,avoid,enabled,options,priority`, id).
+		Scan(&p.Name, &p.Brief.Description, &p.Brief.Styles, &p.Brief.Avoid, &p.Enabled, &raw, &p.Priority)
 	if err != nil {
 		return project{}, err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE dream_projects SET name=?,description=?,styles=?,avoid=?,enabled=?,archived=0,version=version+1
-		WHERE id=?`, p.Name, p.Brief.Description, p.Brief.Styles, p.Brief.Avoid, p.Enabled, id)
+	_, err = tx.ExecContext(ctx, `UPDATE dream_projects SET name=?,description=?,styles=?,avoid=?,enabled=?,options=?,priority=?,
+		archived=0,version=version+1 WHERE id=?`, p.Name, p.Brief.Description, p.Brief.Styles, p.Brief.Avoid, p.Enabled, string(raw), p.Priority, id)
 	if err != nil {
 		return project{}, err
 	}
 	return getProject(ctx, tx, account, id)
+}
+
+// projectChange is one entry of a project's changes log: who changed it, why, and what it was before.
+type projectChange struct {
+	Version   int64        `json:"version"`
+	By        string       `json:"by"`
+	Why       string       `json:"why,omitempty"`
+	At        int64        `json:"at"`
+	Fields    []string     `json:"fields"`
+	Before    projectInput `json:"before"`
+	Undoable  bool         `json:"undoable"`
+	afterJSON map[string]json.RawMessage
+}
+
+func (s *service) projectChanges(w http.ResponseWriter, r *http.Request, a store.Account) {
+	id, ok := cardID(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	changes := []projectChange{}
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		current, err := getProject(ctx, tx, a.ID, id)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT version,changed_by,why,changed_at,name,description,styles,avoid,enabled,options,priority
+			FROM dream_project_versions WHERE project_id=? ORDER BY version DESC LIMIT 50`, id)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		after := fields(current.input(), current.Archived)
+		for rows.Next() {
+			var c projectChange
+			var p project
+			var raw []byte
+			if err := rows.Scan(&c.Version, &c.By, &c.Why, &c.At, &p.Name, &p.Brief.Description, &p.Brief.Styles, &p.Brief.Avoid,
+				&p.Enabled, &raw, &p.Priority); err != nil {
+				return err
+			}
+			var o options
+			if err := json.Unmarshal(raw, &o); err != nil {
+				return err
+			}
+			p.Brief.LoRAs, p.Constraints, p.Person, p.AnimationTheme, p.LocalTaste = o.LoRAs, o.Constraints, o.Person, o.AnimationTheme, o.LocalTaste
+			c.Before = p.input()
+			before := fields(c.Before, false)
+			c.Fields = []string{}
+			for _, key := range []string{"name", "brief", "constraints", "person", "animationTheme", "localTaste", "priority", "enabled", "archived"} {
+				if string(before[key]) != string(after[key]) {
+					c.Fields = append(c.Fields, key)
+				}
+			}
+			c.Undoable = len(changes) == 0
+			changes = append(changes, c)
+			after = before
+		}
+		return rows.Err()
+	})
+	if replyError(w, err) {
+		plugin.JSON(w, http.StatusOK, map[string]any{"changes": changes})
+	}
+}
+
+func fields(p projectInput, archived bool) map[string]json.RawMessage {
+	p.Version = 0
+	raw, _ := json.Marshal(p)
+	var out map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &out)
+	out["archived"], _ = json.Marshal(archived)
+	out["localTaste"], _ = json.Marshal(p.LocalTaste)
+	return out
 }

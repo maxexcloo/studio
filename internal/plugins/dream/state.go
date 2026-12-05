@@ -1,10 +1,13 @@
 package dream
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -13,37 +16,129 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-type accountState struct {
-	Paused   bool   `json:"paused"`
-	Format   string `json:"format"`
-	Kind     string `json:"kind"`
-	Provider string `json:"provider"`
-	Status   string `json:"status"`
-	Error    string `json:"error,omitempty"`
-	Version  int64  `json:"-"`
+// personal holds an account's own Dream choices, as legacy's Dream settings did.
+type personal struct {
+	Enabled          bool   `json:"enabled"`
+	Images           bool   `json:"images"`
+	Videos           bool   `json:"videos"`
+	ImageProvider    string `json:"imageProvider"`
+	VideoProvider    string `json:"videoProvider"`
+	PauseAfterUnseen int    `json:"pauseAfterUnseen"`
+	MixNew           int    `json:"mixNew"`
+	MixComparisons   int    `json:"mixComparisons"`
+	MixExisting      int    `json:"mixExisting"`
+	ComparisonSize   string `json:"comparisonSize"`
+	Exploration      string `json:"exploration"`
+	ImageSeries      string `json:"imageSeries"`
+	VideoRemasters   string `json:"videoRemasters"`
+	VideoSeconds     int    `json:"videoSeconds"`
 }
 
-func (s *service) initial() accountState {
-	kind, provider := "image", "radiance"
-	if len(s.ImageModels) == 0 {
-		kind = "video"
+var (
+	comparisonSizes = []string{"auto", "two", "preferThree"}
+	explorations    = []string{"adaptive", "familiar", "adventurous"}
+	seriesChoices   = []string{"off", "occasional", "moreOften"}
+	remasterChoices = []string{"never", "whenEligible"}
+	videoSeconds    = []int{0, 5, 8, 10, 15}
+)
+
+const mixBudget = 100
+
+func (s *service) defaults() personal {
+	provider := func(kind string) string {
+		if len(s.models(kind, "radiance")) == 0 && len(s.models(kind, "cloud")) > 0 {
+			return "cloud"
+		}
+		return "radiance"
 	}
-	if len(s.ImageModels)+len(s.VideoModels) == 0 {
-		provider, kind = "cloud", "image"
-		if len(s.CloudImageModels) == 0 {
-			kind = "video"
+	return personal{
+		Enabled: true, PauseAfterUnseen: 60, MixNew: 40, MixComparisons: 30, MixExisting: 30,
+		Images: len(s.models("image", provider("image"))) > 0, Videos: len(s.models("video", provider("video"))) > 0,
+		ImageProvider: provider("image"), VideoProvider: provider("video"),
+		ComparisonSize: "auto", Exploration: "adaptive", ImageSeries: "occasional", VideoRemasters: "whenEligible",
+	}
+}
+
+func (p personal) provider(kind string) string {
+	if kind == "video" {
+		return p.VideoProvider
+	}
+	return p.ImageProvider
+}
+
+func (p personal) makes(kind string) bool {
+	if kind == "video" {
+		return p.Videos
+	}
+	return p.Images
+}
+
+// unseen is the number of waiting cards Dream stops at; 0 never stops.
+func (p personal) unseen(rules policy) int {
+	limit := p.PauseAfterUnseen
+	if limit == 0 || limit > rules.UnseenLimit {
+		limit = rules.UnseenLimit
+	}
+	return limit
+}
+
+func (s *service) validSettings(p personal, a store.Account, rules policy) string {
+	for _, kind := range []string{"image", "video"} {
+		provider := p.provider(kind)
+		if provider != "radiance" && provider != "cloud" {
+			return "Choose Radiance or Cloud for " + kind + "s"
+		}
+		if p.makes(kind) && len(s.models(kind, provider)) == 0 {
+			return "Dream has no " + provider + " " + kind + " model configured"
+		}
+		if p.makes(kind) && provider == "cloud" && !a.Access.Features["cloudModels"] {
+			return "Cloud generation is not available to this account"
 		}
 	}
-	return accountState{Paused: true, Format: "single", Kind: kind, Provider: provider, Status: "paused"}
+	mix := []int{p.MixNew, p.MixComparisons, p.MixExisting}
+	if slices.Min(mix) < 0 || mix[0]+mix[1]+mix[2] > mixBudget {
+		return "Set the Dream mix to whole numbers totalling at most 100"
+	}
+	if rules.UnseenLimit == 0 && p.PauseAfterUnseen != 0 || rules.UnseenLimit > 0 && (p.PauseAfterUnseen < 1 || p.PauseAfterUnseen > rules.UnseenLimit) {
+		return "Set Pause After Unseen from 1 to " + strconv.Itoa(rules.UnseenLimit)
+	}
+	if !slices.Contains(comparisonSizes, p.ComparisonSize) || !slices.Contains(explorations, p.Exploration) ||
+		!slices.Contains(seriesChoices, p.ImageSeries) || !slices.Contains(remasterChoices, p.VideoRemasters) ||
+		!slices.Contains(videoSeconds, p.VideoSeconds) {
+		return "Choose one of the offered Dream settings"
+	}
+	return ""
+}
+
+type accountState struct {
+	Paused   bool     `json:"paused"`
+	Status   string   `json:"status"`
+	Error    string   `json:"error,omitempty"`
+	Settings personal `json:"settings"`
+	Version  int64    `json:"-"`
 }
 
 func (s *service) readState(ctx context.Context, tx *sql.Tx, account int64) (accountState, error) {
-	var a accountState
-	err := tx.QueryRowContext(ctx, `SELECT paused,format,kind,provider,status,error,version FROM dream_accounts WHERE account_id=?`, account).
-		Scan(&a.Paused, &a.Format, &a.Kind, &a.Provider, &a.Status, &a.Error, &a.Version)
+	a := accountState{Paused: true, Status: paused, Settings: s.defaults()}
+	var saved []byte
+	err := tx.QueryRowContext(ctx, `SELECT paused,status,error,version,settings FROM dream_accounts WHERE account_id=?`, account).
+		Scan(&a.Paused, &a.Status, &a.Error, &a.Version, &saved)
 	if errors.Is(err, sql.ErrNoRows) {
-		return s.initial(), nil
+		err = nil
+	} else if err == nil {
+		err = json.Unmarshal(saved, &a.Settings)
 	}
+	if err != nil {
+		return a, err
+	}
+	rules, err := s.readPolicy(ctx, tx)
+	switch rules.Override {
+	case "on":
+		a.Settings.Enabled = true
+	case "off":
+		a.Settings.Enabled = false
+	}
+	a.Settings.PauseAfterUnseen = a.Settings.unseen(rules)
 	return a, err
 }
 
@@ -52,21 +147,22 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 	var images, videos quota
 	var counts deckCounts
 	var allocated allocation
+	var rules policy
 	var lastVisit *int64
 	now := time.Now()
 	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
 		ctx := r.Context()
 		var err error
-		state, err = s.readState(ctx, tx, a.ID)
-		if err != nil {
+		if state, err = s.readState(ctx, tx, a.ID); err != nil {
 			return err
 		}
-		images, err = s.allowance(ctx, tx, a.ID, "image", now)
-		if err != nil {
+		if rules, err = s.readPolicy(ctx, tx); err != nil {
 			return err
 		}
-		videos, err = s.allowance(ctx, tx, a.ID, "video", now)
-		if err != nil {
+		if images, err = s.allowance(ctx, tx, a.ID, "image", now); err != nil {
+			return err
+		}
+		if videos, err = s.allowance(ctx, tx, a.ID, "video", now); err != nil {
 			return err
 		}
 		if counts, err = s.deck(ctx, tx, a.ID); err != nil {
@@ -75,107 +171,109 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 		if allocated, err = readAllocation(ctx, tx, a.ID); err != nil {
 			return err
 		}
-		err = tx.QueryRowContext(ctx, "SELECT (SELECT visited_at FROM dream_visits WHERE account_id=?)", a.ID).Scan(&lastVisit)
-		return err
+		return tx.QueryRowContext(ctx, "SELECT (SELECT visited_at FROM dream_visits WHERE account_id=?)", a.ID).Scan(&lastVisit)
 	})
 	if replyError(w, err) {
-		plugin.JSON(w, 200, map[string]any{"settings": state, "ready": counts.Image.Ready + counts.Video.Ready, "pending": counts.Image.Pending + counts.Video.Pending, "counts": counts, "allocation": allocated, "lastVisit": lastVisit, "image": images, "video": videos,
+		locked := []string{}
+		if rules.Override != "" {
+			locked = append(locked, "enabled")
+		}
+		plugin.JSON(w, 200, map[string]any{"paused": state.Paused, "status": state.Status, "error": state.Error,
+			"settings": state.Settings, "locked": locked, "defaults": s.defaults(),
+			"limits": map[string]any{"imageLimit": rules.ImageLimit, "videoLimit": rules.VideoLimit, "unseenLimit": rules.UnseenLimit, "hardCeiling": rules.HardCeiling},
+			"ready":  counts.Image.Ready + counts.Video.Ready, "pending": counts.Image.Pending + counts.Video.Pending, "counts": counts,
+			"allocation": allocated, "lastVisit": lastVisit, "image": images, "video": videos,
 			"resetsAt": now.UTC().Truncate(24 * time.Hour).Add(24 * time.Hour)})
 	}
 }
 
+// invalid is a settings change Dream refuses, with the reason shown to the person.
+type invalid string
+
+func (e invalid) Error() string { return string(e) }
+
+// configure applies a partial settings change over the account's current settings.
 func (s *service) configure(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var input struct {
-		Format   string `json:"format"`
-		Kind     string `json:"kind"`
-		Provider string `json:"provider,omitempty"`
-	}
-	if !plugin.Decode(w, r, &input) {
+	var patch map[string]json.RawMessage
+	if !plugin.Decode(w, r, &patch) {
 		return
 	}
-	if input.Provider == "" {
-		input.Provider = "radiance"
-	}
-	if (input.Provider != "radiance" && input.Provider != "cloud") ||
-		(input.Provider == "cloud" && !a.Access.Features["cloudModels"]) || (input.Format != "single" && input.Format != "pair" && input.Format != "set") || len(s.models(input.Kind, input.Provider)) == 0 {
-		plugin.Problem(w, 400, "Choose single, pair or set and a configured media kind")
-		return
-	}
-	s.change(w, r, a.ID, func(state *accountState) {
-		state.Kind, state.Format, state.Provider = input.Kind, input.Format, input.Provider
+	s.change(w, r, a, func(tx *sql.Tx, state *accountState) error {
+		rules, err := s.readPolicy(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		if _, ok := patch["enabled"]; ok && rules.Override != "" {
+			return invalid("An administrator has set whether Dream is on")
+		}
+		current, err := json.Marshal(state.Settings)
+		if err != nil {
+			return err
+		}
+		var merged map[string]json.RawMessage
+		if err := json.Unmarshal(current, &merged); err != nil {
+			return err
+		}
+		for key, value := range patch {
+			merged[key] = value
+		}
+		raw, _ := json.Marshal(merged)
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.DisallowUnknownFields()
+		var next personal
+		if decoder.Decode(&next) != nil {
+			return invalid("Choose one of the offered Dream settings")
+		}
+		if problem := s.validSettings(next, a, rules); problem != "" {
+			return invalid(problem)
+		}
+		state.Settings = next
+		return nil
 	})
 }
 
 func (s *service) pause(w http.ResponseWriter, r *http.Request, a store.Account) {
-	s.change(w, r, a.ID, func(state *accountState) { state.Paused = strings.HasSuffix(r.URL.Path, "/pause") })
+	s.change(w, r, a, func(_ *sql.Tx, state *accountState) error {
+		state.Paused = strings.HasSuffix(r.URL.Path, "/pause")
+		return nil
+	})
 }
 
-func (s *service) change(w http.ResponseWriter, r *http.Request, id int64, edit func(*accountState)) {
+func (s *service) change(w http.ResponseWriter, r *http.Request, a store.Account, edit func(*sql.Tx, *accountState) error) {
 	ctx := r.Context()
 	var state accountState
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		state, err = s.readState(ctx, tx, id)
-		if err != nil {
+		if state, err = s.readState(ctx, tx, a.ID); err != nil {
 			return err
 		}
-		edit(&state)
-		state.Status, state.Error = "learning", ""
+		if err = edit(tx, &state); err != nil {
+			return err
+		}
+		state.Status, state.Error = learning, ""
 		if state.Paused {
-			state.Status = "paused"
+			state.Status = paused
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,format,kind,provider,status) VALUES (?,?,?,?,?,?)
-			ON CONFLICT(account_id) DO UPDATE SET paused=excluded.paused,format=excluded.format,kind=excluded.kind,provider=excluded.provider,
-			status=excluded.status,error='',version=version+1`, id, state.Paused, state.Format, state.Kind, state.Provider, state.Status)
-		return err
-	})
-	if replyError(w, err) {
-		s.Publish(id, "state", state)
-		s.signal(id)
-		plugin.JSON(w, 200, state)
-	}
-}
-
-func (s *service) raise(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if a.Role != store.Administrator {
-		replyError(w, store.ErrForbidden)
-		return
-	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		plugin.Problem(w, 400, "Invalid account ID")
-		return
-	}
-	var input struct {
-		Kind       string
-		Additional int
-	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	if len(s.models(input.Kind, "radiance"))+len(s.models(input.Kind, "cloud")) == 0 || input.Additional <= 0 || input.Additional > 1000 {
-		plugin.Problem(w, 400, "Choose a configured kind and raise today’s limit by 1 to 1,000")
-		return
-	}
-	ctx := r.Context()
-	if _, err = s.Store.EnabledAccount(ctx, id); !replyError(w, err) {
-		return
-	}
-	now := time.Now()
-	var q quota
-	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO dream_quota VALUES (?,?,?,?)
-			ON CONFLICT(account_id,day,kind) DO UPDATE SET extra=extra+excluded.extra`,
-			id, now.UTC().Format(time.DateOnly), input.Kind, input.Additional)
+		if !state.Settings.Enabled {
+			state.Status = off
+		}
+		settings, err := json.Marshal(state.Settings)
 		if err != nil {
 			return err
 		}
-		q, err = s.allowance(ctx, tx, id, input.Kind, now)
+		_, err = tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,settings) VALUES (?,?,?,?)
+			ON CONFLICT(account_id) DO UPDATE SET paused=excluded.paused,status=excluded.status,settings=excluded.settings,
+			error='',version=version+1`, a.ID, state.Paused, state.Status, string(settings))
 		return err
 	})
+	var refused invalid
+	if errors.As(err, &refused) {
+		plugin.Problem(w, 400, refused.Error())
+		return
+	}
 	if replyError(w, err) {
-		s.Publish(id, "quota", map[string]any{"kind": input.Kind, "quota": q})
-		s.signal(id)
-		plugin.JSON(w, 200, q)
+		s.Publish(a.ID, "state", state)
+		s.signal(a.ID)
+		plugin.JSON(w, 200, state)
 	}
 }
