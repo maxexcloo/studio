@@ -18,11 +18,14 @@ export function PromptBar({
   accessory,
   history,
   mode,
+  notice,
   onChange,
   onClear,
+  onFiles,
   onSubmit,
   placeholder,
   submitLabel,
+  suggestions,
   tools,
   value,
 }: PromptBarProps) {
@@ -31,13 +34,27 @@ export function PromptBar({
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
   const composer = Boolean(accessory);
   const empty = !value.trim();
+  const blocked = empty || Boolean(notice);
   const submit = () => {
-    if (empty) return;
+    if (blocked) return;
     onSubmit(value.trim());
     setExpanded(false);
   };
 
   const wand = tools && <Menu {...tools} variant="icon" />;
+  // Completions and the blocker sit above and below the prompt wherever the dock shows it.
+  const above = suggestions && suggestions.length > 0 && (
+    <div className="flex flex-wrap gap-1 px-1 pb-1">
+      {suggestions.map((action) => (
+        <Button key={action.key} onClick={action.onPress} size="sm" type="button" variant="ghost">
+          {action.title}
+        </Button>
+      ))}
+    </div>
+  );
+  const below = notice && <p className="px-3 pt-1 text-xs text-destructive">{notice}</p>;
+  const images = (list: FileList | undefined) =>
+    [...(list ?? [])].filter((file) => file.type.startsWith("image/"));
   const footer = (
     <>
       {mode && <Segmented {...mode} compact />}
@@ -72,8 +89,23 @@ export function PromptBar({
         clearTimeout(leaving.current);
         if (composer && !phone) setExpanded(true);
       }}
+      onDragOver={(event) => {
+        if (onFiles && event.dataTransfer.types.includes("Files")) event.preventDefault();
+      }}
+      onDrop={(event) => {
+        const files = images(event.dataTransfer.files);
+        if (!onFiles || !files.length) return;
+        event.preventDefault();
+        onFiles(files);
+      }}
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.defaultPrevented) setExpanded(false);
+      }}
+      onPaste={(event) => {
+        const files = images(event.clipboardData.files);
+        if (!onFiles || !files.length) return;
+        event.preventDefault();
+        onFiles(files);
       }}
       onSubmit={(event) => {
         event.preventDefault();
@@ -89,6 +121,7 @@ export function PromptBar({
       {expanded && !phone
         ? shell(
             <div className="grid gap-3">
+              {above}
               <div className="flex items-start gap-1">
                 <PromptField
                   autoFocus
@@ -100,38 +133,43 @@ export function PromptBar({
                 />
                 {wand}
               </div>
+              {below}
               <div className="flex flex-wrap gap-1.5">{accessory}</div>
               <div className="flex flex-wrap items-center gap-1">
                 {footer}
-                <PromptSend disabled={empty} label={submitLabel} />
+                <PromptSend disabled={blocked} label={submitLabel} />
               </div>
             </div>,
             true,
           )
         : shell(
-            <div className="flex items-end gap-1">
-              {composer && phone ? (
-                <button
-                  className={cn(
-                    "h-11 min-w-0 flex-1 truncate px-3 text-left text-base",
-                    value ? "text-foreground" : "text-muted-foreground",
-                  )}
-                  onClick={() => setExpanded(true)}
-                  type="button"
-                >
-                  {value || placeholder}
-                </button>
-              ) : (
-                <PromptField
-                  onChange={onChange}
-                  onSubmit={submit}
-                  placeholder={placeholder}
-                  value={value}
-                />
-              )}
-              {wand}
-              <PromptSend disabled={empty} />
-            </div>,
+            <>
+              {above}
+              <div className="flex items-end gap-1">
+                {composer && phone ? (
+                  <button
+                    className={cn(
+                      "h-11 min-w-0 flex-1 truncate px-3 text-left text-base",
+                      value ? "text-foreground" : "text-muted-foreground",
+                    )}
+                    onClick={() => setExpanded(true)}
+                    type="button"
+                  >
+                    {value || placeholder}
+                  </button>
+                ) : (
+                  <PromptField
+                    onChange={onChange}
+                    onSubmit={submit}
+                    placeholder={placeholder}
+                    value={value}
+                  />
+                )}
+                {wand}
+                <PromptSend disabled={blocked} />
+              </div>
+              {below}
+            </>,
           )}
       {composer && phone && (
         <Panel
@@ -140,7 +178,7 @@ export function PromptBar({
               <div className="flex flex-wrap gap-1.5">{accessory}</div>
               <div className="flex w-full items-center gap-1">
                 {footer}
-                <PromptSend disabled={empty} label="Generate" onPress={submit} />
+                <PromptSend disabled={blocked} label="Generate" onPress={submit} />
               </div>
             </div>
           }
@@ -149,6 +187,7 @@ export function PromptBar({
           open={expanded}
           title="Generate"
         >
+          {above}
           <div className="flex items-start gap-1 p-2">
             <PromptField
               autoFocus
@@ -160,6 +199,7 @@ export function PromptBar({
             />
             {wand}
           </div>
+          {below}
         </Panel>
       )}
     </div>
