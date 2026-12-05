@@ -1,17 +1,24 @@
 import { ActionIcon, Group, Menu, Tooltip } from "@mantine/core";
+import { Suspense } from "react";
 import type { StoreMedia } from "studio-web/types";
 
 import { menuWidth } from "../../theme";
 import { useActionMenuBounds } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
+import { lazyLoaded } from "../../ui/lazyLoaded";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { ratingLabel } from "./itemActions";
 import { itemTitle } from "./itemLabels";
-import { MediaActionMenu } from "./MediaActions";
 import type { ItemDialogs } from "./MediaActionsDialogs";
 import type { Rating } from "./rate";
 
 import classes from "./MediaTileActions.module.css";
+
+/** The item's actions load with its first menu; a tile preloads them as a pointer or focus nears. */
+const [MediaActionMenu, preloadMediaActions] = lazyLoaded(() =>
+  import("./MediaActions").then((module) => module.MediaActionMenu),
+);
+export { preloadMediaActions };
 
 /** Like and Dislike over a gallery tile, and its ⋯ menu of the item's actions. */
 export function MediaTileActions({
@@ -93,7 +100,9 @@ export function MediaTileActions({
         </PopupTooltip>
         <Menu.Dropdown>
           {opened && (
-            <MediaActionMenu item={item} titleNotes dialogs={dialogs} onSelect={onSelect} />
+            <Suspense fallback={null}>
+              <MediaActionMenu item={item} titleNotes dialogs={dialogs} onSelect={onSelect} />
+            </Suspense>
           )}
         </Menu.Dropdown>
       </Menu>
