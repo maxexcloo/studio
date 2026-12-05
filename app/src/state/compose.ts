@@ -3,7 +3,8 @@
 // it and the model decides.
 import type { JSONValue } from "studio-web/types";
 
-import type { JobBody, Kind, Profile } from "@/data/compose";
+import type { JobBody } from "@/data/compose";
+import type { Kind, Profile } from "@/data/models";
 
 import { createStore } from "./store";
 
@@ -27,7 +28,12 @@ export type Settings = {
   size: string;
 };
 
+/** What a comparison varies, through the Compare plugin; models also run without it. */
+export type Axis = "model" | "prompt" | "seed" | "size" | "strength";
+
 export type Compose = {
+  /** What a comparison varies; null runs the prompt once. */
+  axis: Axis | null;
   /** Extra models the same prompt also runs on. */
   compare: string[];
   kind: Kind;
@@ -39,6 +45,7 @@ export type Compose = {
 };
 
 const store = createStore<Compose>({
+  axis: null,
   compare: [],
   kind: "image",
   model: "",
@@ -92,11 +99,15 @@ export function setModel(profile: Profile) {
 
 /** Image or video: the first ready model of that kind takes over. */
 export const setKind = (kind: Kind) =>
-  update({ compare: [], kind, model: "", preset: null, settings: {} });
+  update({ axis: null, compare: [], kind, model: "", preset: null, settings: {} });
+
+export const setAxis = (axis: Axis | null) =>
+  update({ axis, ...(axis === "model" ? {} : { compare: [] }) });
 
 export function toggleCompare(id: string) {
   const { compare } = store.get();
   update({
+    axis: "model",
     compare: compare.includes(id) ? compare.filter((each) => each !== id) : [...compare, id],
   });
 }
@@ -117,6 +128,12 @@ export function addReference(id: number, slots: number) {
   if (ids.length < slots && !ids.includes(id)) setSettings({ referenceIds: [...ids, id] });
 }
 
+/** The first reference leads: an edit works on it, and a video starts from it. */
+export function leadReference(id: number) {
+  const ids = store.get().settings.referenceIds ?? [];
+  setSettings({ referenceIds: [id, ...ids.filter((each) => each !== id)] });
+}
+
 export const removeReference = (id: number) =>
   setSettings({
     referenceIds: (store.get().settings.referenceIds ?? []).filter((each) => each !== id),
@@ -132,7 +149,7 @@ export function applyPreset(id: string, data: JSONValue) {
   });
 }
 
-export const resetSettings = () => update({ compare: [], preset: null, settings: {} });
+export const resetSettings = () => update({ axis: null, compare: [], preset: null, settings: {} });
 
 /** The value a field has now: the user's change, else the model's Library default. */
 export function valueOf<K extends keyof Settings>(
@@ -143,8 +160,24 @@ export function valueOf<K extends keyof Settings>(
   return (state.settings[key] ?? profile?.defaults[key]) as Settings[K] | undefined;
 }
 
+/** The cloud plugin's request: prompt, size and quality, and a clip's duration. */
+function cloudBody(state: Compose, profile: Profile): JobBody {
+  const { quality, seconds, size } = state.settings;
+  return {
+    kind: `cloud.${profile.kind}`,
+    model: profile.id,
+    request: {
+      prompt: state.prompt,
+      ...(size ? { size } : {}),
+      ...(quality ? { quality } : {}),
+      ...(profile.kind === "video" && seconds ? { duration: seconds } : {}),
+    },
+  };
+}
+
 /** The job a submit sends for one model: the prompt, its defaults and the user's changes. */
 export function jobBody(state: Compose, profile: Profile): JobBody {
+  if (profile.cloud) return cloudBody(state, profile);
   const request: Record<string, JSONValue> = { ...profile.defaults, ...state.settings };
   // Radiance makes one clip a request and takes no image-only fields for video.
   if (profile.kind === "video")
@@ -160,6 +193,7 @@ export function jobBody(state: Compose, profile: Profile): JobBody {
 export function jobBodies(state: Compose, profiles: Profile[]) {
   const main = profileFor(state, profiles);
   if (!main) return [];
-  const others = profiles.filter((profile) => state.compare.includes(profile.id));
+  const others =
+    state.axis === "model" ? profiles.filter((profile) => state.compare.includes(profile.id)) : [];
   return [main, ...others].map((profile) => jobBody(state, profile));
 }

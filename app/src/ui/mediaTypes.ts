@@ -121,12 +121,18 @@ export type PromptBarProps = {
   onLayout?: (event: LayoutChangeEvent) => void;
   /** Image or video. */
   mode?: SegmentedProps;
+  /** Why the prompt can't run as set, shown under it; send is disabled while it shows. */
+  notice?: string;
   onChange: (text: string) => void;
   onClear?: () => void;
+  /** Images pasted into or dropped on the bar (web). */
+  onFiles?: (files: File[]) => void;
   onSubmit: (text: string) => void;
   placeholder: string;
   /** The web's labelled primary, such as "Generate Images"; iOS shows only the arrow. */
   submitLabel?: string;
+  /** Completions for what is being typed, such as @-mentioned people; each one applies itself. */
+  suggestions?: Action[];
   /** The AI menu behind the wand. */
   tools?: MenuProps;
   value: string;

@@ -2,34 +2,57 @@
 // built from what the chosen model takes, so a chip only offers what will run.
 import type { StoreMedia } from "studio-web/types";
 
-import type { Profile } from "@/data/compose";
 import { titleOf } from "@/data/media";
+import type { Profile } from "@/data/models";
 import {
   addReference,
   type Compose,
+  leadReference,
   removeReference,
   setModel,
   setSettings,
-  toggleLora,
   valueOf,
 } from "@/state/compose";
+import { notify } from "@/ui/feedback";
 import type { Action } from "@/ui/types";
 
 import { ASPECTS, EDGES, edgeLabel, edgeOf, parseSize, sizeLabel, sizeOf, aspectOf } from "./size";
 import { uploadReference } from "./upload";
 
-/** Models of the chosen kind, as a pick-one list with each model's status. */
-export const modelActions = (state: Compose, profiles: Profile[], current?: Profile): Action[] =>
+/** What a model can do beyond the prompt, such as "Edits · Sound". */
+const abilities = (profile: Profile) =>
+  [
+    profile.edit && "Edits",
+    profile.kind === "video" && profile.references > 0 && "First Frame",
+    profile.audio && "Sound",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+/**
+ * Models of the chosen kind under their state (Ready, Loads on Use, Cloud and so on), each with
+ * what it can do; cloud models show the day's use against the account's limit.
+ */
+export const modelActions = (
+  state: Compose,
+  profiles: Profile[],
+  current: Profile | undefined,
+  cloudUsage: string | undefined,
+): Action[] =>
   profiles
     .filter((profile) => profile.kind === state.kind)
-    .map((profile) => ({
-      detail: profile.status,
-      key: profile.id,
-      onPress: () => setModel(profile),
-      selected: profile.id === current?.id,
-      title: profile.name,
-      tone: profile.tone,
-    }));
+    .map((profile) => {
+      const detail = profile.cloud ? cloudUsage : abilities(profile);
+      return {
+        ...(detail ? { detail } : {}),
+        key: profile.id,
+        onPress: () => setModel(profile),
+        section: profile.group,
+        selected: profile.id === current?.id,
+        title: profile.name,
+        tone: profile.tone,
+      };
+    });
 
 /** Aspects at the current long edge, then the long edges, then the model's own size. */
 export function sizeActions(state: Compose, profile: Profile | undefined): Action[] {
@@ -71,10 +94,10 @@ export const countLabel = (kind: Compose["kind"], n: number) =>
 
 /**
  * Radiance gap: the card states no result limit (Radiance's max_n is server-wide and unpublished),
- * so the composer offers legacy's one to four.
+ * so the composer offers legacy's one to eight; a cloud model makes one result a run.
  */
 export const countActions = (state: Compose, profile: Profile | undefined): Action[] =>
-  [1, 2, 3, 4].map((n) => ({
+  (profile?.cloud ? [1] : [1, 2, 3, 4, 5, 6, 7, 8]).map((n) => ({
     key: String(n),
     onPress: () => setSettings({ n }),
     selected: (valueOf(state, profile, "n") ?? 1) === n,
@@ -91,6 +114,7 @@ export function referenceActions(
   const chosen = state.settings.referenceIds ?? [];
   const known = new Map([...gallery, ...references].map((item) => [item.id, item]));
   const full = chosen.length >= profile.references;
+  const name = (id: number) => (known.get(id) ? titleOf(known.get(id)!) : "Reference");
   const pick =
     (detail: string) =>
     (item: StoreMedia): Action => ({
@@ -109,28 +133,27 @@ export function referenceActions(
           {
             icon: "upload" as const,
             key: "upload",
-            onPress: () => void uploadReference(profile.references),
+            onPress: () =>
+              void uploadReference(profile.references).catch((error: Error) =>
+                notify(`Could not upload the image: ${error.message}`, "warning"),
+              ),
             title: "Upload Image",
           },
           ...offered(references).map(pick("Reference")),
           ...offered(gallery).map(pick("Gallery")),
         ]),
+    ...chosen.slice(1).map((id): Action => ({
+      icon: "reference",
+      key: `lead-${id}`,
+      onPress: () => leadReference(id),
+      section: "Chosen",
+      title: `Use ${name(id)} First`,
+    })),
     ...chosen.map((id): Action => ({
       destructive: true,
       key: `remove-${id}`,
       onPress: () => removeReference(id),
-      title: `Remove ${known.get(id) ? titleOf(known.get(id)!) : "Reference"}`,
+      title: `Remove ${name(id)}`,
     })),
   ];
 }
-
-/** The model's LoRAs, checked when on; choosing one again removes it. */
-export const loraActions = (state: Compose, loras: string[]): Action[] => {
-  const on = (state.settings.loras ?? []).map((lora) => lora.name);
-  return loras.map((name) => ({
-    key: name,
-    onPress: () => toggleLora(name),
-    selected: on.includes(name),
-    title: name,
-  }));
-};

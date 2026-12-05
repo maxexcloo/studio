@@ -1,10 +1,10 @@
 // A shadcn (Base UI) dropdown menu, 220 px wide: icons or status dots lead, a check follows the
 // chosen label, and destructive items come last after a separator.
 import { Check, ChevronDown } from "lucide-react";
-import { type ComponentType, Fragment, type ReactNode } from "react";
+import { type ComponentType, Fragment, type ReactNode, useState } from "react";
 
 import { Icon } from "./Icon";
-import { splitActions } from "./splitActions";
+import { sections, splitActions } from "./splitActions";
 import type { Action, MenuProps, Tone } from "./types";
 import { Button } from "./web/button";
 import {
@@ -69,7 +69,19 @@ export function MenuItems({
   );
   return (
     <>
-      {safe.map(item)}
+      {sections(safe).map((group, index) => (
+        <Fragment key={group.title ?? `group-${index}`}>
+          {group.title && (
+            <div
+              className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground"
+              role="presentation"
+            >
+              {group.title}
+            </div>
+          )}
+          {group.actions.map(item)}
+        </Fragment>
+      ))}
       {risky.length > 0 && safe.length > 0 && <Separator />}
       {risky.map((action) => (
         <Fragment key={action.key}>{item(action)}</Fragment>
@@ -77,6 +89,33 @@ export function MenuItems({
     </>
   );
 }
+
+/** A filter field for long menus; the menu's own type-ahead stays out of its way. */
+function MenuSearch({ onChange, value }: { onChange: (text: string) => void; value: string }) {
+  return (
+    <input
+      aria-label="Search"
+      autoFocus
+      className="mb-1 h-8 w-full rounded-md bg-muted px-2 text-sm outline-none placeholder:text-muted-foreground"
+      onChange={(event) => onChange(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" && event.key !== "ArrowDown") event.stopPropagation();
+      }}
+      placeholder="Search"
+      value={value}
+    />
+  );
+}
+
+const matching = (actions: Action[], query: string) => {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return words.length
+    ? actions.filter((action) => {
+        const text = `${action.title} ${action.detail ?? ""} ${action.section ?? ""}`.toLowerCase();
+        return words.every((word) => text.includes(word));
+      })
+    : actions;
+};
 
 /** The trigger look shared by menu chips and the options chip. */
 export function ChipContent({
@@ -93,9 +132,19 @@ export function ChipContent({
   );
 }
 
-export function Menu({ actions, icon, iconOnly, label, size, tone, variant = "icon" }: MenuProps) {
+export function Menu({
+  actions,
+  icon,
+  iconOnly,
+  label,
+  searchable,
+  size,
+  tone,
+  variant = "icon",
+}: MenuProps) {
+  const [query, setQuery] = useState("");
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(open) => !open && setQuery("")}>
       <DropdownMenuTrigger
         render={
           variant === "icon" ? (
@@ -132,7 +181,12 @@ export function Menu({ actions, icon, iconOnly, label, size, tone, variant = "ic
         className="max-h-96 w-auto max-w-80 min-w-55"
         sideOffset={8}
       >
-        <MenuItems actions={actions} Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
+        {searchable && <MenuSearch onChange={setQuery} value={query} />}
+        <MenuItems
+          actions={searchable ? matching(actions, query) : actions}
+          Item={DropdownMenuItem}
+          Separator={DropdownMenuSeparator}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   );

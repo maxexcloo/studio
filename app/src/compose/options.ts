@@ -1,21 +1,23 @@
 // The composer's options form: everything without a chip, in one list of field descriptors that
 // both platforms render. Model, count, size, references and LoRAs live on their chips.
-import type { Profile } from "@/data/compose";
+import type { Profile } from "@/data/models";
 import {
   applyPreset,
   type Compose,
   resetSettings,
   setSettings,
   type Settings,
-  toggleCompare,
   valueOf,
 } from "@/state/compose";
 import type { Field, FormSection } from "@/ui/types";
 
+import { compareFields } from "./compare";
 import { sizeLabel } from "./size";
 
 type Context = {
   askText: string;
+  /** Whether the Compare plugin runs comparisons along any axis, not only models. */
+  comparisons: boolean;
   /** Applies a plain-words change through the assistant; absent when it is off. */
   change?: (text: string) => void;
   estimate?: string;
@@ -69,7 +71,17 @@ const choice = (
 });
 
 export function composerSections(context: Context): FormSection[] {
-  const { askText, change, estimate, profile, profiles, savePreset, setAskText, state } = context;
+  const {
+    askText,
+    change,
+    comparisons,
+    estimate,
+    profile,
+    profiles,
+    savePreset,
+    setAskText,
+    state,
+  } = context;
   const video = profile.kind === "video";
   const sections: FormSection[] = [];
   const add = (section: FormSection) => section.fields.length > 0 && sections.push(section);
@@ -139,18 +151,11 @@ export function composerSections(context: Context): FormSection[] {
   advanced.push(numberField(state, profile, "seed", "Seed"));
   add({ collapsed: true, fields: advanced, id: "advanced", title: "Advanced" });
 
+  const compare = compareFields(state, profile, profiles, comparisons);
   add({
-    collapsed: true,
-    fields: profiles
-      .filter((each) => each.kind === profile.kind && each.id !== profile.id)
-      .map((other): Field => ({
-        id: `compare-${other.id}`,
-        kind: "toggle",
-        label: other.name,
-        onChange: () => toggleCompare(other.id),
-        value: state.compare.includes(other.id),
-      })),
-    footer: "Runs the same prompt on each model you pick",
+    collapsed: !state.axis,
+    fields: compare.fields,
+    ...(compare.footer ? { footer: compare.footer } : {}),
     id: "compare",
     title: "Compare",
   });
