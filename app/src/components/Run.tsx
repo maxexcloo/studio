@@ -12,6 +12,7 @@ import { colours, columnWidth, type } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Caption } from "@/ui/Caption";
 import { MediaTile } from "@/ui/MediaTile";
+import { Menu } from "@/ui/Menu";
 import type { Action, MediaTileProps } from "@/ui/types";
 import { usePhone } from "@/ui/useWide";
 
@@ -43,7 +44,7 @@ function useRetry() {
 }
 
 /** A failed or cancelled run: the prompt, one line of why, and Retry. */
-function Stopped({ entry }: { entry: FeedEntry }) {
+function Stopped({ actions, entry }: { actions: Action[]; entry: FeedEntry }) {
   const retry = useRetry();
   const { job, phase } = entry;
   return (
@@ -66,11 +67,20 @@ function Stopped({ entry }: { entry: FeedEntry }) {
           size="sm"
         />
       )}
+      <RunMenu actions={actions} />
     </View>
   );
 }
 
+/** The run's ⋯, when there is anything to do beyond its own buttons. */
+const RunMenu = ({ actions }: { actions: Action[] }) =>
+  actions.length ? (
+    <Menu actions={actions} icon="more" iconOnly label="Run" variant="icon" />
+  ) : null;
+
 type RunProps = {
+  /** Queue actions for the run's ⋯, such as Run Next. */
+  actions: Action[];
   entry: FeedEntry;
   /** Whether the run's group is held, from the one queue state Create reads. */
   held: boolean;
@@ -80,7 +90,7 @@ type RunProps = {
   onHold: ((held: boolean) => void) | undefined;
 };
 
-export function Run({ entry, held, lead, name, onHold }: RunProps) {
+export function Run({ actions, entry, held, lead, name, onHold }: RunProps) {
   const phone = usePhone();
   const window = useWindowDimensions();
   const cancel = useCancelJob();
@@ -92,7 +102,8 @@ export function Run({ entry, held, lead, name, onHold }: RunProps) {
     enabled: lead && phase === "done",
   });
   const items = list.data?.pages.flatMap((page) => page.items ?? []) ?? [];
-  if (phase === "failed" || phase === "cancelled") return <Stopped entry={entry} />;
+  if (phase === "failed" || phase === "cancelled")
+    return <Stopped actions={actions} entry={entry} />;
 
   const done = phase === "done";
   const count = done
@@ -183,6 +194,7 @@ export function Run({ entry, held, lead, name, onHold }: RunProps) {
             variant="plain"
           />
         )}
+        <RunMenu actions={actions} />
       </View>
       <View style={[styles.grid, lead && styles.lead]}>
         {Array.from({ length: Math.max(count, 1) }, (_, index) => tile(index))}
