@@ -74,6 +74,9 @@ func serve(chatLoad *loader) http.Handler {
 	})
 	mux.HandleFunc("POST /v1/chat/completions", func(w http.ResponseWriter, r *http.Request) { chat(w, r, chatLoad) })
 	mux.HandleFunc("POST /v1/embeddings", embeddings)
+	for _, engine := range []string{"kandinsky-image", "seedvr2"} {
+		serveUpscale(mux, engine)
+	}
 	return mux
 }
 

@@ -219,6 +219,8 @@ func jobResult(w http.ResponseWriter, err error) bool {
 		status = 403
 	case errors.Is(err, queue.ErrInvalidJob) || errors.Is(err, queue.ErrUnknownKind) || errors.Is(err, queue.ErrReference):
 		status = 400
+	case errors.Is(err, queue.ErrUpscaleUnavailable):
+		status = 503
 	default:
 		return lookup(w, err)
 	}

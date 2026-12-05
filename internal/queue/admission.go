@@ -170,6 +170,9 @@ func (q *Queue) Credits(job store.Job) int {
 }
 
 func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
+	if job.Kind == "upscale" && q.providers[job.Kind] == nil {
+		return job, errNoUpscaler
+	}
 	if provider, ok := q.providers[job.Kind].(AccountProvider); ok {
 		if err := provider.Authorize(ctx, a, job.Model); err != nil {
 			return job, FieldError{"model", err}
@@ -184,6 +187,11 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 	if params == nil {
 		params = map[string]json.RawMessage{}
 	}
+	if upscale, ok := q.providers[job.Kind].(*Upscale); ok {
+		if err := upscale.check(ctx, a, job, params); err != nil {
+			return job, err
+		}
+	}
 	if err := plainReferences(job.Kind, params); err != nil {
 		return job, FieldError{"request.referenceIds", err}
 	}
@@ -194,6 +202,9 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 	}
 	if err := q.validateReferences(ctx, a.ID, job, params); err != nil {
 		return job, FieldError{"request.referenceIds", err}
+	}
+	if err := q.validateMask(ctx, a.ID, job.Kind, job.Model, params); err != nil {
+		return job, FieldError{"request.mask", err}
 	}
 	if !a.Access.Features["loras"] {
 		var prompt string

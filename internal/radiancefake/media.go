@@ -3,7 +3,10 @@ package radiancefake
 import (
 	"bytes"
 	"cmp"
+	"encoding/base64"
 	"fmt"
+	"image"
+	_ "image/png"
 	"net/http"
 	"slices"
 	"strconv"
@@ -29,10 +32,22 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 		Partials int    `json:"partial_images"`
 		Seed     uint64 `json:"seed"`
 		Prompt   string `json:"prompt"`
+		Images   []struct {
+			URL string `json:"image_url"`
+		} `json:"images"`
+		Mask *struct {
+			URL string `json:"image_url"`
+		} `json:"mask"`
 	}
 	input.N = 1
 	if !decode(w, r, &input) {
 		return
+	}
+	if input.Mask != nil {
+		if message := checkMask(kind, input.Mask.URL, input.Images); message != "" {
+			problem(w, http.StatusBadRequest, message)
+			return
+		}
 	}
 	if input.Model != ImageModel {
 		problem(w, http.StatusNotFound, "unknown image model")
@@ -85,6 +100,33 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 	} else {
 		respond(w, http.StatusOK, map[string]any{"data": output})
 	}
+}
+
+// checkMask refuses a mask as Radiance does: outside an edit, or not a picture the first
+// picture's size.
+func checkMask(kind, mask string, pictures []struct {
+	URL string `json:"image_url"`
+}) string {
+	if kind != "image_edit" || len(pictures) == 0 {
+		return "pictures go to /v1/images/edits"
+	}
+	size := func(url string) (image.Point, bool) {
+		_, data, ok := strings.Cut(url, ";base64,")
+		decoded, err := base64.StdEncoding.DecodeString(data)
+		if !ok || err != nil {
+			return image.Point{}, false
+		}
+		config, _, err := image.DecodeConfig(bytes.NewReader(decoded))
+		return image.Pt(config.Width, config.Height), err == nil
+	}
+	maskSize, ok := size(mask)
+	if !ok {
+		return "the mask is a data: URL, or an object with an image_url"
+	}
+	if first, _ := size(pictures[0].URL); maskSize != first {
+		return "the mask must be the first picture's size"
+	}
+	return ""
 }
 
 type video struct {

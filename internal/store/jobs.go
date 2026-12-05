@@ -211,7 +211,9 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 			if results[i].Origin == "" {
 				results[i].Origin, results[i].OriginDetail = origin, detail
 			}
-			if j.StagedSet != "" {
+			if j.Kind == "upscale" {
+				results[i].Hidden = true
+			} else if j.StagedSet != "" {
 				results[i].SetID, results[i].Hidden = j.StagedSet, true
 			} else if j.ResultSet != "" {
 				results[i].SetID = j.ResultSet
@@ -223,6 +225,16 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 				return err
 			}
 			ids = append(ids, results[i].ID)
+		}
+		// An upscale's copy replaces the image's earlier one, which goes to the trash.
+		if j.Kind == "upscale" && parent != nil && len(ids) == 1 {
+			if _, err := tx.ExecContext(ctx, `UPDATE media SET deleted_at = ? WHERE deleted_at IS NULL AND id =
+				(SELECT upscale_id FROM media WHERE account_id = ? AND id = ?)`, time.Now().UnixMilli(), j.AccountID, *parent); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE media SET upscale_id = ? WHERE account_id = ? AND id = ?", ids[0], j.AccountID, *parent); err != nil {
+				return err
+			}
 		}
 		data, err := json.Marshal(ids)
 		if err != nil {

@@ -49,6 +49,8 @@ type Media struct {
 	Fallback string `json:"fallback,omitempty"`
 	// Timing is set only on a single item that a job made.
 	Timing *Timing `json:"timing,omitempty"`
+	// UpscaleID is the hidden upscaled copy of this image that its latest upscale job made.
+	UpscaleID *int64 `json:"upscaleId,omitempty"`
 }
 
 // Timing is when the job that made a result was queued, reached its provider and finished.
@@ -74,7 +76,7 @@ func (s *Store) MediaTiming(ctx context.Context, account, id int64) (*Timing, er
 const mediaColumns = `media.id, media.account_id, media.kind, media.path, media.width, media.height, media.duration, media.mime,
 	media.prompt, media.model, media.params, media.parent_id, media.set_id, media.created_at, media.deleted_at, media.title, media.notes,
 	media.verdict, media.hidden, media.source, media.favourite, media.viewed_at, media.review, media.review_note, media.origin,
-	media.caption, media.tags, media.origin_detail,
+	media.caption, media.tags, media.origin_detail, media.upscale_id,
 	coalesce((SELECT title FROM set_titles WHERE account_id = media.account_id AND set_id = media.set_id), ''),
 	media.id IN (SELECT media_id FROM compared_media)`
 
@@ -87,7 +89,7 @@ func scanMedia(row scanner) (Media, error) {
 	var params, tags string
 	err := row.Scan(&m.ID, &m.AccountID, &m.Kind, &m.Path, &m.Width, &m.Height, &m.Duration,
 		&m.MIME, &m.Prompt, &m.Model, &params, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.Source, &m.Favourite, &m.ViewedAt, &m.Review, &m.ReviewNote,
-		&m.Origin, &m.Caption, &tags, &m.OriginDetail, &m.SetTitle, &m.Compared)
+		&m.Origin, &m.Caption, &tags, &m.OriginDetail, &m.UpscaleID, &m.SetTitle, &m.Compared)
 	m.Params = json.RawMessage(params)
 	m.Fallback = fallback(m.Params)
 	if err == nil {

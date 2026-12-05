@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -53,7 +54,9 @@ func studio(t *testing.T, dir, upstream string) fixture {
 		t.Fatal(err)
 	}
 	rad := radiance.New(upstream, "fixture-key")
-	jobs := queue.New(ctx, db, files, hub, queue.RadianceProviders(rad, 20*time.Millisecond))
+	providers := queue.RadianceProviders(rad, 20*time.Millisecond)
+	providers["upscale"] = queue.NewUpscale(db, files, rad.Upscaler(radiancefake.UpscaleToken), 20*time.Millisecond)
+	jobs := queue.New(ctx, db, files, hub, providers)
 	if err := jobs.Resume(); err != nil {
 		t.Fatal(err)
 	}

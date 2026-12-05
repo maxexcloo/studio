@@ -1,0 +1,98 @@
+package httpapi_test
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/color"
+	pngcodec "image/png"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// madeImage runs an image job on the fake Radiance and returns its 64×48 result.
+func madeImage(t *testing.T, f fixture, events *bufio.Reader) int64 {
+	t.Helper()
+	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree"}}`, nil, 202).Body.Close()
+	return doneResult(t, events)
+}
+
+func doneResult(t *testing.T, events *bufio.Reader) int64 {
+	t.Helper()
+	var done store.Job
+	if err := json.Unmarshal(eventOf(t, events, "job.done").data, &done); err != nil || len(done.ResultIDs) != 1 {
+		t.Fatalf("job result: %+v %v", done, err)
+	}
+	return done.ResultIDs[0]
+}
+
+// maskURL is a PNG data URL of a black mask with a white square to repaint.
+func maskURL(t *testing.T, width, height int) string {
+	t.Helper()
+	mask := image.NewGray(image.Rect(0, 0, width, height))
+	for y := range height / 2 {
+		for x := range width / 2 {
+			mask.SetGray(x, y, color.Gray{Y: 255})
+		}
+	}
+	var data bytes.Buffer
+	if err := pngcodec.Encode(&data, mask); err != nil {
+		t.Fatal(err)
+	}
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(data.Bytes())
+}
+
+func TestMasksInpaintWhereTheModelCan(t *testing.T) {
+	fakeFFmpeg(t)
+	fake := radiancefake.New()
+	var instruction atomic.Bool
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" && instruction.Load() {
+			io.WriteString(w, `{"object":"list","data":[{"id":"fixture-image","state":"resident","capabilities":{"image_generation":true,"image_edit":true,"image_mask":false}}]}`)
+			return
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	events := stream(t, f, "")
+	picture := madeImage(t, f, events)
+	edit := func(mask string, references string, status int) *http.Response {
+		t.Helper()
+		body := fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"a red gum tree","referenceIds":%s,"mask":%q}}`,
+			radiancefake.ImageModel, references, mask)
+		return request(t, f, "POST", "/api/jobs", body, nil, status)
+	}
+	edit(maskURL(t, 64, 48), fmt.Sprint("[", picture, "]"), 202).Body.Close()
+	doneResult(t, events)
+	for _, refused := range []*http.Response{
+		edit(maskURL(t, 32, 32), fmt.Sprint("[", picture, "]"), 400),
+		edit(maskURL(t, 64, 48), "[]", 400),
+		edit("not a picture", fmt.Sprint("[", picture, "]"), 400),
+	} {
+		if body := readJSON[map[string]string](t, refused); body["field"] != "request.mask" {
+			t.Fatalf("refusal: %v", body)
+		}
+	}
+	instruction.Store(true)
+	models := readJSON[struct {
+		Data []struct{ Capabilities queue.Capabilities }
+	}](t, request(t, f, "GET", "/api/models", "", nil, 200))
+	if len(models.Data) != 1 || models.Data[0].Capabilities.Inpaint {
+		t.Fatalf("an instruction edit model can't inpaint: %+v", models)
+	}
+	if body := readJSON[map[string]string](t, edit(maskURL(t, 64, 48), fmt.Sprint("[", picture, "]"), 400)); !strings.Contains(body["error"], "can't paint within a mask") {
+		t.Fatalf("refusal: %v", body)
+	}
+}

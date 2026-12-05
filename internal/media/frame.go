@@ -55,3 +55,24 @@ func CheckFrame(item store.Media, seconds float64) error {
 	}
 	return nil
 }
+
+// PNG reads an image as PNG, converting any other format.
+func (f *Files) PNG(ctx context.Context, item store.Media) ([]byte, error) {
+	if item.MIME == "image/png" {
+		file, err := f.Open(item, false)
+		if err != nil {
+			return nil, err
+		}
+		defer file.Close()
+		return io.ReadAll(file)
+	}
+	source, err := f.original(item)
+	if err != nil {
+		return nil, err
+	}
+	var data bytes.Buffer
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
+		"-threads", "1", "-i", source, "-map", "0:v:0", "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "pipe:1")
+	cmd.Stdout = &data
+	return data.Bytes(), cmd.Run()
+}
