@@ -104,6 +104,13 @@ func TestGalleryParityUploadReviewAndExport(t *testing.T) {
 		t.Fatalf("recreation did not return the persisted job: %+v", recreated)
 	}
 	request(t, f, "GET", fmt.Sprint("/api/jobs/", recreated[0].ID), "", nil, 200).Body.Close()
+	request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"ids":[%d],"action":"trash"}`, item.ID), nil, 200).Body.Close()
+	purged := readJSON[[]struct{ Error string }](t, request(t, f, "POST", "/api/media/bulk",
+		fmt.Sprintf(`{"ids":[%d],"action":"purge"}`, item.ID), nil, 200))
+	if len(purged) != 1 || purged[0].Error != "" {
+		t.Fatalf("bulk purge failed: %+v", purged)
+	}
+	request(t, f, "GET", itemPath, "", nil, 404).Body.Close()
 }
 
 func TestHeldJobsRetryAndPromptHistory(t *testing.T) {

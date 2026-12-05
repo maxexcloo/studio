@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/store"
@@ -123,7 +124,7 @@ func (a API) bulkMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 		case "restore":
 			_, err = a.Media.Restore(ctx, account, id)
 		case "purge":
-			err = a.Media.Purge(ctx, account, id, 0)
+			err = a.Media.Purge(ctx, account, id, time.Now().UnixMilli())
 		}
 		if errors.Is(err, sql.ErrNoRows) {
 			item.Error = "Item not found"
