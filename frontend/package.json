@@ -4,7 +4,7 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
-    "build": "vite build && node scripts/service-worker.ts && node scripts/budget.ts && node scripts/compress.ts",
+    "build": "vite build && node scripts/mantine-css.ts && node scripts/service-worker.ts && node scripts/budget.ts && node scripts/compress.ts",
     "check": "oxlint --deny-warnings && tsc --noEmit",
     "dev": "vite",
     "test": "node --test 'shared/**/*.test.ts' 'src/**/*.test.ts'"
