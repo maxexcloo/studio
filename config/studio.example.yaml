@@ -41,6 +41,12 @@ radiance:
 #     key-env: STUDIO_APNS_KEY
 # Set STUDIO_APNS_KEY to the multiline PEM contents of the Apple .p8 key.
 
+# Sync a live legacy Studio until cutover. Mount its data folder read-only; Studio
+# never writes to it and serves legacy media from it.
+# legacy:
+#   source: /legacy
+#   interval: 15m
+
 plugins:
   # Enable Chat and Library when their API endpoints are needed.
   chat: { enabled: false }
