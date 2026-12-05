@@ -1,0 +1,96 @@
+import { type Page } from "@playwright/test";
+
+import { expandComposer, expect, finishTyping, isPhone, test, unique } from "./fixtures";
+
+/** A Library section's search: in its toolbar on desktop, behind its button on phones. */
+async function searchSection(page: Page, label: string, query: string) {
+  const name = `Search ${label}`;
+  if (isPhone(page)) await page.getByRole("button", { name, exact: true }).click();
+  await page.getByRole("textbox", { name, exact: true }).fill(query);
+}
+
+test("Library opens on Presets and groups Model Setup, Prompting and Yours @shared", async ({
+  page,
+}) => {
+  await page.goto("/images");
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await expect(page).toHaveURL(/\/library#presets$/);
+  const nav = page.getByRole("navigation", { name: "Library Sections", exact: true });
+  const group = (name: string) => nav.getByRole("group", { name, exact: true });
+  await expect(group("Model Setup").getByRole("link")).toHaveText(["LoRAs", "Models"]);
+  await expect(group("Prompting").getByRole("link")).toHaveText([
+    "Guides",
+    "Instructions",
+    "Presets",
+    "Templates",
+  ]);
+  await expect(group("Yours").getByRole("link")).toHaveText(["People"]);
+  await expect(nav.getByRole("link", { name: "Presets", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await nav.getByRole("link", { name: "Guides", exact: true }).click();
+  await expect(page).toHaveURL(/#guides$/);
+  await page.getByRole("button", { name: "Close Library", exact: true }).click();
+  await expect(page).toHaveURL(/\/images$/);
+});
+
+test("A preset saved in the composer is listed, renamed and deleted in Library", async ({
+  page,
+}) => {
+  const name = unique("Harbour preset");
+  const renamed = unique("Renamed preset");
+  await page.goto("/images");
+  const composer = await expandComposer(page);
+  await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill("A calm harbour");
+  await finishTyping(page);
+  await composer.getByRole("button", { name: "Presets", exact: true }).click();
+  const presets = page.getByRole("dialog", { name: "Presets", exact: true });
+  await presets.getByLabel("Preset Name", { exact: true }).fill(name);
+  await presets.getByRole("option", { name: `Save as New Preset “${name}”` }).click();
+  await expect(presets.getByRole("status")).toHaveText("Saved");
+
+  await page.goto("/library#presets");
+  await searchSection(page, "Presets", name);
+  const row = page.getByRole("row", { name, exact: true });
+  await expect(row).toContainText("Image");
+  await row.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Rename…", exact: true }).click();
+  const rename = page.getByRole("dialog", { name: "Rename Preset", exact: true });
+  await rename.getByRole("textbox", { name: "Name", exact: true }).fill(renamed);
+  await rename.getByRole("textbox", { name: "Name", exact: true }).press("Enter");
+  await expect(rename).toBeHidden();
+
+  await searchSection(page, "Presets", renamed);
+  const renamedRow = page.getByRole("row", { name: renamed, exact: true });
+  await renamedRow.getByRole("button", { name: `Actions for ${renamed}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete Preset", exact: true });
+  await expect(confirm).toContainText(`Delete ${renamed}? Drafts made from it stay as they are.`);
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(renamedRow).toHaveCount(0);
+});
+
+test("Edit in Composer loads a Library preset into the draft", async ({ page }) => {
+  const name = unique("Lighthouse preset");
+  const prompt = unique("A lighthouse in fog");
+  await page.goto("/images");
+  const composer = await expandComposer(page);
+  await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
+  await finishTyping(page);
+  await composer.getByRole("button", { name: "Presets", exact: true }).click();
+  const presets = page.getByRole("dialog", { name: "Presets", exact: true });
+  await presets.getByLabel("Preset Name", { exact: true }).fill(name);
+  await presets.getByRole("option", { name: `Save as New Preset “${name}”` }).click();
+  await expect(presets.getByRole("status")).toHaveText("Saved");
+  await page.keyboard.press("Escape");
+  await composer.getByRole("button", { name: "Clear", exact: true }).click();
+
+  await page.goto("/library#presets");
+  await searchSection(page, "Presets", name);
+  await page.getByRole("button", { name: `Edit ${name} in Composer`, exact: true }).click();
+  const reopened = page
+    .getByRole("region", { name: "Generate", exact: true })
+    .or(page.getByRole("dialog", { name: "Generate", exact: true }));
+  await expect(reopened.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(prompt);
+});
