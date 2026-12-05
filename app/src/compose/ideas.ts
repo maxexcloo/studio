@@ -5,8 +5,9 @@
 import { useMutation } from "@tanstack/react-query";
 import { api } from "studio-web";
 
-import { type Profile, useAccess, useChatModel } from "@/data/compose";
+import { useAccess } from "@/data/compose";
 import { useAllEntries } from "@/data/library";
+import { type Profile, useChatModel } from "@/data/models";
 import { addReference, type Compose, setPrompt } from "@/state/compose";
 import { createStore } from "@/state/store";
 import { notify } from "@/ui/feedback";

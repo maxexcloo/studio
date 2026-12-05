@@ -7,7 +7,7 @@ import { useFeed } from "studio-web";
 import { FailedRuns } from "@/components/FailedRuns";
 import { Run } from "@/components/Run";
 import { Composer } from "@/compose/Composer";
-import { useProfiles } from "@/data/compose";
+import { useProfiles } from "@/data/models";
 import { useQueue } from "@/data/queue";
 import { columnWidth } from "@/theme";
 import { Empty } from "@/ui/Empty";

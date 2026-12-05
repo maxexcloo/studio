@@ -5,8 +5,8 @@ import { router } from "expo-router";
 import { api } from "studio-web";
 import type { StudioRequest } from "studio-web/types";
 
-import { useProfiles } from "@/data/compose";
 import type { MediaItem } from "@/data/media";
+import { useProfiles } from "@/data/models";
 import { tap } from "@/ui/feedback";
 import type { Action } from "@/ui/types";
 

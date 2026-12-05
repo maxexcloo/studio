@@ -1,6 +1,6 @@
 // The composer's options form: everything without a chip, in one list of field descriptors that
 // both platforms render. Model, count, size, references and LoRAs live on their chips.
-import type { Profile } from "@/data/compose";
+import type { Profile } from "@/data/models";
 import {
   applyPreset,
   type Compose,

@@ -3,7 +3,8 @@
 // it and the model decides.
 import type { JSONValue } from "studio-web/types";
 
-import type { JobBody, Kind, Profile } from "@/data/compose";
+import type { JobBody } from "@/data/compose";
+import type { Kind, Profile } from "@/data/models";
 
 import { createStore } from "./store";
 
@@ -143,8 +144,24 @@ export function valueOf<K extends keyof Settings>(
   return (state.settings[key] ?? profile?.defaults[key]) as Settings[K] | undefined;
 }
 
+/** The cloud plugin's request: prompt, size and quality, and a clip's duration. */
+function cloudBody(state: Compose, profile: Profile): JobBody {
+  const { quality, seconds, size } = state.settings;
+  return {
+    kind: `cloud.${profile.kind}`,
+    model: profile.id,
+    request: {
+      prompt: state.prompt,
+      ...(size ? { size } : {}),
+      ...(quality ? { quality } : {}),
+      ...(profile.kind === "video" && seconds ? { duration: seconds } : {}),
+    },
+  };
+}
+
 /** The job a submit sends for one model: the prompt, its defaults and the user's changes. */
 export function jobBody(state: Compose, profile: Profile): JobBody {
+  if (profile.cloud) return cloudBody(state, profile);
   const request: Record<string, JSONValue> = { ...profile.defaults, ...state.settings };
   // Radiance makes one clip a request and takes no image-only fields for video.
   if (profile.kind === "video")

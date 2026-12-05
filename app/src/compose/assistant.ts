@@ -4,7 +4,8 @@ import { useMutation } from "@tanstack/react-query";
 import { api } from "studio-web";
 import type { StudioRequest } from "studio-web/types";
 
-import { type Profile, useAccess, useChatModel, useLoras } from "@/data/compose";
+import { useAccess, useLoras } from "@/data/compose";
+import { type Profile, useChatModel } from "@/data/models";
 import { type Compose, setLoras, setPrompt, setSettings } from "@/state/compose";
 import { notify } from "@/ui/feedback";
 import type { Action } from "@/ui/types";

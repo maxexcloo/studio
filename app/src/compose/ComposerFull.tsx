@@ -11,10 +11,10 @@ import {
   useAccess,
   useEstimate,
   useLoras,
-  useProfiles,
   usePrompts,
   useReferences,
 } from "@/data/compose";
+import { useCloudUsage, useProfiles } from "@/data/models";
 import {
   clearPrompt,
   jobBodies,
@@ -48,6 +48,7 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
   const { profiles } = useProfiles();
   const profile = profileFor(state, profiles);
   const access = useAccess();
+  const cloudUsage = useCloudUsage(access.cloud);
   const loras = useLoras(profile?.id);
   const references = useReferences();
   const gallery = useMediaList({ kind: "image" }).items;
@@ -81,9 +82,10 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
   const chips = profile && (
     <>
       <Menu
-        actions={modelActions(state, profiles, profile)}
+        actions={modelActions(state, profiles, profile, cloudUsage)}
         label={profile.name}
         picker
+        searchable
         tone={profile.tone}
         variant="chip"
       />

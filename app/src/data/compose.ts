@@ -1,48 +1,13 @@
-// The composer's server data: generation models (Radiance cards joined with Library defaults and
-// presets), LoRAs, reference images, recent prompts and the run estimate. Account events refresh
-// each list; nothing refetches on a timer.
+// The composer's server data besides its models (data/models.ts): what the account may use, LoRAs,
+// reference images, recent prompts and the run estimate. Account events refresh each list;
+// nothing refetches on a timer.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, queries, useStudioEvent } from "studio-web";
 import { libraryQueries } from "studio-web/library";
-import type { JSONValue, LibraryEntry } from "studio-web/types";
+import type { JSONValue } from "studio-web/types";
 
-import type { Tone } from "@/ui/types";
-
+import { object } from "./models";
 import { useSettled } from "./settled";
-
-export type Kind = "image" | "video";
-type Card = { [key: string]: JSONValue };
-
-/** A generation model as the composer offers it (user-facing text calls profiles models). */
-export type Profile = {
-  audio: boolean;
-  /** Settings the Library sets for this model; the request sends them unless changed. */
-  defaults: Record<string, JSONValue>;
-  /** Whether the model edits a reference image (Radiance's image_edit). */
-  edit: boolean;
-  id: string;
-  kind: Kind;
-  name: string;
-  presets: LibraryEntry[];
-  /** Reference images a request may carry. */
-  references: number;
-  samplers: string[];
-  status: string;
-  tone: Tone;
-};
-
-/** Radiance's model states: a resident model runs at once, a cold one loads on first use. */
-const STATES: Record<string, [string, Tone]> = {
-  closing: ["Unloading", "warn"],
-  cold: ["Loads on Use", "warn"],
-  failed: ["Failed", "bad"],
-  loading: ["Loading", "warn"],
-  parked: ["Parked", "bad"],
-  resident: ["Ready", "ok"],
-};
-
-const object = (value: JSONValue | undefined): Card =>
-  value && typeof value === "object" && !Array.isArray(value) ? value : {};
 
 /** The account's enabled plugins and features, which decide what the composer offers. */
 export function useAccess() {
@@ -54,6 +19,7 @@ export function useAccess() {
     inspiration: Boolean(
       me?.access.features?.promptAssistant && me.enabledPlugins?.includes("taste"),
     ),
+    cloud: Boolean(me?.access.features?.cloudModels && me.enabledPlugins?.includes("cloud")),
     library: Boolean(me?.enabledPlugins?.includes("library")),
     loras: Boolean(me?.access.features?.loras && me.enabledPlugins?.includes("library")),
   };
@@ -63,49 +29,6 @@ const keys = {
   prompts: ["compose", "prompts"],
   references: ["compose", "references"],
 };
-
-/** Generation models with their status, Library name, defaults and presets. */
-export function useProfiles() {
-  const { library } = useAccess();
-  const models = useQuery(queries.models());
-  // The Library plugin refreshes these on its events.
-  const entries = useQuery({ ...libraryQueries.models(), enabled: library });
-  const rows = new Map(
-    (entries.data?.data ?? []).map((row) => [String(object(row.model).id), row] as const),
-  );
-  const profiles: Profile[] = (models.data?.data ?? []).flatMap(({ capabilities, card, id }) => {
-    const raw = object(card);
-    // Adapters (base:adapter cards) are LoRAs, not models.
-    if (raw.parent || (capabilities.kind !== "image" && capabilities.kind !== "video")) return [];
-    const row = rows.get(id);
-    const [status, tone] = STATES[String(raw.state)] ?? ["Unknown", "warn"];
-    const caps = object(raw.capabilities);
-    const edit = capabilities.kind === "image" && caps.image_edit === true;
-    return [
-      {
-        audio: Boolean(capabilities.audio),
-        defaults: object(object(row?.preset?.data).defaults),
-        edit,
-        id,
-        kind: capabilities.kind,
-        name: row?.preset?.name || id,
-        presets: row?.presets ?? [],
-        // Radiance's card states no image reference count; Studio's queue takes up to four.
-        references: capabilities.kind === "video" ? (capabilities.references ?? 0) : edit ? 4 : 0,
-        samplers: capabilities.samplers ?? [],
-        status,
-        tone,
-      },
-    ];
-  });
-  return { ...models, profiles };
-}
-
-/** The first chat model, which writes for the prompt assistant. */
-export function useChatModel() {
-  const models = useQuery(queries.models()).data?.data ?? [];
-  return models.find(({ card }) => object(object(card).capabilities).chat === true)?.id;
-}
 
 export function useLoras(model: string | undefined) {
   const { loras } = useAccess();
@@ -145,7 +68,8 @@ export function usePrompts() {
   );
 }
 
-export type JobBody = { kind: Kind; model: string; request: Record<string, JSONValue> };
+/** A job as `POST /api/jobs` takes it; cloud models run as `cloud.image` or `cloud.video`. */
+export type JobBody = { kind: string; model: string; request: Record<string, JSONValue> };
 
 /** "≈ 25 s" from the account's recent runs of this model, or nothing before the first one. */
 export function useEstimate(body: JobBody | undefined) {
