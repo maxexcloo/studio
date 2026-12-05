@@ -11,6 +11,7 @@ export type Page<T> = { items: T[] | null; nextCursor?: string };
 export const keys = {
   admin: ["admin"],
   collections: ["collections"],
+  failedJobs: ["failed-jobs"],
   item: (id: number) => ["item", id],
   job: (id: number) => ["job", id],
   jobs: ["jobs"],
@@ -20,6 +21,7 @@ export const keys = {
   models: ["models"],
   notifications: ["notifications"],
   previews: ["previews"],
+  queue: ["queue"],
   pushDevices: ["push-devices"],
   sets: ["sets"],
   shares: (id: number) => ["item", id, "shares"],
@@ -39,6 +41,15 @@ export const queries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/gallery/collections", { signal }),
       queryKey: keys.collections,
+    }),
+  /** Failed jobs, newest first, for retrying or clearing them together. */
+  failedJobs: () =>
+    infiniteQueryOptions({
+      getNextPageParam: nextCursor,
+      initialPageParam: undefined as string | undefined,
+      queryFn: ({ pageParam, signal }) =>
+        api.request("GET /api/jobs", { query: { cursor: pageParam, status: "failed" }, signal }),
+      queryKey: keys.failedJobs,
     }),
   item: (id: number) =>
     queryOptions({
@@ -87,6 +98,11 @@ export const queries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/push/subscriptions", { signal }),
       queryKey: keys.pushDevices,
+    }),
+  queue: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/queue", { signal }),
+      queryKey: keys.queue,
     }),
   sets: () =>
     infiniteQueryOptions({

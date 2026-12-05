@@ -177,3 +177,13 @@ test("a saved collection refreshes its own media and the collection list, not ot
   expect(stale(keys.media({ collection: "b" }))).toBe(false);
   expect(stale(keys.media({}))).toBe(false);
 });
+
+test("a failed job marks the failed list stale and queue state replaces the cached state", () => {
+  const client = new QueryClient();
+  client.setQueryData(keys.failedJobs, pages([[]]));
+  send(client, { payload: { ...job(4), status: "failed" }, type: "job.failed" });
+  expect(client.getQueryState(keys.failedJobs)?.isInvalidated).toBe(true);
+  const state = { failed: 1, held: false, heldGroups: [], paused: true, queued: 2, running: 0 };
+  send(client, { payload: state, type: "queue.state" });
+  expect(client.getQueryData(keys.queue)).toEqual(state);
+});

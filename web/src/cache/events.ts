@@ -24,6 +24,16 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "job.progress":
     case "job.queued":
       upsertJob(client, event.payload);
+      // A job entering or leaving the failed state changes the failed list.
+      if (event.type === "job.failed" || event.type === "job.queued")
+        void client.invalidateQueries({ queryKey: keys.failedJobs });
+      break;
+    case "queue.state":
+      client.setQueryData(keys.queue, event.payload);
+      break;
+    case "queue.cleared":
+      for (const queryKey of [keys.failedJobs, keys.jobs, keys.queue])
+        void client.invalidateQueries({ queryKey });
       break;
     case "job.partial":
       addPreview(client, event.payload);
