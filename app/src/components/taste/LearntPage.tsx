@@ -71,11 +71,12 @@ export default function LearntPage() {
         {
           description:
             samples > 0
-              ? `${samples} ${samples === 1 ? "Rating" : "Ratings"}`
+              ? undefined
               : "Like, compare or iterate on results to teach Studio your taste.",
-          id: "summary",
+          id: "samples",
           kind: "value",
-          label: data.summary || "Learnt From Your Ratings",
+          label: "Ratings Read",
+          value: String(samples),
         },
         {
           action: {

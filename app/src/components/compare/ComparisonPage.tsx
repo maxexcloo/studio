@@ -131,7 +131,7 @@ const styles = StyleSheet.create({
   actions: { alignItems: "center", flexDirection: "row", gap: 8, justifyContent: "center" },
   bar: { alignItems: "center" },
   cell: { padding: 4 },
-  column: { gap: 16 },
+  column: { alignSelf: "center", gap: 16, maxWidth: 820, width: "100%" },
   grid: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: -4 },
   page: { alignSelf: "center", gap: 16, maxWidth: 1600, padding: 12, width: "100%" },
 });
