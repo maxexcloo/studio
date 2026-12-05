@@ -9,10 +9,12 @@ export {
   useTrash,
   useVerdict,
 } from "./cache/hooks.ts";
+export { composerKeys, composerQueries } from "./cache/composer.ts";
+export { submitMutation } from "./cache/mutations.ts";
 export { keys, queries, type MediaFilter } from "./cache/queries.ts";
 export type { Preview } from "./cache/jobs.ts";
 export type { StreamState } from "./events/stream.ts";
-export { useCancelJob, useFeed, useJob, useSubmitJob } from "./jobs/hooks.ts";
+export { useCancelJob, useFeed, useJob, usePreviews, useSubmitJob } from "./jobs/hooks.ts";
 export type { FeedEntry, JobPhase } from "./jobs/lifecycle.ts";
 export { origin } from "./platform/http";
 export { useSignIn, useSignOut } from "./platform/session";

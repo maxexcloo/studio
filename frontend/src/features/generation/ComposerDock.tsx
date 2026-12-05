@@ -1,27 +1,32 @@
 import { Alert, Button, Group, Paper, Transition } from "@mantine/core";
-import { useClickOutside, useDisclosure, useMergedRef } from "@mantine/hooks";
-import { useQueryClient } from "@tanstack/react-query";
+import { useDisclosure, useMergedRef } from "@mantine/hooks";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
-import { type CSSProperties, memo, useEffect, useId, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  memo,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { useLocation } from "react-router";
+import { queries } from "studio-web";
 
 import type { MediaKind } from "../../../shared/media";
-import { failure } from "../../api";
 import { useMotionDuration } from "../../ui/Appearance";
-import { closingPopup, layerAbove, popupLayer } from "../../ui/popupClicks";
 import { TextEntrySheet } from "../../ui/TextEntrySheet";
 import { useKeyboard, useTypingIn } from "../../ui/useKeyboard";
 import { usePhone, useTouch } from "../../ui/usePhone";
-import { ComposerPromptProvider, GenerationForm } from "./GenerationForm";
-import { useGeneration } from "./GenerationProvider";
-import {
-  galleryReferenceType,
-  referenceAssetQuery,
-  useGalleryReference,
-  useReferenceFiles,
-} from "./references";
+import { galleryKind } from "../gallery/viewerLink";
+import { ComposerForm } from "./composer/ComposerForm";
+import { loadDrafts, showKind } from "./composer/draft";
+import { useDockDismiss } from "./composer/useDockDismiss";
+import { useDockInput } from "./composer/useDockInput";
 
-import classes from "./ComposerDock.module.css";
-const composerLayers = `[role="dialog"], [data-composer-layer], ${popupLayer}`;
+import classes from "./composer/ComposerDock.module.css";
+
 /**
  * The gallery's generation composer; it answers `useOpenComposer` and shared images. The gallery
  * passes what it needs from its history state, so stepping through the viewer doesn't render it.
@@ -37,7 +42,7 @@ export const ComposerDock = memo(function ComposerDock({
 }: {
   /** Keeps the composer open (`?compose=1`) until it closes. */
   compose: boolean;
-  /** An image shared to the installed app. */
+  /** A reference picture shared to the installed app. */
   shared: string;
   /** The key of a navigation from `useOpenComposer`, asking the composer to open. */
   opening: string;
@@ -46,8 +51,13 @@ export const ComposerDock = memo(function ComposerDock({
   onKindChange: (kind: MediaKind) => void;
   onCompared: (comparisonId: string) => void;
 }) {
-  const client = useQueryClient();
-  const modelsPending = useGeneration().models.isPending;
+  // Each account keeps its own drafts in this browser; the gallery's page sets the output.
+  const account = useQuery(queries.me()).data?.id;
+  const kind = galleryKind(useLocation().pathname) ?? "image";
+  useLayoutEffect(() => {
+    loadDrafts(`studio-composer-draft:${account ?? "local"}`);
+    showKind(kind);
+  }, [account, kind]);
   const [opened, { open, close }] = useDisclosure(compose);
   // The compact bar stays under the expanded panel until it has slid in, so nothing blinks and
   // keystrokes typed meanwhile land in the shared draft.
@@ -59,50 +69,8 @@ export const ComposerDock = memo(function ComposerDock({
   const motionDuration = useMotionDuration();
   const dock = useRef<HTMLDivElement>(null);
   const returningFocus = useRef(false);
-  const tabbing = useRef(false);
   const focusIntent = useRef("[data-profile-picker]");
-  const [dragging, setDragging] = useState(false);
-  const reference = useGalleryReference();
-  const placement = useReferenceFiles();
-  const { uploadFiles } = placement;
-  function pasteReferences(event: React.ClipboardEvent<HTMLElement>) {
-    if (
-      event.defaultPrevented ||
-      ![...event.clipboardData.files].some((file) => file.type.startsWith("image/"))
-    )
-      return;
-    event.preventDefault();
-    void uploadFiles([...event.clipboardData.files]);
-  }
-  function dragReferences(event: React.DragEvent<HTMLElement>) {
-    if (event.defaultPrevented) return;
-    if (
-      event.dataTransfer.types.includes(galleryReferenceType) ||
-      event.dataTransfer.types.includes("Files")
-    ) {
-      event.preventDefault();
-      event.dataTransfer.dropEffect = "copy";
-      setDragging(true);
-    }
-  }
-  function dropReferences(event: React.DragEvent<HTMLElement>) {
-    if (event.defaultPrevented) return;
-    if (event.dataTransfer.files.length) {
-      event.preventDefault();
-      setDragging(false);
-      void uploadFiles([...event.dataTransfer.files]);
-      return;
-    }
-    const data = event.dataTransfer.getData(galleryReferenceType);
-    if (!data) return;
-    event.preventDefault();
-    setDragging(false);
-    try {
-      reference.mutate(JSON.parse(data));
-    } catch (error) {
-      failure(error);
-    }
-  }
+  const input = useDockInput(shared, () => onDropState("shared"));
   const controlsId = useId();
   const leavingSource = useRef(false);
   // Phones type in the Generate sheet instead, so the dock stays put there. On other touch screens
@@ -113,7 +81,6 @@ export const ComposerDock = memo(function ComposerDock({
     Boolean(dock.current?.contains(field)),
   );
   const dockKeyboard = useKeyboard(typingInDock);
-  const keyboardInset = dockKeyboard.inset;
   useEffect(() => {
     if (compose) open();
   }, [compose, open]);
@@ -132,33 +99,11 @@ export const ComposerDock = memo(function ComposerDock({
     );
     return () => cancelAnimationFrame(frame);
   }, [opening]);
-  const [shareAttempt, setShareAttempt] = useState(0);
-  const [shareError, setShareError] = useState("");
-  // Keep the shared asset in the route until it reaches the draft.
-  useEffect(() => {
-    setShareError("");
-    if (!shared || modelsPending) return;
-    let active = true;
-    void client
-      .fetchQuery(referenceAssetQuery(shared))
-      .then((asset) => {
-        if (!active) return;
-        if (placement.place(asset) === undefined)
-          throw new Error("Choose a model with a free image reference slot, then retry.");
-        onDropState("shared");
-      })
-      .catch((error: Error) => {
-        if (active) setShareError(error.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, [shared, shareAttempt, modelsPending]);
-  const shareRetry = shared && shareError && (
+  const shareRetry = input.shareError && (
     <Alert color="red" title="Couldn't Add Shared Image">
       <Group justify="space-between">
-        {shareError}
-        <Button variant="default" size="compact-sm" onClick={() => setShareAttempt((n) => n + 1)}>
+        {input.shareError}
+        <Button variant="default" size="compact-sm" onClick={input.retryShare}>
           Retry
         </Button>
       </Group>
@@ -178,9 +123,13 @@ export const ComposerDock = memo(function ComposerDock({
     collapse(restoreFocus && !onBack);
     onBack?.();
   };
-  const submitted = (jobId: string) => {
-    if (jobId) leave();
-    else collapse();
+  const submitted = ({ comparison }: { comparison?: number }) => {
+    if (comparison === undefined) {
+      if (onBack) leave();
+      return;
+    }
+    collapse();
+    onCompared(String(comparison));
   };
   const back = onBack && (
     <Button
@@ -192,12 +141,6 @@ export const ComposerDock = memo(function ComposerDock({
       Back to Source
     </Button>
   );
-  // A layer over the composer (a dialog, popup or picker) is not outside it, unless it is the
-  // surface the composer sits in.
-  const inLayer = (element: Element) => {
-    const layer = element.closest(composerLayers);
-    return Boolean(layer && !layer.contains(dock.current));
-  };
   function focusCompact() {
     if (!returningFocus.current) return;
     dock.current
@@ -205,25 +148,17 @@ export const ComposerDock = memo(function ComposerDock({
       ?.focus({ preventScroll: true });
     returningFocus.current = false;
   }
-  const outside = useClickOutside<HTMLDivElement>(
-    (event) => {
-      // A layer over the composer, such as Compare or a confirmation, takes the press itself.
-      if (closingPopup() || inLayer(event.target as HTMLElement) || layerAbove(dock.current))
-        return;
-      leave(false);
-      // The click that closes the composer does nothing else, such as opening what lies under it.
-      const swallow = (click: Event) => {
-        click.preventDefault();
-        click.stopPropagation();
-      };
-      document.addEventListener("click", swallow, { capture: true, once: true });
-      setTimeout(() => document.removeEventListener("click", swallow, true), 500);
+  const dismiss = useDockDismiss({
+    dock,
+    expand: () => {
+      focusIntent.current = "[data-expanded-prompt]";
+      open();
     },
-    ["mousedown", "touchstart"],
-    undefined,
-    !phone && opened,
-  );
-  const dockRef = useMergedRef(dock, outside);
+    leave,
+    opened,
+    phone,
+  });
+  const dockRef = useMergedRef(dock, dismiss.ref);
   useEffect(() => {
     if (phone) return;
     const frame = requestAnimationFrame(() => {
@@ -235,65 +170,22 @@ export const ComposerDock = memo(function ComposerDock({
     });
     return () => cancelAnimationFrame(frame);
   }, [opened, phone]);
+  const form = { onKindChange, onSubmitted: submitted };
   return (
-    <ComposerPromptProvider>
+    <>
       <div
         ref={dockRef}
         className={classes.dock}
         data-composer-dock
         hidden={phone && opened && expanded}
-        data-reference-drop={dragging || undefined}
-        onPaste={pasteReferences}
-        onDragOver={dragReferences}
-        onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false);
-        }}
-        onDrop={dropReferences}
-        onBlurCapture={(event) => {
-          if (phone || !opened) return;
-          const next = event.relatedTarget;
-          const keyboardDeparture = tabbing.current;
-          tabbing.current = false;
-          if (next instanceof Element) {
-            if (!event.currentTarget.contains(next) && !inLayer(next)) leave(false);
-          } else if (keyboardDeparture) leave(false);
-        }}
-        onKeyUp={(event) => {
-          if (event.key === "Tab") tabbing.current = false;
-        }}
-        onKeyDown={(event) => {
-          tabbing.current = event.key === "Tab";
-          if (
-            !opened &&
-            !event.defaultPrevented &&
-            event.target instanceof HTMLTextAreaElement &&
-            event.key === "Enter" &&
-            !event.metaKey &&
-            !event.ctrlKey &&
-            !event.nativeEvent.isComposing
-          ) {
-            event.preventDefault();
-            focusIntent.current = "[data-expanded-prompt]";
-            open();
-            return;
-          }
-          if (
-            !phone &&
-            opened &&
-            event.key === "Escape" &&
-            !event.defaultPrevented &&
-            event.currentTarget.contains(event.target as Node) &&
-            !(event.target as HTMLElement).closest('[role="combobox"][aria-expanded="true"]')
-          ) {
-            event.preventDefault();
-            leave();
-          }
-        }}
+        data-reference-drop={input.dragging || undefined}
+        {...input.handlers}
+        {...dismiss.handlers}
         style={
           {
             ...(typingInDock && {
-              "--dock-keyboard-inset": `${keyboardInset}px`,
-              "--dock-room": `${window.innerHeight - dockKeyboard.top - keyboardInset}px`,
+              "--dock-keyboard-inset": `${dockKeyboard.inset}px`,
+              "--dock-room": `${window.innerHeight - dockKeyboard.top - dockKeyboard.inset}px`,
             }),
           } as CSSProperties
         }
@@ -318,12 +210,7 @@ export const ComposerDock = memo(function ComposerDock({
           >
             {!opened && shareRetry}
             {!opened && back}
-            <GenerationForm
-              compact
-              onSubmitted={onBack ? submitted : undefined}
-              onKindChange={onKindChange}
-              onCompared={onCompared}
-            />
+            <ComposerForm compact {...form} />
           </Paper>
         )}
         {!phone && (
@@ -341,7 +228,7 @@ export const ComposerDock = memo(function ComposerDock({
                 radius="xl"
                 shadow="xl"
                 className={classes.surface}
-                style={{ ...styles, position: "absolute", bottom: 0, width: "100%" }}
+                style={{ ...styles, bottom: 0, position: "absolute", width: "100%" }}
               >
                 <div
                   id={controlsId}
@@ -352,10 +239,8 @@ export const ComposerDock = memo(function ComposerDock({
                 >
                   {shareRetry}
                   {back}
-                  <GenerationForm
-                    onSubmitted={submitted}
-                    onKindChange={onKindChange}
-                    onCompared={onCompared}
+                  <ComposerForm
+                    {...form}
                     focusPrompt={focusIntent.current === "[data-expanded-prompt]"}
                   />
                 </div>
@@ -370,32 +255,23 @@ export const ComposerDock = memo(function ComposerDock({
           opened={opened}
           onClose={leave}
           title="Generate"
-          fieldTitles={{ prompt: "Prompt", negative: "Negative Prompt" }}
+          fieldTitles={{ negative: "Negative Prompt", prompt: "Prompt" }}
           hidden={handingOver}
-          onPaste={pasteReferences}
-          onDragOver={dragReferences}
-          onDrop={dropReferences}
+          onPaste={input.handlers.onPaste}
+          onDragOver={input.handlers.onDragOver}
+          onDrop={input.handlers.onDrop}
           returnFocus={false}
           onEnterTransitionEnd={() => setExpanded(true)}
           onExitTransitionEnd={focusCompact}
         >
-          {({ field, done }) => (
+          {({ done }) => (
             <>
               {shareRetry}
-              <GenerationForm
-                fill
-                onDone={done}
-                onNegativeWritten={() => {
-                  if (field === "prompt") done();
-                }}
-                onSubmitted={submitted}
-                onKindChange={onKindChange}
-                onCompared={onCompared}
-              />
+              <ComposerForm fill onDone={done} {...form} />
             </>
           )}
         </TextEntrySheet>
       )}
-    </ComposerPromptProvider>
+    </>
   );
 });
