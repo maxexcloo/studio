@@ -46,7 +46,12 @@ test("Split's zoom keeps both layers aligned while panning and using its keyboar
   const beforeWheel = (await second.boundingBox())!.width;
   if (testInfo.project.use.browserName === "webkit")
     await page.getByRole("button", { name: "Zoom In", exact: true }).click();
-  else await page.mouse.wheel(0, -120);
+  else {
+    // In the page the wheel scrolls it; Control turns it into zoom.
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -120);
+    await page.keyboard.up("Control");
+  }
   await expect.poll(async () => (await second.boundingBox())!.width).toBeGreaterThan(beforeWheel);
   const beforePan = (await second.boundingBox())!;
   // Pan from visible image content, clear of the divider across the middle.
@@ -87,7 +92,8 @@ test("Split's zoom keeps both layers aligned while panning and using its keyboar
   await slider.press("ArrowRight");
   await expect(slider).toHaveAttribute("aria-valuenow", "51");
   await expect(viewport).toHaveAttribute("data-zoom-mode", "Custom");
-  await picture.focus();
+  // 0 fits from anywhere but the slider, which keeps its own keys.
+  await slider.evaluate((node: HTMLElement) => node.blur());
   await page.keyboard.press("Digit0");
   await expect(viewport).toHaveAttribute("data-zoom-mode", "Fit");
   await expect.poll(fitted).toBe(true);
