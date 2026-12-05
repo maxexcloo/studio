@@ -14,7 +14,9 @@ import (
 // references an image model takes, so those are left out and Radiance checks them when the job
 // runs.
 type Capabilities struct {
-	Kind         string   `json:"kind,omitempty"`
+	// Kind is image, video, chat, embedding (rerankers included) or unknown, for a model whose card
+	// Studio has never seen and no Library model names.
+	Kind         string   `json:"kind"`
 	References   int      `json:"references,omitempty"`
 	PromptTokens int      `json:"promptTokens,omitempty"`
 	Samplers     []string `json:"samplers,omitempty"`
@@ -30,15 +32,22 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 		// schedule shift only for a model that makes sound.
 		return Capabilities{Kind: "video", References: min(m.Capabilities.VideoMaxRefs, 1), PromptTokens: m.Capabilities.VideoMaxText,
 			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil}
+	case m.Capabilities.Chat:
+		return Capabilities{Kind: "chat"}
+	case m.Capabilities.Embedding || m.Capabilities.Rerank:
+		return Capabilities{Kind: "embedding"}
 	}
-	return Capabilities{}
+	return Capabilities{Kind: "unknown"}
 }
+
+// Generates reports whether the model makes media from a job request.
+func (c Capabilities) Generates() bool { return c.Kind == "image" || c.Kind == "video" }
 
 func (c Capabilities) settings() []string {
 	switch {
 	case c.Kind == "video" && len(c.Samplers) > 0:
 		return []string{"prompt", "negative_prompt", "seed", "sampler"}
-	case c.Kind != "":
+	case c.Generates():
 		return []string{"prompt", "negative_prompt", "seed"}
 	}
 	return nil

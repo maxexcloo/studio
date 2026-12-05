@@ -132,7 +132,7 @@ func (s *service) write(ctx context.Context, model, instruction, text string) (s
 // generation returns what Studio can send to a Radiance generation model the account may use.
 func generation(models []radiance.Model, id string) (queue.Capabilities, error) {
 	for _, m := range models {
-		if c := queue.ModelCapabilities(m); m.ID == id && c.Kind != "" {
+		if c := queue.ModelCapabilities(m); m.ID == id && c.Generates() {
 			return c, nil
 		}
 	}

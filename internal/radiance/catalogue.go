@@ -25,6 +25,8 @@ type Model struct {
 		VideoAudioShift *float64 `json:"video_audio_shift"`
 		Chat            bool     `json:"chat"`
 		Tools           bool     `json:"tools"`
+		Embedding       bool     `json:"embedding"`
+		Rerank          bool     `json:"rerank"`
 	} `json:"capabilities"`
 	Card json.RawMessage `json:"-"`
 }

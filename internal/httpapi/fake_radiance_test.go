@@ -73,8 +73,9 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 	want := map[string]string{
 		radiancefake.ImageModel: `{"kind":"image"}`,
 		radiancefake.VideoModel: `{"kind":"video","references":1,"promptTokens":512,"samplers":["euler","res_multistep"],"audio":true}`,
-		radiancefake.ChatModel:  `{}`,
-		radiancefake.EmbedModel: `{}`,
+		radiancefake.ChatModel:  `{"kind":"chat"}`,
+		radiancefake.EmbedModel: `{"kind":"embedding"}`,
+		radiancefake.ColdModel:  `{"kind":"unknown"}`,
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("capabilities: %v", got)
