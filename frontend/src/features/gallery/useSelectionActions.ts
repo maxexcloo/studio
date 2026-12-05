@@ -23,6 +23,7 @@ import { shownId } from "./mediaSource";
 import { showDisliked } from "./rate";
 import { useSelectionUpscale, useUpscaleShown } from "./upscale";
 import type { GallerySelection } from "./useGallerySelection";
+import { useSelectionPerson } from "./useSelectionPerson";
 
 /** Studio exports and shares up to this many items at once, and compares up to 26 images. */
 const exportLimit = 100;
@@ -165,6 +166,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
   const animate = useSelectionAnimate(images, queue, busy);
   const upscale = useSelectionUpscale(images, queue, busy);
   const canShare = phone && "share" in navigator && items.length > 0;
+  const person = useSelectionPerson(selection, images);
   const actions: (Action | false)[] = trash
     ? [
         items.length > 0 &&
@@ -208,6 +210,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
             disabled: busy,
             onClick: placeReferences,
           }),
+        person.action,
         items.length > 0 &&
           (canShare
             ? itemAction("share", {
@@ -271,6 +274,8 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
       bulk(action);
     },
     deletable: items.length,
+    /** Save Person's dialog, holding the images. */
+    person: person.dialog,
     /** New Collection's dialog, holding the selection. */
     naming: {
       opened: naming,
