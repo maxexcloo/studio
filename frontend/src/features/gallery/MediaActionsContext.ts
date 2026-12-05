@@ -8,6 +8,7 @@ import { useChatModel, useProfiles } from "../generation/composer/models";
 import { useStageDraft } from "../generation/openComposer";
 import type { ItemDialogs } from "./MediaActionsDialogs";
 import { useItemWrites } from "./MediaActionsWrites";
+import type { ChangeAsk } from "./viewerReview";
 
 export type ActionOptions = {
   dialogs: ItemDialogs;
@@ -17,9 +18,11 @@ export type ActionOptions = {
   onLeave?: () => void;
   /** The seconds into a video the viewer shows, for frame actions; else its first frame. */
   playback?: () => number | undefined;
+  /** Where a picked change can wait for review: the viewer's prompt field (viewerReview.ts). */
+  propose?: (ask: ChangeAsk) => void;
 };
 
-export function useItemContext({ dialogs, onQueued, onLeave, playback }: ActionOptions) {
+export function useItemContext({ dialogs, onQueued, onLeave, playback, propose }: ActionOptions) {
   const access = useAccess();
   const { profiles } = useProfiles();
   const writer = useChatModel();
@@ -33,6 +36,7 @@ export function useItemContext({ dialogs, onQueued, onLeave, playback }: ActionO
     writing: access.assistant && Boolean(writer),
     writes: useItemWrites(),
     playback: () => playback?.() ?? 0,
+    propose,
     queued: (jobs: StoreJob[] | null) => onQueued?.(jobs ?? []),
     leave: () => onLeave?.(),
     stage: (draft: Draft) => {

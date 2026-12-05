@@ -1,12 +1,12 @@
 import { Anchor, Group, Stack, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
+import { settingsQueries } from "studio-web";
 
-import { plural } from "../../../shared/plural";
-import { api } from "../../api";
 import { CopyButton } from "../../ui/CopyButton";
 import { icons } from "../../ui/icons";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { StudioLogo } from "../../ui/StudioLogo";
+import { useAccount } from "../auth/AccountGate";
 
 const repository = "https://github.com/maxexcloo/studio";
 
@@ -28,14 +28,9 @@ const credits = [
     url: "https://mantinehub.com",
   },
   {
-    name: "ComfyUI",
-    what: "Renders every local image and video.",
-    url: "https://github.com/comfyanonymous/ComfyUI",
-  },
-  {
     name: "Radiance",
-    what: "The fast runtime behind the Radiance models.",
-    url: "https://hub.docker.com/r/stilldeadcode/radiance",
+    what: "Runs every image, video and text model Studio uses.",
+    url: "https://github.com/maxexcloo/radiance",
   },
 ];
 const link = (href: string, label: string) => (
@@ -47,25 +42,26 @@ const link = (href: string, label: string) => (
   </Anchor>
 );
 
+/** "2026.12.4.44 (abc1234)" from the build, or "dev" from a local one. */
+function release(version = "") {
+  const [, tag, commit] = /^(\S+) \((\w+)\)$/.exec(version) ?? [];
+  return { commit, tag };
+}
+
 /** Bug-report help. */
-function Help() {
+function Help({ version }: { version?: string }) {
   // Read ahead so copying stays inside the tap, which Safari requires for the clipboard.
-  const diagnostics = useQuery({
-    queryKey: ["diagnostics"],
-    queryFn: () => api<{ text: string }>("/api/diagnostics"),
-    staleTime: 60_000,
-  });
+  const diagnostics = useQuery(settingsQueries.diagnostics());
+  const text =
+    diagnostics.data &&
+    JSON.stringify({ version, browser: navigator.userAgent, ...diagnostics.data }, null, 2);
   return (
     <SettingGroup title="Help">
       <SettingRow
         label="Copy Diagnostics"
-        description="Versions, system and GPU for a bug report; no prompts, images or file names."
+        description="Version, browser, plugins and queue counts for a bug report; no prompts, images or file names."
       >
-        <CopyButton
-          size="compact-sm"
-          text={diagnostics.data?.text || ""}
-          disabled={diagnostics.isPending}
-        />
+        <CopyButton size="compact-sm" text={text ?? ""} disabled={!text} />
       </SettingRow>
       <SettingRow label="Troubleshooting" description="Common errors and how to fix them.">
         {link(`${repository}/blob/main/CONFIGURATION.md#troubleshooting`, "Troubleshooting")}
@@ -76,21 +72,14 @@ function Help() {
 
 /** Settings › About: the running release and commit, licences, help and credits. */
 export function AboutStudio() {
-  const stats = useQuery({
-    queryKey: ["stats"],
-    queryFn: () =>
-      api<{ stats?: { outputs?: number }; version: string; releaseVersion?: string }>("/api/stats"),
-  });
-  const outputs = stats.data?.stats?.outputs;
-  const commit = stats.data?.version;
-  const release = stats.data?.releaseVersion;
+  const version = useAccount().data?.version;
+  const { commit, tag } = release(version);
   return (
     <Stack gap="lg">
       <Stack align="center" gap={6} py="md">
         <StudioLogo order={2} />
         <Text size="sm" c="dimmed" ta="center">
           An image and video studio for your own models.
-          {outputs ? ` ${plural(outputs, "result")} made here.` : ""}
         </Text>
       </Stack>
       <SettingGroup title="Credits">
@@ -100,11 +89,11 @@ export function AboutStudio() {
           </SettingRow>
         ))}
       </SettingGroup>
-      <Help />
+      <Help version={version} />
       <SettingGroup title="Release">
-        {release && (
+        {tag && (
           <SettingRow label="Version" description="The release running here.">
-            {link(`${repository}/releases/tag/${release}`, release)}
+            {link(`${repository}/releases/tag/v${tag}`, tag)}
           </SettingRow>
         )}
         <SettingRow label="Commit" description="The commit running here.">

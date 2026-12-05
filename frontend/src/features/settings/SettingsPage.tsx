@@ -1,43 +1,56 @@
+import type { ReactNode } from "react";
+
 import { AppearanceSettings } from "../../ui/AppearanceMenu";
-import { PortingState } from "../../ui/Porting";
+import { lazyLoaded } from "../../ui/lazyLoaded";
 import { WorkspaceSections } from "../../ui/WorkspaceSections";
 import { KeyboardShortcuts } from "./KeyboardShortcuts";
 import { useSettingsNavigation } from "./SettingsNavigation";
 
-// Sections still to be ported show their place until they move onto studio-web.
-const porting = [
-  "about",
-  "account",
-  "dream",
-  "dream-policy",
-  "groups",
-  "learnt-taste",
-  "preferences",
-  "studio",
-  "taste",
-  "usage-statistics",
-  "users",
-  "where-work-runs",
-  "workers",
-] as const;
+type Heading = { heading: ReactNode };
+
+// Each section loads as it first opens, so Settings adds little to the page's first load.
+const [About] = lazyLoaded(() => import("./AboutStudio").then((m) => m.AboutStudio));
+const [Account] = lazyLoaded(() => import("./Account").then((m) => m.Account));
+const [Dream] = lazyLoaded(() => import("./DreamPreferences").then((m) => m.DreamPreferences));
+const [DreamPolicy] = lazyLoaded(() => import("./DreamPolicy").then((m) => m.DreamPolicy));
+const [Groups] = lazyLoaded<Heading>(() => import("./GroupsAdmin").then((m) => m.GroupsAdmin));
+const [Learnt] = lazyLoaded<Heading>(() =>
+  import("../taste/LearntTaste").then((m) => m.LearntTaste),
+);
+const [Preferences] = lazyLoaded(() => import("./Preferences").then((m) => m.Preferences));
+const [Studio] = lazyLoaded(() => import("./StudioSettings").then((m) => m.StudioSettings));
+const [Taste] = lazyLoaded(() => import("../taste/TasteProfile").then((m) => m.TasteProfile));
+const [Usage] = lazyLoaded<Heading>(() =>
+  import("./UsageStatistics").then((m) => m.UsageStatistics),
+);
+const [Users] = lazyLoaded<Heading>(() => import("./UsersAdmin").then((m) => m.UsersAdmin));
+const [WhereWorkRuns] = lazyLoaded(() => import("./WhereWorkRuns").then((m) => m.WhereWorkRuns));
+const [Workers] = lazyLoaded<Heading>(() =>
+  import("./WorkerSettings").then((m) => m.WorkerSettings),
+);
 
 export function SettingsPage() {
   const { options } = useSettingsNavigation();
-  const labels = new Map(options.map((option) => [option.value, option.label]));
   return (
     <WorkspaceSections
       label="Settings"
       sections={options}
-      queries={{}}
       content={{
-        ...Object.fromEntries(
-          porting.map((id) => [
-            id,
-            <PortingState key={id} name={labels.get(id) ?? "This section"} />,
-          ]),
-        ),
+        about: <About />,
+        account: <Account />,
         appearance: <AppearanceSettings />,
+        dream: <Dream />,
+        "dream-policy": <DreamPolicy />,
+        groups: (heading) => <Groups heading={heading} />,
+        "learnt-taste": (heading) => <Learnt heading={heading} />,
+        preferences: <Preferences />,
         shortcuts: <KeyboardShortcuts />,
+        studio: <Studio />,
+        taste: <Taste />,
+        "usage-statistics": (heading) => <Usage heading={heading} />,
+        users: (heading) => <Users heading={heading} />,
+        "where-work-runs": <WhereWorkRuns />,
+        workers: (heading) => <Workers heading={heading} />,
       }}
     />
   );

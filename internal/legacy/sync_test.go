@@ -2,6 +2,7 @@ package legacy
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -288,6 +290,78 @@ func TestSyncSafeguards(t *testing.T) {
 	}
 }
 
+// A shutdown part-way through a first pass keeps the batches it recorded; the next pass
+// resumes after them and prunes only once it has read all of legacy.
+func TestSyncResumesAfterShutdown(t *testing.T) {
+	h := newHarness(t)
+	h.row("gone", "a.png", "")
+	h.sync()
+	synced := h.syncer.fingerprint
+	h.legacy(`DELETE FROM studio_gallery WHERE key='gone'`)
+
+	// This ffmpeg logs each original and, while the stop pipe exists, signals it and hangs on one.
+	bin := t.TempDir()
+	calls, stop := filepath.Join(bin, "calls"), filepath.Join(bin, "stop")
+	script := "#!/bin/sh\nfor a do [ \"$previous\" = -i ] && in=$a; previous=$a; done\necho \"$in\" >> " + calls + "\n" +
+		"if [ -p " + stop + " ] && grep -q stop \"$in\"; then echo > " + stop + "; exec sleep 60; fi\nprintf thumb > \"$a\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	// b064 opens the second batch of thumbnails.
+	for n := range 150 {
+		key := fmt.Sprintf("b%03d", n)
+		h.row(key, key+".png", "")
+		h.file("media/"+key+".png", key)
+	}
+	h.file("media/b064.png", "stop")
+	if err := syscall.Mkfifo(stop, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() {
+		if f, err := os.Open(stop); err == nil {
+			_, _ = io.ReadAll(f)
+			f.Close()
+		}
+		cancel()
+	}()
+	if !h.syncer.begin() {
+		t.Fatal("a sync is already running")
+	}
+	h.syncer.run(ctx)
+	if result := h.syncer.Status().Last; result.Outcome != "failed" || !strings.Contains(result.Error, "context canceled") {
+		t.Fatalf("interrupted sync: %+v", result)
+	}
+	if got := h.next(`SELECT count(*) FROM media WHERE legacy_key LIKE 'b%'`) + " " + h.next(`SELECT count(*) FROM media WHERE legacy_key='gone'`); got != "64 1" {
+		t.Fatalf("interrupted sync kept the wrong rows or pruned: %s", got)
+	}
+	if h.syncer.fingerprint != synced || len(h.syncer.failed) != 0 {
+		t.Fatalf("interrupted sync recorded its fingerprint or failures %v", h.syncer.failed)
+	}
+	if entries, err := os.ReadDir(filepath.Join(h.to, snapshots)); err != nil || len(entries) != 0 {
+		t.Fatalf("interrupted sync left snapshots: %v %v", entries, err)
+	}
+
+	if err := os.Remove(stop); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(calls)
+	resumed := h.sync()
+	after, _ := os.ReadFile(calls)
+	for n := range 64 {
+		if bytes.Contains(after[len(before):], fmt.Appendf(nil, "b%03d.png", n)) {
+			t.Fatalf("resumed sync remade the thumbnail of recorded row b%03d", n)
+		}
+	}
+	if resumed.Stats.Media != 158 || resumed.Stats.Removed != 1 || len(resumed.Stats.ThumbnailFailures) != 0 || h.syncer.fingerprint == synced {
+		t.Fatalf("resumed sync: %+v", resumed.Stats)
+	}
+	if got := h.next(`SELECT count(*)||' '||count(DISTINCT legacy_key) FROM media WHERE legacy_key LIKE 'b%'`) + " " + h.next(`SELECT count(*) FROM media WHERE legacy_key='gone'`); got != "150 150 0" {
+		t.Fatalf("resumed sync rows: %s", got)
+	}
+}
+
 func TestSyncRestrictsModelsOfUncensoredProfiles(t *testing.T) {
 	h := newHarness(t)
 	h.file("workflows/a-plain.json", `{"studio":{"id":"a-plain","kind":"image"},
@@ -449,7 +523,7 @@ func TestLegacyChangeStylesTakeTheirGroups(t *testing.T) {
 		{"id":"undress","kind":"change","label":"Undress","group":"Style"},
 		{"id":"mine","kind":"change","label":"Mine"},
 		{"id":"natural","kind":"improve","label":"Natural"}]}`)}}
-	entries, err := collectionFile(source, "styles", "prompt-styles.json", "styles")
+	entries, err := (&importer{}).collectionFile(source, "styles", "prompt-styles.json", "styles")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -514,5 +588,43 @@ func TestSyncImportsResultLinksAsShares(t *testing.T) {
 	}
 	if shared("Output0001") != "" || shared("ItemLink01") != "" || shared("JobPage001") != "first owner" {
 		t.Fatal("a revoked share came back or a gone link stayed")
+	}
+}
+
+func TestSyncSkipsUnreadableLibraryRecords(t *testing.T) {
+	h := newHarness(t)
+	h.item("odd", `"width":"wide"`)
+	h.file("workflows/linked.json", `{"studio":{"id":"linked","kind":"image"},"graph":{
+		"4":{"class_type":"UNETLoader","inputs":{"unet_name":"base"}},
+		"8":{"class_type":"RadianceImageGenerate","inputs":{"model":["4",0]}},
+		"9":{"class_type":"RadianceImageGenerate","inputs":{"model":"linked-model"}}}}`)
+	h.file("workflows/link-only.json", `{"studio":{"id":"link-only","kind":"image"},
+		"8":{"class_type":"RadianceImageGenerate","inputs":{"model":["4",0]}}}`)
+	h.file("templates.json", `[{"id":"keep","name":"Keep"},{"id":"gone","name":"Gone"}]`)
+	first := h.sync()
+	if first.Stats.Mismatches["invalid gallery record: width is string"] != 1 {
+		t.Fatalf("gallery record of another shape: %+v", first.Stats.Mismatches)
+	}
+	items := `SELECT group_concat(kind||' '||id,', ') FROM (SELECT * FROM library_items WHERE kind<>'templates' OR id NOT LIKE 'legacy:instruction:%' ORDER BY kind,id)`
+	if got := h.next(items); got != "models linked-model, profiles legacy:link-only, profiles legacy:linked, styles legacy:natural, templates legacy:gone, templates legacy:keep" {
+		t.Fatalf("Library from linked graphs: %s", got)
+	}
+
+	// Unreadable files and records are passed over and Studio keeps its copies; the rest still syncs.
+	h.file("prompt-styles.json", `{"styles":[`)
+	h.file("templates.json", `[{"id":"keep","name":7},{"id":"new","name":"New"}]`)
+	h.file("workflows/broken.json", `{"studio":{"id":5}}`)
+	if err := os.Remove(filepath.Join(h.from, "workflows/link-only.json")); err != nil {
+		t.Fatal(err)
+	}
+	second := h.sync()
+	for _, reason := range []string{"invalid legacy Library file: prompt-styles.json", "invalid legacy Library record: templates",
+		"invalid legacy Library record: profiles"} {
+		if second.Stats.Mismatches[reason] != 1 {
+			t.Fatalf("%s: %+v", reason, second.Stats.Mismatches)
+		}
+	}
+	if got := h.next(items); got != "models linked-model, profiles legacy:link-only, profiles legacy:linked, styles legacy:natural, templates legacy:keep, templates legacy:new" {
+		t.Fatalf("Library after unreadable records: %s", got)
 	}
 }

@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import { expect, test } from "vitest";
 
 import type { ComposerInput } from "../../../shared/generation-input";
 import type { ReferenceAsset } from "../../../shared/media";
@@ -44,20 +43,17 @@ test("LoRA comparisons add candidates to an existing stack without changing its 
     ],
     without: true,
   });
-  assert.equal(variants.length, 3);
-  assert.deepEqual(variants[0], input);
+  expect(variants.length).toBe(3);
+  expect(variants[0]).toStrictEqual(input);
   for (const variant of variants) {
-    assert.deepEqual({ ...variant, loras: input.loras }, input);
-    assert.equal(variant.loras[0], input.loras[0]);
+    expect({ ...variant, loras: input.loras }).toStrictEqual(input);
+    expect(variant.loras[0]).toBe(input.loras[0]);
   }
-  assert.deepEqual(
-    variants.slice(1).map((variant) => variant.loras[1].name),
-    ["first.safetensors", "second.safetensors"],
-  );
-  assert.deepEqual(
-    input.loras.map((lora) => lora.name),
-    ["support.safetensors"],
-  );
+  expect(variants.slice(1).map((variant) => variant.loras[1].name)).toStrictEqual([
+    "first.safetensors",
+    "second.safetensors",
+  ]);
+  expect(input.loras.map((lora) => lora.name)).toStrictEqual(["support.safetensors"]);
 });
 
 test("mixed strength comparisons keep enabled adapters and their trigger choices", () => {
@@ -72,25 +68,24 @@ test("mixed strength comparisons keep enabled adapters and their trigger choices
   };
   const disabled = { name: "disabled.safetensors", strength: 1, enabled: false };
   const variants = loraInputs({ ...input, loras: [...input.loras, disabled] }, compare);
-  assert.equal(variants.length, 5);
-  assert.deepEqual(variants[0].loras, []);
-  assert.deepEqual(
+  expect(variants.length).toBe(5);
+  expect(variants[0].loras).toStrictEqual([]);
+  expect(
     variants.slice(1).map((variant) => variant.loras.map(({ strength }) => strength)),
-    [
-      [0.6, 1.2],
-      [0.6, 1.8],
-      [1, 1.2],
-      [1, 1.8],
-    ],
-  );
-  assert.ok(variants.slice(1).every((variant) => variant.loras[1].triggers === false));
-  for (const variant of variants) assert.deepEqual({ ...variant, loras: input.loras }, input);
+  ).toStrictEqual([
+    [0.6, 1.2],
+    [0.6, 1.8],
+    [1, 1.2],
+    [1, 1.8],
+  ]);
+  expect(variants.slice(1).every((variant) => variant.loras[1].triggers === false)).toBeTruthy();
+  for (const variant of variants) expect({ ...variant, loras: input.loras }).toStrictEqual(input);
   const over = {
     ...compare,
     loras: compare.loras.map((lora) => ({ ...lora, strengths: [1, 2, 3, 4, 5, 6] })),
   };
-  assert.equal(loraVariantCount(over), 37);
-  assert.deepEqual(loraInputs(input, over), []);
+  expect(loraVariantCount(over)).toBe(37);
+  expect(loraInputs(input, over)).toStrictEqual([]);
 });
 
 test("comparison names list active LoRAs only, with a title for the baseline", () => {
@@ -104,7 +99,7 @@ test("comparison names list active LoRAs only, with a title for the baseline", (
       { name: "Disabled", strength: 1.1, enabled: false },
     ],
   ].map((loras) => ({ input: { ...input, loras }, references: [] }));
-  assert.deepEqual(variantLabels(variants, names), [
+  expect(variantLabels(variants, names)).toStrictEqual([
     "Without Selected LoRAs",
     "First 0.8",
     "Second 1.2",
@@ -120,27 +115,20 @@ test("every variant runs on the draft's settings, changing only what is compared
   });
   const wide = { width: 1216, height: 832 };
   const seeds = draftVariants(draft(wide, { axis: "Seed", seeds: ["8", "9"] }), model);
-  assert.deepEqual(
-    seeds.map((variant) => variant.input.seed),
-    ["725", "8", "9"],
-  );
+  expect(seeds.map((variant) => variant.input.seed)).toStrictEqual(["725", "8", "9"]);
   for (const variant of seeds)
-    assert.deepEqual({ ...variant.input, seed: input.seed }, { ...input, ...wide });
+    expect({ ...variant.input, seed: input.seed }).toStrictEqual({ ...input, ...wide });
   const prompts = draftVariants(draft({ prompt: "A fox\n\nA bird" }, { axis: "Prompt" }), model);
-  assert.deepEqual(
-    prompts.map((variant) => variant.input.prompt),
-    ["A fox", "A bird"],
-  );
+  expect(prompts.map((variant) => variant.input.prompt)).toStrictEqual(["A fox", "A bird"]);
   for (const variant of prompts)
-    assert.deepEqual({ ...variant.input, prompt: input.prompt }, input);
+    expect({ ...variant.input, prompt: input.prompt }).toStrictEqual(input);
   const models = draftVariants(draft(wide, { axis: "Model", profileIds: ["other"] }), model);
-  assert.deepEqual(
+  expect(
     models.map((variant) => [variant.input.profileId, variant.input.width, variant.input.prompt]),
-    [
-      ["custom:exact", 1216, "A fox"],
-      ["other", 1216, "A fox"],
-    ],
-  );
+  ).toStrictEqual([
+    ["custom:exact", 1216, "A fox"],
+    ["other", 1216, "A fox"],
+  ]);
 });
 
 test("set variants keep only what sets them apart, so later edits reach every one", () => {
@@ -151,15 +139,14 @@ test("set variants keep only what sets them apart, so later edits reach every on
   ]);
   const edited = { ...set, input: { ...set.input, width: 640, steps: 30 } };
   const variants = draftVariants(edited, () => undefined);
-  assert.deepEqual(
+  expect(
     variants.map((variant) => [variant.input.seed, variant.input.prompt, variant.input.width]),
-    [
-      ["725", "A fox", 640],
-      ["9", "A bird", 640],
-    ],
-  );
-  assert.ok(variants.every((variant) => variant.input.steps === 30));
-  assert.equal(setVariants(base, [{ input, references: [] }]).compare, undefined);
+  ).toStrictEqual([
+    ["725", "A fox", 640],
+    ["9", "A bird", 640],
+  ]);
+  expect(variants.every((variant) => variant.input.steps === 30)).toBeTruthy();
+  expect(setVariants(base, [{ input, references: [] }]).compare).toBeUndefined();
 });
 
 test("comparison drafts preserve reference placement, strength and order", () => {
@@ -185,14 +172,12 @@ test("comparison drafts preserve reference placement, strength and order", () =>
     recipes.map((references) => ({ input, references })),
   );
   const variants = draftVariants(staged, () => undefined);
-  assert.deepEqual(
-    variants.map(({ references }) => references),
-    recipes,
-  );
-  assert.deepEqual(
+  expect(variants.map(({ references }) => references)).toStrictEqual(recipes);
+  expect(
     variants.map(
       ({ input, references }) => generationInput(input, undefined, references).referenceAssets,
     ),
+  ).toStrictEqual(
     recipes.map((references) =>
       references.map(({ id, slot, strength }) => ({ assetId: id, slot, strength })),
     ),
@@ -223,13 +208,14 @@ test("provider resolution comparisons send their exact enum values and label eac
   const payloads = variants.map(({ input, references }) =>
     generationInput(input, provider, references),
   );
-  assert.deepEqual(
+  expect(
     payloads.map(({ resolution, resolutionTier, width, height }) => ({
       resolution,
       resolutionTier,
       width,
       height,
     })),
+  ).toStrictEqual(
     sizes.map((resolution) => ({
       resolution,
       resolutionTier: undefined,
@@ -237,10 +223,9 @@ test("provider resolution comparisons send their exact enum values and label eac
       height: input.height,
     })),
   );
-  assert.deepEqual(
+  expect(
     variantLabels(variants, { profile: () => provider.label, lora: (name) => name }),
-    ["1K", "2K"],
-  );
+  ).toStrictEqual(["1K", "2K"]);
 });
 
 test("variant labels show native pixel sizes that differ", () => {
@@ -249,5 +234,5 @@ test("variant labels show native pixel sizes that differ", () => {
     input: { ...input, width: size, height: size },
     references: [],
   }));
-  assert.deepEqual(variantLabels(native, names), ["1024×1024", "2048×2048"]);
+  expect(variantLabels(native, names)).toStrictEqual(["1024×1024", "2048×2048"]);
 });

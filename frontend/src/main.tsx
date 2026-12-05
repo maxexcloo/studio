@@ -1,6 +1,5 @@
 import "@fontsource-variable/geist";
-import "@mantine/core/styles.css";
-import "@mantine/notifications/styles.css";
+import "./theme/mantine.css";
 import "./theme/global.css";
 import { createRoot } from "react-dom/client";
 import {

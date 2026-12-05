@@ -1,6 +1,6 @@
 import { Checkbox, Text, UnstyledButton } from "@mantine/core";
 import { type MouseEvent, type ReactNode, memo } from "react";
-import type { StoreMedia } from "studio-web/types";
+import type { StoreJob, StoreMedia } from "studio-web/types";
 
 import { icons } from "../../ui/icons";
 import { SharedMedia } from "../../ui/SharedMedia";
@@ -9,6 +9,8 @@ import { galleryReferenceType } from "../generation/composer/referenceInput";
 import { mediaFile, mediaThumb } from "../generation/composer/referenceMedia";
 import { durationLabel, itemTitle, originBadge, timestamp } from "./itemLabels";
 import type { TileSlot } from "./MediaGrid";
+import { TileUpscale } from "./TileUpscale";
+import { useShownId } from "./upscale";
 import { useTilePicture } from "./useTilePicture";
 import { VideoDurationBadge } from "./VideoDurationBadge";
 
@@ -25,6 +27,7 @@ export const GalleryTile = memo(function GalleryTile({
   selecting,
   selected,
   actions,
+  upscale,
   onActivate,
   onMenu,
   onToggle,
@@ -37,6 +40,8 @@ export const GalleryTile = memo(function GalleryTile({
   selecting: boolean;
   selected: boolean;
   actions: ReactNode;
+  /** The image's upscale while it is queued or running, shown in place of the caption. */
+  upscale?: StoreJob;
   /** A click: the page selects or opens. */
   onActivate: (item: StoreMedia, event: MouseEvent) => void;
   /** Right-click, the Menu key or Shift+F10, at a point; true when a menu opened. */
@@ -46,10 +51,10 @@ export const GalleryTile = memo(function GalleryTile({
   const touch = useTouch();
   const video = item.kind === "video";
   const title = itemTitle(item);
+  const shown = useShownId(item);
   const picture = useTilePicture({
     // Past what the thumbnail covers, an image shows its full file.
-    renditions:
-      slot.large && !video ? [mediaFile(item.id), mediaThumb(item.id)] : [mediaThumb(item.id)],
+    renditions: slot.large && !video ? [mediaFile(shown), mediaThumb(shown)] : [mediaThumb(shown)],
     width: item.width,
     height: item.height,
     eager: slot.eager,
@@ -121,7 +126,7 @@ export const GalleryTile = memo(function GalleryTile({
           />
         )}
         <SharedMedia id={String(item.id)}>{picture.pictures}</SharedMedia>
-        {caption !== "none" && (
+        {caption !== "none" && !upscale && (
           <div className={classes.caption} data-pinned={caption === "pinned" || undefined}>
             <Text size="sm" fw={500} lineClamp={caption === "pinned" && detail ? 1 : 2}>
               {title}
@@ -152,6 +157,8 @@ export const GalleryTile = memo(function GalleryTile({
         </span>
       </UnstyledButton>
       {picture.retry}
+      {/* A running upscale takes the actions' place; the tile's menu still opens by hold or right-click. */}
+      {upscale && !selecting && <TileUpscale job={upscale} title={title} />}
       {selecting ? (
         <Checkbox
           className={classes.check}
@@ -160,7 +167,7 @@ export const GalleryTile = memo(function GalleryTile({
           onChange={() => onToggle(item)}
         />
       ) : (
-        actions
+        !upscale && actions
       )}
     </div>
   );

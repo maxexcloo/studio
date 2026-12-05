@@ -25,8 +25,10 @@ export default {
           ...state,
           allocation: payload.allocation,
         }));
-      } else if (!("quota" in payload)) {
-        void client.invalidateQueries({ queryKey: dreamKeys.state });
+      } else if ("policy" in payload) {
+        // The policy's version moved; its limits change every account's state.
+        for (const queryKey of [dreamKeys.policy, dreamKeys.state])
+          void client.invalidateQueries({ queryKey });
       } else if (payload.kind === "image" || payload.kind === "video") {
         patch<DreamState>(client, dreamKeys.state, (state) => ({
           ...state,

@@ -44,6 +44,18 @@ function cloudBody(draft: Draft, profile: Profile): JobBody {
   };
 }
 
+/** The draft's mask, while the model inpaints and the masked picture is the first reference. */
+export function maskFor(
+  draft: Pick<Draft, "mask" | "references" | "videoMode">,
+  profile: Profile | undefined,
+) {
+  const first = placeReferences(draft.references, referenceSlots(profile, draft.videoMode))
+    .placed[0];
+  return profile?.inpaint && draft.mask && first?.id === draft.mask.id
+    ? draft.mask.data
+    : undefined;
+}
+
 /** One model's job for the draft; `words` holds each LoRA's trigger words from its catalogue. */
 export function jobBody(draft: Draft, profile: Profile, words: Map<string, string[]>): JobBody {
   if (profile.cloud) return cloudBody(draft, profile);
@@ -67,6 +79,8 @@ export function jobBody(draft: Draft, profile: Profile, words: Map<string, strin
       profile.kind === "image"
         ? placed.map((reference) => reference.id)
         : placed.map(({ id, role }) => ({ id, role }));
+  const mask = maskFor(draft, profile);
+  if (mask) request.mask = mask;
   request.prompt = promptWithTriggers(draft.prompt, draft.loras, words);
   return {
     kind: profile.kind,

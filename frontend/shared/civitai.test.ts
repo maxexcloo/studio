@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import { expect, test } from "vitest";
 
 import {
   civitaiBookmarkTarget,
@@ -23,7 +22,7 @@ test("pages round-trip through their paths and refuse what Civitai's browser doe
     "/videos?username=bob",
     "/videos?tag=seaside&tagId=48&prompt=blue+water&rating=2&rating=4",
   ])
-    assert.equal(civitaiPath(civitaiPage(path)!), path);
+    expect(civitaiPath(civitaiPage(path)!)).toBe(path);
   for (const path of [
     "//civitai.com/models",
     "/models/42?x=1",
@@ -37,38 +36,40 @@ test("pages round-trip through their paths and refuse what Civitai's browser doe
     "/models?username=a%20b",
     "/users",
   ])
-    assert.equal(civitaiPage(path), undefined, path);
+    expect(civitaiPage(path), path).toBeUndefined();
 });
 
 test("a creator or a narrowed search can be bookmarked; the plain listing can't", () => {
-  assert.equal(civitaiBookmarkTarget(civitaiSearch("models")), undefined);
-  assert.deepEqual(
+  expect(civitaiBookmarkTarget(civitaiSearch("models"))).toBeUndefined();
+  expect(
     civitaiBookmarkTarget(civitaiSearch("images", { username: "alice", sort: "Newest" })),
-    {
-      name: "alice's Images",
-      path: "/images?sort=Newest&period=AllTime&username=alice",
-      creator: true,
-    },
-  );
+  ).toStrictEqual({
+    name: "alice's Images",
+    path: "/images?sort=Newest&period=AllTime&username=alice",
+    creator: true,
+  });
   const search = civitaiBookmarkTarget(
     civitaiSearch("models", { query: "fox", types: ["LORA"], period: "AllTime" }),
   )!;
-  assert.deepEqual(search, {
+  expect(search).toStrictEqual({
     name: 'Models · "fox" · LoRAs · All Time',
     path: "/models?query=fox&types=LORA&period=AllTime",
     creator: false,
   });
-  assert.ok(isCivitaiBookmark({ id: "1", ...search, creator: undefined }) === false);
-  assert.ok(isCivitaiBookmark({ id: "1", name: search.name, path: search.path }));
-  assert.ok(!isCivitaiBookmark({ id: "1", name: "x", path: "/models?types=LORA&query=fox" }));
+  expect(isCivitaiBookmark({ id: "1", ...search, creator: undefined }) === false).toBeTruthy();
+  expect(isCivitaiBookmark({ id: "1", name: search.name, path: search.path })).toBeTruthy();
+  expect(
+    isCivitaiBookmark({ id: "1", name: "x", path: "/models?types=LORA&query=fox" }),
+  ).toBeFalsy();
 });
 
 test("Civitai's two sites and their media hosts are Civitai's, and mature pages open on .red", () => {
-  for (const host of ["civitai.com", "civitai.red"]) assert.ok(isCivitaiHost(host));
-  assert.ok(!isCivitaiHost("image.civitai.red"));
+  for (const host of ["civitai.com", "civitai.red"]) expect(isCivitaiHost(host)).toBeTruthy();
+  expect(isCivitaiHost("image.civitai.red")).toBeFalsy();
   for (const host of ["image.civitai.com", "image.civitai.red", "civitai.red"])
-    assert.ok(isCivitaiDomain(host));
-  for (const host of ["civitai.com.example", "evilcivitai.red"]) assert.ok(!isCivitaiDomain(host));
-  assert.equal(civitaiSiteUrl("/images/9"), "https://civitai.com/images/9");
-  assert.equal(civitaiSiteUrl("/images/9", true), "https://civitai.red/images/9");
+    expect(isCivitaiDomain(host)).toBeTruthy();
+  for (const host of ["civitai.com.example", "evilcivitai.red"])
+    expect(isCivitaiDomain(host)).toBeFalsy();
+  expect(civitaiSiteUrl("/images/9")).toBe("https://civitai.com/images/9");
+  expect(civitaiSiteUrl("/images/9", true)).toBe("https://civitai.red/images/9");
 });

@@ -1,13 +1,10 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import { expect, test, vi } from "vitest";
 
 import { type PlaybackFailure, playVideo, videoLifecycle } from "./videoPlayback.ts";
 
-test("opened video reports a media failure, then pauses and releases on close", async (t) => {
+test("opened video reports a media failure, then pauses and releases on close", async () => {
   const page = Object.assign(new EventTarget(), { hidden: false });
-  const previous = globalThis.document;
-  Object.assign(globalThis, { document: page });
-  t.after(() => Object.assign(globalThis, { document: previous }));
+  vi.stubGlobal("document", page);
   let failure: PlaybackFailure | undefined;
   let pauses = 0;
   let loads = 0;
@@ -27,26 +24,24 @@ test("opened video reports a media failure, then pauses and releases on close", 
     (reason) => {
       failure = reason;
     },
-    () => assert.fail("an unrelated playback error cannot change mute"),
+    () => expect.unreachable("an unrelated playback error cannot change mute"),
   );
   await Promise.resolve();
-  assert.equal(failure, "media");
-  assert.equal(media.muted, false);
+  expect(failure).toBe("media");
+  expect(media.muted).toBe(false);
   page.hidden = true;
   page.dispatchEvent(new Event("visibilitychange"));
-  assert.equal(pauses, 1);
+  expect(pauses).toBe(1);
   close();
-  assert.equal(media.src, "");
-  assert.equal(loads, 1);
-  assert.equal(pauses, 2);
+  expect(media.src).toBe("");
+  expect(loads).toBe(1);
+  expect(pauses).toBe(2);
   page.dispatchEvent(new Event("visibilitychange"));
-  assert.equal(pauses, 2);
+  expect(pauses).toBe(2);
 });
 
-test("an explicitly muted video stays muted and late autoplay failure cannot reopen controls", async (t) => {
-  const previous = globalThis.document;
-  Object.assign(globalThis, { document: new EventTarget() });
-  t.after(() => Object.assign(globalThis, { document: previous }));
+test("an explicitly muted video stays muted and late autoplay failure cannot reopen controls", async () => {
+  vi.stubGlobal("document", new EventTarget());
   let fail: (reason: Error) => void;
   let refused = false;
   const media = {
@@ -64,19 +59,17 @@ test("an explicitly muted video stays muted and late autoplay failure cannot reo
     () => {
       refused = true;
     },
-    () => assert.fail("a closed video cannot change mute"),
+    () => expect.unreachable("a closed video cannot change mute"),
   );
   close();
   fail!(new Error("Closed"));
   await Promise.resolve();
-  assert.equal(media.muted, true);
-  assert.equal(refused, false);
+  expect(media.muted).toBe(true);
+  expect(refused).toBe(false);
 });
 
-test("an audible autoplay policy failure retries muted", async (t) => {
-  const previous = globalThis.document;
-  Object.assign(globalThis, { document: new EventTarget() });
-  t.after(() => Object.assign(globalThis, { document: previous }));
+test("an audible autoplay policy failure retries muted", async () => {
+  vi.stubGlobal("document", new EventTarget());
   const attempts: boolean[] = [];
   const silent: boolean[] = [];
   const media = {
@@ -93,11 +86,11 @@ test("an audible autoplay policy failure retries muted", async (t) => {
   };
   const close = playVideo(
     media as unknown as HTMLVideoElement,
-    () => assert.fail("muted playback succeeded"),
+    () => expect.unreachable("muted playback succeeded"),
     (value) => silent.push(value),
   );
   await Promise.resolve();
-  assert.deepEqual(attempts, [false, true]);
-  assert.deepEqual(silent, [true]);
+  expect(attempts).toStrictEqual([false, true]);
+  expect(silent).toStrictEqual([true]);
   close();
 });

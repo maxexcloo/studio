@@ -3,11 +3,12 @@
 // Plugin events (prefixed with the plugin ID) go to the plugin's own handlers.
 import type { QueryClient } from "@tanstack/react-query";
 
-import type { StoreMedia, StoreView, StudioEvent } from "../api/types.gen.ts";
+import type { StoreMedia, StoreView, StudioEvent, StudioResponse } from "../api/types.gen.ts";
 import { addPreview, cachedJob, queueDrifted, upsertJob } from "./jobs.ts";
 import { type Pages, patch } from "./lists.ts";
 import { cachedMedia, purgeMedia, upsertMedia } from "./media.ts";
 import { keys, type MediaFilter } from "./queries.ts";
+import { settingsKeys } from "./settings.ts";
 
 export function applyEvent(client: QueryClient, event: StudioEvent) {
   switch (event.type) {
@@ -29,8 +30,15 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       // finished), not on progress.
       const moved = cachedJob(client, event.payload.id)?.status !== event.payload.status;
       upsertJob(client, event.payload);
+      // So do the unfinished count, the failed count and each model's usage.
       if (moved)
-        for (const queryKey of [keys.queue, keys.services])
+        for (const queryKey of [
+          keys.queue,
+          keys.services,
+          settingsKeys.failed,
+          settingsKeys.maintenance,
+          settingsKeys.usage,
+        ])
           void client.invalidateQueries({ queryKey });
       if (event.type === "job.failed") void client.invalidateQueries({ queryKey: keys.failedJobs });
       break;
@@ -41,7 +49,14 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
         void client.invalidateQueries({ queryKey: keys.queueJobs });
       break;
     case "queue.cleared":
-      for (const queryKey of [keys.failedJobs, keys.jobs, keys.queue, keys.queueJobs])
+      for (const queryKey of [
+        keys.failedJobs,
+        keys.jobs,
+        keys.queue,
+        keys.queueJobs,
+        settingsKeys.failed,
+        settingsKeys.maintenance,
+      ])
         void client.invalidateQueries({ queryKey });
       break;
     case "job.partial":
@@ -66,6 +81,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
         keys.mediaLists,
         keys.sets,
         ...(event.payload.ids ?? []).map(keys.item),
+        settingsKeys.legacySync,
       ])
         void client.invalidateQueries({ queryKey });
       refreshSummaries(client);
@@ -139,14 +155,27 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "group.changed":
     case "group.default":
     case "model.policy.changed":
-      for (const queryKey of [keys.me, keys.models, keys.admin])
+      for (const queryKey of [keys.me, keys.models, keys.admin, settingsKeys.owners])
         void client.invalidateQueries({ queryKey });
+      break;
+    case "descriptions.progress":
+      client.setQueryData(settingsKeys.descriptions, event.payload);
+      break;
+    case "session.revoked":
+      patch<StudioResponse<"GET /api/sessions">>(
+        client,
+        settingsKeys.sessions,
+        (sessions) => sessions?.filter((session) => session.id !== event.payload.id) ?? null,
+      );
       break;
   }
 }
 
-/** Facet counts and timelines summarise the whole gallery, so any media change rereads them. */
+/**
+ * Facet counts, timelines and each account's gallery size summarise the whole gallery, so any
+ * media change rereads them.
+ */
 function refreshSummaries(client: QueryClient) {
-  for (const queryKey of [keys.facetLists, keys.timelines])
+  for (const queryKey of [keys.facetLists, keys.timelines, settingsKeys.owners])
     void client.invalidateQueries({ queryKey });
 }

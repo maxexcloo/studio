@@ -103,7 +103,12 @@ func (s *Syncer) run(ctx context.Context) {
 	switch {
 	case err != nil:
 		result.Outcome, result.Error = "failed", err.Error()
-		slog.Error("Sync legacy Studio", "error", err)
+		if ctx.Err() != nil {
+			// Committed rows keep their hashes, so the next pass resumes after them.
+			slog.Info("Stop syncing legacy Studio", "media", stats.Media)
+		} else {
+			slog.Error("Sync legacy Studio", "error", err)
+		}
 	case !ran:
 		// The stats of the last pass still describe what Studio holds.
 		result.Outcome = "unchanged"

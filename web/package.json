@@ -9,6 +9,7 @@
     "./compare": "./src/plugins/compare/queries.ts",
     "./dream": "./src/plugins/dream/views.ts",
     "./library": "./src/plugins/library/queries.ts",
+    "./mcp": "./src/plugins/mcp/queries.ts",
     "./pwa": "./src/pwa/register.ts",
     "./taste": "./src/plugins/taste/queries.ts",
     "./types": "./src/api/types.gen.ts"

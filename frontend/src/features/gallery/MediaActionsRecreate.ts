@@ -13,6 +13,7 @@ import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
 import { allows } from "./MediaActionsWrites";
 import { useNextSteps } from "./nextSteps";
+import { useReviewFirst } from "./viewerReview";
 
 const counts = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -24,13 +25,16 @@ export function useRecreateAction(item: StoreMedia, context: ItemContext): Actio
   const busy = writes.recreate.isPending || writes.edit.isPending;
   const recreate = (body: { model?: string; sameSeed?: boolean }) =>
     writes.recreate.mutate({ ids: [item.id], count, ...body }, { onSuccess: queued });
-  const change = (body: { change?: string; template?: string }) =>
-    writes.edit.mutate(
-      { count, id: item.id, mode: "recreate", model: writer, ...body },
-      { onSuccess: ({ jobs }) => queued(jobs) },
-    );
+  const review = useReviewFirst(false);
+  const change = (body: { change?: string; template?: string }, label: string) =>
+    context.propose && review.review
+      ? context.propose({ count, label, mode: "recreate", model: item.model, ...body })
+      : writes.edit.mutate(
+          { count, id: item.id, mode: "recreate", model: writer, ...body },
+          { onSuccess: ({ jobs }) => queued(jobs) },
+        );
   const image = item.kind === "image";
-  const steps = useNextSteps(item, "recreate", (text) => change({ change: text }));
+  const steps = useNextSteps(item, "recreate", (text, label) => change({ change: text }, label));
   const others = profiles.filter(
     (profile) =>
       profile.kind === (item.kind === "video" ? "video" : "image") && profile.id !== item.model,
@@ -124,6 +128,7 @@ export function useRecreateAction(item: StoreMedia, context: ItemContext): Actio
     }),
   ];
   const settings: Action[] = [
+    ...(context.propose && image ? [review.setting] : []),
     {
       id: "recreate-count",
       label: "Count",
@@ -147,7 +152,7 @@ export function useRecreateAction(item: StoreMedia, context: ItemContext): Actio
           templates: styleTemplates(changes, (style) => ({
             id: `recreate-change:${style.id}`,
             disabled: busy,
-            onClick: () => change({ template: style.id }),
+            onClick: () => change({ template: style.id }, style.name),
           })),
           suggestions: image ? steps.suggestions : undefined,
           custom: image
@@ -164,7 +169,7 @@ export function useRecreateAction(item: StoreMedia, context: ItemContext): Actio
                         title: "Ask for a Change",
                         action: "Recreate",
                         label: "Change",
-                        send: (text) => change({ change: text }),
+                        send: (text) => change({ change: text }, "Ask for a Change"),
                       },
                     }),
                 },

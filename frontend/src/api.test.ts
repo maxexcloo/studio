@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import { expect, test } from "vitest";
 
 import { request } from "./api.ts";
 
@@ -25,20 +24,20 @@ test("requests resend only what Studio never handled while it restarts", async (
     new Response("no available server", { status: 503 }),
     Response.json({ ok: true }),
   );
-  assert.equal((await request("/api/x", write)).status, 200);
-  assert.equal(calls.length, 3);
+  expect((await request("/api/x", write)).status).toBe(200);
+  expect(calls.length).toBe(3);
   calls = answer(refusal(503));
-  await assert.rejects(request("/api/x", write), /Refused/);
-  assert.equal(calls.length, 1);
+  await expect(request("/api/x", write)).rejects.toThrow(/Refused/);
+  expect(calls.length).toBe(1);
   calls = answer(new Response("Bad Gateway", { status: 502 }));
-  await assert.rejects(request("/api/x", write), /restarting/);
-  assert.equal(calls.length, 1);
+  await expect(request("/api/x", write)).rejects.toThrow(/restarting/);
+  expect(calls.length).toBe(1);
   // Reads also ride out an unreachable Studio and a gateway 502.
   calls = answer(
     new TypeError("fetch failed"),
     new Response("", { status: 502 }),
     Response.json({}),
   );
-  assert.equal((await request("/api/x")).status, 200);
-  assert.equal(calls.length, 3);
+  expect((await request("/api/x")).status).toBe(200);
+  expect(calls.length).toBe(3);
 });

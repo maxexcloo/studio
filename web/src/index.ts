@@ -21,6 +21,7 @@ export {
   type TimelineFilter,
 } from "./cache/queries.ts";
 export type { Preview } from "./cache/jobs.ts";
+export { settingsKeys, settingsQueries } from "./cache/settings.ts";
 export type { StreamState } from "./events/stream.ts";
 export { useCancelJob, useFeed, useJob, usePreviews, useSubmitJob } from "./jobs/hooks.ts";
 export type { FeedEntry, JobPhase } from "./jobs/lifecycle.ts";

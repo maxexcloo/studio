@@ -1,144 +1,142 @@
-import { Alert, Button, Stack } from "@mantine/core";
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { SegmentedControl, Select, Stack } from "@mantine/core";
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
+import { queries, settingsKeys, settingsQueries } from "studio-web";
+import type { StoreUsageRecord } from "studio-web/types";
 
-import { type UsageTotal, usageDays } from "../../../shared/usage-statistics";
-import { api } from "../../api";
-import { ConfirmDialog } from "../../ui/ConfirmDialog";
-import { DataTable } from "../../ui/DataTable";
+import { compareNames, DataTable, TableRecord } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
-import { LoadingState } from "../../ui/LoadingState";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
-import { useListFilters } from "../../ui/useListFilters";
+import { useAccount, useMultiUser } from "../auth/AccountGate";
+import { modelName } from "../generation/composer/models";
+import { InterfaceUsage } from "./InterfaceUsage";
 
-export const usageStatisticsQuery = queryOptions({
-  queryKey: ["usage-statistics"],
-  queryFn: () => api<{ totals: UsageTotal[] }>("/api/usage-statistics"),
-});
+type ModelUsage = Omit<StoreUsageRecord, "day">;
+const periods = [7, 30, 90].map((days) => ({ value: String(days), label: `${days} Days` }));
+const kinds: Record<string, string> = { image: "Images", video: "Videos" };
 
-const actions = {
-  "composer-submitted": "Composer Submission",
-  "suggestion-picked": "Suggestion Selected",
-  "suggestions-opened": "Suggestions Opened",
-};
-const surfaces = {
-  animate: "Animate",
-  composer: "Composer",
-  draft: "Draft Changes",
-  dream: "Dream",
-  iteration: "Result Iteration",
-  viewer: "Result Actions",
-};
-const outcomes = {
-  accepted: "Accepted",
-  failed: "Failed",
-  ready: "Ready",
-  selected: "Selected",
-  unavailable: "No Choices",
-};
-const waits = {
-  "under-1s": "Under 1 s",
-  "1-to-5s": "1 to <5 s",
-  "5-to-15s": "5 to <15 s",
-  "15s-plus": "15 s or More",
-  none: "—",
-};
+/** Per-day rows summed by model and kind. */
+function byModel(rows: StoreUsageRecord[]): ModelUsage[] {
+  const totals = new Map<string, ModelUsage>();
+  for (const { day: _, ...row } of rows) {
+    const key = `${row.kind}\n${row.model}`;
+    const total = totals.get(key);
+    if (!total) totals.set(key, { ...row });
+    else
+      for (const field of ["completed", "failed", "milliseconds", "outputs"] as const)
+        total[field] += row[field];
+  }
+  return [...totals.values()];
+}
 
+/** "2 h 5 min", "4 min" or "12 s" of GPU time. */
+function duration(milliseconds: number) {
+  const seconds = Math.round(milliseconds / 1000);
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.round(seconds / 60);
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+/**
+ * Settings › Usage Statistics: what an account generated on each model over a period, then the
+ * interface's action counts. Job events keep the generation counts current.
+ */
 export function UsageStatistics({ heading }: { heading: ReactNode }) {
-  const statistics = useQuery(usageStatisticsQuery);
-  const { rows, toolbar } = useListFilters(statistics.data?.totals ?? [], {
-    Action: (row) => actions[row.action],
-    Outcome: (row) => outcomes[row.outcome],
-    Wait: (row) => (waits[row.wait] === "—" ? "No Wait Recorded" : waits[row.wait]),
-    Where: (row) => surfaces[row.surface],
-  });
+  const client = useQueryClient();
+  const self = useAccount().data?.id ?? 0;
+  const multiUser = useMultiUser();
+  const accounts = useQuery({ ...queries.admin(), enabled: multiUser }).data?.accounts ?? [];
+  const [owner, setOwner] = useState<number>();
+  const [days, setDays] = useState(30);
+  const usage = useQuery(settingsQueries.usage(owner ?? self, days));
+  const refreshing = useIsFetching({ queryKey: ["settings"] }) > 0;
+  const rows = byModel(usage.data ?? []);
   return (
     <Stack gap="lg">
       <SectionHeader heading={heading}>
         <SectionToolbar
           label="Usage Statistics"
-          {...toolbar}
           actions={
             <ToolbarAction
               label="Refresh"
               icon={icons.refresh}
               variant="default"
-              disabled={statistics.isFetching}
-              onClick={() => void statistics.refetch()}
+              disabled={refreshing}
+              onClick={() =>
+                [settingsKeys.usage, settingsKeys.usageEvents].forEach(
+                  (queryKey) => void client.refetchQueries({ queryKey }),
+                )
+              }
             />
           }
         />
       </SectionHeader>
-      <SettingGroup>
-        <SettingRow
-          label={`Last ${usageDays} Days`}
-          description="Combined counts across Studio. Suggestion waits count openings that reached a result."
-        />
-      </SettingGroup>
-      {statistics.isPending && <LoadingState label="Loading Usage Statistics" />}
-      {statistics.error && <Alert color="red">{statistics.error.message}</Alert>}
-      {statistics.data && (
+      <SettingGroup title="Generation">
+        {multiUser && (
+          <SettingRow wide label="Account">
+            <Select
+              aria-label="Account"
+              allowDeselect={false}
+              searchable={accounts.length > 8}
+              data={accounts
+                .map((account) => ({ value: String(account.id), label: account.name }))
+                .sort((a, b) => compareNames(a.label, b.label))}
+              value={String(owner ?? self)}
+              onChange={(value) => value && setOwner(Number(value))}
+            />
+          </SettingRow>
+        )}
+        <SettingRow wide label="Period">
+          <SegmentedControl
+            aria-label="Period"
+            fullWidth
+            data={periods}
+            value={String(days)}
+            onChange={(value) => setDays(Number(value))}
+          />
+        </SettingRow>
         <DataTable
-          label="Usage Statistics"
+          label="Generation Usage"
+          compact
           rows={rows}
-          rowKey={(row) => [row.action, row.surface, row.outcome, row.wait].join(":")}
-          rowName={(row) =>
-            `${actions[row.action]}, ${surfaces[row.surface]}, ${outcomes[row.outcome]}, ${waits[row.wait]}`
-          }
-          empty="No usage statistics yet."
+          rowKey={(row) => `${row.kind}:${row.model}`}
+          rowName={(row) => modelName(row.model)}
+          loading={usage.isPending && "Loading Usage Statistics"}
+          empty="Nothing generated in this period."
+          initialSort={{ key: "outputs", descending: true }}
           columns={[
-            { key: "action", header: "Action", main: true, cell: (row) => actions[row.action] },
-            { key: "surface", header: "Where", cell: (row) => surfaces[row.surface] },
-            { key: "outcome", header: "Outcome", cell: (row) => outcomes[row.outcome] },
-            { key: "wait", header: "Wait", cell: (row) => waits[row.wait] },
-            { key: "count", header: "Count", cell: (row) => row.count.toLocaleString() },
+            {
+              key: "model",
+              header: "Model",
+              main: true,
+              sortValue: (row) => modelName(row.model),
+              cell: (row) => (
+                <TableRecord name={modelName(row.model)} detail={kinds[row.kind] ?? row.kind} />
+              ),
+            },
+            {
+              key: "outputs",
+              header: "Results",
+              sortValue: (row) => row.outputs,
+              cell: (row) => row.outputs.toLocaleString(),
+            },
+            {
+              key: "failed",
+              header: "Failed",
+              sortValue: (row) => row.failed,
+              cell: (row) => row.failed.toLocaleString(),
+            },
+            {
+              key: "time",
+              header: "GPU Time",
+              sortValue: (row) => row.milliseconds,
+              cell: (row) => duration(row.milliseconds),
+            },
           ]}
         />
-      )}
-      <SettingGroup danger>
-        <ClearUsageStatistics />
       </SettingGroup>
+      <InterfaceUsage />
     </Stack>
-  );
-}
-
-function ClearUsageStatistics() {
-  const client = useQueryClient();
-  const statistics = useQuery(usageStatisticsQuery);
-  const [confirming, setConfirming] = useState(false);
-  const remove = useMutation({
-    mutationFn: () => api<{ totals: UsageTotal[] }>("/api/usage-statistics", { method: "DELETE" }),
-    onSuccess: async (answer) => {
-      await client.cancelQueries({ queryKey: usageStatisticsQuery.queryKey });
-      client.setQueryData(usageStatisticsQuery.queryKey, answer);
-      setConfirming(false);
-    },
-  });
-  return (
-    <SettingRow
-      label="Clear Usage Statistics"
-      description="Delete every stored usage count and wait measurement."
-    >
-      <Button
-        size="compact-sm"
-        color="red"
-        variant="light"
-        disabled={!statistics.data?.totals.length}
-        onClick={() => setConfirming(true)}
-      >
-        Clear
-      </Button>
-      <ConfirmDialog
-        opened={confirming}
-        title="Clear Usage Statistics"
-        action="Clear"
-        pending={remove.isPending}
-        onConfirm={() => remove.mutate()}
-        onClose={() => setConfirming(false)}
-      >
-        Clear all recorded usage statistics?
-      </ConfirmDialog>
-    </SettingRow>
   );
 }

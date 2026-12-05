@@ -102,12 +102,16 @@ func (i *importer) people(ctx context.Context) ([]library.Entry, error) {
 				ReferenceIDs          []string
 			}
 		}
-		if err := json.Unmarshal([]byte(raw), &doc); err != nil {
-			return nil, err
+		if json.Unmarshal([]byte(raw), &doc) != nil {
+			i.unreadable("record: people", "people", "legacy:")
+			continue
 		}
 		for _, person := range doc.Characters {
 			if person.ID == "" || person.Name == "" {
 				i.mismatch("invalid person record")
+				if person.ID != "" {
+					i.missing("people", legacyID(person.ID))
+				}
 				continue
 			}
 			data := struct {
@@ -154,14 +158,14 @@ func (i *importer) presets(ctx context.Context, aliases map[string]string) ([]li
 			continue
 		}
 		e, err := entry("presets", legacyID(id), id, []byte(raw))
+		if err == nil {
+			e.Data, err = bindPreset(e.Data, aliases)
+		}
 		if err != nil {
-			return nil, err
+			i.unreadable("record: presets", "presets", legacyID(id))
+			continue
 		}
 		e.Owner = account
-		e.Data, err = bindPreset(e.Data, aliases)
-		if err != nil {
-			return nil, err
-		}
 		entries = append(entries, e)
 	}
 	return entries, rows.Err()
@@ -196,19 +200,27 @@ func (i *importer) read(err error, kind, prefix string) error {
 	return err
 }
 
+// unreadable passes over a Library file or record legacy holds that Studio cannot read, keeping
+// Studio's records of it, those under prefix, until it reads again.
+func (i *importer) unreadable(what, kind, prefix string) {
+	i.mismatch("invalid legacy Library " + what)
+	i.missing(kind, prefix)
+}
+
 func (i *importer) fileEntries() ([]library.Entry, error) {
 	source := i.source.root.FS()
 	var records []library.Entry
 	folders, err := fs.ReadDir(source, "workflows")
-	if errors.Is(err, fs.ErrNotExist) {
-		i.missing("profiles", "legacy:")
-	} else if err != nil {
+	if err := i.read(err, "profiles", "legacy:"); err != nil {
 		return nil, err
 	}
+	const meta = "workflows/.studio-meta.json"
 	drafts := map[string]struct{ AIDrafted bool }{}
-	if raw, err := fs.ReadFile(source, "workflows/.studio-meta.json"); err == nil {
-		if err := json.Unmarshal(raw, &drafts); err != nil {
-			return nil, err
+	if raw, err := fs.ReadFile(source, meta); err == nil {
+		if json.Unmarshal(raw, &drafts) != nil {
+			// Without it any profile may be an AI draft, so none makes a model this pass.
+			i.mismatch("invalid legacy Library file: " + meta)
+			drafts = nil
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
@@ -225,13 +237,12 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 		}
 		profile, model, err := profileEntries(file.Name(), raw)
 		if err != nil {
-			return nil, err
-		}
-		if profile.ID == "" {
+			// Its ID is in the profile, so every legacy profile stays.
+			i.unreadable("record: profiles", "profiles", "legacy:")
 			continue
 		}
 		records = append(records, profile)
-		if model.ID == "" || drafts[strings.TrimPrefix(profile.ID, "legacy:")].AIDrafted {
+		if model.ID == "" || drafts == nil || drafts[strings.TrimPrefix(profile.ID, "legacy:")].AIDrafted {
 			continue
 		}
 		if n, ok := seen[model.ID]; ok {
@@ -241,8 +252,8 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 			records = append(records, model)
 		}
 	}
-	more, err := guideEntries(source)
-	if err := i.read(err, "guides", "legacy:"); err != nil {
+	more, err := i.guideEntries(source)
+	if err != nil {
 		return nil, err
 	}
 	records = append(records, more...)
@@ -251,39 +262,37 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 		{"templates", "templates.json", "templates"},
 		{"shared-presets", "presets.json", "presets"},
 	} {
-		more, err := collectionFile(source, collection.kind, collection.path, collection.key)
-		if err := i.read(err, collection.kind, "legacy:"); err != nil {
+		more, err := i.collectionFile(source, collection.kind, collection.path, collection.key)
+		if err != nil {
 			return nil, err
 		}
 		records = append(records, more...)
 	}
-	more, err = instructionEntries(source)
-	if err := i.read(err, "templates", "legacy:instruction:"); err != nil {
+	more, err = i.instructionEntries(source)
+	if err != nil {
 		return nil, err
 	}
 	return append(records, more...), nil
 }
 
-func guideEntries(source fs.FS) ([]library.Entry, error) {
-	body, err := fs.ReadFile(source, "guides/prompting.json")
+func (i *importer) guideEntries(source fs.FS) ([]library.Entry, error) {
+	const name = "guides/prompting.json"
+	body, err := fs.ReadFile(source, name)
 	if err != nil {
-		return nil, err
+		return nil, i.read(err, "guides", "legacy:")
 	}
 	var doc map[string]json.RawMessage
-	if err := json.Unmarshal(body, &doc); err != nil {
-		return nil, err
-	}
 	var packs map[string]json.RawMessage
-	if raw := doc["packs"]; len(raw) > 0 {
-		if err := json.Unmarshal(raw, &packs); err != nil {
-			return nil, err
-		}
+	if json.Unmarshal(body, &doc) != nil || (len(doc["packs"]) > 0 && json.Unmarshal(doc["packs"], &packs) != nil) {
+		i.unreadable("file: "+name, "guides", "legacy:")
+		return nil, nil
 	}
 	var records []library.Entry
 	for id, raw := range packs {
 		e, err := entry("guides", legacyID(id), id, raw)
 		if err != nil {
-			return nil, err
+			i.unreadable("record: guides", "guides", legacyID(id))
+			continue
 		}
 		// Legacy guide packs can contain administrator-authored material without flags.
 		e.Uncensored = true
@@ -301,45 +310,38 @@ func guideEntries(source fs.FS) ([]library.Entry, error) {
 	return records, nil
 }
 
-func collectionFile(source fs.FS, kind, name, key string) ([]library.Entry, error) {
+func (i *importer) collectionFile(source fs.FS, kind, name, key string) ([]library.Entry, error) {
 	raw, err := fs.ReadFile(source, name)
 	if err != nil {
-		return nil, err
+		return nil, i.read(err, kind, "legacy:")
 	}
 	var list []json.RawMessage
-	if err := json.Unmarshal(raw, &list); err != nil {
-		var doc map[string][]json.RawMessage
-		if err := json.Unmarshal(raw, &doc); err != nil {
-			var obj map[string]json.RawMessage
-			if err := json.Unmarshal(raw, &obj); err != nil {
-				return nil, err
-			}
-			if err := json.Unmarshal(obj[key], &list); err != nil {
-				return nil, err
-			}
-		} else {
-			list = doc[key]
+	if json.Unmarshal(raw, &list) != nil {
+		var doc map[string]json.RawMessage
+		if json.Unmarshal(raw, &doc) != nil || json.Unmarshal(doc[key], &list) != nil {
+			i.unreadable("file: "+name, kind, "legacy:")
+			return nil, nil
 		}
 	}
 	var out []library.Entry
 	for n, data := range list {
 		var ref struct{ ID, Kind string }
-		if err := json.Unmarshal(data, &ref); err != nil {
-			return nil, err
+		if json.Unmarshal(data, &ref) != nil {
+			i.unreadable("record: "+kind, kind, "legacy:")
+			continue
 		}
 		id := first(ref.ID, strconv.Itoa(n+1))
 		prefix := ""
 		if ref.Kind != "" {
 			prefix = ref.Kind + ":"
 		}
-		if kind == "styles" && ref.Kind == "change" {
-			if data, err = withChangeGroup(data, changeGroups[id]); err != nil {
-				return nil, err
-			}
-		}
 		e, err := entry(kind, legacyID(prefix+id), id, data)
+		if err == nil && kind == "styles" && ref.Kind == "change" {
+			e.Data, err = withChangeGroup(e.Data, changeGroups[id])
+		}
 		if err != nil {
-			return nil, err
+			i.unreadable("record: "+kind, kind, legacyID(prefix+id))
+			continue
 		}
 		out = append(out, e)
 	}

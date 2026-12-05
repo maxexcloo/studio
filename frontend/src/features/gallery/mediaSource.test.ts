@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import { expect, test } from "vitest";
 
 import type { MediaItem } from "../../../shared/media";
 import { currentMedia, mediaIdentity, mediaSource, reconcileViewerItems } from "./mediaSource.ts";
@@ -18,17 +17,17 @@ test("a saved video without a thumbnail uses its original's poster address", () 
     url: "/comfy/view?filename=clip.mp4&subfolder=owner&worker=video",
   });
   const source = mediaSource(video);
-  assert.equal(source.thumbnailUrl, "/comfy/thumb?filename=clip.mp4&subfolder=owner&worker=video");
-  assert.equal(source.url, video.url);
+  expect(source.thumbnailUrl).toBe("/comfy/thumb?filename=clip.mp4&subfolder=owner&worker=video");
+  expect(source.url).toBe(video.url);
 });
 
 test("a pending output keeps its identity and viewer position when saved with a new media ID", () => {
   const pending = item("job-0", { jobId: "job", index: 0, status: "pending", url: "" });
   const saved = item("saved", { jobId: "job", index: 0 });
   const older = item("older");
-  assert.equal(mediaIdentity(pending), mediaIdentity(saved));
-  assert.equal(currentMedia([saved, older], pending), saved);
-  assert.deepEqual(reconcileViewerItems([pending, older], [saved, older]), [saved, older]);
+  expect(mediaIdentity(pending)).toBe(mediaIdentity(saved));
+  expect(currentMedia([saved, older], pending)).toBe(saved);
+  expect(reconcileViewerItems([pending, older], [saved, older])).toStrictEqual([saved, older]);
 });
 
 test("new results extend both ends without reordering the viewer's existing neighbours", () => {
@@ -37,7 +36,7 @@ test("new results extend both ends without reordering the viewer's existing neig
     c = item("c");
   const fresh = item("fresh"),
     older = item("older");
-  assert.deepEqual(reconcileViewerItems([a, b, c], [fresh, c, a, b, older]), [
+  expect(reconcileViewerItems([a, b, c], [fresh, c, a, b, older])).toStrictEqual([
     fresh,
     a,
     b,
@@ -50,7 +49,7 @@ test("a new result that arrives between neighbours can be opened without reopeni
   const recent = item("recent");
   const newResult = item("new");
   const older = item("older");
-  assert.deepEqual(reconcileViewerItems([recent, older], [recent, newResult, older]), [
+  expect(reconcileViewerItems([recent, older], [recent, newResult, older])).toStrictEqual([
     recent,
     newResult,
     older,
@@ -61,7 +60,7 @@ test("viewer reconciliation removes excluded results and retains updated metadat
   const a = item("a"),
     b = item("b");
   const liked = { ...a, rating: "liked" as const };
-  assert.deepEqual(reconcileViewerItems([a, b], [liked]), [liked]);
+  expect(reconcileViewerItems([a, b], [liked])).toStrictEqual([liked]);
 });
 
 test("a disliked current item keeps both neighbours through navigation and Undo", () => {
@@ -70,8 +69,8 @@ test("a disliked current item keeps both neighbours through navigation and Undo"
     c = item("c");
   const disliked = { ...b, rating: "disliked" as const };
   const held = reconcileViewerItems([a, b, c], [a, c], [disliked]);
-  assert.deepEqual(held, [a, disliked, c]);
-  assert.equal(held[held.indexOf(disliked) + 1], c);
-  assert.equal(held[held.indexOf(c) - 1], disliked);
-  assert.deepEqual(reconcileViewerItems(held, [a, b, c]), [a, b, c]);
+  expect(held).toStrictEqual([a, disliked, c]);
+  expect(held[held.indexOf(disliked) + 1]).toBe(c);
+  expect(held[held.indexOf(c) - 1]).toBe(disliked);
+  expect(reconcileViewerItems(held, [a, b, c])).toStrictEqual([a, b, c]);
 });

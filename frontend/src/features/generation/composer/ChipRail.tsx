@@ -7,6 +7,7 @@ import { chipProps } from "../chip";
 import { CompareChip } from "./CompareChip";
 import { setSettings, useDraft, valueOf } from "./draft";
 import { LorasChip } from "./LorasChip";
+import { MaskChip } from "./MaskChip";
 import { ModelPicker } from "./ModelPicker";
 import { PresetsChip } from "./PresetsChip";
 import { useComposerProfile } from "./profile";
@@ -106,7 +107,7 @@ function SeedChip() {
 
 /**
  * The composer's chips in one order on every breakpoint, wrapping as they need: what runs
- * (Model), what it starts from (References), what shapes it (LoRAs), what comes out (Aspect,
+ * (Model), what it starts from (References and any Mask), what shapes it (LoRAs), what comes out (Aspect,
  * Count or Length, a set Seed), then Settings, Compare and Presets.
  */
 export const ChipRail = memo(function ChipRail() {
@@ -115,6 +116,7 @@ export const ChipRail = memo(function ChipRail() {
     <div className={classes.rail} role="group" aria-label="Generation Inputs">
       <ModelPicker />
       <ReferencesChip />
+      <MaskChip />
       <LorasChip />
       <SizePicker />
       <OutputChips />

@@ -1,158 +1,162 @@
 import { SegmentedControl, Select, Stack } from "@mantine/core";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, composerKeys, composerQueries, queries } from "studio-web";
+import type { StoreWorkDefaults } from "studio-web/types";
 
-import { editsReferences } from "../../../shared/characters";
-import type { Setting } from "../../../shared/deployment";
-import { profileForRun } from "../../../shared/profiles.ts";
-import { workSettings } from "../../../shared/work-defaults";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
-import { modelsQuery } from "../generation/GenerationProvider";
-import { takesReferences } from "../generation/payload";
-import { ProfileSelect } from "../generation/ProfilePicker";
-import { TextModelSelect, textModelName } from "../generation/TextModelSelect";
-import { deploymentQuery, lockedNote, useDeploymentSetting } from "./deployment";
+import { usePlugin } from "../auth/AccountGate";
+import { ChipOption, ChipSelect } from "../generation/ChipSelect";
+import { ModelSelect } from "../generation/composer/ModelPicker";
+import { type Kind, modelName, object, useProfiles } from "../generation/composer/models";
+import { useSave } from "./useSave";
 
-const sides = [
-  { value: "cloud", label: "Cloud" },
-  { value: "local", label: "Local" },
-];
+type Work = StoreWorkDefaults;
+type ModelKey = "editModel" | "imageModel" | "textModel" | "videoModel";
+
+const lengths = [0, 5, 8, 10, 15].map((seconds) => ({
+  value: String(seconds),
+  label: seconds ? `${seconds} seconds` : "Auto",
+}));
+
+/** The first chat model writes when no text model is chosen. */
+function useTextModels() {
+  const models = useQuery(queries.models()).data?.data ?? [];
+  return models
+    .filter(({ card }) => object(object(card).capabilities).chat === true)
+    .map(({ id }) => id);
+}
 
 /**
  * Settings › Where Work Runs: how new work starts for everyone. Each kind's default model decides
- * where it runs, giving way to the other side when that can't; a model someone picks in the
- * composer, or a length they choose in Animate, still wins for them.
+ * where it runs; a model someone picks in the composer, or a length they choose in Animate, still
+ * wins for them.
  */
 export function WhereWorkRuns() {
-  const deployment = useQuery(deploymentQuery);
-  const profiles = useQuery(modelsQuery).data?.profiles ?? [];
-  const save = useDeploymentSetting();
-  if (!deployment.data)
-    return deployment.error ? (
-      <LoadFailed error={deployment.error}>Couldn't load Where Work Runs.</LoadFailed>
+  const client = useQueryClient();
+  const work = useQuery(composerQueries.work());
+  const { profiles } = useProfiles();
+  const texts = useTextModels();
+  const dream = usePlugin("dream");
+  const cloud = usePlugin("cloud");
+  const save = useSave<Work, Partial<Work>>({
+    queryKey: composerKeys.work,
+    // Studio takes the whole set, here already showing the change; settings.work brings it to
+    // every account.
+    run: () =>
+      api.request("PUT /api/admin/work", { body: client.getQueryData<Work>(composerKeys.work)! }),
+    apply: (data, patch) => ({ ...data, ...patch }),
+  });
+  const data = work.data;
+  if (!data)
+    return work.error ? (
+      <LoadFailed error={work.error}>Couldn't load Where Work Runs.</LoadFailed>
     ) : (
       <LoadingState fill label="Loading Where Work Runs" />
     );
-  const { defaults, work } = deployment.data;
-  const modelRow = (kind: "image" | "video", setting: Setting) => {
-    const offered = defaults.profiles.filter((profile) => profile.kind === kind);
-    const effective = offered.find((profile) => profile.id === setting.effective);
+  const modelRow = (key: ModelKey, kind: Kind, label: string, unset: string, edits = false) => {
+    const offered = profiles.filter(
+      (profile) => profile.kind === kind && (!edits || profile.references > 0),
+    );
+    const chosen = offered.find((profile) => profile.id === data[key]);
     return (
-      <SettingRow
-        wide
-        label="Default Model"
-        description={`New drafts, chat runs and Dream start on ${effective?.label || "the first ready model"}, which also decides whether ${kind}s run locally or in the cloud.${lockedNote(setting)}`}
-      >
-        <ProfileSelect
-          field
-          name={`Default ${kind === "image" ? "Image" : "Video"} Model`}
-          unset="Default (First Ready)"
-          profiles={profiles.filter((profile) => offered.some((item) => item.id === profile.id))}
-          value={setting.configured || null}
-          onChange={(profile) => save.mutate({ key: setting.key, value: profile?.id ?? "" })}
-          disabled={setting.locked}
-        />
-      </SettingRow>
+      <ModelSelect
+        field
+        name={label}
+        profiles={offered}
+        value={data[key] || null}
+        onChange={(profile) => save.mutate({ [key]: profile.id })}
+        onClear={() => save.mutate({ [key]: "" })}
+        {...(!chosen && { label: data[key] ? modelName(data[key]) : unset })}
+      />
     );
   };
-  const editRow = (setting: Setting) => {
-    const editors = profiles.filter((profile) => {
-      const run = profileForRun(profile, true);
-      return profile.kind === "image" && run && takesReferences(profile) && editsReferences(run);
-    });
-    const effective = editors.find((profile) => profile.id === setting.effective);
-    return (
-      <SettingRow
-        wide
-        label="Default Edit Model"
-        description={`Edits with references start on ${effective?.label || "the best ready editor for the image"} unless a model is chosen.${lockedNote(setting)}`}
-      >
-        <ProfileSelect
-          field
-          name="Default Edit Model"
-          unset="Default (Best Editor)"
-          profiles={editors}
-          value={setting.configured || null}
-          onChange={(profile) => save.mutate({ key: setting.key, value: profile?.id ?? "" })}
-          disabled={setting.locked}
-        />
-      </SettingRow>
-    );
-  };
-  const dreamRow = (name: "dreamImageBackend" | "dreamVideoBackend", label: string) => (
+  const side = (key: "dreamImageBackend" | "dreamVideoBackend", label: string) => (
     <SettingRow
       wide
       label={label}
-      description={`Where Dream's ${label.toLowerCase()} run; Dream waits while that side is unavailable.${lockedNote(work[name])}`}
+      description={`Where Dream's ${label.toLowerCase()} run; Dream waits while that side is unavailable.`}
     >
       <SegmentedControl
         aria-label={`Dream ${label}`}
         fullWidth
-        data={sides}
-        value={work[name].value}
-        disabled={work[name].locked}
-        onChange={(side) => save.mutate({ key: work[name].key, value: side })}
+        data={[
+          { value: "cloud", label: "Cloud", disabled: !cloud },
+          { value: "radiance", label: "Local" },
+        ]}
+        value={data[key]}
+        onChange={(value) => save.mutate({ [key]: value as Work[typeof key] })}
       />
     </SettingRow>
   );
   return (
     <Stack gap="lg">
+      {/* Owner order: Images, Videos, Dream, Text. */}
       <SettingGroup title="Images">
-        {modelRow("image", defaults.image)}
-        {editRow(defaults.edit)}
+        <SettingRow
+          wide
+          label="Default Model"
+          description="New drafts, chat runs and Dream start on this model, which also decides whether images run locally or in the cloud."
+        >
+          {modelRow("imageModel", "image", "Default Image Model", "Default (First Ready)")}
+        </SettingRow>
+        <SettingRow
+          wide
+          label="Default Edit Model"
+          description="Edits with references start on this model unless one is chosen."
+        >
+          {modelRow("editModel", "image", "Default Edit Model", "Default (Best Editor)", true)}
+        </SettingRow>
       </SettingGroup>
       <SettingGroup title="Videos">
-        {modelRow("video", defaults.video)}
+        <SettingRow
+          wide
+          label="Default Model"
+          description="New drafts, chat runs and Dream start on this model, which also decides whether videos run locally or in the cloud."
+        >
+          {modelRow("videoModel", "video", "Default Video Model", "Default (First Ready)")}
+        </SettingRow>
         <SettingRow
           wide
           label="Starting Clip Length"
-          description={`Sets a target length for new drafts and Dream. The selected model may have a shorter limit.${lockedNote(work.videoSeconds)}`}
+          description="Sets a target length for new drafts and Dream. The selected model may have a shorter limit."
         >
           <Select
             aria-label="Starting Clip Length"
             allowDeselect={false}
-            data={[
-              { value: "auto", label: "Auto" },
-              ...workSettings.videoSeconds.choices.map((seconds) => ({
-                value: String(seconds),
-                label: `${seconds} seconds`,
-              })),
-            ]}
-            value={String(work.videoSeconds.value ?? "auto")}
-            disabled={work.videoSeconds.locked}
-            onChange={(value) =>
-              save.mutate({
-                key: work.videoSeconds.key,
-                value: value === "auto" ? null : Number(value),
-              })
-            }
+            data={lengths}
+            value={String(data.videoSeconds)}
+            onChange={(value) => value && save.mutate({ videoSeconds: Number(value) })}
           />
         </SettingRow>
       </SettingGroup>
-      <SettingGroup title="Dream">
-        {dreamRow("dreamImageBackend", "Images")}
-        {dreamRow("dreamVideoBackend", "Videos")}
-      </SettingGroup>
+      {dream && (
+        <SettingGroup title="Dream">
+          {side("dreamImageBackend", "Images")}
+          {side("dreamVideoBackend", "Videos")}
+        </SettingGroup>
+      )}
       <SettingGroup title="Text">
         <SettingRow
           wide
           label="Default Model"
-          description={
-            (defaults.text.effective
-              ? `Prompt writing and other text work use ${textModelName(defaults.text.effective)}, which also decides whether text runs locally or in the cloud.`
-              : "The model for prompt writing and other text work.") + lockedNote(defaults.text)
-          }
+          description="The model for prompt writing and other text work."
         >
-          <TextModelSelect
+          <ChipSelect
+            field
             name="Default Text Model"
-            models={defaults.textModels}
-            unset="Default (Gateway)"
-            value={defaults.text.configured || null}
-            onChange={(model) => save.mutate({ key: defaults.text.key, value: model ?? "" })}
-            disabled={
-              defaults.text.locked || (!defaults.textModels.length && !defaults.text.configured)
-            }
+            searchable
+            clearable
+            nothingFoundMessage="No matches."
+            data={texts.map((id) => ({ value: id, label: modelName(id) }))}
+            value={data.textModel || null}
+            renderOption={({ option, checked }) => (
+              <ChipOption label={option.label} checked={checked} />
+            )}
+            onChange={(id) => save.mutate({ textModel: id ?? "" })}
+            label={data.textModel ? modelName(data.textModel) : "Default (First Ready)"}
+            disabled={!texts.length && !data.textModel}
           />
         </SettingRow>
       </SettingGroup>
