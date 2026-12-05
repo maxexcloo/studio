@@ -73,6 +73,8 @@ plugins:
     #     url: https://api.deepseek.com/user/balance
     #     api-key-env: DEEPSEEK_API_KEY
     #     dashboard-url: https://platform.deepseek.com/usage
+    # dashboards:
+    #   - { label: Cloud Gateway, url: https://cloud-gateway.example.org/management.html }
   compare: { enabled: false }
   dream:
     enabled: false

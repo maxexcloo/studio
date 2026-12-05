@@ -37,11 +37,12 @@ type provider struct {
 
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
 	var cfg struct {
-		URL     string         `yaml:"url"`
-		Key     string         `yaml:"api-key-env"`
-		Limit   int            `yaml:"daily-limit"`
-		Hosts   []string       `yaml:"media-hosts"`
-		Credits []creditSource `yaml:"text-credits"`
+		URL        string         `yaml:"url"`
+		Key        string         `yaml:"api-key-env"`
+		Limit      int            `yaml:"daily-limit"`
+		Hosts      []string       `yaml:"media-hosts"`
+		Credits    []creditSource `yaml:"text-credits"`
+		Dashboards []dashboard    `yaml:"dashboards"`
 		// Fallback names the local model per kind that takes cloud work Grok refuses or the
 		// account's daily limit leaves no room for.
 		Fallback map[string]string `yaml:"fallback"`
@@ -60,7 +61,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
-	credits, err := newCreditCache(cfg.Credits)
+	credits, err := newCreditCache(cfg.Credits, cfg.Dashboards)
 	if err != nil {
 		return plugin.Contribution{}, err
 	}

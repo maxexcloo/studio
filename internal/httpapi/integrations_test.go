@@ -232,22 +232,28 @@ func TestCloudTextCreditsReadOnDemandAndCache(t *testing.T) {
 		map[string]config.Plugin{"cloud": {Enabled: true, Settings: map[string]any{
 			"url": upstream.URL, "api-key-env": "STUDIO_TEST_CLOUD_KEY", "daily-limit": 5,
 			"text-credits": []map[string]string{{"kind": "deepseek", "url": upstream.URL + "/user/balance", "api-key-env": "STUDIO_TEST_CREDITS_KEY"}},
+			"dashboards":   []map[string]string{{"label": "Gateway", "url": "https://gateway.example.org/usage"}},
 		}}})
 	if calls.Load() != 0 {
 		t.Fatal("credit balance was requested before an administrator asked for it")
 	}
 	type credit struct {
-		Provider string
-		Amounts  []struct {
+		Provider, Label string
+		Amounts         []struct {
 			Currency  string
 			Available float64
 		}
 	}
 	for range 2 {
-		result := readJSON[[]credit](t, request(t, f, "GET", "/api/plugins/cloud/text-credits", "", nil, 200))
-		if len(result) != 1 || result[0].Provider != "deepseek" || len(result[0].Amounts) != 1 ||
-			result[0].Amounts[0].Currency != "USD" || result[0].Amounts[0].Available != 2.50 {
-			t.Fatalf("wrong administrator balance: %+v", result)
+		reply := readJSON[struct {
+			Providers  []credit
+			Dashboards []struct{ Label, URL string }
+		}](t, request(t, f, "GET", "/api/plugins/cloud/text-credits", "", nil, 200))
+		result := reply.Providers
+		if len(result) != 1 || result[0].Provider != "deepseek" || result[0].Label != "DeepSeek" || len(result[0].Amounts) != 1 ||
+			result[0].Amounts[0].Currency != "USD" || result[0].Amounts[0].Available != 2.50 ||
+			len(reply.Dashboards) != 1 || reply.Dashboards[0].Label != "Gateway" {
+			t.Fatalf("wrong administrator balance: %+v", reply)
 		}
 	}
 	if calls.Load() != 1 {

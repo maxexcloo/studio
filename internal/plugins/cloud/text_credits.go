@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -40,20 +41,39 @@ type creditAmount struct {
 
 type textCredit struct {
 	Provider  string         `json:"provider"`
+	Label     string         `json:"label"`
 	Dashboard string         `json:"dashboardUrl,omitempty"`
 	Amounts   []creditAmount `json:"amounts,omitempty"`
 	Reason    string         `json:"reason,omitempty"`
 }
 
-type creditCache struct {
-	providers []creditProvider
-	mu        sync.Mutex
-	until     time.Time
-	result    []textCredit
+// dashboard links an administrator to a provider's own usage page, such as the gateway's.
+type dashboard struct {
+	Label string `yaml:"label" json:"label"`
+	URL   string `yaml:"url" json:"url"`
 }
 
-func newCreditCache(sources []creditSource) (*creditCache, error) {
-	c := &creditCache{}
+type creditCache struct {
+	dashboards []dashboard
+	providers  []creditProvider
+	mu         sync.Mutex
+	until      time.Time
+	result     []textCredit
+}
+
+var creditLabels = map[string]string{"deepseek": "DeepSeek", "refuseless": "Refuseless"}
+
+func newCreditCache(sources []creditSource, dashboards []dashboard) (*creditCache, error) {
+	c := &creditCache{dashboards: []dashboard{}}
+	for _, d := range dashboards {
+		if strings.TrimSpace(d.Label) == "" {
+			return nil, fmt.Errorf("dashboards.label is required")
+		}
+		if _, err := remote.New(d.URL, "", time.Second); err != nil {
+			return nil, fmt.Errorf("dashboards.url: %w", err)
+		}
+		c.dashboards = append(c.dashboards, d)
+	}
 	for _, src := range sources {
 		if !slices.Contains([]string{"deepseek", "refuseless"}, src.Kind) {
 			return nil, fmt.Errorf("text-credits kind must be deepseek or refuseless")
@@ -81,7 +101,10 @@ func (c *creditCache) serve(w http.ResponseWriter, r *http.Request, a store.Acco
 		plugin.Problem(w, 403, "Administrator access required")
 		return
 	}
-	plugin.JSON(w, 200, c.read(r.Context()))
+	plugin.JSON(w, 200, struct {
+		Providers  []textCredit `json:"providers"`
+		Dashboards []dashboard  `json:"dashboards"`
+	}{c.read(r.Context()), c.dashboards})
 }
 
 func (c *creditCache) read(ctx context.Context) []textCredit {
@@ -103,7 +126,7 @@ func (c *creditCache) read(ctx context.Context) []textCredit {
 }
 
 func (p creditProvider) balance(ctx context.Context) textCredit {
-	out := textCredit{Provider: p.source.Kind, Dashboard: p.source.Dashboard}
+	out := textCredit{Provider: p.source.Kind, Label: creditLabels[p.source.Kind], Dashboard: p.source.Dashboard}
 	if p.source.Kind == "deepseek" {
 		var reply struct {
 			Available *bool `json:"is_available"`
