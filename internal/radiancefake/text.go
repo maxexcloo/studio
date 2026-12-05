@@ -1,0 +1,234 @@
+package radiancefake
+
+import (
+	"encoding/json"
+	"hash/fnv"
+	"maps"
+	"math"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"unicode"
+)
+
+type adapterCatalogue struct {
+	mu    sync.Mutex
+	names map[string]bool
+}
+
+func (a *adapterCatalogue) list(w http.ResponseWriter, r *http.Request) {
+	if model := r.URL.Query().Get("model"); model != "" && model != ImageModel {
+		problem(w, http.StatusNotFound, "unknown image model")
+		return
+	}
+	a.mu.Lock()
+	names := slices.Sorted(maps.Keys(a.names))
+	a.mu.Unlock()
+	data := make([]map[string]string, 0, len(names))
+	for _, name := range names {
+		data = append(data, map[string]string{"id": name, "object": "lora"})
+	}
+	respond(w, http.StatusOK, map[string]any{"object": "list", "data": data})
+}
+
+func (a *adapterCatalogue) validate(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Model string            `json:"model"`
+		LoRAs []json.RawMessage `json:"loras"`
+	}
+	if !decode(w, r, &input) {
+		return
+	}
+	if input.Model != ImageModel {
+		problem(w, http.StatusNotFound, "unknown image model")
+		return
+	}
+	if len(input.LoRAs) == 0 {
+		problem(w, http.StatusBadRequest, "expected at least one adapter")
+		return
+	}
+	for _, raw := range input.LoRAs {
+		var name string
+		if json.Unmarshal(raw, &name) != nil {
+			var adapter struct{ Name string }
+			if json.Unmarshal(raw, &adapter) != nil {
+				problem(w, http.StatusBadRequest, "invalid adapter")
+				return
+			}
+			name = adapter.Name
+		}
+		a.mu.Lock()
+		known := a.names[name]
+		a.mu.Unlock()
+		if !known {
+			problem(w, http.StatusNotFound, "unknown fixture adapter")
+			return
+		}
+	}
+	respond(w, http.StatusOK, map[string]string{"model": ImageModel, "compatibility": "compatible"})
+}
+
+func (a *adapterCatalogue) change(w http.ResponseWriter, r *http.Request, load bool) {
+	var input struct {
+		Name string `json:"lora_name"`
+		Path string `json:"lora_path"`
+	}
+	if !decode(w, r, &input) {
+		return
+	}
+	if input.Name == "" || load && input.Path == "" {
+		problem(w, http.StatusBadRequest, "expected an adapter name and load path")
+		return
+	}
+	a.mu.Lock()
+	known := a.names[input.Name]
+	action := "unloaded"
+	if load {
+		a.names[input.Name] = true
+		action = "loaded"
+	} else {
+		delete(a.names, input.Name)
+	}
+	a.mu.Unlock()
+	if !load && !known {
+		problem(w, http.StatusNotFound, "unknown fixture adapter")
+		return
+	}
+	respond(w, http.StatusOK, map[string]string{"action": action, "lora_name": input.Name})
+}
+
+func chat(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Model    string `json:"model"`
+		Stream   bool   `json:"stream"`
+		Messages []struct {
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+		} `json:"messages"`
+		Tools []struct {
+			Function struct {
+				Name string `json:"name"`
+			} `json:"function"`
+		} `json:"tools"`
+	}
+	if !decode(w, r, &input) {
+		return
+	}
+	if input.Model != ChatModel {
+		problem(w, http.StatusNotFound, "unknown chat model")
+		return
+	}
+	if len(input.Messages) == 0 {
+		problem(w, http.StatusBadRequest, "expected at least one message")
+		return
+	}
+	last := input.Messages[len(input.Messages)-1]
+	var content string
+	isText := json.Unmarshal(last.Content, &content) == nil
+	parts := []string{"A deterministic ", "Studio fixture reply."}
+	if !isText {
+		parts = []string{"A small synthetic landscape with a bright foreground."}
+	}
+	tool := false
+	if last.Role == "user" && content == "fixture:tool" {
+		for _, definition := range input.Tools {
+			tool = tool || definition.Function.Name == "search_media"
+		}
+	}
+	call := map[string]any{
+		"id": "call_fixture", "type": "function",
+		"function": map[string]string{"name": "search_media", "arguments": `{"query":"fixture"}`},
+	}
+	finish := "stop"
+	if tool {
+		finish = "tool_calls"
+	}
+	if !input.Stream {
+		msg := map[string]any{"role": "assistant", "content": strings.Join(parts, "")}
+		if tool {
+			msg["content"], msg["tool_calls"] = nil, []any{call}
+		}
+		respond(w, http.StatusOK, map[string]any{
+			"id": "chatcmpl_fixture", "object": "chat.completion", "model": ChatModel,
+			"choices": []any{map[string]any{"index": 0, "message": msg, "finish_reason": finish}},
+		})
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	chunk := func(delta map[string]any, reason any) error {
+		return event(w, "", map[string]any{
+			"id": "chatcmpl_fixture", "object": "chat.completion.chunk", "model": ChatModel,
+			"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": reason}},
+		})
+	}
+	if tool {
+		call["index"] = 0
+		if err := chunk(map[string]any{"tool_calls": []any{call}}, nil); err != nil {
+			return
+		}
+	} else {
+		for _, part := range parts {
+			if err := chunk(map[string]any{"content": part}, nil); err != nil {
+				return
+			}
+		}
+	}
+	if chunk(map[string]any{}, finish) == nil {
+		done(w)
+	}
+}
+
+func embeddings(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Model string          `json:"model"`
+		Input json.RawMessage `json:"input"`
+	}
+	if !decode(w, r, &input) {
+		return
+	}
+	if input.Model != EmbedModel {
+		problem(w, http.StatusNotFound, "unknown embedding model")
+		return
+	}
+	var texts []string
+	if json.Unmarshal(input.Input, &texts) != nil {
+		var text string
+		if json.Unmarshal(input.Input, &text) == nil {
+			texts = []string{text}
+		}
+	}
+	if len(texts) == 0 || len(texts) > 256 {
+		problem(w, http.StatusBadRequest, "expected 1–256 texts")
+		return
+	}
+	data := make([]map[string]any, len(texts))
+	for i, text := range texts {
+		data[i] = map[string]any{"index": i, "object": "embedding", "embedding": vector(text)}
+	}
+	respond(w, http.StatusOK, map[string]any{"object": "list", "model": EmbedModel, "data": data})
+}
+
+func vector(text string) []float64 {
+	words := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r)
+	})
+	if len(words) == 0 {
+		words = []string{text}
+	}
+	values := make([]float64, 32)
+	for _, word := range words {
+		hasher := fnv.New32a()
+		_, _ = hasher.Write([]byte(word))
+		values[hasher.Sum32()%uint32(len(values))]++
+	}
+	var norm float64
+	for _, value := range values {
+		norm += value * value
+	}
+	norm = math.Sqrt(norm)
+	for i := range values {
+		values[i] /= norm
+	}
+	return values
+}

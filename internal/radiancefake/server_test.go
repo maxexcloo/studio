@@ -1,0 +1,141 @@
+package radiancefake_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/radiancefake"
+)
+
+func TestFakeRadianceMediaProtocol(t *testing.T) {
+	server := httptest.NewServer(radiancefake.New())
+	defer server.Close()
+	client := radiance.New(server.URL, "local-fixture")
+	ctx := t.Context()
+
+	catalogue, err := client.Models(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var models struct {
+		Data []struct {
+			ID           string
+			Capabilities map[string]bool
+		}
+	}
+	if err := json.Unmarshal(catalogue, &models); err != nil || len(models.Data) != 4 || !models.Data[3].Capabilities["embedding"] {
+		t.Fatalf("catalogue: %s %v", catalogue, err)
+	}
+	for _, route := range []struct{ path, prefix string }{{"generations", "image_generation"}, {"edits", "image_edit"}} {
+		body := fmt.Appendf(nil, `{"model":%q,"stream":true,"n":2,"partial_images":1,"seed":23}`, radiancefake.ImageModel)
+		var events []radiance.Image
+		err := client.Images(ctx, route.path, body, func(image radiance.Image) error {
+			events = append(events, image)
+			return nil
+		})
+		if err != nil || len(events) != 4 {
+			t.Fatalf("%s events: %d %v", route.path, len(events), err)
+		}
+		for i, image := range events {
+			if image.Index != i/2 || image.Base64 == "" || image.Size != "64x48" {
+				t.Fatalf("image event: %+v", image)
+			}
+			if i%2 == 0 && (image.Type != route.prefix+".partial_image" || image.Step != 1) {
+				t.Fatalf("preview event: %+v", image)
+			}
+			if i%2 == 1 && (image.Type != route.prefix+".completed" || image.Seed == nil || *image.Seed != uint64(23+i/2)) {
+				t.Fatalf("completed event: %+v", image)
+			}
+		}
+	}
+
+	video, err := client.StartVideo(ctx, fmt.Appendf(nil, `{"model":%q}`, radiancefake.VideoModel))
+	if err != nil || video.Status != "queued" {
+		t.Fatalf("video: %+v %v", video, err)
+	}
+	if _, err := client.VideoContent(ctx, video.ID); err == nil {
+		t.Fatal("unfinished fake video served content")
+	}
+	for _, status := range []string{"in_progress", "completed"} {
+		got, err := client.Video(ctx, video.ID)
+		if err != nil || got.Status != status {
+			t.Fatalf("wanted %s, video: %+v %v", status, got, err)
+		}
+	}
+	content, err := client.VideoContent(ctx, video.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := io.ReadAll(content)
+	content.Close()
+	if err != nil || !bytes.Contains(file, []byte("ftyp")) {
+		t.Fatalf("video content is not MP4: %v", err)
+	}
+	if err := client.CancelVideo(ctx, video.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.Video(ctx, video.ID)
+	var missing *radiance.HTTPError
+	if !errors.As(err, &missing) || missing.Status != http.StatusNotFound {
+		t.Fatalf("cancelled video should be gone: %v", err)
+	}
+}
+
+func TestFakeRadianceTextProtocol(t *testing.T) {
+	server := httptest.NewServer(radiancefake.New())
+	defer server.Close()
+	client := radiance.New(server.URL, "local-fixture")
+	ctx := t.Context()
+
+	const extra = "extra-fixture"
+	if _, err := client.SetAdapter(ctx, extra, "/fixture/never-read.safetensors", true); err != nil {
+		t.Fatal(err)
+	}
+	loras, err := client.LoRAs(ctx, radiancefake.ImageModel)
+	if err != nil || !bytes.Contains(loras, []byte(radiancefake.Adapter)) || !bytes.Contains(loras, []byte(extra)) {
+		t.Fatalf("LoRAs: %s %v", loras, err)
+	}
+	validation, err := client.ValidateLoRAs(ctx, fmt.Appendf(nil, `{"model":%q,"loras":[%q,{"name":%q,"strength":0.7}]}`, radiancefake.ImageModel, radiancefake.Adapter, extra))
+	if err != nil || !bytes.Contains(validation, []byte(`"compatibility":"compatible"`)) {
+		t.Fatalf("adapter validation: %s %v", validation, err)
+	}
+	if _, err := client.SetAdapter(ctx, extra, "", false); err != nil {
+		t.Fatal(err)
+	}
+	loras, err = client.LoRAs(ctx, radiancefake.ImageModel)
+	if err != nil || bytes.Contains(loras, []byte(extra)) {
+		t.Fatalf("LoRAs after unload: %s %v", loras, err)
+	}
+
+	var stream strings.Builder
+	reply, err := client.Chat(ctx, radiancefake.ChatModel, []radiance.ChatMessage{{Role: "user", Content: "Hello"}}, nil,
+		func(delta string) { stream.WriteString(delta) })
+	if err != nil || reply.Content != stream.String() || reply.Content == "" {
+		t.Fatalf("chat: %+v %v", reply, err)
+	}
+	tools := []radiance.ChatTool{{Type: "function", Function: radiance.ToolDefinition{
+		Name: "search_media", Parameters: json.RawMessage(`{"type":"object"}`),
+	}}}
+	reply, err = client.Chat(ctx, radiancefake.ChatModel, []radiance.ChatMessage{{Role: "user", Content: "fixture:tool"}}, tools, nil)
+	if err != nil || len(reply.Calls) != 1 || reply.Calls[0].Function.Name != "search_media" {
+		t.Fatalf("tool call: %+v %v", reply, err)
+	}
+	caption, err := client.Caption(ctx, radiancefake.ChatModel, "data:image/png;base64,aW1hZ2U=")
+	if err != nil || !strings.Contains(caption, "synthetic landscape") {
+		t.Fatalf("caption: %s %v", caption, err)
+	}
+
+	vectors, err := client.Embed(ctx, radiancefake.EmbedModel, []string{"a flowering gum", "a flowering gum", "rail tunnel"})
+	if err != nil || len(vectors) != 3 || !slices.Equal(vectors[0], vectors[1]) || slices.Equal(vectors[0], vectors[2]) {
+		t.Fatalf("embeddings: %+v %v", vectors, err)
+	}
+}

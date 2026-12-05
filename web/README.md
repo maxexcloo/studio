@@ -24,3 +24,7 @@ Run `go generate ./web` from the repository root after changing a Go handler or 
 When the user opts in, read `GET /api/push/key` and use its public key with `PushManager.subscribe` as the application server key. Send the browser's subscription JSON, a stable device ID and a label to `POST /api/push/subscriptions`. Use `PUT /api/settings/notifications` to opt into individual notification kinds. To remove a device, call `DELETE /api/push/subscriptions/{id}` and unsubscribe it in the browser.
 
 In the service worker's `push` handler, read the `PushNotification` payload. The deep link and optional thumbnail URL are relative to the Studio origin. Use `notificationclick` to open the deep link in the installed app. Studio attempts Push delivery only when the account has no active SSE stream.
+
+## Radiance Fixtures
+
+Run `go run ./cmd/fake-radiance` and point the Studio test configuration's `radiance.url` to `http://127.0.0.1:8090`. Use a disposable value for the configured API key environment variable. The fixture serves prebuilt images and videos and deterministic chat and embedding responses without a model or GPU.
