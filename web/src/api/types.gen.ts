@@ -809,7 +809,7 @@ export interface StudioRoutes {
     query: { "model"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: JSONValue;
+    response: { "data": Array<Record<string, JSONValue> | null> | null; "object": string; };
     transport: "json";
   };
   "GET /api/plugins/library/loras/info": {

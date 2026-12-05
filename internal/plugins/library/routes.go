@@ -168,12 +168,48 @@ func (l library) loras(w http.ResponseWriter, r *http.Request, a store.Account) 
 	if !l.canUseLoras(w, r.Context(), a, model) {
 		return
 	}
-	result, err := l.Radiance.LoRAs(r.Context(), model)
+	ctx := r.Context()
+	result, err := l.Radiance.LoRAs(ctx, model)
 	if err != nil {
 		upstream(w, err)
 		return
 	}
-	plugin.JSON(w, 200, result)
+	var list struct {
+		Object string                       `json:"object"`
+		Data   []map[string]json.RawMessage `json:"data"`
+	}
+	if !respond(w, json.Unmarshal(result, &list)) {
+		return
+	}
+	// Each adapter carries the base model family its catalogue entry names, where one does.
+	families := map[string]string{}
+	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT id,data->>'family' FROM library_items WHERE owner_id=0 AND kind='loras'
+			AND data->>'family'<>'' AND (uncensored=0 OR ?)`, a.Access.Features["uncensoredModels"])
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, family string
+			if err := rows.Scan(&id, &family); err != nil {
+				return err
+			}
+			families[id] = family
+		}
+		return rows.Err()
+	})
+	if !respond(w, err) {
+		return
+	}
+	for _, adapter := range list.Data {
+		var id string
+		_ = json.Unmarshal(adapter["id"], &id)
+		if family, ok := families[id]; ok {
+			adapter["family"], _ = json.Marshal(family)
+		}
+	}
+	plugin.JSON(w, 200, list)
 }
 
 func (l library) validateLoras(w http.ResponseWriter, r *http.Request, a store.Account) {
