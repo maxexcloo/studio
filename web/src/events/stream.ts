@@ -73,7 +73,8 @@ export function openStream({ fetch, lifecycle, receive, url }: StreamOptions) {
 
   async function read(current: AbortController, body: ReadableStream<Uint8Array>) {
     const parse = createParser((message) => {
-      if (message.id !== undefined) lastEventId = message.id;
+      // `reset` carries no ID; keeping the last real one lets the next reconnect resume.
+      if (message.id) lastEventId = message.id;
       receive({ payload: JSON.parse(message.data), type: message.event } as StudioEvent);
     });
     const decoder = new TextDecoder();
