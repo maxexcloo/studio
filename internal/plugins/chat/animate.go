@@ -2,7 +2,6 @@ package chat
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -10,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -40,13 +40,18 @@ type AnimateInput struct {
 
 type motionDraft struct {
 	ID     int64  `json:"id"`
-	Prompt string `json:"prompt"`
+	Prompt string `json:"prompt,omitempty"`
+	// Error says why Studio couldn't write or queue this item; the others still run.
+	Error string `json:"error,omitempty"`
 }
 
 type animateResult struct {
 	Prompts []motionDraft `json:"prompts"`
 	Jobs    []store.Job   `json:"jobs"`
 }
+
+// motionWriters bounds how many motion prompts one request writes at once.
+const motionWriters = 4
 
 type animateBrief struct {
 	theme       string
@@ -79,10 +84,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		}
 		brief.theme = "Custom: the person's instruction decides what happens. Make it happen with what is in the frame, and build the beats, camera and any sound around it without changing it. Bring in only what the instruction names, entering naturally (from out of frame, through a door) rather than appearing from nowhere.\nInstruction: " + input.Instruction
 	} else {
-		if !s.Enabled("library") {
-			return brief, library.ErrStyle
-		}
-		style, err := library.FindStyle(ctx, s.Store, a, "animate", theme)
+		style, err := s.style(ctx, a, "animate", theme)
 		if err != nil {
 			return brief, err
 		}
@@ -98,10 +100,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		if slices.Contains(input.Modifiers[:i], id) {
 			continue
 		}
-		if !s.Enabled("library") {
-			return brief, library.ErrStyle
-		}
-		style, err := library.FindStyle(ctx, s.Store, a, "animate", id)
+		style, err := s.style(ctx, a, "animate", id)
 		if err != nil {
 			return brief, err
 		}
@@ -225,21 +224,35 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			return result, err
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
-	defer cancel()
-	for _, item := range items {
-		prompt := input.Prompt
-		if prompt == "" {
-			if prompt, err = s.writeMotion(ctx, brief, input.GenerationModel, item); err != nil {
-				return result, err
-			}
+	result.Prompts = make([]motionDraft, len(items))
+	slots := make(chan struct{}, motionWriters)
+	var wg sync.WaitGroup
+	for i, item := range items {
+		result.Prompts[i] = motionDraft{ID: item.ID, Prompt: input.Prompt}
+		if input.Prompt != "" {
+			continue
 		}
-		result.Prompts = append(result.Prompts, motionDraft{item.ID, prompt})
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			itemCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
+			defer cancel()
+			prompt, err := s.writeMotion(itemCtx, brief, input.GenerationModel, item)
+			if err != nil {
+				result.Prompts[i].Error = "Studio couldn't write this motion prompt"
+				return
+			}
+			result.Prompts[i].Prompt = prompt
+		})
 	}
+	wg.Wait()
 	if !run {
 		return result, nil
 	}
 	for i, item := range items {
+		if result.Prompts[i].Error != "" {
+			continue
+		}
 		params := map[string]json.RawMessage{}
 		for key, value := range input.Settings {
 			params[key] = value
@@ -248,21 +261,26 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		if input.Seconds > 0 {
 			params["seconds"], _ = json.Marshal(strconv.FormatFloat(input.Seconds, 'f', -1, 64))
 		}
-		if item.Kind == "image" {
-			params["referenceIds"], _ = json.Marshal([]int64{item.ID})
-		} else {
-			frame, err := s.Media.Frame(ctx, item, max(0, item.Duration-0.05))
-			if err != nil || len(frame) == 0 {
-				return result, fmt.Errorf("%w: Studio could not read the clip's last frame", errInput)
+		source := item.ID
+		if item.Kind == "video" {
+			// The clip is extended from its real last frame, kept in the gallery as its reference.
+			frame, err := s.Media.SaveFrame(ctx, item, -0.1)
+			if err != nil {
+				result.Prompts[i].Error = "Studio couldn't read the clip's last frame"
+				continue
 			}
-			params["input_reference"], _ = json.Marshal(map[string]string{"image_url": "data:image/webp;base64," + base64.StdEncoding.EncodeToString(frame)})
+			source = frame.ID
 		}
+		params["referenceIds"], _ = json.Marshal([]int64{source})
 		request, err := json.Marshal(params)
 		if err != nil {
 			return result, err
 		}
 		result.Jobs = append(result.Jobs, store.Job{Kind: "video", Model: input.GenerationModel,
 			Request: request, ParentID: &item.ID})
+	}
+	if len(result.Jobs) == 0 {
+		return result, nil
 	}
 	if err := s.Queue.AdmitBatch(ctx, a, result.Jobs, nil); err != nil {
 		return result, err
