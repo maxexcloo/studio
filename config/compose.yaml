@@ -49,12 +49,16 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     environment:
-      STUDIO_CONFIG: /etc/studio/studio.yaml
       RADIANCE_API_KEY: ${RADIANCE_API_KEY:?set RADIANCE_API_KEY in .env}
       STUDIO_OIDC_CLIENT_SECRET:
     configs:
       - source: studio
         target: /etc/studio/studio.yaml
+    command: --config /etc/studio/studio.yaml
+    healthcheck:
+      test: ["CMD", "/studio", "--config", "/etc/studio/studio.yaml", "healthcheck"]
+      interval: 15s
+      timeout: 4s
     depends_on:
       - radiance
     ports:

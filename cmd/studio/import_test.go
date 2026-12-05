@@ -33,7 +33,7 @@ func TestImportLegacyFixture(t *testing.T) {
 	}
 	source.Close()
 	var out, progress bytes.Buffer
-	if err := importLegacy(ctx, []string{"--from", from, "--dry-run"}, &out, &progress); err != nil {
+	if err := importLegacy(ctx, "", []string{"--from", from, "--dry-run"}, &out, &progress); err != nil {
 		t.Fatal(err)
 	}
 	want := `Dry run: 2 accounts, 1 groups, 2 media, 2 skipped, 1 verdicts, 1 saved views, 1 lineage links, 3 history records
@@ -56,7 +56,6 @@ Info:
 	if err := os.WriteFile(config, []byte(fmt.Sprintf("data-dir: %q\n", to)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("STUDIO_CONFIG", config)
 	bin := t.TempDir()
 	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte("#!/bin/sh\nfor path do :; done\nprintf 'test derivative' > \"$path\"\n"), 0o700); err != nil {
 		t.Fatal(err)
@@ -65,7 +64,7 @@ Info:
 	run := func() {
 		t.Helper()
 		out.Reset()
-		if err := importLegacy(ctx, []string{"--from", from}, &out, &progress); err != nil {
+		if err := importLegacy(ctx, config, []string{"--from", from}, &out, &progress); err != nil {
 			t.Fatal(err)
 		}
 		if strings.TrimSpace(out.String()) != strings.Replace(want, "Dry run", "Import", 1) {

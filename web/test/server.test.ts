@@ -84,18 +84,16 @@ beforeAll(async () => {
   );
   await chmod(join(dir, "ffmpeg"), 0o700);
   const config = [
-    `listen: "127.0.0.1:${port}"`,
-    `public-url: ${origin}`,
+    `server: { host: "127.0.0.1", port: ${port}, public-url: "${origin}" }`,
     `data-dir: ${join(dir, "data")}`,
     "auth: { mode: single-user }",
     `radiance: { url: "http://127.0.0.1:${radiancePort}", api-key-env: RADIANCE_API_KEY }`,
   ].join("\n");
   await writeFile(join(dir, "studio.yaml"), config);
-  studio = spawn(binary, [], {
+  studio = spawn(binary, ["--config", join(dir, "studio.yaml")], {
     env: {
       PATH: `${dir}${delimiter}${process.env.PATH}`,
       RADIANCE_API_KEY: "fixture-key",
-      STUDIO_CONFIG: join(dir, "studio.yaml"),
     },
     stdio: ["ignore", "inherit", "inherit"],
   });

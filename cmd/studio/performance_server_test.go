@@ -21,15 +21,17 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func loopbackAddress(t testing.TB) string {
+func loopbackServer(t testing.TB) config.Server {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	address := listener.Addr().String()
+	port := listener.Addr().(*net.TCPAddr).Port
 	listener.Close()
-	return address
+	server := config.Server{Host: "127.0.0.1", Port: port}
+	server.PublicURL = "http://" + server.Address()
+	return server
 }
 
 func ready(ctx context.Context, address string) error {
@@ -66,8 +68,10 @@ func coldStarts(t *testing.T, data perfDatabase) {
 	samples := make([]time.Duration, 0, starts)
 	configPath := filepath.Join(t.TempDir(), "studio.yaml")
 	for range starts {
-		addr := loopbackAddress(t)
-		raw, err := yaml.Marshal(map[string]any{"listen": addr, "public-url": "http://" + addr, "data-dir": data.dir,
+		server := loopbackServer(t)
+		addr := server.Address()
+		raw, err := yaml.Marshal(map[string]any{"data-dir": data.dir,
+			"server":   map[string]any{"host": server.Host, "port": server.Port, "public-url": server.PublicURL},
 			"auth":     map[string]string{"mode": "single-user"},
 			"radiance": map[string]string{"url": "http://127.0.0.1:1", "api-key-env": "STUDIO_PERF_PROVIDER"}})
 		if err != nil {
@@ -76,8 +80,8 @@ func coldStarts(t *testing.T, data perfDatabase) {
 		if err = os.WriteFile(configPath, raw, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		command := exec.Command(binary)
-		command.Env = append(os.Environ(), "STUDIO_CONFIG="+configPath, "STUDIO_PERF_PROVIDER=fixture")
+		command := exec.Command(binary, "--config", configPath)
+		command.Env = append(os.Environ(), "STUDIO_PERF_PROVIDER=fixture")
 		start := time.Now()
 		if err := command.Start(); err != nil {
 			t.Fatal(err)
@@ -105,14 +109,13 @@ func coldStarts(t *testing.T, data perfDatabase) {
 func idlePerformance(t *testing.T, data perfDatabase) {
 	ctx := t.Context()
 	cfg := config.Config{
-		Listen: loopbackAddress(t), DataDir: data.dir, Auth: config.Auth{Mode: "single-user"},
+		Server: loopbackServer(t), DataDir: data.dir, Auth: config.Auth{Mode: "single-user"},
 		Radiance: config.Radiance{URL: "http://127.0.0.1:1", APIKey: "fixture"},
 		Plugins: map[string]config.Plugin{
 			"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture"}},
 			"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{"fixture-model"}, "image-daily-limit": 20}},
 		},
 	}
-	cfg.PublicURL = "http://" + cfg.Listen
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey)
 	if _, err := plugin.Load(ctx, plugins, cfg.Plugins, plugin.Services{Store: data.db, Radiance: client}, events.New()); err != nil {
 		t.Fatal(err)
@@ -152,7 +155,7 @@ func idlePerformance(t *testing.T, data perfDatabase) {
 		}
 	}()
 	startup, done := context.WithTimeout(ctx, 5*time.Second)
-	err = ready(startup, cfg.Listen)
+	err = ready(startup, cfg.Server.Address())
 	done()
 	if err != nil {
 		t.Fatal(err)

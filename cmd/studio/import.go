@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/legacy"
 )
 
-func importLegacy(ctx context.Context, args []string, out, progress io.Writer) error {
+func importLegacy(ctx context.Context, configPath string, args []string, out, progress io.Writer) error {
 	flags := flag.NewFlagSet("import-legacy", flag.ContinueOnError)
 	flags.SetOutput(progress)
 	from := flags.String("from", "", "legacy data directory")
@@ -24,7 +24,7 @@ func importLegacy(ctx context.Context, args []string, out, progress io.Writer) e
 		return err
 	}
 	if *from == "" || flags.NArg() != 0 {
-		return fmt.Errorf("usage: studio import-legacy --from <legacy data dir> [--dry-run [--fail-on-mismatch]]")
+		return fmt.Errorf("usage: studio --config <studio.yaml> import-legacy --from <legacy data dir> [--dry-run [--fail-on-mismatch]]")
 	}
 	if *failOnMismatch && !*dry {
 		return fmt.Errorf("--fail-on-mismatch requires --dry-run")
@@ -32,7 +32,7 @@ func importLegacy(ctx context.Context, args []string, out, progress io.Writer) e
 	var target string
 	if !*dry {
 		var err error
-		target, err = config.DataDirectory()
+		target, err = config.DataDirectory(configPath)
 		if err != nil {
 			return err
 		}

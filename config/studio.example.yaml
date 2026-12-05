@@ -1,10 +1,23 @@
-# Set STUDIO_CONFIG to the path of your copy of this file.
-listen: "0.0.0.0:8787"
-public-url: http://localhost:8787
+# Studio's configuration: the server, its data, sign-in, Radiance and the compiled-in
+# plugins. Each secret is named by an *-env key and read from that environment variable,
+# never written here.
+#
+#   RADIANCE_API_KEY=x studio --config studio.yaml --check
+#
+# parses and validates it and serves nothing (the named variables have to be set).
+#
+#   studio --config studio.yaml
+#
+# serves Studio. Commented blocks are optional; uncomment one to use it.
+server:
+  host: "0.0.0.0"
+  port: 8787
+  # The origin browsers use. For OIDC, use HTTPS.
+  public-url: http://localhost:8787
 data-dir: /data
 
 auth:
-  # Use single-user only on a trusted local interface. For OIDC, use an HTTPS public-url.
+  # Use single-user only on a trusted local interface.
   mode: single-user
   # issuer: https://login.example.org
   # admin-subject: the trusted OIDC subject that can bootstrap the first administrator
