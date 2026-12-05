@@ -207,7 +207,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     )
       void older.fetchNextPage();
   }, [shownIndex, listing.items.length, older.hasNextPage, older.isFetching]);
-  const dock = !selecting && route !== "sets" && (
+  const dock = !selecting && route !== "sets" && route !== "review" && (
     <ComposerDock
       compose={Boolean(state.compose)}
       shared={state.shared ?? ""}
