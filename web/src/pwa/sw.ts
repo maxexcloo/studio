@@ -65,9 +65,13 @@ sw.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = new URL(String(event.notification.data), sw.location.origin).href;
   const open = async () => {
+    // Only a window this worker controls can be navigated; otherwise open a new one.
     const [client] = await sw.clients.matchAll({ includeUncontrolled: true, type: "window" });
-    if (client) await (await client.focus()).navigate(url);
-    else await sw.clients.openWindow(url);
+    const opened = await client
+      ?.focus()
+      .then((focused) => focused.navigate(url))
+      .catch(() => null);
+    if (!opened) await sw.clients.openWindow(url);
     await updateBadge();
   };
   event.waitUntil(open());
