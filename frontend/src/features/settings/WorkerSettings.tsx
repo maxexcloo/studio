@@ -1,60 +1,89 @@
-import { Stack } from "@mantine/core";
-import { useIsFetching, useQueryClient } from "@tanstack/react-query";
+import { Stack, Switch, Text } from "@mantine/core";
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { api, keys, queries, settingsKeys, settingsQueries } from "studio-web";
+import type { StoreQueueState } from "studio-web/types";
 
+import { plural } from "../../../shared/plural";
 import { icons } from "../../ui/icons";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
-import { textCreditsQuery } from "../runtime/CloudCredits";
-import { runtimeStatusQuery } from "../runtime/placement";
-import { runtimeQueueQuery } from "../runtime/queries";
-import { RuntimePanel } from "../runtime/RuntimePanel";
-import { servicesStatusQuery } from "../runtime/ServiceHealth";
+import { SettingGroup, SettingRow } from "../../ui/SettingRows";
+import { usePlugin } from "../auth/AccountGate";
+import { ServiceHealthSummary } from "../runtime/ServiceHealth";
+import { CloudCredits } from "./CloudCredits";
+import { useSave } from "./useSave";
+import { WorkerModels } from "./WorkerModels";
 
-const workerQueries = [
-  servicesStatusQuery.queryKey,
-  runtimeStatusQuery.queryKey,
-  runtimeQueueQuery.queryKey,
-  textCreditsQuery.queryKey,
+const workerKeys = [
+  keys.models,
+  keys.queue,
+  keys.services,
+  settingsKeys.maintenance,
+  ["plugin", "cloud", "text-credits"],
 ];
-export function WorkerSettings({
-  heading,
-  onOpenUnfinished,
-}: {
-  heading: ReactNode;
-  onOpenUnfinished: () => void;
-}) {
+
+/**
+ * Settings › Workers: what Radiance serves and how, the shared queue and cloud credits. Job and
+ * model events keep them current; Refresh reads them again, such as after Radiance loads a model.
+ */
+export function WorkerSettings({ heading }: { heading: ReactNode }) {
   const client = useQueryClient();
+  const cloud = usePlugin("cloud");
+  const queue = useQuery(queries.queue()).data;
+  const unfinished = useQuery(settingsQueries.maintenance()).data?.unfinished;
   const refreshing =
     useIsFetching({
-      predicate: (query) => workerQueries.some((key) => key[0] === query.queryKey[0]),
+      predicate: (query) =>
+        workerKeys.some((key) => key.every((part, i) => query.queryKey[i] === part)),
     }) > 0;
+  const hold = useSave<StoreQueueState, boolean>({
+    queryKey: keys.queue,
+    run: (paused) => api.request("PUT /api/admin/queue", { body: { paused } }),
+    apply: (state, held) => ({ ...state, held }),
+  });
   return (
     <Stack gap="md">
       <SectionHeader heading={heading}>
         <SectionToolbar
           label="Workers"
           actions={
-            <>
-              <ToolbarAction
-                label="Unfinished Items"
-                icon={icons.unfinished}
-                variant="default"
-                onClick={onOpenUnfinished}
-              />
-              <ToolbarAction
-                label="Refresh"
-                icon={icons.refresh}
-                variant="default"
-                disabled={refreshing}
-                onClick={() =>
-                  workerQueries.forEach((queryKey) => void client.refetchQueries({ queryKey }))
-                }
-              />
-            </>
+            <ToolbarAction
+              label="Refresh"
+              icon={icons.refresh}
+              variant="default"
+              disabled={refreshing}
+              onClick={() =>
+                workerKeys.forEach((queryKey) => void client.refetchQueries({ queryKey }))
+              }
+            />
           }
         />
       </SectionHeader>
-      <RuntimePanel />
+      {/* Groups run A–Z. */}
+      {cloud && <CloudCredits />}
+      <WorkerModels />
+      <SettingGroup title="Queue">
+        <SettingRow
+          label="Hold Queue"
+          description="Hold new work for every account; running work finishes and accepted work waits."
+        >
+          <Switch
+            aria-label="Hold Queue"
+            checked={!!queue?.held}
+            disabled={!queue}
+            onChange={(event) => hold.mutate(event.currentTarget.checked)}
+          />
+        </SettingRow>
+        <SettingRow
+          label="Unfinished Items"
+          description="Work waiting or running for every account. Each account stops, retries or clears its own in the queue."
+        >
+          {unfinished !== undefined && <Text size="sm">{plural(unfinished, "item")}</Text>}
+        </SettingRow>
+      </SettingGroup>
+      <SettingGroup title="Services">
+        <ServiceHealthSummary />
+      </SettingGroup>
     </Stack>
   );
 }

@@ -1,65 +1,43 @@
 import { Button, Select } from "@mantine/core";
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { api, queries, settingsQueries } from "studio-web";
 
-import { api, post } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { compareNames } from "../../ui/DataTable";
 import { SettingRow } from "../../ui/SettingRows";
 import { useMultiUser } from "../auth/AccountGate";
-import { galleryKey } from "../gallery/queries";
-import { queueQuery } from "../generation/Queue";
-import { accountAdminQuery } from "./accounts";
-
-const failedItemsQuery = queryOptions({
-  queryKey: ["gallery-error-counts"],
-  queryFn: () =>
-    api<{ total: number; owners: Record<string, number> }>("/api/gallery/errors/counts"),
-});
 
 /**
  * Settings › Studio › Delete Failed Items: removes failed and cancelled items, which the gallery
  * hides, for one account or every account in a multi-user Studio. An account deletes its own
- * failed items in the gallery, through its Failed quick select.
+ * failed items in the gallery, through its Failed quick select. `queue.cleared` refreshes counts.
  */
 export function DeleteFailedItems() {
-  const client = useQueryClient();
   const multiUser = useMultiUser();
-  const accounts = useQuery({ ...accountAdminQuery, enabled: multiUser });
-  const { data: counts, refetch: refreshCounts } = useQuery({
-    ...failedItemsQuery,
-    enabled: multiUser,
-  });
+  const accounts = useQuery({ ...queries.admin(), enabled: multiUser }).data?.accounts ?? [];
+  const counts = useQuery(settingsQueries.failed()).data;
   const [owner, setOwner] = useState("all");
   const [confirming, setConfirming] = useState(false);
+  const countOf = (id: string) =>
+    id === "all"
+      ? counts?.total
+      : (counts?.owners?.find((entry) => String(entry.accountId) === id)?.count ?? 0);
   const owners = [
     { value: "all", label: "All Accounts" },
-    ...(accounts.data?.accounts || [])
-      .map((entry) => ({ value: entry.id, label: entry.username }))
+    ...accounts
+      .map((account) => ({ value: String(account.id), label: account.name }))
       .sort((a, b) => compareNames(a.label, b.label)),
   ];
-  const options = owners.map(({ value, label }) => {
-    if (!counts) return { value, label };
-    const count = value === "all" ? counts.total : (counts.owners[value] ?? 0);
-    return { value, label: `${label} (${count.toLocaleString()})` };
-  });
   const whose = !multiUser
     ? "all"
     : owner === "all"
       ? "every account's"
       : `${owners.find((entry) => entry.value === owner)?.label}'s`;
   const remove = useMutation({
-    mutationFn: () => post("/api/gallery/errors/clear", multiUser ? { owner } : undefined),
-    onSuccess: () => {
-      for (const queryKey of [
-        galleryKey,
-        ["gallery-filters"],
-        queueQuery.queryKey,
-        failedItemsQuery.queryKey,
-      ])
-        void client.invalidateQueries({ queryKey });
-      setConfirming(false);
-    },
+    mutationFn: () =>
+      api.request("DELETE /api/admin/failed", { query: owner === "all" ? {} : { owner } }),
+    onSuccess: () => setConfirming(false),
   });
   return (
     <SettingRow
@@ -74,15 +52,23 @@ export function DeleteFailedItems() {
       {multiUser && (
         <Select
           aria-label="Whose Failed Items"
-          data={options}
+          data={owners.map(({ value, label }) => {
+            const count = countOf(value);
+            return { value, label: count === undefined ? label : `${label} (${count})` };
+          })}
           value={owner}
           allowDeselect={false}
           searchable={owners.length > 8}
-          onDropdownOpen={() => void refreshCounts()}
           onChange={(value) => value && setOwner(value)}
         />
       )}
-      <Button size="compact-sm" color="red" variant="light" onClick={() => setConfirming(true)}>
+      <Button
+        size="compact-sm"
+        color="red"
+        variant="light"
+        disabled={!countOf(owner)}
+        onClick={() => setConfirming(true)}
+      >
         Delete
       </Button>
       <ConfirmDialog
