@@ -24,6 +24,8 @@ export type Profile = {
   defaults: Record<string, JSONValue>;
   /** Pictures an image request may carry: an editing model takes up to four. */
   references: number;
+  /** An editing model whose edits repaint only where a mask is painted. */
+  inpaint: boolean;
   /** A video model's start frame and, for a keyframe model, its end frame. */
   frames: { start: boolean; end: boolean };
   /** Reference pictures a video model takes instead of frames (Radiance's ref2va). */
@@ -107,6 +109,7 @@ function useCloudModels(enabled: boolean): Profile[] {
         frames: { end: false, start: false },
         group: "Cloud",
         id: model.id,
+        inpaint: false,
         kind,
         name: modelName(model.id),
         references: 0,
@@ -159,6 +162,7 @@ export function useProfiles() {
           frames: video?.frames ?? { end: false, start: false },
           group,
           id,
+          inpaint: Boolean(capabilities.inpaint),
           kind: capabilities.kind,
           name: record?.name || modelName(id),
           // Studio's queue sends an editing model up to four pictures.

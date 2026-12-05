@@ -12,7 +12,8 @@ import classes from "./MediaZoom.module.css";
 
 type Mode = "Fit" | "Fill" | "Actual Size" | "Custom";
 
-export function useMediaZoom({
+/** `Picture` is the element zoom lays out: a button the viewer taps, or a mask's painting. */
+export function useMediaZoom<Picture extends HTMLElement = HTMLButtonElement>({
   width,
   height,
   disabled = false,
@@ -30,7 +31,7 @@ export function useMediaZoom({
   fitAtTop?: boolean;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
-  const picture = useRef<HTMLButtonElement>(null);
+  const picture = useRef<Picture>(null);
   const transform = useRef<ReactZoomPanPinchRef>(null);
   const percentage = useRef<HTMLSpanElement>(null);
   const modeRef = useRef<Mode>(rest);

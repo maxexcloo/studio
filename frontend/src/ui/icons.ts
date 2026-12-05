@@ -21,6 +21,7 @@ import {
   ClipboardPaste,
   Columns2,
   ContactRound,
+  Contrast,
   Copy,
   CopyCheck,
   CopyPlus,
@@ -234,6 +235,8 @@ export const icons = {
   image: Image,
   /** Bringing something in from elsewhere: Library › Imports and the gallery's Import ▾. */
   import: Import,
+  /** Swapping a mask's painted and unpainted areas. */
+  invert: Contrast,
   /** Keeping something: Dream's Accept. */
   keep: CircleCheck,
   /** Keeping every side of a comparison: its Accept or Accept All. */

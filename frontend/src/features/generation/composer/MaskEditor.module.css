@@ -1,0 +1,45 @@
+/* A fixed stage in the dialog; the phone sheet gives it the height its toolbar leaves. */
+.viewport {
+  position: relative;
+  height: min(55dvh, 600px);
+  min-height: 0;
+  overflow: clip;
+  touch-action: none;
+  user-select: none;
+}
+
+.painting {
+  position: relative;
+}
+
+.painting img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.painting canvas {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0.5;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.painting[data-hand] canvas {
+  cursor: grab;
+}
+
+.sheetBody {
+  display: flex;
+  flex-direction: column;
+}
+
+.sheetBody .viewport {
+  flex: 1;
+  height: auto;
+}
