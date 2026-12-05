@@ -169,10 +169,28 @@ func (s *service) feedPosts(w http.ResponseWriter, r *http.Request, a store.Acco
 }
 
 type availability struct {
-	Subreddit string `json:"subreddit"`
-	Status    string `json:"status"`
-	Similar   string `json:"similar"`
+	Subreddit string         `json:"subreddit"`
+	Status    subredditState `json:"status"`
+	Similar   string         `json:"similar"`
 }
+
+// subredditState is whether a subreddit can be browsed, or why not.
+type subredditState string
+
+const (
+	stateAvailable   subredditState = "available"
+	stateBanned      subredditState = "banned"
+	stateMissing     subredditState = "missing"
+	statePrivate     subredditState = "private"
+	stateQuarantined subredditState = "quarantined"
+	stateRestricted  subredditState = "restricted"
+	// stateRateLimited, stateUnauthorised and stateUnavailable say Reddit turned Studio away, not
+	// the subreddit: too many requests, rejected credentials, or Reddit down or out of reach.
+	stateRateLimited  subredditState = "rate-limited"
+	stateUnauthorised subredditState = "unauthorised"
+	stateUnavailable  subredditState = "unavailable"
+	stateUnknown      subredditState = "unknown"
+)
 
 // statusCache shares what Reddit says about a subreddit between accounts for a while.
 type statusCache struct {
@@ -181,11 +199,11 @@ type statusCache struct {
 }
 
 type statusEntry struct {
-	status string
+	status subredditState
 	until  time.Time
 }
 
-// status reports whether a subreddit can be browsed: available, banned, private, restricted or unknown.
+// status reports whether a subreddit can be browsed, or why not.
 func (s *service) status(w http.ResponseWriter, r *http.Request, a store.Account) {
 	name := strings.ToLower(r.PathValue("name"))
 	if !subredditName.MatchString(name) {
@@ -201,40 +219,19 @@ func (s *service) status(w http.ResponseWriter, r *http.Request, a store.Account
 		return
 	}
 	var about struct {
+		Kind string
 		Data struct {
 			Type string `json:"subreddit_type"`
 		}
 	}
-	state := "unknown"
 	err := s.client.JSON(r.Context(), "GET", "/r/"+name+"/about.json?raw_json=1", nil, &about)
-	var upstream *remote.Error
-	switch {
-	case err == nil:
-		switch about.Data.Type {
-		case "public", "archived", "user", "employees_only":
-			state = "available"
-		case "private":
-			state = "private"
-		case "restricted", "gold_restricted":
-			state = "restricted"
-		}
-	case errors.As(err, &upstream):
-		var reason struct{ Reason string }
-		_ = json.Unmarshal([]byte(upstream.Detail), &reason)
-		switch reason.Reason {
-		case "banned":
-			state = "banned"
-		case "private":
-			state = "private"
-		case "quarantined", "gold_only":
-			state = "restricted"
-		}
-	}
+	state := aboutState(err, about.Kind, about.Data.Type)
 	if r.Context().Err() != nil {
 		return
 	}
 	ttl := 15 * time.Minute
-	if state == "unknown" {
+	switch state {
+	case stateRateLimited, stateUnauthorised, stateUnavailable, stateUnknown:
 		ttl = time.Minute
 	}
 	s.statuses.mu.Lock()
@@ -244,4 +241,49 @@ func (s *service) status(w http.ResponseWriter, r *http.Request, a store.Account
 	s.statuses.entries[name] = statusEntry{state, time.Now().Add(ttl)}
 	s.statuses.mu.Unlock()
 	plugin.JSON(w, 200, availability{name, state, similar})
+}
+
+// aboutState reads a subreddit's about page. Reddit answers a missing subreddit with 404, or
+// with a redirect to search (an empty listing when followed), and a hidden one with its reason.
+func aboutState(err error, kind, subredditType string) subredditState {
+	var upstream *remote.Error
+	switch {
+	case err == nil && kind == "Listing":
+		return stateMissing
+	case err == nil:
+		switch subredditType {
+		case "public", "archived", "user", "employees_only":
+			return stateAvailable
+		case "private":
+			return statePrivate
+		case "restricted", "gold_restricted":
+			return stateRestricted
+		}
+		return stateUnknown
+	case !errors.As(err, &upstream):
+		return stateUnavailable
+	}
+	var reason struct{ Reason string }
+	_ = json.Unmarshal([]byte(upstream.Detail), &reason)
+	switch reason.Reason {
+	case "banned":
+		return stateBanned
+	case "private":
+		return statePrivate
+	case "quarantined":
+		return stateQuarantined
+	case "gold_only":
+		return stateRestricted
+	}
+	switch {
+	case upstream.Status == 404 || upstream.Status >= 300 && upstream.Status < 400:
+		return stateMissing
+	case upstream.Status == 401 || upstream.Status == 403:
+		return stateUnauthorised
+	case upstream.Status == 429:
+		return stateRateLimited
+	case upstream.Status >= 500:
+		return stateUnavailable
+	}
+	return stateUnknown
 }

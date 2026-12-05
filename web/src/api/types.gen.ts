@@ -2454,7 +2454,7 @@ export type RadianceToolDefinition = { "description": string; "name": string; "p
 
 export type RedditAsset = { "height"?: number; "kind": string; "url": string; "width"?: number; };
 
-export type RedditAvailability = { "similar": string; "status": string; "subreddit": string; };
+export type RedditAvailability = { "similar": string; "status": RedditSubredditState; "subreddit": string; };
 
 export type RedditBookmark = { "id": string; "kind": string; "list": string; "savedAt": number; };
 
@@ -2463,6 +2463,8 @@ export type RedditFeed = { "id": string; "name": string; "subreddits": Array<str
 export type RedditFeedInput = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
 
 export type RedditPost = { "author": string; "createdAt": number; "id": string; "media": Array<RedditAsset> | null; "nsfw": boolean; "subreddit": string; "title": string; "url": string; };
+
+export type RedditSubredditState = "available" | "banned" | "missing" | "private" | "quarantined" | "rate-limited" | "restricted" | "unauthorised" | "unavailable" | "unknown";
 
 export type StoreAccess = { "allModels": boolean; "features": Record<string, boolean> | null; "models": Array<string> | null; };
 

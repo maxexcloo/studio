@@ -33,6 +33,22 @@ func TestRedditFeedsAndSubredditStatus(t *testing.T) {
 		case "/r/hidden/about.json":
 			w.WriteHeader(403)
 			io.WriteString(w, `{"reason":"private","error":403}`)
+		case "/r/edgy/about.json":
+			w.WriteHeader(403)
+			io.WriteString(w, `{"reason":"quarantined","quarantine_message":"","error":403}`)
+		case "/r/nowhere/about.json":
+			w.WriteHeader(404)
+			io.WriteString(w, `{"message":"Not Found","error":404}`)
+		case "/r/searched/about.json":
+			io.WriteString(w, `{"kind":"Listing","data":{"children":[]}}`)
+		case "/r/busy/about.json":
+			w.WriteHeader(429)
+			io.WriteString(w, `{"message":"Too Many Requests","error":429}`)
+		case "/r/down/about.json":
+			w.WriteHeader(503)
+		case "/r/blocked/about.json":
+			w.WriteHeader(401)
+			io.WriteString(w, `{"message":"Unauthorized","error":401}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -71,7 +87,8 @@ func TestRedditFeedsAndSubredditStatus(t *testing.T) {
 	request(t, f, "GET", r+"/users/fixture?sort=rising", "", nil, 400).Body.Close()
 	request(t, f, "DELETE", r+"/feeds/plants", "", nil, 204).Body.Close()
 	request(t, f, "GET", r+"/feeds/plants/posts", "", nil, 404).Body.Close()
-	for name, want := range map[string]string{"eucalyptus": "available", "gone": "banned", "hidden": "private"} {
+	for name, want := range map[string]string{"eucalyptus": "available", "gone": "banned", "hidden": "private", "edgy": "quarantined",
+		"nowhere": "missing", "searched": "missing", "busy": "rate-limited", "down": "unavailable", "blocked": "unauthorised"} {
 		for range 2 {
 			status := readJSON[struct{ Status, Similar string }](t, request(t, f, "GET", r+"/subreddits/"+name+"/status", "", nil, 200))
 			if status.Status != want || status.Similar == "" {
