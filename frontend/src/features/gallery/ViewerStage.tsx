@@ -1,6 +1,7 @@
 import { type ReactNode, type Ref, Suspense } from "react";
 
 import { LoadingState } from "../../ui/LoadingState";
+import { SharedMedia } from "../../ui/SharedMedia";
 import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
 import { useSwipe } from "../../ui/useSwipe";
 import { ZoomImage } from "./lazyMedia";
@@ -189,16 +190,18 @@ export function ViewerStage<T extends Picture>({
           {navigation}
           <div ref={strip.ref} className={classes.mediaStrip}>
             <Neighbour item={previous} side="previous" />
-            <ViewerMedia
-              item={item}
-              touchSwipe={touchSwipe}
-              strip={strip}
-              status={status}
-              phone={phone}
-              immersive={immersive}
-              onTap={onTap}
-              onDisplayed={onDisplayed && (() => onDisplayed(item))}
-            />
+            <SharedMedia id={item.id} viewer>
+              <ViewerMedia
+                item={item}
+                touchSwipe={touchSwipe}
+                strip={strip}
+                status={status}
+                phone={phone}
+                immersive={immersive}
+                onTap={onTap}
+                onDisplayed={onDisplayed && (() => onDisplayed(item))}
+              />
+            </SharedMedia>
             <Neighbour item={next} side="next" />
           </div>
         </>

@@ -3,6 +3,7 @@ import { type MouseEvent, type ReactNode, memo } from "react";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
 import { icons } from "../../ui/icons";
+import { SharedMedia } from "../../ui/SharedMedia";
 import { useTouch } from "../../ui/usePhone";
 import { galleryReferenceType } from "../generation/composer/referenceInput";
 import { mediaFile, mediaThumb } from "../generation/composer/referenceMedia";
@@ -124,7 +125,7 @@ export const GalleryTile = memo(function GalleryTile({
             }}
           />
         )}
-        {picture.pictures}
+        <SharedMedia id={String(item.id)}>{picture.pictures}</SharedMedia>
         {caption !== "none" && !upscale && (
           <div className={classes.caption} data-pinned={caption === "pinned" || undefined}>
             <Text size="sm" fw={500} lineClamp={caption === "pinned" && detail ? 1 : 2}>
