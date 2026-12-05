@@ -1,6 +1,7 @@
 package radiance
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -50,15 +51,52 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 			return nil, err
 		}
 	}
+	known, err := db.KnownModels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]json.RawMessage{}
 	models := []Model{}
 	for _, card := range envelope.Data {
 		var model Model
-		if json.Unmarshal(card, &model) == nil && model.ID != "" && account.AllowsModel(model.ID) && !restricted[model.ID] {
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(card, &model) != nil || json.Unmarshal(card, &fields) != nil || model.ID == "" {
+			continue
+		}
+		// A cold card carries no capabilities, so it takes those last seen resident.
+		if capabilities := present(fields["capabilities"]); capabilities != nil {
+			if !bytes.Equal(capabilities, known[model.ID].Capabilities) {
+				seen[model.ID] = capabilities
+			}
+		} else if stored := known[model.ID].Capabilities; stored != nil {
+			fields["capabilities"] = stored
+			if card, err = json.Marshal(fields); err != nil {
+				return nil, err
+			}
+			if err := json.Unmarshal(stored, &model.Capabilities); err != nil {
+				return nil, err
+			}
+		}
+		if account.AllowsModel(model.ID) && !restricted[model.ID] {
 			model.Card = card
 			models = append(models, model)
 		}
 	}
+	if len(seen) > 0 {
+		if err := db.SaveModelCapabilities(ctx, seen); err != nil {
+			return nil, err
+		}
+	}
 	return models, nil
+}
+
+// present compacts a card's capabilities object, or returns nil when the card states none.
+func present(raw json.RawMessage) json.RawMessage {
+	var out bytes.Buffer
+	if json.Compact(&out, raw) != nil || out.String() == "null" || out.String() == "{}" {
+		return nil
+	}
+	return out.Bytes()
 }
 
 func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, error) {

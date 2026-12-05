@@ -4,8 +4,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -79,6 +82,48 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("capabilities: %v", got)
+	}
+}
+
+func TestColdModelsKeepTheirKind(t *testing.T) {
+	fake := radiancefake.New()
+	var cold atomic.Bool
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" && cold.Load() {
+			io.WriteString(w, `{"object":"list","data":[{"id":"fixture-image","state":"cold"},{"id":"fixture-video","state":"cold"},{"id":"fixture-cold","state":"cold"}]}`)
+			return
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	f := libraryStudio(t, upstream.URL)
+	kinds := func() string {
+		t.Helper()
+		models := readJSON[struct {
+			Data []struct {
+				ID   string
+				Card struct {
+					Capabilities struct {
+						ImageEdit bool `json:"image_edit"`
+					}
+				}
+				Capabilities struct {
+					Kind       string
+					References int
+				}
+			}
+		}](t, request(t, f, "GET", "/api/models", "", nil, 200))
+		got := []string{}
+		for _, m := range models.Data {
+			got = append(got, fmt.Sprint(m.ID, " ", m.Capabilities.Kind, " ", m.Capabilities.References, " ", m.Card.Capabilities.ImageEdit))
+		}
+		return strings.Join(got, ", ")
+	}
+	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	cold.Store(true)
+	want := "fixture-image image 0 true, fixture-video video 1 false, fixture-cold unknown 0 false"
+	if got := kinds(); got != want {
+		t.Fatalf("cold models: %s", got)
 	}
 }
 
