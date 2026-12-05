@@ -27,6 +27,11 @@ export function useIsAdmin() {
   return useAccount().data?.role === "administrator";
 }
 
+/** Whether Studio signs people in, rather than serving one local account. */
+export function useMultiUser() {
+  return useQuery(queries.deployment()).data?.singleUser === false;
+}
+
 /** A group feature, on unless the account's group turns it off. */
 export function useGroupFeature(feature: string) {
   return useAccount().data?.access.features?.[feature] !== false;

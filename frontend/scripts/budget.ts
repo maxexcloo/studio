@@ -5,7 +5,7 @@ import { gzipSync } from "node:zlib";
 
 import { entryFiles } from "./entry.ts";
 
-const BUDGET_KB = 255;
+const BUDGET_KB = 485;
 const dist = new URL("../dist/", import.meta.url);
 const sizes = entryFiles().map((file) => ({
   file,

@@ -1,0 +1,14 @@
+.band {
+  composes: chromeGlass from "../theme/surfaces.module.css";
+  composes: toolbarGlass from "../theme/layout.module.css";
+  z-index: var(--studio-z-sticky);
+  flex-shrink: 0;
+  margin: calc(-1 * var(--app-shell-padding)) calc(-1 * var(--app-shell-padding)) 0;
+  padding: var(--mantine-spacing-xs) var(--app-shell-padding);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+:root[data-phone] .band {
+  padding-inline: max(var(--app-shell-padding), var(--studio-safe-left))
+    max(var(--app-shell-padding), var(--studio-safe-right));
+}

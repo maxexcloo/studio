@@ -1,0 +1,291 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  height: calc(100dvh - var(--app-shell-header-offset) - 2 * var(--app-shell-padding));
+}
+
+.header {
+  display: grid;
+  grid-template: "identity layout actions" auto / minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+
+.identity {
+  grid-area: identity;
+}
+
+.layoutSwitch {
+  grid-area: layout;
+  justify-self: center;
+}
+
+.actions {
+  grid-area: actions;
+}
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 19rem;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-xs);
+  padding-bottom: calc(var(--mantine-spacing-xs) + var(--studio-safe-bottom));
+  overflow: hidden;
+  border-radius: var(--mantine-radius-lg);
+  background: var(--mantine-color-black);
+  color: var(--mantine-color-text);
+}
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-lg);
+}
+
+.grid,
+.track,
+.split {
+  min-height: 0;
+  flex: 1;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-auto-rows: minmax(13rem, 1fr);
+  gap: 2px;
+  overflow: auto;
+  background: var(--mantine-color-dark-7);
+}
+
+.grid .variant {
+  background: var(--mantine-color-black);
+}
+
+.grid .variant[data-active] {
+  position: relative;
+}
+
+.grid .variant[data-active]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 2px solid var(--mantine-primary-color-filled);
+  pointer-events: none;
+}
+
+.variant {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tile,
+.missing {
+  flex: 1;
+  min-height: 0;
+}
+
+.tile {
+  border-radius: 0;
+}
+
+.tile > button,
+.missing {
+  background: transparent;
+}
+
+.tile > button:focus-visible {
+  outline-offset: -3px;
+}
+
+.missing {
+  display: grid;
+  place-items: center;
+}
+
+.caption,
+.captionBar {
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+}
+
+.captionBar {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  min-height: 3rem;
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.activeLabel {
+  flex: 1;
+  min-width: 0;
+}
+
+.run {
+  overflow-wrap: anywhere;
+}
+
+.winner {
+  flex: none;
+  display: inline-flex;
+  color: var(--mantine-primary-color-filled);
+}
+
+.track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.track > * {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+}
+
+.count,
+.sourceLink {
+  white-space: nowrap;
+}
+
+.count {
+  font-variant-numeric: tabular-nums;
+}
+
+.sourceLink {
+  margin-inline-start: auto;
+}
+
+.filmstrip {
+  display: flex;
+  flex: none;
+  justify-content: safe center;
+  gap: var(--mantine-spacing-xs);
+  padding: 3px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.filmstripItem {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: var(--mantine-color-default);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.filmstripItem[aria-pressed="true"] {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 1px;
+}
+
+.filmstripItem img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.split {
+  position: relative;
+}
+
+.splitChoices {
+  padding: 0 var(--mantine-spacing-xs) var(--mantine-spacing-xs);
+}
+
+.splitSide {
+  width: 100%;
+  padding: var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-default);
+}
+
+.splitSide[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--mantine-primary-color-filled);
+}
+
+.dock {
+  display: flex;
+  gap: var(--mantine-spacing-xs);
+  align-items: center;
+  align-self: center;
+  padding: 4px var(--mantine-spacing-xs);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-xl);
+  background: var(--studio-glass-raised);
+  box-shadow: var(--mantine-shadow-md);
+}
+
+:where(:root[data-phone]) .header {
+  grid-template: "identity actions" auto "layout layout" auto / minmax(0, 1fr) auto;
+}
+
+:where(:root[data-phone]) .dock {
+  gap: 4px;
+}
+
+:where(:root[data-phone]) .workspace {
+  margin-inline: calc(-1 * var(--app-shell-padding));
+  border-radius: 0;
+}
+
+:where(:root[data-phone=""]) .grid {
+  grid-template-columns: repeat(min(var(--columns), 2), minmax(0, 1fr));
+}
+
+:where(:root[data-phone=""]) .captionBar {
+  flex-wrap: wrap;
+}
+
+:where(:root[data-phone="sideways"]) .header {
+  grid-template: "identity layout actions" auto / minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+:where(:root[data-phone="sideways"]) .workspace {
+  display: grid;
+  min-height: 12rem;
+  grid-template:
+    "board board board" minmax(0, 1fr)
+    "strip dock ." auto / minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+:where(:root[data-phone="sideways"]) .board {
+  grid-area: board;
+}
+
+:where(:root[data-phone="sideways"]) .dock {
+  grid-area: dock;
+}
+
+:where(:root[data-phone="sideways"]) .filmstrip {
+  grid-area: strip;
+  justify-content: start;
+  align-self: center;
+}
+
+:where(:root[data-phone="sideways"]) .filmstripItem {
+  width: 2rem;
+}
+
+:where(:root[data-phone="sideways"]) .grid {
+  grid-auto-rows: minmax(7rem, 1fr);
+}
+
+:where(:root[data-phone="sideways"]) :is(.caption, .captionBar) {
+  min-height: 0;
+  padding-block: var(--mantine-spacing-xs);
+}

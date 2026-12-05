@@ -23,7 +23,11 @@ recur across features.
   in `web/` rather than invalidating from a screen. Drafts stay within their
   editor. Derive repeated permission, breakpoint and submission checks once
   rather than repeating them in consumers.
-- No file exceeds 300 lines, and nothing uses `setInterval`.
+- No file exceeds 300 lines, and nothing polls. Legacy files still over the
+  limit are listed in `.oxlintrc.json`'s `max-lines` override; split each as
+  its screen is ported and drop it from the list.
+- Code still on legacy's data layer (`api.ts`, `shared/`) moves to
+  `studio-web` as its screen is ported; delete what that leaves unused.
 - Reuse the shared generation editor, item actions, pickers, tables, setting
   rows, text boxes, confirmation, empty/loading states and clipboard helpers.
 - `ui/icons.ts` owns the icons of actions, modes and records by meaning; one

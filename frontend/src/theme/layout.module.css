@@ -1,0 +1,56 @@
+/* Layout pieces that pages and docks compose: sticky and floating bars, the composer dock and
+   media stage controls. */
+:where(:root[data-phone][data-standalone]) .toolbarGlass {
+  background: var(--mantine-color-body);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.mediaBackdrop.mediaBackdrop {
+  -webkit-backdrop-filter: blur(8px) !important;
+  backdrop-filter: blur(8px) !important;
+}
+
+.stickyBar {
+  --studio-shell-sticky-top: var(--app-shell-header-offset, var(--app-shell-header-height));
+  position: sticky;
+  top: calc(var(--studio-shell-sticky-top) + var(--studio-sticky-offset, 0px));
+}
+
+.floatingBar {
+  position: absolute;
+  bottom: var(--studio-safe-bottom);
+  margin: var(--studio-floating-bar-inset);
+  gap: 2px;
+}
+
+/* The dock clears the home indicator and moves up with its own keyboard. */
+.floatingDock {
+  --dock-bottom: max(var(--studio-floating-gap), var(--studio-safe-bottom));
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--dock-bottom) + var(--dock-keyboard-inset, 0px));
+  z-index: var(--studio-z-dock);
+  transform: translateX(-50%);
+  width: min(var(--studio-composer-width), calc(100% - 2 * var(--studio-floating-gap)));
+}
+
+@media (display-mode: standalone) {
+  :where(:root[data-phone=""]) .floatingDock {
+    --dock-bottom: var(--studio-floating-gap);
+  }
+}
+
+.stageControls {
+  composes: glass from "./surfaces.module.css";
+  position: absolute;
+  right: calc(
+    var(--stage-controls-inset, var(--studio-floating-bar-inset)) +
+      var(--stage-controls-right-inset, 0px)
+  );
+  bottom: var(--stage-controls-inset, var(--studio-floating-bar-inset));
+  z-index: 3;
+  padding: 2px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-xl);
+}

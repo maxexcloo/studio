@@ -1,0 +1,19 @@
+.dock {
+  composes: floatingDock from "../../theme/layout.module.css";
+}
+
+.dock textarea {
+  font-size: 1rem;
+}
+
+.surface {
+  transition: border-color var(--studio-motion-duration) var(--studio-ease-enter);
+}
+
+.surface:focus-within {
+  border-color: var(--mantine-color-dimmed);
+}
+
+.compactSurface {
+  padding: 0.5rem;
+}

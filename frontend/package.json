@@ -7,7 +7,7 @@
     "build": "vite build && node scripts/service-worker.ts && node scripts/budget.ts && node scripts/compress.ts",
     "check": "oxlint --deny-warnings && tsc --noEmit",
     "dev": "vite",
-    "test": "node --test 'src/**/*.test.ts'"
+    "test": "node --test 'shared/**/*.test.ts' 'src/**/*.test.ts'"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",

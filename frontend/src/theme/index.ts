@@ -104,3 +104,14 @@ export function studioTheme(
     components: { ...controls(context), ...overlays(context) },
   });
 }
+
+export { darkScheme, easing, menuWidth } from "./tokens";
+export { popupMiddlewares } from "./overlays";
+
+// A full-screen drawer rises a little like a full-screen dialog, rather than sliding its whole
+// height over a backdrop that doesn't fade.
+export const fullScreenRise = {
+  in: { transform: "none" },
+  out: { transform: "translateY(var(--studio-overlay-rise, 0px))" },
+  transitionProperty: "transform",
+};
