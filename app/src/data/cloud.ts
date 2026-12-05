@@ -1,11 +1,12 @@
 // Cloud generation: today's usage against the daily limit, which the quota event keeps current,
-// and for administrators the text providers' credits and a way to raise one account's limit today.
+// the local models it falls back to, and for administrators the text providers' credits and a way to raise one account's limit today.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useStudioEvent } from "studio-web";
 import type { CloudCreditAmount } from "studio-web/types";
 
 const keys = {
   credits: ["plugin", "cloud", "credits"],
+  fallbacks: ["plugin", "cloud", "fallbacks"],
   usage: ["plugin", "cloud", "usage"],
 } as const;
 
@@ -18,6 +19,13 @@ export function useCloudUsage() {
   useStudioEvent("cloud.quota", (status) => client.setQueryData(keys.usage, status));
   return usage;
 }
+
+/** The local model each cloud kind runs on when Grok refuses work or the daily limit is used. */
+export const useFallbacks = () =>
+  useQuery({
+    queryFn: ({ signal }) => api.request("GET /api/plugins/cloud/fallbacks", { signal }),
+    queryKey: keys.fallbacks,
+  });
 
 /** Providers' balances, read from each provider when the page opens. */
 export const useTextCredits = (enabled: boolean) =>

@@ -1,4 +1,5 @@
-// Settings › Cloud: today's cloud generations against the daily limit. Administrators also see
+// Settings › Cloud: today's cloud generations against the daily limit and the local models work
+// falls back to. Administrators also see
 // the text providers' credits with their dashboards, and can raise an account's limit for today.
 import { Linking } from "react-native";
 
@@ -7,6 +8,7 @@ import {
   amountLabel,
   resetLabel,
   useCloudUsage,
+  useFallbacks,
   useRaiseQuota,
   useTextCredits,
 } from "@/data/cloud";
@@ -25,6 +27,7 @@ const openLink = (title: string, url: string): Field => ({
 export default function CloudPage() {
   const admin = useMe().data?.role === "administrator";
   const usage = useCloudUsage();
+  const fallbacks = useFallbacks().data?.data ?? [];
   const credits = useTextCredits(admin);
   const accounts = useAdminState(admin).data?.accounts ?? [];
   const raise = useRaiseQuota();
@@ -58,6 +61,22 @@ export default function CloudPage() {
       id: "usage",
       title: "Today",
     },
+    ...(fallbacks.length
+      ? [
+          {
+            fields: fallbacks.map(({ kind, model }): Field => ({
+              id: kind,
+              kind: "value",
+              label: kind === "cloud.video" ? "Videos" : "Images",
+              value: model,
+            })),
+            footer:
+              "Cloud work runs on these local models when Grok refuses it or the limit is used.",
+            id: "fallbacks",
+            title: "Fallback",
+          },
+        ]
+      : []),
   ];
   if (admin) {
     const providers = credits.data?.providers ?? [];
