@@ -9,7 +9,7 @@ import { failure } from "../../ui/notify";
 import { ComposerDock } from "../generation/ComposerDock";
 import type { OpenComposerState } from "../generation/openComposer";
 import { GalleryList } from "./GalleryList";
-import { type Kind, type ShownChoice, type Transient, emptyFilters } from "./galleryState";
+import { type Kind, type ShownChoice, type Transient, homeChoice } from "./galleryState";
 import { MediaViewer } from "./lazyMedia";
 import { useGalleryChoice } from "./useGalleryChoice";
 import { type ListRoute, useGalleryListing } from "./useGalleryListing";
@@ -109,12 +109,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     if (view.startsWith("collection:"))
       return keep({ collection: view.slice(11), trash: undefined });
     if (view === "trash") return keep({ collection: undefined, trash: true });
-    gallery.show({
-      filters: emptyFilters,
-      query: "",
-      sort: choice.sort,
-      uploads: view === "uploads",
-    });
+    gallery.show({ ...homeChoice(choice.sort), uploads: view === "uploads" });
     keep({ collection: undefined, trash: undefined });
   };
   const views = useGalleryViews({
@@ -127,7 +122,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   });
   useEffect(() => {
     if (!state.home) return;
-    gallery.show({ filters: emptyFilters, query: "", sort: choice.sort, uploads: false });
+    gallery.show(homeChoice(choice.sort));
     setTransient({ home: undefined });
   }, [state.home]);
   // Similar ranks from the top.

@@ -141,6 +141,18 @@ export function filterOf({
   return filter;
 }
 
+/** What a gallery shows on arriving from another mode's tab: no search or filters, its order kept. */
+export const homeChoice = (sort: Sort): ShownChoice => ({
+  filters: emptyFilters,
+  query: "",
+  sort,
+  uploads: false,
+});
+
+/** The list a mode's tab opens, which the header warms as the pointer or focus reaches it. */
+export const homeFilter = (kind: Kind, sort: Sort, transient: Transient) =>
+  filterOf({ ...homeChoice(sort), kind, strictness: "similar", transient });
+
 /** Whether the list runs by date, so it has day sections and a date scrubber. */
 export const byDate = ({ sort, transient }: GalleryChoice) =>
   !transient.similar && (sort === "newest" || sort === "oldest");

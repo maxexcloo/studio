@@ -10,7 +10,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { dreamQueries } from "studio-web";
+import { dreamQueries, queries } from "studio-web";
 
 import { useAppearance } from "../../ui/Appearance";
 import { AppearanceMenu } from "../../ui/AppearanceMenu";
@@ -20,7 +20,8 @@ import { StudioLogo } from "../../ui/StudioLogo";
 import { usePhone } from "../../ui/usePhone";
 import { usePlugin } from "../auth/AccountGate";
 import { dreamQuery } from "../dream/queries";
-import type { Transient } from "../gallery/galleryState";
+import { type Transient, homeFilter } from "../gallery/galleryState";
+import { useGallerySort } from "../gallery/useGalleryChoice";
 import { galleryKind, galleryRouteView, galleryViewPath } from "../gallery/viewerLink";
 import { HeaderOptions } from "./HeaderOptions";
 import { StatusAction } from "./ServiceStatus";
@@ -53,8 +54,13 @@ function ModeSwitcher({ mode }: { mode: string }) {
     }).data || 0;
   const unseenId = useId();
   const client = useQueryClient();
-  // Dream starts loading as the pointer or focus reaches its tab.
-  const prefetch = () => void client.prefetchQuery(dreamQuery);
+  const [sort] = useGallerySort();
+  // A mode starts loading as the pointer or focus reaches its tab: Dream's deck, or the gallery
+  // as the tab opens it.
+  const prefetch = (kind?: "image" | "video") =>
+    void (kind
+      ? client.prefetchInfiniteQuery(queries.media(homeFilter(kind, sort, linkedGallery ?? {})))
+      : client.prefetchQuery(dreamQuery));
   return (
     <Group
       ref={setRoot}
@@ -71,7 +77,8 @@ function ModeSwitcher({ mode }: { mode: string }) {
           const kind = galleryKind(item.to);
           const active = mode.startsWith(item.to) || (comparing && kind === "image");
           const count = item.to === "/dream" ? unseen : 0;
-          const warm = active || kind ? undefined : prefetch;
+          // The Sets view lists sets, not the gallery's media.
+          const warm = active || (kind && browsingSets) ? undefined : () => prefetch(kind);
           return (
             <Tooltip key={item.to} label={item.label} disabled={!phone}>
               <Indicator
