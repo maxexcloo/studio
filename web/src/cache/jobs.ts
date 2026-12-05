@@ -1,0 +1,54 @@
+import type { QueryClient } from "@tanstack/react-query";
+
+import type { StoreJob, StudioEventMap } from "../api/types.gen.ts";
+import { contains, find, insert, patch, remove, replace, type Pages } from "./lists.ts";
+import { keys } from "./queries.ts";
+
+export type Preview = { index: number; step: number; url: string };
+export type Previews = Record<number, Preview>;
+
+export const finished = (job: StoreJob) => ["cancelled", "done", "failed"].includes(job.status);
+
+/** Unsubmitted placeholders (negative IDs) lead, newest first; then jobs, newest first. */
+const rank = (job: StoreJob) => (job.id < 0 ? 2 ** 52 - job.id : job.id);
+const newer = (a: StoreJob, b: StoreJob) => rank(a) > rank(b);
+
+/** Records a job state unless the cache already holds a later one (responses can trail events). */
+export function upsertJob(client: QueryClient, job: StoreJob) {
+  const known = cachedJob(client, job.id);
+  if (known && known.updatedAt > job.updatedAt) return;
+  patch<StoreJob>(client, keys.job(job.id), () => job);
+  patch<Pages<StoreJob>>(client, keys.jobs, (pages) =>
+    contains(pages, job.id) ? replace(pages, job) : insert(pages, job, newer),
+  );
+  if (finished(job)) dropPreview(client, job.id);
+}
+
+export function removeJob(client: QueryClient, id: number) {
+  patch<Pages<StoreJob>>(client, keys.jobs, (pages) => remove(pages, id));
+}
+
+export function cachedJob(client: QueryClient, id: number) {
+  return (
+    client.getQueryData<StoreJob>(keys.job(id)) ??
+    find(client.getQueryData<Pages<StoreJob>>(keys.jobs), id)
+  );
+}
+
+/** Records a partial image. Each step reuses the preview URL, so the step makes it distinct. */
+export function addPreview(client: QueryClient, partial: StudioEventMap["job.partial"]) {
+  const id = Number(/\/api\/jobs\/(\d+)\/previews\//.exec(partial.url)?.[1]);
+  if (!id) return;
+  const url = `${partial.url}?step=${partial.step}`;
+  client.setQueryData<Previews>(keys.previews, (previews) => ({
+    ...previews,
+    [id]: { ...partial, url },
+  }));
+}
+
+function dropPreview(client: QueryClient, id: number) {
+  const previews = client.getQueryData<Previews>(keys.previews);
+  if (!previews?.[id]) return;
+  const { [id]: _, ...rest } = previews;
+  client.setQueryData(keys.previews, rest);
+}

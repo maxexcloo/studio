@@ -1,0 +1,119 @@
+// Keeps every cached gallery list in step with one media item, mirroring the server's filter
+// and order (internal/store/gallery.go). Filters the client cannot evaluate refetch instead.
+import type { QueryClient } from "@tanstack/react-query";
+
+import type { StoreMedia } from "../api/types.gen.ts";
+import { contains, find, insert, patch, remove, replace, type Pages } from "./lists.ts";
+import { keys, type MediaFilter } from "./queries.ts";
+
+const truthy = (value: string) => ["1", "t", "T", "true", "TRUE", "True"].includes(value);
+
+function instant(value: string | undefined) {
+  if (value === undefined || value === "") return null;
+  return /^\d+$/.test(value) ? Number(value) : undefined;
+}
+
+/** Whether the item belongs in a list with this filter, or undefined when only the server knows. */
+export function matches(filter: MediaFilter, item: StoreMedia): boolean | undefined {
+  const from = instant(filter.from);
+  const until = instant(filter.until);
+  const models = [filter.model ?? []].flat();
+  const video = filter["has-video"] ? truthy(filter["has-video"]) : null;
+  const checks = [
+    !item.hidden,
+    (item.deletedAt !== undefined) === truthy(filter.trash ?? ""),
+    !filter.kind || item.kind === filter.kind,
+    !filter.verdict || item.verdict === filter.verdict,
+    !filter.set || item.setId === filter.set,
+    models.length === 0 || models.includes(item.model),
+    !from || item.createdAt >= from,
+    !until || item.createdAt < until,
+    // Whether an image's set holds a video is known only to the server.
+    video === null || (item.kind === "video" ? video : item.setId !== "" || !video),
+  ];
+  if (checks.includes(false)) return false;
+  const unknown = filter.q?.trim() || from === undefined || until === undefined;
+  return unknown || (video !== null && item.kind !== "video" && item.setId !== "")
+    ? undefined
+    : true;
+}
+
+/** Whether a sorts before b in a list with this filter. */
+export function before(filter: MediaFilter) {
+  const direction = filter.sort === "oldest" ? -1 : 1;
+  return (a: StoreMedia, b: StoreMedia) =>
+    direction * (a.createdAt - b.createdAt || a.id - b.id) > 0;
+}
+
+function lists(client: QueryClient) {
+  return client.getQueryCache().findAll({ queryKey: keys.mediaLists });
+}
+
+/** Records a new state of an item: its own query, every list and any versions that hold it. */
+export function upsertMedia(client: QueryClient, item: StoreMedia) {
+  // Seeding the item's own query lets a feed show new results without fetching each one.
+  if (client.getQueryState(keys.item(item.id)))
+    patch<StoreMedia>(client, keys.item(item.id), () => item);
+  else client.setQueryData(keys.item(item.id), item);
+  for (const query of lists(client)) {
+    const filter = query.queryKey[1] as MediaFilter;
+    const data = query.state.data as Pages<StoreMedia> | undefined;
+    const present = contains(data, item.id);
+    const fits = matches(filter, item);
+    if (fits === undefined) {
+      if (present)
+        patch(client, query.queryKey, (pages: Pages<StoreMedia>) => replace(pages, item));
+      void client.invalidateQueries({ exact: true, queryKey: query.queryKey });
+    } else if (fits) {
+      patch(client, query.queryKey, (pages: Pages<StoreMedia>) =>
+        present ? replace(pages, item) : insert(pages, item, before(filter)),
+      );
+    } else if (present) {
+      patch(client, query.queryKey, (pages: Pages<StoreMedia>) => remove(pages, item.id));
+    }
+  }
+  for (const query of client.getQueryCache().findAll({ queryKey: ["item"] })) {
+    if (query.queryKey[2] !== "versions") continue;
+    const family = (query.state.data as StoreMedia[] | null | undefined) ?? [];
+    const member = family.some((version) => version.id === item.id);
+    const parent =
+      item.parentId !== undefined && family.some((version) => version.id === item.parentId);
+    if (member)
+      patch(client, query.queryKey, (data: StoreMedia[]) =>
+        data.map((v) => (v.id === item.id ? item : v)),
+      );
+    else if (parent) void client.invalidateQueries({ exact: true, queryKey: query.queryKey });
+  }
+}
+
+/** Removes a purged item everywhere. */
+export function purgeMedia(client: QueryClient, id: number) {
+  client.removeQueries({ queryKey: keys.item(id) });
+  for (const query of lists(client)) {
+    if (contains(query.state.data as Pages<StoreMedia> | undefined, id)) {
+      patch(client, query.queryKey, (pages: Pages<StoreMedia>) => remove(pages, id));
+    }
+  }
+  for (const query of client.getQueryCache().findAll({ queryKey: ["item"] })) {
+    const family =
+      query.queryKey[2] === "versions"
+        ? (query.state.data as StoreMedia[] | null | undefined)
+        : null;
+    if (family?.some((version) => version.id === id)) {
+      patch(client, query.queryKey, (data: StoreMedia[]) =>
+        data.filter((version) => version.id !== id),
+      );
+    }
+  }
+}
+
+/** The cached state of an item from its own query or any list. */
+export function cachedMedia(client: QueryClient, id: number) {
+  const own = client.getQueryData<StoreMedia>(keys.item(id));
+  if (own) return own;
+  for (const query of lists(client)) {
+    const item = find(query.state.data as Pages<StoreMedia> | undefined, id);
+    if (item) return item;
+  }
+  return undefined;
+}
