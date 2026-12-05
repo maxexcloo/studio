@@ -264,3 +264,19 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	request(t, f, "GET", dreamAPI+"/week", "", nil, 200).Body.Close()
 	request(t, f, "GET", dreamAPI+"/keep-rates", "", nil, 200).Body.Close()
 }
+
+// With no image model where Dream runs, only a change to Make Images is refused.
+func TestDreamRefusesOnlyImagesWithoutImageModels(t *testing.T) {
+	t.Setenv("STUDIO_TEST_DREAM_CLOUD", "fixture")
+	radiance := httptest.NewServer(radiancefake.New())
+	defer radiance.Close()
+	f := pluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"cloud": {Enabled: true, Settings: map[string]any{"url": radiance.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD", "daily-limit": 1}},
+		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}, "image-daily-limit": 1}},
+		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}},
+	})
+	request(t, f, "PUT", dreamAPI+"/settings", `{"images":true}`, nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"cloud","dreamVideoBackend":"radiance"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":30}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"images":true}`, nil, 400).Body.Close()
+}

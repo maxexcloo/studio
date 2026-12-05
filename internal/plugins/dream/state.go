@@ -72,9 +72,11 @@ func validUnseen(n int, rules policy) bool {
 	return n >= 1 && n <= rules.UnseenLimit
 }
 
-func (s *service) validSettings(p personal, state accountState) string {
+// validSettings checks the settings a patch leaves; Make Images or Make Videos is refused only when
+// the patch turns it on without a model where Dream runs.
+func (s *service) validSettings(p personal, state accountState, patch map[string]json.RawMessage) string {
 	for _, kind := range []string{"image", "video"} {
-		if p.makes(kind) && len(s.models(kind, state.provider(kind))) == 0 {
+		if _, ok := patch[kind+"s"]; ok && p.makes(kind) && len(s.models(kind, state.provider(kind))) == 0 {
 			return "Dream has no " + string(state.provider(kind)) + " " + kind + " model configured"
 		}
 	}
@@ -233,7 +235,7 @@ func (s *service) configure(w http.ResponseWriter, r *http.Request, a store.Acco
 		if _, ok := patch["pauseAfterUnseen"]; ok && !validUnseen(next.PauseAfterUnseen, rules) {
 			return invalid("Set Pause After Unseen from 1 to " + strconv.Itoa(rules.UnseenLimit))
 		}
-		if problem := s.validSettings(next, *state); problem != "" {
+		if problem := s.validSettings(next, *state, patch); problem != "" {
 			return invalid(problem)
 		}
 		state.Settings = next
