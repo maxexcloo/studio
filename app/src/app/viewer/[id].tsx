@@ -77,7 +77,7 @@ export default function ViewerScreen() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [edited, setEdited] = useState<{ id: number; prompt: string }>();
   const prompt = edited && edited.id === item?.id ? edited.prompt : (item?.prompt ?? "");
-  const { deleteAction, rateAction, restoreAction, shareAction } = useMediaActions();
+  const { mediaActions } = useMediaActions();
   const iterate = useIterate(close);
   const tools = usePromptTools(
     item?.model ?? "",
@@ -103,14 +103,7 @@ export default function ViewerScreen() {
       </View>
     );
 
-  const actions = item.deletedAt
-    ? [restoreAction(item), deleteAction(item, close)]
-    : [
-        shareAction(item),
-        rateAction(item, "like"),
-        rateAction(item, "dislike"),
-        deleteAction(item, close),
-      ];
+  const actions = mediaActions(item, close);
   return (
     <Viewer
       actions={actions}
