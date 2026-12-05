@@ -17,10 +17,13 @@ type Model struct {
 	// State is the model's place in Radiance's router: cold, loading, resident, closing, failed or parked.
 	State        string `json:"state"`
 	Capabilities struct {
-		Image           bool     `json:"image_generation"`
-		ImageEdit       bool     `json:"image_edit"`
-		Video           bool     `json:"video_generation"`
-		VideoMaxRefs    int      `json:"video_max_ref_images"`
+		Image        bool `json:"image_generation"`
+		ImageEdit    bool `json:"image_edit"`
+		Video        bool `json:"video_generation"`
+		VideoMaxRefs int  `json:"video_max_ref_images"`
+		// VideoImageCond says whether a video model starts from a picture (input_reference);
+		// nil while Radiance's card does not say.
+		VideoImageCond  *bool    `json:"video_image_cond"`
 		VideoMaxText    int      `json:"video_max_text"`
 		VideoSamplers   []string `json:"video_samplers"`
 		VideoAudioShift *float64 `json:"video_audio_shift"`

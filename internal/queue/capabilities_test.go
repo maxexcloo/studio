@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 func TestPatchKeepsToWhatTheCardBounds(t *testing.T) {
@@ -30,6 +31,23 @@ func TestPatchKeepsToWhatTheCardBounds(t *testing.T) {
 		}
 		if fmt.Sprint(got, " ", ignored) != want {
 			t.Errorf("%s: got %v %v, want %s", reply, got, ignored, want)
+		}
+	}
+}
+
+func TestVideoStartSlotFollowsTheCard(t *testing.T) {
+	for card, want := range map[string]int{
+		`{"video_generation":true}`:                          0,
+		`{"video_generation":true,"video_image_cond":true}`:  1,
+		`{"video_generation":true,"video_image_cond":false}`: 0,
+		`{"video_generation":true,"video_max_ref_images":2}`: 1,
+	} {
+		var model radiance.Model
+		if err := json.Unmarshal([]byte(card), &model.Capabilities); err != nil {
+			t.Fatal(err)
+		}
+		if got := queue.ModelCapabilities(model).References; got != want {
+			t.Errorf("%s: %d start slots, want %d", card, got, want)
 		}
 	}
 }
