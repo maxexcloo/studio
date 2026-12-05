@@ -150,7 +150,8 @@ func (s *service) week(w http.ResponseWriter, r *http.Request, a store.Account) 
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT c.kind,count(*),sum(c.status='decided'),
 			sum(c.status='decided' AND EXISTS(SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
-				JOIN json_each(j.result_ids) ids JOIN media m ON m.id=ids.value WHERE d.card_id=c.id AND d.active AND NOT m.hidden))
+				JOIN json_each(j.result_ids) ids JOIN media m ON m.id=ids.value
+				WHERE d.card_id=c.id AND d.active AND NOT m.hidden AND m.deleted_at IS NULL))
 			FROM dream_cards c WHERE c.account_id=? AND c.created_at>=? AND c.status!='withdrawn'
 			GROUP BY c.kind ORDER BY c.kind`, a.ID, from)
 		if err != nil {
@@ -204,7 +205,7 @@ func (s *service) keepRates(w http.ResponseWriter, r *http.Request, a store.Acco
 	ctx := r.Context()
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `WITH outcomes AS (
-			SELECT m.id,m.model,m.params,NOT m.hidden AS kept FROM dream_cards c
+			SELECT m.id,m.model,m.params,NOT m.hidden AND m.deleted_at IS NULL AS kept FROM dream_cards c
 			 JOIN dream_jobs d ON d.card_id=c.id AND d.active
 			 JOIN jobs j ON j.id=d.job_id JOIN json_each(j.result_ids) ids JOIN media m ON m.id=ids.value
 			WHERE c.account_id=? AND c.status='decided'
