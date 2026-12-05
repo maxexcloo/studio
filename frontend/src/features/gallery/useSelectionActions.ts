@@ -1,9 +1,9 @@
 import { notifications } from "@mantine/notifications";
 // What the gallery selection can do. Only the actions that apply to what is selected show; a
 // finished action ends the selection, keeping selected only the items it failed for.
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { api } from "studio-web";
+import { api, queries } from "studio-web";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
 import type { Action } from "../../ui/ActionBar";
@@ -123,6 +123,25 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
       });
     });
   };
+  const collections = useQuery(queries.collections()).data ?? [];
+  const [naming, setNaming] = useState(false);
+  const ids = items.map((item) => item.id);
+  const addTo = (collection: string) =>
+    run.mutate(async () => {
+      await api.request("POST /api/gallery/collections/{collection}/media", {
+        body: { ids },
+        params: { collection },
+      });
+    });
+  const create = useMutation({
+    meta: { inlineError: true },
+    mutationFn: (name: string) =>
+      api.request("POST /api/gallery/collections", { body: { mediaIds: ids, name } }),
+    onSuccess: () => {
+      setNaming(false);
+      settle();
+    },
+  });
   const busy = run.isPending;
   const canShare = phone && "share" in navigator && items.length > 0;
   const actions: (Action | false)[] = trash
@@ -181,6 +200,25 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
                 onClick: download,
               })),
         items.length > 0 &&
+          itemAction("collection", {
+            loading: busy,
+            menu: [
+              collections.map((collection) => ({
+                id: `collection:${collection.id}`,
+                label: collection.name,
+                onClick: () => addTo(collection.id),
+              })),
+              [
+                {
+                  id: "new-collection",
+                  label: "New Collection…",
+                  icon: icons.add,
+                  onClick: () => setNaming(true),
+                },
+              ],
+            ],
+          }),
+        items.length > 0 &&
           itemAction("like", {
             pressed: items.every((item) => item.verdict === "like"),
             disabled: busy,
@@ -207,5 +245,20 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
       bulk(action);
     },
     deletable: items.length,
+    /** New Collection's dialog, holding the selection. */
+    naming: {
+      opened: naming,
+      pending: create.isPending,
+      error: create.error?.message,
+      taken: (name: string) =>
+        collections.some(
+          (collection) => collection.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
+        ),
+      create: (name: string) => create.mutate(name),
+      close: () => {
+        setNaming(false);
+        create.reset();
+      },
+    },
   };
 }

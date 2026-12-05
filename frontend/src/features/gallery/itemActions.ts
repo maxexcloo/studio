@@ -3,6 +3,7 @@ import { icons } from "../../ui/icons";
 
 const definitions = {
   animate: { label: "Animate", icon: icons.animate },
+  collection: { label: "Add to Collection", icon: icons.collection },
   delete: { label: "Delete", icon: icons.delete, color: "red" as const },
   discover: { label: "Discover", icon: icons.similar },
   dislike: { label: "Dislike", icon: icons.dislike },
@@ -24,11 +25,12 @@ type ItemActionId = keyof typeof definitions;
 const menus: ItemActionId[] = ["animate", "edit", "recreate", "upscale"];
 // Retry and Stop lead in their own section, for unfinished work and running upscales; Favourite
 // leads the ratings, Like comes before Dislike and Delete last.
-const assist: ItemActionId[] = ["discover", "share", "titleNotes"];
+const assist: ItemActionId[] = ["discover", "share", "collection", "titleNotes"];
 const rating: ItemActionId[] = ["favourite", "like", "dislike"];
 const others: ItemActionId[] = ["report", "restore", "delete"];
 /**
- * Retry, Stop | Animate, Edit, Recreate, Upscale | Discover, Share, Title & Notes (tile menu) |
+ * Retry, Stop | Animate, Edit, Recreate, Upscale | Discover, Share, Add to Collection (selection),
+ * Title & Notes (tile menu) |
  * Favourite, Like, Dislike | Report, Restore, Delete.
  */
 const sections: ItemActionId[][] = [["retry", "stop"], menus, assist, rating, others];

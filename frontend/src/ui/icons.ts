@@ -38,6 +38,7 @@ import {
   Flag,
   Flame,
   FolderOpen,
+  FolderPlus,
   FolderUp,
   Gauge,
   Globe,
@@ -175,6 +176,8 @@ export const icons = {
   clear: X,
   /** Clear Failed: failed generations leave the queue. */
   clearFailed: ListX,
+  /** A hand-picked gallery collection, and adding items to one. */
+  collection: FolderPlus,
   /** Comparing variants: Compare runs and the composer's Compare. */
   compare: Blend,
   /** Two versions side by side (Compare Upscale). */
