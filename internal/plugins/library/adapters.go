@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -84,4 +85,49 @@ func (l library) changeAdapter(w http.ResponseWriter, r *http.Request, a store.A
 		}
 	}
 	plugin.JSON(w, 200, result)
+}
+
+func (l library) previewAdapter(w http.ResponseWriter, r *http.Request, a store.Account) {
+	var form struct {
+		ID     string   `json:"id"`
+		Model  string   `json:"model"`
+		Prompt string   `json:"prompt"`
+		Weight *float64 `json:"weight,omitempty"`
+	}
+	if !plugin.Decode(w, r, &form) || !l.canUseLoras(w, r.Context(), a, form.Model) {
+		return
+	}
+	if form.ID == "" || len(form.ID) > 256 || strings.TrimSpace(form.Prompt) == "" || len(form.Prompt) > 16384 {
+		plugin.Problem(w, 400, "Choose an adapter and provide a preview prompt")
+		return
+	}
+	if l.Queue == nil {
+		plugin.Problem(w, 503, "The generation queue is unavailable")
+		return
+	}
+	ctx := r.Context()
+	record, err := get(ctx, l.Store, 0, "loras", form.ID)
+	if err == nil && record.Uncensored && !a.Access.Features["uncensoredModels"] {
+		respond(w, sql.ErrNoRows)
+		return
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		respond(w, err)
+		return
+	}
+	weight := 1.0
+	if form.Weight != nil {
+		weight = *form.Weight
+	}
+	loras := []map[string]any{{"name": form.ID, "weight": weight}}
+	check, _ := json.Marshal(map[string]any{"model": form.Model, "loras": loras})
+	if _, err := l.Radiance.ValidateLoRAs(ctx, check); err != nil {
+		upstream(w, err)
+		return
+	}
+	data, _ := json.Marshal(map[string]any{"prompt": form.Prompt, "loras": loras, "n": 1})
+	job, err := l.Queue.Admit(ctx, a, store.Job{Kind: "image", Model: form.Model, Request: data})
+	if respond(w, err) {
+		plugin.JSON(w, 202, job)
+	}
 }

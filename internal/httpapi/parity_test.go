@@ -96,6 +96,14 @@ func TestGalleryParityUploadReviewAndExport(t *testing.T) {
 	}
 	request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"ids":[%d],"action":"restore"}`, item.ID), nil, 200).Body.Close()
 	request(t, f, "GET", itemPath+"/file", "", nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
+	recreated := readJSON[[]store.Job](t, request(t, f, "POST", "/api/media/recreate",
+		fmt.Sprintf(`{"ids":[%d],"model":"fixture-image","prompt":"Recreate the fixture"}`, item.ID), nil, 202))
+	if len(recreated) != 1 || recreated[0].ID == 0 || recreated[0].Status != "queued" ||
+		recreated[0].Prompt != "Recreate the fixture" || recreated[0].ParentID == nil || *recreated[0].ParentID != item.ID {
+		t.Fatalf("recreation did not return the persisted job: %+v", recreated)
+	}
+	request(t, f, "GET", fmt.Sprint("/api/jobs/", recreated[0].ID), "", nil, 200).Body.Close()
 }
 
 func TestHeldJobsRetryAndPromptHistory(t *testing.T) {

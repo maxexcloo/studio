@@ -24,6 +24,8 @@ type feed struct {
 	connections map[string]*subscription
 	replay      []Event
 	next        int
+	start       string
+	cursor      string
 }
 
 func (f *feed) after(id string) []Event {
@@ -31,7 +33,7 @@ func (f *feed) after(id string) []Event {
 		return nil
 	}
 	var replay []Event
-	found := false
+	found := id == f.start
 	for i := range f.replay {
 		ev := f.replay[(f.next+i)%len(f.replay)]
 		if found {
@@ -40,7 +42,7 @@ func (f *feed) after(id string) []Event {
 		found = found || ev.ID == id
 	}
 	if !found {
-		return []Event{{Type: "reset", Data: []byte("{}")}}
+		return []Event{{ID: f.cursor, Type: "reset", Data: []byte("{}")}}
 	}
 	return replay
 }
@@ -67,7 +69,8 @@ func New() *Hub {
 func (h *Hub) account(id int64) *feed {
 	f := h.feeds[id]
 	if f == nil {
-		f = &feed{connections: make(map[string]*subscription)}
+		cursor := rand.Text()
+		f = &feed{connections: make(map[string]*subscription), start: cursor, cursor: cursor}
 		h.feeds[id] = f
 	}
 	return f
@@ -88,9 +91,11 @@ func (h *Hub) Publish(account int64, kind string, value any) error {
 	ev := Event{ID: rand.Text(), Type: kind, Data: data}
 	h.mu.Lock()
 	f := h.account(account)
+	f.cursor = ev.ID
 	if len(f.replay) < replayCount {
 		f.replay = append(f.replay, ev)
 	} else {
+		f.start = f.replay[f.next].ID
 		f.replay[f.next] = ev
 		f.next = (f.next + 1) % replayCount
 	}
@@ -109,18 +114,18 @@ func (h *Hub) Publish(account int64, kind string, value any) error {
 	return nil
 }
 
-func (h *Hub) Subscribe(account int64, session, lastID string) ([]Event, <-chan Event, <-chan struct{}, func()) {
+func (h *Hub) Subscribe(account int64, session, lastID string) (string, []Event, <-chan Event, <-chan struct{}, func()) {
 	id := rand.Text()
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	s := &subscription{session: session, events: make(chan Event, replayCount), done: make(chan struct{})}
 	if h.closed {
 		close(s.done)
-		return nil, s.events, s.done, func() {}
+		return "", nil, s.events, s.done, func() {}
 	}
 	f := h.account(account)
 	f.connections[id] = s
-	return f.after(lastID), s.events, s.done, func() {
+	return f.cursor, f.after(lastID), s.events, s.done, func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		f.disconnect(id)

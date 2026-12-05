@@ -15,6 +15,7 @@ import (
 var assistantInstructions = map[string]string{
 	"negative": "Write a concise negative prompt for the supplied visual generation prompt. Include only likely artefacts or details to omit. Return only the negative prompt.",
 	"ideas":    "Suggest three distinct ideas for visual generation. Use the supplied prompt as inspiration and describe the subject, composition and lighting.",
+	"fix":      "Rewrite the original visual generation prompt to fix the named problem. Preserve the subject, composition and style unless they caused the problem. Return only the revised prompt.",
 	"change":   "Write a reusable change template for the requested visual edit. Preserve constraints and clearly mark any fields the user should fill in.",
 	"brief":    "Write a short project brief for a visual series with a goal, an art direction and three ideas that belong together.",
 	"song":     "Suggest three visual concepts that reflect the supplied song description, mood and rhythm. Describe scenes without quoting lyrics.",
@@ -25,6 +26,7 @@ type assistantInput struct {
 	Model           string `json:"model"`
 	Prompt          string `json:"prompt"`
 	GenerationModel string `json:"generationModel,omitempty"`
+	Issue           string `json:"issue,omitempty"`
 }
 
 type assistantDraft struct {
@@ -45,6 +47,13 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	body := input.Prompt
+	if input.Action == "fix" {
+		if strings.TrimSpace(input.Issue) == "" || len(input.Issue) > 1000 {
+			return assistantDraft{}, plugin.ErrToolArguments
+		}
+		data, _ := json.Marshal(map[string]string{"originalPrompt": input.Prompt, "reportedIssue": input.Issue})
+		body = string(data)
+	}
 	if input.Action == "loras" {
 		if !a.Access.Features["loras"] {
 			return assistantDraft{}, store.ErrForbidden

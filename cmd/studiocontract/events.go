@@ -9,7 +9,7 @@ import (
 )
 
 func (g *generator) writeEvents(out *bytes.Buffer, pkgs []*packages.Package) error {
-	events := map[string]map[string]bool{"reset": {"Record<string, never>": true}}
+	events := map[string]map[string]bool{"heartbeat": {"Record<string, never>": true}, "reset": {"Record<string, never>": true}}
 	declared := map[string]bool{}
 	for _, pkg := range pkgs {
 		for _, file := range pkg.Syntax {

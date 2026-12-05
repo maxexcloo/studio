@@ -36,10 +36,11 @@ type provider struct {
 
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
 	var cfg struct {
-		URL   string   `yaml:"url"`
-		Key   string   `yaml:"api-key-env"`
-		Limit int      `yaml:"daily-limit"`
-		Hosts []string `yaml:"media-hosts"`
+		URL     string         `yaml:"url"`
+		Key     string         `yaml:"api-key-env"`
+		Limit   int            `yaml:"daily-limit"`
+		Hosts   []string       `yaml:"media-hosts"`
+		Credits []creditSource `yaml:"text-credits"`
 	}
 	if err := plugin.Settings(settings, &cfg); err != nil {
 		return plugin.Contribution{}, err
@@ -55,6 +56,10 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
+	credits, err := newCreditCache(cfg.Credits)
+	if err != nil {
+		return plugin.Contribution{}, err
+	}
 	c := &cloud{deps.Publish, deps.Store, client, cfg.Limit, cfg.Hosts}
 	migrations, _ := fs.Sub(migration, "migrations")
 	return plugin.Contribution{Migrations: migrations, Events: []string{"quota"},
@@ -62,6 +67,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: c.models},
 			{Method: "GET", Path: "/usage", Handler: c.usage},
+			{Method: "GET", Path: "/text-credits", Handler: credits.serve},
 			{Method: "POST", Path: "/quota", Handler: c.raise},
 		},
 	}, nil

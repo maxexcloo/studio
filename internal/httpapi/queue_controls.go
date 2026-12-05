@@ -142,6 +142,7 @@ func (a API) recreateMedia(w http.ResponseWriter, r *http.Request, session auth.
 		if form.Reference {
 			params["referenceIds"], _ = json.Marshal([]int64{item.ID})
 		}
+		kind = reusedJobKind(kind, model)
 		raw, err := json.Marshal(params)
 		if !lookup(w, err) {
 			return
@@ -189,10 +190,7 @@ func (a API) moreResults(w http.ResponseWriter, r *http.Request, session auth.Se
 		prompt = *form.Prompt
 	}
 	params["prompt"], _ = json.Marshal(prompt)
-	kind := item.Kind
-	if strings.HasPrefix(item.Model, "grok-imagine-"+kind) {
-		kind = "cloud." + kind
-	}
+	kind := reusedJobKind(item.Kind, item.Model)
 	count := form.Count
 	if kind == "image" {
 		params["n"], _ = json.Marshal(count)
@@ -211,4 +209,11 @@ func (a API) moreResults(w http.ResponseWriter, r *http.Request, session auth.Se
 	if jobResult(w, a.Queue.AdmitBatch(ctx, session.Account, jobs, nil)) {
 		send(w, 202, jobs)
 	}
+}
+
+func reusedJobKind(kind, model string) string {
+	if strings.HasPrefix(model, "grok-imagine-"+kind) {
+		return "cloud." + kind
+	}
+	return kind
 }

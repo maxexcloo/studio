@@ -22,7 +22,7 @@ func (a API) stream(w http.ResponseWriter, r *http.Request, session auth.Session
 	w.Header().Set("Cache-Control", "no-store, no-transform")
 	w.Header().Set("X-Accel-Buffering", "no")
 
-	replay, live, done, unsubscribe := a.Events.Subscribe(session.Account.ID, session.Key, r.Header.Get("Last-Event-ID"))
+	cursor, replay, live, done, unsubscribe := a.Events.Subscribe(session.Account.ID, session.Key, r.Header.Get("Last-Event-ID"))
 	defer unsubscribe()
 	write := func(ev events.Event) error {
 		select {
@@ -43,13 +43,13 @@ func (a API) stream(w http.ResponseWriter, r *http.Request, session auth.Session
 		}
 		return controller.Flush()
 	}
-	if err := write(events.Event{}); err != nil {
-		return
-	}
 	for _, ev := range replay {
 		if err := write(ev); err != nil {
 			return
 		}
+	}
+	if err := write(events.Event{ID: cursor, Type: "heartbeat", Data: []byte("{}")}); err != nil {
+		return
 	}
 	heartbeat := time.NewTicker(15 * time.Second)
 	defer heartbeat.Stop()

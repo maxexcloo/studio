@@ -3,12 +3,12 @@ package library
 import (
 	"context"
 	"database/sql"
-	"encoding/base64"
-	"io"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -53,19 +53,10 @@ func (l library) describe(w http.ResponseWriter, r *http.Request, a store.Accoun
 }
 
 func (l library) imagePreview(w http.ResponseWriter, entry store.Media) (string, bool) {
-	file, err := l.Media.Open(entry, true)
-	if !respond(w, err) {
-		return "", false
-	}
-	defer file.Close()
-	const max = 4 << 20
-	data, err := io.ReadAll(io.LimitReader(file, max+1))
-	if !respond(w, err) {
-		return "", false
-	}
-	if len(data) > max {
+	content, err := l.Media.ThumbnailURL(entry, 4<<20)
+	if errors.Is(err, media.ErrLargeThumbnail) {
 		plugin.Problem(w, 413, "Image preview is too large")
 		return "", false
 	}
-	return "data:image/webp;base64," + base64.StdEncoding.EncodeToString(data), true
+	return content, respond(w, err)
 }

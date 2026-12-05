@@ -28,6 +28,12 @@ plugins:
     api-key-env: STUDIO_CLOUD_API_KEY
     daily-limit: 10
     media-hosts: [imagine-public.x.ai]
+    # Read optional text provider balances for administrators on demand.
+    # text-credits:
+    #   - kind: deepseek
+    #     url: https://api.deepseek.com/user/balance
+    #     api-key-env: DEEPSEEK_API_KEY
+    #     dashboard-url: https://platform.deepseek.com/usage
   compare: { enabled: false }
   dream:
     enabled: false

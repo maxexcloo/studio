@@ -129,6 +129,9 @@ func chat(w http.ResponseWriter, r *http.Request) {
 	parts := []string{"A deterministic ", "Studio fixture reply."}
 	if !isText {
 		parts = []string{"A small synthetic landscape with a bright foreground."}
+		if strings.Contains(string(last.Content), "field named issue") {
+			parts = []string{`{"issue":"The upper branches are cropped."}`}
+		}
 	}
 	tool := false
 	if last.Role == "user" && content == "fixture:tool" {

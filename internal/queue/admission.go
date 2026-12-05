@@ -71,6 +71,7 @@ func (q *Queue) AdmitBatch(ctx context.Context, a store.Account, jobs []store.Jo
 	if err != nil {
 		return err
 	}
+	copy(jobs, saved)
 	for _, job := range saved {
 		q.dispatch(job, paused)
 	}

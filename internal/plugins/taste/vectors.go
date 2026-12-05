@@ -4,11 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"slices"
 	"strings"
@@ -144,17 +142,11 @@ func (s *service) fill(ctx context.Context, account int64, batch []embedding) er
 }
 
 func (s *service) caption(ctx context.Context, image store.Media) (string, error) {
-	file, err := s.Media.Open(image, true)
+	content, err := s.Media.ThumbnailURL(image, 1<<20)
 	if err != nil {
-		return "", err
-	}
-	defer file.Close()
-	const maxSize = 1 << 20
-	body, err := io.ReadAll(io.LimitReader(file, maxSize+1))
-	if err != nil || len(body) > maxSize {
 		return "", errProvider
 	}
-	caption, err := s.Radiance.Caption(ctx, s.captionModel, "data:image/webp;base64,"+base64.StdEncoding.EncodeToString(body))
+	caption, err := s.Radiance.Caption(ctx, s.captionModel, content)
 	if err != nil {
 		return "", errProvider
 	}

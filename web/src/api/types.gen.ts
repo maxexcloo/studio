@@ -500,6 +500,14 @@ export interface StudioRoutes {
     response: { "data": Array<Record<string, string> | null> | null; };
     transport: "json";
   };
+  "GET /api/plugins/cloud/text-credits": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<CloudTextCredit> | null;
+    transport: "json";
+  };
   "GET /api/plugins/cloud/usage": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1164,6 +1172,14 @@ export interface StudioRoutes {
     response: ChatAssistantDraft;
     transport: "json";
   };
+  "POST /api/plugins/chat/assistant/inspect": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "mediaId": number; "model": string; };
+    response: ChatInspection;
+    transport: "json";
+  };
   "POST /api/plugins/chat/conversations": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1346,6 +1362,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "id": string; };
     response: RadianceAdapterAction;
+    transport: "json";
+  };
+  "POST /api/plugins/library/loras/previews": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "id": string; "model": string; "prompt": string; "weight"?: number | null; };
+    response: StoreJob;
     transport: "json";
   };
   "POST /api/plugins/library/loras/validate": {
@@ -1725,6 +1749,7 @@ export interface StudioEventMap {
   "gallery.view.saved": StoreView;
   "group.changed": { "accountId": number; "groupId": string; };
   "group.default": { "accountId": number; "groupId": string; };
+  "heartbeat": Record<string, never>;
   "job.cancelled": StoreJob;
   "job.cancelling": StoreJob;
   "job.done": StoreJob;
@@ -1771,9 +1796,11 @@ export type StudioEvent = { [K in StudioEventName]: { type: K; payload: StudioEv
 
 export type ChatAssistantDraft = { "text": string; };
 
-export type ChatAssistantInputInput = { "action": string; "generationModel"?: string; "model": string; "prompt": string; };
+export type ChatAssistantInputInput = { "action": string; "generationModel"?: string; "issue"?: string; "model": string; "prompt": string; };
 
 export type ChatConversation = { "error"?: string; "id": string; "model": string; "status": string; "title": string; "turn"?: string; "updatedAt": number; };
+
+export type ChatInspection = { "issue"?: string; "reason"?: string; "status": string; };
 
 export type ChatMessage = { "content"?: string; "id": number; "role": string; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; };
 
@@ -1793,7 +1820,11 @@ export type CivitaiReference = { "id": string; "kind": string; "source": string;
 
 export type CivitaiVersionDetail = { "baseModel": string; "files"?: Array<CivitaiModelFile>; "id": number; "imported": boolean; "model": { "name": string; "nsfw": boolean | null; "type": string; }; "modelId": number; "name": string; "publishedAt"?: string; };
 
+export type CloudCreditAmount = { "available": number; "balance"?: number; "currency": string; "granted"?: number; "keyLimit"?: number; "keySpent"?: number; "reserved"?: number; "toppedUp"?: number; };
+
 export type CloudQuotaStatus = { "limit": number; "resetsAt": string; "used": number; };
+
+export type CloudTextCredit = { "amounts"?: Array<CloudCreditAmount>; "dashboardUrl"?: string; "provider": string; "reason"?: string; };
 
 export type CompareChange = { "action": string; "id": number; };
 

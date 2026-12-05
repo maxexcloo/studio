@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
 	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
+	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -209,5 +211,36 @@ func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {
 	plants := readJSON[struct{ Items []struct{ ID string } }](t, request(t, f, "GET", r+"/bookmarks?list=Plants", "", nil, 200))
 	if len(plants.Items) != 1 || plants.Items[0].ID != "po12" {
 		t.Fatalf("Reddit bookmark not found: %+v", plants)
+	}
+}
+
+func TestLoRAPreviewUsesValidatedAdapterAndQueue(t *testing.T) {
+	fakeFFmpeg(t)
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := libraryStudio(t, upstream.URL)
+	const path = "/api/plugins/library/loras/previews"
+	request(t, f, "POST", path, `{"id":"missing","model":"fixture-image","prompt":"test"}`, nil, 404).Body.Close()
+	events := stream(t, f, "")
+	job := readJSON[store.Job](t, request(t, f, "POST", path,
+		`{"id":"fixture-adapter","model":"fixture-image","prompt":"a gum tree","weight":0.4}`, nil, 202))
+	done := eventOf(t, events, "job.done")
+	var result store.Job
+	if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || len(result.ResultIDs) != 1 {
+		t.Fatalf("preview did not complete: %s %v", done.data, err)
+	}
+	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", result.ResultIDs[0]), "", nil, 200))
+	if !strings.Contains(string(item.Params), `"weight":0.4`) {
+		t.Fatalf("the request lost the adapter: %s", item.Params)
+	}
+	fix := readJSON[struct{ Text string }](t, request(t, f, "POST", "/api/plugins/chat/assistant",
+		`{"action":"fix","model":"fixture-chat","prompt":"a gum tree","issue":"The branches are cut off"}`, nil, 200))
+	if fix.Text == "" {
+		t.Fatal("the issue assistant returned no revised prompt")
+	}
+	check := readJSON[struct{ Status, Issue string }](t, request(t, f, "POST", "/api/plugins/chat/assistant/inspect",
+		fmt.Sprintf(`{"model":"fixture-chat","mediaId":%d}`, item.ID), nil, 200))
+	if check.Status != "issue" || check.Issue != "The upper branches are cropped." {
+		t.Fatalf("wrong visual inspection: %+v", check)
 	}
 }
