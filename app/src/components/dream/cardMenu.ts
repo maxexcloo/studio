@@ -1,6 +1,6 @@
 // The card's ⋯ menu: questions for Radiance chat about the card, More Like This and Variations for
-// a single result, the reasons to pass the result shown, and for a pair or set the verdicts that
-// judge every member at once.
+// a single result, a pass with its reason for the result shown, and for a pair or set the verdicts
+// that judge every member at once.
 import type { DreamCard } from "studio-web";
 
 import { type Choice, mediaOf, PASS_REASONS } from "@/data/dream";
@@ -10,8 +10,8 @@ import type { Action } from "@/ui/types";
 /** Questions the menu offers about the card on screen. */
 const QUESTIONS = ["Why This Card?", "What Would Make It Better?"];
 
-/** How many new seeds Variations queues. */
-const VARIATIONS = 4;
+/** How many new seeds Variations can queue. */
+const VARIATIONS = [1, 2, 4];
 
 export function cardMenu({
   ask,
@@ -38,7 +38,12 @@ export function cardMenu({
               {
                 icon: "iterate" as const,
                 key: "variations",
-                onPress: () => variations(VARIATIONS),
+                menu: VARIATIONS.map((count) => ({
+                  key: String(count),
+                  onPress: () => variations(count),
+                  title: count === 1 ? "1 Variation" : `${count} Variations`,
+                })),
+                onPress: () => undefined,
                 title: "Variations",
               },
             ]
@@ -73,12 +78,17 @@ export function cardMenu({
   return [
     ...questions,
     ...single,
-    ...PASS_REASONS.map(([reason, title]) => ({
-      icon: "pass" as const,
-      key: reason,
-      onPress: () => judgeShown("pass", reason),
-      title,
-    })),
+    {
+      icon: "pass",
+      key: "reason",
+      menu: PASS_REASONS.map(([reason, title]) => ({
+        key: reason,
+        onPress: () => judgeShown("pass", reason),
+        title,
+      })),
+      onPress: () => undefined,
+      title: "Pass Because",
+    },
     ...all,
   ];
 }
