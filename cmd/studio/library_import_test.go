@@ -55,7 +55,6 @@ func TestImportLegacyLibrary(t *testing.T) {
 	if err := os.WriteFile(config, []byte(fmt.Sprintf("data-dir: %q\n", dest)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("STUDIO_CONFIG", config)
 	bin := t.TempDir()
 	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte("#!/bin/sh\nfor path do :; done\nprintf fixture > \"$path\"\n"), 0o700); err != nil {
 		t.Fatal(err)
@@ -67,7 +66,7 @@ func TestImportLegacyLibrary(t *testing.T) {
 			args = append(args, "--dry-run")
 		}
 		var out, progress bytes.Buffer
-		if err := importLegacy(t.Context(), args, &out, &progress); err != nil {
+		if err := importLegacy(t.Context(), config, args, &out, &progress); err != nil {
 			t.Fatal(err)
 		}
 		if !strings.Contains(out.String(), "Library: 10 records") {

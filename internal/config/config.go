@@ -2,20 +2,29 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"os"
+	"strconv"
 
 	"gopkg.in/yaml.v3"
 )
 
 type Config struct {
-	Listen    string            `yaml:"listen"`
-	PublicURL string            `yaml:"public-url"`
-	DataDir   string            `yaml:"data-dir"`
-	Auth      Auth              `yaml:"auth"`
-	Radiance  Radiance          `yaml:"radiance"`
-	Push      Push              `yaml:"push"`
-	Plugins   map[string]Plugin `yaml:"plugins"`
+	Server   Server            `yaml:"server"`
+	DataDir  string            `yaml:"data-dir"`
+	Auth     Auth              `yaml:"auth"`
+	Radiance Radiance          `yaml:"radiance"`
+	Push     Push              `yaml:"push"`
+	Plugins  map[string]Plugin `yaml:"plugins"`
 }
+
+type Server struct {
+	Host      string `yaml:"host"`
+	Port      int    `yaml:"port"`
+	PublicURL string `yaml:"public-url"`
+}
+
+func (s Server) Address() string { return net.JoinHostPort(s.Host, strconv.Itoa(s.Port)) }
 
 type Plugin struct {
 	Enabled  bool           `yaml:"enabled"`
@@ -50,43 +59,45 @@ type APNS struct {
 	Key         string `yaml:"-"`
 }
 
-func read() (Config, error) {
+func read(path string) (Config, error) {
 	var c Config
-	path, err := secret("STUDIO_CONFIG")
-	if err != nil {
-		return c, err
+	if path == "" {
+		return c, fmt.Errorf("--config is required")
 	}
 	file, err := os.Open(path)
 	if err != nil {
-		return c, fmt.Errorf("STUDIO_CONFIG: %w", err)
+		return c, fmt.Errorf("--config: %w", err)
 	}
 	defer file.Close()
 	decoder := yaml.NewDecoder(file)
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&c); err != nil {
 		// YAML type errors can include values from the file.
-		return c, fmt.Errorf("STUDIO_CONFIG: expected a Studio YAML configuration matching config/studio.example.yaml")
+		return c, fmt.Errorf("--config: expected a Studio YAML configuration matching config/studio.example.yaml")
 	}
 	return c, nil
 }
 
-func DataDirectory() (string, error) {
-	c, err := read()
+func DataDirectory(path string) (string, error) {
+	c, err := read(path)
 	if err == nil && c.DataDir == "" {
 		err = fmt.Errorf("data-dir is required")
 	}
 	return c.DataDir, err
 }
 
-func Load() (Config, error) {
-	c, err := read()
+func Load(path string) (Config, error) {
+	c, err := read(path)
 	if err != nil {
 		return c, err
 	}
 	type field struct{ name, value string }
 	fields := []field{
-		{"listen", c.Listen}, {"public-url", c.PublicURL}, {"data-dir", c.DataDir},
+		{"server.host", c.Server.Host}, {"server.public-url", c.Server.PublicURL}, {"data-dir", c.DataDir},
 		{"radiance.url", c.Radiance.URL}, {"radiance.api-key-env", c.Radiance.APIKeyEnv},
+	}
+	if c.Server.Port < 1 || c.Server.Port > 65535 {
+		return c, fmt.Errorf("server.port: expected a TCP port")
 	}
 	switch c.Auth.Mode {
 	case "single-user":

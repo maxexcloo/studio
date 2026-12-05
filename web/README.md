@@ -27,7 +27,7 @@ In the service worker's `push` handler, read the `PushNotification` payload. The
 
 ## Legacy Import
 
-Stop the legacy Studio or restore a snapshot that keeps `studio.sqlite` and its WAL together, then run `studio import-legacy --from <legacy data dir> --dry-run --fail-on-mismatch` to check it without writing. Drop `--dry-run` to import into the configured data directory; reruns update records in place.
+Stop the legacy Studio or restore a snapshot that keeps `studio.sqlite` and its WAL together, then run `studio import-legacy --from <legacy data dir> --dry-run --fail-on-mismatch` to check it without writing. Drop `--dry-run` and add `--config studio.yaml` before `import-legacy` to import into its data directory; reruns update records in place.
 
 ## Radiance Fixtures
 

@@ -46,11 +46,10 @@ func TestLegacySnapshotPreflightReadsWALWithoutWriting(t *testing.T) {
 		files[name] = data
 	}
 
-	t.Setenv("STUDIO_CONFIG", filepath.Join(t.TempDir(), "nonexistent.yaml"))
 	scratch := t.TempDir()
 	t.Setenv("TMPDIR", scratch)
 	var report, progress bytes.Buffer
-	err = importLegacy(ctx, []string{"--from", snapshot, "--dry-run", "--fail-on-mismatch"}, &report, &progress)
+	err = importLegacy(ctx, filepath.Join(t.TempDir(), "nonexistent.yaml"), []string{"--from", snapshot, "--dry-run", "--fail-on-mismatch"}, &report, &progress)
 	if err == nil || !strings.Contains(err.Error(), "found 3 mismatches") {
 		t.Fatalf("strict preflight error = %v, report = %s", err, report.String())
 	}

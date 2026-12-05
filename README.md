@@ -4,14 +4,14 @@ Studio is a workspace for generating and refining images and videos with [Radian
 
 ## Run
 
-Copy [`config/studio.example.yaml`](config/studio.example.yaml), point `radiance.url` at your Radiance server and set `STUDIO_CONFIG` to the copy. Secrets are read from the environment variables the file names.
+Copy [`config/studio.example.yaml`](config/studio.example.yaml), point `radiance.url` at your Radiance server and check it with `studio --config studio.yaml --check`. Secrets are read from the environment variables the file names.
 
 Build the web app first so the image embeds it rather than a placeholder page.
 
 ```sh
 npm --prefix web ci && npm --prefix web run build
 docker build -t studio .
-docker run -d --name studio -p 127.0.0.1:8787:8787 -e STUDIO_CONFIG=/etc/studio/studio.yaml -e RADIANCE_API_KEY -v "$PWD/studio.yaml:/etc/studio/studio.yaml:ro" -v studio-data:/data studio
+docker run -d --name studio -p 127.0.0.1:8787:8787 -e RADIANCE_API_KEY -v "$PWD/studio.yaml:/etc/studio/studio.yaml:ro" -v studio-data:/data studio --config /etc/studio/studio.yaml
 ```
 
 [`config/compose.yaml`](config/compose.yaml) runs Radiance and Studio side by side.

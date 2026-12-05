@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net"
@@ -47,21 +48,37 @@ func main() {
 	}
 }
 
+const usage = "usage: studio --config <studio.yaml> [--check | healthcheck | import-legacy <options>]"
+
 func run() error {
-	if len(os.Args) > 1 && os.Args[1] == "import-legacy" {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		defer stop()
-		return importLegacy(ctx, os.Args[2:], os.Stdout, os.Stderr)
-	}
-	cfg, err := config.Load()
-	if err != nil {
+	flags := flag.NewFlagSet("studio", flag.ContinueOnError)
+	path := flags.String("config", "", "Studio YAML configuration")
+	check := flags.Bool("check", false, "parse and validate the configuration, then exit without serving")
+	if err := flags.Parse(os.Args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
 		return err
-	}
-	if len(os.Args) == 2 && os.Args[1] == "healthcheck" {
-		return healthcheck(cfg.Listen)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	args := flags.Args()
+	if len(args) > 0 && args[0] == "import-legacy" && !*check {
+		return importLegacy(ctx, *path, args[1:], os.Stdout, os.Stderr)
+	}
+	cfg, err := config.Load(*path)
+	if err != nil {
+		return err
+	}
+	switch {
+	case *check && len(args) == 0:
+		fmt.Println("Studio configuration is valid")
+		return nil
+	case !*check && len(args) == 1 && args[0] == "healthcheck":
+		return healthcheck(cfg.Server.Address())
+	case *check || len(args) != 0:
+		return errors.New(usage)
+	}
 	return serve(ctx, cfg, store.Open)
 }
 
@@ -81,7 +98,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if c := cfg.Push.APNS; c != nil {
 		apns = &push.APNS{Environment: c.Environment, Key: c.Key, KeyID: c.KeyID, TeamID: c.TeamID, Topic: c.Topic}
 	}
-	pushService, err := push.New(cfg.DataDir, cfg.PublicURL, apns, db, hub)
+	pushService, err := push.New(cfg.DataDir, cfg.Server.PublicURL, apns, db, hub)
 	if err != nil {
 		return err
 	}
@@ -91,7 +108,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	authCtx, done := context.WithTimeout(ctx, 15*time.Second)
 	defer done()
-	accounts, err := auth.New(authCtx, db, cfg.Auth, cfg.PublicURL)
+	accounts, err := auth.New(authCtx, db, cfg.Auth, cfg.Server.PublicURL)
 	if err != nil {
 		return err
 	}
@@ -103,7 +120,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		stopJobs()
 		jobs.Wait()
 	}()
-	enabled, err := plugin.Load(ctx, plugins, cfg.Plugins, plugin.Services{Store: db, Radiance: client, Queue: jobs, Media: files, PublicURL: cfg.PublicURL}, hub)
+	enabled, err := plugin.Load(ctx, plugins, cfg.Plugins, plugin.Services{Store: db, Radiance: client, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL}, hub)
 	if err != nil {
 		return err
 	}
@@ -114,9 +131,9 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if err := jobs.Resume(); err != nil {
 		return err
 	}
-	server := newServer(ctx, cfg.Listen, httpapi.API{
+	server := newServer(ctx, cfg.Server.Address(), httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files,
-		Queue: jobs, Radiance: client, PublicURL: cfg.PublicURL, Plugins: enabled, Push: pushService,
+		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService,
 	})
 	var tasks sync.WaitGroup
 	tasks.Go(func() { files.Reap(ctx) })
@@ -133,13 +150,13 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		stop()
 		tasks.Wait()
 	}()
-	listener, err := net.Listen("tcp", cfg.Listen)
+	listener, err := net.Listen("tcp", cfg.Server.Address())
 	if err != nil {
 		return err
 	}
 	errs := make(chan error, 1)
 	go func() { errs <- server.Serve(listener) }()
-	slog.Info("Studio listening", "address", cfg.Listen)
+	slog.Info("Studio listening", "address", cfg.Server.Address())
 	select {
 	case err := <-errs:
 		if !errors.Is(err, http.ErrServerClosed) {

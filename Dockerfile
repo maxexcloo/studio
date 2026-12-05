@@ -27,5 +27,5 @@ COPY LICENSE NOTICE /
 ENV PATH=/usr/local/bin
 USER 1000:1000
 VOLUME ["/data"]
-HEALTHCHECK --interval=15s --timeout=4s CMD ["/studio", "healthcheck"]
 ENTRYPOINT ["/studio"]
+CMD ["--help"]
