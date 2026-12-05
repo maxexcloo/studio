@@ -33,9 +33,19 @@ In the service worker's `push` handler, read the `PushNotification` payload. The
 
 ## Legacy Import
 
-Stop the legacy Studio or restore a snapshot that keeps `studio.sqlite` and its WAL together, then run `studio import-legacy --from <legacy data dir> --dry-run --fail-on-mismatch` to check it without writing. Drop `--dry-run` and add `--config studio.yaml` before `import-legacy` to import into its data directory, copying the media into Studio's storage. Reruns update changed records in place, leave media trashed or purged in Studio as it is and remove records whose legacy row is gone.
+Check a stopped legacy Studio, or a snapshot that keeps `studio.sqlite` and its WAL together, without writing. The check copies the database into `TMPDIR`; an import copies it into the data directory.
 
-Until cutover, the optional `legacy` block in Studio's YAML keeps Studio current with a live legacy Studio whose data folder is mounted read-only. Studio syncs at startup and each interval from a verified snapshot of `studio.sqlite`, serves legacy media from the mount with its thumbnails in Studio's own data folder, and mirrors legacy deletions of media, Dream and Taste history, saved views and Library records. Accounts and models are never removed; the sync reports accounts no longer in legacy. Administrators read the last sync through `GET /api/admin/legacy-sync` and start one through `POST /api/admin/legacy-sync`. At cutover, stop the legacy Studio, run `import-legacy` against the mounted folder to copy its media into Studio's storage, then remove the `legacy` block and the mount.
+```sh
+studio import-legacy --from <legacy data dir> --dry-run --fail-on-mismatch
+```
+
+Import it into the data directory, copying its media into Studio's storage:
+
+```sh
+studio --config studio.yaml import-legacy --from <legacy data dir>
+```
+
+Until cutover, sync a live legacy Studio by mounting its data folder read-only and setting the `legacy` block shown in `config/studio.example.yaml`. `GET /api/admin/legacy-sync` reports the last sync and `POST /api/admin/legacy-sync` starts one. At cutover, stop the legacy Studio, run the import against the mount, then remove the `legacy` block and the mount.
 
 ## Radiance Fixtures
 
