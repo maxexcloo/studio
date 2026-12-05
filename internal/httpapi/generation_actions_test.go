@@ -1,0 +1,190 @@
+package httpapi_test
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat"
+	"github.com/maxexcloo/studio/internal/plugins/compare"
+	"github.com/maxexcloo/studio/internal/plugins/library"
+	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func actionStudio(t *testing.T) fixture {
+	t.Helper()
+	fakeFFmpeg(t)
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	return pluginStudio(t, upstream.URL,
+		map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}, "compare": compare.Plugin{}, "taste": taste.Plugin{}},
+		map[string]config.Plugin{"chat": {Enabled: true}, "library": {Enabled: true}, "compare": {Enabled: true},
+			"taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}}})
+}
+
+func generated(t *testing.T, f fixture, prompt string) store.Media {
+	t.Helper()
+	item, err := f.files.Ingest(t.Context(), prompt, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
+		Model: radiancefake.ImageModel, Prompt: prompt, Params: json.RawMessage(`{"seed":7,"size":"64x64","num_inference_steps":4}`)},
+		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return item
+}
+
+func requestOf(t *testing.T, f fixture, id int64) map[string]json.RawMessage {
+	t.Helper()
+	job, err := f.db.JobRequest(t.Context(), 1, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var params map[string]json.RawMessage
+	if err := json.Unmarshal(job.Request, &params); err != nil {
+		t.Fatal(err)
+	}
+	return params
+}
+
+func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
+	f := actionStudio(t)
+	item := generated(t, f, "a gum tree")
+
+	again := readJSON[[]store.Job](t, request(t, f, "POST", "/api/media/recreate",
+		fmt.Sprintf(`{"ids":[%d],"sameSeed":true,"count":3}`, item.ID), nil, 202))
+	if params := requestOf(t, f, again[0].ID); len(again) != 1 || string(params["seed"]) != "7" || string(params["n"]) != "3" {
+		t.Fatalf("Same Seed did not keep the seed and count: %+v %s", again, params)
+	}
+	on := readJSON[[]store.Job](t, request(t, f, "POST", "/api/media/recreate",
+		fmt.Sprintf(`{"ids":[%d],"kind":"video","model":%q,"count":2}`, item.ID, radiancefake.VideoModel), nil, 202))
+	if params := requestOf(t, f, on[0].ID); len(on) != 2 || on[0].Kind != "video" || params["seed"] != nil || params["size"] != nil {
+		t.Fatalf("Recreate On carried the image model's settings: %+v %s", on, params)
+	}
+
+	const animate = "/api/plugins/chat/animate"
+	body := func(extra string) string {
+		return fmt.Sprintf(`{"ids":[%d],"model":"fixture-chat","generationModel":%q,"seconds":5%s}`, item.ID, radiancefake.VideoModel, extra)
+	}
+	request(t, f, "POST", animate+"/prompts", body(`,"theme":"animate:unknown"`), nil, 400).Body.Close()
+	request(t, f, "POST", animate+"/prompts", body(`,"theme":"custom"`), nil, 400).Body.Close()
+	request(t, f, "POST", animate+"/prompts", body(`,"theme":"animate:action","modifiers":["animate:reveal"]`), nil, 400).Body.Close()
+	written := readJSON[struct{ Prompts []struct{ Prompt string } }](t,
+		request(t, f, "POST", animate+"/prompts", body(`,"theme":"animate:action"`), nil, 200))
+	if len(written.Prompts) != 1 || written.Prompts[0].Prompt == "" {
+		t.Fatalf("Animate wrote no motion prompt: %+v", written)
+	}
+	queued := readJSON[struct{ Jobs []store.Job }](t, request(t, f, "POST", animate, body(`,"prompt":"the branches sway"`), nil, 202))
+	params := requestOf(t, f, queued.Jobs[0].ID)
+	if len(queued.Jobs) != 1 || queued.Jobs[0].Kind != "video" || string(params["prompt"]) != `"the branches sway"` ||
+		string(params["seconds"]) != `"5"` || string(params["referenceIds"]) != fmt.Sprintf("[%d]", item.ID) {
+		t.Fatalf("Animate queued the wrong video: %+v %s", queued, params)
+	}
+
+	themes := readJSON[struct{ Items []library.Style }](t, request(t, f, "GET", "/api/plugins/library/styles/change", "", nil, 200))
+	if len(themes.Items) < 10 {
+		t.Fatalf("change templates were not seeded: %d", len(themes.Items))
+	}
+	const assistant = "/api/plugins/chat/assistant"
+	edit := func(template, mode string, status int) {
+		t.Helper()
+		request(t, f, "POST", assistant, fmt.Sprintf(`{"action":"ask-change","model":"fixture-chat","generationModel":%q,
+			"settings":{"prompt":"a gum tree"},"templateId":%q,"mode":%q}`, radiancefake.ImageModel, template, mode), nil, status).Body.Close()
+	}
+	// The stub chat model answers a template's instruction with prose, which ask-change refuses.
+	edit("change:relight", "edit", 502)
+	edit("change:wider", "edit", 400)
+	edit("animate:action", "edit", 400)
+
+	varied := generated(t, f, `fixture:reply {"prompts":["a gum tree at dawn","a gum tree at dusk","a third"]}`)
+	more := readJSON[[]store.Job](t, request(t, f, "POST", "/api/plugins/chat/more",
+		fmt.Sprintf(`{"id":%d,"count":2,"model":"fixture-chat"}`, varied.ID), nil, 202))
+	if len(more) != 2 || more[0].Prompt != "a gum tree at dawn" || more[1].Prompt != "a gum tree at dusk" || *more[0].ParentID != varied.ID {
+		t.Fatalf("More Like This queued the wrong prompts: %+v", more)
+	}
+
+	reported := readJSON[store.Media](t, request(t, f, "POST", fmt.Sprintf("/api/media/%d/report", item.ID), `{"issue":"Hands: six fingers"}`, nil, 200))
+	if reported.Verdict != "dislike" || reported.Review != "reported" || reported.ReviewNote != "Hands: six fingers" {
+		t.Fatalf("report was not recorded: %+v", reported)
+	}
+}
+
+func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
+	f := actionStudio(t)
+	face := generated(t, f, "a portrait")
+	request(t, f, "PUT", "/api/plugins/library/items/people/ann", fmt.Sprintf(
+		`{"name":"Ann Lee","description":"a tall woman with red hair","data":{"referenceIds":[%d]}}`, face.ID), nil, 201).Body.Close()
+	submit := func(kind, model, prompt string) map[string]json.RawMessage {
+		t.Helper()
+		job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs",
+			fmt.Sprintf(`{"kind":%q,"model":%q,"request":{"prompt":%q}}`, kind, model, prompt), nil, 202))
+		return requestOf(t, f, job.ID)
+	}
+	kept := submit("image", radiancefake.ImageModel, "@ann lee waves beside @Annie")
+	if string(kept["referenceIds"]) != fmt.Sprintf("[%d]", face.ID) || !strings.Contains(string(kept["prompt"]),
+		"The person from reference image 1, a tall woman with red hair, with the same face, hair and build. the person from reference image 1 waves beside @Annie") {
+		t.Fatalf("an image edit model did not keep the mentioned face: %s", kept)
+	}
+	described := submit("video", radiancefake.VideoModel, "@Ann Lee walks")
+	if described["referenceIds"] != nil || string(described["prompt"]) != `"Ann Lee, a tall woman with red hair walks"` {
+		t.Fatalf("a video model did not get the person in words: %s", described)
+	}
+
+	type problems struct {
+		Problems []struct{ Field, Message string }
+	}
+	check := func(body string) problems {
+		t.Helper()
+		return readJSON[problems](t, request(t, f, "POST", "/api/jobs/check", body, nil, 200))
+	}
+	if got := check(fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":""}}`, radiancefake.ImageModel)); len(got.Problems) != 1 || got.Problems[0].Field != "request.prompt" {
+		t.Fatalf("empty prompt not flagged: %+v", got)
+	}
+	if got := check(fmt.Sprintf(`{"kind":"video","model":%q,"request":{"prompt":"x","referenceIds":[%d,%d]}}`, radiancefake.VideoModel, face.ID, face.ID+1)); len(got.Problems) != 1 || got.Problems[0].Field != "request.referenceIds" {
+		t.Fatalf("too many references not flagged: %+v", got)
+	}
+	if got := check(fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"x"}}`, radiancefake.ImageModel)); len(got.Problems) != 0 {
+		t.Fatalf("a valid request was blocked: %+v", got)
+	}
+	refused := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs",
+		fmt.Sprintf(`{"kind":"video","model":%q,"request":{"prompt":"x","referenceIds":[%d,%d]}}`, radiancefake.VideoModel, face.ID, face.ID), nil, 400))
+	if refused["field"] != "request.referenceIds" {
+		t.Fatalf("refused job did not name its field: %v", refused)
+	}
+
+	run := readJSON[struct{ JobIDs []int64 }](t, request(t, f, "POST", "/api/plugins/compare/comparisons", fmt.Sprintf(
+		`{"prompt":"a gum tree","vary":{"axis":"strength","lora":%q,"values":[0.5,1],
+		"base":{"kind":"image","model":%q,"settings":{"loras":["%s:0.8","other:0.3"]}}}}`,
+		radiancefake.Adapter, radiancefake.ImageModel, radiancefake.Adapter), nil, 202))
+	first, second := requestOf(t, f, run.JobIDs[0]), requestOf(t, f, run.JobIDs[1])
+	if len(run.JobIDs) != 2 || string(first["seed"]) == "" || string(first["seed"]) != string(second["seed"]) ||
+		string(first["loras"]) != fmt.Sprintf(`["%s:0.5","other:0.3"]`, radiancefake.Adapter) {
+		t.Fatalf("strength comparison did not share a seed or set the strength: %s %s", first, second)
+	}
+	prompts := readJSON[struct{ JobIDs []int64 }](t, request(t, f, "POST", "/api/plugins/compare/comparisons", fmt.Sprintf(
+		`{"prompt":"a gum tree","vary":{"axis":"prompt","values":["a gum tree","a wattle"],"base":{"kind":"image","model":%q}}}`,
+		radiancefake.ImageModel), nil, 202))
+	if string(requestOf(t, f, prompts.JobIDs[1])["prompt"]) != `"a wattle"` {
+		t.Fatal("prompt comparison lost the variant's prompt")
+	}
+
+	ratings := readJSON[struct {
+		Items []struct{ Name, Rating string }
+	}](t, request(t, f, "PUT", "/api/plugins/library/loras/ratings",
+		`{"ratings":[{"name":"a","rating":"like"},{"name":"b","rating":"dislike"},{"name":"a","rating":null}]}`, nil, 200))
+	if len(ratings.Items) != 1 || ratings.Items[0].Name != "b" || ratings.Items[0].Rating != "dislike" {
+		t.Fatalf("LoRA ratings: %+v", ratings)
+	}
+	request(t, f, "PUT", "/api/plugins/library/items/presets/stack",
+		`{"name":"Soft Stack","data":{"parts":["loras"],"family":"qwen","loras":[{"name":"a","strength":0.7}]}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", "/api/plugins/library/items/presets/empty",
+		`{"name":"Empty Stack","data":{"parts":["loras"],"family":"qwen","loras":[]}}`, nil, 400).Body.Close()
+}
