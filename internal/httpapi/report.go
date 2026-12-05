@@ -2,9 +2,9 @@ package httpapi
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // report dislikes an item and records the issue on it, which Taste and Dream read as a signal.
@@ -19,12 +19,12 @@ func (a API) report(w http.ResponseWriter, r *http.Request, session auth.Session
 	if !decode(w, r, &form) {
 		return
 	}
-	form.Issue = strings.TrimSpace(form.Issue)
-	if form.Issue == "" || len(form.Issue) > 4096 {
-		problem(w, http.StatusBadRequest, "Describe the issue in under 4 KiB")
+	issue, err := store.CleanIssue(form.Issue)
+	if err != nil {
+		problem(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	item, err := a.DB.ReportMedia(r.Context(), session.Account.ID, n, form.Issue)
+	item, err := a.DB.ReportMedia(r.Context(), session.Account.ID, n, issue)
 	if lookup(w, err) {
 		a.Events.Publish(session.Account.ID, "media.verdict", item)
 		a.Events.Publish(session.Account.ID, "media.marked", item)
