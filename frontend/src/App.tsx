@@ -7,9 +7,6 @@ import { useRemembered } from "./features/auth/useRemembered";
 import { GalleryPage } from "./features/gallery/GalleryPage";
 import { viewerPathId } from "./features/gallery/viewerLink";
 import { GenerationProvider } from "./features/generation/GenerationProvider";
-import { LibraryTitle } from "./features/library/LibraryNavigation";
-import { SettingsTitle } from "./features/settings/SettingsNavigation";
-import { SettingsPage } from "./features/settings/SettingsPage";
 import { AppHeader } from "./features/shell/AppHeader";
 import { useAppearance } from "./ui/Appearance";
 import { lazyLoaded } from "./ui/lazyLoaded";
@@ -31,6 +28,15 @@ const [LibraryPage] = lazyLoaded(() =>
 const [DreamPage] = lazyLoaded(() =>
   import("./features/dream/DreamPage").then((module) => module.DreamPage),
 );
+const [LibraryTitle] = lazyLoaded(() =>
+  import("./features/library/LibraryNavigation").then((module) => module.LibraryTitle),
+);
+const [SettingsPage] = lazyLoaded(() =>
+  import("./features/settings/SettingsPage").then((module) => module.SettingsPage),
+);
+const [SettingsTitle] = lazyLoaded(() =>
+  import("./features/settings/SettingsNavigation").then((module) => module.SettingsTitle),
+);
 const noSections: Partial<Record<"library" | "settings", string>> = {};
 function Workspace() {
   const { appearance } = useAppearance();
@@ -48,6 +54,7 @@ function Workspace() {
   // Library or Settings keeps showing where it was while it fades out.
   const panelLocation = useLastWhileClosing(overlay ? location : null) ?? location;
   const panel = panelLocation.pathname === "/library" ? "library" : "settings";
+  const panelName = panel === "library" ? "Library" : "Settings";
   const atPanel = (element: ReactNode) => (
     <Routes location={panelLocation}>
       <Route path="*" element={element} />
@@ -128,14 +135,16 @@ function Workspace() {
             : navigate("/images", { replace: true }),
         )}
         title={
-          phone
-            ? atPanel(panel === "library" ? <LibraryTitle /> : <SettingsTitle />)
-            : panel === "library"
-              ? "Library"
-              : "Settings"
+          phone ? (
+            <Suspense fallback={panelName}>
+              {atPanel(panel === "library" ? <LibraryTitle /> : <SettingsTitle />)}
+            </Suspense>
+          ) : (
+            panelName
+          )
         }
         closeButtonProps={{
-          "aria-label": `Close ${panel === "library" ? "Library" : "Settings"}`,
+          "aria-label": `Close ${panelName}`,
         }}
         size={workspaceModal.size}
         styles={{
@@ -166,7 +175,9 @@ function Workspace() {
                 <LibraryPage />
               </Suspense>
             ) : (
-              <SettingsPage />
+              <Suspense fallback={<LoadingState label="Loading Settings" fill />}>
+                <SettingsPage />
+              </Suspense>
             ),
           )
         )}

@@ -1,19 +1,18 @@
 // Defaults for surfaces and layers: the shell, dialogs, drawers, popups, menus, banners and tips.
 import {
-  ActionBar,
-  AppShell,
+  type ActionBarFactory,
+  type AppShellFactory,
   type CSSProperties,
-  Drawer,
-  DrawerContent,
-  DrawerRoot,
+  type DrawerFactory,
   type DrawerRootProps,
-  Menu,
-  Modal,
-  ModalContent,
-  Notification,
-  Paper,
-  Popover,
-  Tooltip,
+  type ExtendComponent,
+  type MantineTheme,
+  type MenuFactory,
+  type ModalFactory,
+  type NotificationFactory,
+  type PaperFactory,
+  type PopoverFactory,
+  type TooltipFactory,
   getDefaultZIndex,
 } from "@mantine/core";
 import { type ComponentPropsWithRef, createElement } from "react";
@@ -56,8 +55,10 @@ export const overlays = ({
   touch,
   transitionProps,
 }: ThemeContext) => ({
-  ActionBar: ActionBar.extend({ defaultProps: { transitionProps: popupTransition } }),
-  AppShell: AppShell.extend({
+  ActionBar: {
+    defaultProps: { transitionProps: popupTransition },
+  } satisfies ExtendComponent<ActionBarFactory>,
+  AppShell: {
     classNames: {
       header: classes.shellHeader,
       aside: classes.chromeGlass,
@@ -67,9 +68,9 @@ export const overlays = ({
     styles: {
       root: { "--app-shell-border-color": "var(--mantine-color-default-border)" } as CSSProperties,
     },
-  }),
+  } satisfies ExtendComponent<AppShellFactory>,
   // A drawer's content is its scroller; a full-height one is a full-screen surface.
-  Drawer: Drawer.extend({
+  Drawer: {
     classNames: (_theme, props) => ({
       content: join(
         props.size === "100%" && classes.fullScreen,
@@ -88,28 +89,28 @@ export const overlays = ({
       overlay: fading(props.opened),
       title: overlayTitle,
     }),
-  }),
+  } satisfies ExtendComponent<DrawerFactory>,
   // On the parts, so a compound Drawer (a header with its own actions) shares them.
-  DrawerContent: DrawerContent.extend({ defaultProps: fullScreenContent }),
+  DrawerContent: { defaultProps: fullScreenContent },
   DrawerOverlay: { defaultProps: { backgroundOpacity: 0.4 } },
-  DrawerRoot: DrawerRoot.extend({
+  DrawerRoot: {
     defaultProps: { transitionProps },
-    styles: (_theme, props) => ({
+    styles: (_theme: MantineTheme, props: DrawerRootProps) => ({
       content: { ...drawerInsets(props), overscrollBehavior: "contain" },
     }),
-  }),
+  },
   // Menus scroll within the viewport when their options outgrow it.
-  Menu: Menu.extend({
+  Menu: {
     defaultProps: {
       transitionProps: popupTransition,
       middlewares: { ...popupMiddlewares, size: { padding: 12 } },
     },
     classNames: { dropdown: `${classes.menuDropdown} ${classes.solidSurface}` },
     styles: { dropdown, item: { minHeight: touch ? bar : 36 } },
-  }),
+  } satisfies ExtendComponent<MenuFactory>,
   // Dialogs sit centred on a raised plane: a dimmed backdrop (a blur there halves the frame rate),
   // a clear border and a deep shadow. Full-screen dialogs fill the viewport instead.
-  Modal: Modal.extend({
+  Modal: {
     defaultProps: {
       centered: true,
       closeButtonProps: { "aria-label": "Close" },
@@ -156,13 +157,13 @@ export const overlays = ({
       overlay: fading(props.opened),
       title: overlayTitle,
     }),
-  }),
+  } satisfies ExtendComponent<ModalFactory>,
   // Compound modals share the Modal styles and take their default props from their own Root.
-  ModalContent: ModalContent.extend({ defaultProps: fullScreenContent }),
+  ModalContent: { defaultProps: fullScreenContent },
   ModalRoot: { defaultProps: { transitionProps: dialogTransition } },
   // A small solid banner on one line, readable over the header it drops onto; a failure marks its
   // colour with a dot.
-  Notification: Notification.extend({
+  Notification: {
     classNames: (_theme, props) => ({
       root: `${classes.notification} ${props.color ? classes.alert : ""}`,
     }),
@@ -174,16 +175,16 @@ export const overlays = ({
         boxShadow: "var(--mantine-shadow-md)",
       },
     },
-  }),
+  } satisfies ExtendComponent<NotificationFactory>,
   // Paper also renders Card, Dialog, ActionBar and Modal/Drawer content.
-  Paper: Paper.extend({
+  Paper: {
     classNames: { root: classes.glass },
     styles: { root: { "--paper-border-color": "var(--mantine-color-default-border)" } },
-  }),
+  } satisfies ExtendComponent<PaperFactory>,
   // Popover also renders Menu and Combobox dropdowns. Fixed positioning keeps a popup anchored to
   // fixed chrome still while the page scrolls. Outside presses close popups through
   // ui/popupClicks.ts; Mantine's own check runs on mousedown alone, which a tap also sends.
-  Popover: Popover.extend({
+  Popover: {
     defaultProps: {
       clickOutsideEvents: ["mousedown"],
       floatingStrategy: "fixed",
@@ -192,17 +193,17 @@ export const overlays = ({
     },
     classNames: { dropdown: classes.glass },
     styles: { dropdown },
-  }),
+  } satisfies ExtendComponent<PopoverFactory>,
   // Every popover, menu and combobox dropdown renders PopoverDropdown; `data-popup` marks them
   // for the shared outside-click rule (ui/popupClicks.ts) and their transform origin.
-  PopoverDropdown: Popover.Dropdown.extend({
+  PopoverDropdown: {
     defaultProps: {
       "data-popup": true,
       renderRoot: (props: ComponentPropsWithRef<"div">) => createElement(PopupRoot, props),
     } as Record<string, unknown>,
-  }),
+  },
   // A tapped tooltip lingers on touch, so touch screens show none, whatever a call's `disabled`.
-  Tooltip: Tooltip.extend({
+  Tooltip: {
     classNames: { tooltip: touch ? classes.touchTooltip : classes.glass },
     // Above every layer, the bare viewer over dialogs included.
     defaultProps: { transitionProps, disabled: touch, zIndex: getDefaultZIndex("max") },
@@ -214,5 +215,5 @@ export const overlays = ({
         boxShadow: "var(--mantine-shadow-md)",
       } as CSSProperties,
     },
-  }),
+  } satisfies ExtendComponent<TooltipFactory>,
 });

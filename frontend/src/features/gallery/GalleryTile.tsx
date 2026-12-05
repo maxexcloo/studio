@@ -8,7 +8,9 @@ import { useTouch } from "../../ui/usePhone";
 import { galleryReferenceType } from "../generation/composer/referenceInput";
 import { mediaFile, mediaThumb } from "../generation/composer/referenceMedia";
 import { durationLabel, itemTitle, originBadge, timestamp } from "./itemLabels";
+import { preloadViewer } from "./lazyMedia";
 import type { TileSlot } from "./MediaGrid";
+import { preloadMediaActions } from "./MediaTileActions";
 import { TileUpscale } from "./TileUpscale";
 import { useShownId } from "./upscale";
 import { useTilePicture } from "./useTilePicture";
@@ -17,6 +19,12 @@ import { VideoDurationBadge } from "./VideoDurationBadge";
 import classes from "./MediaTile.module.css";
 
 export type CaptionMode = "hover" | "none" | "pinned";
+
+/** A pointer or focus on a tile loads the viewer and the item's menu, so either opens at once. */
+function preloadOpening() {
+  preloadViewer();
+  preloadMediaActions();
+}
 
 /** One finished item's tile: its picture, badges and caption, with actions or a selection box. */
 export const GalleryTile = memo(function GalleryTile({
@@ -68,7 +76,9 @@ export const GalleryTile = memo(function GalleryTile({
       className={classes.tile}
       style={slot.style}
       data-selected={selected || undefined}
+      onFocus={preloadOpening}
       onPointerEnter={(event) => {
+        preloadOpening();
         if (event.pointerType === "mouse")
           void event.currentTarget
             .querySelector("video")

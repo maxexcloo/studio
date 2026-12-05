@@ -4,7 +4,10 @@ import { lazyLoaded } from "../../ui/lazyLoaded";
 import type { ViewerFrame as Frame } from "./ViewerFrame";
 import type { Picture } from "./ViewerPicture";
 
-const [Viewer] = lazyLoaded(() => import("./MediaViewer").then((module) => module.MediaViewer));
+const [Viewer, preloadViewer] = lazyLoaded(() =>
+  import("./MediaViewer").then((module) => module.MediaViewer),
+);
+export { preloadViewer };
 
 /** The gallery's viewer, loaded as it first opens. */
 export function MediaViewer(props: ComponentProps<typeof Viewer>) {
