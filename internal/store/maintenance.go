@@ -13,10 +13,7 @@ type SchemaVersions struct {
 func (s *Store) SchemaVersions(ctx context.Context) (SchemaVersions, error) {
 	out := SchemaVersions{Plugins: map[string]int{}}
 	err := s.Read(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&out.Store); err != nil {
-			return err
-		}
-		rows, err := tx.QueryContext(ctx, "SELECT plugin,version FROM plugin_migrations")
+		rows, err := tx.QueryContext(ctx, "SELECT scope,count(*) FROM schema_migrations GROUP BY scope")
 		if err != nil {
 			return err
 		}
@@ -27,7 +24,11 @@ func (s *Store) SchemaVersions(ctx context.Context) (SchemaVersions, error) {
 			if err := rows.Scan(&name, &version); err != nil {
 				return err
 			}
-			out.Plugins[name] = version
+			if name == "" {
+				out.Store = version
+			} else {
+				out.Plugins[name] = version
+			}
 		}
 		return rows.Err()
 	})
