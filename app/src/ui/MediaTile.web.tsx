@@ -59,6 +59,7 @@ function Rate({
 export function MediaTile({
   actions,
   badge,
+  caption,
   href,
   media,
   onPress,
@@ -164,7 +165,12 @@ export function MediaTile({
             {badge}
           </Badge>
         )}
-        {!status && media?.kind === "video" && (
+        {!status && caption && (
+          <p className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-linear-to-t from-black/72 px-2 pt-5 pb-1.5 text-xs text-white">
+            {caption}
+          </p>
+        )}
+        {!status && !caption && media?.kind === "video" && (
           <Badge className="pointer-events-none absolute bottom-2 left-2 gap-1" variant="media">
             <Film className="size-3" />
             {media.duration}

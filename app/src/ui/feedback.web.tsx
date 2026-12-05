@@ -32,9 +32,15 @@ export const prompt: Prompt = (options) => {
 /** Mounts the dialogs and Sonner once something has asked for them. */
 export function ConfirmHost() {
   const { dialogs, toasts } = used.useValue();
-  // Fetch both shortly after start, so a notice still shows when the network has since failed.
+  // Fetch these shortly after start, so a notice still shows when the network has since failed
+  // and the first sheet (such as the phone composer) opens at once.
   useEffect(() => {
-    const prefetch = () => void Promise.all([import("./web/dialogs"), import("./web/toasts")]);
+    const prefetch = () =>
+      void Promise.all([
+        import("./web/dialogs"),
+        import("./web/panel-base"),
+        import("./web/toasts"),
+      ]);
     const timer = setTimeout(prefetch, 3000);
     return () => clearTimeout(timer);
   }, []);

@@ -22,6 +22,8 @@ export type MediaTileProps = {
   actions: Action[];
   /** A time, shown top-left on the web. */
   badge?: string;
+  /** One line along the tile's foot, such as its caption, when the account shows captions. */
+  caption?: string;
   href?: Href;
   media?: TileMedia;
   /** Opens something other than a route, such as a set inside Gallery. */

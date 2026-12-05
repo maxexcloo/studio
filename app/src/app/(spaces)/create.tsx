@@ -1,19 +1,21 @@
 // Create: the newest run large at the top, older runs compact below, live progress from account
 // events and the composer docked at the bottom.
-import { useRef } from "react";
+import { lazy, Suspense, useRef } from "react";
 import { FlatList, StyleSheet } from "react-native";
 import { useFeed } from "studio-web";
 
-import { FailedRuns } from "@/components/FailedRuns";
 import { Run } from "@/components/Run";
 import { Composer } from "@/compose/Composer";
 import { useProfiles } from "@/data/models";
-import { useQueue } from "@/data/queue";
+import { useFailedJobs, useQueue } from "@/data/queue";
 import { columnWidth } from "@/theme";
 import { Empty } from "@/ui/Empty";
 import { useInsets } from "@/ui/insets";
 import { Loading } from "@/ui/Loading";
 import { Screen } from "@/ui/Screen";
+
+/** The failed-runs line loads only once there are failed runs. */
+const FailedRuns = lazy(() => import("@/components/FailedRuns"));
 
 /** Room for the floating composer under the last run. */
 const DOCK = 140;
@@ -22,6 +24,7 @@ export default function Create() {
   const feed = useFeed();
   // One queue read for every run: a waiting run can be held with the runs submitted beside it.
   const { holdGroup, state } = useQueue();
+  const failed = useFailedJobs();
   const held = new Set(state.data?.heldGroups ?? []);
   const { profiles } = useProfiles();
   const insets = useInsets();
@@ -38,7 +41,13 @@ export default function Create() {
         data={feed.entries}
         keyboardDismissMode="on-drag"
         keyExtractor={(entry) => String(entry.job.id)}
-        ListHeaderComponent={<FailedRuns />}
+        ListHeaderComponent={
+          failed.jobs.length > 0 ? (
+            <Suspense>
+              <FailedRuns />
+            </Suspense>
+          ) : undefined
+        }
         ListEmptyComponent={
           feed.isError ? (
             <Empty

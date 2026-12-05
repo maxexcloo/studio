@@ -17,11 +17,15 @@ export default function DreamAsk({ card, onClose, question }: DreamAskProps) {
   // The sheet mounts once per question from the menu, which starts a fresh conversation.
   const [turns, setTurns] = useState<AskTurn[]>(() => [{ content: question, role: "user" }]);
 
-  /** Asks with the conversation before this question; the answer joins it when it arrives. */
+  /**
+   * Asks with the conversation before this question; the answer joins it when it arrives. A failed
+   * question leaves the conversation, so it is never sent back as history without an answer.
+   */
   const run = (history: AskTurn[], text: string) =>
     ask.mutate(
       { history, question: text },
       {
+        onError: () => setTurns(history),
         onSuccess: ({ answer }) =>
           setTurns((current) => [...current, { content: answer, role: "assistant" }]),
       },

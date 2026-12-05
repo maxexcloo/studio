@@ -1,14 +1,25 @@
 // Settings › Queue: the queue's status rows, pausing, the administrator's hold, held groups, and
 // failed runs to retry together or clear.
+import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
+import { queries } from "studio-web";
 
-import { useFailedJobs, useGroupNames, useQueue } from "@/data/queue";
+import { useFailedJobs, useQueue } from "@/data/queue";
 import { confirm } from "@/ui/feedback";
 import type { Field, FormSection } from "@/ui/types";
 
 import { clearFailedRuns } from "./clearFailed";
 import { reportOutcomes } from "./outcomes";
 import type { Page } from "./pages";
+
+/** Names each held group by its first run's prompt or model. */
+function useGroupNames(groups: number[]) {
+  const results = useQueries({ queries: groups.map((group) => queries.jobGroup(group)) });
+  return groups.map((group, index) => {
+    const job = results[index]?.data?.items?.[0];
+    return job ? job.prompt || job.model : `Runs Submitted Together (${group})`;
+  });
+}
 
 export function useQueuePage(admin: boolean): Page {
   const { cancelWaiting, clearFailed, hold, holdGroup, pause, retry, retryFailed, state } =

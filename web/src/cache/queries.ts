@@ -14,6 +14,8 @@ export const keys = {
   failedJobs: ["failed-jobs"],
   item: (id: number) => ["item", id],
   job: (id: number) => ["job", id],
+  /** A group's first job, which names the group. */
+  jobGroup: (group: number) => ["job-group", group],
   jobs: ["jobs"],
   me: ["me"],
   media: (filter: MediaFilter) => ["media", filter],
@@ -22,6 +24,7 @@ export const keys = {
   notifications: ["notifications"],
   previews: ["previews"],
   queue: ["queue"],
+  preferences: ["preferences"],
   pushDevices: ["push-devices"],
   sets: ["sets"],
   shares: (id: number) => ["item", id, "shares"],
@@ -63,6 +66,13 @@ export const queries = {
         api.request("GET /api/jobs/{id}", { params: { id: String(id) }, signal }),
       queryKey: keys.job(id),
     }),
+  /** A group's first job; a group has no name of its own, so its first run names it. */
+  jobGroup: (group: number) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/jobs", { query: { group: String(group), limit: "1" }, signal }),
+      queryKey: keys.jobGroup(group),
+    }),
   jobs: () =>
     infiniteQueryOptions({
       getNextPageParam: nextCursor,
@@ -93,6 +103,11 @@ export const queries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/settings/notifications", { signal }),
       queryKey: keys.notifications,
+    }),
+  preferences: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/preferences", { signal }),
+      queryKey: keys.preferences,
     }),
   pushDevices: () =>
     queryOptions({

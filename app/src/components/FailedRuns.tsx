@@ -9,7 +9,7 @@ import { Button } from "@/ui/Button";
 import { clearFailedRuns } from "./clearFailed";
 import { reportOutcomes } from "./outcomes";
 
-export function FailedRuns() {
+export default function FailedRuns() {
   const failed = useFailedJobs();
   const { clearFailed, retryFailed } = useQueue();
   const count = failed.jobs.length;
