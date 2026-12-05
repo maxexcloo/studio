@@ -39,9 +39,10 @@ const routerHistory = iosStandalone ? UNSAFE_createBrowserHistory({ v5Compat: tr
 if (routerHistory) singleEntry(routerHistory);
 const app = <App />;
 createRoot(document.getElementById("root")!).render(
-  <RootErrorBoundary>
-    <StudioProvider client={client} sync={sync}>
-      <AppearanceProvider>
+  <StudioProvider client={client} sync={sync}>
+    <AppearanceProvider>
+      {/* Inside the theme, so its fallback can render. */}
+      <RootErrorBoundary>
         {/* Stream updates must not keep declarative route changes in a pending transition. */}
         {routerHistory ? (
           <HistoryRouter history={routerHistory} useTransitions={false}>
@@ -50,8 +51,8 @@ createRoot(document.getElementById("root")!).render(
         ) : (
           <BrowserRouter useTransitions={false}>{app}</BrowserRouter>
         )}
-        <AppNotifications />
-      </AppearanceProvider>
-    </StudioProvider>
-  </RootErrorBoundary>,
+      </RootErrorBoundary>
+      <AppNotifications />
+    </AppearanceProvider>
+  </StudioProvider>,
 );

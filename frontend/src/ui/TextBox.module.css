@@ -1,0 +1,253 @@
+/* The phone editor's body stops above the keyboard and the text takes all the room left. */
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+
+.body:not(:has(.toolbar)) {
+  padding-bottom: max(
+    calc(var(--keyboard-inset, 0px) + var(--mantine-spacing-md)),
+    var(--text-editor-safe-bottom, var(--studio-safe-bottom))
+  );
+}
+
+.field {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.input {
+  flex: 1;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  resize: none;
+}
+
+/* Span the sheet's padding and keep its actions clear of the keyboard and safe area. */
+.footerSurface {
+  --footer-gutter: var(--mb-padding, var(--mantine-spacing-md));
+
+  margin-inline: calc(-1 * var(--footer-gutter));
+  padding-inline: var(--footer-gutter);
+  padding-block: var(--mantine-spacing-sm)
+    max(
+      var(--mantine-spacing-md),
+      var(--text-editor-safe-bottom, var(--studio-safe-bottom)),
+      calc(var(--keyboard-inset, 0px) + var(--mantine-spacing-xs))
+    );
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.toolbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+
+/* While the text has focus, its tools lead its form's action bar or its editor's row. */
+.barTools {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.editIcon {
+  display: none;
+}
+
+/* Copy and Reset/Undo keep accessible names as icons in the text's corner. */
+.corner .editAction {
+  width: 32px;
+  min-width: 0 !important;
+  padding-inline: 0;
+}
+
+.corner .editText {
+  display: none;
+}
+
+.corner .editIcon {
+  display: block;
+}
+
+.sends {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+
+.below {
+  flex-shrink: 0;
+  max-height: 40%;
+  overflow-y: auto;
+  padding-top: var(--mantine-spacing-xs);
+}
+
+/* Beside the text stand its send and ⋯, level with its first line; the text fills the row's height. */
+.columned {
+  position: relative;
+  display: flex;
+  gap: var(--mantine-spacing-xs);
+}
+
+.columned > :first-child,
+.columned > :first-child > :has(textarea) {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.columned textarea {
+  flex: 1;
+}
+
+.tools {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--mantine-spacing-xs);
+  align-items: center;
+}
+
+/* As tall as a one-line field, so its buttons centre on the first line however tall the text grows. */
+.columned > .tools {
+  align-self: flex-start;
+  min-height: 36px;
+}
+
+@media (pointer: coarse) {
+  .columned > .tools {
+    min-height: 44px;
+  }
+}
+
+.columned[data-centre-tools] > .tools {
+  align-self: center;
+}
+
+/* A tool's popup opens from the box's end, where the ⋯ stands. */
+.anchor {
+  position: absolute;
+  top: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+.anchor > * {
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+
+/* A one-line box at rest: its text, drawn over the hidden textarea, ends in an ellipsis. */
+.line {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.line > :first-child {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/*
+ * Whole lines only, at the height autosize gives it: the input's usual minimum height, or a zero
+ * flex basis, would cut the text off part-way through a line.
+ */
+.line textarea {
+  flex: 1 0 auto;
+  min-height: 0;
+}
+
+.line[data-resting] textarea {
+  color: transparent;
+}
+
+.summary {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border: 0 solid transparent;
+  color: var(--mantine-color-text);
+  pointer-events: none;
+}
+
+.busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* A phone box with several tools puts them under its text; a lone one stays beside it. */
+:global([data-phone]) .columned:not([data-centre-tools]):has(.tools > :nth-child(2)) {
+  flex-direction: column;
+}
+
+:global([data-phone]) .tools {
+  flex-wrap: wrap;
+}
+
+.columned[data-centre-tools] > .tools {
+  flex-wrap: nowrap;
+}
+
+/* Inline composer fields and the separate phone editor share the same editing surface. */
+.editor {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.editor > :first-child,
+.editor > :first-child > :has(textarea) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* In place, the tools stand in a slim row over the text's end, so they never cover its lines. */
+.corner {
+  order: -1;
+  display: flex;
+  flex-shrink: 0;
+  align-self: flex-end;
+  gap: 4px;
+}
+
+.restingTools {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Clear sits immediately before the bar's primary, as everywhere else. */
+.barTools > [data-edit="clear"] {
+  margin-inline-start: auto;
+}
+
+/* The text is its editor's one scroller: at its ends iOS would otherwise pan the visual viewport. */
+.editor textarea {
+  flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
+  padding: 0 var(--input-padding-inline-end) 0 0;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  resize: none;
+}

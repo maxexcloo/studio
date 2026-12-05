@@ -1,0 +1,10 @@
+.change {
+  display: flex;
+  align-items: baseline;
+  gap: var(--mantine-spacing-xs);
+  overflow-wrap: anywhere;
+}
+
+.change > :first-child {
+  flex-shrink: 0;
+}

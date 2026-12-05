@@ -1,0 +1,13 @@
+.shortcuts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 6px var(--mantine-spacing-sm);
+  margin: 0;
+}
+.shortcuts dt {
+  text-align: right;
+}
+.shortcuts dd {
+  margin: 0;
+}

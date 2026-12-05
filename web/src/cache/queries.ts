@@ -11,6 +11,7 @@ export type Page<T> = { items: T[] | null; nextCursor?: string };
 export const keys = {
   admin: ["admin"],
   collections: ["collections"],
+  deployment: ["deployment"],
   failedJobs: ["failed-jobs"],
   item: (id: number) => ["item", id],
   job: (id: number) => ["job", id],
@@ -44,6 +45,11 @@ export const queries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/gallery/collections", { signal }),
       queryKey: keys.collections,
+    }),
+  deployment: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/settings/deployment", { signal }),
+      queryKey: keys.deployment,
     }),
   /** Failed jobs, newest first, for retrying or clearing them together. */
   failedJobs: () =>

@@ -1,0 +1,34 @@
+.input {
+  font-size: 1rem;
+  line-height: 1.55;
+  padding-block: var(--mantine-spacing-xs);
+  padding-inline-start: var(--mantine-spacing-xs);
+  padding-inline-end: max(var(--mantine-spacing-xs), var(--input-padding-inline-end, 0px));
+}
+
+/* The phone sheet's prompt (its text box, tools and suggestions) and negative prompt share the room
+   left, the prompt taking the larger part; typing in either gives it all the room. */
+.area[data-fill],
+.negative[data-fill] {
+  flex: 2;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.negative[data-fill] {
+  flex: 1;
+}
+
+.area[data-fill] > :first-child,
+.negative[data-fill] > :first-child {
+  flex: 1;
+  min-height: 0;
+}
+
+.area[data-fill] .input,
+.negative[data-fill] .input {
+  min-height: 0;
+  font-size: 1.0625rem;
+  resize: none;
+}

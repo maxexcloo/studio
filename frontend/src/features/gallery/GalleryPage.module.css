@@ -1,0 +1,43 @@
+.page {
+  padding-bottom: 7rem;
+  min-height: calc(100dvh - var(--app-shell-header-height) - 2 * var(--app-shell-padding, 20px));
+}
+
+.results {
+  transition: opacity var(--studio-motion-duration) var(--studio-ease-enter);
+}
+
+/* The previous results stay in place, dimmed, while a new search or filter loads. */
+.results[data-stale] {
+  opacity: 0.6;
+}
+
+/* New results stay in view below any sticky controls without moving the tiles. */
+.incoming {
+  composes: stickyBar from "../../theme/layout.module.css";
+  --studio-sticky-offset: calc(var(--mantine-spacing-sm) + var(--gallery-pinned-height, 0px));
+  z-index: var(--studio-z-float);
+  display: flex;
+  justify-content: center;
+  height: 0;
+}
+
+:root:not([data-phone]) .results,
+.toolbar[data-pinned] ~ .results {
+  --gallery-pinned-height: var(--gallery-toolbar-height, 0px);
+}
+
+.incoming > * {
+  box-shadow: var(--mantine-shadow-md);
+}
+
+/* The toolbar and any selection bar under it, sticky on desktop, and on phones while a search,
+   filter or selection applies. */
+.toolbar {
+  composes: stickyBar from "../../theme/layout.module.css";
+  composes: band from "../../ui/PageToolbar.module.css";
+}
+
+:root[data-phone] .toolbar:not([data-pinned]) {
+  position: static;
+}

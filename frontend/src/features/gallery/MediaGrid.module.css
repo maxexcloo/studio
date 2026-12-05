@@ -1,0 +1,102 @@
+/* A day heading spans the grid above its day's tiles (MediaGrid's headingHeight). */
+.day {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 36px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+}
+
+/* Keep the date scrubber in the right gutter, clear of the tile controls. */
+.scrubber {
+  --scrubber-thumb: 44px;
+  container-type: size;
+  position: fixed;
+  z-index: var(--studio-z-float);
+  right: 2px;
+  top: calc(var(--app-shell-header-height) + var(--mantine-spacing-md));
+  bottom: calc(6rem + var(--studio-safe-bottom));
+  width: min(28px, calc(var(--app-shell-padding) - 2px));
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--studio-motion-duration) var(--studio-ease-enter);
+}
+
+.scrubber[data-active] {
+  opacity: 1;
+}
+
+.scrubber[data-indexed] {
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 4px 100%;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.scrubber[data-indexed][data-active] {
+  pointer-events: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .scrubber[data-indexed] {
+    pointer-events: auto;
+  }
+  .scrubber[data-indexed]:hover {
+    opacity: 1;
+  }
+}
+
+.thumb {
+  position: absolute;
+  top: 0;
+  right: 0;
+  translate: 0 calc(var(--scrubber-fraction) * (100cqh - var(--scrubber-thumb)));
+  width: 100%;
+  height: var(--scrubber-thumb);
+  cursor: grab;
+  touch-action: none;
+}
+
+.thumb::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 20px;
+  translate: -50% -50%;
+  border-radius: var(--mantine-radius-xl);
+  background: var(--mantine-color-dimmed);
+}
+
+.scrubber[data-active] .thumb {
+  pointer-events: auto;
+}
+
+/* The day under the top of the screen, beside the thumb while dragging. */
+.date {
+  position: absolute;
+  right: calc(100% + var(--mantine-spacing-xs));
+  top: 50%;
+  translate: 0 -50%;
+  padding: 4px var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-xl);
+  background: var(--mantine-color-default);
+  border: 1px solid var(--mantine-color-default-border);
+  box-shadow: var(--mantine-shadow-sm);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  pointer-events: none;
+  white-space: nowrap;
+}
+/* Date jumps clear the sticky header and any pinned gallery controls. */
+.grid {
+  scroll-margin-top: calc(
+    var(--app-shell-header-offset, var(--app-shell-header-height)) +
+      var(--gallery-pinned-height, 0px)
+  );
+}
