@@ -58,6 +58,18 @@ test("a dislike leaves lists that exclude disliked items, and Undo brings it bac
   expect(ids(client, keys.media(all))).toEqual([[9, 5]]);
 });
 
+test("a titled set renames its items and refreshes the sets", () => {
+  const client = seed([{}], pages([[media(9, { setId: "s" }), media(5)]]));
+  client.setQueryData(keys.sets, []);
+  send(client, {
+    payload: { hasVideo: false, id: "s", latest: 0, members: 1, name: "s", title: "Night" },
+    type: "set.updated",
+  });
+  const items = client.getQueryData<Pages<StoreMedia>>(keys.media({}))?.pages[0]?.items;
+  expect(items?.map((item) => item.setTitle)).toEqual(["Night", undefined]);
+  expect(client.getQueryState(keys.sets)?.isInvalidated).toBe(true);
+});
+
 test("trash and restore move an item between the gallery and Trash", () => {
   const trash: MediaFilter = { trash: "true" };
   const client = seed([{}], pages([[media(9), media(5)]]));
