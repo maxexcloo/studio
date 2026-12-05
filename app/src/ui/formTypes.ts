@@ -42,6 +42,8 @@ export type Field =
       kind: "text";
       label: string;
       multiline?: boolean;
+      /** A typed number: a numeric keyboard, and the text kept as typed until the field is left. */
+      numeric?: boolean;
       onChange: (value: string) => void;
       placeholder: string;
       value: string;

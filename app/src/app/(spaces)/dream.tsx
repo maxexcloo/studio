@@ -149,7 +149,7 @@ export default function Dream() {
     actions.undo.mutate(last);
     setDecided(decided.slice(0, -1));
   };
-  const animate = () => actions.animate(current);
+  const animate = () => actions.animate(current, () => notify("Animating", "success"));
 
   return (
     <Stage>

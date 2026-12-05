@@ -8,9 +8,9 @@ import { queries, useMediaItem, useMediaList } from "studio-web";
 import type { JSONValue } from "studio-web/types";
 
 import { useMediaActions } from "@/actions";
+import { useIterate } from "@/components/iterate";
 import { usePromptTools } from "@/compose/assistant";
 import { filterFromParams } from "@/data/gallery";
-import { useIterate } from "@/data/iterate";
 import { dayLabel, type MediaItem, timeLabel, viewerItemOf } from "@/data/media";
 import { colours, type } from "@/theme";
 import { Empty } from "@/ui/Empty";

@@ -7,7 +7,7 @@ import type { StoreView, StudioEvent } from "../api/types.gen.ts";
 import { addPreview, upsertJob } from "./jobs.ts";
 import { patch } from "./lists.ts";
 import { cachedMedia, purgeMedia, upsertMedia } from "./media.ts";
-import { keys } from "./queries.ts";
+import { keys, type MediaFilter } from "./queries.ts";
 
 export function applyEvent(client: QueryClient, event: StudioEvent) {
   switch (event.type) {
@@ -68,6 +68,18 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       } else {
         void client.invalidateQueries({ queryKey: keys.views });
       }
+      break;
+    }
+    case "gallery.collection.saved":
+    case "gallery.collection.deleted": {
+      // Counts and names live in the list; a changed membership changes that collection's media.
+      const { id } = event.payload;
+      void client.invalidateQueries({ queryKey: keys.collections });
+      void client.invalidateQueries({
+        predicate: ({ queryKey }) =>
+          queryKey[0] === keys.mediaLists[0] &&
+          (queryKey[1] as MediaFilter | undefined)?.collection === id,
+      });
       break;
     }
     case "gallery.view.deleted": {

@@ -15,6 +15,7 @@ import {
   buttonBorderShape,
   buttonStyle,
   controlSize,
+  disabled,
   foregroundStyle,
   labelStyle,
   pickerStyle,
@@ -43,13 +44,15 @@ const Titled = ({ action }: { action: Action }) => (
 
 export function MenuAction({ action }: { action: Action }) {
   const role = action.destructive ? "destructive" : "default";
+  const modifiers = action.disabled ? [disabled(true)] : [];
   return action.detail ? (
-    <Button onPress={action.onPress} role={role}>
+    <Button modifiers={modifiers} onPress={action.onPress} role={role}>
       <Titled action={action} />
     </Button>
   ) : (
     <Button
       label={action.title}
+      modifiers={modifiers}
       onPress={action.onPress}
       role={role}
       systemImage={action.selected ? "checkmark" : action.icon && symbols[action.icon]}

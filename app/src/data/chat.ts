@@ -44,6 +44,16 @@ export const useSendMessage = () =>
       }),
   });
 
+/** Renames a chat; its conversation.changed event updates the list and the open thread. */
+export const useRenameConversation = () =>
+  useMutation({
+    mutationFn: ({ id, model, title }: { id: string; model: string; title: string }) =>
+      api.request("PUT /api/plugins/chat/conversations/{id}", {
+        body: { model, title },
+        params: { id },
+      }),
+  });
+
 export const useDeleteConversation = () =>
   useMutation({
     mutationFn: (id: string) =>

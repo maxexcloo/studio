@@ -45,20 +45,34 @@ function Dropdown({
 }
 
 /** Legacy's view select: a ghost button naming the view, with a chevron because it opens a picker. */
-function ViewSelect({ label, onChange, options, value }: SegmentedProps) {
+function ViewSelect({
+  extra = [],
+  label,
+  onChange,
+  options,
+  value,
+}: SegmentedProps & { extra?: Action[] }) {
   const chosen = options.find((option) => option.value === value);
-  const actions = options.map((option) => ({
+  const choices = options.map((option) => ({
     icon: option.icon,
     key: option.value,
     onPress: () => onChange(option.value),
     selected: option.value === value,
     title: option.label,
   }));
+  // Choices first, then a divider before the actions that save or change views.
   return (
-    <Dropdown actions={actions} trigger={<Button aria-label={label} size="sm" variant="ghost" />}>
-      <span className="text-base font-semibold">{chosen?.label ?? label}</span>
-      <ChevronDown className="size-4 opacity-70" />
-    </Dropdown>
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button aria-label={label} size="sm" variant="ghost" />}>
+        <span className="text-base font-semibold">{chosen?.label ?? label}</span>
+        <ChevronDown className="size-4 opacity-70" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-55" sideOffset={8}>
+        <MenuItems actions={choices} Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
+        {extra.length > 0 && <DropdownMenuSeparator />}
+        <MenuItems actions={extra} Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -134,15 +148,37 @@ function DensityControl({ max, min, onChange, value }: Density) {
   );
 }
 
+/** A named menu, such as Import: an outline pill with a chevron because it opens a picker. */
+function NamedMenu({ actions, icon, label, phone }: MenuProps & { phone: boolean }) {
+  return (
+    <Dropdown
+      actions={actions}
+      trigger={
+        <Button
+          aria-label={phone ? label : undefined}
+          size={phone ? "icon" : "sm"}
+          variant="outline"
+        />
+      }
+    >
+      {icon && <Icon color="currentColor" name={icon} size={16} />}
+      {!phone && label}
+      {!phone && <ChevronDown className="size-3.5 opacity-70" />}
+    </Dropdown>
+  );
+}
+
 export function Toolbar({
   actions = [],
   count,
   density,
   filter,
+  menus = [],
   search,
   segmented,
   selection,
   title,
+  viewActions,
 }: ToolbarProps) {
   const phone = usePhone();
   const [searching, setSearching] = useState(false);
@@ -155,9 +191,19 @@ export function Toolbar({
         </Button>
         <span className="text-sm font-medium tabular-nums">{selection.count} Selected</span>
         <div className="flex-1" />
-        {selection.actions.map((action) => (
-          <Named key={action.key} action={action} phone={phone} />
-        ))}
+        {selection.actions.map((action) =>
+          action.menu ? (
+            <NamedMenu
+              key={action.key}
+              actions={action.menu}
+              icon={action.icon}
+              label={action.title}
+              phone={phone}
+            />
+          ) : (
+            <Named key={action.key} action={action} phone={phone} />
+          ),
+        )}
       </Band>
     );
 
@@ -181,7 +227,7 @@ export function Toolbar({
   return (
     <Band>
       {title && <h1 className="min-w-0 truncate text-base font-semibold">{title}</h1>}
-      {segmented && <ViewSelect {...segmented} />}
+      {segmented && <ViewSelect {...segmented} extra={viewActions} />}
       {search &&
         (phone ? (
           <Button
@@ -203,6 +249,9 @@ export function Toolbar({
       )}
       <div className="flex-1" />
       {density && !phone && <DensityControl {...density} />}
+      {menus.map((menu) => (
+        <NamedMenu key={menu.label} {...menu} phone={phone} />
+      ))}
       {actions.map((action) => (
         <Named key={action.key} action={action} phone={phone} />
       ))}

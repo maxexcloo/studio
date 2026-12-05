@@ -1,5 +1,5 @@
-// Reference uploads: a photo from the library becomes a Studio reference image.
-import * as ImagePicker from "expo-image-picker";
+// Reference uploads: a photo from the library becomes a Studio reference image. The picker loads
+// when first used.
 import { api } from "studio-web";
 
 import { filePart } from "@/data/upload";
@@ -8,7 +8,9 @@ import { notify } from "@/ui/feedback";
 
 /** Picks one image and uploads it; the new reference joins the request when a slot is free. */
 export async function uploadReference(slots: number) {
-  const picked = await ImagePicker.launchImageLibraryAsync({
+  const picked = await (
+    await import("expo-image-picker")
+  ).launchImageLibraryAsync({
     mediaTypes: ["images"],
     quality: 0.9,
   });

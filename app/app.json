@@ -8,8 +8,9 @@
     "scheme": "studio",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
-      "supportsTablet": true
+      "bundleIdentifier": "com.excloo.studio",
+      "supportsTablet": true,
+      "icon": "./assets/studio.icon"
     },
     "web": {
       "output": "single",
@@ -30,7 +31,7 @@
         {
           "backgroundColor": "#000000",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 120
         }
       ],
       "expo-asset",

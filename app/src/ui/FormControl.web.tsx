@@ -8,6 +8,7 @@ import { Icon } from "./Icon";
 import { Dot, Menu } from "./Menu";
 import { Segmented } from "./Segmented";
 import type { Field } from "./types";
+import { useNumberText } from "./useNumberText";
 import { Badge } from "./web/badge";
 import { Button } from "./web/button";
 import { Input } from "./web/input";
@@ -43,6 +44,20 @@ function Row({
       )}
       {children}
     </div>
+  );
+}
+
+/** Numbers keep their text while typed; leaving the field shows the stored value. */
+function NumberInput({ field }: { field: Extract<Field, { kind: "text" }> }) {
+  const number = useNumberText(field.value, field.onChange);
+  return (
+    <Input
+      inputMode="decimal"
+      onBlur={number.blur}
+      onChange={(event) => number.change(event.target.value)}
+      placeholder={field.placeholder}
+      value={number.text}
+    />
   );
 }
 
@@ -152,6 +167,8 @@ export function Control({ field }: { field: Field }) {
               placeholder={field.placeholder}
               value={field.value}
             />
+          ) : field.numeric ? (
+            <NumberInput field={field} />
           ) : (
             <Input
               onChange={(event) => field.onChange(event.target.value)}

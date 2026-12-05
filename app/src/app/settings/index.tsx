@@ -1,6 +1,3 @@
-import { Pages } from "@/components/Pages";
-import { useSettingsPages } from "@/components/pages";
+import { lazyScreen } from "@/components/lazyScreen";
 
-export default function Settings() {
-  return <Pages pages={useSettingsPages()} title="Settings" />;
-}
+export default lazyScreen(() => import("@/components/SettingsScreen"));

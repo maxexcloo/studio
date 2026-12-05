@@ -1,8 +1,16 @@
-// Administration, for administrators only: accounts and the services Studio depends on.
-import { useAdmin, useServices } from "@/data/settings";
+// Administration, for administrators only: accounts, groups, uncensored models and the services
+// Studio depends on.
+import { lazy } from "react";
+
+import { useServices } from "@/data/settings";
 import type { Tone } from "@/ui/types";
 
 import type { Page } from "./pages";
+
+// Each body loads when its page first opens, so members never download them.
+const AccountList = lazy(() => import("./admin/AccountList"));
+const GroupList = lazy(() => import("./admin/GroupList"));
+const ModelPolicy = lazy(() => import("./admin/ModelPolicy"));
 
 const TONES: Record<string, Tone> = {
   configured: "ok",
@@ -12,29 +20,29 @@ const TONES: Record<string, Tone> = {
 };
 
 export function useAdminPages(admin: boolean): Page[] {
-  const state = useAdmin(admin);
   const services = useServices(admin);
   if (!admin) return [];
   return [
     {
+      body: <AccountList />,
       group: "Administration",
       icon: "person",
       id: "accounts",
-      sections: [
-        {
-          fields: (state.data?.accounts ?? []).map((account) => ({
-            badge: account.disabled ? "Disabled" : undefined,
-            description: account.identity,
-            id: String(account.id),
-            kind: "value" as const,
-            label: account.name,
-            value: account.role === "administrator" ? "Administrator" : "Member",
-          })),
-          footer: state.isError ? "Accounts could not load." : undefined,
-          id: "accounts",
-        },
-      ],
       title: "Accounts",
+    },
+    {
+      body: <GroupList />,
+      group: "Administration",
+      icon: "library",
+      id: "groups",
+      title: "Groups",
+    },
+    {
+      body: <ModelPolicy />,
+      group: "Administration",
+      icon: "flag",
+      id: "model-policy",
+      title: "Uncensored Models",
     },
     {
       group: "Administration",

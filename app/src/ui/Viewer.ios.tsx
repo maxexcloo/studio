@@ -18,20 +18,20 @@ import {
   View,
 } from "react-native";
 import { GestureDetector, useExclusiveGestures, useTapGesture } from "react-native-gesture-handler";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { mediaSource } from "studio-web";
 
 import { colours, primary, type } from "@/theme";
 
 import { symbols } from "./icons";
 import { ZoomTarget } from "./LinkMenu";
+import { PromptBar } from "./PromptBar";
 import { Sheet } from "./Sheet";
 import type { ViewerItem, ViewerProps } from "./types";
 
 const ZOOM = 3;
 const STRIP = 40;
 
-/** Pushed over the spaces with a transparent bar, so the media fills the screen. */
 /** A video plays only while it is the current page, with the system's own controls. */
 function Video({ active, item }: { active: boolean; item: ViewerItem }) {
   const { height, width } = useWindowDimensions();
@@ -106,7 +106,19 @@ function Page({
   );
 }
 
-export function Viewer({
+/**
+ * The viewer measures its own safe area: under the native bottom toolbar, the bottom inset of a
+ * provider inside the screen includes the toolbar, so the prompt bar sits on top of it.
+ */
+export function Viewer(props: ViewerProps) {
+  return (
+    <SafeAreaProvider>
+      <ViewerBody {...props} />
+    </SafeAreaProvider>
+  );
+}
+
+function ViewerBody({
   actions,
   details,
   detailsOpen,
@@ -116,9 +128,14 @@ export function Viewer({
   onClose,
   onDetailsOpenChange,
   onIndexChange,
+  onPrompt,
+  onPromptChange,
+  prompt,
+  tools,
 }: ViewerProps) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const [bar, setBar] = useState(0);
   const [first] = useState(index);
   const pager = useRef<FlatList<ViewerItem>>(null);
   const strip = useRef<FlatList<ViewerItem>>(null);
@@ -201,7 +218,18 @@ export function Viewer({
             </Pressable>
           )}
           showsHorizontalScrollIndicator={false}
-          style={[styles.strip, { bottom: insets.bottom + 56 }]}
+          style={[styles.strip, { bottom: insets.bottom + bar }]}
+        />
+      )}
+      {chrome && (
+        <PromptBar
+          bottomOffset={insets.bottom}
+          onLayout={(event) => setBar(event.nativeEvent.layout.height - insets.bottom)}
+          onChange={onPromptChange}
+          onSubmit={onPrompt}
+          placeholder="Prompt…"
+          tools={tools}
+          value={prompt}
         />
       )}
       <Stack.Toolbar placement="bottom">

@@ -1,6 +1,3 @@
-import { Pages } from "@/components/Pages";
-import { useLibraryPages } from "@/components/pages";
+import { lazyScreen } from "@/components/lazyScreen";
 
-export default function Library() {
-  return <Pages pages={useLibraryPages()} title="Library" />;
-}
+export default lazyScreen(() => import("@/components/LibraryScreen"));

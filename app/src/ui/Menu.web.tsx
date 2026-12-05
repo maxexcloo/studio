@@ -50,6 +50,7 @@ export function MenuItems({
   actions: Action[];
   Item: ComponentType<{
     children: ReactNode;
+    disabled?: boolean;
     onClick: () => void;
     variant: "default" | "destructive";
   }>;
@@ -59,6 +60,7 @@ export function MenuItems({
   const item = (action: Action) => (
     <Item
       key={action.key}
+      disabled={action.disabled}
       onClick={action.onPress}
       variant={action.destructive ? "destructive" : "default"}
     >

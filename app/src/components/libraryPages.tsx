@@ -8,8 +8,11 @@ import type { Field } from "@/ui/types";
 
 import type { Page } from "./pages";
 
-const open = (kind: string, id: string) =>
-  router.push({ params: { id: id || "new", kind }, pathname: "/library/[kind]/[id]" });
+const open = (kind: string, id: string, model?: string) =>
+  router.push({
+    params: { id: id || "new", kind, ...(model ? { model } : {}) },
+    pathname: "/library/[kind]/[id]",
+  });
 
 const recordRow = (entry: LibraryEntry): Field => ({
   detail: entry.uncensored ? "Uncensored" : undefined,
@@ -22,6 +25,7 @@ const recordRow = (entry: LibraryEntry): Field => ({
 /** One kind's records, loaded only once its page opens. */
 function Records({ kind, title }: { kind: string; title: string }) {
   const list = useEntries(kind);
+  const { editable } = useKinds();
   const more: Field[] = list.hasNextPage
     ? [
         {
@@ -40,16 +44,25 @@ function Records({ kind, title }: { kind: string; title: string }) {
     <FormView
       sections={[
         { fields: [...list.items.map(recordRow), ...more], footer, id: kind },
-        {
-          fields: [
-            {
-              action: { icon: "add", key: "new", onPress: () => open(kind, ""), title: "New" },
-              id: "new",
-              kind: "button",
-            },
-          ],
-          id: "new",
-        },
+        ...(editable(kind)
+          ? [
+              {
+                fields: [
+                  {
+                    action: {
+                      icon: "add" as const,
+                      key: "new",
+                      onPress: () => open(kind, ""),
+                      title: "New",
+                    },
+                    id: "new",
+                    kind: "button" as const,
+                  },
+                ],
+                id: "new",
+              },
+            ]
+          : []),
       ]}
     />
   );
@@ -58,6 +71,7 @@ function Records({ kind, title }: { kind: string; title: string }) {
 /** Radiance's models with a status dot and label; each opens its Library record. */
 function Models() {
   const models = useModels();
+  const { admin } = useKinds();
   return (
     <FormView
       sections={[
@@ -72,13 +86,24 @@ function Models() {
                   onPress: () => open("models", row.id),
                   tone: row.tone,
                 }
-              : { id: row.id, kind: "value", label: row.id, tone: row.tone, value: row.label },
+              : admin
+                ? {
+                    detail: row.label,
+                    id: row.id,
+                    kind: "link",
+                    label: row.id,
+                    onPress: () => open("models", "", row.id),
+                    tone: row.tone,
+                  }
+                : { id: row.id, kind: "value", label: row.id, tone: row.tone, value: row.label },
           ),
           footer: models.isError
             ? "Radiance's models could not load."
             : models.isSuccess && models.rows.length === 0
               ? "Radiance serves no models."
-              : undefined,
+              : admin
+                ? "Open a model to set the defaults Studio sends with it."
+                : undefined,
           id: "radiance",
         },
       ]}

@@ -1,7 +1,7 @@
 // Library and Settings, each a pushed page with a back control and title. On desktop, legacy's left
 // column of grouped pages sits beside the open page; on phones and iPhone, a list pushes each page.
 import { router } from "expo-router";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { colours, type } from "@/theme";
@@ -9,6 +9,7 @@ import { FormView } from "@/ui/Form";
 import { Header } from "@/ui/Header";
 import { Icon } from "@/ui/Icon";
 import { useInsets } from "@/ui/insets";
+import { Loading } from "@/ui/Loading";
 import type { FormSection } from "@/ui/types";
 import { useWide } from "@/ui/useWide";
 
@@ -34,7 +35,11 @@ export const pageList = (pages: Page[]): FormSection[] =>
 
 /** A page's rows, or its own body. */
 export const PageBody = ({ page }: { page: Page }) =>
-  "body" in page ? page.body : <FormView sections={page.sections} />;
+  "body" in page ? (
+    <Suspense fallback={<Loading />}>{page.body}</Suspense>
+  ) : (
+    <FormView sections={page.sections} />
+  );
 
 export function Pages({ pages, title }: { pages: Page[]; title: string }) {
   const wide = useWide();

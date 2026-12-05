@@ -1,7 +1,7 @@
 // Contracts for the media primitives: tiles, grids, Dream's card, sheets, the viewer and the prompt bar.
 import type { Href } from "expo-router";
 import type { ReactNode } from "react";
-import type { StyleProp, ViewStyle } from "react-native";
+import type { LayoutChangeEvent, StyleProp, ViewStyle } from "react-native";
 
 import type { Action, MenuProps, Rating, SegmentedProps } from "./types";
 
@@ -111,7 +111,14 @@ export type ViewerProps = {
 export type PromptBarProps = {
   /** Composer chips: above the bar on iOS, under the prompt on the web. */
   accessory?: ReactNode;
+  /**
+   * iOS: what sits under the bar, safe area included, such as the viewer's toolbar; the bar
+   * still lands on the keyboard. The web places its docks in their own layouts.
+   */
+  bottomOffset?: number;
   history?: MenuProps;
+  /** The bar's own size, for content placed above it, such as the viewer's strip (iOS). */
+  onLayout?: (event: LayoutChangeEvent) => void;
   /** Image or video. */
   mode?: SegmentedProps;
   onChange: (text: string) => void;

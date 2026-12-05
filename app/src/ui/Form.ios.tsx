@@ -19,8 +19,17 @@ import {
   TextField,
   Toggle,
   useNativeState,
+  VStack,
 } from "@expo/ui/swift-ui";
-import { foregroundStyle, lineLimit, pickerStyle, tag, tint } from "@expo/ui/swift-ui/modifiers";
+import {
+  foregroundStyle,
+  keyboardType,
+  lineLimit,
+  multilineTextAlignment,
+  pickerStyle,
+  tag,
+  tint,
+} from "@expo/ui/swift-ui/modifiers";
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { type ColorValue, Pressable, View } from "react-native";
@@ -32,6 +41,7 @@ import { useTints } from "./Button";
 import { symbols } from "./icons";
 import { MenuAction, MenuItems } from "./Menu";
 import type { Field, FormSection, FormViewProps, Tone } from "./types";
+import { useNumberText } from "./useNumberText";
 
 /** Status dots in the system colours, as beside a model's state. */
 const DOTS: Record<Tone, ColorValue> = { bad: colours.bad, ok: colours.ok, warn: colours.warn };
@@ -51,6 +61,40 @@ function TextRow({ field }: { field: Extract<Field, { kind: "text" }> }) {
       placeholder={field.placeholder}
       text={text}
     />
+  );
+}
+
+/** Numbers keep their text while typed, with a keyboard that has a minus sign and a point. */
+function NumberRow({ field }: { field: Extract<Field, { kind: "text" }> }) {
+  const number = useNumberText(field.value, field.onChange);
+  const text = useNativeState(number.text);
+  useEffect(() => {
+    if (text.get() !== number.text) text.set(number.text);
+  }, [number.text, text]);
+  return (
+    <TextField
+      modifiers={[keyboardType("numbers-and-punctuation"), multilineTextAlignment("trailing")]}
+      onFocusChange={(focused) => !focused && number.blur()}
+      onTextChange={number.change}
+      placeholder={field.placeholder}
+      text={text}
+    />
+  );
+}
+
+/** A labelled text row, as SwiftUI forms show them; long text sits under its label. */
+function LabelledText({ field }: { field: Extract<Field, { kind: "text" }> }) {
+  if (field.multiline)
+    return (
+      <VStack alignment="leading" spacing={6}>
+        <Text modifiers={[secondary]}>{field.label}</Text>
+        <TextRow field={field} />
+      </VStack>
+    );
+  return (
+    <LabeledContent label={field.label}>
+      {field.numeric ? <NumberRow field={field} /> : <TextRow field={field} />}
+    </LabeledContent>
   );
 }
 
@@ -100,7 +144,7 @@ function Row({ field }: { field: Field }) {
     case "toggle":
       return <Toggle isOn={field.value} label={field.label} onIsOnChange={field.onChange} />;
     case "text":
-      return <TextRow field={field} />;
+      return <LabelledText field={field} />;
     case "menu":
       return (
         <Menu label={field.label}>

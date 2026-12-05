@@ -24,16 +24,19 @@ import type { PromptBarProps } from "./types";
 
 export function PromptBar({
   accessory,
+  bottomOffset,
   history,
   mode,
   onChange,
   onClear,
+  onLayout,
   onSubmit,
   placeholder,
   tools,
   value,
 }: PromptBarProps) {
   const insets = useSafeAreaInsets();
+  const below = bottomOffset ?? insets.bottom;
   const empty = !value.trim();
   const submit = () => {
     if (!empty) onSubmit(value.trim());
@@ -57,8 +60,9 @@ export function PromptBar({
   };
   return (
     <KeyboardStickyView
-      offset={{ opened: insets.bottom }}
-      style={[styles.dock, { paddingBottom: insets.bottom + 8 }]}
+      offset={{ opened: below }}
+      onLayout={onLayout}
+      style={[styles.dock, { paddingBottom: below + 8 }]}
     >
       {(accessory || mode) && (
         <ScrollView

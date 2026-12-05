@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 
+import { useRenameChat } from "@/components/renameChat";
 import { ago, useConversations, useDeleteConversation } from "@/data/chat";
 import { colours, columnWidth } from "@/theme";
 import { Empty } from "@/ui/Empty";
@@ -17,6 +18,7 @@ export default function Chats() {
   const insets = useInsets();
   const conversations = useConversations();
   const remove = useDeleteConversation();
+  const rename = useRenameChat();
   const text = query.trim().toLowerCase();
   const shown = conversations.items.filter((each) => each.title.toLowerCase().includes(text));
 
@@ -56,6 +58,12 @@ export default function Chats() {
         renderItem={({ item: chat }) => (
           <ListRow
             actions={[
+              {
+                icon: "edit",
+                key: "rename",
+                onPress: () => void rename(chat),
+                title: "Rename",
+              },
               {
                 destructive: true,
                 icon: "trash",
