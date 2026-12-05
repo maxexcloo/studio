@@ -841,7 +841,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "devices": Array<StorePushDevice> | null; };
+    response: { "apnsEnabled": boolean; "devices": Array<StorePushDevice> | null; };
     transport: "json";
   };
   "GET /api/queue": {
@@ -1468,6 +1468,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "POST /api/push/apns": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: PushAPNSSubscribeRequestInput;
+    response: StorePushDevice;
+    transport: "json";
+  };
   "POST /api/push/subscriptions": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1898,6 +1906,8 @@ export type LibraryProposal = { "accountId": number; "createdAt": number; "entry
 
 export type McpToken = { "createdAt": number; "id": string; "label": string; };
 
+export type PushAPNSSubscribeRequestInput = { "deviceId": string; "label": string; "token": string; };
+
 export type PushBrowserKeysInput = { "auth": string; "p256dh": string; };
 
 export type PushBrowserSubscriptionInput = { "endpoint": string; "expirationTime"?: number | null; "keys": PushBrowserKeysInput; };
@@ -1954,7 +1964,7 @@ export type StoreModelTiming = { "completed": number; "milliseconds": number; };
 
 export type StorePromptRecord = { "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; };
 
-export type StorePushDevice = { "id": string; "label": string; "subscribedAt": number; };
+export type StorePushDevice = { "id": string; "label": string; "provider": string; "subscribedAt": number; };
 
 export type StorePushPreferences = { "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
 

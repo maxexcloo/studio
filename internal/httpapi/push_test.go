@@ -1,10 +1,13 @@
 package httpapi_test
 
 import (
+	"context"
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -30,7 +33,11 @@ func TestPushDevicesAndSettingsAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	hub := events.New()
-	svc, err := push.New(dir, "http://localhost", db, hub, nil)
+	svc, err := push.New(dir, "http://localhost", db, hub, nil,
+		func(context.Context, store.PushSubscription, push.Notification) (int, error) {
+			t.Error("registering a device sent a notification")
+			return http.StatusOK, nil
+		})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,9 +67,24 @@ func TestPushDevicesAndSettingsAPI(t *testing.T) {
 		t.Fatalf("subscription should be idempotent: %+v %+v", first, second)
 	}
 	list := readJSON[struct{ Devices []map[string]any }](t, request(t, f, "GET", "/api/push/subscriptions", "", nil, 200))
-	if len(list.Devices) != 1 || len(list.Devices[0]) != 3 || list.Devices[0]["id"] != sub.DeviceID {
+	if len(list.Devices) != 1 || len(list.Devices[0]) != 4 || list.Devices[0]["id"] != sub.DeviceID {
 		t.Fatalf("unexpected device list: %+v", list)
 	}
+	const apns = "/api/push/apns"
+	request(t, f, "POST", apns, `{"deviceId":"native-phone","label":"iPhone","token":"ExponentPushToken[example]"}`, nil, 400).Body.Close()
+	native := readJSON[store.PushDevice](t, request(t, f, "POST", apns,
+		`{"deviceId":"native-phone","label":"iPhone","token":"aa0123"}`, nil, 201))
+	if native.ID != "native-phone" || native.Provider != store.PushAPNS || first.Provider != store.PushWeb {
+		t.Fatalf("unexpected registered devices: %+v %+v", first, native)
+	}
+	res := request(t, f, "GET", "/api/push/subscriptions", "", nil, 200)
+	listBody, err := io.ReadAll(res.Body)
+	res.Body.Close()
+	if err != nil || !strings.Contains(string(listBody), `"apnsEnabled":true`) ||
+		!strings.Contains(string(listBody), `"provider":"apns"`) || strings.Contains(string(listBody), "aa0123") {
+		t.Fatalf("invalid public device listing: %s", listBody)
+	}
+	request(t, f, "DELETE", "/api/push/subscriptions/"+native.ID, "", nil, 204).Body.Close()
 	const path = "/api/settings/notifications"
 	request(t, f, "PUT", path, `{"jobDone":true,"jobFailed":false,"dreamQuota":true,"dreamPaused":false}`, nil, 200).Body.Close()
 	prefs := readJSON[store.PushPreferences](t, request(t, f, "GET", path, "", nil, 200))

@@ -18,3 +18,4 @@
 **/*_test.go
 **/studio-vapid.json
 **/.studio-vapid-*
+**/*.p8

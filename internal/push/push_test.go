@@ -58,14 +58,27 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	if _, err = db.SavePushSubscription(ctx, other.ID, testSubscription(t, "fixture-other")); err != nil {
 		t.Fatal(err)
 	}
+	native, err := (APNSSubscribeRequest{DeviceID: "fixture-native", Label: "Native", Token: "aa01"}).Record()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.SavePushSubscription(ctx, owner.ID, native); err != nil {
+		t.Fatal(err)
+	}
 	hub := events.New()
-	var sent []Notification
+	var sent, sentAPNS []Notification
 	status := http.StatusCreated
 	s, err := New(dir, "https://studio.example", db, hub, func(_ context.Context, device store.PushSubscription, msg Notification) (int, error) {
 		if device.ID != sub.ID {
 			t.Fatalf("delivery crossed accounts: %s", device.ID)
 		}
 		sent = append(sent, msg)
+		return status, nil
+	}, func(_ context.Context, device store.PushSubscription, msg Notification) (int, error) {
+		if device.ID != native.ID || device.Provider != store.PushAPNS {
+			t.Fatal("the APNs sender received the wrong installation")
+		}
+		sentAPNS = append(sentAPNS, msg)
 		return status, nil
 	})
 	if err != nil {
@@ -97,7 +110,7 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	job := store.Job{ID: 20, ResultIDs: []int64{90}}
 	publish("job.done", job)
 	flush()
-	if len(sent) != 0 {
+	if len(sent) != 0 || len(sentAPNS) != 0 {
 		t.Fatal("notifications should be off for a new account")
 	}
 	prefs := store.PushPreferences{JobDone: true, JobFailed: true, DreamQuota: true, DreamPaused: true}
@@ -112,7 +125,7 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	defer disconnectOther()
 	publish("job.done", job)
 	flush()
-	if len(sent) != 1 || sent[0].URL != "/jobs/20" || sent[0].ThumbnailURL != "/api/media/90/thumb" {
+	if len(sent) != 1 || len(sentAPNS) != 1 || sent[0] != sentAPNS[0] || sent[0].URL != "/jobs/20" || sent[0].ThumbnailURL != "/api/media/90/thumb" {
 		t.Fatalf("bad job notification: %+v", sent)
 	}
 	publish("job.failed", job)
@@ -128,7 +141,7 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 		publish("dream.state", map[string]string{"status": state})
 		empty()
 	}
-	if len(sent) != 4 || sent[2].URL != "/dream" || sent[3].Title != "Dream paused" {
+	if len(sent) != 4 || len(sentAPNS) != 4 || sentAPNS[3] != sent[3] || sent[2].URL != "/dream" || sent[3].Title != "Dream paused" {
 		t.Fatalf("bad Dream notifications: %+v", sent)
 	}
 	status = http.StatusGone
