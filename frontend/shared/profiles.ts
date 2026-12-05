@@ -41,7 +41,7 @@ export const tierNames: Readonly<Record<string, string>> = Object.freeze({
   quality: "Quality",
 });
 /** The backends one profile can run on, by name; a combined profile keeps each one's graph and settings in `studio.backends`. */
-export const profileBackendLabels: Readonly<Record<string, string>> = Object.freeze({
+const profileBackendLabels: Readonly<Record<string, string>> = Object.freeze({
   comfyui: "ComfyUI",
   radiance: "Radiance",
 });
@@ -392,21 +392,6 @@ export function loraStrengthSpread(info: LoraStrengthInfo, current: number) {
         ? [low, choices[Math.round(last / 2)], current]
         : [low, current, high];
   return [...new Set(spread)];
-}
-
-/** A strength sweep's starting picks: without the LoRA, then its default and the choices beside it. */
-export function loraStrengthSweep(info: LoraStrengthInfo) {
-  const choices = loraStrengthChoices(info);
-  const recommended = loraDefaultStrength(info);
-  if (recommended === 0) {
-    const negative = choices.filter((strength) => strength < 0);
-    const positive = choices.filter((strength) => strength > 0);
-    if (negative.length && positive.length) return [0, negative.at(-1)!, positive[0]];
-    return [0, ...(negative.length ? negative.slice(-3) : positive.slice(0, 3))];
-  }
-  const at = choices.indexOf(recommended);
-  const start = Math.max(0, Math.min(at - 1, choices.length - 3));
-  return [0, ...choices.slice(start, start + 3)];
 }
 
 /**

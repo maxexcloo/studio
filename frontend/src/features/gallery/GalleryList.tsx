@@ -39,8 +39,6 @@ const [GallerySelectionBar] = lazyLoaded(() =>
   import("./GallerySelectionBar").then((module) => module.GallerySelectionBar),
 );
 
-const titles = { comparisons: "Comparisons", review: "Review" };
-
 /** The gallery's list: toolbar, selection bar, the grid by day, and its empty and failed states. */
 export function GalleryList({
   gallery,
@@ -117,7 +115,7 @@ export function GalleryList({
         ? `${total.toLocaleString()} Left`
         : plural(total, choice.kind === "video" ? "Video" : "Image");
   const title = route
-    ? titles[route]
+    ? "Review"
     : transient.trash
       ? "Trash"
       : choice.uploads

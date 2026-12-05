@@ -13,7 +13,7 @@ import type { Rating } from "./rate";
 
 import classes from "./MediaTileActions.module.css";
 
-/** Like and Dislike over a gallery tile, and its ⋯ menu of the item's actions. */
+/** Like and Dislike over a media tile, and its ⋯ menu of the item's actions. */
 export function MediaTileActions({
   item,
   opened,
@@ -22,19 +22,22 @@ export function MediaTileActions({
   rate,
   hideMore,
   dialogs,
+  name = itemTitle(item),
 }: {
   item: StoreMedia;
   opened: boolean;
   onOpenedChange: (opened: boolean) => void;
-  onSelect: () => void;
+  /** Starts the gallery's selection with this item; absent where nothing selects. */
+  onSelect?: () => void;
   /** The gallery's one rating action, shared by its tiles. */
   rate: (item: StoreMedia, rating: Rating) => void;
   /** Hides ⋯ for a tile whose menu opens by holding; the hidden button still anchors it. */
   hideMore: boolean;
   /** The gallery's one set of item dialogs, which outlive the closing menu. */
   dialogs: ItemDialogs;
+  /** What the controls' names call the item, where its title alone is ambiguous. */
+  name?: string;
 }) {
-  const name = itemTitle(item);
   const menuBounds = useActionMenuBounds(opened);
   return (
     <Group

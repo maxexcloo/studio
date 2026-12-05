@@ -1,6 +1,5 @@
 import { Progress } from "@mantine/core";
 
-import type { MediaItem } from "../../../shared/media";
 import { type QueueStatus, activeStatuses, pendingStatuses } from "../../../shared/queue";
 import { titleCase } from "../../../shared/titles";
 import type { QueueJob } from "../../types";
@@ -86,10 +85,6 @@ export const failedForGood = (job: JobState) =>
   job.status === "failed" && (job.permanent || !job.retrying);
 /** Failed for good, but running it again may work. */
 export const retryable = (job: JobState) => failedForGood(job) && !job.permanent;
-
-/** A failure Studio recognised, with a headline and what to do; others show the worker's words. */
-export const explainedFailure = (items: MediaItem[] = []) =>
-  items.find((item) => item.failure?.hint)?.failure;
 
 export function jobReason(job: JobState) {
   return (

@@ -16,7 +16,7 @@ import { lazyLoaded } from "./ui/lazyLoaded";
 import { LoadingState } from "./ui/LoadingState";
 import { PhoneModal } from "./ui/PhoneModal";
 import { closeWhenTop } from "./ui/popupClicks";
-import { PortingDialog, PortingState } from "./ui/Porting";
+import { PortingDialog } from "./ui/Porting";
 import { useHeldWhile } from "./ui/useHeldWhile";
 import { DialogKeyboard } from "./ui/useKeyboard";
 import { useLastWhileClosing } from "./ui/useLastWhileClosing";
@@ -28,6 +28,9 @@ const [ChatPage] = lazyLoaded(() =>
 const [LibraryPage] = lazyLoaded(() =>
   import("./features/library/LibraryPage").then((module) => module.LibraryPage),
 );
+const [ComparePage] = lazyLoaded(() =>
+  import("./features/compare/ComparePage").then((module) => module.ComparePage),
+);
 const [DreamPage] = lazyLoaded(() =>
   import("./features/dream/DreamPage").then((module) => module.DreamPage),
 );
@@ -35,6 +38,7 @@ const noSections: Partial<Record<"library" | "settings", string>> = {};
 function Workspace() {
   const { appearance } = useAppearance();
   const chat = usePlugin("chat");
+  const compare = usePlugin("compare");
   const dream = usePlugin("dream");
   const location = useLocation();
   const navigate = useNavigate();
@@ -76,6 +80,7 @@ function Workspace() {
   );
   if (mode.startsWith("/dream") && !dream) return <Navigate to="/images" replace />;
   if (mode.startsWith("/chat") && !chat) return <Navigate to="/images" replace />;
+  if (mode.startsWith("/compare") && !compare) return <Navigate to="/images" replace />;
   return (
     <AppShell
       // The installed app draws under the status bar, so the header grows by its inset.
@@ -103,7 +108,14 @@ function Workspace() {
                 </Suspense>
               }
             />
-            <Route path="/compare/:id" element={<PortingState name="Comparisons" />} />
+            <Route
+              path="/compare/:id"
+              element={
+                <Suspense fallback={<LoadingState fill label="Loading Comparison" />}>
+                  <ComparePage />
+                </Suspense>
+              }
+            />
             {["/dream/:view?", "/dream/projects/:projectId"].map((path) => (
               <Route
                 key={path}
