@@ -116,7 +116,10 @@ function Workspace({ comparison }: { comparison: Comparison }) {
       // 1–9 pick that side as the winner and 0 the tenth; again clears it.
       if (!/^\d$/.test(event.key) || event.metaKey || event.ctrlKey || event.altKey) return;
       event.preventDefault();
-      if (!archived(comparison)) sides.pick((Number(event.key) + 9) % 10);
+      const index = (Number(event.key) + 9) % 10;
+      if (archived(comparison) || !sides.sides[index]) return;
+      choose(index);
+      sides.pick(index);
     },
   });
   const open = (shown: StoreMedia, fromDock = false) => {

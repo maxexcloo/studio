@@ -11,6 +11,7 @@ import { type Comparison, type ComparisonPage, compareKeys } from "studio-web/co
 import type { CompareVariant, CompareVariantInputInput } from "studio-web/types";
 
 import { plural } from "../../../shared/plural";
+import { modelName } from "../generation/composer/models";
 
 export type { Comparison };
 export type ComparisonRating = "dislike" | "like" | "neutral";
@@ -24,13 +25,25 @@ export interface Side {
   label: string;
 }
 
-/** A variant's name: its label, else its model. */
-export const variantName = (variant: CompareVariant) => variant.label || variant.model;
+/**
+ * Each variant's name: its label, else its model's; variants that would share one (images compared
+ * as they are, from one model) add their letter.
+ */
+function variantNames(variants: CompareVariant[]) {
+  const names = variants.map((variant) => variant.label || modelName(variant.model) || "Variant");
+  return names.map((name, index) =>
+    names.indexOf(name) === names.lastIndexOf(name)
+      ? name
+      : `${name} ${String.fromCharCode(65 + index)}`,
+  );
+}
 
 /** Each variant's results in order, or the variant alone while it has none. */
 export function sidesOf(comparison: Comparison): Side[] {
-  return (comparison.variants ?? []).flatMap((variant) => {
-    const name = variantName(variant);
+  const variants = comparison.variants ?? [];
+  const names = variantNames(variants);
+  return variants.flatMap((variant, position) => {
+    const name = names[position]!;
     const media = variant.mediaIds ?? [];
     if (!media.length) return [{ key: `v${variant.position}`, variant, label: name }];
     return media.map((mediaId, index) => ({
