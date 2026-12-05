@@ -1,4 +1,4 @@
-import { AppearanceControls } from "../../ui/AppearanceMenu";
+import { AppearanceSettings } from "../../ui/AppearanceMenu";
 import { PortingState } from "../../ui/Porting";
 import { WorkspaceSections } from "../../ui/WorkspaceSections";
 import { KeyboardShortcuts } from "./KeyboardShortcuts";
@@ -36,7 +36,7 @@ export function SettingsPage() {
             <PortingState key={id} name={labels.get(id) ?? "This section"} />,
           ]),
         ),
-        appearance: <AppearanceControls />,
+        appearance: <AppearanceSettings />,
         shortcuts: <KeyboardShortcuts />,
       }}
     />
