@@ -15,6 +15,7 @@ import { useAccess } from "../generation/composer/access";
 import { useProfiles } from "../generation/composer/models";
 import { useReferenceInput } from "../generation/composer/referenceInput";
 import { useOpenComposer } from "../generation/openComposer";
+import { useSelectionAnimate } from "./animateMenu";
 import { type BulkAction, bulkMedia } from "./bulk";
 import { mediaKey, workKey } from "./galleryData";
 import { itemAction, itemActionGroups } from "./itemActions";
@@ -156,6 +157,11 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
     },
   });
   const busy = run.isPending;
+  const animate = useSelectionAnimate(
+    images,
+    (work) => run.mutate(async () => void (await work())),
+    busy,
+  );
   const canShare = phone && "share" in navigator && items.length > 0;
   const actions: (Action | false)[] = trash
     ? [
@@ -167,6 +173,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
     : [
         retryable.length > 0 && itemAction("retry", { disabled: busy, onClick: retry }),
         stoppable.length > 0 && itemAction("stop", { disabled: busy, onClick: stop }),
+        animate,
         images.length > 0 &&
           itemAction("recreate", {
             loading: busy,
