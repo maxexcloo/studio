@@ -1,12 +1,13 @@
 // Legacy's gallery toolbar: a glass band under the header with a quiet view select, a round search,
 // a Filter pill, the count, density and named actions. On phones every item but the view select is
 // a 44 px icon circle and search opens in place. Selecting swaps the band for a selection bar.
-import { ChevronDown, Minus, Plus, Search, X } from "lucide-react";
-import { type ReactElement, type ReactNode, useState } from "react";
+import { ChevronDown, Search, X } from "lucide-react";
+import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Icon } from "./Icon";
 import { ChipContent, MenuItems } from "./Menu";
-import type { Action, Density, MenuProps, SegmentedProps, ToolbarProps } from "./types";
+import { DensityControl, SearchField } from "./ToolbarFields";
+import type { Action, MenuProps, SegmentedProps, ToolbarProps } from "./types";
 import { usePhone } from "./useWide";
 import { Button } from "./web/button";
 import {
@@ -16,8 +17,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./web/dropdown-menu";
-import { Input } from "./web/input";
-import { Slider } from "./web/slider";
 
 const Band = ({ children }: { children: ReactNode }) => (
   <div className="glass relative z-20 flex h-16 shrink-0 items-center gap-2 border-b px-3 sm:px-5">
@@ -101,6 +100,7 @@ function Named({ action, phone }: { action: Action; phone: boolean }) {
       aria-label={phone ? action.title : undefined}
       aria-pressed={action.selected}
       className={action.destructive ? "text-destructive" : undefined}
+      disabled={action.disabled}
       onClick={action.onPress}
       size={phone ? "icon" : "sm"}
       title={action.title}
@@ -112,50 +112,21 @@ function Named({ action, phone }: { action: Action; phone: boolean }) {
   );
 }
 
-/** − slider +, where + makes tiles larger (fewer columns). */
-function DensityControl({ max, min, onChange, value }: Density) {
-  return (
-    <div className="flex items-center gap-1">
-      <Button
-        aria-label="Smaller"
-        onClick={() => onChange(Math.min(max, value + 1))}
-        size="icon-sm"
-        variant="ghost"
-      >
-        <Minus />
-      </Button>
-      <div className="w-24 px-1">
-        <Slider
-          aria-label="Density"
-          max={max}
-          min={min}
-          onValueChange={(next) =>
-            onChange(max + min - (Array.isArray(next) ? next[0]! : (next as number)))
-          }
-          step={1}
-          value={max + min - value}
-        />
-      </div>
-      <Button
-        aria-label="Larger"
-        onClick={() => onChange(Math.max(min, value - 1))}
-        size="icon-sm"
-        variant="ghost"
-      >
-        <Plus />
-      </Button>
-    </div>
-  );
-}
-
 /** A named menu, such as Import: an outline pill with a chevron because it opens a picker. */
-function NamedMenu({ actions, icon, label, phone }: MenuProps & { phone: boolean }) {
+function NamedMenu({
+  actions,
+  disabled,
+  icon,
+  label,
+  phone,
+}: MenuProps & { disabled?: boolean; phone: boolean }) {
   return (
     <Dropdown
       actions={actions}
       trigger={
         <Button
           aria-label={phone ? label : undefined}
+          disabled={disabled}
           size={phone ? "icon" : "sm"}
           variant="outline"
         />
@@ -182,6 +153,17 @@ export function Toolbar({
 }: ToolbarProps) {
   const phone = usePhone();
   const [searching, setSearching] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const request = search?.focusRequest;
+  // A new request opens search in place on phones, where the field focuses itself as it appears.
+  const [seen, setSeen] = useState(request);
+  if (request !== seen) {
+    setSeen(request);
+    if (phone && request) setSearching(true);
+  }
+  useEffect(() => {
+    if (request && !phone) field.current?.focus();
+  }, [phone, request]);
 
   if (selection)
     return (
@@ -196,12 +178,17 @@ export function Toolbar({
             <NamedMenu
               key={action.key}
               actions={action.menu}
+              disabled={action.disabled}
               icon={action.icon}
               label={action.title}
               phone={phone}
             />
           ) : (
-            <Named key={action.key} action={action} phone={phone} />
+            <Named
+              key={action.key}
+              action={{ ...action, disabled: action.disabled ?? selection.count === 0 }}
+              phone={phone}
+            />
           ),
         )}
       </Band>
@@ -239,7 +226,7 @@ export function Toolbar({
             <Search />
           </Button>
         ) : (
-          <SearchField search={search} />
+          <SearchField field={field} search={search} />
         ))}
       {filter && <Filter {...filter} phone={phone} />}
       {count && !phone && (
@@ -256,28 +243,5 @@ export function Toolbar({
         <Named key={action.key} action={action} phone={phone} />
       ))}
     </Band>
-  );
-}
-
-function SearchField({
-  autoFocus,
-  search,
-}: {
-  autoFocus?: boolean;
-  search: NonNullable<ToolbarProps["search"]>;
-}) {
-  return (
-    <label className="relative flex min-w-40 flex-1 items-center sm:max-w-96">
-      <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
-      <Input
-        aria-label={search.placeholder}
-        autoFocus={autoFocus}
-        className="rounded-full pl-9"
-        onChange={(event) => search.onChange(event.target.value)}
-        placeholder={search.placeholder}
-        type="search"
-        value={search.value}
-      />
-    </label>
   );
 }

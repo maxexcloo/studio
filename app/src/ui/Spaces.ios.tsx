@@ -36,6 +36,29 @@ function menuActions(bar: ToolbarProps): Action[] {
   return [...(bar.actions ?? []), ...choices, ...(bar.filter?.actions ?? [])];
 }
 
+/** "Dream, 3 new" for VoiceOver; the native segmented control has no badges of its own. */
+const badgeLabel = (label: string, badge: Space["badge"]) =>
+  badge === undefined || badge === 0
+    ? label
+    : badge === "dot"
+      ? `${label}, new`
+      : `${label}, ${badge} new`;
+
+/** A pushed space in the bar: its symbol, tinted by its tone, with the system's badge. */
+function SpaceButton({ space }: { space: Space }) {
+  const badge = space.badge === "dot" ? " " : space.badge ? String(space.badge) : undefined;
+  return (
+    <Stack.Toolbar.Button
+      accessibilityLabel={badgeLabel(space.title, space.badge)}
+      onPress={() => router.push(`/${space.name}`)}
+      {...(space.tone ? { tintColor: colours[space.tone] } : {})}
+    >
+      <Stack.Toolbar.Icon sf={symbols[space.icon]} />
+      {badge !== undefined && <Stack.Toolbar.Badge>{badge}</Stack.Toolbar.Badge>}
+    </Stack.Toolbar.Button>
+  );
+}
+
 function Switcher({ focused, main }: { focused?: string; main: Space[] }) {
   // VoiceOver reads each symbol segment by its space's name.
   const tints = useTints();
@@ -49,7 +72,7 @@ function Switcher({ focused, main }: { focused?: string; main: Space[] }) {
         {main.map((space) => (
           <Image
             key={space.name}
-            modifiers={[tag(space.name), accessibilityLabel(space.title)]}
+            modifiers={[tag(space.name), accessibilityLabel(badgeLabel(space.title, space.badge))]}
             systemName={symbols[space.icon]}
           />
         ))}
@@ -110,12 +133,7 @@ export function Spaces({ spaces: all }: SpacesProps) {
       <StatusBar style={dream ? "light" : "auto"} />
       <Stack.Toolbar placement="left">
         {lead.map((space) => (
-          <Stack.Toolbar.Button
-            key={space.name}
-            accessibilityLabel={space.title}
-            icon={symbols[space.icon]}
-            onPress={() => router.push(`/${space.name}`)}
-          />
+          <SpaceButton key={space.name} space={space} />
         ))}
       </Stack.Toolbar>
       <Stack.Toolbar placement="right">
@@ -145,12 +163,7 @@ export function Spaces({ spaces: all }: SpacesProps) {
           )
         )}
         {trail.map((space) => (
-          <Stack.Toolbar.Button
-            key={space.name}
-            accessibilityLabel={space.title}
-            icon={symbols[space.icon]}
-            onPress={() => router.push(`/${space.name}`)}
-          />
+          <SpaceButton key={space.name} space={space} />
         ))}
       </Stack.Toolbar>
       {bar?.selection && (
@@ -158,12 +171,13 @@ export function Spaces({ spaces: all }: SpacesProps) {
           <Stack.Toolbar.Spacer />
           <Stack.Toolbar.Button disabled>{`${bar.selection.count} Selected`}</Stack.Toolbar.Button>
           <Stack.Toolbar.Spacer />
+          {/* A menu stays open with nothing selected, so Select All works; its items decide. */}
           {bar.selection.actions.map((action) =>
             action.menu ? (
               <Stack.Toolbar.Menu
                 key={action.key}
                 accessibilityLabel={action.title}
-                disabled={bar.selection?.count === 0}
+                disabled={action.disabled}
                 icon={symbols[action.icon ?? "more"]}
               >
                 <ToolbarItems actions={action.menu} />
@@ -172,7 +186,7 @@ export function Spaces({ spaces: all }: SpacesProps) {
               <Stack.Toolbar.Button
                 key={action.key}
                 accessibilityLabel={action.title}
-                disabled={bar.selection?.count === 0}
+                disabled={action.disabled ?? bar.selection?.count === 0}
                 icon={action.icon && symbols[action.icon]}
                 onPress={action.onPress}
                 tintColor={action.destructive ? colours.danger : undefined}

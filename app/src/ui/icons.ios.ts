@@ -47,6 +47,7 @@ export const symbols: Record<IconName, SFSymbol> = {
   settings: "gearshape",
   share: "square.and.arrow.up",
   sort: "arrow.up.arrow.down",
+  status: "gauge.with.dots.needle.33percent",
   trash: "trash",
   undo: "arrow.uturn.backward",
   upload: "square.and.arrow.up.on.square",

@@ -52,6 +52,7 @@ function NumberInput({ field }: { field: Extract<Field, { kind: "text" }> }) {
   const number = useNumberText(field.value, field.onChange);
   return (
     <Input
+      aria-label={field.label}
       inputMode="decimal"
       onBlur={number.blur}
       onChange={(event) => number.change(event.target.value)}
@@ -168,6 +169,7 @@ export function Control({ field }: { field: Field }) {
         <Row label={field.label} stack>
           {field.multiline ? (
             <Textarea
+              aria-label={field.label}
               onChange={(event) => field.onChange(event.target.value)}
               placeholder={field.placeholder}
               value={field.value}
@@ -176,6 +178,7 @@ export function Control({ field }: { field: Field }) {
             <NumberInput field={field} />
           ) : (
             <Input
+              aria-label={field.label}
               onChange={(event) => field.onChange(event.target.value)}
               placeholder={field.placeholder}
               value={field.value}

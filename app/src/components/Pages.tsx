@@ -7,6 +7,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { lastPage, rememberPage } from "@/data/lastPage";
 import { colours, type } from "@/theme";
 import { FormView } from "@/ui/Form";
+import { FormColumn } from "@/ui/FormColumn";
 import { Header } from "@/ui/Header";
 import { Icon } from "@/ui/Icon";
 import { Loading } from "@/ui/Loading";
@@ -96,7 +97,9 @@ export function Pages({ pages, title }: { pages: Page[]; title: string }) {
         </ScrollView>
         <View style={styles.content}>
           <Text style={styles.heading}>{page.title}</Text>
-          <PageBody page={page} />
+          <FormColumn value>
+            <PageBody page={page} />
+          </FormColumn>
         </View>
       </View>
     </Screen>

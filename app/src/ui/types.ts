@@ -4,6 +4,8 @@ import type { Href } from "expo-router";
 import type { ReactNode } from "react";
 import type { ColorValue, StyleProp, ViewStyle } from "react-native";
 
+import type { Badge } from "./spaceTypes";
+
 /** Icons by meaning; each platform maps them to SF Symbols or Lucide. */
 export type IconName =
   | "add"
@@ -50,6 +52,7 @@ export type IconName =
   | "settings"
   | "share"
   | "sort"
+  | "status"
   | "trash"
   | "undo"
   | "upload"
@@ -83,6 +86,7 @@ export type Rating = "dislike" | "like";
 
 export type * from "./formTypes";
 export type * from "./mediaTypes";
+export type * from "./spaceTypes";
 
 export type Action = {
   destructive?: boolean;
@@ -148,7 +152,7 @@ export type SegmentedProps = {
   compact?: boolean;
   label: string;
   onChange: (value: string) => void;
-  options: { icon?: IconName; label: string; value: string }[];
+  options: { badge?: Badge; icon?: IconName; label: string; tone?: Tone; value: string }[];
   /** Null selects nothing, such as when a space outside the switcher is open. */
   value: string | null;
 };
@@ -184,16 +188,6 @@ export type ColumnHeaderProps = {
   title: string;
 };
 
-export type Space = {
-  icon: IconName;
-  name: string;
-  /** The main four swipe in the pager; Chats leads the bar and the rest trail it as pushed pages. */
-  place: "lead" | "main" | "trail";
-  title: string;
-};
-/** Every space in one swipe pager under a shared bar. */
-export type SpacesProps = { spaces: Space[] };
-
 export type Density = {
   max: number;
   min: number;
@@ -213,10 +207,20 @@ export type ToolbarProps = {
   filter?: MenuProps;
   /** Named menus beside the actions, such as Import; iOS folds them into the bar's menu. */
   menus?: MenuProps[];
-  search?: { onChange: (text: string) => void; placeholder: string; value: string };
+  search?: {
+    /** On the web, focuses the field each time it changes, such as a count the `/` key bumps. */
+    focusRequest?: number;
+    onChange: (text: string) => void;
+    placeholder: string;
+    value: string;
+  };
   segmented?: SegmentedProps;
   /** Actions after the view choices, such as Save View; iOS folds them into the bar's menu. */
   viewActions?: Action[];
+  /**
+   * Selection mode. Buttons are disabled with nothing selected unless they set `disabled`
+   * themselves; menus stay open so items such as Select All work, and each item decides.
+   */
   selection?: { actions: Action[]; count: number; onCancel: () => void };
   /** The space the controls belong to; only the open space's controls show on iOS. */
   space: string;

@@ -14,6 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./web/dropdown-menu";
+import { Submenu } from "./web/submenu";
 
 const DOTS = { bad: "bg-bad", ok: "bg-ok", warn: "bg-warn" } as const;
 export const Dot = ({ tone }: { tone?: Tone }) =>
@@ -59,9 +60,17 @@ export function MenuItems({
   Separator: ComponentType;
 }) {
   const { risky, safe } = ordered(actions);
-  // The web has no submenus here: a nested menu shows as a titled section of this one.
+  // A nested menu opens as a submenu, or shows as a titled section of this one when inline.
   const item = (action: Action, index: number) =>
-    action.menu ? (
+    action.menu && !action.inline ? (
+      <Submenu
+        key={action.key}
+        disabled={action.disabled}
+        label={<ActionContent action={action} />}
+      >
+        <MenuItems actions={action.menu} Item={Item} Separator={Separator} />
+      </Submenu>
+    ) : action.menu ? (
       <Fragment key={action.key}>
         {index > 0 && <Separator />}
         <div className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
