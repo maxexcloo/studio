@@ -239,7 +239,7 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 	id := cards[0].ID
 	m := cards[0].Jobs[0].MediaIDs[0]
 	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, id), fmt.Sprintf(`{"action":"rate","ratings":{"%d":-0.5}}`, m), nil, 204).Body.Close()
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"local","dreamVideoBackend":"local","videoSeconds":8}`, nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"radiance","dreamVideoBackend":"radiance","videoSeconds":8}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"images":false,"videos":true}`, nil, 200).Body.Close()
 	until(t, events, func(e event) bool {
 		return e.kind == "dream.card" && strings.Contains(string(e.data), `"status":"ready"`)

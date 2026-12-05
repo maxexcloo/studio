@@ -143,14 +143,14 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 		DreamImageBackend, DreamVideoBackend         string
 		VideoSeconds                                 int
 	}
-	if got := readJSON[work](t, request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != (work{DreamImageBackend: "local", DreamVideoBackend: "local"}) {
+	if got := readJSON[work](t, request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != (work{DreamImageBackend: "radiance", DreamVideoBackend: "radiance"}) {
 		t.Fatalf("wrong work defaults: %+v", got)
 	}
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"gpu","dreamVideoBackend":"local","videoSeconds":5}`, nil, 400).Body.Close()
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"local","dreamVideoBackend":"local","videoSeconds":7}`, nil, 400).Body.Close()
-	saved := work{ImageModel: "image-model", VideoModel: "video-model", EditModel: "edit-model", TextModel: "text-model", DreamImageBackend: "local", DreamVideoBackend: "cloud", VideoSeconds: 8}
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"gpu","dreamVideoBackend":"radiance","videoSeconds":5}`, nil, 400).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"radiance","dreamVideoBackend":"radiance","videoSeconds":7}`, nil, 400).Body.Close()
+	saved := work{ImageModel: "image-model", VideoModel: "video-model", EditModel: "edit-model", TextModel: "text-model", DreamImageBackend: "radiance", DreamVideoBackend: "cloud", VideoSeconds: 8}
 	body, _ := json.Marshal(map[string]any{"imageModel": saved.ImageModel, "videoModel": saved.VideoModel, "editModel": saved.EditModel,
-		"textModel": saved.TextModel, "dreamImageBackend": "local", "dreamVideoBackend": "cloud", "videoSeconds": 8})
+		"textModel": saved.TextModel, "dreamImageBackend": "radiance", "dreamVideoBackend": "cloud", "videoSeconds": 8})
 	request(t, f, "PUT", "/api/admin/work", string(body), nil, 200).Body.Close()
 	if got := readJSON[work](t, request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != saved {
 		t.Fatalf("work defaults not saved: %+v", got)

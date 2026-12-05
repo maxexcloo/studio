@@ -13,8 +13,8 @@ const workSchema = `"imageModel":{"type":"string","description":"Default image m
 "videoModel":{"type":"string","description":"Default video model ID."},
 "editModel":{"type":"string","description":"Default model for image edits."},
 "textModel":{"type":"string","description":"Default chat model for prompt writing."},
-"dreamImageBackend":{"enum":["local","cloud"],"description":"Where Dream makes images."},
-"dreamVideoBackend":{"enum":["local","cloud"],"description":"Where Dream makes videos."},
+"dreamImageBackend":{"enum":["radiance","cloud"],"description":"Where Dream makes images."},
+"dreamVideoBackend":{"enum":["radiance","cloud"],"description":"Where Dream makes videos."},
 "videoSeconds":{"enum":[0,5,8,10,15],"description":"Starting video length; 0 keeps each model's own."}`
 
 func (s Services) adminTools() map[string]Tool {

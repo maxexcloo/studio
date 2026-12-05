@@ -147,7 +147,7 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 		t.Fatalf("Dream did not run on Radiance by default: %+v", cards)
 	}
 
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"cloud","dreamVideoBackend":"local"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"cloud","dreamVideoBackend":"radiance"}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":3}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
