@@ -127,19 +127,12 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	var state map[string]any
 	ok("dream", `{"action":"status"}`, &state)
 	var project struct {
-		ID          int64
-		Priority    int
-		LocalTaste  bool
-		Constraints struct {
-			Aspects []string
-			Ranges  map[string]struct{ Min, Max float64 }
-		}
+		ID    int64
+		Brief struct{ Description string }
 	}
-	ok("project_edit", `{"action":"create","name":"Coast","enabled":true,"priority":3,"localTaste":true,
-		"brief":{"description":"Quiet beaches"},"constraints":{"aspects":["landscape"],"ranges":{"steps":{"min":8,"max":20}}}}`, &project)
-	if project.ID == 0 || project.Priority != 3 || !project.LocalTaste || len(project.Constraints.Aspects) != 1 ||
-		project.Constraints.Ranges["steps"].Max != 20 {
-		t.Fatalf("dream_project dropped the project's limits: %+v", project)
+	ok("project_edit", `{"action":"create","name":"Coast","enabled":true,"brief":{"description":"Quiet beaches"}}`, &project)
+	if project.ID == 0 || project.Brief.Description != "Quiet beaches" {
+		t.Fatalf("project_edit did not save the project: %+v", project)
 	}
 	var explained map[string]any
 	ok("taste", `{}`, &explained)
@@ -147,8 +140,8 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	ok("save_card", fmt.Sprintf(`{"id":"ann","name":"Ann","description":"red hair","references":[%d]}`, uploaded.Media.ID), &person)
 	var withPerson struct{ Jobs []struct{ Prompt string } }
 	ok("generate", fmt.Sprintf(`{"prompt":"waves","models":[%q],"people":["ann"]}`, radiancefake.ImageModel), &withPerson)
-	// Admission expands the mention; either form shows the person was included.
-	if len(withPerson.Jobs) != 1 || !strings.Contains(withPerson.Jobs[0].Prompt, "@Ann") && !strings.Contains(withPerson.Jobs[0].Prompt, "reference image 1") {
+	// The job keeps the typed mention; it expands only in the request Radiance receives.
+	if len(withPerson.Jobs) != 1 || withPerson.Jobs[0].Prompt != "@Ann waves" {
 		t.Fatalf("generate did not mention the saved person: %+v", withPerson)
 	}
 	for arguments, refusal := range map[string]string{

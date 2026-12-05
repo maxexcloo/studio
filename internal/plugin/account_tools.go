@@ -12,7 +12,7 @@ func (s Services) accountTools() map[string]Tool {
 		"preferences": {Title: "Preferences", Call: s.preferences, InputSchema: Schema("", ""),
 			Description: "Read the user's Studio preferences, role and access."},
 		"set_preferences": {Title: "Change Preferences", Mutates: true, Call: s.setPreferences, InputSchema: Schema(
-			`"changes":{"type":"object","description":"Sections to merge in: appearance, keyboard, gallery, composer, promptHistory, dream or taste."}`, `"changes"`),
+			`"changes":{"type":"object","additionalProperties":false,"description":"Preferences to change.","properties":{"promptHistory":{"type":"boolean","description":"Keep submitted prompts in Recent."}}}`, `"changes"`),
 			Description: "Change the user's Studio preferences when the user asks."},
 		"accounts": {Title: "Accounts", Admin: true, Call: s.accounts, InputSchema: Schema("", ""),
 			Description: "Read users, groups, feature grants and the default access policy."},
@@ -34,8 +34,8 @@ func (s Services) setPreferences(ctx context.Context, a store.Account, raw json.
 	if err := Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	if len(args.Changes) == 0 || !args.Changes.Valid() {
-		return nil, invalid("change only the known preference sections, each under 8 KiB")
+	if args.Changes == (store.Preferences{}) {
+		return nil, invalid("name a preference to change")
 	}
 	prefs, err := s.Store.PatchPreferences(ctx, a.ID, args.Changes)
 	if err == nil {

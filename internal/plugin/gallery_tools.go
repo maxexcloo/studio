@@ -92,7 +92,7 @@ func (s Services) search(ctx context.Context, a store.Account, raw json.RawMessa
 		return nil, invalid("choose a source of generation, upload, import or edit")
 	}
 	if args.Sets {
-		return s.Store.Sets(ctx, a.ID, "", args.Limit)
+		return s.Store.Sets(ctx, a.ID, store.GalleryFilter{}, 0, args.Limit)
 	}
 	filter := store.GalleryFilter{}
 	views, err := s.Store.Views(ctx, a.ID)

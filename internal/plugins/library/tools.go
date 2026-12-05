@@ -55,17 +55,17 @@ func (l library) tools() map[string]plugin.Tool {
 			Description: "Save a generation preset: data holds model and the request settings; a LoRA stack preset has parts [\"loras\"], a family and loras."},
 		"delete_preset": {Title: "Delete Preset", Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool([]string{"delete"}, l.collection(presetKind)),
 			InputSchema: plugin.Schema(recordID+`,`+recordVersion, `"id","version"`), Description: "Delete one of the user's presets. Only when the user asks."},
-		"cards": {Title: "People", Call: l.tool([]string{"list", "get", "describe"}, l.people),
+		"cards": {Title: "People", Call: l.tool([]string{"list", "get", "describe"}, l.peopleAction),
 			InputSchema: plugin.Schema(readAction(`"list","get","describe"`, "list saved people, read one, or describe a person's appearance from an image.")+`,`+queryField+`,`+recordID+`,
 "image":{"type":"integer","description":"describe: a gallery image of the person."}`, `"action"`),
 			Description: "Read the saved people the user mentions as @Name, or describe someone's lasting appearance from a gallery image."},
-		"save_card": {Title: "Save Person", Mutates: true, Call: l.tool([]string{"save"}, l.people), InputSchema: plugin.Schema(recordID+`,
+		"save_card": {Title: "Save Person", Mutates: true, Call: l.tool([]string{"save"}, l.peopleAction), InputSchema: plugin.Schema(recordID+`,
 "name":{"type":"string","description":"The name the user mentions as @Name."},
 "description":{"type":"string","description":"Their lasting appearance, in American English."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":12,"description":"Gallery image IDs of them; the first is the primary."},
 `+recordVersion, `"id","name"`),
 			Description: "Save a person the user can mention as @Name, with a description and reference images."},
-		"delete_card": {Title: "Delete Person", Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool([]string{"delete"}, l.people),
+		"delete_card": {Title: "Delete Person", Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool([]string{"delete"}, l.peopleAction),
 			InputSchema: plugin.Schema(recordID+`,`+recordVersion, `"id","version"`), Description: "Delete a saved person. Only when the user asks."},
 		"loras": {Title: "LoRAs", Call: l.lorasTool, InputSchema: plugin.Schema(readAction(`"list","info","ratings"`, "list a model's LoRAs, read one, or read the user's likes.")+`,
 "model":{"type":"string","description":"list and info: the generation model."},
@@ -171,7 +171,7 @@ func (l library) collection(kind string) func(context.Context, store.Account, re
 	}
 }
 
-func (l library) people(ctx context.Context, a store.Account, args recordArgs) (any, error) {
+func (l library) peopleAction(ctx context.Context, a store.Account, args recordArgs) (any, error) {
 	if !a.Access.Features["characters"] {
 		return nil, store.ErrForbidden
 	}
@@ -288,19 +288,10 @@ func (l library) modelDefaults(ctx context.Context, kind string) (map[string]plu
 
 // peopleNames lists the names of all the account's saved people.
 func (l library) peopleNames(ctx context.Context, a store.Account) ([]string, error) {
-	names := []string{}
-	after := ""
-	for {
-		page, err := entries(ctx, l.Store, a.ID, peopleKind, "", after, a, 100)
-		if err != nil {
-			return nil, err
-		}
-		for _, e := range page {
-			names = append(names, e.Name)
-		}
-		if len(page) < 100 {
-			return names, nil
-		}
-		after = page[len(page)-1].ID
+	people, err := l.people(ctx, a)
+	names := make([]string, 0, len(people))
+	for _, p := range people {
+		names = append(names, p.name)
 	}
+	return names, err
 }
