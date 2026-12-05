@@ -41,6 +41,24 @@ const referencesOf = (params: Params) => {
   return count ? `${count} Image${count === 1 ? "" : "s"}` : "";
 };
 
+/** "4.2 s" or "1 min 5 s" */
+function duration(ms: number) {
+  const seconds = Math.max(0, Math.round(ms / 100) / 10);
+  if (seconds < 60) return `${seconds} s`;
+  const whole = Math.round(seconds);
+  return `${Math.floor(whole / 60)} min ${whole % 60} s`;
+}
+
+/** How long the run took on its provider, and how long it waited in the queue first. */
+function timingOf({ timing }: MediaItem): [string, string][] {
+  if (!timing) return [];
+  const started = timing.startedAt ?? timing.queuedAt;
+  return [
+    ["Run Time", duration(timing.finishedAt - started)],
+    ["Queue Wait", timing.startedAt ? duration(timing.startedAt - timing.queuedAt) : ""],
+  ];
+}
+
 /** Label and value pairs, empty values left out. */
 export function detailRows(item: MediaItem): [string, string][] {
   const params = object(item.params);
@@ -53,6 +71,7 @@ export function detailRows(item: MediaItem): [string, string][] {
     ["Made", `${timeLabel(item.createdAt)}, ${dayLabel(item.createdAt)}`],
     ["Model", item.model],
     ["Fallback", fallbackOf(params)],
+    ...timingOf(item),
     ["Dimensions", `${item.width} × ${item.height}`],
     ...SETTINGS.map(([key, label]): [string, string] => [
       label,

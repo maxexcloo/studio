@@ -19,8 +19,10 @@ import { Viewer } from "@/ui/Viewer";
 
 const close = () => (router.canGoBack() ? router.back() : router.replace("/gallery"));
 
+/** Lists carry no timing; the single item does, so Details reads it once open. */
 function Details({ item }: { item: MediaItem }) {
-  return <DetailList rows={detailRows(item)} />;
+  const full = useMediaItem(item.id).data;
+  return <DetailList rows={detailRows(full?.id === item.id ? full : item)} />;
 }
 
 export default function ViewerScreen() {
