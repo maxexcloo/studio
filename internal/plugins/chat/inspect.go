@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -34,8 +33,7 @@ func (s *service) inspect(w http.ResponseWriter, r *http.Request, a store.Accoun
 		respond(w, errInput)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
-	defer cancel()
+	ctx := r.Context()
 	item, err := s.Store.Media(ctx, a.ID, form.MediaID)
 	if !respond(w, err) {
 		return

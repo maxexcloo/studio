@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/library"
@@ -235,9 +234,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			itemCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
-			defer cancel()
-			prompt, err := s.writeMotion(itemCtx, brief, input.GenerationModel, item)
+			prompt, err := s.writeMotion(ctx, brief, input.GenerationModel, item)
 			if err != nil {
 				result.Prompts[i].Error = "Studio couldn't write this motion prompt"
 				return

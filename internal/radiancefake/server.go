@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sync"
+	"time"
 )
 
 const (
@@ -32,15 +34,25 @@ var mp4 []byte
 
 var imageData = base64.StdEncoding.EncodeToString(png)
 
-func New() http.Handler {
+func New() http.Handler { return serve(nil) }
+
+// Cold serves the fixtures with ChatModel cold: the first chat asks Radiance to load it, which takes
+// load. Meanwhile its card says loading, and a streamed chat gets its event stream at once with a
+// keepalive comment every keepalive, as Radiance's router sends.
+func Cold(load, keepalive time.Duration) http.Handler {
+	return serve(&loader{load: load, keepalive: keepalive, state: "cold", open: make(chan struct{})})
+}
+
+func serve(chatLoad *loader) http.Handler {
 	videos := &videoJobs{jobs: map[string]video{}}
 	adapters := &adapterCatalogue{names: map[string]bool{Adapter: true}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		respond(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
-	mux.HandleFunc("GET /v1/models", modelCatalogue)
-	mux.HandleFunc("GET /v1/models/{id}", modelCatalogue)
+	catalogue := func(w http.ResponseWriter, r *http.Request) { modelCatalogue(w, r, chatLoad) }
+	mux.HandleFunc("GET /v1/models", catalogue)
+	mux.HandleFunc("GET /v1/models/{id}", catalogue)
 	mux.HandleFunc("POST /v1/images/generations", func(w http.ResponseWriter, r *http.Request) {
 		images(w, r, "image_generation")
 	})
@@ -60,7 +72,7 @@ func New() http.Handler {
 	mux.HandleFunc("POST /v1/unload_lora_adapter", func(w http.ResponseWriter, r *http.Request) {
 		adapters.change(w, r, false)
 	})
-	mux.HandleFunc("POST /v1/chat/completions", chat)
+	mux.HandleFunc("POST /v1/chat/completions", func(w http.ResponseWriter, r *http.Request) { chat(w, r, chatLoad) })
 	mux.HandleFunc("POST /v1/embeddings", embeddings)
 	return mux
 }
@@ -81,19 +93,70 @@ var models = []card{
 	{ColdModel, "model", "cold", nil},
 }
 
-func modelCatalogue(w http.ResponseWriter, r *http.Request) {
+func modelCatalogue(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
+	cards := slices.Clone(models)
+	for i := range cards {
+		if cards[i].ID == ChatModel && chatLoad != nil {
+			cards[i].State = chatLoad.current()
+		}
+	}
 	id := r.PathValue("id")
 	if id == "" {
-		respond(w, http.StatusOK, map[string]any{"object": "list", "data": models})
+		respond(w, http.StatusOK, map[string]any{"object": "list", "data": cards})
 		return
 	}
-	for _, model := range models {
+	for _, model := range cards {
 		if model.ID == id {
 			respond(w, http.StatusOK, model)
 			return
 		}
 	}
 	problem(w, http.StatusNotFound, "unknown model")
+}
+
+type loader struct {
+	load, keepalive time.Duration
+	once            sync.Once
+	open            chan struct{}
+	mu              sync.Mutex
+	state           string
+}
+
+func (l *loader) current() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.state
+}
+
+func (l *loader) set(state string) {
+	l.mu.Lock()
+	l.state = state
+	l.mu.Unlock()
+}
+
+// wait starts the load once and returns when the model is open, calling keepalive meanwhile.
+func (l *loader) wait(r *http.Request, keepalive func() error) error {
+	l.once.Do(func() {
+		l.set("loading")
+		time.AfterFunc(l.load, func() {
+			l.set("resident")
+			close(l.open)
+		})
+	})
+	tick := time.NewTicker(l.keepalive)
+	defer tick.Stop()
+	for {
+		select {
+		case <-l.open:
+			return nil
+		case <-r.Context().Done():
+			return r.Context().Err()
+		case <-tick.C:
+			if err := keepalive(); err != nil {
+				return err
+			}
+		}
+	}
 }
 
 func decode(w http.ResponseWriter, r *http.Request, destination any) bool {

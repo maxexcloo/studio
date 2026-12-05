@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -86,8 +85,7 @@ func (s *service) ask(w http.ResponseWriter, r *http.Request, a store.Account) {
 		plugin.Problem(w, http.StatusBadRequest, "Ask a question up to 2,000 characters with at most 10 earlier messages")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
-	defer cancel()
+	ctx := r.Context()
 	card, images, err := s.askContext(ctx, a, id)
 	if !replyError(w, err) {
 		return

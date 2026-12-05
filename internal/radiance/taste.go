@@ -65,21 +65,13 @@ func (c *Client) VisionReply(ctx context.Context, model, instruction string, ima
 		content = append(content, map[string]any{"type": "image_url", "image_url": map[string]string{"url": image}})
 	}
 	payload, err := json.Marshal(map[string]any{
-		"model": model, "max_completion_tokens": tokens,
+		"model": model, "max_completion_tokens": tokens, "stream": true,
 		"chat_template_kwargs": map[string]bool{"enable_thinking": false},
 		"messages":             []map[string]any{{"role": "user", "content": content}},
 	})
 	if err != nil {
 		return "", err
 	}
-	var result struct {
-		Choices []struct{ Message ChatMessage }
-	}
-	if err := c.json(ctx, http.MethodPost, "/v1/chat/completions", payload, &result); err != nil {
-		return "", err
-	}
-	if len(result.Choices) == 0 {
-		return "", errors.New("Radiance returned no image caption")
-	}
-	return result.Choices[0].Message.Content, nil
+	reply, err := c.stream(ctx, payload, nil)
+	return reply.Content, err
 }

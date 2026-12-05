@@ -1,12 +1,10 @@
 package library
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -27,8 +25,7 @@ func (l library) describe(w http.ResponseWriter, r *http.Request, a store.Accoun
 		plugin.Problem(w, 400, "Choose an image")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
-	defer cancel()
+	ctx := r.Context()
 	if !respond(w, l.Store.CheckModel(ctx, a, l.visionModel)) {
 		return
 	}

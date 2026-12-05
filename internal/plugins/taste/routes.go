@@ -84,8 +84,7 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		respond(w, store.ErrForbidden)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
-	defer cancel()
+	ctx := r.Context()
 	if !respond(w, s.Store.CheckModel(ctx, a, input.Model)) {
 		return
 	}

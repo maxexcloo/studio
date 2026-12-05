@@ -109,6 +109,13 @@ func readJSON[T any](t *testing.T, res *http.Response) T {
 	return target
 }
 
+// chatReply answers a chat completion as Radiance does, with the whole reply in one streamed chunk.
+func chatReply(w http.ResponseWriter, content string) {
+	chunk, _ := json.Marshal(map[string]any{"choices": []map[string]any{{"delta": map[string]string{"content": content}, "finish_reason": "stop"}}})
+	w.Header().Set("Content-Type", "text/event-stream")
+	fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", chunk)
+}
+
 type pages[T any] struct {
 	Items      []T
 	NextCursor string

@@ -1,13 +1,11 @@
 package plugin
 
 import (
-	"context"
 	"encoding/base64"
 	"errors"
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
@@ -33,8 +31,7 @@ func (s Services) DescribeRemoteImage(w http.ResponseWriter, r *http.Request, a 
 		Problem(w, http.StatusServiceUnavailable, "Image descriptions are unavailable")
 		return "", false
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
-	defer cancel()
+	ctx := r.Context()
 	if err := s.Store.CheckModel(ctx, a, visionModel); err != nil {
 		if errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrModelAccess) {
 			Problem(w, http.StatusForbidden, "Vision model access required")
