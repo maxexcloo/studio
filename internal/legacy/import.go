@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -112,6 +113,8 @@ type importer struct {
 	pending          []pendingItem
 	// synced holds the media each account's batch created or changed.
 	synced map[int64][]int64
+	// thumbnailTime and writeTime add up the gallery's thumbnails and media writes.
+	thumbnailTime, writeTime time.Duration
 }
 
 // pendingItem is a gallery row waiting for its thumbnail before Studio records it.
@@ -160,11 +163,13 @@ type options struct {
 }
 
 func run(ctx context.Context, o options) (_ Stats, err error) {
+	start := time.Now()
 	src, err := openSource(ctx, o.from, o.scratch)
 	if err != nil {
 		return Stats{}, err
 	}
 	defer src.close()
+	snapshot := time.Since(start)
 	accounts, err := src.accounts(ctx)
 	if err != nil {
 		return Stats{}, fmt.Errorf("read legacy accounts: %w", err)
@@ -236,12 +241,15 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 		}
 	}
 	fmt.Fprintf(i.progress, "Read %d legacy accounts and %d groups\n", i.stats.Accounts, i.stats.Groups)
+	scan := time.Now()
 	if err := i.gallery(ctx); err != nil {
 		return i.stats, fmt.Errorf("read legacy gallery: %w", err)
 	}
 	if err := i.documents(ctx); err != nil {
 		return i.stats, fmt.Errorf("read legacy documents: %w", err)
 	}
+	writes := time.Now()
+	scanTime := writes.Sub(scan) - i.thumbnailTime - i.writeTime
 	if err := i.finish(ctx); err != nil {
 		return i.stats, err
 	}
@@ -249,13 +257,20 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 	if err != nil {
 		return i.stats, err
 	}
-	if i.dry {
-		return i.stats, nil
+	if !i.dry {
+		if err := i.saveHashes(ctx); err != nil {
+			return i.stats, err
+		}
 	}
-	if err := i.saveHashes(ctx); err != nil {
-		return i.stats, err
+	prune := time.Now()
+	if !i.dry {
+		if err := i.prune(ctx, records); err != nil {
+			return i.stats, err
+		}
 	}
-	return i.stats, i.prune(ctx, records)
+	slog.Info("Legacy pass timings", "snapshot", snapshot, "scan", scanTime, "thumbnails", i.thumbnailTime,
+		"writes", i.writeTime+prune.Sub(writes), "prune", time.Since(prune))
+	return i.stats, nil
 }
 
 func differentTarget(from, to string) error {
@@ -360,9 +375,13 @@ const thumbnailBatch = 64
 
 // flush makes the pending rows' missing thumbnails in parallel, then records the rows in gallery order.
 func (i *importer) flush(ctx context.Context) error {
+	start := time.Now()
 	if !i.dry && !i.copy {
 		i.thumbnails(ctx)
 	}
+	written := time.Now()
+	i.thumbnailTime += written.Sub(start)
+	defer func() { i.writeTime += time.Since(written) }()
 	for _, p := range i.pending {
 		if err := i.add(ctx, p); err != nil {
 			return err
