@@ -1,7 +1,7 @@
 // Account settings: notifications, devices, sessions, preferences, MCP tokens and administration.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, queries } from "studio-web";
-import type { StorePushPreferences } from "studio-web/types";
+import type { StorePreferencesInput, StorePushPreferences } from "studio-web/types";
 
 const keys = {
   admin: ["admin"],
@@ -55,7 +55,7 @@ export function useSessions() {
   return { revoke, sessions };
 }
 
-/** Free-form account preferences; Prompt History is the one with a plain on/off value. */
+/** The account's preferences, such as Prompt History. */
 export function usePreferences() {
   const client = useQueryClient();
   const current = useQuery({
@@ -63,7 +63,7 @@ export function usePreferences() {
     queryKey: keys.preferences,
   });
   const patch = useMutation({
-    mutationFn: (body: Record<string, boolean>) => api.request("PATCH /api/preferences", { body }),
+    mutationFn: (body: StorePreferencesInput) => api.request("PATCH /api/preferences", { body }),
     onSuccess: (saved) => client.setQueryData(keys.preferences, saved),
   });
   return { current, patch };

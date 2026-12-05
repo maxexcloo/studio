@@ -215,6 +215,7 @@ export function useSettingsPages(): Page[] {
       sections: [
         {
           fields: [
+            { id: "version", kind: "value", label: "Version", value: me?.version },
             { id: "licence", kind: "value", label: "Licence", value: "AGPL-3.0" },
             {
               description:
