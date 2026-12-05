@@ -15,6 +15,7 @@ export const dreamKeys = {
   all: ["plugin", "dream"],
   cards: ["plugin", "dream", "cards"],
   changes: (id: number) => ["plugin", "dream", "projects", id, "changes"] as const,
+  count: ["plugin", "dream", "count"],
   history: ["plugin", "dream", "history"],
   inbox: ["plugin", "dream", "inbox"],
   project: (id: number) => ["plugin", "dream", "projects", id] as const,
@@ -31,6 +32,12 @@ export const dreamQueries = {
       queryFn: ({ signal }) =>
         api.request("GET /api/plugins/dream/cards", { query: { kind }, signal }),
       queryKey: [...dreamKeys.cards, kind],
+    }),
+  /** Ready, pending and failed cards per kind; ready ones are the unseen. */
+  count: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/plugins/dream/count", { signal }),
+      queryKey: dreamKeys.count,
     }),
   state: () =>
     queryOptions({
