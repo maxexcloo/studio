@@ -7,6 +7,7 @@ import {
   Host,
   Image,
   Picker,
+  Section,
   Menu as SwiftUIMenu,
   Text,
   VStack,
@@ -22,14 +23,14 @@ import {
   tag,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
-import { useContext } from "react";
+import { Fragment, useContext } from "react";
 import type { ColorValue } from "react-native";
 
 import { colours, primary } from "@/theme";
 
 import { useTints } from "./Button";
 import { symbols } from "./icons";
-import { splitActions } from "./splitActions";
+import { sections, splitActions } from "./splitActions";
 import { ForcedScheme } from "./Stage";
 import type { Action, MenuProps, Tone } from "./types";
 
@@ -84,9 +85,18 @@ export function MenuItems({ actions }: { actions: Action[] }) {
   const { risky, safe } = splitActions(actions);
   return (
     <>
-      {safe.map((action) => (
-        <MenuAction key={action.key} action={action} />
-      ))}
+      {sections(safe).map((group, index) => {
+        const items = group.actions.map((action) => (
+          <MenuAction key={action.key} action={action} />
+        ));
+        return group.title ? (
+          <Section key={group.title} title={group.title}>
+            {items}
+          </Section>
+        ) : (
+          <Fragment key={`group-${index}`}>{items}</Fragment>
+        );
+      })}
       {risky.length > 0 && safe.length > 0 && <Divider />}
       {risky.map((action) => (
         <MenuAction key={action.key} action={action} />
@@ -144,7 +154,12 @@ export function Menu({
         }
         systemImage={chip && (tone || !icon) ? undefined : symbols[icon ?? "more"]}
       >
-        {picker ? <MenuPicker actions={actions} label={label} /> : <MenuItems actions={actions} />}
+        {/* Sectioned choices keep their headings; checkmarks mark the current one. */}
+        {picker && !actions.some((action) => action.section) ? (
+          <MenuPicker actions={actions} label={label} />
+        ) : (
+          <MenuItems actions={actions} />
+        )}
       </SwiftUIMenu>
     </Host>
   );

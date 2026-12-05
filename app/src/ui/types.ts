@@ -98,6 +98,8 @@ export type Action = {
   tone?: Tone;
   /** Opens a menu of these instead of acting, such as Add to Collection's collections. */
   menu?: Action[];
+  /** Groups consecutive actions under a heading in menus, such as a model picker's states. */
+  section?: string;
 };
 
 /**
@@ -113,6 +115,8 @@ export type MenuProps = {
   label: string;
   /** The actions are one choice (the selected one is current): a native Picker on iOS. */
   picker?: boolean;
+  /** Long lists: a filter field above the items on the web; iOS relies on sections. */
+  searchable?: boolean;
   /** A status dot on a chip, such as a model's. */
   tone?: Tone;
   /** Icon menus beside large icon buttons, such as Dream's bar, match their size. */
