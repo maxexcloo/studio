@@ -571,8 +571,24 @@ func (item legacyItem) record(owner int64, mime string) store.Media {
 			source = "import"
 		}
 	}
+	origin := ""
+	if (len(item.Dream) > 0 && string(item.Dream) != "null") || item.ResultSet.Source == "dream" {
+		origin = "dream"
+	} else if item.Chat.ConversationID != "" {
+		origin = "chat"
+	}
+	tags := []string{}
+	for _, tag := range item.Caption.Tags {
+		if tag, ok := tag.(string); ok && strings.TrimSpace(tag) != "" && !slices.Contains(tags, strings.TrimSpace(tag)) {
+			tags = append(tags, strings.TrimSpace(tag))
+		}
+	}
+	caption := strings.TrimSpace(item.Caption.Text)
+	if caption == "" {
+		tags = []string{}
+	}
 	return store.Media{AccountID: owner, Kind: item.Type, Source: source, Width: item.Width, Height: item.Height, Duration: duration / 1000, MIME: mime,
-		Prompt: item.Prompt, Model: item.Model, Params: raw, SetID: set, CreatedAt: at, Verdict: verdict,
+		Prompt: item.Prompt, Model: item.Model, Params: raw, SetID: set, CreatedAt: at, Verdict: verdict, Origin: origin, Caption: caption, Tags: tags,
 		Title: first(item.ResultMetadata.Title, item.Title, item.ResultSet.Title), Notes: first(item.ResultMetadata.Notes, item.Notes, item.ResultSet.Context.Notes, item.ResultSet.Caption)}
 }
 

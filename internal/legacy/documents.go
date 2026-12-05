@@ -88,17 +88,32 @@ func (i *importer) documents(ctx context.Context) error {
 			}
 			filter.Search = view.Search
 			filter.Legacy, filter.LegacySort = view.Filters, view.Sort
-			if view.Sort == "oldest" || view.Sort == "newest" {
+			if view.Sort == "oldest" || view.Sort == "newest" || view.Sort == "liked" || view.Sort == "disliked" {
 				filter.Sort = view.Sort
 			}
 			var old struct {
-				Models []string `json:"model"`
-				Rating string
-				Kind   string
+				Models     []string `json:"model"`
+				LoRAs      []string `json:"lora"`
+				Tags       []string `json:"tag"`
+				Sizes      []string `json:"size"`
+				Aspects    []string `json:"aspect"`
+				Origins    []string `json:"origin"`
+				Comparison string
+				Rating     string
+				Viewed     string
+				Kind       string
 			}
 			_ = json.Unmarshal(view.Filters, &old)
-			filter.Models = old.Models
+			filter.Models, filter.LoRAs, filter.Tags = old.Models, old.LoRAs, old.Tags
+			filter.Sizes, filter.Aspects, filter.Origins = old.Sizes, old.Aspects, old.Origins
 			filter.Kind = old.Kind
+			if old.Comparison == "compared" || old.Comparison == "standalone" {
+				filter.Comparison = old.Comparison
+			}
+			if old.Viewed == "viewed" || old.Viewed == "unviewed" {
+				viewed := old.Viewed == "viewed"
+				filter.Viewed = &viewed
+			}
 			if old.Rating == "liked" {
 				filter.Verdict = "like"
 			}
