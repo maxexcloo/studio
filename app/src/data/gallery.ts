@@ -3,7 +3,6 @@
 // list the gallery already loaded.
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ImagePickerAsset } from "expo-image-picker";
-import { useEffect, useState } from "react";
 import { api, type MediaFilter, queries, useStudioEvent } from "studio-web";
 
 import { filePart } from "./upload";
@@ -61,21 +60,12 @@ export function filterFromParams(params: Partial<Record<string, string | string[
   return filter;
 }
 
-/** Waits for typing to pause before searching, so each keystroke is not a request. */
-export function useSettled(value: string, delay = 300) {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), delay);
-    return () => clearTimeout(timer);
-  }, [value, delay]);
-  return settled;
-}
-
 /** How many items match, from the per-day timeline; refreshed when media changes. */
-export function useCount(filter: MediaFilter) {
+export function useCount(filter: MediaFilter, enabled: boolean) {
   const client = useQueryClient();
   const queryKey = ["timeline", filter];
   const timeline = useQuery({
+    enabled,
     queryFn: ({ signal }) => api.request("GET /api/gallery/timeline", { query: filter, signal }),
     queryKey,
   });
@@ -88,8 +78,8 @@ export function useCount(filter: MediaFilter) {
   return timeline.data?.reduce((total, day) => total + day.items, 0);
 }
 
-export function useSets() {
-  const sets = useInfiniteQuery(queries.sets());
+export function useSets(enabled: boolean) {
+  const sets = useInfiniteQuery({ ...queries.sets(), enabled });
   return { ...sets, items: (sets.data?.pages ?? []).flatMap((page) => page.items ?? []) };
 }
 

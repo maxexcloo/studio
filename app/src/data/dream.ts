@@ -26,9 +26,15 @@ export const mediaOf = (card: DreamCard) => (card.jobs ?? []).flatMap((job) => j
 export const titleOf = (card: DreamCard) =>
   card.prompt.split(/[.,\n]/, 1)[0]?.trim() || "Untitled Dream";
 
-export function useDreamEnabled() {
-  const me = useQuery(queries.me());
-  return me.data?.enabledPlugins?.includes("dream") ?? false;
+/**
+ * Why Dream is unavailable, or undefined when it is on: `enabledPlugins` lists the server's
+ * plugins, and the account's `dream` feature turns it on per account.
+ */
+export function useDreamOff() {
+  const me = useQuery(queries.me()).data;
+  if (!me) return "loading";
+  if (!me.enabledPlugins?.includes("dream")) return "server";
+  return me.access.features?.dream === false ? "account" : undefined;
 }
 
 /** The active deck: the first ready card is shown; pending and failed ones wait behind it. */

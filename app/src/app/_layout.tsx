@@ -6,7 +6,7 @@ import {
   ThemeProvider,
 } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useColorScheme, View } from "react-native";
+import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { StudioProvider } from "studio-web";
 
@@ -17,6 +17,7 @@ import { colours } from "@/theme";
 import { Empty } from "@/ui/Empty";
 import { stackOptions } from "@/ui/Header";
 import { Root } from "@/ui/Root";
+import { Screen } from "@/ui/Screen";
 import { viewerOptions } from "@/ui/viewerOptions";
 
 export const unstable_settings = { initialRouteName: "(spaces)" };
@@ -24,13 +25,13 @@ export const unstable_settings = { initialRouteName: "(spaces)" };
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   if (reloadForChunk(error)) return null;
   return (
-    <View style={{ backgroundColor: colours.background, flex: 1, justifyContent: "center" }}>
+    <Screen centred>
       <Empty
         action={{ key: "retry", onPress: () => void retry(), title: "Retry" }}
         failed
         title={error.message}
       />
-    </View>
+    </Screen>
   );
 }
 

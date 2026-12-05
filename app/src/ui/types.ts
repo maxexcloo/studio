@@ -277,4 +277,12 @@ export type ListRowProps = {
 export type BubbleProps = { from: "assistant" | "user"; text: string };
 
 /** One muted line of supporting text, such as a footnote or a status. */
-export type CaptionProps = { lines?: number; text: string };
+export type CaptionProps = {
+  lines?: number;
+  text: string;
+  /** A failure reads in the danger colour. */
+  tone?: "danger";
+};
+
+/** Label and value rows divided by hairlines, such as a viewer's details; values are selectable. */
+export type DetailListProps = { rows: [label: string, value: string][] };

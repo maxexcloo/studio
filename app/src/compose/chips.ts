@@ -3,7 +3,7 @@
 import type { StoreMedia } from "studio-web/types";
 
 import type { Profile } from "@/data/compose";
-import { thumbPath, titleOf } from "@/data/media";
+import { titleOf } from "@/data/media";
 import {
   addReference,
   type Compose,
@@ -123,13 +123,6 @@ export function referenceActions(
     })),
   ];
 }
-
-/** Thumbnails of the chosen references, for the options form. */
-export const referenceItems = (state: Compose, known: StoreMedia[]) =>
-  (state.settings.referenceIds ?? []).map((id) => {
-    const item = known.find((each) => each.id === id);
-    return { id: String(id), thumb: thumbPath({ id }), title: item ? titleOf(item) : "Reference" };
-  });
 
 /** The model's LoRAs, checked when on; choosing one again removes it. */
 export const loraActions = (state: Compose, loras: string[]): Action[] => {

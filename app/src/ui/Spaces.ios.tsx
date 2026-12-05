@@ -17,7 +17,9 @@ import { useBar } from "./bars";
 import { useTints } from "./Button";
 import { tap } from "./feedback";
 import { symbols } from "./icons";
+import { splitActions } from "./splitActions";
 import type { Action, Space, SpacesProps, ToolbarProps } from "./types";
+import { useSpaces } from "./useSpaces";
 
 const go = (name: string) => router.navigate(`/${name}`);
 
@@ -35,8 +37,7 @@ function menuActions(bar: ToolbarProps): Action[] {
 }
 
 function Items({ actions }: { actions: Action[] }) {
-  const safe = actions.filter((action) => !action.destructive);
-  const risky = actions.filter((action) => action.destructive);
+  const { risky, safe } = splitActions(actions);
   return [...safe, ...risky].map((action) => (
     <Stack.Toolbar.MenuAction
       key={action.key}
@@ -73,7 +74,7 @@ function Switcher({ focused, main }: { focused?: string; main: Space[] }) {
 }
 
 export function Spaces({ spaces: all }: SpacesProps) {
-  const spaces = all.filter((space) => space.place === "main");
+  const { lead, main: spaces, trail } = useSpaces(all);
   const { descriptors, NavigationContent, state } = useTabsWithTriggers({
     triggers: spaces.map((space) => ({
       href: `/${space.name}`,
@@ -97,8 +98,6 @@ export function Spaces({ spaces: all }: SpacesProps) {
 
   const bar = useBar(focused);
   const actions = bar ? menuActions(bar) : [];
-  const lead = all.filter((space) => space.place === "lead");
-  const trail = all.filter((space) => space.place === "trail");
   const dream = focused === "dream";
   const screen = (name: string) => {
     const route = state.routes.find((each) => each.name === name);

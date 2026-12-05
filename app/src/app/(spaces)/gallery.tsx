@@ -16,17 +16,18 @@ import {
   type RatingFilter,
   useCount,
   useSets,
-  useSettled,
   type View,
   viewerParams,
 } from "@/data/gallery";
 import { byDay, type MediaItem, ratingOf, tileOf, timeLabel } from "@/data/media";
+import { useSettled } from "@/data/settled";
 import { Empty } from "@/ui/Empty";
 import { Loading } from "@/ui/Loading";
-import { MediaGrid, useDensity } from "@/ui/MediaGrid";
+import { MediaGrid } from "@/ui/MediaGrid";
 import { MediaTile } from "@/ui/MediaTile";
 import { Toolbar } from "@/ui/Toolbar";
 import type { Action, IconName } from "@/ui/types";
+import { useDensity } from "@/ui/useDensity";
 
 const VIEWS: [View, string, IconName][] = [
   ["all", "Gallery", "gallery"],
@@ -55,9 +56,10 @@ export default function Gallery() {
   const query = useSettled(state.query);
   const filter = filterOf({ ...state, query });
   const showSets = state.view === "sets" && !state.set;
-  const list = useMediaList(filter);
-  const sets = useSets();
-  const total = useCount(filter);
+  // Sets and the media list each load only while shown.
+  const list = useMediaList(filter, { enabled: !showSets });
+  const sets = useSets(showSets);
+  const total = useCount(filter, !showSets);
   const [selected, setSelected] = useState<ReadonlySet<number> | null>(null);
   /** Any change leaves a saved view, whose filter it no longer matches. */
   const change = (next: Partial<GalleryState>) => {

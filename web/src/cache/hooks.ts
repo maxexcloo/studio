@@ -4,8 +4,9 @@ import type { StoreMedia } from "../api/types.gen.ts";
 import { favouriteVerdict, restoreMutation, trashMutation, verdictMutation } from "./mutations.ts";
 import { queries, type MediaFilter } from "./queries.ts";
 
-export function useMediaList(filter: MediaFilter) {
-  const list = useInfiniteQuery(queries.media(filter));
+/** `enabled: false` holds the list, such as while another view is shown. */
+export function useMediaList(filter: MediaFilter, { enabled = true } = {}) {
+  const list = useInfiniteQuery({ ...queries.media(filter), enabled });
   return { ...list, items: (list.data?.pages ?? []).flatMap((page) => page.items ?? []) };
 }
 

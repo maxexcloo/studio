@@ -1,9 +1,9 @@
 // Settings pages: the account, notifications, devices and sessions, preferences and About.
 import { createElement, lazy } from "react";
-import { Platform } from "react-native";
 import { useDisablePush, useEnablePush, usePushStatus, useSignOut } from "studio-web";
 import type { StorePushPreferences } from "studio-web/types";
 
+import { deviceLabel } from "@/data/device";
 import {
   dateLabel,
   useDevices,
@@ -21,8 +21,6 @@ import { useQueuePage } from "./queuePage";
 
 // Loads when the MCP page first opens.
 const McpPage = lazy(() => import("./McpPage"));
-
-const DEVICE = Platform.OS === "ios" ? "iPhone" : "Browser";
 
 const PUSH_NOTES = {
   denied: "Notifications are blocked for Studio in this device's settings.",
@@ -49,8 +47,8 @@ function useNotificationsPage(): Page {
           description: "Studio notifies this device while the app is closed.",
           id: "device",
           kind: "toggle",
-          label: `This ${DEVICE}`,
-          onChange: (on) => (on ? enable.mutate(DEVICE) : disable.mutate()),
+          label: `This ${deviceLabel}`,
+          onChange: (on) => (on ? enable.mutate(deviceLabel) : disable.mutate()),
           value: value === "on",
         }
       : { id: "device", kind: "note", text: value ? PUSH_NOTES[value] : "Checking…" };

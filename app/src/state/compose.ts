@@ -47,9 +47,7 @@ const store = createStore<Compose>({
   settings: {},
 });
 
-export const useCompose = store.use;
-export const readCompose = store.get;
-
+export const useCompose = store.useValue;
 const update = (change: Partial<Compose>) => store.set({ ...store.get(), ...change });
 
 /** Sets fields; `undefined` returns a field to the model's default. */

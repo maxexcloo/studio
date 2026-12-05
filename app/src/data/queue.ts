@@ -5,8 +5,6 @@ import { api, keys, queries } from "studio-web";
 import type { StoreJob, StoreQueueState } from "studio-web/types";
 
 /** Each retried job's outcome; an error names why Studio could not retry it. */
-export type Outcomes = { error?: string; id: number }[] | null;
-
 export function useQueue() {
   const client = useQueryClient();
   const state = useQuery(queries.queue());

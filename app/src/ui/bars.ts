@@ -25,6 +25,6 @@ export function unpublish(space: string) {
 }
 
 export function useBar(space?: string) {
-  shapes.use();
+  shapes.useValue();
   return space === undefined ? undefined : latest.get(space);
 }

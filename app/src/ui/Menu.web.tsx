@@ -4,6 +4,7 @@ import { Check, ChevronDown } from "lucide-react";
 import { type ComponentType, Fragment, type ReactNode } from "react";
 
 import { Icon } from "./Icon";
+import { splitActions } from "./splitActions";
 import type { Action, MenuProps, Tone } from "./types";
 import { Button } from "./web/button";
 import {
@@ -37,8 +38,7 @@ export function ActionContent({ action }: { action: Action }) {
 
 /** Safe items first, then a separator and the destructive ones. */
 export const ordered = (actions: Action[]) => {
-  const safe = actions.filter((action) => !action.destructive);
-  const risky = actions.filter((action) => action.destructive);
+  const { risky, safe } = splitActions(actions);
   return { risky, safe };
 };
 

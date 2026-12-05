@@ -14,3 +14,6 @@ export function useDevice() {
     if (path !== opened.current) reloadForUpdate();
   }, [path]);
 }
+
+/** How push registrations name this device. */
+export const deviceLabel = "Browser";

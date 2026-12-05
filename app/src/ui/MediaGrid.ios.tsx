@@ -1,31 +1,24 @@
 // Photos' grid: square crops 2 pt apart, three columns, sticky day headers and pinch to change
 // density from one to six columns. The grid scales with the fingers and settles on the nearest
 // column count when they lift.
-import { useState } from "react";
 import { FlatList, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePinchGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { colours, type } from "@/theme";
 
+import { DENSITY } from "./density";
 import { useInsets } from "./insets";
 import { InGrid } from "./MediaTile";
-import type { Density, MediaGridProps } from "./types";
+import type { MediaGridProps } from "./types";
 
 const GAP = 2;
-const MIN = 1;
-const MAX = 6;
-
-export function useDensity(): Density {
-  const [value, onChange] = useState(3);
-  return { max: MAX, min: MIN, onChange, value };
-}
 
 type Row<T> = { items: T[]; key: string; title?: string };
 
 /** Columns after a pinch: spreading the fingers enlarges the tiles, so fewer fit. */
 const settle = (columns: number, scale: number) =>
-  Math.min(MAX, Math.max(MIN, Math.round(columns / scale)));
+  Math.min(DENSITY.max, Math.max(DENSITY.min, Math.round(columns / scale)));
 
 export function MediaGrid<T>({
   columns,
@@ -56,8 +49,8 @@ export function MediaGrid<T>({
     },
     onUpdate: (event) => {
       // The live scale stops where the density range ends.
-      const lowest = columns / MAX;
-      const highest = columns / MIN;
+      const lowest = columns / DENSITY.max;
+      const highest = columns / DENSITY.min;
       scale.value = Math.min(highest, Math.max(lowest, event.scale));
     },
     runOnJS: true,

@@ -1,17 +1,18 @@
 // Chats: every conversation, newest first, with its last change.
 import { router } from "expo-router";
 import { useState } from "react";
-import { FlatList, StyleSheet, View } from "react-native";
+import { FlatList, StyleSheet } from "react-native";
 
 import { useRenameChat } from "@/components/renameChat";
 import { ago, useConversations, useDeleteConversation } from "@/data/chat";
-import { colours, columnWidth } from "@/theme";
+import { columnWidth } from "@/theme";
 import { Empty } from "@/ui/Empty";
 import { confirm, tap } from "@/ui/feedback";
 import { Header } from "@/ui/Header";
 import { useInsets } from "@/ui/insets";
 import { ListRow } from "@/ui/ListRow";
 import { Loading } from "@/ui/Loading";
+import { Screen } from "@/ui/Screen";
 
 export default function Chats() {
   const [query, setQuery] = useState("");
@@ -23,7 +24,7 @@ export default function Chats() {
   const shown = conversations.items.filter((each) => each.title.toLowerCase().includes(text));
 
   return (
-    <View style={styles.screen}>
+    <Screen>
       <Header
         action={{
           icon: "new",
@@ -54,7 +55,11 @@ export default function Chats() {
             <Empty icon="chats" title={query ? "No chats match." : "No chats."} />
           )
         }
-        onEndReached={() => conversations.hasNextPage && void conversations.fetchNextPage()}
+        onEndReached={() =>
+          conversations.hasNextPage &&
+          !conversations.isFetchingNextPage &&
+          void conversations.fetchNextPage()
+        }
         renderItem={({ item: chat }) => (
           <ListRow
             actions={[
@@ -88,11 +93,10 @@ export default function Chats() {
           />
         )}
       />
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   list: { alignSelf: "center", flexGrow: 1, maxWidth: columnWidth, width: "100%" },
-  screen: { backgroundColor: colours.background, flex: 1 },
 });

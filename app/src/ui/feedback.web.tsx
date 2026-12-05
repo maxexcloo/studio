@@ -1,118 +1,54 @@
 // Web confirmation and text prompt (shadcn alert dialogs), share (Web Share, else copy the link)
-// and Sonner toasts for failures.
-import { useState } from "react";
-import { toast } from "sonner";
+// and Sonner toasts for failures. The dialogs and Sonner load with their first use.
+import { lazy, Suspense, useEffect } from "react";
 
 import { createStore } from "@/state/store";
 
 import type { Confirm, ConfirmOptions, Notify, Prompt, PromptOptions, Share, Tap } from "./types";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "./web/alert-dialog";
-import { Input } from "./web/input";
 
-const pending = createStore<(ConfirmOptions & { resolve: (ok: boolean) => void }) | null>(null);
+export type ConfirmRequest = ConfirmOptions & { resolve: (ok: boolean) => void };
+export type PromptRequest = PromptOptions & { resolve: (text: string | null) => void };
 
-export const confirm: Confirm = (options) =>
-  new Promise((resolve) => pending.set({ ...options, resolve }));
+export const pending = createStore<ConfirmRequest | null>(null);
+export const asking = createStore<PromptRequest | null>(null);
+const used = createStore({ dialogs: false, toasts: false });
+const Dialogs = lazy(() => import("./web/dialogs"));
+const Toasts = lazy(() => import("./web/toasts"));
 
-const asking = createStore<(PromptOptions & { resolve: (text: string | null) => void }) | null>(
-  null,
-);
+const want = (part: "dialogs" | "toasts") => {
+  if (!used.get()[part]) used.set({ ...used.get(), [part]: true });
+};
 
-export const prompt: Prompt = (options) =>
-  new Promise((resolve) => asking.set({ ...options, resolve }));
+export const confirm: Confirm = (options) => {
+  want("dialogs");
+  return new Promise((resolve) => pending.set({ ...options, resolve }));
+};
 
-/** Mounted with the confirm host; a new request remounts the form with its own value. */
-function PromptForm({
-  request,
-}: {
-  request: PromptOptions & { resolve: (text: string | null) => void };
-}) {
-  const [text, setText] = useState(request.value ?? "");
-  const close = (value: string | null) => {
-    request.resolve(value);
-    asking.set(null);
-  };
-  return (
-    <form
-      className="contents"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (text.trim()) close(text.trim());
-      }}
-    >
-      <AlertDialogHeader>
-        <AlertDialogTitle>{request.title}</AlertDialogTitle>
-        {request.message && <AlertDialogDescription>{request.message}</AlertDialogDescription>}
-      </AlertDialogHeader>
-      <Input
-        aria-label={request.title}
-        autoFocus
-        onChange={(event) => setText(event.target.value)}
-        placeholder={request.placeholder}
-        value={text}
-      />
-      <AlertDialogFooter>
-        <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
-        <AlertDialogAction disabled={!text.trim()} type="submit">
-          {request.confirm}
-        </AlertDialogAction>
-      </AlertDialogFooter>
-    </form>
-  );
-}
+export const prompt: Prompt = (options) => {
+  want("dialogs");
+  return new Promise((resolve) => asking.set({ ...options, resolve }));
+};
 
-function PromptHost() {
-  const request = asking.use();
-  return (
-    <AlertDialog
-      onOpenChange={(open) => {
-        if (open || !request) return;
-        request.resolve(null);
-        asking.set(null);
-      }}
-      open={request !== null}
-    >
-      <AlertDialogContent size="sm">
-        {request && <PromptForm request={request} />}
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
+/** Mounts the dialogs and Sonner once something has asked for them. */
 export function ConfirmHost() {
-  const request = pending.use();
-  const close = (ok: boolean) => {
-    request?.resolve(ok);
-    pending.set(null);
-  };
+  const { dialogs, toasts } = used.useValue();
+  // Fetch both shortly after start, so a notice still shows when the network has since failed.
+  useEffect(() => {
+    const prefetch = () => void Promise.all([import("./web/dialogs"), import("./web/toasts")]);
+    const timer = setTimeout(prefetch, 3000);
+    return () => clearTimeout(timer);
+  }, []);
   return (
-    <>
-      <PromptHost />
-      <AlertDialog onOpenChange={(open) => !open && close(false)} open={request !== null}>
-        <AlertDialogContent size="sm">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{request?.title}</AlertDialogTitle>
-            <AlertDialogDescription>{request?.message}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{request?.cancel ?? "Cancel"}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => close(true)} variant="destructive">
-              {request?.confirm}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
+    <Suspense fallback={null}>
+      {dialogs && <Dialogs />}
+      {toasts && <Toasts />}
+    </Suspense>
   );
+}
+
+function toast(message: string, error = false) {
+  want("toasts");
+  void import("./web/toasts").then(({ show }) => show({ error, message }));
 }
 
 export const share: Share = async ({ title, url }) => {
@@ -124,7 +60,7 @@ export const share: Share = async ({ title, url }) => {
 
 /** Routine success shows in place; only failures and work that happens out of view toast. */
 export const notify: Notify = (message, kind = "success") => {
-  if (kind === "warning") toast.error(message);
+  if (kind === "warning") toast(message, true);
 };
 
 export const tap: Tap = () => undefined;
