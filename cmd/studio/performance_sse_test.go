@@ -43,9 +43,13 @@ func sseBurst(t testing.TB, api perfAPI, burst int) []time.Duration {
 			lines := bufio.NewScanner(res.Body)
 			var samples []time.Duration
 			opened <- nil
+			var progress bool
 			for lines.Scan() {
+				if kind, ok := strings.CutPrefix(lines.Text(), "event: "); ok {
+					progress = kind == "job.progress"
+				}
 				line, ok := strings.CutPrefix(lines.Text(), "data: ")
-				if !ok {
+				if !ok || !progress {
 					continue
 				}
 				arrived := time.Now().UnixNano()
