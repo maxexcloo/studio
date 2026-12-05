@@ -103,7 +103,7 @@ func references(kind string, params map[string]json.RawMessage) ([]int64, []stri
 // reference images reads references only as file parts: a first and last frame (first_frame,
 // last_frame) or reference images (ref_image_N), not both. Any other video model takes one first
 // frame (input_reference). Legacy's style role has nothing to map to.
-func referenceFields(kind string, roles []string, referenceImages int) ([]string, error) {
+func referenceFields(kind string, roles []string, referenceImages int, noPicture bool) ([]string, error) {
 	fields := make([]string, len(roles))
 	count := map[string]int{}
 	for i, role := range roles {
@@ -111,6 +111,8 @@ func referenceFields(kind string, roles []string, referenceImages int) ([]string
 		switch {
 		case kind == "image" && role == "reference":
 			fields[i] = "images"
+		case kind == "video" && role == "start" && referenceImages == 0 && noPicture:
+			return nil, fmt.Errorf("%w: this model makes video from text only, not from a picture", ErrInvalidJob)
 		case kind == "video" && role == "start" && count[role] == 1 && referenceImages == 0:
 			fields[i] = "input_reference"
 		case kind == "video" && role == "start" && count[role] == 1:
@@ -134,20 +136,22 @@ func referenceFields(kind string, roles []string, referenceImages int) ([]string
 }
 
 // referenceImages is how many reference images a video model's last resident card takes, or 0
-// for a model Studio has not seen resident.
-func (q *Queue) referenceImages(ctx context.Context, kind, model string) (int, error) {
+// for a model Studio has not seen resident, and whether that card says the model cannot start
+// from a picture.
+func (q *Queue) referenceImages(ctx context.Context, kind, model string) (int, bool, error) {
 	if kind != "video" {
-		return 0, nil
+		return 0, false, nil
 	}
 	known, err := q.db.KnownModels(ctx)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	var card radiance.Model
 	if raw := known[model].Capabilities; raw != nil {
 		_ = json.Unmarshal(raw, &card.Capabilities)
 	}
-	return card.Capabilities.VideoMaxRefs, nil
+	cond := card.Capabilities.VideoImageCond
+	return card.Capabilities.VideoMaxRefs, cond != nil && !*cond, nil
 }
 
 // referenceFieldsFor checks a job's references against its model's card and names the field each
@@ -157,11 +161,11 @@ func (q *Queue) referenceFieldsFor(ctx context.Context, kind, model string, para
 	if err != nil || len(ids) == 0 {
 		return nil, nil, err
 	}
-	images, err := q.referenceImages(ctx, kind, model)
+	images, noPicture, err := q.referenceImages(ctx, kind, model)
 	if err != nil {
 		return nil, nil, err
 	}
-	fields, err := referenceFields(kind, roles, images)
+	fields, err := referenceFields(kind, roles, images, noPicture)
 	return ids, fields, err
 }
 
