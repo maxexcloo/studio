@@ -130,7 +130,7 @@ func (s *service) authenticate(next http.Handler) http.Handler {
 			plugin.Internal(w, err)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+		r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), authKey{}, p)))
 	})
 }

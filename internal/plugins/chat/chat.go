@@ -174,7 +174,7 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 }
 
 func allowedTool(name string, tool plugin.Tool, a store.Account, allowGeneration bool) bool {
-	if tool.MCPOnly {
+	if tool.MCPOnly || !tool.Allowed(a) {
 		return false
 	}
 	if tool.Mutates {

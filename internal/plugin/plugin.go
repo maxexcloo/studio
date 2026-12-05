@@ -71,14 +71,38 @@ type Route struct {
 	Handler func(http.ResponseWriter, *http.Request, store.Account)
 }
 
+// Tool is an action Chat and MCP clients call. Names are lowercase snake_case; titles are
+// Title Case.
 type Tool struct {
+	Title string
 	// Generates marks tools that queue media generation, which chat limits per reply.
-	Generates   bool
-	Mutates     bool
+	Generates bool
+	Mutates   bool
+	// Destructive marks a tool whose actions can delete or stop work.
+	Destructive bool
+	// Admin limits a tool to Studio administrators.
+	Admin       bool
 	MCPOnly     bool
 	Description string
 	InputSchema json.RawMessage
 	Call        func(context.Context, store.Account, json.RawMessage) (any, error)
+}
+
+// Images is a tool result that carries pictures for a client model to look at, beside a JSON
+// value. Only MCP can return it.
+type Images struct {
+	Value  any
+	Images []Image
+}
+
+type Image struct {
+	MIME string
+	Data []byte
+}
+
+// Allowed reports whether an account may see and call a tool.
+func (t Tool) Allowed(a store.Account) bool {
+	return !t.Admin || a.Role == store.Administrator
 }
 
 func Load(ctx context.Context, registered map[string]Plugin, configs map[string]config.Plugin, services Services, hub *events.Hub) (map[string]Contribution, error) {

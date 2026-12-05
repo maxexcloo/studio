@@ -1,0 +1,50 @@
+package plugin
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// ToolError is a refusal a tool reports to its caller in Studio's own words.
+type ToolError struct{ Message string }
+
+func (e ToolError) Error() string { return e.Message }
+
+// Invoke runs one of a plugin's own route handlers in process for a tool, so a tool action and its
+// route share one implementation. A refusal becomes a ToolError with the route's message.
+func Invoke(ctx context.Context, handler func(http.ResponseWriter, *http.Request, store.Account), a store.Account,
+	method, path string, values map[string]string, body any) (any, error) {
+	var payload []byte
+	if body != nil {
+		var err error
+		if payload, err = json.Marshal(body); err != nil {
+			return nil, err
+		}
+	}
+	r := httptest.NewRequestWithContext(ctx, method, path, bytes.NewReader(payload))
+	for key, value := range values {
+		r.SetPathValue(key, value)
+	}
+	w := httptest.NewRecorder()
+	handler(w, r, a)
+	if w.Code >= 400 {
+		var problem struct{ Error string }
+		if json.Unmarshal(w.Body.Bytes(), &problem) == nil && problem.Error != "" && w.Code < 500 {
+			return nil, ToolError{problem.Error}
+		}
+		return nil, fmt.Errorf("%s %s failed with status %d", method, path, w.Code)
+	}
+	if w.Body.Len() == 0 {
+		return map[string]bool{"ok": true}, nil
+	}
+	var value any
+	decoder := json.NewDecoder(w.Body)
+	decoder.UseNumber()
+	return value, decoder.Decode(&value)
+}
