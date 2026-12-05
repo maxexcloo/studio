@@ -6,9 +6,11 @@
   "exports": {
     ".": "./src/index.ts",
     "./chat": "./src/plugins/chat/queries.ts",
+    "./compare": "./src/plugins/compare/queries.ts",
     "./dream": "./src/plugins/dream/views.ts",
     "./library": "./src/plugins/library/queries.ts",
     "./pwa": "./src/pwa/register.ts",
+    "./taste": "./src/plugins/taste/queries.ts",
     "./types": "./src/api/types.gen.ts"
   },
   "scripts": {

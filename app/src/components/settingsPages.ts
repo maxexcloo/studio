@@ -21,6 +21,7 @@ import DreamSettings from "./dream/DreamSettings";
 import type { Page } from "./pages";
 import { useQueuePage } from "./queuePage";
 import { shortcutsPages } from "./shortcutsPage";
+import { tastePages } from "./tastePages";
 
 // Each loads when its page first opens.
 const CloudPage = lazy(() => import("./plugins/CloudPage"));
@@ -243,6 +244,7 @@ export function useSettingsPages(): Page[] {
           },
         ]
       : []),
+    ...tastePages(me?.enabledPlugins),
     ...(me?.enabledPlugins?.includes("mcp")
       ? [
           {
