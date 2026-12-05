@@ -2,17 +2,14 @@ package civitai
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/remote"
@@ -184,14 +181,6 @@ func (s *service) readMedia(ctx context.Context, query url.Values, levels int) (
 // describe writes a prompt that recreates a Civitai image with the configured vision model,
 // keeping the image's own negative prompt.
 func (s *service) describe(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !a.Access.Features["promptAssistant"] {
-		plugin.Problem(w, 403, "Prompt assistant access required")
-		return
-	}
-	if s.Radiance == nil || s.visionModel == "" {
-		plugin.Problem(w, 503, "Civitai image descriptions are unavailable")
-		return
-	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		plugin.Problem(w, 400, "Choose a Civitai media ID")
@@ -208,40 +197,13 @@ func (s *service) describe(w http.ResponseWriter, r *http.Request, a store.Accou
 		plugin.Problem(w, 404, "Civitai image not found")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
-	defer cancel()
-	if err := s.Store.CheckModel(ctx, a, s.visionModel); err != nil {
-		plugin.Problem(w, 403, "Vision model access required")
-		return
-	}
-	body, err := s.client.Download(ctx, page.Items[index].URL, s.hosts)
-	if err != nil {
-		plugin.Problem(w, 502, "Could not download the Civitai image")
-		return
-	}
-	defer body.Close()
-	const limit = 8 << 20
-	data, err := io.ReadAll(io.LimitReader(body, limit+1))
-	if err != nil || len(data) > limit {
-		plugin.Problem(w, 502, "Could not download the Civitai image")
-		return
-	}
-	mime := http.DetectContentType(data)
-	if mime != "image/png" && mime != "image/jpeg" && mime != "image/webp" {
-		plugin.Problem(w, 400, "Choose a PNG, JPEG or WebP image")
-		return
-	}
-	prompt, err := s.Radiance.Vision(ctx, s.visionModel, describeInstruction,
-		[]string{"data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)})
-	if err != nil {
-		plugin.Problem(w, 502, "Radiance could not describe the Civitai image")
+	prompt, ok := s.DescribeRemoteImage(w, r, a, s.client, s.hosts, s.visionModel, page.Items[index].URL)
+	if !ok {
 		return
 	}
 	var meta struct {
 		Negative string `json:"negativePrompt"`
 	}
 	_ = json.Unmarshal(page.Items[index].Meta, &meta)
-	plugin.JSON(w, 200, map[string]string{"prompt": strings.TrimSpace(prompt), "negative": meta.Negative})
+	plugin.JSON(w, 200, map[string]string{"prompt": prompt, "negative": meta.Negative})
 }
-
-const describeInstruction = "Write one text-to-image prompt that would recreate this image: the subject, setting, composition, lighting and visual style, in a sentence or two. Use American English spelling. Return only the prompt."

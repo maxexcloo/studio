@@ -1,14 +1,10 @@
 package reddit
 
 import (
-	"context"
-	"encoding/base64"
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/remote"
@@ -135,14 +131,6 @@ func (s *service) visiblePost(w http.ResponseWriter, r *http.Request, a store.Ac
 }
 
 func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !a.Access.Features["promptAssistant"] {
-		plugin.Problem(w, 403, "Prompt assistant access required")
-		return
-	}
-	if s.Radiance == nil || s.visionModel == "" {
-		plugin.Problem(w, 503, "Reddit image recreation is unavailable")
-		return
-	}
 	p, ok := s.visiblePost(w, r, a, r.PathValue("id"))
 	if !ok {
 		return
@@ -151,41 +139,8 @@ func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Accou
 		plugin.Problem(w, 400, "Choose a Reddit post with one supported image")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
-	defer cancel()
-	if err := s.Store.CheckModel(ctx, a, s.visionModel); err != nil {
-		if errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrModelAccess) {
-			plugin.Problem(w, 403, "Vision model access required")
-		} else {
-			plugin.Internal(w, err)
-		}
-		return
+	prompt, ok := s.DescribeRemoteImage(w, r, a, s.client, s.hosts, s.visionModel, p.Media[0].URL)
+	if ok {
+		plugin.JSON(w, 200, map[string]string{"prompt": prompt, "source": p.URL})
 	}
-	body, err := s.client.Download(ctx, p.Media[0].URL, s.hosts)
-	if err != nil {
-		plugin.Problem(w, 502, "Could not download Reddit image")
-		return
-	}
-	defer body.Close()
-	const max = 8 << 20
-	data, err := io.ReadAll(io.LimitReader(body, max+1))
-	if err != nil {
-		plugin.Problem(w, 502, "Could not download Reddit image")
-		return
-	}
-	if len(data) > max {
-		plugin.Problem(w, 413, "Reddit image is too large")
-		return
-	}
-	mime := http.DetectContentType(data)
-	if mime != "image/png" && mime != "image/jpeg" && mime != "image/webp" {
-		plugin.Problem(w, 400, "Choose a PNG, JPEG or WebP image")
-		return
-	}
-	result, err := s.Radiance.Caption(ctx, s.visionModel, "data:"+mime+";base64,"+base64.StdEncoding.EncodeToString(data))
-	if err != nil {
-		plugin.Problem(w, 502, "Radiance could not describe the Reddit image")
-		return
-	}
-	plugin.JSON(w, 200, map[string]string{"prompt": result, "source": p.URL})
 }

@@ -16,8 +16,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-const americanEnglish = "Use American English spelling for English prompt text (color, gray, center). Keep quoted text and any requested language exactly as given."
-
 const applyChange = `Make the change land clearly: rewrite the words it concerns in place, replacing whatever contradicts it rather than adding beside it, and state the new result in absolute words, since the image model never sees the earlier prompt ("a red satin dress", never "a redder dress", "much bigger" or "than before"). Keep every other word as it was and add nothing the change doesn't ask for.`
 
 var assistantInstructions = map[string]string{
@@ -122,7 +120,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 
 func (s *service) write(ctx context.Context, model, instruction, text string) (string, error) {
 	reply, err := s.Radiance.Chat(ctx, model, []radiance.ChatMessage{
-		{Role: "system", Content: instruction + "\n" + americanEnglish}, {Role: "user", Content: text},
+		{Role: "system", Content: instruction + "\n" + plugin.AmericanEnglish}, {Role: "user", Content: text},
 	}, nil, nil)
 	return strings.TrimSpace(reply.Content), err
 }
