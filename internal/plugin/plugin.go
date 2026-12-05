@@ -17,7 +17,6 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
@@ -56,14 +55,6 @@ type Contribution struct {
 	Tools          map[string]Tool
 	Jobs           map[string]queue.Provider
 	Tasks          []func(context.Context)
-	// Usage reports an account's use of a metered service for the Status button.
-	Usage func(context.Context, store.Account) (Usage, error)
-}
-
-type Usage struct {
-	Used     int       `json:"used"`
-	Limit    int       `json:"limit"`
-	ResetsAt time.Time `json:"resetsAt"`
 }
 
 // Mount supplies a protocol handler with its own authentication.
