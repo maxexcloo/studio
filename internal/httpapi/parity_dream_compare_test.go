@@ -73,6 +73,12 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	}
 	request(t, f, "PUT", path+"/winner", `{"mediaId":null}`, nil, 204).Body.Close()
 	eventOf(t, events, "taste.changed")
+	trashed := fmt.Sprint("/api/media/", got.Variants[0].MediaIDs[0])
+	request(t, f, "DELETE", trashed, "", nil, 204).Body.Close()
+	if got = readJSON[run](t, request(t, f, "GET", path, "", nil, 200)); len(got.Variants[0].MediaIDs) != 0 {
+		t.Fatalf("comparison listed trashed media: %+v", got)
+	}
+	request(t, f, "POST", trashed+"/restore", "", nil, 200).Body.Close()
 	request(t, f, "PATCH", path, `{"rating":"like"}`, nil, 204).Body.Close()
 	filtered := readJSON[struct{ Comparisons []run }](t, request(t, f, "GET", url+"?q=coral&rating=like&kind=image&status=ready", "", nil, 200))
 	if len(filtered.Comparisons) != 1 {

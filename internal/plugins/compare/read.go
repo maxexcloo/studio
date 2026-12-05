@@ -121,7 +121,9 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 		SELECT id,title,prompt,status,rating,created_at,archived_at,parent_id,source_id,winner_id,
 		 (SELECT json_group_array(json_object('position',v.position,'label',v.label,'kind',v.kind,
 				'model',v.model,'jobId',v.job_id,'status',coalesce(j.status,'cleared'),'progress',coalesce(j.progress,0),
-				'error',coalesce(j.error,''),'mediaIds',json(coalesce(j.result_ids,'[]'))) ORDER BY v.position)
+				'error',coalesce(j.error,''),'mediaIds',json((SELECT json_group_array(m.id ORDER BY ids.key)
+				FROM json_each(j.result_ids) ids JOIN media m ON m.id=ids.value WHERE NOT m.hidden AND m.deleted_at IS NULL)))
+				ORDER BY v.position)
 		  FROM comparison_variants v LEFT JOIN jobs j ON j.id=v.job_id WHERE v.comparison_id=page.id)
 		FROM page ORDER BY CASE WHEN ?4 THEN id ELSE -id END`,
 			account, opts.id, opts.archived, opts.oldest, opts.before, opts.rating, opts.search, opts.kind, opts.status, pageSize+1)
