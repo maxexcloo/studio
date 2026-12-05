@@ -22,21 +22,23 @@ import { useListFilters } from "../../ui/useListFilters";
 import { pictureItem, useMediaPreview } from "../gallery/MediaPreview";
 import { mediaFile, mediaThumb } from "../generation/composer/referenceMedia";
 import { PickerGrid } from "../generation/Picker";
-import { type Data, type LibraryEntry, dataOf, useAllEntries, useLibraryAccess } from "./entries";
+import {
+  type Data,
+  type LibraryEntry,
+  dataOf,
+  personImages,
+  useAllEntries,
+  useLibraryAccess,
+} from "./entries";
 import { NameIdeas } from "./NameIdeas";
 import { PersonImages } from "./PersonImages";
 import type { FieldsProps, KindSpec } from "./RecordEditor";
 import { useRecords } from "./useRecords";
 
-const imagesOf = (data: Data) =>
-  Array.isArray(data.referenceIds)
-    ? data.referenceIds.filter((id): id is number => typeof id === "number")
-    : [];
-
 function PersonFields({ data, onChange }: FieldsProps) {
   return (
     <PersonImages
-      ids={imagesOf(data)}
+      ids={personImages(data)}
       onChange={(ids) => onChange({ ...data, referenceIds: ids })}
     />
   );
@@ -45,7 +47,7 @@ function PersonFields({ data, onChange }: FieldsProps) {
 /** Suggest Name once the person has an image and the account has the vision assistant. */
 function PersonName({ data, onName }: { data: Data; onName: (name: string) => void }) {
   const { assistant } = useLibraryAccess();
-  const images = imagesOf(data);
+  const images = personImages(data);
   return assistant && images.length > 0 ? <NameIdeas images={images} onName={onName} /> : null;
 }
 
@@ -70,7 +72,7 @@ export function PeopleSection({ heading }: { heading: ReactNode }) {
     ids: people.items.map(({ id }) => id),
   });
   const { rows, toolbar } = useListFilters(people.items, {
-    Images: (person) => (imagesOf(dataOf(person)).length ? "With Images" : "Without Images"),
+    Images: (person) => (personImages(dataOf(person)).length ? "With Images" : "Without Images"),
   });
   const words = query.trim().toLocaleLowerCase();
   const cards = rows.filter(
@@ -124,7 +126,7 @@ export function PeopleSection({ heading }: { heading: ReactNode }) {
  */
 function PersonCard({ person, menu }: { person: LibraryEntry; menu: ReactNode }) {
   const preview = useMediaPreview();
-  const images = imagesOf(dataOf(person));
+  const images = personImages(dataOf(person));
   const [cover] = images;
   const actions = (
     <Menu position="bottom-end">

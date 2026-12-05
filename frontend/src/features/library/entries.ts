@@ -14,6 +14,11 @@ export const dataOf = (entry: { data: JSONValue } | undefined): Data =>
 export const textOf = (value: JSONValue | undefined) => (typeof value === "string" ? value : "");
 export const wordsOf = (value: JSONValue | undefined) =>
   Array.isArray(value) ? value.filter((word): word is string => typeof word === "string") : [];
+/** A person's gallery images, the cover first. */
+export const personImages = (data: Data) =>
+  Array.isArray(data.referenceIds)
+    ? data.referenceIds.filter((id): id is number => typeof id === "number")
+    : [];
 
 /** Every record of a kind, its pages loading one after another, A–Z by ID as the server sends. */
 export function useAllEntries(kind: string, enabled = true) {
