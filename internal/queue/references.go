@@ -12,13 +12,16 @@ import (
 
 var ErrReference = errors.New("choose available image references owned by this account")
 
+// MaxReferences is how many reference images an image job takes; a video takes one.
+const MaxReferences = 4
+
 func referenceIDs(kind string, params map[string]json.RawMessage) ([]int64, error) {
 	raw, ok := params["referenceIds"]
 	if !ok {
 		return nil, nil
 	}
 	var ids []int64
-	if json.Unmarshal(raw, &ids) != nil || kind != "image" && kind != "video" || len(ids) > 4 || kind == "video" && len(ids) > 1 {
+	if json.Unmarshal(raw, &ids) != nil || kind != "image" && kind != "video" || len(ids) > MaxReferences || kind == "video" && len(ids) > 1 {
 		return nil, ErrReference
 	}
 	for _, id := range ids {

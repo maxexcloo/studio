@@ -34,39 +34,11 @@ func (f *Files) EditVideo(ctx context.Context, item store.Media, edit string) (s
 	if err != nil {
 		return store.Media{}, ErrVideoEdit
 	}
-	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file",
-		"-show_entries", "stream=codec_type,width,height,r_frame_rate:format=duration", "-of", "json", source)
-	result, err := cmd.Output()
+	probed, err := probeVideo(ctx, source)
 	if err != nil {
 		return store.Media{}, ErrVideoEdit
 	}
-	var info struct {
-		Format  struct{ Duration string }
-		Streams []struct {
-			Kind      string `json:"codec_type"`
-			Width     int
-			Height    int
-			FrameRate string `json:"r_frame_rate"`
-		}
-	}
-	if json.Unmarshal(result, &info) != nil {
-		return store.Media{}, ErrVideoEdit
-	}
-	duration, _ := strconv.ParseFloat(info.Format.Duration, 64)
-	var fps float64
-	var width, height int
-	for _, stream := range info.Streams {
-		if stream.Kind == "video" {
-			width, height = stream.Width, stream.Height
-			a, b, _ := strings.Cut(stream.FrameRate, "/")
-			n, _ := strconv.ParseFloat(a, 64)
-			d, _ := strconv.ParseFloat(b, 64)
-			if d > 0 {
-				fps = n / d
-			}
-			break
-		}
-	}
+	duration, fps, width, height := probed.duration, probed.fps, probed.width, probed.height
 	if duration <= 0 || duration > 120 || width <= 0 || height <= 0 || width > 3840 || height > 2160 || fps <= 0 || fps > 120 {
 		return store.Media{}, errors.New("Video edits require a readable clip of up to two minutes and 3840 × 2160")
 	}
@@ -129,4 +101,46 @@ func (f *Files) EditVideo(ctx context.Context, item store.Media, edit string) (s
 
 func interpolate(fps, duration float64) string {
 	return fmt.Sprintf("pad=max(32\\,ceil(iw/2)*2):max(32\\,ceil(ih/2)*2),tpad=stop_mode=clone:stop=3,minterpolate=fps=%.0f:mi_mode=mci,trim=duration=%.6f", math.Round(fps), duration)
+}
+
+type videoInfo struct {
+	duration, fps float64
+	width, height int
+}
+
+// probeVideo reads a video's length, frame rate and size with ffprobe.
+func probeVideo(ctx context.Context, path string) (videoInfo, error) {
+	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file",
+		"-show_entries", "stream=codec_type,width,height,r_frame_rate:format=duration", "-of", "json", path)
+	result, err := cmd.Output()
+	if err != nil {
+		return videoInfo{}, err
+	}
+	var info struct {
+		Format  struct{ Duration string }
+		Streams []struct {
+			Kind      string `json:"codec_type"`
+			Width     int
+			Height    int
+			FrameRate string `json:"r_frame_rate"`
+		}
+	}
+	if err := json.Unmarshal(result, &info); err != nil {
+		return videoInfo{}, err
+	}
+	out := videoInfo{}
+	out.duration, _ = strconv.ParseFloat(info.Format.Duration, 64)
+	for _, stream := range info.Streams {
+		if stream.Kind == "video" {
+			out.width, out.height = stream.Width, stream.Height
+			a, b, _ := strings.Cut(stream.FrameRate, "/")
+			n, _ := strconv.ParseFloat(a, 64)
+			d, _ := strconv.ParseFloat(b, 64)
+			if d > 0 {
+				out.fps = n / d
+			}
+			break
+		}
+	}
+	return out, nil
 }

@@ -90,6 +90,16 @@ func (s *Store) Write(ctx context.Context, use func(*sql.Tx) error) error {
 	return transact(ctx, s.write, nil, use)
 }
 
+// DryRun runs writes to see whether they would succeed, then rolls them back.
+func (s *Store) DryRun(ctx context.Context, use func(*sql.Tx) error) error {
+	tx, err := s.write.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	return use(tx)
+}
+
 func transact(ctx context.Context, db *sql.DB, options *sql.TxOptions, use func(*sql.Tx) error) error {
 	tx, err := db.BeginTx(ctx, options)
 	if err != nil {

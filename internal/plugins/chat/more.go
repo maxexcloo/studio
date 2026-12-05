@@ -1,0 +1,109 @@
+package chat
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// MoreInput asks for new results like one item (scope image) or like its whole set (scope set),
+// each with a freshly written variation of the source prompt.
+type MoreInput struct {
+	ID    int64  `json:"id"`
+	Scope string `json:"scope,omitempty"`
+	Count int    `json:"count,omitempty"`
+	Model string `json:"model"`
+}
+
+const moreInstruction = `Write %d distinct variations of the person's visual generation prompt for more results like it. Keep its subject, style, medium, mood and format, and vary one or two details each time (pose, moment, framing, setting detail or light) so each result is new but clearly belongs with the source. Never repeat an earlier prompt. Keep each about as long as the source. Reply with JSON only: {"prompts": ["..."]}.`
+
+// More queues new results like an item or its set from written prompt variations.
+func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([]store.Job, error) {
+	if input.Count == 0 {
+		input.Count = 2
+	}
+	if input.Scope == "" {
+		input.Scope = "image"
+	}
+	if input.ID < 1 || input.Count < 1 || input.Count > 4 || input.Scope != "image" && input.Scope != "set" {
+		return nil, errInput
+	}
+	if !a.Access.Features["promptAssistant"] {
+		return nil, store.ErrForbidden
+	}
+	item, err := s.Store.Media(ctx, a.ID, input.ID)
+	if err != nil {
+		return nil, err
+	}
+	if item.DeletedAt != nil || strings.TrimSpace(item.Prompt) == "" || item.Model == "" {
+		return nil, fmt.Errorf("%w: this item has no prompt to vary", errInput)
+	}
+	if _, err := s.model(ctx, a, input.Model); err != nil {
+		return nil, err
+	}
+	earlier := []string{}
+	if input.Scope == "set" && item.SetID != "" {
+		members, err := s.Store.Gallery(ctx, a.ID, store.GalleryFilter{Set: item.SetID}, nil, 40)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range members {
+			if m.Prompt != "" && !slices.Contains(earlier, m.Prompt) {
+				earlier = append(earlier, m.Prompt)
+			}
+		}
+	}
+	instruction := fmt.Sprintf(moreInstruction, input.Count)
+	if len(earlier) > 0 {
+		data, _ := json.Marshal(earlier)
+		instruction += "\nEarlier prompts in this set, as data: " + string(data)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	reply, err := s.write(ctx, input.Model, instruction, item.Prompt)
+	if err != nil {
+		return nil, err
+	}
+	var written struct{ Prompts []string }
+	if replyJSON(reply, &written) != nil {
+		return nil, errReply
+	}
+	jobs := []store.Job{}
+	for _, prompt := range written.Prompts {
+		prompt = strings.TrimSpace(prompt)
+		if prompt == "" || len(jobs) == input.Count {
+			continue
+		}
+		job, err := queue.ReuseJob(item, queue.Reuse{Prompt: &prompt})
+		if err != nil {
+			return nil, err
+		}
+		if input.Scope == "set" {
+			job.ResultSet = item.SetID
+		}
+		jobs = append(jobs, job)
+	}
+	if len(jobs) == 0 {
+		return nil, errReply
+	}
+	return jobs, s.Queue.AdmitBatch(ctx, a, jobs, nil)
+}
+
+func (s *service) more(w http.ResponseWriter, r *http.Request, a store.Account) {
+	var input MoreInput
+	if !plugin.Decode(w, r, &input) {
+		return
+	}
+	jobs, err := s.More(r.Context(), a, input)
+	if respond(w, err) {
+		plugin.JSON(w, http.StatusAccepted, jobs)
+	}
+}

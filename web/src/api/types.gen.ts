@@ -724,6 +724,14 @@ export interface StudioRoutes {
     response: { "available": boolean; "catalogue": LibraryEntry | null; "id": string; "managed": boolean; };
     transport: "json";
   };
+  "GET /api/plugins/library/loras/ratings": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<LibraryLoraRating> | null; };
+    transport: "json";
+  };
   "GET /api/plugins/library/models": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -738,6 +746,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: Array<LibraryProposal> | null;
+    transport: "json";
+  };
+  "GET /api/plugins/library/styles/{kind}": {
+    params: { "kind": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<LibraryStyle> | null; };
     transport: "json";
   };
   "GET /api/plugins/library/versions/{kind}/{id...}": {
@@ -1124,6 +1140,14 @@ export interface StudioRoutes {
     response: StoreJob;
     transport: "json";
   };
+  "POST /api/jobs/check": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "kind": string; "model": string; "parentId"?: number | null; "request": JSONValue; };
+    response: { "problems": Array<HttpapiSubmitProblem> | null; };
+    transport: "json";
+  };
   "POST /api/jobs/{id}/retry": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1160,8 +1184,24 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "ids": Array<number> | null; "kind"?: string; "model"?: string; "prompt"?: string | null; "reference"?: boolean; "settings"?: Record<string, JSONValue> | null; };
+    request: { "count"?: number; "ids": Array<number> | null; "kind"?: string; "model"?: string; "prompt"?: string | null; "reference"?: boolean; "sameSeed"?: boolean; "settings"?: Record<string, JSONValue> | null; };
     response: Array<StoreJob> | null;
+    transport: "json";
+  };
+  "POST /api/media/{id}/frames": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "at": number; };
+    response: StoreMedia;
+    transport: "json";
+  };
+  "POST /api/media/{id}/report": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "issue": string; };
+    response: StoreMedia;
     transport: "json";
   };
   "POST /api/media/{id}/restore": {
@@ -1186,6 +1226,22 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "edit": string; };
     response: StoreMedia;
+    transport: "json";
+  };
+  "POST /api/plugins/chat/animate": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: ChatAnimateInputInput;
+    response: ChatAnimateResult;
+    transport: "json";
+  };
+  "POST /api/plugins/chat/animate/prompts": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: ChatAnimateInputInput;
+    response: ChatAnimateResult;
     transport: "json";
   };
   "POST /api/plugins/chat/assistant": {
@@ -1218,6 +1274,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "allowGeneration": boolean; "content": string; };
     response: ChatConversation;
+    transport: "json";
+  };
+  "POST /api/plugins/chat/more": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: ChatMoreInputInput;
+    response: Array<StoreJob> | null;
     transport: "json";
   };
   "POST /api/plugins/chat/tools/{tool}": {
@@ -1812,6 +1876,14 @@ export interface StudioRoutes {
     response: LibraryEntry;
     transport: "json";
   };
+  "PUT /api/plugins/library/loras/ratings": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "ratings": Array<LibraryLoraRatingInput> | null; };
+    response: { "items": Array<LibraryLoraRating> | null; };
+    transport: "json";
+  };
   "PUT /api/plugins/reddit/bookmarks/{kind}/{id}": {
     params: { "id": string; "kind": string; };
     query: { "list"?: string; };
@@ -1873,6 +1945,7 @@ export interface StudioEventMap {
   "library.adapter.changed": RadianceAdapterAction;
   "library.item.deleted": { "id": string; "kind": string; "version": number; };
   "library.item.saved": { "id": string; "kind": string; "version": number; };
+  "library.lora.rated": Array<LibraryLoraRating> | null;
   "library.proposal.changed": { "id": string; "status": string; "version": number; };
   "mcp.token.changed": McpToken | { "id": string; };
   "media.created": StoreMedia;
@@ -1907,9 +1980,13 @@ export type StudioResponse<R extends StudioRoute> = StudioRoutes[R]["response"];
 export type StudioEventName = keyof StudioEventMap;
 export type StudioEvent = { [K in StudioEventName]: { type: K; payload: StudioEventMap[K] } }[StudioEventName];
 
+export type ChatAnimateInputInput = { "generationModel": string; "ids": Array<number> | null; "instruction"?: string; "model"?: string; "modifiers"?: Array<string> | null; "prompt"?: string; "seconds"?: number; "settings"?: Record<string, JSONValue> | null; "theme"?: string; };
+
+export type ChatAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Array<ChatMotionDraft> | null; };
+
 export type ChatAssistantDraft = { "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "patch"?: Record<string, JSONValue>; "text"?: string; };
 
-export type ChatAssistantInputInput = { "action": string; "change"?: string; "generationModel"?: string; "issue"?: string; "model": string; "prompt"?: string; "settings"?: Record<string, JSONValue> | null; };
+export type ChatAssistantInputInput = { "action": string; "change"?: string; "generationModel"?: string; "issue"?: string; "mode"?: string; "model": string; "prompt"?: string; "settings"?: Record<string, JSONValue> | null; "templateId"?: string; };
 
 export type ChatConversation = { "error"?: string; "id": string; "model": string; "status": string; "title": string; "turn"?: string; "updatedAt": number; };
 
@@ -1918,6 +1995,10 @@ export type ChatInspection = { "issue"?: string; "reason"?: string; "status": st
 export type ChatLoraPick = { "name": string; "reason": string; "strength": number; };
 
 export type ChatMessage = { "content"?: string; "id": number; "role": string; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; };
+
+export type ChatMoreInputInput = { "count"?: number; "id": number; "model": string; "scope"?: string; };
+
+export type ChatMotionDraft = { "error"?: string; "id": number; "prompt"?: string; };
 
 export type CivitaiBookmark = { "id": number; "kind": string; "savedAt": number; };
 
@@ -1947,9 +2028,9 @@ export type CompareComparison = { "archivedAt"?: number; "createdAt": number; "i
 
 export type CompareDreamResult = { "cardId": number; "kind": string; "mediaId": number; "model": string; "prompt": string; "verdict": string; };
 
-export type CompareRunInput = { "prompt": string; "sourceId"?: number; "title"?: string; "variants": Array<CompareVariantInput> | null; };
+export type CompareRunInput = { "prompt": string; "sourceId"?: number; "title"?: string; "variants"?: Array<CompareVariantInput>; "vary"?: CompareVariation; };
 
-export type CompareRunInputInput = { "prompt": string; "sourceId"?: number | null; "title"?: string; "variants": Array<CompareVariantInputInput> | null; };
+export type CompareRunInputInput = { "prompt": string; "sourceId"?: number | null; "title"?: string; "variants"?: Array<CompareVariantInputInput> | null; "vary"?: CompareVariationInput | null; };
 
 export type CompareSubmission = { "id": number; "jobIds": Array<number> | null; };
 
@@ -1958,6 +2039,10 @@ export type CompareVariant = { "error"?: string; "jobId"?: number; "kind": strin
 export type CompareVariantInput = { "kind": string; "label"?: string; "model": string; "settings"?: Record<string, JSONValue>; };
 
 export type CompareVariantInputInput = { "kind": string; "label"?: string; "model": string; "settings"?: Record<string, JSONValue> | null; };
+
+export type CompareVariation = { "axis": string; "base": CompareVariantInput; "lora"?: string; "values": Array<JSONValue> | null; };
+
+export type CompareVariationInput = { "axis": string; "base": CompareVariantInputInput; "lora"?: string; "values": Array<JSONValue> | null; };
 
 export type DreamAccountState = { "error"?: string; "format": string; "kind": string; "paused": boolean; "provider": string; "status": string; };
 
@@ -2011,6 +2096,8 @@ export type HttpapiMediaSelectionInput = { "ids": Array<number> | null; };
 
 export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "models": number; "queued": number; "resident": number; "running": number; "state": string; "usage"?: HttpapiCloudUsage; };
 
+export type HttpapiSubmitProblem = { "field": string; "message": string; };
+
 export type HttpapiUploadResult = { "error"?: string; "media"?: StoreMedia; "name": string; };
 
 export type LegacyStats = { "accounts": number; "galleryRows": number; "groups": number; "history": number; "info"?: Record<string, number>; "library": number; "lineage": number; "media": number; "mismatches"?: Record<string, number>; "removed": number; "skipped": number; "thumbnailFailures"?: Array<string>; "unfinished": number; "verdicts": number; "views": number; };
@@ -2025,9 +2112,15 @@ export type LibraryEntryInput = { "data": JSONValue; "description": string; "id"
 
 export type LibraryEntryVersion = { "data": JSONValue; "description": string; "id": string; "kind": string; "name": string; "savedAt": number; "uncensored": boolean; "version": number; };
 
+export type LibraryLoraRating = { "name": string; "rating": string | null; };
+
+export type LibraryLoraRatingInput = { "name": string; "rating"?: string | null; };
+
 export type LibraryMergeEntryInput = { "id": string; "version": number; };
 
 export type LibraryProposal = { "accountId": number; "createdAt": number; "entry": LibraryEntry; "id": string; "status": string; "version": number; };
+
+export type LibraryStyle = { "actions"?: Array<string>; "description": string; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "system"?: boolean; };
 
 export type McpToken = { "createdAt": number; "id": string; "label": string; };
 

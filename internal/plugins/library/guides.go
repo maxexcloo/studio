@@ -1,6 +1,7 @@
 package library
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 
@@ -19,8 +20,16 @@ func (l library) guides(w http.ResponseWriter, r *http.Request, a store.Account)
 	if !respond(w, l.Store.CheckModel(ctx, a, model)) {
 		return
 	}
+	result, err := BoundGuides(ctx, l.Store, a, model, task)
+	if respond(w, err) {
+		plugin.JSON(w, 200, map[string]any{"guides": result})
+	}
+}
+
+// BoundGuides lists the prompting guides bound to a model, for every task or the one named.
+func BoundGuides(ctx context.Context, db *store.Store, a store.Account, model, task string) ([]Entry, error) {
 	result := []Entry{}
-	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
+	err := db.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT "+fields+` FROM library_items g WHERE g.owner_id=0 AND g.kind='guides'
 			AND (g.uncensored=0 OR ?) AND EXISTS (
 				SELECT 1 FROM library_items b WHERE b.owner_id=0 AND b.kind='guide-bindings'
@@ -40,7 +49,5 @@ func (l library) guides(w http.ResponseWriter, r *http.Request, a store.Account)
 		}
 		return rows.Err()
 	})
-	if respond(w, err) {
-		plugin.JSON(w, 200, map[string]any{"guides": result})
-	}
+	return result, err
 }

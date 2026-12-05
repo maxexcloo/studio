@@ -308,7 +308,7 @@ func (g *generator) call(w *wireRoute, pkg *packages.Package, n *ast.CallExpr) {
 			w.output[g.expression(pkg, n.Args[2], false)] = true
 		}
 		return
-	case "lookup", "problem", "Problem", "internal", "Internal", "respond", "upstream", "replyError", "adminResult":
+	case "lookup", "problem", "Problem", "internal", "Internal", "respond", "upstream", "replyError", "adminResult", "jobResult":
 		return
 	case "Decode", "decode":
 		if len(n.Args) == 3 || len(n.Args) == 1 && name(n.Fun) == "Decode" {

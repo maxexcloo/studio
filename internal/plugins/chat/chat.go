@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/library"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -49,6 +51,9 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "GET", Path: "/models", Handler: s.models},
 			{Method: "POST", Path: "/assistant", Handler: s.assistant},
 			{Method: "POST", Path: "/assistant/inspect", Handler: s.inspect},
+			{Method: "POST", Path: "/animate", Handler: s.animate(true)},
+			{Method: "POST", Path: "/animate/prompts", Handler: s.animate(false)},
+			{Method: "POST", Path: "/more", Handler: s.more},
 			{Method: "GET", Path: "/conversations", Handler: s.conversations},
 			{Method: "POST", Path: "/conversations", Handler: s.conversations},
 			{Method: "GET", Path: "/conversations/{id}", Handler: s.conversation},
@@ -95,13 +100,16 @@ func respond(w http.ResponseWriter, err error) bool {
 		return true
 	case errors.Is(err, sql.ErrNoRows):
 		plugin.Problem(w, 404, "Chat record not found")
-	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, plugin.ErrToolArguments):
+	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, plugin.ErrToolArguments),
+		errors.Is(err, library.ErrStyle), errors.Is(err, queue.ErrInvalidJob), errors.Is(err, queue.ErrReference), errors.Is(err, queue.ErrUnknownKind):
 		plugin.Problem(w, 400, err.Error())
+	case errors.Is(err, queue.ErrDailyLimit):
+		plugin.Problem(w, 429, err.Error())
 	case errors.Is(err, errReply):
 		plugin.Problem(w, 502, err.Error())
 	case errors.Is(err, errRunning):
 		plugin.Problem(w, 409, err.Error())
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess):
+	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.Is(err, queue.ErrAdapterAccess):
 		plugin.Problem(w, 403, err.Error())
 	default:
 		var e *radiance.HTTPError

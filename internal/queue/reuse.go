@@ -1,0 +1,109 @@
+package queue
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"maps"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// Reuse describes a new run from gallery items: Run Again, Same Seed, Recreate On another model,
+// Use as Reference and their bulk forms.
+type Reuse struct {
+	Prompt    *string                    `json:"prompt,omitempty"`
+	Model     string                     `json:"model,omitempty"`
+	Kind      string                     `json:"kind,omitempty"`
+	Settings  map[string]json.RawMessage `json:"settings,omitempty"`
+	Reference bool                       `json:"reference,omitempty"`
+	SameSeed  bool                       `json:"sameSeed,omitempty"`
+	Count     int                        `json:"count,omitempty"`
+}
+
+// MaxReuse caps the items one reuse request names.
+const MaxReuse = 16
+
+// ReusedKind is the job kind that makes a model's media, a cloud kind for Grok models.
+func ReusedKind(kind, model string) string {
+	if strings.HasPrefix(model, "grok-imagine-"+kind) {
+		return "cloud." + kind
+	}
+	return kind
+}
+
+// ReuseJob builds the request for one item. The item's settings carry over only to the same
+// model and kind; the seed carries over only for Same Seed. A count sets an image job's result
+// count; without one the item's count carries over.
+func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
+	kind, model, prompt := item.Kind, item.Model, item.Prompt
+	if r.Kind != "" {
+		kind = r.Kind
+	}
+	if r.Model != "" {
+		model = r.Model
+	}
+	if r.Prompt != nil {
+		prompt = *r.Prompt
+	}
+	if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 || model == "" {
+		return store.Job{}, ErrInvalidJob
+	}
+	params := map[string]json.RawMessage{}
+	if kind == item.Kind && model == item.Model {
+		_ = json.Unmarshal(item.Params, &params)
+		if params == nil {
+			params = map[string]json.RawMessage{}
+		}
+	}
+	if !r.SameSeed {
+		delete(params, "seed")
+	}
+	delete(params, "referenceIds")
+	maps.Copy(params, r.Settings)
+	params["prompt"], _ = json.Marshal(prompt)
+	if r.Reference {
+		params["referenceIds"], _ = json.Marshal([]int64{item.ID})
+	}
+	kind = ReusedKind(kind, model)
+	if r.Count > 0 {
+		if kind == "image" {
+			params["n"], _ = json.Marshal(r.Count)
+		} else {
+			delete(params, "n")
+		}
+	}
+	raw, err := json.Marshal(params)
+	return store.Job{Kind: kind, Model: model, Request: raw, ParentID: &item.ID}, err
+}
+
+// Recreate queues reuse runs of the account's items in one batch. A video run, or a cloud run,
+// makes one result per job, so a count repeats the job.
+func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Reuse) ([]store.Job, error) {
+	if !store.ValidSelection(ids) || len(ids) > MaxReuse || r.Count < 0 || r.Count > 8 {
+		return nil, ErrInvalidJob
+	}
+	jobs := []store.Job{}
+	for _, id := range ids {
+		item, err := q.db.Media(ctx, a.ID, id)
+		if err != nil {
+			return nil, err
+		}
+		if item.DeletedAt != nil {
+			return nil, sql.ErrNoRows
+		}
+		job, err := ReuseJob(item, r)
+		if err != nil {
+			return nil, err
+		}
+		repeat := 1
+		if job.Kind != "image" {
+			repeat = max(1, r.Count)
+		}
+		for range repeat {
+			jobs = append(jobs, job)
+		}
+	}
+	return jobs, q.AdmitBatch(ctx, a, jobs, nil)
+}

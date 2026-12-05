@@ -30,7 +30,7 @@ func validVerdict(v string) bool { return v == "like" || v == "dislike" || v == 
 func filterValid(f store.GalleryFilter) bool {
 	return (f.Kind == "" || f.Kind == "image" || f.Kind == "video") &&
 		(f.Verdict == "" || validVerdict(f.Verdict)) &&
-		(f.Source == "" || f.Source == "generation" || f.Source == "upload" || f.Source == "import" || f.Source == "edit") &&
+		(f.Source == "" || f.Source == "generation" || f.Source == "upload" || f.Source == "import" || f.Source == "edit" || f.Source == "frame") &&
 		(f.Review == "" || validReview(f.Review)) && len(f.Collection) <= 128 &&
 		(f.Sort == "" || f.Sort == "newest" || f.Sort == "oldest") &&
 		(f.From == nil || f.Until == nil || *f.From < *f.Until) && len(f.Models) <= 50 && len(f.Search) <= 512 && len(f.Set) <= 256

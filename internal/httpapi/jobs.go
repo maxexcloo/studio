@@ -32,8 +32,8 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 	send(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
 }
 
-func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var job store.Job
+// jobInput reads a job submission: a kind, a model, a request object and an optional parent.
+func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
 	decoder := json.NewDecoder(r.Body)
 	var input struct {
@@ -51,27 +51,21 @@ func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Sess
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			problem(w, http.StatusRequestEntityTooLarge, "Job request exceeds 32 MiB")
-			return
+			return store.Job{}, false
 		}
 		problem(w, http.StatusBadRequest, "Provide a job kind, model and request object")
+		return store.Job{}, false
+	}
+	return store.Job{Kind: input.Kind, Model: input.Model, Request: input.Request, ParentID: input.ParentID}, true
+}
+
+func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	job, ok := jobInput(w, r)
+	if !ok {
 		return
 	}
-	job, err = a.Queue.Admit(r.Context(), session.Account, store.Job{
-		Kind: input.Kind, Model: input.Model, Request: input.Request, ParentID: input.ParentID,
-	})
-	if errors.Is(err, queue.ErrDailyLimit) {
-		problem(w, http.StatusTooManyRequests, err.Error())
-		return
-	}
-	if errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrModelAccess) || errors.Is(err, queue.ErrAdapterAccess) {
-		problem(w, http.StatusForbidden, err.Error())
-		return
-	}
-	if errors.Is(err, queue.ErrUnknownKind) || errors.Is(err, queue.ErrInvalidJob) || errors.Is(err, queue.ErrReference) {
-		problem(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if lookup(w, err) {
+	job, err := a.Queue.Admit(r.Context(), session.Account, job)
+	if jobResult(w, err) {
 		send(w, http.StatusAccepted, job)
 	}
 }
@@ -118,7 +112,7 @@ func (a API) cancelJob(w http.ResponseWriter, r *http.Request, session auth.Sess
 		problem(w, http.StatusConflict, "Job results are being saved")
 		return
 	}
-	if lookup(w, err) {
+	if jobResult(w, err) {
 		send(w, http.StatusAccepted, job)
 	}
 }

@@ -1,15 +1,21 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -79,4 +85,195 @@ func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Acc
 		}
 	}
 	plugin.JSON(w, 200, map[string][]string{"options": result})
+}
+
+type person struct {
+	name, description string
+	references        []int64
+}
+
+// mention is one @Name in a prompt, its byte range and who it names.
+type mention struct {
+	start, end int
+	who        *person
+}
+
+// mentions expands each @-mentioned saved person in the prompt. When the job's model edits
+// images, a mentioned person with references keeps their face from their primary reference in a
+// free slot (a lone person gets their other references too while slots last); otherwise a
+// person is named and described in words.
+func (l library) mentions(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error {
+	var prompt string
+	if json.Unmarshal(params["prompt"], &prompt) != nil || !strings.Contains(prompt, "@") || !a.Access.Features["characters"] {
+		return nil
+	}
+	people, err := l.people(ctx, a)
+	if err != nil {
+		return err
+	}
+	found := findMentions(prompt, people)
+	if len(found) == 0 {
+		return nil
+	}
+	var references []int64
+	if raw, ok := params["referenceIds"]; ok && json.Unmarshal(raw, &references) != nil {
+		return queue.ErrReference
+	}
+	edits := false
+	if job.Kind == "image" {
+		if edits, err = l.editsImages(ctx, a, job.Model); err != nil {
+			return err
+		}
+	}
+	named := []*person{}
+	for _, m := range found {
+		if !slices.Contains(named, m.who) {
+			named = append(named, m.who)
+		}
+	}
+	// slots holds each person's reference numbers, counted from one.
+	slots := map[*person][]int{}
+	for _, p := range named {
+		if !edits || len(p.references) == 0 {
+			continue
+		}
+		wanted := p.references[:1]
+		if len(named) == 1 {
+			wanted = p.references
+		}
+		for n, id := range wanted {
+			index := slices.Index(references, id)
+			if index < 0 {
+				if len(references) >= queue.MaxReferences {
+					if n == 0 {
+						return queue.FieldError{Field: "request.referenceIds",
+							Err: fmt.Errorf("%w: there's no reference slot left for %s", queue.ErrReference, p.name)}
+					}
+					break
+				}
+				references = append(references, id)
+				index = len(references) - 1
+			}
+			slots[p] = append(slots[p], index+1)
+		}
+	}
+	var out strings.Builder
+	last := 0
+	for _, m := range found {
+		out.WriteString(prompt[last:m.start])
+		if numbers := slots[m.who]; len(numbers) > 0 {
+			out.WriteString("the person from " + imageNumbers(numbers))
+		} else if m.who.description != "" {
+			out.WriteString(m.who.name + ", " + m.who.description)
+		} else {
+			out.WriteString(m.who.name)
+		}
+		last = m.end
+	}
+	out.WriteString(prompt[last:])
+	var leads []string
+	for _, p := range named {
+		if numbers := slots[p]; len(numbers) > 0 {
+			lead := "The person from " + imageNumbers(numbers)
+			if p.description != "" {
+				lead += ", " + p.description + ","
+			}
+			leads = append(leads, lead+" with the same face, hair and build.")
+		}
+	}
+	expanded := out.String()
+	if len(leads) > 0 {
+		expanded = strings.Join(leads, " ") + " " + expanded
+	}
+	params["prompt"], _ = json.Marshal(expanded)
+	if len(references) > 0 {
+		params["referenceIds"], _ = json.Marshal(references)
+	}
+	return nil
+}
+
+func imageNumbers(numbers []int) string {
+	if len(numbers) == 1 {
+		return fmt.Sprintf("reference image %d", numbers[0])
+	}
+	words := make([]string, len(numbers))
+	for i, n := range numbers {
+		words[i] = strconv.Itoa(n)
+	}
+	return "reference images " + strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
+}
+
+// people reads all of the account's saved people.
+func (l library) people(ctx context.Context, a store.Account) ([]person, error) {
+	people := []person{}
+	after := ""
+	for {
+		page, err := entries(ctx, l.Store, a.ID, peopleKind, "", after, a, 100)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range page {
+			var data struct {
+				ReferenceIDs []int64
+				Description  string
+			}
+			_ = json.Unmarshal(e.Data, &data)
+			description := cmp.Or(strings.TrimSpace(e.Description), strings.TrimSpace(data.Description))
+			people = append(people, person{strings.TrimSpace(e.Name), strings.TrimRight(description, ".,;: "), data.ReferenceIDs})
+		}
+		if len(page) < 100 {
+			return people, nil
+		}
+		after = page[len(page)-1].ID
+	}
+}
+
+// findMentions finds whole-word @Name mentions, case-insensitively; the longest name wins, so
+// "@Ann Lee" isn't read as "@Ann".
+func findMentions(prompt string, people []person) []mention {
+	sorted := make([]*person, 0, len(people))
+	for i := range people {
+		if people[i].name != "" {
+			sorted = append(sorted, &people[i])
+		}
+	}
+	slices.SortFunc(sorted, func(x, y *person) int { return len(y.name) - len(x.name) })
+	found := []mention{}
+	for i := 0; i < len(prompt); i++ {
+		if prompt[i] != '@' || i > 0 && wordBefore(prompt[:i]) {
+			continue
+		}
+		for _, p := range sorted {
+			end := i + 1 + len(p.name)
+			if end <= len(prompt) && strings.EqualFold(prompt[i+1:end], p.name) && (end == len(prompt) || !wordRune(prompt[end:])) {
+				found = append(found, mention{i, end, p})
+				i = end - 1
+				break
+			}
+		}
+	}
+	return found
+}
+
+func wordRune(rest string) bool {
+	r, _ := utf8.DecodeRuneInString(rest)
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'
+}
+
+func wordBefore(text string) bool {
+	r, _ := utf8.DecodeLastRuneInString(text)
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'
+}
+
+func (l library) editsImages(ctx context.Context, a store.Account, model string) (bool, error) {
+	models, err := l.Radiance.Catalogue(ctx, l.Store, a)
+	if err != nil {
+		return false, err
+	}
+	for _, m := range models {
+		if m.ID == model {
+			return m.Capabilities.ImageEdit, nil
+		}
+	}
+	return false, nil
 }

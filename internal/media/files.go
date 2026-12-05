@@ -1,6 +1,7 @@
 package media
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -82,6 +83,14 @@ func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (sta
 	}
 	if size == 0 {
 		return item, errors.New("empty generated media")
+	}
+	// Uploads and imports arrive without a length, which Animate's extend and the viewer need.
+	if item.record.Kind == "video" && (item.record.Duration <= 0 || item.record.Width <= 0) {
+		if probed, err := probeVideo(ctx, item.file); err == nil {
+			item.record.Duration = cmp.Or(item.record.Duration, probed.duration)
+			item.record.Width = cmp.Or(item.record.Width, probed.width)
+			item.record.Height = cmp.Or(item.record.Height, probed.height)
+		}
 	}
 	digest := hex.EncodeToString(hash.Sum(nil))
 	item.record.Path = filepath.Join(digest[:2], digest)
