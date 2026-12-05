@@ -1,29 +1,23 @@
-# Studio Next Client Contract
+# Studio Next Web
+
+The Studio Next web app: a typed client, an event-fed query cache, job lifecycle hooks, web plugins and the PWA layer. `src/index.ts` lists what the UI builds on.
+
+```sh
+npm ci
+npm run dev          # Proxies /api to a Studio on localhost:8787
+npm run check        # Lint and types
+npm test             # Unit tests
+npm run build        # Fails when the entry exceeds 150 KB gzip
+STUDIO_BINARY=/path/to/studio npm run test:server
+```
+
+## Client Contract
 
 Run `go generate ./web` from the repository root after changing a Go handler or event payload. Studio Next CI checks that `web/src/api/types.gen.ts` matches the Go source. Import `StudioRequest<"METHOD /path">` and `StudioResponse<"METHOD /path">` for JSON bodies, or look up the path parameters, query and transport in `StudioRoutes`. Provider-defined JSON is represented by `JSONValue`.
 
 ## Account Events
 
-Open one authenticated `EventSource` on `/api/events`. Subscribe by event name. `StudioEventMap` maps each name to its JSON payload, and `StudioEvent` is the corresponding discriminated union.
-
-```ts
-import type { StudioEventMap, StudioEventName } from "./src/api/types.gen";
-
-export function listen<K extends StudioEventName>(
-  stream: EventSource,
-  name: K,
-  receive: (payload: StudioEventMap[K]) => void,
-) {
-  const onEvent: EventListener = (event) => {
-    const message = event as MessageEvent<string>;
-    receive(JSON.parse(message.data) as StudioEventMap[K]);
-  };
-  stream.addEventListener(name, onEvent);
-  return () => stream.removeEventListener(name, onEvent);
-}
-```
-
-The browser supplies `Last-Event-ID` on reconnect. A `reset` event means the server could not replay the missing events. Reload the affected application state through the REST API when it arrives. Heartbeats are SSE comments, so they do not need an event listener.
+`startSync` opens one authenticated stream on `/api/events` over `fetch`, so every reconnect sends `Last-Event-ID` and the server replays what was missed. `StudioEventMap` maps each event name to its JSON payload. A `reset` event means the server could not replay the gap, so every active query refetches. Heartbeats are SSE comments.
 
 ## Web Push
 
