@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+import { router } from "expo-router";
+import { queries } from "studio-web";
 import type { StoreGalleryFilterInput } from "studio-web/types";
 
 // Gallery's view select: saved views and collections after the built-in views, the actions that
@@ -82,7 +85,18 @@ export function useGalleryViews(state: GalleryState, change: (next: GalleryState
       remove.mutate(current, { onSuccess: () => change(initialGallery) });
   };
 
+  const compare = useQuery(queries.me()).data?.enabledPlugins?.includes("compare");
   const viewActions: Action[] = [
+    ...(compare
+      ? [
+          {
+            icon: "compare" as const,
+            key: "comparisons",
+            onPress: () => router.push("/compare"),
+            title: "Comparisons",
+          },
+        ]
+      : []),
     {
       icon: "add",
       key: "save-view",
