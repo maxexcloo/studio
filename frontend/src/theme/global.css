@@ -133,6 +133,8 @@ select {
   *::after {
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    /* Not a short duration, which would make every property transition, so a style read right
+       after a change (such as autosize measuring a text box) would still see the old value. */
+    transition: none !important;
   }
 }
