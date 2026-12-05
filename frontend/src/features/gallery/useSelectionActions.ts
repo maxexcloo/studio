@@ -3,6 +3,7 @@ import { notifications } from "@mantine/notifications";
 // finished action ends the selection, keeping selected only the items it failed for.
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { useNavigate } from "react-router";
 import { api, queries } from "studio-web";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
@@ -10,6 +11,7 @@ import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
 import { usePhone } from "../../ui/usePhone";
+import { useAccess } from "../generation/composer/access";
 import { useProfiles } from "../generation/composer/models";
 import { useReferenceInput } from "../generation/composer/referenceInput";
 import { useOpenComposer } from "../generation/openComposer";
@@ -19,9 +21,10 @@ import { itemAction, itemActionGroups } from "./itemActions";
 import { showDisliked } from "./rate";
 import type { GallerySelection } from "./useGallerySelection";
 
-/** Studio exports and shares up to this many items at once. */
+/** Studio exports and shares up to this many items at once, and compares up to 26 images. */
 const exportLimit = 100;
 const shareLimit = 20;
+const compareLimit = 26;
 
 async function exportZip(items: StoreMedia[]) {
   const zip = await api.request("POST /api/gallery/export", {
@@ -95,6 +98,16 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
         body: { ids: images.map((item) => item.id), ...(model && { model }) },
       });
     });
+  const access = useAccess();
+  const navigate = useNavigate();
+  const compare = () =>
+    !tooMany(compareLimit) &&
+    run.mutate(async () => {
+      const { id } = await api.request("POST /api/plugins/compare/comparisons", {
+        body: { mediaIds: images.map((item) => item.id), prompt: "" },
+      });
+      void navigate(`/compare/${id}`);
+    });
   const references = useReferenceInput();
   const openComposer = useOpenComposer();
   const placeReferences = () =>
@@ -165,6 +178,9 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
                   icon: icons.recreate,
                   onClick: () => recreate(),
                 },
+                ...(access.compare && images.length > 1
+                  ? [{ id: "compare", label: "Compare", icon: icons.compare, onClick: compare }]
+                  : []),
               ],
               profiles
                 .filter((profile) => profile.kind === "image" && profile.group !== "Unavailable")
