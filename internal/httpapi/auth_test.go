@@ -158,18 +158,30 @@ func TestOIDCCookieSession(t *testing.T) {
 }
 
 func TestNativeSignIn(t *testing.T) {
-	f, redirect := oidcStudio(t, "studio://auth", "exp://*")
+	f, redirect := oidcStudio(t, "studio://auth", "exp://192.168.1.20:8081/--/auth")
 	verifier := "fixture-verifier-fixture-verifier-fixture-verifier"
 	proof := sha256.Sum256([]byte(verifier))
 	native := "/api/auth/login?code_challenge_method=S256&code_challenge=" + base64.RawURLEncoding.EncodeToString(proof[:])
 	request(t, f, "GET", native+"&redirect_uri=studio%3A%2F%2Felsewhere", "", nil, 400).Body.Close()
 	failed := request(t, f, "GET", native+"&redirect_uri=studio%3A%2F%2Fauth", "", nil, 303)
 	failed.Body.Close()
-	failed = request(t, f, "GET", "/api/auth/callback?code=fixture-code&state=forged", "", nil, 303)
+	start, err := failed.Location()
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed = request(t, f, "GET", "/api/auth/callback?code=fixture-code&state=forged"+start.Query().Get("state")[43:], "", nil, 303)
 	failed.Body.Close()
 	if app, err := failed.Location(); err != nil || app.Scheme != "studio" || app.Query().Get("error") != "access_denied" {
 		t.Fatalf("a failed native sign-in did not return to the app: %v", err)
 	}
+	// Without the login cookie, the state alone still returns the failure to the app.
+	f.client.Jar, _ = cookiejar.New(nil)
+	failed = request(t, f, "GET", "/api/auth/callback?code=fixture-code&state="+url.QueryEscape(start.Query().Get("state")), "", nil, 303)
+	failed.Body.Close()
+	if app, err := failed.Location(); err != nil || app.Scheme != "studio" || app.Query().Get("error") != "access_denied" {
+		t.Fatalf("a native sign-in without its cookie did not return to the app: %v", err)
+	}
+	request(t, f, "GET", native+"&redirect_uri=exp%3A%2F%2F192.168.1.21%3A8081%2F--%2Fauth", "", nil, 400).Body.Close()
 	signIn := func(redirectURI string) *url.URL {
 		login := request(t, f, "GET", native+"&redirect_uri="+url.QueryEscape(redirectURI), "", nil, 303)
 		login.Body.Close()
@@ -192,7 +204,7 @@ func TestNativeSignIn(t *testing.T) {
 		return app
 	}
 	if signIn("exp://192.168.1.20:8081/--/auth").Host != "192.168.1.20:8081" {
-		t.Fatal("an allowed redirect prefix did not receive the code")
+		t.Fatal("an allowed development redirect did not receive the code")
 	}
 	redeem := func(code, verifier string, status int) *http.Response {
 		body, _ := json.Marshal(map[string]string{"code": code, "codeVerifier": verifier})
@@ -210,8 +222,11 @@ func TestNativeSignIn(t *testing.T) {
 	}
 	stream := request(t, f, "GET", "/api/events", "", bearer, 200)
 	stream.Body.Close()
-	request(t, f, "POST", "/api/auth/logout", "", bearer, 204).Body.Close()
+	other := readJSON[struct{ Token string }](t, redeem(signIn("studio://auth").Query().Get("code"), verifier, 200)).Token
+	both := map[string]string{"Authorization": "Bearer " + token, "Cookie": "studio_session=" + other}
+	request(t, f, "POST", "/api/auth/logout", "", both, 204).Body.Close()
 	request(t, f, "GET", "/api/me", "", bearer, 401).Body.Close()
+	request(t, f, "GET", "/api/me", "", map[string]string{"Authorization": "Bearer " + other}, 401).Body.Close()
 }
 
 func TestSingleUserNativeSignIn(t *testing.T) {

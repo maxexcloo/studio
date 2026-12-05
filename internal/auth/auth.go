@@ -112,7 +112,16 @@ func (s *Service) Active(ctx context.Context, session Session) bool {
 }
 
 func (s *Service) Logout(w http.ResponseWriter, r *http.Request) error {
-	if token := credential(r); token != "" {
+	// A request may carry both a bearer token and a cookie; sign out of both.
+	token, _ := bearer(r)
+	tokens := []string{token}
+	if cookie, err := r.Cookie(sessionCookie); err == nil {
+		tokens = append(tokens, cookie.Value)
+	}
+	for _, token := range tokens {
+		if token == "" {
+			continue
+		}
 		if err := s.db.DeleteSession(r.Context(), hash(token)); err != nil {
 			return err
 		}

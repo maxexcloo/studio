@@ -39,10 +39,12 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state, nonce, verifier := oauth2.GenerateVerifier(), oauth2.GenerateVerifier(), oauth2.GenerateVerifier()
+	if native {
+		state += "~" + base64.RawURLEncoding.EncodeToString([]byte(query.Get("redirect_uri")))
+	}
 	parts := []string{state, nonce, verifier}
 	if native {
-		// Redirect URIs can contain dots, so they travel encoded.
-		parts = append(parts, query.Get("code_challenge"), base64.RawURLEncoding.EncodeToString([]byte(query.Get("redirect_uri"))))
+		parts = append(parts, query.Get("code_challenge"))
 	}
 	s.cookie(w, loginCookie, strings.Join(parts, "."), 600)
 	http.Redirect(w, r, s.oauth.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), http.StatusSeeOther)
@@ -55,17 +57,13 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	denied := "Could not sign in with OpenID Connect"
-	cookie, err := r.Cookie(loginCookie)
-	s.cookie(w, loginCookie, "", -1)
-	if err != nil {
-		http.Error(w, denied, http.StatusUnauthorized)
-		return
-	}
-	parts := strings.Split(cookie.Value, ".")
+	query := r.URL.Query()
+	// A native state names its redirect, so failures without the login cookie still return
+	// to the app. A forged state can only send an error to an allowed redirect; success
+	// needs the state to match the cookie.
 	var redirect string
-	if len(parts) == 5 {
-		raw, decodeErr := base64.RawURLEncoding.DecodeString(parts[4])
-		if decodeErr == nil && s.allowed(string(raw)) {
+	if _, encoded, ok := strings.Cut(query.Get("state"), "~"); ok {
+		if raw, err := base64.RawURLEncoding.DecodeString(encoded); err == nil && s.allowed(string(raw)) {
 			redirect = string(raw)
 		}
 	}
@@ -76,8 +74,18 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, message, status)
 		}
 	}
-	query := r.URL.Query()
-	if len(parts) != 3 && redirect == "" || subtle.ConstantTimeCompare([]byte(query.Get("state")), []byte(parts[0])) != 1 || query.Get("code") == "" {
+	cookie, err := r.Cookie(loginCookie)
+	s.cookie(w, loginCookie, "", -1)
+	if err != nil {
+		fail(http.StatusUnauthorized, "access_denied", denied)
+		return
+	}
+	parts := strings.Split(cookie.Value, ".")
+	want := 3
+	if redirect != "" {
+		want = 4
+	}
+	if len(parts) != want || subtle.ConstantTimeCompare([]byte(query.Get("state")), []byte(parts[0])) != 1 || query.Get("code") == "" {
 		fail(http.StatusUnauthorized, "access_denied", denied)
 		return
 	}

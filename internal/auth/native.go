@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,12 +35,7 @@ func (s *Service) nativeLogin(query url.Values) bool {
 }
 
 func (s *Service) allowed(redirect string) bool {
-	for _, uri := range s.native {
-		if prefix, ok := strings.CutSuffix(uri, "*"); redirect == uri || ok && strings.HasPrefix(redirect, prefix) {
-			return true
-		}
-	}
-	return false
+	return redirect != "" && slices.Contains(s.native, redirect)
 }
 
 // nativeRedirect sends the app back to its redirect URI with query values.
