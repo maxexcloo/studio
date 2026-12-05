@@ -1,13 +1,11 @@
 package mcp
 
 import (
-	"bufio"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -86,45 +84,33 @@ func (s *service) uploadLink(ctx context.Context, a store.Account, _ json.RawMes
 	return map[string]string{"method": "POST", "url": s.transferLink(p, "upload", rand.Text(), 5*time.Minute)}, nil
 }
 
-type incoming struct {
-	io.Reader
-	io.Closer
-}
-
 func (s *service) upload(w http.ResponseWriter, r *http.Request) {
 	account, nonce, deadline, ok := s.verifyTransfer(w, r, "upload")
 	if !ok {
 		return
 	}
-	limited := http.MaxBytesReader(w, r.Body, 128<<20)
-	defer limited.Close()
-	reader := bufio.NewReader(limited)
-	sample, _ := reader.Peek(512)
-	mime := http.DetectContentType(sample)
-	kind, _, _ := strings.Cut(mime, "/")
-	if kind != "image" && kind != "video" {
+	input, err := media.Upload(http.MaxBytesReader(w, r.Body, media.MaxUpload), account, "", "upload")
+	if err != nil {
 		plugin.Problem(w, 422, "Upload an image or video")
 		return
 	}
 	ctx := r.Context()
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM mcp_upload_claims WHERE expires_at<=?", time.Now().Unix()); err != nil {
 			return err
 		}
 		return tx.QueryRowContext(ctx, `INSERT OR IGNORE INTO mcp_upload_claims VALUES (?,?) RETURNING nonce`, nonce, deadline).Scan(&nonce)
 	})
-	if err == sql.ErrNoRows {
-		http.NotFound(w, r)
-		return
-	}
 	if err != nil {
-		plugin.Internal(w, err)
+		input.Body.Close()
+		if err == sql.ErrNoRows {
+			http.NotFound(w, r)
+		} else {
+			plugin.Internal(w, err)
+		}
 		return
 	}
-	item, err := s.Media.Ingest(ctx, "mcp:"+nonce, media.Input{
-		Record: store.Media{AccountID: account, Kind: kind, MIME: mime, Source: "upload", Params: []byte("{}")},
-		Body:   incoming{Reader: reader, Closer: limited},
-	})
+	item, err := s.Media.Ingest(ctx, "mcp:"+nonce, input)
 	if err != nil {
 		plugin.Problem(w, 422, "Studio could not import this file")
 		return
