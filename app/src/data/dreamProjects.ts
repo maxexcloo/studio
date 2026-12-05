@@ -6,6 +6,9 @@ import { api, dreamKeys } from "studio-web";
 import { dreamViews } from "studio-web/dream";
 import type { DreamProject, DreamProjectInput, DreamProposal } from "studio-web/types";
 
+import { useAccess } from "./compose";
+import { useChatModel } from "./models";
+
 export type { DreamProject, DreamProjectInput, DreamProposal };
 
 export const useProjects = () => useQuery(dreamViews.projects());
@@ -100,4 +103,21 @@ export function useInboxActions() {
   });
 
   return { accept, clear, decline };
+}
+
+/** Writes or improves a project's brief with Studio's chat model, from its name and current text. */
+export function useBriefWriter() {
+  const access = useAccess();
+  const chat = useChatModel();
+  const write = useMutation({
+    mutationFn: ({ brief, name }: { brief: string; name: string }) =>
+      api.request("POST /api/plugins/chat/assistant", {
+        body: {
+          action: "brief",
+          model: chat ?? "",
+          prompt: [name, brief].filter(Boolean).join("\n\n"),
+        },
+      }),
+  });
+  return { available: access.assistant && Boolean(chat), write };
 }
