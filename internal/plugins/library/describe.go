@@ -36,7 +36,7 @@ func (l library) describe(w http.ResponseWriter, r *http.Request, a store.Accoun
 	if !respond(w, err) {
 		return
 	}
-	if entry.Kind != "image" || entry.DeletedAt != nil {
+	if entry.Kind != "image" || entry.DeletedAt != nil || entry.Hidden {
 		respond(w, sql.ErrNoRows)
 		return
 	}
