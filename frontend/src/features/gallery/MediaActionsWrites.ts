@@ -1,27 +1,10 @@
-// What an item's actions read and write: Library styles (Animate themes and modifiers, change
-// templates) and the routes behind its runs, frames, video edits, reports and Title & Notes. Queued
+// What an item's actions write: the routes behind its runs, frames, video edits, reports and Title & Notes. Queued
 // jobs and changed media reach every view through account events.
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { api } from "studio-web";
 import type { LibraryStyle, StoreMedia, StudioRequest } from "studio-web/types";
 
 export type Style = LibraryStyle;
-
-/** Built-in and Library styles of one kind; the Library plugin serves them. */
-export function useStyles(kind: "animate" | "change", enabled: boolean) {
-  return (
-    useQuery({
-      enabled,
-      queryFn: ({ signal }) =>
-        api.request("GET /api/plugins/library/styles/{kind}", {
-          params: { kind },
-          signal,
-        }),
-      queryKey: ["plugin", "library", "styles", kind],
-      select: (answer) => answer.items ?? [],
-    }).data ?? []
-  );
-}
 
 /** Whether a change template may run for an action; templates without actions allow both. */
 export const allows = (style: Style, action: "edit" | "recreate") =>

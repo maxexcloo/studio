@@ -8,12 +8,13 @@ import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
 import { useRemembered } from "../auth/useRemembered";
 import { useAccess } from "../generation/composer/access";
+import { useStyles } from "../generation/composer/assistData";
 import { assistMenu } from "../generation/composer/assistMenu";
 import { type Profile, useChatModel, useProfiles } from "../generation/composer/models";
 import { itemDraft } from "../generation/openComposer";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
-import { useStyles } from "./MediaActionsWrites";
+import { useNextSteps } from "./nextSteps";
 
 const lengths = [4, 6, 8, 10];
 const maxModifiers = 3;
@@ -144,6 +145,11 @@ export function useAnimateAction(item: StoreMedia, context: ItemContext): Action
     writes.animate.mutate(body(extra), {
       onSuccess: ({ jobs }) => queued(jobs),
     });
+  // An image's motion ideas, each animating what it describes.
+  const motion = useNextSteps(item, "motion", (instruction) =>
+    animate({ instruction, theme: "custom" }),
+  );
+  const image = item.kind === "image";
   const review = () =>
     writes.motionPrompt.mutate(body({}), {
       onSuccess: ({ prompts }) => {
@@ -189,8 +195,10 @@ export function useAnimateAction(item: StoreMedia, context: ItemContext): Action
   return itemAction("animate", {
     disabled: !video,
     loading: busy,
+    onOpen: image ? motion.load : undefined,
     menu: assistMenu({
       settings: choices.settings,
+      suggestions: image ? motion.suggestions : undefined,
       templates: choices.themes.map((style) => ({
         id: `animate:${style.id}`,
         label: style.name,

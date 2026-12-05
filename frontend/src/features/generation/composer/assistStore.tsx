@@ -4,8 +4,10 @@
 import { Button, Group, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useSyncExternalStore } from "react";
+import type { JSONValue } from "studio-web/types";
 
-import { type Draft, getDraft, setDraft } from "./draft";
+import { changeSummary } from "../changeSummary";
+import { type Draft, getDraft, setDraft, type Settings } from "./draft";
 
 export type Standing = {
   /** "proposal" shows its action badge and summary; "idea" its label. */
@@ -43,6 +45,50 @@ export function useStanding(prompt: string) {
 export function undoStanding() {
   if (standing) setDraft(standing.before);
   setStanding(null);
+}
+
+const settingKeys = new Set([
+  "guidance_scale",
+  "negative_prompt",
+  "num_inference_steps",
+  "sampler",
+  "seed",
+]);
+
+/**
+ * Writes an asked-for change into the draft as a proposal under `badge`, the action that will
+ * carry it out, noting settings the composer can't change.
+ */
+export function applyProposal(
+  patch: Record<string, JSONValue>,
+  ignored: string[] | undefined,
+  before: Draft,
+  badge: string,
+) {
+  const { prompt: written, ...fields } = patch;
+  const settings = Object.fromEntries(
+    Object.entries(fields).filter(([key]) => settingKeys.has(key)),
+  );
+  const skipped = [
+    ...(ignored ?? []),
+    ...Object.keys(fields).filter((key) => !settingKeys.has(key)),
+  ];
+  if (skipped.length) notifications.show({ message: `Not changed: ${skipped.join(", ")}` });
+  if (typeof written !== "string" && !Object.keys(settings).length)
+    return void notifications.show({ message: "Nothing to change for that request." });
+  const next = typeof written === "string" && written.trim() ? written : getDraft().prompt;
+  setDraft((draft) => ({
+    ...draft,
+    prompt: next,
+    settings: { ...draft.settings, ...(settings as Partial<Settings>) },
+  }));
+  setStanding({
+    badge,
+    before,
+    label: changeSummary(before.prompt, next, 160) || "Changed the prompt",
+    prompt: next,
+    type: "proposal",
+  });
 }
 
 /**

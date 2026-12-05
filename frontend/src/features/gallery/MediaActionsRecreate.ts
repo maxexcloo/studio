@@ -5,12 +5,14 @@ import type { StoreMedia } from "studio-web/types";
 import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { useRemembered } from "../auth/useRemembered";
-import { assistMenu } from "../generation/composer/assistMenu";
+import { useStyles } from "../generation/composer/assistData";
+import { assistMenu, styleTemplates } from "../generation/composer/assistMenu";
 import { presetData, usePresetChanges } from "../generation/composer/presetData";
 import { itemDraft } from "../generation/openComposer";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
-import { allows, useStyles } from "./MediaActionsWrites";
+import { allows } from "./MediaActionsWrites";
+import { useNextSteps } from "./nextSteps";
 
 const counts = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -27,6 +29,8 @@ export function useRecreateAction(item: StoreMedia, context: ItemContext): Actio
       { count, id: item.id, mode: "recreate", model: writer, ...body },
       { onSuccess: ({ jobs }) => queued(jobs) },
     );
+  const image = item.kind === "image";
+  const steps = useNextSteps(item, "recreate", (text) => change({ change: text }));
   const others = profiles.filter(
     (profile) =>
       profile.kind === (item.kind === "video" ? "video" : "image") && profile.id !== item.model,
@@ -136,39 +140,36 @@ export function useRecreateAction(item: StoreMedia, context: ItemContext): Actio
   const changes = templates.filter((style) => allows(style, "recreate"));
   return itemAction("recreate", {
     loading: busy,
+    onOpen: writing && image ? steps.load : undefined,
     menu: writing
       ? assistMenu({
           settings,
-          templates: changes
-            .sort((a, b) => a.name.localeCompare(b.name))
-            .map((style) => ({
-              id: `recreate-change:${style.id}`,
-              label: style.name,
-              description: style.description,
-              disabled: busy,
-              onClick: () => change({ template: style.id }),
-            })),
-          custom:
-            item.kind === "image"
-              ? [
-                  {
-                    id: "recreate-custom",
-                    label: "Ask for a Change…",
-                    icon: icons.custom,
-                    disabled: busy,
-                    onClick: () =>
-                      dialogs.open({
-                        kind: "text",
-                        request: {
-                          title: "Ask for a Change",
-                          action: "Recreate",
-                          label: "Change",
-                          send: (text) => change({ change: text }),
-                        },
-                      }),
-                  },
-                ]
-              : [],
+          templates: styleTemplates(changes, (style) => ({
+            id: `recreate-change:${style.id}`,
+            disabled: busy,
+            onClick: () => change({ template: style.id }),
+          })),
+          suggestions: image ? steps.suggestions : undefined,
+          custom: image
+            ? [
+                {
+                  id: "recreate-custom",
+                  label: "Ask for a Change…",
+                  icon: icons.custom,
+                  disabled: busy,
+                  onClick: () =>
+                    dialogs.open({
+                      kind: "text",
+                      request: {
+                        title: "Ask for a Change",
+                        action: "Recreate",
+                        label: "Change",
+                        send: (text) => change({ change: text }),
+                      },
+                    }),
+                },
+              ]
+            : [],
           others: [runs, composer],
         })
       : [settings, runs, composer],
