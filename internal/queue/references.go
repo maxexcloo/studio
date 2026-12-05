@@ -18,7 +18,7 @@ func referenceIDs(kind string, params map[string]json.RawMessage) ([]int64, erro
 		return nil, nil
 	}
 	var ids []int64
-	if json.Unmarshal(raw, &ids) != nil || kind != "image" && kind != "video" || len(ids) > maxReferences || kind == "video" && len(ids) > 1 {
+	if json.Unmarshal(raw, &ids) != nil || kind != "image" && kind != "video" || len(ids) > 4 || kind == "video" && len(ids) > 1 {
 		return nil, ErrReference
 	}
 	for _, id := range ids {

@@ -17,6 +17,8 @@ type Model struct {
 		Image           bool     `json:"image_generation"`
 		ImageEdit       bool     `json:"image_edit"`
 		Video           bool     `json:"video_generation"`
+		VideoMaxRefs    int      `json:"video_max_ref_images"`
+		VideoMaxText    int      `json:"video_max_text"`
 		VideoSamplers   []string `json:"video_samplers"`
 		VideoAudioShift *float64 `json:"video_audio_shift"`
 		Chat            bool     `json:"chat"`

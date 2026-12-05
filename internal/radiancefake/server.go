@@ -69,7 +69,7 @@ type card struct {
 
 var models = []card{
 	{ImageModel, "model", "resident", map[string]any{"image_generation": true, "image_edit": true}},
-	{VideoModel, "model", "resident", map[string]any{"video_generation": true, "video_samplers": []string{"euler", "res_multistep"}, "video_audio_shift": 5}},
+	{VideoModel, "model", "resident", map[string]any{"video_generation": true, "video_max_ref_images": 1, "video_max_text": 512, "video_samplers": []string{"euler", "res_multistep"}, "video_audio_shift": 5}},
 	{ChatModel, "model", "resident", map[string]any{"chat": true, "tools": true, "image": true}},
 	{EmbedModel, "model", "resident", map[string]any{"embedding": true}},
 }

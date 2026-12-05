@@ -71,8 +71,8 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 		got[model.ID] = string(model.Capabilities)
 	}
 	want := map[string]string{
-		radiancefake.ImageModel: `{"kind":"image","references":4}`,
-		radiancefake.VideoModel: `{"kind":"video","samplers":["euler","res_multistep"],"audio":true}`,
+		radiancefake.ImageModel: `{"kind":"image"}`,
+		radiancefake.VideoModel: `{"kind":"video","references":1,"promptTokens":512,"samplers":["euler","res_multistep"],"audio":true}`,
 		radiancefake.ChatModel:  `{}`,
 		radiancefake.EmbedModel: `{}`,
 	}

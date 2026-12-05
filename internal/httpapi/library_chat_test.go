@@ -284,9 +284,9 @@ func TestPromptAssistantKeepsToWhatTheModelTakes(t *testing.T) {
 		t.Fatalf("suggested LoRAs outside the model's list: %+v", loras)
 	}
 	change := readJSON[draft](t, request(t, f, "POST", path, `{"action":"ask-change","model":"fixture-chat","generationModel":"fixture-video",
-		"settings":{"prompt":"a gum tree","seconds":5},"change":"fixture:reply {\"seconds\":8,\"sampler\":\"res_multistep\",\"n\":3,\"fps\":30}"}`, nil, 200))
-	if patch, _ := json.Marshal(change.Patch); string(patch) != `{"sampler":"res_multistep","seconds":8}` ||
-		fmt.Sprint(change.Ignored) != "[fps n]" {
+		"settings":{"prompt":"a gum tree","seconds":5},"change":"fixture:reply {\"seconds\":8,\"sampler\":\"res_multistep\",\"seed\":2.5,\"fps\":30}"}`, nil, 200))
+	if patch, _ := json.Marshal(change.Patch); string(patch) != `{"sampler":"res_multistep"}` ||
+		fmt.Sprint(change.Ignored) != "[fps seconds seed]" {
 		t.Fatalf("ask-change patch was not checked against the model: %+v", change)
 	}
 	request(t, f, "POST", path, `{"action":"song","model":"fixture-chat","generationModel":"fixture-image","prompt":"a gum tree"}`, nil, 400).Body.Close()

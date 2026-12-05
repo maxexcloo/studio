@@ -1928,7 +1928,7 @@ export type PushPublicKey = { "publicKey": string; };
 
 export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "subscription": PushBrowserSubscriptionInput; };
 
-export type QueueCapabilities = { "audio"?: boolean; "kind"?: string; "references"?: number; "samplers"?: Array<string>; };
+export type QueueCapabilities = { "audio"?: boolean; "kind"?: string; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; };
 
 export type RadianceAdapterAction = { "action": string; "in_flight"?: number; "lora_name": string; };
 
