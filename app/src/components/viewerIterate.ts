@@ -8,7 +8,7 @@ import { useAccess } from "@/data/compose";
 import type { MediaItem } from "@/data/media";
 import { useChatModel, useProfiles } from "@/data/models";
 import { allows, type Style, useStyles, useViewerWrites } from "@/data/viewer";
-import { tap } from "@/ui/feedback";
+import { prompt as ask, tap } from "@/ui/feedback";
 import type { Action } from "@/ui/types";
 
 import { useAnimate } from "./viewerAnimate";
@@ -54,6 +54,20 @@ export function useViewerIterate(onQueued?: () => void) {
     );
   };
 
+  /** Studio writes the user's own words into the prompt and queues the edit in one step. */
+  const describeChange = async (item: MediaItem, model: string) => {
+    const change = await ask({
+      confirm: "Edit",
+      placeholder: "Make it night",
+      title: "Describe a Change",
+    });
+    if (!change?.trim()) return;
+    writes.edit.mutate(
+      { change, generationModel: model, id: item.id, mode: "edit", model: writer },
+      { onSuccess: queued },
+    );
+  };
+
   /** Change templates as one titled section, run as an edit or a recreate. */
   const changeSection = (item: MediaItem, mode: "edit" | "recreate", model: string): Action[] => {
     const templates = changes.filter((style) => allows(style, mode));
@@ -79,7 +93,18 @@ export function useViewerIterate(onQueued?: () => void) {
     const edit = item.kind === "image" ? editor(item) : undefined;
     if (!edit) return undefined;
     const direct = () => recreate(item, { kind: "image", model: edit.id, prompt, reference: true });
-    const section = changeSection(item, "edit", edit.id);
+    const section = [
+      ...(writing
+        ? [
+            {
+              key: "describe",
+              onPress: () => void describeChange(item, edit.id),
+              title: "Describe a Change…",
+            },
+          ]
+        : []),
+      ...changeSection(item, "edit", edit.id),
+    ];
     if (!section.length)
       return { icon: "iterate", key: "edit", onPress: direct, title: "Edit with Prompt" };
     return {
