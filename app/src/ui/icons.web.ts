@@ -1,4 +1,5 @@
 import {
+  Download,
   ArrowDownUp,
   ArrowUp,
   Bookmark,
@@ -60,6 +61,7 @@ export const icons: Record<IconName, LucideIcon> = {
   create: Sparkles,
   details: Info,
   dislike: ThumbsDown,
+  download: Download,
   disliked: ThumbsDown,
   dream: Moon,
   edit: Pencil,

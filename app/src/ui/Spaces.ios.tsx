@@ -17,7 +17,7 @@ import { useBar } from "./bars";
 import { useTints } from "./Button";
 import { tap } from "./feedback";
 import { symbols } from "./icons";
-import { splitActions } from "./splitActions";
+import { ToolbarItems } from "./ToolbarItems";
 import type { Action, Space, SpacesProps, ToolbarProps } from "./types";
 import { useSpaces } from "./useSpaces";
 
@@ -34,21 +34,6 @@ function menuActions(bar: ToolbarProps): Action[] {
       title: option.label,
     })) ?? [];
   return [...(bar.actions ?? []), ...choices, ...(bar.filter?.actions ?? [])];
-}
-
-function Items({ actions }: { actions: Action[] }) {
-  const { risky, safe } = splitActions(actions);
-  return [...safe, ...risky].map((action) => (
-    <Stack.Toolbar.MenuAction
-      key={action.key}
-      destructive={action.destructive}
-      icon={action.icon && symbols[action.icon]}
-      isOn={action.selected}
-      onPress={action.onPress}
-    >
-      {action.title}
-    </Stack.Toolbar.MenuAction>
-  ));
 }
 
 function Switcher({ focused, main }: { focused?: string; main: Space[] }) {
@@ -152,10 +137,10 @@ export function Spaces({ spaces: all }: SpacesProps) {
             >
               {bar?.menus?.map((menu) => (
                 <Stack.Toolbar.Menu key={menu.label} inline title={menu.label}>
-                  <Items actions={menu.actions} />
+                  <ToolbarItems actions={menu.actions} />
                 </Stack.Toolbar.Menu>
               ))}
-              <Items actions={actions} />
+              <ToolbarItems actions={actions} />
             </Stack.Toolbar.Menu>
           )
         )}
@@ -181,7 +166,7 @@ export function Spaces({ spaces: all }: SpacesProps) {
                 disabled={bar.selection?.count === 0}
                 icon={symbols[action.icon ?? "more"]}
               >
-                <Items actions={action.menu} />
+                <ToolbarItems actions={action.menu} />
               </Stack.Toolbar.Menu>
             ) : (
               <Stack.Toolbar.Button

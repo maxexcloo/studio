@@ -100,6 +100,13 @@ export function Viewer({
       zoom: false,
     });
     let leaving = false;
+    // Keys typed in the prompt or pressed in a menu belong to them: Escape closes the menu, not
+    // the viewer, and arrows move the caret or the highlighted item.
+    pswp.on("keydown", (event) => {
+      const target = event.originalEvent.target;
+      if (target instanceof Element && target.closest('[role="menu"], input, textarea'))
+        event.preventDefault();
+    });
     pswp.on("change", () => callbacks.current.onIndexChange(pswp.currIndex));
     pswp.on("destroy", () => !leaving && callbacks.current.onClose());
     pswp.init();
@@ -224,7 +231,15 @@ export function Viewer({
             </div>
             <div className="flex items-center gap-0.5 overflow-x-auto px-1 pt-1 [scrollbar-width:none]">
               {iterate.map((action) =>
-                phone ? (
+                action.menu ? (
+                  <Menu
+                    key={action.key}
+                    actions={action.menu}
+                    icon={action.icon}
+                    label={action.title}
+                    variant={phone ? "icon" : "plain"}
+                  />
+                ) : phone ? (
                   <IconAction key={action.key} action={action} />
                 ) : (
                   <Button key={action.key} onClick={action.onPress} size="sm" variant="ghost">
@@ -234,9 +249,18 @@ export function Viewer({
                 ),
               )}
               <div className="min-w-2 flex-1" />
-              {actions.map((action) => (
-                <IconAction key={action.key} action={action} />
-              ))}
+              {actions.map((action) =>
+                action.menu ? (
+                  <Menu
+                    key={action.key}
+                    actions={action.menu}
+                    icon={action.icon}
+                    label={action.title}
+                  />
+                ) : (
+                  <IconAction key={action.key} action={action} />
+                ),
+              )}
             </div>
           </form>
         </div>

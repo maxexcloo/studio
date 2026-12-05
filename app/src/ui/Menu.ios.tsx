@@ -45,6 +45,16 @@ const Titled = ({ action }: { action: Action }) => (
 );
 
 export function MenuAction({ action }: { action: Action }) {
+  if (action.menu)
+    return action.inline ? (
+      <Section title={action.title}>
+        <MenuItems actions={action.menu} />
+      </Section>
+    ) : (
+      <SwiftUIMenu label={action.title} systemImage={action.icon && symbols[action.icon]}>
+        <MenuItems actions={action.menu} />
+      </SwiftUIMenu>
+    );
   const role = action.destructive ? "destructive" : "default";
   const modifiers = action.disabled ? [disabled(true)] : [];
   return action.detail ? (
@@ -138,21 +148,27 @@ export function Menu({
                 tint(tints.accent),
                 ...(size === "lg" ? [controlSize("large")] : []),
               ]
-            : chip
-              ? [
-                  labelStyle(iconOnly ? "iconOnly" : tone ? "titleOnly" : "titleAndIcon"),
-                  buttonStyle("glass"),
-                  buttonBorderShape("capsule"),
-                  controlSize("small"),
-                ]
-              : [
-                  buttonStyle("glassProminent"),
-                  buttonBorderShape("capsule"),
-                  tint(primary.fill),
-                  foregroundStyle(primary.label),
-                ]
+            : variant === "plain"
+              ? [labelStyle("titleAndIcon"), buttonStyle("borderless"), tint(tints.accent)]
+              : chip
+                ? [
+                    labelStyle(iconOnly ? "iconOnly" : tone ? "titleOnly" : "titleAndIcon"),
+                    buttonStyle("glass"),
+                    buttonBorderShape("capsule"),
+                    controlSize("small"),
+                  ]
+                : [
+                    buttonStyle("glassProminent"),
+                    buttonBorderShape("capsule"),
+                    tint(primary.fill),
+                    foregroundStyle(primary.label),
+                  ]
         }
-        systemImage={chip && (tone || !icon) ? undefined : symbols[icon ?? "more"]}
+        systemImage={
+          (chip && (tone || !icon)) || (variant === "plain" && !icon)
+            ? undefined
+            : symbols[icon ?? "more"]
+        }
       >
         {/* Sectioned choices keep their headings; checkmarks mark the current one. */}
         {picker && !actions.some((action) => action.section) ? (
