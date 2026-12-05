@@ -71,7 +71,7 @@ func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin,
 		}
 	}
 	t.Cleanup(func() { cancel(); tasks.Wait(); jobs.Wait() })
-	server.Config.Handler = httpapi.API{DB: db, Auth: authn, Events: hub, Media: files, Queue: jobs, Radiance: client, Plugins: enabled, PublicURL: origin}.Handler()
+	server.Config.Handler = httpapi.API{DB: db, Auth: authn, Events: hub, Media: files, Queue: jobs, Radiance: client, Plugins: enabled, PublicURL: origin, Version: "fixture"}.Handler()
 	server.Start()
 	t.Cleanup(func() { server.CloseClientConnections(); server.Close() })
 	jar, _ := cookiejar.New(nil)

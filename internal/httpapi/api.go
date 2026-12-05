@@ -36,6 +36,7 @@ type API struct {
 	Legacy    *legacy.Syncer
 	// ShareKey signs share links so they can be listed again; without it each link is shown once.
 	ShareKey    []byte
+	Version     string
 	pluginNames []string
 }
 
@@ -286,5 +287,6 @@ func (a API) me(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	send(w, 200, struct {
 		store.Account
 		EnabledPlugins []string `json:"enabledPlugins"`
-	}{session.Account, a.pluginNames})
+		Version        string   `json:"version"`
+	}{session.Account, a.pluginNames, a.Version})
 }

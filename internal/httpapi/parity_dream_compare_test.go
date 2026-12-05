@@ -31,8 +31,9 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	me := readJSON[struct {
 		ID             int64
 		EnabledPlugins []string
+		Version        string
 	}](t, request(t, f, "GET", "/api/me", "", nil, 200))
-	if me.ID == 0 || !slices.Equal(me.EnabledPlugins, []string{"compare", "taste"}) {
+	if me.ID == 0 || !slices.Equal(me.EnabledPlugins, []string{"compare", "taste"}) || me.Version != "fixture" {
 		t.Fatalf("plugin registry: %+v", me)
 	}
 	url := "/api/plugins/compare/comparisons"
