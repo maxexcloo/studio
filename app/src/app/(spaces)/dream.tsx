@@ -12,7 +12,7 @@ import {
   titleOf,
   useDeck,
   useDreamActions,
-  useDreamEnabled,
+  useDreamOff,
   type Verdict,
 } from "@/data/dream";
 import { thumbPath } from "@/data/media";
@@ -37,14 +37,17 @@ function Waiting(props: EmptyProps) {
 
 export default function Dream() {
   const focused = useIsFocused();
-  const enabled = useDreamEnabled();
+  const off = useDreamOff();
+  const enabled = off === undefined;
   const { cards, current, failed, next, pending, state } = useDeck(enabled);
   const actions = useDreamActions();
   const [decided, setDecided] = useState<DreamCard[]>([]);
   const [shown, setShown] = useState(0);
   const paused = state.data?.paused ?? false;
 
-  if (!enabled) return <Waiting title="Dream is off for this account." />;
+  if (off === "server") return <Waiting title="Dream is off on this server." />;
+  if (off === "account") return <Waiting title="Dream is off for this account." />;
+  if (off === "loading") return <Waiting title="Loading Dream." />;
   if (cards.isError || state.isError) {
     const retry = () => void Promise.all([cards.refetch(), state.refetch()]);
     return (
