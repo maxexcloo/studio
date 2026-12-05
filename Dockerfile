@@ -1,6 +1,8 @@
 ARG STUDIO_BINARY_STAGE=build
 
-FROM docker.io/library/golang:1.27.4-alpine AS build
+# go.mod's go line selects the toolchain.
+FROM docker.io/library/golang:alpine AS build
+ENV GOTOOLCHAIN=auto
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
