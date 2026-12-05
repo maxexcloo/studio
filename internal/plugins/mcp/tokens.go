@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -14,6 +15,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -28,6 +30,10 @@ type token struct {
 type principal struct {
 	account store.Account
 	tokenID string
+	// client is the name the MCP client gave at initialise, such as LibreChat.
+	client string
+	// initialize marks the request that opens a session and receives the instructions.
+	initialize bool
 }
 type authKey struct{}
 
@@ -74,7 +80,7 @@ func (s *service) tokens(w http.ResponseWriter, r *http.Request, a store.Account
 		t := token{rand.Text(), args.Label, time.Now().UnixMilli()}
 		secret := "studio_mcp_" + rand.Text() + rand.Text()
 		err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, "INSERT INTO mcp_tokens VALUES(?,?,?,?,?)", t.ID, a.ID, t.Label, digest(secret), t.CreatedAt)
+			_, err := tx.ExecContext(ctx, "INSERT INTO mcp_tokens(id,account_id,label,token_hash,created_at) VALUES(?,?,?,?,?)", t.ID, a.ID, t.Label, digest(secret), t.CreatedAt)
 			return err
 		})
 		if err != nil {
@@ -120,7 +126,7 @@ func (s *service) authenticate(next http.Handler) http.Handler {
 			return
 		}
 		err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
-			return tx.QueryRowContext(r.Context(), "SELECT id,account_id FROM mcp_tokens WHERE token_hash=?", digest(header[1])).Scan(&p.tokenID, &id)
+			return tx.QueryRowContext(r.Context(), "SELECT id,account_id,client FROM mcp_tokens WHERE token_hash=?", digest(header[1])).Scan(&p.tokenID, &id, &p.client)
 		})
 		if err == nil {
 			p.account, err = s.Store.EnabledAccount(r.Context(), id)
@@ -137,6 +143,19 @@ func (s *service) authenticate(next http.Handler) http.Handler {
 		body, ok := requestBody(w, r)
 		if !ok {
 			return
+		}
+		client, initialize := clientName(body)
+		p.initialize = initialize
+		if client != "" && client != p.client {
+			p.client = client
+			err := s.Store.Write(r.Context(), func(tx *sql.Tx) error {
+				_, err := tx.ExecContext(r.Context(), "UPDATE mcp_tokens SET client=? WHERE id=?", client, p.tokenID)
+				return err
+			})
+			if err != nil {
+				plugin.Internal(w, err)
+				return
+			}
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), authKey{}, p)))
@@ -163,4 +182,26 @@ func requestBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 		}
 	}
 	return body, true
+}
+
+// clientName reads the client's name from an initialise request. The server is stateless, so a
+// later tool call learns it from the token.
+func clientName(body []byte) (string, bool) {
+	var call struct {
+		Method string
+		Params struct {
+			ClientInfo struct {
+				Name  string
+				Title string
+			} `json:"clientInfo"`
+		}
+	}
+	if json.Unmarshal(body, &call) != nil || call.Method != "initialize" {
+		return "", false
+	}
+	name := strings.TrimSpace(cmp.Or(call.Params.ClientInfo.Title, call.Params.ClientInfo.Name))
+	if len(name) > 80 || strings.ContainsFunc(name, unicode.IsControl) {
+		return "", true
+	}
+	return name, true
 }

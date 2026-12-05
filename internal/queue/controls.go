@@ -172,7 +172,7 @@ func (q *Queue) retry(ctx context.Context, a store.Account, id int64, automatic 
 		return old, ErrJobState
 	}
 	job, err := q.Admit(ctx, a, store.Job{Kind: old.Kind, Model: old.Model, Request: old.Request, ParentID: old.ParentID,
-		ResultSet: old.ResultSet, GroupID: old.GroupID, Origin: old.Origin, Retried: automatic})
+		ResultSet: old.ResultSet, GroupID: old.GroupID, Origin: old.Origin, OriginDetail: old.OriginDetail, Retried: automatic})
 	if err != nil {
 		if undo := q.db.Unarchive(context.WithoutCancel(ctx), a.ID, id); undo != nil {
 			slog.Error("return a job to the failed list after its retry was refused", "job", id, "error", undo)
