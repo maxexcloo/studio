@@ -18,6 +18,7 @@ export const InGrid = createContext(false);
 
 export function MediaTile({
   actions,
+  caption,
   href,
   media,
   onPress,
@@ -55,9 +56,14 @@ export function MediaTile({
           )}
         </View>
       )}
+      {!status && caption && (
+        <Text numberOfLines={1} style={styles.caption}>
+          {caption}
+        </Text>
+      )}
       {!status && media?.kind === "video" && <Text style={styles.duration}>{media.duration}</Text>}
       {!status && rating === "like" && !selection && (
-        <View style={styles.liked}>
+        <View style={[styles.liked, caption && styles.aboveCaption]}>
           <Icon color="#fff" name="liked" size={13} />
         </View>
       )}
@@ -102,6 +108,16 @@ export function MediaTile({
 
 const shadow = { textShadowColor: "rgba(0,0,0,0.6)", textShadowRadius: 4 };
 const styles = StyleSheet.create({
+  aboveCaption: { bottom: 22 },
+  caption: {
+    ...type.caption,
+    ...shadow,
+    bottom: 4,
+    color: "#fff",
+    left: 6,
+    position: "absolute",
+    right: 40,
+  },
   check: { bottom: 5, position: "absolute", right: 5 },
   dim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(255,255,255,0.25)" },
   duration: {

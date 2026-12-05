@@ -21,10 +21,12 @@ import { useGalleryViews } from "@/components/galleryViews";
 import { reportOutcomes } from "@/components/outcomes";
 import { PromptDock } from "@/components/PromptDock";
 import { SetTile } from "@/components/SetTile";
+import { UnfinishedWork } from "@/components/UnfinishedWork";
 import { byDate, filterOf, useSets, useTimeline } from "@/data/gallery";
 import { type Entry, entriesOf, sectionsOf } from "@/data/galleryEntries";
-import { ratingOf, tileOf, timeLabel } from "@/data/media";
+import { ratingOf, tileOf, timeLabel, titleOf } from "@/data/media";
 import { useFailedJobs, useQueue } from "@/data/queue";
+import { usePreferences } from "@/data/settings";
 import { useSettled } from "@/data/settled";
 import { viewerParams } from "@/data/viewerFilter";
 import {
@@ -95,6 +97,7 @@ export default function Gallery() {
   const change = changeGallery;
   const views = useGalleryViews(state, galleryStore.set);
   const trash = state.view === "trash";
+  const preferences = usePreferences().current.data;
   const selection = useGallerySelection({
     actions,
     addToCollection: views.addToCollection,
@@ -236,7 +239,12 @@ export default function Gallery() {
       <MediaGrid<Entry>
         columns={density.value}
         empty={empty}
-        header={toolbar}
+        header={
+          <>
+            {toolbar}
+            {!trash && <UnfinishedWork show={preferences?.galleryWork} />}
+          </>
+        }
         keyOf={(entry) => entry.key}
         onColumnsChange={density.onChange}
         onEndReached={more}
@@ -267,6 +275,7 @@ export default function Gallery() {
                 ...(trash ? [] : [similarAction(entry.item.id)]),
               ]}
               badge={timeLabel(entry.createdAt)}
+              caption={preferences?.tileCaptions ? entry.item.caption || titleOf(entry.item) : undefined}
               href={{ params: viewerParams(entry.item.id, filter), pathname: "/viewer/[id]" }}
               media={tileOf(entry.item)}
               onRate={trash ? undefined : (value) => actions.rate(entry.item, value)}
