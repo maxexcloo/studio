@@ -1,23 +1,31 @@
-// Dream's deck over the Dream plugin: the active cards, the account's Dream state and the verdicts.
-// Dream events keep both queries current (studio-web's Dream plugin); a verdict drops its card at
-// once so the next one shows without waiting for the event.
+// Dream's deck over the Dream plugin: the active cards of one kind, the account's Dream state and
+// what can be done to a card. Dream events keep the queries current (studio-web's Dream plugin); a
+// verdict drops its card at once so the next one shows without waiting for the event.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   api,
   type DreamCard,
   type DreamCards,
   dreamKeys,
+  type DreamKind,
   dreamQueries,
   queries,
   useSubmitJob,
 } from "studio-web";
+import type { DreamFeedbackInput } from "studio-web/types";
 
-/** Accept keeps the card's media; Like keeps it and asks Dream for more like it. */
-export type Verdict = "accept" | "like" | "pass";
-const ACTIONS: Record<Verdict, string> = { accept: "keep", like: "love", pass: "pass" };
+export type { DreamKind };
 
-/** Reasons a card can be flagged with; the flag is a review note and passes the card. */
-export const FLAGS = ["Not My Taste", "Seen Too Often", "Broken Image", "Wrong Subject"];
+/** A member's verdict: Accept keeps it, Super Like keeps it and teaches Dream more, Pass hides it. */
+export type Choice = "keep" | "like" | "pass";
+/** Why a pass passed; a plain Pass is "skip". Not My Taste and a plain Pass dislike the result. */
+export const PASS_REASONS: [reason: string, label: string][] = [
+  ["taste", "Not My Taste"],
+  ["similar", "Too Similar"],
+  ["glitch", "Glitch"],
+];
+/** Issues a result can be reported with, as in the viewer. */
+export const ISSUES = ["Anatomy", "Artefacts", "Face", "Hands", "Text", "Wrong Subject"];
 
 /** The card's media, in order; a set or comparison has several. */
 export const mediaOf = (card: DreamCard) => (card.jobs ?? []).flatMap((job) => job.mediaIds ?? []);
@@ -25,6 +33,25 @@ export const mediaOf = (card: DreamCard) => (card.jobs ?? []).flatMap((job) => j
 /** The card's title: the prompt's first clause. */
 export const titleOf = (card: DreamCard) =>
   card.prompt.split(/[.,\n]/, 1)[0]?.trim() || "Untitled Dream";
+
+/** A member's name: pair and comparison sides are letters, set members numbers. */
+export const memberName = (card: DreamCard, index: number) =>
+  card.format === "set" ? String(index + 1) : String.fromCharCode(65 + index);
+
+/**
+ * The verdict a card's buttons send. One choice applies to every member; per-member choices are
+ * sent whole once every member has one.
+ */
+export function feedbackOf(
+  card: DreamCard,
+  choice: Choice | Record<number, Choice>,
+  reason?: string,
+): DreamFeedbackInput {
+  if (typeof choice === "object")
+    return { action: "members", members: Object.fromEntries(Object.entries(choice)), reason };
+  const action = { keep: "keep", like: "love", pass: "pass" }[choice];
+  return choice === "pass" ? { action, reason } : { action };
+}
 
 /**
  * Why Dream is unavailable, or undefined when it is on: `enabledPlugins` lists the server's
@@ -37,102 +64,125 @@ export function useDreamOff() {
   return me.access.features?.dream === false ? "account" : undefined;
 }
 
-/** The active deck: the first ready card is shown; pending and failed ones wait behind it. */
-export function useDeck(enabled: boolean) {
-  const cards = useQuery({ ...dreamQueries.cards(), enabled });
-  const state = useQuery({ ...dreamQueries.state(), enabled });
+export const useDreamState = (enabled = true) => useQuery({ ...dreamQueries.state(), enabled });
+
+/** One kind's deck: the first ready card is shown; pending and failed ones wait behind it. */
+export function useDeck(kind: DreamKind, enabled: boolean) {
+  const cards = useQuery({ ...dreamQueries.cards(kind), enabled });
+  const state = useDreamState(enabled);
   const list = cards.data?.cards ?? [];
   const ready = list.filter((card) => card.status === "ready");
+  const counts = state.data?.counts[kind];
   return {
     cards,
     current: ready[0],
-    failed: list.filter((card) => card.status === "failed").length,
+    failed: counts?.failed ?? 0,
     next: ready[1],
-    pending: list.filter((card) => card.status === "pending" || card.status === "generating")
-      .length,
+    pending: counts?.pending ?? 0,
     state,
   };
 }
 
-const settle = (client: ReturnType<typeof useQueryClient>) => () =>
-  Promise.all([
-    client.invalidateQueries({ queryKey: dreamKeys.cards }),
-    client.invalidateQueries({ queryKey: dreamKeys.state }),
-  ]);
+const params = (card: DreamCard) => ({ id: String(card.id) });
 
 export function useDreamActions() {
   const client = useQueryClient();
   const submit = useSubmitJob();
   const models = useQuery(queries.models());
-  const params = (card: DreamCard) => ({ id: String(card.id) });
+  const settle = () => client.invalidateQueries({ queryKey: dreamKeys.all });
 
   const verdict = useMutation({
-    mutationFn: ({ card, verdict }: { card: DreamCard; verdict: Verdict }) =>
-      api.request("PUT /api/plugins/dream/cards/{id}/verdict", {
-        body: { action: ACTIONS[verdict] },
-        params: params(card),
-      }),
+    mutationFn: ({ body, card }: { body: DreamFeedbackInput; card: DreamCard }) =>
+      api.request("PUT /api/plugins/dream/cards/{id}/verdict", { body, params: params(card) }),
     onMutate: ({ card }) => {
-      const previous = client.getQueryData<DreamCards>(dreamKeys.cards);
-      client.setQueryData<DreamCards>(
-        dreamKeys.cards,
+      const previous = client.getQueriesData<DreamCards>({ queryKey: dreamKeys.cards });
+      client.setQueriesData<DreamCards>(
+        { queryKey: dreamKeys.cards },
         (page) =>
           page && { ...page, cards: (page.cards ?? []).filter((each) => each.id !== card.id) },
       );
       return { previous };
     },
-    onError: (_error, _vote, context) => client.setQueryData(dreamKeys.cards, context?.previous),
-    onSettled: settle(client),
+    onError: (_error, _vote, context) =>
+      context?.previous.forEach(([key, data]) => client.setQueryData(key, data)),
+    onSettled: settle,
   });
 
   /** Withdraws the card's verdict: kept media leave the gallery and the card returns. */
   const undo = useMutation({
     mutationFn: (card: DreamCard) =>
       api.request("DELETE /api/plugins/dream/cards/{id}/verdict", { params: params(card) }),
-    onSettled: settle(client),
+    onSettled: settle,
   });
 
-  const flag = useMutation({
-    mutationFn: async ({ card, reason }: { card: DreamCard; reason: string }) => {
-      await api.request("PUT /api/plugins/dream/cards/{id}/review", {
-        body: { note: reason, score: 1 },
+  /** Reports an issue with one result, as the viewer's Report does. */
+  const report = useMutation({
+    mutationFn: ({ issue, media }: { issue: string; media: number }) =>
+      api.request("POST /api/media/{id}/report", {
+        body: { issue },
+        params: { id: String(media) },
+      }),
+  });
+
+  /** Keeps a single card's result and steers the next new ideas towards it. */
+  const more = useMutation({
+    mutationFn: (card: DreamCard) =>
+      api.request("POST /api/plugins/dream/cards/{id}/more", { body: {}, params: params(card) }),
+    onSettled: settle,
+  });
+
+  /** Keeps a single image card's result and queues new seeds of it as the account's own run. */
+  const variations = useMutation({
+    mutationFn: ({ card, count }: { card: DreamCard; count: number }) =>
+      api.request("POST /api/plugins/dream/cards/{id}/variations", {
+        body: { count },
         params: params(card),
-      });
-    },
+      }),
+    onSettled: settle,
   });
 
   const pause = useMutation({
     mutationFn: (paused: boolean) =>
       api.request(paused ? "POST /api/plugins/dream/pause" : "POST /api/plugins/dream/resume"),
-    onSettled: settle(client),
+    onSettled: settle,
   });
 
   const retry = useMutation({
     mutationFn: () => api.request("POST /api/plugins/dream/retry"),
-    onSettled: settle(client),
+    onSettled: settle,
   });
 
   /** The first video model Studio offers, for Animate. */
   const videoModel = models.data?.data?.find((model) => model.capabilities.kind === "video")?.id;
 
-  /** Animates the card's first image into a video in Create, from the image as its first frame. */
-  /** Calls `onQueued` once Studio has accepted the job. */
-  const animate = (card: DreamCard, onQueued: () => void) => {
-    const [first] = mediaOf(card);
-    if (!videoModel || first === undefined || card.kind !== "image") return false;
+  /**
+   * Animates an image into a video in Create, from the image as its first frame. Calls `onQueued`
+   * once Studio has accepted the job.
+   */
+  const animate = (card: DreamCard, media: number, onQueued: () => void) => {
+    if (!videoModel || card.kind !== "image") return;
     submit.mutate(
       {
         kind: "video",
         model: videoModel,
-        parentId: first,
-        request: { prompt: card.prompt, referenceIds: [first] },
+        parentId: media,
+        request: { prompt: card.prompt, referenceIds: [media] },
       },
       { onSuccess: onQueued },
     );
-    return true;
   };
 
-  return { animate, canAnimate: Boolean(videoModel), flag, pause, retry, undo, verdict };
+  return {
+    animate,
+    canAnimate: Boolean(videoModel),
+    more,
+    pause,
+    report,
+    retry,
+    undo,
+    variations,
+    verdict,
+  };
 }
 
 export type AskTurn = { content: string; role: "assistant" | "user" };
