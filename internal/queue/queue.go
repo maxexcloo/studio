@@ -42,8 +42,9 @@ type Queue struct {
 }
 
 type run struct {
-	cancel context.CancelFunc
-	done   chan struct{}
+	cancel    context.CancelFunc
+	done      chan struct{}
+	submitted chan struct{}
 
 	mu        sync.Mutex
 	job       store.Job
@@ -210,11 +211,11 @@ func (q *Queue) Drain(ctx context.Context) {
 	}
 }
 
-func (q *Queue) launch(job store.Job, announce bool) {
+func (q *Queue) launch(job store.Job, announce bool) *run {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	ctx, cancel := context.WithCancel(q.ctx)
-	active := &run{job: job, cancel: cancel, done: make(chan struct{})}
+	active := &run{job: job, cancel: cancel, done: make(chan struct{}), submitted: make(chan struct{})}
 	q.active[job.ID] = active
 	if announce {
 		q.hub.Publish(job.AccountID, "job.queued", job)
@@ -229,6 +230,7 @@ func (q *Queue) launch(job store.Job, announce bool) {
 		close(active.done)
 		q.mu.Unlock()
 	})
+	return active
 }
 
 func (q *Queue) start(active *run) (store.Job, error) {
@@ -260,6 +262,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 			defer batch.Close()
 			job, err = q.withReferences(ctx, job)
 			if err == nil {
+				close(active.submitted)
 				err = provider.Run(ctx, job, &Reporter{q, active, batch})
 			}
 		}

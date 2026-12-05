@@ -30,9 +30,14 @@ func (q *Queue) Pause(ctx context.Context, account int64, paused bool) (store.Qu
 		if err != nil {
 			return store.QueueState{}, err
 		}
+		// Each job reaches its provider before the next starts, so providers receive queue order.
 		for _, job := range waiting {
 			if q.activeRun(job.ID) == nil && q.providers[job.Kind] != nil {
-				q.launch(job, false)
+				active := q.launch(job, false)
+				select {
+				case <-active.submitted:
+				case <-active.done:
+				}
 			}
 		}
 	}
