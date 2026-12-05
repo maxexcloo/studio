@@ -298,7 +298,7 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 	key := "reddit:" + strconv.FormatInt(a.ID, 10) + ":" + id + ":" + strconv.Itoa(input.Index)
 	item, err := s.Media.Ingest(ctx, key, media.Input{Record: store.Media{
 		AccountID: a.ID, Kind: entry.Kind, Title: post.Title, Width: entry.Width, Height: entry.Height,
-		MIME: mime, Params: metadata, SetID: "reddit:" + id,
+		MIME: mime, Params: metadata, SetID: "reddit:" + id, Source: "import",
 	}, Body: struct {
 		io.Reader
 		io.Closer
