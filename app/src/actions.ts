@@ -60,11 +60,17 @@ export function useMediaActions() {
     then?.();
   };
 
-  /** Shares a public link, since the media file itself needs the session. */
+  /**
+   * Shares a public link, since the media file itself needs the session. An existing link is
+   * reused when Studio can sign it again; otherwise a new one is made.
+   */
   const shareItem = async (item: MediaItem) => {
     const params = { id: String(item.id) };
-    const link = await api.request("POST /api/media/{id}/shares", { params }).catch(() => null);
-    if (!link) return notify("Could not create a share link", "warning");
+    const existing = await api.request("GET /api/media/{id}/shares", { params }).catch(() => null);
+    const link =
+      existing?.find((each) => each.url) ??
+      (await api.request("POST /api/media/{id}/shares", { params }).catch(() => null));
+    if (!link?.url) return notify("Could not create a share link", "warning");
     await share({
       title: titleOf(item),
       url: link.url.startsWith("/") ? origin + link.url : link.url,
