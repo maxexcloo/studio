@@ -9,6 +9,7 @@ import { closeWhenTop } from "../../ui/popupClicks";
 import { TextBox } from "../../ui/TextBox";
 import { usePhone } from "../../ui/usePhone";
 import { CustomDialog } from "../generation/CustomDialog";
+import { SavePersonDialog } from "../library/SavePersonDialog";
 import { useItemWrites } from "./MediaActionsWrites";
 import { mediaTitle } from "./ViewerPicture";
 
@@ -22,7 +23,9 @@ export type TextRequest = {
   send: (text: string) => void;
 };
 
-export type ItemDialog = { kind: "text"; request: TextRequest } | { kind: "notes" | "delete" };
+export type ItemDialog =
+  | { kind: "text"; request: TextRequest }
+  | { kind: "delete" | "notes" | "person" };
 
 /** "Image", "Video" */
 const noun = (item: StoreMedia) => (item.kind === "video" ? "Video" : "Image");
@@ -154,6 +157,8 @@ export function useItemDialogs(item: StoreMedia | undefined, onDeleted?: () => v
       <TextRequestDialog key={dialog.request.title} request={dialog.request} close={close} />
     );
   else if (item && dialog?.kind === "notes") dialogs = <NotesDialog item={item} close={close} />;
+  else if (item && dialog?.kind === "person")
+    dialogs = <SavePersonDialog images={[item.id]} onClose={close} />;
   else if (item && dialog?.kind === "delete")
     dialogs = <DeleteDialog item={item} close={close} onDeleted={onDeleted} />;
   return {
