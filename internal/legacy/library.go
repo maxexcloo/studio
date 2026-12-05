@@ -332,6 +332,11 @@ func collectionFile(source fs.FS, kind, name, key string) ([]library.Entry, erro
 		if ref.Kind != "" {
 			prefix = ref.Kind + ":"
 		}
+		if kind == "styles" && ref.Kind == "change" {
+			if data, err = withChangeGroup(data, changeGroups[id]); err != nil {
+				return nil, err
+			}
+		}
 		e, err := entry(kind, legacyID(prefix+id), id, data)
 		if err != nil {
 			return nil, err
@@ -339,6 +344,39 @@ func collectionFile(source fs.FS, kind, name, key string) ([]library.Entry, erro
 		out = append(out, e)
 	}
 	return out, nil
+}
+
+// changeGroups is legacy's changeTemplateGroups (backend/prompting/assistant-presets.ts): legacy
+// grouped change templates by ID rather than storing the group on the style.
+var changeGroups = map[string]library.StyleGroup{
+	"add-prop": library.GroupOutfit, "closer-shot": library.GroupReframe, "expression": library.GroupPose,
+	"hairstyle": library.GroupOutfit, "new-action": library.GroupPose, "new-angle": library.GroupReframe,
+	"new-outfit-and-place": library.GroupOutfit, "new-pose": library.GroupPose, "new-setting": library.GroupOutfit,
+	"new-visual-treatment": library.GroupStyle, "photographic-realism": library.GroupStyle,
+	"relight": library.GroupLighting, "remove-distraction": library.GroupCleanUp, "repair-detail": library.GroupCleanUp,
+	"revealing-restyle": library.GroupOutfit, "sensual-outfit": library.GroupOutfit, "sensual-restyle": library.GroupOutfit,
+	"simple-background": library.GroupCleanUp, "time-season-weather": library.GroupLighting, "undress": library.GroupOutfit,
+	"wardrobe-swap": library.GroupOutfit, "wider": library.GroupReframe,
+}
+
+// withChangeGroup sets a legacy change style's group unless it already names one.
+func withChangeGroup(data json.RawMessage, group library.StyleGroup) (json.RawMessage, error) {
+	if group == "" {
+		return data, nil
+	}
+	var style map[string]json.RawMessage
+	if err := json.Unmarshal(data, &style); err != nil {
+		return nil, err
+	}
+	if _, set := style["group"]; set {
+		return data, nil
+	}
+	raw, err := json.Marshal(group)
+	if err != nil {
+		return nil, err
+	}
+	style["group"] = raw
+	return json.Marshal(style)
 }
 
 func bindPreset(raw json.RawMessage, aliases map[string]string) (json.RawMessage, error) {

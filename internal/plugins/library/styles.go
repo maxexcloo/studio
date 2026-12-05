@@ -12,8 +12,8 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Style is a Library style that shapes a prompt writer: an Animate theme or modifier, or an
-// Edit & Recreate change template.
+// Style is a Library style that shapes a prompt writer: an Improve Prompt style (kind improve), an
+// Animate theme or modifier, or an Edit & Recreate change template.
 type Style struct {
 	ID          string   `json:"id"`
 	Name        string   `json:"name"`
@@ -22,8 +22,30 @@ type Style struct {
 	Instruction string   `json:"instruction"`
 	Modifier    bool     `json:"modifier,omitempty"`
 	Actions     []string `json:"actions,omitempty"`
+	// Group is the menu a change template sits under; an ungrouped one sits under General.
+	Group StyleGroup `json:"group,omitempty"`
 	// System marks a built-in style, which can't be edited in place.
 	System bool `json:"system,omitempty"`
+}
+
+// StyleGroup is a menu change templates are grouped under.
+type StyleGroup string
+
+const (
+	GroupCleanUp  StyleGroup = "Clean Up"
+	GroupLighting StyleGroup = "Lighting & Weather"
+	GroupOutfit   StyleGroup = "Outfit & Setting"
+	GroupPose     StyleGroup = "Pose & Action"
+	GroupReframe  StyleGroup = "Reframe"
+	GroupStyle    StyleGroup = "Style"
+)
+
+func (g StyleGroup) valid() bool {
+	switch g {
+	case "", GroupCleanUp, GroupLighting, GroupOutfit, GroupPose, GroupReframe, GroupStyle:
+		return true
+	}
+	return false
 }
 
 var ErrStyle = errors.New("choose a known Library style")
@@ -35,6 +57,7 @@ func styleOf(e Entry) (Style, bool) {
 		Modifier          bool
 		Enabled           *bool
 		Actions           []string
+		Group             StyleGroup
 	}
 	if json.Unmarshal(e.Data, &data) != nil || data.Instruction == "" || data.Enabled != nil && !*data.Enabled {
 		return Style{}, false
@@ -44,10 +67,11 @@ func styleOf(e Entry) (Style, bool) {
 		name = data.Label
 	}
 	return Style{ID: e.ID, Name: name, Description: e.Description, Kind: data.Kind, Instruction: data.Instruction,
-		Modifier: data.Modifier, Actions: data.Actions}, true
+		Modifier: data.Modifier, Actions: data.Actions, Group: data.Group}, true
 }
 
-// Styles lists the built-in and Library styles of one kind (animate or change) the account may use.
+// Styles lists the built-in and Library styles of one kind (improve, animate or change) the account
+// may use.
 func Styles(ctx context.Context, db *store.Store, a store.Account, kind string) ([]Style, error) {
 	styles := []Style{}
 	for _, style := range systemStyles {
@@ -109,11 +133,12 @@ func (s Style) Allows(action string) bool {
 	return len(s.Actions) == 0 || slices.Contains(s.Actions, action)
 }
 
-// styles lists Animate themes and modifiers (kind animate) or change templates (kind change).
+// styles lists Improve Prompt styles (kind improve), Animate themes and modifiers (kind animate) or
+// change templates (kind change).
 func (l library) styles(w http.ResponseWriter, r *http.Request, a store.Account) {
 	kind := r.PathValue("kind")
-	if kind != "animate" && kind != "change" {
-		plugin.Problem(w, http.StatusNotFound, "Choose animate or change styles")
+	if kind != "improve" && kind != "animate" && kind != "change" {
+		plugin.Problem(w, http.StatusNotFound, "Choose improve, animate or change styles")
 		return
 	}
 	list, err := Styles(r.Context(), l.Store, a, kind)

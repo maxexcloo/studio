@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
@@ -391,5 +392,30 @@ func TestSyncRemapKeepsStudioEdits(t *testing.T) {
 	h.sync()
 	if got := h.next(`SELECT caption||'|'||described FROM media WHERE legacy_key='redescribed'`); got != `A grey hare.|legacy` {
 		t.Fatalf("changed legacy caption: %s", got)
+	}
+}
+
+func TestLegacyChangeStylesTakeTheirGroups(t *testing.T) {
+	source := fstest.MapFS{"prompt-styles.json": {Data: []byte(`{"styles":[
+		{"id":"relight","kind":"change","label":"Relight"},
+		{"id":"undress","kind":"change","label":"Undress","group":"Style"},
+		{"id":"mine","kind":"change","label":"Mine"},
+		{"id":"natural","kind":"improve","label":"Natural"}]}`)}}
+	entries, err := collectionFile(source, "styles", "prompt-styles.json", "styles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, e := range entries {
+		var data struct{ Group string }
+		if err := json.Unmarshal(e.Data, &data); err != nil {
+			t.Fatal(err)
+		}
+		got[e.ID] = data.Group
+	}
+	want := map[string]string{"legacy:change:relight": "Lighting & Weather", "legacy:change:undress": "Style",
+		"legacy:change:mine": "", "legacy:improve:natural": ""}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("legacy change style groups: %v", got)
 	}
 }

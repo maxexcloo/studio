@@ -2270,9 +2270,11 @@ export type ChatAnimateInputInput = { "generationModel": string; "ids": Array<nu
 
 export type ChatAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Array<ChatMotionDraft> | null; };
 
-export type ChatAssistantDraft = { "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "patch"?: Record<string, JSONValue>; "text"?: string; };
+export type ChatAssistantDraft = { "action"?: ChatChangeAction; "ideas"?: Array<ChatPromptIdea>; "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "motion"?: Array<ChatNextStep>; "patch"?: Record<string, JSONValue>; "steps"?: Array<ChatNextStep>; "text"?: string; };
 
-export type ChatAssistantInputInput = { "action": string; "change"?: string; "generationModel"?: string; "issue"?: string; "mode"?: string; "model": string; "prompt"?: string; "settings"?: Record<string, JSONValue> | null; "templateId"?: string; };
+export type ChatAssistantInputInput = { "action": string; "change"?: string; "generationModel"?: string; "issue"?: string; "mediaId"?: number; "mode"?: ChatChangeAction; "model": string; "prompt"?: string; "settings"?: Record<string, JSONValue> | null; "templateId"?: string; };
+
+export type ChatChangeAction = "animate" | "edit" | "recreate";
 
 export type ChatConversation = { "error"?: string; "id": string; "model": string; "status": string; "title": string; "turn"?: string; "updatedAt": number; };
 
@@ -2289,6 +2291,10 @@ export type ChatMessage = { "content"?: string; "id": number; "role": string; "t
 export type ChatMoreInputInput = { "count"?: number; "id": number; "model": string; "scope"?: string; };
 
 export type ChatMotionDraft = { "error"?: string; "id": number; "prompt"?: string; };
+
+export type ChatNextStep = { "brief"?: string; "label": string; "request": string; };
+
+export type ChatPromptIdea = { "brief"?: string; "label": string; "prompt": string; };
 
 export type CivitaiBookmark = { "id": number; "kind": string; "savedAt": number; };
 
@@ -2454,7 +2460,9 @@ export type LibraryMergeEntryInput = { "id": string; "version": number; };
 
 export type LibraryProposal = { "accountId": number; "createdAt": number; "entry": LibraryEntry; "id": string; "status": string; "version": number; };
 
-export type LibraryStyle = { "actions"?: Array<string>; "description": string; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "system"?: boolean; };
+export type LibraryStyle = { "actions"?: Array<string>; "description": string; "group"?: LibraryStyleGroup; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "system"?: boolean; };
+
+export type LibraryStyleGroup = "Clean Up" | "Lighting & Weather" | "Outfit & Setting" | "Pose & Action" | "Reframe" | "Style";
 
 export type McpToken = { "createdAt": number; "id": string; "label": string; };
 

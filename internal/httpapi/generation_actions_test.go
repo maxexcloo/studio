@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -234,4 +236,69 @@ func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
 		`{"name":"Soft Stack","data":{"parts":["loras"],"family":"qwen","loras":[{"name":"a","strength":0.7}]}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", "/api/plugins/library/items/presets/empty",
 		`{"name":"Empty Stack","data":{"parts":["loras"],"family":"qwen","loras":[]}}`, nil, 400).Body.Close()
+}
+
+func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
+	f := actionStudio(t)
+	const assistant = "/api/plugins/chat/assistant"
+	type menuItem struct{ Label, Brief, Prompt, Request string }
+	type draft struct {
+		Text                 string
+		Ideas, Steps, Motion []menuItem
+	}
+	ask := func(body string, status int) draft {
+		t.Helper()
+		return readJSON[draft](t, request(t, f, "POST", assistant, body, nil, status))
+	}
+
+	improve := readJSON[struct{ Items []library.Style }](t, request(t, f, "GET", "/api/plugins/library/styles/improve", "", nil, 200))
+	if len(improve.Items) != 10 || !slices.ContainsFunc(improve.Items, func(s library.Style) bool { return s.ID == "improve:guide" && s.System }) {
+		t.Fatalf("Improve Prompt styles: %+v", improve.Items)
+	}
+	rewrite := func(extra string, status int) draft {
+		return ask(`{"action":"rewrite","model":"fixture-chat","generationModel":"`+radiancefake.ImageModel+`","prompt":"fixture:reply A gum tree, bark peeling."`+extra+`}`, status)
+	}
+	if styled := rewrite(`,"templateId":"improve:enhance"`, 200); styled.Text != "A gum tree, bark peeling." {
+		t.Fatalf("styled rewrite: %+v", styled)
+	}
+	rewrite(`,"templateId":"change:relight"`, 400)
+	rewrite(`,"templateId":"improve:enhance","mode":"edit"`, 400)
+
+	request(t, f, "PUT", "/api/plugins/library/items/styles/odd", `{"name":"Odd","data":{"kind":"change","instruction":"Tilt it.","group":"Odd"}}`, nil, 400).Body.Close()
+	request(t, f, "PUT", "/api/plugins/library/items/styles/tilt", `{"name":"Tilt","data":{"kind":"change","instruction":"Tilt it.","group":"Reframe"}}`, nil, 201).Body.Close()
+	changes := readJSON[struct{ Items []library.Style }](t, request(t, f, "GET", "/api/plugins/library/styles/change", "", nil, 200))
+	groups := map[string]library.StyleGroup{}
+	for _, style := range changes.Items {
+		groups[style.ID] = style.Group
+	}
+	if groups["change:wider"] != library.GroupReframe || groups["tilt"] != library.GroupReframe {
+		t.Fatalf("change template groups: %+v", groups)
+	}
+
+	ideas := ask(`{"action":"ideas","model":"fixture-chat","prompt":`+strconv.Quote(`fixture:reply {"ideas":[{"label":"Dawn Gum","brief":"Mist in the valley","prompt":"a gum tree at dawn"},{"label":"dawn gum!","prompt":"another"},{"label":"No Prompt"}]}`)+`}`, 200)
+	if len(ideas.Ideas) != 1 || ideas.Ideas[0] != (menuItem{Label: "Dawn Gum", Brief: "Mist in the valley", Prompt: "a gum tree at dawn"}) {
+		t.Fatalf("ideas: %+v", ideas)
+	}
+	ask(`{"action":"ideas","model":"fixture-chat","prompt":"a gum tree"}`, 502)
+	suggested := ask(`{"action":"suggest","model":"fixture-chat","prompt":`+strconv.Quote(`fixture:reply {"steps":[{"label":"Golden Hour","brief":"Warm low sun","request":"Light it with low golden sun."},{"label":"Empty"}]}`)+`}`, 200)
+	if len(suggested.Steps) != 1 || suggested.Steps[0].Request != "Light it with low golden sun." {
+		t.Fatalf("suggestions: %+v", suggested)
+	}
+
+	item := generated(t, f, `fixture:reply {"steps":[{"label":"Add Rain","brief":"Wet bark","request":"Add light rain."}],"motion":[{"label":"Leaves Fall","request":"A leaf drifts down and lands."}]}`)
+	next := func(extra string, status int) draft {
+		return ask(fmt.Sprintf(`{"action":"next-steps","model":"fixture-chat","mediaId":%d%s}`, item.ID, extra), status)
+	}
+	if both := next("", 200); len(both.Steps) != 1 || both.Steps[0].Label != "Add Rain" || len(both.Motion) != 1 || both.Motion[0].Request != "A leaf drifts down and lands." {
+		t.Fatalf("next steps: %+v", both)
+	}
+	if edits := next(`,"mode":"edit"`, 200); len(edits.Steps) != 1 || edits.Motion != nil {
+		t.Fatalf("edit next steps: %+v", edits)
+	}
+	next(`,"mode":"animate"`, 400)
+	if _, err := f.db.TrashMedia(t.Context(), 1, item.ID); err != nil {
+		t.Fatal(err)
+	}
+	next("", 404)
+	ask(`{"action":"next-steps","model":"fixture-chat","mediaId":999999}`, 404)
 }

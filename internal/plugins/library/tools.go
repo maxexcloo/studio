@@ -32,7 +32,7 @@ func readAction(actions, about string) string {
 
 func (l library) tools() map[string]plugin.Tool {
 	lookup := func(kinds string) json.RawMessage {
-		return plugin.Schema(`"kind":{"enum":[`+kinds+`],"description":"The collection; styles hold Animate themes and modifiers (data.kind animate) and change templates (data.kind change)."},
+		return plugin.Schema(`"kind":{"enum":[`+kinds+`],"description":"The collection; styles hold Improve Prompt styles (data.kind improve), Animate themes and modifiers (data.kind animate) and change templates (data.kind change, with an optional data.group)."},
 `+queryField+`,
 "id":{"type":"string","description":"Read one record with its version history."}`, `"kind"`)
 	}

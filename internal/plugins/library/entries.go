@@ -172,6 +172,13 @@ func validate(ctx context.Context, db *store.Store, e *Entry) error {
 				return errInvalid
 			}
 		}
+	case "styles":
+		var style struct {
+			Group StyleGroup `json:"group"`
+		}
+		if json.Unmarshal(e.Data, &style) != nil || !style.Group.valid() {
+			return errInvalid
+		}
 	case "guide-bindings":
 		var binding struct {
 			Guide string `json:"guide"`
