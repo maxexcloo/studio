@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 import babel from "@rolldown/plugin-babel";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
@@ -29,7 +30,9 @@ function serviceWorker(): Plugin {
     },
     name: "studio-service-worker",
     async writeBundle(options) {
-      const version = createHash("sha256").update(shell.join("\n")).digest("hex").slice(0, 12);
+      const hash = createHash("sha256").update(shell.join("\n"));
+      for (const file of ["src/pwa/sw.ts", "src/pwa/routing.ts"]) hash.update(readFileSync(file));
+      const version = hash.digest("hex").slice(0, 12);
       await build({
         build: {
           copyPublicDir: false,
