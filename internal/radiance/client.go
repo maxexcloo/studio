@@ -10,13 +10,21 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
 type Client struct {
 	url, key string
 	http     *http.Client
+	// down is set when Radiance could not be reached, so the next answer counts as a reconnect.
+	down        atomic.Bool
+	reconnected func()
 }
+
+// OnReconnect runs f, in its own goroutine, whenever Radiance answers after being unreachable.
+// Set it before the client is used.
+func (c *Client) OnReconnect(f func()) { c.reconnected = f }
 
 func New(origin, key string) *Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
@@ -61,7 +69,13 @@ func (c *Client) request(ctx context.Context, method, path string, payload []byt
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
+		if ctx.Err() == nil {
+			c.down.Store(true)
+		}
 		return nil, err
+	}
+	if c.down.CompareAndSwap(true, false) && c.reconnected != nil {
+		go c.reconnected()
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		defer res.Body.Close()
