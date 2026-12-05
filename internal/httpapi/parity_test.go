@@ -10,6 +10,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -228,4 +229,37 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	if err != nil || len(next) != 1 || next[0].ID == sessions[0].ID {
 		t.Fatal("revoked session stayed active")
 	}
+}
+
+func TestCollectionMembersChangeAtomically(t *testing.T) {
+	fakeFFmpeg(t)
+	f := studio(t, t.TempDir(), "")
+	items := addItems(t, f, []fixtureItem{{kind: "image", prompt: "Gum trees", params: "{}"}, {kind: "image", prompt: "Harbour", params: "{}"}, {kind: "image", prompt: "Foreign", params: "{}"}})
+	other, err := f.db.Account(t.Context(), "second-owner", "Second owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, f, "UPDATE media SET account_id = ? WHERE id = ?", other.ID, items[2])
+	exec(t, f, "INSERT INTO gallery_collections VALUES (?, 'theirs', 'Theirs')", other.ID)
+	c := readJSON[store.Collection](t, request(t, f, "POST", "/api/gallery/collections", `{"name":"Coast"}`, nil, 200))
+	path := "/api/gallery/collections/" + c.ID + "/media"
+	members := func() []int64 { return ids(t, f, "/api/media?collection="+c.ID) }
+	// Two adds in sequence each keep the other's member, and repeating one is harmless.
+	request(t, f, "POST", path, fmt.Sprintf(`{"ids":[%d]}`, items[0]), nil, 200).Body.Close()
+	request(t, f, "POST", path, fmt.Sprintf(`{"ids":[%d]}`, items[1]), nil, 200).Body.Close()
+	if got := readJSON[store.Collection](t, request(t, f, "POST", path, fmt.Sprintf(`{"ids":[%d,%d]}`, items[0], items[1]), nil, 200)); got.Count != 2 || got.Name != "Coast" {
+		t.Fatalf("adds lost or duplicated members: %+v", got)
+	}
+	request(t, f, "POST", path, fmt.Sprintf(`{"ids":[%d]}`, items[2]), nil, 404).Body.Close()
+	request(t, f, "POST", "/api/gallery/collections/theirs/media", fmt.Sprintf(`{"ids":[%d]}`, items[0]), nil, 404).Body.Close()
+	if got := members(); len(got) != 2 {
+		t.Fatalf("foreign media joined the collection: %v", got)
+	}
+	if got := readJSON[store.Collection](t, request(t, f, "DELETE", path, fmt.Sprintf(`{"ids":[%d]}`, items[0]), nil, 200)); got.Count != 1 {
+		t.Fatalf("remove left the member: %+v", got)
+	}
+	if got := members(); !slices.Equal(got, items[1:2]) {
+		t.Fatalf("remove touched other members: %v", got)
+	}
+	request(t, f, "DELETE", "/api/gallery/collections/theirs/media", fmt.Sprintf(`{"ids":[%d]}`, items[2]), nil, 404).Body.Close()
 }
