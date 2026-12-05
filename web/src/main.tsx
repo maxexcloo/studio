@@ -1,6 +1,5 @@
 import { createRoot } from "react-dom/client";
 
-import { pageLifecycle } from "./platform/network.ts";
 import { catalogue } from "./plugins/catalogue.ts";
 import { loadRegistry } from "./plugins/registry.ts";
 import { StudioProvider } from "./provider.tsx";
@@ -11,11 +10,7 @@ import { createQueryClient, startSync } from "./sync.ts";
 const enabledPlugins: string[] = [];
 
 const client = createQueryClient();
-const sync = startSync(client, {
-  fetch: (input, init) => fetch(input, init),
-  lifecycle: pageLifecycle,
-  origin: "",
-});
+const sync = startSync(client);
 void loadRegistry(catalogue, enabledPlugins).then(sync.setRegistry);
 void registerServiceWorker();
 

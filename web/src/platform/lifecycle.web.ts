@@ -1,9 +1,7 @@
-import { useSyncExternalStore } from "react";
-
 import type { Lifecycle } from "../events/stream.ts";
 
 /** The page's network and visibility, which decide whether the event stream stays open. */
-export const pageLifecycle: Lifecycle = {
+export const lifecycle: Lifecycle = {
   online: () => navigator.onLine,
   subscribe(change) {
     window.addEventListener("online", change);
@@ -17,7 +15,3 @@ export const pageLifecycle: Lifecycle = {
   },
   visible: () => document.visibilityState === "visible",
 };
-
-export function useOnline() {
-  return useSyncExternalStore(pageLifecycle.subscribe, pageLifecycle.online, () => true);
-}
