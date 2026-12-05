@@ -71,7 +71,7 @@ func TestBackgroundSendsOneRequestAtATime(t *testing.T) {
 	var workers sync.WaitGroup
 	for i := range 6 {
 		workers.Go(func() {
-			if err := b.Do(t.Context(), Work(i%2), embed(client)); err != nil {
+			if err := b.Do(t.Context(), Work(i%2), radiancefake.EmbedModel, embed(client)); err != nil {
 				t.Error(err)
 			}
 		})
@@ -82,24 +82,28 @@ func TestBackgroundSendsOneRequestAtATime(t *testing.T) {
 	}
 }
 
-func TestBackgroundWaitsForAnIdleFleet(t *testing.T) {
+func TestBackgroundWaitsOnlyForItsModel(t *testing.T) {
 	fleet := &radiancefake.Fleet{}
 	b, client := fastBackground(t, fleet)
+	// Another client's request waits for room a video model never finds; embeddings go anyway.
+	if err := b.Do(t.Context(), Embedding, radiancefake.EmbedModel, embed(client)); err != nil {
+		t.Fatal(err)
+	}
 	fleet.Busy(1, 0)
 	vision := make(chan error, 1)
-	go func() { vision <- b.Do(t.Context(), Vision, embed(client)) }()
+	go func() { vision <- b.Do(t.Context(), Vision, radiancefake.ChatModel, embed(client)) }()
 	// A request running elsewhere holds vision work but not embeddings.
-	if err := b.Do(t.Context(), Embedding, embed(client)); err != nil {
+	if err := b.Do(t.Context(), Embedding, radiancefake.EmbedModel, embed(client)); err != nil {
 		t.Fatal(err)
 	}
 	fleet.Busy(0, 2)
 	waited, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
-	// Requests waiting for a model hold all of it.
-	if err := b.Do(waited, Embedding, embed(client)); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("embedded beside a waiting request: %v", err)
+	// Requests waiting for a model hold its own work.
+	if err := b.Do(waited, Embedding, radiancefake.ChatModel, embed(client)); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("joined a model's waiting requests: %v", err)
 	}
-	if served, _ := fleet.Served(); served != 1 {
+	if served, _ := fleet.Served(); served != 2 {
 		t.Fatalf("vision work ran on a busy fleet: %d served", served)
 	}
 	fleet.Busy(0, 0)
@@ -112,39 +116,42 @@ func TestBackgroundBacksOffWhileRadianceIsFull(t *testing.T) {
 	fleet := &radiancefake.Fleet{}
 	b, client := fastBackground(t, fleet)
 	fleet.Full(true, 7)
-	err := b.Do(t.Context(), Embedding, embed(client))
+	err := b.Do(t.Context(), Embedding, radiancefake.EmbedModel, embed(client))
 	var response *HTTPError
 	if !errors.As(err, &response) || !Busy(err) || response.RetryAfter != 7*time.Second {
 		t.Fatalf("admission refusal: %v", err)
 	}
-	if wait := b.wait(Embedding); wait < 6*time.Second {
+	if wait, _ := b.wait(Embedding); wait < 6*time.Second {
 		t.Fatalf("Retry-After ignored: next request in %v", wait)
 	}
 	fleet.Full(true, 0)
 	b.until = time.Time{}
 	for range 3 {
-		b.Do(t.Context(), Embedding, embed(client))
+		b.Do(t.Context(), Embedding, radiancefake.EmbedModel, embed(client))
 	}
 	if b.backoff.step != b.backoff.Max {
 		t.Fatalf("backoff at %v after four refusals, want the cap", b.backoff.step)
 	}
 	fleet.Full(false, 0)
-	if err := b.Do(t.Context(), Embedding, embed(client)); err != nil || b.backoff.step != 0 {
+	if err := b.Do(t.Context(), Embedding, radiancefake.EmbedModel, embed(client)); err != nil || b.backoff.step != 0 {
 		t.Fatalf("an answer did not end the backoff: %v %v", err, b.backoff.step)
 	}
 }
 
 func TestBackgroundKeepsWindowAndRateWithoutTheFleet(t *testing.T) {
-	b := NewBackground(func(context.Context) (Load, error) { return Load{}, errors.New("403") }, Window{From: time.Hour, To: 2 * time.Hour, Location: time.UTC}, 6)
+	b := NewBackground(func(context.Context) ([]FleetModel, error) { return nil, errors.New("403") }, Window{From: time.Hour, To: 2 * time.Hour, Location: time.UTC}, 6)
 	b.now = func() time.Time { return time.Date(2026, 12, 6, 0, 30, 0, 0, time.UTC) }
-	if b.wait(Vision) == 0 || b.wait(Embedding) != 0 {
-		t.Fatal("the window should hold vision work only")
+	if wait, _ := b.wait(Vision); wait == 0 {
+		t.Fatal("the window should hold vision work")
 	}
-	if err := b.Do(t.Context(), Embedding, func(context.Context) error { return nil }); err != nil {
+	if wait, _ := b.wait(Embedding); wait != 0 {
+		t.Fatal("the window should hold only vision work")
+	}
+	if err := b.Do(t.Context(), Embedding, radiancefake.EmbedModel, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	// An unreadable fleet cuts the rate to a quarter: 6 a minute becomes one every 40 seconds.
-	if wait := b.wait(Embedding); wait != 40*time.Second {
+	if wait, _ := b.wait(Embedding); wait != 40*time.Second {
 		t.Fatalf("next request in %v", wait)
 	}
 }

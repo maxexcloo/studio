@@ -1,8 +1,10 @@
 package radiance
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"net/url"
@@ -76,11 +78,11 @@ func (w Window) open(now time.Time) bool {
 }
 
 // Background paces Studio's background AI work so it yields to people on a shared Radiance: one
-// request at a time, only while the fleet has nothing waiting (vision also only while nothing
-// runs, and inside the window), at most the rate cap, and backing off while Radiance is busy.
+// request at a time, only while nothing waits for its model (vision also only while no model runs
+// anything, and inside the window), at most the rate cap, and backing off while Radiance is busy.
 // When the fleet can't be read, it keeps to a quarter of the rate cap instead.
 type Background struct {
-	load    func(context.Context) (Load, error)
+	load    func(context.Context) ([]FleetModel, error)
 	window  Window
 	spacing time.Duration
 	backoff Backoff
@@ -93,33 +95,39 @@ type Background struct {
 	last  time.Time
 	until time.Time
 	blind bool
+	// held is why each model's background work last waited, until it goes again.
+	held map[string]string
 }
 
-func NewBackground(load func(context.Context) (Load, error), window Window, perMinute int) *Background {
+func NewBackground(load func(context.Context) ([]FleetModel, error), window Window, perMinute int) *Background {
 	return &Background{
 		load: load, window: window, spacing: time.Minute / time.Duration(perMinute),
 		backoff: Backoff{Min: 20 * time.Second, Max: 5 * time.Minute, jitter: rand.Float64},
-		poll:    30 * time.Second, now: time.Now, turn: make(chan struct{}, 1),
+		poll:    30 * time.Second, now: time.Now, turn: make(chan struct{}, 1), held: map[string]string{},
 	}
 }
 
-// Do runs call, one Radiance request of background work, once it may go. It returns call's error,
-// or ctx's while waiting.
-func (b *Background) Do(ctx context.Context, work Work, call func(context.Context) error) error {
+// Do runs call, one Radiance request of background work for model, once it may go. It returns
+// call's error, or ctx's while waiting. It holds the turn while it reads the fleet, so the fleet
+// never shows its own requests, but not while it waits.
+func (b *Background) Do(ctx context.Context, work Work, model string, call func(context.Context) error) error {
 	for {
 		select {
 		case b.turn <- struct{}{}:
 		case <-ctx.Done():
 			return ctx.Err()
 		}
-		wait := b.wait(work)
+		wait, why := b.wait(work)
 		if wait == 0 {
-			wait = b.check(ctx, work)
+			wait, why = b.check(ctx, work, model)
 		}
 		if wait == 0 {
 			break
 		}
 		<-b.turn
+		if why != "" {
+			b.hold(model, why)
+		}
 		timer := time.NewTimer(min(wait, b.poll))
 		select {
 		case <-ctx.Done():
@@ -129,13 +137,29 @@ func (b *Background) Do(ctx context.Context, work Work, call func(context.Contex
 		}
 	}
 	defer func() { <-b.turn }()
+	b.hold(model, "")
 	err := call(ctx)
 	b.finish(err)
 	return err
 }
 
-// wait is how long work has to wait before it may ask the fleet.
-func (b *Background) wait(work Work) time.Duration {
+// hold logs why model's background work waits, or that it goes again, once each time it changes.
+func (b *Background) hold(model, why string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.held[model] == why {
+		return
+	}
+	b.held[model] = why
+	if why == "" {
+		slog.Info("Background AI work goes", "model", model)
+	} else {
+		slog.Info("Background AI work waits", "model", model, "reason", why)
+	}
+}
+
+// wait is how long work has to wait before it may ask the fleet, and why when it is not pacing.
+func (b *Background) wait(work Work) (time.Duration, string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := b.now()
@@ -145,14 +169,16 @@ func (b *Background) wait(work Work) time.Duration {
 	}
 	wait := max(b.until.Sub(now), b.last.Add(spacing).Sub(now), 0)
 	if work == Vision && !b.window.open(now) {
-		wait = max(wait, b.poll)
+		return max(wait, b.poll), "outside the window"
 	}
-	return wait
+	return wait, ""
 }
 
-// check asks the fleet whether work may go now, returning how long to wait if not.
-func (b *Background) check(ctx context.Context, work Work) time.Duration {
-	load, err := b.load(ctx)
+// check asks the fleet whether work for model may go now, returning how long to wait if not and why.
+// Only requests waiting for model itself hold it: another model's waiters may wait for room that
+// never comes.
+func (b *Background) check(ctx context.Context, work Work, model string) (time.Duration, string) {
+	models, err := b.load(ctx)
 	b.mu.Lock()
 	switch {
 	case err != nil && ctx.Err() == nil && !b.blind:
@@ -165,13 +191,20 @@ func (b *Background) check(ctx context.Context, work Work) time.Duration {
 	b.mu.Unlock()
 	switch {
 	case ctx.Err() != nil:
-		return b.poll
+		return b.poll, ""
 	case err != nil:
 		return b.wait(work)
-	case load.Waiting > 0 || work == Vision && load.InFlight > 0:
-		return b.poll
 	}
-	return 0
+	for _, m := range models {
+		switch {
+		case m.Adapter:
+		case m.ID == model && m.Waiting > 0:
+			return b.poll, fmt.Sprintf("%d requests wait for %s, %s", m.Waiting, m.ID, cmp.Or(m.WaitingFor, m.State))
+		case work == Vision && m.InFlight > 0:
+			return b.poll, m.ID + " is running"
+		}
+	}
+	return 0, ""
 }
 
 func (b *Background) finish(err error) {

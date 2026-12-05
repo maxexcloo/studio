@@ -182,7 +182,7 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 		prompt += "\nThe prompt it was made from, as context only: " + truncate(item.Prompt, 1000)
 	}
 	var reply string
-	err = s.background.Do(ctx, radiance.Vision, func(ctx context.Context) (err error) {
+	err = s.background.Do(ctx, radiance.Vision, s.vision, func(ctx context.Context) (err error) {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 		reply, err = s.radiance.VisionReply(ctx, s.vision, prompt, []string{image}, 400)
@@ -244,7 +244,7 @@ func (s *Service) embed(ctx context.Context, items []store.Media) error {
 		return nil
 	}
 	var vectors [][]float64
-	err := s.background.Do(ctx, radiance.Embedding, func(ctx context.Context) (err error) {
+	err := s.background.Do(ctx, radiance.Embedding, s.embedding, func(ctx context.Context) (err error) {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 		vectors, err = s.radiance.EmbedImages(ctx, s.embedding, images)
