@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -283,6 +284,12 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	request(t, f, "GET", fmt.Sprintf("/api/media?similar=%d&strictness=exact", items[0]), "", nil, 400).Body.Close()
 	request(t, f, "GET", "/api/media?similar=999", "", nil, 404).Body.Close()
 
+	// Administrators hear what the pass has left once it stops.
+	until(t, events, func(ev event) bool {
+		var status gallery.Status
+		return ev.kind == "descriptions.progress" && json.Unmarshal(ev.data, &status) == nil &&
+			status.DescriptionStatus.Captions.Missing == 1 && status.DescriptionStatus.Vectors.Missing == 1
+	})
 	// The unreadable image waits alone; the rest were read beside it.
 	status := readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200))
 	if !status.Captions || !status.Vectors || status.DescriptionStatus.Captions.Missing != 1 || status.DescriptionStatus.Vectors.Missing != 1 || status.DescriptionStatus.Vectors.All != 4 {
