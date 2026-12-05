@@ -2318,7 +2318,7 @@ export type DreamBrief = { "avoid"?: string; "description": string; "loras"?: Ar
 
 export type DreamBriefInput = { "avoid"?: string; "description": string; "loras"?: Array<string> | null; "styles"?: string; };
 
-export type DreamCard = { "choices": Array<DreamMemberState> | null; "createdAt": number; "error"?: string; "format": string; "id": number; "inputs": JSONValue; "jobs": Array<DreamCardJob> | null; "kind": string; "members": number; "notes"?: string; "parentCardId"?: number; "passReason"?: string; "projectId"?: number; "prompt": string; "provider": string; "question"?: string; "reason": string; "reviewNote"?: string; "reviewScore"?: number; "source": string; "sourceId"?: number; "status": string; "verdict"?: string; };
+export type DreamCard = { "choices": Array<DreamMemberState> | null; "createdAt": number; "error"?: string; "format": string; "id": number; "inputs": JSONValue; "jobs": Array<DreamCardJob> | null; "kind": string; "members": number; "notes"?: string; "parentCardId"?: number; "passReason"?: string; "projectId"?: number; "prompt": string; "provider": StoreBackend; "question"?: string; "reason": string; "reviewNote"?: string; "reviewScore"?: number; "source": string; "sourceId"?: number; "status": string; "verdict"?: string; };
 
 export type DreamCardJob = { "id": number; "label"?: string; "mediaIds": Array<number> | null; "model": string; "progress": number; "status": string; };
 
@@ -2460,6 +2460,8 @@ export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null;
 
 export type StoreAdminState = { "accounts": Array<StoreAdminAccount> | null; "defaultGroup": string; "groups": Array<StoreGroup> | null; "restrictedModels": Array<string> | null; };
 
+export type StoreBackend = "cloud" | "radiance";
+
 export type StoreCollection = { "count": number; "id": string; "name": string; };
 
 export type StoreDescriptionCounts = { "all": number; "missing": number; "outdated": number; };
@@ -2518,9 +2520,9 @@ export type StoreUsageTotal = { "action": string; "count": number; "outcome": st
 
 export type StoreView = { "count": number; "filters": JSONValue; "id": string; "name": string; };
 
-export type StoreWorkDefaults = { "dreamImageBackend": string; "dreamVideoBackend": string; "editModel": string; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
+export type StoreWorkDefaults = { "dreamImageBackend": StoreBackend; "dreamVideoBackend": StoreBackend; "editModel": string; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
 
-export type StoreWorkDefaultsInput = { "dreamImageBackend": string; "dreamVideoBackend": string; "editModel": string; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
+export type StoreWorkDefaultsInput = { "dreamImageBackend": StoreBackend; "dreamVideoBackend": StoreBackend; "editModel": string; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
 
 export type StudioRPCRequest = { "id"?: string | number | null; "jsonrpc": "2.0"; "method": string; "params"?: JSONValue; };
 

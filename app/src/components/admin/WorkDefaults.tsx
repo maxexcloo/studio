@@ -12,6 +12,7 @@ import type { Field, Option } from "@/ui/types";
 
 type Card = { capabilities?: { chat?: boolean; image_edit?: boolean }; parent?: string };
 type ModelKind = "edit" | "image" | "text" | "video";
+type Backend = NonNullable<Work["dreamImageBackend"]>;
 
 const KINDS: [ModelKind, keyof Work, string][] = [
   ["image", "imageModel", "Images"],
@@ -21,7 +22,7 @@ const KINDS: [ModelKind, keyof Work, string][] = [
 ];
 
 const BACKENDS: Option[] = [
-  { label: "Radiance", value: "local" },
+  { label: "Radiance", value: "radiance" },
   { label: "Cloud", value: "cloud" },
 ];
 
@@ -96,7 +97,8 @@ export default function WorkDefaults() {
                     id: "dream-image",
                     kind: "choice" as const,
                     label: "Images",
-                    onChange: (dreamImageBackend: string) => change({ dreamImageBackend }),
+                    onChange: (backend: string) =>
+                      change({ dreamImageBackend: backend as Backend }),
                     options: BACKENDS,
                     style: "segmented" as const,
                     value: work.dreamImageBackend,
@@ -105,7 +107,8 @@ export default function WorkDefaults() {
                     id: "dream-video",
                     kind: "choice" as const,
                     label: "Videos",
-                    onChange: (dreamVideoBackend: string) => change({ dreamVideoBackend }),
+                    onChange: (backend: string) =>
+                      change({ dreamVideoBackend: backend as Backend }),
                     options: BACKENDS,
                     style: "segmented" as const,
                     value: work.dreamVideoBackend,
