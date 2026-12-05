@@ -14,6 +14,7 @@ import {
   usePrompts,
   useReferences,
 } from "@/data/compose";
+import { useLoraCatalogue, useLoraRatings } from "@/data/loras";
 import { useCloudUsage, useProfiles } from "@/data/models";
 import {
   clearPrompt,
@@ -34,13 +35,13 @@ import { useAssistant } from "./assistant";
 import {
   countActions,
   countLabel,
-  loraActions,
   modelActions,
   referenceActions,
   sizeActions,
   sizeChipLabel,
 } from "./chips";
 import { characterActions, ideaActions, useIdeaTools, usePeople, useSuggestions } from "./ideas";
+import { loraActions } from "./loras";
 import { composerSections } from "./options";
 
 export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void }) {
@@ -49,7 +50,9 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
   const profile = profileFor(state, profiles);
   const access = useAccess();
   const cloudUsage = useCloudUsage(access.cloud);
-  const loras = useLoras(profile?.id);
+  const loras = useLoras(profile?.cloud ? undefined : profile?.id);
+  const catalogue = useLoraCatalogue();
+  const ratings = useLoraRatings();
   const references = useReferences();
   const gallery = useMediaList({ kind: "image" }).items;
   const prompts = usePrompts();
@@ -115,9 +118,10 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
       )}
       {loras.length > 0 && (
         <Menu
-          actions={loraActions(state, loras)}
+          actions={loraActions(state, profile, loras, catalogue, ratings)}
           icon="lora"
           label={chosenLoras ? `${chosenLoras} LoRAs` : "LoRAs"}
+          searchable
           variant="chip"
         />
       )}

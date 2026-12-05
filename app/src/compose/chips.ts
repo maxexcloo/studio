@@ -10,7 +10,6 @@ import {
   removeReference,
   setModel,
   setSettings,
-  toggleLora,
   valueOf,
 } from "@/state/compose";
 import type { Action } from "@/ui/types";
@@ -145,14 +144,3 @@ export function referenceActions(
     })),
   ];
 }
-
-/** The model's LoRAs, checked when on; choosing one again removes it. */
-export const loraActions = (state: Compose, loras: string[]): Action[] => {
-  const on = (state.settings.loras ?? []).map((lora) => lora.name);
-  return loras.map((name) => ({
-    key: name,
-    onPress: () => toggleLora(name),
-    selected: on.includes(name),
-    title: name,
-  }));
-};
