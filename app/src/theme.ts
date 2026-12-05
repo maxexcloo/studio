@@ -16,6 +16,9 @@ export const stage = {
   text: "#FFFFFF",
 };
 
+/** Labels over media in both schemes: white on black at 72% (DESIGN.md media badge). */
+export const mediaBadge = { fill: "rgba(0,0,0,0.72)", text: "#FFFFFF" };
+
 /** Comfortable reading width for feeds and chats on wide screens. */
 export const columnWidth = 760;
 

@@ -137,3 +137,18 @@ export type PromptBarProps = {
   tools?: MenuProps;
   value: string;
 };
+
+/** One image of a split comparison: a Studio path or URL, and its corner label. */
+export type SplitSide = { label: string; src: string };
+
+/**
+ * Two images over one another, split by a divider dragged across them (pointer or the arrow keys
+ * on the web). The left image shows left of the divider; each side has a corner label.
+ */
+export type SplitCompareProps = {
+  left: SplitSide;
+  /** Where the divider starts, from 0 (left edge) to 1 (right edge); 0.5 when unset. */
+  position?: number;
+  right: SplitSide;
+  style?: StyleProp<ViewStyle>;
+};
