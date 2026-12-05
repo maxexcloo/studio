@@ -173,9 +173,18 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
 
 /**
  * Facet counts, timelines and each account's gallery size summarise the whole gallery, so any
- * media change rereads them.
+ * media change rereads them, once per burst of changes.
  */
 function refreshSummaries(client: QueryClient) {
-  for (const queryKey of [keys.facetLists, keys.timelines, settingsKeys.owners])
-    void client.invalidateQueries({ queryKey });
+  clearTimeout(summaryRefreshes.get(client));
+  summaryRefreshes.set(
+    client,
+    setTimeout(() => {
+      summaryRefreshes.delete(client);
+      for (const queryKey of [keys.facetLists, keys.timelines, settingsKeys.owners])
+        void client.invalidateQueries({ queryKey });
+    }, 500),
+  );
 }
+
+const summaryRefreshes = new WeakMap<QueryClient, ReturnType<typeof setTimeout>>();
