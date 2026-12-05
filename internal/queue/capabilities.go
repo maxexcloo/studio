@@ -28,8 +28,9 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 	case m.Capabilities.Image:
 		return Capabilities{Kind: "image"}
 	case m.Capabilities.Video:
-		// Studio sends a video at most one reference image. Radiance advertises a soundtrack
-		// schedule shift only for a model that makes sound.
+		// References is the composer's one first frame, for a model whose card counts reference
+		// images; no card states whether a model starts from a picture otherwise. Radiance
+		// advertises a soundtrack schedule shift only for a model that makes sound.
 		return Capabilities{Kind: "video", References: min(m.Capabilities.VideoMaxRefs, 1), PromptTokens: m.Capabilities.VideoMaxText,
 			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil}
 	case m.Capabilities.Chat:

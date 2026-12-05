@@ -1,11 +1,20 @@
 package radiance
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"maps"
+	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"net/url"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -19,12 +28,72 @@ type Video struct {
 	Seed     *uint64 `json:"seed"`
 }
 
-func (c *Client) StartVideo(ctx context.Context, request []byte) (Video, error) {
+// StartVideo queues a video. Radiance reads keyframes and reference media only as file parts, so
+// a request carrying them (FilePart, as data URLs) goes as a multipart form and any other as JSON.
+func (c *Client) StartVideo(ctx context.Context, request map[string]json.RawMessage) (Video, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	var v Video
-	err := c.json(ctx, http.MethodPost, "/v1/videos", request, &v)
-	return v, err
+	if !slices.ContainsFunc(slices.Collect(maps.Keys(request)), FilePart) {
+		payload, err := json.Marshal(request)
+		if err != nil {
+			return v, err
+		}
+		return v, c.json(ctx, http.MethodPost, "/v1/videos", payload, &v)
+	}
+	payload, contentType, err := videoForm(request)
+	if err != nil {
+		return v, err
+	}
+	body, err := c.send(ctx, http.MethodPost, "/v1/videos", contentType, payload)
+	return v, decodeBody(body, err, &v)
+}
+
+// FilePart reports whether a video request field is one Radiance reads only as a file part.
+func FilePart(field string) bool {
+	return field == "first_frame" || field == "last_frame" || strings.HasPrefix(field, "ref_image_")
+}
+
+// videoForm encodes a video request as a multipart form: file parts from their data URLs and the
+// other fields as text, JSON values other than strings as their JSON.
+func videoForm(request map[string]json.RawMessage) ([]byte, string, error) {
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	for _, field := range slices.Sorted(maps.Keys(request)) {
+		raw := request[field]
+		if string(raw) == "null" {
+			continue
+		}
+		var text string
+		if json.Unmarshal(raw, &text) != nil {
+			text = string(raw)
+		}
+		if !FilePart(field) {
+			if err := form.WriteField(field, text); err != nil {
+				return nil, "", err
+			}
+			continue
+		}
+		mime, data, ok := strings.Cut(strings.TrimPrefix(text, "data:"), ";base64,")
+		decoded, err := base64.StdEncoding.DecodeString(data)
+		if !strings.HasPrefix(text, "data:") || !ok || err != nil {
+			return nil, "", fmt.Errorf("the %s reference is not a base64 data URL", field)
+		}
+		header := textproto.MIMEHeader{}
+		header.Set("Content-Disposition", multipart.FileContentDisposition(field, field))
+		header.Set("Content-Type", mime)
+		part, err := form.CreatePart(header)
+		if err == nil {
+			_, err = part.Write(decoded)
+		}
+		if err != nil {
+			return nil, "", err
+		}
+	}
+	if err := form.Close(); err != nil {
+		return nil, "", err
+	}
+	return body.Bytes(), form.FormDataContentType(), nil
 }
 
 func (c *Client) Video(ctx context.Context, id string) (Video, error) {

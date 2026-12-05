@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -32,7 +33,7 @@ func TestFakeRadianceMediaProtocol(t *testing.T) {
 			Capabilities map[string]any
 		}
 	}
-	if err := json.Unmarshal(catalogue, &models); err != nil || len(models.Data) != 5 || models.Data[3].Capabilities["embedding"] != true {
+	if err := json.Unmarshal(catalogue, &models); err != nil || len(models.Data) != 6 || models.Data[4].Capabilities["embedding"] != true {
 		t.Fatalf("catalogue: %s %v", catalogue, err)
 	}
 	for _, route := range []struct{ path, prefix string }{{"generations", "image_generation"}, {"edits", "image_edit"}} {
@@ -58,7 +59,12 @@ func TestFakeRadianceMediaProtocol(t *testing.T) {
 		}
 	}
 
-	video, err := client.StartVideo(ctx, fmt.Appendf(nil, `{"model":%q}`, radiancefake.VideoModel))
+	var refused *radiance.HTTPError
+	if _, err := client.StartVideo(ctx, map[string]json.RawMessage{"model": json.RawMessage(strconv.Quote(radiancefake.FramesVideoModel)),
+		"input_reference": json.RawMessage(`"data:image/png;base64,AA=="`)}); !errors.As(err, &refused) || refused.Status != http.StatusBadRequest {
+		t.Fatalf("a model that reads file parts took JSON input_reference: %v", err)
+	}
+	video, err := client.StartVideo(ctx, map[string]json.RawMessage{"model": json.RawMessage(strconv.Quote(radiancefake.VideoModel))})
 	if err != nil || video.Status != "queued" {
 		t.Fatalf("video: %+v %v", video, err)
 	}

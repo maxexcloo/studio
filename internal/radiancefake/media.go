@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -99,29 +101,53 @@ type video struct {
 	fail     bool
 }
 
+// start takes a video request as JSON or as a multipart form, refusing references as Radiance
+// does: input_reference on a model that reads file parts, keyframes and reference images on one
+// that does not, and reference images without task ref2va or with keyframes.
 func (v *videoJobs) start(w http.ResponseWriter, r *http.Request) {
-	var input struct {
-		Model  string `json:"model"`
-		Prompt string `json:"prompt"`
-		Seed   uint64 `json:"seed"`
-	}
-	if !decode(w, r, &input) {
+	fields := map[string]any{}
+	parts := map[string]bool{}
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		if err := r.ParseMultipartForm(32 << 20); err != nil {
+			problem(w, http.StatusBadRequest, "expected a multipart form")
+			return
+		}
+		for name, values := range r.MultipartForm.Value {
+			fields[name] = values[0]
+		}
+		for name := range r.MultipartForm.File {
+			parts[name] = true
+		}
+	} else if !decode(w, r, &fields) {
 		return
 	}
-	if input.Model != VideoModel {
+	model, _ := fields["model"].(string)
+	prompt, _ := fields["prompt"].(string)
+	seed, _ := strconv.ParseUint(fmt.Sprint(fields["seed"]), 10, 64)
+	frames, references := parts["first_frame"] || parts["last_frame"], parts["ref_image_1"]
+	switch {
+	case model != VideoModel && model != FramesVideoModel:
 		problem(w, http.StatusNotFound, "unknown video model")
-		return
+	case model == FramesVideoModel && (fields["input_reference"] != nil || parts["input_reference"]):
+		problem(w, http.StatusBadRequest, "this server reads reference media as ref_image_N file parts")
+	case model == VideoModel && len(parts) > 0 && !parts["input_reference"]:
+		problem(w, http.StatusBadRequest, "this model has no video encoder, so it cannot pin a keyframe")
+	case references && fields["task"] != "ref2va":
+		problem(w, http.StatusBadRequest, "reference files are given: send them with task ref2va, or send none")
+	case references && frames:
+		problem(w, http.StatusBadRequest, "give first_frame/last_frame or the ref_* parts, not both")
+	default:
+		v.mu.Lock()
+		v.next++
+		job := video{
+			ID:     fmt.Sprintf("video_fixture_%d", v.next),
+			Object: "video", Model: model, Status: "queued", Seconds: "1",
+			Size: "32x18", Seed: seed, order: v.next, fail: prompt == "fixture:fail",
+		}
+		v.jobs[job.ID] = job
+		v.mu.Unlock()
+		respond(w, http.StatusOK, job)
 	}
-	v.mu.Lock()
-	v.next++
-	job := video{
-		ID:     fmt.Sprintf("video_fixture_%d", v.next),
-		Object: "video", Model: VideoModel, Status: "queued", Seconds: "1",
-		Size: "32x18", Seed: input.Seed, order: v.next, fail: input.Prompt == "fixture:fail",
-	}
-	v.jobs[job.ID] = job
-	v.mu.Unlock()
-	respond(w, http.StatusOK, job)
 }
 
 func (v *videoJobs) list(w http.ResponseWriter, _ *http.Request) {

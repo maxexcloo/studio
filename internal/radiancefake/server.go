@@ -13,9 +13,12 @@ import (
 
 const (
 	ImageModel = "fixture-image"
+	// VideoModel starts from a picture, as JSON input_reference, like LTX-2.
 	VideoModel = "fixture-video"
-	ChatModel  = "fixture-chat"
-	EmbedModel = "fixture-embed"
+	// FramesVideoModel reads keyframes and reference images only as file parts, like MiniMax H3.
+	FramesVideoModel = "fixture-video-frames"
+	ChatModel        = "fixture-chat"
+	EmbedModel       = "fixture-embed"
 	// ColdModel is listed cold, so its card carries no capabilities.
 	ColdModel = "fixture-cold"
 	Adapter   = "fixture-adapter"
@@ -71,7 +74,8 @@ type card struct {
 
 var models = []card{
 	{ImageModel, "model", "resident", map[string]any{"image_generation": true, "image_edit": true}},
-	{VideoModel, "model", "resident", map[string]any{"video_generation": true, "video_max_ref_images": 1, "video_max_text": 512, "video_samplers": []string{"euler", "res_multistep"}, "video_audio_shift": 5}},
+	{VideoModel, "model", "resident", map[string]any{"video_generation": true, "video_max_ref_images": 0, "video_max_text": 512, "video_samplers": []string{"euler", "res_multistep"}, "video_audio_shift": 5}},
+	{FramesVideoModel, "model", "resident", map[string]any{"video_generation": true, "video_max_ref_images": 2, "video_max_text": 512}},
 	{ChatModel, "model", "resident", map[string]any{"chat": true, "tools": true, "image": true}},
 	{EmbedModel, "model", "resident", map[string]any{"embedding": true}},
 	{ColdModel, "model", "cold", nil},
