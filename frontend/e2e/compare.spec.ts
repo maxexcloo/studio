@@ -1,11 +1,6 @@
-import { randomUUID } from "node:crypto";
-
 import type { APIRequestContext, Page } from "@playwright/test";
 
-import { expect, generate, test, upload } from "./fixtures";
-
-const unique = (words: string) => `${words} ${randomUUID().slice(0, 8)}`;
-const phone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
+import { expect, generate, isPhone, test, unique, upload } from "./fixtures";
 
 type Comparison = { id: number; rating: string; winnerId?: number };
 
@@ -57,7 +52,7 @@ test("Number keys pick the winner, which likes it, and again clears it", async (
   await page.goto(`/compare/${id}`);
   // Phones scroll through the sides; desktop shows them side by side.
   await expect(
-    page.getByRole("radio", { name: phone(page) ? "Scroll" : "Side by Side", exact: true }),
+    page.getByRole("radio", { name: isPhone(page) ? "Scroll" : "Side by Side", exact: true }),
   ).toBeChecked();
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   await page.keyboard.press("2");

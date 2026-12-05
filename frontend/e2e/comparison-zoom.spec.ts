@@ -1,12 +1,10 @@
-import { randomUUID } from "node:crypto";
-
-import { expect, test, upload } from "./fixtures";
+import { expect, test, unique, upload } from "./fixtures";
 
 test("Split's zoom keeps both layers aligned while panning and using its keyboard slider", async ({
   page,
   request,
 }, testInfo) => {
-  const title = `Portrait Pair ${randomUUID().slice(0, 8)}`;
+  const title = unique("Portrait Pair");
   const mediaIds = [
     await upload(request, "Portrait A.png", [190, 90, 40]),
     await upload(request, "Portrait B.png", [40, 90, 190]),
