@@ -171,12 +171,13 @@ export function Spaces({ spaces: all }: SpacesProps) {
           <Stack.Toolbar.Spacer />
           <Stack.Toolbar.Button disabled>{`${bar.selection.count} Selected`}</Stack.Toolbar.Button>
           <Stack.Toolbar.Spacer />
+          {/* A menu stays open with nothing selected, so Select All works; its items decide. */}
           {bar.selection.actions.map((action) =>
             action.menu ? (
               <Stack.Toolbar.Menu
                 key={action.key}
                 accessibilityLabel={action.title}
-                disabled={bar.selection?.count === 0}
+                disabled={action.disabled}
                 icon={symbols[action.icon ?? "more"]}
               >
                 <ToolbarItems actions={action.menu} />
@@ -185,7 +186,7 @@ export function Spaces({ spaces: all }: SpacesProps) {
               <Stack.Toolbar.Button
                 key={action.key}
                 accessibilityLabel={action.title}
-                disabled={bar.selection?.count === 0}
+                disabled={action.disabled ?? bar.selection?.count === 0}
                 icon={action.icon && symbols[action.icon]}
                 onPress={action.onPress}
                 tintColor={action.destructive ? colours.danger : undefined}

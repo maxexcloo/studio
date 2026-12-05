@@ -211,6 +211,10 @@ export type ToolbarProps = {
   segmented?: SegmentedProps;
   /** Actions after the view choices, such as Save View; iOS folds them into the bar's menu. */
   viewActions?: Action[];
+  /**
+   * Selection mode. Buttons are disabled with nothing selected unless they set `disabled`
+   * themselves; menus stay open so items such as Select All work, and each item decides.
+   */
   selection?: { actions: Action[]; count: number; onCancel: () => void };
   /** The space the controls belong to; only the open space's controls show on iOS. */
   space: string;
