@@ -104,6 +104,9 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       );
       break;
     }
+    case "preferences.changed":
+      client.setQueryData(keys.preferences, event.payload);
+      break;
     case "account.changed":
     case "group.changed":
     case "group.default":

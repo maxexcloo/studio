@@ -226,3 +226,16 @@ test("queue counts go stale when a job changes state, not on its progress", () =
   send(client, { payload: { ...job(4), progress: 50, status: "running" }, type: "job.progress" });
   expect(client.getQueryState(keys.queue)?.isInvalidated).toBe(false);
 });
+
+test("changed preferences replace the cached ones", () => {
+  const client = new QueryClient();
+  client.setQueryData(keys.preferences, { promptHistory: true });
+  send(client, {
+    payload: { galleryWork: "queued", tileCaptions: true },
+    type: "preferences.changed",
+  });
+  expect(client.getQueryData(keys.preferences)).toEqual({
+    galleryWork: "queued",
+    tileCaptions: true,
+  });
+});

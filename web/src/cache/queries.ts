@@ -24,6 +24,7 @@ export const keys = {
   notifications: ["notifications"],
   previews: ["previews"],
   queue: ["queue"],
+  preferences: ["preferences"],
   pushDevices: ["push-devices"],
   sets: ["sets"],
   shares: (id: number) => ["item", id, "shares"],
@@ -102,6 +103,11 @@ export const queries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/settings/notifications", { signal }),
       queryKey: keys.notifications,
+    }),
+  preferences: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/preferences", { signal }),
+      queryKey: keys.preferences,
     }),
   pushDevices: () =>
     queryOptions({

@@ -1,12 +1,11 @@
 // Account settings: notifications, devices, sessions, preferences, MCP tokens and administration.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, queries } from "studio-web";
+import { api, keys as sharedKeys, queries } from "studio-web";
 import type { StorePreferencesInput, StorePushPreferences } from "studio-web/types";
 
 const keys = {
   admin: ["admin"],
   deployment: ["settings", "deployment"],
-  preferences: ["settings", "preferences"],
   services: ["settings", "services"],
   sessions: ["settings", "sessions"],
   tokens: ["plugin", "mcp", "tokens"],
@@ -58,13 +57,11 @@ export function useSessions() {
 /** The account's preferences, such as Prompt History. */
 export function usePreferences() {
   const client = useQueryClient();
-  const current = useQuery({
-    queryFn: ({ signal }) => api.request("GET /api/preferences", { signal }),
-    queryKey: keys.preferences,
-  });
+  // Changes from other devices arrive as preferences.changed, which replaces the cached value.
+  const current = useQuery(queries.preferences());
   const patch = useMutation({
     mutationFn: (body: StorePreferencesInput) => api.request("PATCH /api/preferences", { body }),
-    onSuccess: (saved) => client.setQueryData(keys.preferences, saved),
+    onSuccess: (saved) => client.setQueryData(sharedKeys.preferences, saved),
   });
   return { current, patch };
 }
