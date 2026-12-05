@@ -14,17 +14,20 @@ import type { Space, SpacesProps } from "./types";
 import { useSpaces } from "./useSpaces";
 import { usePhone } from "./useWide";
 import { Button } from "./web/button";
+import { badgeLabel, SpaceBadge, toneText } from "./web/space-badge";
 
 function PageButton({ space }: { space: Space }) {
   return (
     <Button
-      aria-label={space.title}
+      aria-label={badgeLabel(space.title, space.badge)}
+      className={cn("relative", space.tone && toneText[space.tone])}
       onClick={() => router.push(`/${space.name}`)}
       size="icon"
       title={space.title}
       variant="ghost"
     >
       <Icon color="currentColor" name={space.icon} size={18} />
+      <SpaceBadge badge={space.badge} />
     </Button>
   );
 }
@@ -109,8 +112,10 @@ export function Spaces({ spaces: all }: SpacesProps) {
             label="Spaces"
             onChange={(name) => router.navigate(`/${name}`)}
             options={spaces.map((space) => ({
+              badge: space.badge,
               icon: space.icon,
               label: space.title,
+              tone: space.tone,
               value: space.name,
             }))}
             value={focused ?? null}

@@ -4,6 +4,8 @@ import type { Href } from "expo-router";
 import type { ReactNode } from "react";
 import type { ColorValue, StyleProp, ViewStyle } from "react-native";
 
+import type { Badge } from "./spaceTypes";
+
 /** Icons by meaning; each platform maps them to SF Symbols or Lucide. */
 export type IconName =
   | "add"
@@ -50,6 +52,7 @@ export type IconName =
   | "settings"
   | "share"
   | "sort"
+  | "status"
   | "trash"
   | "undo"
   | "upload"
@@ -83,6 +86,7 @@ export type Rating = "dislike" | "like";
 
 export type * from "./formTypes";
 export type * from "./mediaTypes";
+export type * from "./spaceTypes";
 
 export type Action = {
   destructive?: boolean;
@@ -148,7 +152,7 @@ export type SegmentedProps = {
   compact?: boolean;
   label: string;
   onChange: (value: string) => void;
-  options: { icon?: IconName; label: string; value: string }[];
+  options: { badge?: Badge; icon?: IconName; label: string; tone?: Tone; value: string }[];
   /** Null selects nothing, such as when a space outside the switcher is open. */
   value: string | null;
 };
@@ -183,16 +187,6 @@ export type ColumnHeaderProps = {
   space: string;
   title: string;
 };
-
-export type Space = {
-  icon: IconName;
-  name: string;
-  /** The main four swipe in the pager; Chats leads the bar and the rest trail it as pushed pages. */
-  place: "lead" | "main" | "trail";
-  title: string;
-};
-/** Every space in one swipe pager under a shared bar. */
-export type SpacesProps = { spaces: Space[] };
 
 export type Density = {
   max: number;

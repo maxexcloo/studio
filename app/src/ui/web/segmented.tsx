@@ -41,7 +41,7 @@ function Segment({
   return (
     <Tabs.Tab
       className={cn(
-        "inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-active:text-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0",
+        "relative inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-active:text-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0",
         // The deep amber tint barely reads in dark, so an icon-only active segment turns amber.
         compact &&
           "size-8 px-0 pointer-coarse:size-11 pointer-coarse:[&_svg]:size-5 dark:data-active:text-primary",

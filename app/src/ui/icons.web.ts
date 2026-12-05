@@ -1,4 +1,5 @@
 import {
+  Gauge,
   Download,
   ArrowDownUp,
   ArrowUp,
@@ -90,6 +91,7 @@ export const icons: Record<IconName, LucideIcon> = {
   settings: Settings,
   share: Share,
   sort: ArrowDownUp,
+  status: Gauge,
   trash: Trash2,
   undo: Undo2,
   upload: Upload,
