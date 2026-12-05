@@ -17,10 +17,25 @@ export const chatKeys = {
 } as const;
 
 export const chatQueries = {
+  /** The conversation with every message, read 100 at a time. */
   conversation: (id: string) =>
     queryOptions({
-      queryFn: ({ signal }) =>
-        api.request("GET /api/plugins/chat/conversations/{id}", { params: { id }, signal }),
+      queryFn: async ({ signal }) => {
+        const read = (after?: number) =>
+          api.request("GET /api/plugins/chat/conversations/{id}", {
+            params: { id },
+            query: { after: after ? String(after) : undefined },
+            signal,
+          });
+        const thread = await read();
+        const messages = thread.messages ?? [];
+        for (let after = thread.nextAfter; after;) {
+          const page = await read(after);
+          messages.push(...(page.messages ?? []));
+          after = page.nextAfter;
+        }
+        return { ...thread, messages, nextAfter: 0 };
+      },
       queryKey: chatKeys.conversation(id),
     }),
   conversations: () =>
