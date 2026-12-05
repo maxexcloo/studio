@@ -34,16 +34,19 @@ var mp4 []byte
 
 var imageData = base64.StdEncoding.EncodeToString(png)
 
-func New() http.Handler { return serve(nil) }
+func New() http.Handler { return serve(nil, &Fleet{}) }
+
+// WithFleet serves the fixtures with fleet's load and admission queue.
+func WithFleet(fleet *Fleet) http.Handler { return serve(nil, fleet) }
 
 // Cold serves the fixtures with ChatModel cold: the first chat asks Radiance to load it, which takes
 // load. Meanwhile its card says loading, and a streamed chat gets its event stream at once with a
 // keepalive comment every keepalive, as Radiance's router sends.
 func Cold(load, keepalive time.Duration) http.Handler {
-	return serve(&loader{load: load, keepalive: keepalive, state: "cold", open: make(chan struct{})})
+	return serve(&loader{load: load, keepalive: keepalive, state: "cold", open: make(chan struct{})}, &Fleet{})
 }
 
-func serve(chatLoad *loader) http.Handler {
+func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 	videos := &videoJobs{jobs: map[string]video{}}
 	adapters := &adapterCatalogue{names: map[string]bool{Adapter: true}}
 	mux := http.NewServeMux()
@@ -72,8 +75,9 @@ func serve(chatLoad *loader) http.Handler {
 	mux.HandleFunc("POST /v1/unload_lora_adapter", func(w http.ResponseWriter, r *http.Request) {
 		adapters.change(w, r, false)
 	})
-	mux.HandleFunc("POST /v1/chat/completions", func(w http.ResponseWriter, r *http.Request) { chat(w, r, chatLoad) })
-	mux.HandleFunc("POST /v1/embeddings", embeddings)
+	mux.HandleFunc("GET /admin/fleet", fleet.status)
+	mux.HandleFunc("POST /v1/chat/completions", fleet.admit(func(w http.ResponseWriter, r *http.Request) { chat(w, r, chatLoad) }))
+	mux.HandleFunc("POST /v1/embeddings", fleet.admit(embeddings))
 	for _, engine := range []string{"kandinsky-image", "seedvr2"} {
 		serveUpscale(mux, engine)
 	}

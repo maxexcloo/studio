@@ -19,6 +19,7 @@ type Config struct {
 	Radiance   Radiance          `yaml:"radiance"`
 	Downloader *Downloader       `yaml:"downloader"`
 	Gallery    Gallery           `yaml:"gallery"`
+	Background Background        `yaml:"background"`
 	Push       Push              `yaml:"push"`
 	Legacy     *Legacy           `yaml:"legacy"`
 	Shares     *Shares           `yaml:"shares"`
@@ -83,6 +84,19 @@ type Downloader struct {
 type Gallery struct {
 	VisionModel    string `yaml:"vision-model"`
 	EmbeddingModel string `yaml:"embedding-model"`
+}
+
+// Background paces background AI work on Radiance: gallery captions and embeddings, Taste
+// vectors and Dream reviews.
+type Background struct {
+	// Window limits vision work, such as captions, to a daily span of local time such as
+	// "01:00-07:00" in Timezone; embeddings run whenever Radiance is idle.
+	Window       string `yaml:"window"`
+	Timezone     string `yaml:"timezone"`
+	MaxPerMinute int    `yaml:"max-per-minute"`
+	// From and To are the window's times after midnight in Location.
+	From, To time.Duration  `yaml:"-"`
+	Location *time.Location `yaml:"-"`
 }
 
 type Push struct {
@@ -165,6 +179,9 @@ func Load(path string) (Config, error) {
 	if c.Shares != nil {
 		fields = append(fields, field{"shares.signing-key-env", c.Shares.SigningKeyEnv})
 	}
+	if err := c.Background.parse(); err != nil {
+		return c, err
+	}
 	if d := c.Downloader; d != nil {
 		fields = append(fields, field{"downloader.url", d.URL}, field{"downloader.key-env", d.KeyEnv})
 	}
@@ -196,6 +213,31 @@ func Load(path string) (Config, error) {
 		}
 	}
 	return c, err
+}
+
+func (b *Background) parse() error {
+	switch {
+	case b.MaxPerMinute == 0:
+		b.MaxPerMinute = 12
+	case b.MaxPerMinute < 0:
+		return fmt.Errorf("background.max-per-minute: expected a positive number")
+	}
+	if b.Window == "" {
+		return nil
+	}
+	from, to, ok := strings.Cut(b.Window, "-")
+	start, fromErr := time.Parse("15:04", strings.TrimSpace(from))
+	end, toErr := time.Parse("15:04", strings.TrimSpace(to))
+	if !ok || fromErr != nil || toErr != nil || start.Equal(end) {
+		return fmt.Errorf("background.window: expected a daily span such as 01:00-07:00")
+	}
+	b.From, b.To = time.Duration(start.Hour())*time.Hour+time.Duration(start.Minute())*time.Minute,
+		time.Duration(end.Hour())*time.Hour+time.Duration(end.Minute())*time.Minute
+	var err error
+	if b.Location, err = time.LoadLocation(b.Timezone); err != nil || b.Timezone == "" {
+		return fmt.Errorf("background.timezone: expected a time zone such as Australia/Sydney with background.window")
+	}
+	return nil
 }
 
 func secret(name string) (string, error) {

@@ -188,7 +188,7 @@ type described struct {
 	dir     string
 }
 
-func describedStudio(t *testing.T) described {
+func describedStudio(t *testing.T, window radiance.Window) described {
 	t.Helper()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
@@ -211,7 +211,8 @@ func describedStudio(t *testing.T) described {
 	}
 	client := radiance.New(upstream.URL, "fixture-key")
 	jobs := queue.New(ctx, db, files, hub, queue.RadianceProviders(client, 20*time.Millisecond))
-	service := gallery.New(db, files, client, hub, radiancefake.ChatModel, radiancefake.EmbedModel)
+	background := radiance.NewBackground(client.FleetLoad, window, 6000)
+	service := gallery.New(db, files, client, background, hub, radiancefake.ChatModel, radiancefake.EmbedModel)
 	done := make(chan struct{})
 	go func() { service.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done; jobs.Wait() })
@@ -225,10 +226,9 @@ func describedStudio(t *testing.T) described {
 
 func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	fakeFFmpeg(t)
-	d := describedStudio(t)
+	d := describedStudio(t, radiance.Window{})
 	f := d.fixture
 	events := stream(t, f, "")
-	// Recent items, which the worker takes without its backfill pause.
 	now := time.Now().UnixMilli()
 	items := addItems(t, f, []fixtureItem{
 		{"image", "Gum trees", "", "{}", 64, 64, now},
@@ -304,6 +304,34 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 		t.Fatal("instructions have no version")
 	}
 	request(t, f, "POST", "/api/admin/gallery/descriptions", `{"scope":"some"}`, nil, 400).Body.Close()
+}
+
+// Vectors are a pass of their own, so they go ahead while captions wait for the window.
+func TestGalleryEmbedsWhileCaptionsWaitForTheWindow(t *testing.T) {
+	fakeFFmpeg(t)
+	hour := time.Duration(time.Now().UTC().Hour()) * time.Hour
+	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC})
+	f := d.fixture
+	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "", "{}", 64, 64, 1000}, {"image", "Creek", "", "{}", 64, 64, 2000}})
+	for _, id := range items {
+		item, err := f.db.Media(t.Context(), 1, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d.dir, "studio", item.Path+".webp"), []byte("alpha thumbnail"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.hub.Publish(1, "legacy.imported", nil)
+	var status gallery.Status
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if status = readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Vectors.Missing == 0 {
+			break
+		}
+	}
+	if status.DescriptionStatus.Vectors.Missing != 0 || status.DescriptionStatus.Captions.Missing != 2 {
+		t.Fatalf("vectors waited for captions, or captions ran outside the window: %+v", status)
+	}
 }
 
 func TestSimilarIsOffWithoutAnEmbeddingModel(t *testing.T) {
