@@ -107,12 +107,12 @@ try {
   fs.writeFileSync(seed, JSON.stringify({ cookies: identity, origins: [] }), { mode: 0o600 });
   browser("state", "load", seed);
   browser("open", `${studio}/api/auth/login`);
-  browser("wait", "--load", "networkidle");
+  browser("wait", "--load", "load");
   // Pocket ID asks the user to confirm the sign-in to Studio's client.
   if (new URL(browser("get", "url").trim()).origin === issuer) {
     browser("find", "role", "button", "click", "--name", "Sign in", "--exact");
     browser("wait", "--url", `${studio}/**`);
-    browser("wait", "--load", "networkidle");
+    browser("wait", "--load", "load");
   }
   const saved = path.join(scratch, "saved.json");
   browser("state", "save", saved);
