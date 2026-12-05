@@ -5,7 +5,7 @@
   "type": "module",
   "main": "expo-router/entry",
   "scripts": {
-    "build": "EXPO_UNSTABLE_TREE_SHAKING=1 EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH=1 expo export --platform web && node scripts/service-worker.ts && node scripts/budget.ts",
+    "build": "EXPO_UNSTABLE_TREE_SHAKING=1 EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH=1 expo export --platform web && node scripts/service-worker.ts && node scripts/budget.ts && node scripts/compress.ts",
     "check": "oxlint --deny-warnings && tsc --noEmit && tsc --noEmit -p tsconfig.web.json",
     "start": "expo start"
   },
