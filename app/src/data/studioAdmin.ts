@@ -1,8 +1,14 @@
 // Studio-wide administration: Where Work Runs, Dream Policy, usage statistics, and the gallery's
-// description passes and failed items. Each change refetches what it touched once it settles.
+// description passes and failed items. Each change refetches what it touched once it settles;
+// the settings.work and descriptions.progress events carry other changes as they happen.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, queries, StudioError } from "studio-web";
-import type { DreamPolicy, StoreWorkDefaults, StoreUsageRecord } from "studio-web/types";
+import { api, queries, StudioError, useStudioEvent } from "studio-web";
+import type {
+  DreamPolicy,
+  GalleryStatus,
+  StoreUsageRecord,
+  StoreWorkDefaults,
+} from "studio-web/types";
 
 export type Work = StoreWorkDefaults;
 export type Policy = DreamPolicy;
@@ -34,6 +40,8 @@ function useWrite<T, R>(queryKey: readonly unknown[], run: (input: T) => Promise
 }
 
 export function useWork() {
+  const client = useQueryClient();
+  useStudioEvent("settings.work", ({ work }) => client.setQueryData(keys.work, work));
   const current = useQuery(
     read(keys.work, (signal) => api.request("GET /api/settings/work", { signal })),
   );
@@ -95,15 +103,20 @@ export function usageByModel(rows: StoreUsageRecord[]): ModelUsage[] {
 
 /** Captions and similarity vectors: how many are missing or outdated, and a pass to redo them. */
 export function useDescriptions() {
+  const client = useQueryClient();
+  const write = (status: GalleryStatus) => client.setQueryData(keys.descriptions, status);
+  useStudioEvent("descriptions.progress", write);
   const current = useQuery({
     ...read(keys.descriptions, (signal) =>
       api.request("GET /api/admin/gallery/descriptions", { signal }),
     ),
     retry: (count, error) => !unset(error) && count < 3,
   });
-  const run = useWrite(keys.descriptions, (scope: "all" | "missing" | "outdated") =>
-    api.request("POST /api/admin/gallery/descriptions", { body: { scope } }),
-  );
+  const run = useMutation({
+    mutationFn: (scope: "all" | "missing" | "outdated") =>
+      api.request("POST /api/admin/gallery/descriptions", { body: { scope } }),
+    onSuccess: write,
+  });
   return { current, run, unset: unset(current.error) };
 }
 
