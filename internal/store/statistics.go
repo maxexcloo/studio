@@ -41,11 +41,12 @@ func (s *Store) Usage(ctx context.Context, account int64, days int) ([]UsageReco
 	return items, rows.Err()
 }
 
-// RecentTimings returns how long the account's last 20 finished jobs for a model took, from
-// submission to their results.
+// RecentTimings returns how long the account's last 20 finished jobs for a model ran, from the
+// provider taking each job to its results.
 func (s *Store) RecentTimings(ctx context.Context, account int64, kind, model string) ([]JobTiming, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT updated_at-created_at,request FROM jobs
-	  WHERE account_id=? AND kind=? AND model=? AND status='done' ORDER BY created_at DESC LIMIT 20`, account, kind, model)
+	rows, err := s.read.QueryContext(ctx, `SELECT updated_at-started_at,request FROM jobs
+	  WHERE account_id=? AND kind=? AND model=? AND status='done' AND updated_at>started_at
+	  ORDER BY created_at DESC LIMIT 20`, account, kind, model)
 	if err != nil {
 		return nil, err
 	}

@@ -95,16 +95,22 @@ func TestEstimateScalesRecentJobs(t *testing.T) {
 		t.Fatalf("estimate without history: %+v", got)
 	}
 	me := readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", nil, 200))
+	// Queued from 0 to 1000 ms, then ran 4 s; the job without a start time has no run time.
 	err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
-			VALUES (?,'image','fixture-image','{"num_inference_steps":20}','done',1000,5000)`, me.ID)
+		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,created_at,started_at,updated_at)
+			VALUES (?1,'image','fixture-image','{"num_inference_steps":20}','done',0,1000,5000),
+			       (?1,'image','fixture-image','{"num_inference_steps":20}','done',0,NULL,90000)`, me.ID)
 		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := readJSON[estimate](t, request(t, f, "POST", path, body, nil, 200)); got.Samples != 1 || got.Seconds == nil || *got.Seconds != 4 {
-		t.Fatalf("estimate should double the results and halve the steps of a 4 s job: %+v", got)
+	if got := readJSON[estimate](t, request(t, f, "POST", path, body, nil, 200)); got.Samples != 1 || got.Seconds == nil || *got.Seconds != 2 {
+		t.Fatalf("estimate should halve the steps of a 4 s run and keep two results in parallel: %+v", got)
+	}
+	unbounded := `{"kind":"image","model":"fixture-image","request":{"prompt":"a gum tree","num_inference_steps":1e308}}`
+	if got := readJSON[estimate](t, request(t, f, "POST", path, unbounded, nil, 200)); got.Seconds != nil {
+		t.Fatalf("estimate should leave out a time it cannot compute: %+v", got)
 	}
 	request(t, f, "POST", path, `{"kind":"sound","model":"fixture-image","request":{}}`, nil, 400).Body.Close()
 }

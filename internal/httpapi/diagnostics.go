@@ -115,8 +115,7 @@ func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		Samples int      `json:"samples"`
 		Credits int      `json:"credits,omitempty"`
 	}{Samples: len(history)}
-	if len(history) > 0 {
-		seconds := expectedSeconds(job.Request, history)
+	if seconds, ok := expectedSeconds(job.Request, history); ok {
 		result.Seconds = &seconds
 	}
 	// Each cloud job uses one of the account's daily cloud generations.
@@ -126,9 +125,10 @@ func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	send(w, 200, result)
 }
 
-// expectedSeconds averages recent durations, each scaled by how much more work the request asks
-// for in the settings both name: results, steps and video length.
-func expectedSeconds(request json.RawMessage, history []store.JobTiming) float64 {
+// expectedSeconds averages recent run times, each scaled by how many more steps and seconds of
+// video the request asks for. Results are not scaled: a model makes a batch in parallel lanes,
+// and Radiance's card does not say how many.
+func expectedSeconds(request json.RawMessage, history []store.JobTiming) (float64, bool) {
 	want := workload(request)
 	total := 0.0
 	for _, past := range history {
@@ -141,21 +141,23 @@ func expectedSeconds(request json.RawMessage, history []store.JobTiming) float64
 		}
 		total += ms
 	}
-	return math.Round(total/float64(len(history))/100) / 10
+	seconds := math.Round(total/float64(len(history))/100) / 10
+	return seconds, len(history) > 0 && !math.IsInf(seconds, 0) && !math.IsNaN(seconds)
 }
 
+// workload reads the positive, finite work settings a request names.
 func workload(raw json.RawMessage) map[string]float64 {
 	var request map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &request)
-	work := map[string]float64{"n": 1}
-	for _, key := range []string{"n", "num_inference_steps", "seconds", "duration"} {
+	work := map[string]float64{}
+	for _, key := range []string{"num_inference_steps", "seconds", "duration"} {
 		var value float64
 		if json.Unmarshal(request[key], &value) != nil {
 			var text string
 			_ = json.Unmarshal(request[key], &text)
 			value, _ = strconv.ParseFloat(text, 64)
 		}
-		if value > 0 {
+		if value > 0 && !math.IsInf(value, 0) {
 			work[key] = value
 		}
 	}

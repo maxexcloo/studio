@@ -147,6 +147,12 @@ func (s *Store) jobs(ctx context.Context, columns, filter string, args ...any) (
 	return list, rows.Err()
 }
 
+// StartJob records when the provider took the job, the start of its run time.
+func (s *Store) StartJob(ctx context.Context, id int64) error {
+	_, err := s.write.ExecContext(ctx, "UPDATE jobs SET started_at = ? WHERE id = ? AND started_at IS NULL", time.Now().UnixMilli(), id)
+	return err
+}
+
 func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 	updated, err := scanJob(s.write.QueryRowContext(ctx, `
 		UPDATE jobs SET status = ?, progress = ?, error = ?, radiance_id = ?, updated_at = ?
