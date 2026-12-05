@@ -70,6 +70,20 @@ test("filters only the server can evaluate are refetched, not guessed", () => {
   expect(ids(client, keys.media(search))).toEqual([[9]]);
 });
 
+test("facet filters and unordered sorts refetch rather than insert", () => {
+  const lists: MediaFilter[] = [
+    { lora: ["detail"] },
+    { collection: "c" },
+    { seed: "s", sort: "random" },
+  ];
+  const client = seed(lists, pages([[media(9)]]));
+  send(client, { payload: media(7), type: "media.created" });
+  for (const filter of lists) {
+    expect(client.getQueryState(keys.media(filter))?.isInvalidated).toBe(true);
+    expect(ids(client, keys.media(filter))).toEqual([[9]]);
+  }
+});
+
 test("a purge removes the item everywhere and refreshes sets only when it had one", () => {
   const client = seed([{}], pages([[media(9), media(5, { setId: "s" })]]));
   client.setQueryData(keys.item(5), media(5, { setId: "s" }));
