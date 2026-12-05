@@ -25,6 +25,7 @@ import { StageBar } from "@/ui/Stage";
 import { ThrowCard } from "@/ui/ThrowCard";
 
 import { cardMenu } from "./cardMenu";
+import DreamAsk from "./DreamAsk";
 
 const CHOSEN: Record<Choice, string> = { keep: "Accepted", like: "Super Liked", pass: "Passed" };
 
@@ -45,6 +46,7 @@ export function DeckCard({ actions, canUndo, card, next, onDecided, onUndo, tabs
   const several = members.length > 1;
   const [shown, setShown] = useState(0);
   const [choices, setChoices] = useState<Record<number, Choice>>({});
+  const [asking, setAsking] = useState<string>();
   const media = members[Math.min(shown, members.length - 1)];
   const name = several ? ` ${memberName(card, shown)}` : "";
 
@@ -172,6 +174,7 @@ export function DeckCard({ actions, canUndo, card, next, onDecided, onUndo, tabs
           />
           <Menu
             actions={cardMenu({
+              ask: setAsking,
               card,
               judgeAll: (choice, reason) => (tap(), send(choice, reason)),
               judgeShown: judge,
@@ -193,6 +196,9 @@ export function DeckCard({ actions, canUndo, card, next, onDecided, onUndo, tabs
           />
         </BarSide>
       </StageBar>
+      {asking && (
+        <DreamAsk key={asking} card={card} onClose={() => setAsking(undefined)} question={asking} />
+      )}
     </>
   );
 }
