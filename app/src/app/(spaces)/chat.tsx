@@ -16,7 +16,6 @@ import { Bubble } from "@/ui/Bubble";
 import { Caption } from "@/ui/Caption";
 import { ColumnHeader } from "@/ui/ColumnHeader";
 import { Empty } from "@/ui/Empty";
-import { notify } from "@/ui/feedback";
 import { useInsets } from "@/ui/insets";
 import { Loading } from "@/ui/Loading";
 import { PromptBar } from "@/ui/PromptBar";
@@ -58,9 +57,9 @@ export default function Chat() {
         conversation?.id ?? (await create.mutateAsync({ model, title: content.slice(0, 80) })).id;
       if (target !== id) router.setParams({ id: target });
       await send.mutateAsync({ content, id: target });
-    } catch (error) {
+    } catch {
+      // The failure notice comes from the mutation; the message returns to the field.
       setText(content);
-      notify(error instanceof Error ? error.message : "Could not send", "warning");
     }
   };
 
