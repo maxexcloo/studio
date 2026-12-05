@@ -2,6 +2,7 @@
 import * as ImagePicker from "expo-image-picker";
 import { api } from "studio-web";
 
+import { filePart } from "@/data/upload";
 import { addReference } from "@/state/compose";
 import { notify } from "@/ui/feedback";
 
@@ -14,16 +15,7 @@ export async function uploadReference(slots: number) {
   const asset = picked.assets?.[0];
   if (!asset) return;
   const form = new FormData();
-  // The web hands over a File; React Native's FormData takes the file's URI, name and type.
-  form.append(
-    "file",
-    asset.file ??
-      ({
-        name: asset.fileName ?? "reference.jpg",
-        type: asset.mimeType ?? "image/jpeg",
-        uri: asset.uri,
-      } as unknown as Blob),
-  );
+  form.append("file", filePart(asset), asset.fileName ?? "reference.jpg");
   try {
     const [saved] = (await api.request("POST /api/reference-assets/upload", { body: form })) ?? [];
     if (saved) addReference(saved.id, slots);

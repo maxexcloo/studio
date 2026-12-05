@@ -17,6 +17,7 @@ import { ColumnHeader } from "@/ui/ColumnHeader";
 import { Empty } from "@/ui/Empty";
 import { notify } from "@/ui/feedback";
 import { useInsets } from "@/ui/insets";
+import { Loading } from "@/ui/Loading";
 import { PromptBar } from "@/ui/PromptBar";
 
 type Turn = { from: "assistant" | "user"; id: string; text: string };
@@ -115,7 +116,7 @@ export default function Chat() {
         data={turns}
         keyboardDismissMode="interactive"
         keyExtractor={(turn) => turn.id}
-        ListEmptyComponent={id && thread.isPending ? undefined : empty}
+        ListEmptyComponent={id && thread.isPending ? <Loading /> : empty}
         ListFooterComponent={
           conversation?.error ? <Caption text={conversation.error} /> : undefined
         }

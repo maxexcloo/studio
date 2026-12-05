@@ -116,7 +116,7 @@ afterAll(async () => {
 });
 
 test("a submitted job's events reach the cache", { timeout: 30_000 }, async () => {
-  const client = createQueryClient();
+  const client = createQueryClient(() => {});
   const sync: Sync = startSync(client);
   await vi.waitFor(() => expect(sync.stream.state().status).toBe("open"));
   await client.fetchInfiniteQuery(queries.jobs());

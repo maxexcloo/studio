@@ -140,7 +140,14 @@ export type SegmentedProps = {
 };
 
 /** One short line, at most one action; failures read distinctly from empty. */
-export type EmptyProps = { action?: Action; failed?: boolean; icon?: IconName; title: string };
+export type EmptyProps = {
+  action?: Action;
+  failed?: boolean;
+  icon?: IconName;
+  /** A plain way out beside the action, such as Close on a full-screen failure. */
+  secondary?: Action;
+  title: string;
+};
 
 /** A pushed screen's bar: back, title and a menu. Native draws it in the navigation bar. */
 export type HeaderProps = {

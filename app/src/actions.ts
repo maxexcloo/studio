@@ -16,7 +16,6 @@ export function useMediaActions() {
   // Events from Studio update every cached list, so the answer needs no handling here.
   const bulk = useMutation({
     mutationFn: (body: Bulk) => api.request("POST /api/media/bulk", { body }),
-    onError: () => notify("Studio could not change every item", "warning"),
   });
 
   /** Rates an item, or clears the rating when it is chosen again. */
@@ -37,10 +36,12 @@ export function useMediaActions() {
     const title = `Delete ${noun(items)}`;
     const message = `You can restore ${items.length === 1 ? "it" : "them"} from Trash.`;
     if (!(await confirm({ confirm: "Delete", message, title }))) return;
-    if (items.length === 1)
-      trash.mutate(items[0]!.id, { onError: () => notify("Could not delete", "warning") });
-    else bulk.mutate({ action: "trash", ids: items.map((item) => item.id) });
-    notify(title, "success");
+    // Success is acknowledged only once Studio has moved the items.
+    const settled = {
+      onSuccess: () => notify(title, "success"),
+    };
+    if (items.length === 1) trash.mutate(items[0]!.id, settled);
+    else bulk.mutate({ action: "trash", ids: items.map((item) => item.id) }, settled);
     then?.();
   };
 

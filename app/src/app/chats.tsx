@@ -6,10 +6,11 @@ import { FlatList, StyleSheet, View } from "react-native";
 import { ago, useConversations, useDeleteConversation } from "@/data/chat";
 import { colours, columnWidth } from "@/theme";
 import { Empty } from "@/ui/Empty";
-import { confirm, notify, tap } from "@/ui/feedback";
+import { confirm, tap } from "@/ui/feedback";
 import { Header } from "@/ui/Header";
 import { useInsets } from "@/ui/insets";
 import { ListRow } from "@/ui/ListRow";
+import { Loading } from "@/ui/Loading";
 
 export default function Chats() {
   const [query, setQuery] = useState("");
@@ -39,7 +40,9 @@ export default function Chats() {
         keyboardDismissMode="on-drag"
         keyExtractor={(chat) => chat.id}
         ListEmptyComponent={
-          conversations.isPending ? undefined : conversations.isError ? (
+          conversations.isPending ? (
+            <Loading />
+          ) : conversations.isError ? (
             <Empty
               action={{ key: "retry", onPress: () => void conversations.refetch(), title: "Retry" }}
               failed
@@ -65,9 +68,7 @@ export default function Chats() {
                   });
                   if (!ok) return;
                   tap();
-                  remove.mutate(chat.id, {
-                    onError: (error) => notify(error.message, "warning"),
-                  });
+                  remove.mutate(chat.id, {});
                 },
                 title: "Delete",
               },

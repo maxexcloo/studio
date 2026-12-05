@@ -12,6 +12,7 @@ import {
   filterOf,
   type GalleryState,
   importFiles,
+  nameOf,
   initialGallery,
   type RatingFilter,
   useCount,
@@ -23,6 +24,7 @@ import {
 import { byDay, type MediaItem, ratingOf, tileOf, timeLabel } from "@/data/media";
 import { Empty } from "@/ui/Empty";
 import { notify } from "@/ui/feedback";
+import { Loading } from "@/ui/Loading";
 import { MediaGrid, useDensity } from "@/ui/MediaGrid";
 import { MediaTile } from "@/ui/MediaTile";
 import { Toolbar } from "@/ui/Toolbar";
@@ -54,13 +56,7 @@ async function pickImport() {
     mediaTypes: ["images", "videos"],
   });
   if (!picked.assets?.length) return;
-  const files = picked.assets.map((asset, index) => ({
-    ...(asset.file ? { file: asset.file } : {}),
-    name: asset.fileName ?? `Import ${index + 1}`,
-    type: asset.mimeType ?? (asset.type === "video" ? "video/mp4" : "image/jpeg"),
-    uri: asset.uri,
-  }));
-  const failed = await importFiles(files).catch(() => files.map((file) => file.name));
+  const failed = await importFiles(picked.assets).catch(() => picked.assets.map(nameOf));
   if (failed.length) notify(`Could not import ${failed.join(", ")}`, "warning");
 }
 
@@ -119,7 +115,9 @@ export default function Gallery() {
       ];
 
   const source = showSets ? sets : list;
-  const empty = source.isPending ? null : source.isError ? (
+  const empty = source.isPending ? (
+    <Loading />
+  ) : source.isError ? (
     <Empty
       action={{ key: "retry", onPress: () => void source.refetch(), title: "Retry" }}
       failed

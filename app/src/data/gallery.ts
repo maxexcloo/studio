@@ -2,8 +2,11 @@
 // `GET /api/media` filter. The viewer reads the same filter from its route params, so it pages the
 // list the gallery already loaded.
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ImagePickerAsset } from "expo-image-picker";
 import { useEffect, useState } from "react";
 import { api, type MediaFilter, queries, useStudioEvent } from "studio-web";
+
+import { filePart } from "./upload";
 
 export type View = "all" | "image" | "sets" | "trash" | "video";
 export type RatingFilter = "all" | "dislike" | "like";
@@ -93,21 +96,16 @@ export function useSetCover(set: string) {
   });
 }
 
-export type PickedFile = { file?: Blob; name: string; type: string; uri: string };
-
-/**
- * Uploads picked files and returns the names Studio could not import. The web picker hands over
- * the File itself; React Native's FormData takes a file reference by URI.
- */
-export async function importFiles(files: PickedFile[]) {
+/** Uploads picked files and returns the names Studio could not import. */
+export async function importFiles(assets: ImagePickerAsset[]) {
   const form = new FormData();
-  for (const { file, name, type, uri } of files) {
-    if (file) form.append("file", file, name);
-    else form.append("file", { name, type, uri } as unknown as Blob);
-  }
+  for (const asset of assets) form.append("file", filePart(asset), nameOf(asset));
   const results = await api.request("POST /api/media/import", { body: form });
   return (results ?? []).filter((result) => result.error).map((result) => result.name);
 }
+
+export const nameOf = (asset: ImagePickerAsset) =>
+  asset.fileName ?? asset.uri.split("/").at(-1) ?? "file";
 
 export const importUrl = (url: string) =>
   api.request("POST /api/media/import/url", { body: { url } });

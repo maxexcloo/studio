@@ -1,5 +1,5 @@
 // Connects the account event stream to the query cache and any loaded plugins.
-import { QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryClient } from "@tanstack/react-query";
 
 import { StudioError } from "./api/client.ts";
 import { applyEvent } from "./cache/events.ts";
@@ -10,8 +10,10 @@ import { lifecycle } from "./platform/lifecycle";
 import { createRegistry, type Registry } from "./plugins/registry.ts";
 
 /** Events keep cached data current, so queries never refetch on a timer, focus or reconnect. */
-export function createQueryClient() {
+export function createQueryClient(onMutationError: (error: Error) => void) {
   return new QueryClient({
+    // Every failed change reaches the app's one failure notice; optimistic rollbacks stay per mutation.
+    mutationCache: new MutationCache({ onError: onMutationError }),
     defaultOptions: {
       queries: {
         refetchOnReconnect: false,

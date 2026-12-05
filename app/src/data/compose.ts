@@ -4,6 +4,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api, queries, useStudioEvent } from "studio-web";
+import { libraryQueries } from "studio-web/library";
 import type { JSONValue, LibraryEntry } from "studio-web/types";
 
 import type { Tone } from "@/ui/types";
@@ -53,8 +54,6 @@ export function useAccess() {
 }
 
 const keys = {
-  library: ["compose", "library-models"],
-  loras: (model: string) => ["compose", "loras", model],
   prompts: ["compose", "prompts"],
   references: ["compose", "references"],
 };
@@ -63,20 +62,8 @@ const keys = {
 export function useProfiles() {
   const { library } = useAccess();
   const models = useQuery(queries.models());
-  const entries = useQuery({
-    enabled: library,
-    queryFn: ({ signal }) => api.request("GET /api/plugins/library/models", { signal }),
-    queryKey: keys.library,
-  });
-  const client = useQueryClient();
-  useStudioEvent(
-    "library.item.saved",
-    () => void client.invalidateQueries({ queryKey: keys.library }),
-  );
-  useStudioEvent(
-    "library.item.deleted",
-    () => void client.invalidateQueries({ queryKey: keys.library }),
-  );
+  // The Library plugin refreshes these on its events.
+  const entries = useQuery({ ...libraryQueries.models(), enabled: library });
   const rows = new Map(
     (entries.data?.data ?? []).map((row) => [String(object(row.model).id), row] as const),
   );
@@ -116,12 +103,7 @@ export function useChatModel() {
 
 export function useLoras(model: string | undefined) {
   const { loras } = useAccess();
-  const list = useQuery({
-    enabled: loras && Boolean(model),
-    queryFn: ({ signal }) =>
-      api.request("GET /api/plugins/library/loras", { query: { model }, signal }),
-    queryKey: keys.loras(model ?? ""),
-  });
+  const list = useQuery({ ...libraryQueries.loras(model ?? ""), enabled: loras && Boolean(model) });
   const data = object(list.data ?? null).data;
   return Array.isArray(data) ? data.map((each) => String(object(each).id)).filter(Boolean) : [];
 }

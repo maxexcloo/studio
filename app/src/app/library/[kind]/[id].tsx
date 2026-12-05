@@ -57,7 +57,6 @@ export default function EntryScreen() {
     if (parsed.error !== undefined) return notify(parsed.error, "warning");
     const record = { ...draft, data: parsed.data, kind, version: loaded?.version ?? 0 };
     save.mutate(record, {
-      onError: (error) => notify(error.message, "warning"),
       onSuccess: (saved) => {
         notify("Saved", "success");
         setEdits({});
@@ -145,7 +144,6 @@ export default function EntryScreen() {
                     });
                     if (ok)
                       remove.mutate(loaded, {
-                        onError: (error) => notify(error.message, "warning"),
                         onSuccess: () => router.back(),
                       });
                   },

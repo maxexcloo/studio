@@ -10,7 +10,6 @@ import { aspectRatio, sizeLabel } from "@/compose/size";
 import { thumbPath } from "@/data/media";
 import { colours, columnWidth, type } from "@/theme";
 import { Button } from "@/ui/Button";
-import { notify } from "@/ui/feedback";
 import { MediaTile } from "@/ui/MediaTile";
 import type { Action, MediaTileProps } from "@/ui/types";
 import { usePhone } from "@/ui/useWide";
@@ -39,7 +38,6 @@ function useRetry() {
   return useMutation({
     mutationFn: (id: number) =>
       api.request("POST /api/jobs/{id}/retry", { params: { id: String(id) } }),
-    onError: (error) => notify(error.message, "warning"),
   });
 }
 
@@ -80,7 +78,7 @@ export function Run({ entry, lead, name }: { entry: FeedEntry; lead: boolean; na
   const { job, mediaIds, phase, previews } = entry;
   // The newest run's items carry their actions; older runs open in the viewer.
   const list = useInfiniteQuery({
-    ...queries.media({ set: String(job.id) }),
+    ...queries.media({ set: job.setId || String(job.id) }),
     enabled: lead && phase === "done",
   });
   const items = list.data?.pages.flatMap((page) => page.items ?? []) ?? [];
@@ -119,7 +117,10 @@ export function Run({ entry, lead, name }: { entry: FeedEntry; lead: boolean; na
         thumb: thumbPath({ id }),
         title: job.prompt ?? "",
       };
-      props.href = { params: { id: String(id), set: String(job.id) }, pathname: "/viewer/[id]" };
+      props.href = {
+        params: { id: String(id), set: job.setId || String(job.id) },
+        pathname: "/viewer/[id]",
+      };
       props.zoom = String(id);
     } else {
       if (preview)

@@ -11,15 +11,13 @@ import {
   usePreferences,
   useSessions,
 } from "@/data/settings";
-import { confirm, notify } from "@/ui/feedback";
+import { confirm } from "@/ui/feedback";
 import type { Field, FormSection } from "@/ui/types";
 
 import { useAdminPages } from "./adminPages";
 import { useMcpPage } from "./mcpPage";
 import type { Page } from "./pages";
 
-const failed = (error: unknown) =>
-  notify(error instanceof Error ? error.message : "Something went wrong", "warning");
 const DEVICE = Platform.OS === "ios" ? "iPhone" : "Browser";
 
 const PUSH_NOTES = {
@@ -48,10 +46,7 @@ function useNotificationsPage(): Page {
           id: "device",
           kind: "toggle",
           label: `This ${DEVICE}`,
-          onChange: (on) =>
-            on
-              ? void enable.mutateAsync(DEVICE).catch(failed)
-              : void disable.mutateAsync().catch(failed),
+          onChange: (on) => (on ? enable.mutate(DEVICE) : disable.mutate()),
           value: value === "on",
         }
       : { id: "device", kind: "note", text: value ? PUSH_NOTES[value] : "Checking…" };
@@ -68,7 +63,7 @@ function useNotificationsPage(): Page {
               id: key,
               kind: "toggle" as const,
               label,
-              onChange: (on: boolean) => save.mutate({ ...kinds, [key]: on }, { onError: failed }),
+              onChange: (on: boolean) => save.mutate({ ...kinds, [key]: on }),
               value: kinds[key],
             }))
           : [{ id: "loading", kind: "note", text: current.isError ? "Could not load." : "…" }],
@@ -94,7 +89,7 @@ function useDevicesPage(): Page {
           key: "revoke",
           onPress: () =>
             void forget("Sign Out Session", "That device signs in again to use Studio.", () =>
-              revoke.mutate(session.id, { onError: failed }),
+              revoke.mutate(session.id),
             ),
           title: "Sign Out",
         },
@@ -114,7 +109,7 @@ function useDevicesPage(): Page {
           key: "remove",
           onPress: () =>
             void forget("Remove Device", `${device.label} stops getting notifications.`, () =>
-              remove.mutate(device.id, { onError: failed }),
+              remove.mutate(device.id),
             ),
           title: "Remove",
         },
@@ -160,7 +155,7 @@ export function useSettingsPages(): Page[] {
             {
               action: {
                 key: "sign-out",
-                onPress: () => void signOut.mutateAsync().catch(failed),
+                onPress: () => signOut.mutate(),
                 title: "Sign Out",
               },
               description: "Signs this device out and stops its notifications.",
@@ -188,7 +183,7 @@ export function useSettingsPages(): Page[] {
               id: "history",
               kind: "toggle",
               label: "Prompt History",
-              onChange: (on) => patch.mutate({ promptHistory: on }, { onError: failed }),
+              onChange: (on) => patch.mutate({ promptHistory: on }),
               value: history,
             },
           ],

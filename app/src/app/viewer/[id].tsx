@@ -13,6 +13,8 @@ import { filterFromParams } from "@/data/gallery";
 import { useIterate } from "@/data/iterate";
 import { dayLabel, type MediaItem, timeLabel, viewerItemOf } from "@/data/media";
 import { colours, type } from "@/theme";
+import { Empty } from "@/ui/Empty";
+import { Loading } from "@/ui/Loading";
 import { Viewer } from "@/ui/Viewer";
 
 const close = () => (router.canGoBack() ? router.back() : router.replace("/gallery"));
@@ -74,7 +76,7 @@ export default function ViewerScreen() {
   const item = items[index] ?? single.data;
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [edited, setEdited] = useState<{ id: number; prompt: string }>();
-  const prompt = edited?.id === item?.id ? edited.prompt : (item?.prompt ?? "");
+  const prompt = edited && edited.id === item?.id ? edited.prompt : (item?.prompt ?? "");
   const { deleteAction, rateAction, restoreAction, shareAction } = useMediaActions();
   const iterate = useIterate(close);
   const tools = usePromptTools(
@@ -82,8 +84,24 @@ export default function ViewerScreen() {
     prompt,
     (text) => item && setEdited({ id: item.id, prompt: text }),
   );
-  // The viewer opens once the list it pages is known.
-  if (!item || list.isPending || versions.isFetching) return null;
+  // The viewer opens once the list it pages is known; background refetches keep it mounted.
+  if (list.isPending || versions.isLoading || (!item && single.isLoading))
+    return (
+      <View style={styles.screen}>
+        <Loading />
+      </View>
+    );
+  if (!item)
+    return (
+      <View style={styles.screen}>
+        <Empty
+          action={{ key: "retry", onPress: () => void single.refetch(), title: "Retry" }}
+          failed
+          secondary={{ key: "close", onPress: close, title: "Close" }}
+          title={single.isError ? "Could not load this item." : "This item is gone."}
+        />
+      </View>
+    );
 
   const actions = item.deletedAt
     ? [restoreAction(item), deleteAction(item, close)]
@@ -118,6 +136,7 @@ export default function ViewerScreen() {
 }
 
 const styles = StyleSheet.create({
+  screen: { backgroundColor: colours.background, flex: 1, justifyContent: "center" },
   details: { paddingBottom: 24, paddingHorizontal: 16 },
   label: { ...type.footnote, color: colours.muted },
   row: {

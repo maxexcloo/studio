@@ -133,9 +133,12 @@ export default function Dream() {
   const members = mediaOf(current);
   const showing = members[Math.min(shown, members.length - 1)];
   const judge = (verdict: Verdict) => {
-    if (verdict === "accept") notify("Accepted");
-    else tap();
-    actions.verdict.mutate({ card: current, verdict });
+    tap();
+    // Accept's success haptic waits for Studio to keep the media.
+    actions.verdict.mutate(
+      { card: current, verdict },
+      { onSuccess: () => verdict === "accept" && notify("Accepted") },
+    );
     setDecided([...decided, current]);
     setShown(0);
   };
@@ -146,9 +149,7 @@ export default function Dream() {
     actions.undo.mutate(last);
     setDecided(decided.slice(0, -1));
   };
-  const animate = () => {
-    if (actions.animate(current)) notify("Animating in Create");
-  };
+  const animate = () => actions.animate(current);
 
   return (
     <Stage>

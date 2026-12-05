@@ -20,7 +20,6 @@ export function useAssistant(state: Compose, profile: Profile | undefined) {
       api.request("POST /api/plugins/chat/assistant", {
         body: { ...input, generationModel: profile?.id ?? "", model: chat ?? "" },
       }),
-    onError: (error) => notify(error.message, "warning"),
   });
   const available = access.assistant && Boolean(chat) && Boolean(profile);
   const { prompt } = state;
@@ -109,7 +108,6 @@ export function usePromptTools(model: string, prompt: string, apply: (text: stri
       api.request("POST /api/plugins/chat/assistant", {
         body: { action, generationModel: model, model: chat ?? "", prompt },
       }),
-    onError: (error) => notify(error.message, "warning"),
     onSuccess: (draft) => draft.text && apply(draft.text),
   });
   if (!access.assistant || !chat) return [];

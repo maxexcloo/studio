@@ -10,6 +10,7 @@ import { useProfiles } from "@/data/compose";
 import { colours, columnWidth } from "@/theme";
 import { Empty } from "@/ui/Empty";
 import { useInsets } from "@/ui/insets";
+import { Loading } from "@/ui/Loading";
 
 /** Room for the floating composer under the last run. */
 const DOCK = 140;
@@ -38,7 +39,9 @@ export default function Create() {
               failed
               title="Could not load your runs."
             />
-          ) : feed.isPending ? undefined : (
+          ) : feed.isPending ? (
+            <Loading />
+          ) : (
             <Empty icon="create" title="Describe what to make." />
           )
         }

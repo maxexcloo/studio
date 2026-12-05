@@ -67,8 +67,7 @@ export function Composer({ onSubmitted }: { onSubmitted?: () => void }) {
   const send = (prompt: string) => {
     if (!profile) return notify("No model is available", "warning");
     tap();
-    for (const body of jobBodies({ ...state, prompt }, profiles))
-      submit.mutate(body, { onError: (error) => notify(error.message, "warning") });
+    for (const body of jobBodies({ ...state, prompt }, profiles)) submit.mutate(body);
     setPrompt("");
     onSubmitted?.();
   };

@@ -11,6 +11,7 @@ export const libraryKeys = {
   all: ["plugin", "library"],
   item: (kind: string, id: string) => ["plugin", "library", "item", kind, id],
   items: (kind: string) => ["plugin", "library", "items", kind],
+  loras: (model: string) => ["plugin", "library", "loras", model],
   models: ["plugin", "library", "models"],
 } as const;
 
@@ -35,6 +36,13 @@ export const libraryQueries = {
           signal,
         }),
       queryKey: libraryKeys.items(kind),
+    }),
+  /** The LoRAs Radiance offers for a model. */
+  loras: (model: string) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/plugins/library/loras", { query: { model }, signal }),
+      queryKey: libraryKeys.loras(model),
     }),
   /** Radiance's models with their Library presets. */
   models: () =>

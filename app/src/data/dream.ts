@@ -12,6 +12,8 @@ import {
   useSubmitJob,
 } from "studio-web";
 
+import { notify } from "@/ui/feedback";
+
 /** Accept keeps the card's media; Like keeps it and asks Dream for more like it. */
 export type Verdict = "accept" | "like" | "pass";
 const ACTIONS: Record<Verdict, string> = { accept: "keep", like: "love", pass: "pass" };
@@ -113,12 +115,17 @@ export function useDreamActions() {
   const animate = (card: DreamCard) => {
     const [first] = mediaOf(card);
     if (!videoModel || first === undefined || card.kind !== "image") return false;
-    submit.mutate({
-      kind: "video",
-      model: videoModel,
-      parentId: first,
-      request: { prompt: card.prompt, referenceIds: [first] },
-    });
+    submit.mutate(
+      {
+        kind: "video",
+        model: videoModel,
+        parentId: first,
+        request: { prompt: card.prompt, referenceIds: [first] },
+      },
+      {
+        onSuccess: () => notify("Animating", "success"),
+      },
+    );
     return true;
   };
 

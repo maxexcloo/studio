@@ -2,12 +2,10 @@
 import { useState } from "react";
 
 import { dateLabel, useDeployment, useTokens } from "@/data/settings";
-import { confirm, notify } from "@/ui/feedback";
+import { confirm } from "@/ui/feedback";
 import type { Field } from "@/ui/types";
 
 import type { Page } from "./pages";
-
-const failed = (error: Error) => notify(error.message, "warning");
 
 /** One page while the MCP plugin is enabled, otherwise none. */
 export function useMcpPage(enabled: boolean): Page[] {
@@ -47,7 +45,7 @@ export function useMcpPage(enabled: boolean): Page[] {
                 onPress: async () => {
                   const message = "MCP clients using it lose access at once.";
                   if (await confirm({ confirm: "Revoke", message, title: "Revoke Token" }))
-                    revoke.mutate(token.id, { onError: failed });
+                    revoke.mutate(token.id);
                 },
                 title: "Revoke",
               },
@@ -62,7 +60,6 @@ export function useMcpPage(enabled: boolean): Page[] {
                 key: "new",
                 onPress: () =>
                   create.mutate(`MCP Client ${dateLabel(Date.now())}`, {
-                    onError: failed,
                     onSuccess: ({ token }) => setIssued(token),
                   }),
                 title: "New Token",

@@ -24,6 +24,7 @@ import { foregroundStyle, lineLimit, pickerStyle, tag, tint } from "@expo/ui/swi
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { type ColorValue, Pressable, View } from "react-native";
+import { mediaSource } from "studio-web";
 
 import { colours } from "@/theme";
 
@@ -127,7 +128,7 @@ function Row({ field }: { field: Field }) {
                     onPress={() => field.onRemove(item.id)}
                   >
                     <Image
-                      source={{ uri: item.thumb }}
+                      source={mediaSource(item.thumb)}
                       style={{ borderCurve: "continuous", borderRadius: 8, height: 56, width: 56 }}
                     />
                   </Pressable>

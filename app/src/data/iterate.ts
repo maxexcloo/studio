@@ -7,7 +7,7 @@ import type { StudioRequest } from "studio-web/types";
 
 import { useProfiles } from "@/data/compose";
 import type { MediaItem } from "@/data/media";
-import { notify, tap } from "@/ui/feedback";
+import { tap } from "@/ui/feedback";
 import type { Action } from "@/ui/types";
 
 type Recreate = StudioRequest<"POST /api/media/recreate">;
@@ -16,7 +16,6 @@ export function useIterate(onQueued?: () => void) {
   const { profiles } = useProfiles();
   const recreate = useMutation({
     mutationFn: (body: Recreate) => api.request("POST /api/media/recreate", { body }),
-    onError: (error) => notify(error.message, "warning"),
     // The queued jobs arrive in Create's feed through their events.
     onSuccess: () => {
       onQueued?.();
