@@ -31,9 +31,6 @@ const blurs =
   CSS.supports("backdrop-filter", "blur(1px)") ||
   CSS.supports("-webkit-backdrop-filter", "blur(1px)");
 
-// The generated contract does not name `appearance` yet; this is its one local type.
-type Preferences = StorePreferences & { appearance?: Partial<Appearance> | null };
-
 /**
  * The account's Appearance: its saved choices once preferences load, and until then the copy this
  * browser keeps of them. Choices apply at once and save to the account.
@@ -41,9 +38,7 @@ type Preferences = StorePreferences & { appearance?: Partial<Appearance> | null 
 function useAccountAppearance() {
   const client = useQueryClient();
   const signedIn = !!useQuery(queries.me()).data;
-  const preferences = useQuery({ ...queries.preferences(), enabled: signedIn }).data as
-    | Preferences
-    | undefined;
+  const preferences = useQuery({ ...queries.preferences(), enabled: signedIn }).data;
   const [saved, setSaved] = useLocalStorage<Partial<Appearance>>({
     key: "studio-appearance",
     defaultValue: {},
@@ -55,9 +50,12 @@ function useAccountAppearance() {
   }, [account, setSaved]);
   const save = useMutation({
     mutationFn: (appearance: Appearance) =>
-      api.request("PATCH /api/preferences", { body: { appearance } as Preferences }),
+      api.request("PATCH /api/preferences", { body: { appearance } }),
     onMutate: (appearance) =>
-      client.setQueryData<Preferences>(keys.preferences, (current) => ({ ...current, appearance })),
+      client.setQueryData<StorePreferences>(keys.preferences, (current) => ({
+        ...current,
+        appearance,
+      })),
     onSuccess: (answer) => client.setQueryData(keys.preferences, answer),
   });
   const appearance: Appearance = { ...defaultAppearance, ...(account ?? saved) };
