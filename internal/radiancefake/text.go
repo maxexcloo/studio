@@ -127,6 +127,10 @@ func chat(w http.ResponseWriter, r *http.Request) {
 	var content string
 	isText := json.Unmarshal(last.Content, &content) == nil
 	parts := []string{"A deterministic ", "Studio fixture reply."}
+	// A test chooses the reply by sending it after this prefix.
+	if reply, ok := strings.CutPrefix(content, "fixture:reply "); ok {
+		parts = []string{reply}
+	}
 	if !isText {
 		parts = []string{"A small synthetic landscape with a bright foreground."}
 		if strings.Contains(string(last.Content), "field named issue") {

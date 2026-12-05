@@ -91,8 +91,10 @@ func respond(w http.ResponseWriter, err error) bool {
 		return true
 	case errors.Is(err, sql.ErrNoRows):
 		plugin.Problem(w, 404, "Chat record not found")
-	case errors.Is(err, errModel), errors.Is(err, errInput), errors.Is(err, plugin.ErrToolArguments):
+	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, plugin.ErrToolArguments):
 		plugin.Problem(w, 400, err.Error())
+	case errors.Is(err, errReply):
+		plugin.Problem(w, 502, err.Error())
 	case errors.Is(err, errRunning):
 		plugin.Problem(w, 409, err.Error())
 	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess):

@@ -1802,13 +1802,15 @@ export type StudioResponse<R extends StudioRoute> = StudioRoutes[R]["response"];
 export type StudioEventName = keyof StudioEventMap;
 export type StudioEvent = { [K in StudioEventName]: { type: K; payload: StudioEventMap[K] } }[StudioEventName];
 
-export type ChatAssistantDraft = { "text": string; };
+export type ChatAssistantDraft = { "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "patch"?: Record<string, JSONValue>; "text"?: string; };
 
-export type ChatAssistantInputInput = { "action": string; "generationModel"?: string; "issue"?: string; "model": string; "prompt": string; };
+export type ChatAssistantInputInput = { "action": string; "change"?: string; "generationModel"?: string; "issue"?: string; "model": string; "prompt"?: string; "settings"?: Record<string, JSONValue> | null; };
 
 export type ChatConversation = { "error"?: string; "id": string; "model": string; "status": string; "title": string; "turn"?: string; "updatedAt": number; };
 
 export type ChatInspection = { "issue"?: string; "reason"?: string; "status": string; };
+
+export type ChatLoraPick = { "name": string; "reason": string; "strength": number; };
 
 export type ChatMessage = { "content"?: string; "id": number; "role": string; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; };
 

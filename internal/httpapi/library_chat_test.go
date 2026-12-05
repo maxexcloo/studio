@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -263,5 +264,34 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	written := readJSON[map[string]string](t, request(t, f, "POST", base+"/tools/rewrite_prompt", `{"model":"chat-fixture","prompt":"rewrite this"}`, nil, 200))
 	if written["text"] != "A clear prompt." {
 		t.Fatalf("prompt assistant response: %+v", written)
+	}
+}
+
+func TestPromptAssistantKeepsToWhatTheModelTakes(t *testing.T) {
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := libraryStudio(t, upstream.URL)
+	const path = "/api/plugins/chat/assistant"
+	type draft struct {
+		Text    string
+		LoRAs   []struct{ Name string }
+		Patch   map[string]json.RawMessage
+		Ignored []string
+	}
+	loras := readJSON[draft](t, request(t, f, "POST", path, `{"action":"loras","model":"fixture-chat","generationModel":"fixture-image",
+		"prompt":"fixture:reply {\"loras\":[{\"name\":\"invented\"},{\"name\":\"fixture-adapter\",\"strength\":0.7,\"reason\":\"fits\"}]}"}`, nil, 200))
+	if len(loras.LoRAs) != 1 || loras.LoRAs[0].Name != radiancefake.Adapter {
+		t.Fatalf("suggested LoRAs outside the model's list: %+v", loras)
+	}
+	change := readJSON[draft](t, request(t, f, "POST", path, `{"action":"ask-change","model":"fixture-chat","generationModel":"fixture-video",
+		"settings":{"prompt":"a gum tree","seconds":5},"change":"fixture:reply {\"seconds\":8,\"sampler\":\"res_multistep\",\"n\":3,\"fps\":30}"}`, nil, 200))
+	if patch, _ := json.Marshal(change.Patch); string(patch) != `{"sampler":"res_multistep","seconds":8}` ||
+		fmt.Sprint(change.Ignored) != "[fps n]" {
+		t.Fatalf("ask-change patch was not checked against the model: %+v", change)
+	}
+	request(t, f, "POST", path, `{"action":"song","model":"fixture-chat","generationModel":"fixture-image","prompt":"a gum tree"}`, nil, 400).Body.Close()
+	song := readJSON[draft](t, request(t, f, "POST", path, `{"action":"song","model":"fixture-chat","generationModel":"fixture-video","prompt":"a gum tree"}`, nil, 200))
+	if song.Text == "" {
+		t.Fatal("the song guide returned no text")
 	}
 }

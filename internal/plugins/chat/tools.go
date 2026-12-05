@@ -21,7 +21,7 @@ func (s *service) tools() map[string]plugin.Tool {
 		"suggest_negative": {Description: "Suggest a negative prompt for a visual generation.", InputSchema: promptSchema, Call: s.assistantTool("negative")},
 		"suggest_loras": {Description: "Suggest suitable LoRAs from the selected model's catalogue.", InputSchema: toolSchema(
 			`"model":{"type":"string"},"prompt":{"type":"string"},"generationModel":{"type":"string"}`, `"model","prompt","generationModel"`), Call: s.assistantTool("loras")},
-		"rewrite_prompt": {Description: "Enhance a generation prompt while preserving its intent.", InputSchema: promptSchema, Call: s.writer("Rewrite this media-generation prompt with concrete details. Preserve the subject and every stated requirement. Return only the rewritten prompt in American English.")},
+		"rewrite_prompt": {Description: "Enhance a generation prompt while preserving its intent.", InputSchema: promptSchema, Call: s.assistantTool("rewrite")},
 		"suggest_prompt": {Description: "Suggest focused alternatives for a generation prompt.", InputSchema: promptSchema, Call: s.writer("Suggest three distinct, concrete improvements the user could choose for this media-generation prompt. Do not apply them automatically. Write in American English.")},
 	}
 }
