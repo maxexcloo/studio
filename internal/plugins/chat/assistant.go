@@ -26,6 +26,7 @@ var assistantInstructions = map[string]string{
 	"fix":      "Rewrite the original visual generation prompt to fix the named problem. Preserve the subject, composition and style unless they caused the problem. Return only the revised prompt.",
 	"change":   "Write a reusable change template for the requested visual edit. Preserve constraints and clearly mark any fields the user should fill in.",
 	"brief":    "Write a short project brief for a visual series with a goal, an art direction and three ideas that belong together.",
+	"suggest":  "Suggest three distinct, concrete improvements the user could choose for this media-generation prompt. Do not apply them automatically.",
 	"song":     "This video model makes sound with the picture. Write the soundtrack direction for the supplied video prompt in one or two sentences to add to it: the music's genre, tempo, instruments and mood, and the sounds the action makes. Return only that text.",
 }
 
