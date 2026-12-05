@@ -3,6 +3,9 @@ package media
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"errors"
+	"io"
 	"os/exec"
 	"strconv"
 
@@ -23,3 +26,17 @@ func (f *Files) Frame(ctx context.Context, item store.Media, seconds float64) ([
 	err = cmd.Run()
 	return data.Bytes(), err
 }
+
+// SaveFrame adds one frame of a video to the gallery as an image that keeps the video's prompt.
+func (f *Files) SaveFrame(ctx context.Context, item store.Media, seconds float64) (store.Media, error) {
+	data, err := f.Frame(ctx, item, seconds)
+	if err != nil || len(data) == 0 {
+		return store.Media{}, ErrFrame
+	}
+	return f.Ingest(ctx, rand.Text(), Input{Body: io.NopCloser(bytes.NewReader(data)), Record: store.Media{
+		AccountID: item.AccountID, Kind: "image", MIME: "image/webp", Source: "frame", Title: item.Title,
+		Prompt: item.Prompt, Model: item.Model, Params: item.Params, ParentID: &item.ID,
+	}})
+}
+
+var ErrFrame = errors.New("Studio could not read this video frame")

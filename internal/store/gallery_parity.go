@@ -119,3 +119,13 @@ func (s *Store) GalleryOwners(ctx context.Context, actor int64) ([]Account, erro
 	}
 	return out, nil
 }
+
+// ReportMedia dislikes an item and marks it reported with the issue.
+func (s *Store) ReportMedia(ctx context.Context, account, id int64, issue string) (Media, error) {
+	disliked := "dislike"
+	if _, err := s.Verdict(ctx, account, id, &disliked); err != nil {
+		return Media{}, err
+	}
+	reported := "reported"
+	return s.MarkMedia(ctx, account, id, MediaMarks{Review: &reported, ReviewNote: &issue})
+}

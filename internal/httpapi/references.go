@@ -2,9 +2,7 @@ package httpapi
 
 import (
 	"bytes"
-	"crypto/rand"
 	"errors"
-	"io"
 	"math"
 	"net/http"
 	"strconv"
@@ -49,15 +47,8 @@ func (a API) referenceRoutes(w http.ResponseWriter, r *http.Request, session aut
 			return
 		}
 		if form.At != nil {
-			result, ok := a.videoFrame(w, r, account, form.MediaID, *form.At)
+			item, ok := a.saveFrame(w, r, account, form.MediaID, *form.At)
 			if !ok {
-				return
-			}
-			item, err := a.Media.Ingest(ctx, rand.Text(), media.Input{Record: store.Media{
-				AccountID: account, Kind: "image", MIME: "image/webp", Source: "upload",
-				Title: "Video Frame", ParentID: &form.MediaID, Params: []byte("{}"),
-			}, Body: io.NopCloser(bytes.NewReader(result))})
-			if !lookup(w, err) {
 				return
 			}
 			form.MediaID = item.ID
@@ -137,22 +128,60 @@ func (a API) frame(w http.ResponseWriter, r *http.Request, session auth.Session)
 }
 
 func (a API) videoFrame(w http.ResponseWriter, r *http.Request, account, n int64, at float64) ([]byte, bool) {
-	if at < 0 || at > 21600 || math.IsNaN(at) {
-		problem(w, 400, "Invalid video frame position")
-		return nil, false
-	}
-	item, err := a.DB.Media(r.Context(), account, n)
-	if !lookup(w, err) {
-		return nil, false
-	}
-	if item.Kind != "video" || item.DeletedAt != nil || item.Duration > 0 && at >= item.Duration {
-		problem(w, 422, "Frame is outside an available video")
+	item, ok := a.frameSource(w, r, account, n, at)
+	if !ok {
 		return nil, false
 	}
 	data, err := a.Media.Frame(r.Context(), item, at)
 	if err != nil || len(data) == 0 {
-		problem(w, 422, "Studio could not read this video frame")
+		problem(w, 422, media.ErrFrame.Error())
 		return nil, false
 	}
 	return data, true
+}
+
+func (a API) frameSource(w http.ResponseWriter, r *http.Request, account, n int64, at float64) (store.Media, bool) {
+	if at < 0 || at > 21600 || math.IsNaN(at) {
+		problem(w, 400, "Invalid video frame position")
+		return store.Media{}, false
+	}
+	item, err := a.DB.Media(r.Context(), account, n)
+	if !lookup(w, err) {
+		return store.Media{}, false
+	}
+	if item.Kind != "video" || item.DeletedAt != nil || item.Duration > 0 && at >= item.Duration {
+		problem(w, 422, "Frame is outside an available video")
+		return store.Media{}, false
+	}
+	return item, true
+}
+
+func (a API) saveFrame(w http.ResponseWriter, r *http.Request, account, n int64, at float64) (store.Media, bool) {
+	item, ok := a.frameSource(w, r, account, n, at)
+	if !ok {
+		return item, false
+	}
+	saved, err := a.Media.SaveFrame(r.Context(), item, at)
+	if errors.Is(err, media.ErrFrame) {
+		problem(w, 422, err.Error())
+		return saved, false
+	}
+	return saved, lookup(w, err)
+}
+
+// keepFrame saves a video frame to the gallery as an image (Save Frame as Image).
+func (a API) keepFrame(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	n, ok := id(w, r)
+	if !ok {
+		return
+	}
+	var form struct {
+		At float64 `json:"at"`
+	}
+	if !decode(w, r, &form) {
+		return
+	}
+	if item, ok := a.saveFrame(w, r, session.Account.ID, n, form.At); ok {
+		send(w, 201, item)
+	}
 }
