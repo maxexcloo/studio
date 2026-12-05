@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
@@ -78,4 +79,32 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("capabilities: %v", got)
 	}
+}
+
+func TestEstimateScalesRecentJobs(t *testing.T) {
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	defer f.stop()
+	type estimate struct {
+		Seconds *float64
+		Samples int
+	}
+	path, body := "/api/estimate", `{"kind":"image","model":"fixture-image","request":{"prompt":"a gum tree","n":2,"num_inference_steps":10}}`
+	if got := readJSON[estimate](t, request(t, f, "POST", path, body, nil, 200)); got.Samples != 0 || got.Seconds != nil {
+		t.Fatalf("estimate without history: %+v", got)
+	}
+	me := readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", nil, 200))
+	err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
+			VALUES (?,'image','fixture-image','{"num_inference_steps":20}','done',1000,5000)`, me.ID)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readJSON[estimate](t, request(t, f, "POST", path, body, nil, 200)); got.Samples != 1 || got.Seconds == nil || *got.Seconds != 4 {
+		t.Fatalf("estimate should double the results and halve the steps of a 4 s job: %+v", got)
+	}
+	request(t, f, "POST", path, `{"kind":"sound","model":"fixture-image","request":{}}`, nil, 400).Body.Close()
 }

@@ -1,9 +1,10 @@
 package httpapi
 
 import (
+	"encoding/json"
+	"math"
 	"net/http"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -90,23 +91,75 @@ func (a API) usage(w http.ResponseWriter, r *http.Request, session auth.Session)
 
 func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	var form struct {
-		Model string `json:"model"`
-		Kind  string `json:"kind"`
+		Kind    string          `json:"kind"`
+		Model   string          `json:"model"`
+		Request json.RawMessage `json:"request"`
 	}
 	if !decode(w, r, &form) {
 		return
 	}
-	if strings.TrimSpace(form.Model) == "" || !slices.Contains([]string{"image", "video", "cloud.image", "cloud.video"}, form.Kind) {
-		problem(w, 400, "Choose a generation model and job kind")
+	if strings.TrimSpace(form.Model) == "" || len(form.Request) == 0 || form.Request[0] != '{' {
+		problem(w, 400, "Provide a job kind, model and request object")
 		return
 	}
-	if !jobResult(w, a.DB.CheckModel(r.Context(), session.Account, form.Model)) {
+	job, err := a.Queue.Prepare(r.Context(), session.Account, store.Job{Kind: form.Kind, Model: form.Model, Request: form.Request})
+	if !jobResult(w, err) {
 		return
 	}
-	timing, err := a.DB.Timing(r.Context(), session.Account.ID, form.Kind, form.Model)
-	if lookup(w, err) {
-		send(w, 200, timing)
+	history, err := a.DB.RecentTimings(r.Context(), session.Account.ID, form.Kind, form.Model)
+	if !lookup(w, err) {
+		return
 	}
+	result := struct {
+		Seconds *float64 `json:"seconds,omitempty"`
+		Samples int      `json:"samples"`
+		Credits int      `json:"credits,omitempty"`
+	}{Samples: len(history)}
+	if len(history) > 0 {
+		seconds := expectedSeconds(job.Request, history)
+		result.Seconds = &seconds
+	}
+	// Each cloud job uses one of the account's daily cloud generations.
+	if strings.HasPrefix(form.Kind, "cloud.") {
+		result.Credits = 1
+	}
+	send(w, 200, result)
+}
+
+// expectedSeconds averages recent durations, each scaled by how much more work the request asks
+// for in the settings both name: results, steps and video length.
+func expectedSeconds(request json.RawMessage, history []store.JobTiming) float64 {
+	want := workload(request)
+	total := 0.0
+	for _, past := range history {
+		ms := float64(past.Milliseconds)
+		had := workload(past.Request)
+		for key, value := range want {
+			if before, ok := had[key]; ok {
+				ms *= value / before
+			}
+		}
+		total += ms
+	}
+	return math.Round(total/float64(len(history))/100) / 10
+}
+
+func workload(raw json.RawMessage) map[string]float64 {
+	var request map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &request)
+	work := map[string]float64{"n": 1}
+	for _, key := range []string{"n", "num_inference_steps", "seconds", "duration"} {
+		var value float64
+		if json.Unmarshal(request[key], &value) != nil {
+			var text string
+			_ = json.Unmarshal(request[key], &text)
+			value, _ = strconv.ParseFloat(text, 64)
+		}
+		if value > 0 {
+			work[key] = value
+		}
+	}
+	return work
 }
 
 func (a API) maintenance(w http.ResponseWriter, r *http.Request, session auth.Session) {

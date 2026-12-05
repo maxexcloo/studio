@@ -78,6 +78,14 @@ func (q *Queue) AdmitBatch(ctx context.Context, a store.Account, jobs []store.Jo
 	return nil
 }
 
+// Prepare checks a job as Admit does and fills in the model's defaults without queueing it.
+func (q *Queue) Prepare(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
+	if q.providers[job.Kind] == nil {
+		return job, ErrUnknownKind
+	}
+	return q.prepare(ctx, a, job)
+}
+
 func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
 	if provider, ok := q.providers[job.Kind].(AccountProvider); ok {
 		if err := provider.Authorize(ctx, a, job.Model); err != nil {

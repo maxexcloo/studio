@@ -144,6 +144,11 @@ func TestCloudQuotaAndGatewayJobs(t *testing.T) {
 	if usage.Used != 2 || usage.Limit != 2 {
 		t.Fatalf("unexpected cloud usage: %+v", usage)
 	}
+	estimate := readJSON[struct{ Samples, Credits int }](t, request(t, f, "POST", "/api/estimate",
+		`{"kind":"cloud.image","model":"grok-imagine-image","request":{"prompt":"A gum tree"}}`, nil, 200))
+	if estimate.Samples != 1 || estimate.Credits != 1 {
+		t.Fatalf("unexpected cloud estimate: %+v", estimate)
+	}
 	request(t, f, "POST", "/api/jobs", `{"kind":"cloud.image","model":"grok-imagine-image","request":{"prompt":"A gum tree"}}`, nil, 429).Body.Close()
 }
 

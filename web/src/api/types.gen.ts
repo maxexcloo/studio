@@ -1056,8 +1056,8 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "kind": string; "model": string; };
-    response: StoreModelTiming;
+    request: { "kind": string; "model": string; "request": JSONValue; };
+    response: { "credits"?: number; "samples": number; "seconds"?: number; };
     transport: "json";
   };
   "POST /api/gallery/collections": {
@@ -1969,8 +1969,6 @@ export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number;
 export type StoreMedia = { "createdAt": number; "deletedAt"?: number; "duration": number; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "source": string; "title": string; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreMediaMarksInput = { "favourite"?: boolean | null; "review"?: string | null; "reviewNote"?: string | null; "viewed"?: boolean | null; };
-
-export type StoreModelTiming = { "completed": number; "milliseconds": number; };
 
 export type StorePromptRecord = { "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; };
 
