@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// The web export content-hashes everything under these folders.
-var hashedAsset = regexp.MustCompile(`^(_expo/static|assets)/.+[-.][a-zA-Z0-9_-]{8,}(@[0-9]x)?\.[a-zA-Z0-9]+$`)
+// The build content-hashes everything under assets/.
+var hashedAsset = regexp.MustCompile(`^assets/.+-[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9]+$`)
 
 // The build writes these beside each file they shrink, in order of preference.
 var precompressed = []struct{ encoding, suffix string }{{"br", ".br"}, {"gzip", ".gz"}}
@@ -29,7 +29,7 @@ func webHandler(files fs.FS) http.HandlerFunc {
 			name = "index.html"
 		}
 		data, err := fs.ReadFile(files, name)
-		if err != nil && path.Ext(name) == "" && !strings.HasPrefix(name, "assets/") && !strings.HasPrefix(name, "_expo/") && name != "api" {
+		if err != nil && path.Ext(name) == "" && !strings.HasPrefix(name, "assets/") && name != "api" {
 			name = "index.html"
 			data, err = fs.ReadFile(files, name)
 		}

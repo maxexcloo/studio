@@ -5,25 +5,6 @@
   lockFileMaintenance: { schedule: ["* 0-5 * * 1"] },
   packageRules: [
     {
-      description: "Expo Go ships fixed native modules per SDK, so these follow `expo install --fix` with the SDK, not Renovate",
-      enabled: false,
-      matchFileNames: ["app/package.json"],
-      matchPackageNames: [
-        "react",
-        "react-dom",
-        "react-native",
-        "react-native-*",
-        "@react-native/*",
-        "@react-native-*/*",
-      ],
-    },
-    {
-      allowedVersions: "<7",
-      description: "Expo SDK 58 type-checks with TypeScript 6; the app moves to 7 with the SDK that supports it",
-      matchFileNames: ["app/package.json"],
-      matchPackageNames: ["typescript"],
-    },
-    {
       description: "Compose runs the Radiance release kubelab deploys, which kubelab holds until it is validated",
       enabled: false,
       matchPackageNames: ["docker.io/stilldeadcode/radiance"],

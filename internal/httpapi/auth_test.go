@@ -292,6 +292,6 @@ func TestAppShellFallback(t *testing.T) {
 	if res.Header.Get("Cache-Control") != "no-cache" || res.Header.Get("Content-Type") != "text/html; charset=utf-8" {
 		t.Fatal(res.Header)
 	}
-	request(t, f, "GET", "/sw.js", "", nil, 404).Body.Close()
+	request(t, f, "GET", "/missing.js", "", nil, 404).Body.Close()
 	request(t, f, "GET", "/api/unknown", "", nil, 404).Body.Close()
 }
