@@ -18,7 +18,9 @@ import (
 )
 
 const maxFeeds = 100
-const maxFeedSubreddits = 250
+
+// maxFeedSubreddits is the most subreddits Reddit combines in one listing (a multireddit).
+const maxFeedSubreddits = 100
 
 var feedID = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
 var subredditName = regexp.MustCompile(`^[a-z0-9_]{2,21}$`)
@@ -49,67 +51,7 @@ func (f *feed) normalise() bool {
 		(len(f.Subreddits) > 0) != (f.User != "") && (f.User == "" || community.MatchString(f.User))
 }
 
-func (s *service) feeds(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	switch r.Method {
-	case http.MethodPut:
-		var input struct {
-			Feeds []feed `json:"feeds"`
-		}
-		if !plugin.Decode(w, r, &input) {
-			return
-		}
-		for i := range input.Feeds {
-			if !input.Feeds[i].normalise() {
-				plugin.Problem(w, 400, "Name each feed and give it up to 250 subreddits or one user")
-				return
-			}
-		}
-		if len(input.Feeds) == 0 || len(input.Feeds) > maxFeeds {
-			plugin.Problem(w, 400, "Save between one and 100 feeds")
-			return
-		}
-		err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-			now := time.Now().UnixMilli()
-			for _, f := range input.Feeds {
-				names, _ := json.Marshal(f.Subreddits)
-				if _, err := tx.ExecContext(ctx, `INSERT INTO reddit_feeds VALUES (?,?,?,?,?,?) ON CONFLICT(account_id,id)
-					DO UPDATE SET name=excluded.name,subreddits=excluded.subreddits,user=excluded.user,updated_at=excluded.updated_at`,
-					a.ID, f.ID, f.Name, string(names), f.User, now); err != nil {
-					return err
-				}
-			}
-			var count int
-			if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM reddit_feeds WHERE account_id=?", a.ID).Scan(&count); err != nil {
-				return err
-			}
-			if count > maxFeeds {
-				return errFeedLimit
-			}
-			return nil
-		})
-		if errors.Is(err, errFeedLimit) {
-			plugin.Problem(w, 409, "Keep at most 100 feeds")
-			return
-		}
-		if err != nil {
-			plugin.Internal(w, err)
-			return
-		}
-		s.Publish(a.ID, "feeds.changed", map[string]string{"action": "saved"})
-	case http.MethodDelete:
-		err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, "DELETE FROM reddit_feeds WHERE account_id=? AND id=?", a.ID, r.PathValue("id"))
-			return err
-		})
-		if err != nil {
-			plugin.Internal(w, err)
-			return
-		}
-		s.Publish(a.ID, "feeds.changed", map[string]string{"action": "deleted", "id": r.PathValue("id")})
-		w.WriteHeader(204)
-		return
-	}
+func (s *service) listFeeds(w http.ResponseWriter, r *http.Request, a store.Account) {
 	list, err := s.readFeeds(r, a, "")
 	if err != nil {
 		plugin.Internal(w, err)
@@ -118,7 +60,59 @@ func (s *service) feeds(w http.ResponseWriter, r *http.Request, a store.Account)
 	plugin.JSON(w, 200, map[string]any{"items": list})
 }
 
-var errFeedLimit = errors.New("too many Reddit feeds")
+// saveFeeds replaces the account's feeds with the ones given, so a move between feeds saves at once.
+func (s *service) saveFeeds(w http.ResponseWriter, r *http.Request, a store.Account) {
+	var input struct {
+		Feeds []feed `json:"feeds"`
+	}
+	if !plugin.Decode(w, r, &input) {
+		return
+	}
+	if len(input.Feeds) > maxFeeds {
+		plugin.Problem(w, 400, "Keep at most 100 feeds")
+		return
+	}
+	for i := range input.Feeds {
+		if !input.Feeds[i].normalise() || slices.ContainsFunc(input.Feeds[:i], func(f feed) bool { return f.ID == input.Feeds[i].ID }) {
+			plugin.Problem(w, 400, "Name each feed once and give it up to 100 subreddits or one user")
+			return
+		}
+	}
+	ctx := r.Context()
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM reddit_feeds WHERE account_id=?", a.ID); err != nil {
+			return err
+		}
+		now := time.Now().UnixMilli()
+		for _, f := range input.Feeds {
+			names, _ := json.Marshal(f.Subreddits)
+			if _, err := tx.ExecContext(ctx, "INSERT INTO reddit_feeds VALUES (?,?,?,?,?,?)", a.ID, f.ID, f.Name, string(names), f.User, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	s.Publish(a.ID, "feeds.changed", map[string]string{"action": "saved"})
+	s.listFeeds(w, r, a)
+}
+
+func (s *service) deleteFeed(w http.ResponseWriter, r *http.Request, a store.Account) {
+	ctx := r.Context()
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "DELETE FROM reddit_feeds WHERE account_id=? AND id=?", a.ID, r.PathValue("id"))
+		return err
+	})
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	s.Publish(a.ID, "feeds.changed", map[string]string{"action": "deleted", "id": r.PathValue("id")})
+	w.WriteHeader(204)
+}
 
 func (s *service) readFeeds(r *http.Request, a store.Account, id string) ([]feed, error) {
 	ctx := r.Context()
@@ -158,13 +152,8 @@ func (s *service) feedPosts(w http.ResponseWriter, r *http.Request, a store.Acco
 		return
 	}
 	f := list[0]
-	sort := r.URL.Query().Get("sort")
-	switch sort {
-	case "":
-		sort = "new"
-	case "new", "hot", "top", "rising", "controversial":
-	default:
-		plugin.Problem(w, 400, "Choose new, hot, top, rising or controversial")
+	sort, ok := listingSort(w, r, f.User != "")
+	if !ok {
 		return
 	}
 	query, ok := feedQuery(w, r)

@@ -1,9 +1,11 @@
 package httpapi_test
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -56,6 +58,17 @@ func TestRedditFeedsAndSubredditStatus(t *testing.T) {
 	if len(posts.Items) != 1 || posts.After != "t3_next" {
 		t.Fatalf("feed did not list its subreddits together: %+v", posts)
 	}
+	many := make([]string, 101)
+	for i := range many {
+		many[i] = fmt.Sprintf("%q", fmt.Sprintf("sub%03d", i))
+	}
+	request(t, f, "PUT", r+"/feeds", `{"feeds":[{"id":"big","name":"Big","subreddits":[`+strings.Join(many, ",")+`]}]}`, nil, 400).Body.Close()
+	replaced := readJSON[struct{ Items []struct{ ID string } }](t, request(t, f, "PUT", r+"/feeds",
+		`{"feeds":[{"id":"plants","name":"Plants","subreddits":["eucalyptus","australianplants"]}]}`, nil, 200))
+	if len(replaced.Items) != 1 || replaced.Items[0].ID != "plants" {
+		t.Fatalf("saving feeds should replace the old set: %+v", replaced)
+	}
+	request(t, f, "GET", r+"/users/fixture?sort=rising", "", nil, 400).Body.Close()
 	request(t, f, "DELETE", r+"/feeds/plants", "", nil, 204).Body.Close()
 	request(t, f, "GET", r+"/feeds/plants/posts", "", nil, 404).Body.Close()
 	for name, want := range map[string]string{"eucalyptus": "available", "gone": "banned", "hidden": "private"} {

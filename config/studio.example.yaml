@@ -59,6 +59,8 @@ plugins:
     enabled: false
     url: https://civitai.com/api/v1
     api-token-env: CIVITAI_API_TOKEN
+    # Image hosts beyond image.civitai.com that Studio may download from to describe an image.
+    # media-hosts: [images.example.org]
     # Describe Civitai images as prompts with a Radiance vision model.
     # vision-model: vision-chat
   cloud:
@@ -99,6 +101,9 @@ plugins:
     enabled: false
     url: https://oauth.reddit.com
     api-token-env: STUDIO_REDDIT_API_TOKEN
+    # Image hosts Studio may download post media from, to import or describe it.
+    # media-hosts: [i.redd.it, preview.redd.it]
+    # Describe Reddit images as prompts with a Radiance vision model.
     # vision-model: vision-chat
   taste:
     enabled: false
