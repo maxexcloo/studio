@@ -95,12 +95,7 @@ func (a API) importURL(w http.ResponseWriter, r *http.Request, session auth.Sess
 		problem(w, 400, "Invalid media URL")
 		return
 	}
-	client := a.ImportClient
-	if client == nil {
-		client = remote.PublicMediaClient()
-		defer client.CloseIdleConnections()
-	}
-	res, err := client.Do(req)
+	res, err := remote.PublicMediaClient.Do(req)
 	if err != nil {
 		problem(w, 502, "Could not fetch the media URL")
 		return

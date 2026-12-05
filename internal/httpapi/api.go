@@ -23,17 +23,16 @@ import (
 )
 
 type API struct {
-	Auth         *auth.Service
-	DB           *store.Store
-	Events       *events.Hub
-	Media        *media.Files
-	Queue        *queue.Queue
-	Radiance     *radiance.Client
-	PublicURL    string
-	Plugins      map[string]plugin.Contribution
-	Push         *push.Service
-	ImportClient *http.Client
-	pluginNames  []string
+	Auth        *auth.Service
+	DB          *store.Store
+	Events      *events.Hub
+	Media       *media.Files
+	Queue       *queue.Queue
+	Radiance    *radiance.Client
+	PublicURL   string
+	Plugins     map[string]plugin.Contribution
+	Push        *push.Service
+	pluginNames []string
 }
 
 type handler func(http.ResponseWriter, *http.Request, auth.Session)

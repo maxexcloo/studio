@@ -14,8 +14,32 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestImportURL(t *testing.T) {
+	fakeFFmpeg(t)
+	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
+	public := remote.PublicMediaClient
+	t.Cleanup(func() { remote.PublicMediaClient = public })
+	remote.PublicMediaClient = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		body := io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))
+		return &http.Response{StatusCode: 200, ContentLength: -1, Header: http.Header{}, Body: body, Request: r}, nil
+	})}
+	res, err := f.client.Post(f.url+"/api/media/import/url", "application/json", strings.NewReader(`{"url":"https://media.example/gum.png"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := readJSON[store.Media](t, res)
+	if res.StatusCode != 201 || item.Source != "import" || item.Kind != "image" || item.Title != "gum.png" {
+		t.Fatalf("import returned %d: %+v", res.StatusCode, item)
+	}
+}
 
 func TestUploadRejectsMoreThanSixteenFiles(t *testing.T) {
 	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
