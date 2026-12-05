@@ -57,17 +57,43 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 	}
 	remove := r.Method == http.MethodDelete
 	if !remove {
+		// Each change is explicit: a field left out keeps its value, so a partial edit can never
+		// re-enable or demote an account.
 		var form struct {
-			Name     string  `json:"name"`
-			Role     string  `json:"role"`
+			Name     *string `json:"name,omitempty"`
+			Role     *string `json:"role,omitempty"`
 			Subject  string  `json:"subject,omitempty"`
 			GroupID  *string `json:"groupId,omitempty"`
-			Disabled bool    `json:"disabled,omitempty"`
+			Disabled *bool   `json:"disabled,omitempty"`
 		}
 		if !decode(w, r, &form) {
 			return
 		}
-		target.Name, target.Role, target.GroupID, target.Disabled = strings.TrimSpace(form.Name), form.Role, form.GroupID, form.Disabled
+		if target.ID != 0 {
+			state, err := a.DB.Admin(r.Context(), session.Account.ID)
+			if !adminResult(w, err) {
+				return
+			}
+			i := slices.IndexFunc(state.Accounts, func(c store.AdminAccount) bool { return c.ID == target.ID })
+			if i < 0 {
+				problem(w, http.StatusNotFound, "Account not found")
+				return
+			}
+			target = state.Accounts[i]
+			target.Subject = ""
+		}
+		if form.Name != nil {
+			target.Name = strings.TrimSpace(*form.Name)
+		}
+		if form.Role != nil {
+			target.Role = *form.Role
+		}
+		if form.GroupID != nil {
+			target.GroupID = form.GroupID
+		}
+		if form.Disabled != nil {
+			target.Disabled = *form.Disabled
+		}
 		target.Subject = a.Auth.Identity(strings.TrimSpace(form.Subject))
 		if target.Name == "" || len(target.Name) > 128 || (target.Role != store.Administrator && target.Role != store.User) ||
 			(target.ID == 0 && target.Subject == "") || (form.Subject != "" && target.Subject == "") || len(form.Subject) > 512 {

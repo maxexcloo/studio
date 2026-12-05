@@ -83,7 +83,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/media/{id}/shares/{share}", a.authenticated(a.shares))
 	mux.HandleFunc("GET /api/admin", a.authenticated(a.admin))
 	mux.HandleFunc("POST /api/admin/accounts", a.authenticated(a.adminAccount))
-	mux.HandleFunc("PUT /api/admin/accounts/{id}", a.authenticated(a.adminAccount))
+	mux.HandleFunc("PATCH /api/admin/accounts/{id}", a.authenticated(a.adminAccount))
 	mux.HandleFunc("DELETE /api/admin/accounts/{id}", a.authenticated(a.adminAccount))
 	mux.HandleFunc("POST /api/admin/groups", a.authenticated(a.adminGroup))
 	mux.HandleFunc("PUT /api/admin/groups/{group}", a.authenticated(a.adminGroup))

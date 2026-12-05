@@ -133,7 +133,7 @@ func TestGroupGrantsAndAdminIsolation(t *testing.T) {
 	}
 	request(t, f, "DELETE", "/api/admin/groups/"+group.ID, "", nil, 409).Body.Close()
 	request(t, f, "DELETE", "/api/admin/accounts/1", "", nil, 409).Body.Close()
-	request(t, f, "PUT", fmt.Sprintf("/api/admin/accounts/%d", user.ID), `{"name":"A User","role":"user","disabled":true}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", fmt.Sprintf("/api/admin/accounts/%d", user.ID), `{"disabled":true}`, nil, 200).Body.Close()
 	if _, err := f.db.SignIn(t.Context(), "fixture user", "A User", false); err != sql.ErrNoRows {
 		t.Fatalf("disabled account signed in: %v", err)
 	}
