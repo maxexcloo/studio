@@ -1089,7 +1089,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: HttpapiWorkDefaults;
+    response: StoreWorkDefaults;
     transport: "json";
   };
   "GET /api/shares/{token}": {
@@ -1984,8 +1984,8 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: HttpapiWorkDefaultsInput;
-    response: HttpapiWorkDefaults;
+    request: StoreWorkDefaultsInput;
+    response: StoreWorkDefaults;
     transport: "json";
   };
   "PUT /api/gallery/collections/{collection}": {
@@ -2392,10 +2392,6 @@ export type HttpapiUploadResult = { "error"?: string; "media"?: StoreMedia; "nam
 
 export type HttpapiUsageSettingInput = { "enabled": boolean; };
 
-export type HttpapiWorkDefaults = { "dreamImageBackend": string; "dreamVideoBackend": string; "editModel": string; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
-
-export type HttpapiWorkDefaultsInput = { "dreamImageBackend": string; "dreamVideoBackend": string; "editModel": string; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
-
 export type LegacyStats = { "accounts": number; "galleryRows": number; "groups": number; "history": number; "info"?: Record<string, number>; "library": number; "lineage": number; "media": number; "mismatches"?: Record<string, number>; "removed": number; "skipped": number; "thumbnailFailures"?: Array<string>; "unfinished": number; "verdicts": number; "views": number; };
 
 export type LegacySyncResult = { "error"?: string; "finishedAt": number; "outcome": string; "startedAt": number; "stats": LegacyStats; };
@@ -2519,6 +2515,10 @@ export type StoreUsageRecord = { "completed": number; "day": string; "failed": n
 export type StoreUsageTotal = { "action": string; "count": number; "outcome": string; "surface": string; "wait": string; };
 
 export type StoreView = { "count": number; "filters": JSONValue; "id": string; "name": string; };
+
+export type StoreWorkDefaults = { "dreamImageBackend": string; "dreamVideoBackend": string; "editModel": string; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
+
+export type StoreWorkDefaultsInput = { "dreamImageBackend": string; "dreamVideoBackend": string; "editModel": string; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
 
 export type StudioRPCRequest = { "id"?: string | number | null; "jsonrpc": "2.0"; "method": string; "params"?: JSONValue; };
 

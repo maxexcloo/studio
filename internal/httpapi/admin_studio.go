@@ -89,25 +89,9 @@ func (a API) usageEvents(w http.ResponseWriter, r *http.Request, session auth.Se
 	}
 }
 
-// WorkDefaults are Settings › Where Work Runs: each kind's default model, where Dream runs and
-// the starting video length (0 for each model's own). Blank models leave the choice to the client.
-type WorkDefaults struct {
-	ImageModel        string `json:"imageModel"`
-	VideoModel        string `json:"videoModel"`
-	EditModel         string `json:"editModel"`
-	TextModel         string `json:"textModel"`
-	DreamImageBackend string `json:"dreamImageBackend"`
-	DreamVideoBackend string `json:"dreamVideoBackend"`
-	VideoSeconds      int    `json:"videoSeconds"`
-}
-
-func defaultWork() WorkDefaults {
-	return WorkDefaults{DreamImageBackend: "local", DreamVideoBackend: "local"}
-}
-
 func (a API) workDefaults(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	work := defaultWork()
 	if r.Method == http.MethodPut {
+		work := store.DefaultWork()
 		if !decode(w, r, &work) {
 			return
 		}
@@ -122,10 +106,11 @@ func (a API) workDefaults(w http.ResponseWriter, r *http.Request, session auth.S
 			return
 		}
 		a.notifyAccess(r, "settings.work", 0, "*")
-	} else if !lookup(w, a.DB.Setting(r.Context(), "work", &work)) {
-		return
 	}
-	send(w, http.StatusOK, work)
+	work, err := a.DB.Work(r.Context())
+	if lookup(w, err) {
+		send(w, http.StatusOK, work)
+	}
 }
 
 // failedItems is Settings › Studio › Delete Failed Items: failed and cancelled work by account,
