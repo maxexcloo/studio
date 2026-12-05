@@ -91,9 +91,9 @@ export function useGalleryViews(state: GalleryState, change: (next: GalleryState
       ? [
           {
             icon: "compare" as const,
-            key: "comparisons",
+            key: "comparison-list",
             onPress: () => router.push("/compare"),
-            title: "Comparisons",
+            title: "Open Comparisons",
           },
         ]
       : []),

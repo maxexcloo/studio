@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import type { JSONValue } from "studio-web/types";
 
 import { useCompareActions } from "@/data/compare";
-import { useProfiles } from "@/data/compose";
+import { useProfiles } from "@/data/models";
 import { setModel, setPrompt, setSettings, toggleCompare, useCompose } from "@/state/compose";
 
 export function useRecreate() {
