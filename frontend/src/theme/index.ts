@@ -101,6 +101,8 @@ export function studioTheme(
     other: { appearance, motionDuration, transparency },
     // One size and emphasis scale (frontend/README.md). Standard controls take these defaults;
     // compact surfaces (rows, toolbars, chip rails, popover forms) step down one tier.
+    // Typed plain objects rather than `Component.extend()`, which would load every component the
+    // theme styles with the page.
     components: { ...controls(context), ...overlays(context) },
   });
 }
