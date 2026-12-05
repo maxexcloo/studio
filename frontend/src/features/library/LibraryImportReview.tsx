@@ -11,6 +11,7 @@ import {
   Stack,
   Table,
   Text,
+  type TextProps,
   Tooltip,
 } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -30,7 +31,6 @@ import { useReturnFocus } from "../../ui/useReturnFocus";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { type LibraryPreset, inspirationQuery } from "../generation/inspiration";
 import { InspirationPreset } from "./InspirationPreset";
-import { FileName } from "./LibraryCatalogueTable";
 import { catalogueQuery, editableProfilesQuery, importsQuery } from "./queries";
 
 export function importSubstitute(resource: NonNullable<ImportRecord["resources"]>[number]) {
@@ -520,5 +520,31 @@ export function LibraryImportReview({
         </DialogFooter>
       </Stack>
     </PhoneModal>
+  );
+}
+
+function fileHashes(sha256: string) {
+  return (
+    <div style={{ maxWidth: "21rem", overflowWrap: "anywhere", whiteSpace: "normal" }}>
+      <div>SHA256 {sha256}</div>
+      {/* AutoV2 is the SHA-256's first ten hex digits, as Civitai shows it. */}
+      <div>AutoV2 {sha256.slice(0, 10).toUpperCase()}</div>
+    </div>
+  );
+}
+
+/** A catalogued file's name with its extension, and its hashes on hover where its source recorded them. */
+function FileName({ file, sha256, ...props }: TextProps & { file: string; sha256?: string }) {
+  const name = (
+    <Text size="xs" c="dimmed" truncate {...props}>
+      {file}
+    </Text>
+  );
+  return sha256 ? (
+    <Tooltip multiline w={360} label={fileHashes(sha256)}>
+      {name}
+    </Tooltip>
+  ) : (
+    name
   );
 }

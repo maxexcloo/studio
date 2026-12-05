@@ -18,6 +18,7 @@ export default {
     "library.item.deleted": refresh,
     "library.item.saved": refresh,
     "library.lora.rated": refresh,
+    "library.proposal.changed": refresh,
   },
   id: "library",
   title: "Library",

@@ -8,7 +8,14 @@ import {
   unstable_HistoryRouter as HistoryRouter,
   UNSAFE_createBrowserHistory,
 } from "react-router";
-import { StudioProvider, createQueryClient, startSync } from "studio-web";
+import {
+  StudioProvider,
+  catalogue,
+  createQueryClient,
+  loadRegistry,
+  queries,
+  startSync,
+} from "studio-web";
 import { registerServiceWorker, reloadForChunk } from "studio-web/pwa";
 
 import { App } from "./App";
@@ -25,6 +32,12 @@ const client = createQueryClient((error) => {
   if (error.name !== "AbortError") failure(error);
 });
 const sync = startSync(client);
+// The account's enabled plugins load once it is known, so their event handlers keep their caches
+// current. Signing in reloads the page, so a signed-out start loads them then.
+void client
+  .fetchQuery(queries.me())
+  .then((me) => loadRegistry(catalogue, me.enabledPlugins ?? []))
+  .then(sync.setRegistry, () => {});
 void registerServiceWorker();
 // A route chunk a newer deploy removed fails to load; reloading picks up the new build.
 window.addEventListener("vite:preloadError", (event) => {

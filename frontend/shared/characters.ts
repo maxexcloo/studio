@@ -1,13 +1,5 @@
 import { guidingRoles, isCloudProfile, pictureSlots } from "./profiles.ts";
 
-/**
- * The characters an account keeps (backend/characters/cards.ts stores them per account): a name, its lasting
- * looks and 1–4 reference images, the first its primary.
- */
-export const maxCharacterImages = 4;
-export const maxCardName = 60;
-// Long enough for a detailed character, such as an owner's ~600-character body and face.
-export const maxCardDescription = 1000;
 export const maxCards = 200;
 /** How much backstory or scene notes an MCP chat's context keeps for Studio's prompt writers. */
 export const maxContextNotes = 2000;

@@ -1,22 +1,37 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import { api } from "../../api/client.ts";
-import type { LibraryEntry, StudioResponse } from "../../api/types.gen.ts";
+import type {
+  LibraryEntry,
+  LibraryEntryVersion,
+  LibraryProposal,
+  StudioResponse,
+} from "../../api/types.gen.ts";
 
-export type { LibraryEntry };
+export type { LibraryEntry, LibraryEntryVersion, LibraryProposal };
 export type LibraryPage = StudioResponse<"GET /api/plugins/library/items/{kind}">;
 
 /** Every Library query sits under one root, which the plugin's events refresh. */
 export const libraryKeys = {
   all: ["plugin", "library"],
+  duplicates: (kind: string) => ["plugin", "library", "duplicates", kind],
   item: (kind: string, id: string) => ["plugin", "library", "item", kind, id],
   items: (kind: string) => ["plugin", "library", "items", kind],
   loraRatings: ["plugin", "library", "lora-ratings"],
   loras: (model: string) => ["plugin", "library", "loras", model],
   models: ["plugin", "library", "models"],
+  proposals: ["plugin", "library", "proposals"],
+  versions: (kind: string, id: string) => ["plugin", "library", "versions", kind, id],
 } as const;
 
 export const libraryQueries = {
+  /** Records of `kind` that share a name, by that name; models and profiles only. */
+  duplicates: (kind: string) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/plugins/library/duplicates/{kind}", { params: { kind }, signal }),
+      queryKey: libraryKeys.duplicates(kind),
+    }),
   item: (kind: string, id: string) =>
     queryOptions({
       queryFn: ({ signal }) =>
@@ -50,6 +65,22 @@ export const libraryQueries = {
       queryFn: ({ signal }) =>
         api.request("GET /api/plugins/library/loras", { query: { model }, signal }),
       queryKey: libraryKeys.loras(model),
+    }),
+  /** Proposed changes to shared records: an account's own, or every one for administrators. */
+  proposals: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/plugins/library/proposals", { signal }),
+      queryKey: libraryKeys.proposals,
+    }),
+  /** A record's saved versions, newest first, the current one included. */
+  versions: (kind: string, id: string) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/plugins/library/versions/{kind}/{id...}", {
+          params: { id, kind },
+          signal,
+        }),
+      queryKey: libraryKeys.versions(kind, id),
     }),
   /** Radiance's models with their Library presets. */
   models: () =>

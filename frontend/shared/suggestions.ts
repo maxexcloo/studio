@@ -34,21 +34,6 @@ export type ChangeAction = (typeof changeActions)[number];
 export const imageChangeActions = ["edit", "recreate"] as const;
 export type ImageChangeAction = (typeof imageChangeActions)[number];
 
-/** One of the assistant's fixed options, as Library › Templates edits it. */
-export interface PromptStyle {
-  id: string;
-  /** The menu it belongs to: Improve Prompt, Animate or fixed AI edits. */
-  kind: "improve" | "animate" | "change";
-  actions?: ImageChangeAction[];
-  label: string;
-  description: string;
-  instruction: string;
-  enabled: boolean;
-  uncensored?: boolean;
-  /** Animate only: applied on top of a chosen theme, never offered as one. */
-  modifier?: boolean;
-}
-
 export type ChangeRequest = string | { templateId: string };
 /** A change asked for in plain words: the action the text model chose, with its prompt. */
 export interface Change extends NextStep {
