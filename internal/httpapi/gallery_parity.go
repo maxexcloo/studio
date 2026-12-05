@@ -216,3 +216,20 @@ func (a API) collections(w http.ResponseWriter, r *http.Request, session auth.Se
 		}
 	}
 }
+
+func (a API) collectionMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	var form mediaSelection
+	if !decode(w, r, &form) {
+		return
+	}
+	if !store.ValidSelection(form.IDs) {
+		problem(w, 400, "Choose up to 100 unique media IDs")
+		return
+	}
+	account := session.Account.ID
+	row, err := a.DB.ChangeCollectionMedia(r.Context(), account, r.PathValue("collection"), form.IDs, r.Method == "POST")
+	if lookup(w, err) {
+		a.Events.Publish(account, "gallery.collection.saved", row)
+		send(w, 200, row)
+	}
+}

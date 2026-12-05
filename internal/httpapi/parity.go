@@ -55,6 +55,8 @@ func (a API) mountParity(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/gallery/collections", a.authenticated(a.collections))
 	mux.HandleFunc("PUT /api/gallery/collections/{collection}", a.authenticated(a.collections))
 	mux.HandleFunc("DELETE /api/gallery/collections/{collection}", a.authenticated(a.collections))
+	mux.HandleFunc("POST /api/gallery/collections/{collection}/media", a.authenticated(a.collectionMedia))
+	mux.HandleFunc("DELETE /api/gallery/collections/{collection}/media", a.authenticated(a.collectionMedia))
 	mux.HandleFunc("PATCH /api/media/{id}/marks", a.authenticated(a.markMedia))
 	mux.HandleFunc("POST /api/media/{id}/report", a.authenticated(a.report))
 	mux.HandleFunc("POST /api/media/bulk", a.authenticated(a.bulkMedia))

@@ -52,6 +52,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/gallery/collections/{collection}/media": {
+    params: { "collection": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiMediaSelectionInput;
+    response: StoreCollection;
+    transport: "json";
+  };
   "DELETE /api/gallery/views/{view}": {
     params: { "view": string; };
     query: Record<string, never>;
@@ -1257,6 +1265,14 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: { "mediaIds"?: Array<number> | null | null; "name": string; };
+    response: StoreCollection;
+    transport: "json";
+  };
+  "POST /api/gallery/collections/{collection}/media": {
+    params: { "collection": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiMediaSelectionInput;
     response: StoreCollection;
     transport: "json";
   };
