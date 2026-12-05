@@ -13,7 +13,7 @@ import (
 )
 
 // The web export content-hashes everything under these folders.
-var hashedAsset = regexp.MustCompile(`^(_expo/static|assets)/.+[-.][a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9]+$`)
+var hashedAsset = regexp.MustCompile(`^(_expo/static|assets)/.+[-.][a-zA-Z0-9_-]{8,}(@[0-9]x)?\.[a-zA-Z0-9]+$`)
 
 func serveWeb(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
