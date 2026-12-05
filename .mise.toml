@@ -9,6 +9,9 @@ run = "node web/scripts/browser-sign-in.ts"
 [tasks.build]
 run = "npm run build -w frontend && go build -trimpath -o studio ./cmd/studio"
 
+[tasks.browser]
+run = "frontend/e2e/container.sh --project desktop --project phone --project phone-webkit"
+
 [tasks.screenshots]
 run = "frontend/e2e/container.sh --project 'screenshots-*'"
 

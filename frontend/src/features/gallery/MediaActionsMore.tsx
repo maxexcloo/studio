@@ -53,12 +53,12 @@ export function useRating(item: StoreMedia) {
   const favourite = useFavourite();
   const rate = (value: "like" | "dislike") => {
     const next = item.verdict === value ? "neutral" : value;
-    verdict.mutate(
-      { id: item.id, verdict: next },
-      {
-        onSuccess: () =>
-          next === "dislike" && showDisliked(() => verdict.mutate({ id: item.id, verdict: null })),
-      },
+    // The viewer opened from the gallery remounts its actions once the dislike hides the item,
+    // which would drop a callback given to `mutate`; the promise still settles.
+    verdict.mutateAsync({ id: item.id, verdict: next }).then(
+      () =>
+        next === "dislike" && showDisliked(() => verdict.mutate({ id: item.id, verdict: null })),
+      () => {},
     );
   };
   return {
