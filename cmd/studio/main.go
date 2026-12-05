@@ -154,6 +154,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	})
 	var tasks sync.WaitGroup
 	tasks.Go(func() { files.Reap(ctx) })
+	tasks.Go(func() { files.Measure(ctx) })
 	tasks.Go(func() { pushService.Run(ctx) })
 	if syncer != nil {
 		tasks.Go(func() { syncer.Run(ctx) })

@@ -63,7 +63,6 @@ func (f *Files) Reap(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-		case <-f.wake:
 		}
 	}
 }

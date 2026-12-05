@@ -30,8 +30,6 @@ type Files struct {
 	legacy    *os.Root
 	thumbnail func(context.Context, string, string) error
 	mu        sync.Mutex
-	wake      chan struct{}
-	sizes     sync.Map
 }
 
 func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
@@ -49,7 +47,7 @@ func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
 			}
 		}
 	}
-	f := &Files{db: db, hub: hub, root: root, wake: make(chan struct{}, 1)}
+	f := &Files{db: db, hub: hub, root: root}
 	f.thumbnail = thumbnail
 	return f, nil
 }
@@ -98,8 +96,10 @@ func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (sta
 	item.record.Path = filepath.Join(digest[:2], digest)
 	err = f.thumbnail(ctx, item.file, item.thumb)
 	if err != nil {
-		err = fmt.Errorf("%w: %w", ErrThumbnail, err)
+		return item, fmt.Errorf("%w: %w", ErrThumbnail, err)
 	}
+	thumb, err := os.Stat(item.thumb)
+	item.record.Bytes = size + thumb.Size()
 	return item, err
 }
 
