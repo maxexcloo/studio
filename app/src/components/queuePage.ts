@@ -1,22 +1,32 @@
 // Settings › Queue: the queue's status rows, pausing, the administrator's hold, held groups, and
 // failed runs to retry together or clear.
 import { useState } from "react";
+import { useFeed } from "studio-web";
 
-import { useFailedJobs, useQueue } from "@/data/queue";
+import { groupLabel, useFailedJobs, useQueue } from "@/data/queue";
 import { confirm } from "@/ui/feedback";
 import type { Field, FormSection } from "@/ui/types";
 
+import { clearFailedRuns } from "./clearFailed";
+import { reportOutcomes } from "./outcomes";
 import type { Page } from "./pages";
 
 export function useQueuePage(admin: boolean): Page {
   const { cancelWaiting, clearFailed, hold, holdGroup, pause, retry, retryFailed, state } =
     useQueue();
   const failed = useFailedJobs();
+  const feed = useFeed();
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const queue = state.data;
   const count = (value: number | undefined) => (value === undefined ? "…" : String(value));
-  const ask = async (title: string, message: string, verb: string, run: () => void) => {
-    if (await confirm({ confirm: verb, message, title })) run();
+  const cancelRuns = async () => {
+    const options = {
+      cancel: "Keep Waiting",
+      confirm: "Cancel Runs",
+      message: "Runs that have not started are cancelled.",
+      title: "Cancel Waiting Runs",
+    };
+    if (await confirm(options)) cancelWaiting.mutate();
   };
 
   const status: Field[] = [
@@ -25,6 +35,7 @@ export function useQueuePage(admin: boolean): Page {
     { id: "failed", kind: "value", label: "Failed", value: count(queue?.failed) },
     {
       description: "Waiting runs stay queued until you resume; running ones finish.",
+      disabled: pause.isPending,
       id: "pause",
       kind: "toggle",
       label: "Pause My Queue",
@@ -35,6 +46,7 @@ export function useQueuePage(admin: boolean): Page {
       ? [
           {
             description: "Holds every account's waiting runs, such as during maintenance.",
+            disabled: hold.isPending,
             id: "hold",
             kind: "toggle" as const,
             label: "Hold All Queues",
@@ -46,14 +58,9 @@ export function useQueuePage(admin: boolean): Page {
     {
       action: {
         destructive: true,
+        disabled: cancelWaiting.isPending || !queue?.queued,
         key: "cancel-waiting",
-        onPress: () =>
-          void ask(
-            "Cancel Waiting Runs",
-            "Runs that have not started are cancelled.",
-            "Cancel Runs",
-            () => cancelWaiting.mutate(),
-          ),
+        onPress: () => void cancelRuns(),
         title: "Cancel Waiting",
       },
       id: "cancel-waiting",
@@ -63,13 +70,17 @@ export function useQueuePage(admin: boolean): Page {
 
   const groups: Field[] = (queue?.heldGroups ?? []).map((group) => ({
     action: {
+      disabled: holdGroup.isPending,
       key: "resume",
       onPress: () => holdGroup.mutate({ group, held: false }),
       title: "Resume",
     },
     id: `group-${group}`,
     kind: "button",
-    label: `Group ${group}`,
+    label: groupLabel(
+      group,
+      feed.entries.map((entry) => entry.job),
+    ),
   }));
 
   const jobs = failed.jobs;
@@ -80,50 +91,80 @@ export function useQueuePage(admin: boolean): Page {
       else next.delete(id);
       return next;
     });
-  const chosen = jobs.filter((job) => picked.has(job.id)).map((job) => job.id);
+  /** Loads every page of failed runs, then picks them all. */
+  const selectAll = async () => {
+    let list: Pick<typeof failed, "data" | "fetchNextPage" | "hasNextPage"> = failed;
+    while (list.hasNextPage) list = await list.fetchNextPage();
+    const all = (list.data?.pages ?? []).flatMap((page) => page.items ?? []);
+    setPicked(new Set(all.map((job) => job.id)));
+  };
+  const chosen = [...picked];
+  const retryChosen = () =>
+    retry.mutate(chosen, {
+      onSuccess: (outcomes) => {
+        if (reportOutcomes(outcomes, chosen.length, "retried", "Retrying")) setPicked(new Set());
+      },
+    });
   const failedFields: Field[] = [
     ...jobs.map((job) => ({
       description: job.error || "Generation failed",
       id: `job-${job.id}`,
-      kind: "toggle" as const,
+      kind: "check" as const,
       label: job.prompt || "Untitled Run",
       onChange: (on: boolean) => toggle(job.id, on),
       value: picked.has(job.id),
     })),
+    ...(failed.hasNextPage
+      ? [
+          {
+            action: {
+              disabled: failed.isFetchingNextPage,
+              key: "more",
+              onPress: () => void failed.fetchNextPage(),
+              title: "Show More",
+            },
+            id: "more",
+            kind: "button" as const,
+          },
+        ]
+      : []),
     {
-      action: {
-        key: "select",
-        onPress: () => setPicked(new Set(jobs.map((job) => job.id))),
-        title: "Select All Failed",
-      },
+      action: { key: "select", onPress: () => void selectAll(), title: "Select All Failed" },
       id: "select",
       kind: "button",
     },
     {
       action: {
+        disabled: chosen.length === 0 || retry.isPending,
         key: "retry-selected",
-        onPress: () => {
-          retry.mutate(chosen);
-          setPicked(new Set());
-        },
+        onPress: retryChosen,
         title: chosen.length ? `Retry ${chosen.length} Selected` : "Retry Selected",
       },
       id: "retry-selected",
       kind: "button",
     },
     {
-      action: { key: "retry-all", onPress: () => retryFailed.mutate(), title: "Retry All Failed" },
+      action: {
+        disabled: retryFailed.isPending,
+        key: "retry-all",
+        onPress: () =>
+          retryFailed.mutate(undefined, {
+            onSuccess: (outcomes) => {
+              if (reportOutcomes(outcomes, outcomes?.length ?? 0, "retried", "Retrying"))
+                setPicked(new Set());
+            },
+          }),
+        title: "Retry All Failed",
+      },
       id: "retry-all",
       kind: "button",
     },
     {
       action: {
         destructive: true,
+        disabled: clearFailed.isPending,
         key: "clear",
-        onPress: () =>
-          void ask("Clear Failed Runs", "Failed runs leave Create and the queue.", "Clear", () =>
-            clearFailed.mutate(),
-          ),
+        onPress: () => void clearFailedRuns(clearFailed.mutate),
         title: "Clear Failed",
       },
       id: "clear",

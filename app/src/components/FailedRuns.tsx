@@ -5,30 +5,36 @@ import { StyleSheet, Text, View } from "react-native";
 import { useFailedJobs, useQueue } from "@/data/queue";
 import { colours, type } from "@/theme";
 import { Button } from "@/ui/Button";
-import { confirm } from "@/ui/feedback";
+
+import { clearFailedRuns } from "./clearFailed";
+import { reportOutcomes } from "./outcomes";
 
 export function FailedRuns() {
   const failed = useFailedJobs();
   const { clearFailed, retryFailed } = useQueue();
-  const ids = failed.jobs.map((job) => job.id);
-  if (ids.length === 0) return null;
-  const clear = async () => {
-    const message = "Failed runs leave Create and the queue.";
-    if (await confirm({ confirm: "Clear", message, title: "Clear Failed Runs" }))
-      clearFailed.mutate();
-  };
+  const count = failed.jobs.length;
+  if (count === 0) return null;
   return (
     <View style={styles.row}>
       <Text style={styles.label}>
-        {ids.length === 1
-          ? "1 Failed Run"
-          : `${ids.length}${failed.hasNextPage ? "+" : ""} Failed Runs`}
+        {count === 1 ? "1 Failed Run" : `${count}${failed.hasNextPage ? "+" : ""} Failed Runs`}
       </Text>
-      <Button label="Clear" onPress={() => void clear()} size="sm" variant="plain" />
+      <Button
+        disabled={clearFailed.isPending}
+        label="Clear"
+        onPress={() => void clearFailedRuns(clearFailed.mutate)}
+        size="sm"
+        variant="plain"
+      />
       <Button
         disabled={retryFailed.isPending}
         label="Retry All"
-        onPress={() => retryFailed.mutate()}
+        onPress={() =>
+          retryFailed.mutate(undefined, {
+            onSuccess: (outcomes) =>
+              void reportOutcomes(outcomes, outcomes?.length ?? 0, "retried", "Retrying"),
+          })
+        }
         size="sm"
       />
     </View>
