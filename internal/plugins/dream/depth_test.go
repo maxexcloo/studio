@@ -260,3 +260,19 @@ func TestPreferencesFromComparisons(t *testing.T) {
 		t.Fatalf("a favoured model should be drawn more: %v", picks)
 	}
 }
+
+func TestTurnShares(t *testing.T) {
+	good, poor := 9.0, 2.0
+	shares := turnShares([]project{
+		{ID: 1, Enabled: true, Stats: projectStats{Kept: 9, Discarded: 1, Review: &good}},
+		{ID: 2, Enabled: true, Stats: projectStats{Kept: 1, Discarded: 9, Review: &poor}},
+		{ID: 3, Enabled: true, Favoured: true},
+		{ID: 4, Enabled: false},
+	})
+	if shares[4] != 0 || shares[1] <= shares[2] || shares[2] < turnFloor/3 {
+		t.Fatalf("shares should follow results, keep a floor and skip paused projects: %v", shares)
+	}
+	if total := shares[1] + shares[2] + shares[3]; math.Abs(total-1) > 1e-9 {
+		t.Fatalf("shares should add up to every project turn: %v", total)
+	}
+}

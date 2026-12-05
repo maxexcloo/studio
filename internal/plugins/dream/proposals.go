@@ -157,9 +157,9 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]proposal, 
 			draft := p.input()
 			draft.Enabled, draft.Version = false, p.Version
 			out = append(out, proposal{Kind: "pacing", key: "pacing:pause:" + strconv.FormatInt(id, 10), Title: "Pause " + p.Name, Why: why, ProjectID: &id, Draft: draft})
-		} else if judged >= judgedLeast && float64(kept) >= keepHigh*float64(judged) && p.Priority < 5 {
+		} else if judged >= judgedLeast && float64(kept) >= keepHigh*float64(judged) && !p.Favoured {
 			draft := p.input()
-			draft.Priority, draft.Version = p.Priority+1, p.Version
+			draft.Favoured, draft.Version = true, p.Version
 			out = append(out, proposal{Kind: "pacing", key: "pacing:favour:" + strconv.FormatInt(id, 10), Title: "More turns for " + p.Name, Why: why, ProjectID: &id, Draft: draft})
 		}
 		reports, err := tx.QueryContext(ctx, `SELECT x.id,lower(x.review_note) FROM dream_members m JOIN dream_cards c ON c.id=m.card_id

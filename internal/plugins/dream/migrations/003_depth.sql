@@ -43,9 +43,9 @@ CREATE TABLE dream_steers (
 );
 
 ALTER TABLE dream_projects ADD COLUMN options TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(options));
-ALTER TABLE dream_projects ADD COLUMN priority INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE dream_projects ADD COLUMN favoured INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE dream_project_versions ADD COLUMN options TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(options));
-ALTER TABLE dream_project_versions ADD COLUMN priority INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE dream_project_versions ADD COLUMN favoured INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE dream_project_versions ADD COLUMN changed_by TEXT NOT NULL DEFAULT 'you';
 ALTER TABLE dream_project_versions ADD COLUMN why TEXT NOT NULL DEFAULT '';
 ALTER TABLE dream_project_versions ADD COLUMN changed_at INTEGER NOT NULL DEFAULT 0;

@@ -292,11 +292,11 @@ func TestDreamProjectLimitsChangesAndReview(t *testing.T) {
 	f := depthFixture(t, dreamUpstream(t, `{"score":3,"note":"the reef is missing"}`), 3, map[string]any{"vision-model": "fixture-chat"})
 	created := readJSON[struct {
 		ID, Version int64
-		Priority    int
-	}](t, request(t, f, "POST", dreamAPI+"/projects", `{"name":"Reef","enabled":true,"priority":2,"localTaste":true,
+		Favoured    bool
+	}](t, request(t, f, "POST", dreamAPI+"/projects", `{"name":"Reef","enabled":true,"favoured":true,"localTaste":true,
 		"brief":{"description":"a moonlit reef"},"constraints":{"models":["fixture-image-b"],"resolutions":["640x480"],"ranges":{"steps":{"max":4}}}}`, nil, 201))
-	if created.Priority != 2 {
-		t.Fatalf("the project lost its priority: %+v", created)
+	if !created.Favoured {
+		t.Fatalf("the project lost its favour: %+v", created)
 	}
 	request(t, f, "POST", dreamAPI+"/projects", `{"name":"Bad","enabled":true,"brief":{"description":"x"},"constraints":{"aspects":["wide"]}}`, nil, 400).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
@@ -333,7 +333,7 @@ func TestDreamProjectLimitsChangesAndReview(t *testing.T) {
 	if mediaVerdict(t, f, results[0].Jobs[0].MediaIDs[0]) != "neutral" {
 		t.Fatal("a project that keeps its taste local should not set media verdicts")
 	}
-	request(t, f, "PUT", project, fmt.Sprintf(`{"name":"Reef","enabled":true,"priority":3,"version":%d,"brief":{"description":"a moonlit reef"}}`, created.Version), nil, 200).Body.Close()
+	request(t, f, "PUT", project, fmt.Sprintf(`{"name":"Reef","enabled":true,"version":%d,"brief":{"description":"a moonlit reef"}}`, created.Version), nil, 200).Body.Close()
 	changes := readJSON[struct {
 		Changes []struct {
 			By       string
@@ -342,7 +342,7 @@ func TestDreamProjectLimitsChangesAndReview(t *testing.T) {
 		}
 	}](t, request(t, f, "GET", project+"/changes", "", nil, 200))
 	if len(changes.Changes) != 1 || changes.Changes[0].By != "you" || !changes.Changes[0].Undoable ||
-		strings.Join(changes.Changes[0].Fields, ",") != "constraints,localTaste,priority" {
+		strings.Join(changes.Changes[0].Fields, ",") != "constraints,localTaste,favoured" {
 		t.Fatalf("the changes log should name what changed: %+v", changes)
 	}
 }

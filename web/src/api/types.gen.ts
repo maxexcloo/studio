@@ -2320,13 +2320,13 @@ export type DreamPolicy = { "hardCeiling": boolean; "imageIdleMinutes": number; 
 
 export type DreamPolicyInput = { "hardCeiling": boolean; "imageIdleMinutes": number; "imageLimit": number; "imageSwitchMinutes": number; "override": string; "unseenLimit": number; "videoIdleMinutes": number; "videoLimit": number; };
 
-export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "constraints": DreamConstraints; "enabled": boolean; "id": number; "localTaste": boolean; "name": string; "person"?: string; "priority": number; "stats": DreamProjectStats; "version": number; };
+export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "constraints": DreamConstraints; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "person"?: string; "stats": DreamProjectStats; "version": number; };
 
 export type DreamProjectChange = { "at": number; "before": DreamProjectInput; "by": string; "fields": Array<string> | null; "undoable": boolean; "version": number; "why"?: string; };
 
-export type DreamProjectInput = { "animationTheme"?: string; "brief": DreamBrief; "constraints": DreamConstraints; "enabled": boolean; "localTaste"?: boolean; "name": string; "person"?: string; "priority"?: number; "version"?: number; };
+export type DreamProjectInput = { "animationTheme"?: string; "brief": DreamBrief; "constraints": DreamConstraints; "enabled": boolean; "favoured"?: boolean; "localTaste"?: boolean; "name": string; "person"?: string; "version"?: number; };
 
-export type DreamProjectInputInput = { "animationTheme"?: string; "brief": DreamBriefInput; "constraints": DreamConstraintsInput; "enabled": boolean; "localTaste"?: boolean; "name": string; "person"?: string; "priority"?: number; "version"?: number; };
+export type DreamProjectInputInput = { "animationTheme"?: string; "brief": DreamBriefInput; "constraints": DreamConstraintsInput; "enabled": boolean; "favoured"?: boolean; "localTaste"?: boolean; "name": string; "person"?: string; "version"?: number; };
 
 export type DreamProjectStats = { "discarded": number; "kept": number; "liked": number; "missed": number; "review": number | null; "share": number; };
 

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"regexp"
 	"slices"
@@ -80,7 +81,7 @@ type project struct {
 	Person         string       `json:"person,omitempty"`
 	AnimationTheme string       `json:"animationTheme,omitempty"`
 	LocalTaste     bool         `json:"localTaste"`
-	Priority       int          `json:"priority"`
+	Favoured       bool         `json:"favoured"`
 	Enabled        bool         `json:"enabled"`
 	Archived       bool         `json:"archived"`
 	Version        int64        `json:"version"`
@@ -95,8 +96,8 @@ type projectInput struct {
 	Person         string      `json:"person,omitempty"`
 	AnimationTheme string      `json:"animationTheme,omitempty"`
 	LocalTaste     bool        `json:"localTaste,omitempty"`
-	// Priority weighs the project's share of project turns, 1 to 5; 0 is 1.
-	Priority int   `json:"priority,omitempty"`
+	// Favoured doubles the project's share of project turns.
+	Favoured bool  `json:"favoured,omitempty"`
 	Enabled  bool  `json:"enabled"`
 	Version  int64 `json:"version,omitempty"`
 }
@@ -110,9 +111,6 @@ func (f *projectInput) valid() bool {
 	f.Brief.Description = strings.TrimSpace(f.Brief.Description)
 	f.Brief.Styles = strings.TrimSpace(f.Brief.Styles)
 	f.Brief.Avoid = strings.TrimSpace(f.Brief.Avoid)
-	if f.Priority == 0 {
-		f.Priority = 1
-	}
 	c := f.Constraints
 	for name, r := range c.Ranges {
 		if rangeParams[name] == "" || (r.Min == nil && r.Max == nil) || (r.Min != nil && (*r.Min < 0 || *r.Min > 10000)) ||
@@ -126,7 +124,7 @@ func (f *projectInput) valid() bool {
 		!(c.NoLoRAs && len(c.LoRAs) > 0) && validNames(c.Resolutions, 16) &&
 		!slices.ContainsFunc(c.Resolutions, func(v string) bool { return !resolution.MatchString(v) }) &&
 		!slices.ContainsFunc(c.Aspects, func(v string) bool { return !slices.Contains(aspects, v) }) &&
-		len(f.Person) <= 256 && len(f.AnimationTheme) <= 2048 && f.Priority >= 1 && f.Priority <= 5
+		len(f.Person) <= 256 && len(f.AnimationTheme) <= 2048
 }
 
 func (f projectInput) options() string {
@@ -137,24 +135,22 @@ func (f projectInput) options() string {
 
 func (p project) input() projectInput {
 	return projectInput{Name: p.Name, Brief: p.Brief, Constraints: p.Constraints, Person: p.Person,
-		AnimationTheme: p.AnimationTheme, LocalTaste: p.LocalTaste, Priority: p.Priority, Enabled: p.Enabled}
+		AnimationTheme: p.AnimationTheme, LocalTaste: p.LocalTaste, Favoured: p.Favoured, Enabled: p.Enabled}
 }
 
-const projectFields = "p.id,p.name,p.description,p.styles,p.avoid,p.options,p.priority,p.enabled,p.archived,p.version"
+const projectFields = "p.id,p.name,p.description,p.styles,p.avoid,p.options,p.favoured,p.enabled,p.archived,p.version"
 
 // projectCounts reads a project's card count and member stats.
 const projectCounts = `,(SELECT count(*) FROM dream_cards c WHERE c.account_id=p.account_id AND c.project_id=p.id),
 	(SELECT json_object('kept',count(CASE m.choice WHEN 'keep' THEN 1 END),'liked',count(CASE m.choice WHEN 'like' THEN 1 END),
 		'discarded',count(CASE m.choice WHEN 'pass' THEN 1 END),'missed',count(CASE WHEN m.review_score<=4 THEN 1 END),
-		'review',avg(m.review_score),
-		'share',CASE WHEN p.enabled AND NOT p.archived THEN p.priority*1.0/(SELECT sum(priority) FROM dream_projects
-			WHERE account_id=p.account_id AND enabled AND NOT archived) ELSE 0 END)
+		'review',avg(m.review_score))
 	 FROM dream_cards c JOIN dream_members m ON m.card_id=c.id WHERE c.account_id=p.account_id AND c.project_id=p.id)`
 
 func scanProject(row interface{ Scan(...any) error }) (project, error) {
 	var p project
 	var raw, stats []byte
-	err := row.Scan(&p.ID, &p.Name, &p.Brief.Description, &p.Brief.Styles, &p.Brief.Avoid, &raw, &p.Priority,
+	err := row.Scan(&p.ID, &p.Name, &p.Brief.Description, &p.Brief.Styles, &p.Brief.Avoid, &raw, &p.Favoured,
 		&p.Enabled, &p.Archived, &p.Version, &p.Cards, &stats)
 	if err != nil {
 		return p, err
@@ -175,17 +171,107 @@ func getProject(ctx context.Context, tx *sql.Tx, account, id int64) (project, er
 		FROM dream_projects p WHERE p.account_id=? AND p.id=?`, account, id))
 }
 
-// enabledProject picks the enabled project furthest below its priority's share of the recent
-// project cards, so projects take turns by weight.
-func enabledProject(ctx context.Context, tx *sql.Tx, account int64) (project, error) {
-	p, err := scanProject(tx.QueryRowContext(ctx, "SELECT "+projectFields+`,0,NULL FROM dream_projects p
-		WHERE p.account_id=?1 AND p.enabled AND NOT p.archived
-		ORDER BY (SELECT count(*) FROM (SELECT project_id FROM dream_cards WHERE account_id=?1 AND project_id IS NOT NULL
-			ORDER BY id DESC LIMIT 50) WHERE project_id=p.id)*1.0/p.priority, p.id LIMIT 1`, account))
-	if errors.Is(err, sql.ErrNoRows) {
-		err = nil
+// Projects share Dream's project turns by how their results fare, as legacy's turnShares: kept
+// and liked results over judged ones and the average review, both starting even; every active
+// project keeps at least turnFloor of an equal share, and a favoured one weighs favouredWeight times.
+const (
+	turnFloor      = .5
+	favouredWeight = 2
+)
+
+func turnShares(projects []project) map[int64]float64 {
+	weight := func(p project) float64 {
+		keep := float64(p.Stats.Kept+p.Stats.Liked+1) / float64(p.Stats.Kept+p.Stats.Liked+p.Stats.Discarded+2)
+		review := 5.5
+		if p.Stats.Review != nil {
+			review = *p.Stats.Review
+		}
+		w := (keep + (review-1)/9) / 2
+		if p.Favoured {
+			w *= favouredWeight
+		}
+		return w
 	}
-	return p, err
+	var active []project
+	var total float64
+	for _, p := range projects {
+		if p.Enabled && !p.Archived {
+			active = append(active, p)
+			total += weight(p)
+		}
+	}
+	out := map[int64]float64{}
+	for _, p := range active {
+		n := float64(len(active))
+		out[p.ID] = (turnFloor + (1-turnFloor)*n*weight(p)/total) / n
+	}
+	return out
+}
+
+func activeProjects(ctx context.Context, tx *sql.Tx, account int64) ([]project, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT "+projectFields+projectCounts+`
+		FROM dream_projects p WHERE p.account_id=? AND p.enabled AND NOT p.archived ORDER BY p.id`, account)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []project
+	for rows.Next() {
+		p, err := scanProject(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// withShares fills in each project's share of the account's project turns.
+func withShares(ctx context.Context, tx *sql.Tx, account int64, list []project) error {
+	active, err := activeProjects(ctx, tx, account)
+	if err != nil {
+		return err
+	}
+	shares := turnShares(active)
+	for i := range list {
+		list[i].Stats.Share = shares[list[i].ID]
+	}
+	return nil
+}
+
+// enabledProject picks the active project furthest below its share of the recent project cards.
+func enabledProject(ctx context.Context, tx *sql.Tx, account int64) (project, error) {
+	active, err := activeProjects(ctx, tx, account)
+	if err != nil || len(active) == 0 {
+		return project{}, err
+	}
+	shares := turnShares(active)
+	recent := map[int64]float64{}
+	var total float64
+	rows, err := tx.QueryContext(ctx, `SELECT project_id FROM dream_cards WHERE account_id=? AND project_id IS NOT NULL ORDER BY id DESC LIMIT 50`, account)
+	if err != nil {
+		return project{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return project{}, err
+		}
+		recent[id]++
+		total++
+	}
+	best, deficit := active[0], math.Inf(-1)
+	for _, p := range active {
+		had := 0.0
+		if total > 0 {
+			had = recent[p.ID] / total
+		}
+		if d := shares[p.ID] - had; d > deficit {
+			best, deficit = p, d
+		}
+	}
+	return best, rows.Err()
 }
 
 func (s *service) projects(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -211,7 +297,10 @@ func (s *service) listProjects(ctx context.Context, account int64, archived bool
 			}
 			list = append(list, p)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		return withShares(ctx, tx, account, list)
 	})
 	return list, err
 }
@@ -225,7 +314,12 @@ func (s *service) project(w http.ResponseWriter, r *http.Request, a store.Accoun
 	var target project
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
-		target, err = getProject(ctx, tx, a.ID, id)
+		if target, err = getProject(ctx, tx, a.ID, id); err != nil {
+			return err
+		}
+		list := []project{target}
+		err = withShares(ctx, tx, a.ID, list)
+		target = list[0]
 		return err
 	})
 	if replyError(w, err) {
@@ -288,9 +382,9 @@ func writeProject(ctx context.Context, tx *sql.Tx, account, id int64, input proj
 		return project{}, plugin.ErrToolArguments
 	}
 	if id == 0 {
-		err := tx.QueryRowContext(ctx, `INSERT INTO dream_projects(account_id,name,description,styles,avoid,options,priority,enabled)
+		err := tx.QueryRowContext(ctx, `INSERT INTO dream_projects(account_id,name,description,styles,avoid,options,favoured,enabled)
 			VALUES (?,?,?,?,?,?,?,?) RETURNING id`, account, input.Name, input.Brief.Description,
-			input.Brief.Styles, input.Brief.Avoid, input.options(), input.Priority, input.Enabled).Scan(&id)
+			input.Brief.Styles, input.Brief.Avoid, input.options(), input.Favoured, input.Enabled).Scan(&id)
 		if err != nil {
 			return project{}, err
 		}
@@ -306,9 +400,9 @@ func writeProject(ctx context.Context, tx *sql.Tx, account, id int64, input proj
 	if err := rememberProject(ctx, tx, existing, by); err != nil {
 		return project{}, err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE dream_projects SET name=?,description=?,styles=?,avoid=?,options=?,priority=?,enabled=?,version=version+1
+	_, err = tx.ExecContext(ctx, `UPDATE dream_projects SET name=?,description=?,styles=?,avoid=?,options=?,favoured=?,enabled=?,version=version+1
 		WHERE account_id=? AND id=?`, input.Name, input.Brief.Description, input.Brief.Styles,
-		input.Brief.Avoid, input.options(), input.Priority, input.Enabled, account, id)
+		input.Brief.Avoid, input.options(), input.Favoured, input.Enabled, account, id)
 	if err != nil {
 		return project{}, err
 	}
@@ -317,9 +411,9 @@ func writeProject(ctx context.Context, tx *sql.Tx, account, id int64, input proj
 
 func rememberProject(ctx context.Context, tx *sql.Tx, current project, by change) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO dream_project_versions(project_id,version,name,description,styles,avoid,enabled,
-		options,priority,changed_by,why,changed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, current.ID, current.Version,
+		options,favoured,changed_by,why,changed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, current.ID, current.Version,
 		current.Name, current.Brief.Description, current.Brief.Styles, current.Brief.Avoid, current.Enabled,
-		current.input().options(), current.Priority, by.by, by.why, time.Now().UnixMilli())
+		current.input().options(), current.Favoured, by.by, by.why, time.Now().UnixMilli())
 	return err
 }
 
@@ -381,13 +475,13 @@ func revertProject(ctx context.Context, tx *sql.Tx, account, id int64) (project,
 	var raw []byte
 	err := tx.QueryRowContext(ctx, `DELETE FROM dream_project_versions WHERE project_id=?1 AND version=
 		(SELECT max(version) FROM dream_project_versions WHERE project_id=?1)
-		RETURNING name,description,styles,avoid,enabled,options,priority`, id).
-		Scan(&p.Name, &p.Brief.Description, &p.Brief.Styles, &p.Brief.Avoid, &p.Enabled, &raw, &p.Priority)
+		RETURNING name,description,styles,avoid,enabled,options,favoured`, id).
+		Scan(&p.Name, &p.Brief.Description, &p.Brief.Styles, &p.Brief.Avoid, &p.Enabled, &raw, &p.Favoured)
 	if err != nil {
 		return project{}, err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE dream_projects SET name=?,description=?,styles=?,avoid=?,enabled=?,options=?,priority=?,
-		archived=0,version=version+1 WHERE id=?`, p.Name, p.Brief.Description, p.Brief.Styles, p.Brief.Avoid, p.Enabled, string(raw), p.Priority, id)
+	_, err = tx.ExecContext(ctx, `UPDATE dream_projects SET name=?,description=?,styles=?,avoid=?,enabled=?,options=?,favoured=?,
+		archived=0,version=version+1 WHERE id=?`, p.Name, p.Brief.Description, p.Brief.Styles, p.Brief.Avoid, p.Enabled, string(raw), p.Favoured, id)
 	if err != nil {
 		return project{}, err
 	}
@@ -418,7 +512,7 @@ func (s *service) projectChanges(w http.ResponseWriter, r *http.Request, a store
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT version,changed_by,why,changed_at,name,description,styles,avoid,enabled,options,priority
+		rows, err := tx.QueryContext(ctx, `SELECT version,changed_by,why,changed_at,name,description,styles,avoid,enabled,options,favoured
 			FROM dream_project_versions WHERE project_id=? ORDER BY version DESC LIMIT 50`, id)
 		if err != nil {
 			return err
@@ -430,7 +524,7 @@ func (s *service) projectChanges(w http.ResponseWriter, r *http.Request, a store
 			var p project
 			var raw []byte
 			if err := rows.Scan(&c.Version, &c.By, &c.Why, &c.At, &p.Name, &p.Brief.Description, &p.Brief.Styles, &p.Brief.Avoid,
-				&p.Enabled, &raw, &p.Priority); err != nil {
+				&p.Enabled, &raw, &p.Favoured); err != nil {
 				return err
 			}
 			var o options
@@ -441,7 +535,7 @@ func (s *service) projectChanges(w http.ResponseWriter, r *http.Request, a store
 			c.Before = p.input()
 			before := fields(c.Before, false)
 			c.Fields = []string{}
-			for _, key := range []string{"name", "brief", "constraints", "person", "animationTheme", "localTaste", "priority", "enabled", "archived"} {
+			for _, key := range []string{"name", "brief", "constraints", "person", "animationTheme", "localTaste", "favoured", "enabled", "archived"} {
 				if string(before[key]) != string(after[key]) {
 					c.Fields = append(c.Fields, key)
 				}

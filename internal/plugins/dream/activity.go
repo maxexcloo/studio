@@ -263,7 +263,7 @@ func (s *service) week(w http.ResponseWriter, r *http.Request, a store.Account) 
 			return err
 		}
 		projects := []string{}
-		names, err := tx.QueryContext(ctx, `SELECT name FROM dream_projects WHERE account_id=? AND enabled AND NOT archived ORDER BY priority DESC,id`, a.ID)
+		names, err := tx.QueryContext(ctx, `SELECT name FROM dream_projects WHERE account_id=? AND enabled AND NOT archived ORDER BY favoured DESC,id`, a.ID)
 		if err != nil {
 			return err
 		}
