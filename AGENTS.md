@@ -22,3 +22,4 @@
 - Keep runtime data out of Git and test output.
 - Tests never generate media or call cloud providers; they use a stub Radiance. Verify real behaviour on the live deployment, never on a local copy of production data.
 - Report measured conditions for performance claims.
+- To use live Studio in agent-browser, sign in as the user: run `mise run browser-sign-in` then `agent-browser --session <name> state load <file>` with the file it names.
