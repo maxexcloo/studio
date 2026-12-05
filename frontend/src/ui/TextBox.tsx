@@ -534,7 +534,6 @@ export function TextBox({
         rightSectionProps: { style: { alignItems: "flex-start", paddingTop: inside ? 4 : 0 } },
       })}
       {...(oneLine && {
-        maxRows: resting ? 1 : props.maxRows,
         onFocus: (event) => {
           pressedWithinExpansion.current = false;
           setExpanded(true);

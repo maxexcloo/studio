@@ -171,7 +171,15 @@
   min-height: 0;
 }
 
+/*
+ * Autosize keeps its mount-time row limit for window resizes, so the box keeps its rows and CSS
+ * trims it to one line: in the content box, 1lh leaves out its padding and border.
+ */
 .line[data-resting] textarea {
+  box-sizing: content-box;
+  width: auto;
+  max-height: 1lh;
+  overflow: hidden;
   color: transparent;
 }
 
