@@ -77,12 +77,11 @@ type Push struct {
 }
 
 type APNS struct {
-	TeamID      string `yaml:"team-id"`
-	KeyID       string `yaml:"key-id"`
-	Topic       string `yaml:"topic"`
-	Environment string `yaml:"environment"`
-	KeyEnv      string `yaml:"key-env"`
-	Key         string `yaml:"-"`
+	TeamID string `yaml:"team-id"`
+	KeyID  string `yaml:"key-id"`
+	Topic  string `yaml:"topic"`
+	KeyEnv string `yaml:"key-env"`
+	Key    string `yaml:"-"`
 }
 
 func read(path string) (Config, error) {
@@ -140,9 +139,6 @@ func Load(path string) (Config, error) {
 		}
 	}
 	if apns := c.Push.APNS; apns != nil {
-		if apns.Environment != "sandbox" && apns.Environment != "production" {
-			return c, fmt.Errorf("push.apns.environment: expected sandbox or production")
-		}
 		fields = append(fields, field{"push.apns.team-id", apns.TeamID}, field{"push.apns.key-id", apns.KeyID},
 			field{"push.apns.topic", apns.Topic},
 			field{"push.apns.key-env", apns.KeyEnv})

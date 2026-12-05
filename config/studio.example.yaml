@@ -37,13 +37,12 @@ radiance:
 #   vision-model: vision-chat
 #   embedding-model: image-embed
 
-# Native iPhone push is optional. For TestFlight and App Store builds use production.
+# Native iPhone push is optional.
 # push:
 #   apns:
 #     team-id: APPLETEAMID
 #     key-id: APPLEKEYID
 #     topic: com.example.studio
-#     environment: sandbox
 #     key-env: STUDIO_APNS_KEY
 # Set STUDIO_APNS_KEY to the multiline PEM contents of the Apple .p8 key.
 

@@ -25,10 +25,18 @@ async function deviceToken() {
   return token.data;
 }
 
-/** Registering the same device ID again replaces the token Studio holds for it. */
+/**
+ * Registering the same device ID again replaces the token Studio holds for it. Development builds
+ * get sandbox tokens; TestFlight and App Store builds get production ones.
+ */
 const register = (device: Device, token: string) =>
   api.request("POST /api/push/apns", {
-    body: { deviceId: device.id, label: device.label, token },
+    body: {
+      deviceId: device.id,
+      environment: process.env.NODE_ENV === "development" ? "sandbox" : "production",
+      label: device.label,
+      token,
+    },
   });
 
 export async function pushStatus(): Promise<PushStatus> {
