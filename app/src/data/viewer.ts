@@ -28,7 +28,7 @@ export const allows = (style: Style, action: "edit" | "recreate") =>
 
 type Animate = StudioRequest<"POST /api/plugins/chat/animate">;
 type Recreate = StudioRequest<"POST /api/media/recreate">;
-type Assistant = StudioRequest<"POST /api/plugins/chat/assistant">;
+type Edit = StudioRequest<"POST /api/plugins/chat/edit">;
 
 const idOf = (item: Pick<MediaItem, "id">) => ({ id: String(item.id) });
 
@@ -43,8 +43,8 @@ export function useViewerWrites() {
   const motionPrompt = useMutation({
     mutationFn: (body: Animate) => api.request("POST /api/plugins/chat/animate/prompts", { body }),
   });
-  const assistant = useMutation({
-    mutationFn: (body: Assistant) => api.request("POST /api/plugins/chat/assistant", { body }),
+  const edit = useMutation({
+    mutationFn: (body: Edit) => api.request("POST /api/plugins/chat/edit", { body }),
   });
   const more = useMutation({
     mutationFn: (body: StudioRequest<"POST /api/plugins/chat/more">) =>
@@ -85,8 +85,8 @@ export function useViewerWrites() {
   });
   return {
     animate,
-    assistant,
     describe,
+    edit,
     keepFrame,
     more,
     motionPrompt,
