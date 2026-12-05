@@ -10,6 +10,7 @@ import type { Action } from "../../ui/ActionBar";
 import { copyText } from "../../ui/clipboard";
 import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
+import { useChatAbout } from "../chat/links";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
 import { detailText } from "./MediaDetailsRows";
@@ -218,6 +219,7 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
  */
 export function useShareAction(item: StoreMedia, context: ItemContext): Action {
   const client = useQueryClient();
+  const chatAbout = useChatAbout();
   const shown = useShownId(item);
   // An upscale is always a PNG (internal/queue/upscale.go).
   const extension =
@@ -233,6 +235,16 @@ export function useShareAction(item: StoreMedia, context: ItemContext): Action {
   return itemAction("share", {
     menu: [
       [
+        ...(chatAbout
+          ? [
+              {
+                id: "chat-about",
+                label: "Chat About This",
+                icon: icons.chat,
+                onClick: () => chatAbout(item),
+              },
+            ]
+          : []),
         {
           id: "copy-details",
           label: "Copy Details",

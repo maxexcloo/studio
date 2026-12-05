@@ -26,12 +26,12 @@ import {
   useThread,
   useUpdateConversation,
 } from "./data";
+import { useChatDrafts } from "./links";
 
 import layout from "../../theme/layout.module.css";
 import surfaces from "../../theme/surfaces.module.css";
 import classes from "./Chat.module.css";
 
-const noDrafts: Record<string, string> = {};
 const atEnd = () =>
   window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 96;
 const toEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
@@ -51,7 +51,7 @@ export function ChatThread({ id }: { id?: string }) {
   const conversation = thread.data?.conversation;
   const messages = thread.data?.messages ?? [];
   // Each conversation keeps its unsent text, as does a new chat.
-  const [drafts, setDrafts] = useRemembered("chat-drafts", noDrafts);
+  const [drafts, setDrafts] = useChatDrafts();
   const draftKey = id ?? "new";
   const setDraft = useCallback(
     (key: string, text: string) =>
