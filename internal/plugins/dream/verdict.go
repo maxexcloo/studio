@@ -47,8 +47,10 @@ func (v feedback) choose(ids []int64) (map[int64]choice, error) {
 	if v.Reason != "" && (!slices.Contains(passReasons, v.Reason) || (v.Action != "pass" && v.Action != "neither" && v.Action != "members")) {
 		return nil, errVerdict
 	}
+	// A whole-card Pass or Neither without a reason is a plain Pass, which dislikes. A member passed
+	// within Rate Each dislikes only with a disliking reason; otherwise it stays as it was.
 	reason := v.Reason
-	if reason == "" {
+	if reason == "" && v.Action != "members" {
 		reason = "skip"
 	}
 	pass := 0.0
@@ -74,7 +76,11 @@ func (v feedback) choose(ids []int64) (map[int64]choice, error) {
 	case "tie":
 		all("keep", .5)
 	case "neither":
-		all("pass", -1)
+		if pass < 0 {
+			all("pass", -1)
+		} else {
+			all("pass", 0)
+		}
 	case "winner":
 		if !slices.Contains(ids, v.WinnerID) {
 			return nil, errVerdict
@@ -217,12 +223,9 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 		rating = &n
 	}
 	now := time.Now().UnixMilli()
-	reason := ""
-	if vote.Action == "pass" || vote.Action == "neither" || slices.ContainsFunc(ids, func(m int64) bool { return choices[m].verdict == "pass" }) {
-		reason = vote.Reason
-		if reason == "" {
-			reason = "skip"
-		}
+	reason := vote.Reason
+	if reason == "" && (vote.Action == "pass" || vote.Action == "neither") {
+		reason = "skip"
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='decided',verdict=?,rating_id=?,decided_at=?,pass_reason=? WHERE id=?`,
 		vote.Action, rating, now, reason, id); err != nil {
@@ -402,7 +405,11 @@ func restoreVerdicts(ctx context.Context, tx *sql.Tx, account, card int64) error
 		(SELECT media_id FROM dream_members WHERE card_id=?1 AND previous_verdict IS NOT NULL)`, card, account); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE dream_members SET choice='',previous_verdict=NULL WHERE card_id=?", card)
+	if _, err := tx.ExecContext(ctx, `DELETE FROM taste_ratings WHERE account_id=? AND id IN
+		(SELECT rating_id FROM dream_members WHERE card_id=?)`, account, card); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE dream_members SET choice='',previous_verdict=NULL,rating_id=NULL WHERE card_id=?", card)
 	return err
 }
 
@@ -620,15 +627,18 @@ func (s *service) acceptDiscard(w http.ResponseWriter, r *http.Request, a store.
 				return err
 			}
 		}
+		var rating *int64
 		if teaches {
-			if _, err := taste.RecordDream(ctx, tx, a.ID, map[int64]float64{id: 1}); err != nil {
+			n, err := taste.RecordDream(ctx, tx, a.ID, map[int64]float64{id: 1})
+			if err != nil {
 				return err
 			}
+			rating = &n
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE media SET hidden=0 WHERE id=? AND account_id=?", id, a.ID); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE dream_members SET choice='keep',previous_verdict=NULL WHERE card_id=? AND media_id=?", card, id)
+		_, err = tx.ExecContext(ctx, "UPDATE dream_members SET choice='keep',previous_verdict=NULL,rating_id=? WHERE card_id=? AND media_id=?", rating, card, id)
 		return err
 	})
 	if replyError(w, err) {

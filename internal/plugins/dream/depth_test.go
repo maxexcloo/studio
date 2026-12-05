@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"io/fs"
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -33,6 +34,23 @@ func TestVerdictChoices(t *testing.T) {
 		}
 		if test.vote.Reason == "similar" && got[1].weight != 0 {
 			t.Error("a Too Similar pass should not weigh on taste")
+		}
+	}
+	for _, test := range []struct {
+		vote   feedback
+		weight float64
+	}{
+		{feedback{Action: "members", Members: map[int64]string{1: "keep", 2: "pass", 3: "pass"}}, 0},
+		{feedback{Action: "members", Members: map[int64]string{1: "keep", 2: "pass", 3: "pass"}, Reason: "taste"}, passWeight / 3},
+		{feedback{Action: "neither", Reason: "glitch"}, 0},
+		{feedback{Action: "neither"}, -1.0 / 3},
+	} {
+		got, err := test.vote.choose(ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if math.Abs(got[2].weight-test.weight) > 1e-9 {
+			t.Errorf("%+v: a passed member weighs %v, want %v", test.vote, got[2].weight, test.weight)
 		}
 	}
 	for _, bad := range []feedback{

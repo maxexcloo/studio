@@ -27,6 +27,8 @@ CREATE TABLE dream_members (
     previous_verdict TEXT,
     review_score INTEGER,
     review_note TEXT NOT NULL DEFAULT '',
+    -- The taste rating accepting a discard added, which Undo takes back.
+    rating_id INTEGER REFERENCES taste_ratings(id) ON DELETE SET NULL,
     PRIMARY KEY(card_id,media_id)
 );
 CREATE INDEX dream_members_media ON dream_members(media_id);

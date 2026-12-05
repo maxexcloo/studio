@@ -151,6 +151,9 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	if mediaVerdict(t, f, a) != "neutral" || len(galleryIDs(t, f)) != 0 {
 		t.Fatal("undo should restore the verdicts and take the members back out of the gallery")
 	}
+	if e := readJSON[struct{ Samples int }](t, request(t, f, "GET", "/api/plugins/taste/explain", "", nil, 200)); e.Samples != 0 {
+		t.Fatalf("undo should also take back the accepted discard's rating: %+v", e)
+	}
 	request(t, f, "PUT", verdict, `{"action":"pass","reason":"glitch"}`, nil, 204).Body.Close()
 	if mediaVerdict(t, f, a) != "neutral" || mediaVerdict(t, f, b) != "neutral" {
 		t.Fatal("a Glitch pass says nothing about taste")
