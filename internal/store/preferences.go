@@ -11,6 +11,8 @@ import (
 
 // Preferences are the account's own settings; a patch changes only the fields it sets.
 type Preferences struct {
+	// Appearance holds the header's Appearance settings; a patch changes only the settings it sets.
+	Appearance *Appearance `json:"appearance,omitempty"`
 	// GalleryWork is which unfinished work the gallery shows; unset means none.
 	GalleryWork *GalleryWork `json:"galleryWork,omitempty"`
 	// PromptHistory records submitted prompts for Recent; unset means on.
@@ -28,12 +30,111 @@ const (
 	GalleryWorkQueued  GalleryWork = "queued"
 )
 
+// Appearance is how the app looks for the account; each unset setting takes its default.
+type Appearance struct {
+	// Accent is the accent colour; unset means studio.
+	Accent *Accent `json:"accent,omitempty"`
+	// ColourScheme is light, dark or the device's; unset means auto.
+	ColourScheme *ColourScheme `json:"colourScheme,omitempty"`
+	// Corners is how rounded corners are; unset means soft.
+	Corners *Corners `json:"corners,omitempty"`
+	// Density is how tightly controls are spaced; unset means standard.
+	Density *Density `json:"density,omitempty"`
+	// Layout is a full-width or fixed-width workspace; unset means full.
+	Layout *Layout `json:"layout,omitempty"`
+	// Motion is how fast animations run; unset means standard.
+	Motion *Motion `json:"motion,omitempty"`
+	// Theme is the page surface; unset means default.
+	Theme *Theme `json:"theme,omitempty"`
+}
+
+type Accent string
+
+const (
+	AccentStudio Accent = "studio"
+	AccentBlue   Accent = "blue"
+	AccentCyan   Accent = "cyan"
+	AccentGrape  Accent = "grape"
+	AccentGreen  Accent = "green"
+	AccentOrange Accent = "orange"
+	AccentPink   Accent = "pink"
+	AccentRed    Accent = "red"
+	AccentTeal   Accent = "teal"
+	AccentViolet Accent = "violet"
+)
+
+type ColourScheme string
+
+const (
+	ColourSchemeAuto  ColourScheme = "auto"
+	ColourSchemeLight ColourScheme = "light"
+	ColourSchemeDark  ColourScheme = "dark"
+)
+
+type Corners string
+
+const (
+	CornersSquare Corners = "square"
+	CornersSoft   Corners = "soft"
+	CornersRound  Corners = "round"
+)
+
+type Density string
+
+const (
+	DensityCompact     Density = "compact"
+	DensityStandard    Density = "standard"
+	DensityComfortable Density = "comfortable"
+)
+
+type Layout string
+
+const (
+	LayoutFull  Layout = "full"
+	LayoutFixed Layout = "fixed"
+)
+
+type Motion string
+
+const (
+	MotionOff      Motion = "off"
+	MotionFast     Motion = "fast"
+	MotionStandard Motion = "standard"
+	MotionRelaxed  Motion = "relaxed"
+)
+
+type Theme string
+
+const (
+	ThemeDefault Theme = "default"
+	ThemeNeutral Theme = "neutral"
+	ThemeWarm    Theme = "warm"
+	ThemeCool    Theme = "cool"
+)
+
 // ErrPreferences explains what a preference accepts.
-var ErrPreferences = errors.New("Set galleryWork to none, running or queued")
+var ErrPreferences = errors.New("Set each preference to one of its choices")
 
 // Valid reports whether every set preference holds one of its choices.
 func (p Preferences) Valid() bool {
-	return p.GalleryWork == nil || slices.Contains([]GalleryWork{GalleryWorkNone, GalleryWorkRunning, GalleryWorkQueued}, *p.GalleryWork)
+	return choice(p.GalleryWork, GalleryWorkNone, GalleryWorkRunning, GalleryWorkQueued) &&
+		(p.Appearance == nil || p.Appearance.Valid())
+}
+
+// Valid reports whether every set Appearance setting holds one of its choices.
+func (a Appearance) Valid() bool {
+	return choice(a.Accent, AccentStudio, AccentBlue, AccentCyan, AccentGrape, AccentGreen, AccentOrange,
+		AccentPink, AccentRed, AccentTeal, AccentViolet) &&
+		choice(a.ColourScheme, ColourSchemeAuto, ColourSchemeLight, ColourSchemeDark) &&
+		choice(a.Corners, CornersSquare, CornersSoft, CornersRound) &&
+		choice(a.Density, DensityCompact, DensityStandard, DensityComfortable) &&
+		choice(a.Layout, LayoutFull, LayoutFixed) &&
+		choice(a.Motion, MotionOff, MotionFast, MotionStandard, MotionRelaxed) &&
+		choice(a.Theme, ThemeDefault, ThemeNeutral, ThemeWarm, ThemeCool)
+}
+
+func choice[T comparable](value *T, choices ...T) bool {
+	return value == nil || slices.Contains(choices, *value)
 }
 
 func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, error) {
@@ -52,6 +153,9 @@ func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, er
 func (s *Store) PatchPreferences(ctx context.Context, account int64, patch Preferences) (Preferences, error) {
 	if !patch.Valid() {
 		return Preferences{}, ErrPreferences
+	}
+	if patch.Appearance != nil && *patch.Appearance == (Appearance{}) {
+		patch.Appearance = nil
 	}
 	raw, err := json.Marshal(patch)
 	if err != nil {

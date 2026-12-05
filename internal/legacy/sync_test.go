@@ -200,6 +200,25 @@ func TestSyncAccountPreferences(t *testing.T) {
 	if got := h.next(prefs); got != `{"galleryWork":"none","promptHistory":false,"tileCaptions":true}` {
 		t.Fatalf("changed legacy preferences: %s", got)
 	}
+	h.legacy(`UPDATE studio_documents SET value=json_set(value,'$.appearance',json('{"background":"warm","colour":"teal","colourScheme":"dark","layout":"fixed","motion":"fast","rounding":"round"}')) WHERE name='preferences:owner'`)
+	h.sync()
+	if got := h.next(prefs); got != `{"galleryWork":"none","promptHistory":false,"tileCaptions":true,"appearance":{"accent":"teal","colourScheme":"dark","corners":"round","layout":"fixed","motion":"fast","theme":"warm"}}` {
+		t.Fatalf("legacy appearance: %s", got)
+	}
+	h.edit(`UPDATE account_preferences SET value=json_set(value,'$.appearance.accent','red','$.appearance.density','compact','$.tileCaptions',json('false'))`)
+	h.sync()
+	if got := h.next(prefs); got != `{"galleryWork":"none","promptHistory":false,"tileCaptions":false,"appearance":{"accent":"red","colourScheme":"dark","corners":"round","layout":"fixed","motion":"fast","theme":"warm","density":"compact"}}` {
+		t.Fatalf("unchanged legacy appearance overwrote Studio's edits: %s", got)
+	}
+	h.legacy(`UPDATE studio_documents SET value=json_set(value,'$.appearance.motion','off') WHERE name='preferences:owner'`)
+	h.sync()
+	if got := h.next(prefs); got != `{"galleryWork":"none","promptHistory":false,"tileCaptions":false,"appearance":{"accent":"teal","colourScheme":"dark","corners":"round","layout":"fixed","motion":"off","theme":"warm","density":"compact"}}` {
+		t.Fatalf("changed legacy appearance: %s", got)
+	}
+	h.legacy(`UPDATE studio_documents SET value=json_set(value,'$.appearance.colour','mauve') WHERE name='preferences:owner'`)
+	if result := h.sync(); result.Stats.Mismatches["invalid appearance preference"] != 1 {
+		t.Fatalf("invalid appearance: %+v", result.Stats)
+	}
 }
 
 func TestSyncSafeguards(t *testing.T) {

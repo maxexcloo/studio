@@ -113,6 +113,9 @@ plugins:
     # media-hosts: [i.redd.it, preview.redd.it]
     # Describe Reddit images as prompts with a Radiance vision model.
     # vision-model: vision-chat
+    # A Redlib site Import embeds to browse Reddit, and optionally the address it links to.
+    # redlib-embed-url: https://redlib.example.com
+    # redlib-url: https://reddit.example.com
   taste:
     enabled: false
     # Set to your Radiance embedding model when enabled.
