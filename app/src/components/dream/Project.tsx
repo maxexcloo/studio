@@ -23,6 +23,17 @@ import { limitRows } from "./projectFields";
 import { ResultGrid } from "./ResultGrid";
 
 const BY: Record<string, string> = { chat: "Chat", dream: "Dream", you: "You" };
+const FIELDS: Record<string, string> = {
+  animationTheme: "Animation Theme",
+  archived: "Deleted",
+  brief: "Brief",
+  constraints: "Generation Limits",
+  enabled: "Status",
+  favoured: "Higher Priority",
+  localTaste: "Contribute to Taste",
+  name: "Name",
+  person: "Pinned Person",
+};
 
 const value = (id: string, label: string, text: string | undefined): Field[] =>
   text ? [{ id, kind: "value", label, value: text }] : [];
@@ -137,7 +148,10 @@ function useSections(project: DreamProject): FormSection[] {
     {
       fields: changes.length
         ? changes.map((change, index): Field => {
-            const label = [BY[change.by] ?? change.by, (change.fields ?? []).join(", ")]
+            const label = [
+              BY[change.by] ?? change.by,
+              (change.fields ?? []).map((field) => FIELDS[field] ?? field).join(", "),
+            ]
               .filter(Boolean)
               .join(" · ");
             const description = [dateLabel(change.at), change.why].filter(Boolean).join(" · ");
