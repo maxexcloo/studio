@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/media"
 )
@@ -20,7 +21,14 @@ func (r *Reporter) Progress(progress int) error {
 	defer r.run.mu.Unlock()
 	job := r.run.job
 	progress = min(progress, 99)
-	if job.Status != "running" || r.run.finishing || progress <= job.Progress {
+	if job.Status != "running" || r.run.finishing {
+		return nil
+	}
+	// The first report means the run is executing; a later one counts only if it advances.
+	if r.run.progressAt.IsZero() || progress > job.Progress {
+		r.run.progressAt = time.Now()
+	}
+	if progress <= job.Progress {
 		return nil
 	}
 	job.Progress = progress
@@ -34,6 +42,7 @@ func (r *Reporter) Partial(index, step int, preview Preview) {
 	if job.Status != "running" || r.run.finishing {
 		return
 	}
+	r.run.progressAt = time.Now()
 	if r.run.previews == nil {
 		r.run.previews = make(map[int]Preview)
 	}

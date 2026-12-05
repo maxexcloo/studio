@@ -14,6 +14,8 @@ type Job struct {
 	GroupID   int64  `json:"groupId"`
 	StagedSet string `json:"-"`
 	Retryable bool   `json:"retryable"`
+	// Retried marks an automatic retry of a stalled run; it fails for good if it stalls too.
+	Retried bool `json:"retried,omitempty"`
 	// Origin is chat for work a chat or MCP tool call queued, which its media keep.
 	Origin string `json:"origin,omitempty"`
 	// Fallback says why a cloud job ran on a local model instead, such as "Cloud limit reached,
@@ -46,7 +48,7 @@ type JobRequestSummary struct {
 }
 
 const jobPrefix = "id, account_id, kind, model, "
-const jobFields = ", parent_id, status, progress, error, radiance_id, result_ids, created_at, updated_at, staged_set, queue_position, result_set, status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id), coalesce(request->>'$.fallbackFrom.message',''), origin"
+const jobFields = ", parent_id, status, progress, error, radiance_id, result_ids, created_at, updated_at, staged_set, queue_position, result_set, status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id), coalesce(request->>'$.fallbackFrom.message',''), origin, retried"
 const requestSummary = `, coalesce(CASE WHEN json_type(request,'$.prompt')='text' THEN substr(request->>'$.prompt',1,4096) END,''),
 	json_object(
 		'size', CASE WHEN json_type(request,'$.size')='text' THEN substr(request->>'$.size',1,32) END,
@@ -64,7 +66,7 @@ func scanJob(row scanner) (Job, error) {
 	var j Job
 	var request, results, summary string
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Model, &request, &j.ParentID, &j.Status,
-		&j.Progress, &j.Error, &j.RadianceID, &results, &j.CreatedAt, &j.UpdatedAt, &j.StagedSet, &j.QueuePosition, &j.ResultSet, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin, &j.Prompt, &summary)
+		&j.Progress, &j.Error, &j.RadianceID, &results, &j.CreatedAt, &j.UpdatedAt, &j.StagedSet, &j.QueuePosition, &j.ResultSet, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin, &j.Retried, &j.Prompt, &summary)
 	j.Request = json.RawMessage(request)
 	if err == nil {
 		err = json.Unmarshal([]byte(results), &j.ResultIDs)
@@ -118,10 +120,10 @@ func insertJob(ctx context.Context, writer interface {
 		now = time.Now().UnixMilli()
 	}
 	return scanJob(writer.QueryRowContext(ctx, `
-		INSERT INTO jobs (account_id, kind, model, request, parent_id, status, created_at, updated_at, staged_set, result_set, linked, group_id, origin)
-		SELECT ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, nullif(?, 0), ?
+		INSERT INTO jobs (account_id, kind, model, request, parent_id, status, created_at, updated_at, staged_set, result_set, linked, group_id, origin, retried)
+		SELECT ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, nullif(?, 0), ?, ?
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)
-		RETURNING `+jobColumns, j.AccountID, j.Kind, j.Model, string(j.Request), j.ParentID, now, now, j.StagedSet, j.ResultSet, linked, j.GroupID, j.Origin,
+		RETURNING `+jobColumns, j.AccountID, j.Kind, j.Model, string(j.Request), j.ParentID, now, now, j.StagedSet, j.ResultSet, linked, j.GroupID, j.Origin, j.Retried,
 		j.ParentID, j.ParentID, j.AccountID))
 }
 

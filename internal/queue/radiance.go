@@ -137,7 +137,8 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 				if !radiance.Temporary(err) {
 					return err
 				}
-			case "queued", "in_progress":
+			case "queued":
+			case "in_progress":
 				if err := reporter.Progress(video.Progress); err != nil {
 					return err
 				}

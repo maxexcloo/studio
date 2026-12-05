@@ -2,6 +2,7 @@ package queue
 
 import (
 	"context"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -47,6 +48,7 @@ func (r *Reporter) Fallback(ctx context.Context, job store.Job, reason string) (
 	r.run.mu.Lock()
 	moved := r.run.job
 	moved.Kind, moved.Model, moved.Request, moved.RadianceID = local.Kind, local.Model, local.Request, ""
+	r.run.progressAt = time.Time{}
 	updated, err := q.db.RetargetJob(context.WithoutCancel(q.ctx), moved)
 	if err == nil {
 		updated.Request, updated.Prompt, updated.RequestSummary = moved.Request, moved.Prompt, moved.RequestSummary

@@ -52,6 +52,10 @@ type run struct {
 	job       store.Job
 	finishing bool
 	previews  map[int]Preview
+	// progressAt is when the provider last showed the run advancing; zero while it waits upstream.
+	progressAt time.Time
+	// stalled is the stall limit the run was stopped for.
+	stalled time.Duration
 }
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
@@ -237,23 +241,36 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 				job, err = q.withReferences(ctx, job)
 			}
 			if err == nil {
-				err = provider.Run(ctx, job, &Reporter{q, active, batch})
+				err = q.watched(ctx, active, func() error { return provider.Run(ctx, job, &Reporter{q, active, batch}) })
 			}
 		}
 	}
 	active.mu.Lock()
 	job = active.job
+	stalled := err != nil && active.stalled > 0 && job.Status == "running"
 	active.previews = nil
-	active.finishing = job.Status != "cancelling"
+	// A stalled run stays cancellable while its stop is confirmed.
+	active.finishing = job.Status != "cancelling" && !stalled
 	active.mu.Unlock()
 
-	if job.Status == "cancelling" {
+	if job.Status == "cancelling" || stalled {
 		// A cloud job that fell back runs, and cancels, on its new provider.
 		err = q.cancelRemote(q.providers[job.Kind], job)
 		if q.ctx.Err() != nil {
 			return q.ctx.Err()
 		}
 		active.mu.Lock()
+		job = active.job
+		if job.Status == "running" {
+			stop := err
+			err = q.stopStalled(active, stop)
+			failed := active.job
+			active.mu.Unlock()
+			if err == nil && stop == nil && failed.Retryable && !failed.Retried {
+				q.retryStalled(failed)
+			}
+			return err
+		}
 		defer active.mu.Unlock()
 		if err != nil {
 			job.Status, job.Error = "failed", err.Error()
