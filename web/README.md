@@ -33,6 +33,10 @@ Stop the legacy Studio or restore a snapshot that keeps `studio.sqlite` and its 
 
 Run `go run ./cmd/fake-radiance` and point `radiance.url` at `http://127.0.0.1:8090` for images, videos, chat and embeddings without a model or GPU.
 
+## Native iPhone Sign-In
+
+List the app's exact redirect URIs in `auth.native-redirect-uris`. Open `/api/auth/login?redirect_uri=…&code_challenge=…&code_challenge_method=S256` in an authentication session, exchange the returned `code` and PKCE verifier at `POST /api/auth/token` for a token, and send it as `Authorization: Bearer`. Failures return `error` and `error_description`. [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252)
+
 ## Native iPhone Push
 
 Set `push.apns` in Studio's YAML to the Apple team ID, key ID, app bundle ID as the topic, and the build's APNs environment. Supply the multiline contents of the Apple `.p8` key through the environment variable named by `key-env`. Leave the block absent to disable native registration. Use `sandbox` for native development builds signed for the sandbox, and `production` for TestFlight and App Store builds. [Apple APNs documentation](https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns)

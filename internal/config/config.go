@@ -3,8 +3,10 @@ package config
 import (
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -38,6 +40,8 @@ type Auth struct {
 	ClientID        string `yaml:"client-id"`
 	ClientSecretEnv string `yaml:"client-secret-env"`
 	ClientSecret    string `yaml:"-"`
+	// NativeRedirectURIs enables native app sign-in for these exact redirect URIs.
+	NativeRedirectURIs []string `yaml:"native-redirect-uris"`
 }
 
 type Radiance struct {
@@ -107,6 +111,11 @@ func Load(path string) (Config, error) {
 			field{"auth.client-secret-env", c.Auth.ClientSecretEnv})
 	default:
 		return c, fmt.Errorf("auth.mode: expected single-user or oidc")
+	}
+	for _, uri := range c.Auth.NativeRedirectURIs {
+		if u, err := url.Parse(uri); err != nil || u.Scheme == "" || strings.Contains(uri, "#") {
+			return c, fmt.Errorf("auth.native-redirect-uris: expected absolute URIs without a fragment")
+		}
 	}
 	if apns := c.Push.APNS; apns != nil {
 		if apns.Environment != "sandbox" && apns.Environment != "production" {

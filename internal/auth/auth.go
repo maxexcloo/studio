@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -23,11 +24,14 @@ type Service struct {
 	db           *store.Store
 	adminSubject string
 	issuer       string
+	native       []string
 	local        bool
 	secure       bool
 	client       *http.Client
 	oauth        oauth2.Config
 	verifier     *oidc.IDTokenVerifier
+	mu           sync.Mutex
+	codes        map[string]grant
 }
 
 type Session struct {
@@ -36,7 +40,8 @@ type Session struct {
 }
 
 func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string) (*Service, error) {
-	s := &Service{db: db, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject, secure: strings.HasPrefix(publicURL, "https://")}
+	s := &Service{db: db, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject, native: cfg.NativeRedirectURIs,
+		secure: strings.HasPrefix(publicURL, "https://"), codes: map[string]grant{}}
 	if cfg.Mode == "single-user" {
 		_, err := db.Account(ctx, "local", "Studio")
 		s.local = true
@@ -56,9 +61,32 @@ func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string
 	return s, nil
 }
 
+// Bearer reports whether r authenticates with a bearer token and carries no session
+// cookie, so it needs no cross-site request protection.
+func Bearer(r *http.Request) bool {
+	_, err := r.Cookie(sessionCookie)
+	_, ok := bearer(r)
+	return ok && err != nil
+}
+
+func bearer(r *http.Request) (string, bool) {
+	scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
+	return token, ok && strings.EqualFold(scheme, "Bearer") && token != ""
+}
+
+func credential(r *http.Request) string {
+	if token, ok := bearer(r); ok {
+		return token
+	}
+	if cookie, err := r.Cookie(sessionCookie); err == nil {
+		return cookie.Value
+	}
+	return ""
+}
+
 func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session, error) {
-	if cookie, err := r.Cookie(sessionCookie); err == nil && cookie.Value != "" {
-		key := hash(cookie.Value)
+	if token := credential(r); token != "" {
+		key := hash(token)
 		account, err := s.db.Session(r.Context(), key)
 		if err == nil && account.Local == s.local {
 			return Session{Account: account, Key: key}, nil
@@ -67,7 +95,8 @@ func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session,
 			return Session{}, err
 		}
 	}
-	if !s.local {
+	// A bearer client never takes a cookie, so only browsers get a single-user session.
+	if _, ok := bearer(r); !s.local || ok {
 		return Session{}, sql.ErrNoRows
 	}
 	account, err := s.db.Account(r.Context(), "local", "Studio")
@@ -83,8 +112,17 @@ func (s *Service) Active(ctx context.Context, session Session) bool {
 }
 
 func (s *Service) Logout(w http.ResponseWriter, r *http.Request) error {
+	// A request may carry both a bearer token and a cookie; sign out of both.
+	token, _ := bearer(r)
+	tokens := []string{token}
 	if cookie, err := r.Cookie(sessionCookie); err == nil {
-		if err := s.db.DeleteSession(r.Context(), hash(cookie.Value)); err != nil {
+		tokens = append(tokens, cookie.Value)
+	}
+	for _, token := range tokens {
+		if token == "" {
+			continue
+		}
+		if err := s.db.DeleteSession(r.Context(), hash(token)); err != nil {
 			return err
 		}
 	}
@@ -92,10 +130,15 @@ func (s *Service) Logout(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+func (s *Service) session(ctx context.Context, account store.Account) (token, key string, err error) {
+	token = oauth2.GenerateVerifier()
+	key = hash(token)
+	return token, key, s.db.SaveSession(ctx, account.ID, key, time.Now().Add(sessionAge))
+}
+
 func (s *Service) start(w http.ResponseWriter, r *http.Request, account store.Account) (Session, error) {
-	token := oauth2.GenerateVerifier()
-	key := hash(token)
-	if err := s.db.SaveSession(r.Context(), account.ID, key, time.Now().Add(sessionAge)); err != nil {
+	token, key, err := s.session(r.Context(), account)
+	if err != nil {
 		return Session{}, err
 	}
 	s.cookie(w, sessionCookie, token, int(sessionAge.Seconds()))
@@ -115,11 +158,10 @@ func hash(token string) string {
 }
 
 func (s *Service) SessionKey(r *http.Request) string {
-	cookie, err := r.Cookie(sessionCookie)
-	if err != nil {
-		return ""
+	if token := credential(r); token != "" {
+		return hash(token)
 	}
-	return hash(cookie.Value)
+	return ""
 }
 
 func (s *Service) Identity(subject string) string {

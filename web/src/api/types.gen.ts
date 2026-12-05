@@ -238,8 +238,8 @@ export interface StudioRoutes {
   };
   "GET /api/auth/login": {
     params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
+    query: { "code_challenge"?: string; "code_challenge_method"?: string; "redirect_uri"?: string; };
+    headers: { "Authorization"?: string; };
     request: void;
     response: void;
     transport: "redirect";
@@ -1050,6 +1050,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: void;
+    transport: "json";
+  };
+  "POST /api/auth/token": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "code": string; "codeVerifier": string; };
+    response: { "token": string; };
     transport: "json";
   };
   "POST /api/estimate": {
