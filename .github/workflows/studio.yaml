@@ -8,65 +8,85 @@ on:
 permissions:
   contents: read
 
-# A newer push supersedes a pull request's run; main runs finish so each green commit releases.
+# A newer push supersedes a pull request's run; main runs never wait for each other.
 concurrency:
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-  group: studio-${{ github.ref }}
+  cancel-in-progress: true
+  group: studio-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
 
 env:
   IMAGE_NAME: ghcr.io/${{ github.repository }}-next
   KUBELAB_REPOSITORY: maxexcloo/kubelab
+  # Fork pull requests cannot write packages.
+  PUBLISH: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
 
 jobs:
-  go:
-    name: Go
+  plan:
+    name: Plan
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    outputs:
+      tree: ${{ steps.plan.outputs.tree }}
+      verified: ${{ steps.plan.outputs.verified }}
+      version: ${{ steps.plan.outputs.version }}
+    permissions:
+      contents: read
+      packages: read
     steps:
-      - uses: actions/checkout@v7
+      - name: Log In to GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@v4
         with:
-          persist-credentials: false
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - run: go run ./cmd/studiocontract -check
-      - run: go vet -race ./...
-      - run: go test -race -vet=off ./...
+          password: ${{ secrets.GITHUB_TOKEN }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+      - name: Find Verified Image
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          echo "version=$(date -u +%Y.%-m.%-d).$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          # A pull request run tags the image it verified with its merge tree, which main reuses.
+          if [[ "$GITHUB_EVENT_NAME" == push ]] &&
+            digest="$(docker buildx imagetools inspect "$IMAGE_NAME:tree-$tree" --format '{{.Manifest.Digest}}' 2>/dev/null)"; then
+            echo "verified=$IMAGE_NAME@$digest" >> "$GITHUB_OUTPUT"
+          fi
 
-  web:
-    name: Web
+  check:
+    name: Check
+    needs: plan
+    if: ${{ !needs.plan.outputs.verified }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: web
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/cache@v6
         with:
-          node-version: latest
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
-      - run: npm run check
-      - run: npm test
-      - run: npm run build
-      - uses: actions/upload-artifact@v7
+          key: check-${{ hashFiles('go.sum', 'web/package-lock.json') }}
+          path: |
+            ~/.cache/go-build
+            ~/.npm
+            ~/go/pkg/mod
+      - name: Set Up Shared Tools & Tasks
+        uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
-          name: web
-          path: web/dist
-          if-no-files-found: error
-          retention-days: 1
+          project-tools: true
+          # Renovate requires Node 24.
+          tools: actionlint node@24 npm:renovate oxfmt
+      - run: npm --prefix web ci --no-audit --no-fund
+      - run: mise run check
 
   image:
     name: Image
-    needs: [go, web]
+    needs: plan
+    if: ${{ !needs.plan.outputs.verified }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      version: ${{ steps.version.outputs.version }}
+      candidate: ${{ steps.candidate.outputs.candidate }}
     permissions:
       contents: read
       packages: write
@@ -74,47 +94,66 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v7
+      - uses: actions/cache@v6
         with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@v7
+          key: image-${{ hashFiles('go.sum', 'web/package-lock.json') }}
+          path: |
+            ~/.cache/go-build
+            ~/.npm
+            ~/go/pkg/mod
+      - name: Set Up Project Tools
+        uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
-          node-version: latest
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - uses: actions/download-artifact@v8
-        with:
-          name: web
-          path: web/dist
+          project-tools: true
       - name: Build Studio
         run: |
+          mise run setup
+          npm --prefix web run build
           mkdir -p .studio-ci/data
           CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o .studio-ci/studio ./cmd/studio
       - name: Check Server Contract
-        working-directory: web
         env:
           STUDIO_BINARY: ${{ github.workspace }}/.studio-ci/studio
-        run: npm ci && npm run test:server
-      - name: Assign Version
-        id: version
-        run: echo "version=$(date -u +%Y.%-m.%-d).$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+        run: npm --prefix web run test:server
       - uses: docker/setup-buildx-action@v4
-      - name: Build Image For Verification
+      - name: Log In to GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
+        with:
+          password: ${{ secrets.GITHUB_TOKEN }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+      # Candidates carry sha- tags, which Renovate ignores; Verified gives the version tag.
+      - name: Build Candidate
+        id: build
         uses: docker/build-push-action@v7
         with:
           build-args: STUDIO_BINARY_STAGE=prebuilt
           context: .
-          load: true
+          labels: |
+            org.opencontainers.image.licenses=AGPL-3.0-only
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          load: ${{ env.PUBLISH != 'true' }}
           platforms: linux/amd64
-          tags: studio:test
-      - name: Smoke-Test Image
+          provenance: ${{ env.PUBLISH == 'true' && 'mode=max' || 'false' }}
+          push: ${{ env.PUBLISH == 'true' }}
+          sbom: ${{ env.PUBLISH == 'true' }}
+          tags: ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
+      - name: Smoke-Test Candidate
+        env:
+          IMAGE: ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
         run: |
-          printf '%s\n' 'listen: "0.0.0.0:8787"' 'public-url: http://127.0.0.1:8787' 'data-dir: /data' \
-            'auth: { mode: single-user }' 'radiance: { url: "http://127.0.0.1:9", api-key-env: RADIANCE_API_KEY }' > "$RUNNER_TEMP/studio.yaml"
+          # Images before Studio's --config flag read previous.yaml through STUDIO_CONFIG and ignore
+          # the arguments; later ones read only --config.
+          common=('data-dir: /data' 'auth: { mode: single-user }' 'radiance: { url: "http://127.0.0.1:9", api-key-env: RADIANCE_API_KEY }')
+          printf '%s\n' 'listen: "0.0.0.0:8787"' 'public-url: http://127.0.0.1:8787' "${common[@]}" > "$RUNNER_TEMP/previous.yaml"
+          printf '%s\n' 'server: { host: "0.0.0.0", port: 8787, public-url: "http://127.0.0.1:8787" }' "${common[@]}" > "$RUNNER_TEMP/studio.yaml"
           docker run --cap-drop=ALL --detach --name studio-smoke --network host --read-only \
             --security-opt=no-new-privileges --tmpfs /data:uid=1000,gid=1000,mode=0700 --tmpfs /tmp \
-            -e RADIANCE_API_KEY=smoke -e STUDIO_CONFIG=/etc/studio/studio.yaml \
-            -v "$RUNNER_TEMP/studio.yaml:/etc/studio/studio.yaml:ro" studio:test
+            -e RADIANCE_API_KEY=smoke -e STUDIO_CONFIG=/etc/studio/previous.yaml \
+            -v "$RUNNER_TEMP/previous.yaml:/etc/studio/previous.yaml:ro" \
+            -v "$RUNNER_TEMP/studio.yaml:/etc/studio/studio.yaml:ro" "$IMAGE" --config /etc/studio/studio.yaml
           trap 'docker logs studio-smoke; docker rm --force studio-smoke' EXIT
           for _ in {1..30}; do
             if curl -fsS http://127.0.0.1:8787/api/ping > /dev/null; then
@@ -125,57 +164,59 @@ jobs:
             sleep 1
           done
           exit 1
+      - name: Record Candidate
+        id: candidate
+        if: env.PUBLISH == 'true'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "candidate=$IMAGE_NAME@$DIGEST" >> "$GITHUB_OUTPUT"
+
+  verified:
+    name: Verified
+    needs: [check, image, plan]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      packages: write
+    steps:
+      - name: Check Required Results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '
+            .plan.result == "success" and
+            (((.plan.outputs.verified // "") == "" | if . then "success" else "skipped" end) as $expected
+              | all(.check, .image; .result == $expected))
+          ' <<< "$RESULTS" > /dev/null
       - name: Log In to GHCR
-        if: github.event_name == 'push'
+        if: env.PUBLISH == 'true'
         uses: docker/login-action@v4
         with:
           password: ${{ secrets.GITHUB_TOKEN }}
           registry: ghcr.io
           username: ${{ github.actor }}
-      - name: Publish Image
-        if: github.event_name == 'push'
-        uses: docker/build-push-action@v7
-        with:
-          build-args: STUDIO_BINARY_STAGE=prebuilt
-          context: .
-          labels: |
-            org.opencontainers.image.licenses=AGPL-3.0-only
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.version=${{ steps.version.outputs.version }}
-          platforms: linux/amd64
-          provenance: mode=max
-          push: true
-          sbom: true
-          tags: ${{ env.IMAGE_NAME }}:${{ steps.version.outputs.version }}
-
-  verified:
-    name: Verified
-    needs: [go, image, web]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: Check Required Results
+      - name: Tag Verified Image
+        if: env.PUBLISH == 'true'
         env:
-          RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS" > /dev/null
+          SOURCE: ${{ needs.plan.outputs.verified || needs.image.outputs.candidate }}
+          TAG: ${{ github.event_name == 'push' && needs.plan.outputs.version || format('tree-{0}', needs.plan.outputs.tree) }}
+        run: docker buildx imagetools create --tag "$IMAGE_NAME:$TAG" "$SOURCE"
 
   release:
     name: Release
-    needs: [image, verified]
-    if: github.event_name == 'push'
+    needs: [plan, verified]
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.verified.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # A newer release replaces an older one's pending kubelab pull request.
+    # Releases queue rather than cancel, so a running one always finishes its kubelab pull request.
     concurrency:
-      cancel-in-progress: true
       group: studio-next-release
     steps:
       - name: Deploy Through Kubelab
         env:
           GH_TOKEN: ${{ secrets.KUBELAB_TOKEN }}
-          VERSION: ${{ needs.image.outputs.version }}
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
           if [[ -z "$GH_TOKEN" ]]; then
             echo "::notice::KUBELAB_TOKEN isn't set, so Renovate deploys $VERSION."
@@ -186,11 +227,13 @@ jobs:
           git clone --depth 1 --quiet "https://github.com/$repo.git" kubelab
           cd kubelab
           # Chart values give the tag on the line after the repository.
-          git grep -lz -e "repository: $IMAGE_NAME\$" | xargs -0 -r sed -i "\#repository: $IMAGE_NAME\$#{n;s/tag: .*/tag: $VERSION/;}"
-          if git diff --quiet; then
-            echo "::notice::kubelab already deploys $VERSION."
+          deployed="$(git grep -h -A1 -e "repository: $IMAGE_NAME\$" | sed -n 's/.*tag: //p' | sort -V | tail -1)"
+          # Runs finish out of order; never replace the same or a newer release.
+          if [[ "$(printf '%s\n' "$deployed" "$VERSION" | sort -V | tail -1)" == "$deployed" ]]; then
+            echo "::notice::kubelab already deploys $deployed."
             exit 0
           fi
+          git grep -lz -e "repository: $IMAGE_NAME\$" | xargs -0 -r sed -i "\#repository: $IMAGE_NAME\$#{n;s/tag: .*/tag: $VERSION/;}"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git config user.name "github-actions[bot]"
           git switch --create studio-next-release --quiet
@@ -206,13 +249,13 @@ jobs:
           fi
           gh pr merge "$pr" --repo "$repo" --auto --squash
           # kubelab requires an up-to-date branch, so keep this one current until it merges.
-          for _ in {1..60}; do
+          for _ in {1..200}; do
             case "$(gh pr view "$pr" --repo "$repo" --json mergeStateStatus,state --jq '.state + " " + .mergeStateStatus')" in
               MERGED*) exit 0 ;;
               CLOSED*) echo "::error::kubelab#$pr was closed."; exit 1 ;;
               *BEHIND) gh pr update-branch "$pr" --repo "$repo" || [[ "$(gh pr view "$pr" --repo "$repo" --json state --jq .state)" == MERGED ]] ;;
             esac
-            sleep 15
+            sleep 5
           done
           echo "::error::kubelab#$pr hasn't merged; check its Check run."
           exit 1
