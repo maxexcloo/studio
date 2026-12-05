@@ -57,12 +57,12 @@ func (s Services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 	if err != nil {
 		return nil, err
 	}
-	unfinished, err := s.Store.Unfinished(ctx)
+	unfinished, err := s.Store.UnfinishedCount(ctx)
 	if err != nil {
 		return nil, err
 	}
 	failed, err := s.Store.FailedCounts(ctx, a.ID)
-	return map[string]any{"schema": versions, "unfinished": len(unfinished), "failedByAccount": failed}, err
+	return map[string]any{"schema": versions, "unfinished": unfinished, "failedByAccount": failed}, err
 }
 
 func (s Services) clearFailedItems(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
