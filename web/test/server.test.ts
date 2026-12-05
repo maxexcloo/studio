@@ -1,0 +1,147 @@
+// Boots the Studio binary named by STUDIO_BINARY in single-user mode against a stub Radiance and
+// checks that a job submitted through the cache reaches it over the event stream.
+import { spawn } from "node:child_process";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+
+import { MutationObserver } from "@tanstack/react-query";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
+
+import type { StoreJob, StoreMedia } from "../src/api/types.gen.ts";
+import type { Previews } from "../src/cache/jobs.ts";
+import type { Pages } from "../src/cache/lists.ts";
+import { submitMutation } from "../src/cache/mutations.ts";
+import { keys, queries } from "../src/cache/queries.ts";
+import { createQueryClient, startSync, type Sync } from "../src/sync.ts";
+
+const binary = process.env.STUDIO_BINARY;
+if (!binary) throw new Error("STUDIO_BINARY is required");
+
+const PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==";
+const realFetch = globalThis.fetch;
+let dir = "";
+let origin = "";
+let radiance: Server;
+let studio: ReturnType<typeof spawn>;
+
+async function listen(server: Server) {
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return (server.address() as AddressInfo).port;
+}
+
+/** Radiance's model list and a streamed image: one partial, then the final image. */
+function stubRadiance() {
+  return createServer((request, response) => {
+    if (request.url === "/v1/models") {
+      response.setHeader("Content-Type", "application/json");
+      response.end(JSON.stringify({ data: [{ id: "fixture" }], object: "list" }));
+      return;
+    }
+    if (request.method !== "POST" || request.url !== "/v1/images/generations") {
+      response.writeHead(404).end();
+      return;
+    }
+    const image = { b64_json: PNG, output_format: "png", size: "1x1" };
+    const send = (type: string, extra: object) =>
+      response.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...image, ...extra })}\n\n`);
+    response.setHeader("Content-Type", "text/event-stream");
+    send("image_generation.partial_image", { partial_image_index: 1 });
+    setTimeout(() => {
+      send("image_generation.completed", { seed: 1 });
+      response.end();
+    }, 300);
+  });
+}
+
+async function started() {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const ok = await realFetch(`${origin}/api/ping`).then(
+      (r) => r.ok,
+      () => false,
+    );
+    if (ok) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error("Studio did not start");
+}
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), "studio-web-"));
+  radiance = stubRadiance();
+  const radiancePort = await listen(radiance);
+  const probe = createServer();
+  const port = await listen(probe);
+  probe.close();
+  origin = `http://127.0.0.1:${port}`;
+  // Thumbnails come from ffmpeg; a stand-in keeps the test independent of it.
+  await writeFile(
+    join(dir, "ffmpeg"),
+    "#!/bin/sh\nfor path do :; done\nprintf 'thumb' > \"$path\"\n",
+  );
+  await chmod(join(dir, "ffmpeg"), 0o700);
+  const config = [
+    `listen: "127.0.0.1:${port}"`,
+    `public-url: ${origin}`,
+    `data-dir: ${join(dir, "data")}`,
+    "auth: { mode: single-user }",
+    `radiance: { url: "http://127.0.0.1:${radiancePort}", api-key-env: RADIANCE_API_KEY }`,
+  ].join("\n");
+  await writeFile(join(dir, "studio.yaml"), config);
+  studio = spawn(binary, [], {
+    env: {
+      PATH: `${dir}${delimiter}${process.env.PATH}`,
+      RADIANCE_API_KEY: "fixture-key",
+      STUDIO_CONFIG: join(dir, "studio.yaml"),
+    },
+    stdio: ["ignore", "inherit", "inherit"],
+  });
+  await started();
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => realFetch(origin + input, init));
+}, 30_000);
+
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  studio?.kill("SIGTERM");
+  radiance?.close();
+  await rm(dir, { force: true, recursive: true });
+});
+
+test("a submitted job's events reach the cache", { timeout: 30_000 }, async () => {
+  const client = createQueryClient();
+  const always = { online: () => true, subscribe: () => () => {}, visible: () => true };
+  const sync: Sync = startSync(client, {
+    fetch: (input, init) => realFetch(input, init),
+    lifecycle: always,
+    origin,
+  });
+  await vi.waitFor(() => expect(sync.stream.state().status).toBe("open"));
+  await client.fetchInfiniteQuery(queries.jobs());
+  await client.fetchInfiniteQuery(queries.media({}));
+  const previews: string[] = [];
+  client.getQueryCache().subscribe(() => {
+    for (const preview of Object.values(client.getQueryData<Previews>(keys.previews) ?? {}))
+      previews.push(preview.url);
+  });
+
+  const job = await new MutationObserver(client, submitMutation(client)).mutate({
+    kind: "image",
+    model: "fixture",
+    request: { prompt: "a gum tree" },
+  });
+  const listed = () => client.getQueryData<Pages<StoreJob>>(keys.jobs)?.pages[0]?.items ?? [];
+  await vi.waitFor(() => expect(listed()[0]).toMatchObject({ id: job.id, status: "done" }), {
+    timeout: 20_000,
+  });
+  const [result] = listed()[0]?.resultIds ?? [];
+  const gallery = client.getQueryData<Pages<StoreMedia>>(keys.media({}))?.pages[0]?.items ?? [];
+
+  expect(previews).toContain(`/api/jobs/${job.id}/previews/0?step=1`);
+  expect(gallery.map((item) => item.id)).toEqual([result]);
+  expect(gallery[0]?.prompt).toBe("a gum tree");
+  expect(listed()).toHaveLength(1);
+  sync.close();
+});
