@@ -104,8 +104,20 @@ func (s *Store) PushPreferences(ctx context.Context, account int64) (PushPrefere
 	return prefs, err
 }
 
+// AddPushUnread counts one more unseen finished-job notification and returns the total.
+func (s *Store) AddPushUnread(ctx context.Context, account int64) (int, error) {
+	var unread int
+	err := s.write.QueryRowContext(ctx, `UPDATE push_preferences SET unread=unread+1 WHERE account_id=? RETURNING unread`, account).Scan(&unread)
+	return unread, err
+}
+
+func (s *Store) ClearPushUnread(ctx context.Context, account int64) error {
+	_, err := s.write.ExecContext(ctx, `UPDATE push_preferences SET unread=0 WHERE account_id=?`, account)
+	return err
+}
+
 func (s *Store) SetPushPreferences(ctx context.Context, account int64, prefs PushPreferences) error {
-	_, err := s.write.ExecContext(ctx, `INSERT INTO push_preferences VALUES (?,?,?,?,?)
+	_, err := s.write.ExecContext(ctx, `INSERT INTO push_preferences(account_id,job_done,job_failed,dream_quota,dream_paused) VALUES (?,?,?,?,?)
 		ON CONFLICT(account_id) DO UPDATE SET job_done=excluded.job_done,job_failed=excluded.job_failed,
 		dream_quota=excluded.dream_quota,dream_paused=excluded.dream_paused`, account, prefs.JobDone, prefs.JobFailed, prefs.DreamQuota, prefs.DreamPaused)
 	return err

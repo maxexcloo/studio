@@ -53,13 +53,14 @@ func TestAPNSHTTP2Delivery(t *testing.T) {
 		var payload struct {
 			APS struct {
 				Alert struct{ Title, Body string }
+				Badge int
 				Sound string
 			}
 			URL          string
 			ThumbnailURL string
 		}
 		err := json.NewDecoder(r.Body).Decode(&payload)
-		if err != nil || payload.APS.Alert.Title != "Ready" || payload.APS.Alert.Body != "Your video is ready" || payload.APS.Sound != "default" ||
+		if err != nil || payload.APS.Alert.Title != "Ready" || payload.APS.Alert.Body != "Your video is ready" || payload.APS.Sound != "default" || payload.APS.Badge != 3 ||
 			payload.URL != "/jobs/23" || payload.ThumbnailURL != "/api/media/44/thumb" {
 			t.Errorf("unexpected APNs alert: %+v %v", payload, err)
 		}
@@ -101,7 +102,7 @@ func TestAPNSHTTP2Delivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	device := store.PushSubscription{PushDevice: store.PushDevice{SubscribedAt: now.UnixMilli()}, Endpoint: "aa01"}
-	message := Notification{Title: "Ready", Body: "Your video is ready", URL: "/jobs/23", ThumbnailURL: "/api/media/44/thumb"}
+	message := Notification{Title: "Ready", Body: "Your video is ready", URL: "/jobs/23", ThumbnailURL: "/api/media/44/thumb", Badge: 3}
 	deliver := func(want Result) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)

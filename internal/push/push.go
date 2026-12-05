@@ -20,6 +20,8 @@ type Notification struct {
 	Body         string `json:"body"`
 	URL          string `json:"url"`
 	ThumbnailURL string `json:"thumbnailUrl,omitempty"`
+	// Badge is the account's unseen finished-job notifications, set on job notifications.
+	Badge int `json:"badge,omitempty"`
 }
 
 type PublicKey struct {
@@ -185,8 +187,13 @@ func (s *Service) deliver(ctx context.Context, item pending) {
 		return
 	}
 	devices, err := s.db.PushSubscriptions(ctx, item.account)
-	if err != nil {
+	if err != nil || len(devices) == 0 {
 		return
+	}
+	if strings.HasPrefix(item.kind, "job.") {
+		if item.message.Badge, err = s.db.AddPushUnread(ctx, item.account); err != nil {
+			return
+		}
 	}
 	for _, device := range devices {
 		if ctx.Err() != nil || s.hub.HasConnections(item.account) {

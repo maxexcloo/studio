@@ -51,12 +51,14 @@ func apnsTransport(cfg APNS, do func(*http.Request) (*http.Response, error), clo
 					Title string `json:"title"`
 					Body  string `json:"body"`
 				} `json:"alert"`
+				Badge int    `json:"badge,omitempty"`
 				Sound string `json:"sound"`
 			} `json:"aps"`
 			URL          string `json:"url"`
 			ThumbnailURL string `json:"thumbnailUrl,omitempty"`
 		}
 		payload.APS.Alert.Title, payload.APS.Alert.Body, payload.APS.Sound = message.Title, message.Body, "default"
+		payload.APS.Badge = message.Badge
 		payload.URL, payload.ThumbnailURL = message.URL, message.ThumbnailURL
 		body, err := json.Marshal(payload)
 		if err != nil {

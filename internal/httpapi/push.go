@@ -70,6 +70,13 @@ func (a API) pushPreferences(w http.ResponseWriter, r *http.Request, session aut
 	}
 }
 
+// pushSeen clears the app icon badge count once the user has seen their finished jobs.
+func (a API) pushSeen(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	if lookup(w, a.DB.ClearPushUnread(r.Context(), session.Account.ID)) {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 func (a API) registerAPNS(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if !a.Push.APNSEnabled() {
 		problem(w, 503, "Apple Push is unavailable")

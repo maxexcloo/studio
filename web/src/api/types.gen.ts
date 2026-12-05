@@ -1476,6 +1476,14 @@ export interface StudioRoutes {
     response: StorePushDevice;
     transport: "json";
   };
+  "POST /api/push/seen": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "POST /api/push/subscriptions": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1912,7 +1920,7 @@ export type PushBrowserKeysInput = { "auth": string; "p256dh": string; };
 
 export type PushBrowserSubscriptionInput = { "endpoint": string; "expirationTime"?: number | null; "keys": PushBrowserKeysInput; };
 
-export type PushNotification = { "body": string; "thumbnailUrl"?: string; "title": string; "url": string; };
+export type PushNotification = { "badge"?: number; "body": string; "thumbnailUrl"?: string; "title": string; "url": string; };
 
 export type PushPublicKey = { "publicKey": string; };
 

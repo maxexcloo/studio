@@ -92,6 +92,7 @@ func (a API) Handler() http.Handler {
 	if a.Push != nil {
 		mux.HandleFunc("GET /api/push/key", a.authenticated(a.pushKey))
 		mux.HandleFunc("POST /api/push/apns", a.authenticated(a.registerAPNS))
+		mux.HandleFunc("POST /api/push/seen", a.authenticated(a.pushSeen))
 		mux.HandleFunc("GET /api/push/subscriptions", a.authenticated(a.pushDevices))
 		mux.HandleFunc("POST /api/push/subscriptions", a.authenticated(a.pushDevices))
 		mux.HandleFunc("DELETE /api/push/subscriptions/{id}", a.authenticated(a.pushDevices))

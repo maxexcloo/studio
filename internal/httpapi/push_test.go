@@ -93,6 +93,7 @@ func TestPushDevicesAndSettingsAPI(t *testing.T) {
 		t.Fatalf("invalid public device listing: %s", listBody)
 	}
 	request(t, f, "DELETE", "/api/push/subscriptions/"+native.ID, "", nil, 204).Body.Close()
+	request(t, f, "POST", "/api/push/seen", "", nil, 204).Body.Close()
 	const path = "/api/settings/notifications"
 	request(t, f, "PUT", path, `{"jobDone":true,"jobFailed":false,"dreamQuota":true,"dreamPaused":false}`, nil, 200).Body.Close()
 	prefs := readJSON[store.PushPreferences](t, request(t, f, "GET", path, "", nil, 200))

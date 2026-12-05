@@ -135,6 +135,12 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	if len(sent) != 2 || sent[1].ThumbnailURL != "" || sent[1].Title != "Generation failed" {
 		t.Fatalf("bad failure notification: %+v", sent)
 	}
+	if sent[0].Badge != 1 || sent[1].Badge != 2 || sentAPNS[1].Badge != 2 {
+		t.Fatalf("finished jobs did not count towards the badge: %+v", sent)
+	}
+	if err = db.ClearPushUnread(ctx, owner.ID); err != nil {
+		t.Fatal(err)
+	}
 	for _, state := range []string{"quota_reached", "paused"} {
 		publish("dream.state", struct {
 			Status string `json:"status"`
@@ -143,12 +149,16 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 		publish("dream.state", map[string]string{"status": state})
 		empty()
 	}
-	if len(sent) != 4 || len(sentAPNS) != 4 || sentAPNS[3] != sent[3] || sent[2].URL != "/dream" || sent[3].Title != "Dream paused" {
+	if len(sent) != 4 || len(sentAPNS) != 4 || sentAPNS[3] != sent[3] || sent[2].URL != "/dream" || sent[3].Title != "Dream paused" ||
+		sent[2].Badge != 0 {
 		t.Fatalf("bad Dream notifications: %+v", sent)
 	}
 	status = http.StatusGone
 	publish("job.done", job)
 	flush()
+	if sent[4].Badge != 1 {
+		t.Fatalf("seen notifications still counted: %d", sent[4].Badge)
+	}
 	subs, err := db.PushSubscriptions(ctx, owner.ID)
 	if err != nil || len(subs) != 0 {
 		t.Fatalf("gone device retained: %v %v", subs, err)
