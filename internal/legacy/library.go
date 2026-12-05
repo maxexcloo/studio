@@ -58,7 +58,12 @@ func (i *importer) library(ctx context.Context, hasPresets bool) ([]library.Entr
 			changed = append(changed, e)
 		}
 	}
-	return records, library.Import(ctx, i.db, changed)
+	for start := 0; start < len(changed); start += writeBatch {
+		if err := library.Import(ctx, i.db, changed[start:min(start+writeBatch, len(changed))]); err != nil {
+			return nil, err
+		}
+	}
+	return records, nil
 }
 
 // libraryKey matches the hash key prune derives from library_items.

@@ -615,26 +615,47 @@ func (i *importer) finish(ctx context.Context) error {
 	if i.dry {
 		return nil
 	}
-	return i.db.Write(ctx, func(tx *sql.Tx) error {
-		for _, child := range i.items {
-			var parent *int64
-			if id, ok := parents[child]; ok {
-				parent = &id
-			}
-			if _, err := tx.ExecContext(ctx, "UPDATE media SET parent_id=?1 WHERE id=?2 AND parent_id IS NOT ?1", parent, child); err != nil {
-				return err
-			}
+	children := slices.Collect(maps.Values(i.items))
+	err := i.writeBatches(ctx, len(children), func(tx *sql.Tx, n int) error {
+		var parent *int64
+		if id, ok := parents[children[n]]; ok {
+			parent = &id
 		}
-		for _, r := range i.history {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO legacy_import_records VALUES (?,?,?,?)
-				ON CONFLICT(source_key) DO UPDATE SET account_id=excluded.account_id,kind=excluded.kind,value=excluded.value
-				WHERE (account_id,kind,value) IS NOT (excluded.account_id,excluded.kind,excluded.value)`,
-				r.key, r.owner, r.kind, r.value); err != nil {
-				return err
-			}
-		}
-		return nil
+		_, err := tx.ExecContext(ctx, "UPDATE media SET parent_id=?1 WHERE id=?2 AND parent_id IS NOT ?1", parent, children[n])
+		return err
 	})
+	if err != nil {
+		return err
+	}
+	return i.writeBatches(ctx, len(i.history), func(tx *sql.Tx, n int) error {
+		r := i.history[n]
+		_, err := tx.ExecContext(ctx, `INSERT INTO legacy_import_records VALUES (?,?,?,?)
+			ON CONFLICT(source_key) DO UPDATE SET account_id=excluded.account_id,kind=excluded.kind,value=excluded.value
+			WHERE (account_id,kind,value) IS NOT (excluded.account_id,excluded.kind,excluded.value)`,
+			r.key, r.owner, r.kind, r.value)
+		return err
+	})
+}
+
+// writeBatch bounds each transaction, so a pass never holds Studio's single SQLite writer for long.
+const writeBatch = 250
+
+// writeBatches runs write for 0 to count-1 in transactions of up to writeBatch.
+func (i *importer) writeBatches(ctx context.Context, count int, write func(*sql.Tx, int) error) error {
+	for start := 0; start < count; start += writeBatch {
+		err := i.db.Write(ctx, func(tx *sql.Tx) error {
+			for n := start; n < min(start+writeBatch, count); n++ {
+				if err := write(tx, n); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // importPreferences sets only the toggles legacy has, keeping Studio's others.

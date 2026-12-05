@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
+	"slices"
 )
 
 // mapping prefixes every row hash, so changing how legacy rows map to Studio re-syncs them all.
@@ -52,13 +54,10 @@ func (i *importer) loadHashes(ctx context.Context) error {
 
 // saveHashes records the rows this pass applied; a failed pass applies them again.
 func (i *importer) saveHashes(ctx context.Context) error {
-	return i.db.Write(ctx, func(tx *sql.Tx) error {
-		for k, hash := range i.hashed {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO legacy_hashes VALUES (?,?,?)
-				ON CONFLICT(kind,key) DO UPDATE SET hash=excluded.hash`, k.kind, k.key, hash); err != nil {
-				return err
-			}
-		}
-		return nil
+	keys := slices.Collect(maps.Keys(i.hashed))
+	return i.writeBatches(ctx, len(keys), func(tx *sql.Tx, n int) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO legacy_hashes VALUES (?,?,?)
+			ON CONFLICT(kind,key) DO UPDATE SET hash=excluded.hash`, keys[n].kind, keys[n].key, i.hashed[keys[n]])
+		return err
 	})
 }
