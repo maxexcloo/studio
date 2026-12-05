@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -268,34 +267,16 @@ func (a API) moreResults(w http.ResponseWriter, r *http.Request, session auth.Se
 		problem(w, 404, "Set not found")
 		return
 	}
-	item := items[0]
-	params := map[string]json.RawMessage{}
-	_ = json.Unmarshal(item.Params, &params)
-	if params == nil {
-		params = map[string]json.RawMessage{}
-	}
-	delete(params, "seed")
-	delete(params, "referenceIds")
-	prompt := item.Prompt
-	if form.Prompt != nil {
-		prompt = *form.Prompt
-	}
-	params["prompt"], _ = json.Marshal(prompt)
-	kind := queue.ReusedKind(item.Kind, item.Model)
-	count := form.Count
-	if kind == "image" {
-		params["n"], _ = json.Marshal(count)
-		count = 1
-	} else {
-		delete(params, "n")
-	}
-	raw, err := json.Marshal(params)
-	if !lookup(w, err) {
+	job, err := queue.ReuseJob(items[0], queue.Reuse{Prompt: form.Prompt, Count: form.Count})
+	if !jobResult(w, err) {
 		return
 	}
-	jobs := make([]store.Job, count)
-	for i := range jobs {
-		jobs[i] = store.Job{Kind: kind, Model: item.Model, Request: raw, ParentID: &item.ID, ResultSet: set}
+	job.ResultSet = set
+	jobs := []store.Job{job}
+	if job.Kind != "image" {
+		for len(jobs) < form.Count {
+			jobs = append(jobs, job)
+		}
 	}
 	if jobResult(w, a.Queue.AdmitBatch(ctx, session.Account, jobs, nil)) {
 		send(w, 202, jobs)

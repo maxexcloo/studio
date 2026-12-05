@@ -122,20 +122,39 @@ func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
 	face := generated(t, f, "a portrait")
 	request(t, f, "PUT", "/api/plugins/library/items/people/ann", fmt.Sprintf(
 		`{"name":"Ann Lee","description":"a tall woman with red hair","data":{"referenceIds":[%d]}}`, face.ID), nil, 201).Body.Close()
-	submit := func(kind, model, prompt string) map[string]json.RawMessage {
+	events := stream(t, f, "")
+	// run queues a job and returns its typed request and its result, whose params hold the
+	// request Radiance received.
+	generateRun := func(kind, model, prompt string) (map[string]json.RawMessage, store.Media, map[string]json.RawMessage) {
 		t.Helper()
 		job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs",
 			fmt.Sprintf(`{"kind":%q,"model":%q,"request":{"prompt":%q}}`, kind, model, prompt), nil, 202))
-		return requestOf(t, f, job.ID)
+		until(t, events, func(ev event) bool {
+			if ev.kind == "job.failed" {
+				t.Fatalf("job failed: %s", ev.data)
+			}
+			return ev.kind == "job.done" && strings.Contains(string(ev.data), fmt.Sprintf(`"id":%d,`, job.ID))
+		})
+		done, err := f.db.Job(t.Context(), 1, job.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		item, err := f.db.Media(t.Context(), 1, done.ResultIDs[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sent map[string]json.RawMessage
+		_ = json.Unmarshal(item.Params, &sent)
+		return requestOf(t, f, job.ID), item, sent
 	}
-	kept := submit("image", radiancefake.ImageModel, "@ann lee waves beside @Annie")
-	if string(kept["referenceIds"]) != fmt.Sprintf("[%d]", face.ID) || !strings.Contains(string(kept["prompt"]),
-		"The person from reference image 1, a tall woman with red hair, with the same face, hair and build. the person from reference image 1 waves beside @Annie") {
-		t.Fatalf("an image edit model did not keep the mentioned face: %s", kept)
+	typed, item, sent := generateRun("image", radiancefake.ImageModel, "@ann lee waves beside @Annie and mail@Ann Lee")
+	if typed["referenceIds"] != nil || item.Prompt != "@ann lee waves beside @Annie and mail@Ann Lee" || !strings.Contains(string(sent["prompt"]),
+		"The person from reference image 1, a tall woman with red hair, with the same face, hair and build. the person from reference image 1 waves beside @Annie and mail@Ann Lee") {
+		t.Fatalf("an image edit model did not keep the mentioned face, or the typed prompt was lost: %s %q %s", typed, item.Prompt, sent)
 	}
-	described := submit("video", radiancefake.VideoModel, "@Ann Lee walks")
-	if described["referenceIds"] != nil || string(described["prompt"]) != `"Ann Lee, a tall woman with red hair walks"` {
-		t.Fatalf("a video model did not get the person in words: %s", described)
+	_, _, sent = generateRun("video", radiancefake.VideoModel, "@Ann Lee walks")
+	if string(sent["prompt"]) != `"Ann Lee, a tall woman with red hair walks"` {
+		t.Fatalf("a video model did not get the person in words: %s", sent)
 	}
 
 	type problems struct {

@@ -16,7 +16,13 @@ type MediaMarks struct {
 }
 
 func (s *Store) MarkMedia(ctx context.Context, account, id int64, marks MediaMarks) (Media, error) {
-	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET favourite=coalesce(?1,favourite),
+	return markMedia(ctx, s.write, account, id, marks)
+}
+
+func markMedia(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, account, id int64, marks MediaMarks) (Media, error) {
+	return scanMedia(db.QueryRowContext(ctx, `UPDATE media SET favourite=coalesce(?1,favourite),
 		viewed_at=CASE ?2 WHEN true THEN coalesce(viewed_at,?3) WHEN false THEN NULL ELSE viewed_at END,
 		review=coalesce(?4,review),review_note=coalesce(?5,review_note)
 		WHERE account_id=?6 AND id=?7 AND deleted_at IS NULL RETURNING `+mediaColumns,
@@ -120,12 +126,17 @@ func (s *Store) GalleryOwners(ctx context.Context, actor int64) ([]Account, erro
 	return out, nil
 }
 
-// ReportMedia dislikes an item and marks it reported with the issue.
+// ReportMedia dislikes an item and marks it reported with the issue, together.
 func (s *Store) ReportMedia(ctx context.Context, account, id int64, issue string) (Media, error) {
-	disliked := "dislike"
-	if _, err := s.Verdict(ctx, account, id, &disliked); err != nil {
-		return Media{}, err
-	}
-	reported := "reported"
-	return s.MarkMedia(ctx, account, id, MediaMarks{Review: &reported, ReviewNote: &issue})
+	var item Media
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		disliked, reported := "dislike", "reported"
+		if _, err := setVerdict(ctx, tx, account, id, &disliked); err != nil {
+			return err
+		}
+		var err error
+		item, err = markMedia(ctx, tx, account, id, MediaMarks{Review: &reported, ReviewNote: &issue})
+		return err
+	})
+	return item, err
 }

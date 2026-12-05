@@ -146,33 +146,38 @@ func (s *Store) Verdict(ctx context.Context, account, id int64, verdict *string)
 	var item Media
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		item, err = scanMedia(tx.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id=? AND id=?", account, id))
-		if err != nil {
-			return err
-		}
-		var next string
-		if verdict == nil {
-			err := tx.QueryRowContext(ctx, `DELETE FROM media_verdicts WHERE id =
-				(SELECT id FROM media_verdicts WHERE media_id=? ORDER BY id DESC LIMIT 1) RETURNING previous`, id).Scan(&next)
-			if err == sql.ErrNoRows {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-		} else {
-			next = *verdict
-			if next == item.Verdict {
-				return nil
-			}
-			if _, err := tx.ExecContext(ctx, "INSERT INTO media_verdicts(media_id,previous,created_at) VALUES (?,?,?)", id, item.Verdict, time.Now().UnixMilli()); err != nil {
-				return err
-			}
-		}
-		item.Verdict = next
-		_, err = tx.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", next, id)
+		item, err = setVerdict(ctx, tx, account, id, verdict)
 		return err
 	})
+	return item, err
+}
+
+func setVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *string) (Media, error) {
+	item, err := scanMedia(tx.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id=? AND id=?", account, id))
+	if err != nil {
+		return item, err
+	}
+	var next string
+	if verdict == nil {
+		err := tx.QueryRowContext(ctx, `DELETE FROM media_verdicts WHERE id =
+			(SELECT id FROM media_verdicts WHERE media_id=? ORDER BY id DESC LIMIT 1) RETURNING previous`, id).Scan(&next)
+		if err == sql.ErrNoRows {
+			return item, nil
+		}
+		if err != nil {
+			return item, err
+		}
+	} else {
+		next = *verdict
+		if next == item.Verdict {
+			return item, nil
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO media_verdicts(media_id,previous,created_at) VALUES (?,?,?)", id, item.Verdict, time.Now().UnixMilli()); err != nil {
+			return item, err
+		}
+	}
+	item.Verdict = next
+	_, err = tx.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", next, id)
 	return item, err
 }
 

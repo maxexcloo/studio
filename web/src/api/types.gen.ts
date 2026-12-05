@@ -1998,7 +1998,7 @@ export type ChatMessage = { "content"?: string; "id": number; "role": string; "t
 
 export type ChatMoreInputInput = { "count"?: number; "id": number; "model": string; "scope"?: string; };
 
-export type ChatMotionDraft = { "id": number; "prompt": string; };
+export type ChatMotionDraft = { "error"?: string; "id": number; "prompt"?: string; };
 
 export type CivitaiBookmark = { "id": number; "kind": string; "savedAt": number; };
 
@@ -2120,7 +2120,7 @@ export type LibraryMergeEntryInput = { "id": string; "version": number; };
 
 export type LibraryProposal = { "accountId": number; "createdAt": number; "entry": LibraryEntry; "id": string; "status": string; "version": number; };
 
-export type LibraryStyle = { "actions"?: Array<string>; "description": string; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; };
+export type LibraryStyle = { "actions"?: Array<string>; "description": string; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "system"?: boolean; };
 
 export type McpToken = { "createdAt": number; "id": string; "label": string; };
 

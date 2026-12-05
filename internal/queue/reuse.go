@@ -34,7 +34,8 @@ func ReusedKind(kind, model string) string {
 }
 
 // ReuseJob builds the request for one item. The item's settings carry over only to the same
-// model and kind; the seed carries over only for Same Seed.
+// model and kind; the seed carries over only for Same Seed. A count sets an image job's result
+// count; without one the item's count carries over.
 func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 	kind, model, prompt := item.Kind, item.Model, item.Prompt
 	if r.Kind != "" {
@@ -66,7 +67,7 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 		params["referenceIds"], _ = json.Marshal([]int64{item.ID})
 	}
 	kind = ReusedKind(kind, model)
-	if r.Count > 1 {
+	if r.Count > 0 {
 		if kind == "image" {
 			params["n"], _ = json.Marshal(r.Count)
 		} else {

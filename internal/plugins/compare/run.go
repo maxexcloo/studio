@@ -145,6 +145,11 @@ func comparisonJobs(input runInput) ([]store.Job, error) {
 		if model == "" || len(model) > 256 || utf8.RuneCountInString(variant.Label) > 120 {
 			return nil, errInput
 		}
+		// Each variant makes at most eight results, the composer's count limit.
+		var n int
+		if raw, ok := variant.Settings["n"]; ok && (json.Unmarshal(raw, &n) != nil || n < 1 || n > 8) {
+			return nil, errInput
+		}
 		params := make(map[string]json.RawMessage, len(variant.Settings)+1)
 		params["prompt"] = prompt
 		maps.Copy(params, variant.Settings)

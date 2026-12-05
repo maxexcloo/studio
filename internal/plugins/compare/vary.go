@@ -57,13 +57,13 @@ func (v variation) variants() ([]variantInput, error) {
 				return nil, errInput
 			}
 			variant.Model, variant.Label = text, text
+			variant.Kind = strings.TrimPrefix(variant.Kind, "cloud.")
 			if strings.HasPrefix(text, "grok-imagine-") {
-				variant.Kind = "cloud." + strings.TrimPrefix(variant.Kind, "cloud.")
-			} else {
-				variant.Kind = strings.TrimPrefix(variant.Kind, "cloud.")
-				if variant.Model != v.Base.Model {
-					delete(variant.Settings, "loras")
-				}
+				variant.Kind = "cloud." + variant.Kind
+			}
+			// LoRAs belong to the base model's family; Grok takes none.
+			if variant.Model != v.Base.Model {
+				delete(variant.Settings, "loras")
 			}
 		case "strength":
 			if json.Unmarshal(raw, &number) != nil || number < 0 || number > 2 {
