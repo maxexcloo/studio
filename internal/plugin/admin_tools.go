@@ -3,10 +3,8 @@ package plugin
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"log/slog"
 
-	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -20,9 +18,6 @@ const workSchema = `"imageModel":{"type":"string","description":"Default image m
 
 func (s Services) adminTools() map[string]Tool {
 	return map[string]Tool{
-		"import": {Title: "Import", Mutates: true, Call: s.importURL, InputSchema: Schema(
-			`"url":{"type":"string","description":"A public link to an image or video, such as a Reddit post's media."}`, `"url"`),
-			Description: "Save an image or video from a public link into the user's gallery as an import. Model and LoRA files can't be installed from here yet."},
 		"maintenance": {Title: "Maintenance", Admin: true, Call: s.maintenance, InputSchema: Schema("", ""),
 			Description: "Read Studio's schema versions, how much work is unfinished and each account's failed and cancelled work."},
 		"clear_failed_items": {Title: "Clear Failed Items", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.clearFailedItems,
@@ -33,21 +28,6 @@ func (s Services) adminTools() map[string]Tool {
 		"set_settings": {Title: "Change Settings", Admin: true, Mutates: true, Call: s.setSettings, InputSchema: Schema(workSchema, ""),
 			Description: "Change Where Work Runs for everyone. Read settings first; fields not given keep their value."},
 	}
-}
-
-func (s Services) importURL(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	var args struct {
-		URL string `json:"url"`
-	}
-	if err := Arguments(raw, &args); err != nil {
-		return nil, err
-	}
-	item, err := s.Media.ImportURL(ctx, a.ID, args.URL)
-	var refused media.ImportError
-	if errors.As(err, &refused) {
-		return nil, ToolError{refused.Message}
-	}
-	return MediaLinks(item), err
 }
 
 func (s Services) maintenance(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
