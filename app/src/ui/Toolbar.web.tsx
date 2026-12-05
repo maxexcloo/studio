@@ -186,9 +186,19 @@ export function Toolbar({
         </Button>
         <span className="text-sm font-medium tabular-nums">{selection.count} Selected</span>
         <div className="flex-1" />
-        {selection.actions.map((action) => (
-          <Named key={action.key} action={action} phone={phone} />
-        ))}
+        {selection.actions.map((action) =>
+          action.menu ? (
+            <NamedMenu
+              key={action.key}
+              actions={action.menu}
+              icon={action.icon}
+              label={action.title}
+              phone={phone}
+            />
+          ) : (
+            <Named key={action.key} action={action} phone={phone} />
+          ),
+        )}
       </Band>
     );
 

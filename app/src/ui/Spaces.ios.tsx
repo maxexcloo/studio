@@ -169,16 +169,27 @@ export function Spaces({ spaces: all }: SpacesProps) {
           <Stack.Toolbar.Spacer />
           <Stack.Toolbar.Button disabled>{`${bar.selection.count} Selected`}</Stack.Toolbar.Button>
           <Stack.Toolbar.Spacer />
-          {bar.selection.actions.map((action) => (
-            <Stack.Toolbar.Button
-              key={action.key}
-              accessibilityLabel={action.title}
-              disabled={bar.selection?.count === 0}
-              icon={action.icon && symbols[action.icon]}
-              onPress={action.onPress}
-              tintColor={action.destructive ? colours.danger : undefined}
-            />
-          ))}
+          {bar.selection.actions.map((action) =>
+            action.menu ? (
+              <Stack.Toolbar.Menu
+                key={action.key}
+                accessibilityLabel={action.title}
+                disabled={bar.selection?.count === 0}
+                icon={symbols[action.icon ?? "more"]}
+              >
+                <Items actions={action.menu} />
+              </Stack.Toolbar.Menu>
+            ) : (
+              <Stack.Toolbar.Button
+                key={action.key}
+                accessibilityLabel={action.title}
+                disabled={bar.selection?.count === 0}
+                icon={action.icon && symbols[action.icon]}
+                onPress={action.onPress}
+                tintColor={action.destructive ? colours.danger : undefined}
+              />
+            ),
+          )}
         </Stack.Toolbar>
       )}
       <NavigationContent>

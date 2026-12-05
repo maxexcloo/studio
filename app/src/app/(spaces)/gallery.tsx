@@ -6,6 +6,7 @@ import { useMediaList } from "studio-web";
 
 import { useMediaActions } from "@/actions";
 import { importMenu } from "@/components/galleryImport";
+import { useGalleryViews } from "@/components/galleryViews";
 import { PromptDock } from "@/components/PromptDock";
 import { SetTile } from "@/components/SetTile";
 import {
@@ -19,7 +20,6 @@ import {
   type View,
   viewerParams,
 } from "@/data/gallery";
-import { useGalleryViews } from "@/data/galleryViews";
 import { byDay, type MediaItem, ratingOf, tileOf, timeLabel } from "@/data/media";
 import { Empty } from "@/ui/Empty";
 import { Loading } from "@/ui/Loading";
@@ -99,12 +99,7 @@ export default function Gallery() {
       ]
     : [
         { icon: "like", key: "like", onPress: () => (actions.like(picked), done()), title: "Like" },
-        {
-          icon: "bookmark",
-          key: "collect",
-          onPress: () => void views.addToCollection(Array.from(selected ?? []), done),
-          title: "Add to Collection",
-        },
+        views.addToCollection(Array.from(selected ?? []), done),
         {
           destructive: true,
           icon: "trash",

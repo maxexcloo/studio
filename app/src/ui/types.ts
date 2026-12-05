@@ -94,6 +94,8 @@ export type Action = {
   selected?: boolean;
   title: string;
   tone?: Tone;
+  /** Opens a menu of these instead of acting, such as Add to Collection's collections. */
+  menu?: Action[];
 };
 
 /**

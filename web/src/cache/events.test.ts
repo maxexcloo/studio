@@ -163,3 +163,17 @@ test("events during a fetch refetch once after that fetch settles", async () => 
   expect(client.getQueryState(keys.media({}))?.isInvalidated).toBe(true);
   expect(refetch).toHaveBeenCalledTimes(1);
 });
+
+test("a saved collection refreshes its own media and the collection list, not other lists", () => {
+  const client = seed([{}, { collection: "a" }, { collection: "b" }], pages([[media(1)]]));
+  client.setQueryData(keys.collections, []);
+  send(client, {
+    payload: { count: 1, id: "a", name: "A" },
+    type: "gallery.collection.saved",
+  });
+  const stale = (key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated;
+  expect(stale(keys.collections)).toBe(true);
+  expect(stale(keys.media({ collection: "a" }))).toBe(true);
+  expect(stale(keys.media({ collection: "b" }))).toBe(false);
+  expect(stale(keys.media({}))).toBe(false);
+});

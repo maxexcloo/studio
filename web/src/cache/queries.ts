@@ -10,6 +10,7 @@ export type Page<T> = { items: T[] | null; nextCursor?: string };
 
 export const keys = {
   admin: ["admin"],
+  collections: ["collections"],
   item: (id: number) => ["item", id],
   job: (id: number) => ["job", id],
   jobs: ["jobs"],
@@ -33,6 +34,11 @@ export const queries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/admin", { signal }),
       queryKey: keys.admin,
+    }),
+  collections: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/gallery/collections", { signal }),
+      queryKey: keys.collections,
     }),
   item: (id: number) =>
     queryOptions({
