@@ -6,8 +6,7 @@ on:
       - "**/*.go"
       - "**/*.sql"
       - "go.*"
-      - "web/dist/**"
-      - "web/src/api/types.gen.ts"
+      - "web/**"
       - "Dockerfile.next*"
       - "config/*.next.yaml"
       - "config/studio.example.yaml"
@@ -17,8 +16,7 @@ on:
       - "**/*.go"
       - "**/*.sql"
       - "go.*"
-      - "web/dist/**"
-      - "web/src/api/types.gen.ts"
+      - "web/**"
       - "Dockerfile.next*"
       - "config/*.next.yaml"
       - "config/studio.example.yaml"
@@ -56,6 +54,35 @@ jobs:
           path: ${{ runner.temp }}/studio
           if-no-files-found: error
           retention-days: 1
+
+  web:
+    name: Web
+    needs: go
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: latest
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: studio-next-binary
+          path: ${{ runner.temp }}/bin
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - run: chmod +x "${RUNNER_TEMP}/bin/studio" && npm run test:server
+        env:
+          STUDIO_BINARY: ${{ runner.temp }}/bin/studio
 
   container:
     name: Container
