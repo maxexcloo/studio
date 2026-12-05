@@ -3,11 +3,15 @@ package legacy
 import (
 	"bytes"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -261,5 +265,90 @@ func TestSyncRestrictsModelsOfUncensoredProfiles(t *testing.T) {
 	}
 	if got := h.next(`SELECT data->>'$.defaults.num_inference_steps' FROM library_items WHERE id='combined-model'`); got != "8" {
 		t.Fatalf("combined profile defaults: %s", got)
+	}
+}
+
+// item adds a legacy gallery row on a.png with extra JSON fields.
+func (h *harness) item(key, extra string) {
+	h.legacy(fmt.Sprintf(`INSERT OR REPLACE INTO studio_gallery VALUES ('%s','{"id":"%[1]s","ownerId":"owner","type":"image","status":"done",
+		"url":"/comfy/view?type=media&filename=a.png",%s}')`, key, extra))
+}
+
+func TestSyncMapsOriginsCaptionsAndViews(t *testing.T) {
+	h := newHarness(t)
+	h.item("dream", `"dream":{"cardId":"c"}`)
+	h.item("dream-set", `"dream":null,"resultSet":{"id":"s","source":"dream"}`)
+	h.item("chat", `"chat":{"conversationId":"c1"}`)
+	h.item("captioned", `"caption":{"text":" A fox in snow. ","tags":["fox","snow","fox",3],"version":"old"}`)
+	h.item("tags-only", `"caption":{"tags":["fox"]}`)
+	h.legacy(`UPDATE studio_documents SET value='{"galleryViews":[{"id":"found","name":"Found","search":"fox","sort":"liked",
+		"filters":{"model":["m"],"lora":["l"],"tag":["fox"],"size":["over-2k"],"aspect":["square"],"origin":["dream","other"],
+		"comparison":"compared","viewed":"unviewed","rating":"unrated","date":"week","uploads":true}}]}' WHERE name='preferences:owner'`)
+	h.sync()
+
+	origins := h.next(`SELECT group_concat(legacy_key||'='||origin, ' ') FROM (SELECT * FROM media WHERE legacy_key IN ('dream','dream-set','chat','r0') ORDER BY legacy_key)`)
+	if origins != "chat=chat dream=dream dream-set=dream r0=" {
+		t.Fatalf("origins: %s", origins)
+	}
+	if got := h.next(`SELECT caption||'|'||tags||'|'||described FROM media WHERE legacy_key='captioned'`); got != `A fox in snow.|["fox","snow"]|legacy` {
+		t.Fatalf("caption: %s", got)
+	}
+	if got := h.next(`SELECT caption||'|'||tags||'|'||described FROM media WHERE legacy_key='tags-only'`); got != `|[]|` {
+		t.Fatalf("tags without a caption: %s", got)
+	}
+	owner, _ := strconv.ParseInt(h.next(`SELECT id FROM accounts WHERE legacy_id='owner'`), 10, 64)
+	if n, err := h.db.CountGallery(t.Context(), owner, store.GalleryFilter{Tags: []string{"fox"}}); err != nil || n != 1 {
+		t.Fatalf("tag filter: %d %v", n, err)
+	}
+	h.edit(`UPDATE media SET described='current' WHERE legacy_key<>'captioned'`)
+	if item, err := h.db.Undescribed(t.Context()); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("an imported caption waits for describing again: %+v %v", item, err)
+	}
+
+	var view store.GalleryFilter
+	if err := json.Unmarshal([]byte(h.next(`SELECT filters FROM gallery_views WHERE id='legacy:found'`)), &view); err != nil {
+		t.Fatal(err)
+	}
+	unviewed := false
+	want := store.GalleryFilter{Search: "fox", Sort: "liked", Models: []string{"m"}, LoRAs: []string{"l"}, Tags: []string{"fox"},
+		Sizes: []string{"over-2k"}, Aspects: []string{"square"}, Origins: []string{"dream", "other"}, Comparison: "compared",
+		Viewed: &unviewed, Verdict: "neutral"}
+	if !reflect.DeepEqual(view, want) {
+		t.Fatalf("view filters: %+v", view)
+	}
+}
+
+func TestSyncRemapKeepsStudioEdits(t *testing.T) {
+	h := newHarness(t)
+	h.item("fresh", `"caption":{"text":"A fox.","tags":["fox"]},"dream":{"cardId":"c"}`)
+	h.item("redescribed", `"caption":{"text":"A hare.","tags":["hare"]}`)
+	h.sync()
+	// As an older mapping left them: legacy unchanged, without the fields it lacked, and edited in Studio since.
+	h.edit(`UPDATE media SET legacy_hash='v1:'||substr(legacy_hash,4),origin='',caption='',tags='[]',described='';
+		UPDATE legacy_hashes SET hash='v1:'||substr(hash,4);
+		UPDATE media SET title='Next Title' WHERE legacy_key='fresh';
+		UPDATE media SET caption='A rabbit.',tags='["rabbit"]',described='current' WHERE legacy_key='redescribed';
+		UPDATE account_groups SET name='Next Users' WHERE id='user';
+		UPDATE gallery_views SET name='Next View';`)
+	h.syncer.fingerprint = ""
+	h.sync()
+
+	if got := h.next(`SELECT title||'|'||origin||'|'||caption||'|'||tags||'|'||described FROM media WHERE legacy_key='fresh'`); got != `Next Title|dream|A fox.|["fox"]|legacy` {
+		t.Fatalf("remapped row: %s", got)
+	}
+	if got := h.next(`SELECT caption||'|'||tags||'|'||described FROM media WHERE legacy_key='redescribed'`); got != `A rabbit.|["rabbit"]|current` {
+		t.Fatalf("remap replaced Studio's caption: %s", got)
+	}
+	if got := h.next(`SELECT g.name||' '||v.name FROM account_groups g, gallery_views v WHERE g.id='user'`); got != "Next Users Next View" {
+		t.Fatalf("remap replaced Studio's edits: %s", got)
+	}
+	if got := h.next(`SELECT count(*) FROM media WHERE legacy_hash NOT LIKE 'v2:%'`) + h.next(`SELECT count(*) FROM legacy_hashes WHERE hash NOT LIKE 'v2:%'`); got != "00" {
+		t.Fatalf("hashes left on the older mapping: %s", got)
+	}
+
+	h.item("redescribed", `"caption":{"text":"A grey hare.","tags":["hare"]}`)
+	h.sync()
+	if got := h.next(`SELECT caption||'|'||described FROM media WHERE legacy_key='redescribed'`); got != `A grey hare.|legacy` {
+		t.Fatalf("changed legacy caption: %s", got)
 	}
 }

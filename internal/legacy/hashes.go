@@ -8,15 +8,25 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strings"
 )
 
-// mapping prefixes every row hash, so changing how legacy rows map to Studio re-syncs them all.
-const mapping = "v1:"
+// mapping prefixes every row hash. A hash with another prefix but the same digest is a row legacy
+// has not changed under an older mapping: gallery rows then take only the fields the mapping
+// added, keeping Studio's edits, and other rows, whose digest covers what they map to, keep them all.
+const mapping = "v2:"
 
 func rowHash(values ...any) string {
 	data, _ := json.Marshal(values)
 	sum := sha256.Sum256(data)
 	return mapping + hex.EncodeToString(sum[:])
+}
+
+// remapped reports whether old hashed the same legacy row as hash under an older mapping.
+func remapped(old, hash string) bool {
+	_, digest, _ := strings.Cut(hash, ":")
+	_, previous, ok := strings.Cut(old, ":")
+	return ok && old != hash && previous == digest
 }
 
 type hashKey struct{ kind, key string }
@@ -29,7 +39,7 @@ func (i *importer) changed(kind, key, hash string) bool {
 		return false
 	}
 	i.hashed[k] = hash
-	return true
+	return !remapped(i.hashes[k], hash)
 }
 
 func (i *importer) loadHashes(ctx context.Context) error {

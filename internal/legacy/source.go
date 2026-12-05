@@ -303,12 +303,17 @@ type legacyItem struct {
 	Width, Height                                                                         int
 	Uploaded                                                                              bool
 	Source                                                                                struct{ URL string }
-	DurationMS, PlaybackDurationMS                                                        float64
-	Settings, Dream                                                                       json.RawMessage
-	ResultMetadata                                                                        struct{ Title, Notes string }
-	ResultSet                                                                             struct {
-		ID, Title, Caption string
-		Context            struct{ Notes string }
+	Chat                                                                                  struct{ ConversationID string }
+	Caption                                                                               struct {
+		Text string
+		Tags []any
+	}
+	DurationMS, PlaybackDurationMS float64
+	Settings, Dream                json.RawMessage
+	ResultMetadata                 struct{ Title, Notes string }
+	ResultSet                      struct {
+		ID, Title, Caption, Source string
+		Context                    struct{ Notes string }
 	}
 }
 

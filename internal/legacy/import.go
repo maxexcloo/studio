@@ -111,6 +111,8 @@ type importer struct {
 	lineage          []lineage
 	history          []rawRecord
 	pending          []pendingItem
+	// remapped holds the rows waiting for fields a newer mapping adds.
+	remapped []pendingItem
 	// synced holds the media each account's batch created or changed.
 	synced map[int64][]int64
 	// thumbnailTime and writeTime add up the gallery's thumbnails and media writes.
@@ -370,6 +372,28 @@ func (i *importer) addItem(ctx context.Context, key, value string, item legacyIt
 	return i.flush(ctx)
 }
 
+// remap gives rows legacy has not changed since an older mapping the fields that mapping lacked.
+// Studio edits stand, and a caption Studio wrote since stays.
+func (i *importer) remap(ctx context.Context) error {
+	err := i.writeBatches(ctx, len(i.remapped), func(tx *sql.Tx, n int) error {
+		p := i.remapped[n]
+		tags, err := json.Marshal(p.record.Tags)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE media SET legacy_hash=?1, origin=?2,
+			caption=iif(described='' AND ?3<>'', ?3, caption), tags=iif(described='' AND ?3<>'', ?4, tags),
+			described=iif(described='' AND ?3<>'', ?5, described) WHERE id=?6`,
+			p.ref.Hash, p.record.Origin, p.record.Caption, string(tags), store.LegacyDescribed, p.record.ID)
+		if err == nil {
+			i.synced[p.record.AccountID] = append(i.synced[p.record.AccountID], p.record.ID)
+		}
+		return err
+	})
+	i.remapped = i.remapped[:0]
+	return err
+}
+
 // thumbnailBatch bounds the gallery rows held in memory while their thumbnails are made.
 const thumbnailBatch = 64
 
@@ -388,6 +412,9 @@ func (i *importer) flush(ctx context.Context) error {
 		}
 	}
 	i.pending = i.pending[:0]
+	if err := i.remap(ctx); err != nil {
+		return err
+	}
 	for account, ids := range i.synced {
 		i.files.Synced(account, ids)
 	}
@@ -457,7 +484,12 @@ func (i *importer) add(ctx context.Context, p pendingItem) error {
 func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error) {
 	ref, record := p.ref, p.record
 	if i.current(ref) {
-		return i.known[ref.Key].ID, true, nil
+		old := i.known[ref.Key]
+		if remapped(old.Hash, ref.Hash) && !i.dry {
+			record.ID = old.ID
+			i.remapped = append(i.remapped, pendingItem{ref: ref, record: record})
+		}
+		return old.ID, true, nil
 	}
 	if record.MIME == "" {
 		i.skip("unsupported media file extension")
@@ -524,10 +556,11 @@ func (i *importer) current(ref store.LegacyRef) bool {
 	if !ok || old.Deleted {
 		return false
 	}
+	same := old.Hash == ref.Hash || remapped(old.Hash, ref.Hash)
 	if !strings.HasPrefix(old.Path, media.LegacyPrefix) {
-		return !i.copy || old.Hash == "" || old.Hash == ref.Hash
+		return !i.copy || old.Hash == "" || same
 	}
-	return !i.copy && old.Hash == ref.Hash
+	return !i.copy && same
 }
 
 func (item legacyItem) record(owner int64, mime string) store.Media {
@@ -571,8 +604,24 @@ func (item legacyItem) record(owner int64, mime string) store.Media {
 			source = "import"
 		}
 	}
+	origin := ""
+	if (len(item.Dream) > 0 && string(item.Dream) != "null") || item.ResultSet.Source == "dream" {
+		origin = "dream"
+	} else if item.Chat.ConversationID != "" {
+		origin = "chat"
+	}
+	tags := []string{}
+	for _, tag := range item.Caption.Tags {
+		if tag, ok := tag.(string); ok && strings.TrimSpace(tag) != "" && !slices.Contains(tags, strings.TrimSpace(tag)) {
+			tags = append(tags, strings.TrimSpace(tag))
+		}
+	}
+	caption := strings.TrimSpace(item.Caption.Text)
+	if caption == "" {
+		tags = []string{}
+	}
 	return store.Media{AccountID: owner, Kind: item.Type, Source: source, Width: item.Width, Height: item.Height, Duration: duration / 1000, MIME: mime,
-		Prompt: item.Prompt, Model: item.Model, Params: raw, SetID: set, CreatedAt: at, Verdict: verdict,
+		Prompt: item.Prompt, Model: item.Model, Params: raw, SetID: set, CreatedAt: at, Verdict: verdict, Origin: origin, Caption: caption, Tags: tags,
 		Title: first(item.ResultMetadata.Title, item.Title, item.ResultSet.Title), Notes: first(item.ResultMetadata.Notes, item.Notes, item.ResultSet.Context.Notes, item.ResultSet.Caption)}
 }
 
