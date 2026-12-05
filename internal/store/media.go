@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"time"
 )
 
@@ -40,6 +41,27 @@ type Media struct {
 	OriginDetail string   `json:"originDetail,omitempty"`
 	Caption      string   `json:"caption"`
 	Tags         []string `json:"tags"`
+	// Timing is set only on a single item that a job made.
+	Timing *Timing `json:"timing,omitempty"`
+}
+
+// Timing is when the job that made a result was queued, reached its provider and finished.
+type Timing struct {
+	QueuedAt   int64  `json:"queuedAt"`
+	StartedAt  *int64 `json:"startedAt,omitempty"`
+	FinishedAt int64  `json:"finishedAt"`
+}
+
+// MediaTiming finds the timing of the job that made a result, or nil for media no job made.
+func (s *Store) MediaTiming(ctx context.Context, account, id int64) (*Timing, error) {
+	var t Timing
+	err := s.read.QueryRowContext(ctx, `SELECT j.created_at, j.started_at, j.updated_at FROM jobs j, json_each(j.result_ids) r
+		WHERE j.account_id = ? AND j.status = 'done' AND r.value = ? ORDER BY j.id DESC LIMIT 1`, account, id).
+		Scan(&t.QueuedAt, &t.StartedAt, &t.FinishedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return &t, err
 }
 
 const mediaColumns = "id, account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, deleted_at, title, notes, verdict, hidden, source, favourite, viewed_at, review, review_note, origin, caption, tags, origin_detail"

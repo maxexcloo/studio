@@ -2482,7 +2482,7 @@ export type StoreJob = { "createdAt": number; "error"?: string; "fallback"?: str
 
 export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number; "seconds"?: string; "seed"?: string; "size"?: string; "steps"?: number; };
 
-export type StoreMedia = { "caption": string; "createdAt": number; "deletedAt"?: number; "duration": number; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "source": string; "tags": Array<string> | null; "title": string; "verdict": string; "viewedAt"?: number; "width": number; };
+export type StoreMedia = { "caption": string; "createdAt": number; "deletedAt"?: number; "duration": number; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "source": string; "tags": Array<string> | null; "timing"?: StoreTiming; "title": string; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreMediaMarksInput = { "favourite"?: boolean | null; "review"?: string | null; "reviewNote"?: string | null; "viewed"?: boolean | null; };
 
@@ -2507,6 +2507,8 @@ export type StoreRecent = { "cloudJobs": number; "gpuMilliseconds": number; "ima
 export type StoreSchemaVersions = { "plugins": Record<string, number> | null; "store": number; };
 
 export type StoreSessionDevice = { "createdAt": number; "current": boolean; "expiresAt": number; "id": string; };
+
+export type StoreTiming = { "finishedAt": number; "queuedAt": number; "startedAt"?: number; };
 
 export type StoreUsageEventInput = { "action": string; "outcome": string; "surface": string; "wait": string; };
 
