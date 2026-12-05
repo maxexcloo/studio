@@ -21,12 +21,14 @@ type Capabilities struct {
 	PromptTokens int      `json:"promptTokens,omitempty"`
 	Samplers     []string `json:"samplers,omitempty"`
 	Audio        bool     `json:"audio,omitempty"`
+	// Inpaint is an image model whose edits take a mask.
+	Inpaint bool `json:"inpaint,omitempty"`
 }
 
 func ModelCapabilities(m radiance.Model) Capabilities {
 	switch {
 	case m.Capabilities.Image:
-		return Capabilities{Kind: "image"}
+		return Capabilities{Kind: "image", Inpaint: inpaints(m)}
 	case m.Capabilities.Video:
 		// References is the composer's one first frame: a keyframe, or input_reference for a model
 		// whose card says it starts from a picture. Radiance advertises a soundtrack schedule shift

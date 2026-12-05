@@ -1,8 +1,14 @@
 package queue
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/color"
+	"image/png"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -50,5 +56,35 @@ func TestVideoReferencesFollowTheCard(t *testing.T) {
 		if _, err := referenceFields("video", c.roles, video(t, c.card)); !errors.Is(err, ErrInvalidJob) {
 			t.Errorf("%s %v was not refused: %v", c.card, c.roles, err)
 		}
+	}
+}
+
+func TestRadianceMaskRepaintsWherePaintedWhite(t *testing.T) {
+	painted := image.NewGray(image.Rect(0, 0, 2, 1))
+	painted.SetGray(0, 0, color.Gray{Y: 255})
+	var data bytes.Buffer
+	if err := png.Encode(&data, painted); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal("data:image/png;base64," + base64.StdEncoding.EncodeToString(data.Bytes()))
+	sent, err := radianceMask(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var field struct {
+		URL string `json:"image_url"`
+	}
+	if err := json.Unmarshal(sent, &field); err != nil {
+		t.Fatal(err)
+	}
+	mask, err := decodeMask(json.RawMessage(strconv.Quote(field.URL)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, a := mask.At(0, 0).RGBA(); a != 0 {
+		t.Fatalf("the painted pixel is repainted: alpha %d", a)
+	}
+	if _, _, _, a := mask.At(1, 0).RGBA(); a != 0xffff {
+		t.Fatalf("the unpainted pixel is kept: alpha %d", a)
 	}
 }

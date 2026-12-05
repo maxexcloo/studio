@@ -195,6 +195,9 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 	if err := q.validateReferences(ctx, a.ID, job, params); err != nil {
 		return job, FieldError{"request.referenceIds", err}
 	}
+	if err := q.validateMask(ctx, a.ID, job.Kind, job.Model, params); err != nil {
+		return job, FieldError{"request.mask", err}
+	}
 	if !a.Access.Features["loras"] {
 		var prompt string
 		_ = json.Unmarshal(params["prompt"], &prompt)

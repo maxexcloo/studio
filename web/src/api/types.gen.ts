@@ -2487,7 +2487,7 @@ export type PushPublicKey = { "publicKey": string; };
 
 export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "subscription": PushBrowserSubscriptionInput; };
 
-export type QueueCapabilities = { "audio"?: boolean; "kind": string; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; };
+export type QueueCapabilities = { "audio"?: boolean; "inpaint"?: boolean; "kind": string; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; };
 
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 

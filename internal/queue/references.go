@@ -266,6 +266,11 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 	if len(images) > 0 {
 		params["images"], _ = json.Marshal(images)
 	}
+	if raw, ok := params["mask"]; ok {
+		if params["mask"], err = radianceMask(raw); err != nil {
+			return job, err
+		}
+	}
 	job.Request, err = json.Marshal(params)
 	return job, err
 }
