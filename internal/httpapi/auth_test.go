@@ -139,8 +139,15 @@ func TestOIDCCookieSession(t *testing.T) {
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"blocked","request":{}}`, nil, 403).Body.Close()
 	request(t, f, "GET", "/api/admin", "", nil, 403).Body.Close()
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture","request":{"loras":{"adapter":1},"LoRAs":null}}`, nil, 403).Body.Close()
-	request(t, f, "POST", "/api/auth/logout", "", nil, 204).Body.Close()
+	foreign := map[string]string{"Authorization": "Bearer " + session.Value, "Origin": "https://elsewhere.example"}
+	request(t, f, "POST", "/api/auth/logout", "", foreign, 403).Body.Close()
 	f.client.Jar = nil
+	bearer := map[string]string{"Authorization": "Bearer " + session.Value}
+	if readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", bearer, 200)).ID != member.ID {
+		t.Fatal("bearer token did not resolve to the signed-in user")
+	}
+	request(t, f, "POST", "/api/auth/logout", "", foreign, 204).Body.Close()
+	request(t, f, "GET", "/api/me", "", bearer, 401).Body.Close()
 	request(t, f, "GET", "/api/me", "", map[string]string{"Cookie": session.Name + "=" + session.Value}, 401).Body.Close()
 }
 

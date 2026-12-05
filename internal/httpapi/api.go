@@ -132,6 +132,9 @@ func (a API) Handler() http.Handler {
 }
 
 func (a API) sameOrigin(r *http.Request) bool {
+	if auth.Bearer(r) {
+		return true
+	}
 	if origin := r.Header.Get("Origin"); origin != "" {
 		return origin == strings.TrimRight(a.PublicURL, "/")
 	}
