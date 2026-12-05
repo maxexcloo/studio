@@ -28,6 +28,12 @@ type WorkDefaults struct {
 	VideoSeconds      int     `json:"videoSeconds"`
 }
 
+// SavedWork is Where Work Runs as an administrator saved it, with the version a later save names.
+type SavedWork struct {
+	Work    WorkDefaults `json:"work"`
+	Version int64        `json:"version"`
+}
+
 // ErrWorkDefaults explains what Where Work Runs accepts.
 var ErrWorkDefaults = errors.New("Choose model IDs, radiance or cloud for Dream, and a video length of 0, 5, 8, 10 or 15 seconds")
 

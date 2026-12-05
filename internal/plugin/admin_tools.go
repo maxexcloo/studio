@@ -99,12 +99,13 @@ func (s Services) setSettings(ctx context.Context, a store.Account, raw json.Raw
 	if err != nil {
 		return nil, err
 	}
+	saved := store.SavedWork{Work: work, Version: *args.Version + 1}
 	recipients, err := s.Store.AccessRecipients(ctx, 0, "*")
 	if err != nil {
 		slog.Error("find access event recipients", "error", err)
 	}
 	for _, id := range recipients {
-		s.PublishCore(id, "settings.work", map[string]any{"accountId": 0, "groupId": "*"})
+		s.PublishCore(id, "settings.work", saved)
 	}
-	return map[string]any{"work": work, "version": *args.Version + 1}, nil
+	return saved, nil
 }

@@ -2228,7 +2228,7 @@ export interface StudioEventMap {
   "reference.saved": StoreMedia;
   "reset": Record<string, never>;
   "session.revoked": { "id": string; };
-  "settings.work": { "accountId": number; "groupId": string; };
+  "settings.work": StoreSavedWork;
   "taste.changed": { "action": string; "ratingId": number; } | { "action": string; };
   "taste.refreshing": null;
   "taste.vectors": null;
@@ -2521,6 +2521,8 @@ export type StorePushPreferencesInput = { "dreamPaused": boolean; "dreamQuota": 
 export type StoreQueueState = { "failed": number; "held": boolean; "heldGroups": Array<number> | null; "paused": boolean; "queued": number; "running": number; };
 
 export type StoreRecent = { "cloudJobs": number; "gpuMilliseconds": number; "images": number; "videos": number; };
+
+export type StoreSavedWork = { "version": number; "work": StoreWorkDefaults; };
 
 export type StoreSchemaVersions = { "plugins": Record<string, number> | null; "store": number; };
 
