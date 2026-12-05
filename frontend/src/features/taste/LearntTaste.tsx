@@ -1,10 +1,11 @@
 import { SimpleGrid, Stack, Text } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { api } from "studio-web";
+import { api, dreamQueries } from "studio-web";
 import { type TasteTrait, tasteQueries } from "studio-web/taste";
 import type { DreamKeepRate } from "studio-web/types";
 
+import { keepRateMinimum } from "../../../shared/dream";
 import { plural } from "../../../shared/plural";
 import { shapeName } from "../../../shared/taste";
 import { DataTable } from "../../ui/DataTable";
@@ -18,9 +19,6 @@ import { usePlugin } from "../auth/AccountGate";
 import { modelName } from "../generation/composer/models";
 import { type Learnt, LearntValues, MarkItems } from "./LearntValues";
 import type { MarkKind } from "./tasteEdit";
-
-/** A keep rate once there are enough verdicts to mean something. */
-const minimumVerdicts = 10;
 
 const learnt = (traits: TasteTrait[] | null | undefined): Learnt[] =>
   (traits ?? []).map(({ kind, name, score }) => ({
@@ -59,10 +57,10 @@ function KeepRates({
           {
             key: "kept",
             header: "Kept",
-            sortValue: (rate) => (rate.decided >= minimumVerdicts ? rate.kept / rate.decided : -1),
+            sortValue: (rate) => (rate.decided >= keepRateMinimum ? rate.kept / rate.decided : -1),
             cell: (rate) => (
               <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>
-                {rate.decided >= minimumVerdicts
+                {rate.decided >= keepRateMinimum
                   ? `${Math.round((100 * rate.kept) / rate.decided)}% of ${rate.decided}`
                   : "Too few verdicts"}
               </Text>
@@ -85,11 +83,7 @@ export function LearntTaste({ heading }: { heading: ReactNode }) {
   const dream = usePlugin("dream");
   const explain = useQuery(tasteQueries.explain());
   const taste = useTaste();
-  const rates = useQuery({
-    enabled: dream,
-    queryFn: ({ signal }) => api.request("GET /api/plugins/dream/keep-rates", { signal }),
-    queryKey: ["plugin", "dream", "keep-rates"],
-  });
+  const rates = useQuery({ ...dreamQueries.keepRates(), enabled: dream });
   // Taste's events refresh what it learnt once the refresh finishes.
   const refresh = useMutation({
     mutationFn: () => api.request("POST /api/plugins/taste/refresh"),

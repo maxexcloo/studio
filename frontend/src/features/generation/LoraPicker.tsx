@@ -14,6 +14,7 @@ import {
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
+import { dreamQueries } from "studio-web";
 
 import { keptLabel } from "../../../shared/dream";
 import { ratingSortLabels } from "../../../shared/gallery-sort";
@@ -44,8 +45,8 @@ import { OrderedItems } from "../../ui/OrderedItems";
 import { FilterChoices } from "../../ui/SectionToolbar";
 import { SortMenu, nameSortLabels } from "../../ui/SortMenu";
 import { usePhone } from "../../ui/usePhone";
+import { usePlugin } from "../auth/AccountGate";
 import { useRemembered } from "../auth/useRemembered";
-import { keepRatesQuery } from "../taste/dreamQueries";
 import { chipProps } from "./chip";
 import { useDraft, useGeneration } from "./GenerationProvider";
 import { type LoraLibrary, loraLibraryQuery } from "./loraLibrary";
@@ -367,7 +368,7 @@ function LoraChoices({ value, onChange, picker }: LoraPickerProps) {
   });
   const library = useQuery(loraLibraryQuery);
   const previews = useQuery(loraPreviewsQuery);
-  const keepRates = useQuery(keepRatesQuery);
+  const keepRates = useQuery({ ...dreamQueries.keepRates(), enabled: usePlugin("dream") });
   const typeOf = (file: string) => metadata[file]?.type || "";
   const familiesOf = (file: string) => metadata[file]?.families || [];
   const rankLimit = profile?.loraBase?.maxRank;
@@ -474,7 +475,7 @@ function LoraChoices({ value, onChange, picker }: LoraPickerProps) {
                   .join(", "),
                 typeNames[typeOf(file)] || typeOf(file),
                 loraCompatibility(metadata[file], profile) === "unknown" ? "Unverified" : "",
-                keptLabel(keepRates.data?.loras[file]),
+                keptLabel(keepRates.data?.loras?.find((rate) => rate.name === file)),
               ]
                 .filter(Boolean)
                 .join(" · ") ||

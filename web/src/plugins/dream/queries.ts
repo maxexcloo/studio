@@ -18,6 +18,7 @@ export const dreamKeys = {
   count: ["plugin", "dream", "count"],
   history: ["plugin", "dream", "history"],
   inbox: ["plugin", "dream", "inbox"],
+  keepRates: ["plugin", "dream", "keep-rates"],
   policy: ["plugin", "dream", "policy"],
   project: (id: number) => ["plugin", "dream", "projects", id] as const,
   projects: ["plugin", "dream", "projects"],
@@ -39,6 +40,12 @@ export const dreamQueries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/plugins/dream/count", { signal }),
       queryKey: dreamKeys.count,
+    }),
+  /** How often recent verdicts kept each model's and LoRA's results. */
+  keepRates: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/plugins/dream/keep-rates", { signal }),
+      queryKey: dreamKeys.keepRates,
     }),
   /** The administrator's Dream policy for every account, with its version. */
   policy: () =>
