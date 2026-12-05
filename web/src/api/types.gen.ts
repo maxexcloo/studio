@@ -12,12 +12,36 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/admin/accounts/{id}/gallery": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "removed": number; };
+    transport: "json";
+  };
+  "DELETE /api/admin/failed": {
+    params: Record<string, never>;
+    query: { "owner"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "owners": Array<{ "accountId": number; "count": number; }> | null; "total": number; };
+    transport: "json";
+  };
   "DELETE /api/admin/groups/{group}": {
     params: { "group": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
     response: void;
+    transport: "json";
+  };
+  "DELETE /api/admin/usage-events": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "days": number; "enabled": boolean; "totals": Array<StoreUsageTotal> | null; };
     transport: "json";
   };
   "DELETE /api/gallery/collections/{collection}": {
@@ -244,12 +268,28 @@ export interface StudioRoutes {
     response: StoreAdminState;
     transport: "json";
   };
+  "GET /api/admin/failed": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "owners": Array<{ "accountId": number; "count": number; }> | null; "total": number; };
+    transport: "json";
+  };
   "GET /api/admin/legacy-sync": {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
     response: LegacySyncStatus;
+    transport: "json";
+  };
+  "GET /api/admin/usage-events": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "days": number; "enabled": boolean; "totals": Array<StoreUsageTotal> | null; };
     transport: "json";
   };
   "GET /api/auth/callback": {
@@ -305,7 +345,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: Array<StoreAccount> | null;
+    response: Array<StoreOwnerStats> | null;
     transport: "json";
   };
   "GET /api/gallery/timeline": {
@@ -1004,6 +1044,14 @@ export interface StudioRoutes {
     response: StorePushPreferences;
     transport: "json";
   };
+  "GET /api/settings/work": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: HttpapiWorkDefaults;
+    transport: "json";
+  };
   "GET /api/shares/{token}": {
     params: { "token": string; };
     query: Record<string, never>;
@@ -1051,6 +1099,14 @@ export interface StudioRoutes {
     request: void;
     response: string;
     transport: "html";
+  };
+  "PATCH /api/admin/accounts/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "role"?: string | null; "subject"?: string; };
+    response: StoreAdminAccount;
+    transport: "json";
   };
   "PATCH /api/jobs/{id}/position": {
     params: { "id": string; };
@@ -1104,7 +1160,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "disabled"?: boolean; "groupId"?: string | null; "name": string; "role": string; "subject"?: string; };
+    request: { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "role"?: string | null; "subject"?: string; };
     response: StoreAdminAccount;
     transport: "json";
   };
@@ -1732,6 +1788,14 @@ export interface StudioRoutes {
     response: Array<StoreJob> | null;
     transport: "json";
   };
+  "POST /api/usage-events": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: StoreUsageEventInput;
+    response: void | { "days": number; "enabled": boolean; "totals": Array<StoreUsageTotal> | null; };
+    transport: "json";
+  };
   "POST /mcp": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1755,14 +1819,6 @@ export interface StudioRoutes {
     request: FormData;
     response: void;
     transport: "redirect";
-  };
-  "PUT /api/admin/accounts/{id}": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "disabled"?: boolean; "groupId"?: string | null; "name": string; "role": string; "subject"?: string; };
-    response: StoreAdminAccount;
-    transport: "json";
   };
   "PUT /api/admin/default-group": {
     params: Record<string, never>;
@@ -1794,6 +1850,22 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "paused": boolean; };
     response: StoreQueueState;
+    transport: "json";
+  };
+  "PUT /api/admin/usage-events": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiUsageSettingInput;
+    response: { "days": number; "enabled": boolean; "totals": Array<StoreUsageTotal> | null; };
+    transport: "json";
+  };
+  "PUT /api/admin/work": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiWorkDefaultsInput;
+    response: HttpapiWorkDefaults;
     transport: "json";
   };
   "PUT /api/gallery/collections/{collection}": {
@@ -1985,6 +2057,7 @@ export interface StudioEventMap {
   "dream.state": DreamAccountState | { "error": string; "status": string; };
   "gallery.collection.deleted": { "id": string; };
   "gallery.collection.saved": StoreCollection;
+  "gallery.purged": { "ids": Array<number> | null; };
   "gallery.view.deleted": { "id": string; };
   "gallery.view.saved": StoreView;
   "group.changed": { "accountId": number; "groupId": string; };
@@ -2027,6 +2100,7 @@ export interface StudioEventMap {
   "reference.saved": StoreMedia;
   "reset": Record<string, never>;
   "session.revoked": { "id": string; };
+  "settings.work": { "accountId": number; "groupId": string; };
   "taste.changed": { "action": string; "ratingId": number; } | { "action": string; };
   "taste.refreshing": null;
   "taste.vectors": null;
@@ -2166,6 +2240,12 @@ export type HttpapiSubmitProblem = { "field": string; "message": string; };
 
 export type HttpapiUploadResult = { "error"?: string; "media"?: StoreMedia; "name": string; };
 
+export type HttpapiUsageSettingInput = { "enabled": boolean; };
+
+export type HttpapiWorkDefaults = { "dreamImageBackend": string; "dreamVideoBackend": string; "editModel": string; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
+
+export type HttpapiWorkDefaultsInput = { "dreamImageBackend": string; "dreamVideoBackend": string; "editModel": string; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
+
 export type LegacyStats = { "accounts": number; "galleryRows": number; "groups": number; "history": number; "info"?: Record<string, number>; "library": number; "lineage": number; "media": number; "mismatches"?: Record<string, number>; "removed": number; "skipped": number; "thumbnailFailures"?: Array<string>; "unfinished": number; "verdicts": number; "views": number; };
 
 export type LegacySyncResult = { "error"?: string; "finishedAt": number; "outcome": string; "startedAt": number; "stats": LegacyStats; };
@@ -2254,6 +2334,8 @@ export type StoreMedia = { "createdAt": number; "deletedAt"?: number; "duration"
 
 export type StoreMediaMarksInput = { "favourite"?: boolean | null; "review"?: string | null; "reviewNote"?: string | null; "viewed"?: boolean | null; };
 
+export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "videos": number; };
+
 export type StorePreferences = { "promptHistory"?: boolean; };
 
 export type StorePreferencesInput = { "promptHistory"?: boolean | null; };
@@ -2268,11 +2350,17 @@ export type StorePushPreferencesInput = { "dreamPaused": boolean; "dreamQuota": 
 
 export type StoreQueueState = { "failed": number; "held": boolean; "heldGroups": Array<number> | null; "paused": boolean; "queued": number; "running": number; };
 
+export type StoreRecent = { "cloudJobs": number; "gpuMilliseconds": number; "images": number; "videos": number; };
+
 export type StoreSchemaVersions = { "plugins": Record<string, number> | null; "store": number; };
 
 export type StoreSessionDevice = { "createdAt": number; "current": boolean; "expiresAt": number; "id": string; };
 
-export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "model": string; "outputs": number; };
+export type StoreUsageEventInput = { "action": string; "outcome": string; "surface": string; "wait": string; };
+
+export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "milliseconds": number; "model": string; "outputs": number; };
+
+export type StoreUsageTotal = { "action": string; "count": number; "outcome": string; "surface": string; "wait": string; };
 
 export type StoreView = { "filters": JSONValue; "id": string; "name": string; };
 

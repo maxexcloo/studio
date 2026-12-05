@@ -96,8 +96,10 @@ func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (sta
 	item.record.Path = filepath.Join(digest[:2], digest)
 	err = f.thumbnail(ctx, item.file, item.thumb)
 	if err != nil {
-		err = fmt.Errorf("%w: %w", ErrThumbnail, err)
+		return item, fmt.Errorf("%w: %w", ErrThumbnail, err)
 	}
+	thumb, err := os.Stat(item.thumb)
+	item.record.Bytes = size + thumb.Size()
 	return item, err
 }
 

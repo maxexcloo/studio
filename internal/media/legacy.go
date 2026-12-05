@@ -41,10 +41,12 @@ func (f *Files) Reference(ctx context.Context, ref store.LegacyRef, record store
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	// The reaper may have removed an unused thumbnail since; the next sync makes it again.
-	if _, err := os.Stat(f.thumbPath(record.Path)); err != nil {
+	thumb, err := os.Stat(f.thumbPath(record.Path))
+	if err != nil {
 		return 0, fmt.Errorf("%w: %w", ErrThumbnail, err)
 	}
-	err := f.record(ctx, ref, &record)
+	record.Bytes = thumb.Size() + f.originalSize(record)
+	err = f.record(ctx, ref, &record)
 	if errors.Is(err, store.ErrLegacyDeleted) {
 		// Studio deleted it during this sync.
 		_ = f.cleanBlob(context.WithoutCancel(ctx), record.Path)
