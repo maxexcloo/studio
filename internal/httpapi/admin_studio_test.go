@@ -1,0 +1,160 @@
+package httpapi_test
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func TestAdminStorageUsageAndMaintenance(t *testing.T) {
+	fakeFFmpeg(t)
+	upstream := httptest.NewServer(http.NotFoundHandler())
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	go f.files.Reap(t.Context())
+	other, err := f.db.Account(t.Context(), "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := func(account int64, kind, body string) store.Media {
+		t.Helper()
+		item, err := f.files.Ingest(t.Context(), "admin:"+body, media.Input{
+			Record: store.Media{AccountID: account, Kind: kind, MIME: "image/png", Prompt: body, Model: "fixture", Params: json.RawMessage("{}")},
+			Body:   io.NopCloser(strings.NewReader(body)),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item
+	}
+	put(1, "image", "mine one")
+	put(1, "image", "mine two")
+	kept := put(other.ID, "video", "theirs")
+	now := time.Now().UnixMilli()
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,result_ids,created_at,updated_at,started_at) VALUES
+			(1,'image','fixture','{}','done','[1,2]',?1,?1+500,?1),
+			(1,'cloud.video','fixture','{}','done','[3]',?1,?1,?1),
+			(1,'image','fixture','{}','failed','[]',?1,?1,NULL),
+			(?2,'image','fixture','{}','cancelled','[]',?1,?1,NULL),
+			(?2,'image','fixture','{}','failed','[]',?1,?1,NULL)`, now, other.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	type owner struct {
+		AccountID                    int64
+		Items, Images, Videos, Bytes int64
+		Recent                       store.Recent
+	}
+	owners := readJSON[[]owner](t, request(t, f, "GET", "/api/gallery/owners", "", nil, 200))
+	if len(owners) != 2 || owners[0].Items != 2 || owners[0].Images != 2 || owners[0].Bytes <= int64(len("mine one")) ||
+		owners[0].Recent != (store.Recent{Images: 2, Videos: 1, CloudJobs: 1, GPUMilliseconds: 500}) || owners[1].Videos != 1 {
+		t.Fatalf("wrong owner statistics: %+v", owners)
+	}
+
+	type failed struct {
+		Total  int64
+		Owners []struct{ AccountID, Count int64 }
+	}
+	if got := readJSON[failed](t, request(t, f, "GET", "/api/admin/failed", "", nil, 200)); got.Total != 3 || len(got.Owners) != 2 {
+		t.Fatalf("wrong failed counts: %+v", got)
+	}
+	if got := readJSON[failed](t, request(t, f, "DELETE", fmt.Sprintf("/api/admin/failed?owner=%d", other.ID), "", nil, 200)); got.Total != 1 || got.Owners[0].AccountID != 1 {
+		t.Fatalf("clearing one account touched another: %+v", got)
+	}
+	if got := readJSON[failed](t, request(t, f, "DELETE", "/api/admin/failed", "", nil, 200)); got.Total != 0 {
+		t.Fatalf("clearing every account left items: %+v", got)
+	}
+
+	events := stream(t, f, "")
+	if got := readJSON[struct{ Removed int64 }](t, request(t, f, "DELETE", "/api/gallery/owners/1", "", nil, 200)); got.Removed != 2 {
+		t.Fatalf("wrong deleted count: %+v", got)
+	}
+	eventOf(t, events, "gallery.deleted")
+	eventOf(t, events, "media.purged")
+	eventOf(t, events, "media.purged")
+	owners = readJSON[[]owner](t, request(t, f, "GET", "/api/gallery/owners", "", nil, 200))
+	if len(owners) != 2 || owners[0].Items != 0 || owners[0].Bytes != 0 || owners[1].Items != 1 {
+		t.Fatalf("Delete Gallery left items or took another account's: %+v", owners)
+	}
+	if _, err := f.db.Media(t.Context(), other.ID, kept.ID); err != nil {
+		t.Fatalf("another account's item went: %v", err)
+	}
+	request(t, f, "DELETE", "/api/gallery/owners/999", "", nil, 404).Body.Close()
+
+	type usage struct {
+		Enabled bool
+		Days    int
+		Totals  []store.UsageTotal
+	}
+	event := `{"action":"composer-submitted","surface":"composer","outcome":"accepted","wait":"under-1s"}`
+	request(t, f, "POST", "/api/usage-statistics", event, nil, 204).Body.Close()
+	if got := readJSON[usage](t, request(t, f, "GET", "/api/usage-statistics", "", nil, 200)); got.Enabled || len(got.Totals) != 0 || got.Days != 30 {
+		t.Fatalf("usage counted while off: %+v", got)
+	}
+	request(t, f, "PUT", "/api/usage-statistics", `{"enabled":true}`, nil, 200).Body.Close()
+	request(t, f, "POST", "/api/usage-statistics", `{"action":"suggestion-picked","surface":"composer","outcome":"selected","wait":"1-to-5s"}`, nil, 400).Body.Close()
+	request(t, f, "POST", "/api/usage-statistics", event, nil, 204).Body.Close()
+	request(t, f, "POST", "/api/usage-statistics", event, nil, 204).Body.Close()
+	if got := readJSON[usage](t, request(t, f, "GET", "/api/usage-statistics", "", nil, 200)); len(got.Totals) != 1 || got.Totals[0].Count != 2 {
+		t.Fatalf("wrong usage totals: %+v", got)
+	}
+	e := store.UsageEvent{Action: "suggestions-opened", Surface: "dream", Outcome: "ready", Wait: "under-1s"}
+	if err := f.db.RecordUsage(t.Context(), e, time.Now().AddDate(0, 0, -40)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.RecordUsage(t.Context(), e, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var days int
+	if err := f.db.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRow("SELECT count(DISTINCT day) FROM usage_statistics").Scan(&days)
+	}); err != nil || days != 1 {
+		t.Fatalf("recording did not prune old days: %d %v", days, err)
+	}
+	if got := readJSON[usage](t, request(t, f, "DELETE", "/api/usage-statistics", "", nil, 200)); len(got.Totals) != 0 || !got.Enabled {
+		t.Fatalf("clear kept totals or switched off: %+v", got)
+	}
+
+	type work struct {
+		ImageModel, VideoModel, EditModel, TextModel string
+		DreamImageBackend, DreamVideoBackend         string
+		VideoSeconds                                 int
+	}
+	if got := readJSON[work](t, request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != (work{DreamImageBackend: "local", DreamVideoBackend: "local"}) {
+		t.Fatalf("wrong work defaults: %+v", got)
+	}
+	request(t, f, "PUT", "/api/settings/work", `{"dreamImageBackend":"gpu","dreamVideoBackend":"local","videoSeconds":5}`, nil, 400).Body.Close()
+	request(t, f, "PUT", "/api/settings/work", `{"dreamImageBackend":"local","dreamVideoBackend":"local","videoSeconds":7}`, nil, 400).Body.Close()
+	saved := work{ImageModel: "image-model", VideoModel: "video-model", EditModel: "edit-model", TextModel: "text-model", DreamImageBackend: "local", DreamVideoBackend: "cloud", VideoSeconds: 8}
+	body, _ := json.Marshal(map[string]any{"imageModel": saved.ImageModel, "videoModel": saved.VideoModel, "editModel": saved.EditModel,
+		"textModel": saved.TextModel, "dreamImageBackend": "local", "dreamVideoBackend": "cloud", "videoSeconds": 8})
+	request(t, f, "PUT", "/api/settings/work", string(body), nil, 200).Body.Close()
+	if got := readJSON[work](t, request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != saved {
+		t.Fatalf("work defaults not saved: %+v", got)
+	}
+
+	for name, call := range map[string]func() error{
+		"owners":  func() error { _, err := f.db.OwnerStats(t.Context(), other.ID, time.Now()); return err },
+		"delete":  func() error { _, err := f.db.ExpireGallery(t.Context(), other.ID, 1, time.Now()); return err },
+		"failed":  func() error { _, err := f.db.ClearFailed(t.Context(), other.ID, nil); return err },
+		"usage":   func() error { return f.db.ClearUsage(t.Context(), other.ID) },
+		"setting": func() error { return f.db.SaveSetting(t.Context(), other.ID, "work", saved) },
+	} {
+		if err := call(); !errors.Is(err, store.ErrForbidden) {
+			t.Fatalf("%s: an ordinary account was not refused: %v", name, err)
+		}
+	}
+}

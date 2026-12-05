@@ -114,18 +114,6 @@ func (s *Store) DeleteCollection(ctx context.Context, account int64, id string) 
 	return s.write.QueryRowContext(ctx, `DELETE FROM gallery_collections WHERE account_id=? AND id=? RETURNING id`, account, id).Scan(&id)
 }
 
-func (s *Store) GalleryOwners(ctx context.Context, actor int64) ([]Account, error) {
-	admin, err := s.Admin(ctx, actor)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Account, 0, len(admin.Accounts))
-	for _, a := range admin.Accounts {
-		out = append(out, Account{ID: a.ID, Name: a.Name, Role: a.Role, GroupID: a.GroupID})
-	}
-	return out, nil
-}
-
 // ReportMedia dislikes an item and marks it reported with the issue, together.
 func (s *Store) ReportMedia(ctx context.Context, account, id int64, issue string) (Media, error) {
 	var item Media

@@ -30,6 +30,8 @@ type Files struct {
 	legacy    *os.Root
 	thumbnail func(context.Context, string, string) error
 	mu        sync.Mutex
+	wake      chan struct{}
+	sizes     sync.Map
 }
 
 func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
@@ -47,7 +49,7 @@ func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
 			}
 		}
 	}
-	f := &Files{db: db, hub: hub, root: root}
+	f := &Files{db: db, hub: hub, root: root, wake: make(chan struct{}, 1)}
 	f.thumbnail = thumbnail
 	return f, nil
 }

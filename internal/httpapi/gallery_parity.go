@@ -51,13 +51,6 @@ func (a API) timeline(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	}
 }
 
-func (a API) owners(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	owners, err := a.DB.GalleryOwners(r.Context(), session.Account.ID)
-	if adminResult(w, err) {
-		send(w, 200, owners)
-	}
-}
-
 func (a API) markMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	n, ok := id(w, r)
 	if !ok {
