@@ -9,7 +9,7 @@ const GROUPS: [string, [string, string][]][] = [
   [
     "Composer",
     [
-      ["Generate", "Enter"],
+      ["Generate", `Enter or ${mod}Enter`],
       ["New Line", "Shift+Enter"],
       ["Close", "Esc"],
     ],
