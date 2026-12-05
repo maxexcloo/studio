@@ -24,4 +24,4 @@ The app that runs at studio.excloo.com until Studio replaces it lives on the [`l
 
 ## Credits & Licence
 
-Studio began as a hard fork of [HEISS UI](https://github.com/tristmeister/HEISS-UI), based on [J-AI Studio](https://github.com/jasperdevs/J-AI-Studio). Studio is licensed under [AGPL-3.0](LICENSE). The MIT copyright and licence notices for HEISS UI, J-AI Studio and the MantineHub theme are kept in [NOTICE](NOTICE).
+Studio is licensed under [AGPL-3.0](LICENSE). Its theme is adapted from [MantineHub](https://mantinehub.com), whose MIT copyright and licence notice is kept in [NOTICE](NOTICE).
