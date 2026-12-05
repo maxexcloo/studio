@@ -1,28 +1,30 @@
 // Defaults for controls: buttons, icons, inputs, choices, lists and tables.
 import {
-  ActionIcon,
-  Badge,
-  Button,
-  Card,
-  Checkbox,
-  CloseButton,
-  Collapse,
-  Combobox,
-  ComboboxPopover,
-  Divider,
-  FloatingIndicator,
-  Input,
-  MultiSelect,
-  NavLink,
-  PasswordInput,
-  Radio,
-  ScrollArea,
-  SegmentedControl,
-  Select,
-  Slider,
-  Switch,
-  Table,
-  Tabs,
+  type ActionIconFactory,
+  type BadgeFactory,
+  type ButtonFactory,
+  type CardFactory,
+  type CheckboxFactory,
+  type CloseButtonFactory,
+  type CollapseFactory,
+  type ComboboxFactory,
+  type ComboboxPopoverFactory,
+  type DividerFactory,
+  type ExtendComponent,
+  type FloatingIndicatorFactory,
+  type InputFactory,
+  type MultiSelectFactory,
+  type NavLinkFactory,
+  type PasswordInputFactory,
+  type RadioFactory,
+  type ScrollAreaAutosizeProps,
+  type ScrollAreaFactory,
+  type SegmentedControlFactory,
+  type SelectFactory,
+  type SliderFactory,
+  type SwitchFactory,
+  type TableFactory,
+  type TabsFactory,
   rem,
 } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
@@ -47,7 +49,7 @@ export const controls = ({
 }: ThemeContext) => ({
   // Icons take the bar density. Default icons take the glass fill without a backdrop blur of
   // their own: tiles and the viewer show dozens at once, and each blur layer stalls slow phones.
-  ActionIcon: ActionIcon.extend({
+  ActionIcon: {
     classNames: (_theme, props) => ({
       root: `${classes.actionIcon} ${touch && props.size === bar ? classes.phoneIcons : ""}`,
     }),
@@ -64,10 +66,10 @@ export const controls = ({
         }),
       },
     }),
-  }),
+  } satisfies ExtendComponent<ActionIconFactory>,
   // Status pills are light; filled colour is for the one primary action in a view. Labels keep
   // their Title Case. A linked badge (a caption tag) is a touch target on touch screens.
-  Badge: Badge.extend({
+  Badge: {
     classNames: touch ? { root: classes.touchBadge } : {},
     defaultProps: { variant: "light", tt: "none" },
     vars: (_theme, { color, variant }) => ({
@@ -79,8 +81,8 @@ export const controls = ({
             }
           : {},
     }),
-  }),
-  Button: Button.extend({
+  } satisfies ExtendComponent<BadgeFactory>,
+  Button: {
     classNames: (_theme, props) => ({
       root: `${classes.button} ${touch && height(props.size) ? classes.phoneIcons : ""} ${String(props.size).startsWith("compact") ? classes.compact : ""}`,
     }),
@@ -91,60 +93,67 @@ export const controls = ({
       root: touch && height(props.size) ? { minWidth: bar } : {},
     }),
     vars: (_theme, props) => ({ root: { "--button-height": height(props.size) } }),
-  }),
+  } satisfies ExtendComponent<ButtonFactory>,
   // Content cards share one corner, as the panels around them do.
-  Card: Card.extend({ defaultProps: { radius: "md" } }),
-  Checkbox: Checkbox.extend({ styles: { input: controlMotion, icon: controlMotion } }),
+  Card: { defaultProps: { radius: "md" } } satisfies ExtendComponent<CardFactory>,
+  Checkbox: {
+    styles: { input: controlMotion, icon: controlMotion },
+  } satisfies ExtendComponent<CheckboxFactory>,
   // Close buttons of dialogs, drawers and sheets are touch targets on touch screens.
-  CloseButton: CloseButton.extend({
+  CloseButton: {
     vars: () => ({ root: touch ? { "--cb-size": rem(bar), "--cb-icon-size": rem(20) } : {} }),
-  }),
-  Collapse: Collapse.extend({
+  } satisfies ExtendComponent<CloseButtonFactory>,
+  Collapse: {
     defaultProps: { transitionDuration: motionDuration, transitionTimingFunction: easing.enter },
-  }),
-  Combobox: Combobox.extend({ classNames: option, styles: { option: target } }),
-  ComboboxPopover: ComboboxPopover.extend({
+  } satisfies ExtendComponent<CollapseFactory>,
+  Combobox: {
+    classNames: option,
+    styles: { option: target },
+  } satisfies ExtendComponent<ComboboxFactory>,
+  ComboboxPopover: {
     classNames: option,
     defaultProps: { withCheckIcon: true, checkIconPosition: "right" },
     styles: { option: target },
-  }),
-  Divider: Divider.extend({ classNames: { root: classes.hairline } }),
+  } satisfies ExtendComponent<ComboboxPopoverFactory>,
+  Divider: { classNames: { root: classes.hairline } } satisfies ExtendComponent<DividerFactory>,
   // Selection indicators slide between items with the shared motion.
-  FloatingIndicator: FloatingIndicator.extend({
+  FloatingIndicator: {
     defaultProps: { transitionDuration: motionDuration },
     styles: { root: { transitionTimingFunction: easing.enter } },
-  }),
-  Input: Input.extend({
+  } satisfies ExtendComponent<FloatingIndicatorFactory>,
+  Input: {
     classNames: { input: classes.input, wrapper: classes.inputWrapper },
     defaultProps: { size: "md" },
     styles: { input: controlMotion },
     vars: (_theme, props) => ({ wrapper: { "--input-height": height(props.size) } }),
-  }),
+  } satisfies ExtendComponent<InputFactory>,
   // Every control that opens a picker shows ▾, and a chosen option shows a check after its name.
-  MultiSelect: MultiSelect.extend({
+  MultiSelect: {
     classNames: option,
     defaultProps: { withCheckIcon: true, checkIconPosition: "right", rightSection: chevron },
     styles: { option: target },
-  }),
-  NavLink: NavLink.extend({
+  } satisfies ExtendComponent<MultiSelectFactory>,
+  NavLink: {
     styles: { root: { borderRadius: "var(--mantine-radius-md)", ...target } },
-  }),
-  PasswordInput: PasswordInput.extend({
+  } satisfies ExtendComponent<NavLinkFactory>,
+  PasswordInput: {
     vars: () => ({ root: touch ? { "--psi-button-size": rem(bar) } : {} }),
-  }),
-  Radio: Radio.extend({ styles: { radio: controlMotion, icon: controlMotion } }),
-  ScrollArea: ScrollArea.extend({
+  } satisfies ExtendComponent<PasswordInputFactory>,
+  Radio: {
+    styles: { radio: controlMotion, icon: controlMotion },
+  } satisfies ExtendComponent<RadioFactory>,
+  ScrollArea: {
     defaultProps: { type: "never" },
     styles: (_theme, props) => ({
       content: { minWidth: props.scrollbars === "y" ? 0 : undefined },
     }),
-  }),
+  } satisfies ExtendComponent<ScrollAreaFactory>,
   // Vertical panels must shrink to their viewport instead of long labels' min-content width.
-  ScrollAreaAutosize: ScrollArea.Autosize.extend({
-    defaultProps: { scrollbars: "y", type: "never" },
-  }),
+  ScrollAreaAutosize: {
+    defaultProps: { scrollbars: "y", type: "never" } satisfies ScrollAreaAutosizeProps,
+  },
   // The sliding indicator alone marks the choice; its choices fill its bar-density height.
-  SegmentedControl: SegmentedControl.extend({
+  SegmentedControl: {
     classNames: { root: classes.segmented, label: classes.segmentLabel },
     defaultProps: {
       size: "sm",
@@ -163,10 +172,10 @@ export const controls = ({
         paddingBlock: 0,
       },
     },
-  }),
+  } satisfies ExtendComponent<SegmentedControlFactory>,
   // A Select without search is a button in effect: its read-only text takes no selection, so a
   // tap on a phone doesn't raise the selection or autofill bar.
-  Select: Select.extend({
+  Select: {
     classNames: option,
     defaultProps: {
       withCheckIcon: true,
@@ -185,28 +194,28 @@ export const controls = ({
             caretColor: "transparent",
           },
     }),
-  }),
-  Slider: Slider.extend({ styles: { thumb: controlMotion } }),
-  Switch: Switch.extend({
+  } satisfies ExtendComponent<SelectFactory>,
+  Slider: { styles: { thumb: controlMotion } } satisfies ExtendComponent<SliderFactory>,
+  Switch: {
     classNames: { track: classes.switchTrack },
     styles: {
       thumb: { ...controlMotion, borderColor: "var(--mantine-color-default-border)" },
       track: { ...controlMotion, borderColor: "var(--mantine-color-default-border)" },
       trackLabel: controlMotion,
     },
-  }),
+  } satisfies ExtendComponent<SwitchFactory>,
   // A sort header is a touch target on touch screens. Digits keep one width, so changing counts
   // and progress don't resize columns.
-  Table: Table.extend({
+  Table: {
     classNames: { table: classes.hairline, ...(touch && { th: classes.touchHeader }) },
     styles: { table: { fontVariantNumeric: "tabular-nums" } },
-  }),
+  } satisfies ExtendComponent<TableFactory>,
   // Tabs stay on one row, scrolling sideways where they outgrow it.
-  Tabs: Tabs.extend({
+  Tabs: {
     classNames: { root: classes.hairline },
     styles: {
       list: { flexWrap: "nowrap", overflowX: "auto", overscrollBehaviorX: "contain" },
       tab: { flexShrink: 0 },
     },
-  }),
+  } satisfies ExtendComponent<TabsFactory>,
 });

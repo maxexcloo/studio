@@ -547,7 +547,7 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 	image, err := s.Media.ThumbnailURL(item, 1<<20)
 	var text string
 	if err == nil {
-		err = s.Background.Do(ctx, radiance.Vision, func(ctx context.Context) (err error) {
+		err = s.Background.Do(ctx, radiance.Vision, s.VisionModel, func(ctx context.Context) (err error) {
 			text, err = s.Radiance.Vision(ctx, s.VisionModel, "Score how well this image meets the brief from 1 (misses it) to 10 (meets it). "+
 				"Reply with JSON only: {\"score\":7,\"note\":\"one short line on what misses or works\"}.\nBrief: "+b.Description+
 				"\nStyle: "+b.Styles+"\nAvoid: "+b.Avoid, []string{image})
