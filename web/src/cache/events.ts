@@ -4,7 +4,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import type { StoreView, StudioEvent } from "../api/types.gen.ts";
-import { addPreview, upsertJob } from "./jobs.ts";
+import { addPreview, cachedJob, upsertJob } from "./jobs.ts";
 import { patch } from "./lists.ts";
 import { cachedMedia, purgeMedia, upsertMedia } from "./media.ts";
 import { keys, type MediaFilter } from "./queries.ts";
@@ -22,8 +22,20 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "job.done":
     case "job.failed":
     case "job.progress":
-    case "job.queued":
+    case "job.queued": {
+      // Queue counts change when a job changes state (queued, started, finished), not on progress.
+      const moved = cachedJob(client, event.payload.id)?.status !== event.payload.status;
       upsertJob(client, event.payload);
+      if (moved) void client.invalidateQueries({ queryKey: keys.queue });
+      if (event.type === "job.failed") void client.invalidateQueries({ queryKey: keys.failedJobs });
+      break;
+    }
+    case "queue.state":
+      client.setQueryData(keys.queue, event.payload);
+      break;
+    case "queue.cleared":
+      for (const queryKey of [keys.failedJobs, keys.jobs, keys.queue])
+        void client.invalidateQueries({ queryKey });
       break;
     case "job.partial":
       addPreview(client, event.payload);

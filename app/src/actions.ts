@@ -1,15 +1,19 @@
 // Actions offered on media wherever it appears: stream, gallery and viewer, in one order. Items in
 // Trash offer Restore and Delete Permanently instead.
-import { useMutation } from "@tanstack/react-query";
-import { api, origin, useRestore, useTrash, useVerdict } from "studio-web";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { api, keys, origin, queries, useRestore, useTrash, useVerdict } from "studio-web";
 
+import { reportOutcomes } from "@/components/outcomes";
 import { type MediaItem, noun, ratingOf, titleOf } from "@/data/media";
 import { confirm, notify, share, tap } from "@/ui/feedback";
 import type { Action, Rating } from "@/ui/types";
 
-type Bulk = { action: "purge" | "restore" | "trash"; ids: number[] };
+type Bulk = { action: BulkAction; ids: number[] };
+/** What `POST /api/media/bulk` does to each item. */
+type BulkAction = "dislike" | "like" | "purge" | "reference" | "restore" | "trash";
 
 export function useMediaActions() {
+  const client = useQueryClient();
   const verdict = useVerdict();
   const trash = useTrash();
   const restore = useRestore();
@@ -24,12 +28,26 @@ export function useMediaActions() {
     verdict.mutate({ id: item.id, verdict: ratingOf(item) === value ? "neutral" : value });
   };
 
-  /** Likes every item not liked yet; liking never clears a rating here. */
-  const like = (items: MediaItem[]) => {
+  /**
+   * Applies one bulk action to the selection. Studio answers per item, so items it could not change
+   * are named in one failure notice; changed items arrive through their events.
+   */
+  const apply = (action: BulkAction, items: MediaItem[], done?: string) => {
     tap();
-    for (const item of items)
-      if (ratingOf(item) !== "like") verdict.mutate({ id: item.id, verdict: "like" });
+    bulk.mutate(
+      { action, ids: items.map((item) => item.id) },
+      {
+        onSuccess: (results) => void reportOutcomes(results, items.length, "changed", done),
+      },
+    );
   };
+
+  /** Rates every item at once; choosing a rating here never clears one. */
+  const rateAll = (items: MediaItem[], value: Rating) => apply(value, items);
+
+  /** Saves images as composer references. */
+  const reference = (items: MediaItem[]) =>
+    apply("reference", items, items.length === 1 ? "Saved as a reference" : "Saved as references");
 
   /** Moves items to Trash after a confirmation named by the action, such as "Delete 3 Images". */
   const remove = async (items: MediaItem[], then?: () => void) => {
@@ -60,11 +78,20 @@ export function useMediaActions() {
     then?.();
   };
 
-  /** Shares a public link, since the media file itself needs the session. */
+  /**
+   * Shares a public link, since the media file itself needs the session. An existing link is
+   * reused when Studio can sign it again; otherwise a new one is made.
+   */
   const shareItem = async (item: MediaItem) => {
     const params = { id: String(item.id) };
-    const link = await api.request("POST /api/media/{id}/shares", { params }).catch(() => null);
-    if (!link) return notify("Could not create a share link", "warning");
+    const existing = await client.fetchQuery(queries.shares(item.id)).catch(() => null);
+    const link =
+      existing?.find((each) => each.url) ??
+      (await api.request("POST /api/media/{id}/shares", { params }).catch(() => null));
+    // A new link joins the item's share list.
+    if (link && !existing?.includes(link))
+      void client.invalidateQueries({ queryKey: keys.shares(item.id) });
+    if (!link?.url) return notify("Could not create a share link", "warning");
     await share({
       title: titleOf(item),
       url: link.url.startsWith("/") ? origin + link.url : link.url,
@@ -126,11 +153,12 @@ export function useMediaActions() {
 
   return {
     deleteAction,
-    like,
     mediaActions,
     purge,
     rate,
     rateAction,
+    rateAll,
+    reference,
     remove,
     restoreAction,
     restoreAll,

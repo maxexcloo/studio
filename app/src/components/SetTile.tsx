@@ -1,9 +1,8 @@
-// A set in Gallery's Sets view: its newest item as the cover, badged with how many it holds.
+// A set in Gallery's Sets view: its cover item, badged with how many it holds and when.
 import type { StyleProp, ViewStyle } from "react-native";
 import type { StoreGallerySet } from "studio-web/types";
 
-import { useSetCover } from "@/data/gallery";
-import { dayLabel, tileOf } from "@/data/media";
+import { dayLabel, thumbPath } from "@/data/media";
 import { MediaTile } from "@/ui/MediaTile";
 
 export function SetTile({
@@ -15,13 +14,16 @@ export function SetTile({
   set: StoreGallerySet;
   style: StyleProp<ViewStyle>;
 }) {
-  const cover = useSetCover(set.id);
-  const media = cover.data ? tileOf(cover.data) : undefined;
+  const title = `Set of ${set.members}`;
+  // A cover's thumbnail is a still for videos too, so the tile shows it as an image.
+  const media = set.cover
+    ? { id: String(set.cover), kind: "image" as const, thumb: thumbPath({ id: set.cover }), title }
+    : undefined;
   return (
     <MediaTile
       actions={[]}
       badge={`${set.members} · ${dayLabel(set.latest)}`}
-      media={media && { ...media, title: `Set of ${set.members}` }}
+      media={media}
       onPress={onOpen}
       style={style}
     />

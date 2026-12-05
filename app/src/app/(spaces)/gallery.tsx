@@ -98,7 +98,24 @@ export default function Gallery() {
         },
       ]
     : [
-        { icon: "like", key: "like", onPress: () => (actions.like(picked), done()), title: "Like" },
+        {
+          icon: "like",
+          key: "like",
+          onPress: () => (actions.rateAll(picked, "like"), done()),
+          title: "Like",
+        },
+        {
+          icon: "dislike",
+          key: "dislike",
+          onPress: () => (actions.rateAll(picked, "dislike"), done()),
+          title: "Dislike",
+        },
+        {
+          icon: "reference",
+          key: "reference",
+          onPress: () => (actions.reference(picked), done()),
+          title: "Use as Reference",
+        },
         views.addToCollection(Array.from(selected ?? []), done),
         {
           destructive: true,

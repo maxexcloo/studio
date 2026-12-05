@@ -32,6 +32,8 @@ export type Field =
   | {
       description?: string;
       id: string;
+      /** Unavailable for now, such as while its change is saving. */
+      disabled?: boolean;
       kind: "toggle";
       label: string;
       onChange: (value: boolean) => void;
@@ -70,6 +72,15 @@ export type Field =
       /** A status dot before the value, such as a model's state. */
       tone?: Tone;
       value?: string;
+    }
+  /** A row picked with a checkmark, such as one of several items to act on together. */
+  | {
+      description?: string;
+      id: string;
+      kind: "check";
+      label: string;
+      onChange: (selected: boolean) => void;
+      value: boolean;
     }
   /** A row that opens a deeper page. */
   | {

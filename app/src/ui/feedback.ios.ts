@@ -33,7 +33,7 @@ function takeTouch() {
   return recent;
 }
 
-export const confirm: Confirm = ({ anchor, confirm: label, message, title }) =>
+export const confirm: Confirm = ({ anchor, cancel = "Cancel", confirm: label, message, title }) =>
   new Promise((resolve) =>
     ActionSheetIOS.showActionSheetWithOptions(
       {
@@ -41,7 +41,7 @@ export const confirm: Confirm = ({ anchor, confirm: label, message, title }) =>
         cancelButtonIndex: 1,
         destructiveButtonIndex: 0,
         message,
-        options: [label, "Cancel"],
+        options: [label, cancel],
         title,
       },
       (index) => resolve(index === 0),

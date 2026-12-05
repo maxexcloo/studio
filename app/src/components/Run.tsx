@@ -22,11 +22,11 @@ const STATUS: Partial<Record<FeedEntry["phase"], string>> = {
 };
 
 /** "Krea 2 Turbo · 2:3 · 1K · 4 Images", with the live status first while it runs. */
-function caption({ job, phase, progress }: FeedEntry, name: string) {
+function caption({ job, phase, progress }: FeedEntry, name: string, held = false) {
   const summary = job.requestSummary;
   const count = job.kind === "video" ? 1 : (summary?.count ?? job.resultIds?.length ?? 1);
   const noun = job.kind === "video" ? "Video" : count === 1 ? "Image" : "Images";
-  const status = STATUS[phase];
+  const status = held && phase === "queued" ? "Held" : STATUS[phase];
   const live =
     status && `${status}${phase === "running" && progress ? ` · ${Math.round(progress)}%` : ""}`;
   return [live, name, summary?.size && sizeLabel(summary.size), `${count} ${noun}`]
@@ -70,7 +70,17 @@ function Stopped({ entry }: { entry: FeedEntry }) {
   );
 }
 
-export function Run({ entry, lead, name }: { entry: FeedEntry; lead: boolean; name: string }) {
+type RunProps = {
+  entry: FeedEntry;
+  /** Whether the run's group is held, from the one queue state Create reads. */
+  held: boolean;
+  lead: boolean;
+  name: string;
+  /** Holds or resumes the run's group; undefined while a change is in flight. */
+  onHold: ((held: boolean) => void) | undefined;
+};
+
+export function Run({ entry, held, lead, name, onHold }: RunProps) {
   const phone = usePhone();
   const window = useWindowDimensions();
   const cancel = useCancelJob();
@@ -126,7 +136,7 @@ export function Run({ entry, lead, name }: { entry: FeedEntry; lead: boolean; na
       if (preview)
         props.media = { id: `${job.id}-${index}`, kind: "image", thumb: preview.url, title: "" };
       props.status = {
-        label: STATUS[phase] ?? "Waiting",
+        label: (held && phase === "queued" ? "Held" : STATUS[phase]) ?? "Waiting",
         progress: phase === "running" ? entry.progress / 100 : undefined,
       };
     }
@@ -151,9 +161,18 @@ export function Run({ entry, lead, name }: { entry: FeedEntry; lead: boolean; na
             {job.prompt || "Untitled Run"}
           </Text>
           <Text numberOfLines={1} style={styles.meta}>
-            {caption(entry, name)}
+            {caption(entry, name, held)}
           </Text>
         </View>
+        {phase === "queued" && (
+          <Button
+            disabled={!onHold}
+            label={held ? "Resume" : "Hold"}
+            onPress={() => onHold?.(!held)}
+            size="sm"
+            variant="plain"
+          />
+        )}
         {cancellable && (
           <Button
             label={cancelAction.title}

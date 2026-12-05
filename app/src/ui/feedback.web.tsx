@@ -104,7 +104,7 @@ export function ConfirmHost() {
             <AlertDialogDescription>{request?.message}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{request?.cancel ?? "Cancel"}</AlertDialogCancel>
             <AlertDialogAction onClick={() => close(true)} variant="destructive">
               {request?.confirm}
             </AlertDialogAction>

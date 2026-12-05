@@ -17,6 +17,7 @@ import type { Field, FormSection } from "@/ui/types";
 
 import { useAdminPages } from "./adminPages";
 import type { Page } from "./pages";
+import { useQueuePage } from "./queuePage";
 
 // Loads when the MCP page first opens.
 const McpPage = lazy(() => import("./McpPage"));
@@ -174,6 +175,7 @@ export function useSettingsPages(): Page[] {
     },
     useNotificationsPage(),
     useDevicesPage(),
+    useQueuePage(admin),
     {
       group: "Personal",
       icon: "options",
@@ -215,6 +217,7 @@ export function useSettingsPages(): Page[] {
       sections: [
         {
           fields: [
+            { id: "version", kind: "value", label: "Version", value: me?.version },
             { id: "licence", kind: "value", label: "Licence", value: "AGPL-3.0" },
             {
               description:

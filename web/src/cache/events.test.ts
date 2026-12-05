@@ -177,3 +177,25 @@ test("a saved collection refreshes its own media and the collection list, not ot
   expect(stale(keys.media({ collection: "b" }))).toBe(false);
   expect(stale(keys.media({}))).toBe(false);
 });
+
+test("a failed job marks the failed list stale and queue state replaces the cached state", () => {
+  const client = new QueryClient();
+  client.setQueryData(keys.failedJobs, pages([[]]));
+  send(client, { payload: { ...job(4), status: "failed" }, type: "job.failed" });
+  expect(client.getQueryState(keys.failedJobs)?.isInvalidated).toBe(true);
+  const state = { failed: 1, held: false, heldGroups: [], paused: true, queued: 2, running: 0 };
+  send(client, { payload: state, type: "queue.state" });
+  expect(client.getQueryData(keys.queue)).toEqual(state);
+});
+
+test("queue counts go stale when a job changes state, not on its progress", () => {
+  const client = new QueryClient();
+  const state = { failed: 0, held: false, heldGroups: [], paused: false, queued: 1, running: 0 };
+  client.setQueryData(keys.jobs, pages([[job(4)]]));
+  client.setQueryData(keys.queue, state);
+  send(client, { payload: { ...job(4), status: "running" }, type: "job.progress" });
+  expect(client.getQueryState(keys.queue)?.isInvalidated).toBe(true);
+  client.setQueryData(keys.queue, state);
+  send(client, { payload: { ...job(4), progress: 50, status: "running" }, type: "job.progress" });
+  expect(client.getQueryState(keys.queue)?.isInvalidated).toBe(false);
+});
