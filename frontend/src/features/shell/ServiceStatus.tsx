@@ -1,19 +1,30 @@
 import { ActionIcon, Divider, Text, UnstyledButton } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { queries } from "studio-web";
 
 import { plural } from "../../../shared/plural";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { icons } from "../../ui/icons";
+import { lazyLoaded } from "../../ui/lazyLoaded";
 import { useIsAdmin } from "../auth/AccountGate";
 import { ServiceHealthSummary, serviceSummary } from "../runtime/ServiceHealth";
-import { QueueActions } from "./QueueActions";
 import { queueEntries } from "./queueModel";
-import { StatusQueue } from "./StatusQueue";
 
 import classes from "./ServiceStatus.module.css";
+
+// The queue's rows and controls load as the popup nears: a pointer or focus on its button.
+const [QueueActions, preloadActions] = lazyLoaded(() =>
+  import("./QueueActions").then((module) => module.QueueActions),
+);
+const [StatusQueue, preloadQueue] = lazyLoaded(() =>
+  import("./StatusQueue").then((module) => module.StatusQueue),
+);
+function preloadPanel() {
+  preloadActions();
+  preloadQueue();
+}
 
 /** The one header entry to work in progress and service health on every breakpoint. */
 export function StatusAction() {
@@ -47,6 +58,8 @@ export function StatusAction() {
       color={failing ? "yellow" : count || held ? "gray" : summary.colour}
       className={count ? classes.counted : undefined}
       data-queue-count
+      onFocus={preloadPanel}
+      onPointerEnter={preloadPanel}
       onClick={() => setOpened(!opened)}
     >
       <icons.queue size={19} />
@@ -86,7 +99,11 @@ export function StatusAction() {
           </Text>
         )
       }
-      actions={<QueueActions />}
+      actions={
+        <Suspense fallback={null}>
+          <QueueActions />
+        </Suspense>
+      }
       tooltip={tooltip}
       position="bottom-start"
       opened={opened}
@@ -95,7 +112,9 @@ export function StatusAction() {
     >
       <div className={classes.panel}>
         <div className={classes.list}>
-          <StatusQueue />
+          <Suspense fallback={null}>
+            <StatusQueue />
+          </Suspense>
         </div>
         <Divider />
         {status}
