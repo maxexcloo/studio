@@ -19,6 +19,7 @@
 ## Verification
 
 - Run `go generate ./cmd/studiocontract` after changing a Go handler or event payload; CI fails when `web/src/api/types.gen.ts` drifts from the Go source.
+- Browser specs (`frontend/e2e`) run only in CI. Functional specs cover meaningful desktop, Chromium phone and WebKit phone flows through accessible roles against Studio and the fake Radiance, with shared helpers in `fixtures.ts` and cross-feature journeys in `workflows.spec.ts`. Tag device- and engine-independent cases `@shared` to run them only on desktop. Specs create their own uniquely named data and never change the seed; mock only what the fake Radiance can't produce, and avoid exact animation timing and cosmetic-only assertions.
 - Keep runtime data out of Git and test output.
 - Tests never generate media or call cloud providers; they use a stub Radiance. Verify real behaviour on the live deployment, never on a local copy of production data.
 - Report measured conditions for performance claims.

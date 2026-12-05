@@ -3,6 +3,9 @@ import { defineConfig } from "@playwright/test";
 // Phones are touch screens: a touch-capable context reports a coarse pointer, which Studio treats
 // as a touch screen (touch targets, no tooltips).
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+const screenshots = "screenshots.spec.ts";
+// Device- and engine-independent cases run on desktop alone.
+const shared = /(?:^|\s)@shared(?:$|\s)/;
 
 export default defineConfig({
   expect: {
@@ -22,20 +25,29 @@ export default defineConfig({
   testDir: "./e2e",
   // Compared runs report differences without failing; `--update-snapshots=all` writes the baseline.
   updateSnapshots: "none",
-  // Functional specs add their own projects beside these, as legacy did: `desktop` (1440×1000),
-  // `phone` ({ ...phone, browserName: "chromium" }) and `phone-webkit` ({ ...phone,
-  // browserName: "webkit" }), each with `testIgnore: "screenshots.spec.ts"` and the phones with
-  // `grepInvert: /(?:^|\s)@shared(?:$|\s)/` so device-independent cases run only on desktop.
   projects: [
     {
       name: "screenshots-desktop",
-      testMatch: "screenshots.spec.ts",
+      testMatch: screenshots,
       use: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
     },
     {
       name: "screenshots-phone",
-      testMatch: "screenshots.spec.ts",
+      testMatch: screenshots,
       use: { ...phone, deviceScaleFactor: 2 },
+    },
+    // Functional specs run apart from the screenshots, on their own Studio (`mise run browser`).
+    {
+      name: "desktop",
+      testIgnore: screenshots,
+      use: { viewport: { width: 1440, height: 1000 } },
+    },
+    { name: "phone", grepInvert: shared, testIgnore: screenshots, use: phone },
+    {
+      name: "phone-webkit",
+      grepInvert: shared,
+      testIgnore: screenshots,
+      use: { ...phone, browserName: "webkit" },
     },
   ],
   use: {

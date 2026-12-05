@@ -220,6 +220,42 @@ jobs:
           echo "candidate=$IMAGE_NAME@$DIGEST" >> "$GITHUB_OUTPUT"
           echo "downloader=$DOWNLOADER_IMAGE@$DOWNLOADER_DIGEST" >> "$GITHUB_OUTPUT"
 
+  # Functional browser specs against Studio and the fake Radiance, one job per project.
+  browser:
+    name: Browser (${{ matrix.project }})
+    needs: plan
+    if: ${{ !needs.plan.outputs.verified }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, phone, phone-webkit]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          key: browser-${{ hashFiles('go.sum', 'package-lock.json') }}
+          path: |
+            ~/.cache/go-build
+            ~/.npm
+            ~/go/pkg/mod
+      - name: Set Up Project Tools
+        uses: maxexcloo/dotfiles/.github/actions/mise@main
+        with:
+          project-tools: true
+      - run: mise run setup
+      - env:
+          PROJECT: ${{ matrix.project }}
+        run: frontend/e2e/container.sh --project "$PROJECT"
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() }}
+        with:
+          name: browser-${{ matrix.project }}
+          path: frontend/test-results/
+
   # Reports differences from the committed baseline without failing; only a screen that fails to
   # render fails. `mise run screenshots:update` regenerates the baseline.
   screenshots:
@@ -256,7 +292,7 @@ jobs:
 
   verified:
     name: Verified
-    needs: [check, image, plan]
+    needs: [browser, check, image, plan]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -270,7 +306,7 @@ jobs:
           jq -e '
             .plan.result == "success" and
             (((.plan.outputs.verified // "") == "" | if . then "success" else "skipped" end) as $expected
-              | all(.check, .image; .result == $expected))
+              | all(.browser, .check, .image; .result == $expected))
           ' <<< "$RESULTS" > /dev/null
       - name: Log In to GHCR
         if: env.PUBLISH == 'true' && github.event_name == 'pull_request'
@@ -292,10 +328,11 @@ jobs:
   # Release applies Verified's rule itself rather than waiting for that job.
   release:
     name: Release
-    needs: [check, image, plan]
+    needs: [browser, check, image, plan]
     if: >-
       ${{ !cancelled() && github.event_name == 'push' && needs.plan.result == 'success' &&
-        (needs.plan.outputs.verified != '' || (needs.check.result == 'success' && needs.image.result == 'success')) }}
+        (needs.plan.outputs.verified != '' || (needs.browser.result == 'success' && needs.check.result == 'success' &&
+          needs.image.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
