@@ -358,15 +358,58 @@ func TestSetTitles(t *testing.T) {
 func TestGalleryFiltersComparedItems(t *testing.T) {
 	fakeFFmpeg(t)
 	f := pluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"compare": compare.Plugin{}}, map[string]config.Plugin{"compare": {Enabled: true}})
-	items := addItems(t, f, []fixtureItem{{"image", "Variant", "", "{}", 64, 64, 1000}, {"image", "Alone", "", "{}", 64, 64, 2000}})
+	items := addItems(t, f, []fixtureItem{{"image", "Variant", "", "{}", 64, 64, 1000}, {"image", "Alone", "", "{}", 64, 64, 2000},
+		{"image", "Another", "", `{"seed":4}`, 64, 64, 3000}, {"video", "Clip", "", "{}", 64, 64, 4000}})
 	exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,status,result_ids,created_at,updated_at) VALUES (1,'image','fixture','{}','done',?,0,0)`,
 		fmt.Sprintf("[%d]", items[0]))
 	exec(t, f, "INSERT INTO comparisons(account_id,title,prompt,created_at) VALUES (1,'','Variant',0)")
-	exec(t, f, "INSERT INTO comparison_variants VALUES (1,0,'A','image','fixture','{}',(SELECT max(id) FROM jobs))")
+	exec(t, f, "INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,job_id) VALUES (1,0,'A','image','fixture','{}',(SELECT max(id) FROM jobs))")
 	if got := ids(t, f, "/api/media?comparison=compared"); !slices.Equal(got, items[:1]) {
 		t.Fatalf("compared: %v", got)
 	}
-	if got := ids(t, f, "/api/media?comparison=standalone"); !slices.Equal(got, items[1:]) {
+	if got := ids(t, f, "/api/media?comparison=standalone"); !slices.Equal(got, []int64{items[3], items[2], items[1]}) {
 		t.Fatalf("standalone: %v", got)
+	}
+	page := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media", "", nil, 200))
+	if len(page.Items) != 4 || page.Items[2].Compared || !page.Items[3].Compared {
+		t.Fatalf("compared flags: %+v", page.Items)
+	}
+
+	// Existing images compare without generating.
+	more := items[2:]
+	url := "/api/plugins/compare/comparisons"
+	for body, status := range map[string]int{
+		fmt.Sprintf(`{"mediaIds":[%d]}`, items[1]):                       400,
+		fmt.Sprintf(`{"mediaIds":[%d,%d]}`, items[1], items[1]):          400,
+		fmt.Sprintf(`{"mediaIds":[%d,%d]}`, items[1], more[1]):           400,
+		fmt.Sprintf(`{"mediaIds":[%d,999999]}`, items[1]):                404,
+		`{"mediaIds":[` + strings.Repeat("1,", 26) + `1]}`:               400,
+		fmt.Sprintf(`{"mediaIds":[%d,%d],"vary":{}}`, items[1], more[0]): 400,
+	} {
+		request(t, f, "POST", url, body, nil, status).Body.Close()
+	}
+	created := readJSON[struct{ ID int64 }](t, request(t, f, "POST", url, fmt.Sprintf(`{"mediaIds":[%d,%d]}`, items[1], more[0]), nil, 201))
+	path := fmt.Sprint(url, "/", created.ID)
+	type variant struct {
+		Status   string
+		MediaIDs []int64
+	}
+	got := readJSON[struct {
+		Title, Prompt, Status string
+		Variants              []variant
+	}](t, request(t, f, "GET", path, "", nil, 200))
+	if got.Title != "Comparison" || got.Prompt != "Alone" || got.Status != "ready" || len(got.Variants) != 2 ||
+		!slices.Equal(got.Variants[1].MediaIDs, more[:1]) || got.Variants[0].Status != "done" {
+		t.Fatalf("comparison from media: %+v", got)
+	}
+	request(t, f, "PUT", path+"/winner", fmt.Sprintf(`{"mediaId":%d}`, more[0]), nil, 204).Body.Close()
+	template := readJSON[struct {
+		Variants []struct{ Settings map[string]json.RawMessage }
+	}](t, request(t, f, "GET", path+"/recreate", "", nil, 200))
+	if string(template.Variants[1].Settings["seed"]) != "4" || string(template.Variants[1].Settings["prompt"]) != `"Another"` {
+		t.Fatalf("media variant template: %+v", template)
+	}
+	if got := ids(t, f, "/api/media?comparison=standalone"); !slices.Equal(got, items[3:]) {
+		t.Fatalf("standalone after comparing media: %v", got)
 	}
 }

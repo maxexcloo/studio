@@ -26,7 +26,7 @@ type GalleryFilter struct {
 	Sizes      []string `json:"sizes,omitempty"`
 	Aspects    []string `json:"aspects,omitempty"`
 	Origins    []string `json:"origins,omitempty"`
-	// Comparison is compared or standalone; it needs the Compare plugin's tables.
+	// Comparison is compared or standalone; it needs the Compare plugin.
 	Comparison string `json:"comparison,omitempty"`
 	Originals  bool   `json:"originals,omitempty"`
 	Verdict    string `json:"verdict,omitempty"`
@@ -224,8 +224,7 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		if filter.Comparison == "standalone" {
 			in = "NOT IN"
 		}
-		add(`media.id `+in+` (SELECT r.value FROM comparison_variants v JOIN jobs j ON j.id = v.job_id, json_each(j.result_ids) r
-			WHERE j.account_id = ?)`, account)
+		add("media.id " + in + " (SELECT media_id FROM compared_media)")
 	}
 	if filter.Originals {
 		add("parent_id IS NULL")

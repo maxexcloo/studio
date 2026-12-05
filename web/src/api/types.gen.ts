@@ -2337,9 +2337,9 @@ export type CompareComparison = { "archivedAt"?: number; "createdAt": number; "i
 
 export type CompareDreamResult = { "cardId": number; "kind": string; "mediaId": number; "model": string; "prompt": string; "verdict": string; };
 
-export type CompareRunInput = { "prompt": string; "sourceId"?: number; "title"?: string; "variants"?: Array<CompareVariantInput>; "vary"?: CompareVariation; };
+export type CompareRunInput = { "mediaIds"?: Array<number>; "prompt": string; "sourceId"?: number; "title"?: string; "variants"?: Array<CompareVariantInput>; "vary"?: CompareVariation; };
 
-export type CompareRunInputInput = { "prompt": string; "sourceId"?: number | null; "title"?: string; "variants"?: Array<CompareVariantInputInput> | null; "vary"?: CompareVariationInput | null; };
+export type CompareRunInputInput = { "mediaIds"?: Array<number> | null; "prompt": string; "sourceId"?: number | null; "title"?: string; "variants"?: Array<CompareVariantInputInput> | null; "vary"?: CompareVariationInput | null; };
 
 export type CompareSubmission = { "id": number; "jobIds": Array<number> | null; };
 
@@ -2555,7 +2555,7 @@ export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number;
 
 export type StoreLayout = "fixed" | "full";
 
-export type StoreMedia = { "caption": string; "createdAt": number; "deletedAt"?: number; "duration": number; "fallback"?: string; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "setTitle"?: string; "source": string; "tags": Array<string> | null; "timing"?: StoreTiming; "title": string; "verdict": string; "viewedAt"?: number; "width": number; };
+export type StoreMedia = { "caption": string; "compared"?: boolean; "createdAt": number; "deletedAt"?: number; "duration": number; "fallback"?: string; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "setTitle"?: string; "source": string; "tags": Array<string> | null; "timing"?: StoreTiming; "title": string; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreMediaMarksInput = { "favourite"?: boolean | null; "review"?: string | null; "reviewNote"?: string | null; "viewed"?: boolean | null; };
 
