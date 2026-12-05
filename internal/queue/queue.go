@@ -62,18 +62,13 @@ func (q *Queue) Resume() error {
 	if err != nil {
 		return err
 	}
-	pauses := map[int64]bool{}
 	for _, job := range jobs {
 		if job.Status == "queued" && q.providers[job.Kind] != nil {
-			paused, found := pauses[job.AccountID]
-			if !found {
-				paused, err = q.db.QueuePaused(q.ctx, job.AccountID)
-				if err != nil {
-					return err
-				}
-				pauses[job.AccountID] = paused
+			held, err := q.db.JobHeld(q.ctx, job.AccountID, job.GroupID)
+			if err != nil {
+				return err
 			}
-			if paused {
+			if held {
 				continue
 			}
 		}
@@ -104,10 +99,7 @@ func (q *Queue) Create(ctx context.Context, job store.Job) (store.Job, error) {
 	}
 	q.creating.Lock()
 	defer q.creating.Unlock()
-	paused, err := q.db.QueuePaused(ctx, job.AccountID)
-	if err != nil {
-		return job, err
-	}
+	var err error
 	if provider, ok := q.providers[job.Kind].(AccountProvider); ok {
 		job, err = q.db.CreateAdmittedJob(ctx, job, provider.Admit)
 	} else {
@@ -116,7 +108,7 @@ func (q *Queue) Create(ctx context.Context, job store.Job) (store.Job, error) {
 	if err != nil {
 		return job, err
 	}
-	q.dispatch(job, paused)
+	q.dispatch(job, q.held(ctx, job))
 	return job, nil
 }
 
