@@ -134,3 +134,16 @@ export function useDreamActions() {
 
   return { animate, canAnimate: Boolean(videoModel), flag, pause, retry, undo, verdict };
 }
+
+export type AskTurn = { content: string; role: "assistant" | "user" };
+
+/** Asks Radiance chat about a card, with the conversation so far for context. */
+export function useAskCard(card: DreamCard) {
+  return useMutation({
+    mutationFn: ({ history, question }: { history: AskTurn[]; question: string }) =>
+      api.request("POST /api/plugins/dream/cards/{id}/ask", {
+        body: { history, question },
+        params: { id: String(card.id) },
+      }),
+  });
+}

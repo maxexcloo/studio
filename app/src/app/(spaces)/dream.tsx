@@ -1,7 +1,8 @@
 // Dream: one card at a time on a black stage, judged with Pass, Like and Accept or thrown up to
-// accept and down to pass. Undo and Flag lead the action bar; Animate and the Dream menu trail it.
+// accept and down to pass. Undo and Flag lead the action bar; Animate and the Dream menu (questions
+// for Radiance chat about the card, then Pause) trail it.
 import { useIsFocused } from "expo-router";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import type { DreamCard } from "studio-web";
 
@@ -19,11 +20,16 @@ import { thumbPath } from "@/data/media";
 import { Button } from "@/ui/Button";
 import { BarSide, Card, DreamDeck, VerdictButton, Verdicts } from "@/ui/DreamCard";
 import { Empty } from "@/ui/Empty";
-import { notify, tap } from "@/ui/feedback";
+import { notify, prompt, tap } from "@/ui/feedback";
 import { Menu } from "@/ui/Menu";
 import { Stage, StageBar } from "@/ui/Stage";
 import { ThrowCard } from "@/ui/ThrowCard";
 import type { EmptyProps } from "@/ui/types";
+
+const DreamAsk = lazy(() => import("@/components/DreamAsk"));
+
+/** Questions the Dream menu offers about the card on screen. */
+const QUESTIONS = ["Why This Card?", "What Would Make It Better?"];
 
 function Waiting(props: EmptyProps) {
   return (
@@ -43,6 +49,7 @@ export default function Dream() {
   const actions = useDreamActions();
   const [decided, setDecided] = useState<DreamCard[]>([]);
   const [shown, setShown] = useState(0);
+  const [asking, setAsking] = useState<{ card: DreamCard; question: string }>();
   const paused = state.data?.paused ?? false;
 
   if (off === "server") return <Waiting title="Dream is off on this server." />;
@@ -182,6 +189,25 @@ export default function Dream() {
           />
           <Menu
             actions={[
+              ...QUESTIONS.map((question) => ({
+                icon: "ai" as const,
+                key: question,
+                onPress: () => setAsking({ card: current, question }),
+                title: question,
+              })),
+              {
+                icon: "ai",
+                key: "ask",
+                onPress: () =>
+                  void prompt({
+                    confirm: "Ask",
+                    placeholder: "Ask about this card",
+                    title: "Ask About This Card",
+                  }).then((question) => {
+                    if (question?.trim()) setAsking({ card: current, question: question.trim() });
+                  }),
+                title: "Ask…",
+              },
               {
                 key: "pause",
                 onPress: () => actions.pause.mutate(!paused),
@@ -194,6 +220,16 @@ export default function Dream() {
           />
         </BarSide>
       </StageBar>
+      {asking && (
+        <Suspense>
+          <DreamAsk
+            key={`${asking.card.id} ${asking.question}`}
+            card={asking.card}
+            onClose={() => setAsking(undefined)}
+            question={asking.question}
+          />
+        </Suspense>
+      )}
     </Stage>
   );
 }

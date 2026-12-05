@@ -55,3 +55,8 @@ export function Panel({
     </Dialog>
   );
 }
+
+/** The shared sheet contract: a titled panel with Close and no footer. */
+export function Sheet(props: SheetProps) {
+  return <Panel {...props} />;
+}

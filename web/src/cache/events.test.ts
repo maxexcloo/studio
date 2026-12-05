@@ -125,6 +125,19 @@ test("job events build the feed, attach partial previews and drop them when fini
   );
 });
 
+test("a cloud fallback updates the job with its message", () => {
+  const client = new QueryClient();
+  client.setQueryData(keys.jobs, pages([[job(4, { updatedAt: 10 })]]));
+  const message = "Cloud limit reached, ran locally on qwen-image";
+  send(client, {
+    payload: job(4, { fallback: message, model: "qwen-image", updatedAt: 20 }),
+    type: "job.fallback",
+  });
+  expect(client.getQueryData<Pages<StoreJob>>(keys.jobs)?.pages[0]?.items?.[0]?.fallback).toBe(
+    message,
+  );
+});
+
 test("views patch in place, while a new view and a replay gap refetch", () => {
   const client = new QueryClient();
   client.setQueryData(keys.views, [{ count: 1, filters: null, id: "a", name: "A" }]);
