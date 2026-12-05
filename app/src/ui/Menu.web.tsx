@@ -27,10 +27,12 @@ export function ActionContent({ action }: { action: Action }) {
       ) : (
         action.icon && <Icon color="currentColor" name={action.icon} size={16} />
       )}
-      <span className="min-w-0 truncate">{action.title}</span>
+      <span className={action.detail ? "shrink-0" : "min-w-0 truncate"}>{action.title}</span>
       {action.selected && <Check className="size-4 shrink-0" />}
       {action.detail && (
-        <span className="ml-auto shrink-0 pl-3 text-xs text-muted-foreground">{action.detail}</span>
+        <span className="ml-auto min-w-0 truncate pl-3 text-xs text-muted-foreground">
+          {action.detail}
+        </span>
       )}
     </>
   );
@@ -57,16 +59,26 @@ export function MenuItems({
   Separator: ComponentType;
 }) {
   const { risky, safe } = ordered(actions);
-  const item = (action: Action) => (
-    <Item
-      key={action.key}
-      disabled={action.disabled}
-      onClick={action.onPress}
-      variant={action.destructive ? "destructive" : "default"}
-    >
-      <ActionContent action={action} />
-    </Item>
-  );
+  // The web has no submenus here: a nested menu shows as a titled section of this one.
+  const item = (action: Action, index: number) =>
+    action.menu ? (
+      <Fragment key={action.key}>
+        {index > 0 && <Separator />}
+        <div className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
+          {action.title}
+        </div>
+        <MenuItems actions={action.menu} Item={Item} Separator={Separator} />
+      </Fragment>
+    ) : (
+      <Item
+        key={action.key}
+        disabled={action.disabled}
+        onClick={action.onPress}
+        variant={action.destructive ? "destructive" : "default"}
+      >
+        <ActionContent action={action} />
+      </Item>
+    );
   return (
     <>
       {sections(safe).map((group, index) => (
@@ -83,8 +95,8 @@ export function MenuItems({
         </Fragment>
       ))}
       {risky.length > 0 && safe.length > 0 && <Separator />}
-      {risky.map((action) => (
-        <Fragment key={action.key}>{item(action)}</Fragment>
+      {risky.map((action, index) => (
+        <Fragment key={action.key}>{item(action, safe.length + index)}</Fragment>
       ))}
     </>
   );
@@ -162,6 +174,8 @@ export function Menu({
               title={iconOnly ? label : undefined}
               variant="outline"
             />
+          ) : variant === "plain" ? (
+            <Button size="sm" variant="ghost" />
           ) : (
             <Button />
           )

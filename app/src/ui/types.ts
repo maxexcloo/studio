@@ -21,6 +21,7 @@ export type IconName =
   | "create"
   | "details"
   | "dislike"
+  | "download"
   | "disliked"
   | "dream"
   | "edit"
@@ -100,6 +101,8 @@ export type Action = {
   menu?: Action[];
   /** Groups consecutive actions under a heading in menus, such as a model picker's states. */
   section?: string;
+  /** With `menu`, shows its items as a titled section of the menu holding it, not a submenu. */
+  inline?: boolean;
 };
 
 /**
@@ -121,7 +124,8 @@ export type MenuProps = {
   tone?: Tone;
   /** Icon menus beside large icon buttons, such as Dream's bar, match their size. */
   size?: "lg";
-  variant?: "chip" | "icon" | "prominent";
+  /** `plain` is a borderless named button with a chevron, such as the viewer's Animate ▾. */
+  variant?: "chip" | "icon" | "plain" | "prominent";
 };
 
 export type ButtonProps = {

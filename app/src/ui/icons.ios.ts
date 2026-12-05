@@ -18,6 +18,7 @@ export const symbols: Record<IconName, SFSymbol> = {
   create: "wand.and.sparkles",
   details: "info.circle",
   dislike: "hand.thumbsdown",
+  download: "arrow.down.circle",
   disliked: "hand.thumbsdown.fill",
   dream: "moon",
   edit: "pencil",

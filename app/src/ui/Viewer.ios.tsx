@@ -27,6 +27,7 @@ import { symbols } from "./icons";
 import { ZoomTarget } from "./LinkMenu";
 import { PromptBar } from "./PromptBar";
 import { Sheet } from "./Sheet";
+import { ToolbarItems } from "./ToolbarItems";
 import type { ViewerItem, ViewerProps } from "./types";
 
 const ZOOM = 3;
@@ -241,27 +242,30 @@ function ViewerBody({
           title="Iterate"
           variant="prominent"
         >
-          {iterate.map((action) => (
-            <Stack.Toolbar.MenuAction
-              key={action.key}
-              icon={action.icon && symbols[action.icon]}
-              onPress={action.onPress}
-            >
-              {action.title}
-            </Stack.Toolbar.MenuAction>
-          ))}
+          <ToolbarItems actions={iterate} />
         </Stack.Toolbar.Menu>
         <Stack.Toolbar.Spacer />
-        {actions.map((action) => (
-          <Stack.Toolbar.Button
-            key={action.key}
-            accessibilityLabel={action.title}
-            hidden={!chrome}
-            icon={action.icon && symbols[action.icon]}
-            onPress={action.onPress}
-            tintColor={action.destructive ? colours.danger : undefined}
-          />
-        ))}
+        {actions.map((action) =>
+          action.menu ? (
+            <Stack.Toolbar.Menu
+              key={action.key}
+              accessibilityLabel={action.title}
+              hidden={!chrome}
+              icon={symbols[action.icon ?? "more"]}
+            >
+              <ToolbarItems actions={action.menu} />
+            </Stack.Toolbar.Menu>
+          ) : (
+            <Stack.Toolbar.Button
+              key={action.key}
+              accessibilityLabel={action.title}
+              hidden={!chrome}
+              icon={action.icon && symbols[action.icon]}
+              onPress={action.onPress}
+              tintColor={action.destructive ? colours.danger : undefined}
+            />
+          ),
+        )}
       </Stack.Toolbar>
       <Sheet onClose={() => onDetailsOpenChange(false)} open={detailsOpen} title="Details">
         {details}
