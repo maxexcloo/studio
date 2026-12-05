@@ -13,6 +13,7 @@ type Config struct {
 	DataDir   string            `yaml:"data-dir"`
 	Auth      Auth              `yaml:"auth"`
 	Radiance  Radiance          `yaml:"radiance"`
+	Push      Push              `yaml:"push"`
 	Plugins   map[string]Plugin `yaml:"plugins"`
 }
 
@@ -34,6 +35,19 @@ type Radiance struct {
 	URL       string `yaml:"url"`
 	APIKeyEnv string `yaml:"api-key-env"`
 	APIKey    string `yaml:"-"`
+}
+
+type Push struct {
+	APNS *APNS `yaml:"apns"`
+}
+
+type APNS struct {
+	TeamID      string `yaml:"team-id"`
+	KeyID       string `yaml:"key-id"`
+	Topic       string `yaml:"topic"`
+	Environment string `yaml:"environment"`
+	KeyEnv      string `yaml:"key-env"`
+	Key         string `yaml:"-"`
 }
 
 func read() (Config, error) {
@@ -83,6 +97,14 @@ func Load() (Config, error) {
 	default:
 		return c, fmt.Errorf("auth.mode: expected single-user or oidc")
 	}
+	if apns := c.Push.APNS; apns != nil {
+		if apns.Environment != "sandbox" && apns.Environment != "production" {
+			return c, fmt.Errorf("push.apns.environment: expected sandbox or production")
+		}
+		fields = append(fields, field{"push.apns.team-id", apns.TeamID}, field{"push.apns.key-id", apns.KeyID},
+			field{"push.apns.topic", apns.Topic},
+			field{"push.apns.key-env", apns.KeyEnv})
+	}
 	for _, field := range fields {
 		if field.value == "" {
 			return c, fmt.Errorf("%s is required", field.name)
@@ -94,6 +116,9 @@ func Load() (Config, error) {
 	}
 	if c.Auth.Mode == "oidc" {
 		c.Auth.ClientSecret, err = secret(c.Auth.ClientSecretEnv)
+	}
+	if apns := c.Push.APNS; err == nil && apns != nil {
+		apns.Key, err = secret(apns.KeyEnv)
 	}
 	return c, err
 }

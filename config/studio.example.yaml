@@ -15,6 +15,16 @@ radiance:
   url: http://radiance:8000
   api-key-env: RADIANCE_API_KEY
 
+# Native iPhone push is optional. For TestFlight and App Store builds use production.
+# push:
+#   apns:
+#     team-id: APPLETEAMID
+#     key-id: APPLEKEYID
+#     topic: com.example.studio
+#     environment: sandbox
+#     key-env: STUDIO_APNS_KEY
+# Set STUDIO_APNS_KEY to the multiline PEM contents of the Apple .p8 key.
+
 plugins:
   # Enable Chat and Library when their API endpoints are needed.
   chat: { enabled: false }

@@ -77,7 +77,11 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	defer db.Close()
 	hub := events.New()
-	pushService, err := push.New(cfg.DataDir, cfg.PublicURL, db, hub, nil)
+	var apns *push.APNS
+	if c := cfg.Push.APNS; c != nil {
+		apns = &push.APNS{Environment: c.Environment, Key: c.Key, KeyID: c.KeyID, TeamID: c.TeamID, Topic: c.Topic}
+	}
+	pushService, err := push.New(cfg.DataDir, cfg.PublicURL, apns, db, hub)
 	if err != nil {
 		return err
 	}

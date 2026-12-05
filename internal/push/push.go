@@ -20,6 +20,8 @@ type Notification struct {
 	Body         string `json:"body"`
 	URL          string `json:"url"`
 	ThumbnailURL string `json:"thumbnailUrl,omitempty"`
+	// Badge is the account's unseen finished-job notifications, set on job notifications.
+	Badge int `json:"badge,omitempty"`
 }
 
 type PublicKey struct {
@@ -32,31 +34,46 @@ type pending struct {
 	message Notification
 }
 
-type Sender func(context.Context, store.PushSubscription, Notification) (int, error)
+// Result reports a delivery; Expired means the provider confirmed the destination is gone.
+type Result struct {
+	Expired bool
+	Reason  string
+	Status  int
+}
+
+type Sender func(context.Context, store.PushSubscription, Notification) (Result, error)
+
+// client refuses redirects; each delivery's context sets the deadline.
+var client = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 type Service struct {
 	Key        PublicKey
 	db         *store.Store
 	hub        *events.Hub
 	send       Sender
+	apns       Sender
 	pending    chan pending
 	dreamMu    sync.Mutex
 	dreamState map[int64]string
 }
 
-func New(dir, publicURL string, db *store.Store, hub *events.Hub, sender Sender) (*Service, error) {
+// New delivers Web Push with keys kept in dir, and APNs when apns is set.
+func New(dir, publicURL string, apns *APNS, db *store.Store, hub *events.Hub) (*Service, error) {
 	keys, err := loadKeys(dir)
 	if err != nil {
 		return nil, err
 	}
-	if sender == nil {
-		contact := publicURL
-		if !strings.HasPrefix(contact, "https://") {
-			contact = "https://localhost"
-		}
-		sender = transport(keys, contact, &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }})
+	contact := publicURL
+	if !strings.HasPrefix(contact, "https://") {
+		contact = "https://localhost"
 	}
-	s := &Service{Key: PublicKey{PublicKey: keys.Public}, db: db, hub: hub, send: sender, pending: make(chan pending, 128), dreamState: make(map[int64]string)}
+	s := &Service{Key: PublicKey{PublicKey: keys.Public}, db: db, hub: hub, send: transport(keys, contact, client),
+		pending: make(chan pending, 128), dreamState: make(map[int64]string)}
+	if apns != nil {
+		if s.apns, err = apnsTransport(*apns, client.Do, time.Now); err != nil {
+			return nil, err
+		}
+	}
 	for _, kind := range []string{"job.done", "job.failed"} {
 		hub.Observe(kind, func(account int64, value any) { s.job(account, kind, value) })
 	}
@@ -64,24 +81,26 @@ func New(dir, publicURL string, db *store.Store, hub *events.Hub, sender Sender)
 	return s, nil
 }
 
+func (s *Service) APNSEnabled() bool { return s.apns != nil }
+
 func transport(keys keys, subject string, httpClient webpush.HTTPClient) Sender {
-	return func(ctx context.Context, sub store.PushSubscription, message Notification) (int, error) {
+	return func(ctx context.Context, sub store.PushSubscription, message Notification) (Result, error) {
 		if !validEndpoint(sub.Endpoint) {
-			return http.StatusGone, nil
+			return Result{Expired: true, Status: http.StatusGone}, nil
 		}
 		data, err := json.Marshal(message)
 		if err != nil {
-			return 0, err
+			return Result{}, err
 		}
 		res, err := webpush.SendNotificationWithContext(ctx, data, &webpush.Subscription{Endpoint: sub.Endpoint,
 			Keys: webpush.Keys{Auth: sub.Auth, P256dh: sub.P256DH}},
 			&webpush.Options{HTTPClient: httpClient, Subscriber: subject, VAPIDPrivateKey: keys.Private, VAPIDPublicKey: keys.Public,
 				TTL: 600, RecordSize: 1024})
 		if err != nil {
-			return 0, err
+			return Result{}, err
 		}
 		res.Body.Close()
-		return res.StatusCode, nil
+		return Result{Expired: res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusGone, Status: res.StatusCode}, nil
 	}
 }
 
@@ -168,22 +187,34 @@ func (s *Service) deliver(ctx context.Context, item pending) {
 		return
 	}
 	devices, err := s.db.PushSubscriptions(ctx, item.account)
-	if err != nil {
+	if err != nil || len(devices) == 0 {
 		return
+	}
+	if strings.HasPrefix(item.kind, "job.") {
+		if item.message.Badge, err = s.db.AddPushUnread(ctx, item.account); err != nil {
+			return
+		}
 	}
 	for _, device := range devices {
 		if ctx.Err() != nil || s.hub.HasConnections(item.account) {
 			return
 		}
+		sender := s.send
+		if device.Provider == store.PushAPNS {
+			sender = s.apns
+		}
+		if sender == nil {
+			continue
+		}
 		request, cancel := context.WithTimeout(ctx, 8*time.Second)
-		status, err := s.send(request, device, item.message)
+		result, err := sender(request, device, item.message)
 		cancel()
-		if err == nil && (status == http.StatusNotFound || status == http.StatusGone) {
+		if err == nil && result.Expired {
 			if err = s.db.ExpirePushSubscription(ctx, item.account, device); err != nil && ctx.Err() == nil {
 				slog.Warn("Studio could not remove an expired Push subscription")
 			}
-		} else if ctx.Err() == nil && (err != nil || status < 200 || status >= 300) {
-			slog.Warn("Studio Push delivery failed", "status", status)
+		} else if ctx.Err() == nil && (err != nil || result.Status < 200 || result.Status >= 300) {
+			slog.Warn("Studio Push delivery failed", "provider", device.Provider, "status", result.Status, "reason", result.Reason)
 		}
 	}
 }
