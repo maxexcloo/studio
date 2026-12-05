@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 import type { StoreJob, StoreMedia, StudioEvent } from "../api/types.gen.ts";
 import { ids, job, media, pages } from "../fixtures.ts";
 import { applyEvent } from "./events.ts";
-import type { Previews } from "./jobs.ts";
+import { type Previews, upsertJob } from "./jobs.ts";
 import type { Pages } from "./lists.ts";
 import { keys, type MediaFilter } from "./queries.ts";
 
@@ -158,6 +158,14 @@ test("job events build the feed, attach partial previews and drop them when fini
   expect(client.getQueryData<Pages<StoreJob>>(keys.jobs)?.pages[0]?.items?.[0]?.status).toBe(
     "done",
   );
+});
+
+test("a job's older copy arriving after its events leaves the queue as they left it", () => {
+  const client = new QueryClient();
+  client.setQueryData(keys.queueJobs, []);
+  send(client, { payload: job(4, { status: "done", updatedAt: 20 }), type: "job.done" });
+  upsertJob(client, job(4, { status: "queued", updatedAt: 10 }));
+  expect(client.getQueryData<StoreJob[]>(keys.queueJobs)).toEqual([]);
 });
 
 test("a cloud fallback updates the job with its message", () => {
