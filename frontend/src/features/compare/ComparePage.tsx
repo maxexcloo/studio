@@ -113,11 +113,11 @@ function Workspace({ comparison }: { comparison: Comparison }) {
       closeDetails();
     },
     onKey: (event) => {
-      // 1–9 pick that side as the winner and 0 the tenth; again clears it.
-      if (!/^\d$/.test(event.key) || event.metaKey || event.ctrlKey || event.altKey) return;
-      event.preventDefault();
+      // 1–9 pick that side as the winner and 0 the tenth; again clears it. Split's zoom keeps 0.
+      if (!/^\d$/.test(event.key) || (sides.layout === "split" && event.key === "0")) return;
       const index = (Number(event.key) + 9) % 10;
       if (archived(comparison) || !sides.sides[index]) return;
+      event.preventDefault();
       choose(index);
       sides.pick(index);
     },

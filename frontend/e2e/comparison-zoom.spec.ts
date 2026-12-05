@@ -92,8 +92,7 @@ test("Split's zoom keeps both layers aligned while panning and using its keyboar
   await slider.press("ArrowRight");
   await expect(slider).toHaveAttribute("aria-valuenow", "51");
   await expect(viewport).toHaveAttribute("data-zoom-mode", "Custom");
-  // 0 fits from anywhere but the slider, which keeps its own keys.
-  await slider.evaluate((node: HTMLElement) => node.blur());
+  await picture.focus();
   await page.keyboard.press("Digit0");
   await expect(viewport).toHaveAttribute("data-zoom-mode", "Fit");
   await expect.poll(fitted).toBe(true);
