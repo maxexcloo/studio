@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
@@ -73,18 +74,18 @@ func (s Services) clearFailedItems(ctx context.Context, a store.Account, raw jso
 		return nil, err
 	}
 	cleared, err := s.Store.ClearFailed(ctx, a.ID, args.Account)
+	if err != nil {
+		return nil, err
+	}
 	for account, n := range cleared {
 		s.PublishCore(account, "queue.cleared", map[string]int64{"cleared": n})
 	}
-	return map[string]any{"clearedByAccount": cleared}, err
+	return map[string]any{"clearedByAccount": cleared}, nil
 }
 
-func (s Services) settings(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s Services) settings(ctx context.Context, _ store.Account, raw json.RawMessage) (any, error) {
 	if err := Arguments(raw, &struct{}{}); err != nil {
 		return nil, err
-	}
-	if a.Role != store.Administrator {
-		return nil, store.ErrForbidden
 	}
 	work, err := s.Store.Work(ctx)
 	return map[string]any{"publicUrl": s.PublicURL, "work": work}, err
@@ -104,10 +105,12 @@ func (s Services) setSettings(ctx context.Context, a store.Account, raw json.Raw
 	if err := s.Store.SaveSetting(ctx, a.ID, "work", work); err != nil {
 		return nil, err
 	}
-	if recipients, err := s.Store.AccessRecipients(ctx, 0, "*"); err == nil {
-		for _, id := range recipients {
-			s.PublishCore(id, "settings.work", map[string]any{"accountId": 0, "groupId": "*"})
-		}
+	recipients, err := s.Store.AccessRecipients(ctx, 0, "*")
+	if err != nil {
+		slog.Error("find access event recipients", "error", err)
+	}
+	for _, id := range recipients {
+		s.PublishCore(id, "settings.work", map[string]any{"accountId": 0, "groupId": "*"})
 	}
 	return map[string]any{"work": work}, nil
 }
