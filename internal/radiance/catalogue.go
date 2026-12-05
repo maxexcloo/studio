@@ -25,9 +25,11 @@ type Model struct {
 		VideoSamplers   []string `json:"video_samplers"`
 		VideoAudioShift *float64 `json:"video_audio_shift"`
 		Chat            bool     `json:"chat"`
-		Tools           bool     `json:"tools"`
-		Embedding       bool     `json:"embedding"`
-		Rerank          bool     `json:"rerank"`
+		// ImageInput is a chat model that reads images.
+		ImageInput bool `json:"image"`
+		Tools      bool `json:"tools"`
+		Embedding  bool `json:"embedding"`
+		Rerank     bool `json:"rerank"`
 	} `json:"capabilities"`
 	Card json.RawMessage `json:"-"`
 }
