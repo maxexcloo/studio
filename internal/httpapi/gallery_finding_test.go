@@ -314,6 +314,25 @@ func TestSimilarIsOffWithoutAnEmbeddingModel(t *testing.T) {
 	request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 409).Body.Close()
 }
 
+func TestGalleryExcludesDisliked(t *testing.T) {
+	fakeFFmpeg(t)
+	f := studio(t, t.TempDir(), "")
+	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "walk", "{}", 64, 64, 1000}, {"image", "Creek", "walk", "{}", 64, 64, 2000}})
+	exec(t, f, "UPDATE media SET verdict = 'dislike' WHERE id = ?", items[0])
+	if got := ids(t, f, "/api/media?exclude-disliked=true"); !slices.Equal(got, items[1:]) {
+		t.Fatalf("disliked listed: %v", got)
+	}
+	days := readJSON[[]store.GalleryPeriod](t, request(t, f, "GET", "/api/gallery/timeline?period=day&exclude-disliked=true", "", nil, 200))
+	facets := readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters?exclude-disliked=true", "", nil, 200))
+	if len(days) != 1 || days[0].Items != 1 || len(facets.Models) != 1 || facets.Models[0].Count != 1 {
+		t.Fatalf("disliked counted: %+v %+v", days, facets)
+	}
+	request(t, f, "POST", "/api/gallery/views", `{"name":"Kept","filters":{"excludeDisliked":true}}`, nil, 201).Body.Close()
+	if views := readJSON[[]store.View](t, request(t, f, "GET", "/api/gallery/views", "", nil, 200)); len(views) != 1 || views[0].Count != 1 {
+		t.Fatalf("saved view counted disliked: %+v", views)
+	}
+}
+
 func TestGalleryFiltersComparedItems(t *testing.T) {
 	fakeFFmpeg(t)
 	f := pluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"compare": compare.Plugin{}}, map[string]config.Plugin{"compare": {Enabled: true}})

@@ -353,9 +353,29 @@ func TestSyncMapsOriginsCaptionsAndViews(t *testing.T) {
 	unviewed := false
 	want := store.GalleryFilter{Search: "fox", Sort: "liked", Models: []string{"m"}, LoRAs: []string{"l"}, Tags: []string{"fox"},
 		Sizes: []string{"over-2k"}, Aspects: []string{"square"}, Origins: []string{"dream", "other"}, Comparison: "compared",
-		Viewed: &unviewed, Verdict: "neutral"}
+		Viewed: &unviewed, Verdict: "neutral", ExcludeDisliked: true}
 	if !reflect.DeepEqual(view, want) {
 		t.Fatalf("view filters: %+v", view)
+	}
+}
+
+func TestSyncHidesDislikedInViews(t *testing.T) {
+	h := newHarness(t)
+	h.legacy(`UPDATE studio_documents SET value='{"galleryViews":[{"id":"all","name":"All","filters":{}},
+		{"id":"bad","name":"Bad","filters":{"rating":"disliked"}}]}' WHERE name='preferences:owner'`)
+	h.sync()
+	excluded := `SELECT group_concat(id||'='||coalesce(filters->>'excludeDisliked',0)) FROM (SELECT * FROM gallery_views ORDER BY id)`
+	if got := h.next(excluded); got != "legacy:all=1,legacy:bad=0" {
+		t.Fatalf("views hiding disliked: %s", got)
+	}
+
+	// As a sync before the flag left it, with the views renamed in Studio since.
+	h.edit(`DELETE FROM legacy_hashes WHERE kind='view-disliked';
+		UPDATE gallery_views SET name='Next View', filters=json_remove(filters,'$.excludeDisliked')`)
+	h.syncer.fingerprint = ""
+	h.sync()
+	if got := h.next(excluded) + " " + h.next(`SELECT group_concat(DISTINCT name) FROM gallery_views`); got != "legacy:all=1,legacy:bad=0 Next View" {
+		t.Fatalf("sync replaced Studio's edits: %s", got)
 	}
 }
 

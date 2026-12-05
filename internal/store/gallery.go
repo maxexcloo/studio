@@ -30,13 +30,15 @@ type GalleryFilter struct {
 	Comparison string `json:"comparison,omitempty"`
 	Originals  bool   `json:"originals,omitempty"`
 	Verdict    string `json:"verdict,omitempty"`
-	From       *int64 `json:"from,omitempty"`
-	Until      *int64 `json:"until,omitempty"`
-	Set        string `json:"set,omitempty"`
-	Video      *bool  `json:"hasVideo,omitempty"`
-	Trash      bool   `json:"trash,omitempty"`
-	Search     string `json:"q,omitempty"`
-	Sort       string `json:"sort,omitempty"`
+	// ExcludeDisliked leaves disliked items out, as legacy's gallery did unless asked for them.
+	ExcludeDisliked bool   `json:"excludeDisliked,omitempty"`
+	From            *int64 `json:"from,omitempty"`
+	Until           *int64 `json:"until,omitempty"`
+	Set             string `json:"set,omitempty"`
+	Video           *bool  `json:"hasVideo,omitempty"`
+	Trash           bool   `json:"trash,omitempty"`
+	Search          string `json:"q,omitempty"`
+	Sort            string `json:"sort,omitempty"`
 	// Seed orders the random and variety sorts.
 	Seed string `json:"seed,omitempty"`
 	// IDs keeps only these items, in this order, such as Similar's ranking.
@@ -238,6 +240,9 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	}
 	if filter.Verdict != "" {
 		add("verdict = ?", filter.Verdict)
+	}
+	if filter.ExcludeDisliked {
+		add("verdict <> 'dislike'")
 	}
 	if filter.From != nil {
 		add("created_at >= ?", *filter.From)
