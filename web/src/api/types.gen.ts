@@ -249,7 +249,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "heapBytes": number; "plugins": Array<string> | null; "queue": StoreQueueState; };
+    response: { "heapBytes"?: number; "plugins": Array<string> | null; "queue": StoreQueueState; };
     transport: "json";
   };
   "GET /api/events": {

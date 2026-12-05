@@ -55,13 +55,17 @@ func (a API) diagnostics(w http.ResponseWriter, r *http.Request, session auth.Se
 	if !lookup(w, err) {
 		return
 	}
-	var stats runtime.MemStats
-	runtime.ReadMemStats(&stats)
+	var heap uint64
+	if session.Account.Role == store.Administrator {
+		var stats runtime.MemStats
+		runtime.ReadMemStats(&stats)
+		heap = stats.HeapAlloc
+	}
 	send(w, 200, struct {
 		Queue     store.QueueState `json:"queue"`
 		Plugins   []string         `json:"plugins"`
-		HeapBytes uint64           `json:"heapBytes"`
-	}{state, a.pluginNames, stats.HeapAlloc})
+		HeapBytes uint64           `json:"heapBytes,omitempty"`
+	}{state, a.pluginNames, heap})
 }
 
 func (a API) usage(w http.ResponseWriter, r *http.Request, session auth.Session) {
