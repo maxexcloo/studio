@@ -164,9 +164,14 @@ func (s *Service) SessionKey(r *http.Request) string {
 	return ""
 }
 
+// Identity is the stored identity for an OIDC subject. Single-user mode keeps accounts under
+// "local", where no one can sign in as them, so they serve local development and tests.
 func (s *Service) Identity(subject string) string {
-	if s.issuer == "" || subject == "" {
+	switch {
+	case subject == "":
 		return ""
+	case s.local:
+		return "local " + subject
 	}
 	return s.issuer + " " + subject
 }
