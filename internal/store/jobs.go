@@ -11,6 +11,7 @@ type Job struct {
 	ResultSet      string             `json:"setId,omitempty"`
 	QueuePosition  int                `json:"queuePosition"`
 	StagedSet      string             `json:"-"`
+	Retryable      bool               `json:"retryable"`
 	ID             int64              `json:"id"`
 	AccountID      int64              `json:"-"`
 	Kind           string             `json:"kind"`
@@ -38,7 +39,7 @@ type JobRequestSummary struct {
 }
 
 const jobPrefix = "id, account_id, kind, model, "
-const jobFields = ", parent_id, status, progress, error, radiance_id, result_ids, created_at, updated_at, staged_set, queue_position, result_set"
+const jobFields = ", parent_id, status, progress, error, radiance_id, result_ids, created_at, updated_at, staged_set, queue_position, result_set, status IN ('failed','cancelled') AND NOT linked"
 const requestSummary = `, coalesce(CASE WHEN json_type(request,'$.prompt')='text' THEN substr(request->>'$.prompt',1,4096) END,''),
 	json_object(
 		'size', CASE WHEN json_type(request,'$.size')='text' THEN substr(request->>'$.size',1,32) END,
@@ -56,7 +57,7 @@ func scanJob(row scanner) (Job, error) {
 	var j Job
 	var request, results, summary string
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Model, &request, &j.ParentID, &j.Status,
-		&j.Progress, &j.Error, &j.RadianceID, &results, &j.CreatedAt, &j.UpdatedAt, &j.StagedSet, &j.QueuePosition, &j.ResultSet, &j.Prompt, &summary)
+		&j.Progress, &j.Error, &j.RadianceID, &results, &j.CreatedAt, &j.UpdatedAt, &j.StagedSet, &j.QueuePosition, &j.ResultSet, &j.Retryable, &j.Prompt, &summary)
 	j.Request = json.RawMessage(request)
 	if err == nil {
 		err = json.Unmarshal([]byte(results), &j.ResultIDs)
@@ -68,7 +69,7 @@ func scanJob(row scanner) (Job, error) {
 }
 
 func (s *Store) CreateJob(ctx context.Context, j Job) (Job, error) {
-	return insertJob(ctx, s.write, j)
+	return insertJob(ctx, s.write, j, false)
 }
 
 func (s *Store) CreateAdmittedJob(ctx context.Context, j Job, admit func(context.Context, *sql.Tx, Job) error) (Job, error) {
@@ -79,7 +80,7 @@ func (s *Store) CreateAdmittedJob(ctx context.Context, j Job, admit func(context
 			return err
 		}
 		var err error
-		saved, err = insertJob(ctx, tx, j)
+		saved, err = insertJob(ctx, tx, j, false)
 		return err
 	})
 	return saved, err
@@ -91,7 +92,7 @@ func (s *Store) CreateJobBatch(ctx context.Context, jobs []Job, link func(contex
 		now := time.Now().UnixMilli()
 		for _, job := range jobs {
 			job.CreatedAt = now
-			result, err := insertJob(ctx, tx, job)
+			result, err := insertJob(ctx, tx, job, link != nil)
 			if err != nil {
 				return err
 			}
@@ -107,16 +108,16 @@ func (s *Store) CreateJobBatch(ctx context.Context, jobs []Job, link func(contex
 
 func insertJob(ctx context.Context, writer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, j Job) (Job, error) {
+}, j Job, linked bool) (Job, error) {
 	now := j.CreatedAt
 	if now == 0 {
 		now = time.Now().UnixMilli()
 	}
 	return scanJob(writer.QueryRowContext(ctx, `
-		INSERT INTO jobs (account_id, kind, model, request, parent_id, status, created_at, updated_at, staged_set, result_set)
-		SELECT ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?
+		INSERT INTO jobs (account_id, kind, model, request, parent_id, status, created_at, updated_at, staged_set, result_set, linked)
+		SELECT ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)
-		RETURNING `+jobColumns, j.AccountID, j.Kind, j.Model, string(j.Request), j.ParentID, now, now, j.StagedSet, j.ResultSet,
+		RETURNING `+jobColumns, j.AccountID, j.Kind, j.Model, string(j.Request), j.ParentID, now, now, j.StagedSet, j.ResultSet, linked,
 		j.ParentID, j.ParentID, j.AccountID))
 }
 

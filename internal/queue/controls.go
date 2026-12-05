@@ -9,6 +9,8 @@ import (
 
 var ErrJobState = errors.New("the job cannot be changed in its current state")
 
+var ErrLinkedJob = errors.New("this job belongs to a Dream card or comparison; run it again there")
+
 func (q *Queue) dispatch(job store.Job, held bool) {
 	if held {
 		q.hub.Publish(job.AccountID, "job.queued", job)
@@ -48,6 +50,9 @@ func (q *Queue) Retry(ctx context.Context, a store.Account, id int64) (store.Job
 	}
 	if old.Status != "failed" && old.Status != "cancelled" {
 		return old, ErrJobState
+	}
+	if !old.Retryable {
+		return old, ErrLinkedJob
 	}
 	return q.Admit(ctx, a, store.Job{Kind: old.Kind, Model: old.Model, Request: old.Request, ParentID: old.ParentID, ResultSet: old.ResultSet})
 }

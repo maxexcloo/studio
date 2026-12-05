@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/compare"
 	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 func TestCompareRunVoteAndReuse(t *testing.T) {
@@ -106,6 +107,13 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	if rerun.ID == started.ID || len(rerun.JobIDs) != 3 {
 		t.Fatalf("rerun should preserve the original: %+v", rerun)
 	}
+	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
+	request(t, f, "POST", path+"/again", "", nil, 202).Body.Close()
+	cancelled := readJSON[[]store.Job](t, request(t, f, "POST", "/api/queue/cancel-waiting", "", nil, 200))
+	if len(cancelled) != 3 || cancelled[0].Status != "cancelled" || cancelled[0].Retryable {
+		t.Fatalf("comparison jobs should not be retryable: %+v", cancelled)
+	}
+	request(t, f, "POST", fmt.Sprint("/api/jobs/", cancelled[0].ID, "/retry"), "", nil, 409).Body.Close()
 }
 
 func TestDreamUsesCloudJobs(t *testing.T) {

@@ -78,7 +78,7 @@ func (a API) moveJob(w http.ResponseWriter, r *http.Request, session auth.Sessio
 
 func jobResult(w http.ResponseWriter, err error) bool {
 	switch {
-	case errors.Is(err, queue.ErrJobState):
+	case errors.Is(err, queue.ErrJobState) || errors.Is(err, queue.ErrLinkedJob):
 		problem(w, 409, err.Error())
 	case errors.Is(err, queue.ErrDailyLimit):
 		problem(w, 429, err.Error())
