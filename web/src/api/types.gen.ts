@@ -161,7 +161,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: void | { "items": Array<RedditFeed> | null; };
+    response: void;
     transport: "json";
   };
   "DELETE /api/plugins/taste/profile": {
@@ -1994,6 +1994,7 @@ export interface StudioEventMap {
   "job.cancelling": StoreJob;
   "job.done": StoreJob;
   "job.failed": StoreJob;
+  "job.fallback": StoreJob;
   "job.moved": StoreJob;
   "job.partial": { "index": number; "step": number; "url": string; };
   "job.progress": StoreJob;
@@ -2245,7 +2246,7 @@ export type StoreGroup = { "allModels": boolean; "features": Record<string, bool
 
 export type StoreGroupInput = { "allModels": boolean; "features": Record<string, boolean> | null; "id": string; "models": Array<string> | null; "name": string; };
 
-export type StoreJob = { "createdAt": number; "error"?: string; "groupId": number; "id": number; "kind": string; "model": string; "parentId"?: number; "progress": number; "prompt"?: string; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "resultIds": Array<number> | null; "retryable": boolean; "setId"?: string; "status": string; "updatedAt": number; };
+export type StoreJob = { "createdAt": number; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "parentId"?: number; "progress": number; "prompt"?: string; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "resultIds": Array<number> | null; "retryable": boolean; "setId"?: string; "status": string; "updatedAt": number; };
 
 export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number; "seconds"?: string; "seed"?: string; "size"?: string; "steps"?: number; };
 
