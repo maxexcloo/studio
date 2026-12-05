@@ -184,7 +184,7 @@ func (s *service) read(ctx context.Context, account int64) (snapshot, error) {
 func (v snapshot) kinds(s *service) []string {
 	var out []string
 	for _, kind := range []string{"image", "video"} {
-		if v.state.Effective.makes(kind) && len(s.models(kind, v.state.Effective.provider(kind))) > 0 {
+		if v.state.Effective.makes(kind) && len(s.models(kind, v.state.provider(kind))) > 0 {
 			out = append(out, kind)
 		}
 	}
@@ -242,7 +242,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	// A pending card whose kind or provider was turned off since is withdrawn.
 	var stale []int64
 	v.pending = slices.DeleteFunc(v.pending, func(c card) bool {
-		off := !state.Effective.makes(c.Kind) || state.Effective.provider(c.Kind) != c.Provider
+		off := !state.Effective.makes(c.Kind) || state.provider(c.Kind) != c.Provider
 		if off {
 			stale = append(stale, c.ID)
 		}
@@ -263,6 +263,11 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return boolOrder(has(y)) - boolOrder(has(x))
 	})
 	if len(kinds) == 0 {
+		for _, kind := range []string{"image", "video"} {
+			if state.Effective.makes(kind) {
+				return s.transition(ctx, id, state.Version, waiting, "Dream has no "+state.provider(kind)+" "+kind+" model configured")
+			}
+		}
 		return s.transition(ctx, id, state.Version, waiting, "Turn on Make Images or Make Videos")
 	}
 	now := time.Now()
@@ -292,7 +297,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		return nil
 	}
-	provider := state.Effective.provider(kind)
+	provider := state.provider(kind)
 	selected := slices.Clone(s.models(kind, provider))
 	if provider == "cloud" {
 		if !s.Enabled("cloud") || !a.Access.Features["cloudModels"] {
@@ -331,7 +336,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return err
 		}
 	}
-	jobs, inputs, err := s.makeJobs(ctx, a, pending, selected, state.Effective, catalogue)
+	jobs, inputs, err := s.makeJobs(ctx, a, pending, selected, state.work.VideoSeconds, catalogue)
 	if errors.Is(err, errLimits) {
 		return s.failCard(ctx, id, pending.ID, err.Error())
 	}

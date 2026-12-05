@@ -87,6 +87,38 @@ func (s *Store) Setting(ctx context.Context, key string, target any) error {
 	return json.Unmarshal([]byte(raw), target)
 }
 
+// WorkDefaults are Settings › Where Work Runs: each kind's default model, where Dream runs for
+// every account (local or cloud) and the starting video length, Dream's too (0 for each model's own). Blank
+// models leave the choice to the client.
+type WorkDefaults struct {
+	ImageModel        string `json:"imageModel"`
+	VideoModel        string `json:"videoModel"`
+	EditModel         string `json:"editModel"`
+	TextModel         string `json:"textModel"`
+	DreamImageBackend string `json:"dreamImageBackend"`
+	DreamVideoBackend string `json:"dreamVideoBackend"`
+	VideoSeconds      int    `json:"videoSeconds"`
+}
+
+// DefaultWork is Where Work Runs before an administrator saves it: Dream runs locally.
+func DefaultWork() WorkDefaults {
+	return WorkDefaults{DreamImageBackend: "local", DreamVideoBackend: "local"}
+}
+
+// Work reads Where Work Runs.
+func (s *Store) Work(ctx context.Context) (WorkDefaults, error) {
+	work := DefaultWork()
+	return work, s.Setting(ctx, "work", &work)
+}
+
+// DreamBackend is where Dream makes kind ("image" or "video"): local or cloud.
+func (w WorkDefaults) DreamBackend(kind string) string {
+	if kind == "video" {
+		return w.DreamVideoBackend
+	}
+	return w.DreamImageBackend
+}
+
 func (s *Store) SaveSetting(ctx context.Context, actor int64, key string, value any) error {
 	raw, err := json.Marshal(value)
 	if err != nil {
