@@ -1,5 +1,6 @@
 // Shared by every browser spec: Studio's address from global setup, the data it seeded and the
 // API helpers that seed it. Specs read the seed and never change it, so they run in parallel.
+import { randomUUID } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
 
 import { type APIRequestContext, type Page, test as base, expect } from "@playwright/test";
@@ -163,4 +164,66 @@ export async function seed(api: APIRequestContext): Promise<Seeded> {
     project: project.id,
     set: String(set.id),
   };
+}
+
+/** A name no other spec or seeded record shares; no commas, so as a prompt it is also the title. */
+export const unique = (words: string) => `${words} ${randomUUID().slice(0, 8)}`;
+
+export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
+
+/** Opens the composer from its compact prompt: the docked editor, or the phone's Generate sheet. */
+export async function expandComposer(page: Page) {
+  await page.locator("[data-composer-prompt]").click();
+  const composer = page
+    .getByRole("region", { name: "Generate", exact: true })
+    .or(page.getByRole("dialog", { name: "Generate", exact: true }));
+  await expect(composer.getByRole("button", { name: "Model", exact: true })).toBeVisible();
+  return composer;
+}
+
+/** While a phone sheet's text box has focus its bar holds Done in place of Generate. */
+export async function finishTyping(page: Page) {
+  const done = page
+    .getByRole("group", { name: "Generation Actions", exact: true })
+    .getByRole("button", { name: "Done", exact: true });
+  if (await done.isVisible()) await done.click();
+}
+
+/** Types a prompt into the open composer and presses its Generate. */
+export async function submitPrompt(page: Page, prompt: string, name = "Generate Image") {
+  const composer = await expandComposer(page);
+  await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
+  await finishTyping(page);
+  await composer.getByRole("button", { name, exact: true }).click();
+}
+
+/** A gallery tile's open button, named by its kind and title. */
+export const tile = (page: Page, title: string, kind = "image") =>
+  page.getByRole("button", { name: `Open ${kind}: ${title}`, exact: true });
+
+/** The open viewer, a dialog named Generation. */
+export const viewer = (page: Page) => page.getByRole("dialog", { name: "Generation", exact: true });
+
+/** The viewer's details: docked beside the image on desktop, a sheet named by the title on phones. */
+export async function openDetails(page: Page, title: string) {
+  await viewer(page).getByRole("button", { name: "Generation Details", exact: true }).click();
+  const details = page
+    .getByRole("complementary", { name: "Generation Details", exact: true })
+    .or(page.getByRole("dialog", { name: title, exact: true }));
+  await expect(details).toBeVisible();
+  return details;
+}
+
+/** Chooses a view from the gallery toolbar's view menu. */
+export async function chooseView(page: Page, view: string) {
+  await page.getByRole("button", { name: "Gallery View", exact: true }).click();
+  await page.getByRole("menuitem", { name: view, exact: true }).click();
+}
+
+/** Opens the header's Queue popover. */
+export async function openQueue(page: Page) {
+  await page.getByRole("button", { name: "Open Status", exact: true }).click();
+  const queue = page.getByRole("dialog", { name: "Queue", exact: true });
+  await expect(queue).toBeVisible();
+  return queue;
 }
