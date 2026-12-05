@@ -22,8 +22,6 @@ export const activeStatuses: ReadonlySet<string> = new Set<QueueStatus>([
   "running",
   "saving",
 ]);
-/** A gallery item or ComfyUI run in one of these is finished: saved, failed or cancelled. */
-export const finishedItemStatuses: ReadonlySet<string> = new Set(["done", "failed", "cancelled"]);
 /** A job in one of these is done and changes no more. */
 export const terminalStatuses: ReadonlySet<string> = new Set<QueueStatus>([
   "completed",

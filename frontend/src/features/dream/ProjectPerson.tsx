@@ -1,29 +1,8 @@
 import { Select, Text } from "@mantine/core";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
-import { libraryQueries } from "studio-web/library";
 
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useAccess } from "../generation/composer/access";
-
-/** The account's saved people, every page; none without the characters feature. */
-function usePeople(enabled: boolean) {
-  const { characters } = useAccess();
-  const list = useInfiniteQuery({
-    ...libraryQueries.items("people"),
-    enabled: enabled && characters,
-  });
-  const { fetchNextPage, hasNextPage, isFetchingNextPage } = list;
-  useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
-  return {
-    characters,
-    pending: list.isPending,
-    error: list.error,
-    people: (list.data?.pages ?? []).flatMap((page) => page.items ?? []),
-  };
-}
+import { useAllEntries } from "../library/entries";
 
 /**
  * The project's pinned person, whose looks and references its ideas feature: shown, or chosen when
@@ -36,7 +15,12 @@ export function ProjectPerson({
   person?: string;
   onChange?: (person: string | undefined) => void;
 }) {
-  const { characters, pending, error, people } = usePeople(Boolean(onChange || person));
+  const { characters } = useAccess();
+  const {
+    error,
+    isPending: pending,
+    items: people,
+  } = useAllEntries("people", characters && Boolean(onChange || person));
   if (!characters || (!onChange && !person)) return null;
   const current = people.find((entry) => entry.id === person);
   const options = people.map((entry) => ({ value: entry.id, label: entry.name }));

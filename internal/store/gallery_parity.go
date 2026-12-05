@@ -108,7 +108,30 @@ type GalleryFacets struct {
 	Origins []FacetValue `json:"origins"`
 }
 
+// Facets keeps each result until the account's media revision moves. Reading the revision first
+// means a kept result is never older than it. Collections and comparisons change apart from
+// media, so facets filtered by them are always read afresh.
 func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter) (GalleryFacets, error) {
+	var revision int64
+	if err := s.read.QueryRowContext(ctx, "SELECT coalesce(max(revision), 0) FROM media_revisions WHERE account_id = ?", account).Scan(&revision); err != nil {
+		return GalleryFacets{}, err
+	}
+	key, _ := json.Marshal(struct {
+		Account int64
+		Filter  GalleryFilter
+	}{account, filter})
+	keep := filter.Collection == "" && filter.Comparison == ""
+	if hit, ok := s.facets.get(string(key)); ok && keep && hit.revision == revision {
+		return hit.value, nil
+	}
+	out, err := s.readFacets(ctx, account, filter)
+	if err == nil && keep {
+		s.facets.put(string(key), revised[GalleryFacets]{revision, out})
+	}
+	return out, err
+}
+
+func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFilter) (GalleryFacets, error) {
 	where, args := galleryWhere(account, filter)
 	kept := "WITH kept AS (SELECT id, model, width, height, origin FROM media WHERE " + strings.Join(where, " AND ") + ") "
 	sizes := "CASE WHEN width <= 0 OR height <= 0 THEN ''"
@@ -121,8 +144,10 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 	}
 	out := GalleryFacets{Models: []FacetValue{}, LoRAs: []FacetValue{}, Tags: []FacetValue{}, Sizes: []FacetValue{}, Aspects: []FacetValue{}, Origins: []FacetValue{}}
 	counts := map[*[]FacetValue]map[string]int{&out.Models: {}, &out.Sizes: {}, &out.Aspects: {}, &out.Origins: {}}
-	scan := func(tx *sql.Tx, query string, row func(*sql.Rows) error) error {
-		rows, err := tx.QueryContext(ctx, kept+query, args...)
+	scan := func(db interface {
+		QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	}, query string, row func(*sql.Rows) error) error {
+		rows, err := db.QueryContext(ctx, kept+query, args...)
 		if err != nil {
 			return err
 		}
@@ -142,6 +167,11 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 			return err
 		}
 	}
+	// Tags take longest, so they are counted beside the rest on another connection.
+	tagged := make(chan error, 1)
+	go func() {
+		tagged <- scan(s.read, "SELECT t.tag, count(*) FROM kept JOIN media_tags t ON t.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 200", listed(&out.Tags))
+	}()
 	err := s.Read(ctx, func(tx *sql.Tx) error {
 		// One scan groups the plain columns; LoRAs and tags join their indexed tables.
 		if err := scan(tx, "SELECT model, "+sizes+" END, "+aspects+" END, CASE origin WHEN '' THEN 'other' ELSE origin END, count(*) FROM kept GROUP BY 1, 2, 3, 4",
@@ -160,11 +190,11 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 			}); err != nil {
 			return err
 		}
-		if err := scan(tx, "SELECT l.name, count(*) FROM kept JOIN media_loras l ON l.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1", listed(&out.LoRAs)); err != nil {
-			return err
-		}
-		return scan(tx, "SELECT t.tag, count(*) FROM kept JOIN media_tags t ON t.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 200", listed(&out.Tags))
+		return scan(tx, "SELECT l.name, count(*) FROM kept JOIN media_loras l ON l.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1", listed(&out.LoRAs))
 	})
+	if tagErr := <-tagged; err == nil {
+		err = tagErr
+	}
 	sizeOrder := func(id string) int {
 		return slices.IndexFunc(GallerySizes, func(band struct {
 			ID       string

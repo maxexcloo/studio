@@ -1,24 +1,7 @@
-import { isComparisonSet } from "../../../shared/compare";
 import type { MediaItem } from "../../../shared/media";
-import { dateFormat, formatDate, formatShortDate, formatTime } from "../../ui/dates";
-
-/** The label of the compare variant an item is ("Seed 583061750"), which names what sets it apart. */
-export const comparisonVariant = ({ resultSet }: Pick<MediaItem, "resultSet">) =>
-  isComparisonSet(resultSet) ? resultSet?.variation : undefined;
+import { dateFormat, formatDate } from "../../ui/dates";
 
 export { resultDisplayTitle as mediaTitle } from "../../../shared/result-metadata";
-
-export function mediaTimestamp(item: Pick<MediaItem, "createdAt" | "galleryAt">, now = new Date()) {
-  const value = item.galleryAt || item.createdAt;
-  const date = value && new Date(value);
-  if (!date || Number.isNaN(date.getTime())) return;
-  const day =
-    date.toDateString() === now.toDateString()
-      ? "Today"
-      : (date.getFullYear() === now.getFullYear() ? formatShortDate : formatDate)(date);
-  const time = formatTime(date);
-  return { value, time, day, label: `${time}, ${day}` };
-}
 
 /** The saved clip's playback length, falling back to its generation settings. */
 export function videoDuration(item: Pick<MediaItem, "type" | "playbackDurationMs" | "settings">) {

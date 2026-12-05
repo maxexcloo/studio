@@ -13,6 +13,7 @@ import {
   type Data,
   type LibraryEntry,
   type LibraryProposal,
+  autoId,
   dataOf,
   idFromName,
   stable,
@@ -43,7 +44,7 @@ export interface KindSpec {
   /** IDs nobody reads, made from the name when created, so the form leaves them out. */
   autoId?: boolean;
   /** Tools under the name, such as Suggest Name. */
-  NameTools?: ComponentType<{ data: Data; onName: (name: string) => void }>;
+  NameTools?: ComponentType<{ data: Data; name: string; onName: (name: string) => void }>;
 }
 
 /** The editor that is open: a saved record, a new one, or either opened on a draft or a version. */
@@ -103,10 +104,7 @@ export function RecordEditor({
       {
         ...entry,
         ...form,
-        id:
-          creating && spec.autoId
-            ? `${idFromName(form.name) || "record"}-${Date.now().toString(36)}`
-            : form.id.trim(),
+        id: creating && spec.autoId ? autoId(form.name) : form.id.trim(),
         name: form.name.trim(),
       },
       {
@@ -191,7 +189,11 @@ export function RecordEditor({
                     }}
                   />
                   {spec.NameTools && (
-                    <spec.NameTools data={form.data} onName={(name) => set({ name })} />
+                    <spec.NameTools
+                      data={form.data}
+                      name={form.name}
+                      onName={(name) => set({ name })}
+                    />
                   )}
                   {!spec.autoId && (
                     <TextInput

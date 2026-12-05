@@ -88,6 +88,7 @@ export function MediaViewer({
   follow,
   close,
   onReturnFocus,
+  sides,
   quiet = false,
 }: {
   item: StoreMedia;
@@ -101,6 +102,8 @@ export function MediaViewer({
   follow?: (item: StoreMedia) => void;
   close: () => void;
   onReturnFocus?: (item: StoreMedia) => void;
+  /** A comparison's sides: each one's name, and whether they show together on desktop. */
+  sides?: { label: (item: StoreMedia) => string; together: boolean };
   /** On phones the gallery opens with its actions and leaves thumbnails collapsed. */
   quiet?: boolean;
 }) {
@@ -174,6 +177,8 @@ export function MediaViewer({
         close={close}
         onReturnFocus={onReturnFocus && ((shown) => onReturnFocus(shown.media))}
         restoreFocus={restore}
+        itemLabel={sides && ((shown) => sides.label(shown.media))}
+        sideBySide={sides?.together}
         quiet={quiet}
         heading={{
           title: mediaTitle(item),

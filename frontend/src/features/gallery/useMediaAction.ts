@@ -20,7 +20,6 @@ import {
   modelsQuery,
   useGenerationActions,
 } from "../generation/GenerationProvider";
-import { lengthChoices } from "../generation/length";
 import { compatibleLoras, loraInfoQuery } from "../generation/LoraPicker";
 import { useOpenComposer } from "../generation/openComposer";
 import {
@@ -59,8 +58,6 @@ const useAnimateLength = () => useActionSetting("animate-length");
 
 /** Animate's Review Prompt: templates write the prompt for editing before it runs; off until chosen. */
 export const useAnimateReview = () => useActionSetting("animate-review");
-/** A change's proposal fills the viewer's prompt before it runs when Review Prompt is on. */
-export const useMediaReview = () => useActionSetting("viewer-review-first");
 /** The prompt as typed, for the prompt field: Studio adds LoRA trigger words only to the run. */
 export const typedPrompt = (item: MediaItem) =>
   typeof item.settings?.typedPrompt === "string" ? item.settings.typedPrompt : item.prompt || "";
@@ -87,42 +84,6 @@ function useVideosSide(): VideoSide | undefined {
   const models = useQuery(modelsQuery).data;
   const profile = models?.profiles.find((entry) => entry.id === models.defaults?.videoModel);
   return profile && (isCloudProfile(profile) ? "cloud" : "local");
-}
-
-/** The same per-account Length setting in every Animate menu. */
-export function useAnimateLengthSetting(item?: MediaItem, profileId?: string): Action {
-  const [seconds, setSeconds] = useAnimateLength();
-  const videos = useVideosSide();
-  const models = useQuery(modelsQuery);
-  const retained =
-    item && !profileId && retainedAnimationProfile(models.data?.profiles || [], item, videos);
-  const choice = useQuery({
-    ...animateProfileQuery(item || {}, profileId),
-    enabled: Boolean(item && !retained),
-  });
-  const listed =
-    retained || models.data?.profiles.find((profile) => isProfile(profile, choice.data?.profileId));
-  const profile = profileForRun(listed, true);
-  const input = listed && animationInput({ ...initialInput, kind: "video" }, listed, seconds);
-  const options =
-    input &&
-    profile &&
-    lengthChoices(input, {
-      ...profile,
-      capabilities: { ...profile.capabilities, ...profile.imageModes?.reference?.capabilities },
-    });
-  const fps = options?.key === "duration" ? 1 : input?.fps;
-  return {
-    id: "animate-length",
-    label: "Length",
-    loading: models.isPending || (!retained && choice.isLoading),
-    disabled: !item || !options || options.data.length < 2 || (!retained && choice.isLoading),
-    choice: {
-      value: options?.value || "fixed",
-      options: options?.data || [{ value: "fixed", label: "Fixed Length" }],
-      onChange: (value) => setSeconds(Number(value) / fps!),
-    },
-  };
 }
 
 /** The draft that reruns, refines or animates a saved result with its recorded settings. */

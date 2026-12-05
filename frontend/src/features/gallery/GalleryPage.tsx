@@ -26,6 +26,9 @@ import {
 const [GallerySets] = lazyLoaded(() =>
   import("./GallerySets").then((module) => module.GallerySets),
 );
+const [ComparisonList] = lazyLoaded(() =>
+  import("../compare/ComparisonList").then((module) => module.ComparisonList),
+);
 
 type PageState = Transient &
   OpenComposerState & {
@@ -60,7 +63,8 @@ export function GalleryPage({ activeRouteKey }: { activeRouteKey: string }) {
   const location = useLocation();
   const route = galleryRouteView(location.pathname);
   if (route === "chats") return <Navigate to={location.pathname.replace(/\/chats$/, "")} replace />;
-  if (location.search) {
+  // Comparisons keeps its search and filters in the URL.
+  if (location.search && route !== "comparisons") {
     const clean = cleanLocation(location);
     if (clean.search !== location.search)
       return <Navigate to={clean} state={clean.state} replace />;
@@ -73,12 +77,12 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const navigate = useNavigate();
   const state = (location.state ?? {}) as PageState;
   const route = galleryRouteView(location.pathname);
-  const listRoute: ListRoute = route === "review" || route === "comparisons" ? route : undefined;
+  const listRoute: ListRoute = route === "review" ? route : undefined;
   const gallery = useGalleryChoice();
   const { choice, setTransient } = gallery;
   const kind = choice.kind;
   const itemId = Number(viewerPathId(location.pathname)) || 0;
-  const listing = useGalleryListing(choice, listRoute, route !== "sets");
+  const listing = useGalleryListing(choice, listRoute, route !== "sets" && route !== "comparisons");
   const latest = useRef({ location, activeRouteKey });
   latest.current = { location, activeRouteKey };
   const viewButton = useRef<HTMLButtonElement>(null);
@@ -212,7 +216,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     )
       void older.fetchNextPage();
   }, [shownIndex, listing.items.length, older.hasNextPage, older.isFetching]);
-  const dock = !selecting && route !== "sets" && route !== "review" && (
+  const dock = !selecting && !route && (
     <ComposerDock
       compose={Boolean(state.compose)}
       shared={state.shared ?? ""}
@@ -234,6 +238,10 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
               void navigate(galleryPath(kind), { state: { set: set.id } satisfies PageState })
             }
           />
+        </Suspense>
+      ) : route === "comparisons" ? (
+        <Suspense fallback={null}>
+          <ComparisonList view={views.menu} />
         </Suspense>
       ) : (
         <GalleryList

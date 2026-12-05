@@ -84,10 +84,8 @@ export const emptyDraft = (kind: Kind): Draft => ({
 
 type State = { kind: Kind; drafts: Record<Kind, Draft> };
 
-let state: State = {
-  drafts: { image: emptyDraft("image"), video: emptyDraft("video") },
-  kind: "image",
-};
+const unloaded = { image: emptyDraft("image"), video: emptyDraft("video") };
+let state: State = { drafts: unloaded, kind: "image" };
 const listeners = new Set<() => void>();
 let storageKey = "";
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -110,17 +108,27 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 
-/** Loads this account's remembered drafts over empty ones; saving flushes on `pagehide`. */
+/**
+ * Loads this account's remembered drafts over empty ones, keeping a draft another page staged
+ * before the composer first loaded; saving flushes on `pagehide`.
+ */
 export function loadDrafts(key: string) {
   if (key === storageKey) return;
   if (saveTimer) save();
-  storageKey = key;
+  const staged = (kind: Kind) => !storageKey && state.drafts[kind] !== unloaded[kind];
   const saved: Partial<Record<Kind, Partial<Draft>>> = JSON.parse(
     localStorage.getItem(key) || "{}",
   );
-  const restore = (kind: Kind): Draft => ({ ...emptyDraft(kind), ...saved[kind], kind });
-  state = { drafts: { image: restore("image"), video: restore("video") }, kind: state.kind };
-  for (const listener of listeners) listener();
+  const restore = (kind: Kind): Draft =>
+    staged(kind) ? state.drafts[kind] : { ...emptyDraft(kind), ...saved[kind], kind };
+  const drafts = { image: restore("image"), video: restore("video") };
+  const keep = staged("image") || staged("video");
+  storageKey = key;
+  if (keep) set({ drafts, kind: state.kind });
+  else {
+    state = { drafts, kind: state.kind };
+    for (const listener of listeners) listener();
+  }
 }
 if (typeof window !== "undefined") window.addEventListener("pagehide", () => saveTimer && save());
 

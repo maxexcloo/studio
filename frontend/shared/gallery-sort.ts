@@ -3,15 +3,6 @@ const chronologySortLabels = {
   oldest: "Oldest First",
 };
 
-export const galleryCollectionSortLabels = {
-  ...chronologySortLabels,
-  most: "Most Items",
-  fewest: "Fewest Items",
-  name: "Name A–Z",
-  nameReverse: "Name Z–A",
-};
-export type GalleryCollectionSort = keyof typeof galleryCollectionSortLabels;
-
 export const ratingSortLabels = {
   liked: "Liked First",
   disliked: "Disliked First",

@@ -5,7 +5,9 @@ import { queries } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { CopyDetail, DetailSection, DetailTable, DetailText } from "../../ui/DetailSection";
+import { useAccess } from "../generation/composer/access";
 import { useProfiles } from "../generation/composer/models";
+import { dataOf, personImages, useAllEntries } from "../library/entries";
 import { Caption, LineageFlow, PartLabel, ReferenceLink } from "./MediaDetailsParts";
 import {
   changesFrom,
@@ -50,6 +52,26 @@ function TitleNotes({ item, edit }: { item: StoreMedia; edit?: () => void }) {
           ),
       )}
     </DetailSection>
+  );
+}
+
+/** The saved people whose images a run took, each with the places of those images in their list. */
+function ReferencedPeople({ ids }: { ids: number[] }) {
+  const { items } = useAllEntries("people", useAccess().characters);
+  const lines = items.flatMap((person) => {
+    const places = personImages(dataOf(person)).flatMap((id, index) =>
+      ids.includes(id) ? [index ? `Image ${index + 1}` : "Cover"] : [],
+    );
+    return places.length ? [`${person.name}: ${places.join(", ")}`] : [];
+  });
+  if (!lines.length) return null;
+  return (
+    <Stack gap={2}>
+      <PartLabel>People</PartLabel>
+      {lines.map((line) => (
+        <DetailText key={line}>{line}</DetailText>
+      ))}
+    </Stack>
   );
 }
 
@@ -144,6 +166,7 @@ export function MediaDetails({
               <ReferenceLink key={`${reference.role}:${reference.id}`} {...reference} />
             ))}
           </Group>
+          <ReferencedPeople ids={references.map(({ id }) => id)} />
         </DetailSection>
       )}
       <DetailTable title="Settings" rows={settingRows(item)} />

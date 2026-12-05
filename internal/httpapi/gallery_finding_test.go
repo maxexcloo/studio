@@ -179,6 +179,10 @@ func TestGalleryFindsByEveryLegacyFilterAndSort(t *testing.T) {
 	if views = readJSON[[]store.View](t, request(t, f, "GET", "/api/gallery/views", "", nil, 200)); views[0].Count != 1 {
 		t.Fatalf("view count ignored trash: %+v", views)
 	}
+	facets = readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
+	if counted := facets.Origins[0].Count + facets.Origins[1].Count + facets.Origins[2].Count; counted != 4 {
+		t.Fatalf("facets kept from before a change: %+v", facets.Origins)
+	}
 }
 
 type described struct {

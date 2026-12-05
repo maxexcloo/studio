@@ -36,6 +36,9 @@ export const GalleryTile = memo(function GalleryTile({
   selected,
   actions,
   upscale,
+  fit = false,
+  label,
+  pressed,
   onActivate,
   onMenu,
   onToggle,
@@ -50,6 +53,12 @@ export const GalleryTile = memo(function GalleryTile({
   actions: ReactNode;
   /** The image's upscale while it is queued or running, shown in place of the caption. */
   upscale?: StoreJob;
+  /** Shows the whole picture in a cell of another shape, such as a comparison's. */
+  fit?: boolean;
+  /** Names what a click does where it isn't Open or Select ("Show Seed 42"). */
+  label?: string;
+  /** A click picks the tile, which shows as pressed. */
+  pressed?: boolean;
   /** A click: the page selects or opens. */
   onActivate: (item: StoreMedia, event: MouseEvent) => void;
   /** Right-click, the Menu key or Shift+F10, at a point; true when a menu opened. */
@@ -98,9 +107,10 @@ export const GalleryTile = memo(function GalleryTile({
       <UnstyledButton
         className={classes.button}
         data-media-id={`m${item.id}`}
-        aria-label={`${selecting ? "Select" : "Open"} ${item.kind}: ${title}`}
+        data-fit={fit || undefined}
+        aria-label={label ?? `${selecting ? "Select" : "Open"} ${item.kind}: ${title}`}
         aria-description={badge?.label}
-        aria-pressed={selecting ? selected : undefined}
+        aria-pressed={selecting ? selected : pressed}
         draggable={!touch}
         onKeyDown={(event) => {
           if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
@@ -134,6 +144,9 @@ export const GalleryTile = memo(function GalleryTile({
               event.currentTarget.dataset.previewing = "";
             }}
           />
+        )}
+        {fit && (
+          <img className={classes.backdrop} src={mediaThumb(shown)} alt="" draggable={false} />
         )}
         <SharedMedia id={String(item.id)}>{picture.pictures}</SharedMedia>
         {caption !== "none" && !upscale && (

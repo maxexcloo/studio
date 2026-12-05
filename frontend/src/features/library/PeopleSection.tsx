@@ -13,6 +13,7 @@ import {
 } from "@mantine/core";
 import { type ReactNode, useState } from "react";
 
+import { plural } from "../../../shared/plural";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
@@ -22,31 +23,41 @@ import { useListFilters } from "../../ui/useListFilters";
 import { pictureItem, useMediaPreview } from "../gallery/MediaPreview";
 import { mediaFile, mediaThumb } from "../generation/composer/referenceMedia";
 import { PickerGrid } from "../generation/Picker";
-import { type Data, type LibraryEntry, dataOf, useAllEntries, useLibraryAccess } from "./entries";
+import {
+  type Data,
+  type LibraryEntry,
+  dataOf,
+  personImages,
+  useAllEntries,
+  useLibraryAccess,
+  wordsOf,
+} from "./entries";
 import { NameIdeas } from "./NameIdeas";
 import { PersonImages } from "./PersonImages";
 import type { FieldsProps, KindSpec } from "./RecordEditor";
 import { useRecords } from "./useRecords";
 
-const imagesOf = (data: Data) =>
-  Array.isArray(data.referenceIds)
-    ? data.referenceIds.filter((id): id is number => typeof id === "number")
-    : [];
-
 function PersonFields({ data, onChange }: FieldsProps) {
   return (
     <PersonImages
-      ids={imagesOf(data)}
+      ids={personImages(data)}
       onChange={(ids) => onChange({ ...data, referenceIds: ids })}
     />
   );
 }
 
 /** Suggest Name once the person has an image and the account has the vision assistant. */
-function PersonName({ data, onName }: { data: Data; onName: (name: string) => void }) {
+function PersonName({
+  data,
+  ...props
+}: {
+  data: Data;
+  name: string;
+  onName: (name: string) => void;
+}) {
   const { assistant } = useLibraryAccess();
-  const images = imagesOf(data);
-  return assistant && images.length > 0 ? <NameIdeas images={images} onName={onName} /> : null;
+  const images = personImages(data);
+  return assistant && images.length > 0 ? <NameIdeas images={images} {...props} /> : null;
 }
 
 const spec: KindSpec = {
@@ -70,7 +81,7 @@ export function PeopleSection({ heading }: { heading: ReactNode }) {
     ids: people.items.map(({ id }) => id),
   });
   const { rows, toolbar } = useListFilters(people.items, {
-    Images: (person) => (imagesOf(dataOf(person)).length ? "With Images" : "Without Images"),
+    Images: (person) => (personImages(dataOf(person)).length ? "With Images" : "Without Images"),
   });
   const words = query.trim().toLocaleLowerCase();
   const cards = rows.filter(
@@ -124,8 +135,10 @@ export function PeopleSection({ heading }: { heading: ReactNode }) {
  */
 function PersonCard({ person, menu }: { person: LibraryEntry; menu: ReactNode }) {
   const preview = useMediaPreview();
-  const images = imagesOf(dataOf(person));
+  const images = personImages(dataOf(person));
   const [cover] = images;
+  // Images legacy Studio kept that its import couldn't find (internal/legacy/library.go).
+  const missing = wordsOf(dataOf(person).legacyReferenceIds).length;
   const actions = (
     <Menu position="bottom-end">
       <PopupTooltip label="Actions">
@@ -182,6 +195,11 @@ function PersonCard({ person, menu }: { person: LibraryEntry; menu: ReactNode })
         {person.description && (
           <Text size="sm" c="dimmed" lineClamp={1}>
             {person.description}
+          </Text>
+        )}
+        {missing > 0 && (
+          <Text size="xs" c="dimmed">
+            {plural(missing, "image")} not found in the gallery
           </Text>
         )}
       </Stack>
