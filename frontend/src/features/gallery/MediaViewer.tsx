@@ -21,6 +21,7 @@ import { useUpscaleShown } from "./upscale";
 import { ViewerFrame } from "./ViewerFrame";
 import type { PageRetry } from "./ViewerMoveButton";
 import { mediaPicture, mediaTitle } from "./ViewerPicture";
+import { useProposals } from "./viewerReview";
 
 /** The keys that run the viewer's actions (Settings › Keyboard Shortcuts lists them). */
 const actionKeys = {
@@ -137,6 +138,11 @@ export function MediaViewer({
   useMarkViewed(item);
   const restore = useRef(true);
   const [drafts, setDrafts] = useState<Record<number, string>>({});
+  // A proposal fills its item's field, keeping what was typed there for Undo.
+  const review = useProposals((shown, proposal) => {
+    review.set(shown.id, { ...proposal, typed: drafts[shown.id] });
+    setDrafts((all) => ({ ...all, [shown.id]: proposal.prompt }));
+  });
   const dialogs = useItemDialogs(item, close);
   const groups = useRef<ActionGroups>([]);
   groups.current = useMediaActions(item, {
@@ -145,6 +151,7 @@ export function MediaViewer({
       restore.current = false;
     },
     playback: () => playback(item),
+    propose: (ask) => review.ask(item, ask),
     upscale: {
       shown: upscaleShown,
       setShown: setUpscaleShown,
@@ -203,6 +210,10 @@ export function MediaViewer({
                   draft={drafts[item.id]}
                   setDraft={(prompt) => setDrafts((all) => ({ ...all, [item.id]: prompt }))}
                   dialogs={dialogs}
+                  proposal={review.proposals[item.id]}
+                  asking={review.asking === item.id}
+                  propose={(ask) => review.ask(item, ask)}
+                  settle={() => review.set(item.id, undefined)}
                 />
                 <ViewerActionGroups groups={groups.current} labelled={namedItemActions} />
               </>
