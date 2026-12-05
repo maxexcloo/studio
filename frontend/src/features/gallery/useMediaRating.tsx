@@ -1,12 +1,6 @@
 import { Button, Group, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import {
-  type InfiniteData,
-  type Query,
-  useMutation,
-  useMutationState,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { type InfiniteData, type Query, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
 import type { MediaItem, Rating } from "../../../shared/media";
@@ -201,14 +195,6 @@ const changing = (id?: string) => ({
   predicate: (mutation: { state: { variables: unknown } }) =>
     Boolean(id && (mutation.state.variables as RatingChange | undefined)?.ids.includes(id)),
 });
-
-/** The shown viewer can outlive the gallery row that supplied its rating. */
-export function usePendingRating(id?: string) {
-  return useMutationState({
-    filters: changing(id),
-    select: (mutation) => (mutation.state.variables as RatingChange).rating,
-  }).at(-1);
-}
 
 /** Toggles an item's Like or Dislike, offering Undo after a dislike; stable, so one serves a gallery. */
 export function useRate() {

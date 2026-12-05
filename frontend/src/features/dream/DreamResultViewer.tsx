@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 
-import { MediaViewer } from "../gallery/lazyMedia";
+import { ViewerFrame } from "../gallery/lazyMedia";
 import { type Verdict, viewerChoices } from "./choices";
 import { useDreamAnimate } from "./DreamReviewActions";
 import type { DreamItem } from "./queries";
@@ -12,7 +12,7 @@ export function DreamResultViewer({
   act,
   actions,
   ...props
-}: ComponentProps<typeof MediaViewer> & {
+}: ComponentProps<typeof ViewerFrame<DreamItem>> & {
   item: DreamItem;
   pending: boolean;
   act?: (verdict: Verdict) => void;
@@ -20,7 +20,7 @@ export function DreamResultViewer({
   const { action, dialog } = useDreamAnimate(item);
   return (
     <>
-      <MediaViewer
+      <ViewerFrame
         item={item}
         actions={
           actions ??

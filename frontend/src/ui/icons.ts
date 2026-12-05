@@ -107,6 +107,7 @@ import {
   Square,
   SquareCheck,
   SquareDashed,
+  Star,
   TextCursorInput,
   TextQuote,
   ThumbsDown,
@@ -211,6 +212,8 @@ export const icons = {
   failed: CircleAlert,
   /** Face Detail: refining faces as part of an upscale. */
   faceDetail: ScanFace,
+  /** A favourite item, a star kept apart from its rating. */
+  favourite: Star,
   /** Shared model files: checkpoints, diffusion models, text encoders and VAEs. */
   files: Boxes,
   filter: ListFilter,

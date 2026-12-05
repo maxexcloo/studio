@@ -33,7 +33,8 @@ import { itemAction } from "../gallery/itemActions";
 import { videoDuration } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
 import { MediaTile } from "../gallery/MediaTile";
-import { useGalleryColumns, useHoldToSelect } from "../gallery/useGalleryLayout";
+import { useGalleryColumns } from "../gallery/useGalleryLayout";
+import { useHoldToSelect } from "../gallery/useHoldToSelect";
 import { VideoDurationBadge } from "../gallery/VideoDurationBadge";
 import { ComparisonRatingButtons, useRateComparison } from "./ComparisonRatingButtons";
 import {
@@ -127,7 +128,7 @@ export function ComparisonList({ view }: { view: ReactNode }) {
   });
   const results = cards.length ? plural(cards.length, "Comparison") : "";
   const [menu, setMenu] = useState<string | null>(null);
-  const hold = useHoldToSelect([], undefined, setMenu);
+  const hold = useHoldToSelect(setMenu);
   const open = (comparison: Comparison) => {
     openedCard = { key: location.key, id: comparison.id, top: window.scrollY };
     void navigate(`/compare/${encodeURIComponent(comparison.id)}`, {

@@ -10,16 +10,18 @@ import {
 } from "react";
 
 import { plural } from "../../../shared/plural";
+import { dateDensity } from "./dateDensity";
+import type { GridSection } from "./gridLayout";
 import { dayHeading } from "./mediaLabels";
-import type { GalleryDate } from "./queries";
 
 import classes from "./MediaGrid.module.css";
 
-export interface GallerySection {
+/** A day of the timeline: its `YYYY-MM-DD` and how many items it holds. */
+export interface TimelineDay {
   day: string;
-  top: number;
+  count: number;
 }
-const noDates: GalleryDate[] = [];
+const noDates: TimelineDay[] = [];
 const clamp = (fraction: number) => Math.min(Math.max(fraction, 0), 1);
 const dateLabel = (day: string) => (day ? dayHeading(day) : "Undated");
 const topInset = (grid: HTMLElement) => parseFloat(getComputedStyle(grid).scrollMarginTop) || 0;
@@ -32,30 +34,6 @@ function touchDirection(start: TouchStart, event: { clientX: number; clientY: nu
   const y = Math.abs(event.clientY - start.y);
   if (Math.max(x, y) < touchSlop) return;
   return x >= y ? "horizontal" : "vertical";
-}
-
-function dateDensity(days: GalleryDate[]) {
-  if (days.length < 2) return;
-  // Average adjacent dates when the history exceeds the number of readable bands.
-  const bands = Math.min(days.length, 64);
-  const density = Array.from({ length: bands }, (_, index) => {
-    const start = Math.floor((index * days.length) / bands);
-    const end = Math.floor(((index + 1) * days.length) / bands);
-    let count = 0;
-    for (let day = start; day < end; day++) count += days[day].count;
-    return { start, end, level: Math.log1p(count / (end - start)) };
-  });
-  const peak = Math.max(...density.map(({ level }) => level), 1);
-  const stops = density.map(({ start, end, level }) => {
-    const alpha = Math.round(14 + (52 * level) / peak);
-    const middle = (50 * (start + end)) / days.length;
-    const half = `min(1px, ${(12 * (end - start)) / days.length}%)`;
-    const first = `calc(${middle}% - ${half})`;
-    const last = `calc(${middle}% + ${half})`;
-    const colour = `color-mix(in srgb, var(--mantine-primary-color-filled) ${alpha}%, transparent)`;
-    return `transparent ${first}, ${colour} ${first} ${last}, transparent ${last}`;
-  });
-  return `linear-gradient(${stops.join(", ")})`;
 }
 
 /** Scrub the date index without reading media until a jump is committed. Ordinary scrolling follows the visible day. */
@@ -72,10 +50,10 @@ export const DateScrubber = memo(function DateScrubber({
 }: {
   host: RefObject<HTMLDivElement | null>;
   gridId: string;
-  sections: GallerySection[];
+  sections: GridSection[];
   height: number;
-  timeline?: GalleryDate[];
-  onDate?: (date: GalleryDate) => void;
+  timeline?: TimelineDay[];
+  onDate?: (date: TimelineDay) => void;
   jumpDay?: string;
   seekPending?: boolean;
   results: string;
@@ -193,7 +171,7 @@ export const DateScrubber = memo(function DateScrubber({
     clamp((clientY - top) / Math.max(height, 1));
   const indexAt = (fraction: number) =>
     Math.min(Math.floor(fraction * timeline.length), timeline.length - 1);
-  const showDate = (date: GalleryDate, fraction = 0) => {
+  const showDate = (date: TimelineDay, fraction = 0) => {
     const loaded = sections.findIndex(({ day }) => day === date.day);
     if (loaded >= 0 && !seekPending) scrollToSection(loaded, fraction);
     else onDate?.(date);

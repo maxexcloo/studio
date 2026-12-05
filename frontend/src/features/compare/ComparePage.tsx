@@ -32,15 +32,15 @@ import { usePhone } from "../../ui/usePhone";
 import { useSurfaceKeys } from "../../ui/useSurfaceKeys";
 import { useRemembered } from "../auth/useRemembered";
 import { inboxQuery } from "../dream/queries";
+import { resultHeading } from "../dream/resultHeading";
 import { itemAction } from "../gallery/itemActions";
-import { MediaComparison, MediaViewer } from "../gallery/lazyMedia";
+import { MediaComparison, ViewerFrame } from "../gallery/lazyMedia";
 import type { ComparisonImage } from "../gallery/MediaComparison";
 import { videoDuration } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
 import { MediaTile } from "../gallery/MediaTile";
-import { MediaTileActions } from "../gallery/MediaTileActions";
 import { galleryKey } from "../gallery/queries";
-import { useHoldToSelect } from "../gallery/useGalleryLayout";
+import { useHoldToSelect } from "../gallery/useHoldToSelect";
 import { useRate } from "../gallery/useMediaRating";
 import { useTryAgain } from "../gallery/useTryAgain";
 import { VideoDurationBadge } from "../gallery/VideoDurationBadge";
@@ -167,8 +167,7 @@ function ComparisonWorkspace({ id }: { id: string }) {
   const items = (comparison.data?.variants || []).flatMap((variant) =>
     variant.item ? [variant.item] : [],
   );
-  const [menuItem, setMenuItem] = useState<string | null>(null);
-  const hold = useHoldToSelect(items, undefined, setMenuItem);
+  const hold = useHoldToSelect(() => {});
   const rate = useRate();
   const tryAgain = useTryAgain(items);
   const choose = useMutation({
@@ -284,7 +283,7 @@ function ComparisonWorkspace({ id }: { id: string }) {
         </Stack>
       </Alert>
     );
-  const { seed, set, dream, prompt, negative, sourceComparisonId, winnerItemId } = comparison.data;
+  const { seed, set, dream, sourceComparisonId, winnerItemId } = comparison.data;
   const kind = items[0]?.type ?? "image";
   const name = comparisonTitle(comparison.data);
   const runs = variantRuns(variants);
@@ -357,22 +356,6 @@ function ComparisonWorkspace({ id }: { id: string }) {
             }
           }}
           onTryAgain={(failed) => tryAgain([failed.jobId || ""]).then(() => undefined)}
-          onMenu={() => {
-            if (layout === "side") select(index);
-            setMenuItem(item.id);
-          }}
-          actions={
-            <MediaTileActions
-              item={item}
-              name={label}
-              opened={menuItem === item.id}
-              onOpenedChange={(opened) => {
-                if (opened && layout === "side") select(index);
-                setMenuItem(opened ? item.id : null);
-              }}
-              rate={rate}
-            />
-          }
         />
       ) : (
         <Text size="sm" c="dimmed" className={classes.missing}>
@@ -618,7 +601,7 @@ function ComparisonWorkspace({ id }: { id: string }) {
           </div>
           {item && (!phone || details) && (
             <ViewerDetails
-              item={{ ...item, prompt: item.prompt ?? prompt, negative: item.negative ?? negative }}
+              heading={resultHeading(item)}
               phone={phone}
               opened={details}
               close={closeDetails}
@@ -718,7 +701,7 @@ function ComparisonWorkspace({ id }: { id: string }) {
         </div>
       </div>
       {preview && (
-        <MediaViewer
+        <ViewerFrame
           item={items.find(({ id }) => id === preview.id) ?? preview}
           items={items}
           sideBySide={items.length <= 3 && items.every(({ type }) => type === "image")}

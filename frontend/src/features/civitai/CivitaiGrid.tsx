@@ -6,7 +6,7 @@ import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
-import { useGridRows } from "../gallery/MediaGrid";
+import { useGridRows } from "../gallery/gridLayout";
 import { videoDuration } from "../gallery/mediaLabels";
 import { MorePages } from "../gallery/MorePages";
 import { VideoDurationBadge } from "../gallery/VideoDurationBadge";

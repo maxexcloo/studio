@@ -1,23 +1,42 @@
-import { Button, FocusTrap, Modal, ScrollArea, Stack } from "@mantine/core";
-import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useId, useRef } from "react";
+import { Button, Modal, ScrollArea, Stack } from "@mantine/core";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 
-import type { MediaItem } from "../../../shared/media";
 import { fullScreenRise, motionTransition } from "../../theme";
 import { useMotionDuration } from "../../ui/Appearance";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { useSwipeClose } from "../../ui/useSwipeClose";
-import { MediaDetails } from "./MediaDetails";
-import { mediaTitle } from "./mediaLabels";
-import { galleryItemQuery } from "./queries";
-import { ResultMetadataDialog } from "./ResultMetadataDialog";
-import { useItemState } from "./useItemState";
-import { ViewerMetadata, ViewerTitle } from "./ViewerChrome";
+import { useRemembered } from "../auth/useRemembered";
+import { type Heading, ViewerMetadata, ViewerTitle } from "./ViewerChrome";
 
 import classes from "./MediaViewer.module.css";
 
+/**
+ * Whether Details shows: docked beside the media on desktop, remembered unless `local`, and a
+ * sheet on phones that closes as the viewer steps to another item.
+ */
+export function useViewerDetails(offered: boolean, item: string, phone: boolean, local: boolean) {
+  const [localDocked, setLocalDocked] = useState(false);
+  const [remembered, setRemembered] = useRemembered("viewer-details", true);
+  const [docked, setDocked] = local ? [localDocked, setLocalDocked] : [remembered, setRemembered];
+  const [sheet, setSheet] = useState(false);
+  const shown = useRef(item);
+  useLayoutEffect(() => {
+    if (shown.current !== item) setSheet(false);
+    shown.current = item;
+  }, [item]);
+  return {
+    opened: offered && (phone ? sheet : docked),
+    sheet,
+    show: () => offered && (phone ? setSheet(true) : setDocked(true)),
+    toggle: () => (phone ? setSheet(true) : setDocked((open) => !open)),
+    undock: () => setDocked(false),
+    closeSheet: () => setSheet(false),
+  };
+}
+
+/** Escape closes docked Details first, returning focus to the media, then the viewer. */
 export function dismissViewer(
   docked: boolean,
   stage: HTMLElement | null,
@@ -29,73 +48,36 @@ export function dismissViewer(
   stage?.focus({ preventScroll: true });
 }
 
+/**
+ * An item's Details: a panel docked beside the media on desktop, a full-screen sheet on phones
+ * that a downward swipe closes. `layered` releases the sheet's focus while a dialog opened from it
+ * (Title & Notes) is above.
+ */
 export function ViewerDetails({
-  item,
-  related,
-  follow,
+  heading,
   opened,
   hidden,
   phone,
   close,
   zIndex,
-  editMetadata,
+  layered,
   children,
 }: {
-  item: MediaItem;
-  related?: MediaItem[];
-  follow?: (item: MediaItem) => void;
+  heading: Heading;
   opened: boolean;
   hidden?: boolean;
   phone: boolean;
   close: () => void;
   zIndex?: number;
-  editMetadata?: boolean;
+  layered?: boolean;
   children?: ReactNode;
 }) {
   const id = useId();
-  const [editing, setEditing] = useItemState(item.id, false);
-  const editTrigger = useRef<HTMLButtonElement>(null);
-  const closePanel = () => {
-    editTrigger.current = null;
-    setEditing(false);
-    close();
-  };
-  const closeSheet = closeWhenTop(id, closePanel);
-  const swipe = useSwipeClose(closeSheet, !editing);
+  const closeSheet = closeWhenTop(id, close);
+  const swipe = useSwipeClose(closeSheet, !layered);
   const motion = motionTransition(useMotionDuration());
-  const saved = useQuery({
-    ...galleryItemQuery(item.id),
-    enabled: opened && item.status === "done" && Boolean(item.url),
-  }).data?.item;
-  const current =
-    saved && saved.resultMetadata !== item.resultMetadata
-      ? { ...item, resultMetadata: saved.resultMetadata }
-      : item;
-  const heading = mediaTitle(current);
-  // The desktop panel stays mounted, so it loads an item's details only while it shows them.
-  const shown = useLastWhileClosing(opened ? current : null);
-  const details = (of: MediaItem) => (
-    <>
-      {children}
-      <MediaDetails
-        key={of.id}
-        item={of}
-        related={related}
-        open={follow}
-        editMetadata={
-          editMetadata && of.status === "done" && of.url
-            ? (event) => {
-                if (phone) editTrigger.current = event.currentTarget;
-                setEditing(true);
-              }
-            : undefined
-        }
-      />
-      {opened && editing && (
-        <ResultMetadataDialog item={of} close={() => setEditing(false)} zIndex={zIndex} />
-      )}
-    </>
-  );
+  // The desktop panel stays mounted, so it renders its content only while it shows, or slides out.
+  const shown = useLastWhileClosing(opened && !phone ? { children } : null);
   if (phone)
     return (
       <Modal.Root
@@ -105,24 +87,20 @@ export function ViewerDetails({
         fullScreen
         transitionProps={{ ...motion, transition: fullScreenRise }}
         zIndex={zIndex}
-        trapFocus={!editing}
+        trapFocus={!layered}
       >
         <Modal.Overlay />
-        <Modal.Content {...swipe} aria-label={heading}>
-          {/* The trap returns to the editor trigger when it reactivates. */}
-          <FocusTrap.InitialFocus
-            onFocus={() => editTrigger.current?.focus({ preventScroll: true })}
-          />
+        <Modal.Content {...swipe} aria-label={heading.title}>
           <Modal.Header style={{ alignItems: "flex-start", touchAction: "none" }}>
             <Stack gap={4}>
-              <ViewerTitle component="h2" item={item} title={heading} />
-              <ViewerMetadata item={item} full />
+              <ViewerTitle component="h2" heading={heading} />
+              <ViewerMetadata heading={heading} full />
             </Stack>
             <Modal.CloseButton aria-label="Close Details" />
           </Modal.Header>
           <Modal.Body>
             <Stack gap="lg" pt="md">
-              {details(current)}
+              {children}
             </Stack>
           </Modal.Body>
           <DialogFooter>
@@ -144,13 +122,13 @@ export function ViewerDetails({
         aria-label="Generation Details"
         onClick={(event) => event.stopPropagation()}
       >
-        <ScrollArea key={item.id} h="100%" overscrollBehavior="none">
+        <ScrollArea h="100%" overscrollBehavior="none">
           <Stack gap="lg" p="md" pt="lg">
             <Stack gap={4}>
-              <ViewerTitle item={item} title={heading} />
-              <ViewerMetadata item={item} full />
+              <ViewerTitle heading={heading} />
+              <ViewerMetadata heading={heading} full />
             </Stack>
-            {shown && details(shown)}
+            {shown?.children}
           </Stack>
         </ScrollArea>
       </aside>

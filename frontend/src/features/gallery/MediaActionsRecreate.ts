@@ -1,0 +1,176 @@
+// Recreate: run the item again, on its seed or another model, with a change, as a preset, or
+// from the composer as a draft or a comparison.
+import type { StoreMedia } from "studio-web/types";
+
+import type { Action } from "../../ui/ActionBar";
+import { icons } from "../../ui/icons";
+import { useRemembered } from "../auth/useRemembered";
+import { assistMenu } from "../generation/composer/assistMenu";
+import { presetData, usePresetChanges } from "../generation/composer/presetData";
+import { itemDraft } from "../generation/openComposer";
+import { itemAction } from "./itemActions";
+import type { ItemContext } from "./MediaActionsContext";
+import { allows, useStyles } from "./MediaActionsWrites";
+
+const counts = [1, 2, 3, 4, 5, 6, 7, 8];
+
+export function useRecreateAction(item: StoreMedia, context: ItemContext): Action {
+  const { access, dialogs, profiles, queued, writer, writes, writing } = context;
+  const templates = useStyles("change", access.library && writing && item.kind === "image");
+  const [count, setCount] = useRemembered("recreate-count", 1);
+  const { put } = usePresetChanges();
+  const busy = writes.recreate.isPending || writes.edit.isPending;
+  const recreate = (body: { model?: string; sameSeed?: boolean }) =>
+    writes.recreate.mutate({ ids: [item.id], count, ...body }, { onSuccess: queued });
+  const change = (body: { change?: string; template?: string }) =>
+    writes.edit.mutate(
+      { count, id: item.id, mode: "recreate", model: writer, ...body },
+      { onSuccess: ({ jobs }) => queued(jobs) },
+    );
+  const others = profiles.filter(
+    (profile) =>
+      profile.kind === (item.kind === "video" ? "video" : "image") && profile.id !== item.model,
+  );
+  const runs: Action[] = [
+    {
+      id: "new-seed",
+      label: "Run Again",
+      icon: icons.shuffle,
+      disabled: busy,
+      onClick: () => recreate({}),
+    },
+    {
+      id: "exact-repeat",
+      label: "Run Again, Same Seed",
+      icon: icons.sameSeed,
+      disabled: busy,
+      onClick: () => recreate({ sameSeed: true }),
+    },
+    ...(others.length
+      ? [
+          {
+            id: "recreate-on",
+            label: "Recreate On",
+            icon: icons.routing,
+            menu: [
+              others.map((profile) => ({
+                id: `recreate-on:${profile.id}`,
+                label: profile.name,
+                disabled: busy,
+                onClick: () => recreate({ model: profile.id }),
+              })),
+            ],
+          },
+        ]
+      : []),
+    ...(access.library
+      ? [
+          {
+            id: "save-result-preset",
+            label: "Save as Preset…",
+            icon: icons.preset,
+            onClick: () =>
+              dialogs.open({
+                kind: "text",
+                request: {
+                  title: "Save as Preset",
+                  action: "Save",
+                  label: "Name",
+                  placeholder: "Preset name",
+                  value: profiles.find((profile) => profile.id === item.model)?.name ?? "",
+                  send: (name) =>
+                    put.mutate({
+                      data: presetData(itemDraft(item), undefined, item.model),
+                      id: `${item.model}-${Date.now().toString(36)}`,
+                      name,
+                      version: 0,
+                    }),
+                },
+              }),
+          },
+        ]
+      : []),
+  ];
+  const composer: Action[] = [
+    ...(access.compare && item.kind === "image"
+      ? [
+          {
+            id: "compare-models",
+            label: "Compare in Composer",
+            icon: icons.compare,
+            onClick: () =>
+              context.stage(
+                itemDraft(item, {
+                  compare: {
+                    axis: "model",
+                    models: [item.model],
+                    seeds: 2,
+                    sizes: [],
+                    loras: [],
+                    without: false,
+                    mix: false,
+                  },
+                }),
+              ),
+          },
+        ]
+      : []),
+    itemAction("prompt-composer", {
+      onClick: () => context.stage(itemDraft(item)),
+    }),
+  ];
+  const settings: Action[] = [
+    {
+      id: "recreate-count",
+      label: "Count",
+      choice: {
+        value: String(count),
+        options: counts.map((value) => ({
+          value: String(value),
+          label: String(value),
+        })),
+        onChange: (value) => setCount(Number(value)),
+      },
+    },
+  ];
+  const changes = templates.filter((style) => allows(style, "recreate"));
+  return itemAction("recreate", {
+    loading: busy,
+    menu: writing
+      ? assistMenu({
+          settings,
+          templates: changes
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map((style) => ({
+              id: `recreate-change:${style.id}`,
+              label: style.name,
+              description: style.description,
+              disabled: busy,
+              onClick: () => change({ template: style.id }),
+            })),
+          custom:
+            item.kind === "image"
+              ? [
+                  {
+                    id: "recreate-custom",
+                    label: "Ask for a Change…",
+                    icon: icons.custom,
+                    disabled: busy,
+                    onClick: () =>
+                      dialogs.open({
+                        kind: "text",
+                        request: {
+                          title: "Ask for a Change",
+                          action: "Recreate",
+                          label: "Change",
+                          send: (text) => change({ change: text }),
+                        },
+                      }),
+                  },
+                ]
+              : [],
+          others: [runs, composer],
+        })
+      : [settings, runs, composer],
+  });
+}

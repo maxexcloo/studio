@@ -157,13 +157,7 @@ export function CivitaiMedia({
               size="compact-sm"
               variant="default"
               disabled={imported === item.id || upload.link.isPending}
-              onClick={() =>
-                upload.link.mutate(link, {
-                  onSuccess: (result) => {
-                    if (result.import?.state !== "failed") flash(item.id);
-                  },
-                })
-              }
+              onClick={() => upload.link.mutate(link, { onSuccess: () => flash(item.id) })}
             >
               {imported === item.id ? "Imported" : "Import"}
             </Button>

@@ -19,7 +19,7 @@ import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
-import { MediaViewer } from "../gallery/lazyMedia";
+import { ViewerFrame } from "../gallery/lazyMedia";
 import { videoDuration } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
 import { galleryKey } from "../gallery/queries";
@@ -169,7 +169,7 @@ export function DiscardedDreams({ media }: { media: DreamMedia }) {
         </Stack>
       )}
       {current && (
-        <MediaViewer
+        <ViewerFrame
           item={current}
           items={items}
           navigate={(item) => setViewing(item.id)}

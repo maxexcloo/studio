@@ -51,12 +51,14 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "media.deleted":
     case "media.restored":
       upsertMedia(client, event.payload);
+      refreshSummaries(client);
       if (event.payload.setId) void client.invalidateQueries({ queryKey: keys.sets });
       break;
     case "media.marked":
     case "media.updated":
     case "media.verdict":
       upsertMedia(client, event.payload);
+      refreshSummaries(client);
       break;
     case "media.synced":
       // A legacy sync changed media in a batch; lists and the changed items refetch.
@@ -66,10 +68,12 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
         ...(event.payload.ids ?? []).map(keys.item),
       ])
         void client.invalidateQueries({ queryKey });
+      refreshSummaries(client);
       break;
     case "media.purged": {
       const setId = cachedMedia(client, event.payload.id)?.setId;
       purgeMedia(client, event.payload.id);
+      refreshSummaries(client);
       if (setId !== "") void client.invalidateQueries({ queryKey: keys.sets });
       break;
     }
@@ -122,4 +126,10 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
         void client.invalidateQueries({ queryKey });
       break;
   }
+}
+
+/** Facet counts and timelines summarise the whole gallery, so any media change rereads them. */
+function refreshSummaries(client: QueryClient) {
+  for (const queryKey of [keys.facetLists, keys.timelines])
+    void client.invalidateQueries({ queryKey });
 }

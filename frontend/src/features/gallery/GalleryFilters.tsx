@@ -65,12 +65,8 @@ const comparisonChoices = [
   { value: "standalone", label: "Standalone" },
 ];
 
-/** The date filter's choices, and Review's times; each reaches back from the start of today. */
-export const galleryDates: {
-  value: Exclude<GalleryDate, "">;
-  label: string;
-  chip: string;
-}[] = [
+/** The date filter's choices; each reaches back from the start of today. */
+const galleryDates: { value: Exclude<GalleryDate, "">; label: string; chip: string }[] = [
   { value: "day", label: "Today", chip: "Today" },
   { value: "week", label: "Week", chip: "Past Week" },
   { value: "month", label: "Month", chip: "Past Month" },

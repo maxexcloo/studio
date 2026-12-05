@@ -10,7 +10,7 @@ import { EmptyState } from "../../../ui/EmptyState";
 import { LoadingState } from "../../../ui/LoadingState";
 import { SortMenu } from "../../../ui/SortMenu";
 import { useRemembered } from "../../auth/useRemembered";
-import { useGridRows } from "../../gallery/MediaGrid";
+import { useGridRows } from "../../gallery/gridLayout";
 import { pictureItem, useMediaPreview } from "../../gallery/MediaPreview";
 import { MorePages } from "../../gallery/MorePages";
 import { PickerGrid, PickerHeader, PickerTile } from "../Picker";

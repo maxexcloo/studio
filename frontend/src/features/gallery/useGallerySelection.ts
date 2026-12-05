@@ -1,184 +1,135 @@
 import { type KeyboardEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 
-import type { MediaItem } from "../../../shared/media";
-import { failure } from "../../api";
-import { mediaIdentity } from "./mediaSource";
-import type { GalleryQuickSelect } from "./queries";
+import { failure } from "../../ui/notify";
+import type { GalleryEntry } from "./galleryData";
 
-interface QuickMatches {
-  items: MediaItem[];
-  match: GalleryQuickSelect;
-}
+export type QuickSelect = "all" | "failed";
 
 /**
- * Tile and range selection act on loaded records. Quick selects can also keep a snapshot of
- * matching records outside the loaded pages. A scope change empties the selection without ending it.
+ * The gallery's selection of entries by key. Tile, range and hold selection act on what is
+ * loaded; Select All first loads every page (`loadAll`), so it covers every match. A change of
+ * `scope` (search, filters, order, output) empties the selection without ending it.
  */
 export function useGallerySelection(
-  items: MediaItem[],
-  resetKey: string,
-  more: {
-    ready: boolean;
-    complete: boolean;
-    load: (match: GalleryQuickSelect, signal: AbortSignal) => Promise<MediaItem[]>;
-  },
+  entries: GalleryEntry[],
+  scope: string,
+  loadAll: (signal: AbortSignal) => Promise<void>,
 ) {
   const [selected, setSelected] = useState<Set<string> | null>(null);
-  const [pending, setPending] = useState<GalleryQuickSelect | null>(null);
-  const [snapshot, setSnapshot] = useState<QuickMatches | null>(null);
+  const [pending, setPending] = useState<QuickSelect | null>(null);
   const request = useRef<AbortController | null>(null);
   const anchor = useRef<string | null>(null);
-  const ids = useMemo(() => items.map((item) => item.id).join("\n"), [items]);
   useEffect(() => {
     setSelected((current) => current && new Set());
-    setSnapshot(null);
     setPending(null);
     anchor.current = null;
     return () => {
       request.current?.abort();
       request.current = null;
     };
-  }, [resetKey]);
-  const previousItems = useRef(items);
-  useEffect(() => {
-    const visible = new Set(items.map((item) => item.id));
-    const slots = new Map(items.map((item) => [mediaIdentity(item), item.id]));
-    const replacements = new Map(
-      previousItems.current.map((item) => [item.id, slots.get(mediaIdentity(item))]),
-    );
-    previousItems.current = items;
-    if (anchor.current) anchor.current = replacements.get(anchor.current) || anchor.current;
-    setSelected((current) => {
-      if (!current) return current;
-      const next = new Set(
-        [...current].flatMap((id) =>
-          visible.has(id) || !replacements.has(id) ? id : replacements.get(id) || [],
-        ),
-      );
-      return next.size === current.size && [...next].every((id) => current.has(id))
-        ? current
-        : next;
-    });
-  }, [ids]);
-  // The actions read the latest state, so they keep one identity and memoised tiles skip renders.
-  const latest = useRef({ items, selected, more });
-  latest.current = { items, selected, more };
+  }, [scope]);
+  // The actions read the latest entries, so they keep one identity and memoised tiles skip renders.
+  const latest = useRef({ entries, loadAll, selected });
+  latest.current = { entries, loadAll, selected };
   const actions = useMemo(() => {
-    function cancelQuickSelect() {
+    function cancelQuick() {
       request.current?.abort();
       request.current = null;
       setPending(null);
     }
-    function toggle(group: MediaItem[]) {
-      cancelQuickSelect();
-      anchor.current = group[group.length - 1]?.id ?? null;
+    function toggle(keys: string[]) {
+      cancelQuick();
+      anchor.current = keys.at(-1) ?? null;
       setSelected((current) => {
-        const next = new Set(current || []);
-        const on = !group.every((item) => next.has(item.id));
-        for (const item of group) {
-          if (on) next.add(item.id);
-          else next.delete(item.id);
+        const next = new Set(current ?? []);
+        const on = !keys.every((key) => next.has(key));
+        for (const key of keys) {
+          if (on) next.add(key);
+          else next.delete(key);
         }
         return next;
       });
     }
+    const pick = (match: QuickSelect) =>
+      setSelected(
+        new Set(
+          latest.current.entries
+            .filter(
+              (entry) =>
+                match === "all" || (entry.type === "work" && entry.job.status === "failed"),
+            )
+            .map((entry) => entry.key),
+        ),
+      );
     return {
-      start: () => setSelected((current) => current || new Set()),
+      start: () => setSelected((current) => current ?? new Set()),
       end: () => {
+        cancelQuick();
         setSelected(null);
-        setSnapshot(null);
-        cancelQuickSelect();
         anchor.current = null;
       },
       toggle,
       /** Select None: empties the selection without ending it. */
       clear: () => {
+        cancelQuick();
         setSelected(new Set());
-        setSnapshot(null);
-        cancelQuickSelect();
         anchor.current = null;
       },
-      select: (match: (item: MediaItem) => boolean) => {
-        cancelQuickSelect();
-        setSnapshot(null);
-        setSelected(new Set(latest.current.items.filter(match).map((item) => item.id)));
-      },
-      selectMatching: async (match: GalleryQuickSelect) => {
-        const { items, more } = latest.current;
-        if (!more.ready || request.current) return;
-        const matches = (item: MediaItem) => match === "all" || item.status === "failed";
-        if (more.complete) {
-          setSnapshot(null);
-          setSelected(new Set(items.filter(matches).map((item) => item.id)));
-          return;
-        }
-        setSelected((current) => current || new Set());
+      /** Keeps selected only these, such as the items an action failed for. */
+      retain: (keys: string[]) => setSelected(new Set(keys)),
+      quick: async (match: QuickSelect) => {
+        if (request.current) return;
+        setSelected((current) => current ?? new Set());
+        if (match === "failed") return pick(match);
         const controller = new AbortController();
         request.current = controller;
         setPending(match);
         try {
-          const matchesInScope = await more.load(match, controller.signal);
-          if (controller.signal.aborted) return;
-          setSnapshot({ items: matchesInScope, match });
-          setSelected(new Set(matchesInScope.filter(matches).map((item) => item.id)));
+          await latest.current.loadAll(controller.signal);
+          if (!controller.signal.aborted) pick(match);
         } catch (error) {
           if (!controller.signal.aborted) failure(error);
         } finally {
-          if (request.current === controller) cancelQuickSelect();
+          if (request.current === controller) cancelQuick();
         }
       },
-      retain: (ids: string[]) => setSelected(new Set(ids)),
-      /** Handles a tile click when it selects; returns false when the tile should open instead. */
-      click: (group: MediaItem[], event: MouseEvent | KeyboardEvent) => {
-        const { items, selected } = latest.current;
+      /** A tile click: true when it selected, false when the tile should open instead. */
+      click: (key: string, event: MouseEvent | KeyboardEvent) => {
         const modified = event.ctrlKey || event.metaKey || event.shiftKey;
-        if (!selected && !modified) {
-          anchor.current = group[0]?.id ?? null;
+        if (!latest.current.selected && !modified) {
+          anchor.current = key;
           return false;
         }
-        const from = items.findIndex((entry) => entry.id === anchor.current);
+        const keys = latest.current.entries.map((entry) => entry.key);
+        const from = anchor.current === null ? -1 : keys.indexOf(anchor.current);
         if (!event.shiftKey || from < 0) {
-          toggle(group);
+          toggle([key]);
           return true;
         }
-        const indexes = group.map((item) => items.indexOf(item));
-        const start = Math.min(from, ...indexes),
-          end = Math.max(from, ...indexes);
-        const range = items.slice(start, end + 1).map((entry) => entry.id);
+        const to = keys.indexOf(key);
+        const range = keys.slice(Math.min(from, to), Math.max(from, to) + 1);
         const adding = event.ctrlKey || event.metaKey;
-        cancelQuickSelect();
-        setSelected((current) => new Set([...(adding ? current || [] : []), ...range]));
+        cancelQuick();
+        setSelected((value) => new Set([...(adding ? (value ?? []) : []), ...range]));
         return true;
       },
     };
   }, []);
   return useMemo(() => {
-    const loaded = new Map(items.map((item) => [item.id, item]));
-    const selectedItems = [];
-    if (selected) {
-      const seen = new Set<string>();
-      for (const item of [...(snapshot?.items || []), ...items])
-        if (selected.has(item.id) && !seen.has(item.id)) {
-          seen.add(item.id);
-          selectedItems.push(loaded.get(item.id) || item);
-        }
-    }
-    const known = more.complete ? items : snapshot?.match === "all" ? snapshot.items : undefined;
+    const chosen = selected ? entries.filter((entry) => selected.has(entry.key)) : [];
     return {
       ...actions,
       actions,
-      scope: resetKey,
+      scope,
       selecting: selected !== null,
-      selected: selected || new Set<string>(),
-      selectedItems,
-      all: Boolean(known?.length && known.every((item) => selected?.has(item.id))),
-      noFailed:
-        known !== undefined &&
-        !known.some((item) => (loaded.get(item.id) || item).status === "failed"),
-      quickReady: more.ready,
+      selected: selected ?? new Set<string>(),
+      entries: chosen,
+      items: chosen.flatMap((entry) => (entry.type === "media" ? [entry.item] : [])),
+      jobs: chosen.flatMap((entry) => (entry.type === "work" ? [entry.job] : [])),
+      all: entries.length > 0 && entries.every((entry) => selected?.has(entry.key)),
+      failed: entries.some((entry) => entry.type === "work" && entry.job.status === "failed"),
       pending,
     };
-  }, [actions, selected, items, pending, snapshot, more.complete, more.ready, resetKey]);
+  }, [actions, entries, selected, pending, scope]);
 }
 export type GallerySelection = ReturnType<typeof useGallerySelection>;
-export type SelectionActions = GallerySelection["actions"];

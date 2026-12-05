@@ -6,12 +6,17 @@ import { api } from "../api/client.ts";
 import type { StudioRoutes } from "../api/types.gen.ts";
 
 export type MediaFilter = Omit<StudioRoutes["GET /api/media"]["query"], "cursor" | "limit">;
+export type FacetFilter = StudioRoutes["GET /api/gallery/filters"]["query"];
+export type TimelineFilter = StudioRoutes["GET /api/gallery/timeline"]["query"];
+export type SetFilter = Omit<StudioRoutes["GET /api/sets"]["query"], "cursor" | "limit">;
 export type Page<T> = { items: T[] | null; nextCursor?: string };
 
 export const keys = {
   admin: ["admin"],
   collections: ["collections"],
   deployment: ["deployment"],
+  facets: (filter: FacetFilter) => ["gallery-facets", filter],
+  facetLists: ["gallery-facets"],
   failedJobs: ["failed-jobs"],
   item: (id: number) => ["item", id],
   job: (id: number) => ["job", id],
@@ -31,6 +36,8 @@ export const keys = {
   pushDevices: ["push-devices"],
   services: ["services"],
   sets: ["sets"],
+  timeline: (filter: TimelineFilter) => ["gallery-timeline", filter],
+  timelines: ["gallery-timeline"],
   shares: (id: number) => ["item", id, "shares"],
   versions: (id: number) => ["item", id, "versions"],
   views: ["views"],
@@ -56,6 +63,12 @@ export const queries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/settings/deployment", { signal }),
       queryKey: keys.deployment,
+    }),
+  /** How many items in the filter carry each facet value. */
+  facets: (filter: FacetFilter) =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/gallery/filters", { query: filter, signal }),
+      queryKey: keys.facets(filter),
     }),
   /** Failed jobs, newest first, for retrying or clearing them together. */
   failedJobs: () =>
@@ -143,19 +156,26 @@ export const queries = {
         ).items ?? [],
       queryKey: keys.queueJobs,
     }),
+  /** How many items in the filter fall in each day or month. */
+  timeline: (filter: TimelineFilter) =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/gallery/timeline", { query: filter, signal }),
+      queryKey: keys.timeline(filter),
+    }),
   /** What Radiance serves by kind, with the account's work on each. */
   services: () =>
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/services/status", { signal }),
       queryKey: keys.services,
     }),
-  sets: () =>
+  /** Sets of the items a filter keeps, in its set order (newest, most, name and so on). */
+  sets: (filter: SetFilter = {}) =>
     infiniteQueryOptions({
       getNextPageParam: nextCursor,
       initialPageParam: undefined as string | undefined,
       queryFn: ({ pageParam, signal }) =>
-        api.request("GET /api/sets", { query: { cursor: pageParam }, signal }),
-      queryKey: keys.sets,
+        api.request("GET /api/sets", { query: { ...filter, cursor: pageParam }, signal }),
+      queryKey: [...keys.sets, filter],
     }),
   shares: (id: number) =>
     queryOptions({

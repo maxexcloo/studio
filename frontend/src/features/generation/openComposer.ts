@@ -1,7 +1,9 @@
 import { useLocation, useNavigate } from "react-router";
+import type { JSONValue, StoreMedia } from "studio-web/types";
 
-import type { MediaKind } from "../../../shared/media";
 import { type GalleryState, galleryKind, galleryPath } from "../gallery/viewerLink";
+import { type Draft, emptyDraft, type Lora, type Reference, setDraft } from "./composer/draft";
+import { type Kind, object } from "./composer/models";
 
 /** Navigation state asking the gallery composer to open and take focus (`ComposerDock`). */
 export interface OpenComposerState {
@@ -16,7 +18,7 @@ export interface OpenComposerState {
 export function useOpenComposer() {
   const navigate = useNavigate();
   const location = useLocation();
-  return (kind: MediaKind, { returnToSource = false } = {}) => {
+  return (kind: Kind, { returnToSource = false } = {}) => {
     const here = galleryKind(location.pathname) === kind;
     const { set, similar } = (here && (location.state as GalleryState | null)) || {};
     navigate(galleryPath(kind), {
@@ -28,5 +30,72 @@ export function useOpenComposer() {
         returnToSource: returnToSource ? crypto.randomUUID() : undefined,
       } satisfies GalleryState & OpenComposerState,
     });
+  };
+}
+
+/** Radiance fields a gallery item's settings carry that the composer edits. */
+const settingKeys = [
+  "guidance_scale",
+  "n",
+  "negative_prompt",
+  "num_inference_steps",
+  "quality",
+  "sampler",
+  "seconds",
+  "seed",
+  "size",
+] as const;
+
+/** "detail:0.8" or { name, strength } as the composer's LoRA. */
+function lora(value: JSONValue): Lora[] {
+  const record = object(value);
+  const [name, strength] =
+    typeof value === "string"
+      ? [value.replace(/:[^:]*$/, ""), Number(value.split(":").at(-1))]
+      : [String(record.name ?? ""), Number(record.strength)];
+  return name ? [{ enabled: true, name, strength: strength || 1, triggers: false }] : [];
+}
+
+/** A reference ID, or a video's { id, role }. */
+function reference(value: JSONValue): Reference[] {
+  if (typeof value === "number") return [{ id: value, role: "reference" }];
+  const { id, role } = object(value);
+  return typeof id === "number"
+    ? [{ id, role: role === "start" || role === "end" ? role : "reference" }]
+    : [];
+}
+
+/**
+ * A draft that makes a new version of a gallery item: its model, prompt, settings, LoRAs and
+ * references, as Recreate in Composer stages it. `change` adjusts it (Edit in Composer).
+ */
+export function itemDraft(item: StoreMedia, change: Partial<Draft> = {}): Draft {
+  const kind: Kind = item.kind === "video" ? "video" : "image";
+  const params = object(item.params);
+  const settings = Object.fromEntries(
+    settingKeys.flatMap((key) => (params[key] == null ? [] : [[key, params[key]]])),
+  );
+  if (typeof settings.seconds === "string") settings.seconds = Number(settings.seconds);
+  return {
+    ...emptyDraft(kind),
+    model: item.model,
+    prompt: item.prompt,
+    settings: settings as Draft["settings"],
+    loras: (Array.isArray(params.loras) ? params.loras : []).flatMap(lora),
+    references: (Array.isArray(params.referenceIds) ? params.referenceIds : []).flatMap(reference),
+    parentId: item.id,
+    ...change,
+  };
+}
+
+/**
+ * Puts a draft in the composer and opens it there; closing it or a successful run returns to
+ * the item it came from.
+ */
+export function useStageDraft() {
+  const open = useOpenComposer();
+  return (draft: Draft) => {
+    setDraft(draft);
+    open(draft.kind, { returnToSource: true });
   };
 }

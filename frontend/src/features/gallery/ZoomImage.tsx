@@ -1,11 +1,11 @@
 import { Button, Loader, Stack, Text, VisuallyHidden } from "@mantine/core";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { ImgHTMLAttributes } from "react";
+import { type ImgHTMLAttributes, useEffect, useId, useRef } from "react";
 import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
 
 import { closingPopup } from "../../ui/popupClicks";
 import { type SwipeGesture, useSwipe } from "../../ui/useSwipe";
 import { MediaZoomControls, useMediaZoom } from "./MediaZoom";
+import { useZoomSource } from "./ZoomImageSource";
 
 import classes from "./ZoomImage.module.css";
 
@@ -53,17 +53,18 @@ export function ZoomImage({
   referrerPolicy?: ImgHTMLAttributes<HTMLImageElement>["referrerPolicy"];
 }) {
   const instructions = useId();
-  const [size, setSize] = useState({ width: width || 1, height: height || 1 });
-  const [loading, setLoading] = useState(true);
-  const [displayed, setDisplayed] = useState({ src, mediaId, alt });
-  const displayedSrc = displayed.src;
-  const [switching, setSwitching] = useState(false);
-  const [versionFailed, setVersionFailed] = useState(false);
-  const [versionRetry, setVersionRetry] = useState(0);
-  const [failed, setFailed] = useState(false);
-  // The original zoom has needed: it stays once loaded, and a version change starts from its copy.
-  const [sharpened, setSharpened] = useState<string>();
-  const wanted = original && sharpened === original ? original : src;
+  const source = useZoomSource({
+    mediaId,
+    src,
+    original,
+    alt,
+    width,
+    height,
+    placeholder,
+    referrerPolicy,
+    onDisplayed,
+  });
+  const { image, size, loading, failed, displayed, switching } = source;
   const zoom = useMediaZoom({
     ...size,
     disabled: loading || failed,
@@ -71,7 +72,6 @@ export function ZoomImage({
     rest: fill ? "Fill" : "Fit",
     fitAtTop,
   });
-  const image = useRef<HTMLImageElement>(null);
   const touched = useRef(false);
   const lastTap = useRef<{ at: number; x: number; y: number } | null>(null);
   const pendingTap = useRef(0);
@@ -79,103 +79,7 @@ export function ZoomImage({
   useEffect(() => {
     clearTimeout(pendingTap.current);
     lastTap.current = null;
-    setSharpened(undefined);
   }, [mediaId]);
-
-  function dimensions(node: HTMLImageElement) {
-    const { naturalWidth: w, naturalHeight: h } = node;
-    // A copy stands in at its original's recorded size, so Actual Size and the percentage hold.
-    const scale =
-      original &&
-      node.getAttribute("src") !== original &&
-      width &&
-      height &&
-      Math.abs(width / height - w / h) < 0.01
-        ? Math.max(1, width / w)
-        : 1;
-    return { width: Math.round(w * scale), height: Math.round(h * scale) };
-  }
-  function show(node: HTMLImageElement, src: string) {
-    setSize(dimensions(node));
-    setDisplayed({ src, mediaId, alt });
-    setFailed(false);
-    setLoading(false);
-  }
-
-  useEffect(() => {
-    if (wanted === displayedSrc) {
-      if (displayed.mediaId !== mediaId) setDisplayed({ src: wanted, mediaId, alt });
-      setSwitching(false);
-      setVersionFailed(false);
-      if (zoom.picture.current?.querySelector("img")?.naturalWidth) setFailed(false);
-      return;
-    }
-    let current = true;
-    const replacement = new window.Image();
-    setSwitching(true);
-    setVersionFailed(false);
-    if (referrerPolicy) replacement.referrerPolicy = referrerPolicy;
-    replacement.src = wanted;
-    void replacement
-      .decode()
-      .then(() => {
-        if (current) show(replacement, wanted);
-      })
-      .catch(() => {
-        if (current) setVersionFailed(true);
-      })
-      .finally(() => {
-        if (current) setSwitching(false);
-      });
-    return () => {
-      current = false;
-    };
-  }, [wanted, displayedSrc, versionRetry, mediaId, referrerPolicy]);
-  // A picture already decoded (the viewer keeps its neighbours so) shows in the first frame.
-  useLayoutEffect(() => {
-    if (wanted === displayedSrc) return;
-    const ready = new window.Image();
-    if (referrerPolicy) ready.referrerPolicy = referrerPolicy;
-    ready.src = wanted;
-    if (ready.complete && ready.naturalWidth) show(ready, wanted);
-  }, [wanted, mediaId, referrerPolicy]);
-  useEffect(() => {
-    if (!loading && !failed && mediaId && displayed.mediaId === mediaId) onDisplayed?.();
-  }, [loading, failed, mediaId, displayed.mediaId, onDisplayed]);
-  // Sharpening is quiet: the copy stays in view until the original has decoded, and stays if it fails.
-  const sharpening = wanted !== src;
-  const waitingForVersion =
-    switching && !sharpening && (failed || loading || displayed.mediaId === mediaId);
-
-  function loaded(node: HTMLImageElement) {
-    setFailed(false);
-    if (loading) setSize(dimensions(node));
-    setLoading(false);
-  }
-  // A cached image shows in the first frame rather than after its load event.
-  useLayoutEffect(() => {
-    if (image.current?.complete && image.current.naturalWidth) loaded(image.current);
-  }, [displayedSrc]);
-  // The placeholder takes its own shape (the gallery has it decoded already), so a recorded size
-  // that differs from the picture never stretches it before the image loads.
-  useLayoutEffect(() => {
-    if (!loading || !placeholder) return;
-    const thumbnail = new window.Image();
-    const adopt = () => {
-      const { naturalWidth: w, naturalHeight: h } = thumbnail;
-      if (!w || !h || image.current?.naturalWidth) return;
-      if (width && height && Math.abs(width / height - w / h) < 0.01) return;
-      const scale = Math.max(width || 0, height || 0) / Math.max(w, h) || 1;
-      setSize({ width: Math.round(w * scale), height: Math.round(h * scale) });
-    };
-    thumbnail.onload = adopt;
-    thumbnail.src = placeholder;
-    if (thumbnail.complete) adopt();
-    return () => {
-      thumbnail.onload = null;
-    };
-  }, [loading, placeholder]);
-
   // The library owns all transforms; Studio only recognises clicks and Fit-only navigation, which
   // the viewer's strip follows.
   const input = useSwipe({
@@ -266,8 +170,7 @@ export function ZoomImage({
         onPinchStop={zoom.settle}
         onTransform={(ref, state) => {
           zoom.onTransform(ref, state);
-          const shown = image.current?.naturalWidth;
-          if (original && shown && state.scale * size.width > shown) setSharpened(original);
+          source.sharpen(state.scale);
         }}
       >
         <TransformComponent
@@ -304,7 +207,7 @@ export function ZoomImage({
           >
             <img
               ref={image}
-              src={displayedSrc}
+              src={displayed.src}
               alt={displayed.alt}
               referrerPolicy={referrerPolicy}
               draggable={false}
@@ -312,16 +215,13 @@ export function ZoomImage({
               width={size.width}
               height={size.height}
               style={{ visibility: loading ? "hidden" : undefined }}
-              onLoad={(event) => loaded(event.currentTarget)}
-              onError={() => {
-                setFailed(true);
-                setLoading(false);
-              }}
+              onLoad={(event) => source.loaded(event.currentTarget)}
+              onError={source.fail}
             />
           </button>
         </TransformComponent>
       </TransformWrapper>
-      {((loading && !placeholder) || waitingForVersion) && (
+      {((loading && !placeholder) || source.waitingForVersion) && (
         <Loader
           className={classes.loading}
           aria-label={switching ? "Loading Selected Version" : "Loading Image"}
@@ -332,7 +232,7 @@ export function ZoomImage({
           This image is unavailable.
         </Text>
       )}
-      {versionFailed && !switching && !sharpening && (
+      {source.versionFailed && !switching && !source.sharpening && (
         <Stack
           className={classes.loading}
           gap="xs"
@@ -342,11 +242,7 @@ export function ZoomImage({
           <Text size="sm" role="alert">
             This version couldn't be loaded.
           </Text>
-          <Button
-            size="compact-sm"
-            variant="default"
-            onClick={() => setVersionRetry((value) => value + 1)}
-          >
+          <Button size="compact-sm" variant="default" onClick={source.retry}>
             Retry Selected Version
           </Button>
         </Stack>

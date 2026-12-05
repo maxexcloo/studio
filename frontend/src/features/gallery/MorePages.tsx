@@ -3,20 +3,21 @@ import type { UseInfiniteQueryResult } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
- * Loads a neighbouring page as the listing's edge nears `root`'s view (the window's without one), keeping
- * the pages loaded. A page that fails stops the loading and offers Retry until `results`, the
- * listing's search and filters, changes. Nothing loads while `paused`.
+ * Loads the listing's next page as its edge nears `root`'s view (the window's without one), keeping
+ * the pages loaded; `above` the content, for a listing that pages upwards. A page that fails stops
+ * the loading and offers Retry until `results`, the listing's search and filters, changes. Nothing
+ * loads while `paused`.
  */
 export function MorePages({
   listing,
   results,
-  direction = "next",
+  above = false,
   root = null,
   paused = false,
 }: {
   listing: UseInfiniteQueryResult;
   results: string;
-  direction?: "next" | "previous";
+  above?: boolean;
   root?: Element | null;
   paused?: boolean;
 }) {
@@ -29,18 +30,19 @@ export function MorePages({
   }
   const [near, setNear] = useState(false);
   const { isFetching, dataUpdatedAt } = listing;
-  const previous = direction === "previous";
-  const pageMargin = root || previous ? 800 : 1600;
-  const hasPage = previous ? listing.hasPreviousPage : listing.hasNextPage;
-  const fetching = previous ? listing.isFetchingPreviousPage : listing.isFetchingNextPage;
-  const fetchError = previous ? listing.isFetchPreviousPageError : listing.isFetchNextPageError;
-  const fetchPage = previous ? listing.fetchPreviousPage : listing.fetchNextPage;
+  const pageMargin = root || above ? 800 : 1600;
+  const {
+    hasNextPage: hasPage,
+    isFetchingNextPage: fetching,
+    isFetchNextPageError: fetchError,
+  } = listing;
+  const { fetchNextPage } = listing;
   const more = useCallback(
     () =>
-      void fetchPage({ cancelRefetch: false }).then((result) =>
-        setFailed(previous ? result.isFetchPreviousPageError : result.isFetchNextPageError),
+      void fetchNextPage({ cancelRefetch: false }).then((result) =>
+        setFailed(result.isFetchNextPageError),
       ),
-    [fetchPage, previous],
+    [fetchNextPage],
   );
   useEffect(() => {
     const element = trigger.current;
@@ -60,7 +62,7 @@ export function MorePages({
     if (!near || !hasPage || isFetching || failed || fetchError || paused) return;
     // Prepending holds the current tile in place and moves the trigger away before the observer runs.
     if (
-      previous &&
+      above &&
       trigger.current &&
       trigger.current.getBoundingClientRect().bottom <
         (root?.getBoundingClientRect().top ?? 0) - pageMargin
@@ -77,7 +79,7 @@ export function MorePages({
     paused,
     dataUpdatedAt,
     pageMargin,
-    previous,
+    above,
     root,
   ]);
   if (!hasPage) return null;

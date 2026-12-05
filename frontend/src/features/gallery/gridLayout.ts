@@ -1,0 +1,174 @@
+// The gallery grid's geometry: a masonry of lanes with day sections, and the window of it in view.
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+
+/** What placing needs of an entry: its shape and, in date order, its day. */
+export interface Placeable {
+  width: number;
+  height: number;
+  day: string;
+}
+
+export interface GridSection {
+  day: string;
+  /** The section's first tile. */
+  first: number;
+  top: number;
+}
+
+/** Where each tile sits and each day starts, in the grid's own coordinates. */
+export interface GridLayout {
+  tiles: { top: number; left: number; height: number }[];
+  /** Each day's first tile and where its heading sits; one undated section when not by day. */
+  sections: GridSection[];
+  height: number;
+  tallest: number;
+}
+
+// A day heading's height, and the space above each day after the first.
+export const headingHeight = 36;
+const sectionSpace = 12;
+
+/**
+ * A masonry of `columns` lanes: each tile joins the shortest lane. Entries with a day start below
+ * the previous day's longest lane, under its heading.
+ */
+export function layOut(
+  entries: Placeable[],
+  columns: number,
+  cell: number,
+  gap: number,
+): GridLayout {
+  const layout: GridLayout = { tiles: [], sections: [], height: 0, tallest: 0 };
+  let lanes: number[] = [];
+  for (const entry of entries) {
+    const index = layout.tiles.length;
+    if (!index || entry.day !== layout.sections.at(-1)!.day) {
+      const top = index ? Math.max(...lanes) - gap + sectionSpace : 0;
+      layout.sections.push({ day: entry.day, first: index, top });
+      lanes = Array(columns).fill(top + (entry.day ? headingHeight : 0));
+    }
+    const lane = lanes.indexOf(Math.min(...lanes));
+    const height = (cell * (entry.height || 1024)) / (entry.width || 1024);
+    layout.tiles.push({ top: lanes[lane], left: lane * (cell + gap), height });
+    lanes[lane] += height + gap;
+    layout.tallest = Math.max(layout.tallest, height);
+  }
+  layout.height = layout.tiles.length ? Math.max(...lanes) - gap : 0;
+  return layout;
+}
+
+/** The first of `starts` at or below `top`; tile starts are ordered as each joins the shortest lane. */
+export function firstAt(starts: { top: number }[], top: number) {
+  let start = 0;
+  let end = starts.length;
+  while (start < end) {
+    const middle = (start + end) >>> 1;
+    if (starts[middle].top < top) start = middle + 1;
+    else end = middle;
+  }
+  return start;
+}
+
+/**
+ * The part of the grid within `overscan` screens of the viewport, in grid coordinates.
+ * Round to steps so scrolling renders only as tiles come and go.
+ */
+export function useWindowSpan(
+  host: RefObject<HTMLDivElement | null>,
+  height: number,
+  root: HTMLElement | null = null,
+  overscan = 1,
+  measure?: RefObject<(() => void) | null>,
+) {
+  const [span, setSpan] = useState({ top: 0, bottom: 0 });
+  const measured = useRef(span);
+  useLayoutEffect(() => {
+    const step = 200;
+    const scroller = root || window;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      if (!host.current) return;
+      const view = root ? root.clientHeight : window.innerHeight;
+      const offset =
+        (root?.getBoundingClientRect().top ?? 0) - host.current.getBoundingClientRect().top;
+      const top = Math.floor((offset - overscan * view) / step) * step;
+      const bottom = Math.ceil((offset + (1 + overscan) * view) / step) * step;
+      if (measured.current.top === top && measured.current.bottom === bottom) return;
+      measured.current = { top, bottom };
+      setSpan(measured.current);
+    };
+    const schedule = () => {
+      frame ||= window.requestAnimationFrame(update);
+    };
+    if (measure)
+      measure.current = () => {
+        window.cancelAnimationFrame(frame);
+        update();
+      };
+    update();
+    scroller.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      if (measure) measure.current = null;
+      window.cancelAnimationFrame(frame);
+      scroller.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, [host, height, root, overscan, measure]);
+  return span;
+}
+
+/**
+ * The rows near the view of `grid`, a CSS grid of `count` equal tiles scrolling in `root`: its
+ * columns and one row's height place every row unmeasured. Padding stands in for unrendered rows;
+ * WebKit's scroll anchoring would otherwise follow a tile as the rows swap and move the scroll
+ * position. Until a tile is measured, the first page shows.
+ */
+export function useGridRows(
+  grid: RefObject<HTMLDivElement | null>,
+  count: number,
+  root: HTMLElement | null,
+) {
+  const [rows, setRows] = useState({ columns: 1, pitch: 0 });
+  useLayoutEffect(() => {
+    const element = grid.current;
+    if (!element) return;
+    const measure = () => {
+      const style = getComputedStyle(element);
+      const columns = style.gridTemplateColumns.split(" ").length;
+      const tile = element.querySelector<HTMLElement>('[role="listitem"]');
+      const pitch = tile ? tile.offsetHeight + (parseFloat(style.rowGap) || 0) : 0;
+      setRows((last) =>
+        last.columns === columns && last.pitch === pitch ? last : { columns, pitch },
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [grid, root]);
+  const { columns, pitch } = rows;
+  const rowCount = Math.ceil(count / columns);
+  // Opening renders only the rows in view; the rows either side follow a frame later.
+  const [overscan, setOverscan] = useState(0);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setOverscan(1));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const span = useWindowSpan(grid, rowCount * pitch, root, overscan);
+  // Until a tile is measured, a few show to measure.
+  const first = pitch ? Math.max(0, Math.floor(span.top / pitch)) : 0;
+  const last = pitch ? Math.min(rowCount, Math.ceil(span.bottom / pitch)) : 12 / columns;
+  return {
+    columns,
+    pitch,
+    first,
+    last,
+    style: {
+      paddingTop: first * pitch,
+      paddingBottom: Math.max(0, rowCount - last) * pitch,
+      overflowAnchor: "none" as const,
+    },
+  };
+}

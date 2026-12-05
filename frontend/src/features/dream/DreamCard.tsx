@@ -16,6 +16,7 @@ import { type DeckCard, cardMembers, sideLabel } from "./deck";
 import { DeckMedia } from "./DeckMedia";
 import type { useDreamPlayback } from "./DreamVideo";
 import { dreamSource } from "./DreamWhy";
+import { resultHeading } from "./resultHeading";
 import { dreamShortcuts } from "./shortcuts";
 import type { useDreamCardMotion } from "./useDreamCardMotion";
 import { type DeckVerdict, memberName } from "./verdicts";
@@ -278,8 +279,10 @@ export function DreamCard({
         {current && showInfo ? (
           <div className={classes.info} role="group" aria-label="Result Header">
             <ViewerInfo
-              item={member}
-              variant={card.kind === "pair" ? card.labels?.[index] : undefined}
+              heading={resultHeading(
+                member,
+                card.kind === "pair" ? card.labels?.[index] : undefined,
+              )}
               wrap
               durationBadge
             />

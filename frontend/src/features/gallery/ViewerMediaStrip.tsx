@@ -7,13 +7,11 @@ import {
   useRef,
 } from "react";
 
-import type { MediaItem } from "../../../shared/media";
 import { easing } from "../../theme";
 import { useMotionDuration } from "../../ui/Appearance";
 import type { SwipeDirection, SwipeGesture } from "../../ui/useSwipe";
-import { videoDuration } from "./mediaLabels";
-import { mediaSource } from "./mediaSource";
 import { VideoDurationBadge } from "./VideoDurationBadge";
+import type { Picture } from "./ViewerPicture";
 
 import classes from "./MediaViewer.module.css";
 
@@ -217,16 +215,15 @@ export function useStrip(
   return { ref, gesture, arrived, settling };
 }
 
-/** A neighbour waiting beside the current media: its display copy, or a video's still. */
-export function Neighbour({ item, side }: { item?: MediaItem; side: "previous" | "next" }) {
+/** A neighbour waiting beside the current media: its picture, or a video's still. */
+export function Neighbour({ item, side }: { item?: Picture; side: "previous" | "next" }) {
   if (!item?.url) return null;
-  const source = mediaSource(item);
   return (
     <NeighbourFrame
-      src={item.type === "video" ? source.thumbnailUrl : source.displayUrl}
-      width={source.width}
-      height={source.height}
-      duration={videoDuration(item)}
+      src={item.type === "video" ? item.thumbnailUrl : item.url}
+      width={item.width}
+      height={item.height}
+      duration={item.duration}
       side={side}
     />
   );

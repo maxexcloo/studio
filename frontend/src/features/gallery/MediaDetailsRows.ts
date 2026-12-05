@@ -1,0 +1,123 @@
+// What Details shows of an item's run, and Copy Details copies as text: its settings by their
+// Radiance names, LoRAs, references and timing.
+import type { JSONValue, StoreMedia } from "studio-web/types";
+
+import { formatDateTime } from "../../ui/dates";
+import { object, type Profile } from "../generation/composer/models";
+import { durationLabel } from "./ViewerPicture";
+
+type Params = Record<string, JSONValue>;
+export const paramsOf = (item: StoreMedia): Params => object(item.params);
+
+/** Generation settings worth showing, by their Radiance names. */
+const settings: [string, string][] = [
+  ["guidance_scale", "Guidance"],
+  ["num_inference_steps", "Steps"],
+  ["quality", "Quality"],
+  ["sampler", "Sampler"],
+  ["seed", "Seed"],
+  ["size", "Size"],
+];
+
+export type LoraUse = { name: string; strength: string };
+
+/** "detail:0.8" or { name, strength }. */
+export function lorasOf(params: Params): LoraUse[] {
+  return (Array.isArray(params.loras) ? params.loras : []).flatMap((each) => {
+    if (typeof each === "string") {
+      const at = each.lastIndexOf(":");
+      return at > 0
+        ? [{ name: each.slice(0, at), strength: each.slice(at + 1) }]
+        : [{ name: each, strength: "1" }];
+    }
+    const lora = object(each);
+    return typeof lora.name === "string"
+      ? [{ name: lora.name, strength: String(lora.strength ?? 1) }]
+      : [];
+  });
+}
+
+/** The gallery items a run took as references, with a video's role for each. */
+export function referencesOf(params: Params): { id: number; role: string }[] {
+  return (Array.isArray(params.referenceIds) ? params.referenceIds : []).flatMap((each) => {
+    if (typeof each === "number") return [{ id: each, role: "Reference" }];
+    const { id, role } = object(each);
+    const name = role === "start" ? "Start Frame" : role === "end" ? "End Frame" : "Reference";
+    return typeof id === "number" ? [{ id, role: name }] : [];
+  });
+}
+
+/** "4.2 s" or "1 min 5 s" */
+function elapsed(ms: number) {
+  const seconds = Math.max(0, Math.round(ms / 100) / 10);
+  if (seconds < 60) return `${seconds} s`;
+  const whole = Math.round(seconds);
+  return `${Math.floor(whole / 60)} min ${whole % 60} s`;
+}
+
+/** The model's Library name, else its ID. */
+export const modelName = (item: StoreMedia, profiles: Profile[]) =>
+  profiles.find((profile) => profile.id === item.model)?.name ?? item.model;
+
+/** "Krea 2 · 30 Steps · 1024 × 1536 · 0:05", under the viewer's title. */
+export function metaLine(item: StoreMedia, profiles: Profile[]) {
+  const steps = Number(paramsOf(item).num_inference_steps);
+  return [
+    modelName(item, profiles),
+    steps > 0 ? `${steps} Steps` : "",
+    item.width && item.height ? `${item.width} × ${item.height}` : "",
+    item.kind === "video" && item.duration ? durationLabel(item.duration) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export const settingRows = (item: StoreMedia): [string, string][] => {
+  const params = paramsOf(item);
+  return settings.map(([key, label]) => [label, params[key] == null ? "" : String(params[key])]);
+};
+
+export const outputRows = (item: StoreMedia): [string, string][] => [
+  ["Dimensions", item.width && item.height ? `${item.width} × ${item.height}` : ""],
+  ["Length", item.kind === "video" && item.duration ? durationLabel(item.duration) : ""],
+  ["Type", item.mime],
+  ["Made", formatDateTime(item.createdAt)],
+];
+
+/** How long the run waited, then ran on its worker. */
+export function timingRows({ timing }: StoreMedia): [string, string][] {
+  if (!timing) return [];
+  return [
+    ["Queue Wait", timing.startedAt ? elapsed(timing.startedAt - timing.queuedAt) : ""],
+    ["Run Time", elapsed(timing.finishedAt - (timing.startedAt ?? timing.queuedAt))],
+  ];
+}
+
+/** Every Details value as "Label: value" lines, empty ones left out. */
+export function detailText(item: StoreMedia, profiles: Profile[]) {
+  const params = paramsOf(item);
+  const rows: [string, string][] = [
+    ["Title", item.title],
+    ["Prompt", item.prompt],
+    ["Negative Prompt", typeof params.negative_prompt === "string" ? params.negative_prompt : ""],
+    ["Caption", item.caption],
+    ["Tags", (item.tags ?? []).join(", ")],
+    ["Notes", item.notes],
+    ["Model", modelName(item, profiles)],
+    ["Fallback", item.fallback ?? ""],
+    [
+      "LoRAs",
+      lorasOf(params)
+        .map((lora) => `${lora.name} ${lora.strength}`)
+        .join(", "),
+    ],
+    ...settingRows(item),
+    ...outputRows(item),
+    ...timingRows(item),
+    ["Made From", item.parentId ? String(item.parentId) : ""],
+  ];
+  return rows
+    .filter(([, value]) => value)
+    .map(([label, value]) => `${label}: ${value}`)
+    .join("\n");
+}

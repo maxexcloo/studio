@@ -3,10 +3,6 @@ import { useHotkeys } from "@mantine/hooks";
 import { Search } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import type { GalleryFilterValues } from "../../../shared/gallery-filters";
-import { type GallerySort, gallerySortGroups } from "../../../shared/gallery-sort";
-import type { MediaKind } from "../../../shared/media";
-import { plural } from "../../../shared/plural";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { FilterButton } from "../../ui/FilterButton";
 import { icons } from "../../ui/icons";
@@ -15,87 +11,55 @@ import { SearchInput } from "../../ui/SearchInput";
 import { SortMenu } from "../../ui/SortMenu";
 import { usePhone } from "../../ui/usePhone";
 import { iconChipProps } from "../generation/chip";
-import {
-  type FilterChip,
-  FilterChips,
-  GalleryFilterPanel,
-  emptyGalleryFilters,
-  useActiveFilters,
-} from "./GalleryFilters";
+import { type FilterChip, FilterChips } from "./GalleryFilters";
+import { type Sort, sortGroups } from "./galleryState";
 import { useGalleryColumns } from "./useGalleryLayout";
 import { ZoomSlider } from "./ZoomSlider";
 
 import classes from "./GalleryFilters.module.css";
 
+/** The gallery's toolbar: view, search, Filter with its chips, count, Sort, tile size and actions. */
 export function GalleryMediaToolbar({
-  kind,
   query,
   onQueryChange,
-  value,
-  onChange,
   sort,
   onSortChange,
-  extraChips,
-  chipTools,
-  toggles,
+  chips,
+  onClear,
+  panel,
   view,
   count,
   actions,
 }: {
-  kind: MediaKind;
   query: string;
   onQueryChange: (value: string) => void;
-  value: GalleryFilterValues;
-  onChange: (value: GalleryFilterValues) => void;
-  sort: GallerySort;
-  onSortChange: (sort: GallerySort) => void;
-  extraChips: FilterChip[];
-  chipTools?: ReactNode;
-  toggles: ReactNode;
+  /** No sort while Similar ranks the gallery. */
+  sort?: Sort;
+  onSortChange: (sort: Sort) => void;
+  chips: FilterChip[];
+  onClear: () => void;
+  panel: ReactNode;
   view: ReactNode;
-  count?: number;
+  count?: string;
   actions: ReactNode;
 }) {
-  const chips = useActiveFilters({ kind, value, onChange }, extraChips);
   return (
     <GalleryToolbar
       view={view}
       query={query}
       onQueryChange={onQueryChange}
-      results={count ? plural(count, kind === "video" ? "Video" : "Image") : undefined}
-      sort={{
-        label: "Sort Gallery",
-        groups: gallerySortGroups,
-        value: sort,
-        onChange: onSortChange,
-      }}
+      results={count}
+      sort={
+        sort && { label: "Sort Gallery", groups: sortGroups, value: sort, onChange: onSortChange }
+      }
       tileSize
       actions={actions}
-      filters={{
-        label: "Gallery Filters",
-        chips,
-        tools: chipTools,
-        clear: () => {
-          onChange({ ...emptyGalleryFilters, uploads: value.uploads });
-          for (const chip of extraChips) chip.remove();
-        },
-        panel: (
-          <GalleryFilterPanel
-            kind={kind}
-            value={value}
-            onChange={onChange}
-            toggles={toggles}
-            viewed
-            comparison
-            rating
-          />
-        ),
-      }}
+      filters={{ label: "Gallery Filters", chips, clear: onClear, panel }}
     />
   );
 }
 
-export function GalleryToolbar<Sort extends string>({
+export function GalleryToolbar<Order extends string>({
   query,
   onQueryChange,
   searchLabel = "Search Gallery",
@@ -110,11 +74,11 @@ export function GalleryToolbar<Sort extends string>({
   query: string;
   onQueryChange: (value: string) => void;
   searchLabel?: string;
-  sort: {
+  sort?: {
     label: string;
-    groups: readonly Partial<Record<Sort, string>>[];
-    value: Sort;
-    onChange: (value: Sort) => void;
+    groups: readonly Partial<Record<Order, string>>[];
+    value: Order;
+    onChange: (value: Order) => void;
   };
   filters?: {
     label: string;
@@ -270,17 +234,19 @@ export function GalleryToolbar<Sort extends string>({
       )}
       {/* Desktop chips fill the row's free width; either way the actions end the row. */}
       {(!phone && filterChips) || <div className={classes.chips} />}
-      <SortMenu
-        {...sort}
-        withinPortal
-        trigger={
-          phone ? (
-            <Button {...iconChipProps} aria-label={sort.label}>
-              <icons.sort size={16} />
-            </Button>
-          ) : undefined
-        }
-      />
+      {sort && (
+        <SortMenu
+          {...sort}
+          withinPortal
+          trigger={
+            phone ? (
+              <Button {...iconChipProps} aria-label={sort.label}>
+                <icons.sort size={16} />
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
       {tileSize && !phone && <GalleryZoomSlider />}
       {actions}
     </Group>

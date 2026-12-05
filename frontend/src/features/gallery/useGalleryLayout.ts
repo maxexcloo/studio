@@ -1,13 +1,11 @@
 import { useMantineTheme } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import type { MediaItem } from "../../../shared/media";
 import { easing } from "../../theme";
 import { useMotionDuration } from "../../ui/Appearance";
 import { usePhone, useSideways } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
-import type { GallerySelection } from "./useGallerySelection";
 
 /** The point a zoom holds still: the tile under it and where on that tile it fell. */
 interface ZoomAnchor {
@@ -234,95 +232,4 @@ export function useScrollAnchor(
         : places.get(anchor)! - top + (prepended ? topOfGrid - before.top : 0);
     if (moved) window.scrollBy(0, moved);
   }, [places, key, host, leading]);
-}
-
-// A still press this long (ms) is a hold; moving further than this (px) is a scroll instead.
-const holdDelay = 400;
-const holdSlop = 10;
-
-/**
- * Phone hold-to-select over any tile with `data-media-id`. With `onMenu`, holding a single tile
- * outside a selection, or with no selection, opens its menu instead. `held` marks the tile whose
- * release must not also open it. A second finger, movement or a scroll cancels the hold. The
- * release is watched on the window, so it still ends the hold after virtualisation has removed the
- * tile it began on; it then cancels the click and mouse events, so a menu the hold opened doesn't
- * take them as outside presses. The result stays the same object, so memoised tiles skip scroll renders.
- */
-export function useHoldToSelect(
-  items: MediaItem[],
-  selection: GallerySelection | undefined,
-  onMenu?: (id: string) => void,
-) {
-  const phone = usePhone();
-  const held = useRef<string | null>(null);
-  const latest = useRef({ phone, selection, items, onMenu });
-  latest.current = { phone, selection, items, onMenu };
-  const press = useRef<(() => void) | null>(null);
-  useEffect(() => () => press.current?.(), []);
-  const onTouchStart = useCallback((event: React.TouchEvent) => {
-    press.current?.();
-    held.current = null;
-    const element = (event.target as Element).closest<HTMLElement>("[data-media-id]");
-    if (event.touches.length !== 1 || !element || !latest.current.phone) return;
-    const { clientX: x, clientY: y } = event.touches[0];
-    let fired = false;
-    const move = (event: TouchEvent) => {
-      const touch = event.touches[0];
-      if (!touch || Math.hypot(touch.clientX - x, touch.clientY - y) > holdSlop) stop();
-    };
-    const release = (event: TouchEvent) => {
-      if (fired && event.cancelable) event.preventDefault();
-      stop();
-    };
-    const listeners = [
-      ["touchmove", move, { capture: true, passive: true }],
-      ["touchend", release, { capture: true, passive: false }],
-      ["touchcancel", () => stop(), { capture: true, passive: true }],
-      ["scroll", () => stop(), { capture: true, passive: true }],
-    ] as const;
-    const hold = () => {
-      const { selection, items, onMenu } = latest.current;
-      if (onMenu && !selection?.selecting && !element.dataset.mediaGroup) {
-        held.current = element.dataset.holdId ?? element.dataset.mediaId!;
-        onMenu(held.current);
-        return;
-      }
-      if (!selection) return;
-      const ids = element.dataset.mediaGroup?.split(" ") || [element.dataset.mediaId];
-      const group = items.filter((item) => ids.includes(item.id));
-      if (!group.length) return;
-      held.current = element.dataset.mediaId!;
-      if (!selection.selecting) selection.start();
-      selection.toggle(group);
-    };
-    const timer = window.setTimeout(() => {
-      fired = true;
-      // Until the finger lifts, the system's text selection takes nothing (MediaTile.module.css).
-      document.documentElement.dataset.holding = "";
-      hold();
-    }, holdDelay);
-    function stop() {
-      window.clearTimeout(timer);
-      delete document.documentElement.dataset.holding;
-      for (const [type, listener, options] of listeners)
-        window.removeEventListener(type, listener as EventListener, options);
-      press.current = null;
-    }
-    for (const [type, listener, options] of listeners)
-      window.addEventListener(type, listener as EventListener, options);
-    press.current = stop;
-  }, []);
-  return useMemo(
-    () => ({
-      handlers: { onTouchStart },
-      held,
-      /** True, once, for the click that ends a hold on `id`. */
-      consumeHold(id: string) {
-        if (held.current !== id) return false;
-        held.current = null;
-        return true;
-      },
-    }),
-    [onTouchStart],
-  );
 }

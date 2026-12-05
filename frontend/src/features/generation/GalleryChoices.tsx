@@ -23,7 +23,7 @@ import {
   emptyGalleryFilters,
   useActiveFilters,
 } from "../gallery/GalleryFilters";
-import { useGridRows } from "../gallery/MediaGrid";
+import { useGridRows } from "../gallery/gridLayout";
 import { mediaTitle, videoDuration } from "../gallery/mediaLabels";
 import { useMediaPreview } from "../gallery/MediaPreview";
 import { MorePages } from "../gallery/MorePages";

@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { StoreMedia } from "../api/types.gen.ts";
-import { favouriteVerdict, restoreMutation, trashMutation, verdictMutation } from "./mutations.ts";
+import { marksMutation, restoreMutation, trashMutation, verdictMutation } from "./mutations.ts";
 import { queries, type MediaFilter } from "./queries.ts";
 
 /** `enabled: false` holds the list, such as while another view is shown. */
@@ -18,11 +18,16 @@ export function useVerdict() {
   return useMutation(verdictMutation(useQueryClient()));
 }
 
+export function useMarks() {
+  return useMutation(marksMutation(useQueryClient()));
+}
+
 export function useFavourite() {
-  const verdict = useVerdict();
+  const marks = useMarks();
   return {
-    ...verdict,
-    toggle: (item: StoreMedia) => verdict.mutate({ id: item.id, verdict: favouriteVerdict(item) }),
+    ...marks,
+    toggle: (item: StoreMedia) =>
+      marks.mutate({ id: item.id, marks: { favourite: !item.favourite } }),
   };
 }
 

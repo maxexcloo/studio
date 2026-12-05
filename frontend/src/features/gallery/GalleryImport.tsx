@@ -1,7 +1,7 @@
 import { Alert, Button, Menu, Stack, Text, TextInput } from "@mantine/core";
 import { useFileDialog } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Suspense, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { api } from "studio-web";
@@ -9,20 +9,19 @@ import { api } from "studio-web";
 import { mediaMimes } from "../../../shared/media";
 import { plural } from "../../../shared/plural";
 import { redlibPagePath } from "../../../shared/redlib";
-import { api as legacyApi, failure, post } from "../../api";
 import { menuWidth } from "../../theme";
 import { ActionMenuItems } from "../../ui/ActionBar";
 import { canReadClipboard, readClipboard } from "../../ui/clipboard";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
 import { lazyLoaded } from "../../ui/lazyLoaded";
+import { failure } from "../../ui/notify";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount } from "../auth/AccountGate";
 import { useCivitaiLink } from "../civitai/useCivitaiLink";
 import { chipProps } from "../generation/chip";
-import { galleryKey } from "./queries";
 
 const [GalleryRedlib] = lazyLoaded(() =>
   import("./GalleryRedlib").then((module) => module.GalleryRedlib),
@@ -57,43 +56,17 @@ async function entryFiles(entry: FileSystemEntry): Promise<File[]> {
 }
 
 /**
- * Uploads each supported image and video in turn, reporting failures or skipped files, and
- * imports links (`/api/gallery/import/link`). `onUploaded`
- * hears when at least one upload arrived.
+ * Uploads each supported image and video in turn to the account's Uploads, reporting failures or
+ * skipped files, and imports links. `onUploaded` hears when at least one arrived; the gallery
+ * shows it through its event.
  */
 export function useGalleryUpload(onUploaded: () => void) {
-  const client = useQueryClient();
   const [uploading, setUploading] = useState(false);
-  const added = () => {
-    void client.invalidateQueries({ queryKey: galleryKey });
-    onUploaded();
-  };
-  // A Civitai or Hugging Face link becomes a Library import; anything else, uploads.
   const link = useMutation({
     meta: { inlineError: true },
     mutationFn: (url: string) =>
-      post<{
-        import?: { title?: string; state: string };
-        imported?: number;
-        setId?: string;
-        failed?: { image: number; error: string }[];
-      }>("/api/gallery/import/link", { url: url.trim() }),
-    onSuccess: (result) => {
-      if (result.import) {
-        if (result.import.state === "failed")
-          failure("The import failed. Library › Imports says why.");
-        else
-          notifications.show({
-            message: `${result.import.title || "The link"} is in Library › Imports.`,
-          });
-        return;
-      }
-      added();
-      if (result.failed?.length)
-        failure(
-          `${plural(result.imported || 0, "image")} added to Uploads. ${result.failed.map((entry) => `Image ${entry.image}: ${entry.error}`).join(" ")}`,
-        );
-    },
+      api.request("POST /api/media/import/url", { body: { url: url.trim() } }),
+    onSuccess: onUploaded,
   });
   async function upload(files: File[]) {
     const chosen = files.filter((file) => mediaMimes.includes(file.type));
@@ -106,9 +79,14 @@ export function useGalleryUpload(onUploaded: () => void) {
     const failed: string[] = [];
     for (const file of chosen) {
       const form = new FormData();
-      form.append("image", file);
-      await legacyApi("/api/reference-assets/upload", { method: "POST", body: form }).catch(
-        (error: Error) => failed.push(`${file.webkitRelativePath || file.name}: ${error.message}`),
+      form.append("file", file, file.name);
+      const name = file.webkitRelativePath || file.name;
+      await api.request("POST /api/media/import", { body: form }).then(
+        (results) => {
+          const refused = results?.find((result) => result.error);
+          if (refused) failed.push(`${name}: ${refused.error}`);
+        },
+        (error: Error) => failed.push(`${name}: ${error.message}`),
       );
     }
     setUploading(false);
@@ -123,8 +101,7 @@ export function useGalleryUpload(onUploaded: () => void) {
     // The uploads show in the gallery; only what didn't arrive needs saying, with the first reason.
     if (failed.length) failure(`${summary} ${failed[0]}`);
     else if (skipped) notifications.show({ message: summary });
-    if (!uploaded) return;
-    added();
+    if (uploaded) onUploaded();
   }
   return { upload, uploading, link };
 }
@@ -285,8 +262,7 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
         >
           <Stack>
             <Text size="sm" c="dimmed">
-              Save an image, a video or a Reddit post to your private Uploads. Administrators can
-              also import Civitai and Hugging Face links into the Library.
+              Save an image or a video to your private Uploads.
             </Text>
             <TextInput
               aria-label="Link"

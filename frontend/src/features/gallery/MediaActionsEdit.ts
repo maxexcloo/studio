@@ -1,0 +1,167 @@
+// Edit: an image changes through a change template or the person's words on a model that edits,
+// or goes to the composer to edit there or as a reference. A video saves a frame, a reference or
+// a new version played back and forth, reversed, slowed or smoothed.
+import type { StoreMedia } from "studio-web/types";
+
+import type { Action } from "../../ui/ActionBar";
+import { icons } from "../../ui/icons";
+import { useFlash } from "../../ui/useFlash";
+import { assistMenu } from "../generation/composer/assistMenu";
+import { draftFor } from "../generation/composer/draft";
+import { itemDraft } from "../generation/openComposer";
+import { itemAction } from "./itemActions";
+import type { ItemContext } from "./MediaActionsContext";
+import { allows, useStyles } from "./MediaActionsWrites";
+
+const videoEdits = [
+  {
+    edit: "loop",
+    id: "back-and-forth",
+    label: "Back & Forth",
+    icon: icons.backAndForth,
+  },
+  { edit: "reverse", id: "reverse", label: "Reverse", icon: icons.reverse },
+  {
+    edit: "slow",
+    id: "slow-motion",
+    label: "Slow Motion",
+    icon: icons.slowMotion,
+  },
+  {
+    edit: "smooth",
+    id: "smooth-motion",
+    label: "Smooth Motion",
+    icon: icons.smoothMotion,
+  },
+];
+
+/** Reference in Composer: the image, or the frame a video shows, joins the image draft. */
+function referenceAction(item: StoreMedia, context: ItemContext): Action {
+  const { reference } = context.writes;
+  return {
+    id: "use-reference",
+    label: "Reference in Composer",
+    icon: icons.reference,
+    disabled: reference.isPending,
+    onClick: () =>
+      reference.mutate(
+        { item, ...(item.kind === "video" && { at: context.playback() }) },
+        {
+          onSuccess: (asset) => {
+            const draft = draftFor("image");
+            context.stage({
+              ...draft,
+              references: [...draft.references, { id: asset.id, role: "reference" }],
+            });
+          },
+        },
+      ),
+  };
+}
+
+export function useEditAction(item: StoreMedia, context: ItemContext): Action {
+  const { access, dialogs, profiles, queued, writer, writes, writing } = context;
+  const templates = useStyles("change", access.library && writing && item.kind === "image");
+  const [saved, flash] = useFlash<string>();
+  if (item.kind === "video") {
+    const { keepFrame, videoEdit } = writes;
+    return itemAction("edit", {
+      loading: videoEdit.isPending || keepFrame.isPending,
+      menu: [
+        [
+          {
+            id: "save-frame",
+            label: saved === `${item.id}:frame` ? "Saved as Image" : "Save Frame as Image",
+            icon: icons.saveFrame,
+            disabled: keepFrame.isPending,
+            keepOpen: true,
+            onClick: () =>
+              keepFrame.mutate(
+                { at: context.playback(), item },
+                { onSuccess: () => flash(`${item.id}:frame`) },
+              ),
+          },
+          referenceAction(item, context),
+        ],
+        videoEdits.map(({ edit, id, label, icon }) => ({
+          id,
+          label: saved === `${item.id}:${edit}` ? "Saved as New Version" : label,
+          icon,
+          disabled: videoEdit.isPending,
+          keepOpen: true,
+          onClick: () =>
+            videoEdit.mutate({ edit, item }, { onSuccess: () => flash(`${item.id}:${edit}`) }),
+        })),
+      ],
+    });
+  }
+  // The image's own model when it edits, else the first that does.
+  const editors = profiles.filter((profile) => profile.kind === "image" && profile.references);
+  const editor = editors.find((profile) => profile.id === item.model) ?? editors[0];
+  const busy = writes.edit.isPending;
+  const edit = (change: { change?: string; template?: string }) =>
+    writes.edit.mutate(
+      {
+        generationModel: editor!.id,
+        id: item.id,
+        mode: "edit",
+        model: writer,
+        ...change,
+      },
+      { onSuccess: ({ jobs }) => queued(jobs) },
+    );
+  const last: Action[] = [
+    {
+      id: "edit-image",
+      label: "Edit in Composer",
+      icon: icons.edit,
+      disabled: !editor,
+      onClick: () =>
+        context.stage(
+          itemDraft(item, {
+            model: editor!.id,
+            ...(editor!.id !== item.model && { settings: {}, loras: [] }),
+            references: [{ id: item.id, role: "reference" }],
+          }),
+        ),
+    },
+    referenceAction(item, context),
+  ];
+  return itemAction("edit", {
+    disabled: !editor,
+    loading: busy,
+    menu: writing
+      ? assistMenu({
+          templates: templates
+            .filter((style) => allows(style, "edit"))
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map((style) => ({
+              id: `change:${style.id}`,
+              label: style.name,
+              description: style.description,
+              disabled: busy,
+              onClick: () => edit({ template: style.id }),
+            })),
+          custom: [
+            {
+              id: "edit-custom",
+              label: "Ask for a Change…",
+              icon: icons.custom,
+              disabled: busy,
+              onClick: () =>
+                dialogs.open({
+                  kind: "text",
+                  request: {
+                    title: "Ask for a Change",
+                    action: "Edit",
+                    label: "Change",
+                    send: (change) => edit({ change }),
+                  },
+                }),
+            },
+          ],
+          others: [last],
+        })
+      : [last],
+  });
+}

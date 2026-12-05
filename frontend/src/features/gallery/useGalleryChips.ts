@@ -1,0 +1,76 @@
+import { useQuery } from "@tanstack/react-query";
+import { queries } from "studio-web";
+
+import { formatDate } from "../../ui/dates";
+import { useAccount } from "../auth/AccountGate";
+import { useFilterChips } from "./FilterPanel";
+import { useFacets } from "./galleryData";
+import type { FilterChip } from "./GalleryFilters";
+import { type Strictness, emptyFilters } from "./galleryState";
+import { itemTitle } from "./itemLabels";
+import { similarChipLabels, similarStrictnessOptions } from "./similarStrictness";
+import type { GalleryChoiceState } from "./useGalleryChoice";
+import type { GalleryListing } from "./useGalleryListing";
+
+/**
+ * The toolbar's chips: each filter value, then Similar with its strictness, a set or collection
+ * shown alone and the date jump; and Clear, which keeps the view, search and order.
+ */
+export function useGalleryChips(
+  gallery: GalleryChoiceState,
+  listing: GalleryListing,
+  facetsWanted: boolean,
+) {
+  const { choice, setFilters, setStrictness, setTransient } = gallery;
+  const { transient } = choice;
+  const compare = Boolean(useAccount().data?.enabledPlugins?.includes("compare"));
+  const facets = useFacets(listing.filter, facetsWanted);
+  const similarId = Number(transient.similar) || 0;
+  const source = useQuery({ ...queries.item(similarId), enabled: Boolean(similarId) }).data;
+  const collections = useQuery({
+    ...queries.collections(),
+    enabled: Boolean(transient.collection),
+  }).data;
+  const extra: FilterChip[] = [];
+  if (transient.similar)
+    extra.push({
+      key: "similar",
+      label: `${similarChipLabels[choice.strictness]} ${source ? itemTitle(source) : "Item"}`,
+      remove: () => setTransient({ similar: undefined }, true),
+      choice: {
+        label: "Strictness",
+        value: choice.strictness,
+        options: similarStrictnessOptions,
+        onChange: (value) => setStrictness(value as Strictness),
+      },
+    });
+  if (transient.set)
+    extra.push({
+      key: "set",
+      label: "This Set",
+      remove: () => setTransient({ set: undefined }, true),
+    });
+  if (transient.collection)
+    extra.push({
+      key: "collection",
+      label: collections?.find((each) => each.id === transient.collection)?.name ?? "Collection",
+      remove: () => setTransient({ collection: undefined }),
+    });
+  if (transient.until)
+    extra.push({
+      key: "until",
+      label: `Before ${formatDate(transient.until)}`,
+      remove: () => setTransient({ until: undefined }),
+    });
+  const chips = useFilterChips(choice.filters, setFilters, extra);
+  return {
+    chips,
+    labels: chips.map((chip) => chip.label),
+    clear: () => {
+      setFilters(emptyFilters);
+      setTransient({ collection: undefined, set: undefined, similar: undefined, until: undefined });
+    },
+    facets,
+    compare,
+  };
+}

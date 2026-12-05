@@ -1,0 +1,112 @@
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { type Ref, useState } from "react";
+import { type MediaFilter, queries } from "studio-web";
+
+import { ViewMenu } from "../../ui/ViewMenu";
+import { useAccount } from "../auth/AccountGate";
+import type { GalleryChoice, Kind, ShownChoice } from "./galleryState";
+import { useSavedViews } from "./SavedViews";
+import type { GalleryRouteView } from "./viewerLink";
+
+/** A built-in view, a saved one (`saved:` and its ID) or a collection (`collection:`). */
+export type GalleryView =
+  | "gallery"
+  | "trash"
+  | "uploads"
+  | Exclude<GalleryRouteView, "chats">
+  | `collection:${string}`
+  | `saved:${string}`;
+
+const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** How many items each built-in list holds, read once the menu opens. */
+function useCounts(kind: Kind, wanted: boolean) {
+  const lists: MediaFilter[] = [
+    { kind },
+    { kind, source: "upload" },
+    { kind, trash: "true" },
+    { kind, verdict: "neutral" },
+  ];
+  const counts = useQueries({
+    queries: lists.map((filter) => ({
+      ...queries.timeline({ ...filter, period: "month", timeZone }),
+      enabled: wanted,
+    })),
+  });
+  const [gallery, uploads, trash, review] = counts.map((count) =>
+    count.data?.reduce((sum, each) => sum + each.items, 0),
+  );
+  return { gallery, review, trash, uploads };
+}
+
+/**
+ * The gallery's view menu: Gallery, Uploads and Trash; Comparisons, Review and Sets; saved views
+ * and collections; with Save, Update, Rename and Delete for saved views.
+ */
+export function useGalleryViews({
+  choice,
+  route,
+  chipLabels,
+  selecting,
+  onChange,
+  ref,
+}: {
+  choice: GalleryChoice;
+  route: GalleryRouteView | undefined;
+  chipLabels: string[];
+  selecting: boolean;
+  onChange: (view: GalleryView, saved?: ShownChoice) => void;
+  ref: Ref<HTMLButtonElement>;
+}) {
+  const [wanted, setWanted] = useState(false);
+  const counts = useCounts(choice.kind, wanted);
+  const saved = useSavedViews(choice, chipLabels);
+  const collections = useQuery(queries.collections()).data ?? [];
+  const compare = Boolean(useAccount().data?.enabledPlugins?.includes("compare"));
+  const { transient } = choice;
+  const value: GalleryView =
+    route && route !== "chats"
+      ? route
+      : transient.collection
+        ? `collection:${transient.collection}`
+        : saved.current
+          ? `saved:${saved.current}`
+          : transient.trash
+            ? "trash"
+            : choice.uploads
+              ? "uploads"
+              : "gallery";
+  const menu = (
+    <ViewMenu<GalleryView>
+      label="Gallery View"
+      ref={ref}
+      onOpen={() => setWanted(true)}
+      value={value}
+      groups={[
+        [
+          { value: "gallery", label: "Gallery", count: counts.gallery },
+          { value: "uploads", label: "Uploads", count: counts.uploads },
+          { value: "trash", label: "Trash", count: counts.trash },
+        ],
+        [
+          ...(compare ? [{ value: "comparisons" as const, label: "Comparisons" }] : []),
+          { value: "review", label: "Review", disabled: selecting, count: counts.review },
+          { value: "sets", label: "Sets" },
+        ],
+        ...(saved.choices.length ? [saved.choices] : []),
+        ...(collections.length
+          ? [
+              collections.map((collection) => ({
+                value: `collection:${collection.id}` as const,
+                label: collection.name,
+                count: collection.count,
+              })),
+            ]
+          : []),
+      ]}
+      actions={route || transient.trash || transient.collection ? [] : saved.actions}
+      onChange={(next) => onChange(next, next.startsWith("saved:") ? saved.open(next) : undefined)}
+    />
+  );
+  return { menu, dialogs: saved.dialogs, value };
+}

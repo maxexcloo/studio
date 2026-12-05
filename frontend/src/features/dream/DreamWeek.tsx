@@ -8,7 +8,7 @@ import { DataTable } from "../../ui/DataTable";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
 import { SettingGroup } from "../../ui/SettingRows";
-import { MediaViewer } from "../gallery/lazyMedia";
+import { ViewerFrame } from "../gallery/lazyMedia";
 import { Thumbnail } from "./DiscardedDreams";
 import { weekQuery } from "./queries";
 
@@ -121,7 +121,7 @@ export function DreamWeek() {
         ))}
       </SettingGroup>
       {current && (
-        <MediaViewer
+        <ViewerFrame
           item={current}
           items={top}
           navigate={(item) => setViewing(item.id)}

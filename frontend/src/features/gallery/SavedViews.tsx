@@ -1,82 +1,77 @@
 import { Button, Modal, Stack, TextInput } from "@mantine/core";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { api, queries } from "studio-web";
+import type { StoreGalleryFilterInput, StoreView } from "studio-web/types";
 
-import type { GalleryFilterValues, SavedGalleryView } from "../../../shared/gallery-filters";
-import { gallerySortLabels } from "../../../shared/gallery-sort";
-import type { MediaKind } from "../../../shared/media";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { closeWhenTop } from "../../ui/popupClicks";
-import { preferencesQuery, useSavePreferences } from "../settings/accountPreferences";
-import { emptyGalleryFilters, useActiveFilters } from "./GalleryFilters";
-import { galleryListingCountQuery } from "./queries";
+import { type GalleryChoice, choiceOf, filtered, sortLabels, storedFilter } from "./galleryState";
 
-/** What the gallery shows now, as a saved view holds it. */
-type Shown = Pick<SavedGalleryView, "search" | "sort"> & { filters: GalleryFilterValues };
-
-/** Filters in one shape, so a view saved before a filter existed still matches. */
-const filtersOf = (filters: Partial<GalleryFilterValues>): GalleryFilterValues =>
-  Object.fromEntries(
-    Object.entries(emptyGalleryFilters).map(([key, value]) => [
-      key,
-      filters[key as keyof GalleryFilterValues] ?? value,
-    ]),
-  ) as unknown as GalleryFilterValues;
-const matches = (view: SavedGalleryView, shown: Shown) =>
-  view.search === shown.search &&
-  view.sort === shown.sort &&
-  JSON.stringify(filtersOf(view.filters)) === JSON.stringify(filtersOf(shown.filters));
+const stored = (view: StoreView) => (view.filters ?? {}) as StoreGalleryFilterInput;
+const same = (a: StoreGalleryFilterInput, b: StoreGalleryFilterInput) =>
+  JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 
 /**
- * The gallery's saved views, kept with the account's preferences so they follow it: the view menu's
- * choices with their counts once `counted`, the one showing now, and its Save, Update, Rename and
- * Delete actions with their dialogs.
+ * The gallery's saved views, which follow the account: the view menu's choices with their counts,
+ * the one showing now, and Save, Update, Rename and Delete with their dialogs. A view keeps its
+ * output, so each gallery lists its own.
  */
-export function useSavedViews(kind: MediaKind, shown: Shown, counted: boolean) {
-  const views = useQuery(preferencesQuery).data?.preferences.galleryViews ?? [];
-  const save = useSavePreferences();
-  const saveViews = (galleryViews: SavedGalleryView[]) =>
-    save.mutate({ galleryViews, previousGalleryViews: views });
-  const counts = useQueries({
-    queries: views.map((view) => ({
-      ...galleryListingCountQuery({
-        search: view.search,
-        kind,
-        filters: filtersOf(view.filters),
-        sort: view.sort,
-      }),
-      enabled: counted,
-    })),
-  });
-  const current = views.find((view) => matches(view, shown));
+export function useSavedViews(choice: GalleryChoice, chipLabels: string[]) {
+  const all = useQuery(queries.views()).data ?? [];
+  const views = all.filter((view) => (stored(view).kind ?? choice.kind) === choice.kind);
+  const shown = storedFilter(choice);
+  const current = views.find((view) => same(stored(view), shown));
   // The view last opened, which Update overwrites once the gallery has moved away from it.
   const [openedId, setOpenedId] = useState<string>();
   const opened = views.find((view) => view.id === openedId);
-  const [naming, setNaming] = useState<"save" | "rename" | null>(null);
+  const [naming, setNaming] = useState<"rename" | "save" | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const chips = useActiveFilters({ kind, value: shown.filters, onChange: () => {} });
+  const save = useMutation({
+    meta: { inlineError: true },
+    mutationFn: ({
+      filters,
+      id,
+      name,
+    }: {
+      filters: StoreGalleryFilterInput;
+      id?: string;
+      name: string;
+    }) =>
+      id
+        ? api.request("PUT /api/gallery/views/{view}", {
+            body: { filters, name },
+            params: { view: id },
+          })
+        : api.request("POST /api/gallery/views", { body: { filters, name } }),
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) =>
+      api.request("DELETE /api/gallery/views/{view}", { params: { view: id } }),
+  });
+  const narrowed =
+    Boolean(choice.query) || choice.uploads || filtered(choice.filters) || choice.sort !== "newest";
   // "Kromafine · Liked · Past Week": the search, then what the toolbar shows as on.
   const suggested = [
-    shown.search,
-    shown.filters.uploads && "Uploads",
-    shown.filters.rating === "liked" && "Liked",
-    ...chips.map((chip) => chip.label),
-    shown.sort !== "newest" && gallerySortLabels[shown.sort],
+    choice.query,
+    choice.uploads && "Uploads",
+    ...chipLabels,
+    choice.sort !== "newest" && sortLabels[choice.sort],
   ]
     .filter(Boolean)
     .join(" · ");
   return {
     current: current?.id,
-    choices: views.map((view, index) => ({
+    choices: views.map((view) => ({
       value: `saved:${view.id}` as const,
       label: view.name,
-      count: counts[index]?.data,
+      count: view.count,
     })),
-    /** Opens the saved view the menu value names, returning it, or leaves saved views. */
+    /** The saved view a menu value names, as gallery choices, remembering it for Update. */
     open: (value: string) => {
-      const view = views.find((view) => `saved:${view.id}` === value);
+      const view = views.find((each) => `saved:${each.id}` === value);
       setOpenedId(view?.id);
-      return view;
+      return view && choiceOf(stored(view));
     },
     actions: current
       ? [
@@ -88,19 +83,12 @@ export function useSavedViews(kind: MediaKind, shown: Shown, counted: boolean) {
             ? [
                 {
                   label: `Update ${opened.name}`,
-                  disabled: !suggested,
-                  onClick: () =>
-                    saveViews(
-                      views.map((view) => (view.id === opened.id ? { ...view, ...shown } : view)),
-                    ),
+                  disabled: !narrowed || save.isPending,
+                  onClick: () => save.mutate({ filters: shown, id: opened.id, name: opened.name }),
                 },
               ]
             : []),
-          {
-            label: "Save View…",
-            disabled: !suggested,
-            onClick: () => setNaming("save"),
-          },
+          { label: "Save View…", disabled: !narrowed, onClick: () => setNaming("save") },
         ],
     dialogs: (
       <>
@@ -109,6 +97,8 @@ export function useSavedViews(kind: MediaKind, shown: Shown, counted: boolean) {
           opened={naming !== null}
           title={naming === "rename" ? "Rename View" : "Save View"}
           initial={naming === "rename" ? current?.name || "" : suggested}
+          pending={save.isPending}
+          error={save.error?.message}
           taken={(name) =>
             views.some(
               (view) =>
@@ -116,28 +106,35 @@ export function useSavedViews(kind: MediaKind, shown: Shown, counted: boolean) {
                 view.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
             )
           }
-          onSave={(name) => {
-            saveViews(
-              naming === "rename"
-                ? views.map((view) => (view.id === current?.id ? { ...view, name } : view))
-                : [...views, { id: crypto.randomUUID(), name, ...shown }],
-            );
+          onSave={(name) =>
+            save.mutate(
+              naming === "rename" && current
+                ? { filters: stored(current), id: current.id, name }
+                : { filters: shown, name },
+              {
+                onSuccess: (view) => {
+                  setNaming(null);
+                  setOpenedId(view.id);
+                },
+              },
+            )
+          }
+          onClose={() => {
             setNaming(null);
+            save.reset();
           }}
-          onClose={() => setNaming(null)}
         />
         <ConfirmDialog
           opened={deleting}
           title="Delete View"
           action="Delete"
-          pending={false}
-          onConfirm={() => {
-            saveViews(views.filter((view) => view.id !== current?.id));
-            setDeleting(false);
-          }}
+          pending={remove.isPending}
+          onConfirm={() =>
+            current && remove.mutate(current.id, { onSuccess: () => setDeleting(false) })
+          }
           onClose={() => setDeleting(false)}
         >
-          {`Delete ${current?.name}? The results it shows stay in the gallery.`}
+          {`Delete ${current?.name}? The items it shows stay in the gallery.`}
         </ConfirmDialog>
       </>
     ),
@@ -148,6 +145,8 @@ function NameDialog({
   opened,
   title,
   initial,
+  pending,
+  error,
   taken,
   onSave,
   onClose,
@@ -155,6 +154,8 @@ function NameDialog({
   opened: boolean;
   title: string;
   initial: string;
+  pending: boolean;
+  error?: string;
   taken: (name: string) => boolean;
   onSave: (name: string) => void;
   onClose: () => void;
@@ -164,7 +165,7 @@ function NameDialog({
   const trimmed = name.trim();
   const duplicate = Boolean(trimmed) && taken(trimmed);
   const submit = () => {
-    if (trimmed && !duplicate) onSave(trimmed);
+    if (trimmed && !duplicate && !pending) onSave(trimmed);
   };
   return (
     <Modal id={id} opened={opened} onClose={closeWhenTop(id, onClose)} title={title}>
@@ -174,14 +175,14 @@ function NameDialog({
           data-autofocus
           maxLength={80}
           value={name}
-          error={duplicate && "A view has this name"}
+          error={(duplicate && "A view has this name") || error}
           onChange={(event) => setName(event.currentTarget.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.nativeEvent.isComposing) submit();
           }}
         />
-        <DialogFooter onCancel={onClose}>
-          <Button disabled={!trimmed || duplicate} onClick={submit}>
+        <DialogFooter onCancel={onClose} pending={pending}>
+          <Button disabled={!trimmed || duplicate || pending} onClick={submit}>
             Save
           </Button>
         </DialogFooter>

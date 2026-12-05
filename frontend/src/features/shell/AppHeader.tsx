@@ -12,8 +12,6 @@ import { useId, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { dreamQueries } from "studio-web";
 
-import type { GallerySort } from "../../../shared/gallery-sort";
-import type { MediaKind } from "../../../shared/media";
 import { useAppearance } from "../../ui/Appearance";
 import { AppearanceMenu } from "../../ui/AppearanceMenu";
 import { icons } from "../../ui/icons";
@@ -21,16 +19,9 @@ import { scrollToTop } from "../../ui/scrollTop";
 import { StudioLogo } from "../../ui/StudioLogo";
 import { usePhone } from "../../ui/usePhone";
 import { usePlugin } from "../auth/AccountGate";
-import { useRemembered } from "../auth/useRemembered";
 import { dreamQuery } from "../dream/queries";
-import { prefetchGalleryHome } from "../gallery/queries";
-import {
-  type GalleryState,
-  galleryKind,
-  galleryRouteView,
-  galleryViewPath,
-  isCollectionView,
-} from "../gallery/viewerLink";
+import type { Transient } from "../gallery/galleryState";
+import { galleryKind, galleryRouteView, galleryViewPath } from "../gallery/viewerLink";
 import { HeaderOptions } from "./HeaderOptions";
 import { StatusAction } from "./ServiceStatus";
 
@@ -44,16 +35,12 @@ const modes = [
 function ModeSwitcher({ mode }: { mode: string }) {
   const phone = usePhone();
   const location = useLocation();
-  const { chat, collection, collectionFilters, turn, show, set } =
-    (location.state as GalleryState | null) || {};
-  const linkedGallery =
-    galleryKind(location.pathname) && (chat || set)
-      ? { chat, collection, collectionFilters, turn, show, set }
-      : undefined;
+  // A set shown alone stays shown as the other output.
+  const { set } = (location.state as Transient | null) || {};
+  const linkedGallery = galleryKind(location.pathname) && set ? { set } : undefined;
   const view = galleryRouteView(location.pathname);
   const comparing = mode.startsWith("/compare/");
-  const browsingCollections = isCollectionView(view);
-  const [sort] = useRemembered<GallerySort>("gallery-sort", "newest");
+  const browsingSets = view === "sets";
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const [selected, setSelected] = useState<HTMLElement | null>(null);
   const dream = usePlugin("dream");
@@ -66,11 +53,8 @@ function ModeSwitcher({ mode }: { mode: string }) {
     }).data || 0;
   const unseenId = useId();
   const client = useQueryClient();
-  // The destination starts loading as the pointer or focus reaches its tab.
-  const prefetch = (kind?: MediaKind) =>
-    kind
-      ? prefetchGalleryHome(client, kind, sort, linkedGallery)
-      : void client.prefetchQuery(dreamQuery);
+  // Dream starts loading as the pointer or focus reaches its tab.
+  const prefetch = () => void client.prefetchQuery(dreamQuery);
   return (
     <Group
       ref={setRoot}
@@ -87,7 +71,7 @@ function ModeSwitcher({ mode }: { mode: string }) {
           const kind = galleryKind(item.to);
           const active = mode.startsWith(item.to) || (comparing && kind === "image");
           const count = item.to === "/dream" ? unseen : 0;
-          const warm = active || browsingCollections ? undefined : () => prefetch(kind);
+          const warm = active || kind ? undefined : prefetch;
           return (
             <Tooltip key={item.to} label={item.label} disabled={!phone}>
               <Indicator
@@ -107,9 +91,9 @@ function ModeSwitcher({ mode }: { mode: string }) {
                 <Button
                   aria-describedby={count ? unseenId : undefined}
                   component={Link}
-                  to={kind && browsingCollections ? galleryViewPath(kind, view) : item.to}
-                  replace={!!kind && ((!!collection && !active) || (browsingCollections && active))}
-                  state={kind ? { ...linkedGallery, home: !active && !collection } : undefined}
+                  to={kind && browsingSets ? galleryViewPath(kind, "sets") : item.to}
+                  replace={Boolean(kind && browsingSets && active)}
+                  state={kind ? { ...linkedGallery, home: !active } : undefined}
                   aria-label={item.label}
                   aria-current={active ? "page" : undefined}
                   onPointerEnter={warm}

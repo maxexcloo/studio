@@ -188,7 +188,19 @@ test("events during a fetch refetch once after that fetch settles", async () => 
   await fetching;
   await Promise.resolve();
   expect(client.getQueryState(keys.media({}))?.isInvalidated).toBe(true);
-  expect(refetch).toHaveBeenCalledTimes(1);
+  const listRefetches = refetch.mock.calls.filter(
+    ([filters]) => filters?.queryKey?.[0] === "media",
+  );
+  expect(listRefetches).toHaveLength(1);
+});
+
+test("media changes refresh gallery facets and timelines", () => {
+  const client = new QueryClient();
+  client.setQueryData(keys.facets({}), { aspects: [] });
+  client.setQueryData(keys.timeline({ period: "month" }), []);
+  send(client, { payload: media(5, { favourite: true }), type: "media.marked" });
+  expect(client.getQueryState(keys.facets({}))?.isInvalidated).toBe(true);
+  expect(client.getQueryState(keys.timeline({ period: "month" }))?.isInvalidated).toBe(true);
 });
 
 test("a saved collection refreshes its own media and the collection list, not other lists", () => {

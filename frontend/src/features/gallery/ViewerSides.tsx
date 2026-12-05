@@ -1,24 +1,48 @@
 import { Badge } from "@mantine/core";
-import type { CSSProperties } from "react";
+import { type CSSProperties, type RefObject, useState } from "react";
 
-import type { MediaItem } from "../../../shared/media";
-import { videoDuration } from "./mediaLabels";
-import { mediaSource } from "./mediaSource";
 import { VideoDurationBadge } from "./VideoDurationBadge";
+import type { Picture } from "./ViewerPicture";
 
 import classes from "./MediaViewer.module.css";
 
-const aspect = (item: MediaItem) => {
-  const { width, height } = mediaSource(item);
-  return width && height ? width / height : 1;
-};
+const aspect = ({ width, height }: Picture) => (width && height ? width / height : 1);
+
+/**
+ * Whether a comparison's sides show together, and whether the side shown alone came from them,
+ * so Escape steps back to them.
+ */
+export function useSides<T extends Picture>(
+  offered: boolean,
+  stage: RefObject<HTMLElement | null>,
+  pick: (side: T) => void,
+) {
+  const [together, setTogether] = useState(false);
+  const [solo, setSolo] = useState(false);
+  const showSides = (shown: boolean) => {
+    setTogether(shown);
+    setSolo(false);
+  };
+  return {
+    together,
+    solo: offered && solo,
+    showSides,
+    /** Shows one side alone, from the sides. */
+    showSide: (side: T) => {
+      setTogether(false);
+      setSolo(true);
+      pick(side);
+      stage.current?.focus({ preventScroll: true });
+    },
+  };
+}
 
 /**
  * A comparison's sides at once on desktop, each sized to its media with its name on the corner.
  * A click (or Space) picks a side, which the viewer then shows Details and actions for; a double
  * click shows it alone.
  */
-export function ViewerSides({
+export function ViewerSides<T extends Picture>({
   items,
   current,
   label,
@@ -26,12 +50,12 @@ export function ViewerSides({
   solo,
   onDisplayed,
 }: {
-  items: MediaItem[];
-  current: MediaItem;
-  label: (item: MediaItem) => string;
-  pick: (item: MediaItem) => void;
-  solo: (item: MediaItem) => void;
-  onDisplayed?: (item: MediaItem) => void;
+  items: T[];
+  current: T;
+  label: (item: T) => string;
+  pick: (item: T) => void;
+  solo: (item: T) => void;
+  onDisplayed?: (item: T) => void;
 }) {
   const total = items.reduce((sum, item) => sum + aspect(item), 0);
   return (
@@ -42,7 +66,7 @@ export function ViewerSides({
       style={{ "--sides": items.length, "--total": total } as CSSProperties}
     >
       {items.map((item) => {
-        const duration = videoDuration(item);
+        const duration = item.duration ?? "";
         return (
           <button
             key={item.id}
@@ -63,11 +87,7 @@ export function ViewerSides({
             }}
           >
             <img
-              src={
-                item.type === "video"
-                  ? mediaSource(item).thumbnailUrl
-                  : mediaSource(item).displayUrl
-              }
+              src={item.type === "video" ? item.thumbnailUrl : item.url}
               alt={item.prompt || "Generated Image"}
               onLoad={() => onDisplayed?.(item)}
               draggable={false}

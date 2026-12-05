@@ -1,78 +1,59 @@
-import { ActionIcon, Box, Group, Paper, Text, type TextProps, Tooltip } from "@mantine/core";
+import {
+  ActionIcon,
+  Box,
+  Group,
+  Paper,
+  Text,
+  type TextProps,
+  Tooltip,
+  VisuallyHidden,
+} from "@mantine/core";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { MediaItem } from "../../../shared/media";
 import { ActionBarRow } from "../../ui/ActionBar";
+import { formatDate, formatShortDate, formatTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
-import { useGenerationActions } from "../generation/GenerationProvider";
-import {
-  comparisonVariant,
-  mediaTimestamp,
-  mediaTitle,
-  modelSummary,
-  videoDuration,
-} from "./mediaLabels";
-import { mediaSource } from "./mediaSource";
 import { VideoDurationBadge } from "./VideoDurationBadge";
 
 import classes from "./MediaViewer.module.css";
 
-/**
- * Its model and steps, then its size and length, under its title in the viewer header and
- * Details; `full` wraps rather than truncating.
- */
-export function ViewerMetadata({
-  item,
-  full,
-  variant,
-  showDuration = true,
-}: {
-  item: MediaItem;
-  full?: boolean;
-  showDuration?: boolean;
-  variant?: string;
-}) {
-  const { profiles } = useGenerationActions();
-  const summary = modelSummary(item, profiles);
-  const { width, height } = mediaSource(item);
-  // A comparison's variant may name the model or steps the summary also gives; each shows once.
-  const line = [
-    ...new Set([
-      variant ?? comparisonVariant(item),
-      ...summary.split(" · "),
-      width && height ? `${width} × ${height}` : "",
-      showDuration ? videoDuration(item) : "",
-    ]),
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return (
-    line && (
-      <Text size="xs" lh={1.25} truncate={!full}>
-        {line}
-      </Text>
-    )
-  );
+/** What the viewer header and Details name an item by. */
+export type Heading = {
+  title: string;
+  /** When it was made, in milliseconds. */
+  at?: number;
+  /** Its model, steps, size and length, joined by "·". */
+  meta: string;
+  /** A video's length, for the header's badge. */
+  duration?: string;
+};
+
+/** "11:30 am, Today" or "11:30 am, 2 Dec" */
+function timestamp(at: number, now = new Date()) {
+  const date = new Date(at);
+  const day =
+    date.toDateString() === now.toDateString()
+      ? "Today"
+      : (date.getFullYear() === now.getFullYear() ? formatShortDate : formatDate)(date);
+  return `${formatTime(date)}, ${day}`;
 }
 
 /** An item's title with when it was made beside it, as the viewer header and Details show it. */
 export function ViewerTitle({
-  item,
-  title = mediaTitle(item),
+  heading,
   ...props
-}: TextProps & { item: MediaItem; title?: string; component?: "h2" }) {
-  const timestamp = mediaTimestamp(item);
+}: TextProps & { heading: Heading; component?: "h2" }) {
   return (
     <Text size="sm" lh={1.25} {...props}>
       <Text component="strong" inherit fw={700}>
-        {title}
+        {heading.title}
       </Text>
-      {timestamp && (
+      {heading.at !== undefined && (
         <>
           {" · "}
-          <Text component="time" dateTime={timestamp.value} inherit>
-            {timestamp.label}
+          <Text component="time" dateTime={new Date(heading.at).toISOString()} inherit>
+            {timestamp(heading.at)}
           </Text>
         </>
       )}
@@ -80,29 +61,38 @@ export function ViewerTitle({
   );
 }
 
+/** Its model, size and length under its title; `full` wraps rather than truncating. */
+export function ViewerMetadata({ heading, full }: { heading: Heading; full?: boolean }) {
+  return (
+    heading.meta && (
+      <Text size="xs" lh={1.25} truncate={!full}>
+        {heading.meta}
+      </Text>
+    )
+  );
+}
+
 /**
  * The viewer header's title and metadata panel. `wrap` lets the title take two lines and the
- * metadata wrap, where nothing beside it needs the room.
+ * metadata wrap, where nothing beside it needs the room; `durationBadge` shows a video's length
+ * as a badge before them.
  */
 export function ViewerInfo({
-  item,
-  variant,
+  heading,
   wrap,
   durationBadge,
 }: {
-  item: MediaItem;
-  variant?: string;
+  heading: Heading;
   wrap?: boolean;
   durationBadge?: boolean;
 }) {
-  const duration = durationBadge ? videoDuration(item) : "";
   return (
     <Paper withBorder radius="md" px="sm" py={4} miw={0}>
       <Group gap="xs" wrap="nowrap">
-        <VideoDurationBadge duration={duration} inline />
+        <VideoDurationBadge duration={durationBadge ? (heading.duration ?? "") : ""} inline />
         <Box miw={0}>
-          <ViewerTitle item={item} {...(wrap ? { lineClamp: 2 } : { truncate: true })} />
-          <ViewerMetadata item={item} variant={variant} full={wrap} showDuration={!durationBadge} />
+          <ViewerTitle heading={heading} {...(wrap ? { lineClamp: 2 } : { truncate: true })} />
+          <ViewerMetadata heading={heading} full={wrap} />
         </Box>
       </Group>
     </Paper>
@@ -110,21 +100,20 @@ export function ViewerInfo({
 }
 
 export function ViewerChrome({
-  item,
-  label,
+  heading,
+  position,
   actions,
   hidden,
-  hideInfo,
   close,
   closeLabel,
   details,
   focusClose,
 }: {
-  item?: MediaItem;
-  label?: ReactNode;
+  heading?: Heading;
+  /** "3 / 40", or the shown side's name, for assistive technology. */
+  position?: string;
   actions?: ReactNode;
   hidden?: boolean;
-  hideInfo?: boolean;
   close: () => void;
   closeLabel: string;
   details?: { opened: boolean; phone: boolean; toggle: () => void };
@@ -140,8 +129,12 @@ export function ViewerChrome({
     >
       <Group gap={6} wrap="nowrap" miw={0}>
         {/* Docked Details carries the title itself. */}
-        {item && !hideInfo && !(details?.opened && !details.phone) && <ViewerInfo item={item} />}
-        {label}
+        {heading && !(details?.opened && !details.phone) && <ViewerInfo heading={heading} />}
+        {position && (
+          <VisuallyHidden role="status" aria-label="Current Result">
+            {position}
+          </VisuallyHidden>
+        )}
       </Group>
       <Group gap={6} wrap="nowrap" className={classes.topActions}>
         {actions}

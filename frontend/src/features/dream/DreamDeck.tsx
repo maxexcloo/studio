@@ -29,6 +29,7 @@ import { DreamSuggestions } from "./DreamSuggestions";
 import { DreamVideo, DreamVideoSlots, useDreamPlayback, useVideoSlots } from "./DreamVideo";
 import { DreamWhy } from "./DreamWhy";
 import { type DreamItem, type DreamMedia } from "./queries";
+import { resultHeading } from "./resultHeading";
 import { type Direction, type Fly, useDreamCardMotion } from "./useDreamCardMotion";
 import { useJudge, useUndoJudgement } from "./useJudgements";
 import { DeckUndo, VerdictButton, VerdictPill } from "./VerdictPill";
@@ -475,7 +476,7 @@ export function DreamDeck({
           </div>
           {!phone && details && (
             <ViewerDetails
-              item={detailsItem}
+              heading={resultHeading(detailsItem)}
               opened={details}
               hidden={bare}
               phone={false}
@@ -515,7 +516,12 @@ export function DreamDeck({
         </div>
       </div>
       {phone && (
-        <ViewerDetails item={detailsItem} opened={details} phone close={() => setDetails(false)}>
+        <ViewerDetails
+          heading={resultHeading(detailsItem)}
+          opened={details}
+          phone
+          close={() => setDetails(false)}
+        >
           {!showingOriginal && (
             <DreamWhy
               item={detailsItem}

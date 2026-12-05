@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import type { MediaItem } from "../../../shared/media";
-import { MediaViewer } from "./lazyMedia";
+import { ViewerFrame } from "./lazyMedia";
 
 /** An image without a gallery record (a card's), as an item the preview shows, named by `name`. */
 export const pictureItem = (picture: {
@@ -34,7 +34,7 @@ export function useMediaPreview() {
     open: (items: MediaItem[], index = 0) => setShown({ items, id: items[index].id }),
     opened: Boolean(item),
     element: shown && item && (
-      <MediaViewer
+      <ViewerFrame
         bare
         item={item}
         items={shown.items}

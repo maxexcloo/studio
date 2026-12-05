@@ -491,7 +491,7 @@ export function GalleryRedlib({
                       upload.link.mutate(postUrl, {
                         onSuccess: (result) => {
                           if (result.setId) setImportedSet({ post: postId, id: result.setId });
-                          else if (result.imported) flash(postId);
+                          else flash(postId);
                         },
                       })
                     }

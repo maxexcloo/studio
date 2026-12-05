@@ -4,6 +4,7 @@ export { api, createClient, StudioError, type StudioClient } from "./api/client.
 export {
   useFavourite,
   useMediaItem,
+  useMarks,
   useMediaList,
   useRestore,
   useTrash,
@@ -11,7 +12,14 @@ export {
 } from "./cache/hooks.ts";
 export { composerKeys, composerQueries } from "./cache/composer.ts";
 export { submitMutation } from "./cache/mutations.ts";
-export { keys, queries, type MediaFilter } from "./cache/queries.ts";
+export {
+  keys,
+  queries,
+  type FacetFilter,
+  type MediaFilter,
+  type SetFilter,
+  type TimelineFilter,
+} from "./cache/queries.ts";
 export type { Preview } from "./cache/jobs.ts";
 export type { StreamState } from "./events/stream.ts";
 export { useCancelJob, useFeed, useJob, usePreviews, useSubmitJob } from "./jobs/hooks.ts";

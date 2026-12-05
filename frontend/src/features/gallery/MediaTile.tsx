@@ -26,8 +26,7 @@ import { comparisonVariant, mediaTimestamp, mediaTitle, videoDuration } from "./
 import { mediaOriginBadge } from "./mediaOriginBadge";
 import { mediaSource } from "./mediaSource";
 import { upscaling, useStopUpscale } from "./UpscaleControls";
-import type { useHoldToSelect } from "./useGalleryLayout";
-import type { SelectionActions } from "./useGallerySelection";
+import type { useHoldToSelect } from "./useHoldToSelect";
 import { useMediaAction } from "./useMediaAction";
 import { VideoDurationBadge } from "./VideoDurationBadge";
 
@@ -233,7 +232,13 @@ export function MediaTile({
   selected?: boolean;
   pressed?: boolean;
   /** The gallery selection's actions. */
-  select?: SelectionActions;
+  select?: {
+    toggle: (items: MediaItem[]) => void;
+    click: (
+      items: MediaItem[],
+      event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean },
+    ) => boolean;
+  };
   hold: ReturnType<typeof useHoldToSelect>;
   /** Collection tiles can share a cover; their hold belongs to the collection. */
   holdId?: string;
