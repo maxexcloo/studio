@@ -33,6 +33,12 @@ radiance:
   # Upscaling runs on the upscale sidecar answering at Radiance's address, with its worker token.
   # upscale-token-env: STUDIO_UPSCALE_TOKEN
 
+# The downloader sidecar beside Radiance (cmd/studio-downloader) fetches model and LoRA files for
+# administrators in Library and Civitai. Downloads are unavailable without it.
+# downloader:
+#   url: http://radiance:8790
+#   key-env: STUDIO_DOWNLOADER_KEY
+
 # Background gallery work, optional: a vision chat model writes captions, titles and tags for
 # search and filters, and an image embedding model finds Similar items.
 # gallery:

@@ -19,6 +19,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/downloader"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/httpapi"
@@ -144,7 +145,11 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		stopJobs()
 		jobs.Wait()
 	}()
-	enabled, err := plugin.Load(ctx, plugins, cfg.Plugins, plugin.Services{Store: db, Radiance: client, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL}, hub)
+	services := plugin.Services{Store: db, Radiance: client, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL}
+	if d := cfg.Downloader; d != nil {
+		services.Downloader = downloader.NewClient(d.URL, d.Key)
+	}
+	enabled, err := plugin.Load(ctx, plugins, cfg.Plugins, services, hub)
 	if err != nil {
 		return err
 	}

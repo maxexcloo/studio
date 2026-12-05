@@ -8,7 +8,9 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/maxexcloo/studio/internal/downloader"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 func JSON(w http.ResponseWriter, status int, v any) {
@@ -43,6 +45,32 @@ func Upstream(w http.ResponseWriter, err error) {
 		slog.Warn("Radiance request", "error", err)
 		Problem(w, http.StatusBadGateway, "Radiance could not complete the request")
 	}
+}
+
+// Downloads answers whether an account may manage model files, answering the request itself
+// when it may not.
+func (s Services) Downloads(w http.ResponseWriter, a store.Account) bool {
+	switch {
+	case a.Role != store.Administrator:
+		Problem(w, http.StatusForbidden, "Administrator access required")
+	case s.Downloader == nil:
+		Problem(w, http.StatusServiceUnavailable, "Model downloads are unavailable")
+	default:
+		return true
+	}
+	return false
+}
+
+// DownloadFailed answers a failed downloader call with its refusal (4xx) as it stands, and any
+// other failure, including a rejected Studio key, as 502.
+func DownloadFailed(w http.ResponseWriter, err error) {
+	var refusal *downloader.Error
+	if errors.As(err, &refusal) && refusal.Status >= 400 && refusal.Status < 500 && refusal.Status != http.StatusUnauthorized {
+		Problem(w, refusal.Status, refusal.Message)
+		return
+	}
+	slog.Warn("Studio downloader request", "error", err)
+	Problem(w, http.StatusBadGateway, "The downloader could not complete the request")
 }
 
 func Decode(w http.ResponseWriter, r *http.Request, v any) bool {
