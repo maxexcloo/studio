@@ -48,6 +48,10 @@ func TestCloudFallsBackToLocalModel(t *testing.T) {
 		t.Fatalf("refused cloud job did not rerun locally: %+v %v", done, err)
 	}
 	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", done.ResultIDs[0]), "", nil, 200))
+	if timing := item.Timing; timing == nil || timing.QueuedAt != done.CreatedAt || timing.StartedAt == nil ||
+		*timing.StartedAt < timing.QueuedAt || timing.FinishedAt != done.UpdatedAt || timing.FinishedAt < *timing.StartedAt {
+		t.Fatalf("the result's generation timing is wrong: %+v for %+v", item.Timing, done)
+	}
 	var params struct {
 		Seed         int
 		Size         string
