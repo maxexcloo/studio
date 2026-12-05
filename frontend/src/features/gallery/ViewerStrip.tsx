@@ -8,6 +8,8 @@ import { icons } from "../../ui/icons";
 import { mediaThumb } from "../generation/composer/referenceMedia";
 import { jobReason, jobStatus } from "../shell/queueModel";
 import { JobProgressBar } from "../shell/QueueParts";
+import { shownId } from "./mediaSource";
+import { useUpscaleShown } from "./upscale";
 import { VideoDurationBadge } from "./VideoDurationBadge";
 import { durationLabel } from "./ViewerPicture";
 
@@ -93,6 +95,7 @@ function Thumbnail({
   entering: boolean;
 }) {
   const status = job && [jobStatus(job), jobReason(job)].filter(Boolean).join(" · ");
+  const [upscaleShown] = useUpscaleShown();
   return (
     <UnstyledButton
       className={classes.variation}
@@ -105,7 +108,13 @@ function Thumbnail({
       onClick={() => !shown && onClick()}
     >
       {media ? (
-        <Image src={mediaThumb(media.id)} alt="" fallbackSrc="" w="100%" h="100%" />
+        <Image
+          src={mediaThumb(shownId(media, upscaleShown))}
+          alt=""
+          fallbackSrc=""
+          w="100%"
+          h="100%"
+        />
       ) : job?.status === "failed" ? (
         <icons.failed size={16} color="var(--mantine-color-red-6)" />
       ) : (

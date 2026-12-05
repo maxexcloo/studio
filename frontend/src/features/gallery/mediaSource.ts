@@ -1,4 +1,13 @@
+import type { StoreMedia } from "studio-web/types";
+
 import { type MediaItem, videoPosterUrl } from "../../../shared/media.ts";
+
+/**
+ * The media that stands for an item wherever it shows, shares or downloads: its upscale while
+ * Show Upscale (`useUpscaleShown`) is on, else the item.
+ */
+export const shownId = (item: Pick<StoreMedia, "id" | "upscaleId">, upscaleShown: boolean) =>
+  (upscaleShown && item.upscaleId) || item.id;
 
 /**
  * Display and transfer the version selected on the saved gallery item. `displayUrl` is what screens

@@ -5,7 +5,6 @@ import type { StoreJob } from "studio-web/types";
 import type { StoreMedia } from "studio-web/types";
 
 import type { ActionGroups } from "../../ui/ActionBar";
-import { useRemembered } from "../auth/useRemembered";
 import { useProfiles } from "../generation/composer/models";
 import { mediaFile } from "../generation/composer/referenceMedia";
 import { namedItemActions } from "./itemActions";
@@ -18,6 +17,7 @@ import { MediaJobStatus } from "./MediaJobStatus";
 import { ViewerActionGroups } from "./MediaViewerActions";
 import { MediaViewerDock, useViewerShow } from "./MediaViewerDock";
 import { MediaViewerPrompt } from "./MediaViewerPrompt";
+import { useUpscaleShown } from "./upscale";
 import { ViewerFrame } from "./ViewerFrame";
 import type { PageRetry } from "./ViewerMoveButton";
 import { mediaPicture, mediaTitle } from "./ViewerPicture";
@@ -106,15 +106,17 @@ export function MediaViewer({
   const client = useQueryClient();
   const { profiles } = useProfiles();
   const show = useViewerShow(item, items);
-  const pictures = useMemo(() => show.items.map(mediaPicture), [show.items]);
-  const results = show.show === "results";
-  const listed = pictures.find(({ media }) => media.id === item.id) ?? mediaPicture(item);
-  // An upscaled image shows its copy unless Show Upscale is off; Compare Upscale lasts while the
-  // item shows.
-  const [upscaleShown, setUpscaleShown] = useRemembered("upscale-shown", true);
+  // Compare Upscale lasts while the item shows.
+  const [upscaleShown, setUpscaleShown] = useUpscaleShown();
   const [comparing, setComparing] = useState<number>();
+  const pictures = useMemo(
+    () => show.items.map((each) => mediaPicture(each, upscaleShown)),
+    [show.items, upscaleShown],
+  );
+  const results = show.show === "results";
+  const picture =
+    pictures.find(({ media }) => media.id === item.id) ?? mediaPicture(item, upscaleShown);
   const upscale = item.upscaleId;
-  const picture = upscale && upscaleShown ? { ...listed, url: mediaFile(upscale) } : listed;
   const comparison = upscale !== undefined && comparing === item.id && (
     <MediaComparison
       first={{ src: mediaFile(item.id), label: "Original" }}

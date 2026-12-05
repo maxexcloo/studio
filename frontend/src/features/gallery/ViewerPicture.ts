@@ -3,6 +3,7 @@
 import type { StoreMedia } from "studio-web/types";
 
 import { mediaFile, mediaThumb } from "../generation/composer/referenceMedia";
+import { shownId } from "./mediaSource";
 
 export type Picture = {
   id: string;
@@ -29,11 +30,12 @@ export function durationLabel(seconds: number) {
 export const mediaKind = (item: Pick<StoreMedia, "kind">) =>
   item.kind === "video" ? "video" : "image";
 
-export const mediaPicture = (media: StoreMedia): MediaPicture => ({
+/** `upscaleShown` shows an upscaled image's upscale in its place. */
+export const mediaPicture = (media: StoreMedia, upscaleShown: boolean): MediaPicture => ({
   id: String(media.id),
   type: mediaKind(media),
-  url: mediaFile(media.id),
-  thumbnailUrl: mediaThumb(media.id),
+  url: mediaFile(shownId(media, upscaleShown)),
+  thumbnailUrl: mediaThumb(shownId(media, upscaleShown)),
   width: media.width || undefined,
   height: media.height || undefined,
   prompt: media.prompt,
