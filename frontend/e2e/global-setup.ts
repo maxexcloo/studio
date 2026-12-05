@@ -61,6 +61,7 @@ auth: { mode: single-user }
 radiance: { url: "${radiance.url}", api-key-env: RADIANCE_API_KEY }
 plugins:
   chat: { enabled: true }
+  compare: { enabled: true }
   dream: { enabled: true, image-daily-limit: 4, image-models: [fixture-image] }
   library: { enabled: true }
   taste: { enabled: true, embedding-model: fixture-embed }
