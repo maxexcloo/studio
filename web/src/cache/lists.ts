@@ -53,14 +53,20 @@ export function insert<T>(data: Pages<T>, next: T, before: (a: T, b: T) => boole
   return { ...data, pages };
 }
 
+/** In-flight fetches already followed by a refresh. */
+const refreshing = new WeakSet<Promise<unknown>>();
+
 /**
  * Applies a change to one cached query. A query that is mid-fetch refetches once that fetch
- * settles, because its response may predate the change and overwrite it.
+ * settles, however many changes arrive, because its response may predate them.
  */
 export function patch<T>(client: QueryClient, key: QueryKey, change: (data: T) => T) {
   const query = client.getQueryCache().find<T>({ exact: true, queryKey: key });
   if (!query) return;
   if (query.state.data !== undefined) client.setQueryData<T>(key, (data) => data && change(data));
+  const fetching = query.promise;
+  if (!fetching || refreshing.has(fetching)) return;
+  refreshing.add(fetching);
   const refresh = () => client.invalidateQueries({ exact: true, queryKey: key });
-  query.promise?.then(refresh, refresh);
+  fetching.then(refresh, refresh);
 }

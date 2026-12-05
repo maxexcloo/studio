@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import type { StoreJob, StoreMedia, StudioEvent } from "../api/types.gen.ts";
 import { ids, job, media, pages } from "../fixtures.ts";
@@ -136,16 +136,19 @@ test("views patch in place, while a new view and a replay gap refetch", () => {
   expect(client.getQueryState(keys.me)?.isInvalidated).toBe(true);
 });
 
-test("an event during a fetch refetches once that fetch settles", async () => {
+test("events during a fetch refetch once after that fetch settles", async () => {
   const client = new QueryClient();
   let answer!: (value: Pages<StoreMedia>) => void;
   const fetching = client.fetchQuery({
     queryFn: () => new Promise<Pages<StoreMedia>>((resolve) => (answer = resolve)),
     queryKey: keys.media({}),
   });
+  const refetch = vi.spyOn(client, "invalidateQueries");
   send(client, { payload: media(7), type: "media.created" });
+  send(client, { payload: media(8), type: "media.created" });
   answer(pages([[media(5)]]));
   await fetching;
   await Promise.resolve();
   expect(client.getQueryState(keys.media({}))?.isInvalidated).toBe(true);
+  expect(refetch).toHaveBeenCalledTimes(1);
 });
