@@ -64,10 +64,10 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		return assistantDraft{}, store.ErrForbidden
 	}
 	if input.TemplateID != "" {
-		if input.Action != "ask-change" || !s.Enabled("library") || input.Mode != "" && input.Mode != "edit" && input.Mode != "recreate" {
+		if input.Action != "ask-change" || input.Change != "" || input.Mode != "" && input.Mode != "edit" && input.Mode != "recreate" {
 			return assistantDraft{}, plugin.ErrToolArguments
 		}
-		template, err := library.FindStyle(ctx, s.Store, a, "change", input.TemplateID)
+		template, err := s.style(ctx, a, "change", input.TemplateID)
 		if err != nil {
 			return assistantDraft{}, err
 		}
@@ -230,4 +230,13 @@ func (s *service) assistantTool(action string) func(context.Context, store.Accou
 		form.Action = action
 		return s.assist(ctx, a, form)
 	}
+}
+
+// style finds a built-in style, or a Library one when Library is enabled.
+func (s *service) style(ctx context.Context, a store.Account, kind, id string) (library.Style, error) {
+	db := s.Store
+	if !s.Enabled("library") {
+		db = nil
+	}
+	return library.FindStyle(ctx, db, a, kind, id)
 }

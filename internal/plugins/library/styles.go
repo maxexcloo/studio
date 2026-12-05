@@ -22,6 +22,8 @@ type Style struct {
 	Instruction string   `json:"instruction"`
 	Modifier    bool     `json:"modifier,omitempty"`
 	Actions     []string `json:"actions,omitempty"`
+	// System marks a built-in style, which can't be edited in place.
+	System bool `json:"system,omitempty"`
 }
 
 var ErrStyle = errors.New("choose a known Library style")
@@ -45,9 +47,15 @@ func styleOf(e Entry) (Style, bool) {
 		Modifier: data.Modifier, Actions: data.Actions}, true
 }
 
-// Styles lists the enabled styles of one kind (animate or change) the account may use.
+// Styles lists the built-in and Library styles of one kind (animate or change) the account may use.
 func Styles(ctx context.Context, db *store.Store, a store.Account, kind string) ([]Style, error) {
 	styles := []Style{}
+	for _, style := range systemStyles {
+		if style.Kind == kind {
+			style.System = true
+			styles = append(styles, style)
+		}
+	}
 	after := ""
 	for {
 		page, err := entries(ctx, db, 0, "styles", "", after, a, 100)
@@ -66,19 +74,30 @@ func Styles(ctx context.Context, db *store.Store, a store.Account, kind string) 
 	}
 }
 
-// FindStyle reads one enabled style of a kind; an uncensored style needs Uncensored Models.
+// FindStyle reads one enabled Library or built-in style of a kind; an uncensored style needs
+// Uncensored Models. Without a store (Library disabled) only built-in styles are found.
 func FindStyle(ctx context.Context, db *store.Store, a store.Account, kind, id string) (Style, error) {
-	e, err := get(ctx, db, 0, "styles", id)
+	var entry Entry
+	err := sql.ErrNoRows
+	if db != nil {
+		entry, err = get(ctx, db, 0, "styles", id)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
+		for _, style := range systemStyles {
+			if style.ID == id && style.Kind == kind {
+				style.System = true
+				return style, nil
+			}
+		}
 		return Style{}, ErrStyle
 	}
 	if err != nil {
 		return Style{}, err
 	}
-	if e.Uncensored && !a.Access.Features["uncensoredModels"] {
+	if entry.Uncensored && !a.Access.Features["uncensoredModels"] {
 		return Style{}, store.ErrForbidden
 	}
-	style, ok := styleOf(e)
+	style, ok := styleOf(entry)
 	if !ok || style.Kind != kind {
 		return Style{}, ErrStyle
 	}
