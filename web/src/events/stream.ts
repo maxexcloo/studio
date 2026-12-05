@@ -95,7 +95,7 @@ export function openStream({ fetch, lifecycle, receive, url }: StreamOptions) {
     try {
       const headers: Record<string, string> = { Accept: "text/event-stream" };
       if (lastEventId) headers["Last-Event-ID"] = lastEventId;
-      const response = await fetch(url, { cache: "no-store", headers, signal: current.signal });
+      const response = await fetch(url, { headers, signal: current.signal });
       if (connection !== current) return;
       if (response.status === 401) {
         stop();
@@ -134,6 +134,14 @@ export function openStream({ fetch, lifecycle, receive, url }: StreamOptions) {
       unsubscribe();
       stop();
       listeners.clear();
+    },
+    /** Starts over without a resume point, such as when the account's credentials change. */
+    restart() {
+      stop();
+      lastEventId = "";
+      attempt = 0;
+      state = { status: "paused" };
+      update();
     },
     state: () => state,
     subscribe(listener: () => void) {

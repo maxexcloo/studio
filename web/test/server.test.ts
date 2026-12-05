@@ -97,6 +97,8 @@ beforeAll(async () => {
   await writeFile(join(dir, "studio.yaml"), config);
   studio = spawn(binary, ["--config", join(dir, "studio.yaml")], {
     env: {
+      // Expo's global types, loaded by the native unit tests, require NODE_ENV.
+      NODE_ENV: "test",
       PATH: `${dir}${delimiter}${process.env.PATH}`,
       RADIANCE_API_KEY: "fixture-key",
     },

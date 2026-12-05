@@ -77,11 +77,15 @@ export async function enablePush(label: string) {
   return api.request("POST /api/push/subscriptions", { body });
 }
 
+/** Forgets this browser's subscription whatever Studio answers. */
 export async function disablePush() {
   const id = localStorage.getItem(DEVICE);
-  if (id) await api.request("DELETE /api/push/subscriptions/{id}", { params: { id } });
-  const registration = await workerRegistration;
-  await (await registration?.pushManager.getSubscription())?.unsubscribe();
+  try {
+    if (id) await api.request("DELETE /api/push/subscriptions/{id}", { params: { id } });
+  } finally {
+    const registration = await workerRegistration;
+    await (await registration?.pushManager.getSubscription())?.unsubscribe();
+  }
 }
 
 /** The service worker opens notification links and clears the badge, so the page has no part. */

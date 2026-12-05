@@ -1,7 +1,9 @@
+// The native platform modules as the iPhone app runs them: sync with the native platform modules in place of
+// the web ones Vitest would choose, over a mocked expo/fetch, AppState and expo-network.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { openStream } from "../events/stream.ts";
 import { server } from "../fixtures.ts";
+import { createQueryClient, startSync } from "../sync.ts";
 
 const native = vi.hoisted(() => {
   process.env.EXPO_PUBLIC_STUDIO_ORIGIN = "https://studio.test/";
@@ -12,6 +14,8 @@ const native = vi.hoisted(() => {
   };
 });
 
+vi.mock("./http.web.ts", () => import("./http.native.ts"));
+vi.mock("./lifecycle.web.ts", () => import("./lifecycle.native.ts"));
 vi.mock("expo/fetch", () => ({
   fetch: (...args: Parameters<typeof fetch>) => native.fetch(...args),
 }));
@@ -23,7 +27,7 @@ vi.mock("expo-network", () => ({
 }));
 vi.mock("expo-secure-store", () => ({
   deleteItemAsync: async () => {},
-  getItem: () => "first",
+  getItem: () => null,
   setItem: () => {},
 }));
 vi.mock("react-native", () => ({
@@ -36,40 +40,38 @@ vi.mock("react-native", () => ({
 }));
 
 const { setSessionToken } = await import("./credentials.native.ts");
-const { origin, platformFetch } = await import("./http.native.ts");
-const { lifecycle } = await import("./lifecycle.native.ts");
 
 const flush = () => vi.advanceTimersByTimeAsync(0);
+const seen = "id: seen\nevent: reset\ndata: {}\n\n";
 
 function setApp(state: string) {
   native.app.state = state;
   for (const change of native.app.listeners) change();
 }
 
-function open() {
-  return openStream({
-    fetch: platformFetch,
-    lifecycle,
-    receive: () => {},
-    url: `${origin}/api/events`,
-  });
+/** Starts sync against a fresh server, signed in with `token`. */
+function start(token: string | null) {
+  setSessionToken(token);
+  const studio = server();
+  native.fetch = studio.fetch;
+  return { studio, sync: startSync(createQueryClient()) };
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(Math, "random").mockReturnValue(1);
+  native.network.report({ isConnected: true });
+  setApp("active");
 });
 
 afterEach(() => vi.useRealTimers());
 
 test("streams from the configured server with the session token and resumes", async () => {
-  const studio = server();
-  native.fetch = studio.fetch;
-  const stream = open();
+  const { studio, sync } = start("first");
   await flush();
   expect(studio.calls[0]?.url).toBe("https://studio.test/api/events");
   expect(studio.calls[0]?.headers.Authorization).toBe("Bearer first");
-  studio.calls[0]?.write("id: seen\nevent: reset\ndata: {}\n\n");
+  studio.calls[0]?.write(seen);
   await flush();
   studio.calls[0]?.end();
   await vi.advanceTimersByTimeAsync(1000);
@@ -77,45 +79,53 @@ test("streams from the configured server with the session token and resumes", as
     Authorization: "Bearer first",
     "Last-Event-ID": "seen",
   });
-  stream.close();
+  sync.close();
 });
 
 test("closes in the background and offline, and reopens when the app returns", async () => {
-  const studio = server();
-  native.fetch = studio.fetch;
-  const stream = open();
+  const { studio, sync } = start("first");
   await flush();
-  studio.calls[0]?.write("id: seen\nevent: reset\ndata: {}\n\n");
+  studio.calls[0]?.write(seen);
   await flush();
   setApp("inactive");
-  expect(stream.state().status).toBe("open");
+  expect(sync.stream.state().status).toBe("open");
   setApp("background");
   expect(studio.calls[0]?.signal.aborted).toBe(true);
-  expect(stream.state().status).toBe("paused");
+  expect(sync.stream.state().status).toBe("paused");
   native.network.report({ isConnected: false });
   setApp("active");
-  expect(stream.state().status).toBe("offline");
+  expect(sync.stream.state().status).toBe("offline");
   expect(vi.getTimerCount()).toBe(0);
   native.network.report({ isConnected: true });
   await flush();
   expect(studio.calls).toHaveLength(2);
   expect(studio.calls[1]?.headers["Last-Event-ID"]).toBe("seen");
-  stream.close();
+  sync.close();
 });
 
-test("reopens a signed-out stream once the user signs in", async () => {
-  const studio = server();
-  native.fetch = (input, init) =>
-    new Headers(init?.headers).has("Authorization")
-      ? studio.fetch(input, init)
-      : Promise.resolve(new Response(null, { status: 401 }));
-  setSessionToken(null);
-  const stream = open();
+test("starts over with the new credential when the session changes", async () => {
+  const { studio, sync } = start("first");
   await flush();
-  expect(stream.state().status).toBe("signed-out");
+  studio.calls[0]?.write(seen);
+  await flush();
   setSessionToken("second");
   await flush();
-  expect(stream.state().status).toBe("open");
-  expect(studio.calls[0]?.headers.Authorization).toBe("Bearer second");
-  stream.close();
+  expect(studio.calls[0]?.signal.aborted).toBe(true);
+  expect(studio.calls[1]?.headers.Authorization).toBe("Bearer second");
+  expect(studio.calls[1]?.headers["Last-Event-ID"]).toBeUndefined();
+  sync.close();
+});
+
+test("sends the session token only to Studio", async () => {
+  setSessionToken("first");
+  const studio = server();
+  native.fetch = studio.fetch;
+  const { mediaSource, platformFetch } = await import("./http.native.ts");
+  await platformFetch("https://civitai.com/image.jpg", { signal: new AbortController().signal });
+  expect(studio.calls[0]?.headers.Authorization).toBeUndefined();
+  expect(mediaSource("https://i.redd.it/a.jpg").headers).toEqual({});
+  expect(mediaSource("/api/media/1/file")).toEqual({
+    headers: { Authorization: "Bearer first" },
+    uri: "https://studio.test/api/media/1/file",
+  });
 });

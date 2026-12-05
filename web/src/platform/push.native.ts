@@ -1,6 +1,6 @@
-import { randomUUID } from "expo-crypto";
 // Native iPhone Push: the raw APNs device token (not an Expo push token) registered with Studio's
 // APNs route, notification links, and a badge that clears once the app is seen.
+import { randomUUID } from "expo-crypto";
 import * as Notifications from "expo-notifications";
 import { deleteItemAsync, getItem, setItem } from "expo-secure-store";
 import { useEffect, useEffectEvent } from "react";
@@ -9,6 +9,7 @@ import { AppState } from "react-native";
 import { api } from "../api/client.ts";
 import type { StorePushDevice } from "../api/types.gen.ts";
 import type { PushStatus } from "../push.ts";
+import { sessionToken } from "./credentials.native.ts";
 import { postJSON } from "./http.native.ts";
 
 /** This installation's registration: a stable device ID and the label it was registered with. */
@@ -40,6 +41,7 @@ export async function pushStatus(): Promise<PushStatus> {
 
 /** Asks for permission when iOS has not asked yet. */
 export async function enablePush(label: string) {
+  if (!sessionToken()) throw new Error("Sign in to Studio");
   if (!(await Notifications.requestPermissionsAsync()).granted)
     throw new Error("Notifications are not allowed");
   const device = { id: savedDevice()?.id ?? randomUUID(), label };
@@ -48,25 +50,27 @@ export async function enablePush(label: string) {
   return result;
 }
 
+/** Forgets this device's registration whatever Studio answers. */
 export async function disablePush() {
   const device = savedDevice();
   if (!device) return;
-  await api.request("DELETE /api/push/subscriptions/{id}", { params: { id: device.id } });
-  await deleteItemAsync(DEVICE);
+  try {
+    await api.request("DELETE /api/push/subscriptions/{id}", { params: { id: device.id } });
+  } finally {
+    await deleteItemAsync(DEVICE);
+  }
 }
 
 /** iOS can issue a new token, such as after a restore, so a registered device sends it again. */
 async function refreshToken(token?: string) {
   const device = savedDevice();
-  if (!device || (await Notifications.getPermissionsAsync()).status !== "granted") return;
+  if (!device || !sessionToken()) return;
+  if ((await Notifications.getPermissionsAsync()).status !== "granted") return;
   await register(device, token ?? (await deviceToken()));
 }
 
 /** Studio pushes only while the app has no stream, so the badge counts notices not yet seen. */
-async function clearAttention() {
-  await Notifications.dismissAllNotificationsAsync();
-  await Notifications.setBadgeCountAsync(0);
-}
+const clearBadge = () => Notifications.setBadgeCountAsync(0);
 
 /** Studio sends raw APNs payloads, whose own keys only the push trigger carries. */
 function link(response: Notifications.NotificationResponse) {
@@ -77,7 +81,9 @@ function link(response: Notifications.NotificationResponse) {
 
 /** Mount once in the root layout: opens tapped notifications' links and keeps the token current. */
 export function useNotifications(open: (url: string) => void) {
+  // Clearing the remembered response means a tap is never followed twice.
   const follow = useEffectEvent((response: Notifications.NotificationResponse) => {
+    Notifications.clearLastNotificationResponse();
     const url = link(response);
     if (url) open(url);
   });
@@ -91,11 +97,8 @@ export function useNotifications(open: (url: string) => void) {
       }),
     });
     const launched = Notifications.getLastNotificationResponse();
-    if (launched) {
-      follow(launched);
-      Notifications.clearLastNotificationResponse();
-    }
-    void clearAttention();
+    if (launched) follow(launched);
+    void clearBadge();
     void refreshToken().catch(() => {});
     const subscriptions = [
       Notifications.addNotificationResponseReceivedListener(follow),
@@ -103,7 +106,7 @@ export function useNotifications(open: (url: string) => void) {
         if (typeof data === "string") void refreshToken(data).catch(() => {});
       }),
       AppState.addEventListener("change", (state) => {
-        if (state === "active") void clearAttention();
+        if (state === "active") void clearBadge();
       }),
     ];
     return () => {

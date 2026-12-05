@@ -50,58 +50,44 @@
   "overrides": [
     {
       "files": ["src/**"],
+      "env": {
+        "browser": false
+      },
+      "globals": {
+        "AbortController": "readonly",
+        "Headers": "readonly",
+        "ReadableStream": "readonly",
+        "Response": "readonly",
+        "TextDecoder": "readonly",
+        "TextEncoder": "readonly",
+        "URL": "readonly",
+        "URLSearchParams": "readonly",
+        "btoa": "readonly",
+        "clearTimeout": "readonly",
+        "fetch": "readonly",
+        "queueMicrotask": "readonly",
+        "setTimeout": "readonly"
+      },
       "rules": {
-        "eslint/no-restricted-globals": [
-          "error",
-          {
-            "name": "setInterval",
-            "message": "No polling: react to events or schedule one-shot work."
-          },
-          {
-            "name": "document",
-            "message": "Browser-only: use a .web.ts platform file or src/pwa."
-          },
-          {
-            "name": "localStorage",
-            "message": "Browser-only: use a .web.ts platform file or src/pwa."
-          },
-          {
-            "name": "location",
-            "message": "Browser-only: use a .web.ts platform file or src/pwa."
-          },
-          {
-            "name": "matchMedia",
-            "message": "Browser-only: use a .web.ts platform file or src/pwa."
-          },
-          {
-            "name": "navigator",
-            "message": "Browser-only: use a .web.ts platform file or src/pwa."
-          },
-          {
-            "name": "self",
-            "message": "Browser-only: use a .web.ts platform file or src/pwa."
-          },
-          {
-            "name": "sessionStorage",
-            "message": "Browser-only: use a .web.ts platform file or src/pwa."
-          },
-          {
-            "name": "window",
-            "message": "Browser-only: use a .web.ts platform file or src/pwa."
-          }
-        ]
+        "eslint/no-undef": "error"
       }
     },
     {
-      "files": ["src/**/*.web.ts", "src/**/*.web.tsx", "src/main.tsx", "src/pwa/**"],
-      "rules": {
-        "eslint/no-restricted-globals": [
-          "error",
-          {
-            "name": "setInterval",
-            "message": "No polling: react to events or schedule one-shot work."
-          }
-        ]
+      "files": ["src/**/*.web.ts", "src/main.tsx", "src/pwa/**"],
+      "env": {
+        "browser": true
+      }
+    },
+    {
+      "files": ["src/**/*.test.ts", "src/fixtures.ts"],
+      "env": {
+        "node": true
+      }
+    },
+    {
+      "files": ["src/**/*.native.*"],
+      "globals": {
+        "process": "readonly"
       }
     },
     {

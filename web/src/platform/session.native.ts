@@ -6,7 +6,7 @@ import { CryptoDigestAlgorithm, digest, getRandomBytes } from "expo-crypto";
 import { createURL } from "expo-linking";
 import { openAuthSessionAsync } from "expo-web-browser";
 
-import { api, StudioError } from "../api/client.ts";
+import { api } from "../api/client.ts";
 import { setSessionToken } from "./credentials.native.ts";
 import { origin, postJSON } from "./http.native.ts";
 import { disablePush } from "./push.native.ts";
@@ -24,6 +24,7 @@ async function signIn() {
   const redirect = createURL("auth");
   const query = new URLSearchParams({
     code_challenge: base64url(new Uint8Array(hashed)),
+    code_challenge_method: "S256",
     redirect_uri: redirect,
   });
   const result = await openAuthSessionAsync(`${origin}/api/auth/login?${query}`, redirect);
@@ -38,15 +39,13 @@ async function signIn() {
   return true;
 }
 
-/** An expired session is already signed out on the server. */
-function unlessSignedOut(error: unknown) {
-  if (!(error instanceof StudioError && error.status === 401)) throw error;
-}
-
-/** Removes this device's push registration while the session can still do so. */
+/**
+ * Asks Studio to drop this device's push registration and the session while the token still
+ * works, then forgets both here even when Studio cannot be reached.
+ */
 async function signOut() {
-  await disablePush().catch(unlessSignedOut);
-  await api.request("POST /api/auth/logout").catch(unlessSignedOut);
+  await disablePush().catch(() => {});
+  await api.request("POST /api/auth/logout").catch(() => {});
   setSessionToken(null);
 }
 

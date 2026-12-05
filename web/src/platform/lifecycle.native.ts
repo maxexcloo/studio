@@ -2,7 +2,6 @@ import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from
 import { AppState } from "react-native";
 
 import type { Lifecycle } from "../events/stream.ts";
-import { onSessionChange } from "./credentials.native.ts";
 
 const listeners = new Set<() => void>();
 // Assumed online until the first report; a failed connection only backs off until it arrives.
@@ -18,10 +17,10 @@ function report({ isConnected, isInternetReachable }: NetworkState) {
 }
 
 addNetworkStateListener(report);
-void getNetworkStateAsync().then(report);
+getNetworkStateAsync()
+  .then(report)
+  .catch(() => {});
 AppState.addEventListener("change", notify);
-// Signing in reopens a stream that stopped as signed out.
-onSessionChange(notify);
 
 /**
  * The app's network and foreground state. iOS reports "inactive" while the app is still on screen

@@ -95,7 +95,7 @@ export function createClient(fetcher: typeof fetch, origin: string) {
   ): Promise<Spec<R>["response"]> {
     const { body, headers, params, query, signal } = (options ?? {}) as RequestOptions<R>;
     const { method } = split(route);
-    const init: RequestInit = { headers: { ...headers }, method, signal: signal ?? null };
+    const init: RequestInit = { headers: { ...headers }, method, ...(signal ? { signal } : {}) };
     if (body !== undefined) {
       init.body = JSON.stringify(body);
       init.headers = { ...headers, "Content-Type": "application/json" };
