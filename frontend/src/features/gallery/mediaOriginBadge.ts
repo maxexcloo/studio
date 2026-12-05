@@ -1,6 +1,6 @@
 import { galleryOrigin } from "../../../shared/gallery-origin.ts";
+import type { MediaItem as DreamItem } from "../../../shared/media";
 import { icons } from "../../ui/icons.ts";
-import type { DreamItem } from "../dream/queries";
 
 const badges = {
   chat: { icon: icons.chat, label: "From Chat" },

@@ -25,6 +25,9 @@ import { workspaceModal } from "./ui/workspaceModal";
 const [LibraryPage] = lazyLoaded(() =>
   import("./features/library/LibraryPage").then((module) => module.LibraryPage),
 );
+const [DreamPage] = lazyLoaded(() =>
+  import("./features/dream/DreamPage").then((module) => module.DreamPage),
+);
 const noSections: Partial<Record<"library" | "settings", string>> = {};
 function Workspace() {
   const { appearance } = useAppearance();
@@ -89,7 +92,15 @@ function Workspace() {
             <Route path="/videos/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
             <Route path="/compare/:id" element={<PortingState name="Comparisons" />} />
             {["/dream/:view?", "/dream/projects/:projectId"].map((path) => (
-              <Route key={path} path={path} element={<PortingState name="Dream" />} />
+              <Route
+                key={path}
+                path={path}
+                element={
+                  <Suspense fallback={<LoadingState fill label="Loading Dream" />}>
+                    <DreamPage />
+                  </Suspense>
+                }
+              />
             ))}
             <Route path="*" element={<Navigate to="/images" replace />} />
           </Routes>

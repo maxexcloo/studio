@@ -8,7 +8,7 @@ import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
 import { PreviewList } from "../../ui/PreviewList";
 import { SettingRow } from "../../ui/SettingRows";
-import { chatNotesQuery, projectsQuery } from "./queries";
+import { chatNotesQuery, projectsQuery } from "./dreamQueries";
 
 /**
  * Settings › Taste: what chats told Studio, which Dream may draw on.

@@ -45,7 +45,7 @@ import { FilterChoices } from "../../ui/SectionToolbar";
 import { SortMenu, nameSortLabels } from "../../ui/SortMenu";
 import { usePhone } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
-import { keepRatesQuery } from "../dream/queries";
+import { keepRatesQuery } from "../taste/dreamQueries";
 import { chipProps } from "./chip";
 import { useDraft, useGeneration } from "./GenerationProvider";
 import { type LoraLibrary, loraLibraryQuery } from "./loraLibrary";

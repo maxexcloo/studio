@@ -1,6 +1,4 @@
-import { Kbd, Text, useMantineTheme } from "@mantine/core";
-import { useFocusTrap, useMergedRef } from "@mantine/hooks";
-import { useQuery } from "@tanstack/react-query";
+import { useMantineTheme } from "@mantine/core";
 import {
   type Dispatch,
   type ReactNode,
@@ -10,210 +8,115 @@ import {
   useState,
 } from "react";
 
-import type { DreamPassReason } from "../../../shared/dream";
-import type { MediaItem } from "../../../shared/media";
 import { darkScheme } from "../../theme";
 import { ActionBarSurface } from "../../ui/ActionBar";
 import { useFullScreenLayer } from "../../ui/FullScreenLayer";
 import { LoadingState } from "../../ui/LoadingState";
-import { usePhone, useTouch } from "../../ui/usePhone";
+import { usePhone } from "../../ui/usePhone";
 import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
-import { useSurfaceKeys } from "../../ui/useSurfaceKeys";
-import { mediaSource } from "../gallery/mediaSource";
-import { galleryItemQuery, useRecordGalleryView } from "../gallery/queries";
-import { usePrefetchResultSuggestions } from "../gallery/usePrefetchResultSuggestions";
 import { ViewerDetails } from "../gallery/ViewerDetails";
-import { type DeckCard, cardIds, cardMembers, deckCards, deckPrefetch } from "./deck";
-import { CardExtras, type CardView, DreamCard } from "./DreamCard";
-import { DreamSuggestions } from "./DreamSuggestions";
-import { DreamVideo, DreamVideoSlots, useDreamPlayback, useVideoSlots } from "./DreamVideo";
+import { useProfiles } from "../generation/composer/models";
+import type { PassReason } from "./cards";
+import { type DeckCard, deckPrefetch } from "./deck";
+import { DeckHint, cardLabel, useMarkDisplayed } from "./DeckParts";
+import { CardExtras, DreamCard } from "./DreamCard";
+import { DreamVideo, DreamVideoSlots, useVideoSlots } from "./DreamVideo";
 import { DreamWhy } from "./DreamWhy";
-import { type DreamItem, type DreamMedia } from "./queries";
-import { resultHeading } from "./resultHeading";
+import { resultHeading } from "./heading";
+import { useCardAssistant } from "./useCardAssistant";
+import { useDeckKeys } from "./useDeckKeys";
+import { useDeckView } from "./useDeckView";
 import { type Direction, type Fly, useDreamCardMotion } from "./useDreamCardMotion";
+import { useDreamPlayback } from "./useDreamPlayback";
 import { useJudge, useUndoJudgement } from "./useJudgements";
 import { DeckUndo, VerdictButton, VerdictPill } from "./VerdictPill";
 import {
   type DeckVerdict,
   type Judgement,
-  deckJudgement,
   passTakesReason,
+  verdictDescriptions,
   verdictNames,
 } from "./verdicts";
 
-import classes from "./DreamPage.module.css";
-
-const cardLabel = (card: DeckCard, top: boolean) =>
-  card.kind === "pair"
-    ? top
-      ? card.question
-      : "Next Comparison"
-    : card.kind === "set"
-      ? top
-        ? card.title
-        : "Next Set"
-      : `${top ? "Current" : "Next"} ${card.kind === "dream" ? "Dream" : card.item.type === "video" ? "Gallery Video" : "Gallery Image"}`;
+import classes from "./Deck.module.css";
+import pill from "./VerdictPill.module.css";
 
 const directions: Record<DeckVerdict, Direction> = { pass: "left", accept: "right", like: "up" };
 const swipeVerdicts: Record<Direction, DeckVerdict> = { left: "pass", right: "accept", up: "like" };
-const keyVerdicts: Record<string, DeckVerdict> = { x: "pass", f: "like", a: "accept" };
-
-/** What each verdict does to the card as it stands, for its tooltip. */
-function verdictDescriptions(card: DeckCard, picked: number[], liked: number[]) {
-  const multi = card.kind === "pair" || card.kind === "set";
-  const rating = card.kind === "library";
-  return {
-    pass: liked.length
-      ? "Keep the Liked & Pass the Rest"
-      : passTakesReason(card)
-        ? "Hold to Add a Reason"
-        : rating
-          ? "Rate Disliked"
-          : "Dislike Every Image",
-    like: rating
-      ? "Rate Liked"
-      : !multi
-        ? "Keep, Like and Teach Dream"
-        : picked.length
-          ? "Keep & Like the Picked, Pass the Rest"
-          : card.kind === "pair"
-            ? "Keep & Like the Side Shown, Pass the Rest"
-            : "Keep the Set & Like the Image Shown",
-    accept: rating
-      ? "Keep Unrated"
-      : !multi
-        ? "Keep Unrated and Teach Dream"
-        : picked.length
-          ? "Keep the Picked & Pass the Rest"
-          : "Keep Every Image Unrated",
-  };
-}
 
 /**
- * The Dream view: the top card on a black stage, the next one waiting behind it, and the verdict
- * pill below. Buttons, keys and swipes judge the top card; Undo steps back through the session.
- * Gallery Review rates existing results through the same view.
+ * The deck: the top card on a black stage, the next one waiting behind it, and the verdict pill
+ * below. Buttons, keys and swipes judge the top card; Undo steps back through the session. Dream
+ * deals its cards through it and Gallery Review the gallery's unrated results.
  */
 export function DreamDeck({
-  items,
-  setDecided,
+  cards,
+  waiting = false,
+  empty,
   history,
   setHistory,
-  returnItems,
-  libraryItems,
-  onLibraryJudged,
-  libraryWaiting,
-  media,
-  empty,
+  setDecided,
 }: {
-  items: DreamItem[];
-  setDecided: Dispatch<SetStateAction<Set<string>>>;
+  /** The cards still to judge, in order. */
+  cards: DeckCard[];
+  /** More cards are loading. */
+  waiting?: boolean;
+  empty: ReactNode;
   history: Judgement[];
   setHistory: Dispatch<SetStateAction<Judgement[]>>;
-  returnItems: (items: DreamItem[]) => void;
-  libraryItems?: MediaItem[];
-  onLibraryJudged?: () => void;
-  libraryWaiting?: boolean;
-  media: DreamMedia;
-  empty: ReactNode;
+  /** Takes cards off the deck by key, or puts them back. */
+  setDecided: Dispatch<SetStateAction<Set<string>>>;
 }) {
   const phone = usePhone();
-  const touch = useTouch();
   const theme = useMantineTheme();
-  const recordView = useRecordGalleryView();
+  const { profiles } = useProfiles();
   const root = useRef<HTMLDivElement>(null);
-  const [current, setCurrent] = useState<DeckCard>();
-  const [restoredLibrary, setRestoredLibrary] = useState<string>();
-  const [view, setView] = useState<CardView & { key: string }>();
-  const [bare, setBare] = useState(false);
-  const previousFocus = useRef<HTMLElement | null>(null);
-  const bareTrap = useFocusTrap(bare);
-  const viewRef = useMergedRef(root, bareTrap);
-  useLayoutEffect(() => {
-    if (bare || !previousFocus.current) return;
-    previousFocus.current.focus({ preventScroll: true });
-    previousFocus.current = null;
-  }, [bare]);
-  const [details, setDetails] = useState(false);
-  const [shortcuts, setShortcuts] = useState(false);
-  const [originalFor, setOriginalFor] = useState<string>();
   const fly = useRef<Fly | null>(null);
   const busy = useRef(false);
-  /** Puts a card back on the deck, after a failed verdict or an Undo, with its side and picks. */
-  const restore = (judgement: Judgement) => {
-    const { card } = judgement;
-    if (card.kind === "library") setRestoredLibrary(card.key);
-    setCurrent(card);
-    setView({
-      key: card.key,
-      side: judgement.side ?? 0,
-      picked: judgement.picked ?? [],
-      liked: judgement.liked ?? [],
-      solo: false,
-      bare: false,
-      keyboard: false,
-    });
+  // The card on top stays there while the deck changes under it.
+  const [current, setCurrent] = useState<string>();
+  const pinned = cards.find((card) => card.key === current);
+  const coming = (pinned ? [pinned, ...cards.filter((card) => card !== pinned)] : cards).slice(
+    0,
+    6,
+  );
+  const [top, next] = coming;
+  if (top && top.key !== current) setCurrent(top.key);
+  const deck = useDeckView(top, root, busy);
+  const { side, picked, liked, bare, details } = deck;
+  const shown = top?.members[side];
+  const decide = (card: DeckCard, decided: boolean) =>
     setDecided((previous) => {
-      const next = new Set(previous);
-      for (const id of cardIds(card)) next.delete(id);
-      return next;
+      const change = new Set(previous);
+      if (decided) change.add(card.key);
+      else change.delete(card.key);
+      return change;
     });
+  const restore = (judgement: Judgement) => {
+    setCurrent(judgement.card.key);
+    deck.restore(judgement.card, judgement);
+    decide(judgement.card, false);
   };
-  const judge = useJudge((_card, judgement) => {
+  const judge = useJudge((judgement) => {
     setHistory((previous) => previous.filter((entry) => entry !== judgement));
     restore(judgement);
-  }, onLibraryJudged);
-  const takeBack = useUndoJudgement(
-    (judgement) => {
-      decide(judgement.card);
-      setHistory((previous) => [...previous, judgement]);
-    },
-    (card) => decide(card),
-  );
-  // The two cards shown and the four after the top one, which load ahead.
-  const libraryCards: DeckCard[] = (libraryItems || [])
-    .slice(0, 6)
-    .map((item) => ({ kind: "library", key: item.id, item }));
-  const coming = libraryItems
-    ? current?.kind === "library" &&
-      (current.key === restoredLibrary || libraryItems.some((item) => item.id === current.key))
-      ? [current, ...libraryCards.filter((card) => card.key !== current.key)].slice(0, 6)
-      : libraryCards
-    : deckCards(items, { depth: 6, media, current });
-  const [top, next] = coming;
-  if (top !== current) setCurrent(top);
-  const cardView: CardView =
-    top && view?.key === top.key ? { ...view, bare } : { ...defaultView, bare };
-  const members = top ? cardMembers(top) : [];
-  const side = Math.min(cardView.side, Math.max(0, members.length - 1));
-  const picked = cardView.picked;
-  const liked = cardView.liked;
-  const sourceItem = top?.kind === "dream" || top?.kind === "library" ? top.item : undefined;
-  const sourceId = sourceItem?.type === "image" ? sourceItem.parentItemId : undefined;
-  const source = useQuery({
-    ...galleryItemQuery(sourceId ?? ""),
-    enabled: Boolean(sourceId),
-    select: ({ item }) =>
-      item.id !== sourceItem?.id && item.type === "image" && item.status === "done" && item.url
-        ? item
-        : undefined,
   });
-  const original = source.data;
-  const showingOriginal = Boolean(original && originalFor === top?.key);
-  usePrefetchResultSuggestions(top?.kind === "library" ? top.item : undefined, libraryItems);
+  const takeBack = useUndoJudgement((judgement) => {
+    decide(judgement.card, true);
+    setHistory((previous) => [...previous, judgement]);
+  });
+  const onDisplayed = useMarkDisplayed();
   const slots = useVideoSlots();
-  const videos = showingOriginal ? [] : members.filter((item) => item.type === "video");
-  const shownItem = members[side] as DreamItem | undefined;
+  const videos = top?.members.filter((item) => item.type === "video") ?? [];
   const playback = useDreamPlayback(
     slots,
     videos.map(({ id }) => id),
     top?.key,
-    shownItem?.type === "video" ? shownItem.id : videos[0]?.id,
+    shown?.type === "video" ? shown.id : videos[0]?.id,
     bare,
   );
   const prefetch = deckPrefetch(coming);
-  const originalImage = original && mediaSource(original).displayUrl;
-  usePrefetchImages(originalImage ? [originalImage, ...prefetch.images] : prefetch.images, 10);
+  usePrefetchImages(prefetch.images, 10);
   usePrefetchVideos(prefetch.videos, 3);
   const swipe = useDreamCardMotion({
     enabled: Boolean(top),
@@ -223,145 +126,54 @@ export function DreamDeck({
     // With the media alone, down brings the card back and up opens Details, which desktop docks
     // beside the card.
     onPull: (direction) => {
-      if (bare && (direction === "down" || !phone)) setBare(false);
-      if (!bare || direction === "up") setDetails(true);
+      if (bare && (direction === "down" || !phone)) deck.setBare(false);
+      if (!bare || direction === "up") deck.setDetails(true);
     },
   });
   // A new top card starts still, the next one hidden behind it.
   useLayoutEffect(() => swipe.reset(), [top?.key]);
 
-  const update = (change: Partial<CardView>) => {
-    if (!top) return;
-    setView({ ...cardView, side, ...change, key: top.key });
-  };
-  const setSide = (next: number) =>
-    update({ side: Math.max(0, Math.min(members.length - 1, next)) });
-  function togglePick(index: number) {
-    if (!top || (top.kind !== "pair" && top.kind !== "set") || busy.current) return;
-    const has = picked.includes(index);
-    // A two-way comparison keeps one pick; picking the other side moves it.
-    const next = has
-      ? picked.filter((entry) => entry !== index)
-      : top.items.length === 2
-        ? [index]
-        : [...picked, index];
-    update({ picked: next });
-  }
-  // A two-way comparison keeps one pick, so only sets and three-way comparisons pick every side.
-  const canPickAll = (top?.kind === "pair" || top?.kind === "set") && top.items.length > 2;
-  /** Picks every side, or none once all are picked. */
-  function pickAll() {
-    if (!canPickAll || busy.current) return;
-    update({ picked: picked.length === members.length ? [] : members.map((_, index) => index) });
-  }
-  /** Likes a side on its own, keeping the card until its verdict; again takes the Like back. */
-  function toggleLike(index: number) {
-    if (!top || (top.kind !== "pair" && top.kind !== "set") || busy.current) return;
-    update({
-      liked: liked.includes(index) ? liked.filter((entry) => entry !== index) : [...liked, index],
-    });
-  }
-  function toggleBare() {
-    // Hiding the chrome removes any focused control in it; the view keeps the shortcuts working.
-    if (!bare) {
-      previousFocus.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      root.current?.focus({ preventScroll: true });
-    }
-    setBare(!bare);
-  }
-
-  /** Takes the card off the deck. */
-  function decide(card: DeckCard) {
-    setRestoredLibrary(undefined);
-    setCurrent(undefined);
-    setDecided((previous) => {
-      const next = new Set(previous);
-      for (const id of cardIds(card)) next.add(id);
-      return next;
-    });
-  }
   /** Takes back the top card's last side Like, or else puts the last judged card back on top. */
   function undo() {
     if (busy.current) return;
-    if (liked.length) return update({ liked: liked.slice(0, -1) });
+    if (liked.length) return deck.update({ liked: liked.slice(0, -1) });
     const last = history.at(-1);
     if (!last) return;
     setHistory((previous) => previous.slice(0, -1));
-    const { card } = last;
-    if (card.kind === "dream") returnItems([card.item]);
-    else if (card.kind === "pair" || card.kind === "set") returnItems(card.items);
     restore(last);
     takeBack.mutate(last);
   }
-  /** Flies the top card out its way, then sends the verdict, which Undo can take back. */
-  async function act(verdict: DeckVerdict, reason?: DreamPassReason, custom?: Judgement) {
+  /** Flies the top card out its way, then sends the judgement, which Undo can take back. */
+  async function act(action: Judgement["action"], reason?: PassReason) {
     if (!top || busy.current) return;
     busy.current = true;
     try {
-      await fly.current?.(directions[verdict]);
-      const judgement = custom ?? deckJudgement(top, verdict, { side, picked, liked, reason });
-      decide(top);
+      await fly.current?.(
+        action === "more" || action === "variations" ? "right" : directions[action],
+      );
+      const judgement: Judgement = { card: top, action, reason, side, picked, liked };
+      decide(top, true);
+      setCurrent(undefined);
       judge.mutate(judgement);
       setHistory((previous) => [...previous, judgement]);
-      setDetails(false);
-      setOriginalFor(undefined);
+      deck.setDetails(false);
     } finally {
       busy.current = false;
     }
   }
-  /** Escape leaves media alone or steps back from the visible card controls. */
-  function stepBack() {
-    if (bare) setBare(false);
-    else if (details) setDetails(false);
-    else if (cardView.solo && !phone) update({ solo: false });
-    else return false;
-    return true;
-  }
-  function respond(event: KeyboardEvent) {
-    const key = event.key.toLowerCase();
-    const multi = members.length > 1;
-    if (event.shiftKey) return;
-    if (key === "u") return undo();
-    if (key === "c") return toggleBare();
-    if (key === "d") return setDetails(!details);
-    if (!top) return;
-    const verdict = keyVerdicts[key];
-    if (verdict) {
-      event.preventDefault();
-      if (!event.repeat) void act(verdict);
-    } else if (multi && (key === "arrowleft" || key === "arrowright")) {
-      event.preventDefault();
-      update({
-        side: Math.max(0, Math.min(members.length - 1, side + (key === "arrowright" ? 1 : -1))),
-        keyboard: true,
-      });
-    } else if (multi && /^[1-9]$/.test(key) && Number(key) <= members.length)
-      togglePick(Number(key) - 1);
-    else if (multi && key === " ") {
-      event.preventDefault();
-      togglePick(side);
-    } else if (multi && key === "z" && !phone) update({ solo: !cardView.solo });
-  }
+  const assistant = useCardAssistant(top, side, (action) => void act(action));
   useFullScreenLayer(root, Boolean(top && bare));
-  const shortcutsId = useSurfaceKeys(top ? root : null, {
-    shortcuts: !phone && top && !bare ? { opened: shortcuts, setOpened: setShortcuts } : undefined,
-    onSelectAll: canPickAll ? pickAll : undefined,
-    onEscape: (event) => {
-      if (stepBack()) event.preventDefault();
-    },
-    onKey: respond,
-  });
-
-  if (!top)
+  const shortcutsId = useDeckKeys({ top, root, deck, phone, undo, act });
+  const rating = cards[0]?.kind === "library" || history.at(-1)?.card.kind === "library";
+  if (!top || !shown)
     return (
       <>
-        {libraryWaiting ? <LoadingState fill label="Loading Results" /> : empty}
+        {waiting ? <LoadingState fill label="Loading Results" /> : empty}
         {history.length > 0 && (
           <div
             role="group"
-            aria-label={libraryItems ? "Rating Actions" : "Dream Actions"}
-            className={classes.emptyUndo}
+            aria-label={rating ? "Rating Actions" : "Dream Actions"}
+            className={pill.emptyUndo}
           >
             <DeckUndo disabled={false} onClick={undo} />
           </div>
@@ -369,50 +181,22 @@ export function DreamDeck({
       </>
     );
   const names = verdictNames(top, side, picked, liked);
-  const multi = members.length > 1;
-  const solo = phone || cardView.solo || !multi;
-  const count = members.length;
-  const hint =
-    !phone && !touch && multi ? (
-      <Text size="xs" c="dimmed" className={classes.hint}>
-        {picked.length ? (
-          picked.length < count ? (
-            `Accept passes the other ${count - picked.length === 1 ? "one" : count - picked.length}`
-          ) : (
-            "All picked"
-          )
-        ) : (
-          <>
-            {solo ? "" : "Click or "}
-            <Kbd size="xs">1</Kbd>–<Kbd size="xs">{count}</Kbd> to pick ·{" "}
-            {solo ? (
-              <>
-                <Kbd size="xs">Esc</Kbd> side by side
-              </>
-            ) : (
-              <>
-                <Kbd size="xs">Z</Kbd> one at a time
-              </>
-            )}
-          </>
-        )}
-      </Text>
-    ) : undefined;
-  const detailsItem = (showingOriginal ? original! : shownItem!) as DreamItem;
+  const descriptions = verdictDescriptions(top, picked, liked);
+  const why = top.card && <DreamWhy card={top.card} media={shown.media.id} />;
   const cardProps = {
     phone,
-    setSide,
-    togglePick,
-    pickAll: canPickAll ? pickAll : undefined,
-    toggleLike,
-    setSolo: (index: number) => update({ side: index, solo: true }),
-    toggleBare,
-    details: { opened: details, toggle: () => setDetails(!details) },
+    setSide: deck.setSide,
+    togglePick: deck.togglePick,
+    pickAll: deck.canPickAll ? deck.pickAll : undefined,
+    toggleLike: deck.toggleLike,
+    setSolo: (index: number) => deck.update({ side: index, solo: true }),
+    toggleBare: deck.toggleBare,
+    details: { opened: details, toggle: () => deck.setDetails(!details) },
   };
   return (
     <DreamVideoSlots.Provider value={slots}>
       <div
-        ref={viewRef}
+        ref={deck.ref}
         tabIndex={-1}
         className={classes.view}
         role={bare ? "dialog" : undefined}
@@ -439,28 +223,23 @@ export function DreamDeck({
               key={top.key}
               card={top}
               top
-              view={{ ...cardView, side }}
+              view={deck.view}
               names={names}
               label={cardLabel(top, true)}
-              original={top.kind === "dream" || top.kind === "library" ? original : undefined}
-              showOriginal={{
-                shown: showingOriginal,
-                set: (shown) => setOriginalFor(shown ? top.key : undefined),
-              }}
               swipe={swipe}
               playback={playback}
-              hint={hint}
+              hint={<DeckHint card={top} picked={picked} solo={phone || deck.view.solo} />}
               extras={
                 !phone && (
                   <CardExtras
-                    toggleBare={toggleBare}
+                    toggleBare={deck.toggleBare}
                     shortcutsId={shortcutsId}
-                    shortcuts={shortcuts}
-                    setShortcuts={setShortcuts}
+                    shortcuts={deck.shortcuts}
+                    setShortcuts={deck.setShortcuts}
                   />
                 )
               }
-              onDisplayed={recordView}
+              onDisplayed={onDisplayed}
               {...cardProps}
             />
             {bare && (
@@ -468,7 +247,7 @@ export function DreamDeck({
                 <VerdictButton
                   verdict="like"
                   label={names.like}
-                  description={verdictDescriptions(top, picked, liked).like}
+                  description={descriptions.like}
                   onClick={() => void act("like")}
                 />
               </ActionBarSurface>
@@ -476,78 +255,44 @@ export function DreamDeck({
           </div>
           {!phone && details && (
             <ViewerDetails
-              heading={resultHeading(detailsItem)}
+              heading={resultHeading(shown, profiles)}
               opened={details}
               hidden={bare}
               phone={false}
-              close={() => setDetails(false)}
+              close={() => deck.setDetails(false)}
             >
-              {!showingOriginal && (
-                <DreamWhy
-                  item={detailsItem}
-                  question={top.kind === "pair" ? top.question : undefined}
-                />
-              )}
+              {why}
             </ViewerDetails>
           )}
         </div>
-        <div className={classes.dock} hidden={bare}>
+        <div className={pill.dock} hidden={bare}>
           <VerdictPill
             card={top}
-            item={shownItem}
+            item={shown.media}
             names={names}
-            descriptions={verdictDescriptions(top, picked, liked)}
+            descriptions={descriptions}
             act={(verdict, reason) => void act(verdict, reason)}
             undo={undo}
             canUndo={history.length > 0 || liked.length > 0}
             takesReason={passTakesReason(top) && !liked.length}
-            assistant={
-              <DreamSuggestions
-                card={top}
-                side={side}
-                onMore={() => {
-                  // More Like This keeps the result and asks Dream for more of it.
-                  if (top.kind === "dream")
-                    void act("like", undefined, { card: top, verdict: "more" });
-                }}
-              />
-            }
+            assistant={assistant.control}
           />
         </div>
       </div>
       {phone && (
         <ViewerDetails
-          heading={resultHeading(detailsItem)}
+          heading={resultHeading(shown, profiles)}
           opened={details}
           phone
-          close={() => setDetails(false)}
+          close={() => deck.setDetails(false)}
         >
-          {!showingOriginal && (
-            <DreamWhy
-              item={detailsItem}
-              question={top.kind === "pair" ? top.question : undefined}
-            />
-          )}
+          {why}
         </ViewerDetails>
       )}
+      {assistant.dialogs}
       {videos.map((item) => (
-        <DreamVideo
-          key={item.id}
-          item={item}
-          metadata={(libraryItems ?? items).find(({ id }) => id === item.id)}
-          slots={slots}
-          onDisplayed={recordView}
-        />
+        <DreamVideo key={item.id} item={item} slots={slots} onDisplayed={() => onDisplayed(item)} />
       ))}
     </DreamVideoSlots.Provider>
   );
 }
-
-const defaultView: CardView = {
-  side: 0,
-  picked: [],
-  liked: [],
-  solo: false,
-  bare: false,
-  keyboard: false,
-};

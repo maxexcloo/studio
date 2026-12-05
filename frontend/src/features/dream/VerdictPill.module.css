@@ -1,0 +1,128 @@
+/* The verdicts: one floating pill at the same place for every card. */
+.dock {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 6px var(--mantine-spacing-xs) calc(var(--mantine-spacing-xs) + var(--studio-safe-bottom));
+}
+.dock[hidden] {
+  display: none;
+}
+.dock {
+  container-type: inline-size;
+}
+.pill {
+  composes: glass from "../../theme/surfaces.module.css";
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  column-gap: var(--mantine-spacing-md);
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--mantine-color-default-border);
+  box-shadow: var(--mantine-shadow-md);
+}
+.supporting {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+/* Phones give the pill the screen's width, its sides sharing what the verdicts leave. */
+:where(:root[data-phone]) .pill {
+  width: 100%;
+  column-gap: 0;
+}
+:where(:root[data-phone]) .supporting {
+  gap: 2px;
+}
+.supporting[data-side="trail"] {
+  justify-content: flex-end;
+}
+/* A control with a menu keeps the plain controls' size, its ▾ tucked at its edge. */
+.menuControl {
+  overflow: visible;
+}
+.menuMark {
+  position: absolute;
+  inset-inline-end: -1px;
+  bottom: 3px;
+}
+/* Adjacent compact controls keep distinct horizontal tap areas. */
+.supporting [data-touch-target]::after {
+  inset-inline: 0;
+}
+.answers {
+  display: flex;
+  align-items: flex-start;
+}
+.verdict {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 84px;
+}
+:where(:root[data-phone]) .verdict {
+  width: 70px;
+}
+.answer {
+  --answer-size: 54px;
+  width: var(--answer-size);
+  height: var(--answer-size);
+  min-width: var(--answer-size);
+  min-height: var(--answer-size);
+  box-shadow: var(--mantine-shadow-sm);
+  transition: transform var(--studio-motion-duration) var(--studio-ease-enter);
+}
+.answer:active {
+  transform: scale(0.93);
+}
+.verdictLabel {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+  color: var(--mantine-color-dimmed);
+}
+.verdict[data-verdict="accept"] .verdictLabel {
+  color: var(--mantine-color-text);
+}
+/* A phone held sideways keeps its height for the media: the names go, the buttons shrink. */
+:where(:root[data-phone="sideways"]) .verdictLabel {
+  display: none;
+}
+:where(:root[data-phone="sideways"]) .answer {
+  --answer-size: 44px;
+}
+/* The smallest phones narrow the verdicts so the pill keeps one row. */
+@container (width < 360px) {
+  .verdict {
+    width: 52px;
+  }
+  .answer {
+    --answer-size: 46px;
+  }
+  .verdictLabel {
+    font-size: 10px;
+  }
+  .supporting button {
+    --ai-size: 30px;
+  }
+}
+.passAnchor {
+  position: relative;
+  display: inline-flex;
+}
+.passPoint {
+  position: absolute;
+}
+.emptyUndo {
+  display: flex;
+  justify-content: center;
+  padding-bottom: calc(var(--mantine-spacing-xs) + var(--studio-safe-bottom));
+}

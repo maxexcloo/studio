@@ -1,25 +1,18 @@
 import { ActionIcon, type MantineColor, Menu, Popover, Text, Tooltip } from "@mantine/core";
 import { Check, X } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
+import type { StoreMedia } from "studio-web/types";
 
-import type { DreamPassReason } from "../../../shared/dream";
-import type { MediaItem } from "../../../shared/media";
 import { menuWidth } from "../../theme";
 import { useActionMenuBounds } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { useHold } from "../../ui/useHold";
+import { type PassReason, passReasonLabels, passReasons } from "./cards";
 import type { DeckCard } from "./deck";
-import { DreamAnimate, DreamReport, sideControl, sideIconSize } from "./DreamReviewActions";
+import { DeckAnimate, DeckReport, sideControl, sideIconSize } from "./DeckActions";
 import type { DeckVerdict } from "./verdicts";
 
-import classes from "./DreamPage.module.css";
-
-const passReasonLabels = {
-  taste: "Not My Taste",
-  similar: "Too Similar",
-  glitch: "Glitch",
-} satisfies Record<Exclude<DreamPassReason, "skip">, string>;
-const passReasons = Object.keys(passReasonLabels) as (keyof typeof passReasonLabels)[];
+import classes from "./VerdictPill.module.css";
 
 const looks: Record<DeckVerdict, { glyph: ReactNode; color?: MantineColor }> = {
   pass: { glyph: <X size={28} strokeWidth={2.5} />, color: "red" },
@@ -94,7 +87,7 @@ function PassButton({
   cardKey: string;
   label: string;
   description: string;
-  act: (verdict: DeckVerdict, reason?: DreamPassReason) => void;
+  act: (verdict: DeckVerdict, reason?: PassReason) => void;
 }) {
   const id = useId();
   const anchor = useRef<HTMLDivElement>(null);
@@ -164,10 +157,10 @@ export function VerdictPill({
   assistant,
 }: {
   card?: DeckCard;
-  item?: MediaItem;
+  item?: StoreMedia;
   names: Record<DeckVerdict, string>;
   descriptions: Record<DeckVerdict, string>;
-  act: (verdict: DeckVerdict, reason?: DreamPassReason) => void;
+  act: (verdict: DeckVerdict, reason?: PassReason) => void;
   undo: () => void;
   canUndo: boolean;
   /** Whether Pass can carry a reason, held or from its menu. */
@@ -182,7 +175,7 @@ export function VerdictPill({
     >
       <div className={classes.supporting} data-side="lead">
         <DeckUndo disabled={!canUndo} onClick={undo} />
-        {item && <DreamReport key={`report:${item.id}`} item={item} />}
+        {item && <DeckReport key={`report:${item.id}`} item={item} />}
       </div>
       {card && (
         <div className={classes.answers}>
@@ -216,7 +209,7 @@ export function VerdictPill({
         </div>
       )}
       <div className={classes.supporting} data-side="trail">
-        {item && <DreamAnimate key={`animate:${item.id}`} item={item} />}
+        {item && <DeckAnimate key={`animate:${item.id}`} item={item} />}
         {assistant}
       </div>
     </div>

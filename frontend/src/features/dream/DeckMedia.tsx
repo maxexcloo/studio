@@ -1,10 +1,9 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 
-import type { MediaItem } from "../../../shared/media";
-import { mediaSource } from "../gallery/mediaSource";
+import type { Picture } from "../gallery/ViewerPicture";
 import { DreamVideoSlots } from "./DreamVideo";
 
-import classes from "./DreamPage.module.css";
+import classes from "./Deck.module.css";
 
 /** A blurred, dimmed copy of media shown whole, so no flat bars frame it. */
 function MediaBackdrop({ src }: { src?: string }) {
@@ -19,12 +18,11 @@ export function DeckMedia({
   alignTop,
   onDisplayed,
 }: {
-  item: MediaItem;
+  item: Picture;
   hostVideo?: boolean;
   alignTop?: boolean;
-  onDisplayed?: (item: MediaItem) => void;
+  onDisplayed?: () => void;
 }) {
-  const source = mediaSource(item);
   const slots = useContext(DreamVideoSlots);
   const hostsVideo = item.type === "video" && hostVideo;
   const attach = useCallback(
@@ -34,11 +32,11 @@ export function DeckMedia({
     [slots, item.id, hostsVideo],
   );
   const [failedImage, setFailedImage] = useState<string>();
-  const image = item.type === "video" ? source.thumbnailUrl : source.displayUrl;
+  const image = item.type === "video" ? item.thumbnailUrl : item.url;
   const still = image && failedImage !== image ? image : undefined;
   const picture = useRef<HTMLImageElement>(null);
   useEffect(() => {
-    if (picture.current?.complete && picture.current.naturalWidth) onDisplayed?.(item);
+    if (picture.current?.complete && picture.current.naturalWidth) onDisplayed?.();
   }, [item, onDisplayed, still]);
   return (
     <div ref={attach} className={classes.fit} data-align-top={alignTop || undefined}>
@@ -53,7 +51,7 @@ export function DeckMedia({
           aria-hidden={hostsVideo || undefined}
           draggable={false}
           decoding="async"
-          onLoad={() => onDisplayed?.(item)}
+          onLoad={() => onDisplayed?.()}
           onError={() => setFailedImage(still)}
         />
       )}

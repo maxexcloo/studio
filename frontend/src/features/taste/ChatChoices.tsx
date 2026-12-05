@@ -15,7 +15,7 @@ import { closeWhenTop } from "../../ui/popupClicks";
 import { PreviewList } from "../../ui/PreviewList";
 import { SettingRow } from "../../ui/SettingRows";
 import { modelsQuery } from "../generation/GenerationProvider";
-import { type RememberedChat, chatChoicesQuery, projectsQuery } from "./queries";
+import { type RememberedChat, chatChoicesQuery, projectsQuery } from "./dreamQueries";
 
 /**
  * Settings › Taste › Chat Choices: what each chat's later generate calls keep, each with Clear. A

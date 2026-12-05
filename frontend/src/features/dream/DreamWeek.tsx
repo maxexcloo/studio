@@ -1,34 +1,29 @@
-import { Alert, AspectRatio, Card, SimpleGrid, Stack, Text, UnstyledButton } from "@mantine/core";
+import { Alert, Stack, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { dreamViews } from "studio-web/dream";
+import type { DreamDigestRow } from "studio-web/types";
 
-import type { DreamDigestRow, DreamPassReason } from "../../../shared/dream";
 import { plural } from "../../../shared/plural";
 import { DataTable } from "../../ui/DataTable";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
 import { SettingGroup } from "../../ui/SettingRows";
-import { ViewerFrame } from "../gallery/lazyMedia";
-import { Thumbnail } from "./DiscardedDreams";
-import { weekQuery } from "./queries";
+import { passReasonLabels } from "./cards";
+import { ResultGrid } from "./ResultGrid";
+import type { Result } from "./results";
 
-const reasonLabels: Record<DreamPassReason, string> = {
-  glitch: "Glitch",
-  similar: "Too Similar",
-  skip: "No Reason",
-  taste: "Not My Taste",
-};
+const reasonLabels: Record<string, string> = { ...passReasonLabels, skip: "No Reason" };
+const kindLabels: Record<string, string> = { models: "Model", loras: "LoRA" };
 const kept = (row: DreamDigestRow) =>
   `${Math.round((row.kept / (row.kept + row.passed)) * 100)}% (${row.kept} of ${row.kept + row.passed})`;
 const list = (names: string[]) => names.join(", ");
 
 /**
- * Dream › This Week: the last seven days of verdicts, read from the account's records: the best kept
- * results, the models, LoRAs and themes kept most often, what was passed, and what Dream leans on next.
+ * Dream › This Week: the last seven days of verdicts: the best kept results, the models and LoRAs
+ * kept most often, why results were passed, and what Dream leans on next.
  */
 export function DreamWeek() {
-  const week = useQuery(weekQuery);
-  const [viewing, setViewing] = useState<string | null>(null);
+  const week = useQuery(dreamViews.week());
   if (week.isPending) return <LoadingState fill label="Loading This Week" />;
   if (week.isError)
     return (
@@ -36,23 +31,24 @@ export function DreamWeek() {
         {week.error.message}
       </Alert>
     );
-  const { top, best, passedThemes, reasons, next } = week.data;
+  const { best, highlights, reasons, next } = week.data;
   if (!week.data.kept && !week.data.passed)
     return <EmptyState fill>No verdicts this week.</EmptyState>;
-  const current = viewing ? top.find((item) => item.id === viewing) : undefined;
-  const rows = (["models", "loras", "themes"] as const).flatMap((kind) =>
-    best[kind].map((row) => ({
-      ...row,
-      kind: { models: "Model", loras: "LoRA", themes: "Theme" }[kind],
-    })),
+  const top: Result[] = (highlights ?? []).map((result) => ({
+    key: `${result.cardId}:${result.mediaId}`,
+    media: result.mediaId,
+    kind: result.kind === "video" ? "video" : "image",
+    title: result.model,
+    at: week.data.from,
+  }));
+  const rows = Object.entries(best ?? {}).flatMap(([kind, group]) =>
+    (group ?? []).map((row) => ({ ...row, kind: kindLabels[kind] ?? kind })),
   );
   const leaning = [
-    next.models.length && `Models: ${list(next.models)}`,
-    next.loras.length && `LoRAs: ${list(next.loras)}`,
-    next.themes.length && `Themes: ${list(next.themes)}`,
-    next.projects.length && `Projects: ${list(next.projects)}`,
+    next.models?.length && `Models: ${list(next.models)}`,
+    next.projects?.length && `Projects: ${list(next.projects)}`,
     `Explores ${Math.round(next.explore * 100)}% of new ideas`,
-  ].filter(Boolean);
+  ].filter(Boolean) as string[];
   return (
     <Stack gap="lg" pb="md">
       <Text size="sm" c="dimmed">
@@ -61,20 +57,7 @@ export function DreamWeek() {
       </Text>
       {top.length > 0 && (
         <SettingGroup title="Top Kept">
-          <SimpleGrid cols={{ base: 3, sm: 4, md: 6 }} spacing="sm">
-            {top.map((item) => (
-              <Card key={item.id} withBorder padding={0}>
-                <UnstyledButton
-                  aria-label={`View ${item.title || item.prompt || "Result"}`}
-                  onClick={() => setViewing(item.id)}
-                >
-                  <AspectRatio ratio={1}>
-                    <Thumbnail item={item} />
-                  </AspectRatio>
-                </UnstyledButton>
-              </Card>
-            ))}
-          </SimpleGrid>
+          <ResultGrid results={top} label="Top Kept" />
         </SettingGroup>
       )}
       <SettingGroup title="Worked Best">
@@ -101,16 +84,13 @@ export function DreamWeek() {
           ]}
         />
       </SettingGroup>
-      {reasons.length > 0 && (
+      {(reasons ?? []).length > 0 && (
         <SettingGroup title="Passed Most">
           <Text size="sm">
-            {list(reasons.map(({ reason, count }) => `${reasonLabels[reason]} (${count})`))}
+            {list(
+              reasons!.map(({ reason, count }) => `${reasonLabels[reason] ?? reason} (${count})`),
+            )}
           </Text>
-          {passedThemes.length > 0 && (
-            <Text size="sm" c="dimmed">
-              Themes: {list(passedThemes.map((row) => `${row.name} (${row.passed})`))}
-            </Text>
-          )}
         </SettingGroup>
       )}
       <SettingGroup title="Next">
@@ -120,14 +100,6 @@ export function DreamWeek() {
           </Text>
         ))}
       </SettingGroup>
-      {current && (
-        <ViewerFrame
-          item={current}
-          items={top}
-          navigate={(item) => setViewing(item.id)}
-          close={() => setViewing(null)}
-        />
-      )}
     </Stack>
   );
 }

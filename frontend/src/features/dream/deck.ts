@@ -1,165 +1,72 @@
-import { letter } from "../../../shared/compare.ts";
-import { dreamSet } from "../../../shared/dream.ts";
-import type { MediaItem } from "../../../shared/media";
-import { mediaSource, playbackUrl } from "../gallery/mediaSource.ts";
-import type { DreamItem, DreamMedia } from "./queries";
+import type { StoreMedia } from "studio-web/types";
+
+import { type MediaPicture, mediaPicture, mediaTitle } from "../gallery/ViewerPicture";
+import { type DreamCard, cardTitle, inputsOf, mediaOf, memberName } from "./cards";
 
 /**
- * A Dream comparison asks about results alike except for the difference the labels name.
+ * A card on the deck: one Dream result, a comparison (pair) whose sides differ in what their
+ * labels name, a set, or a gallery item under Review (library).
  */
-export type PairDeckCard = {
-  kind: "pair";
+export type DeckCard = {
   key: string;
-  items: DreamItem[];
-  question: string;
-  pairId: string;
+  kind: "dream" | "library" | "pair" | "set";
+  /** The Dream card behind it; a gallery item under Review has none. */
+  card?: DreamCard;
+  members: MediaPicture[];
+  title: string;
+  question?: string;
   labels?: string[];
 };
-type SetDeckCard = {
-  kind: "set";
-  key: string;
-  setId: string;
-  title: string;
-  item: DreamItem;
-  items: DreamItem[];
-};
-type MultiDeckCard = PairDeckCard | SetDeckCard;
-export type DeckCard =
-  | { kind: "dream"; key: string; item: DreamItem }
-  | { kind: "library"; key: string; item: MediaItem }
-  | MultiDeckCard;
 
-/** A set's first available result is its cover. */
-function seriesCards(dream: DreamItem[]) {
-  const sets = new Map<string, DreamItem[]>();
-  for (const item of dream) {
-    const set = dreamSet(item);
-    if (!set) continue;
-    const list = sets.get(set.id);
-    if (list) list.push(item);
-    else sets.set(set.id, [item]);
-  }
-  for (const items of sets.values()) items.sort((a, b) => dreamSet(a)!.index - dreamSet(b)!.index);
-  return sets;
+/** A ready Dream card once every result it holds has loaded. */
+export function dreamDeckCard(
+  card: DreamCard,
+  items: Map<number, StoreMedia>,
+): DeckCard | undefined {
+  const media = mediaOf(card).map((id) => items.get(id));
+  if (!media.length || media.some((item) => !item)) return undefined;
+  const members = (media as StoreMedia[]).map(mediaPicture);
+  const kind = card.format === "pair" ? "pair" : members.length > 1 ? "set" : "dream";
+  const labels = inputsOf(card).sides?.map((side) => side.label);
+  return {
+    key: `card:${card.id}`,
+    kind,
+    card,
+    members,
+    title: cardTitle(card),
+    ...(kind === "pair" && { question: card.question || "Which is better?" }),
+    ...(kind === "pair" && labels?.length === members.length && { labels }),
+  };
 }
 
-function dreamCards(dream: DreamItem[], limit: number): DeckCard[] {
-  const cards: DeckCard[] = [];
-  const comparisons = new Map<string, DreamItem[]>();
-  for (const item of dream) {
-    const pair = item.dream?.pair;
-    if (!pair) continue;
-    const members = comparisons.get(pair.id);
-    if (members) members.push(item);
-    else comparisons.set(pair.id, [item]);
-  }
-  const emitted = new Set<string>();
-  const sets = seriesCards(dream);
-  for (const item of dream) {
-    if (cards.length >= limit) break;
-    const set = dreamSet(item);
-    if (set) {
-      const members = sets.get(set.id);
-      if (!members) continue;
-      sets.delete(set.id);
-      if (members.length > 1) {
-        cards.push({
-          kind: "set",
-          key: `set:${set.id}`,
-          setId: set.id,
-          title: set.title,
-          item: members[0],
-          items: members,
-        });
-        continue;
-      }
-    }
-    const pair = item.dream?.pair;
-    if (pair && emitted.has(pair.id)) continue;
-    const members = pair && comparisons.get(pair.id)!;
-    const size = pair?.size ?? 2;
-    if (pair && members && members.length === size) {
-      members.sort((a, b) => a.dream!.pair!.side - b.dream!.pair!.side);
-      if (
-        members.every(
-          ({ dream }, index) => dream!.pair!.side === index && (dream!.pair!.size ?? 2) === size,
-        )
-      ) {
-        emitted.add(pair.id);
-        cards.push({
-          kind: "pair",
-          key: pair.id,
-          items: members,
-          question: pair.question,
-          pairId: pair.id,
-          labels: members.map((entry) => entry.dream!.pair!.label),
-        });
-        continue;
-      }
-    }
-    cards.push({ kind: "dream", key: item.id, item });
-  }
-  return cards;
-}
+export const libraryDeckCard = (item: StoreMedia): DeckCard => ({
+  key: `media:${item.id}`,
+  kind: "library",
+  members: [mediaPicture(item)],
+  title: mediaTitle(item),
+});
 
-export const cardIds = (card: DeckCard) =>
-  (card.kind === "pair" || card.kind === "set" ? card.items : [card.item]).map((item) => item.id);
-
-/** Newest unseen Dream results first, keeping genuine comparisons and the active card together. */
-export function deckCards(
-  dream: DreamItem[],
-  {
-    depth = 3,
-    media = "image",
-    current,
-  }: { depth?: number; media?: DreamMedia; current?: DeckCard } = {},
-) {
-  const streamed = dream.filter((item) => item.type === media);
-  const active =
-    current &&
-    current.kind !== "library" &&
-    cardIds(current).every((id) => streamed.some((item) => item.id === id))
-      ? current
-      : undefined;
-  const activeIds = new Set(active ? cardIds(active) : []);
-  const unseen = dreamCards(
-    streamed
-      .filter((item) => !activeIds.has(item.id))
-      .sort((a, b) =>
-        String(b.createdAt || b.dream?.at || "").localeCompare(
-          String(a.createdAt || a.dream?.at || ""),
-        ),
-      ),
-    depth - (active ? 1 : 0),
-  );
-  return active && depth > 0 ? [active, ...unseen] : unseen;
-}
-
-export const cardMembers = (card: DeckCard): MediaItem[] =>
-  card.kind === "pair" || card.kind === "set" ? card.items : [card.item];
-
-/** A comparison side's letter and the variant it tries. */
-export const sideLabel = (card: PairDeckCard, index: number) =>
-  `${letter(index)}${card.labels ? ` · ${card.labels[index]}` : ""}`;
+/** A member's name: a comparison side's letter with the variant it tries, a set member's number. */
+export const sideLabel = (card: DeckCard, index: number) =>
+  `${memberName(card.kind === "pair" ? "pair" : "set", index)}${card.labels ? ` · ${card.labels[index]}` : ""}`;
 
 /**
  * What to load ahead of the deck, the next card first: the pictures of the cards under the top one
- * (a video's still, every side of a comparison or set), the top set's members its full-screen
- * preview shows, and the next two videos.
+ * (a video's still, every side of a comparison or set), the top set's other members, and the next
+ * two videos.
  */
 export function deckPrefetch([top, ...next]: DeckCard[]) {
-  const picture = (item: MediaItem) =>
-    item.type === "video" ? mediaSource(item).thumbnailUrl : mediaSource(item).displayUrl;
-  const [following, ...rest] = next.map(cardMembers);
+  const picture = (item: MediaPicture) => (item.type === "video" ? item.thumbnailUrl : item.url);
+  const [following = [], ...rest] = next.map((card) => card.members);
   const members =
-    top?.kind === "set" ? top.items.slice(1).filter((item) => item.type === "image") : [];
-  const ahead = (following || []).concat(members, ...rest);
+    top?.kind === "set" ? top.members.slice(1).filter((item) => item.type === "image") : [];
+  const ahead = following.concat(members, ...rest);
   return {
     images: [...new Set(ahead.map(picture).filter((url) => url !== undefined))],
     videos: next
-      .flatMap(cardMembers)
-      .filter((item) => item.type === "video")
+      .flatMap((card) => card.members)
+      .filter((item) => item.type === "video" && item.url)
       .slice(0, 2)
-      .map((item) => playbackUrl(mediaSource(item).url)),
+      .map((item) => item.url!),
   };
 }
