@@ -9,7 +9,7 @@ const GROUPS: [string, [string, string][]][] = [
   [
     "Composer",
     [
-      ["Generate", "Enter"],
+      ["Generate", `Enter or ${mod}Enter`],
       ["New Line", "Shift+Enter"],
       ["Close", "Esc"],
     ],
@@ -26,6 +26,12 @@ const GROUPS: [string, [string, string][]][] = [
     "Viewer",
     [
       ["Previous or Next", "← →"],
+      ["Like", "F"],
+      ["Dislike", "D"],
+      ["Edit with Prompt", "E"],
+      ["Prompt", "P"],
+      ["More Like This", "R"],
+      ["Delete", "Delete"],
       ["Close", "Esc"],
     ],
   ],

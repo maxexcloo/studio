@@ -1,5 +1,5 @@
 // The one prompt input on the web: the composer dock and the viewer both use this field and send.
-// Enter sends; Shift+Enter adds a line.
+// Enter (or Mod+Enter) sends; Shift+Enter adds a line.
 import { cn } from "cn";
 import { ArrowUp } from "lucide-react";
 import type { Ref } from "react";
