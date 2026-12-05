@@ -92,13 +92,15 @@ type importer struct {
 	stats       Stats
 	owners      map[string]int64
 	items, jobs map[itemRef]int64
-	keys        map[itemRef]int64
-	known       map[string]store.LegacyMedia
-	seen        []string
-	views       [][2]any
-	lineage     []lineage
-	history     []rawRecord
-	pending     []pendingItem
+	// deleted holds item and job references whose media Studio deleted, so lineage to them is expected.
+	deleted map[itemRef]bool
+	keys    map[itemRef]int64
+	known   map[string]store.LegacyMedia
+	seen    []string
+	views   [][2]any
+	lineage []lineage
+	history []rawRecord
+	pending []pendingItem
 }
 
 // pendingItem is a gallery row waiting for its thumbnail before Studio records it.
@@ -300,7 +302,7 @@ func (i *importer) addItem(ctx context.Context, key, value string, item legacyIt
 		return nil
 	}
 	if i.known[key].Deleted {
-		i.skipDeleted()
+		i.skipDeleted(key, item)
 		return nil
 	}
 	hash := sha256.Sum256([]byte(strconv.FormatInt(owner, 10) + "\x00" + value))
@@ -433,7 +435,7 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 		return 0, false, nil
 	}
 	if errors.Is(err, store.ErrLegacyDeleted) {
-		i.skipDeleted()
+		i.skipDeleted(p.ref.Key, p.item)
 		return 0, false, nil
 	}
 	return n, err == nil, err
@@ -506,9 +508,16 @@ func (i *importer) note(reason string) {
 }
 
 // skipDeleted passes over a row whose media Studio deleted; it stays deleted until legacy removes the row.
-func (i *importer) skipDeleted() {
+func (i *importer) skipDeleted(key string, item legacyItem) {
 	i.stats.Skipped++
 	i.note("media deleted in Studio Next")
+	if i.deleted == nil {
+		i.deleted = map[itemRef]bool{}
+	}
+	i.deleted[itemRef{item.OwnerID, first(item.ID, key)}] = true
+	if item.JobID != "" {
+		i.deleted[itemRef{item.OwnerID, item.JobID}] = true
+	}
 }
 
 func (i *importer) skip(reason string) {
@@ -534,6 +543,8 @@ func (i *importer) finish(ctx context.Context) error {
 		}
 		if child != 0 && parent != 0 && child != parent {
 			parents[child] = parent
+		} else if child != 0 && parent == 0 && (i.deleted[link.parent] || i.deleted[itemRef{link.child.owner, link.parentJob}]) {
+			i.note("media lineage to media deleted in Studio Next")
 		} else {
 			i.mismatch("unresolved media lineage")
 		}
