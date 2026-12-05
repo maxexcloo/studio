@@ -49,9 +49,9 @@ export function ConfirmHost() {
   );
 }
 
-function toast(message: string, error = false) {
+function toast(message: string, error = false, undo?: () => void) {
   want("toasts");
-  void import("./web/popups").then(({ show }) => show({ error, message }));
+  void import("./web/popups").then(({ show }) => show({ error, message, undo }));
 }
 
 export const share: Share = async ({ title, url }) => {
@@ -61,9 +61,10 @@ export const share: Share = async ({ title, url }) => {
   toast("Link copied");
 };
 
-/** Routine success shows in place; only failures and work that happens out of view toast. */
-export const notify: Notify = (message, kind = "success") => {
+/** Routine success shows in place; only failures, Undo offers and unseen work toast. */
+export const notify: Notify = (message, kind = "success", undo) => {
   if (kind === "warning") toast(message, true);
+  else if (undo) toast(message, false, undo);
 };
 
 export const tap: Tap = () => undefined;

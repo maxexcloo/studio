@@ -12,10 +12,11 @@ export function reportOutcomes(
   total: number,
   verb: string,
   done?: string,
+  undo?: () => void,
 ) {
   const failed = (outcomes ?? []).filter((outcome) => outcome.error);
   if (failed.length === 0) {
-    if (done) notify(done, "success");
+    if (done) notify(done, "success", undo);
     return true;
   }
   const reasons = [...new Set(failed.map((outcome) => outcome.error))].join(" ");

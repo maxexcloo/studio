@@ -10,7 +10,10 @@ import type { Action, Rating } from "@/ui/types";
 
 type Bulk = { action: BulkAction; ids: number[] };
 /** What `POST /api/media/bulk` does to each item. */
-type BulkAction = "dislike" | "like" | "purge" | "reference" | "restore" | "trash";
+type BulkAction = "dislike" | "like" | "neutral" | "purge" | "reference" | "restore" | "trash";
+
+const RATED = { dislike: "Disliked", like: "Liked", neutral: "Rating Cleared" } as const;
+const verdictOf = (item: MediaItem) => ratingOf(item) ?? "neutral";
 
 export function useMediaActions() {
   const client = useQueryClient();
@@ -22,28 +25,45 @@ export function useMediaActions() {
     mutationFn: (body: Bulk) => api.request("POST /api/media/bulk", { body }),
   });
 
-  /** Rates an item, or clears the rating when it is chosen again. */
+  /** Rates an item, or clears the rating when it is chosen again; Undo puts the last one back. */
   const rate = (item: MediaItem, value: Rating) => {
     tap();
-    verdict.mutate({ id: item.id, verdict: ratingOf(item) === value ? "neutral" : value });
+    const previous = verdictOf(item);
+    const next = previous === value ? "neutral" : value;
+    verdict.mutate(
+      { id: item.id, verdict: next },
+      {
+        onSuccess: () =>
+          notify(RATED[next], "success", () => verdict.mutate({ id: item.id, verdict: previous })),
+      },
+    );
+  };
+
+  /** Puts each item's verdict back as it was, one bulk request per earlier verdict. */
+  const restoreVerdicts = (items: MediaItem[]) => {
+    for (const value of ["like", "dislike", "neutral"] as const) {
+      const ids = items.filter((item) => verdictOf(item) === value).map((item) => item.id);
+      if (ids.length) bulk.mutate({ action: value, ids });
+    }
   };
 
   /**
    * Applies one bulk action to the selection. Studio answers per item, so items it could not change
    * are named in one failure notice; changed items arrive through their events.
    */
-  const apply = (action: BulkAction, items: MediaItem[], done?: string) => {
+  const apply = (action: BulkAction, items: MediaItem[], done?: string, undo?: () => void) => {
     tap();
     bulk.mutate(
       { action, ids: items.map((item) => item.id) },
       {
-        onSuccess: (results) => void reportOutcomes(results, items.length, "changed", done),
+        onSuccess: (results) => void reportOutcomes(results, items.length, "changed", done, undo),
       },
     );
   };
 
-  /** Rates every item at once; choosing a rating here never clears one. */
-  const rateAll = (items: MediaItem[], value: Rating) => apply(value, items);
+  /** Rates every item at once; choosing a rating here never clears one. Undo restores each. */
+  const rateAll = (items: MediaItem[], value: Rating) =>
+    apply(value, items, `${RATED[value]} ${noun(items)}`, () => restoreVerdicts(items));
 
   /** Saves images as composer references. */
   const reference = (items: MediaItem[]) =>
@@ -56,7 +76,8 @@ export function useMediaActions() {
     if (!(await confirm({ confirm: "Delete", message, title }))) return;
     // Success is acknowledged only once Studio has moved the items.
     const settled = {
-      onSuccess: () => notify(title, "success"),
+      onSuccess: () =>
+        notify(title.replace("Delete", "Deleted"), "success", () => restoreAll(items)),
     };
     if (items.length === 1) trash.mutate(items[0]!.id, settled);
     else bulk.mutate({ action: "trash", ids: items.map((item) => item.id) }, settled);

@@ -214,10 +214,10 @@ export type PromptOptions = {
 export type Prompt = (options: PromptOptions) => Promise<string | null>;
 export type Share = (options: { title: string; url: string }) => Promise<void>;
 /**
- * Acknowledges an outcome: a haptic on iPhone, where the change shows in place, and a toast on the
- * web only for failures and things that happen out of view.
+ * Acknowledges an outcome: a haptic on iPhone, a toast on the web only for failures and unseen
+ * work. With `undo`, a success offers Undo: a toast on the web, a brief Undo bar on iPhone.
  */
-export type Notify = (message: string, kind?: "success" | "warning") => void;
+export type Notify = (message: string, kind?: "success" | "warning", undo?: () => void) => void;
 
 export type IconProps = { color: ColorValue; name: IconName; size?: number };
 /** A light selection haptic on iPhone; nothing on the web. */

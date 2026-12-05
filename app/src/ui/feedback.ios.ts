@@ -9,6 +9,7 @@ import {
 } from "react-native";
 
 import type { Confirm, Notify, Prompt, Share, Tap } from "./types";
+import { offerUndo } from "./undo";
 
 /** The view the latest touch started on, and when. */
 let touched: { at: number; tag: number } | null = null;
@@ -68,9 +69,10 @@ export const share: Share = async ({ title, url }) => {
 };
 
 /** Success is a haptic beside the change in place; a failure not shown inline is a native alert. */
-export const notify: Notify = (message, kind = "success") => {
+export const notify: Notify = (message, kind = "success", undo) => {
   if (kind === "success") {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (undo) offerUndo({ message, undo });
     return;
   }
   void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);

@@ -3,12 +3,15 @@
 import { useEffect } from "react";
 import { Toaster, toast } from "sonner";
 
-type Notice = { error: boolean; message: string };
+type Notice = { error: boolean; message: string; undo?: (() => void) | undefined };
 
 let mounted = false;
 const waiting: Notice[] = [];
 
-const raise = ({ error, message }: Notice) => (error ? toast.error(message) : toast(message));
+const raise = ({ error, message, undo }: Notice) =>
+  error
+    ? toast.error(message)
+    : toast(message, undo ? { action: { label: "Undo", onClick: undo } } : undefined);
 
 export function show(notice: Notice) {
   if (mounted) raise(notice);
