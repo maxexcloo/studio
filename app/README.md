@@ -10,3 +10,5 @@ npm run check -w app                            # Lint, and types for iPhone and
 ```
 
 Native sign-in returns to `createURL("auth")`, which Studio accepts only when it is listed in `auth.native-redirect-uris`: `studio://auth` for builds, or Metro's `exp://<host>:8081/--/auth` for Expo Go.
+
+iPhone builds use EAS from this folder: `eas build --profile development` for an internal development client, `--profile production` then `eas submit` for TestFlight. Both need an Expo login and the Apple team's credentials; the bundle identifier `com.excloo.studio` is also the APNs topic in `push.apns`.

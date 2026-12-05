@@ -39,6 +39,7 @@ import {
   sizeActions,
   sizeChipLabel,
 } from "./chips";
+import { characterActions, ideaActions, useIdeaTools, usePeople, useSuggestions } from "./ideas";
 import { composerSections } from "./options";
 
 export function Composer({ onSubmitted }: { onSubmitted?: () => void }) {
@@ -51,6 +52,10 @@ export function Composer({ onSubmitted }: { onSubmitted?: () => void }) {
   const gallery = useMediaList({ kind: "image" }).items;
   const prompts = usePrompts();
   const assistant = useAssistant(state, profile);
+  const ideaTools = useIdeaTools(state, profile);
+  const people = usePeople();
+  const ideas = useSuggestions();
+  const tools = [...assistant.tools, ...ideaTools];
   const submit = useSubmitJob();
   const client = useQueryClient();
   const clearRecent = useMutation({
@@ -86,6 +91,22 @@ export function Composer({ onSubmitted }: { onSubmitted?: () => void }) {
           actions={referenceActions(state, profile, references, gallery)}
           icon="reference"
           label={chosenRefs ? `${chosenRefs} References` : "References"}
+          variant="chip"
+        />
+      )}
+      {people.length > 0 && (
+        <Menu
+          actions={characterActions(state, profile, people)}
+          icon="person"
+          label="Characters"
+          variant="chip"
+        />
+      )}
+      {ideas.length > 0 && (
+        <Menu
+          actions={ideaActions(ideas)}
+          icon="ai"
+          label={`${ideas.length} Ideas`}
           variant="chip"
         />
       )}
@@ -173,11 +194,7 @@ export function Composer({ onSubmitted }: { onSubmitted?: () => void }) {
       onSubmit={send}
       placeholder="Prompt…"
       submitLabel={`Generate ${state.kind === "video" ? "Video" : "Image"}${runs === 1 ? "" : "s"}`}
-      tools={
-        assistant.tools.length
-          ? { actions: assistant.tools, icon: "ai", label: "AI for Prompt" }
-          : undefined
-      }
+      tools={tools.length ? { actions: tools, icon: "ai", label: "AI for Prompt" } : undefined}
       value={state.prompt}
     />
   );

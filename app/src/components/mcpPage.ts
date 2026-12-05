@@ -1,11 +1,29 @@
 // MCP: the endpoint MCP clients such as LibreChat use, and the tokens they sign in with.
+import { setStringAsync } from "expo-clipboard";
 import { useState } from "react";
 
 import { dateLabel, useDeployment, useTokens } from "@/data/settings";
-import { confirm } from "@/ui/feedback";
+import { confirm, notify, prompt } from "@/ui/feedback";
 import type { Field } from "@/ui/types";
 
 import type { Page } from "./pages";
+
+/** A Copy row for a value; success shows as the platform's acknowledgement. */
+const copyField = (id: string, label: string, value: string): Field => ({
+  action: {
+    icon: "copy",
+    key: "copy",
+    onPress: () =>
+      void setStringAsync(value).then(
+        () => notify(`${label} copied`),
+        () => notify(`Could not copy the ${label.toLowerCase()}`, "warning"),
+      ),
+    title: "Copy",
+  },
+  id,
+  kind: "button",
+  label,
+});
 
 /** One page while the MCP plugin is enabled, otherwise none. */
 export function useMcpPage(enabled: boolean): Page[] {
@@ -23,6 +41,7 @@ export function useMcpPage(enabled: boolean): Page[] {
           label: "New Token",
           value: issued,
         },
+        copyField("copy-issued", "Token", issued),
       ]
     : [];
   return [
@@ -32,7 +51,10 @@ export function useMcpPage(enabled: boolean): Page[] {
       id: "mcp",
       sections: [
         {
-          fields: [{ id: "endpoint", kind: "value", label: "Endpoint", value: endpoint }],
+          fields: [
+            { id: "endpoint", kind: "value", label: "Endpoint", value: endpoint },
+            ...(endpoint ? [copyField("copy-endpoint", "Endpoint", endpoint)] : []),
+          ],
           id: "endpoint",
         },
         {
@@ -58,10 +80,18 @@ export function useMcpPage(enabled: boolean): Page[] {
               action: {
                 icon: "add",
                 key: "new",
-                onPress: () =>
-                  create.mutate(`MCP Client ${dateLabel(Date.now())}`, {
+                onPress: async () => {
+                  const label = await prompt({
+                    confirm: "Create",
+                    placeholder: "LibreChat",
+                    title: "New Token",
+                    value: `MCP Client ${dateLabel(Date.now())}`,
+                  });
+                  if (!label) return;
+                  create.mutate(label, {
                     onSuccess: ({ token }) => setIssued(token),
-                  }),
+                  });
+                },
                 title: "New Token",
               },
               id: "new",

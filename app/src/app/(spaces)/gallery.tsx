@@ -1,18 +1,16 @@
 // Gallery: every piece by day, with Images, Videos, Sets and Trash as views inside it, search,
 // rating filters, density and Photos-style selection.
-import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
 import { StyleSheet } from "react-native";
 import { useMediaList } from "studio-web";
 
 import { useMediaActions } from "@/actions";
+import { importMenu } from "@/components/galleryImport";
 import { PromptDock } from "@/components/PromptDock";
 import { SetTile } from "@/components/SetTile";
 import {
   filterOf,
   type GalleryState,
-  importFiles,
-  nameOf,
   initialGallery,
   type RatingFilter,
   useCount,
@@ -21,9 +19,9 @@ import {
   type View,
   viewerParams,
 } from "@/data/gallery";
+import { useGalleryViews } from "@/data/galleryViews";
 import { byDay, type MediaItem, ratingOf, tileOf, timeLabel } from "@/data/media";
 import { Empty } from "@/ui/Empty";
-import { notify } from "@/ui/feedback";
 import { Loading } from "@/ui/Loading";
 import { MediaGrid, useDensity } from "@/ui/MediaGrid";
 import { MediaTile } from "@/ui/MediaTile";
@@ -50,16 +48,6 @@ const NOUNS: Record<View, string> = {
   video: "Videos",
 };
 
-async function pickImport() {
-  const picked = await ImagePicker.launchImageLibraryAsync({
-    allowsMultipleSelection: true,
-    mediaTypes: ["images", "videos"],
-  });
-  if (!picked.assets?.length) return;
-  const failed = await importFiles(picked.assets).catch(() => picked.assets.map(nameOf));
-  if (failed.length) notify(`Could not import ${failed.join(", ")}`, "warning");
-}
-
 export default function Gallery() {
   const density = useDensity();
   const actions = useMediaActions();
@@ -71,13 +59,19 @@ export default function Gallery() {
   const sets = useSets();
   const total = useCount(filter);
   const [selected, setSelected] = useState<ReadonlySet<number> | null>(null);
+  /** Any change leaves a saved view, whose filter it no longer matches. */
   const change = (next: Partial<GalleryState>) => {
     setSelected(null);
-    setState((previous) => ({ ...previous, ...next }));
+    setState((previous) => ({ ...previous, saved: undefined, ...next }));
   };
+  const views = useGalleryViews(state, (next) => {
+    setSelected(null);
+    setState(next);
+  });
   const trash = state.view === "trash";
   const noun = NOUNS[state.view];
-  const filtered = state.query !== "" || state.rating !== "all" || state.view !== "all";
+  const filtered =
+    state.query !== "" || state.rating !== "all" || state.view !== "all" || !!state.collection;
 
   const toggle = (id: number) =>
     setSelected((previous) => {
@@ -105,6 +99,12 @@ export default function Gallery() {
       ]
     : [
         { icon: "like", key: "like", onPress: () => (actions.like(picked), done()), title: "Like" },
+        {
+          icon: "bookmark",
+          key: "collect",
+          onPress: () => void views.addToCollection(Array.from(selected ?? []), done),
+          title: "Add to Collection",
+        },
         {
           destructive: true,
           icon: "trash",
@@ -145,9 +145,8 @@ export default function Gallery() {
 
   const toolbar = (
     <Toolbar
-      actions={[
-        { icon: "import", key: "import", onPress: () => void pickImport(), title: "Import" },
-        ...(showSets
+      actions={
+        showSets
           ? []
           : [
               {
@@ -156,9 +155,10 @@ export default function Gallery() {
                 onPress: () => setSelected(new Set()),
                 title: "Select",
               },
-            ]),
-      ]}
+            ]
+      }
       count={count}
+      menus={[importMenu]}
       density={density}
       filter={{
         actions: [
@@ -185,15 +185,21 @@ export default function Gallery() {
       }}
       segmented={{
         label: "View",
-        onChange: (value) => change({ set: undefined, view: value as View }),
-        options: VIEWS.map(([value, label, icon]) => ({ icon, label, value })),
-        value: state.view,
+        onChange: (value) =>
+          views.choose(value) ||
+          change({ collection: undefined, set: undefined, view: value as View }),
+        options: [
+          ...VIEWS.map(([value, label, icon]) => ({ icon, label, value })),
+          ...views.options,
+        ],
+        value: views.value,
       }}
       selection={
         selected ? { actions: selectionActions, count: selected.size, onCancel: done } : undefined
       }
       space="gallery"
       title={state.set ? "Set" : undefined}
+      viewActions={views.viewActions}
     />
   );
 

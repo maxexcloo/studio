@@ -12,9 +12,13 @@ export type View = "all" | "image" | "sets" | "trash" | "video";
 export type RatingFilter = "all" | "dislike" | "like";
 
 export type GalleryState = {
+  /** A collection chosen in the view select. */
+  collection?: string;
   newest: boolean;
   query: string;
   rating: RatingFilter;
+  /** A saved view chosen in the view select; its filters fill the rest of the state. */
+  saved?: string;
   /** A set opened from the Sets view. */
   set?: string;
   view: View;
@@ -23,8 +27,16 @@ export type GalleryState = {
 export const initialGallery: GalleryState = { newest: true, query: "", rating: "all", view: "all" };
 
 /** The list filter; only set keys appear, so equal states share one cached list. */
-export function filterOf({ newest, query, rating, set, view }: GalleryState): MediaFilter {
+export function filterOf({
+  collection,
+  newest,
+  query,
+  rating,
+  set,
+  view,
+}: GalleryState): MediaFilter {
   const filter: MediaFilter = {};
+  if (collection) filter.collection = collection;
   if (view === "image" || view === "video") filter.kind = view;
   if (view === "trash") filter.trash = "1";
   if (rating !== "all") filter.verdict = rating;
@@ -34,7 +46,7 @@ export function filterOf({ newest, query, rating, set, view }: GalleryState): Me
   return filter;
 }
 
-const FILTER_KEYS = ["kind", "q", "set", "sort", "trash", "verdict"] as const;
+const FILTER_KEYS = ["collection", "kind", "q", "set", "sort", "trash", "verdict"] as const;
 
 /** Route params for `/viewer/[id]`: the item's id plus the list filter. */
 export const viewerParams = (id: number, filter: MediaFilter) => ({ ...filter, id: String(id) });

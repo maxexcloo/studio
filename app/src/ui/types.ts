@@ -17,11 +17,13 @@ export type IconName =
   | "chevron"
   | "close"
   | "compare"
+  | "copy"
   | "create"
   | "details"
   | "dislike"
   | "disliked"
   | "dream"
+  | "edit"
   | "filter"
   | "flag"
   | "gallery"
@@ -197,8 +199,12 @@ export type ToolbarProps = {
   count?: string;
   density?: Density;
   filter?: MenuProps;
+  /** Named menus beside the actions, such as Import; iOS folds them into the bar's menu. */
+  menus?: MenuProps[];
   search?: { onChange: (text: string) => void; placeholder: string; value: string };
   segmented?: SegmentedProps;
+  /** Actions after the view choices, such as Save View; iOS folds them into the bar's menu. */
+  viewActions?: Action[];
   selection?: { actions: Action[]; count: number; onCancel: () => void };
   /** The space the controls belong to; only the open space's controls show on iOS. */
   space: string;
@@ -228,6 +234,16 @@ export type ConfirmOptions = {
   title: string;
 };
 export type Confirm = (options: ConfirmOptions) => Promise<boolean>;
+export type PromptOptions = {
+  /** The button that accepts, named by its verb, such as Rename or Import. */
+  confirm: string;
+  message?: string;
+  placeholder?: string;
+  title: string;
+  value?: string;
+};
+/** Asks for one line of text; resolves null when cancelled. */
+export type Prompt = (options: PromptOptions) => Promise<string | null>;
 export type Share = (options: { title: string; url: string }) => Promise<void>;
 /**
  * Acknowledges an outcome: a haptic on iPhone, where the change shows in place, and a toast on the

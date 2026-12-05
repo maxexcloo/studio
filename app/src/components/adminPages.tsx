@@ -1,7 +1,10 @@
-// Administration, for administrators only: accounts and the services Studio depends on.
-import { useAdmin, useServices } from "@/data/settings";
+// Administration, for administrators only: accounts, groups, uncensored models and the services
+// Studio depends on.
+import { useServices } from "@/data/settings";
 import type { Tone } from "@/ui/types";
 
+import { AdminAccounts } from "./admin/Accounts";
+import { AdminGroups, AdminModelPolicy } from "./admin/Groups";
 import type { Page } from "./pages";
 
 const TONES: Record<string, Tone> = {
@@ -12,29 +15,29 @@ const TONES: Record<string, Tone> = {
 };
 
 export function useAdminPages(admin: boolean): Page[] {
-  const state = useAdmin(admin);
   const services = useServices(admin);
   if (!admin) return [];
   return [
     {
+      body: <AdminAccounts />,
       group: "Administration",
       icon: "person",
       id: "accounts",
-      sections: [
-        {
-          fields: (state.data?.accounts ?? []).map((account) => ({
-            badge: account.disabled ? "Disabled" : undefined,
-            description: account.identity,
-            id: String(account.id),
-            kind: "value" as const,
-            label: account.name,
-            value: account.role === "administrator" ? "Administrator" : "Member",
-          })),
-          footer: state.isError ? "Accounts could not load." : undefined,
-          id: "accounts",
-        },
-      ],
       title: "Accounts",
+    },
+    {
+      body: <AdminGroups />,
+      group: "Administration",
+      icon: "library",
+      id: "groups",
+      title: "Groups",
+    },
+    {
+      body: <AdminModelPolicy />,
+      group: "Administration",
+      icon: "flag",
+      id: "model-policy",
+      title: "Uncensored Models",
     },
     {
       group: "Administration",

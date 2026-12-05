@@ -7,6 +7,7 @@ import {
   useChatModels,
   useCreateConversation,
   useDraft,
+  useRenameConversation,
   useSendMessage,
   useThread,
 } from "@/data/chat";
@@ -30,6 +31,7 @@ export default function Chat() {
   const draft = useDraft(id);
   const create = useCreateConversation();
   const send = useSendMessage();
+  const rename = useRenameConversation();
   const insets = useInsets();
   const list = useRef<FlatList<Turn>>(null);
   const [text, setText] = useState("");
@@ -84,6 +86,16 @@ export default function Chat() {
     <View style={styles.screen}>
       <ColumnHeader
         actions={[
+          ...(conversation
+            ? [
+                {
+                  icon: "edit" as const,
+                  key: "rename",
+                  onPress: () => void rename(conversation),
+                  title: "Rename",
+                },
+              ]
+            : []),
           {
             icon: "new",
             key: "new",

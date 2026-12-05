@@ -25,13 +25,16 @@ import { colours, primary, type } from "@/theme";
 
 import { symbols } from "./icons";
 import { ZoomTarget } from "./LinkMenu";
+import { PromptBar } from "./PromptBar";
 import { Sheet } from "./Sheet";
 import type { ViewerItem, ViewerProps } from "./types";
 
 const ZOOM = 3;
 const STRIP = 40;
+/** The bottom toolbar's height above the safe area, and the prompt bar's resting height. */
+const TOOLBAR = 56;
+const BAR = 68;
 
-/** Pushed over the spaces with a transparent bar, so the media fills the screen. */
 /** A video plays only while it is the current page, with the system's own controls. */
 function Video({ active, item }: { active: boolean; item: ViewerItem }) {
   const { height, width } = useWindowDimensions();
@@ -116,6 +119,10 @@ export function Viewer({
   onClose,
   onDetailsOpenChange,
   onIndexChange,
+  onPrompt,
+  onPromptChange,
+  prompt,
+  tools,
 }: ViewerProps) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -201,7 +208,17 @@ export function Viewer({
             </Pressable>
           )}
           showsHorizontalScrollIndicator={false}
-          style={[styles.strip, { bottom: insets.bottom + 56 }]}
+          style={[styles.strip, { bottom: insets.bottom + TOOLBAR + BAR }]}
+        />
+      )}
+      {chrome && (
+        <PromptBar
+          bottomOffset={insets.bottom + TOOLBAR}
+          onChange={onPromptChange}
+          onSubmit={onPrompt}
+          placeholder="Prompt…"
+          tools={tools}
+          value={prompt}
         />
       )}
       <Stack.Toolbar placement="bottom">

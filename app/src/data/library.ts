@@ -1,8 +1,11 @@
 // Library records by kind, the models Radiance serves, and saving or deleting a record.
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
-import { api, queries } from "studio-web";
+import { api, queries, useMediaList } from "studio-web";
 import { type LibraryEntry, libraryQueries } from "studio-web/library";
 
+import type { FormContext } from "@/components/library";
+import { useLoras } from "@/data/compose";
+import { titleOf } from "@/data/media";
 import type { IconName, Tone } from "@/ui/types";
 
 export type { LibraryEntry };
@@ -13,12 +16,16 @@ export const KINDS: { icon: IconName; kind: string; show?: "admin" | string; tit
   { icon: "bookmark", kind: "shared-presets", title: "Shared Presets" },
   { icon: "ai", kind: "styles", title: "Styles" },
   { icon: "details", kind: "guides", title: "Guides" },
+  { icon: "compare", kind: "guide-bindings", show: "admin", title: "Guide Bindings" },
   { icon: "lora", kind: "loras", show: "loras", title: "LoRAs" },
   { icon: "person", kind: "people", show: "characters", title: "People" },
   { icon: "options", kind: "templates", title: "Templates" },
   { icon: "chat", kind: "instructions", show: "admin", title: "Instructions" },
   { icon: "settings", kind: "profiles", show: "admin", title: "Studio Models" },
 ];
+
+/** Kinds each account owns; every other kind is shared, which only administrators change. */
+const PERSONAL = ["people", "presets"];
 
 /** The kinds this account may open: administrators see all, features unlock the rest. */
 export function useKinds() {
@@ -27,7 +34,28 @@ export function useKinds() {
   const kinds = KINDS.filter(
     ({ show }) => !show || admin || (show !== "admin" && me?.access.features?.[show]),
   );
-  return { admin, kinds };
+  const editable = (kind: string) => admin || PERSONAL.includes(kind);
+  return { admin, editable, kinds };
+}
+
+/** Radiance's models, Library guides, recent gallery images and the LoRAs for `model`. */
+export function useFormContext(model: string): FormContext {
+  const { admin } = useKinds();
+  const models = useModels().rows.map(({ id, label, tone }) => ({
+    detail: label,
+    label: id,
+    tone,
+    value: id,
+  }));
+  const guides = useEntries("guides").items.map((guide) => ({
+    label: guide.name || guide.id,
+    value: guide.id,
+  }));
+  const images = useMediaList({ kind: "image" }).items.map((item) => ({
+    id: item.id,
+    title: titleOf(item),
+  }));
+  return { admin, guides, images, loras: useLoras(model || undefined), models };
 }
 
 export function useEntries(kind: string) {

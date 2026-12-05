@@ -48,6 +48,11 @@ export function useAccess() {
   const me = useQuery(queries.me()).data;
   return {
     assistant: Boolean(me?.access.features?.promptAssistant && me.enabledPlugins?.includes("chat")),
+    characters: Boolean(me?.access.features?.characters && me.enabledPlugins?.includes("library")),
+    /** Taste's prompt proposals: a chat model writes them from the account's ratings. */
+    inspiration: Boolean(
+      me?.access.features?.promptAssistant && me.enabledPlugins?.includes("taste"),
+    ),
     library: Boolean(me?.enabledPlugins?.includes("library")),
     loras: Boolean(me?.access.features?.loras && me.enabledPlugins?.includes("library")),
   };

@@ -111,6 +111,11 @@ export type ViewerProps = {
 export type PromptBarProps = {
   /** Composer chips: above the bar on iOS, under the prompt on the web. */
   accessory?: ReactNode;
+  /**
+   * iOS: what sits under the bar, safe area included, such as the viewer's toolbar; the bar
+   * still lands on the keyboard. The web places its docks in their own layouts.
+   */
+  bottomOffset?: number;
   history?: MenuProps;
   /** Image or video. */
   mode?: SegmentedProps;
