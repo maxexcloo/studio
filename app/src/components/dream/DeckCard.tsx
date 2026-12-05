@@ -3,7 +3,7 @@
 // and moves to the next, and the card is sent once every member has one; the ⋯ menu judges them
 // all at once. Undo and Report lead the bar; Animate and the card's menu trail it.
 import { useIsFocused } from "expo-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { DreamCard } from "studio-web";
 
 import { DreamMedia } from "@/components/DreamMedia";
@@ -35,9 +35,11 @@ type Props = {
   next?: DreamCard;
   onDecided: () => void;
   onUndo: () => void;
+  /** The space's tabs and menu, between the card and its bar. */
+  tabs: ReactNode;
 };
 
-export function DeckCard({ actions, canUndo, card, next, onDecided, onUndo }: Props) {
+export function DeckCard({ actions, canUndo, card, next, onDecided, onUndo, tabs }: Props) {
   const focused = useIsFocused();
   const members = mediaOf(card);
   const several = members.length > 1;
@@ -108,6 +110,7 @@ export function DeckCard({ actions, canUndo, card, next, onDecided, onUndo }: Pr
           </Card>
         </ThrowCard>
       </DreamDeck>
+      {tabs}
       <StageBar>
         <BarSide>
           <Button

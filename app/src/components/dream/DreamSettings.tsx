@@ -1,5 +1,5 @@
 // Settings › Dream: the account's own Dream choices, its mix of sources and its daily allocation
-// of images and videos within the administrator's limits. Loads when the page first opens.
+// of images and videos within the administrator's limits. Loads with the pushed screens.
 import { useDreamState } from "@/data/dream";
 import { type DreamPersonal, useDreamSettings, useResetLimit } from "@/data/dreamSettings";
 import { Empty } from "@/ui/Empty";

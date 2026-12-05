@@ -16,12 +16,13 @@ import { confirm } from "@/ui/feedback";
 import type { Field, FormSection } from "@/ui/types";
 
 import { useAdminPages } from "./adminPages";
+// Shares Dream's data with the deck in the pushed chunk, so it loads with it.
+import DreamSettings from "./dream/DreamSettings";
 import type { Page } from "./pages";
 import { useQueuePage } from "./queuePage";
 import { shortcutsPages } from "./shortcutsPage";
 
-// Each loads when its page first opens.
-const DreamSettings = lazy(() => import("./dream/DreamSettings"));
+// Loads when the MCP page first opens.
 const McpPage = lazy(() => import("./McpPage"));
 
 const PUSH_NOTES = {

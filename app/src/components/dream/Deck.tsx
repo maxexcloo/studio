@@ -1,5 +1,6 @@
-// Dream's space: Images and Videos tabs with their waiting counts and the Dream menu over the dark
-// stage, then the deck's first ready card, or why there is none.
+// Dream's space: the deck's first ready card on the dark stage, or why there is none, over Images
+// and Videos tabs with their waiting counts (Photos keeps its views at the bottom too) and the
+// Dream menu of views and settings.
 import { router } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -9,8 +10,10 @@ import { useDeck, useDreamActions, useDreamOff, type DreamKind } from "@/data/dr
 import { useResetLimit } from "@/data/dreamSettings";
 import { useMe } from "@/data/settings";
 import { Empty } from "@/ui/Empty";
+import { useInsets } from "@/ui/insets";
+import { Menu } from "@/ui/Menu";
+import { Segmented } from "@/ui/Segmented";
 import { Stage } from "@/ui/Stage";
-import { Toolbar } from "@/ui/Toolbar";
 import type { Action, EmptyProps } from "@/ui/types";
 
 import { DeckCard } from "./DeckCard";
@@ -37,6 +40,7 @@ export default function Deck() {
   const { cards, current, failed, next, pending, state } = useDeck(kind, off === undefined);
   const actions = useDreamActions();
   const reset = useResetLimit();
+  const insets = useInsets();
   // The cards judged here, newest last, for Undo.
   const [decided, setDecided] = useState<DreamCard[]>([]);
   const paused = state.data?.paused ?? false;
@@ -58,21 +62,19 @@ export default function Deck() {
       : []),
   ];
   const counts = state.data?.counts;
-  const toolbar = off === undefined && (
-    <Toolbar
-      menus={[{ actions: menu, icon: "dream", label: "Dream" }]}
-      segmented={{
-        label: "Dream Media",
-        onChange: (value) => setKind(value as DreamKind),
-        options: KINDS.map(([value, label]) => ({
-          icon: value,
+  const tabs = off === undefined && (
+    <View style={styles.tabs}>
+      <Segmented
+        label="Dream Media"
+        onChange={(value) => setKind(value as DreamKind)}
+        options={KINDS.map(([value, label]) => ({
           label: counts ? `${label} (${counts[value].ready})` : label,
           value,
-        })),
-        value: kind,
-      }}
-      space="dream"
-    />
+        }))}
+        value={kind}
+      />
+      <Menu actions={menu} icon="dream" label="Dream" />
+    </View>
   );
 
   const body = () => {
@@ -98,6 +100,7 @@ export default function Deck() {
           card={current}
           next={next}
           onDecided={() => setDecided([...decided, current])}
+          tabs={tabs}
           onUndo={() => {
             const last = decided.at(-1);
             if (!last) return;
@@ -141,14 +144,23 @@ export default function Deck() {
     return <Waiting title="Nothing new yet. Dream works when the queue is free." />;
   };
 
+  const shown = body();
   return (
     <Stage>
-      {toolbar}
-      {body()}
+      {shown}
+      {!current && <View style={{ paddingBottom: insets.bottom + 12 }}>{tabs}</View>}
     </Stage>
   );
 }
 
 const styles = StyleSheet.create({
+  tabs: {
+    alignItems: "center",
+    alignSelf: "center",
+    flexDirection: "row",
+    gap: 8,
+    paddingBottom: 8,
+    paddingHorizontal: 12,
+  },
   waiting: { flex: 1, justifyContent: "center" },
 });

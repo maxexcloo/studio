@@ -2,16 +2,17 @@
 // log, and the Inbox of changes and new projects Dream suggests. Saving sends the version it was
 // loaded at, so a change made elsewhere since is refused rather than overwritten.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, dreamKeys, dreamQueries } from "studio-web";
+import { api, dreamKeys } from "studio-web";
+import { dreamViews } from "studio-web/dream";
 import type { DreamProject, DreamProjectInput, DreamProposal } from "studio-web/types";
 
 export type { DreamProject, DreamProjectInput, DreamProposal };
 
-export const useProjects = () => useQuery(dreamQueries.projects());
+export const useProjects = () => useQuery(dreamViews.projects());
 export const useProject = (id: number, enabled = true) =>
-  useQuery({ ...dreamQueries.project(id), enabled });
-export const useChanges = (id: number) => useQuery(dreamQueries.changes(id));
-export const useInbox = () => useQuery(dreamQueries.inbox());
+  useQuery({ ...dreamViews.project(id), enabled });
+export const useChanges = (id: number) => useQuery(dreamViews.changes(id));
+export const useInbox = () => useQuery(dreamViews.inbox());
 
 export const blankProject: DreamProjectInput = {
   brief: { description: "" },

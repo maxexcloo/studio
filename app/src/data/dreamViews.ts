@@ -2,7 +2,8 @@
 // results, hidden until deleted), History (every decision kept, legacy's included), This Week and
 // a project's results. Each lists results, one per member, newest first.
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type DreamCard, dreamKeys, type DreamKind, dreamQueries } from "studio-web";
+import { api, type DreamCard, dreamKeys, type DreamKind } from "studio-web";
+import { dreamViews } from "studio-web/dream";
 import type { JSONValue } from "studio-web/types";
 
 import { mediaOf, titleOf } from "./dream";
@@ -72,19 +73,19 @@ function historyResults(source: string, value: JSONValue): Result[] {
 }
 
 export function useCardView(view: "discarded" | "review", kind: DreamKind) {
-  const list = useInfiniteQuery(dreamQueries.view(view, kind));
+  const list = useInfiniteQuery(dreamViews.view(view, kind));
   const cards = list.data?.pages.flatMap((page) => page.cards ?? []) ?? [];
   return { list, results: resultsOf(cards, view === "discarded" ? "pass" : undefined) };
 }
 
 export function useProjectResults(id: number) {
-  const list = useInfiniteQuery(dreamQueries.results(id));
+  const list = useInfiniteQuery(dreamViews.results(id));
   const cards = list.data?.pages.flatMap((page) => page.cards ?? []) ?? [];
   return { list, results: resultsOf(cards) };
 }
 
 export function useHistory(kind: DreamKind) {
-  const list = useInfiniteQuery(dreamQueries.history(kind));
+  const list = useInfiniteQuery(dreamViews.history(kind));
   const results =
     list.data?.pages.flatMap((page) =>
       (page.history ?? []).flatMap((entry) => historyResults(entry.source, entry.record)),
@@ -92,7 +93,7 @@ export function useHistory(kind: DreamKind) {
   return { list, results };
 }
 
-export const useWeek = () => useQuery(dreamQueries.week());
+export const useWeek = () => useQuery(dreamViews.week());
 
 export function useViewActions() {
   const client = useQueryClient();
