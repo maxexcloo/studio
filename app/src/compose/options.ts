@@ -39,9 +39,12 @@ const numberField = (
   id: key,
   kind: "text",
   label,
+  numeric: true,
+  // Unfinished text such as "-" changes nothing until it reads as a number or is cleared.
   onChange: (text) => {
-    const value = Number(text.replace(/[^\d.]/g, ""));
-    setSettings({ [key]: text.trim() && Number.isFinite(value) ? value : undefined });
+    const value = Number(text.trim());
+    if (text.trim() === "") setSettings({ [key]: undefined });
+    else if (Number.isFinite(value)) setSettings({ [key]: value });
   },
   placeholder: key === "seed" ? "Random" : "Model Default",
   value: String(valueOf(state, profile, key) ?? ""),

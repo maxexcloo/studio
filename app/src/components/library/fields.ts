@@ -64,9 +64,12 @@ export const numberField = (data: Data, set: Setter, key: string, label: string)
   id: key,
   kind: "text",
   label,
+  numeric: true,
+  // Unfinished text such as "-" changes nothing until it reads as a number or is cleared.
   onChange: (value) => {
     const number = Number(value.trim());
-    set({ [key]: value.trim() === "" || !Number.isFinite(number) ? undefined : number });
+    if (value.trim() === "") set({ [key]: undefined });
+    else if (Number.isFinite(number)) set({ [key]: number });
   },
   placeholder: "Default",
   value: typeof data[key] === "number" ? String(data[key]) : "",
