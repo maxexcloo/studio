@@ -27,9 +27,16 @@ async function clearAttention(registration: ServiceWorkerRegistration) {
   await navigator.clearAppBadge?.().catch(() => {});
 }
 
+let settle!: (registration: ServiceWorkerRegistration | undefined) => void;
+
+/** This page's worker registration; undefined in development, without support or on failure. */
+export const workerRegistration = new Promise<ServiceWorkerRegistration | undefined>((resolve) => {
+  settle = resolve;
+});
+
 export async function registerServiceWorker() {
   window.addEventListener("vite:preloadError", reloadForChunk);
-  if (!("serviceWorker" in navigator)) return;
+  if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return settle(undefined);
   // The first worker to take control is this build's own; any later one is a newer build.
   let controlled = navigator.serviceWorker.controller !== null;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
@@ -40,7 +47,9 @@ export async function registerServiceWorker() {
     updateReady = true;
     for (const listener of listeners) listener();
   });
-  const registration = await navigator.serviceWorker.register("/sw.js");
+  const registration = await navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+  settle(registration);
+  if (!registration) return;
   void clearAttention(registration);
   // Browsers check for a new worker on navigation, which an app that stays open never makes.
   document.addEventListener("visibilitychange", () => {

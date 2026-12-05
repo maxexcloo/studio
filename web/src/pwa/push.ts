@@ -10,6 +10,7 @@ import {
 
 import { api } from "../api/client.ts";
 import { keys } from "../cache/queries.ts";
+import { workerRegistration } from "./register.ts";
 
 export type PushStatus = "denied" | "install" | "off" | "on" | "unsupported";
 
@@ -24,7 +25,7 @@ function standalone() {
 }
 
 /** A stable ID for this browser, so subscribing again replaces its device record. */
-function deviceId() {
+function ensureDeviceId() {
   const known = localStorage.getItem(DEVICE);
   if (known) return known;
   const id = crypto.randomUUID();
@@ -47,8 +48,13 @@ async function status(): Promise<PushStatus> {
     return /iPhone|iPad/.test(navigator.userAgent) && !standalone() ? "install" : "unsupported";
   }
   if (Notification.permission === "denied") return "denied";
-  const registration = await navigator.serviceWorker.ready;
-  return (await registration.pushManager.getSubscription()) ? "on" : "off";
+  const registration = await workerRegistration;
+  if (!registration) return "unsupported";
+  const id = localStorage.getItem(DEVICE);
+  if (!id || !(await registration.pushManager.getSubscription())) return "off";
+  // The server drops devices whose subscriptions expire, so it decides whether this one is on.
+  const { devices } = await api.request("GET /api/push/subscriptions");
+  return devices?.some((device) => device.id === id) ? "on" : "off";
 }
 
 /** Must run from a tap: browsers ask for permission only in response to the user. */
@@ -57,8 +63,9 @@ async function enable(label: string) {
     throw new Error("Notifications are not allowed");
   const [{ publicKey }, registration] = await Promise.all([
     api.request("GET /api/push/key"),
-    navigator.serviceWorker.ready,
+    workerRegistration,
   ]);
+  if (!registration) throw new Error("Notifications need the installed app");
   const key = decodeKey(publicKey);
   let subscription = await registration.pushManager.getSubscription();
   if (subscription && !sameKey(subscription.options.applicationServerKey, key)) {
@@ -71,7 +78,7 @@ async function enable(label: string) {
   });
   const { endpoint = "", expirationTime, keys: browserKeys = {} } = subscription.toJSON();
   const body = {
-    deviceId: deviceId(),
+    deviceId: ensureDeviceId(),
     label,
     subscription: {
       endpoint,
@@ -83,9 +90,10 @@ async function enable(label: string) {
 }
 
 async function disable() {
-  await api.request("DELETE /api/push/subscriptions/{id}", { params: { id: deviceId() } });
-  const registration = await navigator.serviceWorker.ready;
-  await (await registration.pushManager.getSubscription())?.unsubscribe();
+  const id = localStorage.getItem(DEVICE);
+  if (id) await api.request("DELETE /api/push/subscriptions/{id}", { params: { id } });
+  const registration = await workerRegistration;
+  await (await registration?.pushManager.getSubscription())?.unsubscribe();
 }
 
 function settle(client: QueryClient) {

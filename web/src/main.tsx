@@ -17,7 +17,7 @@ const sync = startSync(client, {
   origin: "",
 });
 void loadRegistry(catalogue, enabledPlugins).then(sync.setRegistry);
-if (import.meta.env.PROD) void registerServiceWorker();
+void registerServiceWorker();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html needs #root");
