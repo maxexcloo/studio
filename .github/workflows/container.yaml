@@ -3,7 +3,7 @@ name: Studio
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [legacy]
     # The failure-message test reads CONFIGURATION.md.
     paths-ignore:
       - AGENTS.md
@@ -23,7 +23,7 @@ on:
 permissions:
   contents: read
 
-# A newer push supersedes a pull request's run; main runs finish, and Release skips any commit a
+# A newer push supersedes a pull request's run; legacy runs finish, and Release skips any commit a
 # newer release already includes.
 concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -95,7 +95,6 @@ jobs:
     timeout-minutes: 10
     outputs:
       browser-image: ${{ steps.browser-image.outputs.image }}
-      chromium-run: ${{ steps.remote-ready.outputs.chromium }}
       tree: ${{ steps.tree.outputs.tree }}
       webkit-run: ${{ steps.remote-ready.outputs.webkit }}
     steps:
@@ -112,31 +111,26 @@ jobs:
           version="$(jq -er '.packages["node_modules/@playwright/test"].version' package-lock.json)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "image=mcr.microsoft.com/playwright:v$version-noble" >> "$GITHUB_OUTPUT"
-      - name: Start Remote Browser Shards
+      - name: Start Remote WebKit Shards
         id: remote
         if: steps.browser-image.outputs.version && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
-          CHROMIUM: ${{ vars.STUDIO_SELF_HOSTED_BROWSER == 'true' }}
           GH_TOKEN: ${{ secrets.STUDIO_CI_TOKEN }}
           PLAYWRIGHT: ${{ steps.browser-image.outputs.version }}
           PR: ${{ github.event.pull_request.number }}
           WEBKIT: ${{ vars.STUDIO_EXTERNAL_WEBKIT != 'false' }}
         run: |
-          if [[ -z "$GH_TOKEN" ]]; then
+          if [[ -z "$GH_TOKEN" || "$WEBKIT" != true ]]; then
             exit 0
           fi
-          dispatch() {
-            local browser=$1 run
-            if run="$(gh api --method POST -H "X-GitHub-Api-Version: 2026-03-10" "repos/$STUDIO_CI_REPOSITORY/actions/workflows/$browser.yaml/dispatches" \
-                -f ref=main -f 'inputs[revision]='"$GITHUB_SHA" -f 'inputs[playwright]='"$PLAYWRIGHT" \
-                -f 'inputs[pull-request]='"$PR" --jq '.workflow_run_id // empty')"; then
-              echo "$browser=$run" >> "$GITHUB_OUTPUT"
-            else
-              echo "::warning::Studio CI could not start $browser. Using GitHub runners."
-            fi
-          }
-          if [[ "$WEBKIT" == true ]]; then dispatch webkit; fi
-          if [[ "$CHROMIUM" == true ]]; then dispatch chromium; fi
+          # ref is Studio CI's own branch.
+          if run="$(gh api --method POST -H "X-GitHub-Api-Version: 2026-03-10" "repos/$STUDIO_CI_REPOSITORY/actions/workflows/webkit.yaml/dispatches" \
+              -f ref=main -f 'inputs[revision]='"$GITHUB_SHA" -f 'inputs[playwright]='"$PLAYWRIGHT" \
+              -f 'inputs[pull-request]='"$PR" --jq '.workflow_run_id // empty')"; then
+            echo "webkit=$run" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Studio CI could not start WebKit. Using GitHub runners."
+          fi
       - name: Set Up Shared Tools & Tasks
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
@@ -153,53 +147,31 @@ jobs:
           retention-days: 1
       - name: Check Remote Runner Availability
         id: remote-ready
-        if: steps.remote.outputs.webkit || steps.remote.outputs.chromium
+        if: steps.remote.outputs.webkit
         env:
-          CHROMIUM: ${{ steps.remote.outputs.chromium }}
           GH_TOKEN: ${{ secrets.STUDIO_CI_TOKEN }}
-          WEBKIT: ${{ steps.remote.outputs.webkit }}
+          RUN: ${{ steps.remote.outputs.webkit }}
         run: |
           # Allow runners to start while the frontend builds. Keep a bounded fallback for free quotas.
-          declare -A runs=( [chromium]="$CHROMIUM" [webkit]="$WEBKIT" )
-          declare -A jobs=( [chromium]=2 [webkit]=3 )
-          # Chromium uses one runner, so its second shard waits for the first to finish.
-          declare -A admission_check=( [chromium]=any [webkit]=all )
-          fallback() {
-            gh run cancel "$run" --repo "$STUDIO_CI_REPOSITORY" || true
-            echo "::notice::Studio CI $browser runners did not all start. Using GitHub runners."
-          }
           for _ in {1..6}; do
-            waiting=false
-            for browser in chromium webkit; do
-              run=${runs[$browser]}
-              [[ -n "$run" ]] || continue
-              admission="$(gh api "repos/$STUDIO_CI_REPOSITORY/actions/runs/$run/jobs" --jq "
-                def started: .status == \"in_progress\" or .conclusion == \"success\" or (.runner_name // \"\") != \"\";
-                if any(.jobs[]; .status == \"completed\" and (started | not)) then \"unavailable\"
-                elif (.jobs | length) == ${jobs[$browser]} and ${admission_check[$browser]}(.jobs[]; started) then \"ready\"
-                else \"waiting\" end
-              ")" || admission=
-              case "$admission" in
-                unavailable)
-                  fallback
-                  runs[$browser]=
-                  ;;
-                ready)
-                  echo "$browser=$run" >> "$GITHUB_OUTPUT"
-                  echo "[$browser on Studio CI](https://github.com/$STUDIO_CI_REPOSITORY/actions/runs/$run)" >> "$GITHUB_STEP_SUMMARY"
-                  runs[$browser]=
-                  ;;
-                *) waiting=true ;;
-              esac
-            done
-            if [[ "$waiting" == false ]]; then exit 0; fi
+            admission="$(gh api "repos/$STUDIO_CI_REPOSITORY/actions/runs/$RUN/jobs" --jq '
+              def started: .status == "in_progress" or .conclusion == "success" or (.runner_name // "") != "";
+              if any(.jobs[]; .status == "completed" and (started | not)) then "unavailable"
+              elif (.jobs | length) == 3 and all(.jobs[]; started) then "ready"
+              else "waiting" end
+            ')" || admission=
+            case "$admission" in
+              unavailable) break ;;
+              ready)
+                echo "webkit=$RUN" >> "$GITHUB_OUTPUT"
+                echo "[WebKit on Studio CI](https://github.com/$STUDIO_CI_REPOSITORY/actions/runs/$RUN)" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+                ;;
+            esac
             sleep 5
           done
-          for browser in chromium webkit; do
-            run=${runs[$browser]}
-            [[ -n "$run" ]] || continue
-            fallback
-          done
+          gh run cancel "$RUN" --repo "$STUDIO_CI_REPOSITORY" || true
+          echo "::notice::Studio CI WebKit runners did not all start. Using GitHub runners."
 
   check:
     name: Check (${{ matrix.name }})
@@ -253,7 +225,13 @@ jobs:
       matrix:
         project: ${{ fromJSON(needs.prepare.outputs.webkit-run && '["desktop"]' || '["desktop","phone-webkit"]') }}
         shard: ${{ fromJSON(needs.prepare.outputs.webkit-run && '["1/5","2/5","3/5","4/5","5/5"]' || '["1/4","2/4","3/4","4/4"]') }}
-        include: ${{ fromJSON(needs.prepare.outputs.chromium-run && '[{"project":"phone","shard":"3/3"}]' || '[{"project":"phone","shard":"1/3"},{"project":"phone","shard":"2/3"},{"project":"phone","shard":"3/3"}]') }}
+        include:
+          - project: phone
+            shard: 1/3
+          - project: phone
+            shard: 2/3
+          - project: phone
+            shard: 3/3
     container:
       image: ${{ needs.prepare.outputs.browser-image }}
       options: --init --ipc=host
@@ -320,7 +298,7 @@ jobs:
             STUDIO_COMMIT=${{ github.sha }}
             STUDIO_PREBUILT=1
           cache-from: type=gha,scope=studio
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=studio,mode=max,ignore-error=true' || '' }}
+          cache-to: ${{ github.ref == 'refs/heads/legacy' && 'type=gha,scope=studio,mode=max,ignore-error=true' || '' }}
           context: .
           load: true
           platforms: linux/amd64
@@ -385,31 +363,22 @@ jobs:
               and .browser.result == (if $scope == "full" then "success" else "skipped" end)
               and all(.check, .image, .prepare; .result == (if $scope == "docs" then "skipped" else "success" end)))
           ' <<< "$RESULTS" > /dev/null
-      - name: Wait For Remote Browser Shards
-        if: needs.prepare.outputs.chromium-run || needs.prepare.outputs.webkit-run
+      - name: Wait For Remote WebKit Shards
+        if: needs.prepare.outputs.webkit-run
         env:
-          CHROMIUM: ${{ needs.prepare.outputs.chromium-run }}
           GH_TOKEN: ${{ secrets.STUDIO_CI_TOKEN }}
-          WEBKIT: ${{ needs.prepare.outputs.webkit-run }}
+          RUN: ${{ needs.prepare.outputs.webkit-run }}
         run: |
-          runs=()
-          if [[ -n "$CHROMIUM" ]]; then runs+=("$CHROMIUM"); fi
-          if [[ -n "$WEBKIT" ]]; then runs+=("$WEBKIT"); fi
           for _ in {1..120}; do
-            pending=()
-            for run in "${runs[@]}"; do
-              result="$(gh api "repos/$STUDIO_CI_REPOSITORY/actions/runs/$run" --jq '.conclusion // empty')" || result=
-              case "$result" in
-                success) ;;
-                "") pending+=("$run") ;;
-                *) echo "::error::Studio CI run $run concluded with $result."; exit 1 ;;
-              esac
-            done
-            if (( ${#pending[@]} == 0 )); then exit 0; fi
-            runs=("${pending[@]}")
+            result="$(gh api "repos/$STUDIO_CI_REPOSITORY/actions/runs/$RUN" --jq '.conclusion // empty')" || result=
+            case "$result" in
+              success) exit 0 ;;
+              "") ;;
+              *) echo "::error::Studio CI run $RUN concluded with $result."; exit 1 ;;
+            esac
             sleep 5
           done
-          echo "::error::Studio CI browser shards did not finish in time."
+          echo "::error::Studio CI WebKit shards did not finish in time."
           exit 1
       - name: Log In to GHCR
         if: needs.image.outputs.digest
@@ -429,7 +398,7 @@ jobs:
     name: Release
     needs: [browser, check, image, plan, prepare]
     if: >-
-      ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.plan.result == 'success' &&
+      ${{ !cancelled() && github.ref == 'refs/heads/legacy' && needs.plan.result == 'success' &&
         (needs.prepare.result == 'success' || (github.event_name == 'push' && needs.plan.outputs.verified)) &&
         (needs.check.result == 'success' || inputs.skip_checks ||
           (github.event_name == 'push' && needs.plan.outputs.verified)) &&
@@ -537,13 +506,13 @@ jobs:
             elif [[ "$?" != 1 ]]; then
               exit 1
             fi
-            if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
-              echo "::notice::main has moved past $GITHUB_SHA; its newer run releases it."
+            if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/legacy" --jq .sha)" != "$GITHUB_SHA" ]]; then
+              echo "::notice::legacy has moved past $GITHUB_SHA; its newer run releases it."
               exit 0
             fi
             sleep 30
           done
-          echo "::error::No upscale image for $change or a later commit; run Upscale Worker on main, then rerun this job."
+          echo "::error::No upscale image for $change or a later commit; run Upscale Worker on legacy, then rerun this job."
           exit 1
 
       - name: Tag Verified Images
@@ -574,13 +543,13 @@ jobs:
                 fi
               done
               # A newer push cancels this commit's worker build; its own run releases both instead.
-              if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then
-                echo "::notice::main has moved past $GITHUB_SHA; its newer run releases it."
+              if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/legacy" --jq .sha)" != "$GITHUB_SHA" ]; then
+                echo "::notice::legacy has moved past $GITHUB_SHA; its newer run releases it."
                 exit 0
               fi
               sleep 30
             done
-            [ -n "$worker" ] || { echo "::error::No worker image for $worker_commit or a later commit; run the Worker workflow on main, then rerun this job."; exit 1; }
+            [ -n "$worker" ] || { echo "::error::No worker image for $worker_commit or a later commit; run the Worker workflow on legacy, then rerun this job."; exit 1; }
           else
             echo "::notice::The worker is unchanged since $latest."
           fi
@@ -629,8 +598,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.tag.outputs.version }}
         run: |
-          # The Actions token cannot tag an older commit whose workflows differ from main.
-          workflows_changed="$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" \
+          # The Actions token cannot tag an older commit whose workflows differ from legacy.
+          workflows_changed="$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...legacy" \
             --jq 'any(.files[]?; .filename | startswith(".github/workflows/"))')"
           if [ "$workflows_changed" = true ]; then
             echo "::notice::A workflow changed after $GITHUB_SHA. The newer run will publish."
