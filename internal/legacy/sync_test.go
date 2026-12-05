@@ -695,3 +695,35 @@ func TestFingerprintCoversOnlyLibraryFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncRewritesOnlyChangedRowsWithoutThumbnails(t *testing.T) {
+	h := newHarness(t)
+	h.item("first", `"jobId":"job","index":0`)
+	h.item("second", `"jobId":"job","index":1`)
+	h.sync()
+	hashes := `SELECT group_concat(legacy_key||'='||legacy_hash,' ') FROM (SELECT * FROM media ORDER BY legacy_key)`
+	before := h.next(hashes)
+
+	bin := t.TempDir()
+	calls := filepath.Join(bin, "calls")
+	script := "#!/bin/sh\nfor a do :; done\necho run >> " + calls + "\nprintf thumb > \"$a\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	h.item("second", `"jobId":"job","index":1.0`)
+	h.sync()
+	if _, err := os.Stat(calls); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a changed index remade an existing thumbnail: %v", err)
+	}
+	after := h.next(hashes)
+	var changed []string
+	for n, pair := range strings.Fields(after) {
+		if pair != strings.Fields(before)[n] {
+			changed = append(changed, pair[:strings.Index(pair, "=")])
+		}
+	}
+	if !slices.Equal(changed, []string{"second"}) {
+		t.Fatalf("rewrote %v", changed)
+	}
+}
