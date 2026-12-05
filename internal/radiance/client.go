@@ -55,6 +55,8 @@ func New(origin, key string) *Client {
 type HTTPError struct {
 	Status  int
 	Message string
+	// RetryAfter is how long a refusal asked Studio to wait, from its Retry-After seconds.
+	RetryAfter time.Duration
 }
 
 func (e *HTTPError) Error() string {
@@ -111,7 +113,8 @@ func (c *Client) send(ctx context.Context, method, path, contentType string, pay
 		defer res.Body.Close()
 		var body errorBody
 		_ = json.NewDecoder(io.LimitReader(res.Body, 16<<10)).Decode(&body)
-		return nil, &HTTPError{Status: res.StatusCode, Message: body.Error.Message}
+		seconds, _ := strconv.Atoi(res.Header.Get("Retry-After"))
+		return nil, &HTTPError{Status: res.StatusCode, Message: body.Error.Message, RetryAfter: time.Duration(seconds) * time.Second}
 	}
 	return res.Body, nil
 }
