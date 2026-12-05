@@ -1,6 +1,6 @@
-import { Image } from "expo-image";
 // Dream: one card at a time on a black stage, judged with Pass, Like and Accept or thrown up to
 // accept and down to pass. Undo and Flag lead the action bar; Animate and the Dream menu trail it.
+import { Image } from "expo-image";
 import { useIsFocused } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
