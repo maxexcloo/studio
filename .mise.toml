@@ -3,6 +3,9 @@ go = "latest"
 node = "latest"
 
 # Development
+[tasks."browser-sign-in"]
+run = "node web/scripts/browser-sign-in.ts"
+
 [tasks.build]
 run = "npm --prefix web run build && go build -trimpath -o studio ./cmd/studio"
 
