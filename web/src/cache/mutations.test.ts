@@ -40,6 +40,21 @@ test("a failed verdict puts the item back where it was", async () => {
   ).toBe("neutral");
 });
 
+test("rollback restores only the changed field on the current item", async () => {
+  const server = pending();
+  const client = new QueryClient();
+  client.setQueryData(keys.item(5), media(5));
+  const change = new MutationObserver(client, verdictMutation(client)).mutate({
+    id: 5,
+    verdict: "like",
+  });
+  await settle();
+  client.setQueryData(keys.item(5), media(5, { title: "Renamed", verdict: "like" }));
+  server.answer(500, { error: "Studio could not complete the request" });
+  await expect(change).rejects.toBeInstanceOf(StudioError);
+  expect(client.getQueryData(keys.item(5))).toMatchObject({ title: "Renamed", verdict: "neutral" });
+});
+
 test("rollback leaves items that events changed meanwhile alone", async () => {
   const server = pending();
   const client = new QueryClient();

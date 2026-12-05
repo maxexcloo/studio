@@ -7,25 +7,27 @@ import { api } from "../api/client.ts";
 import type { StoreJob, StoreMedia, StudioRequest } from "../api/types.gen.ts";
 import { cachedJob, removeJob, upsertJob } from "./jobs.ts";
 import { cachedMedia, upsertMedia } from "./media.ts";
-import { keys } from "./queries.ts";
 
 export type Verdict = "dislike" | "like" | "neutral";
-type MediaChange = { previous: StoreMedia | undefined };
+type MediaFields = Pick<StoreMedia, "deletedAt" | "verdict">;
+type MediaChange = { id: number; previous?: Partial<MediaFields> };
 
-async function changeMedia(
-  client: QueryClient,
-  id: number,
-  change: (item: StoreMedia) => StoreMedia,
-) {
-  await client.cancelQueries({ exact: true, queryKey: keys.item(id) });
-  const previous = cachedMedia(client, id);
-  if (previous) upsertMedia(client, change(previous));
-  return { previous };
+/** Applies new field values to a cached item and remembers the values they replaced. */
+function changeMedia(client: QueryClient, id: number, fields: Partial<MediaFields>): MediaChange {
+  const item = cachedMedia(client, id);
+  if (!item) return { id };
+  const previous = Object.fromEntries(
+    Object.keys(fields).map((field) => [field, item[field as keyof MediaFields]]),
+  );
+  upsertMedia(client, { ...item, ...fields });
+  return { id, previous };
 }
 
+/** Puts back only the changed fields, on the item as events have since left it. */
 function rollBackMedia(client: QueryClient) {
-  return (_error: unknown, _variables: unknown, context: MediaChange | undefined) => {
-    if (context?.previous) upsertMedia(client, context.previous);
+  return (_error: unknown, _variables: unknown, change: MediaChange | undefined) => {
+    const item = change?.previous && cachedMedia(client, change.id);
+    if (item) upsertMedia(client, { ...item, ...change.previous });
   };
 }
 
@@ -40,9 +42,7 @@ export const verdictMutation = (client: QueryClient) =>
     },
     onError: rollBackMedia(client),
     onMutate: ({ id, verdict }) =>
-      verdict === null
-        ? { previous: undefined }
-        : changeMedia(client, id, (item) => ({ ...item, verdict })),
+      verdict === null ? { id } : changeMedia(client, id, { verdict }),
   });
 
 /** A favourite is a "like" verdict; favouriting a favourite clears it. */
@@ -54,7 +54,7 @@ export const trashMutation = (client: QueryClient) =>
     mutationFn: (id: number) =>
       api.request("DELETE /api/media/{id}", { params: { id: String(id) } }),
     onError: rollBackMedia(client),
-    onMutate: (id) => changeMedia(client, id, (item) => ({ ...item, deletedAt: Date.now() })),
+    onMutate: (id) => changeMedia(client, id, { deletedAt: Date.now() }),
   });
 
 export const restoreMutation = (client: QueryClient) =>
@@ -62,7 +62,7 @@ export const restoreMutation = (client: QueryClient) =>
     mutationFn: (id: number) =>
       api.request("POST /api/media/{id}/restore", { params: { id: String(id) } }),
     onError: rollBackMedia(client),
-    onMutate: (id) => changeMedia(client, id, ({ deletedAt: _, ...item }) => item),
+    onMutate: (id) => changeMedia(client, id, { deletedAt: undefined }),
   });
 
 let placeholders = 0;
@@ -74,8 +74,7 @@ export const submitMutation = (client: QueryClient) =>
     onError: (_error, _job, context: { placeholder: number } | undefined) => {
       if (context) removeJob(client, context.placeholder);
     },
-    onMutate: async (job) => {
-      await client.cancelQueries({ exact: true, queryKey: keys.jobs });
+    onMutate: (job) => {
       const now = Date.now();
       const placeholder: StoreJob = {
         createdAt: now,
@@ -104,8 +103,7 @@ export const cancelMutation = (client: QueryClient) =>
     onError: (_error, _id, context: { previous: StoreJob | undefined } | undefined) => {
       if (context?.previous) upsertJob(client, context.previous);
     },
-    onMutate: async (id) => {
-      await client.cancelQueries({ exact: true, queryKey: keys.job(id) });
+    onMutate: (id) => {
       const previous = cachedJob(client, id);
       if (previous) upsertJob(client, { ...previous, status: "cancelling" });
       return { previous };
