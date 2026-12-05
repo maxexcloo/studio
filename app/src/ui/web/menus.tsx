@@ -43,7 +43,7 @@ export type ContextMenuProps = {
   zoom?: string;
 };
 
-const load = () => import("./menus-base");
+const load = () => import("./popups");
 const DropdownBase = lazy(() => load().then((module) => ({ default: module.Dropdown })));
 const ContextBase = lazy(() => load().then((module) => ({ default: module.ContextMenu })));
 

@@ -1,8 +1,8 @@
 // Loads Base UI's select after the first paint; a spacer the trigger's height holds its place.
 import { type ComponentProps, lazy, Suspense } from "react";
 
-type Base = typeof import("./select-base");
-const load = () => import("./select-base");
+type Base = typeof import("./popups");
+const load = () => import("./popups");
 const Root = lazy(() => load().then((module) => ({ default: module.Select })));
 const Content = lazy(() => load().then((module) => ({ default: module.SelectContent })));
 const Item = lazy(() => load().then((module) => ({ default: module.SelectItem })));
