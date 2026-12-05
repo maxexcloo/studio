@@ -37,6 +37,9 @@ type inputs struct {
 	References []int64  `json:"referenceIds,omitempty"`
 	Steered    int64    `json:"steeredBy,omitempty"`
 	SourceID   int64    `json:"sourceMedia,omitempty"`
+	// Params are request settings every member keeps, such as a source's LoRAs and size.
+	Params map[string]any `json:"params,omitempty"`
+	Series string         `json:"series,omitempty"`
 }
 
 // side is one variant of a comparison: same idea and seed, one setting changed.
@@ -63,10 +66,6 @@ var framing = []string{
 	"a close composition with a tactile texture",
 }
 var lighting = []string{"soft diffused light", "a warm rim light", "cool reflected light", "long directional shadows"}
-
-// seriesBeats vary a series' members around one idea.
-var seriesBeats = []string{"Establish the scene in a wide view.", "Move closer to the main subject.",
-	"Show a telling detail.", "End on a quiet closing moment."}
 
 const seriesLength = 4
 
@@ -148,12 +147,12 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64, bias string) (
 	return adaptive, rows.Err()
 }
 
-func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind, provider string, models []string, available int) (card, error) {
+func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind, provider string, models []string,
+	available int, catalogue map[string][]string, shapes map[string]shape) (card, error) {
 	prompts, err := taste.Inspiration(ctx, s.Store, a.ID, "dream")
 	if err != nil {
 		return card{}, err
 	}
-	axes := s.axes(ctx, a, kind, provider, models)
 	var c card
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		current, err := s.readState(ctx, tx, a.ID)
@@ -164,15 +163,22 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			return errConflict
 		}
 		b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
-			models: models, available: available, prompts: prompts, axes: axes}
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM dream_cards WHERE account_id=?`, a.ID).Scan(&b.count); err != nil {
+			models: models, available: available, prompts: prompts, catalogue: catalogue, shapes: shapes}
+		if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
+			Scan(&b.count, &b.kindCount); err != nil {
 			return err
 		}
-		if c, err = b.steered(); err != nil {
+		if b.scores, err = axisScores(ctx, tx, a.ID); err != nil {
 			return err
 		}
-		if c.Prompt != "" {
-			return b.insert(&c)
+		// More Like This, series and remasters take their turns before the mix, as legacy's did.
+		for _, first := range []func() (card, error){b.steered, b.series, b.remaster} {
+			if c, err = first(); err != nil {
+				return err
+			}
+			if c.Prompt != "" {
+				return b.insert(&c)
+			}
 		}
 		counts := map[string]int{}
 		rows, err := tx.QueryContext(ctx, `SELECT source FROM dream_cards WHERE account_id=? AND status!='withdrawn' ORDER BY id DESC LIMIT 50`, a.ID)
@@ -221,8 +227,11 @@ type builder struct {
 	models    []string
 	available int
 	prompts   []string
-	axes      []axis
+	catalogue map[string][]string
+	shapes    map[string]shape
+	scores    map[string]float64
 	count     int
+	kindCount int
 }
 
 func (b builder) insert(c *card) error {
@@ -341,150 +350,292 @@ func (b builder) projectIdea(p project) (card, error) {
 	return withInputs(c, in), nil
 }
 
-// axis is one setting a comparison can vary, with the values for its sides.
-type axis struct {
-	name, question string
-	sides          []side
-}
-
-// axes lists what an image comparison can vary for these models: the model itself, and the
-// first model's steps and guidance where Radiance or Library give it defaults.
-func (s *service) axes(ctx context.Context, a store.Account, kind, provider string, models []string) []axis {
-	if kind != "image" {
-		return nil
-	}
-	var out []axis
-	if len(models) >= 2 {
-		x := axis{name: "model", question: "Which model suits it?"}
-		for _, model := range models[:min(3, len(models))] {
-			x.sides = append(x.sides, side{Label: model, Model: model})
-		}
-		out = append(out, x)
-	}
-	jobKind := kind
-	if provider == "cloud" {
-		return out
-	}
-	prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: jobKind, Model: models[0], Request: json.RawMessage(`{"prompt":"x"}`)})
-	if err != nil {
-		return out
-	}
-	var params map[string]json.RawMessage
-	_ = json.Unmarshal(prepared.Request, &params)
-	var steps int
-	if json.Unmarshal(params["num_inference_steps"], &steps) == nil && steps >= 2 {
-		x := axis{name: "steps", question: "How many steps?"}
-		for _, n := range []int{max(1, steps/2), steps, min(150, steps*2)} {
-			x.sides = append(x.sides, side{Label: strconv.Itoa(n) + " Steps", Model: models[0], Params: map[string]any{"num_inference_steps": n}})
-		}
-		out = append(out, x)
-	}
-	var guidance float64
-	if json.Unmarshal(params["guidance_scale"], &guidance) == nil && guidance > 0 {
-		x := axis{name: "cfg", question: "How much guidance?"}
-		for _, g := range []float64{max(1, guidance-1.5), guidance, guidance + 1.5} {
-			g = math.Round(g*10) / 10
-			x.sides = append(x.sides, side{Label: "Guidance " + strconv.FormatFloat(g, 'f', -1, 64), Model: models[0], Params: map[string]any{"guidance_scale": g}})
-		}
-		out = append(out, x)
-	}
-	return out
-}
-
-// comparison is a new idea made two or three ways with one seed, varying one setting.
+// comparison is a kept or liked image made two or three ways with one seed, varying one thing,
+// as legacy's comparisons were; its project's limits bound every side.
 func (b builder) comparison() (card, error) {
-	if len(b.axes) == 0 || b.available < 2 {
+	if b.kind != "image" || b.available < 2 {
 		return card{}, nil
 	}
-	x := b.axes[b.count%len(b.axes)]
-	size := 2
-	three := len(x.sides) >= 3 && b.available >= 3
-	if three && (b.settings.ComparisonSize == "preferThree" || (b.settings.ComparisonSize == "auto" && b.count%3 == 2)) {
-		size = 3
+	bases, err := kept(b.ctx, b.tx, b.account.ID, "comparison", 10, false)
+	if err != nil {
+		return card{}, err
 	}
-	c, err := b.idea()
-	if err != nil || c.Prompt == "" {
-		return c, err
+	for _, source := range bases {
+		p, err := b.project(source.projectID)
+		if err != nil {
+			return card{}, err
+		}
+		axes := comparisonAxes(source, b.models, b.catalogue, p, b.scores)
+		if len(axes) == 0 {
+			continue
+		}
+		x, sides := drawAxis(axes, b.settings, b.available)
+		c := card{Format: "pair", Members: len(sides), Source: "comparison", Question: x.question, SourceID: &source.id,
+			Reason: "Comparing a result you kept", Prompt: trimPrompt(source.prompt)}
+		if p != nil {
+			c.ProjectID = &p.ID
+		}
+		return withInputs(c, inputs{Idea: "comparison", Axis: x.name, Sides: sides, SourceID: source.id, Likes: []string{source.prompt}}), nil
 	}
-	var in inputs
-	_ = json.Unmarshal(c.Inputs, &in)
-	in.Axis, in.Sides = x.name, x.sides[:size]
-	c.Format, c.Members, c.Source, c.Question = "pair", size, "comparison", x.question
+	return card{}, nil
+}
+
+// project reads a card source's project while it is active; nil without one.
+func (b builder) project(id *int64) (*project, error) {
+	if id == nil {
+		return nil, nil
+	}
+	p, err := getProject(b.ctx, b.tx, b.account.ID, *id)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && p.Archived {
+		return nil, nil
+	}
+	return &p, err
+}
+
+// seriesShare is the percent of image turns that start a series from a liked or kept image, as legacy's.
+var seriesShare = map[string]float64{"off": 0, "occasional": .02, "moreOften": .08}
+
+// stop is a place and time on a series' outing.
+type stop struct{ title, place, time string }
+
+// outings are legacy's series outings: a night out or a day out through its own places and times.
+var outings = []struct {
+	title         string
+	places, times [][2]string
+}{
+	{"Night Out", [][2]string{{"Rooftop Bar", "a rooftop bar above the city"}, {"Back Street", "a neon-lit back street in the rain"},
+		{"Diner", "an all-night diner"}, {"Hotel Room", "a hotel room high above the city"},
+		{"Beach", "a quiet beach with the city lights across the water"}, {"Jazz Club", "a jazz club"},
+		{"Night Market", "a night market"}, {"Subway", "an empty subway platform"}, {"Terrace", "a penthouse terrace"},
+		{"Backstage", "a backstage dressing room"}},
+		[][2]string{{"Dusk", "dusk, the last light fading"}, {"Evening", "early evening"}, {"Late Evening", "late evening"},
+			{"Midnight", "midnight"}, {"Small Hours", "the small hours"}, {"Before Dawn", "just before dawn"}}},
+	{"Day Out", [][2]string{{"Farmers Market", "a busy farmers market"}, {"Hiking Trail", "a hiking trail above a lake"},
+		{"Park", "a sunny city park"}, {"Boardwalk", "a seaside boardwalk"}, {"Botanical Garden", "a botanical garden glasshouse"},
+		{"Cafe Terrace", "a sidewalk cafe terrace"}, {"Sailboat", "a small sailboat on open water"},
+		{"Flower Field", "a field of wildflowers"}, {"Old Town Square", "an old town square"}, {"Beach", "a bright beach at midday"}},
+		[][2]string{{"Early Morning", "early morning, soft low sun"}, {"Morning", "mid-morning"}, {"Midday", "midday"},
+			{"Afternoon", "early afternoon"}, {"Late Afternoon", "late afternoon"}, {"Golden Hour", "golden hour"}}},
+}
+
+// series follows a liked or kept image's character through four places and times of one outing,
+// on its model with its LoRAs, size and references, each shot building on the ones before.
+func (b builder) series() (card, error) {
+	share := seriesShare[b.settings.ImageSeries]
+	if b.kind != "image" || b.settings.MixExisting == 0 || b.available < seriesLength || !turn(b.kindCount, share) {
+		return card{}, nil
+	}
+	bases, err := kept(b.ctx, b.tx, b.account.ID, "series", 1, true)
+	if err != nil || len(bases) == 0 {
+		return card{}, err
+	}
+	source := bases[0]
+	p, err := b.project(source.projectID)
+	if err != nil {
+		return card{}, err
+	}
+	outing := outings[rand.IntN(len(outings))]
+	places := slices.Clone(outing.places)
+	rand.Shuffle(len(places), func(i, j int) { places[i], places[j] = places[j], places[i] })
+	first := rand.IntN(len(outing.times) - seriesLength + 1)
+	in := inputs{Idea: "series", Series: outing.title, SourceID: source.id, Model: source.model, Likes: []string{source.prompt},
+		Params: carried(source.params), References: source.references}
+	var earlier []string
+	for i := range seriesLength {
+		place, at := places[i], outing.times[first+i]
+		shot := "The same character as in this scene, now at " + place[1] + ", " + at[1] + "."
+		if len(earlier) > 0 {
+			shot += " Earlier in the " + strings.ToLower(outing.title) + ": " + strings.Join(earlier, "; ") + "."
+		}
+		in.Prompts = append(in.Prompts, trimPrompt(source.prompt)+"\n"+shot)
+		earlier = append(earlier, place[1]+" at "+at[1])
+	}
+	c := card{Format: "set", Members: seriesLength, Source: "series", SourceID: &source.id, Reason: "A " + strings.ToLower(outing.title) + " with a result you liked",
+		Prompt: trimPrompt(source.prompt)}
+	if p != nil {
+		c.ProjectID = &p.ID
+	}
 	return withInputs(c, in), nil
 }
 
-// existing revisits the account's kept or liked work: an image again or as a series, a video
-// remastered on the preferred model, or a liked image animated.
+// existing revisits a liked or kept image on its model with its LoRAs and size, or animates one.
 func (b builder) existing() (card, error) {
 	if b.kind == "video" {
-		return b.existingVideo()
+		return b.animate()
 	}
-	var id int64
-	var prompt, model string
-	err := b.tx.QueryRowContext(b.ctx, `SELECT m.id,m.prompt,m.model FROM media m WHERE m.account_id=?1 AND m.kind='image'
-		AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND (m.verdict='like'
-			OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like')))
-		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source IN ('revisit','series') AND c.created_at>?2)
-		ORDER BY m.verdict='like' DESC,m.id DESC LIMIT 1`, b.account.ID, time.Now().Add(-7*24*time.Hour).UnixMilli()).Scan(&id, &prompt, &model)
-	if errors.Is(err, sql.ErrNoRows) {
-		return card{}, nil
+	bases, err := kept(b.ctx, b.tx, b.account.ID, "revisit", 1, true)
+	if err != nil || len(bases) == 0 {
+		return card{}, err
 	}
+	source := bases[0]
+	p, err := b.project(source.projectID)
 	if err != nil {
 		return card{}, err
 	}
-	share := map[string]float64{"off": 0, "occasional": .25, "moreOften": .5}[b.settings.ImageSeries]
-	if b.available >= seriesLength && turn(b.count, share) {
-		in := inputs{Idea: "series", SourceID: id, Model: model, Likes: []string{prompt}}
-		for _, beat := range seriesBeats {
-			in.Prompts = append(in.Prompts, trimPrompt(prompt)+"\n"+beat)
-		}
-		c := card{Format: "set", Members: seriesLength, Source: "series", SourceID: &id, Reason: "A series from a result you liked", Prompt: trimPrompt(prompt)}
-		return withInputs(c, in), nil
+	c := card{Source: "revisit", SourceID: &source.id, Reason: "Revisiting a result you kept", Prompt: trimPrompt(source.prompt)}
+	if p != nil {
+		c.ProjectID = &p.ID
 	}
-	c := card{Source: "revisit", SourceID: &id, Reason: "Revisiting a result you kept", Prompt: trimPrompt(prompt)}
-	return withInputs(c, inputs{Idea: "revisit", SourceID: id, Model: model, Likes: []string{prompt}}), nil
+	return withInputs(c, inputs{Idea: "revisit", SourceID: source.id, Model: source.model, Likes: []string{source.prompt},
+		Params: carried(source.params), References: source.references}), nil
 }
 
-func (b builder) existingVideo() (card, error) {
-	var id int64
-	var prompt string
-	if b.settings.VideoRemasters == "whenEligible" && len(b.models) > 0 {
-		err := b.tx.QueryRowContext(b.ctx, `SELECT m.id,m.prompt FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id
-			JOIN media m ON m.id=dm.media_id WHERE c.account_id=?1 AND m.account_id=?1 AND m.kind='video' AND dm.choice IN ('keep','like')
-			AND m.deleted_at IS NULL AND m.model!=?2 AND m.prompt!='' AND NOT EXISTS(SELECT 1 FROM dream_cards r
-				WHERE r.account_id=?1 AND r.source_id=m.id AND r.source='remaster')
-			ORDER BY dm.choice='like' DESC,m.id DESC LIMIT 1`, b.account.ID, b.models[0]).Scan(&id, &prompt)
-		if err == nil {
-			c := card{Source: "remaster", SourceID: &id, Reason: "Remastering a video you kept on " + b.models[0], Prompt: trimPrompt(prompt)}
-			return withInputs(c, inputs{Idea: "remaster", SourceID: id, Model: b.models[0]}), nil
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return card{}, err
-		}
-	}
-	var theme string
-	var projectID *int64
-	err := b.tx.QueryRowContext(b.ctx, `SELECT m.id,m.prompt,
-		coalesce((SELECT json_extract(p.options,'$.animationTheme') FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id
-			JOIN dream_projects p ON p.id=c.project_id WHERE dm.media_id=m.id),''),
-		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id)
-		FROM media m WHERE m.account_id=?1 AND m.kind='image' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!=''
-		AND (m.verdict='like' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like')))
-		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source='animate')
-		ORDER BY m.verdict='like' DESC,m.id DESC LIMIT 1`, b.account.ID).Scan(&id, &prompt, &theme, &projectID)
-	if errors.Is(err, sql.ErrNoRows) {
+// remasterShare is the share of video turns that remaster a kept or liked clip while one qualifies.
+const remasterShare = .1
+
+// remaster remakes a kept or liked clip from its own start frame on a model of a stronger tier, or
+// one framing it at least remasterScale times larger, as legacy's remasters did; never a downgrade.
+func (b builder) remaster() (card, error) {
+	if b.kind != "video" || b.settings.VideoRemasters != "whenEligible" || !turn(b.kindCount, remasterShare) {
 		return card{}, nil
 	}
+	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.width,m.height,j.request->'$.referenceIds',
+		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)
+		FROM media m JOIN jobs j ON j.account_id=m.account_id AND EXISTS(SELECT 1 FROM json_each(j.result_ids) r WHERE r.value=m.id)
+		WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!=''
+		AND json_array_length(j.request,'$.referenceIds')>0
+		AND (m.verdict='like' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like')))
+		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND (c.source_id=m.id AND c.source='remaster'
+			OR c.source='remaster' AND EXISTS(SELECT 1 FROM dream_jobs d JOIN jobs k ON k.id=d.job_id, json_each(k.result_ids) r WHERE d.card_id=c.id AND r.value=m.id)))
+		ORDER BY m.verdict='like' DESC,m.id DESC LIMIT 20`, b.account.ID)
 	if err != nil {
 		return card{}, err
 	}
-	motion := defaultMotion
-	if theme != "" {
-		motion = sentence(theme)
+	type clip struct {
+		id            int64
+		prompt, model string
+		width, height int
+		refs          []int64
+		projectID     *int64
 	}
-	c := card{Source: "animate", SourceID: &id, ProjectID: projectID, Reason: "Animating an image you liked",
-		Prompt: trimPrompt(prompt) + "\nAnimate this image. " + motion}
-	return withInputs(c, inputs{Idea: "animate", SourceID: id, References: []int64{id}}), nil
+	var clips []clip
+	for rows.Next() {
+		var c clip
+		var refs []byte
+		if err := rows.Scan(&c.id, &c.prompt, &c.model, &c.width, &c.height, &refs, &c.projectID); err != nil {
+			rows.Close()
+			return card{}, err
+		}
+		_ = json.Unmarshal(refs, &c.refs)
+		clips = append(clips, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return card{}, err
+	}
+	for _, clip := range clips {
+		p, err := b.project(clip.projectID)
+		if err != nil {
+			return card{}, err
+		}
+		source, known := b.shapes[clip.model]
+		var target string
+		for _, model := range b.models {
+			if model == clip.model || (p != nil && len(p.Constraints.Models) > 0 && !slices.Contains(p.Constraints.Models, model)) {
+				continue
+			}
+			if b.shapes[model].remasters(source, known, clip.width, clip.height) {
+				target = model
+				break
+			}
+		}
+		if target == "" {
+			continue
+		}
+		c := card{Source: "remaster", SourceID: &clip.id, Reason: "Remastering a clip you kept on " + target, Prompt: trimPrompt(clip.prompt)}
+		if p != nil {
+			c.ProjectID = &p.ID
+		}
+		return withInputs(c, inputs{Idea: "remaster", SourceID: clip.id, Model: target, References: clip.refs}), nil
+	}
+	return card{}, nil
+}
+
+// animate turns a liked or kept image into a clip, with its project's animation theme, on a
+// video model its project allows; an image whose project allows none is left.
+func (b builder) animate() (card, error) {
+	bases, err := kept(b.ctx, b.tx, b.account.ID, "animate", 20, true)
+	if err != nil {
+		return card{}, err
+	}
+	for _, source := range bases {
+		p, err := b.project(source.projectID)
+		if err != nil {
+			return card{}, err
+		}
+		motion := defaultMotion
+		if p != nil {
+			if len(p.Constraints.Models) > 0 && !slices.ContainsFunc(b.models, func(m string) bool { return slices.Contains(p.Constraints.Models, m) }) {
+				continue
+			}
+			if p.AnimationTheme != "" {
+				motion = sentence(p.AnimationTheme)
+			}
+		}
+		c := card{Source: "animate", SourceID: &source.id, Reason: "Animating an image you liked",
+			Prompt: trimPrompt(source.prompt) + "\nAnimate this image. " + motion}
+		if p != nil {
+			c.ProjectID = &p.ID
+		}
+		return withInputs(c, inputs{Idea: "animate", SourceID: source.id, References: []int64{source.id}}), nil
+	}
+	return card{}, nil
+}
+
+// shape is what a model's defaults say of it: its speed tier and frame.
+type shape struct {
+	rank          int
+	width, height int
+}
+
+// remasterScale is the least a remaster's frame grows its source's pixels on a model of the same tier.
+const remasterScale = 1.25
+
+// tierRank ranks a model by its default steps as legacy's tiers did: up to 4 steps is Turbo, up to
+// 16 Fast, more Quality; without steps it is Standard.
+func tierRank(steps float64) int {
+	switch {
+	case steps <= 0:
+		return 2
+	case steps <= 4:
+		return 0
+	case steps <= 16:
+		return 1
+	}
+	return 3
+}
+
+// remasters reports whether this model remakes a clip from a model of shape source (known when
+// that model is still configured) at width×height: never a weaker tier or a smaller frame, and
+// either a stronger tier or at least remasterScale times the pixels.
+func (target shape) remasters(source shape, known bool, width, height int) bool {
+	if width <= 0 || height <= 0 || target.width <= 0 {
+		return false
+	}
+	scale := float64(target.width*target.height) / float64(width*height)
+	rank := 2
+	if known {
+		rank = source.rank
+	}
+	return target.rank >= rank && scale >= 1 && (target.rank > rank || scale >= remasterScale)
+}
+
+// shapes reads each model's tier and frame from its defaults.
+func (s *service) shapes(ctx context.Context, a store.Account, kind string, models []string) map[string]shape {
+	out := map[string]shape{}
+	for _, model := range models {
+		prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: kind, Model: model, Request: json.RawMessage(`{"prompt":"x"}`)})
+		if err != nil {
+			continue
+		}
+		var params map[string]any
+		_ = json.Unmarshal(prepared.Request, &params)
+		steps, _ := number(params["num_inference_steps"])
+		size, _ := params["size"].(string)
+		width, height := radiance.Size(size)
+		out[model] = shape{rank: tierRank(steps), width: width, height: height}
+	}
+	return out
 }
 
 func labels(c card) []string {
@@ -501,7 +652,7 @@ func labels(c card) []string {
 
 // makeJobs builds a card's jobs, keeping a project card within its project's limits, and the
 // inputs it adds to the card's Why.
-func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models []string, settings personal) ([]store.Job, string, error) {
+func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models []string, settings personal, catalogue map[string][]string) ([]store.Job, string, error) {
 	var in inputs
 	if len(c.Inputs) > 0 {
 		if err := json.Unmarshal(c.Inputs, &in); err != nil {
@@ -509,19 +660,24 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		}
 	}
 	var p *project
-	if c.ProjectID != nil {
-		err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-			found, err := getProject(ctx, tx, a.ID, *c.ProjectID)
-			p = &found
+	var scores map[string]float64
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		var err error
+		if scores, err = axisScores(ctx, tx, a.ID); err != nil || c.ProjectID == nil {
 			return err
-		})
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, "", err
 		}
+		found, err := getProject(ctx, tx, a.ID, *c.ProjectID)
 		// An archived project no longer constrains its cards.
-		if errors.Is(err, sql.ErrNoRows) || p.Archived {
-			p = nil
+		if err == nil && !found.Archived {
+			p = &found
 		}
+		if errors.Is(err, sql.ErrNoRows) {
+			err = nil
+		}
+		return err
+	})
+	if err != nil {
+		return nil, "", err
 	}
 	if p != nil && len(p.Constraints.Models) > 0 {
 		models = slices.DeleteFunc(slices.Clone(models), func(m string) bool { return !slices.Contains(p.Constraints.Models, m) })
@@ -529,26 +685,41 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			return nil, "", errLimits
 		}
 	}
+	// A remaster's model is its point; a side's model is what its comparison asks about.
+	fixed := in.Idea == "remaster" || in.Idea == "comparison"
+	if in.Model != "" && fixed && !slices.Contains(models, in.Model) {
+		return nil, "", errLimits
+	}
 	jobs := make([]store.Job, 0, c.Members)
-	start := rand.IntN(len(models))
 	seed := rand.Uint32()
 	kind := c.Kind
 	if c.Provider == "cloud" {
 		kind = "cloud." + kind
 	}
+	learnt := in.Idea == "taste" || in.Idea == "explore"
+	model := pickModel(models, scores)
 	used := []string{}
 	for i := range c.Members {
-		model := models[(start+i)%len(models)]
-		if in.Model != "" && slices.Contains(models, in.Model) {
-			model = in.Model
-		}
 		params := map[string]any{}
+		for key, value := range in.Params {
+			params[key] = value
+		}
+		memberModel := model
+		if c.Members > 1 && len(in.Sides) == 0 && in.Model == "" {
+			memberModel = models[(slices.Index(models, model)+i)%len(models)]
+		}
+		if in.Model != "" && slices.Contains(models, in.Model) {
+			memberModel = in.Model
+		}
 		memberSeed := uint64(seed) + uint64(i)
 		prompt := c.Prompt
 		if i < len(in.Sides) {
 			memberSeed = uint64(seed)
 			if in.Sides[i].Model != "" {
-				model = in.Sides[i].Model
+				if !slices.Contains(models, in.Sides[i].Model) {
+					return nil, "", errLimits
+				}
+				memberModel = in.Sides[i].Model
 			}
 			for key, value := range in.Sides[i].Params {
 				params[key] = value
@@ -556,6 +727,9 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		}
 		if i < len(in.Prompts) {
 			prompt = in.Prompts[i]
+		}
+		if learnt && c.Kind == "image" {
+			prefer(params, memberModel, scores, catalogue[memberModel], rand.Float64())
 		}
 		params["prompt"], params["seed"] = prompt, memberSeed
 		if c.Kind == "video" && settings.VideoSeconds > 0 {
@@ -568,15 +742,15 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if err != nil {
 			return nil, "", fmt.Errorf("encode Dream input: %w", err)
 		}
-		job := store.Job{Kind: kind, Model: model, Request: request, ParentID: c.SourceID, StagedSet: stagedSet(c.ID)}
+		job := store.Job{Kind: kind, Model: memberModel, Request: request, ParentID: c.SourceID, StagedSet: stagedSet(c.ID)}
 		if p != nil {
 			if job, err = s.constrain(ctx, a, job, *p, i); err != nil {
 				return nil, "", err
 			}
 		}
 		jobs = append(jobs, job)
-		if !slices.Contains(used, model) {
-			used = append(used, model)
+		if !slices.Contains(used, memberModel) {
+			used = append(used, memberModel)
 		}
 	}
 	why, _ := json.Marshal(map[string]any{"models": used, "seed": seed})

@@ -91,6 +91,25 @@ func galleryIDs(t *testing.T, f fixture) []int64 {
 	return ids
 }
 
+// likedImage makes and likes an image for Dream to compare and revisit, with the model switch
+// delay off so that job doesn't hold Dream.
+func likedImage(t *testing.T, f fixture, limit int) int64 {
+	t.Helper()
+	request(t, f, "PUT", dreamAPI+"/policy", fmt.Sprintf(`{"imageLimit":%d,"videoLimit":1,"unseenLimit":60,"hardCeiling":true}`, limit), nil, 200).Body.Close()
+	events := stream(t, f, "")
+	job := readJSON[struct{ ID int64 }](t, request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture-image-a","request":{"prompt":"a lantern in fog"}}`, nil, 202))
+	done := eventOf(t, events, "job.done")
+	var result struct {
+		ID        int64
+		ResultIDs []int64
+	}
+	if json.Unmarshal(done.data, &result) != nil || result.ID != job.ID || len(result.ResultIDs) != 1 {
+		t.Fatalf("the liked image was not made: %s", done.data)
+	}
+	request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", result.ResultIDs[0]), `{"verdict":"like"}`, nil, 200).Body.Close()
+	return result.ResultIDs[0]
+}
+
 func waitState(t *testing.T, f fixture, status, text string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -109,12 +128,14 @@ func waitState(t *testing.T, f fixture, status, text string) {
 func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	fakeFFmpeg(t)
 	f := depthFixture(t, dreamUpstream(t, ""), 2, nil)
+	liked := likedImage(t, f, 2)
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":100,"mixExisting":0,"comparisonSize":"two"}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.state", "quota_reached")
 	cards := depthCards(t, f, "/cards")
-	if len(cards) != 1 || cards[0].Members != 2 || cards[0].Source != "comparison" || cards[0].Question == "" || cards[0].Inputs["axis"] != "model" {
+	if len(cards) != 1 || cards[0].Members != 2 || cards[0].Source != "comparison" || cards[0].Question == "" ||
+		cards[0].Inputs["axis"] != "model" || cards[0].SourceID == nil || *cards[0].SourceID != liked {
 		t.Fatalf("expected a two-way model comparison with its Why: %+v", cards)
 	}
 	c := cards[0]
@@ -123,11 +144,15 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	request(t, f, "PUT", verdict, fmt.Sprintf(`{"action":"members","members":{"%d":"keep"}}`, a), nil, 400).Body.Close()
 	request(t, f, "PUT", verdict, `{"action":"keep","reason":"taste"}`, nil, 400).Body.Close()
 	request(t, f, "PUT", verdict, fmt.Sprintf(`{"action":"members","members":{"%d":"like","%d":"pass"},"reason":"taste"}`, a, b), nil, 204).Body.Close()
-	if ids := galleryIDs(t, f); len(ids) != 1 || ids[0] != a {
+	if ids := galleryIDs(t, f); len(ids) != 2 || ids[0] != a {
 		t.Fatalf("only the liked member should join the gallery: %v", ids)
 	}
 	if mediaVerdict(t, f, a) != "like" || mediaVerdict(t, f, b) != "dislike" {
 		t.Fatal("a Super Like and a Not My Taste pass should set the media verdicts")
+	}
+	learnt := readJSON[struct{ Learnt map[string]float64 }](t, request(t, f, "GET", dreamAPI+"/keep-rates", "", nil, 200)).Learnt
+	if learnt["model:"+c.Jobs[0].Model] <= 0 || learnt["model:"+c.Jobs[1].Model] >= 0 {
+		t.Fatalf("the answer should teach which model won: %v", learnt)
 	}
 	pending := depthCards(t, f, "/cards")
 	if len(pending) != 1 || pending[0].Source != "love" || pending[0].SourceID == nil || *pending[0].SourceID != a {
@@ -144,16 +169,16 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 		t.Fatalf("history should keep the pass reason: %+v", history)
 	}
 	request(t, f, "POST", fmt.Sprintf("%s/discarded/%d/accept", dreamAPI, b), "", nil, 204).Body.Close()
-	if ids := galleryIDs(t, f); len(ids) != 2 || mediaVerdict(t, f, b) != "neutral" {
+	if ids := galleryIDs(t, f); len(ids) != 3 || mediaVerdict(t, f, b) != "neutral" {
 		t.Fatalf("accepting a discard should keep it and take back its dislike: %v", ids)
 	}
 	request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
 	request(t, f, "DELETE", verdict, "", nil, 204).Body.Close()
-	if mediaVerdict(t, f, a) != "neutral" || len(galleryIDs(t, f)) != 0 {
+	if mediaVerdict(t, f, a) != "neutral" || len(galleryIDs(t, f)) != 1 {
 		t.Fatal("undo should restore the verdicts and take the members back out of the gallery")
 	}
-	if e := readJSON[struct{ Samples int }](t, request(t, f, "GET", "/api/plugins/taste/explain", "", nil, 200)); e.Samples != 0 {
-		t.Fatalf("undo should also take back the accepted discard's rating: %+v", e)
+	if e := readJSON[struct{ Samples int }](t, request(t, f, "GET", "/api/plugins/taste/explain", "", nil, 200)); e.Samples != 1 {
+		t.Fatalf("undo should leave only the gallery like, taking back the accepted discard's rating: %+v", e)
 	}
 	request(t, f, "PUT", verdict, `{"action":"pass","reason":"glitch"}`, nil, 204).Body.Close()
 	if mediaVerdict(t, f, a) != "neutral" || mediaVerdict(t, f, b) != "neutral" {

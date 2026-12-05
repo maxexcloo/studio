@@ -1,0 +1,489 @@
+package dream
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"math"
+	"math/rand/v2"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// axisWeights are how often each kind of comparison is drawn where the base offers it, in
+// percent, as legacy's pairWeights. Legacy's wording comparison (5) needs a prompt writer and
+// caption tags to read its answers, so it is not offered.
+var axisWeights = map[string]float64{"model": 35, "lora": 30, "strength": 25, "steps": 3, "cfg": 2}
+
+// tripleEvery: one comparison in this many compares three sides, where the base and allowance allow.
+const tripleEvery = 4
+
+var strengthLadder = []float64{.4, .6, .8, 1, 1.2}
+
+// lora is one entry of a request's LoRA stack.
+type lora struct {
+	Name   string  `json:"name"`
+	Weight float64 `json:"weight"`
+}
+
+// base is a kept or liked image a comparison, revisit or series starts from.
+type base struct {
+	id         int64
+	prompt     string
+	model      string
+	params     map[string]any
+	projectID  *int64
+	references []int64
+}
+
+func (b base) loras() []lora {
+	var out []lora
+	raw, _ := json.Marshal(b.params["loras"])
+	_ = json.Unmarshal(raw, &out)
+	return out
+}
+
+// kept are the account's kept and liked images that can start new work, newest liked first:
+// generated here with a prompt, not hidden or trashed, not used by `source` within the last week
+// (an animation, ever), and with references only where `referenced` allows them.
+func kept(ctx context.Context, tx *sql.Tx, account int64, source string, limit int, referenced bool) ([]base, error) {
+	since := time.Now().Add(-7 * 24 * time.Hour).UnixMilli()
+	if source == "animate" {
+		since = 0
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.prompt,m.model,m.params,
+		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL),
+		coalesce((SELECT j.request->'$.referenceIds' FROM jobs j, json_each(j.result_ids) r WHERE j.account_id=?1 AND r.value=m.id),'[]')
+		FROM media m WHERE m.account_id=?1 AND m.kind='image' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.source='generation'
+		AND (m.verdict='like' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like')))
+		AND (?5 OR NOT EXISTS(SELECT 1 FROM jobs j, json_each(j.result_ids) r WHERE j.account_id=?1 AND r.value=m.id AND json_type(j.request,'$.referenceIds') IS NOT NULL))
+		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source=?2 AND c.created_at>=?3)
+		ORDER BY m.verdict='like' DESC,m.id DESC LIMIT ?4`, account, source, since, limit, referenced)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []base
+	for rows.Next() {
+		var b base
+		var params []byte
+		var refs []byte
+		if err := rows.Scan(&b.id, &b.prompt, &b.model, &params, &b.projectID, &refs); err != nil {
+			return nil, err
+		}
+		_ = json.Unmarshal(refs, &b.references)
+		_ = json.Unmarshal(params, &b.params)
+		if b.params == nil {
+			b.params = map[string]any{}
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// carried is what new work keeps from its source: its LoRAs, size, steps and guidance.
+func carried(params map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, key := range []string{"loras", "size", "num_inference_steps", "guidance_scale"} {
+		if value, ok := params[key]; ok {
+			out[key] = value
+		}
+	}
+	return out
+}
+
+// axis is one setting a comparison can vary, with its sides and an optional third.
+type axis struct {
+	name, question string
+	sides          []side
+	third          *side
+	wide           bool
+	weight         float64
+}
+
+// comparisonAxes lists what a comparison from this base can vary, within its project's limits:
+// the model, a LoRA (with or without it, or a mix of two), a LoRA's strength, steps and guidance.
+func comparisonAxes(b base, models []string, catalogue map[string][]string, p *project, scores map[string]float64) []axis {
+	params := carried(b.params)
+	same := func(label string, model string, change map[string]any) side {
+		out := map[string]any{}
+		for k, v := range params {
+			out[k] = v
+		}
+		for k, v := range change {
+			out[k] = v
+		}
+		return side{Label: label, Model: model, Params: out}
+	}
+	var c constraints
+	if p != nil {
+		c = p.Constraints
+		models = slices.DeleteFunc(slices.Clone(models), func(m string) bool { return len(c.Models) > 0 && !slices.Contains(c.Models, m) })
+	}
+	if !slices.Contains(models, b.model) {
+		return nil
+	}
+	var out []axis
+	others := slices.DeleteFunc(slices.Clone(models), func(m string) bool { return m == b.model })
+	if len(others) > 0 {
+		x := axis{name: "model", question: "Which model?", sides: []side{same(b.model, b.model, nil), same(others[0], others[0], nil)}}
+		if len(others) > 1 {
+			third := same(others[1], others[1], nil)
+			x.third = &third
+		}
+		out = append(out, x)
+	}
+	stack := b.loras()
+	allowed := func(name string) bool { return !c.NoLoRAs && (len(c.LoRAs) == 0 || slices.Contains(c.LoRAs, name)) }
+	stack = slices.DeleteFunc(stack, func(l lora) bool { return !allowed(l.Name) })
+	in := func(name string) bool { return slices.ContainsFunc(stack, func(l lora) bool { return l.Name == name }) }
+	trials := slices.Clone(stack)
+	for _, name := range catalogue[b.model] {
+		if allowed(name) && !in(name) {
+			trials = append(trials, lora{Name: name, Weight: 1})
+		}
+	}
+	// The least-tried LoRAs go first, so comparisons cover the catalogue.
+	slices.SortStableFunc(trials, func(x, y lora) int {
+		return cmpFloat(math.Abs(scores["lora:"+x.Name]), math.Abs(scores["lora:"+y.Name]))
+	})
+	// mix is the stack without some LoRAs and with others added or restrengthened.
+	mix := func(remove []string, add ...lora) []lora {
+		out := slices.DeleteFunc(slices.Clone(stack), func(l lora) bool { return slices.Contains(remove, l.Name) })
+		for _, l := range add {
+			out = slices.DeleteFunc(out, func(e lora) bool { return e.Name == l.Name })
+			out = append(out, l)
+		}
+		return out
+	}
+	if len(trials) > 0 {
+		first := trials[0]
+		x := axis{name: "lora", question: "Which LoRA?", sides: []side{
+			same("With "+first.Name, b.model, map[string]any{"loras": mix(nil, first)}),
+			same("Without "+first.Name, b.model, map[string]any{"loras": mix([]string{first.Name})}),
+		}}
+		if len(trials) > 1 && rand.IntN(3) != 2 {
+			second := trials[1]
+			third := same("With "+second.Name, b.model, map[string]any{"loras": mix([]string{first.Name}, second)})
+			x = axis{name: "lora", question: "Which LoRA mix?", wide: true, third: &third, sides: []side{
+				same("With "+first.Name, b.model, map[string]any{"loras": mix([]string{second.Name}, first)}),
+				same(first.Name+" + "+second.Name, b.model, map[string]any{"loras": mix(nil, first, second)}),
+			}}
+		}
+		out = append(out, x)
+		target := first
+		var changed []float64
+		for _, strength := range strengthLadder {
+			if strength != target.Weight {
+				changed = append(changed, strength)
+			}
+		}
+		slices.SortStableFunc(changed, func(x, y float64) int { return cmpFloat(math.Abs(y-target.Weight), math.Abs(x-target.Weight)) })
+		label := func(w float64) string { return target.Name + " " + strconv.FormatFloat(w, 'f', -1, 64) }
+		at := func(w float64) side {
+			return same(label(w), b.model, map[string]any{"loras": mix(nil, lora{Name: target.Name, Weight: w})})
+		}
+		third := at(changed[1])
+		// A strength already compared weighs less, keeping at least a quarter.
+		share := 1 / math.Max(1, math.Min(4, math.Abs(scores["lora:"+target.Name])+1))
+		out = append(out, axis{name: "strength", question: "Which LoRA strength?", wide: true, weight: axisWeights["strength"] * share,
+			sides: []side{at(target.Weight), at(changed[0])}, third: &third})
+	}
+	steps, ok := number(params["num_inference_steps"])
+	if ok && steps > 0 {
+		next, other := math.Round(steps/2), steps*2
+		if steps <= 12 {
+			next, other = steps*2, math.Round(steps/2)
+		}
+		x := axis{name: "steps", question: "Which steps?"}
+		for _, n := range []float64{steps, next, other} {
+			n = clampRange(n, c.Ranges["steps"])
+			if n >= 2 && n <= 60 && !slices.ContainsFunc(x.sides, func(s side) bool { return s.Params["num_inference_steps"] == n }) {
+				x.sides = append(x.sides, same(fmt.Sprintf("%g Steps", n), b.model, map[string]any{"num_inference_steps": n}))
+			}
+		}
+		out = append(out, splitThird(x))
+	}
+	cfg, ok := number(params["guidance_scale"])
+	if ok && cfg > 1 {
+		round := func(v float64) float64 { return math.Round(v*2) / 2 }
+		next, other := round(cfg+2), round(cfg-2)
+		if cfg >= 4 {
+			next, other = round(cfg-2), round(cfg+2)
+		}
+		x := axis{name: "cfg", question: "Which guidance?"}
+		for _, g := range []float64{cfg, next, other} {
+			g = clampRange(g, c.Ranges["cfg"])
+			if g > 1 && !slices.ContainsFunc(x.sides, func(s side) bool { return s.Params["guidance_scale"] == g }) {
+				x.sides = append(x.sides, same(fmt.Sprintf("Guidance %g", g), b.model, map[string]any{"guidance_scale": g}))
+			}
+		}
+		out = append(out, splitThird(x))
+	}
+	return slices.DeleteFunc(out, func(x axis) bool { return len(x.sides) < 2 })
+}
+
+// splitThird moves a third side into an axis' optional third.
+func splitThird(x axis) axis {
+	if len(x.sides) == 3 {
+		third := x.sides[2]
+		x.sides, x.third = x.sides[:2], &third
+	}
+	return x
+}
+
+func clampRange(value float64, r span) float64 {
+	if r.Min != nil {
+		value = max(value, *r.Min)
+	}
+	if r.Max != nil {
+		value = min(value, *r.Max)
+	}
+	return value
+}
+
+func cmpFloat(a, b float64) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}
+
+// drawAxis picks a comparison by weight, preferring ones with a third side under Prefer Three,
+// and decides its sides, in random order.
+func drawAxis(axes []axis, p personal, available int) (axis, []side) {
+	offered := axes
+	if p.ComparisonSize == "preferThree" && available >= 3 {
+		if triples := slices.DeleteFunc(slices.Clone(axes), func(x axis) bool { return x.third == nil }); len(triples) > 0 {
+			offered = triples
+		}
+	}
+	weight := func(x axis) float64 {
+		if x.weight > 0 {
+			return x.weight
+		}
+		return axisWeights[x.name]
+	}
+	var total float64
+	for _, x := range offered {
+		total += weight(x)
+	}
+	roll := rand.Float64() * total
+	picked := offered[len(offered)-1]
+	for _, x := range offered {
+		if roll -= weight(x); roll < 0 {
+			picked = x
+			break
+		}
+	}
+	sides := slices.Clone(picked.sides)
+	if picked.third != nil && available >= 3 && p.ComparisonSize != "two" &&
+		(p.ComparisonSize == "preferThree" || picked.wide || rand.IntN(tripleEvery) == tripleEvery-1) {
+		sides = append(sides, *picked.third)
+	}
+	rand.Shuffle(len(sides), func(i, j int) { sides[i], sides[j] = sides[j], sides[i] })
+	return picked, sides
+}
+
+// attributes are what a comparison side had of the things comparisons vary.
+func attributes(model string, params map[string]any) []string {
+	out := []string{"model:" + model}
+	raw, _ := json.Marshal(params["loras"])
+	var stack []lora
+	_ = json.Unmarshal(raw, &stack)
+	for _, l := range stack {
+		out = append(out, "lora:"+l.Name, fmt.Sprintf("strength:%s@%.1f", l.Name, l.Weight))
+	}
+	if steps, ok := number(params["num_inference_steps"]); ok {
+		out = append(out, fmt.Sprintf("steps:%s:%g", model, steps))
+	}
+	if cfg, ok := number(params["guidance_scale"]); ok {
+		out = append(out, fmt.Sprintf("cfg:%s:%g", model, math.Round(cfg*2)/2))
+	}
+	return out
+}
+
+// halfLife is how long a comparison answer takes to count half as much, as legacy's taste scores.
+const halfLife = 60 * 24 * time.Hour
+
+// axisScores learns from the account's answered comparisons, as legacy's taste scores did: the
+// things that differed between sides gain where the kept sides had them and lose where the passed
+// ones did; keeping every side (or none) moves them together. Dream reads the scores to choose
+// models, LoRAs, strengths, steps and guidance.
+func axisScores(ctx context.Context, tx *sql.Tx, account int64) (map[string]float64, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT c.inputs,c.decided_at,(SELECT json_group_array(json_object('media',m.media_id,'choice',m.choice))
+		FROM dream_members m WHERE m.card_id=c.id),(SELECT json_group_array(json_object('model',j.model,'request',json(j.request),'media',json(j.result_ids)))
+		FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active)
+		FROM dream_cards c WHERE c.account_id=? AND c.source='comparison' AND c.status='decided' ORDER BY c.id DESC LIMIT 500`, account)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	scores := map[string]float64{}
+	now := time.Now()
+	for rows.Next() {
+		var raw, members, jobs []byte
+		var decided int64
+		if err := rows.Scan(&raw, &decided, &members, &jobs); err != nil {
+			return nil, err
+		}
+		var choices []struct {
+			Media  int64
+			Choice string
+		}
+		var sides []struct {
+			Model   string
+			Request map[string]any
+			Media   []int64
+		}
+		if json.Unmarshal(members, &choices) != nil || json.Unmarshal(jobs, &sides) != nil {
+			continue
+		}
+		chosen := map[int64]bool{}
+		for _, c := range choices {
+			chosen[c.Media] = c.Choice == "keep" || c.Choice == "like"
+		}
+		var keptSides, all [][]string
+		for _, s := range sides {
+			if len(s.Media) == 0 {
+				continue
+			}
+			attrs := attributes(s.Model, s.Request)
+			all = append(all, attrs)
+			if chosen[s.Media[0]] {
+				keptSides = append(keptSides, attrs)
+			}
+		}
+		if len(all) < 2 {
+			continue
+		}
+		decay := math.Pow(.5, float64(now.Sub(time.UnixMilli(decided)))/float64(halfLife))
+		counts := map[string]int{}
+		for _, attrs := range all {
+			for _, a := range attrs {
+				counts[a]++
+			}
+		}
+		for attr, count := range counts {
+			if count == len(all) {
+				continue
+			}
+			share := 0
+			for _, attrs := range keptSides {
+				if slices.Contains(attrs, attr) {
+					share++
+				}
+			}
+			switch len(keptSides) {
+			case 0:
+				scores[attr] -= .5 * decay
+			case len(all):
+				scores[attr] += .5 * decay
+			default:
+				scores[attr] += (float64(share)/float64(len(keptSides)) - float64(count-share)/float64(len(all)-len(keptSides))) * decay
+			}
+		}
+	}
+	return scores, rows.Err()
+}
+
+// loraCatalogue reads the LoRAs Radiance offers each model, without the uncensored ones for an
+// account that may not use them.
+func (s *service) loraCatalogue(ctx context.Context, a store.Account, models []string) map[string][]string {
+	out := map[string][]string{}
+	if !a.Access.Features["loras"] {
+		return out
+	}
+	restricted := map[string]bool{}
+	if !a.Access.Features["uncensoredModels"] {
+		_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
+			rows, err := tx.QueryContext(ctx, `SELECT id FROM library_items WHERE owner_id=0 AND kind='loras' AND uncensored=1`)
+			if err != nil {
+				return nil
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var id string
+				if rows.Scan(&id) == nil {
+					restricted[id] = true
+				}
+			}
+			return nil
+		})
+	}
+	for _, model := range models {
+		raw, err := s.Radiance.LoRAs(ctx, model)
+		if err != nil {
+			continue
+		}
+		var list struct{ Data []struct{ ID string } }
+		if json.Unmarshal(raw, &list) != nil {
+			continue
+		}
+		for _, entry := range list.Data {
+			if entry.ID != "" && !restricted[entry.ID] {
+				out[model] = append(out[model], entry.ID)
+			}
+		}
+	}
+	return out
+}
+
+// loraShare is how often a learnt idea loads a LoRA the account's comparisons favour, as legacy's
+// share of exploited ideas that load one.
+const loraShare = .4
+
+// prefer steers a new idea's request by what comparisons taught: a favoured LoRA at its favoured
+// strength for loraShare of ideas, and the model's favoured steps and guidance.
+func prefer(params map[string]any, model string, scores map[string]float64, catalogue []string, roll float64) {
+	best := func(prefix string) (string, float64) {
+		var name string
+		top := 0.0
+		for attr, score := range scores {
+			if strings.HasPrefix(attr, prefix) && score > top {
+				name, top = strings.TrimPrefix(attr, prefix), score
+			}
+		}
+		return name, top
+	}
+	if _, set := params["loras"]; !set && roll < loraShare {
+		if name, _ := best("lora:"); name != "" && slices.Contains(catalogue, name) {
+			weight := 1.0
+			if strength, _ := best("strength:" + name + "@"); strength != "" {
+				weight, _ = strconv.ParseFloat(strength, 64)
+			}
+			params["loras"] = []lora{{Name: name, Weight: weight}}
+		}
+	}
+	if steps, _ := best("steps:" + model + ":"); steps != "" {
+		params["num_inference_steps"], _ = strconv.ParseFloat(steps, 64)
+	}
+	if cfg, _ := best("cfg:" + model + ":"); cfg != "" {
+		params["guidance_scale"], _ = strconv.ParseFloat(cfg, 64)
+	}
+}
+
+// pickModel draws a model weighted by what comparisons taught about it.
+func pickModel(models []string, scores map[string]float64) string {
+	weights := make([]float64, len(models))
+	var total float64
+	for i, m := range models {
+		weights[i] = math.Max(.1, 1+scores["model:"+m])
+		total += weights[i]
+	}
+	roll := rand.Float64() * total
+	for i, w := range weights {
+		if roll -= w; roll < 0 {
+			return models[i]
+		}
+	}
+	return models[len(models)-1]
+}

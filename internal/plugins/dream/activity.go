@@ -297,8 +297,13 @@ type keepRate struct {
 
 func (s *service) keepRates(w http.ResponseWriter, r *http.Request, a store.Account) {
 	profiles, loras := []keepRate{}, []keepRate{}
+	var learnt map[string]float64
 	ctx := r.Context()
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		var err error
+		if learnt, err = axisScores(ctx, tx, a.ID); err != nil {
+			return err
+		}
 		rows, err := tx.QueryContext(ctx, `WITH outcomes AS (
 			SELECT m.id,m.model,m.params,dm.choice!='pass' AS kept FROM dream_cards c
 			 JOIN dream_members dm ON dm.card_id=c.id JOIN media m ON m.id=dm.media_id
@@ -333,6 +338,7 @@ func (s *service) keepRates(w http.ResponseWriter, r *http.Request, a store.Acco
 		return rows.Err()
 	})
 	if replyError(w, err) {
-		plugin.JSON(w, http.StatusOK, map[string]any{"profiles": profiles, "loras": loras})
+		// Learnt holds what comparisons taught, by model, LoRA, strength, steps and guidance.
+		plugin.JSON(w, http.StatusOK, map[string]any{"profiles": profiles, "loras": loras, "learnt": learnt})
 	}
 }

@@ -689,7 +689,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "loras": Array<DreamKeepRate> | null; "profiles": Array<DreamKeepRate> | null; };
+    response: { "learnt": Record<string, number> | null; "loras": Array<DreamKeepRate> | null; "profiles": Array<DreamKeepRate> | null; };
     transport: "json";
   };
   "GET /api/plugins/dream/policy": {

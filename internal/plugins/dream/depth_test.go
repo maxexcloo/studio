@@ -199,3 +199,64 @@ func TestProjectLimits(t *testing.T) {
 		t.Errorf("variations should keep to the count range: %d", n)
 	}
 }
+
+func TestComparisonAxesKeepToProjectLimits(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	source := base{model: "a", params: map[string]any{"num_inference_steps": 30.0, "guidance_scale": 5.0,
+		"loras": []any{map[string]any{"name": "ink", "weight": 1.0}}}}
+	names := func(axes []axis) []string {
+		var out []string
+		for _, x := range axes {
+			out = append(out, x.name)
+		}
+		return out
+	}
+	all := comparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"ink", "glow"}}, nil, nil)
+	if got := strings.Join(names(all), ","); got != "model,lora,strength,steps,cfg" {
+		t.Fatalf("every axis should be offered without limits: %s", got)
+	}
+	limited := comparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"ink", "glow"}}, &project{Constraints: constraints{
+		Models: []string{"a"}, NoLoRAs: true, Ranges: map[string]span{"steps": {Min: f(30), Max: f(30)}, "cfg": {Max: f(4)}},
+	}}, nil)
+	if got := strings.Join(names(limited), ","); got != "cfg" {
+		t.Fatalf("limits should drop the model, LoRA and fixed steps axes: %s", got)
+	}
+	for _, s := range limited[0].sides {
+		if s.Params["guidance_scale"].(float64) > 4 {
+			t.Fatalf("a side broke the guidance limit: %+v", s)
+		}
+	}
+	if comparisonAxes(source, []string{"b"}, nil, nil, nil) != nil {
+		t.Fatal("a base whose model is not allowed cannot be compared")
+	}
+}
+
+func TestRemasterTargets(t *testing.T) {
+	quality := shape{rank: 3, width: 832, height: 480}
+	fast := shape{rank: 1, width: 1280, height: 720}
+	if !quality.remasters(fast, true, 832, 480) {
+		t.Error("a stronger tier at the same frame remasters")
+	}
+	if fast.remasters(quality, true, 832, 480) {
+		t.Error("a weaker tier never remasters, even larger")
+	}
+	if !fast.remasters(shape{rank: 1}, true, 832, 480) || fast.remasters(shape{rank: 1}, true, 1200, 700) {
+		t.Error("the same tier remasters only at 1.25 times the pixels")
+	}
+}
+
+func TestPreferencesFromComparisons(t *testing.T) {
+	scores := map[string]float64{"lora:glow": 1, "strength:glow@0.8": .5, "steps:a:20": .4, "model:b": 2}
+	params := map[string]any{}
+	prefer(params, "a", scores, []string{"glow"}, 0)
+	if got, _ := json.Marshal(params); string(got) != `{"loras":[{"name":"glow","weight":0.8}],"num_inference_steps":20}` {
+		t.Fatalf("learnt preferences should shape the request: %s", got)
+	}
+	picks := map[string]int{}
+	for range 300 {
+		picks[pickModel([]string{"a", "b"}, scores)]++
+	}
+	if picks["b"] <= picks["a"] {
+		t.Fatalf("a favoured model should be drawn more: %v", picks)
+	}
+}

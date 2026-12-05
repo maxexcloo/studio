@@ -312,6 +312,10 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if len(selected) == 0 {
 		return s.transition(ctx, id, state.Version, failed, "No configured Dream model is available to this account")
 	}
+	var catalogue map[string][]string
+	if provider == "radiance" && kind == "image" {
+		catalogue = s.loraCatalogue(ctx, a, selected)
+	}
 	allowance := v.allowance[kind]
 	// A pending card too large for what today allows waits for tomorrow while smaller cards go ahead.
 	i := slices.IndexFunc(v.pending, func(c card) bool { return c.Kind == kind && c.Members <= allowance.available() })
@@ -319,7 +323,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if i >= 0 {
 		pending = v.pending[i]
 	} else {
-		pending, err = s.propose(ctx, a, state, kind, provider, selected, allowance.available())
+		pending, err = s.propose(ctx, a, state, kind, provider, selected, allowance.available(), catalogue, s.shapes(ctx, a, jobKind(kind, provider), selected))
 		if errors.Is(err, errNothing) {
 			return s.limited(ctx, id, state.Version, "Today’s Dream allowance cannot fit another card")
 		}
@@ -327,7 +331,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return err
 		}
 	}
-	jobs, inputs, err := s.makeJobs(ctx, a, pending, selected, state.Effective)
+	jobs, inputs, err := s.makeJobs(ctx, a, pending, selected, state.Effective, catalogue)
 	if errors.Is(err, errLimits) {
 		return s.failCard(ctx, id, pending.ID, err.Error())
 	}
@@ -487,4 +491,11 @@ func boolOrder(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+func jobKind(kind, provider string) string {
+	if provider == "cloud" {
+		return "cloud." + kind
+	}
+	return kind
 }
