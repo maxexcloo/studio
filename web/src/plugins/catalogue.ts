@@ -6,5 +6,6 @@ export const catalogue: Catalogue = {
   compare: () => import("./compare/index.ts"),
   dream: () => import("./dream/index.ts"),
   library: () => import("./library/index.ts"),
+  mcp: () => import("./mcp/index.ts"),
   taste: () => import("./taste/index.ts"),
 };

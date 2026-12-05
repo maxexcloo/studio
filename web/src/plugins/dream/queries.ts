@@ -18,6 +18,7 @@ export const dreamKeys = {
   count: ["plugin", "dream", "count"],
   history: ["plugin", "dream", "history"],
   inbox: ["plugin", "dream", "inbox"],
+  policy: ["plugin", "dream", "policy"],
   project: (id: number) => ["plugin", "dream", "projects", id] as const,
   projects: ["plugin", "dream", "projects"],
   results: (id: number) => ["plugin", "dream", "projects", id, "results"] as const,
@@ -38,6 +39,12 @@ export const dreamQueries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/plugins/dream/count", { signal }),
       queryKey: dreamKeys.count,
+    }),
+  /** The administrator's Dream policy for every account, with its version. */
+  policy: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/plugins/dream/policy", { signal }),
+      queryKey: dreamKeys.policy,
     }),
   state: () =>
     queryOptions({
