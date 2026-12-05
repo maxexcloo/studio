@@ -32,8 +32,8 @@ jobs:
           # when it is untagged and no image that stays lists it (platform images, attestations).
           # Deleting a version drops all its tags, so one a release also tagged always stays.
           cutoff="$(date -u -d '14 days ago' +%FT%TZ)"
-          # Studio on main publishes studio-next; legacy publishes studio and studio-worker.
-          for package in "$REPOSITORY" "$REPOSITORY-next" "$REPOSITORY-worker"; do
+          # Studio on main publishes studio-next and its downloader; legacy publishes studio and studio-worker.
+          for package in "$REPOSITORY" "$REPOSITORY-next" "$REPOSITORY-next-downloader" "$REPOSITORY-worker"; do
             api="users/$OWNER/packages/container/$package/versions"
             gh api --paginate --slurp "$api?per_page=100" | jq 'add' > versions.json
             jq -r --arg cutoff "$cutoff" '.[]
