@@ -1,9 +1,8 @@
 // Settings › Queue: the queue's status rows, pausing, the administrator's hold, held groups, and
 // failed runs to retry together or clear.
 import { useState } from "react";
-import { useFeed } from "studio-web";
 
-import { groupLabel, useFailedJobs, useQueue } from "@/data/queue";
+import { useFailedJobs, useGroupNames, useQueue } from "@/data/queue";
 import { confirm } from "@/ui/feedback";
 import type { Field, FormSection } from "@/ui/types";
 
@@ -15,7 +14,6 @@ export function useQueuePage(admin: boolean): Page {
   const { cancelWaiting, clearFailed, hold, holdGroup, pause, retry, retryFailed, state } =
     useQueue();
   const failed = useFailedJobs();
-  const feed = useFeed();
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const queue = state.data;
   const count = (value: number | undefined) => (value === undefined ? "…" : String(value));
@@ -68,7 +66,9 @@ export function useQueuePage(admin: boolean): Page {
     },
   ];
 
-  const groups: Field[] = (queue?.heldGroups ?? []).map((group) => ({
+  const held = queue?.heldGroups ?? [];
+  const names = useGroupNames(held);
+  const groups: Field[] = held.map((group, index) => ({
     action: {
       disabled: holdGroup.isPending,
       key: "resume",
@@ -77,10 +77,7 @@ export function useQueuePage(admin: boolean): Page {
     },
     id: `group-${group}`,
     kind: "button",
-    label: groupLabel(
-      group,
-      feed.entries.map((entry) => entry.job),
-    ),
+    label: names[index] ?? "",
   }));
 
   const jobs = failed.jobs;

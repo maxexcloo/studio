@@ -1,8 +1,14 @@
 // The account's queue: its state, holds, failed jobs and the actions on them. Queue and job events
 // keep every query here current; toggles also write the state Studio answers with at once.
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { api, keys, queries } from "studio-web";
-import type { StoreJob, StoreQueueState } from "studio-web/types";
+import type { StoreQueueState } from "studio-web/types";
 
 /** Each retried job's outcome; an error names why Studio could not retry it. */
 export function useQueue() {
@@ -49,8 +55,17 @@ export function useFailedJobs() {
   return { ...list, jobs: (list.data?.pages ?? []).flatMap((page) => page.items ?? []) };
 }
 
-/** Names a held group by a waiting run in it the feed has loaded, else by its number. */
-export function groupLabel(group: number, jobs: StoreJob[]) {
-  const job = jobs.find((each) => each.groupId === group);
-  return job ? job.prompt || job.model : `Runs Submitted Together (${group})`;
+/** Names each held group by its first run's prompt or model, which Studio looks up by group. */
+export function useGroupNames(groups: number[]) {
+  const results = useQueries({
+    queries: groups.map((group) => ({
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        api.request("GET /api/jobs", { query: { group: String(group), limit: "1" }, signal }),
+      queryKey: ["job-group", group],
+    })),
+  });
+  return groups.map((group, index) => {
+    const job = results[index]?.data?.items?.[0];
+    return job ? job.prompt || job.model : `Runs Submitted Together (${group})`;
+  });
 }
