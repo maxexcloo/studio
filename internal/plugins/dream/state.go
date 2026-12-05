@@ -29,7 +29,6 @@ type personal struct {
 	Exploration      string `json:"exploration"`
 	ImageSeries      string `json:"imageSeries"`
 	VideoRemasters   string `json:"videoRemasters"`
-	VideoSeconds     int    `json:"videoSeconds"`
 }
 
 var (
@@ -37,7 +36,6 @@ var (
 	explorations    = []string{"adaptive", "familiar", "adventurous"}
 	seriesChoices   = []string{"off", "occasional", "moreOften"}
 	remasterChoices = []string{"never", "whenEligible"}
-	videoSeconds    = []int{0, 5, 8, 10, 15}
 )
 
 const mixBudget = 100
@@ -97,8 +95,7 @@ func (s *service) validSettings(p personal, work store.WorkDefaults, a store.Acc
 		return "Set the Dream mix to whole numbers totalling at most 100"
 	}
 	if !slices.Contains(comparisonSizes, p.ComparisonSize) || !slices.Contains(explorations, p.Exploration) ||
-		!slices.Contains(seriesChoices, p.ImageSeries) || !slices.Contains(remasterChoices, p.VideoRemasters) ||
-		!slices.Contains(videoSeconds, p.VideoSeconds) {
+		!slices.Contains(seriesChoices, p.ImageSeries) || !slices.Contains(remasterChoices, p.VideoRemasters) {
 		return "Choose one of the offered Dream settings"
 	}
 	return ""

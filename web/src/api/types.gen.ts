@@ -2340,9 +2340,9 @@ export type DreamKindCount = { "failed": number; "pending": number; "ready": num
 
 export type DreamMemberState = { "choice"?: string; "mediaId": number; "reviewNote"?: string; "reviewScore"?: number; };
 
-export type DreamPersonal = { "comparisonSize": string; "enabled": boolean; "exploration": string; "imageSeries": string; "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "pauseAfterUnseen": number; "videoRemasters": string; "videoSeconds": number; "videos": boolean; };
+export type DreamPersonal = { "comparisonSize": string; "enabled": boolean; "exploration": string; "imageSeries": string; "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "pauseAfterUnseen": number; "videoRemasters": string; "videos": boolean; };
 
-export type DreamPersonalInput = { "comparisonSize": string; "enabled": boolean; "exploration": string; "imageSeries": string; "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "pauseAfterUnseen": number; "videoRemasters": string; "videoSeconds": number; "videos": boolean; };
+export type DreamPersonalInput = { "comparisonSize": string; "enabled": boolean; "exploration": string; "imageSeries": string; "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "pauseAfterUnseen": number; "videoRemasters": string; "videos": boolean; };
 
 export type DreamPolicy = { "hardCeiling": boolean; "imageIdleMinutes": number; "imageLimit": number; "imageSwitchMinutes": number; "override": string; "unseenLimit": number; "videoIdleMinutes": number; "videoLimit": number; };
 

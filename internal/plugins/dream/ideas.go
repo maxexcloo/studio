@@ -678,7 +678,7 @@ func labels(c card) []string {
 
 // makeJobs builds a card's jobs, keeping a project card within its project's limits, and the
 // inputs it adds to the card's Why.
-func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models []string, settings personal, catalogue map[string][]string) ([]store.Job, string, error) {
+func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models []string, seconds int, catalogue map[string][]string) ([]store.Job, string, error) {
 	var in inputs
 	if len(c.Inputs) > 0 {
 		if err := json.Unmarshal(c.Inputs, &in); err != nil {
@@ -763,8 +763,8 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			prefer(params, memberModel, scores, catalogue[memberModel], rand.Float64())
 		}
 		params["prompt"], params["seed"] = prompt, memberSeed
-		if c.Kind == "video" && settings.VideoSeconds > 0 {
-			params["seconds"] = strconv.Itoa(settings.VideoSeconds)
+		if c.Kind == "video" && seconds > 0 {
+			params["seconds"] = strconv.Itoa(seconds)
 		}
 		if len(in.References) > 0 {
 			params["referenceIds"] = in.References

@@ -336,7 +336,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return err
 		}
 	}
-	jobs, inputs, err := s.makeJobs(ctx, a, pending, selected, state.Effective, catalogue)
+	jobs, inputs, err := s.makeJobs(ctx, a, pending, selected, state.work.VideoSeconds, catalogue)
 	if errors.Is(err, errLimits) {
 		return s.failCard(ctx, id, pending.ID, err.Error())
 	}

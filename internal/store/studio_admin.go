@@ -88,7 +88,7 @@ func (s *Store) Setting(ctx context.Context, key string, target any) error {
 }
 
 // WorkDefaults are Settings › Where Work Runs: each kind's default model, where Dream runs for
-// every account (local or cloud) and the starting video length (0 for each model's own). Blank
+// every account (local or cloud) and the starting video length, Dream's too (0 for each model's own). Blank
 // models leave the choice to the client.
 type WorkDefaults struct {
 	ImageModel        string `json:"imageModel"`

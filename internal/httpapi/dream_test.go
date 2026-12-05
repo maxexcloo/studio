@@ -187,6 +187,7 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 	fakeFFmpeg(t)
 	var offline, broken atomic.Bool
+	var seconds atomic.Value
 	offline.Store(true)
 	broken.Store(true)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -204,6 +205,9 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 			}
 			dreamImage(w)
 		case "POST /v1/videos":
+			var body struct{ Seconds any }
+			json.NewDecoder(r.Body).Decode(&body)
+			seconds.Store(fmt.Sprint(body.Seconds))
 			io.WriteString(w, `{"id":"fixture-video-job","status":"queued"}`)
 		case "GET /v1/videos/fixture-video-job":
 			io.WriteString(w, `{"id":"fixture-video-job","status":"completed","seconds":"2","size":"16x16"}`)
@@ -235,6 +239,7 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 	id := cards[0].ID
 	m := cards[0].Jobs[0].MediaIDs[0]
 	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, id), fmt.Sprintf(`{"action":"rate","ratings":{"%d":-0.5}}`, m), nil, 204).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"local","dreamVideoBackend":"local","videoSeconds":8}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"images":false,"videos":true}`, nil, 200).Body.Close()
 	until(t, events, func(e event) bool {
 		return e.kind == "dream.card" && strings.Contains(string(e.data), `"status":"ready"`)
@@ -242,5 +247,8 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 	cards = dreamCards(t, f)
 	if len(cards) != 1 || cards[0].Kind != "video" || len(cards[0].Jobs) != 1 || len(cards[0].Jobs[0].MediaIDs) != 1 {
 		t.Fatalf("video did not use its separate allowance: %+v", cards)
+	}
+	if got := seconds.Load(); got != "8" {
+		t.Fatalf("Dream did not ask for Where Work Runs' video length: %v", got)
 	}
 }
