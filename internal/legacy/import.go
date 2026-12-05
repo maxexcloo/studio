@@ -424,6 +424,10 @@ func (i *importer) flush(ctx context.Context) error {
 	if !i.dry && !i.copy {
 		i.thumbnails(ctx)
 	}
+	// A shutdown stops the pass between batches; a thumbnail it cut short is not a failure.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	written := time.Now()
 	i.thumbnailTime += written.Sub(start)
 	defer func() { i.writeTime += time.Since(written) }()
