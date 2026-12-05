@@ -8,3 +8,6 @@ export const reloadForChunk = (_error: Error) => false;
 export function useDevice() {
   useNotifications((url) => router.push(url as never));
 }
+
+/** How push registrations name this device. */
+export const deviceLabel = "iPhone";
