@@ -1,26 +1,28 @@
-// Page side of the service worker: registration, a version swap on the next navigation, one
-// reload a minute for chunks a newer deploy removed, and clearing notices once the app is seen.
-import { useSyncExternalStore } from "react";
-
+// Page side of the service worker: registration, loading a newer build at the next in-app
+// navigation once its worker takes control, at most one reload a minute for route chunks a newer
+// deploy removed, and clearing notices once the app is seen.
 import { api } from "../api/client.ts";
 
 const RELOAD_SPACING_MS = 60_000;
 const RELOADED_AT = "studio-chunk-reload";
 
 let updateReady = false;
-const listeners = new Set<() => void>();
 
 /** Whether a reload for a missing chunk may happen now, at most once a minute. */
 export function mayReload(now: number, last: number | undefined) {
   return last === undefined || now - last >= RELOAD_SPACING_MS;
 }
 
-function reloadForChunk(event: Event) {
+/**
+ * Call from the app's error boundary. A route chunk that a newer deploy removed fails to load as
+ * an AsyncRequireError; reloading picks up the new build. Returns whether the page reloads.
+ */
+export function reloadForChunk(error: Error) {
   const last = Number(sessionStorage.getItem(RELOADED_AT)) || undefined;
-  if (!mayReload(Date.now(), last)) return;
-  event.preventDefault();
+  if (error.name !== "AsyncRequireError" || !mayReload(Date.now(), last)) return false;
   sessionStorage.setItem(RELOADED_AT, String(Date.now()));
   location.reload();
+  return true;
 }
 
 async function clearAttention(registration: ServiceWorkerRegistration) {
@@ -39,8 +41,8 @@ export const workerRegistration = new Promise<ServiceWorkerRegistration | undefi
 });
 
 export async function registerServiceWorker() {
-  window.addEventListener("vite:preloadError", reloadForChunk);
-  if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return settle(undefined);
+  if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator))
+    return settle(undefined);
   // The first worker to take control is this build's own; any later one is a newer build.
   let controlled = navigator.serviceWorker.controller !== null;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
@@ -49,7 +51,6 @@ export async function registerServiceWorker() {
       return;
     }
     updateReady = true;
-    for (const listener of listeners) listener();
   });
   const registration = await navigator.serviceWorker.register("/sw.js").catch(() => undefined);
   settle(registration);
@@ -63,24 +64,10 @@ export async function registerServiceWorker() {
   });
 }
 
-/** Whether a newer build has taken over; the next navigation should load it. */
-export function useUpdateReady() {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => updateReady,
-    () => false,
-  );
-}
-
 /**
- * Call from the router before an in-app navigation. Returns true when it loaded the URL as a
- * full page instead, so the new build takes over; the router should then do nothing.
+ * Call after each in-app navigation. Once a newer build's worker has taken control, reloads the
+ * page at its new address so that build serves it; otherwise does nothing.
  */
-export function navigateToUpdate(url: string) {
-  if (!updateReady) return false;
-  location.assign(url);
-  return true;
+export function reloadForUpdate() {
+  if (updateReady) location.reload();
 }

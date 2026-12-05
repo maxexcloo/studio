@@ -54,7 +54,7 @@ function start(token: string | null) {
   setSessionToken(token);
   const studio = server();
   native.fetch = studio.fetch;
-  return { studio, sync: startSync(createQueryClient()) };
+  return { studio, sync: startSync(createQueryClient(() => {})) };
 }
 
 beforeEach(() => {

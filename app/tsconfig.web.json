@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "moduleSuffixes": [".web", ""]
+  },
+  "exclude": ["dist", "node_modules", "**/*.ios.ts", "**/*.ios.tsx", "**/*.native.ts"]
+}

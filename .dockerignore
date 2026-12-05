@@ -7,10 +7,10 @@
 !cmd/studio/*.go
 !internal/
 !internal/**
-!web/
-!web/embed.go
-!web/dist/
-!web/dist/**
+!app/
+!app/embed.go
+!app/dist/
+!app/dist/**
 !go.mod
 !go.sum
 !LICENSE

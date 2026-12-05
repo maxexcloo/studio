@@ -1,0 +1,258 @@
+// The contract every platform primitive implements. Screens use only these props, so the native
+// (`.ios.tsx`) and web (`.web.tsx`) implementations cannot drift apart in features.
+import type { Href } from "expo-router";
+import type { ReactNode } from "react";
+import type { ColorValue, StyleProp, ViewStyle } from "react-native";
+
+/** Icons by meaning; each platform maps them to SF Symbols or Lucide. */
+export type IconName =
+  | "add"
+  | "ai"
+  | "aspect"
+  | "back"
+  | "bookmark"
+  | "chat"
+  | "chats"
+  | "check"
+  | "chevron"
+  | "close"
+  | "compare"
+  | "create"
+  | "details"
+  | "dislike"
+  | "disliked"
+  | "dream"
+  | "filter"
+  | "flag"
+  | "gallery"
+  | "history"
+  | "image"
+  | "import"
+  | "iterate"
+  | "library"
+  | "like"
+  | "liked"
+  | "lora"
+  | "more"
+  | "new"
+  | "next"
+  | "options"
+  | "pass"
+  | "person"
+  | "previous"
+  | "reference"
+  | "retry"
+  | "select"
+  | "send"
+  | "settings"
+  | "share"
+  | "sort"
+  | "trash"
+  | "undo"
+  | "upload"
+  | "vary"
+  | "video";
+
+/** Colour roles; iOS resolves them to system colours, the web to web.css tokens. */
+export type Palette = Record<
+  | "accent"
+  /** The selected tint: a pale amber fill with dark amber text (dark: deep amber with cream). */
+  | "accentFill"
+  | "accentText"
+  | "background"
+  | "bad"
+  | "border"
+  | "card"
+  /** Behind inset grouped lists. */
+  | "grouped"
+  | "danger"
+  | "muted"
+  | "ok"
+  | "raised"
+  | "text"
+  | "warn",
+  ColorValue
+>;
+
+/** A dot beside an option: ready, loading or unavailable. */
+export type Tone = "bad" | "ok" | "warn";
+export type Rating = "dislike" | "like";
+
+export type * from "./formTypes";
+export type * from "./mediaTypes";
+
+export type Action = {
+  destructive?: boolean;
+  /** Trailing text, such as a model's status. */
+  detail?: string;
+  icon?: IconName;
+  key: string;
+  onPress: () => void;
+  /** Shows a check mark, for choices and filters. */
+  selected?: boolean;
+  title: string;
+  tone?: Tone;
+};
+
+/**
+ * A button that opens a menu: an icon button in bars, a chip in the composer (a status dot or
+ * icon, the label and a chevron) or the prominent primary. Destructive items always come last,
+ * after a divider.
+ */
+export type MenuProps = {
+  actions: Action[];
+  icon?: IconName;
+  /** Chips show only their icon. */
+  iconOnly?: boolean;
+  label: string;
+  /** The actions are one choice (the selected one is current): a native Picker on iOS. */
+  picker?: boolean;
+  /** A status dot on a chip, such as a model's. */
+  tone?: Tone;
+  /** Icon menus beside large icon buttons, such as Dream's bar, match their size. */
+  size?: "lg";
+  variant?: "chip" | "icon" | "prominent";
+};
+
+export type ButtonProps = {
+  disabled?: boolean;
+  icon?: IconName;
+  /** Shows only the icon; the label still names it for assistive technology. */
+  iconOnly?: boolean;
+  label: string;
+  onPress: () => void;
+  shape?: "capsule" | "circle";
+  size?: "lg" | "md" | "sm" | "xl";
+  tone?: "accent" | "danger" | "success";
+  /** The view's one filled action, a bordered secondary or a plain (ghost) one. */
+  variant?: "bordered" | "plain" | "prominent";
+};
+
+/** Choose one of a few: the native segmented control, or the web's sliding pill. */
+export type SegmentedProps = {
+  /** Icons only, such as the space switcher on phones. */
+  compact?: boolean;
+  label: string;
+  onChange: (value: string) => void;
+  options: { icon?: IconName; label: string; value: string }[];
+  /** Null selects nothing, such as when a space outside the switcher is open. */
+  value: string | null;
+};
+
+/** One short line, at most one action; failures read distinctly from empty. */
+export type EmptyProps = {
+  action?: Action;
+  failed?: boolean;
+  icon?: IconName;
+  /** A plain way out beside the action, such as Close on a full-screen failure. */
+  secondary?: Action;
+  title: string;
+};
+
+/** A pushed screen's bar: back, title and a menu. Native draws it in the navigation bar. */
+export type HeaderProps = {
+  /** One trailing button, such as New Chat. */
+  action?: Action;
+  large?: boolean;
+  menu?: MenuProps;
+  search?: { onChange: (text: string) => void; placeholder: string; value: string };
+  title: string;
+};
+
+/**
+ * A space's title and actions over its content column: a slim row on the web, the shared
+ * navigation bar's items on iOS.
+ */
+export type ColumnHeaderProps = {
+  actions: Action[];
+  menu?: MenuProps;
+  space: string;
+  title: string;
+};
+
+export type Space = {
+  icon: IconName;
+  name: string;
+  /** The main four swipe in the pager; Chats leads the bar and the rest trail it as pushed pages. */
+  place: "lead" | "main" | "trail";
+  title: string;
+};
+/** Every space in one swipe pager under a shared bar. */
+export type SpacesProps = { spaces: Space[] };
+
+export type Density = {
+  max: number;
+  min: number;
+  onChange: (columns: number) => void;
+  value: number;
+};
+
+/**
+ * A space's own controls. The web draws them as a glass band at the top of the space; iOS moves
+ * them into the shared navigation bar (search, one menu) and a bottom toolbar while selecting.
+ */
+export type ToolbarProps = {
+  /** Named actions, such as Import and Select. */
+  actions?: Action[];
+  count?: string;
+  density?: Density;
+  filter?: MenuProps;
+  search?: { onChange: (text: string) => void; placeholder: string; value: string };
+  segmented?: SegmentedProps;
+  selection?: { actions: Action[]; count: number; onCancel: () => void };
+  /** The space the controls belong to; only the open space's controls show on iOS. */
+  space: string;
+  /** Names the open item on the web, such as a chat; iOS's bar holds the switcher instead. */
+  title?: string;
+};
+
+/** A link that opens a menu on long press (native) or right click and long press (web). */
+export type LinkMenuProps = {
+  actions: Action[];
+  children: ReactNode;
+  href: Href;
+  label: string;
+  style?: StyleProp<ViewStyle>;
+  /** The media id the destination zooms from this element to (iOS 18 zoom, PhotoSwipe on the web). */
+  zoom?: string;
+};
+
+/** Marks the element a zoom transition lands on. */
+export type ZoomTargetProps = { children: ReactNode };
+
+export type ConfirmOptions = {
+  /** The trigger's native tag (findNodeHandle), which an iPad sheet points at; centred without. */
+  anchor?: number | null;
+  confirm: string;
+  message?: string;
+  title: string;
+};
+export type Confirm = (options: ConfirmOptions) => Promise<boolean>;
+export type Share = (options: { title: string; url: string }) => Promise<void>;
+/**
+ * Acknowledges an outcome: a haptic on iPhone, where the change shows in place, and a toast on the
+ * web only for failures and things that happen out of view.
+ */
+export type Notify = (message: string, kind?: "success" | "warning") => void;
+
+export type IconProps = { color: ColorValue; name: IconName; size?: number };
+/** A light selection haptic on iPhone; nothing on the web. */
+export type Tap = () => void;
+
+/** Top and bottom space a scroller leaves for bars drawn over it. */
+export type Insets = { bottom: number; top: number };
+
+/** One row of a list, such as a chat: title, trailing detail, a one-line subtitle and a menu. */
+export type ListRowProps = {
+  actions: Action[];
+  detail?: string;
+  href: Href;
+  subtitle?: string;
+  title: string;
+};
+
+/** A chat turn: the user's in a bubble at the trailing edge, the assistant's as plain body text. */
+export type BubbleProps = { from: "assistant" | "user"; text: string };
+
+/** One muted line of supporting text, such as a footnote or a status. */
+export type CaptionProps = { lines?: number; text: string };

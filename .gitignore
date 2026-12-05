@@ -4,7 +4,7 @@
 /.orca/
 /.studio-ci/
 /studio
-data/
+/data/
 dist/
 node_modules/
 # Internal docs, design notes and anything else not meant for the public repo.

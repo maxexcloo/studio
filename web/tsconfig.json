@@ -14,8 +14,8 @@
     "skipLibCheck": true,
     "strict": true,
     "target": "ES2023",
-    "types": ["node", "vite/client"]
+    "types": ["node"]
   },
-  "include": ["scripts", "src", "test", "vite.config.ts"],
+  "include": ["scripts", "src", "test", "vitest.config.ts"],
   "exclude": ["src/**/*.native.d.ts", "src/**/*.native.ts"]
 }

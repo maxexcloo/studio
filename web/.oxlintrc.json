@@ -1,51 +1,9 @@
 {
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["eslint", "import", "oxc", "react", "typescript", "unicorn"],
+  "$schema": "../node_modules/oxlint/configuration_schema.json",
+  "extends": ["../.oxlintrc.json"],
   "env": {
     "browser": true,
     "es2024": true
-  },
-  "ignorePatterns": ["build", "dist"],
-  "rules": {
-    "eslint/max-lines": [
-      "error",
-      {
-        "max": 300
-      }
-    ],
-    "eslint/no-console": "error",
-    "eslint/no-restricted-globals": [
-      "error",
-      {
-        "name": "setInterval",
-        "message": "No polling: react to events or schedule one-shot work."
-      }
-    ],
-    "eslint/no-restricted-properties": [
-      "error",
-      {
-        "object": "globalThis",
-        "property": "setInterval",
-        "message": "No polling."
-      },
-      {
-        "object": "self",
-        "property": "setInterval",
-        "message": "No polling."
-      },
-      {
-        "object": "window",
-        "property": "setInterval",
-        "message": "No polling."
-      }
-    ],
-    "eslint/no-unused-vars": [
-      "error",
-      {
-        "argsIgnorePattern": "^_",
-        "varsIgnorePattern": "^_"
-      }
-    ]
   },
   "overrides": [
     {
@@ -64,6 +22,7 @@
         "URLSearchParams": "readonly",
         "btoa": "readonly",
         "clearTimeout": "readonly",
+        "FormData": "readonly",
         "fetch": "readonly",
         "queueMicrotask": "readonly",
         "setTimeout": "readonly"
@@ -73,9 +32,12 @@
       }
     },
     {
-      "files": ["src/**/*.web.ts", "src/main.tsx", "src/pwa/**"],
+      "files": ["src/**/*.web.ts", "src/pwa/**"],
       "env": {
         "browser": true
+      },
+      "globals": {
+        "process": "readonly"
       }
     },
     {
@@ -97,7 +59,7 @@
       }
     },
     {
-      "files": ["scripts/**", "test/**", "vite.config.ts"],
+      "files": ["scripts/**", "test/**", "vitest.config.ts"],
       "env": {
         "node": true
       },

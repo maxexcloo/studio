@@ -19,6 +19,13 @@ export { useNotifications } from "./platform/push";
 export { useSignIn, useSignOut } from "./platform/session";
 export { catalogue } from "./plugins/catalogue.ts";
 export {
+  dreamKeys,
+  dreamQueries,
+  type DreamCard,
+  type DreamCards,
+  type DreamState,
+} from "./plugins/dream/queries.ts";
+export {
   type ComposerTool,
   type Host,
   type ItemAction,

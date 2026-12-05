@@ -1,0 +1,167 @@
+// The composer's settings on this device. Only what the user changed is kept: everything else is
+// the model's Library default, or Radiance's own when the Library sets none, so the request omits
+// it and the model decides.
+import type { JSONValue } from "studio-web/types";
+
+import type { JobBody, Kind, Profile } from "@/data/compose";
+
+import { createStore } from "./store";
+
+export type { Kind };
+export type Lora = { name: string; strength: number };
+
+/** Radiance generation fields the composer offers. */
+export type Settings = {
+  background: "auto" | "transparent";
+  guidance_scale: number;
+  loras: Lora[];
+  n: number;
+  negative_prompt: string;
+  num_inference_steps: number;
+  quality: string;
+  /** Gallery image IDs; Studio's queue turns them into Radiance's images or input_reference. */
+  referenceIds: number[];
+  sampler: string;
+  seconds: number;
+  seed: number;
+  size: string;
+};
+
+export type Compose = {
+  /** Extra models the same prompt also runs on. */
+  compare: string[];
+  kind: Kind;
+  /** The chosen model; empty until the user picks one, which shows the first ready model. */
+  model: string;
+  preset: string | null;
+  prompt: string;
+  settings: Partial<Settings>;
+};
+
+const store = createStore<Compose>({
+  compare: [],
+  kind: "image",
+  model: "",
+  preset: null,
+  prompt: "",
+  settings: {},
+});
+
+export const useCompose = store.use;
+export const readCompose = store.get;
+
+const update = (change: Partial<Compose>) => store.set({ ...store.get(), ...change });
+
+/** Sets fields; `undefined` returns a field to the model's default. */
+export function setSettings(change: Partial<Record<keyof Settings, unknown>>) {
+  const settings: Record<string, unknown> = { ...store.get().settings };
+  for (const [key, value] of Object.entries(change)) {
+    if (value === undefined) delete settings[key];
+    else settings[key] = value;
+  }
+  update({ preset: null, settings: settings as Partial<Settings> });
+}
+
+export const setPrompt = (prompt: string) => update({ prompt });
+export const clearPrompt = () => update({ prompt: "" });
+
+/** The model shown: the chosen one, else the first ready model of the kind. */
+export function profileFor(state: Compose, profiles: Profile[]) {
+  const kind = profiles.filter((profile) => profile.kind === state.kind);
+  return (
+    kind.find((profile) => profile.id === state.model) ??
+    kind.find((profile) => profile.tone === "ok") ??
+    kind[0]
+  );
+}
+
+/** Switches model, keeping the prompt and what the new model also takes. */
+export function setModel(profile: Profile) {
+  const { settings } = store.get();
+  const { loras: _loras, referenceIds = [], sampler, ...rest } = settings;
+  update({
+    compare: store.get().compare.filter((id) => id !== profile.id),
+    kind: profile.kind,
+    model: profile.id,
+    preset: null,
+    settings: {
+      ...rest,
+      ...(sampler && profile.samplers.includes(sampler) ? { sampler } : {}),
+      referenceIds: referenceIds.slice(0, profile.references),
+    },
+  });
+}
+
+/** Image or video: the first ready model of that kind takes over. */
+export const setKind = (kind: Kind) =>
+  update({ compare: [], kind, model: "", preset: null, settings: {} });
+
+export function toggleCompare(id: string) {
+  const { compare } = store.get();
+  update({
+    compare: compare.includes(id) ? compare.filter((each) => each !== id) : [...compare, id],
+  });
+}
+
+export function toggleLora(name: string) {
+  const loras = store.get().settings.loras ?? [];
+  setSettings({
+    loras: loras.some((lora) => lora.name === name)
+      ? loras.filter((lora) => lora.name !== name)
+      : [...loras, { name, strength: 0.8 }],
+  });
+}
+
+export const setLoras = (loras: Lora[]) => setSettings({ loras });
+
+export function addReference(id: number, slots: number) {
+  const ids = store.get().settings.referenceIds ?? [];
+  if (ids.length < slots && !ids.includes(id)) setSettings({ referenceIds: [...ids, id] });
+}
+
+export const removeReference = (id: number) =>
+  setSettings({
+    referenceIds: (store.get().settings.referenceIds ?? []).filter((each) => each !== id),
+  });
+
+/** A Library preset: its model and the fields it sets. */
+export function applyPreset(id: string, data: JSONValue) {
+  const { model, ...fields } = (data ?? {}) as Record<string, JSONValue>;
+  update({
+    model: typeof model === "string" ? model : store.get().model,
+    preset: id,
+    settings: fields as Partial<Settings>,
+  });
+}
+
+export const resetSettings = () => update({ compare: [], preset: null, settings: {} });
+
+/** The value a field has now: the user's change, else the model's Library default. */
+export function valueOf<K extends keyof Settings>(
+  state: Compose,
+  profile: Profile | undefined,
+  key: K,
+) {
+  return (state.settings[key] ?? profile?.defaults[key]) as Settings[K] | undefined;
+}
+
+/** The job a submit sends for one model: the prompt, its defaults and the user's changes. */
+export function jobBody(state: Compose, profile: Profile): JobBody {
+  const request: Record<string, JSONValue> = { ...profile.defaults, ...state.settings };
+  // Radiance makes one clip a request and takes no image-only fields for video.
+  if (profile.kind === "video")
+    for (const key of ["n", "quality", "background"]) delete request[key];
+  else delete request.seconds;
+  if (Array.isArray(request.loras) && request.loras.length === 0) delete request.loras;
+  if (Array.isArray(request.referenceIds) && request.referenceIds.length === 0)
+    delete request.referenceIds;
+  return { kind: profile.kind, model: profile.id, request: { ...request, prompt: state.prompt } };
+}
+
+/** The jobs a submit sends: one per model when comparing. */
+export function jobBodies(state: Compose, profiles: Profile[]) {
+  const main = profileFor(state, profiles);
+  if (!main) return [];
+  const others = profiles.filter((profile) => state.compare.includes(profile.id));
+  return [main, ...others].map((profile) => jobBody(state, profile));
+}

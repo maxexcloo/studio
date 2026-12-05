@@ -1,6 +1,8 @@
 // Command studiocontract generates the browser's wire types from Studio's Go handlers.
 package main
 
+//go:generate go run . -root ../..
+
 import (
 	"bytes"
 	"flag"
