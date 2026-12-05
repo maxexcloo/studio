@@ -207,7 +207,13 @@ export type ToolbarProps = {
   filter?: MenuProps;
   /** Named menus beside the actions, such as Import; iOS folds them into the bar's menu. */
   menus?: MenuProps[];
-  search?: { onChange: (text: string) => void; placeholder: string; value: string };
+  search?: {
+    /** On the web, focuses the field each time it changes, such as a count the `/` key bumps. */
+    focusRequest?: number;
+    onChange: (text: string) => void;
+    placeholder: string;
+    value: string;
+  };
   segmented?: SegmentedProps;
   /** Actions after the view choices, such as Save View; iOS folds them into the bar's menu. */
   viewActions?: Action[];
