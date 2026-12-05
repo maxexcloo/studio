@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"image"
 	_ "image/gif"
@@ -61,6 +62,15 @@ func Upload(input io.ReadCloser, owner int64, filename, source string) (Input, e
 	record := store.Media{AccountID: owner, Kind: kind, MIME: format, Params: []byte("{}"), Title: title,
 		Width: width, Height: height, Source: source}
 	return Input{Record: record, Body: readCloser{Reader: body, Closer: input}}, nil
+}
+
+// Receive adds an uploaded or fetched image or video to the account's gallery.
+func (f *Files) Receive(ctx context.Context, body io.ReadCloser, account int64, filename, source string) (store.Media, error) {
+	input, err := Upload(body, account, filename, source)
+	if err != nil {
+		return store.Media{}, err
+	}
+	return f.Ingest(ctx, rand.Text(), input)
 }
 
 func (f *Files) Ingest(ctx context.Context, key string, input Input) (store.Media, error) {

@@ -2,7 +2,6 @@ package media
 
 import (
 	"context"
-	"crypto/rand"
 	"mime"
 	"net/http"
 	"path"
@@ -41,12 +40,9 @@ func (f *Files) ImportURL(ctx context.Context, account int64, raw string) (store
 	if _, params, err := mime.ParseMediaType(res.Header.Get("Content-Disposition")); err == nil && params["filename"] != "" {
 		filename = params["filename"]
 	}
-	input, err := Upload(http.MaxBytesReader(nil, res.Body, MaxUpload), account, filename, "import")
-	if err == nil {
-		var item store.Media
-		if item, err = f.Ingest(ctx, rand.Text(), input); err == nil {
-			return item, nil
-		}
+	item, err := f.Receive(ctx, http.MaxBytesReader(nil, res.Body, MaxUpload), account, filename, "import")
+	if err != nil {
+		return store.Media{}, ImportError{422, "Studio could not import the media"}
 	}
-	return store.Media{}, ImportError{422, "Studio could not import the media"}
+	return item, nil
 }
