@@ -111,11 +111,11 @@ func TestGroupsHoldAndRetryFailed(t *testing.T) {
 	if err := q.Hold(ctx, true); err != nil {
 		t.Fatal(err)
 	}
-	batch := []store.Job{{Kind: "image", Model: "batch-a", Request: []byte("{}")}, {Kind: "image", Model: "batch-b", Request: []byte("{}")}}
+	batch := []store.Job{{Kind: "image", Model: "batch-a", Request: []byte(`{"prompt":"a gum tree"}`)}, {Kind: "image", Model: "batch-b", Request: []byte(`{"prompt":"a gum tree"}`)}}
 	if err := q.AdmitBatch(ctx, account, batch, nil); err != nil {
 		t.Fatal(err)
 	}
-	lone, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "lone", Request: []byte("{}")})
+	lone, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "lone", Request: []byte(`{"prompt":"a gum tree"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,11 +210,11 @@ func TestRetryClaimsOnceAndHoldsRelease(t *testing.T) {
 	if err := q.Hold(ctx, true); err != nil {
 		t.Fatal(err)
 	}
-	a, err := q.Admit(ctx, first, store.Job{Kind: "image", Model: "a", Request: []byte("{}")})
+	a, err := q.Admit(ctx, first, store.Job{Kind: "image", Model: "a", Request: []byte(`{"prompt":"a gum tree"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := q.Admit(ctx, second, store.Job{Kind: "image", Model: "b", Request: []byte("{}")})
+	b, err := q.Admit(ctx, second, store.Job{Kind: "image", Model: "b", Request: []byte(`{"prompt":"a gum tree"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
