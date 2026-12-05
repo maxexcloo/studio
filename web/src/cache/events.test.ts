@@ -187,3 +187,15 @@ test("a failed job marks the failed list stale and queue state replaces the cach
   send(client, { payload: state, type: "queue.state" });
   expect(client.getQueryData(keys.queue)).toEqual(state);
 });
+
+test("queue counts go stale when a job changes state, not on its progress", () => {
+  const client = new QueryClient();
+  const state = { failed: 0, held: false, heldGroups: [], paused: false, queued: 1, running: 0 };
+  client.setQueryData(keys.jobs, pages([[job(4)]]));
+  client.setQueryData(keys.queue, state);
+  send(client, { payload: { ...job(4), status: "running" }, type: "job.progress" });
+  expect(client.getQueryState(keys.queue)?.isInvalidated).toBe(true);
+  client.setQueryData(keys.queue, state);
+  send(client, { payload: { ...job(4), progress: 50, status: "running" }, type: "job.progress" });
+  expect(client.getQueryState(keys.queue)?.isInvalidated).toBe(false);
+});
