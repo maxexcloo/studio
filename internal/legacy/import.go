@@ -79,7 +79,7 @@ type importer struct {
 }
 
 func Run(ctx context.Context, from, to string, dry bool, progress io.Writer) (Stats, error) {
-	src, err := openSource(ctx, from)
+	src, err := openSource(ctx, from, "")
 	if err != nil {
 		return Stats{}, err
 	}

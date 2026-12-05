@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type source struct {
@@ -20,7 +21,9 @@ type source struct {
 	scratch   string
 }
 
-func openSource(ctx context.Context, dir string) (_ *source, err error) {
+// openSource snapshots the legacy database into a scratch directory under scratch (or
+// TMPDIR when empty) because the legacy app may still be writing it.
+func openSource(ctx context.Context, dir, scratch string) (_ *source, err error) {
 	absolute, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -35,7 +38,6 @@ func openSource(ctx context.Context, dir string) (_ *source, err error) {
 			s.close()
 		}
 	}()
-	const database = "studio.sqlite"
 	info, err := root.Stat(database)
 	if err != nil {
 		return nil, fmt.Errorf("read legacy studio.sqlite: %w", err)
@@ -43,41 +45,103 @@ func openSource(ctx context.Context, dir string) (_ *source, err error) {
 	if !info.Mode().IsRegular() {
 		return nil, errors.New("legacy studio.sqlite must be a regular file")
 	}
-	u := url.URL{Scheme: "file", Path: filepath.Join(absolute, database), RawQuery: "mode=ro&immutable=1"}
-	wal, err := root.Stat(database + "-wal")
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
-	}
-	if wal != nil && !wal.Mode().IsRegular() {
-		return nil, errors.New("legacy studio.sqlite-wal must be a regular file")
-	}
-	if wal != nil && wal.Size() > 0 {
-		// SQLite may need to rebuild shared memory to see committed WAL rows.
-		s.scratch, err = os.MkdirTemp("", "studio-legacy-")
-		if err != nil {
+	for attempt := 1; ; attempt++ {
+		if s.scratch, err = os.MkdirTemp(scratch, "studio-legacy-"); err != nil {
 			return nil, err
 		}
-		for _, name := range []string{database, database + "-wal"} {
-			if err = copySnapshotFile(root, s.scratch, name); err != nil {
-				return nil, fmt.Errorf("prepare legacy SQLite snapshot: %w", err)
-			}
+		var consistent bool
+		if consistent, err = s.snapshot(); err != nil {
+			return nil, fmt.Errorf("prepare legacy SQLite snapshot: %w", err)
 		}
-		u.Path = filepath.Join(s.scratch, database)
-		u.RawQuery = "mode=ro"
+		if consistent {
+			break
+		}
+		os.RemoveAll(s.scratch)
+		s.scratch = ""
+		if attempt == snapshotAttempts {
+			return nil, errors.New("legacy studio.sqlite kept changing while Studio copied it")
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(time.Duration(attempt) * time.Second):
+		}
 	}
+	u := url.URL{Scheme: "file", Path: filepath.Join(s.scratch, database), RawQuery: "mode=ro"}
 	s.db, err = sql.Open("sqlite", u.String())
 	if err != nil {
 		return nil, err
 	}
 	s.db.SetMaxOpenConns(1)
-	if err = s.db.PingContext(ctx); err != nil {
+	var check string
+	if err = s.db.QueryRowContext(ctx, "PRAGMA quick_check(1)").Scan(&check); err != nil {
 		return nil, err
+	}
+	if check != "ok" {
+		return nil, fmt.Errorf("legacy SQLite snapshot failed its integrity check: %s", check)
 	}
 	s.mediaRoot, err = root.OpenRoot("media")
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 	return s, nil
+}
+
+const (
+	database         = "studio.sqlite"
+	snapshotAttempts = 5
+)
+
+// snapshot copies the database and then its WAL. A checkpoint during the copy only
+// rewrites pages the copied WAL still holds; a WAL reset or a rewritten database header
+// shows up as a changed header, so the copy is consistent when both headers held still.
+func (s *source) snapshot() (bool, error) {
+	before, err := s.headers()
+	if err != nil {
+		return false, err
+	}
+	for _, name := range []string{database, database + "-wal"} {
+		if err := copySnapshotFile(s.root, s.scratch, name); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return false, err
+		}
+	}
+	after, err := s.headers()
+	return before == after, err
+}
+
+func (s *source) headers() (string, error) {
+	var out []byte
+	for _, part := range []struct {
+		name string
+		size int
+	}{{database, 100}, {database + "-wal", 32}} {
+		file, err := s.root.Open(part.name)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		info, err := file.Stat()
+		if err == nil && !info.Mode().IsRegular() {
+			err = fmt.Errorf("legacy %s must be a regular file", part.name)
+		}
+		header := make([]byte, part.size)
+		if err == nil {
+			var n int
+			n, err = io.ReadFull(file, header)
+			header = header[:n]
+			if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
+				err = nil
+			}
+		}
+		file.Close()
+		if err != nil {
+			return "", err
+		}
+		out = append(append(out, part.name...), header...)
+	}
+	return string(out), nil
 }
 
 func copySnapshotFile(root *os.Root, target, name string) error {
