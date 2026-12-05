@@ -22,10 +22,11 @@ export type DeckCard = {
 export function dreamDeckCard(
   card: DreamCard,
   items: Map<number, StoreMedia>,
+  upscaleShown: boolean,
 ): DeckCard | undefined {
   const media = mediaOf(card).map((id) => items.get(id));
   if (!media.length || media.some((item) => !item)) return undefined;
-  const members = (media as StoreMedia[]).map(mediaPicture);
+  const members = (media as StoreMedia[]).map((item) => mediaPicture(item, upscaleShown));
   const kind = card.format === "pair" ? "pair" : members.length > 1 ? "set" : "dream";
   const labels = inputsOf(card).sides?.map((side) => side.label);
   return {
@@ -39,10 +40,10 @@ export function dreamDeckCard(
   };
 }
 
-export const libraryDeckCard = (item: StoreMedia): DeckCard => ({
+export const libraryDeckCard = (item: StoreMedia, upscaleShown: boolean): DeckCard => ({
   key: `media:${item.id}`,
   kind: "library",
-  members: [mediaPicture(item)],
+  members: [mediaPicture(item, upscaleShown)],
   title: mediaTitle(item),
 });
 

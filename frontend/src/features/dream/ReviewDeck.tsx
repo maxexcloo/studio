@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { StoreMedia } from "studio-web/types";
 
+import { useUpscaleShown } from "../gallery/upscale";
 import { libraryDeckCard } from "./deck";
 import { DreamDeck } from "./DreamDeck";
 import type { Judgement } from "./verdicts";
@@ -35,9 +36,13 @@ export function ReviewDeck({
 }) {
   const [decided, setDecided] = useState<Set<string>>(() => new Set());
   const [history, setHistory] = useState<Judgement[]>([]);
+  const [upscaleShown] = useUpscaleShown();
   const cards = useMemo(
-    () => items.map(libraryDeckCard).filter((card) => !decided.has(card.key)),
-    [items, decided],
+    () =>
+      items
+        .map((item) => libraryDeckCard(item, upscaleShown))
+        .filter((card) => !decided.has(card.key)),
+    [items, decided, upscaleShown],
   );
   const { fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } = pages;
   useEffect(() => {

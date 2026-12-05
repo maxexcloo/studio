@@ -9,6 +9,7 @@ import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
+import { useUpscaleShown } from "../gallery/upscale";
 import { type DreamKind, mediaOf } from "./cards";
 import { type DeckCard, dreamDeckCard } from "./deck";
 import { dreamQuota } from "./DreamAllocation";
@@ -93,6 +94,7 @@ export function DreamDeckView({ kind, state }: { kind: DreamKind; state: DreamSt
   const cards = useQuery({ ...dreamQueries.cards(kind), enabled: state.effective.enabled });
   const [decided, setDecided] = useState<Set<string>>(() => new Set());
   const [history, setHistory] = useState<Judgement[]>([]);
+  const [upscaleShown] = useUpscaleShown();
   const ready = useMemo(
     () => (cards.data?.cards ?? []).filter((card) => card.status === "ready"),
     [cards.data],
@@ -108,7 +110,7 @@ export function DreamDeckView({ kind, state }: { kind: DreamKind; state: DreamSt
   // Cards keep their order: one still loading holds back the ones after it.
   const deck: DeckCard[] = [];
   for (const card of waiting) {
-    const shown = dreamDeckCard(card, items);
+    const shown = dreamDeckCard(card, items, upscaleShown);
     if (!shown) break;
     deck.push(shown);
   }

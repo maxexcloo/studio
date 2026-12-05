@@ -9,6 +9,7 @@ import { useHold } from "../../ui/useHold";
 import { useTouch } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
 import { ViewerFrame } from "../gallery/lazyMedia";
+import { useUpscaleShown } from "../gallery/upscale";
 import { mediaPicture } from "../gallery/ViewerPicture";
 import { BriefDiffs } from "./ProjectChanges";
 import { type DreamProject, briefLabel, inputOf } from "./ProjectFields";
@@ -21,8 +22,9 @@ export const editable = (proposal: DreamProposal) => proposal.kind !== "pacing";
 /** The results that led Dream to the proposal, each opening a preview. */
 function Evidence({ title, ids }: { title: string; ids: number[] }) {
   const [viewing, setViewing] = useState<string>();
+  const [upscaleShown] = useUpscaleShown();
   const pictures = useQueries({ queries: ids.map((id) => queries.item(id)) }).flatMap(({ data }) =>
-    data ? [mediaPicture(data)] : [],
+    data ? [mediaPicture(data, upscaleShown)] : [],
   );
   const current = pictures.find(({ id }) => id === viewing);
   return (
