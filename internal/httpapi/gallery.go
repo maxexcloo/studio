@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -29,37 +28,9 @@ func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 
 func validVerdict(v string) bool { return v == "like" || v == "dislike" || v == "neutral" }
 
-var gallerySorts = []string{"", "newest", "oldest", "liked", "disliked", "random", "variety"}
-
-func allIn[T comparable](values []T, valid func(T) bool) bool {
-	for _, v := range values {
-		if !valid(v) {
-			return false
-		}
-	}
-	return true
-}
-
 func (a API) filterValid(f store.GalleryFilter) bool {
-	sizes := func(id string) bool {
-		return slices.ContainsFunc(store.GallerySizes, func(band struct {
-			ID       string
-			Min, Max int
-		}) bool {
-			return band.ID == id
-		})
-	}
-	short := func(v string) bool { return v != "" && len(v) <= 200 }
 	_, compare := a.Plugins["compare"]
-	return (f.Kind == "" || f.Kind == "image" || f.Kind == "video") &&
-		(f.Verdict == "" || validVerdict(f.Verdict)) &&
-		(f.Source == "" || f.Source == "generation" || f.Source == "upload" || f.Source == "import" || f.Source == "edit" || f.Source == "frame") &&
-		(f.Review == "" || validReview(f.Review)) && len(f.Collection) <= 128 && slices.Contains(gallerySorts, f.Sort) &&
-		(f.From == nil || f.Until == nil || *f.From < *f.Until) && len(f.Search) <= 512 && len(f.Set) <= 256 && len(f.Seed) <= 64 &&
-		len(f.Models)+len(f.LoRAs)+len(f.Tags) <= 50 && allIn(f.Models, short) && allIn(f.LoRAs, short) && allIn(f.Tags, short) &&
-		allIn(f.Sizes, sizes) && allIn(f.Aspects, func(v string) bool { return store.GalleryAspects[v] != "" }) &&
-		allIn(f.Origins, func(v string) bool { return v == "chat" || v == "dream" || v == "other" }) &&
-		(f.Comparison == "" || (f.Comparison == "compared" || f.Comparison == "standalone") && compare)
+	return f.Valid(compare)
 }
 
 func (a API) parseGallery(values url.Values) (store.GalleryFilter, error) {

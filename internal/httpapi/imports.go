@@ -4,14 +4,11 @@ import (
 	"crypto/rand"
 	"errors"
 	"io"
-	"mime"
 	"net/http"
-	"path"
 	"strconv"
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/media"
-	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -85,36 +82,15 @@ func (a API) importURL(w http.ResponseWriter, r *http.Request, session auth.Sess
 	if !decode(w, r, &form) {
 		return
 	}
-	u, err := remote.ImportURL(form.URL)
-	if err != nil {
-		problem(w, 400, err.Error())
+	item, err := a.Media.ImportURL(r.Context(), session.Account.ID, form.URL)
+	var refused media.ImportError
+	if errors.As(err, &refused) {
+		problem(w, refused.Status, refused.Message)
 		return
 	}
-	req, err := http.NewRequestWithContext(r.Context(), "GET", u.String(), nil)
-	if err != nil {
-		problem(w, 400, "Invalid media URL")
-		return
+	if lookup(w, err) {
+		send(w, 201, item)
 	}
-	res, err := remote.PublicMediaClient.Do(req)
-	if err != nil {
-		problem(w, 502, "Could not fetch the media URL")
-		return
-	}
-	defer res.Body.Close()
-	if res.StatusCode != 200 || res.ContentLength > media.MaxUpload {
-		problem(w, 422, "The media URL did not return a supported file under 128 MiB")
-		return
-	}
-	filename := path.Base(u.Path)
-	if _, params, err := mime.ParseMediaType(res.Header.Get("Content-Disposition")); err == nil && params["filename"] != "" {
-		filename = params["filename"]
-	}
-	item, err := a.ingest(r, http.MaxBytesReader(w, res.Body, media.MaxUpload), session.Account.ID, filename, "import")
-	if err != nil {
-		problem(w, 422, "Studio could not import the media")
-		return
-	}
-	send(w, 201, item)
 }
 
 func (a API) shareTarget(w http.ResponseWriter, r *http.Request, session auth.Session) {

@@ -163,7 +163,7 @@ func (s *service) callTool(w http.ResponseWriter, r *http.Request, a store.Accou
 	if !plugin.Decode(w, r, &raw) {
 		return
 	}
-	result, err := tool.Call(queue.WithOrigin(r.Context(), "chat"), a, raw)
+	result, err := tool.Call(queue.WithOrigin(r.Context(), "chat", ""), a, raw)
 	if respond(w, err) {
 		plugin.JSON(w, 200, result)
 	}

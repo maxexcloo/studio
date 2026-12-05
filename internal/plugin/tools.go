@@ -40,7 +40,7 @@ func MediaLinks(m store.Media) map[string]any {
 
 func (s Services) studioTools() map[string]Tool {
 	tools := map[string]Tool{}
-	for _, group := range []map[string]Tool{s.generationTools(), s.galleryTools(), s.queueTools(), s.accountTools()} {
+	for _, group := range []map[string]Tool{s.generationTools(), s.galleryTools(), s.queueTools(), s.accountTools(), s.adminTools()} {
 		maps.Copy(tools, group)
 	}
 	return tools

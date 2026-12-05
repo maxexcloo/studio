@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -58,12 +59,19 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		}
 	}
 
+	initialize := func() string {
+		t.Helper()
+		return readJSON[struct{ Result struct{ Instructions string } }](t, request(t, f, "POST", "/mcp",
+			`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"librechat","title":"LibreChat","version":"1"}}}`,
+			headers, 200)).Result.Instructions
+	}
+	initialize()
 	events := stream(t, f, "")
 	var plain struct{ Jobs []struct{ ID int64 } }
 	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","models":[%q]}`, radiancefake.ImageModel), &plain)
 	done := readJSONBytes[store.Job](t, eventOf(t, events, "job.done").data)
 	made, err := f.db.Media(t.Context(), 1, done.ResultIDs[0])
-	if err != nil || done.ID != plain.Jobs[0].ID || made.Origin != "chat" {
+	if err != nil || done.ID != plain.Jobs[0].ID || made.Origin != "chat" || made.OriginDetail != "LibreChat" {
 		t.Fatalf("tool-made media should have the chat origin: %+v %v", made, err)
 	}
 
@@ -142,7 +150,37 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("project_edit dropped the project's limits: %+v", project)
 	}
 	var edited map[string]any
-	ok("edit_taste", `{"notes":"Soft coastal light","exclusions":{"add":["neon"]}}`, &edited)
+	ok("edit_taste", `{"notes":"Soft coastal light","exclusions":{"add":["neon"]},"areas":{"chats":{"taste":true}}}`, &edited)
+	if instructions := initialize(); !strings.Contains(instructions, "Their notes: Soft coastal light") ||
+		!strings.Contains(instructions, "Never include these or anything equivalent: neon") {
+		t.Fatalf("the instructions lack the user's taste: %s", instructions)
+	}
+	var chatMade struct{ Items []struct{ Media store.Media } }
+	ok("search", `{"origins":["chat"]}`, &chatMade)
+	if len(chatMade.Items) == 0 || slices.ContainsFunc(chatMade.Items, func(i struct{ Media store.Media }) bool { return i.Media.Origin != "chat" }) {
+		t.Fatalf("search by origin: %+v", chatMade)
+	}
+	var filtered struct{ Items []any }
+	ok("search", `{"loras":["soft"],"tags":["beach"],"aspects":["square"],"sizes":["up-to-1k"],"comparison":"standalone","originals":true,"sort":"random","seed":"a"}`, &filtered)
+	if reply := call("search", `{"sizes":["huge"]}`); !reply.IsError {
+		t.Fatal("search accepted an unknown size")
+	}
+	if reply := call("dream_variations", `{"card":999,"count":2}`); !reply.IsError {
+		t.Fatal("dream_variations varied a card that doesn't exist")
+	}
+	var maintenance struct{ Unfinished *int }
+	ok("maintenance", `{}`, &maintenance)
+	var settings struct{ Work struct{ VideoSeconds int } }
+	ok("set_settings", `{"videoSeconds":8}`, &settings)
+	ok("settings", `{}`, &settings)
+	if maintenance.Unfinished == nil || settings.Work.VideoSeconds != 8 {
+		t.Fatalf("admin maintenance and settings: %+v %+v", maintenance, settings)
+	}
+	var policy struct{ ImageLimit, VideoLimit int }
+	ok("set_dream_policy", `{"imageLimit":7}`, &policy)
+	if policy.ImageLimit != 7 {
+		t.Fatalf("set_dream_policy: %+v", policy)
+	}
 	var explained struct {
 		Preferences struct {
 			Notes      string
@@ -192,7 +230,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	secret := "studio_mcp_ordinary"
 	hash := sha256.Sum256([]byte(secret))
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(t.Context(), "INSERT INTO mcp_tokens VALUES (?,?,?,?,?)", "ordinary", user.ID, "User", hex.EncodeToString(hash[:]), 1)
+		_, err := tx.ExecContext(t.Context(), "INSERT INTO mcp_tokens(id,account_id,label,token_hash,created_at) VALUES (?,?,?,?,?)", "ordinary", user.ID, "User", hex.EncodeToString(hash[:]), 1)
 		return err
 	}); err != nil {
 		t.Fatal(err)
