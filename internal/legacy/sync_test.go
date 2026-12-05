@@ -202,6 +202,10 @@ func TestSyncSafeguards(t *testing.T) {
 	if again := h.sync(); again.Outcome != "unchanged" {
 		t.Fatalf("unchanged legacy ran a pass: %+v", again)
 	}
+	h.file("prompt-styles.json", `{"styles":[{"id":"natural","label":"Daylight"}]}`)
+	if touched := h.sync(); touched.Outcome == "unchanged" {
+		t.Fatal("a Library file change waited for the legacy database")
+	}
 
 	// Unchanged, the broken row is skipped without ffmpeg; changed, it is tried again.
 	h.row("fresh", "a.png", "")

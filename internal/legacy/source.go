@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/url"
 	"os"
 	"path"
@@ -125,7 +126,27 @@ func fingerprint(dir string) (string, error) {
 		return "", err
 	}
 	defer root.Close()
-	return state(root, true)
+	out, err := state(root, true)
+	if err != nil {
+		return "", err
+	}
+	// Library files live beside the database and can change without it.
+	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case entry.IsDir() && name == "media":
+			return fs.SkipDir
+		case entry.IsDir() || strings.HasPrefix(name, database):
+			return nil
+		}
+		info, err := entry.Info()
+		if err == nil {
+			out += fmt.Sprintf("%s %d %d ", name, info.Size(), info.ModTime().UnixNano())
+		}
+		return err
+	})
+	return out, err
 }
 
 // state reads the headers of the database and its WAL and, with stat, their sizes and
