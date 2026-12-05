@@ -164,6 +164,22 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/library/downloads/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: DownloaderDownload;
+    transport: "json";
+  };
+  "DELETE /api/plugins/library/files/{directory}/{name...}": {
+    params: { "directory": string; "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Record<string, string> | null;
+    transport: "json";
+  };
   "DELETE /api/plugins/library/items/{kind}/{id...}": {
     params: { "id": string; "kind": string; };
     query: { "version"?: string; };
@@ -786,6 +802,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: { "entries": Array<LibraryEntry> | null; "nextCursor": string; };
+    transport: "json";
+  };
+  "GET /api/plugins/library/files": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: DownloaderListing;
     transport: "json";
   };
   "GET /api/plugins/library/guides/bound": {
@@ -1500,6 +1524,14 @@ export interface StudioRoutes {
     response: CivitaiReference;
     transport: "json";
   };
+  "POST /api/plugins/civitai/model-versions/{id}/install": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: DownloaderDownload;
+    transport: "json";
+  };
   "POST /api/plugins/civitai/models/{id}/import": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1674,6 +1706,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: { "since": number | null; "visitedAt": number; };
+    transport: "json";
+  };
+  "POST /api/plugins/library/files": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "directory": string; "name"?: string; "sha256"?: string; "url": string; };
+    response: DownloaderDownload;
     transport: "json";
   };
   "POST /api/plugins/library/imports/media/{id}/describe": {
@@ -2242,6 +2282,8 @@ export interface StudioEventMap {
   "job.progress": StoreJob;
   "job.queued": StoreJob;
   "library.adapter.changed": RadianceAdapterAction;
+  "library.download": DownloaderDownload;
+  "library.file.removed": { "directory": string; "name": string; };
   "library.item.deleted": { "id": string; "kind": string; "version": number; };
   "library.item.saved": { "id": string; "kind": string; "version": number; };
   "library.lora.rated": Array<LibraryLoraRating> | null;
@@ -2323,7 +2365,7 @@ export type CivitaiMediaPage = { "hasNext": boolean; "items": Array<CivitaiItem>
 
 export type CivitaiModel = { "allowCommercialUse"?: JSONValue; "allowDerivatives"?: boolean; "allowDifferentLicense"?: boolean; "allowNoCredit"?: boolean; "creator"?: CivitaiCreator; "description"?: string; "id": number; "imported": boolean; "installed"?: boolean; "modelVersions": Array<CivitaiModelVersion> | null; "name": string; "nsfw": boolean; "source"?: string; "stats"?: CivitaiModelStats; "tags": Array<string> | null; "type": string; };
 
-export type CivitaiModelFile = { "id": number; "name": string; "sizeKB": number; "type": string; };
+export type CivitaiModelFile = { "downloadUrl"?: string; "hashes": { "SHA256"?: string; }; "id": number; "name": string; "primary"?: boolean; "sizeKB": number; "type": string; };
 
 export type CivitaiModelStats = { "downloadCount": number; "rating": number; "ratingCount": number; "thumbsUpCount": number; };
 
@@ -2366,6 +2408,12 @@ export type CompareVariantInputInput = { "kind": string; "label"?: string; "mode
 export type CompareVariation = { "axis": string; "base": CompareVariantInput; "lora"?: string; "values": Array<JSONValue> | null; };
 
 export type CompareVariationInput = { "axis": string; "base": CompareVariantInputInput; "lora"?: string; "values": Array<JSONValue> | null; };
+
+export type DownloaderDownload = { "directory": string; "error"?: string; "finished"?: number; "id": string; "name": string; "path": string; "received": number; "sha256"?: string; "started": number; "state": string; "total"?: number; "url": string; "verified": boolean; };
+
+export type DownloaderFile = { "directory": string; "modified": number; "name": string; "path": string; "size": number; };
+
+export type DownloaderListing = { "downloads": Array<DownloaderDownload> | null; "files": Array<DownloaderFile> | null; };
 
 export type DreamAccountState = { "effective": DreamPersonal; "error"?: string; "paused": boolean; "settings": DreamPersonal; "status": string; };
 

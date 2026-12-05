@@ -10,6 +10,11 @@ const refresh = (_payload: unknown, client: QueryClient) =>
 export default {
   events: {
     "library.adapter.changed": refresh,
+    // Radiance offers a downloaded LoRA on its next listing, so a finished download refreshes.
+    "library.download": (download, client) => {
+      if (download.state === "done") refresh(download, client);
+    },
+    "library.file.removed": refresh,
     "library.item.deleted": refresh,
     "library.item.saved": refresh,
     "library.lora.rated": refresh,

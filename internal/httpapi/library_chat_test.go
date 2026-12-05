@@ -34,7 +34,7 @@ func libraryStudio(t *testing.T, url string) fixture {
 		map[string]config.Plugin{"chat": {Enabled: true}, "library": {Enabled: true}})
 }
 
-func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin, flags map[string]config.Plugin) fixture {
+func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin, flags map[string]config.Plugin, options ...func(*plugin.Services)) fixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
@@ -58,7 +58,11 @@ func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin,
 	jobs := queue.New(ctx, db, files, hub, jobsProviders)
 	server := httptest.NewUnstartedServer(nil)
 	origin := "http://" + server.Listener.Addr().String()
-	enabled, err := plugin.Load(ctx, registered, flags, plugin.Services{Store: db, Radiance: client, Queue: jobs, Media: files, PublicURL: origin}, hub)
+	services := plugin.Services{Store: db, Radiance: client, Queue: jobs, Media: files, PublicURL: origin}
+	for _, option := range options {
+		option(&services)
+	}
+	enabled, err := plugin.Load(ctx, registered, flags, services, hub)
 	if err != nil {
 		t.Fatal(err)
 	}
