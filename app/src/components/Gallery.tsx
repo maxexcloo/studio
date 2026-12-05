@@ -1,9 +1,10 @@
 // Gallery: every piece by day, with views (Images, Videos, Uploads, Review, Comparisons, Sets and
 // Trash), search, filters with counts, every order, a date scrubber, Similar, failed runs among
 // the media, and Photos-style selection.
+import { useQuery } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
 import { StyleSheet } from "react-native";
-import { useMediaList } from "studio-web";
+import { queries, useMediaList } from "studio-web";
 
 import { useMediaActions } from "@/actions";
 import {
@@ -21,12 +22,11 @@ import { useGalleryViews } from "@/components/galleryViews";
 import { reportOutcomes } from "@/components/outcomes";
 import { PromptDock } from "@/components/PromptDock";
 import { SetTile } from "@/components/SetTile";
-import { UnfinishedWork } from "@/components/UnfinishedWork";
+import { UnfinishedWorkRow } from "@/components/UnfinishedWorkRow";
 import { byDate, filterOf, useSets, useTimeline } from "@/data/gallery";
 import { type Entry, entriesOf, sectionsOf } from "@/data/galleryEntries";
 import { ratingOf, tileOf, timeLabel, titleOf } from "@/data/media";
 import { useFailedJobs, useQueue } from "@/data/queue";
-import { usePreferences } from "@/data/settings";
 import { useSettled } from "@/data/settled";
 import { viewerParams } from "@/data/viewerFilter";
 import {
@@ -97,7 +97,7 @@ export default function Gallery() {
   const change = changeGallery;
   const views = useGalleryViews(state, galleryStore.set);
   const trash = state.view === "trash";
-  const preferences = usePreferences().current.data;
+  const preferences = useQuery(queries.preferences()).data;
   const selection = useGallerySelection({
     actions,
     addToCollection: views.addToCollection,
@@ -242,7 +242,7 @@ export default function Gallery() {
         header={
           <>
             {toolbar}
-            {!trash && <UnfinishedWork show={preferences?.galleryWork} />}
+            {!trash && <UnfinishedWorkRow work={preferences?.galleryWork} />}
           </>
         }
         keyOf={(entry) => entry.key}
@@ -275,7 +275,9 @@ export default function Gallery() {
                 ...(trash ? [] : [similarAction(entry.item.id)]),
               ]}
               badge={timeLabel(entry.createdAt)}
-              caption={preferences?.tileCaptions ? entry.item.caption || titleOf(entry.item) : undefined}
+              caption={
+                preferences?.tileCaptions ? entry.item.caption || titleOf(entry.item) : undefined
+              }
               href={{ params: viewerParams(entry.item.id, filter), pathname: "/viewer/[id]" }}
               media={tileOf(entry.item)}
               onRate={trash ? undefined : (value) => actions.rate(entry.item, value)}

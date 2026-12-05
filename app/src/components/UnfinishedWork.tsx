@@ -23,7 +23,7 @@ function tile({ job, phase, previews, progress }: FeedEntry): MediaTileProps {
   };
 }
 
-export function UnfinishedWork({ show }: { show: string | undefined }) {
+export default function UnfinishedWork({ show }: { show: string | undefined }) {
   const feed = useFeed();
   const phases = show === "queued" ? ["running", "queued"] : show === "running" ? ["running"] : [];
   const entries = feed.entries.filter((entry) => phases.includes(entry.phase));
