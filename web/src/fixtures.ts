@@ -6,6 +6,7 @@ import type { StoreJob, StoreMedia } from "./api/types.gen.ts";
 import type { Pages } from "./cache/lists.ts";
 
 export const media = (id: number, extra: Partial<StoreMedia> = {}): StoreMedia => ({
+  caption: "",
   createdAt: id * 1000,
   duration: 0,
   favourite: false,
@@ -15,11 +16,13 @@ export const media = (id: number, extra: Partial<StoreMedia> = {}): StoreMedia =
   mime: "image/png",
   model: "fixture",
   notes: "",
+  origin: "",
   params: null,
   prompt: "",
   review: "pending",
   setId: "",
   source: "generation",
+  tags: [],
   title: "",
   verdict: "neutral",
   width: 1,

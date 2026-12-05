@@ -127,15 +127,20 @@ test("job events build the feed, attach partial previews and drop them when fini
 
 test("views patch in place, while a new view and a replay gap refetch", () => {
   const client = new QueryClient();
-  client.setQueryData(keys.views, [{ filters: null, id: "a", name: "A" }]);
+  client.setQueryData(keys.views, [{ count: 1, filters: null, id: "a", name: "A" }]);
   client.setQueryData(keys.me, { id: 1 });
   send(client, {
-    payload: { filters: null, id: "a", name: "Renamed" },
+    payload: { count: 1, filters: null, id: "a", name: "Renamed" },
     type: "gallery.view.saved",
   });
-  expect(client.getQueryData(keys.views)).toEqual([{ filters: null, id: "a", name: "Renamed" }]);
+  expect(client.getQueryData(keys.views)).toEqual([
+    { count: 1, filters: null, id: "a", name: "Renamed" },
+  ]);
   expect(client.getQueryState(keys.views)?.isInvalidated).toBe(false);
-  send(client, { payload: { filters: null, id: "b", name: "B" }, type: "gallery.view.saved" });
+  send(client, {
+    payload: { count: 0, filters: null, id: "b", name: "B" },
+    type: "gallery.view.saved",
+  });
   expect(client.getQueryState(keys.views)?.isInvalidated).toBe(true);
   expect(client.getQueryState(keys.me)?.isInvalidated).toBe(false);
   send(client, { payload: {}, type: "reset" });

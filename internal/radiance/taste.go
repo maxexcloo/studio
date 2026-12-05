@@ -8,9 +8,22 @@ import (
 )
 
 func (c *Client) Embed(ctx context.Context, model string, input []string) ([][]float64, error) {
+	return c.embed(ctx, model, input, len(input))
+}
+
+// EmbedImages embeds each image URL (a data URL works) as one content-part input.
+func (c *Client) EmbedImages(ctx context.Context, model string, images []string) ([][]float64, error) {
+	input := make([][]map[string]any, len(images))
+	for i, image := range images {
+		input[i] = []map[string]any{{"type": "image_url", "image_url": map[string]string{"url": image}}}
+	}
+	return c.embed(ctx, model, input, len(images))
+}
+
+func (c *Client) embed(ctx context.Context, model string, input any, count int) ([][]float64, error) {
 	payload, err := json.Marshal(struct {
-		Model string   `json:"model"`
-		Input []string `json:"input"`
+		Model string `json:"model"`
+		Input any    `json:"input"`
 	}{model, input})
 	if err != nil {
 		return nil, err
@@ -24,8 +37,8 @@ func (c *Client) Embed(ctx context.Context, model string, input []string) ([][]f
 	if err := c.json(ctx, http.MethodPost, "/v1/embeddings", payload, &result); err != nil {
 		return nil, err
 	}
-	vectors := make([][]float64, len(input))
-	if len(result.Data) != len(input) {
+	vectors := make([][]float64, count)
+	if len(result.Data) != count {
 		return nil, errors.New("Radiance returned the wrong number of embeddings")
 	}
 	for _, item := range result.Data {
@@ -42,12 +55,17 @@ func (c *Client) Caption(ctx context.Context, model, imageURL string) (string, e
 }
 
 func (c *Client) Vision(ctx context.Context, model, instruction string, images []string) (string, error) {
+	return c.VisionReply(ctx, model, instruction, images, 128)
+}
+
+// VisionReply reads images with a vision chat model, replying in at most tokens.
+func (c *Client) VisionReply(ctx context.Context, model, instruction string, images []string, tokens int) (string, error) {
 	content := []map[string]any{{"type": "text", "text": instruction}}
 	for _, image := range images {
 		content = append(content, map[string]any{"type": "image_url", "image_url": map[string]string{"url": image}})
 	}
 	payload, err := json.Marshal(map[string]any{
-		"model": model, "max_completion_tokens": 128,
+		"model": model, "max_completion_tokens": tokens,
 		"chat_template_kwargs": map[string]bool{"enable_thinking": false},
 		"messages":             []map[string]any{{"role": "user", "content": content}},
 	})

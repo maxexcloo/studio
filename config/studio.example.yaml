@@ -31,6 +31,12 @@ radiance:
   url: http://radiance:8000
   api-key-env: RADIANCE_API_KEY
 
+# Background gallery work, optional: a vision chat model writes captions, titles and tags for
+# search and filters, and an image embedding model finds Similar items.
+# gallery:
+#   vision-model: vision-chat
+#   embedding-model: image-embed
+
 # Native iPhone push is optional. For TestFlight and App Store builds use production.
 # push:
 #   apns:

@@ -1,0 +1,171 @@
+package gallery
+
+import (
+	"cmp"
+	"container/heap"
+	"container/list"
+	"context"
+	"errors"
+	"slices"
+	"sync"
+
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// ErrOff means the gallery has no model for the request.
+var ErrOff = errors.New("gallery model is not configured")
+
+// Strictness keeps the closest few, few dozen or few hundred: a count holds across embedding
+// models, where a likeness threshold would not.
+var Strictness = map[string]int{"close": 12, "similar": 48, "loose": 240}
+
+// vectorCache keeps the vectors of the most recently searched accounts in memory.
+type vectorCache struct {
+	mu       sync.Mutex
+	limit    int
+	use      *list.List
+	accounts map[int64]*list.Element
+}
+
+type accountVectors struct {
+	account int64
+	ids     []int64
+	vectors [][]float32
+}
+
+func newVectorCache(limit int) *vectorCache {
+	return &vectorCache{limit: limit, use: list.New(), accounts: map[int64]*list.Element{}}
+}
+
+// get returns a snapshot of an account's vectors, loading them on first use.
+func (c *vectorCache) get(ctx context.Context, db *store.Store, account int64) ([]int64, [][]float32, error) {
+	c.mu.Lock()
+	if e, ok := c.accounts[account]; ok {
+		c.use.MoveToFront(e)
+		v := e.Value.(*accountVectors)
+		ids, vectors := v.ids, v.vectors
+		c.mu.Unlock()
+		return ids, vectors, nil
+	}
+	c.mu.Unlock()
+	ids, vectors, err := db.Vectors(ctx, account)
+	if err != nil {
+		return nil, nil, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.accounts[account]; !ok {
+		c.accounts[account] = c.use.PushFront(&accountVectors{account, ids, vectors})
+		if c.use.Len() > c.limit {
+			oldest := c.use.Back()
+			c.use.Remove(oldest)
+			delete(c.accounts, oldest.Value.(*accountVectors).account)
+		}
+	}
+	return ids, vectors, nil
+}
+
+// add appends a new vector to a loaded account; a snapshot keeps its own length, so it never sees it.
+func (c *vectorCache) add(account, id int64, vector []float32) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if e, ok := c.accounts[account]; ok {
+		v := e.Value.(*accountVectors)
+		v.ids, v.vectors = append(v.ids, id), append(v.vectors, vector)
+	}
+}
+
+func (c *vectorCache) clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.use.Init()
+	clear(c.accounts)
+}
+
+type scored struct {
+	id    int64
+	score float32
+}
+
+// closest is a min-heap of the best scores so far.
+type closest []scored
+
+func (h closest) Len() int           { return len(h) }
+func (h closest) Less(i, j int) bool { return h[i].score < h[j].score }
+func (h closest) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *closest) Push(x any)        { *h = append(*h, x.(scored)) }
+func (h *closest) Pop() any {
+	old := *h
+	x := old[len(old)-1]
+	*h = old[:len(old)-1]
+	return x
+}
+
+// Similar ranks an account's visible items by how alike they look to one of them, closest first.
+// Pending means the item has no vector yet.
+func (s *Service) Similar(ctx context.Context, account, id int64, strictness string) ([]int64, bool, error) {
+	if s == nil || s.embedding == "" {
+		return nil, false, ErrOff
+	}
+	ids, vectors, err := s.vectors.get(ctx, s.db, account)
+	if err != nil {
+		return nil, false, err
+	}
+	source := slices.Index(ids, id)
+	if source < 0 {
+		return nil, true, nil
+	}
+	visible, err := s.db.VisibleIDs(ctx, account)
+	if err != nil {
+		return nil, false, err
+	}
+	keep := Strictness[strictness]
+	best := make(closest, 0, keep+1)
+	base := vectors[source]
+	for i, vector := range vectors {
+		if i == source || len(vector) != len(base) || !visible[ids[i]] {
+			continue
+		}
+		var score float32
+		for j, v := range vector {
+			score += v * base[j]
+		}
+		if len(best) < keep {
+			heap.Push(&best, scored{ids[i], score})
+		} else if score > best[0].score {
+			best[0] = scored{ids[i], score}
+			heap.Fix(&best, 0)
+		}
+	}
+	slices.SortFunc(best, func(a, b scored) int { return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.id, b.id)) })
+	out := make([]int64, len(best))
+	for i, item := range best {
+		out[i] = item.id
+	}
+	return out, false, nil
+}
+
+// Status is what the background description has done and what each pass would take.
+func (s *Service) Status(ctx context.Context) (Status, error) {
+	counts, err := s.db.DescriptionStatus(ctx, s.Version, s.embedding)
+	return Status{Captions: s.vision != "", Vectors: s.embedding != "", DescriptionStatus: counts}, err
+}
+
+type Status struct {
+	// Captions and Vectors report whether each model is configured.
+	Captions bool `json:"captionsOn"`
+	Vectors  bool `json:"vectorsOn"`
+	store.DescriptionStatus
+}
+
+// Redo starts a pass over scope: missing, outdated or all.
+func (s *Service) Redo(ctx context.Context, scope string) error {
+	if err := s.db.RedoDescriptions(ctx, scope, s.Version, s.embedding); err != nil {
+		return err
+	}
+	if scope != "missing" {
+		s.vectors.clear()
+	}
+	s.signal()
+	return nil
+}

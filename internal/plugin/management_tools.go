@@ -79,7 +79,7 @@ func (s Services) listModels(ctx context.Context, a store.Account, _ json.RawMes
 }
 
 func (s Services) listSets(ctx context.Context, a store.Account, _ json.RawMessage) (any, error) {
-	return s.Store.Sets(ctx, a.ID, "", 50)
+	return s.Store.Sets(ctx, a.ID, store.GalleryFilter{}, 0, 50)
 }
 
 func (s Services) reviewMedia(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

@@ -136,6 +136,13 @@ func chat(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(string(last.Content), "field named issue") {
 			parts = []string{`{"issue":"The upper branches are cropped."}`}
 		}
+		if strings.Contains(string(last.Content), "base64,cmVqZWN0") {
+			problem(w, http.StatusBadRequest, "unreadable image")
+			return
+		}
+		if strings.Contains(string(last.Content), "searchable media library") {
+			parts = []string{"```json\n" + `{"title":"Synthetic Landscape","caption":"A small synthetic landscape with a bright foreground.","tags":["Landscape","synthetic","bright foreground"]}` + "\n```"}
+		}
 	}
 	tool := false
 	if last.Role == "user" && content == "fixture:tool" {
@@ -200,9 +207,23 @@ func embeddings(w http.ResponseWriter, r *http.Request) {
 	}
 	var texts []string
 	if json.Unmarshal(input.Input, &texts) != nil {
+		texts = nil
 		var text string
+		var images [][]struct {
+			ImageURL struct{ URL string } `json:"image_url"`
+		}
 		if json.Unmarshal(input.Input, &text) == nil {
 			texts = []string{text}
+		} else if json.Unmarshal(input.Input, &images) == nil {
+			// An image's vector reads its data URL as words, so equal images embed equally.
+			for _, parts := range images {
+				// An image whose bytes start "reject" is one Radiance can't read.
+				if len(parts) != 1 || parts[0].ImageURL.URL == "" || strings.Contains(parts[0].ImageURL.URL, "base64,cmVqZWN0") {
+					problem(w, http.StatusBadRequest, "expected one image per input")
+					return
+				}
+				texts = append(texts, parts[0].ImageURL.URL)
+			}
 		}
 	}
 	if len(texts) == 0 || len(texts) > 256 {

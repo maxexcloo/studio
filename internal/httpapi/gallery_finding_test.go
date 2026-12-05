@@ -1,0 +1,324 @@
+package httpapi_test
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/gallery"
+	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/compare"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+type fixtureItem struct {
+	kind, prompt, set, params string
+	width, height             int
+	created                   int64
+}
+
+func addItems(t *testing.T, f fixture, items []fixtureItem) []int64 {
+	t.Helper()
+	var ids []int64
+	for i, item := range items {
+		record := store.Media{AccountID: 1, Kind: item.kind, MIME: item.kind + "/png", Prompt: item.prompt, Model: "fixture",
+			SetID: item.set, Verdict: "neutral", Params: []byte(item.params), Width: item.width, Height: item.height, CreatedAt: item.created}
+		key := fmt.Sprintf("finding-%d", i)
+		id, err := f.files.Import(t.Context(), store.LegacyRef{Key: key, ItemID: key}, media.Input{Record: record, Body: io.NopCloser(strings.NewReader("fixture media " + key))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+func exec(t *testing.T, f fixture, query string, args ...any) {
+	t.Helper()
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), query, args...)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func ids(t *testing.T, f fixture, path string) []int64 {
+	t.Helper()
+	page := readJSON[pages[store.Media]](t, request(t, f, "GET", path, "", nil, 200))
+	out := []int64{}
+	for _, item := range page.Items {
+		out = append(out, item.ID)
+	}
+	return out
+}
+
+func TestGalleryFindsByEveryLegacyFilterAndSort(t *testing.T) {
+	fakeFFmpeg(t)
+	f := studio(t, t.TempDir(), "")
+	day := int64(24 * time.Hour / time.Millisecond)
+	start := time.Date(2026, 1, 31, 23, 30, 0, 0, time.UTC).UnixMilli()
+	items := addItems(t, f, []fixtureItem{
+		{"image", "Gum trees at dusk", "set-a", `{"loras":[{"name":"film-grain","strength":0.8},{"name":"off","enabled":false}]}`, 1024, 1024, start},
+		{"image", "Harbour lights", "set-a", `{"loras":{"watercolour":0.6,"muted":0}}`, 1536, 864, start + day},
+		{"video", "Surf at Bondi", "set-b", `{"lora":"film-grain:0.5"}`, 720, 1280, start + 2*day},
+		{"image", "Red desert", "", `{}`, 4096, 2304, start + 40*day},
+		{"image", "Undated scan", "", `{}`, 0, 0, 0},
+	})
+	exec(t, f, "UPDATE media SET origin = 'dream' WHERE id = ?", items[1])
+	exec(t, f, "UPDATE media SET origin = 'chat', parent_id = ? WHERE id = ?", items[0], items[2])
+	exec(t, f, `UPDATE media SET tags = '["coast","night"]', caption = 'Lights over a calm harbour' WHERE id = ?`, items[1])
+	exec(t, f, "UPDATE media SET verdict = 'like' WHERE id IN (?, ?)", items[2], items[3])
+	exec(t, f, "UPDATE media SET verdict = 'dislike' WHERE id = ?", items[0])
+
+	for path, want := range map[string][]int64{
+		"lora=film-grain":                  {items[2], items[0]},
+		"lora=watercolour&lora=off":        {items[1]},
+		"lora=muted":                       {},
+		"tag=coast":                        {items[1]},
+		"q=calm":                           {items[1]},
+		"size=up-to-1k":                    {items[0]},
+		"size=1k-1.5k&size=over-2k":        {items[3], items[2], items[1]},
+		"aspect=portrait":                  {items[2]},
+		"aspect=square":                    {items[0]},
+		"aspect=landscape&kind=image":      {items[3], items[1]},
+		"origin=dream&origin=chat":         {items[2], items[1]},
+		"origin=other":                     {items[3], items[0], items[4]},
+		"originals=true&set=set-b":         {},
+		"sort=liked":                       {items[3], items[2], items[1], items[0], items[4]},
+		"sort=disliked&limit=1":            {items[0]},
+		"sort=oldest&verdict=like":         {items[2], items[3]},
+		"from=2026-02-01&until=2026-02-03": {items[2], items[1]},
+	} {
+		if got := ids(t, f, "/api/media?"+path); !slices.Equal(got, want) {
+			t.Errorf("%s: got %v, want %v", path, got, want)
+		}
+	}
+	request(t, f, "GET", "/api/media?comparison=compared", "", nil, 400).Body.Close()
+	request(t, f, "GET", "/api/media?size=huge", "", nil, 400).Body.Close()
+
+	// Seeded orders are stable across pages and differ between seeds.
+	first := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?sort=random&seed=a&limit=3", "", nil, 200))
+	rest := ids(t, f, "/api/media?sort=random&seed=a&limit=3&cursor="+first.NextCursor)
+	all := append([]int64{}, rest...)
+	for _, item := range first.Items {
+		all = append(all, item.ID)
+	}
+	slices.Sort(all)
+	if first.NextCursor != "3" || len(rest) != 2 || !slices.Equal(all, items) {
+		t.Fatalf("random pages: %+v then %v", first, rest)
+	}
+	request(t, f, "GET", "/api/media?sort=random", "", nil, 400).Body.Close()
+	orders := map[string]bool{}
+	for _, seed := range []string{"a", "b", "c", "d"} {
+		orders[fmt.Sprint(ids(t, f, "/api/media?sort=random&seed="+seed))] = true
+	}
+	if len(orders) < 3 {
+		t.Fatalf("seeds barely reshuffle: %v", orders)
+	}
+	variety := ids(t, f, "/api/media?sort=variety&seed=a")
+	if len(variety) != 5 || variety[4] != items[0] && variety[4] != items[1] {
+		t.Fatalf("variety should lead with one of each set: %v", variety)
+	}
+
+	sets := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets?sort=most", "", nil, 200))
+	if len(sets.Items) != 2 || sets.Items[0].ID != "set-a" || sets.Items[0].Members != 2 || sets.Items[0].Name != "Harbour lights" {
+		t.Fatalf("sets by size: %+v", sets)
+	}
+	byName := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets?sort=nameReverse&kind=video", "", nil, 200))
+	if len(byName.Items) != 1 || byName.Items[0].ID != "set-b" {
+		t.Fatalf("filtered sets: %+v", byName)
+	}
+
+	months := readJSON[[]store.GalleryPeriod](t, request(t, f, "GET", "/api/gallery/timeline?period=month&timeZone=Australia/Sydney", "", nil, 200))
+	if want := []store.GalleryPeriod{{Period: "2026-03", Items: 1}, {Period: "2026-02", Items: 3}, {Period: "undated", Items: 1}}; !slices.Equal(months, want) {
+		t.Fatalf("months in Sydney: %+v", months)
+	}
+	utc := readJSON[[]store.GalleryPeriod](t, request(t, f, "GET", "/api/gallery/timeline?period=day&sort=oldest&kind=image", "", nil, 200))
+	if utc[0] != (store.GalleryPeriod{Period: "2026-01-31", Items: 1}) || utc[len(utc)-1].Period != "undated" {
+		t.Fatalf("days in UTC: %+v", utc)
+	}
+	request(t, f, "GET", "/api/gallery/timeline?sort=liked", "", nil, 400).Body.Close()
+	request(t, f, "GET", "/api/gallery/timeline?timeZone=Nowhere/Else", "", nil, 400).Body.Close()
+
+	facets := readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
+	if !slices.Equal(facets.LoRAs, []store.FacetValue{{Value: "film-grain", Count: 2}, {Value: "watercolour", Count: 1}}) ||
+		!slices.Equal(facets.Tags, []store.FacetValue{{Value: "coast", Count: 1}, {Value: "night", Count: 1}}) ||
+		!slices.Equal(facets.Sizes, []store.FacetValue{{Value: "up-to-1k", Count: 1}, {Value: "1k-1.5k", Count: 2}, {Value: "over-2k", Count: 1}}) ||
+		!slices.Equal(facets.Aspects, []store.FacetValue{{Value: "landscape", Count: 2}, {Value: "portrait", Count: 1}, {Value: "square", Count: 1}}) ||
+		!slices.Equal(facets.Origins, []store.FacetValue{{Value: "chat", Count: 1}, {Value: "dream", Count: 1}, {Value: "other", Count: 3}}) {
+		t.Fatalf("facets: %+v", facets)
+	}
+
+	view := readJSON[store.View](t, request(t, f, "POST", "/api/gallery/views",
+		`{"name":"Grain","filters":{"loras":["film-grain"],"sort":"liked"}}`, nil, 201))
+	views := readJSON[[]store.View](t, request(t, f, "GET", "/api/gallery/views", "", nil, 200))
+	if view.Count != 2 || len(views) != 1 || views[0].Count != 2 {
+		t.Fatalf("view counts: %+v %+v", view, views)
+	}
+	exec(t, f, "UPDATE media SET deleted_at = 1 WHERE id = ?", items[0])
+	if views = readJSON[[]store.View](t, request(t, f, "GET", "/api/gallery/views", "", nil, 200)); views[0].Count != 1 {
+		t.Fatalf("view count ignored trash: %+v", views)
+	}
+}
+
+type described struct {
+	fixture
+	service *gallery.Service
+	hub     *events.Hub
+	dir     string
+}
+
+func describedStudio(t *testing.T) described {
+	t.Helper()
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accounts, err := auth.New(ctx, db, config.Auth{Mode: "single-user"}, "http://localhost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := radiance.New(upstream.URL, "fixture-key")
+	jobs := queue.New(ctx, db, files, hub, queue.RadianceProviders(client, 20*time.Millisecond))
+	service := gallery.New(db, files, client, hub, radiancefake.ChatModel, radiancefake.EmbedModel)
+	done := make(chan struct{})
+	go func() { service.Run(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done; jobs.Wait() })
+	server := httptest.NewServer(httpapi.API{Auth: accounts, DB: db, Events: hub, Media: files, Gallery: service, Queue: jobs, Radiance: client, PublicURL: "http://localhost"}.Handler())
+	t.Cleanup(func() { server.CloseClientConnections(); server.Close() })
+	jar, _ := cookiejar.New(nil)
+	f := fixture{url: server.URL, client: &http.Client{Jar: jar, Timeout: 10 * time.Second}, db: db, files: files}
+	request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
+	return described{f, service, hub, dir}
+}
+
+func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
+	fakeFFmpeg(t)
+	d := describedStudio(t)
+	f := d.fixture
+	events := stream(t, f, "")
+	// Recent items, which the worker takes without its backfill pause.
+	now := time.Now().UnixMilli()
+	items := addItems(t, f, []fixtureItem{
+		{"image", "Gum trees", "", "{}", 64, 64, now},
+		{"image", "Gum trees again", "", "{}", 64, 64, now + 1},
+		{"image", "Red desert", "", "{}", 64, 64, now + 2},
+		{"image", "Unreadable", "", "{}", 64, 64, now + 3},
+	})
+	request(t, f, "PATCH", fmt.Sprintf("/api/media/%d", items[2]), `{"title":"Kept Title"}`, nil, 200).Body.Close()
+	until(t, events, func(ev event) bool { return ev.kind == "media.updated" })
+	for i, look := range []string{"alpha", "alpha", "beta", "reject"} {
+		item, err := f.db.Media(t.Context(), 1, items[i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d.dir, "studio", item.Path+".webp"), []byte(look+" thumbnail"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Work waits while a job runs, then starts when it ends.
+	exec(t, f, "INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image','fixture','{}','running',0,0)")
+	d.hub.Publish(1, "legacy.imported", nil)
+	time.Sleep(100 * time.Millisecond)
+	if status := readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Captions.Missing != 4 {
+		t.Fatalf("worked beside a running job: %+v", status)
+	}
+	exec(t, f, "UPDATE jobs SET status = 'done'")
+	d.hub.Publish(1, "job.done", nil)
+	for range items[:3] {
+		until(t, events, func(ev event) bool { return ev.kind == "media.updated" })
+	}
+	first, err := f.db.Media(t.Context(), 1, items[0])
+	kept, _ := f.db.Media(t.Context(), 1, items[2])
+	// The PATCHed title is a person's, which descriptions keep.
+	if err != nil || first.Title != "Synthetic Landscape" || !slices.Equal(first.Tags, []string{"landscape", "synthetic", "bright foreground"}) || kept.Title != "Kept Title" {
+		t.Fatalf("descriptions: %+v %+v", first, kept)
+	}
+	if found := ids(t, f, "/api/media?tag=bright+foreground&q=synthetic"); len(found) != 3 {
+		t.Fatalf("captions and tags are not searchable: %v", found)
+	}
+	var similar pages[store.Media]
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		similar = readJSON[pages[store.Media]](t, request(t, f, "GET", fmt.Sprintf("/api/media?similar=%d&strictness=close", items[0]), "", nil, 200))
+		if len(similar.Items) == 2 || time.Now().After(deadline) {
+			break
+		}
+	}
+	if len(similar.Items) != 2 || similar.Items[0].ID != items[1] || similar.Items[1].ID != items[2] {
+		t.Fatalf("similar ranking: %+v", similar)
+	}
+	if got := ids(t, f, fmt.Sprintf("/api/media?similar=%d&q=again", items[0])); !slices.Equal(got, []int64{items[1]}) {
+		t.Fatalf("similar ignored filters: %v", got)
+	}
+	request(t, f, "GET", fmt.Sprintf("/api/media?similar=%d&strictness=exact", items[0]), "", nil, 400).Body.Close()
+	request(t, f, "GET", "/api/media?similar=999", "", nil, 404).Body.Close()
+
+	// The unreadable image waits alone; the rest were read beside it.
+	status := readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200))
+	if !status.Captions || !status.Vectors || status.DescriptionStatus.Captions.Missing != 1 || status.DescriptionStatus.Vectors.Missing != 1 || status.DescriptionStatus.Vectors.All != 4 {
+		t.Fatalf("description status: %+v", status)
+	}
+	redo := readJSON[gallery.Status](t, request(t, f, "POST", "/api/admin/gallery/descriptions", `{"scope":"all"}`, nil, 200))
+	if redo.DescriptionStatus.Captions.Missing+redo.DescriptionStatus.Vectors.Missing == 0 {
+		t.Fatalf("pass did not restart: %+v", redo)
+	}
+	until(t, events, func(ev event) bool { return ev.kind == "media.updated" })
+	if d.service.Version == "" {
+		t.Fatal("instructions have no version")
+	}
+	request(t, f, "POST", "/api/admin/gallery/descriptions", `{"scope":"some"}`, nil, 400).Body.Close()
+}
+
+func TestSimilarIsOffWithoutAnEmbeddingModel(t *testing.T) {
+	fakeFFmpeg(t)
+	f := studio(t, t.TempDir(), "")
+	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "", "{}", 64, 64, 1000}})
+	request(t, f, "GET", fmt.Sprintf("/api/media?similar=%d", items[0]), "", nil, 409).Body.Close()
+	request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 409).Body.Close()
+}
+
+func TestGalleryFiltersComparedItems(t *testing.T) {
+	fakeFFmpeg(t)
+	f := pluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"compare": compare.Plugin{}}, map[string]config.Plugin{"compare": {Enabled: true}})
+	items := addItems(t, f, []fixtureItem{{"image", "Variant", "", "{}", 64, 64, 1000}, {"image", "Alone", "", "{}", 64, 64, 2000}})
+	exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,status,result_ids,created_at,updated_at) VALUES (1,'image','fixture','{}','done',?,0,0)`,
+		fmt.Sprintf("[%d]", items[0]))
+	exec(t, f, "INSERT INTO comparisons(account_id,title,prompt,created_at) VALUES (1,'','Variant',0)")
+	exec(t, f, "INSERT INTO comparison_variants VALUES (1,0,'A','image','fixture','{}',(SELECT max(id) FROM jobs))")
+	if got := ids(t, f, "/api/media?comparison=compared"); !slices.Equal(got, items[:1]) {
+		t.Fatalf("compared: %v", got)
+	}
+	if got := ids(t, f, "/api/media?comparison=standalone"); !slices.Equal(got, items[1:]) {
+		t.Fatalf("standalone: %v", got)
+	}
+}

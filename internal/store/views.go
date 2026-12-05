@@ -9,6 +9,8 @@ type View struct {
 	ID      string          `json:"id"`
 	Name    string          `json:"name"`
 	Filters json.RawMessage `json:"filters"`
+	// Count is how many items the view keeps now.
+	Count int `json:"count"`
 }
 
 func (s *Store) Views(ctx context.Context, account int64) ([]View, error) {
@@ -27,7 +29,19 @@ func (s *Store) Views(ctx context.Context, account int64) ([]View, error) {
 		v.Filters = json.RawMessage(raw)
 		views = append(views, v)
 	}
-	return views, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i, v := range views {
+		var filter GalleryFilter
+		if err := json.Unmarshal(v.Filters, &filter); err != nil {
+			return nil, err
+		}
+		if views[i].Count, err = s.CountGallery(ctx, account, filter); err != nil {
+			return nil, err
+		}
+	}
+	return views, nil
 }
 
 func (s *Store) PutView(ctx context.Context, account int64, v View) error {
