@@ -7,10 +7,8 @@ import { useEffect, useEffectEvent } from "react";
 import { AppState } from "react-native";
 
 import { api } from "../api/client.ts";
-import type { StorePushDevice } from "../api/types.gen.ts";
 import type { PushStatus } from "../push.ts";
 import { sessionToken } from "./credentials.native.ts";
-import { postJSON } from "./http.native.ts";
 
 /** This installation's registration: a stable device ID and the label it was registered with. */
 type Device = { id: string; label: string };
@@ -29,12 +27,14 @@ async function deviceToken() {
 
 /** Registering the same device ID again replaces the token Studio holds for it. */
 const register = (device: Device, token: string) =>
-  postJSON<StorePushDevice>("/api/push/apns", { deviceId: device.id, label: device.label, token });
+  api.request("POST /api/push/apns", {
+    body: { deviceId: device.id, label: device.label, token },
+  });
 
 export async function pushStatus(): Promise<PushStatus> {
   if ((await Notifications.getPermissionsAsync()).status === "denied") return "denied";
   const list = await api.request("GET /api/push/subscriptions");
-  if (!("apnsEnabled" in list && list.apnsEnabled)) return "unsupported";
+  if (!list.apnsEnabled) return "unsupported";
   const device = savedDevice();
   return device && list.devices?.some(({ id }) => id === device.id) ? "on" : "off";
 }
@@ -69,8 +69,11 @@ async function refreshToken(token?: string) {
   await register(device, token ?? (await deviceToken()));
 }
 
-/** Studio pushes only while the app has no stream, so the badge counts notices not yet seen. */
-const clearBadge = () => Notifications.setBadgeCountAsync(0);
+/** The badge is the account's unseen finished jobs, which Studio counts until the app is seen. */
+async function clearBadge() {
+  await Notifications.setBadgeCountAsync(0);
+  if (sessionToken()) await api.request("POST /api/push/seen");
+}
 
 /** Studio sends raw APNs payloads, whose own keys only the push trigger carries. */
 function link(response: Notifications.NotificationResponse) {
@@ -98,7 +101,7 @@ export function useNotifications(open: (url: string) => void) {
     });
     const launched = Notifications.getLastNotificationResponse();
     if (launched) follow(launched);
-    void clearBadge();
+    void clearBadge().catch(() => {});
     void refreshToken().catch(() => {});
     const subscriptions = [
       Notifications.addNotificationResponseReceivedListener(follow),
@@ -106,7 +109,7 @@ export function useNotifications(open: (url: string) => void) {
         if (typeof data === "string") void refreshToken(data).catch(() => {});
       }),
       AppState.addEventListener("change", (state) => {
-        if (state === "active") void clearBadge();
+        if (state === "active") void clearBadge().catch(() => {});
       }),
     ];
     return () => {

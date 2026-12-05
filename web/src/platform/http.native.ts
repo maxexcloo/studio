@@ -34,15 +34,3 @@ export function mediaSource(path: string) {
   const uri = path.startsWith("/") ? origin + path : path;
   return { headers: authorisation(uri), uri };
 }
-
-/** Posts JSON to a route the generated contract does not describe yet. */
-export async function postJSON<T>(path: string, body: unknown): Promise<T> {
-  const response = await platformFetch(origin + path, {
-    body: JSON.stringify(body),
-    headers: { "Content-Type": "application/json" },
-    method: "POST",
-  });
-  const answer = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(answer?.error ?? response.statusText);
-  return answer as T;
-}

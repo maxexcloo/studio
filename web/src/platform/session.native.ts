@@ -8,7 +8,6 @@ import { openAuthSessionAsync } from "expo-web-browser";
 
 import { api } from "../api/client.ts";
 import { setSessionToken } from "./credentials.native.ts";
-import { origin, postJSON } from "./http.native.ts";
 import { disablePush } from "./push.native.ts";
 
 const base64url = (bytes: Uint8Array) =>
@@ -22,18 +21,21 @@ async function signIn() {
   const verifier = base64url(getRandomBytes(32));
   const hashed = await digest(CryptoDigestAlgorithm.SHA256, new TextEncoder().encode(verifier));
   const redirect = createURL("auth");
-  const query = new URLSearchParams({
-    code_challenge: base64url(new Uint8Array(hashed)),
-    code_challenge_method: "S256",
-    redirect_uri: redirect,
+  // Studio accepts only redirect URIs listed in `auth.native-redirect-uris`, exactly as written.
+  const login = api.url("GET /api/auth/login", {
+    query: {
+      code_challenge: base64url(new Uint8Array(hashed)),
+      code_challenge_method: "S256",
+      redirect_uri: redirect,
+    },
   });
-  const result = await openAuthSessionAsync(`${origin}/api/auth/login?${query}`, redirect);
+  const result = await openAuthSessionAsync(login, redirect);
   if (result.type !== "success") return false;
-  const code = new URL(result.url).searchParams.get("code");
-  if (!code) throw new Error("Studio did not return a sign-in code");
-  const { token } = await postJSON<{ token: string }>("/api/auth/token", {
-    code,
-    codeVerifier: verifier,
+  const answer = new URL(result.url).searchParams;
+  const code = answer.get("code");
+  if (!code) throw new Error(answer.get("error_description") ?? "Could not sign in to Studio");
+  const { token } = await api.request("POST /api/auth/token", {
+    body: { code, codeVerifier: verifier },
   });
   setSessionToken(token);
   return true;
