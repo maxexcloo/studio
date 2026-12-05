@@ -123,7 +123,7 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64, bias string) (
 	rows, err := tx.QueryContext(ctx, `SELECT c.source='explore',
 		count(CASE WHEN EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.choice IN ('keep','like')) THEN 1 END),count(*)
 		FROM (SELECT * FROM dream_cards WHERE account_id=? AND status='decided' AND source IN ('explore','taste','project','steer')
-		ORDER BY id DESC LIMIT 200) c GROUP BY 1`, account)
+		AND (pass_reason='' OR pass_reason IN ('taste','skip')) ORDER BY id DESC LIMIT 200) c GROUP BY 1`, account)
 	if err != nil {
 		return 0, err
 	}

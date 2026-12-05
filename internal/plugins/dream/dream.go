@@ -67,7 +67,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	s := &service{Services: deps, settings: cfg, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews}
 	migrations, _ := fs.Sub(schema, "migrations")
 	tasks := []func(context.Context){s.worker, func(ctx context.Context) {
-		s.proposals.run(ctx, func(context.Context) error { return nil }, s.proposalStep)
+		s.proposals.run(ctx, s.proposalStartup, s.proposalStep)
 	}}
 	if cfg.VisionModel != "" {
 		tasks = append(tasks, func(ctx context.Context) { s.reviews.run(ctx, s.reviewStartup, s.reviewStep) })

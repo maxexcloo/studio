@@ -30,6 +30,10 @@ CREATE TABLE dream_members (
     review_note TEXT NOT NULL DEFAULT '',
     -- The taste rating accepting a discard added, which Undo takes back.
     rating_id INTEGER REFERENCES taste_ratings(id) ON DELETE SET NULL,
+    -- Failed reviews, when the next may run, and when the review was made.
+    review_attempts INTEGER NOT NULL DEFAULT 0,
+    review_due INTEGER,
+    reviewed_at INTEGER,
     PRIMARY KEY(card_id,media_id)
 );
 CREATE INDEX dream_members_media ON dream_members(media_id);
@@ -57,13 +61,17 @@ ALTER TABLE dream_proposals ADD COLUMN why TEXT NOT NULL DEFAULT '';
 ALTER TABLE dream_proposals ADD COLUMN evidence TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(evidence));
 ALTER TABLE dream_proposals ADD COLUMN reason TEXT NOT NULL DEFAULT '';
 ALTER TABLE dream_proposals ADD COLUMN decided_at INTEGER;
+-- Who proposed it (you, chat or dream), which an accepted change records.
+ALTER TABLE dream_proposals ADD COLUMN proposed_by TEXT NOT NULL DEFAULT 'you';
 CREATE INDEX dream_proposals_key ON dream_proposals(account_id,key,decided_at);
 
--- When Dream last looked for automatic proposals for each account.
+-- When Dream last looked for automatic proposals for each account, and a deferred batch's due time.
 CREATE TABLE dream_inbox_runs (
     account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
-    ran_at INTEGER NOT NULL
+    ran_at INTEGER NOT NULL,
+    due_at INTEGER
 );
+CREATE INDEX dream_inbox_due ON dream_inbox_runs(due_at) WHERE due_at IS NOT NULL;
 
 -- Unset policy columns take the defaults in policy.go.
 ALTER TABLE dream_policy ADD COLUMN unseen_limit INTEGER;

@@ -30,10 +30,11 @@ type proposal struct {
 	AppliedID  *int64       `json:"appliedId,omitempty"`
 	appliedRev *int64
 	key        string
+	by         string
 }
 
 const (
-	proposalFields = "id,kind,title,why,project_id,body,evidence,status,reason,created_at,applied_id,applied_version,key"
+	proposalFields = "id,kind,title,why,project_id,body,evidence,status,reason,created_at,applied_id,applied_version,key,proposed_by"
 	maxReason      = 200
 	snooze         = 14 * 24 * time.Hour
 )
@@ -41,7 +42,7 @@ const (
 func scanProposal(row interface{ Scan(...any) error }) (proposal, error) {
 	var p proposal
 	var body, evidence []byte
-	err := row.Scan(&p.ID, &p.Kind, &p.Title, &p.Why, &p.ProjectID, &body, &evidence, &p.Status, &p.Reason, &p.CreatedAt, &p.AppliedID, &p.appliedRev, &p.key)
+	err := row.Scan(&p.ID, &p.Kind, &p.Title, &p.Why, &p.ProjectID, &body, &evidence, &p.Status, &p.Reason, &p.CreatedAt, &p.AppliedID, &p.appliedRev, &p.key, &p.by)
 	if err == nil {
 		err = json.Unmarshal(body, &p.Draft)
 	}
@@ -100,9 +101,9 @@ func addProposal(ctx context.Context, tx *sql.Tx, account int64, p proposal) (pr
 		p.Evidence = []int64{}
 	}
 	evidence, _ := json.Marshal(p.Evidence)
-	stored, err := scanProposal(tx.QueryRowContext(ctx, `INSERT INTO dream_proposals(account_id,project_id,body,created_at,kind,key,title,why,evidence)
-		VALUES (?,?,?,?,?,?,?,?,?) RETURNING `+proposalFields, account, p.ProjectID, string(body), time.Now().UnixMilli(),
-		p.Kind, p.key, p.Title, p.Why, string(evidence)))
+	stored, err := scanProposal(tx.QueryRowContext(ctx, `INSERT INTO dream_proposals(account_id,project_id,body,created_at,kind,key,title,why,evidence,proposed_by)
+		VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING `+proposalFields, account, p.ProjectID, string(body), time.Now().UnixMilli(),
+		p.Kind, p.key, p.Title, p.Why, string(evidence), p.by))
 	return stored, err == nil, err
 }
 
@@ -122,7 +123,7 @@ func (s *service) proposeProject(w http.ResponseWriter, r *http.Request, a store
 	ctx := r.Context()
 	var p proposal
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		p = proposal{Kind: "project", Title: input.Draft.Name, Why: input.Why, ProjectID: input.ProjectID, Draft: input.Draft}
+		p = proposal{by: "you", Kind: "project", Title: input.Draft.Name, Why: input.Why, ProjectID: input.ProjectID, Draft: input.Draft}
 		if input.ProjectID != nil {
 			current, err := getProject(ctx, tx, a.ID, *input.ProjectID)
 			if err != nil {
@@ -184,7 +185,7 @@ func (s *service) decideProposal(w http.ResponseWriter, r *http.Request, a store
 			if p.ProjectID != nil {
 				projectID = *p.ProjectID
 			}
-			stored, err := writeProject(ctx, tx, a.ID, projectID, p.Draft, change{by: "dream", why: p.Why})
+			stored, err := writeProject(ctx, tx, a.ID, projectID, p.Draft, change{by: p.by, why: p.Why})
 			if err != nil {
 				return err
 			}

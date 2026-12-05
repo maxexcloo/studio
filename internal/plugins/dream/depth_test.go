@@ -1,7 +1,6 @@
 package dream
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"io/fs"
@@ -11,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -93,28 +93,10 @@ func TestDeckMixAndTurns(t *testing.T) {
 }
 
 func TestRuleProposals(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	migrations, _ := fs.Sub(schema, "migrations")
-	if err := db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "CREATE TABLE taste_ratings(id INTEGER PRIMARY KEY)")
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.MigratePlugin(ctx, "dream", migrations); err != nil {
-		t.Fatal(err)
-	}
-	a, err := db.SignIn(ctx, "fixture-owner", "Owner", true)
-	if err != nil {
-		t.Fatal(err)
-	}
+	ctx := t.Context()
+	db, a := dreamStore(t)
 	var proposals []proposal
+	var err error
 	err = db.Write(ctx, func(tx *sql.Tx) error {
 		now := time.Now().UnixMilli()
 		var project int64
@@ -274,5 +256,74 @@ func TestTurnShares(t *testing.T) {
 	}
 	if total := shares[1] + shares[2] + shares[3]; math.Abs(total-1) > 1e-9 {
 		t.Fatalf("shares should add up to every project turn: %v", total)
+	}
+}
+
+func dreamStore(t *testing.T) (*store.Store, store.Account) {
+	t.Helper()
+	ctx := t.Context()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	migrations, _ := fs.Sub(schema, "migrations")
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "CREATE TABLE taste_ratings(id INTEGER PRIMARY KEY)")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MigratePlugin(ctx, "dream", migrations); err != nil {
+		t.Fatal(err)
+	}
+	a, err := db.SignIn(ctx, "fixture-owner", "Owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return db, a
+}
+
+func TestReviewsBackOffAndProposalsReArm(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	proposals, reviews := newScheduler(), newScheduler()
+	s := &service{Services: plugin.Services{Store: db}, proposals: &proposals, reviews: &reviews}
+	var card, media int64
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at)
+			VALUES (?,'image','x',1,1,0,'image/png','reef','m','{}','',0) RETURNING id`, a.ID).Scan(&media); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at)
+			VALUES (?,'single','image','ready','reef','x',0) RETURNING id`, a.ID).Scan(&card); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO dream_inbox_runs VALUES (?,0,?)`, a.ID, time.Now().Add(time.Hour).UnixMilli())
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range reviewAttempts {
+		if err := s.reviewFailed(ctx, a.ID, card, media); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var attempts int
+	var due int64
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT review_attempts,review_due FROM dream_members WHERE card_id=?", card).Scan(&attempts, &due)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if attempts != reviewAttempts || time.Until(time.UnixMilli(due)) < 4*time.Minute {
+		t.Fatalf("a failing review should back off and be set aside: %d attempts, due in %v", attempts, time.Until(time.UnixMilli(due)))
+	}
+	if err := s.proposalStartup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if at, ok := proposals.waiting[a.ID]; !ok || time.Until(at) < 50*time.Minute {
+		t.Fatalf("a deferred proposal batch should be re-armed on startup: %v", at)
 	}
 }
