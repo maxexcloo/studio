@@ -1,9 +1,5 @@
 import { icons } from "../../ui/icons";
-import {
-  WorkspaceSectionSelect,
-  useWorkspaceSection,
-  visibleSections,
-} from "../../ui/WorkspaceSections";
+import { WorkspaceSectionSelect, visibleSections } from "../../ui/WorkspaceSections";
 import { useIsAdmin, useMultiUser, usePlugin } from "../auth/AccountGate";
 
 // Insights, personal settings and administration, each by name, with About last.
@@ -111,12 +107,6 @@ export function useSettingsNavigation() {
       (key) => (multi || !multiUserOnly.has(key)) && (!pluginOf[key] || plugins[pluginOf[key]!]),
     ).map((section) => (section.value === "account" ? { ...section, initial: true } : section)),
   };
-}
-/** The open Settings section, or "" outside Settings. */
-export function useSettingsSection() {
-  const { options } = useSettingsNavigation();
-  const { location, active } = useWorkspaceSection(options);
-  return location.pathname === "/settings" ? active : "";
 }
 export function SettingsTitle() {
   const { options } = useSettingsNavigation();
