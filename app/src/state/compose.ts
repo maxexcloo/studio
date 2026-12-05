@@ -118,6 +118,12 @@ export function addReference(id: number, slots: number) {
   if (ids.length < slots && !ids.includes(id)) setSettings({ referenceIds: [...ids, id] });
 }
 
+/** The first reference leads: an edit works on it, and a video starts from it. */
+export function leadReference(id: number) {
+  const ids = store.get().settings.referenceIds ?? [];
+  setSettings({ referenceIds: [id, ...ids.filter((each) => each !== id)] });
+}
+
 export const removeReference = (id: number) =>
   setSettings({
     referenceIds: (store.get().settings.referenceIds ?? []).filter((each) => each !== id),

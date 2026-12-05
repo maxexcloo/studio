@@ -50,6 +50,7 @@ import {
 } from "./ideas";
 import { loraActions } from "./loras";
 import { composerSections } from "./options";
+import { uploadFiles } from "./upload";
 
 export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void }) {
   const state = useCompose();
@@ -205,6 +206,14 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
       }}
       onChange={setPrompt}
       onClear={clearPrompt}
+      onFiles={
+        profile && profile.references > 0
+          ? (files) =>
+              void uploadFiles(files, profile.references).catch((error: Error) =>
+                notify(`Could not upload the image: ${error.message}`, "warning"),
+              )
+          : undefined
+      }
       onSubmit={send}
       placeholder="Prompt…"
       suggestions={mentionSuggestions(state.prompt, people)}

@@ -7,11 +7,13 @@ import type { Profile } from "@/data/models";
 import {
   addReference,
   type Compose,
+  leadReference,
   removeReference,
   setModel,
   setSettings,
   valueOf,
 } from "@/state/compose";
+import { notify } from "@/ui/feedback";
 import type { Action } from "@/ui/types";
 
 import { ASPECTS, EDGES, edgeLabel, edgeOf, parseSize, sizeLabel, sizeOf, aspectOf } from "./size";
@@ -112,6 +114,7 @@ export function referenceActions(
   const chosen = state.settings.referenceIds ?? [];
   const known = new Map([...gallery, ...references].map((item) => [item.id, item]));
   const full = chosen.length >= profile.references;
+  const name = (id: number) => (known.get(id) ? titleOf(known.get(id)!) : "Reference");
   const pick =
     (detail: string) =>
     (item: StoreMedia): Action => ({
@@ -130,17 +133,27 @@ export function referenceActions(
           {
             icon: "upload" as const,
             key: "upload",
-            onPress: () => void uploadReference(profile.references),
+            onPress: () =>
+              void uploadReference(profile.references).catch((error: Error) =>
+                notify(`Could not upload the image: ${error.message}`, "warning"),
+              ),
             title: "Upload Image",
           },
           ...offered(references).map(pick("Reference")),
           ...offered(gallery).map(pick("Gallery")),
         ]),
+    ...chosen.slice(1).map((id): Action => ({
+      icon: "reference",
+      key: `lead-${id}`,
+      onPress: () => leadReference(id),
+      section: "Chosen",
+      title: `Use ${name(id)} First`,
+    })),
     ...chosen.map((id): Action => ({
       destructive: true,
       key: `remove-${id}`,
       onPress: () => removeReference(id),
-      title: `Remove ${known.get(id) ? titleOf(known.get(id)!) : "Reference"}`,
+      title: `Remove ${name(id)}`,
     })),
   ];
 }
