@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -28,6 +30,29 @@ type Prepare func(ctx context.Context, a store.Account, job store.Job, params ma
 var ErrAdapterAccess = errors.New("your account does not have access to LoRAs")
 
 func (q *Queue) SetPrepare(prepare Prepare) { q.prepareHook = prepare }
+
+// SetExpand sets the hook that rewrites a job's request just before it runs, such as Library
+// turning @-mentions into words and references. The stored request keeps what the person typed.
+func (q *Queue) SetExpand(expand Prepare) { q.expandHook = expand }
+
+func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) {
+	if q.expandHook == nil {
+		return job, nil
+	}
+	a, err := q.db.EnabledAccount(ctx, job.AccountID)
+	if err != nil {
+		return job, err
+	}
+	params := map[string]json.RawMessage{}
+	if err := json.Unmarshal(job.Request, &params); err != nil {
+		return job, err
+	}
+	if err := q.expandHook(ctx, a, job, params); err != nil {
+		return job, err
+	}
+	job.Request, err = json.Marshal(params)
+	return job, err
+}
 
 func (q *Queue) Admit(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
 	job, err := q.prepare(ctx, a, job)
@@ -77,6 +102,20 @@ func (q *Queue) AdmitBatch(ctx context.Context, a store.Account, jobs []store.Jo
 	return nil
 }
 
+// Check runs every admission check Admit does, the cloud daily limit included, without queueing.
+func (q *Queue) Check(ctx context.Context, a store.Account, job store.Job) error {
+	job, err := q.Prepare(ctx, a, job)
+	if err != nil {
+		return err
+	}
+	provider, ok := q.providers[job.Kind].(AccountProvider)
+	if !ok {
+		return nil
+	}
+	job.CreatedAt = time.Now().UnixMilli()
+	return q.db.DryRun(ctx, func(tx *sql.Tx) error { return provider.Admit(ctx, tx, job) })
+}
+
 // Prepare checks a job as Admit does and fills in the model's defaults without queueing it.
 func (q *Queue) Prepare(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
 	if q.providers[job.Kind] == nil {
@@ -120,6 +159,12 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 		_ = json.Unmarshal(params["prompt"], &prompt)
 		if hasAdapter(params["lora"]) || hasAdapter(params["loras"]) || strings.Contains(strings.ToLower(prompt), "<lora:") {
 			return job, FieldError{"request.loras", ErrAdapterAccess}
+		}
+	}
+	if job.Kind == "image" || job.Kind == "video" || strings.HasPrefix(job.Kind, "cloud.") {
+		var prompt string
+		if json.Unmarshal(params["prompt"], &prompt) != nil || strings.TrimSpace(prompt) == "" {
+			return job, FieldError{"request.prompt", fmt.Errorf("%w: describe what you want to create", ErrInvalidJob)}
 		}
 	}
 	body, err := json.Marshal(params)
