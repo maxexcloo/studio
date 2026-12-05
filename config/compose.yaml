@@ -11,7 +11,7 @@ volumes:
 
 services:
   radiance:
-    image: ${RADIANCE_IMAGE:-docker.io/stilldeadcode/radiance:2.4.1}
+    image: ${RADIANCE_IMAGE:-docker.io/stilldeadcode/radiance:2.5.0}
     init: true
     restart: unless-stopped
     user: "${RADIANCE_UID:-1000}:${RADIANCE_GID:-1000}"
