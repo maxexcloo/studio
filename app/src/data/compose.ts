@@ -149,7 +149,8 @@ function useSettled<T>(value: T, ms: number) {
   const [settled, setSettled] = useState(value);
   const text = JSON.stringify(value);
   useEffect(() => {
-    const timer = setTimeout(() => setSettled(JSON.parse(text) as T), ms);
+    // JSON.stringify gives undefined for undefined, such as before any model is chosen.
+    const timer = setTimeout(() => setSettled(text === undefined ? text : JSON.parse(text)), ms);
     return () => clearTimeout(timer);
   }, [text, ms]);
   return settled;
