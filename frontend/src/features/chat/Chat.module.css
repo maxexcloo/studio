@@ -1,0 +1,175 @@
+/* The list stands beside the conversation and scrolls on its own; the page scrolls the messages. */
+.page {
+  display: grid;
+  grid-template-columns: 20rem minmax(0, 1fr);
+  gap: var(--mantine-spacing-lg);
+  align-items: start;
+}
+
+.page > .list {
+  position: sticky;
+  top: calc(var(--app-shell-header-height) + var(--mantine-spacing-lg));
+  height: calc(100dvh - var(--app-shell-header-height) - 2 * var(--mantine-spacing-lg));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline-end: var(--mantine-spacing-xs);
+  border-inline-end: 1px solid var(--mantine-color-default-border);
+}
+
+.listToolbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--studio-z-sticky);
+  padding-block-end: var(--mantine-spacing-xs);
+  background: var(--mantine-color-body);
+}
+
+.row {
+  border-radius: var(--mantine-radius-md);
+  transition: background-color var(--studio-motion-duration) var(--studio-ease-enter);
+}
+
+.row:hover,
+.row[data-current] {
+  background: var(--mantine-color-default-hover);
+}
+
+.row[data-current] {
+  background: var(--mantine-primary-color-light);
+}
+
+.rowLink {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border-radius: inherit;
+}
+
+:where(:root[data-phone]) .rowLink {
+  min-height: 56px;
+  justify-content: center;
+}
+
+.thread {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--studio-composer-width);
+  min-height: calc(100dvh - var(--app-shell-header-height) - 2 * var(--mantine-spacing-lg));
+  margin-inline: auto;
+}
+
+.threadHeader {
+  z-index: var(--studio-z-sticky);
+  min-height: 44px;
+  margin-block-start: calc(-1 * var(--mantine-spacing-xs));
+  padding-block: var(--mantine-spacing-xs);
+}
+
+.messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding-block: var(--mantine-spacing-md) var(--mantine-spacing-xl);
+}
+
+.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--mantine-font-size-md);
+  line-height: var(--mantine-line-height-md);
+}
+
+.mine {
+  composes: text;
+  align-self: flex-end;
+  max-width: 85%;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  border-radius: var(--mantine-radius-lg);
+  background: var(--mantine-primary-color-light);
+}
+
+.reply {
+  align-self: stretch;
+}
+
+.replying {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+
+.tool {
+  align-self: flex-start;
+  min-width: 12rem;
+  max-width: 100%;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+}
+
+.thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-xs);
+}
+
+.thumb,
+.pending {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  overflow: hidden;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-default-hover);
+}
+
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.thumbBadge {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 2px;
+  border-radius: var(--mantine-radius-xs);
+  color: var(--mantine-color-white);
+  background: var(--mantine-color-dark-7);
+}
+
+.pending {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+/* The composer stays at the bottom of the view, above the home indicator and, while a touch
+   screen types in it, the keyboard. */
+.composer {
+  position: sticky;
+  bottom: calc(
+    max(var(--studio-floating-gap), var(--studio-safe-bottom)) + var(--chat-keyboard-inset, 0px)
+  );
+  z-index: var(--studio-z-dock);
+  padding-block-start: var(--mantine-spacing-xs);
+}
+
+.composerSurface {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+}
+
+.composerTools {
+  flex: 1;
+  justify-content: flex-end;
+}

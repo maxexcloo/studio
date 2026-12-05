@@ -22,12 +22,16 @@ import { DialogKeyboard } from "./ui/useKeyboard";
 import { useLastWhileClosing } from "./ui/useLastWhileClosing";
 import { usePhone } from "./ui/usePhone";
 import { workspaceModal } from "./ui/workspaceModal";
+const [ChatPage] = lazyLoaded(() =>
+  import("./features/chat/ChatPage").then((module) => module.ChatPage),
+);
 const [LibraryPage] = lazyLoaded(() =>
   import("./features/library/LibraryPage").then((module) => module.LibraryPage),
 );
 const noSections: Partial<Record<"library" | "settings", string>> = {};
 function Workspace() {
   const { appearance } = useAppearance();
+  const chat = usePlugin("chat");
   const dream = usePlugin("dream");
   const location = useLocation();
   const navigate = useNavigate();
@@ -68,6 +72,7 @@ function Workspace() {
     !overlay && Boolean(viewerPathId(location.pathname)),
   );
   if (mode.startsWith("/dream") && !dream) return <Navigate to="/images" replace />;
+  if (mode.startsWith("/chat") && !chat) return <Navigate to="/images" replace />;
   return (
     <AppShell
       // The installed app draws under the status bar, so the header grows by its inset.
@@ -87,6 +92,14 @@ function Workspace() {
           <Routes location={workspaceLocation}>
             <Route path="/images/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
             <Route path="/videos/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
+            <Route
+              path="/chat/:id?"
+              element={
+                <Suspense fallback={<LoadingState label="Loading Chat" view />}>
+                  <ChatPage />
+                </Suspense>
+              }
+            />
             <Route path="/compare/:id" element={<PortingState name="Comparisons" />} />
             {["/dream/:view?", "/dream/projects/:projectId"].map((path) => (
               <Route key={path} path={path} element={<PortingState name="Dream" />} />

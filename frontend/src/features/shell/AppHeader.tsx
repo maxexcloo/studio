@@ -29,6 +29,7 @@ import { StatusAction } from "./ServiceStatus";
 import classes from "./AppHeader.module.css";
 
 const modes = [
+  { to: "/chat", label: "Chat", icon: icons.chat },
   { to: "/dream", label: "Dream", icon: icons.dream },
   { to: "/images", label: "Images", icon: icons.image },
   { to: "/videos", label: "Videos", icon: icons.video },
@@ -44,6 +45,7 @@ function ModeSwitcher({ mode }: { mode: string }) {
   const browsingSets = view === "sets";
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const [selected, setSelected] = useState<HTMLElement | null>(null);
+  const chat = usePlugin("chat");
   const dream = usePlugin("dream");
   // Dream's results waiting for a verdict, counted on its tab; Dream's card events keep it current.
   const unseen =
@@ -72,7 +74,7 @@ function ModeSwitcher({ mode }: { mode: string }) {
     >
       <FloatingIndicator target={selected} parent={root} className={classes.indicator} />
       {modes
-        .filter((item) => item.to !== "/dream" || dream)
+        .filter((item) => (item.to !== "/dream" || dream) && (item.to !== "/chat" || chat))
         .map((item) => {
           const kind = galleryKind(item.to);
           const active = mode.startsWith(item.to) || (comparing && kind === "image");
