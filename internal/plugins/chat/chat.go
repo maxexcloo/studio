@@ -119,9 +119,8 @@ func respond(w http.ResponseWriter, err error) bool {
 	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.Is(err, queue.ErrAdapterAccess):
 		plugin.Problem(w, 403, err.Error())
 	default:
-		var e *radiance.HTTPError
-		if errors.As(err, &e) {
-			plugin.Problem(w, 502, "Radiance could not complete the request")
+		if errors.As(err, new(*radiance.HTTPError)) {
+			plugin.Upstream(w, err)
 		} else {
 			plugin.Internal(w, err)
 		}

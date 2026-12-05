@@ -37,7 +37,7 @@ func (l library) adapterInfo(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 	raw, err := l.Radiance.LoRAs(ctx, model)
 	if err != nil {
-		upstream(w, err)
+		plugin.Upstream(w, err)
 		return
 	}
 	var list struct {
@@ -76,7 +76,7 @@ func (l library) changeAdapter(w http.ResponseWriter, r *http.Request, a store.A
 	ctx := r.Context()
 	result, err := l.Radiance.SetAdapter(ctx, form.ID, path, r.Method == http.MethodPost)
 	if err != nil {
-		upstream(w, err)
+		plugin.Upstream(w, err)
 		return
 	}
 	if accounts, err := l.Store.AccessRecipients(ctx, 0, "*"); err == nil {
@@ -122,7 +122,7 @@ func (l library) previewAdapter(w http.ResponseWriter, r *http.Request, a store.
 	loras := []map[string]any{{"name": form.ID, "weight": weight}}
 	check, _ := json.Marshal(map[string]any{"model": form.Model, "loras": loras})
 	if _, err := l.Radiance.ValidateLoRAs(ctx, check); err != nil {
-		upstream(w, err)
+		plugin.Upstream(w, err)
 		return
 	}
 	data, _ := json.Marshal(map[string]any{"prompt": form.Prompt, "loras": loras, "n": 1})

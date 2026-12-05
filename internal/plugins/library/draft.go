@@ -33,7 +33,7 @@ func (l library) draftProfile(w http.ResponseWriter, r *http.Request, a store.Ac
 	}
 	models, err := l.Radiance.Catalogue(ctx, l.Store, a)
 	if err != nil {
-		upstream(w, err)
+		plugin.Upstream(w, err)
 		return
 	}
 	compatible := false

@@ -48,6 +48,9 @@ type HTTPError struct {
 }
 
 func (e *HTTPError) Error() string {
+	if e.Message == "" {
+		return fmt.Sprintf("Radiance returned HTTP %d", e.Status)
+	}
 	return fmt.Sprintf("Radiance returned HTTP %d: %s", e.Status, e.Message)
 }
 

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -17,7 +18,7 @@ import (
 func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	models, err := a.Radiance.Catalogue(r.Context(), a.DB, session.Account)
 	if err != nil {
-		problem(w, http.StatusBadGateway, "Could not load models from Radiance")
+		plugin.Upstream(w, err)
 		return
 	}
 	type entry struct {

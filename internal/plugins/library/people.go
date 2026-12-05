@@ -64,7 +64,7 @@ func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Acc
 	instruction := "Suggest up to five fictional character names inspired by the reference images. Return only a JSON array of short strings. Follow the request if provided and exclude names in avoid. Preferences: " + string(optionsPrompt)
 	answer, err := l.Radiance.Vision(ctx, l.visionModel, instruction, images)
 	if err != nil {
-		upstream(w, err)
+		plugin.Upstream(w, err)
 		return
 	}
 	var names []string

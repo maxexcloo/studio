@@ -19,7 +19,13 @@ type adapterCatalogue struct {
 }
 
 func (a *adapterCatalogue) list(w http.ResponseWriter, r *http.Request) {
-	if model := r.URL.Query().Get("model"); model != "" && model != ImageModel {
+	model := r.URL.Query().Get("model")
+	// Radiance lists a model's adapters only once it has loaded it, and refuses when the load fails.
+	if model == ColdModel {
+		problem(w, http.StatusServiceUnavailable, "model '"+model+"' could not be loaded")
+		return
+	}
+	if model != "" && model != ImageModel {
 		problem(w, http.StatusNotFound, "unknown image model")
 		return
 	}
