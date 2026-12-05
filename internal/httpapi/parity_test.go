@@ -17,6 +17,35 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+func TestUploadRejectsMoreThanSixteenFiles(t *testing.T) {
+	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	for i := range 17 {
+		part, err := form.CreateFormFile("files", fmt.Sprint(i, ".txt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		part.Write([]byte("not media"))
+	}
+	if err := form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest("POST", f.url+"/api/media/import", &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	res, err := f.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 413 {
+		t.Fatalf("17 files returned %d", res.StatusCode)
+	}
+}
+
 func TestGalleryParityUploadReviewAndExport(t *testing.T) {
 	fakeFFmpeg(t)
 	f := studio(t, t.TempDir(), "http://127.0.0.1:1")

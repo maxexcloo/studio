@@ -37,7 +37,7 @@ func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int6
 		return nil, false
 	}
 	results := []uploadResult{}
-	for len(results) < 16 {
+	for {
 		part, err := multi.NextPart()
 		if errors.Is(err, io.EOF) {
 			break
@@ -50,6 +50,10 @@ func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int6
 		if filename == "" {
 			part.Close()
 			continue
+		}
+		if len(results) == 16 {
+			problem(w, 413, "Send at most 16 files at once")
+			return nil, false
 		}
 		item, err := a.ingest(r, http.MaxBytesReader(w, part, media.MaxUpload), account, filename, "upload")
 		row := uploadResult{Name: filename}
