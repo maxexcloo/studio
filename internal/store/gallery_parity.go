@@ -108,7 +108,30 @@ type GalleryFacets struct {
 	Origins []FacetValue `json:"origins"`
 }
 
+// Facets keeps each result until the account's media revision moves. Reading the revision first
+// means a kept result is never older than it. Collections and comparisons change apart from
+// media, so facets filtered by them are always read afresh.
 func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter) (GalleryFacets, error) {
+	var revision int64
+	if err := s.read.QueryRowContext(ctx, "SELECT coalesce(max(revision), 0) FROM media_revisions WHERE account_id = ?", account).Scan(&revision); err != nil {
+		return GalleryFacets{}, err
+	}
+	key, _ := json.Marshal(struct {
+		Account int64
+		Filter  GalleryFilter
+	}{account, filter})
+	keep := filter.Collection == "" && filter.Comparison == ""
+	if hit, ok := s.facets.get(string(key)); ok && keep && hit.revision == revision {
+		return hit.value, nil
+	}
+	out, err := s.readFacets(ctx, account, filter)
+	if err == nil && keep {
+		s.facets.put(string(key), revised[GalleryFacets]{revision, out})
+	}
+	return out, err
+}
+
+func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFilter) (GalleryFacets, error) {
 	where, args := galleryWhere(account, filter)
 	kept := "WITH kept AS (SELECT id, model, width, height, origin FROM media WHERE " + strings.Join(where, " AND ") + ") "
 	sizes := "CASE WHEN width <= 0 OR height <= 0 THEN ''"
