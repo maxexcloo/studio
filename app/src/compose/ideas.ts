@@ -1,5 +1,6 @@
 // Characters, ideas and inspiration for the prompt. Characters are the account's Library people:
-// choosing one writes their name into the prompt and adds their reference images. Ideas (the
+// choosing one, or completing an @ while typing, writes @Name into the prompt, which Studio turns
+// into the person's description and references when the run starts. Ideas (the
 // assistant's "ideas" action) and Inspiration (Taste's proposals from the account's ratings) come
 // back as a few prompts, which the Ideas chip offers until one is chosen or they are dismissed.
 import { useMutation } from "@tanstack/react-query";
@@ -8,7 +9,7 @@ import { api } from "studio-web";
 import { useAccess } from "@/data/compose";
 import { useAllEntries } from "@/data/library";
 import { type Profile, useChatModel } from "@/data/models";
-import { addReference, type Compose, setPrompt } from "@/state/compose";
+import { type Compose, setPrompt } from "@/state/compose";
 import { createStore } from "@/state/store";
 import { notify } from "@/ui/feedback";
 import type { Action } from "@/ui/types";
@@ -46,22 +47,42 @@ export function usePeople(): Person[] {
   });
 }
 
-/** Writes the name into the prompt and adds the person's references the model has room for. */
-function insertPerson(state: Compose, profile: Profile, person: Person) {
-  const prompt = state.prompt.trim();
-  if (!prompt.includes(person.name)) setPrompt(prompt ? `${prompt} ${person.name}` : person.name);
-  for (const id of person.referenceIds) addReference(id, profile.references);
-}
+const mention = (person: Person) => `@${person.name}`;
+const mentioned = (prompt: string, person: Person) =>
+  prompt.toLowerCase().includes(mention(person).toLowerCase());
 
-export const characterActions = (state: Compose, profile: Profile, people: Person[]): Action[] =>
+export const characterActions = (state: Compose, people: Person[]): Action[] =>
   people.map((person) => ({
     detail: person.description || undefined,
     icon: "person",
     key: person.id,
-    onPress: () => insertPerson(state, profile, person),
-    selected: state.prompt.includes(person.name),
+    onPress: () => {
+      const prompt = state.prompt.trim();
+      if (!mentioned(prompt, person))
+        setPrompt(prompt ? `${prompt} ${mention(person)}` : mention(person));
+    },
+    selected: mentioned(state.prompt, person),
     title: person.name,
   }));
+
+/** While the prompt ends in "@" and the start of a name, the people it could mean. */
+export function mentionSuggestions(prompt: string, people: Person[]): Action[] {
+  const typed = /(?:^|\s)@([\p{L}\p{N}_ ]{0,40})$/u.exec(prompt);
+  if (!typed) return [];
+  const start = typed[1]!.toLowerCase();
+  return people
+    .filter(
+      (person) =>
+        person.name.toLowerCase().startsWith(start) && person.name.toLowerCase() !== start,
+    )
+    .slice(0, 6)
+    .map((person) => ({
+      key: `mention-${person.id}`,
+      onPress: () =>
+        setPrompt(`${prompt.slice(0, prompt.length - typed[1]!.length - 1)}${mention(person)} `),
+      title: mention(person),
+    }));
+}
 
 /** The wand's Ideas and Inspire Me, which fill the Ideas chip. */
 export function useIdeaTools(state: Compose, profile: Profile | undefined): Action[] {

@@ -40,7 +40,14 @@ import {
   sizeActions,
   sizeChipLabel,
 } from "./chips";
-import { characterActions, ideaActions, useIdeaTools, usePeople, useSuggestions } from "./ideas";
+import {
+  characterActions,
+  ideaActions,
+  mentionSuggestions,
+  useIdeaTools,
+  usePeople,
+  useSuggestions,
+} from "./ideas";
 import { loraActions } from "./loras";
 import { composerSections } from "./options";
 
@@ -102,7 +109,7 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
       )}
       {people.length > 0 && (
         <Menu
-          actions={characterActions(state, profile, people)}
+          actions={characterActions(state, people)}
           icon="person"
           label="Characters"
           variant="chip"
@@ -200,6 +207,7 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
       onClear={clearPrompt}
       onSubmit={send}
       placeholder="Prompt…"
+      suggestions={mentionSuggestions(state.prompt, people)}
       submitLabel={`Generate ${state.kind === "video" ? "Video" : "Image"}${runs === 1 ? "" : "s"}`}
       tools={tools.length ? { actions: tools, icon: "ai", label: "AI for Prompt" } : undefined}
       value={state.prompt}
