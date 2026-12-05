@@ -63,7 +63,15 @@ export function Spaces({ spaces: all }: SpacesProps) {
     watchDrag: (_, event) => (event as PointerEvent).pointerType === "touch",
   });
   useEffect(() => {
-    if (embla && embla.selectedScrollSnap() !== index) embla.scrollTo(index);
+    if (!embla) return;
+    if (embla.selectedScrollSnap() !== index) embla.scrollTo(index);
+    // A pushed page hides the pager, which Embla re-measures at zero width and resets to the first
+    // slide; once it is shown again, jump back to the selected space.
+    const restore = () => {
+      if (embla.selectedScrollSnap() !== index) embla.scrollTo(index, true);
+    };
+    embla.on("reInit", restore);
+    return () => void embla.off("reInit", restore);
   }, [embla, index]);
   useEffect(() => {
     const select = () => {
