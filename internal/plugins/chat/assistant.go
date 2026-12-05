@@ -223,17 +223,6 @@ func (s *service) assistant(w http.ResponseWriter, r *http.Request, a store.Acco
 	}
 }
 
-func (s *service) assistantTool(action string) func(context.Context, store.Account, json.RawMessage) (any, error) {
-	return func(ctx context.Context, a store.Account, body json.RawMessage) (any, error) {
-		var form assistantInput
-		if json.Unmarshal(body, &form) != nil {
-			return nil, plugin.ErrToolArguments
-		}
-		form.Action = action
-		return s.assist(ctx, a, form)
-	}
-}
-
 // style finds a built-in style, or a Library one when Library is enabled.
 func (s *service) style(ctx context.Context, a store.Account, kind, id string) (library.Style, error) {
 	db := s.Store

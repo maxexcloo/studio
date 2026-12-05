@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"net/http"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -49,12 +50,11 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			"media.created": wake, "media.updated": wake, "media.restored": wake,
 			"media.verdict": wake, "taste.changed": wake, "dream.card": s.dreamChanged, "legacy.imported": wake,
 		},
-		Tools: map[string]plugin.Tool{"explain_taste": {
-			Description: "Explain the Studio preferences learnt from your ratings.",
-			InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`),
-			Call: func(ctx context.Context, a store.Account, _ json.RawMessage) (any, error) {
-				return s.explanation(ctx, a.ID)
-			},
+		Tools: map[string]plugin.Tool{"taste": {
+			Title: "Taste", Mutates: true, Destructive: true,
+			Description: "Explain what Studio has learnt from the user's ratings, refresh it, or reset what it learnt when the user asks.",
+			InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"action":{"enum":["explain","refresh","reset"]}},"required":["action"]}`),
+			Call:        s.tasteTool,
 		}},
 		Migrations: migrations,
 		Events:     []string{"changed", "vectors", "refreshing"},
@@ -88,4 +88,22 @@ func (s *service) dreamChanged(_ int64, value any) {
 	if payload, ok := value.(map[string]any); ok && payload["tasteChanged"] == true {
 		s.signal()
 	}
+}
+
+func (s *service) tasteTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		Action string `json:"action"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	switch args.Action {
+	case "explain":
+		return s.explanation(ctx, a.ID)
+	case "refresh":
+		return plugin.Invoke(ctx, s.refresh, a, http.MethodPost, "/", nil, nil)
+	case "reset":
+		return plugin.Invoke(ctx, s.reset, a, http.MethodDelete, "/", nil, nil)
+	}
+	return nil, plugin.ToolError{Message: "Choose explain, refresh or reset"}
 }

@@ -2,75 +2,106 @@ package dream
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
+	"net/http"
+	"strconv"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// The tools run Dream's own routes, so a chat and the app share every check.
 func (s *service) tools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
-		"list_dream_projects": {
-			Description: "List your Studio Dream projects and briefs.",
-			InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"archived":{"type":"boolean"}}}`),
-			Call:        s.projectListTool,
-		},
-		"save_dream_project": {
-			Description: "Create or edit a Studio Dream project brief.",
-			InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1},"version":{"type":"integer","minimum":1},"name":{"type":"string"},"brief":{"type":"object","additionalProperties":false,"properties":{"description":{"type":"string"},"styles":{"type":"string"},"avoid":{"type":"string"}},"required":["description"]},"enabled":{"type":"boolean"}},"required":["name","brief","enabled"]}`),
-			Mutates:     true,
-			Call:        s.projectSaveTool,
-		},
-		"list_dream_cards": {
-			Description: "List the active cards in your Studio Dream deck.",
-			InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"kind":{"enum":["image","video"]},"after":{"type":"integer","minimum":0}}}`),
-			Call:        s.cardListTool,
-		},
+		"dream": {Title: "Dream", Mutates: true, Call: s.dreamTool, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
+"action":{"enum":["status","cards","keep","love","pass","tie","neither","winner","rate","undo","notes","pause","resume","inbox","accept","dismiss"]},
+"kind":{"enum":["image","video"],"description":"cards: only this kind."},
+"card":{"type":"integer","description":"The card to judge, undo or annotate."},
+"winner":{"type":"integer","description":"winner: the preferred media id of a pair."},
+"ratings":{"type":"object","additionalProperties":{"type":"number","minimum":-1,"maximum":1},"description":"rate: media id to a score from -1 to 1, for a set."},
+"notes":{"type":"string"},
+"proposal":{"type":"integer","description":"accept or dismiss: the Inbox suggestion."}},"required":["action"]}`),
+			Description: "Use the user's Dream deck: read status and cards, keep, love or pass a card, pick a pair's winner or rate a set, undo, write notes, pause or resume Dream, and accept or dismiss Inbox suggestions."},
+		"dream_project": {Title: "Dream Project", Mutates: true, Call: s.projectTool, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
+"action":{"enum":["list","get","results","create","update","undo","delete"]},
+"id":{"type":"integer"},
+"version":{"type":"integer","minimum":1,"description":"update: the version you read."},
+"name":{"type":"string"},
+"brief":{"type":"object","additionalProperties":false,"properties":{"description":{"type":"string"},"styles":{"type":"string"},"avoid":{"type":"string"}},"required":["description"]},
+"enabled":{"type":"boolean"},
+"archived":{"type":"boolean","description":"list: archived projects."}},"required":["action"]}`),
+			Description: "List, read, create, edit, undo or delete the user's Dream projects and their briefs, or read a project's results."},
 	}
 }
 
-func (s *service) projectListTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	if !a.Access.Features["dream"] {
-		return nil, store.ErrForbidden
+func (s *service) dreamTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		Action   string            `json:"action"`
+		Kind     string            `json:"kind"`
+		Card     int64             `json:"card"`
+		Winner   int64             `json:"winner"`
+		Ratings  map[int64]float64 `json:"ratings"`
+		Notes    string            `json:"notes"`
+		Proposal int64             `json:"proposal"`
 	}
-	var input struct{ Archived bool }
-	if json.Unmarshal(raw, &input) != nil {
-		return nil, plugin.ErrToolArguments
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
 	}
-	return s.listProjects(ctx, a.ID, input.Archived)
+	card := map[string]string{"id": strconv.FormatInt(args.Card, 10)}
+	call := func(handler func(http.ResponseWriter, *http.Request, store.Account), method, path string, values map[string]string, body any) (any, error) {
+		return plugin.Invoke(ctx, s.access(handler), a, method, path, values, body)
+	}
+	switch args.Action {
+	case "status":
+		return call(s.state, http.MethodGet, "/", nil, nil)
+	case "cards":
+		return call(s.cards, http.MethodGet, "/?kind="+args.Kind, nil, nil)
+	case "keep", "love", "pass", "tie", "neither", "winner", "rate":
+		return call(s.verdict, http.MethodPut, "/", card, feedback{Action: args.Action, WinnerID: args.Winner, Ratings: args.Ratings})
+	case "undo":
+		return call(s.undo, http.MethodDelete, "/", card, nil)
+	case "notes":
+		return call(s.notes, http.MethodPut, "/", card, map[string]string{"text": args.Notes})
+	case "pause", "resume":
+		return call(s.pause, http.MethodPost, "/"+args.Action, nil, nil)
+	case "inbox":
+		return call(s.inbox, http.MethodGet, "/", nil, nil)
+	case "accept", "dismiss":
+		return call(s.decideProposal, http.MethodPut, "/", map[string]string{"id": strconv.FormatInt(args.Proposal, 10)},
+			map[string]string{"action": args.Action})
+	}
+	return nil, plugin.ToolError{Message: "Unknown action " + args.Action}
 }
 
-func (s *service) projectSaveTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	if !a.Access.Features["dream"] {
-		return nil, store.ErrForbidden
-	}
-	var input struct {
+func (s *service) projectTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
 		projectInput
-		ID int64
+		Action   string `json:"action"`
+		ID       int64  `json:"id"`
+		Archived bool   `json:"archived"`
 	}
-	if json.Unmarshal(raw, &input) != nil || input.ID < 0 {
-		return nil, plugin.ErrToolArguments
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
 	}
-	return s.storeProject(ctx, a.ID, input.ID, input.projectInput, change{by: "chat"})
-}
-
-func (s *service) cardListTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	if !a.Access.Features["dream"] {
-		return nil, store.ErrForbidden
+	id := map[string]string{"id": strconv.FormatInt(args.ID, 10)}
+	call := func(handler func(http.ResponseWriter, *http.Request, store.Account), method, path string, values map[string]string, body any) (any, error) {
+		return plugin.Invoke(ctx, s.access(handler), a, method, path, values, body)
 	}
-	var input struct {
-		Kind  string
-		After int64
+	switch args.Action {
+	case "list":
+		return call(s.projects, http.MethodGet, "/?archived="+strconv.FormatBool(args.Archived), nil, nil)
+	case "get":
+		return call(s.project, http.MethodGet, "/", id, nil)
+	case "results":
+		return call(s.projectResults, http.MethodGet, "/", id, nil)
+	case "create":
+		return call(s.createProject, http.MethodPost, "/", nil, args.projectInput)
+	case "update":
+		return call(s.editProject, http.MethodPut, "/", id, args.projectInput)
+	case "undo":
+		return call(s.undoProject, http.MethodPost, "/", id, nil)
+	case "delete":
+		return call(s.archiveProject, http.MethodDelete, "/", id, nil)
 	}
-	if json.Unmarshal(raw, &input) != nil || input.Kind != "" && input.Kind != "image" && input.Kind != "video" || input.After < 0 {
-		return nil, plugin.ErrToolArguments
-	}
-	var cards []card
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		var err error
-		cards, err = readCards(ctx, tx, a.ID, "active", input.Kind, 0, input.After, 20)
-		return err
-	})
-	return cards, err
+	return nil, plugin.ToolError{Message: "Unknown action " + args.Action}
 }
