@@ -1,6 +1,6 @@
 import { Alert, Anchor, Button, Group, Stack, Text, Title } from "@mantine/core";
 import { type UseQueryResult, useMutation, useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useNavigate } from "react-router";
 import { api } from "studio-web";
 import { type RedditPost as Post, redditQueries } from "studio-web/reddit";
@@ -10,7 +10,6 @@ import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
-import { useFlash } from "../../ui/useFlash";
 import { galleryPath } from "../gallery/viewerLink";
 import { useRecreate } from "../generation/useRecreate";
 import type { RedditPage } from "./pages";
@@ -25,7 +24,7 @@ import classes from "../gallery/Browser.module.css";
 export function useRedditPostActions(post?: Post) {
   const navigate = useNavigate();
   const { recreate, confirm } = useRecreate();
-  const [imported, flash] = useFlash<string>();
+  const [imported, setImported] = useState<string>();
   const media = post?.media ?? [];
   const upload = useMutation({
     meta: { inlineError: true },
@@ -47,7 +46,7 @@ export function useRedditPostActions(post?: Post) {
           `${plural(media.length - failed.length, "item")} added to Uploads. Item ${failed[0]}`,
         );
     },
-    onSuccess: (_, id) => flash(id),
+    onSuccess: (_, id) => setImported(id),
   });
   const describe = useMutation({
     meta: { inlineError: true },

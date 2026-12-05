@@ -156,7 +156,10 @@ export function CivitaiModel({
             ["Likes", model.stats && count.format(model.stats.thumbsUpCount)],
             ["Mature", model.nsfw ? "Yes" : undefined],
             ["Rating", model.stats?.ratingCount ? rating.format(model.stats.rating) : undefined],
-            ["Ratings", model.stats && count.format(model.stats.ratingCount)],
+            [
+              "Ratings",
+              model.stats?.ratingCount ? count.format(model.stats.ratingCount) : undefined,
+            ],
             ["Type", model.type],
           ]}
         />
