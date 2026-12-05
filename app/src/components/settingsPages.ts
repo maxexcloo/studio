@@ -279,12 +279,11 @@ export function useSettingsPages(): Page[] {
             { id: "version", kind: "value", label: "Version", value: me?.version },
             { id: "licence", kind: "value", label: "Licence", value: "AGPL-3.0" },
             {
-              description:
-                "Studio began as a fork of HEISS UI and uses code from J-AI Studio and MantineHub, each under the MIT licence.",
+              description: "Studio's theme is adapted from MantineHub, under the MIT licence.",
               id: "credits",
               kind: "value",
               label: "Credits",
-              value: "HEISS UI, J-AI Studio, MantineHub",
+              value: "MantineHub",
             },
           ],
           id: "about",
