@@ -1,6 +1,6 @@
 // One account event stream over fetch, so every reconnect sends Last-Event-ID and the server
 // replays what was missed. The stream closes while the app is hidden or offline (Studio then
-// delivers Web Push instead) and reopens at once when it returns; failures back off
+// delivers Push instead) and reopens at once when it returns; failures back off
 // exponentially with jitter, one timer at a time.
 import type { StudioEvent } from "../api/types.gen.ts";
 import { createParser } from "./parse.ts";

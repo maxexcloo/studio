@@ -17,6 +17,11 @@ import { submitMutation } from "../src/cache/mutations.ts";
 import { keys, queries } from "../src/cache/queries.ts";
 import { createQueryClient, startSync, type Sync } from "../src/sync.ts";
 
+// Node has no page to hide or take offline.
+vi.mock("../src/platform/lifecycle.web.ts", () => ({
+  lifecycle: { online: () => true, subscribe: () => () => {}, visible: () => true },
+}));
+
 const binary = process.env.STUDIO_BINARY;
 if (!binary) throw new Error("STUDIO_BINARY is required");
 
@@ -110,12 +115,7 @@ afterAll(async () => {
 
 test("a submitted job's events reach the cache", { timeout: 30_000 }, async () => {
   const client = createQueryClient();
-  const always = { online: () => true, subscribe: () => () => {}, visible: () => true };
-  const sync: Sync = startSync(client, {
-    fetch: (input, init) => realFetch(input, init),
-    lifecycle: always,
-    origin,
-  });
+  const sync: Sync = startSync(client);
   await vi.waitFor(() => expect(sync.stream.state().status).toBe("open"));
   await client.fetchInfiniteQuery(queries.jobs());
   await client.fetchInfiniteQuery(queries.media({}));

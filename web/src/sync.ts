@@ -4,7 +4,9 @@ import { QueryClient } from "@tanstack/react-query";
 import { StudioError } from "./api/client.ts";
 import { applyEvent } from "./cache/events.ts";
 import { createBus } from "./events/bus.ts";
-import { openStream, type Lifecycle } from "./events/stream.ts";
+import { openStream } from "./events/stream.ts";
+import { origin, platformFetch } from "./platform/http";
+import { lifecycle } from "./platform/lifecycle";
 import { createRegistry, type Registry } from "./plugins/registry.ts";
 
 /** Events keep cached data current, so queries never refetch on a timer, focus or reconnect. */
@@ -24,9 +26,7 @@ export function createQueryClient() {
   });
 }
 
-export type SyncOptions = { fetch: typeof fetch; lifecycle: Lifecycle; origin: string };
-
-export function startSync(client: QueryClient, { fetch, lifecycle, origin }: SyncOptions) {
+export function startSync(client: QueryClient) {
   const bus = createBus();
   const listeners = new Set<() => void>();
   let registry = createRegistry([]);
@@ -34,7 +34,12 @@ export function startSync(client: QueryClient, { fetch, lifecycle, origin }: Syn
     applyEvent(client, event);
     registry.handle(client, event);
   });
-  const stream = openStream({ fetch, lifecycle, receive: bus.emit, url: `${origin}/api/events` });
+  const stream = openStream({
+    fetch: platformFetch,
+    lifecycle,
+    receive: bus.emit,
+    url: `${origin}/api/events`,
+  });
   return {
     bus,
     close: stream.close,

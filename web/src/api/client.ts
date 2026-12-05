@@ -1,5 +1,6 @@
 // A typed fetch client over the generated contract. Route keys are "METHOD /path" strings,
 // so a call names its route exactly as types.gen.ts does and nothing is generated at runtime.
+import { origin, platformFetch } from "../platform/http";
 import type { StudioProblem, StudioRoute, StudioRoutes } from "./types.gen.ts";
 
 type Spec<R extends StudioRoute> = StudioRoutes[R];
@@ -120,4 +121,4 @@ export function createClient(fetcher: typeof fetch, origin: string) {
 
 export type StudioClient = ReturnType<typeof createClient>;
 
-export const api = createClient((input, init) => fetch(input, init), "");
+export const api = createClient(platformFetch, origin);

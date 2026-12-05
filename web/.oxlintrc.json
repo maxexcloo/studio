@@ -49,6 +49,62 @@
   },
   "overrides": [
     {
+      "files": ["src/**"],
+      "rules": {
+        "eslint/no-restricted-globals": [
+          "error",
+          {
+            "name": "setInterval",
+            "message": "No polling: react to events or schedule one-shot work."
+          },
+          {
+            "name": "document",
+            "message": "Browser-only: use a .web.ts platform file or src/pwa."
+          },
+          {
+            "name": "localStorage",
+            "message": "Browser-only: use a .web.ts platform file or src/pwa."
+          },
+          {
+            "name": "location",
+            "message": "Browser-only: use a .web.ts platform file or src/pwa."
+          },
+          {
+            "name": "matchMedia",
+            "message": "Browser-only: use a .web.ts platform file or src/pwa."
+          },
+          {
+            "name": "navigator",
+            "message": "Browser-only: use a .web.ts platform file or src/pwa."
+          },
+          {
+            "name": "self",
+            "message": "Browser-only: use a .web.ts platform file or src/pwa."
+          },
+          {
+            "name": "sessionStorage",
+            "message": "Browser-only: use a .web.ts platform file or src/pwa."
+          },
+          {
+            "name": "window",
+            "message": "Browser-only: use a .web.ts platform file or src/pwa."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/**/*.web.ts", "src/**/*.web.tsx", "src/main.tsx", "src/pwa/**"],
+      "rules": {
+        "eslint/no-restricted-globals": [
+          "error",
+          {
+            "name": "setInterval",
+            "message": "No polling: react to events or schedule one-shot work."
+          }
+        ]
+      }
+    },
+    {
       "files": ["src/api/types.gen.ts"],
       "rules": {
         "eslint/max-lines": "off"

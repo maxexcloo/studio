@@ -3,6 +3,7 @@
     "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "jsx": "react-jsx",
+    "moduleSuffixes": [".web", ""],
     "lib": ["DOM", "DOM.Iterable", "ES2024", "WebWorker"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
@@ -15,5 +16,6 @@
     "target": "ES2023",
     "types": ["node", "vite/client"]
   },
-  "include": ["scripts", "src", "test", "vite.config.ts"]
+  "include": ["scripts", "src", "test", "vite.config.ts"],
+  "exclude": ["src/**/*.native.ts", "src/**/*.native.test.ts"]
 }
