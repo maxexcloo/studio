@@ -1,11 +1,15 @@
 package dream
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"math"
+	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -98,30 +102,8 @@ func TestRuleProposals(t *testing.T) {
 	var proposals []proposal
 	var err error
 	err = db.Write(ctx, func(tx *sql.Tx) error {
-		now := time.Now().UnixMilli()
-		var project int64
-		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_projects(account_id,name,description,styles,avoid,enabled)
-			VALUES (?,'Reef','a moonlit reef','','boats',1) RETURNING id`, a.ID).Scan(&project); err != nil {
+		if err := seedReef(ctx, tx, a.ID, issueLeast); err != nil {
 			return err
-		}
-		for i := range judgedLeast {
-			var media, card int64
-			review, note := "pending", ""
-			if i < issueLeast {
-				review, note = "reported", "Hands are wrong"
-			}
-			if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at,review,review_note)
-				VALUES (?,'image','x',1,1,0,'image/png','reef','m','{}','',?,?,?) RETURNING id`, a.ID, now, review, note).Scan(&media); err != nil {
-				return err
-			}
-			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,decided_at,project_id)
-				VALUES (?,'single','image','decided','reef','x',?,?,?) RETURNING id`, a.ID, now, now, project).Scan(&card); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO dream_members(card_id,media_id,choice) VALUES (?,?,?)`, card, media,
-				map[bool]string{true: "keep", false: "pass"}[i == 0]); err != nil {
-				return err
-			}
 		}
 		proposals, err = ruleProposals(ctx, tx, a.ID)
 		return err
@@ -256,6 +238,130 @@ func TestTurnShares(t *testing.T) {
 	}
 	if total := shares[1] + shares[2] + shares[3]; math.Abs(total-1) > 1e-9 {
 		t.Fatalf("shares should add up to every project turn: %v", total)
+	}
+}
+
+// seedReef adds a project that kept 1 of its last judgedLeast results, reported reports of them
+// for hands.
+func seedReef(ctx context.Context, tx *sql.Tx, account int64, reports int) error {
+	now := time.Now().UnixMilli()
+	var project int64
+	if err := tx.QueryRowContext(ctx, `INSERT INTO dream_projects(account_id,name,description,styles,avoid,enabled)
+		VALUES (?,'Reef','a moonlit reef','','boats',1) RETURNING id`, account).Scan(&project); err != nil {
+		return err
+	}
+	for i := range judgedLeast {
+		var media, card int64
+		review, note := "pending", ""
+		if i < reports {
+			review, note = "reported", "Hands are wrong"
+		}
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at,review,review_note)
+			VALUES (?,'image','x',1,1,0,'image/png','reef','m','{}','',?,?,?) RETURNING id`, account, now, review, note).Scan(&media); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,decided_at,project_id)
+			VALUES (?,'single','image','decided','reef','x',?,?,?) RETURNING id`, account, now, now, project).Scan(&card); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_members(card_id,media_id,choice) VALUES (?,?,?)`, card, media,
+			map[bool]string{true: "keep", false: "pass"}[i == 0]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func TestSuggestNow(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	var published []proposal
+	proposals, reviews := newScheduler(), newScheduler()
+	s := &service{Services: plugin.Services{Store: db, Publish: func(_ int64, event string, value any) error {
+		if p, ok := value.(proposal); ok && event == "proposal" {
+			published = append(published, p)
+		}
+		return nil
+	}}, proposals: &proposals, reviews: &reviews}
+	suggest := func() (int, string, []proposal) {
+		w := httptest.NewRecorder()
+		s.suggest(w, httptest.NewRequestWithContext(ctx, "POST", "/inbox/suggest", nil), a)
+		var reply struct{ Proposals []proposal }
+		if w.Code == 200 {
+			if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return w.Code, w.Body.String(), reply.Proposals
+	}
+	write := func(query string, args ...any) {
+		t.Helper()
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, query, args...)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error { return seedReef(ctx, tx, a.ID, 0) }); err != nil {
+		t.Fatal(err)
+	}
+
+	// The worker's batch holds the account, so Suggest Now waits for it rather than doubling it.
+	s.batching.Store(a.ID, struct{}{})
+	if code, body, _ := suggest(); code != 409 || !strings.Contains(body, "already making suggestions") {
+		t.Fatalf("Suggest Now during a batch should be refused: %d %s", code, body)
+	}
+	s.batching.Delete(a.ID)
+
+	code, body, made := suggest()
+	if code != 200 || len(made) != 1 || made[0].Title != "Pause Reef" {
+		t.Fatalf("Suggest Now should propose pausing Reef: %d %s", code, body)
+	}
+	if len(published) != 1 || published[0].ID != made[0].ID {
+		t.Fatalf("Suggest Now should publish what it made: %+v", published)
+	}
+	if _, busy := s.batching.Load(a.ID); busy {
+		t.Fatal("Suggest Now should release the account")
+	}
+	// The worker's next batch waits out the gap from Suggest Now's, and a running one makes it retry.
+	if err := s.proposalStep(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if at, ok := proposals.waiting[a.ID]; !ok || time.Until(at) < batchGap-time.Minute {
+		t.Fatalf("the worker should defer its batch after Suggest Now: %v", at)
+	}
+	s.batching.Store(a.ID, struct{}{})
+	if err := s.proposalStep(ctx, a.ID); !errors.Is(err, errRetry) {
+		t.Fatalf("the worker should retry while Suggest Now runs: %v", err)
+	}
+	s.batching.Delete(a.ID)
+
+	// A waiting or snoozed proposal isn't made again; nothing new answers an empty list.
+	if code, body, made := suggest(); code != 200 || made == nil || len(made) != 0 {
+		t.Fatalf("a pending proposal should not be suggested again: %d %s", code, body)
+	}
+	write(`UPDATE dream_proposals SET status='dismissed',decided_at=? WHERE id=?`, time.Now().UnixMilli(), made[0].ID)
+	if code, body, made := suggest(); code != 200 || len(made) != 0 {
+		t.Fatalf("a dismissed proposal should stay snoozed: %d %s", code, body)
+	}
+	if len(published) != 1 {
+		t.Fatalf("nothing new should be published: %+v", published)
+	}
+
+	insert := `INSERT INTO dream_proposals(account_id,body,created_at,kind,key,title,status) VALUES (?,'{}',?,'project',?,'x',?)`
+	for range pendingLimit {
+		write(insert, a.ID, 0, "", "pending")
+	}
+	if code, body, _ := suggest(); code != 409 || !strings.Contains(body, "already holds 12 proposals") {
+		t.Fatalf("a full Inbox should refuse Suggest Now: %d %s", code, body)
+	}
+	write(`DELETE FROM dream_proposals WHERE key=''`)
+	for i := range dailyLimit {
+		write(insert, a.ID, time.Now().UnixMilli(), "fixture:"+strconv.Itoa(i), "dismissed")
+	}
+	if code, body, _ := suggest(); code != 429 || !strings.Contains(body, "8 suggestions for today") {
+		t.Fatalf("the daily limit should refuse Suggest Now: %d %s", code, body)
 	}
 }
 

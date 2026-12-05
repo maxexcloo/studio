@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -69,6 +71,11 @@ func (s *service) proposalStartup(ctx context.Context) error {
 }
 
 func (s *service) proposalStep(ctx context.Context, account int64) error {
+	if _, busy := s.batching.LoadOrStore(account, struct{}{}); busy {
+		// Suggest Now is running this account's batch; retrying finds it fresh and defers.
+		return errRetry
+	}
+	defer s.batching.Delete(account)
 	var ran int64
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "SELECT coalesce((SELECT ran_at FROM dream_inbox_runs WHERE account_id=?),0)", account).Scan(&ran)
@@ -92,27 +99,73 @@ func (s *service) proposalStep(ctx context.Context, account int64) error {
 	if err != nil {
 		return err
 	}
+	_, err = s.proposeBatch(ctx, a)
+	return err
+}
+
+// suggest runs the account's proposal batch now, as Suggest Now does, within the Inbox's limits,
+// and answers the proposals it made.
+func (s *service) suggest(w http.ResponseWriter, r *http.Request, a store.Account) {
+	if _, busy := s.batching.LoadOrStore(a.ID, struct{}{}); busy {
+		plugin.Problem(w, http.StatusConflict, "Dream is already making suggestions")
+		return
+	}
+	defer s.batching.Delete(a.ID)
+	ctx := r.Context()
+	var pending, today int
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		var err error
+		pending, today, err = proposalCounts(ctx, tx, a.ID)
+		return err
+	})
+	if !replyError(w, err) {
+		return
+	}
+	if pending >= pendingLimit {
+		plugin.Problem(w, http.StatusConflict, fmt.Sprintf("The Inbox already holds %d proposals; accept or dismiss some first", pendingLimit))
+		return
+	}
+	if today >= dailyLimit {
+		plugin.Problem(w, http.StatusTooManyRequests, fmt.Sprintf("Dream made its %d suggestions for today", dailyLimit))
+		return
+	}
+	made, err := s.proposeBatch(ctx, a)
+	if replyError(w, err) {
+		plugin.JSON(w, http.StatusOK, map[string]any{"proposals": made})
+	}
+}
+
+// proposalCounts answers the account's pending proposals and those Dream made today.
+func proposalCounts(ctx context.Context, tx *sql.Tx, account int64) (pending, today int, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT count(CASE WHEN status='pending' THEN 1 END),count(CASE WHEN created_at>=? AND key!='' THEN 1 END)
+		FROM dream_proposals WHERE account_id=?`, time.Now().UTC().Truncate(24*time.Hour).UnixMilli(), account).Scan(&pending, &today)
+	return pending, today, err
+}
+
+// proposeBatch adds the proposals Dream finds that aren't snoozed or waiting, within the Inbox's
+// limits, and publishes each. Callers hold the account in batching.
+func (s *service) proposeBatch(ctx context.Context, a store.Account) ([]proposal, error) {
 	var drafted []proposal
 	if s.VisionModel != "" {
+		var err error
 		if drafted, err = s.drafts(ctx, a); err != nil {
 			// The text model's proposals wait for the next batch; the rule-based ones still run.
 			drafted = nil
 		}
 	}
-	var made []proposal
-	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+	made := []proposal{}
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_inbox_runs(account_id,ran_at) VALUES (?,?)
 			ON CONFLICT(account_id) DO UPDATE SET ran_at=excluded.ran_at,due_at=NULL`,
-			account, time.Now().UnixMilli()); err != nil {
+			a.ID, time.Now().UnixMilli()); err != nil {
 			return err
 		}
-		candidates, err := ruleProposals(ctx, tx, account)
+		candidates, err := ruleProposals(ctx, tx, a.ID)
 		if err != nil {
 			return err
 		}
-		var pending, today int
-		if err := tx.QueryRowContext(ctx, `SELECT count(CASE WHEN status='pending' THEN 1 END),count(CASE WHEN created_at>=? AND key!='' THEN 1 END)
-			FROM dream_proposals WHERE account_id=?`, time.Now().UTC().Truncate(24*time.Hour).UnixMilli(), account).Scan(&pending, &today); err != nil {
+		pending, today, err := proposalCounts(ctx, tx, a.ID)
+		if err != nil {
 			return err
 		}
 		for _, p := range append(candidates, drafted...) {
@@ -122,14 +175,14 @@ func (s *service) proposalStep(ctx context.Context, account int64) error {
 			if p.ProjectID != nil {
 				var waiting int
 				if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM dream_proposals WHERE account_id=? AND project_id=? AND status='pending'`,
-					account, *p.ProjectID).Scan(&waiting); err != nil {
+					a.ID, *p.ProjectID).Scan(&waiting); err != nil {
 					return err
 				}
 				if waiting >= perProject {
 					continue
 				}
 			}
-			stored, added, err := addProposal(ctx, tx, account, p)
+			stored, added, err := addProposal(ctx, tx, a.ID, p)
 			if err != nil {
 				return err
 			}
@@ -141,10 +194,13 @@ func (s *service) proposalStep(ctx context.Context, account int64) error {
 		}
 		return nil
 	})
-	for _, p := range made {
-		s.Publish(account, "proposal", p)
+	if err != nil {
+		return nil, err
 	}
-	return err
+	for _, p := range made {
+		s.Publish(a.ID, "proposal", p)
+	}
+	return made, nil
 }
 
 // ruleProposals are the proposals Dream makes from its own records: a project's pacing from its
