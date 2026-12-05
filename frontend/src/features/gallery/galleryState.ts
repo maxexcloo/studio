@@ -51,12 +51,17 @@ export const sortLabels = {
   oldest: "Oldest First",
   liked: "Liked First",
   disliked: "Disliked First",
+  random: "Random",
+  variety: "Variety",
 };
 export type Sort = keyof typeof sortLabels;
 export const sortGroups = [
   { newest: sortLabels.newest, oldest: sortLabels.oldest },
   { liked: sortLabels.liked, disliked: sortLabels.disliked },
+  { random: sortLabels.random, variety: sortLabels.variety },
 ];
+/** Random and Variety keep one order for the session, so paging and returning agree. */
+const shuffleSeed = String(Math.floor(Math.random() * 2 ** 31));
 
 export type Strictness = "close" | "loose" | "similar";
 
@@ -132,6 +137,7 @@ export function filterOf({
     filter.similar = transient.similar;
     filter.strictness = strictness;
   } else if (sort !== "newest") filter.sort = sort;
+  if (filter.sort === "random" || filter.sort === "variety") filter.seed = shuffleSeed;
   return filter;
 }
 
@@ -141,7 +147,14 @@ export const byDate = ({ sort, transient }: GalleryChoice) =>
 
 /** A list filter's summaries (facets, timeline) cover the same items in no order. */
 export function summaryFilter(filter: MediaFilter) {
-  const { similar: _similar, sort, strictness: _strictness, until: _until, ...rest } = filter;
+  const {
+    seed: _seed,
+    similar: _similar,
+    sort,
+    strictness: _strictness,
+    until: _until,
+    ...rest
+  } = filter;
   return sort === "oldest" ? { ...rest, sort } : rest;
 }
 
