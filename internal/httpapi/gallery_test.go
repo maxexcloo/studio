@@ -56,7 +56,7 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 		t.Fatalf("wrong search result: %+v", search)
 	}
 	sets := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets", "", nil, 200))
-	if len(sets.Items) != 2 || sets.Items[1].Members != 2 || !sets.Items[1].HasVideo {
+	if len(sets.Items) != 2 || sets.Items[1].Members != 2 || !sets.Items[1].HasVideo || sets.Items[0].Cover != ids[2] || sets.Items[1].Cover != ids[1] {
 		t.Fatalf("wrong gallery sets: %+v", sets)
 	}
 	first := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/sets/generation/media?sort=oldest&limit=1", "", nil, 200))

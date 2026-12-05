@@ -1989,7 +1989,7 @@ export type StoreGalleryDay = { "day": string; "items": number; };
 
 export type StoreGalleryFilterInput = { "collection"?: string; "favourite"?: boolean | null; "from"?: number | null; "hasVideo"?: boolean | null; "kind"?: string; "models"?: Array<string> | null; "q"?: string; "review"?: string; "set"?: string; "sort"?: string; "source"?: string; "trash"?: boolean; "until"?: number | null; "verdict"?: string; "viewed"?: boolean | null; };
 
-export type StoreGallerySet = { "hasVideo": boolean; "id": string; "latest": number; "members": number; };
+export type StoreGallerySet = { "cover"?: number; "hasVideo": boolean; "id": string; "latest": number; "members": number; };
 
 export type StoreGroup = { "allModels": boolean; "features": Record<string, boolean> | null; "id": string; "models": Array<string> | null; "name": string; };
 
