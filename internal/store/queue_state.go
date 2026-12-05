@@ -104,6 +104,11 @@ func (s *Store) Waiting(ctx context.Context, account int64) ([]Job, error) {
 	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND status='queued' ORDER BY queue_position,id`, account)
 }
 
+// ReleasableAll lists every account's queued jobs that no pause or hold keeps waiting, in dispatch order.
+func (s *Store) ReleasableAll(ctx context.Context) ([]Job, error) {
+	return s.jobs(ctx, jobColumns, `WHERE status='queued' AND NOT `+heldJob+` ORDER BY queue_position,id`)
+}
+
 // Releasable lists the account's queued jobs that no pause or hold keeps waiting, in dispatch order.
 func (s *Store) Releasable(ctx context.Context, account int64) ([]Job, error) {
 	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND status='queued' AND NOT `+heldJob+` ORDER BY queue_position,id`, account)
@@ -129,8 +134,35 @@ func (s *Store) MoveWaiting(ctx context.Context, account, id int64, position int
 		account_id=? AND id=? AND status='queued' RETURNING `+jobSummaryColumns, position, time.Now().UnixMilli(), account, id))
 }
 
+// JobRequest reads an unarchived job with its request.
 func (s *Store) JobRequest(ctx context.Context, account, id int64) (Job, error) {
-	return scanJob(s.read.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE account_id=? AND id=?`, account, id))
+	return scanJob(s.read.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE account_id=? AND id=? AND archived_at IS NULL`, account, id))
+}
+
+// ClaimRetry archives a failed or cancelled job for its retry, reporting false when another retry
+// already claimed it.
+func (s *Store) ClaimRetry(ctx context.Context, account, id int64) (bool, error) {
+	result, err := s.write.ExecContext(ctx, `UPDATE jobs SET archived_at=? WHERE id=? AND account_id=? AND archived_at IS NULL
+		AND status IN ('failed','cancelled')`, time.Now().UnixMilli(), id, account)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}
+
+// Unarchive returns a claimed job to the failed list when its retry could not be admitted.
+func (s *Store) Unarchive(ctx context.Context, account, id int64) error {
+	_, err := s.write.ExecContext(ctx, `UPDATE jobs SET archived_at=NULL WHERE id=? AND account_id=?`, id, account)
+	return err
+}
+
+// ClearGroupHold drops a group's pause once none of its jobs waits or runs, so a later retry into
+// the group doesn't inherit it.
+func (s *Store) ClearGroupHold(ctx context.Context, account, group int64) error {
+	_, err := s.write.ExecContext(ctx, `DELETE FROM queue_group_holds WHERE account_id=?1 AND group_id=?2 AND NOT EXISTS (
+		SELECT 1 FROM jobs WHERE account_id=?1 AND coalesce(group_id,id)=?2 AND status IN ('queued','running','cancelling'))`, account, group)
+	return err
 }
 
 // ArchiveFailed archives the account's failed jobs, or one group's when group is positive.
@@ -141,13 +173,6 @@ func (s *Store) ArchiveFailed(ctx context.Context, account, group int64) (int64,
 		return 0, err
 	}
 	return result.RowsAffected()
-}
-
-// ArchiveJob archives one finished failed or cancelled job.
-func (s *Store) ArchiveJob(ctx context.Context, account, id int64) error {
-	_, err := s.write.ExecContext(ctx, `UPDATE jobs SET archived_at=? WHERE account_id=? AND id=?
-		AND status IN ('failed','cancelled') AND archived_at IS NULL`, time.Now().UnixMilli(), account, id)
-	return err
 }
 
 // KindLoad is how many of an account's jobs of one kind wait or run.

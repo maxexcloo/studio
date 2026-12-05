@@ -14,40 +14,70 @@ var ErrJobState = errors.New("the job cannot be changed in its current state")
 
 var ErrLinkedJob = errors.New("this job belongs to a Dream card or comparison; run it again there")
 
-// held reads whether a committed job waits; a failed read releases it rather than strand it.
-func (q *Queue) held(ctx context.Context, job store.Job) bool {
+// dispatch starts a committed job unless a pause or hold keeps it waiting. When the hold can't be
+// read, the job stays queued: a later resume or release starts it.
+func (q *Queue) dispatch(ctx context.Context, job store.Job) {
 	held, err := q.db.JobHeld(ctx, job.AccountID, job.GroupID)
 	if err != nil {
-		slog.Error("read queue hold", "job", job.ID, "error", err)
+		slog.Error("read queue hold; the job stays queued", "job", job.ID, "error", err)
 	}
-	return held
+	if held || err != nil {
+		q.hub.Publish(job.AccountID, "job.queued", job)
+		return
+	}
+	q.launch(job, true)
 }
 
-func (q *Queue) dispatch(job store.Job, held bool) {
-	if held {
-		q.hub.Publish(job.AccountID, "job.queued", job)
-	} else {
-		q.launch(job, true)
+// releaseJobs starts waiting jobs in the order given. It takes q.creating only to start each job,
+// never while a provider takes it, and each job reaches its provider before the next starts, so
+// providers receive queue order.
+func (q *Queue) releaseJobs(ctx context.Context, jobs []store.Job) error {
+	for _, job := range jobs {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		q.creating.Lock()
+		current, err := q.db.JobRequest(ctx, job.AccountID, job.ID)
+		var held bool
+		if err == nil {
+			held, err = q.db.JobHeld(ctx, current.AccountID, current.GroupID)
+		}
+		var active *run
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+		case err != nil:
+			q.creating.Unlock()
+			return err
+		case !held && current.Status == "queued" && q.activeRun(job.ID) == nil && q.providers[current.Kind] != nil:
+			active = q.launch(current, false)
+		}
+		q.creating.Unlock()
+		if active == nil {
+			continue
+		}
+		select {
+		case <-active.submitted:
+		case <-active.done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
+	return nil
 }
 
 // release starts the account's waiting jobs that nothing holds, then publishes its queue state.
-// The caller holds q.creating. Each job reaches its provider before the next starts, so providers
-// receive queue order.
 func (q *Queue) release(ctx context.Context, account int64) (store.QueueState, error) {
 	waiting, err := q.db.Releasable(ctx, account)
+	if err == nil {
+		err = q.releaseJobs(ctx, waiting)
+	}
 	if err != nil {
 		return store.QueueState{}, err
 	}
-	for _, job := range waiting {
-		if q.activeRun(job.ID) == nil && q.providers[job.Kind] != nil {
-			active := q.launch(job, false)
-			select {
-			case <-active.submitted:
-			case <-active.done:
-			}
-		}
-	}
+	return q.publishState(ctx, account)
+}
+
+func (q *Queue) publishState(ctx context.Context, account int64) (store.QueueState, error) {
 	state, err := q.db.QueueState(ctx, account)
 	if err == nil {
 		q.hub.Publish(account, "queue.state", state)
@@ -57,8 +87,9 @@ func (q *Queue) release(ctx context.Context, account int64) (store.QueueState, e
 
 func (q *Queue) Pause(ctx context.Context, account int64, paused bool) (store.QueueState, error) {
 	q.creating.Lock()
-	defer q.creating.Unlock()
-	if err := q.db.SetQueuePaused(ctx, account, paused); err != nil {
+	err := q.db.SetQueuePaused(ctx, account, paused)
+	q.creating.Unlock()
+	if err != nil {
 		return store.QueueState{}, err
 	}
 	return q.release(ctx, account)
@@ -67,38 +98,52 @@ func (q *Queue) Pause(ctx context.Context, account int64, paused bool) (store.Qu
 // PauseGroup holds or releases the waiting jobs of one of the account's job groups.
 func (q *Queue) PauseGroup(ctx context.Context, account, group int64, paused bool) (store.QueueState, error) {
 	q.creating.Lock()
-	defer q.creating.Unlock()
-	if err := q.db.SetGroupPaused(ctx, account, group, paused); err != nil {
+	err := q.db.SetGroupPaused(ctx, account, group, paused)
+	q.creating.Unlock()
+	if err != nil {
 		return store.QueueState{}, err
 	}
 	return q.release(ctx, account)
 }
 
-// Hold sets an administrator's hold on every account's waiting work. Releasing it leaves accounts
-// and groups their owners paused still held.
+// Hold sets an administrator's hold on every account's waiting work. Lifting it starts every
+// account's releasable jobs in one queue order and leaves accounts and groups their owners paused
+// still held.
 func (q *Queue) Hold(ctx context.Context, held bool) error {
 	q.creating.Lock()
-	defer q.creating.Unlock()
-	if err := q.db.SetQueueHold(ctx, held); err != nil {
+	err := q.db.SetQueueHold(ctx, held)
+	q.creating.Unlock()
+	if err != nil {
 		return err
 	}
+	if !held {
+		waiting, err := q.db.ReleasableAll(ctx)
+		if err == nil {
+			err = q.releaseJobs(ctx, waiting)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	// Every account's Status button shows the hold, not only those with waiting work.
 	accounts, err := q.db.WaitingAccounts(ctx)
 	if err != nil {
 		return err
 	}
-	// Every account's Status button shows the hold, not only those with waiting work.
 	enabled, err := q.db.AccessRecipients(ctx, 0, "*")
 	if err != nil {
 		return err
 	}
 	for _, account := range slices.Compact(slices.Sorted(slices.Values(append(accounts, enabled...)))) {
-		if _, err := q.release(ctx, account); err != nil {
+		if _, err := q.publishState(ctx, account); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// Retry submits a fresh attempt of a failed or cancelled job and archives the original, which it
+// claims first so two retries never both run.
 func (q *Queue) Retry(ctx context.Context, a store.Account, id int64) (store.Job, error) {
 	old, err := q.db.JobRequest(ctx, a.ID, id)
 	if err != nil {
@@ -110,8 +155,26 @@ func (q *Queue) Retry(ctx context.Context, a store.Account, id int64) (store.Job
 	if !old.Retryable {
 		return old, ErrLinkedJob
 	}
-	return q.Admit(ctx, a, store.Job{Kind: old.Kind, Model: old.Model, Request: old.Request, ParentID: old.ParentID,
+	// A pause left on a group that has since finished doesn't hold its retry.
+	if err := q.db.ClearGroupHold(ctx, a.ID, old.GroupID); err != nil {
+		return old, err
+	}
+	claimed, err := q.db.ClaimRetry(ctx, a.ID, id)
+	if err != nil {
+		return old, err
+	}
+	if !claimed {
+		return old, ErrJobState
+	}
+	job, err := q.Admit(ctx, a, store.Job{Kind: old.Kind, Model: old.Model, Request: old.Request, ParentID: old.ParentID,
 		ResultSet: old.ResultSet, GroupID: old.GroupID})
+	if err != nil {
+		if undo := q.db.Unarchive(context.WithoutCancel(ctx), a.ID, id); undo != nil {
+			slog.Error("return a job to the failed list after its retry was refused", "job", id, "error", undo)
+		}
+		return old, err
+	}
+	return job, nil
 }
 
 // RetryOutcome is one job's fresh attempt or the reason it could not be retried.
@@ -130,9 +193,6 @@ func (q *Queue) RetryEach(ctx context.Context, a store.Account, ids []int64) ([]
 		job, err := q.Retry(ctx, a, id)
 		switch {
 		case err == nil:
-			if err := q.db.ArchiveJob(ctx, a.ID, id); err != nil {
-				return outcomes, err
-			}
 			outcome.Job = &job
 		case errors.Is(err, sql.ErrNoRows):
 			outcome.Error = "Job not found"
@@ -141,7 +201,8 @@ func (q *Queue) RetryEach(ctx context.Context, a store.Account, ids []int64) ([]
 			errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess):
 			outcome.Error = err.Error()
 		default:
-			return outcomes, err
+			slog.Error("retry job", "job", id, "error", err)
+			outcome.Error = "Studio could not retry this job"
 		}
 		outcomes = append(outcomes, outcome)
 	}

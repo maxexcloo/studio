@@ -168,3 +168,98 @@ func TestGroupsHoldAndRetryFailed(t *testing.T) {
 		t.Fatalf("want the lone failure and two retries, got %+v", failed)
 	}
 }
+
+func TestRetryClaimsOnceAndHoldsRelease(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := &recorder{}
+	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider})
+	t.Cleanup(func() {
+		cancel()
+		q.Wait()
+		db.Close()
+	})
+	first, err := db.Account(ctx, "first", "First")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := db.Account(ctx, "second", "Second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded := func(want ...string) {
+		t.Helper()
+		q.Wait()
+		provider.mu.Lock()
+		defer provider.mu.Unlock()
+		if !slices.Equal(provider.models, want) {
+			t.Fatalf("submitted %v, want %v", provider.models, want)
+		}
+	}
+
+	// Lifting the administrator's hold starts every account's work in one queue order.
+	if err := q.Hold(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	a, err := q.Admit(ctx, first, store.Job{Kind: "image", Model: "a", Request: []byte("{}")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := q.Admit(ctx, second, store.Job{Kind: "image", Model: "b", Request: []byte("{}")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Move(ctx, second.ID, b.ID, -1); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.Hold(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	recorded("b", "a")
+
+	// Concurrent retries of one failed job admit one fresh attempt.
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	retried := 0
+	for range 4 {
+		wg.Go(func() {
+			if _, err := q.Retry(ctx, first, a.ID); err == nil {
+				mu.Lock()
+				retried++
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+	if retried != 1 {
+		t.Fatalf("%d retries were admitted, want 1", retried)
+	}
+	recorded("b", "a", "a")
+
+	// A retry the queue refuses returns the original to the failed list.
+	refusing := queue.New(ctx, db, files, hub, map[string]queue.Provider{})
+	if _, err := refusing.Retry(ctx, second, b.ID); err == nil {
+		t.Fatal("a job without a provider was retried")
+	}
+	if failed, err := db.ListJobs(ctx, second.ID, 1<<62, 10, "failed"); err != nil || len(failed) != 1 || failed[0].ID != b.ID {
+		t.Fatalf("refused retry archived the original: %+v %v", failed, err)
+	}
+
+	// A pause left on a finished group doesn't hold its retry.
+	if _, err := q.PauseGroup(ctx, second.ID, b.GroupID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Retry(ctx, second, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	recorded("b", "a", "a", "b")
+}
