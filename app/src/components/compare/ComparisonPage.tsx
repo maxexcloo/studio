@@ -1,11 +1,11 @@
-// One comparison: its variants side by side or one under another, each with the gallery's
-// ratings and Winner, then Recreate in Composer and Compare Again. Split needs a compare-slider
-// primitive and is not offered yet.
+// One comparison: its variants side by side, one under another or, for two images, split over each
+// other, each with the gallery's ratings and Winner, then Recreate in Composer and Compare Again.
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { type Comparison, summaryOf, useCompareActions, useComparison } from "@/data/compare";
+import { filePath } from "@/data/media";
 import { Button } from "@/ui/Button";
 import { Caption } from "@/ui/Caption";
 import { Empty } from "@/ui/Empty";
@@ -15,13 +15,14 @@ import { useInsets } from "@/ui/insets";
 import { Loading } from "@/ui/Loading";
 import { Screen } from "@/ui/Screen";
 import { Segmented } from "@/ui/Segmented";
+import { SplitCompare } from "@/ui/SplitCompare";
 import { useWide } from "@/ui/useWide";
 
 import { useComparisonActions } from "./comparisonActions";
 import { useRecreate } from "./recreate";
 import { type VariantResult, VariantTile } from "./VariantTile";
 
-type Layout = "scroll" | "side";
+type Layout = "scroll" | "side" | "split";
 
 /** Each variant's results, or the variant alone while it has none. */
 const resultsOf = (comparison: Comparison): VariantResult[] =>
@@ -35,6 +36,8 @@ export default function ComparisonPage() {
   const id = Number(useLocalSearchParams<{ id: string }>().id);
   const insets = useInsets();
   const wide = useWide();
+  // The split stays square and fits the window's height under the header and layout switch.
+  const fit = Math.min(820, useWindowDimensions().height - 220);
   const comparison = useComparison(id);
   const { winner } = useCompareActions();
   const actionsOf = useComparisonActions();
@@ -69,6 +72,13 @@ export default function ComparisonPage() {
     setRecreating(true);
     void recreate(id).finally(() => setRecreating(false));
   };
+  // Split lays exactly two finished images over each other.
+  const pair = results.filter(
+    (result): result is Required<VariantResult> =>
+      result.mediaId !== undefined && !result.variant.kind.endsWith("video"),
+  );
+  const split = results.length === 2 && pair.length === 2 ? pair : undefined;
+  const shown = layout === "split" && !split ? "side" : layout;
   // Side by side fits every variant in a row on desktop and two a row on phones.
   const across = wide ? Math.min(results.length, 4) : 2;
 
@@ -90,27 +100,42 @@ export default function ComparisonPage() {
             options={[
               { label: "Side by Side", value: "side" },
               { label: "Scroll", value: "scroll" },
+              ...(split ? [{ label: "Split", value: "split" }] : []),
             ]}
-            value={layout}
+            value={shown}
           />
         </View>
-        <View style={layout === "side" ? styles.grid : styles.column}>
-          {results.map((result) => (
-            <View
-              key={`${result.variant.position}-${result.mediaId ?? "run"}`}
-              style={layout === "side" ? { width: `${100 / across}%` } : undefined}
-            >
-              <View style={layout === "side" ? styles.cell : undefined}>
-                <VariantTile
-                  onWinner={pick}
-                  result={result}
-                  shape={layout === "side" ? "square" : "natural"}
-                  winner={result.mediaId !== undefined && result.mediaId === data.winnerId}
-                />
+        {split && shown === "split" ? (
+          <SplitCompare
+            left={{
+              label: split[0].variant.label || split[0].variant.model,
+              src: filePath({ id: split[0].mediaId }),
+            }}
+            right={{
+              label: split[1].variant.label || split[1].variant.model,
+              src: filePath({ id: split[1].mediaId }),
+            }}
+            style={[styles.split, { maxWidth: fit }]}
+          />
+        ) : (
+          <View style={shown === "side" ? styles.grid : styles.column}>
+            {results.map((result) => (
+              <View
+                key={`${result.variant.position}-${result.mediaId ?? "run"}`}
+                style={shown === "side" ? { width: `${100 / across}%` } : undefined}
+              >
+                <View style={shown === "side" ? styles.cell : undefined}>
+                  <VariantTile
+                    onWinner={pick}
+                    result={result}
+                    shape={shown === "side" ? "square" : "natural"}
+                    winner={result.mediaId !== undefined && result.mediaId === data.winnerId}
+                  />
+                </View>
               </View>
-            </View>
-          ))}
-        </View>
+            ))}
+          </View>
+        )}
         {!archived && (
           <View style={styles.actions}>
             <Button
@@ -134,4 +159,5 @@ const styles = StyleSheet.create({
   column: { alignSelf: "center", gap: 16, maxWidth: 820, width: "100%" },
   grid: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: -4 },
   page: { alignSelf: "center", gap: 16, maxWidth: 1600, padding: 12, width: "100%" },
+  split: { alignSelf: "center", aspectRatio: 1, width: "100%" },
 });
