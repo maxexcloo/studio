@@ -30,12 +30,13 @@ func TestAPNSHTTP2Delivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := APNS{TeamID: "fixture-team", KeyID: "fixture-key", Topic: "example.studio",
-		Environment: "sandbox", Key: string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))}
+		Key: string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))}
 	now := time.Now().Truncate(time.Second)
 	var tokens []string
 	var lostAt int64
 	var responseStatus int
 	var responseReason string
+	host := "api.sandbox.push.apple.com"
 	type exchange struct {
 		expires int64
 		status  int
@@ -79,7 +80,7 @@ func TestAPNSHTTP2Delivery(t *testing.T) {
 	}
 	client := fake.Client()
 	send, err := apnsTransport(cfg, func(r *http.Request) (*http.Response, error) {
-		if r.URL.Host != "api.sandbox.push.apple.com" {
+		if r.URL.Host != host {
 			t.Errorf("wrong APNs environment: %s", r.URL.Host)
 		}
 		wire := strings.TrimPrefix(r.Header.Get("Authorization"), "bearer ")
@@ -101,7 +102,7 @@ func TestAPNSHTTP2Delivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	device := store.PushSubscription{PushDevice: store.PushDevice{SubscribedAt: now.UnixMilli()}, Endpoint: "aa01"}
+	device := store.PushSubscription{PushDevice: store.PushDevice{Environment: "sandbox", SubscribedAt: now.UnixMilli()}, Endpoint: "aa01"}
 	message := Notification{Title: "Ready", Body: "Your video is ready", URL: "/jobs/23", ThumbnailURL: "/api/media/44/thumb", Badge: 3}
 	deliver := func(want Result) {
 		t.Helper()
@@ -113,11 +114,14 @@ func TestAPNSHTTP2Delivery(t *testing.T) {
 		}
 	}
 	deliver(Result{Status: 200})
+	device.Environment, host = "production", "api.push.apple.com"
+	deliver(Result{Status: 200})
+	device.Environment, host = "sandbox", "api.sandbox.push.apple.com"
 	now = now.Add(30 * time.Minute)
 	deliver(Result{Status: 200})
 	now = now.Add(15 * time.Minute)
 	deliver(Result{Status: 200})
-	if tokens[0] != tokens[1] || tokens[1] == tokens[2] {
+	if tokens[0] != tokens[1] || tokens[1] != tokens[2] || tokens[2] == tokens[3] {
 		t.Fatal("the provider token was not reused and rotated")
 	}
 	responseStatus, responseReason = http.StatusGone, "Unregistered"
@@ -148,7 +152,7 @@ func TestAPNSRegistrationProtectsDeviceOwnershipAndRenewal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	record, err := (APNSSubscribeRequest{DeviceID: "first-phone", Label: "iPhone", Token: "AA01"}).Record()
+	record, err := (APNSSubscribeRequest{DeviceID: "first-phone", Label: "iPhone", Environment: "sandbox", Token: "AA01"}).Record()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +160,7 @@ func TestAPNSRegistrationProtectsDeviceOwnershipAndRenewal(t *testing.T) {
 		t.Fatal(err)
 	}
 	old, err := db.PushSubscriptions(ctx, owner.ID)
-	if err != nil || len(old) != 1 || old[0].Endpoint != "aa01" {
+	if err != nil || len(old) != 1 || old[0].Endpoint != "aa01" || old[0].Environment != "sandbox" {
 		t.Fatalf("APNs token was not saved in canonical form: %v", err)
 	}
 	if _, err := db.SavePushSubscription(ctx, owner.ID, record); err != nil {

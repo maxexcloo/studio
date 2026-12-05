@@ -2408,7 +2408,7 @@ export type LibraryStyle = { "actions"?: Array<string>; "description": string; "
 
 export type McpToken = { "createdAt": number; "id": string; "label": string; };
 
-export type PushAPNSSubscribeRequestInput = { "deviceId": string; "label": string; "token": string; };
+export type PushAPNSSubscribeRequestInput = { "deviceId": string; "environment": string; "label": string; "token": string; };
 
 export type PushBrowserKeysInput = { "auth": string; "p256dh": string; };
 
@@ -2486,7 +2486,7 @@ export type StorePreferencesInput = { "promptHistory"?: boolean | null; };
 
 export type StorePromptRecord = { "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; };
 
-export type StorePushDevice = { "id": string; "label": string; "provider": string; "subscribedAt": number; };
+export type StorePushDevice = { "environment"?: string; "id": string; "label": string; "provider": string; "subscribedAt": number; };
 
 export type StorePushPreferences = { "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
 

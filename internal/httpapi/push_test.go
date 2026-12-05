@@ -44,7 +44,7 @@ func TestPushDevicesAndSettingsAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The service never runs here, so nothing reaches Apple.
-	svc, err := push.New(dir, "http://localhost", &push.APNS{Environment: "sandbox", KeyID: "fixture-key", TeamID: "fixture-team",
+	svc, err := push.New(dir, "http://localhost", &push.APNS{KeyID: "fixture-key", TeamID: "fixture-team",
 		Topic: "example.studio", Key: string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))}, db, hub)
 	if err != nil {
 		t.Fatal(err)
@@ -79,17 +79,25 @@ func TestPushDevicesAndSettingsAPI(t *testing.T) {
 		t.Fatalf("unexpected device list: %+v", list)
 	}
 	const apns = "/api/push/apns"
-	request(t, f, "POST", apns, `{"deviceId":"native-phone","label":"iPhone","token":"ExponentPushToken[example]"}`, nil, 400).Body.Close()
+	request(t, f, "POST", apns, `{"deviceId":"native-phone","environment":"sandbox","label":"iPhone","token":"ExponentPushToken[example]"}`, nil, 400).Body.Close()
+	request(t, f, "POST", apns, `{"deviceId":"native-phone","label":"iPhone","token":"aa0123"}`, nil, 400).Body.Close()
+	request(t, f, "POST", apns, `{"deviceId":"native-phone","environment":"development","label":"iPhone","token":"aa0123"}`, nil, 400).Body.Close()
 	native := readJSON[store.PushDevice](t, request(t, f, "POST", apns,
-		`{"deviceId":"native-phone","label":"iPhone","token":"aa0123"}`, nil, 201))
-	if native.ID != "native-phone" || native.Provider != store.PushAPNS || first.Provider != store.PushWeb {
+		`{"deviceId":"native-phone","environment":"sandbox","label":"iPhone","token":"aa0123"}`, nil, 201))
+	if native.ID != "native-phone" || native.Provider != store.PushAPNS || native.Environment != "sandbox" || first.Provider != store.PushWeb {
 		t.Fatalf("unexpected registered devices: %+v %+v", first, native)
+	}
+	native = readJSON[store.PushDevice](t, request(t, f, "POST", apns,
+		`{"deviceId":"native-phone","environment":"production","label":"iPhone","token":"aa0123"}`, nil, 201))
+	if native.Environment != "production" {
+		t.Fatalf("re-registering did not update the environment: %+v", native)
 	}
 	res := request(t, f, "GET", "/api/push/subscriptions", "", nil, 200)
 	listBody, err := io.ReadAll(res.Body)
 	res.Body.Close()
 	if err != nil || !strings.Contains(string(listBody), `"apnsEnabled":true`) ||
-		!strings.Contains(string(listBody), `"provider":"apns"`) || strings.Contains(string(listBody), "aa0123") {
+		!strings.Contains(string(listBody), `"provider":"apns"`) ||
+		!strings.Contains(string(listBody), `"environment":"production"`) || strings.Contains(string(listBody), "aa0123") {
 		t.Fatalf("invalid public device listing: %s", listBody)
 	}
 	request(t, f, "DELETE", "/api/push/subscriptions/"+native.ID, "", nil, 204).Body.Close()

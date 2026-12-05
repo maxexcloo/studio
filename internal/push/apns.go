@@ -20,20 +20,18 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// APNS holds plain Apple Push settings; Environment is sandbox or production.
+// APNS holds plain Apple Push settings.
 type APNS struct {
-	Environment string
-	Key         string
-	KeyID       string
-	TeamID      string
-	Topic       string
+	Key    string
+	KeyID  string
+	TeamID string
+	Topic  string
 }
 
+// apnsHosts maps each environment an app build registers its token for to the APNs host that accepts it.
+var apnsHosts = map[string]string{"production": "https://api.push.apple.com", "sandbox": "https://api.sandbox.push.apple.com"}
+
 func apnsTransport(cfg APNS, do func(*http.Request) (*http.Response, error), clock func() time.Time) (Sender, error) {
-	host := "https://api.push.apple.com"
-	if cfg.Environment == "sandbox" {
-		host = "https://api.sandbox.push.apple.com"
-	}
 	key, err := apnsPrivateKey(cfg.Key)
 	if err != nil {
 		return nil, errors.New("push.apns: expected the key to be an Apple .p8 P-256 private key")
@@ -64,7 +62,7 @@ func apnsTransport(cfg APNS, do func(*http.Request) (*http.Response, error), clo
 		if err != nil {
 			return Result{}, err
 		}
-		req, err := http.NewRequestWithContext(ctx, "POST", host+"/3/device/"+sub.Endpoint, bytes.NewReader(body))
+		req, err := http.NewRequestWithContext(ctx, "POST", apnsHosts[sub.Environment]+"/3/device/"+sub.Endpoint, bytes.NewReader(body))
 		if err != nil {
 			return Result{}, err
 		}
@@ -95,8 +93,8 @@ func apnsTransport(cfg APNS, do func(*http.Request) (*http.Response, error), clo
 			// APNs reports when the token stopped being valid; a newer registration survives.
 			result.Expired = failure.Timestamp >= sub.SubscribedAt
 		case res.StatusCode == http.StatusBadRequest && (failure.Reason == "BadDeviceToken" || failure.Reason == "DeviceTokenNotForTopic"):
-			slog.Warn("APNs rejected a device token, so Studio is removing it; check push.apns.environment matches the app build",
-				"environment", cfg.Environment, "reason", failure.Reason)
+			slog.Warn("APNs rejected a device token, so Studio is removing it; check the app build registered the right environment",
+				"environment", sub.Environment, "reason", failure.Reason)
 			result.Expired = true
 		}
 		return result, nil

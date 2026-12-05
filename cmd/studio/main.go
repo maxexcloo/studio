@@ -103,7 +103,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	hub := events.New()
 	var apns *push.APNS
 	if c := cfg.Push.APNS; c != nil {
-		apns = &push.APNS{Environment: c.Environment, Key: c.Key, KeyID: c.KeyID, TeamID: c.TeamID, Topic: c.Topic}
+		apns = &push.APNS{Key: c.Key, KeyID: c.KeyID, TeamID: c.TeamID, Topic: c.Topic}
 	}
 	pushService, err := push.New(cfg.DataDir, cfg.Server.PublicURL, apns, db, hub)
 	if err != nil {

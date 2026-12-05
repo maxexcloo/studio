@@ -13,6 +13,8 @@ const (
 )
 
 type PushDevice struct {
+	// Environment is the APNs environment an iPhone app build registered its token for.
+	Environment  string `json:"environment,omitempty"`
 	ID           string `json:"id"`
 	Label        string `json:"label"`
 	Provider     string `json:"provider"`
@@ -52,20 +54,20 @@ func (s *Store) SavePushSubscription(ctx context.Context, account int64, sub Pus
 				return err
 			}
 		}
-		return tx.QueryRowContext(ctx, `INSERT INTO push_subscriptions(account_id,device_id,label,endpoint,auth,p256dh,subscribed_at,provider)
-		  VALUES (?,?,?,?,?,?,?,?)
+		return tx.QueryRowContext(ctx, `INSERT INTO push_subscriptions(account_id,device_id,label,endpoint,auth,p256dh,subscribed_at,provider,environment)
+		  VALUES (?,?,?,?,?,?,?,?,NULLIF(?,''))
 		  ON CONFLICT(account_id,device_id) DO UPDATE SET label=excluded.label,endpoint=excluded.endpoint,
-		    auth=excluded.auth,p256dh=excluded.p256dh,provider=excluded.provider,
+		    auth=excluded.auth,p256dh=excluded.p256dh,provider=excluded.provider,environment=excluded.environment,
 		    subscribed_at=CASE WHEN excluded.provider='web' AND provider=excluded.provider
 		      AND endpoint=excluded.endpoint AND auth=excluded.auth AND p256dh=excluded.p256dh THEN subscribed_at
 		      ELSE max(subscribed_at+1,excluded.subscribed_at) END RETURNING subscribed_at`,
-			account, device.ID, device.Label, sub.Endpoint, sub.Auth, sub.P256DH, time.Now().UnixMilli(), device.Provider).Scan(&device.SubscribedAt)
+			account, device.ID, device.Label, sub.Endpoint, sub.Auth, sub.P256DH, time.Now().UnixMilli(), device.Provider, device.Environment).Scan(&device.SubscribedAt)
 	})
 	return device, err
 }
 
 func (s *Store) PushSubscriptions(ctx context.Context, account int64) ([]PushSubscription, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT device_id,label,endpoint,auth,p256dh,subscribed_at,provider FROM push_subscriptions
+	rows, err := s.read.QueryContext(ctx, `SELECT device_id,label,endpoint,auth,p256dh,subscribed_at,provider,coalesce(environment,'') FROM push_subscriptions
 		WHERE account_id=? ORDER BY subscribed_at,device_id`, account)
 	if err != nil {
 		return nil, err
@@ -74,7 +76,7 @@ func (s *Store) PushSubscriptions(ctx context.Context, account int64) ([]PushSub
 	out := []PushSubscription{}
 	for rows.Next() {
 		var sub PushSubscription
-		if err := rows.Scan(&sub.ID, &sub.Label, &sub.Endpoint, &sub.Auth, &sub.P256DH, &sub.SubscribedAt, &sub.Provider); err != nil {
+		if err := rows.Scan(&sub.ID, &sub.Label, &sub.Endpoint, &sub.Auth, &sub.P256DH, &sub.SubscribedAt, &sub.Provider, &sub.Environment); err != nil {
 			return nil, err
 		}
 		out = append(out, sub)

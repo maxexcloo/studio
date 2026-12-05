@@ -58,7 +58,7 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	if _, err = db.SavePushSubscription(ctx, other.ID, testSubscription(t, "fixture-other")); err != nil {
 		t.Fatal(err)
 	}
-	native, err := (APNSSubscribeRequest{DeviceID: "fixture-native", Label: "Native", Token: "aa01"}).Record()
+	native, err := (APNSSubscribeRequest{DeviceID: "fixture-native", Environment: "production", Label: "Native", Token: "aa01"}).Record()
 	if err != nil {
 		t.Fatal(err)
 	}

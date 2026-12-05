@@ -24,6 +24,7 @@
   "peerDependencies": {
     "@tanstack/react-query": "^5.108.4",
     "expo": "*",
+    "expo-application": "*",
     "expo-crypto": "*",
     "expo-linking": "*",
     "expo-network": "*",
