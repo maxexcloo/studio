@@ -1,0 +1,92 @@
+// Starts the fake Radiance and Studio in single-user mode on a temporary data folder, seeds it
+// and hands its address to the tests; the returned function tears it down.
+import { type ChildProcess, spawn } from "node:child_process";
+import { once } from "node:events";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { createInterface } from "node:readline";
+
+import { request } from "@playwright/test";
+
+import { seed } from "./fixtures";
+
+async function freePort() {
+  const probe = createServer().listen(0, "127.0.0.1");
+  await once(probe, "listening");
+  const { port } = probe.address() as { port: number };
+  probe.close();
+  return port;
+}
+
+/** The fake Radiance prints its address once it listens. */
+async function startRadiance(binary: string) {
+  const child = spawn(binary, ["--listen", "127.0.0.1:0"], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const [url] = (await once(createInterface({ input: child.stdout! }), "line")) as [string];
+  return { child, url };
+}
+
+async function started(origin: string, studio: ChildProcess) {
+  for (let attempt = 0; attempt < 100 && studio.exitCode === null; attempt++) {
+    const ok = await fetch(`${origin}/api/ping`).then(
+      (response) => response.ok,
+      () => false,
+    );
+    if (ok) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error("Studio did not start");
+}
+
+export default async function globalSetup() {
+  // `container.sh` builds both binaries for this checkout.
+  const radiance = await startRadiance(process.env.FAKE_RADIANCE_BINARY!);
+  const dir = await mkdtemp(join(tmpdir(), "studio-e2e-"));
+  // Thumbnails come from ffmpeg; a stand-in that keeps each image as its own thumbnail keeps the
+  // run independent of it. Browsers detect the image format, whatever the thumbnail's type.
+  await writeFile(
+    join(dir, "ffmpeg"),
+    '#!/bin/sh\nfor arg do [ "$previous" = -i ] && input=$arg; previous=$arg; done\ncp "$input" "$arg"\n',
+  );
+  await chmod(join(dir, "ffmpeg"), 0o700);
+  const port = await freePort();
+  const origin = `http://127.0.0.1:${port}`;
+  const config = `
+server: { host: "127.0.0.1", port: ${port}, public-url: "${origin}" }
+data-dir: ${join(dir, "data")}
+auth: { mode: single-user }
+radiance: { url: "${radiance.url}", api-key-env: RADIANCE_API_KEY }
+plugins:
+  chat: { enabled: true }
+  dream: { enabled: true, image-daily-limit: 4, image-models: [fixture-image] }
+  library: { enabled: true }
+  taste: { enabled: true, embedding-model: fixture-embed }
+`;
+  await writeFile(join(dir, "studio.yaml"), config);
+  const studio = spawn(process.env.STUDIO_BINARY!, ["--config", join(dir, "studio.yaml")], {
+    env: { PATH: `${dir}${delimiter}${process.env.PATH}`, RADIANCE_API_KEY: "fixture-key" },
+    stdio: ["ignore", "inherit", "inherit"],
+  });
+  const teardown = async () => {
+    studio.kill("SIGTERM");
+    radiance.child.kill("SIGTERM");
+    await Promise.all(
+      [studio, radiance.child].map((child) => child.exitCode ?? once(child, "exit")),
+    );
+    await rm(dir, { force: true, recursive: true });
+  };
+  try {
+    await started(origin, studio);
+    const api = await request.newContext({ baseURL: origin });
+    process.env.STUDIO_FIXTURES = JSON.stringify(await seed(api));
+    await api.dispose();
+  } catch (error) {
+    await teardown();
+    throw error;
+  }
+  process.env.STUDIO_URL = origin;
+  return teardown;
+}

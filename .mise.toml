@@ -9,6 +9,16 @@ run = "node web/scripts/browser-sign-in.ts"
 [tasks.build]
 run = "npm run build -w frontend && go build -trimpath -o studio ./cmd/studio"
 
+[tasks.screenshots]
+run = "frontend/e2e/container.sh --project 'screenshots-*'"
+
+[tasks."screenshots:update"]
+run = '''
+set -eu
+rm -rf frontend/e2e/screenshots
+frontend/e2e/container.sh --project 'screenshots-*' --update-snapshots=all
+'''
+
 [tasks.check]
 depends = [
   "check:actions",

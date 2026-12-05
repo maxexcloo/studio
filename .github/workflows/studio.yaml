@@ -27,6 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      screenshots: ${{ steps.plan.outputs.screenshots }}
       tree: ${{ steps.plan.outputs.tree }}
       verified: ${{ steps.plan.outputs.verified }}
       verified-downloader: ${{ steps.plan.outputs.verified-downloader }}
@@ -45,9 +46,17 @@ jobs:
       - name: Find Verified Image
         id: plan
         env:
+          BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)"
+          # Screenshots run for pull requests that change the web app, its harness or the fake Radiance.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
+            gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --paginate --jq '.files[].filename' |
+            grep -qE '^(frontend/|web/|internal/radiancefake/|cmd/fake-radiance/|package-lock\.json$)'; then
+            echo "screenshots=true" >> "$GITHUB_OUTPUT"
+          fi
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           echo "version=$(date -u +%Y.%-m.%-d).$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
           # A pull request run tags the image it verified with its merge tree, which main reuses.
@@ -210,6 +219,40 @@ jobs:
         run: |
           echo "candidate=$IMAGE_NAME@$DIGEST" >> "$GITHUB_OUTPUT"
           echo "downloader=$DOWNLOADER_IMAGE@$DOWNLOADER_DIGEST" >> "$GITHUB_OUTPUT"
+
+  # Reports differences from the committed baseline without failing; only a screen that fails to
+  # render fails. `mise run screenshots:update` regenerates the baseline.
+  screenshots:
+    name: Screenshots
+    needs: plan
+    if: ${{ needs.plan.outputs.screenshots == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          key: screenshots-${{ hashFiles('go.sum', 'package-lock.json') }}
+          path: |
+            ~/.cache/go-build
+            ~/.npm
+            ~/go/pkg/mod
+      - name: Set Up Project Tools
+        uses: maxexcloo/dotfiles/.github/actions/mise@main
+        with:
+          project-tools: true
+      - run: mise run setup
+      - run: mise run screenshots
+      - name: Summarise Screenshots
+        if: ${{ !cancelled() && hashFiles('frontend/test-results/screenshots.md') != '' }}
+        run: cat frontend/test-results/screenshots.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: screenshots
+          path: frontend/test-results/
 
   verified:
     name: Verified
