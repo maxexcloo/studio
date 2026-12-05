@@ -62,7 +62,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	}
 	c := &cloud{deps.Publish, deps.Store, client, cfg.Limit, cfg.Hosts}
 	migrations, _ := fs.Sub(migration, "migrations")
-	return plugin.Contribution{Migrations: migrations, Events: []string{"quota"},
+	return plugin.Contribution{Migrations: migrations, Events: []string{"quota"}, Usage: c.usageOf,
 		Jobs: map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: c.models},
@@ -135,6 +135,11 @@ func (c *cloud) usage(w http.ResponseWriter, r *http.Request, a store.Account) {
 		return
 	}
 	plugin.JSON(w, 200, q)
+}
+
+func (c *cloud) usageOf(ctx context.Context, a store.Account) (plugin.Usage, error) {
+	q, err := c.quota(ctx, a.ID, time.Now().UTC())
+	return plugin.Usage(q), err
 }
 
 type quotaStatus struct {

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -20,33 +21,66 @@ type serviceDiagnostic struct {
 	ID     string `json:"id"`
 	State  string `json:"state"`
 	Models int    `json:"models"`
+	// Resident counts the models Radiance has loaded; Failed those that could not load.
+	Resident int           `json:"resident"`
+	Failed   int           `json:"failed"`
+	Queued   int           `json:"queued"`
+	Running  int           `json:"running"`
+	Usage    *plugin.Usage `json:"usage,omitempty"`
 }
 
+// servicesStatus fills the Status button: what Radiance serves by kind, the account's work on each
+// and, with the Cloud plugin, its daily usage.
 func (a API) servicesStatus(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	models, err := a.Radiance.Catalogue(r.Context(), a.DB, session.Account)
+	ctx := r.Context()
+	load, err := a.DB.QueueLoad(ctx, session.Account.ID)
+	if !lookup(w, err) {
+		return
+	}
+	models, err := a.Radiance.Catalogue(ctx, a.DB, session.Account)
 	rows := []serviceDiagnostic{{ID: "images"}, {ID: "videos"}, {ID: "text"}, {ID: "cloud", State: "disabled"}}
 	for _, model := range models {
-		if model.Capabilities.Image {
-			rows[0].Models++
-		}
-		if model.Capabilities.Video {
-			rows[1].Models++
-		}
-		if model.Capabilities.Chat {
-			rows[2].Models++
+		for i, serves := range []bool{model.Capabilities.Image, model.Capabilities.Video, model.Capabilities.Chat} {
+			if !serves {
+				continue
+			}
+			rows[i].Models++
+			switch model.State {
+			case "resident":
+				rows[i].Resident++
+			case "failed":
+				rows[i].Failed++
+			}
 		}
 	}
 	for i := range 3 {
-		if err != nil {
+		switch {
+		case err != nil:
 			rows[i].State = "offline"
-		} else if rows[i].Models == 0 {
+		case rows[i].Models == 0:
 			rows[i].State = "unavailable"
-		} else {
+		case rows[i].Failed == rows[i].Models:
+			rows[i].State = "failed"
+		default:
 			rows[i].State = "ready"
 		}
 	}
-	if _, ok := a.Plugins["cloud"]; ok && session.Account.Access.Features["cloudModels"] {
+	rowOf := map[string]int{"image": 0, "video": 1, "cloud.image": 3, "cloud.video": 3}
+	for kind, l := range load {
+		if row, ok := rowOf[kind]; ok {
+			rows[row].Queued += l.Queued
+			rows[row].Running += l.Running
+		}
+	}
+	if cloud, ok := a.Plugins["cloud"]; ok && session.Account.Access.Features["cloudModels"] {
 		rows[3].State = "configured"
+		if cloud.Usage != nil {
+			usage, err := cloud.Usage(ctx, session.Account)
+			if !lookup(w, err) {
+				return
+			}
+			rows[3].Usage = &usage
+		}
 	}
 	send(w, 200, rows)
 }
