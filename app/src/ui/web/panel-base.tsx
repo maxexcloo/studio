@@ -1,24 +1,17 @@
-// Sheets: a centred dialog on desktop (solid raised, 16 px corners, a dark backdrop) and a drawer
+// The sheet panel: a centred dialog on desktop (solid raised, 16 px corners, a dark backdrop) and a drawer
 // from the bottom on phones. One scroller, a title with Close, and actions pinned in the footer.
 import type { ReactNode } from "react";
 
-import { Icon } from "./Icon";
-import type { SheetProps } from "./types";
-import { usePhone } from "./useWide";
-import { Button } from "./web/button";
-import { Dialog, DialogContent, DialogTitle } from "./web/dialog";
-import { Drawer, DrawerContent, DrawerTitle } from "./web/drawer";
+import { Icon } from "../Icon";
+import type { PanelProps } from "../Sheet";
+import { usePhone } from "../useWide";
+import { Button } from "./button";
+import { Dialog, DialogContent, DialogTitle } from "./dialog";
+import { Drawer, DrawerContent, DrawerTitle } from "./drawer";
 
 const titleClass = "flex-1 truncate text-base font-semibold";
 
-export function Panel({
-  children,
-  footer,
-  full,
-  onClose,
-  open,
-  title,
-}: SheetProps & { footer?: ReactNode; full?: boolean }) {
+export default function Panel({ children, footer, full, onClose, open, title }: PanelProps) {
   const phone = usePhone();
   const head = (heading: ReactNode) => (
     <div className="flex h-14 shrink-0 items-center gap-2 pr-2 pl-4">
@@ -54,9 +47,4 @@ export function Panel({
       </DialogContent>
     </Dialog>
   );
-}
-
-/** The shared sheet contract: a titled panel with Close and no footer. */
-export function Sheet(props: SheetProps) {
-  return <Panel {...props} />;
 }
