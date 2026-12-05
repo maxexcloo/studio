@@ -17,6 +17,9 @@ import (
 type Client struct {
 	url, key string
 	http     *http.Client
+	// patient waits for response headers as long as the request's context allows, for calls that
+	// Radiance answers only once it has loaded the model.
+	patient *http.Client
 	// Silence is how long a chat stream may send nothing, Radiance's keepalives while it loads the
 	// model included, before Studio gives up on it.
 	Silence time.Duration
@@ -30,15 +33,22 @@ type Client struct {
 // Set it before the client is used.
 func (c *Client) OnReconnect(f func()) { c.reconnected = f }
 
+// LoadWait bounds a call that Radiance answers only after loading a cold model without streaming
+// keepalives, such as listing LoRAs; it matches the fleet's scheduler.load-timeout in kubelab.
+const LoadWait = 10 * time.Minute
+
+type patientKey struct{}
+
 func New(origin, key string) *Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.ResponseHeaderTimeout = 2 * time.Minute
+	patient := transport.Clone()
+	patient.ResponseHeaderTimeout = 0
+	redirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &Client{
 		url: strings.TrimRight(origin, "/"), key: key, Silence: 45 * time.Second,
-		http: &http.Client{
-			Transport:     transport,
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
+		http:    &http.Client{Transport: transport, CheckRedirect: redirect},
+		patient: &http.Client{Transport: patient, CheckRedirect: redirect},
 	}
 }
 
@@ -81,7 +91,11 @@ func (c *Client) send(ctx context.Context, method, path, contentType string, pay
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	res, err := c.http.Do(req)
+	client := c.http
+	if ctx.Value(patientKey{}) != nil {
+		client = c.patient
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() == nil {
 			c.down.Store(true)

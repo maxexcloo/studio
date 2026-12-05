@@ -198,6 +198,11 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	if len(history) != 1 || history[0].Prompt != "fixture held" {
 		t.Fatalf("wrong prompt history: %+v", history)
 	}
+	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"fixture recent"}}`,
+		radiancefake.ImageModel), nil, 202).Body.Close()
+	if changed := eventOf(t, events, "prompt.changed"); !strings.Contains(string(changed.data), `"prompt":"fixture recent"`) {
+		t.Fatalf("submitting a prompt did not update Recent: %s", changed.data)
+	}
 	request(t, f, "PATCH", fmt.Sprint("/api/prompts/", history[0].ID), `{"pinned":true}`, nil, 200).Body.Close()
 	request(t, f, "DELETE", "/api/prompts", "", nil, 204).Body.Close()
 	history = readJSON[[]store.PromptRecord](t, request(t, f, "GET", "/api/prompts", "", nil, 200))
