@@ -40,7 +40,7 @@ export function NameIdeas({
   const [opened, setOpened] = useState(false);
   const [custom, setCustom] = useState<string | null>(null);
   const [picked, setPicked] = useState<{ before: string; after: string } | null>(null);
-  const ideas = useQuery({ ...query, enabled: opened });
+  const ideas = useQuery({ ...query, enabled: opened, retry: false });
   const shown = ideas.data?.options ?? [];
   const standing = picked?.after === name ? picked : null;
   const pick = (idea: string) => {
