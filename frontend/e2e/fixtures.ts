@@ -198,7 +198,7 @@ export async function submitPrompt(page: Page, prompt: string, name = "Generate 
   // The composer stays open for the next prompt; closing it uncovers the gallery.
   if (isPhone(page))
     await page.getByRole("button", { name: "Close Generate", exact: true }).click();
-  else await page.keyboard.press("Escape");
+  else await composer.getByRole("textbox", { name: "Prompt", exact: true }).press("Escape");
   await expect(composer).toBeHidden();
 }
 
