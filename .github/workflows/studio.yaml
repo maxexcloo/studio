@@ -123,7 +123,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
           registry: ghcr.io
           username: ${{ github.actor }}
-      # Candidates carry sha- tags, which Renovate ignores; Verified gives the version tag.
+      # Candidates carry sha- tags, which Renovate ignores; Release adds the version tag once checks pass.
       - name: Build Candidate
         id: build
         uses: docker/build-push-action@v7
@@ -190,29 +190,45 @@ jobs:
               | all(.check, .image; .result == $expected))
           ' <<< "$RESULTS" > /dev/null
       - name: Log In to GHCR
-        if: env.PUBLISH == 'true'
+        if: env.PUBLISH == 'true' && github.event_name == 'pull_request'
         uses: docker/login-action@v4
         with:
           password: ${{ secrets.GITHUB_TOKEN }}
           registry: ghcr.io
           username: ${{ github.actor }}
-      - name: Tag Verified Image
-        if: env.PUBLISH == 'true'
+      - name: Tag Verified Tree
+        if: env.PUBLISH == 'true' && github.event_name == 'pull_request'
         env:
-          SOURCE: ${{ needs.plan.outputs.verified || needs.image.outputs.candidate }}
-          TAG: ${{ github.event_name == 'push' && needs.plan.outputs.version || format('tree-{0}', needs.plan.outputs.tree) }}
-        run: docker buildx imagetools create --tag "$IMAGE_NAME:$TAG" "$SOURCE"
+          CANDIDATE: ${{ needs.image.outputs.candidate }}
+          TREE: ${{ needs.plan.outputs.tree }}
+        run: docker buildx imagetools create --tag "$IMAGE_NAME:tree-$TREE" "$CANDIDATE"
 
+  # Release applies Verified's rule itself rather than waiting for that job.
   release:
     name: Release
-    needs: [plan, verified]
-    if: ${{ !cancelled() && github.event_name == 'push' && needs.verified.result == 'success' }}
+    needs: [check, image, plan]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && needs.plan.result == 'success' &&
+        (needs.plan.outputs.verified != '' || (needs.check.result == 'success' && needs.image.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      packages: write
     # Releases queue rather than cancel, so a running one always finishes its kubelab pull request.
     concurrency:
       group: studio-next-release
     steps:
+      - name: Log In to GHCR
+        uses: docker/login-action@v4
+        with:
+          password: ${{ secrets.GITHUB_TOKEN }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+      - name: Tag Version
+        env:
+          SOURCE: ${{ needs.plan.outputs.verified || needs.image.outputs.candidate }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: docker buildx imagetools create --tag "$IMAGE_NAME:$VERSION" "$SOURCE"
       - name: Deploy Through Kubelab
         env:
           GH_TOKEN: ${{ secrets.KUBELAB_TOKEN }}
