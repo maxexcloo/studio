@@ -90,6 +90,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "PUT", Path: "/policy", Handler: s.setPolicy},
 			{Method: "POST", Path: "/reset-limit", Handler: s.access(s.resetLimit)},
 			{Method: "PUT", Path: "/cards/{id}/notes", Handler: s.access(s.notes)},
+			{Method: "POST", Path: "/cards/{id}/ask", Handler: s.access(s.ask)},
 			{Method: "PUT", Path: "/cards/{id}/review", Handler: s.access(s.setReview)},
 			{Method: "GET", Path: "/projects", Handler: s.access(s.projects)},
 			{Method: "POST", Path: "/projects", Handler: s.access(s.createProject)},

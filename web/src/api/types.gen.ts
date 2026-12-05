@@ -1532,6 +1532,14 @@ export interface StudioRoutes {
     response: DreamQuota;
     transport: "json";
   };
+  "POST /api/plugins/dream/cards/{id}/ask": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: DreamAskQuestionInput;
+    response: { "answer": string; };
+    transport: "json";
+  };
   "POST /api/plugins/dream/cards/{id}/more": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2301,6 +2309,10 @@ export type DreamAccountState = { "effective": DreamPersonal; "error"?: string; 
 export type DreamAllocation = { "imageLimit": number | null; "videoLimit": number | null; };
 
 export type DreamAllocationInput = { "imageLimit"?: number | null; "videoLimit"?: number | null; };
+
+export type DreamAskQuestionInput = { "history"?: Array<DreamAskTurnInput> | null; "model"?: string; "question": string; };
+
+export type DreamAskTurnInput = { "content": string; "role": string; };
 
 export type DreamBrief = { "avoid"?: string; "description": string; "loras"?: Array<string>; "styles"?: string; };
 
