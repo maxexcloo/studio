@@ -1,0 +1,186 @@
+package compare
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"math"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+const pageSize = 30
+
+type comparison struct {
+	ID         int64     `json:"id"`
+	Title      string    `json:"title"`
+	Prompt     string    `json:"prompt"`
+	Status     string    `json:"status"`
+	Rating     string    `json:"rating"`
+	CreatedAt  int64     `json:"createdAt"`
+	ArchivedAt *int64    `json:"archivedAt,omitempty"`
+	ParentID   *int64    `json:"parentId,omitempty"`
+	SourceID   *int64    `json:"sourceId,omitempty"`
+	WinnerID   *int64    `json:"winnerId,omitempty"`
+	Variants   []variant `json:"variants"`
+}
+
+type variant struct {
+	Position int     `json:"position"`
+	Label    string  `json:"label"`
+	Kind     string  `json:"kind"`
+	Model    string  `json:"model"`
+	JobID    *int64  `json:"jobId,omitempty"`
+	Status   string  `json:"status"`
+	Progress int     `json:"progress"`
+	Error    string  `json:"error,omitempty"`
+	MediaIDs []int64 `json:"mediaIds"`
+}
+
+type listOptions struct {
+	id       int64
+	before   int64
+	oldest   bool
+	archived bool
+	status   string
+	kind     string
+	rating   string
+	search   string
+}
+
+func (s *service) list(w http.ResponseWriter, r *http.Request, a store.Account) {
+	values := r.URL.Query()
+	opts := listOptions{oldest: values.Get("sort") == "oldest", status: values.Get("status"),
+		rating: values.Get("rating"), kind: values.Get("kind"), search: strings.TrimSpace(values.Get("q")),
+		archived: values.Get("archived") == "true", before: math.MaxInt64}
+	if opts.oldest {
+		opts.before = 0
+	}
+	var err error
+	if cursor := values.Get("before"); cursor != "" {
+		opts.before, err = strconv.ParseInt(cursor, 10, 64)
+		if err != nil || opts.before <= 0 {
+			plugin.Problem(w, http.StatusBadRequest, "Invalid comparison cursor")
+			return
+		}
+	}
+	if len(opts.search) > 512 || (opts.rating != "" && !validRating(opts.rating)) ||
+		(opts.status != "" && opts.status != "running" && opts.status != "ready" && opts.status != "failed") ||
+		(opts.kind != "" && opts.kind != "image" && opts.kind != "video") {
+		plugin.Problem(w, http.StatusBadRequest, "Invalid comparison filter")
+		return
+	}
+	list, err := s.read(r.Context(), a.ID, opts)
+	if respond(w, err) {
+		var nextCursor string
+		if len(list) > pageSize {
+			list = list[:pageSize]
+			nextCursor = strconv.FormatInt(list[pageSize-1].ID, 10)
+		}
+		plugin.JSON(w, http.StatusOK, map[string]any{"comparisons": list, "nextCursor": nextCursor})
+	}
+}
+
+func (s *service) detail(w http.ResponseWriter, r *http.Request, a store.Account) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+	list, err := s.read(r.Context(), a.ID, listOptions{id: id, before: math.MaxInt64})
+	if err == nil && len(list) == 0 {
+		err = sql.ErrNoRows
+	}
+	if respond(w, err) {
+		plugin.JSON(w, http.StatusOK, list[0])
+	}
+}
+
+func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]comparison, error) {
+	items := []comparison{}
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `WITH runs AS (
+			SELECT c.*,
+			 CASE WHEN EXISTS(SELECT 1 FROM comparison_variants v JOIN jobs j ON v.job_id=j.id
+			                WHERE v.comparison_id=c.id AND j.status IN ('queued','running','cancelling')) THEN 'running'
+			      WHEN EXISTS(SELECT 1 FROM comparison_variants v LEFT JOIN jobs j ON v.job_id=j.id
+			                WHERE v.comparison_id=c.id AND (j.status IS NULL OR j.status!='done')) THEN 'failed'
+			      ELSE 'ready' END AS status
+			FROM comparisons c
+			WHERE c.account_id=?1 AND (?2!=0 AND c.id=?2 OR ?2=0 AND (c.archived_at IS NOT NULL)=?3)
+			AND ((?4 AND c.id>?5) OR (NOT ?4 AND c.id<?5)) AND (?6='' OR c.rating=?6)
+			AND (?7='' OR instr(lower(c.title||' '||c.prompt),lower(?7))>0)
+			AND (?8='' OR EXISTS(SELECT 1 FROM comparison_variants v WHERE v.comparison_id=c.id AND v.kind IN (?8,'cloud.'||?8)))
+		), page AS (
+			SELECT * FROM runs WHERE ?9='' OR status=?9
+			ORDER BY CASE WHEN ?4 THEN id ELSE -id END LIMIT ?10
+		)
+		SELECT id,title,prompt,status,rating,created_at,archived_at,parent_id,source_id,winner_id,
+		 (SELECT json_group_array(json_object('position',v.position,'label',v.label,'kind',v.kind,
+				'model',v.model,'jobId',v.job_id,'status',coalesce(j.status,'cleared'),'progress',coalesce(j.progress,0),
+				'error',coalesce(j.error,''),'mediaIds',json(coalesce(j.result_ids,'[]'))) ORDER BY v.position)
+		  FROM comparison_variants v LEFT JOIN jobs j ON j.id=v.job_id WHERE v.comparison_id=page.id)
+		FROM page ORDER BY CASE WHEN ?4 THEN id ELSE -id END`,
+			account, opts.id, opts.archived, opts.oldest, opts.before, opts.rating, opts.search, opts.kind, opts.status, pageSize+1)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var c comparison
+			var data []byte
+			if err := rows.Scan(&c.ID, &c.Title, &c.Prompt, &c.Status, &c.Rating, &c.CreatedAt, &c.ArchivedAt,
+				&c.ParentID, &c.SourceID, &c.WinnerID, &data); err != nil {
+				return err
+			}
+			if err := json.Unmarshal(data, &c.Variants); err != nil {
+				return err
+			}
+			items = append(items, c)
+		}
+		return rows.Err()
+	})
+	return items, err
+}
+
+type dreamResult struct {
+	CardID  int64  `json:"cardId"`
+	MediaID int64  `json:"mediaId"`
+	Prompt  string `json:"prompt"`
+	Model   string `json:"model"`
+	Kind    string `json:"kind"`
+	Verdict string `json:"verdict"`
+}
+
+func (s *service) dreamKept(w http.ResponseWriter, r *http.Request, a store.Account) {
+	out := []dreamResult{}
+	if !s.Enabled("dream") || !a.Access.Features["dream"] {
+		plugin.JSON(w, http.StatusOK, map[string]any{"results": out})
+		return
+	}
+	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(r.Context(), `SELECT c.id,m.id,m.prompt,m.model,m.kind,c.verdict
+			FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id AND d.active
+			JOIN jobs j ON j.id=d.job_id JOIN json_each(j.result_ids) ids JOIN media m ON m.id=ids.value
+			WHERE c.account_id=?1 AND c.status='decided' AND m.account_id=?1 AND m.hidden=0 AND m.deleted_at IS NULL
+			ORDER BY c.id DESC,m.id LIMIT 50`, a.ID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var result dreamResult
+			if err := rows.Scan(&result.CardID, &result.MediaID, &result.Prompt, &result.Model, &result.Kind, &result.Verdict); err != nil {
+				return err
+			}
+			out = append(out, result)
+		}
+		return rows.Err()
+	})
+	if respond(w, err) {
+		plugin.JSON(w, http.StatusOK, map[string]any{"results": out})
+	}
+}

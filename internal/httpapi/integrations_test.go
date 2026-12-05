@@ -59,7 +59,7 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 		names[tool.Name] = true
 	}
 	chat := readJSON[map[string]radiance.ToolDefinition](t, request(t, f, "GET", "/api/plugins/chat/tools", "", nil, 200))
-	if len(names) != len(chat) || len(names) != 8 {
+	if len(names) != len(chat)+1 || !names["upload_link"] {
 		t.Fatalf("tool catalogues differ: MCP %v, Chat %v", names, chat)
 	}
 	for name := range chat {

@@ -3,10 +3,13 @@ package reddit
 import (
 	"bufio"
 	"context"
+	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"path"
@@ -21,21 +24,27 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+//go:embed migrations/*.sql
+var contents embed.FS
+
 type Plugin struct{}
 type service struct {
 	plugin.Services
-	client *remote.Client
-	hosts  []string
+	client      *remote.Client
+	hosts       []string
+	visionModel string
 }
 
 var community = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
+var errNoMedia = errors.New("Reddit post has no supported media")
 var postID = regexp.MustCompile(`^[a-z0-9]{1,16}$`)
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
 	var cfg struct {
-		URL   string   `yaml:"url"`
-		Token string   `yaml:"api-token-env"`
-		Hosts []string `yaml:"media-hosts"`
+		URL         string   `yaml:"url"`
+		Token       string   `yaml:"api-token-env"`
+		Hosts       []string `yaml:"media-hosts"`
+		VisionModel string   `yaml:"vision-model"`
 	}
 	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
@@ -55,10 +64,19 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if deps.Media == nil {
 		return plugin.Contribution{}, fmt.Errorf("Reddit requires the media store")
 	}
-	s := &service{deps, client, append([]string{"i.redd.it", "v.redd.it", "preview.redd.it", "external-preview.redd.it"}, cfg.Hosts...)}
-	return plugin.Contribution{Routes: []plugin.Route{
+	s := &service{Services: deps, client: client, visionModel: cfg.VisionModel,
+		hosts: append([]string{"i.redd.it", "v.redd.it", "preview.redd.it", "external-preview.redd.it"}, cfg.Hosts...)}
+	migrations, _ := fs.Sub(contents, "migrations")
+	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed"}, Routes: []plugin.Route{
 		{Method: "GET", Path: "/subreddits/{name}", Handler: s.feed}, {Method: "GET", Path: "/users/{name}", Handler: s.feed},
+		{Method: "GET", Path: "/search", Handler: s.search},
+		{Method: "GET", Path: "/posts/{id}", Handler: s.postDetail},
+		{Method: "GET", Path: "/resolve", Handler: s.resolve},
 		{Method: "POST", Path: "/posts/{id}/import", Handler: s.importMedia},
+		{Method: "POST", Path: "/posts/{id}/recreate", Handler: s.recreate},
+		{Method: "GET", Path: "/bookmarks", Handler: s.bookmarks},
+		{Method: "PUT", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
+		{Method: "DELETE", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
 	}}, nil
 }
 
@@ -167,26 +185,29 @@ func (s *service) feed(w http.ResponseWriter, r *http.Request, a store.Account) 
 		plugin.Problem(w, 400, "Choose a subreddit or user")
 		return
 	}
-	endpoint := "/r/" + name + "/new.json"
-	if strings.Contains(r.Pattern, "/users/") {
-		endpoint = "/user/" + name + "/submitted.json"
-	}
-	query := url.Values{"raw_json": {"1"}, "limit": {"30"}}
-	if after := r.URL.Query().Get("after"); after != "" && len(after) <= 128 {
-		query.Set("after", after)
-	}
-	var response listing
-	if err := s.client.JSON(r.Context(), "GET", endpoint+"?"+query.Encode(), nil, &response); err != nil {
-		plugin.Problem(w, 502, "Could not load the Reddit feed")
+	sort := r.URL.Query().Get("sort")
+	switch sort {
+	case "":
+		sort = "new"
+	case "new", "hot", "top", "rising", "controversial":
+	default:
+		plugin.Problem(w, 400, "Choose new, hot, top, rising or controversial")
 		return
 	}
-	items := []post{}
-	for _, child := range response.Data.Children {
-		if p, ok := s.normalise(child.Data); ok && (!p.NSFW || a.Access.Features["uncensoredModels"]) {
-			items = append(items, p)
-		}
+	query, ok := feedQuery(w, r)
+	if !ok {
+		return
 	}
-	plugin.JSON(w, 200, map[string]any{"items": items, "after": response.Data.After})
+	endpoint := "/r/" + name + "/" + sort + ".json"
+	if strings.Contains(r.Pattern, "/users/") {
+		if sort == "rising" {
+			plugin.Problem(w, 400, "Rising is available for subreddits")
+			return
+		}
+		endpoint = "/user/" + name + "/submitted.json"
+		query.Set("sort", sort)
+	}
+	s.list(w, r, a, endpoint, query)
 }
 
 func (s *service) readPost(ctx context.Context, id string) (post, error) {
@@ -200,7 +221,7 @@ func (s *service) readPost(ctx context.Context, id string) (post, error) {
 			return p, nil
 		}
 	}
-	return post{}, fmt.Errorf("Reddit post has no supported media")
+	return post{}, errNoMedia
 }
 
 func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -214,12 +235,11 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 		return
 	}
 	ctx := r.Context()
-	post, err := s.readPost(ctx, id)
-	if err != nil {
-		plugin.Problem(w, 502, "Could not load Reddit post media")
+	post, ok := s.visiblePost(w, r, a, id)
+	if !ok {
 		return
 	}
-	if (post.NSFW && !a.Access.Features["uncensoredModels"]) || input.Index >= len(post.Media) {
+	if input.Index >= len(post.Media) {
 		plugin.Problem(w, 404, "Reddit media not found")
 		return
 	}

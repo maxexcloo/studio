@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -141,9 +142,9 @@ func (s *service) step(ctx context.Context, id int64) error {
 			Scan(&ready, &generating, &problem); err != nil {
 			return err
 		}
-		err = tx.QueryRowContext(ctx, `SELECT id,format,kind,prompt,reason,source_id,parent_card
+		err = tx.QueryRowContext(ctx, `SELECT id,format,kind,prompt,reason,source_id,parent_card,project_id,provider
 		    FROM dream_cards WHERE account_id=? AND status='pending' ORDER BY (parent_card IS NOT NULL) DESC,id LIMIT 1`, id).
-			Scan(&pending.ID, &pending.Format, &pending.Kind, &pending.Prompt, &pending.Reason, &pending.SourceID, &pending.ParentCard)
+			Scan(&pending.ID, &pending.Format, &pending.Kind, &pending.Prompt, &pending.Reason, &pending.SourceID, &pending.ParentCard, &pending.ProjectID, &pending.Provider)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
@@ -170,7 +171,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if pending.ID != 0 {
 		format = pending.Format
 	}
-	if allowance.Used+members(format) > allowance.Limit {
+	if allowance.available() < members(format) {
 		return s.limited(ctx, id, state.Version, "Today’s Dream quota cannot fit another "+format+" card")
 	}
 	if ready >= bufferSize {
@@ -179,19 +180,26 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		return nil
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
-	if err != nil {
-		return errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "Radiance’s model catalogue is unavailable"))
-	}
-	kind := state.Kind
+	kind, provider := state.Kind, state.Provider
 	if pending.ID != 0 {
-		kind = pending.Kind
+		kind, provider = pending.Kind, pending.Provider
 	}
-	available := map[string]bool{}
-	for _, model := range models {
-		available[model.ID] = (kind == "image" && model.Capabilities.Image) || (kind == "video" && model.Capabilities.Video)
+	selected := slices.Clone(s.models(kind, provider))
+	if provider == "cloud" {
+		if !s.Enabled("cloud") || !a.Access.Features["cloudModels"] {
+			return s.transition(ctx, id, state.Version, failed, "Cloud generation is not available to this account")
+		}
+	} else {
+		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+		if err != nil {
+			return errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "Radiance’s model catalogue is unavailable"))
+		}
+		available := map[string]bool{}
+		for _, model := range models {
+			available[model.ID] = (kind == "image" && model.Capabilities.Image) || (kind == "video" && model.Capabilities.Video)
+		}
+		selected = slices.DeleteFunc(selected, func(name string) bool { return !available[name] })
 	}
-	selected := slices.DeleteFunc(slices.Clone(s.models(kind)), func(name string) bool { return !available[name] })
 	if len(selected) == 0 {
 		return s.transition(ctx, id, state.Version, failed, "No configured Dream model is available to this account")
 	}
@@ -217,7 +225,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		if err != nil {
 			return err
 		}
-		if allowed.Used+len(jobs) > allowed.Limit {
+		if allowed.available() < len(jobs) {
 			return errQuota
 		}
 		var actual int64
@@ -237,7 +245,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		return nil
 	})
-	if errors.Is(err, errQuota) {
+	if errors.Is(err, errQuota) || errors.Is(err, queue.ErrDailyLimit) {
 		return s.limited(ctx, id, state.Version, err.Error())
 	}
 	if errors.Is(err, errConflict) {
@@ -280,7 +288,7 @@ func (s *service) propose(ctx context.Context, account int64, state accountState
 	if err != nil {
 		return card{}, err
 	}
-	c := card{Format: state.Format, Kind: state.Kind, CreatedAt: time.Now().UnixMilli()}
+	c := card{Format: state.Format, Kind: state.Kind, Provider: state.Provider, CreatedAt: time.Now().UnixMilli()}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		current, err := s.readState(ctx, tx, account)
 		if err != nil {
@@ -293,7 +301,21 @@ func (s *service) propose(ctx context.Context, account int64, state accountState
 		if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM dream_cards WHERE account_id=?`, account).Scan(&count); err != nil {
 			return err
 		}
-		if len(prompts) > 0 && count%3 != 0 {
+		project, err := enabledProject(ctx, tx, account, count)
+		if err != nil {
+			return err
+		}
+		if project.ID != 0 {
+			c.ProjectID = &project.ID
+			c.Prompt = project.Brief.Description
+			if project.Brief.Styles != "" {
+				c.Prompt += "\nStyle: " + project.Brief.Styles
+			}
+			if project.Brief.Avoid != "" {
+				c.Prompt += "\nAvoid: " + project.Brief.Avoid
+			}
+			c.Reason = "Following the project brief for " + project.Name
+		} else if len(prompts) > 0 && count%3 != 0 {
 			c.Prompt = trimPrompt(prompts[count%len(prompts)]) + "\nTry " + framing[count%len(framing)] + "."
 			c.Reason = "Learnt from your ratings"
 		} else {
@@ -312,8 +334,8 @@ func (s *service) propose(ctx context.Context, account int64, state accountState
 		if c.Kind == "video" {
 			c.Prompt += " Use natural motion and a deliberate camera move."
 		}
-		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at)
-			VALUES (?,?,?,'pending',?,?,?) RETURNING id`, account, c.Format, c.Kind, c.Prompt, c.Reason, c.CreatedAt).Scan(&c.ID)
+		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,project_id,provider)
+			VALUES (?,?,?,'pending',?,?,?,?,?) RETURNING id`, account, c.Format, c.Kind, c.Prompt, c.Reason, c.CreatedAt, c.ProjectID, c.Provider).Scan(&c.ID)
 	})
 	return c, err
 }
@@ -322,12 +344,16 @@ func makeJobs(c card, models []string) ([]store.Job, error) {
 	jobs := make([]store.Job, 0, members(c.Format))
 	start := rand.IntN(len(models))
 	seed := rand.Uint32()
+	kind := c.Kind
+	if c.Provider == "cloud" {
+		kind = "cloud." + kind
+	}
 	for i := range members(c.Format) {
 		request, err := json.Marshal(map[string]any{"prompt": c.Prompt, "seed": uint64(seed) + uint64(i)})
 		if err != nil {
 			return nil, fmt.Errorf("encode Dream input: %w", err)
 		}
-		jobs = append(jobs, store.Job{Kind: c.Kind, Model: models[(start+i)%len(models)], Request: request,
+		jobs = append(jobs, store.Job{Kind: kind, Model: models[(start+i)%len(models)], Request: request,
 			ParentID: c.SourceID, StagedSet: "dream:" + strconv.FormatInt(c.ID, 10)})
 	}
 	return jobs, nil

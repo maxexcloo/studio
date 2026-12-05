@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,7 +21,8 @@ import (
 
 type Stats struct {
 	Accounts, Groups, Media, Skipped, Verdicts, Views, Lineage, History int
-	Library                                                             int
+	Library, GalleryRows, Unfinished                                    int
+	Mismatches                                                          map[string]int
 }
 
 func (s Stats) Report(w io.Writer, dry bool) {
@@ -33,6 +35,25 @@ func (s Stats) Report(w io.Writer, dry bool) {
 	if s.Library > 0 {
 		fmt.Fprintf(w, "Library: %d records\n", s.Library)
 	}
+	if dry {
+		fmt.Fprintf(w, "Gallery rows: %d (%d unfinished)\nMismatches: %d\n", s.GalleryRows, s.Unfinished, s.MismatchCount())
+		var reasons []string
+		for reason := range s.Mismatches {
+			reasons = append(reasons, reason)
+		}
+		slices.Sort(reasons)
+		for _, reason := range reasons {
+			fmt.Fprintf(w, "- %s: %d\n", reason, s.Mismatches[reason])
+		}
+	}
+}
+
+func (s Stats) MismatchCount() int {
+	var count int
+	for _, n := range s.Mismatches {
+		count += n
+	}
+	return count
 }
 
 type itemRef struct{ owner, item string }
@@ -68,7 +89,7 @@ func Run(ctx context.Context, from, to string, dry bool, progress io.Writer) (St
 	i := importer{source: src, dry: dry, progress: progress, owners: map[string]int64{}, items: map[itemRef]int64{}, jobs: map[itemRef]int64{}, keys: map[itemRef]int64{}}
 	var local bool
 	err = src.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM studio_gallery
-		WHERE coalesce(json_extract(value,'$.ownerId'),'')='') OR
+		WHERE CASE WHEN json_valid(value) THEN coalesce(json_extract(value,'$.ownerId'),'')='' ELSE 0 END) OR
 		EXISTS(SELECT 1 FROM studio_documents WHERE name IN ('preferences:','dream:','taste:','characters:'))`).Scan(&local)
 	if err != nil {
 		return i.stats, fmt.Errorf("read legacy gallery schema: %w", err)
@@ -89,6 +110,19 @@ func Run(ctx context.Context, from, to string, dry bool, progress io.Writer) (St
 		i.owners[""] = 0
 	}
 	for _, a := range accounts.Accounts {
+		if a.ID == "" {
+			i.mismatch("account missing its legacy ID")
+			continue
+		}
+		if _, exists := i.owners[a.ID]; exists {
+			i.mismatch("duplicate legacy account ID")
+		}
+		if a.OIDC.Subject == "" || a.OIDC.Issuer == "" {
+			i.mismatch("account requires OIDC linking")
+		}
+		if _, ok := accounts.Profiles[a.AccessProfileID]; !ok && a.Role != store.Administrator {
+			i.mismatch("account has no matching group")
+		}
 		i.owners[a.ID] = 0
 	}
 	if !dry {
@@ -153,9 +187,14 @@ func (i *importer) gallery(ctx context.Context) error {
 		if err := rows.Scan(&key, &value); err != nil {
 			return err
 		}
+		i.stats.GalleryRows++
 		var item legacyItem
 		if err := json.Unmarshal([]byte(value), &item); err != nil {
-			return err
+			if !i.dry {
+				return err
+			}
+			i.skip("invalid gallery record")
+			continue
 		}
 		if err := i.addItem(ctx, key, item); err != nil {
 			return err
@@ -176,25 +215,43 @@ func (i *importer) addItem(ctx context.Context, key string, item legacyItem) err
 			i.history = append(i.history, rawRecord{"gallery:" + key, "dream-item", id, string(item.Dream)})
 		}
 	}
-	if !known || item.Status != "done" || (item.Type != "image" && item.Type != "video") {
+	if item.Status != "done" {
 		i.stats.Skipped++
+		i.stats.Unfinished++
+		return nil
+	}
+	if !known {
+		i.skip("media owner missing from accounts")
+		return nil
+	}
+	if item.Type != "image" && item.Type != "video" {
+		i.skip("unsupported gallery media kind")
 		return nil
 	}
 	file, err := i.source.media(item.URL)
-	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) && !errors.Is(err, os.ErrInvalid) && !errors.Is(err, os.ErrPermission) {
-			return err
-		}
-		i.stats.Skipped++
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		i.skip("media file missing")
 		return nil
+	case errors.Is(err, os.ErrPermission):
+		i.skip("media file inaccessible")
+		return nil
+	case errors.Is(err, os.ErrInvalid):
+		i.skip("invalid media reference or file")
+		return nil
+	case err != nil:
+		return err
 	}
 	defer file.Close()
-	ref := itemRef{item.OwnerID, item.ID}
+	ref := itemRef{item.OwnerID, first(item.ID, key)}
+	if _, exists := i.items[ref]; exists {
+		i.mismatch("duplicate legacy media ID")
+	}
 	job := itemRef{item.OwnerID, item.JobID}
 	n := int64(i.stats.Media + 1)
 	mime := mediaMIME(item.Type, file.Name())
 	if mime == "" {
-		i.stats.Skipped++
+		i.skip("unsupported media file extension")
 		return nil
 	}
 	record := item.record(owner, mime)
@@ -256,9 +313,28 @@ func (item legacyItem) record(owner int64, mime string) store.Media {
 	if item.PlaybackDurationMS > 0 {
 		duration = item.PlaybackDurationMS
 	}
-	return store.Media{AccountID: owner, Kind: item.Type, Width: item.Width, Height: item.Height, Duration: duration / 1000, MIME: mime,
+	source := "generation"
+	if item.Uploaded {
+		source = "upload"
+		if item.Source.URL != "" {
+			source = "import"
+		}
+	}
+	return store.Media{AccountID: owner, Kind: item.Type, Source: source, Width: item.Width, Height: item.Height, Duration: duration / 1000, MIME: mime,
 		Prompt: item.Prompt, Model: item.Model, Params: raw, SetID: set, CreatedAt: at, Verdict: verdict,
 		Title: first(item.ResultMetadata.Title, item.Title, item.ResultSet.Title), Notes: first(item.ResultMetadata.Notes, item.Notes, item.ResultSet.Context.Notes, item.ResultSet.Caption)}
+}
+
+func (i *importer) mismatch(reason string) {
+	if i.stats.Mismatches == nil {
+		i.stats.Mismatches = make(map[string]int)
+	}
+	i.stats.Mismatches[reason]++
+}
+
+func (i *importer) skip(reason string) {
+	i.stats.Skipped++
+	i.mismatch(reason)
 }
 
 func first(values ...string) string {
@@ -279,6 +355,8 @@ func (i *importer) finish(ctx context.Context) error {
 		}
 		if child != 0 && parent != 0 && child != parent {
 			parents[child] = parent
+		} else {
+			i.mismatch("unresolved media lineage")
 		}
 	}
 	i.stats.Lineage = len(parents)

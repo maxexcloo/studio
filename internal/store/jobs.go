@@ -8,24 +8,26 @@ import (
 )
 
 type Job struct {
-	StagedSet  string          `json:"-"`
-	ID         int64           `json:"id"`
-	AccountID  int64           `json:"-"`
-	Kind       string          `json:"kind"`
-	Model      string          `json:"model"`
-	Request    json.RawMessage `json:"-"`
-	ParentID   *int64          `json:"parentId,omitempty"`
-	Status     string          `json:"status"`
-	Progress   int             `json:"progress"`
-	Error      string          `json:"error,omitempty"`
-	RadianceID string          `json:"-"`
-	ResultIDs  []int64         `json:"resultIds"`
-	CreatedAt  int64           `json:"createdAt"`
-	UpdatedAt  int64           `json:"updatedAt"`
+	ResultSet     string          `json:"setId,omitempty"`
+	QueuePosition int             `json:"queuePosition"`
+	StagedSet     string          `json:"-"`
+	ID            int64           `json:"id"`
+	AccountID     int64           `json:"-"`
+	Kind          string          `json:"kind"`
+	Model         string          `json:"model"`
+	Request       json.RawMessage `json:"-"`
+	ParentID      *int64          `json:"parentId,omitempty"`
+	Status        string          `json:"status"`
+	Progress      int             `json:"progress"`
+	Error         string          `json:"error,omitempty"`
+	RadianceID    string          `json:"-"`
+	ResultIDs     []int64         `json:"resultIds"`
+	CreatedAt     int64           `json:"createdAt"`
+	UpdatedAt     int64           `json:"updatedAt"`
 }
 
 const jobPrefix = "id, account_id, kind, model, "
-const jobFields = ", parent_id, status, progress, error, radiance_id, result_ids, created_at, updated_at, staged_set"
+const jobFields = ", parent_id, status, progress, error, radiance_id, result_ids, created_at, updated_at, staged_set, queue_position, result_set"
 const jobColumns = jobPrefix + "request" + jobFields
 const jobSummaryColumns = jobPrefix + "'null'" + jobFields
 
@@ -33,7 +35,7 @@ func scanJob(row scanner) (Job, error) {
 	var j Job
 	var request, results string
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Model, &request, &j.ParentID, &j.Status,
-		&j.Progress, &j.Error, &j.RadianceID, &results, &j.CreatedAt, &j.UpdatedAt, &j.StagedSet)
+		&j.Progress, &j.Error, &j.RadianceID, &results, &j.CreatedAt, &j.UpdatedAt, &j.StagedSet, &j.QueuePosition, &j.ResultSet)
 	j.Request = json.RawMessage(request)
 	if err == nil {
 		err = json.Unmarshal([]byte(results), &j.ResultIDs)
@@ -71,6 +73,9 @@ func (s *Store) CreateJobBatch(ctx context.Context, jobs []Job, link func(contex
 			}
 			saved = append(saved, result)
 		}
+		if link == nil {
+			return nil
+		}
 		return link(ctx, tx, saved)
 	})
 	return saved, err
@@ -84,10 +89,10 @@ func insertJob(ctx context.Context, writer interface {
 		now = time.Now().UnixMilli()
 	}
 	return scanJob(writer.QueryRowContext(ctx, `
-		INSERT INTO jobs (account_id, kind, model, request, parent_id, status, created_at, updated_at, staged_set)
-		SELECT ?, ?, ?, ?, ?, 'queued', ?, ?, ?
+		INSERT INTO jobs (account_id, kind, model, request, parent_id, status, created_at, updated_at, staged_set, result_set)
+		SELECT ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)
-		RETURNING `+jobColumns, j.AccountID, j.Kind, j.Model, string(j.Request), j.ParentID, now, now, j.StagedSet,
+		RETURNING `+jobColumns, j.AccountID, j.Kind, j.Model, string(j.Request), j.ParentID, now, now, j.StagedSet, j.ResultSet,
 		j.ParentID, j.ParentID, j.AccountID))
 }
 
@@ -96,7 +101,7 @@ func (s *Store) Job(ctx context.Context, account, id int64) (Job, error) {
 }
 
 func (s *Store) ListJobs(ctx context.Context, account, before int64, limit int) ([]Job, error) {
-	return s.jobs(ctx, jobSummaryColumns, "WHERE account_id = ? AND id < ? ORDER BY id DESC LIMIT ?", account, before, limit)
+	return s.jobs(ctx, jobSummaryColumns, "WHERE account_id = ? AND id < ? AND archived_at IS NULL ORDER BY id DESC LIMIT ?", account, before, limit)
 }
 
 func (s *Store) Unfinished(ctx context.Context) ([]Job, error) {
@@ -142,6 +147,8 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 			results[i].ParentID = parent
 			if j.StagedSet != "" {
 				results[i].SetID, results[i].Hidden = j.StagedSet, true
+			} else if j.ResultSet != "" {
+				results[i].SetID = j.ResultSet
 			}
 			if err := insertMedia(ctx, tx, &results[i]); err != nil {
 				return err

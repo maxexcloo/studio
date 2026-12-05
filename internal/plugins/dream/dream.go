@@ -24,10 +24,12 @@ var errQuota = errors.New("Dream daily quota reached")
 type Plugin struct{}
 
 type settings struct {
-	ImageModels []string `yaml:"image-models"`
-	VideoModels []string `yaml:"video-models"`
-	ImageLimit  int      `yaml:"image-daily-limit"`
-	VideoLimit  int      `yaml:"video-daily-limit"`
+	CloudImageModels []string `yaml:"cloud-image-models"`
+	CloudVideoModels []string `yaml:"cloud-video-models"`
+	ImageModels      []string `yaml:"image-models"`
+	VideoModels      []string `yaml:"video-models"`
+	ImageLimit       int      `yaml:"image-daily-limit"`
+	VideoLimit       int      `yaml:"video-daily-limit"`
 }
 
 type service struct {
@@ -44,22 +46,49 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if !deps.Enabled("taste") {
 		return plugin.Contribution{}, errors.New("Dream requires the Taste plugin")
 	}
-	if len(cfg.ImageModels)+len(cfg.VideoModels) == 0 {
+	if len(cfg.CloudImageModels)+len(cfg.CloudVideoModels) != 0 && !deps.Enabled("cloud") {
+		return plugin.Contribution{}, errors.New("cloud Dream models require the Cloud plugin")
+	}
+	if len(cfg.ImageModels)+len(cfg.VideoModels)+len(cfg.CloudImageModels)+len(cfg.CloudVideoModels) == 0 {
 		return plugin.Contribution{}, errors.New("image-models or video-models is required")
 	}
-	if len(cfg.ImageModels) > 0 && cfg.ImageLimit <= 0 {
+	if len(cfg.ImageModels)+len(cfg.CloudImageModels) > 0 && cfg.ImageLimit <= 0 {
 		return plugin.Contribution{}, errors.New("image-daily-limit is required")
 	}
-	if len(cfg.VideoModels) > 0 && cfg.VideoLimit <= 0 {
+	if len(cfg.VideoModels)+len(cfg.CloudVideoModels) > 0 && cfg.VideoLimit <= 0 {
 		return plugin.Contribution{}, errors.New("video-daily-limit is required")
 	}
 	s := &service{Services: deps, settings: cfg, scheduler: newScheduler()}
 	migrations, _ := fs.Sub(schema, "migrations")
 	return plugin.Contribution{
-		Migrations: migrations, Events: []string{"state", "card", "quota"}, Tasks: []func(context.Context){s.worker},
+		Tools:      s.tools(),
+		Migrations: migrations, Events: []string{"state", "card", "quota", "project", "proposal"}, Tasks: []func(context.Context){s.worker},
 		Observe: map[string]func(int64, any){"job.done": s.jobFinished, "job.failed": s.jobFinished, "job.cancelled": s.jobFinished},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/state", Handler: s.access(s.state)},
+			{Method: "GET", Path: "/count", Handler: s.access(s.cardCounts)},
+			{Method: "GET", Path: "/discarded", Handler: s.access(s.discarded)},
+			{Method: "GET", Path: "/review", Handler: s.access(s.review)},
+			{Method: "GET", Path: "/week", Handler: s.access(s.week)},
+			{Method: "GET", Path: "/keep-rates", Handler: s.access(s.keepRates)},
+			{Method: "POST", Path: "/visit", Handler: s.access(s.visit)},
+			{Method: "PUT", Path: "/allocation", Handler: s.access(s.setAllocation)},
+			{Method: "GET", Path: "/policy", Handler: s.getPolicy},
+			{Method: "PUT", Path: "/policy", Handler: s.setPolicy},
+			{Method: "POST", Path: "/reset-limit", Handler: s.access(s.resetLimit)},
+			{Method: "PUT", Path: "/cards/{id}/notes", Handler: s.access(s.notes)},
+			{Method: "PUT", Path: "/cards/{id}/review", Handler: s.access(s.setReview)},
+			{Method: "GET", Path: "/projects", Handler: s.access(s.projects)},
+			{Method: "POST", Path: "/projects", Handler: s.access(s.createProject)},
+			{Method: "GET", Path: "/projects/{id}", Handler: s.access(s.project)},
+			{Method: "PUT", Path: "/projects/{id}", Handler: s.access(s.editProject)},
+			{Method: "DELETE", Path: "/projects/{id}", Handler: s.access(s.archiveProject)},
+			{Method: "POST", Path: "/projects/{id}/undo", Handler: s.access(s.undoProject)},
+			{Method: "GET", Path: "/projects/{id}/results", Handler: s.access(s.projectResults)},
+			{Method: "GET", Path: "/inbox", Handler: s.access(s.inbox)},
+			{Method: "POST", Path: "/inbox", Handler: s.access(s.proposeProject)},
+			{Method: "PUT", Path: "/inbox/{id}/decision", Handler: s.access(s.decideProposal)},
+			{Method: "DELETE", Path: "/inbox/{id}/decision", Handler: s.access(s.undoProposal)},
 			{Method: "PUT", Path: "/settings", Handler: s.access(s.configure)},
 			{Method: "GET", Path: "/cards", Handler: s.access(s.cards)},
 			{Method: "GET", Path: "/history", Handler: s.access(s.history)},
@@ -107,7 +136,16 @@ func (s *service) jobFinished(account int64, value any) {
 	}
 }
 
-func (s *service) models(kind string) []string {
+func (s *service) models(kind, provider string) []string {
+	if provider == "cloud" {
+		switch kind {
+		case "image":
+			return s.CloudImageModels
+		case "video":
+			return s.CloudVideoModels
+		}
+		return nil
+	}
 	switch kind {
 	case "image":
 		return s.ImageModels

@@ -45,6 +45,11 @@ func (s *service) result(ctx context.Context, v any) (any, error) {
 func (s *service) rewrite(p principal, value any) any {
 	switch v := value.(type) {
 	case string:
+		if query, ok := strings.CutPrefix(v, "/api/gallery/export?"); ok {
+			if values, err := url.ParseQuery(query); err == nil && values.Get("ids") != "" {
+				return s.transferLink(p, "export", values.Get("ids"), 15*time.Minute)
+			}
+		}
 		if name, ok := strings.CutPrefix(v, "/api/media/"); ok {
 			id, kind, ok := strings.Cut(name, "/")
 			if _, err := strconv.ParseInt(id, 10, 64); ok && err == nil && (kind == "file" || kind == "thumb") {

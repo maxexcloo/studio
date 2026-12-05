@@ -1,0 +1,130 @@
+package library
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"maps"
+	"net/http"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func (l library) duplicates(w http.ResponseWriter, r *http.Request, a store.Account) {
+	kind := r.PathValue("kind")
+	owner, ok := scope(kind, a)
+	if !ok || (kind != modelKind && kind != "profiles") {
+		respond(w, store.ErrForbidden)
+		return
+	}
+	rows, err := allVisible(r.Context(), l.Store, owner, kind, a)
+	if !respond(w, err) {
+		return
+	}
+	groups := map[string][]Entry{}
+	for _, r := range rows {
+		key := strings.ToLower(strings.TrimSpace(r.Name))
+		groups[key] = append(groups[key], r)
+	}
+	for name, group := range groups {
+		if len(group) < 2 {
+			delete(groups, name)
+		}
+	}
+	plugin.JSON(w, 200, groups)
+}
+
+type mergeEntry struct {
+	ID      string `json:"id"`
+	Version int64  `json:"version"`
+}
+
+func (l library) merge(w http.ResponseWriter, r *http.Request, a store.Account) {
+	kind := r.PathValue("kind")
+	if a.Role != store.Administrator || (kind != modelKind && kind != "profiles") {
+		respond(w, store.ErrForbidden)
+		return
+	}
+	var form struct {
+		Target  mergeEntry   `json:"target"`
+		Sources []mergeEntry `json:"sources"`
+	}
+	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	seen := map[string]bool{form.Target.ID: true}
+	if form.Target.ID == "" || form.Target.Version <= 0 || len(form.Sources) == 0 || len(form.Sources) > 20 {
+		respond(w, errInvalid)
+		return
+	}
+	for _, source := range form.Sources {
+		if source.ID == "" || source.Version <= 0 || seen[source.ID] {
+			respond(w, errInvalid)
+			return
+		}
+		seen[source.ID] = true
+	}
+	ctx := r.Context()
+	var saved Entry
+	removed := []Entry{}
+	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
+		read := func(ref mergeEntry) (Entry, error) {
+			item, err := scan(tx.QueryRowContext(ctx, "SELECT "+fields+` FROM library_items WHERE owner_id=0
+				AND kind=? AND id=? AND version=? AND (? OR uncensored=0)`,
+				kind, ref.ID, ref.Version, a.Access.Features["uncensoredModels"]))
+			if errors.Is(err, sql.ErrNoRows) {
+				return item, errConflict
+			}
+			return item, err
+		}
+		target, err := read(form.Target)
+		if err != nil {
+			return err
+		}
+		var canonical map[string]json.RawMessage
+		if err := json.Unmarshal(target.Data, &canonical); err != nil {
+			return err
+		}
+		data := map[string]json.RawMessage{}
+		for _, source := range form.Sources {
+			item, err := read(source)
+			if err != nil {
+				return err
+			}
+			removed = append(removed, item)
+			target.Uncensored = target.Uncensored || item.Uncensored
+			var values map[string]json.RawMessage
+			if err := json.Unmarshal(item.Data, &values); err != nil {
+				return err
+			}
+			if kind == modelKind && string(values["kind"]) != string(canonical["kind"]) {
+				return errInvalid
+			}
+			maps.Copy(data, values)
+		}
+		maps.Copy(data, canonical)
+		target.Data, err = json.Marshal(data)
+		if err != nil {
+			return err
+		}
+		saved, err = save(ctx, tx, target)
+		if err != nil {
+			return err
+		}
+		for _, r := range removed {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM library_items WHERE owner_id=0 AND kind=? AND id=?", kind, r.ID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if respond(w, err) {
+		l.changed(ctx, "item.saved", saved)
+		for _, r := range removed {
+			l.changed(ctx, "item.deleted", r)
+		}
+		plugin.JSON(w, 200, saved)
+	}
+}

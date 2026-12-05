@@ -28,27 +28,47 @@ func Migrate(ctx context.Context, db *store.Store) error {
 }
 
 type Plugin struct{}
-type library struct{ plugin.Services }
+type library struct {
+	plugin.Services
+	adapterPaths map[string]string
+	visionModel  string
+}
 
 func (Plugin) Configure(services plugin.Services, settings map[string]any) (plugin.Contribution, error) {
-	if len(settings) != 0 {
-		return plugin.Contribution{}, fmt.Errorf("unknown Library settings")
+	var cfg struct {
+		AdapterPaths map[string]string `yaml:"adapter-paths"`
+		VisionModel  string            `yaml:"vision-model"`
+	}
+	if err := plugin.Settings(settings, &cfg); err != nil {
+		return plugin.Contribution{}, err
 	}
 	if services.Store == nil || services.Radiance == nil {
 		return plugin.Contribution{}, fmt.Errorf("Library requires storage and Radiance")
 	}
-	l := library{services}
+	l := library{Services: services, adapterPaths: cfg.AdapterPaths, visionModel: cfg.VisionModel}
 	return plugin.Contribution{
 		Migrations: migrations(), Init: l.seed, Defaults: l.defaults, Tools: l.tools(),
-		Events: []string{"item.saved", "item.deleted", "proposal.changed"},
+		Events: []string{"item.saved", "item.deleted", "proposal.changed", "adapter.changed"},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: l.models},
 			{Method: "GET", Path: "/loras", Handler: l.loras},
 			{Method: "POST", Path: "/loras/validate", Handler: l.validateLoras},
+			{Method: "GET", Path: "/loras/info", Handler: l.adapterInfo},
+			{Method: "POST", Path: "/loras/activation", Handler: l.changeAdapter},
+			{Method: "DELETE", Path: "/loras/activation", Handler: l.changeAdapter},
+			{Method: "GET", Path: "/guides/bound", Handler: l.guides},
+			{Method: "POST", Path: "/imports/media/{id}/describe", Handler: l.describe},
+			{Method: "POST", Path: "/imports/profiles/{id}/draft", Handler: l.draftProfile},
+			{Method: "POST", Path: "/people/ideas", Handler: l.personIdeas},
 			{Method: "GET", Path: "/items/{kind}", Handler: l.list},
 			{Method: "GET", Path: "/items/{kind}/{id...}", Handler: l.item},
 			{Method: "PUT", Path: "/items/{kind}/{id...}", Handler: l.item},
 			{Method: "DELETE", Path: "/items/{kind}/{id...}", Handler: l.item},
+			{Method: "GET", Path: "/versions/{kind}/{id...}", Handler: l.versions},
+			{Method: "POST", Path: "/versions/{kind}/{id...}", Handler: l.revert},
+			{Method: "GET", Path: "/export/{kind}", Handler: l.export},
+			{Method: "GET", Path: "/duplicates/{kind}", Handler: l.duplicates},
+			{Method: "POST", Path: "/merge/{kind}", Handler: l.merge},
 			{Method: "GET", Path: "/proposals", Handler: l.proposals},
 			{Method: "POST", Path: "/proposals", Handler: l.proposals},
 			{Method: "POST", Path: "/proposals/{id}/decision", Handler: l.decide},

@@ -26,7 +26,7 @@ func TestImportLegacyFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "Dry run: 1 accounts, 1 groups, 2 media, 1 skipped, 1 verdicts, 1 saved views, 1 lineage links, 3 history records"
-	if strings.TrimSpace(out.String()) != want {
+	if strings.TrimSpace(out.String()) != want+"\nGallery rows: 3 (0 unfinished)\nMismatches: 1\n- media file missing: 1" {
 		t.Fatalf("unexpected dry run: %s", out.String())
 	}
 	t.Log(strings.TrimSpace(out.String()))
@@ -70,7 +70,7 @@ func TestImportLegacyFixture(t *testing.T) {
 	}
 	base, child := items[0], items[1]
 	if child.ParentID == nil || *child.ParentID != base.ID || base.Verdict != "like" || base.Title != "Base Artwork" ||
-		base.Notes != "By the creek" || base.SetID != child.SetID || base.Path != child.Path ||
+		base.Notes != "By the creek" || base.Source != "import" || child.Source != "upload" || base.SetID != child.SetID || base.Path != child.Path ||
 		!strings.Contains(string(base.Params), `"seed":42`) {
 		t.Fatalf("unexpected import metadata: %+v %+v", base, child)
 	}
@@ -130,8 +130,8 @@ func legacyFixture(t *testing.T, dir string) {
 		('dream:owner','{"history":[{"choice":"keep"}]}'),
 		('taste:owner','{"positive":["creek"]}');
 		INSERT INTO studio_gallery VALUES
-		('base','{"id":"base","jobId":"one","ownerId":"owner","type":"image","status":"done","url":"/comfy/view?type=media&subfolder=studio&filename=synthetic.png","createdAt":"2025-01-01T00:00:00Z","resultSet":{"id":"collection","title":"Collection"},"resultMetadata":{"title":"Base Artwork","notes":"By the creek"},"prompt":"a gum tree","model":"fixture","settings":{"seed":42},"rating":"liked"}'),
-		('child','{"id":"child","jobId":"two","ownerId":"owner","parentItemId":"base","type":"image","status":"done","url":"/comfy/view?type=media&subfolder=studio&filename=synthetic.png","createdAt":"2025-01-02T00:00:00Z","resultSet":{"id":"collection"},"dream":{"state":"kept"},"model":"fixture"}'),
+		('base','{"id":"base","jobId":"one","ownerId":"owner","type":"image","status":"done","uploaded":true,"source":{"url":"https://source.example/image"},"url":"/comfy/view?type=media&subfolder=studio&filename=synthetic.png","createdAt":"2025-01-01T00:00:00Z","resultSet":{"id":"collection","title":"Collection"},"resultMetadata":{"title":"Base Artwork","notes":"By the creek"},"prompt":"a gum tree","model":"fixture","settings":{"seed":42},"rating":"liked"}'),
+		('child','{"id":"child","jobId":"two","ownerId":"owner","parentItemId":"base","type":"image","status":"done","uploaded":true,"url":"/comfy/view?type=media&subfolder=studio&filename=synthetic.png","createdAt":"2025-01-02T00:00:00Z","resultSet":{"id":"collection"},"dream":{"state":"kept"},"model":"fixture"}'),
 		('missing','{"id":"missing","ownerId":"owner","type":"image","status":"done","url":"/comfy/view?type=media&subfolder=studio&filename=missing.png"}');
 	`); err != nil {
 		t.Fatal(err)

@@ -77,8 +77,8 @@ func (s *service) verdict(w http.ResponseWriter, r *http.Request, a store.Accoun
 	var kept []int64
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var c card
-		if err := tx.QueryRowContext(ctx, `SELECT status,kind,prompt,format FROM dream_cards WHERE id=? AND account_id=?`, id, a.ID).
-			Scan(&c.Status, &c.Kind, &c.Prompt, &c.Format); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT status,kind,prompt,format,project_id,provider FROM dream_cards WHERE id=? AND account_id=?`, id, a.ID).
+			Scan(&c.Status, &c.Kind, &c.Prompt, &c.Format, &c.ProjectID, &c.Provider); err != nil {
 			return err
 		}
 		if c.Status != "ready" {
@@ -117,8 +117,8 @@ func (s *service) verdict(w http.ResponseWriter, r *http.Request, a store.Accoun
 			return err
 		}
 		if vote.Action == "love" {
-			err = tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,source_id,parent_card,created_at)
-				VALUES (?,'pair',?,'pending',?,'Growing an idea you loved',?,?,?) RETURNING id`, a.ID, c.Kind, c.Prompt, ids[0], id, now).Scan(&variation)
+			err = tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,source_id,parent_card,created_at,project_id,provider)
+				VALUES (?,'pair',?,'pending',?,'Growing an idea you loved',?,?,?,?,?) RETURNING id`, a.ID, c.Kind, c.Prompt, ids[0], id, now, c.ProjectID, c.Provider).Scan(&variation)
 		}
 		return err
 	})

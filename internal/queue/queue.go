@@ -60,7 +60,21 @@ func (q *Queue) Resume() error {
 	if err != nil {
 		return err
 	}
+	pauses := map[int64]bool{}
 	for _, job := range jobs {
+		if job.Status == "queued" && q.providers[job.Kind] != nil {
+			paused, found := pauses[job.AccountID]
+			if !found {
+				paused, err = q.db.QueuePaused(q.ctx, job.AccountID)
+				if err != nil {
+					return err
+				}
+				pauses[job.AccountID] = paused
+			}
+			if paused {
+				continue
+			}
+		}
 		switch {
 		case job.Status == "cancelling" && job.RadianceID == "":
 			job.Status = "cancelled"
@@ -88,7 +102,10 @@ func (q *Queue) Create(ctx context.Context, job store.Job) (store.Job, error) {
 	}
 	q.creating.Lock()
 	defer q.creating.Unlock()
-	var err error
+	paused, err := q.db.QueuePaused(ctx, job.AccountID)
+	if err != nil {
+		return job, err
+	}
 	if provider, ok := q.providers[job.Kind].(AccountProvider); ok {
 		job, err = q.db.CreateAdmittedJob(ctx, job, provider.Admit)
 	} else {
@@ -97,7 +114,7 @@ func (q *Queue) Create(ctx context.Context, job store.Job) (store.Job, error) {
 	if err != nil {
 		return job, err
 	}
-	q.launch(job, true)
+	q.dispatch(job, paused)
 	return job, nil
 }
 
@@ -122,6 +139,10 @@ func (q *Queue) Preview(account, id int64, index int) (Preview, bool) {
 }
 
 func (q *Queue) Cancel(ctx context.Context, account, id int64) (store.Job, error) {
+	return q.cancel(ctx, account, id, false)
+}
+
+func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool) (store.Job, error) {
 	active := q.activeRun(id)
 	if active == nil {
 		// A list request can see the queued row while Create is still registering it.
@@ -129,6 +150,12 @@ func (q *Queue) Cancel(ctx context.Context, account, id int64) (store.Job, error
 		active = q.activeRun(id)
 		if active == nil {
 			job, err := q.db.Job(ctx, account, id)
+			if err == nil && job.Status == "queued" {
+				job.Status = "cancelled"
+				held := &run{job: job}
+				err = q.update(held, job, "job.cancelled")
+				job = held.job
+			}
 			q.creating.Unlock()
 			return job, err
 		}
@@ -140,6 +167,9 @@ func (q *Queue) Cancel(ctx context.Context, account, id int64) (store.Job, error
 	job := active.job
 	if job.AccountID != account {
 		return store.Job{}, sql.ErrNoRows
+	}
+	if waitingOnly && job.Status != "queued" {
+		return job, nil
 	}
 	if active.finishing {
 		return job, ErrFinishing
@@ -228,7 +258,10 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		batch, err = q.files.NewBatch()
 		if err == nil {
 			defer batch.Close()
-			err = provider.Run(ctx, job, &Reporter{q, active, batch})
+			job, err = q.withReferences(ctx, job)
+			if err == nil {
+				err = provider.Run(ctx, job, &Reporter{q, active, batch})
+			}
 		}
 	}
 	active.mu.Lock()

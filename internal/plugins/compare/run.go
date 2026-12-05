@@ -1,0 +1,217 @@
+package compare
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"maps"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+const maxVariants = 8
+
+type variantInput struct {
+	Label    string                     `json:"label,omitempty"`
+	Kind     string                     `json:"kind"`
+	Model    string                     `json:"model"`
+	Settings map[string]json.RawMessage `json:"settings,omitempty"`
+}
+
+type runInput struct {
+	Title    string         `json:"title,omitempty"`
+	Prompt   string         `json:"prompt"`
+	SourceID *int64         `json:"sourceId,omitempty"`
+	Variants []variantInput `json:"variants"`
+}
+
+type submission struct {
+	ID     int64   `json:"id"`
+	JobIDs []int64 `json:"jobIds"`
+}
+
+func (s *service) run(w http.ResponseWriter, r *http.Request, a store.Account) {
+	var input runInput
+	if !plugin.Decode(w, r, &input) {
+		return
+	}
+	out, err := s.create(r.Context(), a, input, nil)
+	if respond(w, err) {
+		plugin.JSON(w, http.StatusAccepted, out)
+	}
+}
+
+func (s *service) create(ctx context.Context, a store.Account, input runInput, parent *int64) (submission, error) {
+	input.Prompt = strings.TrimSpace(input.Prompt)
+	input.Title = strings.TrimSpace(input.Title)
+	if input.Title == "" {
+		input.Title = "Comparison"
+	}
+	if input.Prompt == "" || utf8.RuneCountInString(input.Title) > 200 || len(input.Prompt) > 16384 || len(input.Variants) < 2 ||
+		(input.SourceID != nil && *input.SourceID <= 0) {
+		return submission{}, errInput
+	}
+	jobs, err := comparisonJobs(input)
+	if err != nil {
+		return submission{}, err
+	}
+	out := submission{JobIDs: []int64{}}
+	err = s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+		err := tx.QueryRowContext(ctx, `INSERT INTO comparisons(account_id,title,prompt,parent_id,source_id,created_at)
+			VALUES (?,?,?,?,?,?) RETURNING id`, a.ID, input.Title, input.Prompt, parent, input.SourceID, time.Now().UnixMilli()).Scan(&out.ID)
+		if err != nil {
+			return err
+		}
+		return insertVariants(ctx, tx, &out, 0, jobs, input.Variants)
+	})
+	if err == nil {
+		s.changed(a.ID, out.ID, "queued")
+	}
+	return out, err
+}
+
+func (s *service) variants(w http.ResponseWriter, r *http.Request, a store.Account) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+	var input struct {
+		Variants []variantInput `json:"variants"`
+	}
+	if !plugin.Decode(w, r, &input) {
+		return
+	}
+	ctx := r.Context()
+	base, err := s.template(ctx, a.ID, id)
+	if !respond(w, err) {
+		return
+	}
+	base.Variants = input.Variants
+	jobs, err := comparisonJobs(base)
+	if !respond(w, err) {
+		return
+	}
+	out := submission{ID: id, JobIDs: []int64{}}
+	err = s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+		var count int
+		err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM comparison_variants WHERE comparison_id=c.id)
+			FROM comparisons c WHERE account_id=? AND id=? AND archived_at IS NULL`, a.ID, id).Scan(&count)
+		if err != nil {
+			return err
+		}
+		if count+len(jobs) > maxVariants {
+			return errConflict
+		}
+		return insertVariants(ctx, tx, &out, count, jobs, base.Variants)
+	})
+	if respond(w, err) {
+		s.changed(a.ID, id, "variants")
+		plugin.JSON(w, http.StatusAccepted, out)
+	}
+}
+
+func comparisonJobs(input runInput) ([]store.Job, error) {
+	if len(input.Variants) == 0 || len(input.Variants) > maxVariants {
+		return nil, errInput
+	}
+	prompt, err := json.Marshal(input.Prompt)
+	if err != nil {
+		return nil, err
+	}
+	jobs := make([]store.Job, 0, len(input.Variants))
+	for _, variant := range input.Variants {
+		switch variant.Kind {
+		case "image", "video", "cloud.image", "cloud.video":
+		default:
+			return nil, errInput
+		}
+		model := strings.TrimSpace(variant.Model)
+		if model == "" || len(model) > 256 || utf8.RuneCountInString(variant.Label) > 120 {
+			return nil, errInput
+		}
+		params := make(map[string]json.RawMessage, len(variant.Settings)+1)
+		maps.Copy(params, variant.Settings)
+		params["prompt"] = prompt
+		request, err := json.Marshal(params)
+		if err != nil {
+			return nil, err
+		}
+		jobs = append(jobs, store.Job{Kind: variant.Kind, Model: model, Request: request, ParentID: input.SourceID})
+	}
+	return jobs, nil
+}
+
+func insertVariants(ctx context.Context, tx *sql.Tx, out *submission, start int, jobs []store.Job, variants []variantInput) error {
+	for i, job := range jobs {
+		_, err := tx.ExecContext(ctx, "INSERT INTO comparison_variants VALUES (?,?,?,?,?,?,?)",
+			out.ID, start+i, strings.TrimSpace(variants[i].Label), job.Kind, job.Model, string(job.Request), job.ID)
+		if err != nil {
+			return err
+		}
+		out.JobIDs = append(out.JobIDs, job.ID)
+	}
+	return nil
+}
+
+func (s *service) again(w http.ResponseWriter, r *http.Request, a store.Account) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	input, err := s.template(ctx, a.ID, id)
+	if !respond(w, err) {
+		return
+	}
+	out, err := s.create(ctx, a, input, &id)
+	if respond(w, err) {
+		plugin.JSON(w, http.StatusAccepted, out)
+	}
+}
+
+func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Account) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+	input, err := s.template(r.Context(), a.ID, id)
+	if respond(w, err) {
+		plugin.JSON(w, http.StatusOK, input)
+	}
+}
+
+func (s *service) template(ctx context.Context, account, id int64) (runInput, error) {
+	input := runInput{Variants: []variantInput{}}
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `SELECT title,prompt,source_id FROM comparisons
+			WHERE account_id=? AND id=? AND archived_at IS NULL`, account, id).Scan(&input.Title, &input.Prompt, &input.SourceID)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT label,kind,model,request FROM comparison_variants
+			WHERE comparison_id=? ORDER BY position`, id)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var variant variantInput
+			var request string
+			if err := rows.Scan(&variant.Label, &variant.Kind, &variant.Model, &request); err != nil {
+				return err
+			}
+			if err := json.Unmarshal([]byte(request), &variant.Settings); err != nil {
+				return err
+			}
+			delete(variant.Settings, "prompt")
+			input.Variants = append(input.Variants, variant)
+		}
+		return rows.Err()
+	})
+	return input, err
+}

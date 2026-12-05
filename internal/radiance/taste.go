@@ -38,13 +38,18 @@ func (c *Client) Embed(ctx context.Context, model string, input []string) ([][]f
 }
 
 func (c *Client) Caption(ctx context.Context, model, imageURL string) (string, error) {
+	return c.Vision(ctx, model, "Describe the image subject, composition, lighting, and visual style in one short sentence.", []string{imageURL})
+}
+
+func (c *Client) Vision(ctx context.Context, model, instruction string, images []string) (string, error) {
+	content := []map[string]any{{"type": "text", "text": instruction}}
+	for _, image := range images {
+		content = append(content, map[string]any{"type": "image_url", "image_url": map[string]string{"url": image}})
+	}
 	payload, err := json.Marshal(map[string]any{
 		"model": model, "max_completion_tokens": 128,
 		"chat_template_kwargs": map[string]bool{"enable_thinking": false},
-		"messages": []map[string]any{{"role": "user", "content": []map[string]any{
-			{"type": "text", "text": "Describe the image subject, composition, lighting, and visual style in one short sentence."},
-			{"type": "image_url", "image_url": map[string]string{"url": imageURL}},
-		}}},
+		"messages":             []map[string]any{{"role": "user", "content": content}},
 	})
 	if err != nil {
 		return "", err

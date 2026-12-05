@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -16,9 +17,10 @@ type source struct {
 	db        *sql.DB
 	root      *os.Root
 	mediaRoot *os.Root
+	scratch   string
 }
 
-func openSource(ctx context.Context, dir string) (*source, error) {
+func openSource(ctx context.Context, dir string) (_ *source, err error) {
 	absolute, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -27,38 +29,82 @@ func openSource(ctx context.Context, dir string) (*source, error) {
 	if err != nil {
 		return nil, err
 	}
-	info, err := root.Stat("studio.sqlite")
-	if err != nil || !info.Mode().IsRegular() {
-		root.Close()
-		return nil, fmt.Errorf("legacy studio.sqlite must be a regular file: %w", errors.Join(err, os.ErrInvalid))
-	}
-	u := url.URL{Scheme: "file", Path: filepath.Join(absolute, "studio.sqlite"), RawQuery: "mode=ro&immutable=1"}
-	db, err := sql.Open("sqlite", u.String())
+	s := &source{root: root}
+	defer func() {
+		if err != nil {
+			s.close()
+		}
+	}()
+	const database = "studio.sqlite"
+	info, err := root.Stat(database)
 	if err != nil {
-		root.Close()
-		return nil, err
+		return nil, fmt.Errorf("read legacy studio.sqlite: %w", err)
 	}
-	db.SetMaxOpenConns(1)
-	if err := db.PingContext(ctx); err != nil {
-		db.Close()
-		root.Close()
-		return nil, err
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("legacy studio.sqlite must be a regular file")
 	}
-	mediaRoot, err := root.OpenRoot("media")
+	u := url.URL{Scheme: "file", Path: filepath.Join(absolute, database), RawQuery: "mode=ro&immutable=1"}
+	wal, err := root.Stat(database + "-wal")
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		db.Close()
-		root.Close()
 		return nil, err
 	}
-	return &source{db: db, root: root, mediaRoot: mediaRoot}, nil
+	if wal != nil && !wal.Mode().IsRegular() {
+		return nil, errors.New("legacy studio.sqlite-wal must be a regular file")
+	}
+	if wal != nil && wal.Size() > 0 {
+		// SQLite may need to rebuild shared memory to see committed WAL rows.
+		s.scratch, err = os.MkdirTemp("", "studio-legacy-")
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range []string{database, database + "-wal"} {
+			if err = copySnapshotFile(root, s.scratch, name); err != nil {
+				return nil, fmt.Errorf("prepare legacy SQLite snapshot: %w", err)
+			}
+		}
+		u.Path = filepath.Join(s.scratch, database)
+		u.RawQuery = "mode=ro"
+	}
+	s.db, err = sql.Open("sqlite", u.String())
+	if err != nil {
+		return nil, err
+	}
+	s.db.SetMaxOpenConns(1)
+	if err = s.db.PingContext(ctx); err != nil {
+		return nil, err
+	}
+	s.mediaRoot, err = root.OpenRoot("media")
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	return s, nil
+}
+
+func copySnapshotFile(root *os.Root, target, name string) error {
+	input, err := root.Open(name)
+	if err != nil {
+		return err
+	}
+	defer input.Close()
+	output, err := os.OpenFile(filepath.Join(target, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(output, input)
+	return errors.Join(err, output.Close())
 }
 
 func (s *source) close() {
 	if s.mediaRoot != nil {
 		s.mediaRoot.Close()
 	}
-	s.db.Close()
+	if s.db != nil {
+		s.db.Close()
+	}
 	s.root.Close()
+	if s.scratch != "" {
+		os.RemoveAll(s.scratch)
+	}
 }
 
 func (s *source) accounts(ctx context.Context) (legacyAccounts, error) {
@@ -129,6 +175,8 @@ type legacyItem struct {
 	ID, JobID, OwnerID, Type, Status, URL, Title, Notes, Prompt, Negative, OriginalPrompt string
 	Model, CreatedAt, GalleryAt, Rating, ParentItemID, ParentJobID                        string
 	Width, Height                                                                         int
+	Uploaded                                                                              bool
+	Source                                                                                struct{ URL string }
 	DurationMS, PlaybackDurationMS                                                        float64
 	Settings, Dream                                                                       json.RawMessage
 	ResultMetadata                                                                        struct{ Title, Notes string }

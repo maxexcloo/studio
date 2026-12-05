@@ -47,9 +47,12 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	files, _ := fs.Sub(schema, "migrations")
 	return plugin.Contribution{
 		Migrations: files, Init: s.init, Events: []string{"token.changed"},
+		Tools: map[string]plugin.Tool{"upload_link": {MCPOnly: true, Description: "Issue a single-use link to upload a file into your Studio gallery.", InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`), Call: s.uploadLink}},
 		Mounts: []plugin.Mount{
 			{Pattern: "/mcp", Methods: []string{"POST"}, Handler: s.authenticate(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.router.ServeHTTP(w, r) }))},
 			{Pattern: "GET /mcp/media/{id}/{kind}", Handler: http.HandlerFunc(s.asset)},
+			{Pattern: "GET /mcp/export", Handler: http.HandlerFunc(s.export)},
+			{Pattern: "POST /mcp/upload", Handler: http.HandlerFunc(s.upload)},
 		},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/tokens", Handler: s.tokens}, {Method: "POST", Path: "/tokens", Handler: s.tokens},

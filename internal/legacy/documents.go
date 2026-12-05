@@ -28,6 +28,9 @@ func (i *importer) documents(ctx context.Context) error {
 		}
 		kind, id, _ := strings.Cut(name, ":")
 		owner, known := i.owners[id]
+		if !known {
+			i.mismatch("document owner missing from accounts")
+		}
 		if kind != "preferences" {
 			i.stats.History++
 			if !i.dry {
@@ -67,6 +70,7 @@ func (i *importer) documents(ctx context.Context) error {
 		}
 		for _, view := range preferences.GalleryViews {
 			if view.ID == "" || strings.TrimSpace(view.Name) == "" {
+				i.mismatch("invalid saved view")
 				continue
 			}
 			i.stats.Views++

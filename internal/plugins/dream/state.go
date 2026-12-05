@@ -14,55 +14,45 @@ import (
 )
 
 type accountState struct {
-	Paused  bool   `json:"paused"`
-	Format  string `json:"format"`
-	Kind    string `json:"kind"`
-	Status  string `json:"status"`
-	Error   string `json:"error,omitempty"`
-	Version int64  `json:"-"`
-}
-
-type quota struct {
-	Limit int `json:"limit"`
-	Used  int `json:"used"`
+	Paused   bool   `json:"paused"`
+	Format   string `json:"format"`
+	Kind     string `json:"kind"`
+	Provider string `json:"provider"`
+	Status   string `json:"status"`
+	Error    string `json:"error,omitempty"`
+	Version  int64  `json:"-"`
 }
 
 func (s *service) initial() accountState {
-	kind := "image"
+	kind, provider := "image", "radiance"
 	if len(s.ImageModels) == 0 {
 		kind = "video"
 	}
-	return accountState{Paused: true, Format: "single", Kind: kind, Status: "paused"}
+	if len(s.ImageModels)+len(s.VideoModels) == 0 {
+		provider, kind = "cloud", "image"
+		if len(s.CloudImageModels) == 0 {
+			kind = "video"
+		}
+	}
+	return accountState{Paused: true, Format: "single", Kind: kind, Provider: provider, Status: "paused"}
 }
 
 func (s *service) readState(ctx context.Context, tx *sql.Tx, account int64) (accountState, error) {
 	var a accountState
-	err := tx.QueryRowContext(ctx, `SELECT paused,format,kind,status,error,version FROM dream_accounts WHERE account_id=?`, account).
-		Scan(&a.Paused, &a.Format, &a.Kind, &a.Status, &a.Error, &a.Version)
+	err := tx.QueryRowContext(ctx, `SELECT paused,format,kind,provider,status,error,version FROM dream_accounts WHERE account_id=?`, account).
+		Scan(&a.Paused, &a.Format, &a.Kind, &a.Provider, &a.Status, &a.Error, &a.Version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return s.initial(), nil
 	}
 	return a, err
 }
 
-func (s *service) allowance(ctx context.Context, tx *sql.Tx, account int64, kind string, now time.Time) (quota, error) {
-	start := now.UTC().Truncate(24 * time.Hour)
-	limit := s.ImageLimit
-	if kind == "video" {
-		limit = s.VideoLimit
-	}
-	var q quota
-	err := tx.QueryRowContext(ctx, `SELECT ?1+coalesce((SELECT extra FROM dream_quota WHERE account_id=?2 AND kind=?3 AND day=?4),0),
-		(SELECT count(*) FROM jobs j JOIN dream_jobs d ON j.id=d.job_id
-		 WHERE j.account_id=?2 AND j.kind=?3 AND j.created_at>=?5 AND j.created_at<?6)`,
-		limit, account, kind, start.Format(time.DateOnly), start.UnixMilli(), start.Add(24*time.Hour).UnixMilli()).Scan(&q.Limit, &q.Used)
-	return q, err
-}
-
 func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var state accountState
 	var images, videos quota
-	var ready, pending int
+	var counts deckCounts
+	var allocated allocation
+	var lastVisit *int64
 	now := time.Now()
 	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
 		ctx := r.Context()
@@ -79,25 +69,41 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 		if err != nil {
 			return err
 		}
-		return tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='ready'),0),coalesce(sum(status IN ('pending','generating')),0)
-			FROM dream_cards WHERE account_id=?`, a.ID).Scan(&ready, &pending)
+		if counts, err = s.deck(ctx, tx, a.ID); err != nil {
+			return err
+		}
+		if allocated, err = readAllocation(ctx, tx, a.ID); err != nil {
+			return err
+		}
+		err = tx.QueryRowContext(ctx, "SELECT (SELECT visited_at FROM dream_visits WHERE account_id=?)", a.ID).Scan(&lastVisit)
+		return err
 	})
 	if replyError(w, err) {
-		plugin.JSON(w, 200, map[string]any{"settings": state, "ready": ready, "pending": pending, "image": images, "video": videos,
+		plugin.JSON(w, 200, map[string]any{"settings": state, "ready": counts.Image.Ready + counts.Video.Ready, "pending": counts.Image.Pending + counts.Video.Pending, "counts": counts, "allocation": allocated, "lastVisit": lastVisit, "image": images, "video": videos,
 			"resetsAt": now.UTC().Truncate(24 * time.Hour).Add(24 * time.Hour)})
 	}
 }
 
 func (s *service) configure(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var input struct{ Format, Kind string }
+	var input struct {
+		Format   string `json:"format"`
+		Kind     string `json:"kind"`
+		Provider string `json:"provider,omitempty"`
+	}
 	if !plugin.Decode(w, r, &input) {
 		return
 	}
-	if (input.Format != "single" && input.Format != "pair" && input.Format != "set") || len(s.models(input.Kind)) == 0 {
+	if input.Provider == "" {
+		input.Provider = "radiance"
+	}
+	if (input.Provider != "radiance" && input.Provider != "cloud") ||
+		(input.Provider == "cloud" && !a.Access.Features["cloudModels"]) || (input.Format != "single" && input.Format != "pair" && input.Format != "set") || len(s.models(input.Kind, input.Provider)) == 0 {
 		plugin.Problem(w, 400, "Choose single, pair or set and a configured media kind")
 		return
 	}
-	s.change(w, r, a.ID, func(state *accountState) { state.Kind, state.Format = input.Kind, input.Format })
+	s.change(w, r, a.ID, func(state *accountState) {
+		state.Kind, state.Format, state.Provider = input.Kind, input.Format, input.Provider
+	})
 }
 
 func (s *service) pause(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -118,9 +124,9 @@ func (s *service) change(w http.ResponseWriter, r *http.Request, id int64, edit 
 		if state.Paused {
 			state.Status = "paused"
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,format,kind,status) VALUES (?,?,?,?,?)
-			ON CONFLICT(account_id) DO UPDATE SET paused=excluded.paused,format=excluded.format,kind=excluded.kind,
-			status=excluded.status,error='',version=version+1`, id, state.Paused, state.Format, state.Kind, state.Status)
+		_, err = tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,format,kind,provider,status) VALUES (?,?,?,?,?,?)
+			ON CONFLICT(account_id) DO UPDATE SET paused=excluded.paused,format=excluded.format,kind=excluded.kind,provider=excluded.provider,
+			status=excluded.status,error='',version=version+1`, id, state.Paused, state.Format, state.Kind, state.Provider, state.Status)
 		return err
 	})
 	if replyError(w, err) {
@@ -147,7 +153,7 @@ func (s *service) raise(w http.ResponseWriter, r *http.Request, a store.Account)
 	if !plugin.Decode(w, r, &input) {
 		return
 	}
-	if len(s.models(input.Kind)) == 0 || input.Additional <= 0 || input.Additional > 1000 {
+	if len(s.models(input.Kind, "radiance"))+len(s.models(input.Kind, "cloud")) == 0 || input.Additional <= 0 || input.Additional > 1000 {
 		plugin.Problem(w, 400, "Choose a configured kind and raise today’s limit by 1 to 1,000")
 		return
 	}

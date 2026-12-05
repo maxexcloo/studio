@@ -255,9 +255,6 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 			t.Fatalf("missing %s in catalogue: %+v", name, tools)
 		}
 	}
-	if len(tools) != 8 {
-		t.Fatalf("unexpected tool catalogue: %+v", tools)
-	}
 	written := readJSON[map[string]string](t, request(t, f, "POST", base+"/tools/rewrite_prompt", `{"model":"chat-fixture","prompt":"rewrite this"}`, nil, 200))
 	if written["text"] != "A clear prompt." {
 		t.Fatalf("prompt assistant response: %+v", written)

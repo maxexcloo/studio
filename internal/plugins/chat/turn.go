@@ -104,10 +104,10 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		usable := map[string]plugin.Tool{}
 		if modelTools {
 			for _, name := range slices.Sorted(maps.Keys(s.Tools)) {
-				if !allowedTool(name, a, allowGeneration) {
+				tool := s.Tools[name]
+				if !allowedTool(name, tool, a, allowGeneration) {
 					continue
 				}
-				tool := s.Tools[name]
 				usable[name] = tool
 				offered = append(offered, radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{
 					Name: name, Description: tool.Description, Parameters: tool.InputSchema,
@@ -133,8 +133,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			}
 			name := call.Function.Name
 			result := any(map[string]string{"error": "This tool is unavailable"})
-			if tool, ok := usable[name]; ok && allowedTool(name, a, allowGeneration) {
-				generation := generationTool(name)
+			if tool, ok := usable[name]; ok && allowedTool(name, tool, a, allowGeneration) {
+				generation := tool.Mutates
 				if generation && mutations >= 4 {
 					result = map[string]string{"error": "This reply reached its generation limit"}
 				} else {

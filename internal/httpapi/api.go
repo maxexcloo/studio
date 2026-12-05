@@ -21,15 +21,16 @@ import (
 )
 
 type API struct {
-	Auth      *auth.Service
-	DB        *store.Store
-	Events    *events.Hub
-	Media     *media.Files
-	Queue     *queue.Queue
-	Radiance  *radiance.Client
-	PublicURL string
-	Plugins   map[string]plugin.Contribution
-	Push      *push.Service
+	Auth         *auth.Service
+	DB           *store.Store
+	Events       *events.Hub
+	Media        *media.Files
+	Queue        *queue.Queue
+	Radiance     *radiance.Client
+	PublicURL    string
+	Plugins      map[string]plugin.Contribution
+	Push         *push.Service
+	ImportClient *http.Client
 }
 
 type handler func(http.ResponseWriter, *http.Request, auth.Session)
@@ -85,6 +86,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/shares/{token}", a.publicShare)
 	mux.HandleFunc("GET /api/shares/{token}/{part}", a.publicShare)
 	mux.HandleFunc("GET /api/events", a.authenticated(a.stream))
+	a.mountParity(mux)
 	if a.Push != nil {
 		mux.HandleFunc("GET /api/push/key", a.authenticated(a.pushKey))
 		mux.HandleFunc("GET /api/push/subscriptions", a.authenticated(a.pushDevices))

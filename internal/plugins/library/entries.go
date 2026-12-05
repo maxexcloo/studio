@@ -29,10 +29,12 @@ type Entry struct {
 }
 
 const fields = "owner_id,kind,id,name,description,data,uncensored,version"
+const createItem = `INSERT INTO library_items VALUES (?1,?2,?3,?4,?5,?6,?7,
+	coalesce((SELECT max(version)+1 FROM library_item_versions WHERE owner_id=?1 AND kind=?2 AND id=?3),1))`
 
 func scope(kind string, account store.Account) (int64, bool) {
 	switch kind {
-	case modelKind, "styles", "guides", "templates", "shared-presets":
+	case modelKind, "styles", "guides", "guide-bindings", "instructions", "templates", "shared-presets":
 		return 0, true
 	case "loras":
 		return 0, account.Access.Features["loras"]
@@ -98,8 +100,7 @@ func save(ctx context.Context, tx *sql.Tx, e Entry) (Entry, error) {
 	var result Entry
 	var err error
 	if e.Version == 0 {
-		result, err = scan(tx.QueryRowContext(ctx, `INSERT INTO library_items VALUES (?,?,?,?,?,?,?,1)
-			ON CONFLICT(owner_id,kind,id) DO NOTHING RETURNING `+fields,
+		result, err = scan(tx.QueryRowContext(ctx, createItem+` ON CONFLICT(owner_id,kind,id) DO NOTHING RETURNING `+fields,
 			e.Owner, e.Kind, e.ID, e.Name, e.Description, string(e.Data), e.Uncensored))
 	} else {
 		result, err = scan(tx.QueryRowContext(ctx, `UPDATE library_items SET name=?,description=?,data=?,uncensored=?,version=version+1
@@ -141,6 +142,23 @@ func validate(ctx context.Context, db *store.Store, e *Entry) error {
 			default:
 				return errInvalid
 			}
+		}
+	case "guide-bindings":
+		var binding struct {
+			Guide string `json:"guide"`
+			Model string `json:"model"`
+			Task  string `json:"task"`
+		}
+		if json.Unmarshal(e.Data, &binding) != nil || binding.Guide == "" || binding.Model == "" ||
+			(binding.Task != "" && len(binding.Task) > 80) {
+			return errInvalid
+		}
+		g, err := get(ctx, db, 0, "guides", binding.Guide)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && g.Uncensored && !e.Uncensored) {
+			return errInvalid
+		}
+		if err != nil {
+			return err
 		}
 	case peopleKind:
 		var refs struct{ ReferenceIDs []int64 }

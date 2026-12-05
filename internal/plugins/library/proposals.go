@@ -68,6 +68,11 @@ func (l library) proposals(w http.ResponseWriter, r *http.Request, a store.Accou
 	if !plugin.Decode(w, r, &e) {
 		return
 	}
+	l.submitProposal(w, r, a, e)
+}
+
+func (l library) submitProposal(w http.ResponseWriter, r *http.Request, a store.Account, e Entry) {
+	ctx := r.Context()
 	owner, ok := scope(e.Kind, a)
 	if !ok || owner != 0 || (e.Uncensored && !a.Access.Features["uncensoredModels"]) {
 		respond(w, store.ErrForbidden)

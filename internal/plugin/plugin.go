@@ -31,15 +31,16 @@ type Plugin interface {
 }
 
 type Services struct {
-	Media     *media.Files
-	PublicURL string
-	Tools     map[string]Tool
-	Enabled   func(string) bool
-	Context   context.Context
-	Radiance  *radiance.Client
-	Queue     *queue.Queue
-	Store     *store.Store
-	Publish   func(account int64, event string, payload any) error
+	PublishCore func(int64, string, any) error
+	Media       *media.Files
+	PublicURL   string
+	Tools       map[string]Tool
+	Enabled     func(string) bool
+	Context     context.Context
+	Radiance    *radiance.Client
+	Queue       *queue.Queue
+	Store       *store.Store
+	Publish     func(account int64, event string, payload any) error
 }
 
 type Contribution struct {
@@ -70,6 +71,8 @@ type Route struct {
 }
 
 type Tool struct {
+	Mutates     bool
+	MCPOnly     bool
 	Description string
 	InputSchema json.RawMessage
 	Call        func(context.Context, store.Account, json.RawMessage) (any, error)
@@ -77,6 +80,7 @@ type Tool struct {
 
 func Load(ctx context.Context, registered map[string]Plugin, configs map[string]config.Plugin, services Services, hub *events.Hub) (map[string]Contribution, error) {
 	loaded := make(map[string]Contribution)
+	services.PublishCore = hub.Publish
 	services.Tools = services.studioTools()
 	services.Enabled = func(id string) bool { return configs[id].Enabled }
 	for _, id := range slices.Sorted(maps.Keys(configs)) {

@@ -47,6 +47,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 		Tasks:  []func(context.Context){s.shutdown},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models},
+			{Method: "POST", Path: "/assistant", Handler: s.assistant},
 			{Method: "GET", Path: "/conversations", Handler: s.conversations},
 			{Method: "POST", Path: "/conversations", Handler: s.conversations},
 			{Method: "GET", Path: "/conversations/{id}", Handler: s.conversation},
@@ -155,14 +156,15 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 	s.Publish(a.ID, "turn", map[string]string{"conversationId": c.ID, "turn": c.Turn, "status": status, "error": message})
 }
 
-func allowedTool(name string, a store.Account, allowGeneration bool) bool {
-	if generationTool(name) {
+func allowedTool(name string, tool plugin.Tool, a store.Account, allowGeneration bool) bool {
+	if tool.MCPOnly {
+		return false
+	}
+	if tool.Mutates {
 		return allowGeneration
 	}
-	if name == "rewrite_prompt" || name == "suggest_prompt" {
+	if name == "rewrite_prompt" || name == "suggest_prompt" || name == "suggest_negative" || name == "suggest_loras" {
 		return a.Access.Features["promptAssistant"]
 	}
 	return true
 }
-
-func generationTool(name string) bool { return name == "generate" || name == "remix" }
