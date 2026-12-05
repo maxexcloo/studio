@@ -3,10 +3,12 @@
 import { router } from "expo-router";
 
 import { type LibraryEntry, useEntries, useKinds, useModels } from "@/data/library";
+import { useMe } from "@/data/settings";
 import { FormView } from "@/ui/Form";
 import type { Field } from "@/ui/types";
 
 import type { Page } from "./pages";
+import RedditFeeds from "./plugins/RedditFeeds";
 
 const open = (kind: string, id: string, model?: string) =>
   router.push({
@@ -111,8 +113,70 @@ function Models() {
   );
 }
 
+/** Civitai and Reddit, where the server runs them: browsers to push, and the Reddit feeds. */
+function useSourcePages(): Page[] {
+  const plugins = useMe().data?.enabledPlugins ?? [];
+  const civitai = plugins.includes("civitai");
+  const reddit = plugins.includes("reddit");
+  const links: Field[] = [
+    ...(civitai
+      ? [
+          {
+            icon: "image" as const,
+            id: "civitai",
+            kind: "link" as const,
+            label: "Civitai",
+            onPress: () => router.push("/civitai"),
+          },
+        ]
+      : []),
+    ...(reddit
+      ? [
+          {
+            icon: "gallery" as const,
+            id: "reddit",
+            kind: "link" as const,
+            label: "Reddit",
+            onPress: () => router.push("/reddit"),
+          },
+        ]
+      : []),
+  ];
+  return [
+    ...(links.length
+      ? [
+          {
+            group: "Sources",
+            icon: "import" as const,
+            id: "sources",
+            sections: [
+              {
+                fields: links,
+                footer: "Find work elsewhere to import or recreate.",
+                id: "sources",
+              },
+            ],
+            title: "Browse",
+          },
+        ]
+      : []),
+    ...(reddit
+      ? [
+          {
+            body: <RedditFeeds />,
+            group: "Sources",
+            icon: "edit" as const,
+            id: "reddit-feeds",
+            title: "Reddit Feeds",
+          },
+        ]
+      : []),
+  ];
+}
+
 export function useLibraryPages(): Page[] {
   const { kinds } = useKinds();
+  const sources = useSourcePages();
   return [
     { body: <Models />, group: "Generation", icon: "image", id: "models", title: "Models" },
     ...kinds.map(({ icon, kind, title }) => ({
@@ -122,5 +186,6 @@ export function useLibraryPages(): Page[] {
       id: `library-${kind}`,
       title,
     })),
+    ...sources,
   ];
 }
