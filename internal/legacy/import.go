@@ -123,6 +123,8 @@ type importer struct {
 	synced map[int64][]int64
 	// thumbnailTime and writeTime add up the gallery's thumbnails and media writes.
 	thumbnailTime, writeTime time.Duration
+	// rows counts the legacy gallery, and written the media this pass recorded rather than kept.
+	rows, written int
 }
 
 type setRef struct {
@@ -309,6 +311,9 @@ func differentTarget(from, to string) error {
 }
 
 func (i *importer) gallery(ctx context.Context) error {
+	if err := i.source.db.QueryRowContext(ctx, "SELECT count(*) FROM studio_gallery").Scan(&i.rows); err != nil {
+		return err
+	}
 	rows, err := i.source.db.QueryContext(ctx, "SELECT key,value FROM studio_gallery ORDER BY key")
 	if err != nil {
 		return err
@@ -502,7 +507,7 @@ func (i *importer) add(ctx context.Context, p pendingItem) error {
 		i.lineage = append(i.lineage, lineage{ref, itemRef{item.OwnerID, item.ParentItemID}, item.ParentJobID})
 	}
 	if i.stats.Media%100 == 0 {
-		fmt.Fprintf(i.progress, "Processed %d media (%d skipped)\n", i.stats.Media, i.stats.Skipped)
+		fmt.Fprintf(i.progress, "Processed %d media (%d written, %d skipped) of %d gallery rows\n", i.stats.Media, i.written, i.stats.Skipped, i.rows)
 	}
 	return nil
 }
@@ -550,6 +555,7 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 			return 0, false, fmt.Errorf("copy and thumbnail legacy media record %d: %w", i.stats.Media+1, err)
 		}
 		i.synced[record.AccountID] = append(i.synced[record.AccountID], n)
+		i.written++
 		return n, true, nil
 	}
 	if errors.Is(p.thumbnail, media.ErrThumbnail) {
@@ -573,6 +579,7 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 		return 0, false, err
 	}
 	i.synced[record.AccountID] = append(i.synced[record.AccountID], n)
+	i.written++
 	return n, true, nil
 }
 
