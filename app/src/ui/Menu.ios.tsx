@@ -29,6 +29,7 @@ import { colours, primary } from "@/theme";
 
 import { useTints } from "./Button";
 import { symbols } from "./icons";
+import { splitActions } from "./splitActions";
 import { ForcedScheme } from "./Stage";
 import type { Action, MenuProps, Tone } from "./types";
 
@@ -80,8 +81,7 @@ function MenuPicker({ actions, label }: { actions: Action[]; label: string }) {
 }
 
 export function MenuItems({ actions }: { actions: Action[] }) {
-  const safe = actions.filter((action) => !action.destructive);
-  const risky = actions.filter((action) => action.destructive);
+  const { risky, safe } = splitActions(actions);
   return (
     <>
       {safe.map((action) => (

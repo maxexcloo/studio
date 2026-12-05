@@ -16,17 +16,18 @@ import {
   type RatingFilter,
   useCount,
   useSets,
-  useSettled,
   type View,
   viewerParams,
 } from "@/data/gallery";
 import { byDay, type MediaItem, ratingOf, tileOf, timeLabel } from "@/data/media";
+import { useSettled } from "@/data/settled";
 import { Empty } from "@/ui/Empty";
 import { Loading } from "@/ui/Loading";
-import { MediaGrid, useDensity } from "@/ui/MediaGrid";
+import { MediaGrid } from "@/ui/MediaGrid";
 import { MediaTile } from "@/ui/MediaTile";
 import { Toolbar } from "@/ui/Toolbar";
 import type { Action, IconName } from "@/ui/types";
+import { useDensity } from "@/ui/useDensity";
 
 const VIEWS: [View, string, IconName][] = [
   ["all", "Gallery", "gallery"],

@@ -11,6 +11,7 @@ import { useEffect } from "react";
 import { Icon } from "./Icon";
 import { Segmented } from "./Segmented";
 import type { Space, SpacesProps } from "./types";
+import { useSpaces } from "./useSpaces";
 import { usePhone } from "./useWide";
 import { Button } from "./web/button";
 
@@ -43,7 +44,7 @@ export function Wordmark({ onPress }: { onPress: () => void }) {
 
 export function Spaces({ spaces: all }: SpacesProps) {
   const phone = usePhone();
-  const spaces = all.filter((space) => space.place === "main");
+  const { lead, main: spaces, trail } = useSpaces(all);
   const { descriptors, NavigationContent, state } = useTabsWithTriggers({
     triggers: spaces.map((space) => ({
       href: `/${space.name}`,
@@ -73,8 +74,6 @@ export function Spaces({ spaces: all }: SpacesProps) {
     return () => void embla?.off("select", select);
   }, [embla, focused, spaces]);
 
-  const lead = all.filter((space) => space.place === "lead");
-  const trail = all.filter((space) => space.place === "trail");
   // Spaces mount on first visit, so a slide may be empty until it is swiped to.
   const screen = (name: string) => {
     const route = state.routes.find((each) => each.name === name);

@@ -1,20 +1,8 @@
 // Legacy's gallery grid: day headers, square tiles 8 px apart (4 px on phones), five columns on
 // desktop, three below 1200 px and two on phones.
-import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
-import { useWindowDimensions } from "react-native";
+import { Fragment, useEffect, useEffectEvent, useRef } from "react";
 
-import type { Density, MediaGridProps } from "./types";
-import { usePhone } from "./useWide";
-
-/** The grid's columns, which the toolbar's density control changes. */
-export function useDensity(): Density {
-  const { width } = useWindowDimensions();
-  const { fallback, max, min } = usePhone()
-    ? { fallback: 2, max: 4, min: 1 }
-    : { fallback: width < 1200 ? 3 : 5, max: 8, min: 2 };
-  const [chosen, setChosen] = useState<number>();
-  return { max, min, onChange: setChosen, value: Math.min(max, Math.max(min, chosen ?? fallback)) };
-}
+import type { MediaGridProps } from "./types";
 
 /**
  * Calls `reached` when the end comes within a screen of view. Observing again whenever the item

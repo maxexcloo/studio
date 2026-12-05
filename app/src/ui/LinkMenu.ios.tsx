@@ -4,6 +4,7 @@ import { Link } from "expo-router";
 import { Pressable, StyleSheet } from "react-native";
 
 import { symbols } from "./icons";
+import { splitActions } from "./splitActions";
 import type { LinkMenuProps, ZoomTargetProps } from "./types";
 
 export function LinkMenu({ actions, children, href, label, style, zoom }: LinkMenuProps) {
@@ -16,10 +17,7 @@ export function LinkMenu({ actions, children, href, label, style, zoom }: LinkMe
       </Link.Trigger>
       <Link.Preview />
       <Link.Menu>
-        {[
-          ...actions.filter((each) => !each.destructive),
-          ...actions.filter((each) => each.destructive),
-        ].map((action) => (
+        {[...splitActions(actions).safe, ...splitActions(actions).risky].map((action) => (
           <Link.MenuAction
             key={action.key}
             destructive={action.destructive}

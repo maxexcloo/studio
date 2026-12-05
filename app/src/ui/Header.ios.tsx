@@ -3,6 +3,7 @@
 import { type NativeStackNavigationOptions, Stack } from "expo-router";
 
 import { symbols } from "./icons";
+import { splitActions } from "./splitActions";
 import type { HeaderProps } from "./types";
 
 /** A transparent bar, so iOS 26 draws Liquid Glass over the content. */
@@ -39,20 +40,19 @@ export function Header({ action, large, menu, search, title }: HeaderProps) {
           )}
           {menu && (
             <Stack.Toolbar.Menu accessibilityLabel={menu.label} icon={symbols[menu.icon ?? "more"]}>
-              {[
-                ...menu.actions.filter((each) => !each.destructive),
-                ...menu.actions.filter((each) => each.destructive),
-              ].map((each) => (
-                <Stack.Toolbar.MenuAction
-                  key={each.key}
-                  destructive={each.destructive}
-                  icon={each.icon && symbols[each.icon]}
-                  isOn={each.selected}
-                  onPress={each.onPress}
-                >
-                  {each.title}
-                </Stack.Toolbar.MenuAction>
-              ))}
+              {[...splitActions(menu.actions).safe, ...splitActions(menu.actions).risky].map(
+                (each) => (
+                  <Stack.Toolbar.MenuAction
+                    key={each.key}
+                    destructive={each.destructive}
+                    icon={each.icon && symbols[each.icon]}
+                    isOn={each.selected}
+                    onPress={each.onPress}
+                  >
+                    {each.title}
+                  </Stack.Toolbar.MenuAction>
+                ),
+              )}
             </Stack.Toolbar.Menu>
           )}
         </Stack.Toolbar>
