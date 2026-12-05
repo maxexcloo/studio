@@ -24,7 +24,7 @@ type Service struct {
 	db           *store.Store
 	adminSubject string
 	issuer       string
-	native       string
+	native       []string
 	local        bool
 	secure       bool
 	client       *http.Client
@@ -40,7 +40,7 @@ type Session struct {
 }
 
 func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string) (*Service, error) {
-	s := &Service{db: db, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject, native: cfg.NativeRedirectURI,
+	s := &Service{db: db, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject, native: cfg.NativeRedirectURIs,
 		secure: strings.HasPrefix(publicURL, "https://"), codes: map[string]grant{}}
 	if cfg.Mode == "single-user" {
 		_, err := db.Account(ctx, "local", "Studio")
@@ -95,7 +95,8 @@ func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session,
 			return Session{}, err
 		}
 	}
-	if !s.local {
+	// A bearer client never takes a cookie, so only browsers get a single-user session.
+	if _, ok := bearer(r); !s.local || ok {
 		return Session{}, sql.ErrNoRows
 	}
 	account, err := s.db.Account(r.Context(), "local", "Studio")

@@ -29,12 +29,35 @@ type grant struct {
 
 func (s *Service) nativeLogin(query url.Values) bool {
 	challenge, err := base64.RawURLEncoding.DecodeString(query.Get("code_challenge"))
-	return s.native != "" && query.Get("redirect_uri") == s.native && query.Get("code_challenge_method") == "S256" &&
+	return s.allowed(query.Get("redirect_uri")) && query.Get("code_challenge_method") == "S256" &&
 		err == nil && len(challenge) == sha256.Size
 }
 
+func (s *Service) allowed(redirect string) bool {
+	for _, uri := range s.native {
+		if prefix, ok := strings.CutSuffix(uri, "*"); redirect == uri || ok && strings.HasPrefix(redirect, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// nativeRedirect sends the app back to its redirect URI with query values.
+func nativeRedirect(w http.ResponseWriter, r *http.Request, redirect string, values url.Values) {
+	separator := "?"
+	if strings.Contains(redirect, "?") {
+		separator = "&"
+	}
+	http.Redirect(w, r, redirect+separator+values.Encode(), http.StatusSeeOther)
+}
+
+// nativeError reports a failed sign-in to the app so its authentication sheet closes.
+func nativeError(w http.ResponseWriter, r *http.Request, redirect, code, description string) {
+	nativeRedirect(w, r, redirect, url.Values{"error": {code}, "error_description": {description}})
+}
+
 // redirectNative hands the app a single-use code instead of a session cookie.
-func (s *Service) redirectNative(w http.ResponseWriter, r *http.Request, account store.Account, challenge string) {
+func (s *Service) redirectNative(w http.ResponseWriter, r *http.Request, redirect string, account store.Account, challenge string) {
 	code := oauth2.GenerateVerifier()
 	now := time.Now()
 	s.mu.Lock()
@@ -45,11 +68,7 @@ func (s *Service) redirectNative(w http.ResponseWriter, r *http.Request, account
 	}
 	s.codes[hash(code)] = grant{account: account, challenge: challenge, expires: now.Add(codeAge)}
 	s.mu.Unlock()
-	separator := "?"
-	if strings.Contains(s.native, "?") {
-		separator = "&"
-	}
-	http.Redirect(w, r, s.native+separator+"code="+url.QueryEscape(code), http.StatusSeeOther)
+	nativeRedirect(w, r, redirect, url.Values{"code": {code}})
 }
 
 // Redeem consumes a native sign-in code and returns a new session token.

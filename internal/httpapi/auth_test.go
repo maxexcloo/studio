@@ -51,7 +51,7 @@ func TestSingleUserSession(t *testing.T) {
 
 // oidcStudio serves Studio with sign-in through a fake OpenID Connect issuer. The
 // issuer checks the PKCE proof against the authorisation URL stored in redirect.
-func oidcStudio(t *testing.T, native string) (fixture, *atomic.Pointer[url.URL]) {
+func oidcStudio(t *testing.T, native ...string) (fixture, *atomic.Pointer[url.URL]) {
 	key, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -92,7 +92,7 @@ func oidcStudio(t *testing.T, native string) (fixture, *atomic.Pointer[url.URL])
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	service, err := auth.New(t.Context(), db, config.Auth{Mode: "oidc", Issuer: issuer, ClientID: "studio", ClientSecret: "fixture", NativeRedirectURI: native}, "https://studio.example")
+	service, err := auth.New(t.Context(), db, config.Auth{Mode: "oidc", Issuer: issuer, ClientID: "studio", ClientSecret: "fixture", NativeRedirectURIs: native}, "https://studio.example")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func oidcStudio(t *testing.T, native string) (fixture, *atomic.Pointer[url.URL])
 }
 
 func TestOIDCCookieSession(t *testing.T) {
-	f, redirect := oidcStudio(t, "")
+	f, redirect := oidcStudio(t)
 	db := f.db
 	request(t, f, "GET", "/api/me", "", nil, 401).Body.Close()
 	request(t, f, "GET", "/api/auth/callback?code=fixture-code&state=wrong", "", nil, 401).Body.Close()
@@ -158,13 +158,20 @@ func TestOIDCCookieSession(t *testing.T) {
 }
 
 func TestNativeSignIn(t *testing.T) {
-	f, redirect := oidcStudio(t, "studio://auth")
+	f, redirect := oidcStudio(t, "studio://auth", "exp://*")
 	verifier := "fixture-verifier-fixture-verifier-fixture-verifier"
 	proof := sha256.Sum256([]byte(verifier))
 	native := "/api/auth/login?code_challenge_method=S256&code_challenge=" + base64.RawURLEncoding.EncodeToString(proof[:])
 	request(t, f, "GET", native+"&redirect_uri=studio%3A%2F%2Felsewhere", "", nil, 400).Body.Close()
-	signIn := func() string {
-		login := request(t, f, "GET", native+"&redirect_uri=studio%3A%2F%2Fauth", "", nil, 303)
+	failed := request(t, f, "GET", native+"&redirect_uri=studio%3A%2F%2Fauth", "", nil, 303)
+	failed.Body.Close()
+	failed = request(t, f, "GET", "/api/auth/callback?code=fixture-code&state=forged", "", nil, 303)
+	failed.Body.Close()
+	if app, err := failed.Location(); err != nil || app.Scheme != "studio" || app.Query().Get("error") != "access_denied" {
+		t.Fatalf("a failed native sign-in did not return to the app: %v", err)
+	}
+	signIn := func(redirectURI string) *url.URL {
+		login := request(t, f, "GET", native+"&redirect_uri="+url.QueryEscape(redirectURI), "", nil, 303)
 		login.Body.Close()
 		start, err := login.Location()
 		if err != nil {
@@ -174,23 +181,26 @@ func TestNativeSignIn(t *testing.T) {
 		callback := request(t, f, "GET", "/api/auth/callback?code=fixture-code&state="+url.QueryEscape(start.Query().Get("state")), "", nil, 303)
 		callback.Body.Close()
 		app, err := callback.Location()
-		if err != nil || app.Scheme != "studio" || app.Host != "auth" || app.Query().Get("code") == "" {
-			t.Fatalf("unexpected native redirect: %v", err)
+		if err != nil || app.String() != redirectURI+"?code="+url.QueryEscape(app.Query().Get("code")) || app.Query().Get("code") == "" {
+			t.Fatalf("unexpected native redirect %v: %v", app, err)
 		}
 		for _, cookie := range callback.Cookies() {
 			if cookie.Name == "studio_session" {
 				t.Fatal("native sign-in set a session cookie")
 			}
 		}
-		return app.Query().Get("code")
+		return app
+	}
+	if signIn("exp://192.168.1.20:8081/--/auth").Host != "192.168.1.20:8081" {
+		t.Fatal("an allowed redirect prefix did not receive the code")
 	}
 	redeem := func(code, verifier string, status int) *http.Response {
 		body, _ := json.Marshal(map[string]string{"code": code, "codeVerifier": verifier})
 		return request(t, f, "POST", "/api/auth/token", string(body), nil, status)
 	}
 
-	redeem(signIn(), verifier+"-wrong", 400).Body.Close()
-	code := signIn()
+	redeem(signIn("studio://auth").Query().Get("code"), verifier+"-wrong", 400).Body.Close()
+	code := signIn("studio://auth").Query().Get("code")
 	token := readJSON[struct{ Token string }](t, redeem(code, verifier, 200)).Token
 	redeem(code, verifier, 400).Body.Close()
 
@@ -202,6 +212,35 @@ func TestNativeSignIn(t *testing.T) {
 	stream.Body.Close()
 	request(t, f, "POST", "/api/auth/logout", "", bearer, 204).Body.Close()
 	request(t, f, "GET", "/api/me", "", bearer, 401).Body.Close()
+}
+
+func TestSingleUserNativeSignIn(t *testing.T) {
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	service, err := auth.New(t.Context(), db, config.Auth{Mode: "single-user", NativeRedirectURIs: []string{"studio://auth"}}, "http://localhost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(httpapi.API{Auth: service, DB: db, Queue: queue.New(t.Context(), db, nil, nil, nil), Events: events.New(), PublicURL: "http://localhost"}.Handler())
+	t.Cleanup(server.Close)
+	client := server.Client()
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	f := fixture{url: server.URL, client: client}
+	proof := sha256.Sum256([]byte("fixture-verifier"))
+	login := request(t, f, "GET", "/api/auth/login?code_challenge_method=S256&redirect_uri=studio%3A%2F%2Fauth&code_challenge="+
+		base64.RawURLEncoding.EncodeToString(proof[:]), "", nil, 303)
+	login.Body.Close()
+	if app, err := login.Location(); err != nil || app.Scheme != "studio" || app.Query().Get("code") == "" || len(login.Cookies()) != 0 {
+		t.Fatalf("single-user native login did not return a code without a cookie: %v", err)
+	}
+	stale := request(t, f, "GET", "/api/me", "", map[string]string{"Authorization": "Bearer revoked"}, 401)
+	stale.Body.Close()
+	if len(stale.Cookies()) != 0 {
+		t.Fatal("a bearer request was given a single-user cookie")
+	}
 }
 
 func TestAppShellFallback(t *testing.T) {

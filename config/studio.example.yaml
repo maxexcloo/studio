@@ -23,8 +23,9 @@ auth:
   # admin-subject: the trusted OIDC subject that can bootstrap the first administrator
   # client-id: studio
   # client-secret-env: STUDIO_OIDC_CLIENT_SECRET
-  # The iPhone app's sign-in redirect; native sign-in is off without it.
-  # native-redirect-uri: studio://auth
+  # The iPhone app's sign-in redirects; native sign-in is off without them. An entry
+  # ending in * allows a prefix, such as Expo Go's exp://<host>:<port>/--/auth in development.
+  # native-redirect-uris: [studio://auth]
 
 radiance:
   url: http://radiance:8000

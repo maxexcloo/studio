@@ -38,8 +38,9 @@ type Auth struct {
 	ClientID        string `yaml:"client-id"`
 	ClientSecretEnv string `yaml:"client-secret-env"`
 	ClientSecret    string `yaml:"-"`
-	// NativeRedirectURI enables native app sign-in for this exact redirect URI.
-	NativeRedirectURI string `yaml:"native-redirect-uri"`
+	// NativeRedirectURIs enables native app sign-in for these redirect URIs; an entry
+	// ending in * allows any URI with that prefix.
+	NativeRedirectURIs []string `yaml:"native-redirect-uris"`
 }
 
 type Radiance struct {

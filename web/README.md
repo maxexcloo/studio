@@ -35,7 +35,7 @@ Run `go run ./cmd/fake-radiance` and point `radiance.url` at `http://127.0.0.1:8
 
 ## Native iPhone Sign-In
 
-Set `auth.native-redirect-uri` to the app's redirect, such as `studio://auth`. The app opens `/api/auth/login?redirect_uri=…&code_challenge=…&code_challenge_method=S256` in an authentication session, receives a single-use `code` valid for a minute, exchanges it with its PKCE verifier at `POST /api/auth/token` for a session token, and sends that token as `Authorization: Bearer` on every request, including the SSE stream and `POST /api/auth/logout`. [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252)
+List the app's redirects in `auth.native-redirect-uris`, such as `studio://auth`; an entry ending in `*` allows a prefix for Expo Go in development. Failed sign-ins return to the redirect with `error` and `error_description`. The app opens `/api/auth/login?redirect_uri=…&code_challenge=…&code_challenge_method=S256` in an authentication session, receives a single-use `code` valid for a minute, exchanges it with its PKCE verifier at `POST /api/auth/token` for a session token, and sends that token as `Authorization: Bearer` on every request, including the SSE stream and `POST /api/auth/logout`. [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252)
 
 ## Native iPhone Push
 

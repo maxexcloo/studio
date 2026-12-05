@@ -3,6 +3,7 @@ package auth
 import (
 	"crypto/subtle"
 	"database/sql"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"strings"
@@ -23,10 +24,10 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 	if s.local && native {
 		account, err := s.db.Account(r.Context(), "local", "Studio")
 		if err != nil {
-			http.Error(w, "Could not start session", http.StatusInternalServerError)
+			nativeError(w, r, query.Get("redirect_uri"), "server_error", "Could not start session")
 			return
 		}
-		s.redirectNative(w, r, account, query.Get("code_challenge"))
+		s.redirectNative(w, r, query.Get("redirect_uri"), account, query.Get("code_challenge"))
 		return
 	}
 	if s.local {
@@ -40,7 +41,8 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 	state, nonce, verifier := oauth2.GenerateVerifier(), oauth2.GenerateVerifier(), oauth2.GenerateVerifier()
 	parts := []string{state, nonce, verifier}
 	if native {
-		parts = append(parts, query.Get("code_challenge"))
+		// Redirect URIs can contain dots, so they travel encoded.
+		parts = append(parts, query.Get("code_challenge"), base64.RawURLEncoding.EncodeToString([]byte(query.Get("redirect_uri"))))
 	}
 	s.cookie(w, loginCookie, strings.Join(parts, "."), 600)
 	http.Redirect(w, r, s.oauth.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), http.StatusSeeOther)
@@ -60,21 +62,35 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	parts := strings.Split(cookie.Value, ".")
+	var redirect string
+	if len(parts) == 5 {
+		raw, decodeErr := base64.RawURLEncoding.DecodeString(parts[4])
+		if decodeErr == nil && s.allowed(string(raw)) {
+			redirect = string(raw)
+		}
+	}
+	fail := func(status int, code, message string) {
+		if redirect != "" {
+			nativeError(w, r, redirect, code, message)
+		} else {
+			http.Error(w, message, status)
+		}
+	}
 	query := r.URL.Query()
-	if len(parts) < 3 || len(parts) > 4 || subtle.ConstantTimeCompare([]byte(query.Get("state")), []byte(parts[0])) != 1 || query.Get("code") == "" {
-		http.Error(w, denied, http.StatusUnauthorized)
+	if len(parts) != 3 && redirect == "" || subtle.ConstantTimeCompare([]byte(query.Get("state")), []byte(parts[0])) != 1 || query.Get("code") == "" {
+		fail(http.StatusUnauthorized, "access_denied", denied)
 		return
 	}
 	ctx := oidc.ClientContext(r.Context(), s.client)
 	token, err := s.oauth.Exchange(ctx, query.Get("code"), oauth2.VerifierOption(parts[2]))
 	if err != nil {
-		http.Error(w, denied, http.StatusUnauthorized)
+		fail(http.StatusUnauthorized, "access_denied", denied)
 		return
 	}
 	raw, _ := token.Extra("id_token").(string)
 	id, err := s.verifier.Verify(ctx, raw)
 	if err != nil || id.Nonce != parts[1] || id.Subject == "" {
-		http.Error(w, denied, http.StatusUnauthorized)
+		fail(http.StatusUnauthorized, "access_denied", denied)
 		return
 	}
 	var claims struct {
@@ -82,7 +98,7 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 		Username string `json:"preferred_username"`
 	}
 	if err := id.Claims(&claims); err != nil {
-		http.Error(w, denied, http.StatusUnauthorized)
+		fail(http.StatusUnauthorized, "access_denied", denied)
 		return
 	}
 	name := claims.Name
@@ -94,11 +110,15 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 	}
 	account, err := s.db.SignIn(ctx, s.Identity(id.Subject), name, id.Subject == s.adminSubject)
 	if errors.Is(err, sql.ErrNoRows) {
-		http.Error(w, denied, http.StatusForbidden)
+		fail(http.StatusForbidden, "access_denied", denied)
 		return
 	}
-	if err == nil && len(parts) == 4 {
-		s.redirectNative(w, r, account, parts[3])
+	if err != nil && redirect != "" {
+		fail(http.StatusInternalServerError, "server_error", "Could not start session")
+		return
+	}
+	if err == nil && redirect != "" {
+		s.redirectNative(w, r, redirect, account, parts[3])
 		return
 	}
 	if err == nil {
