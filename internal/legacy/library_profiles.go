@@ -31,10 +31,10 @@ type profileGraph map[string]profileNode
 func profileEntries(filename string, raw []byte) (library.Entry, library.Entry, error) {
 	var doc struct {
 		Studio struct {
-			ID, Name, Description, Kind string
-			Uncensored                  bool
-			Defaults                    profileDefaults
-			Backends                    map[string]struct {
+			ID, Name, Description, Kind, Family string
+			Uncensored                          bool
+			Defaults                            profileDefaults
+			Backends                            map[string]struct {
 				Defaults profileDefaults
 				Graph    profileGraph
 			}
@@ -99,9 +99,13 @@ func profileEntries(filename string, raw []byte) (library.Entry, library.Entry, 
 			if c.defaults.Negative != "" {
 				defaults["negative_prompt"] = c.defaults.Negative
 			}
-			data, _ := json.Marshal(map[string]any{"kind": p.Kind, "defaults": defaults, "legacyProfile": p.ID})
+			data := map[string]any{"kind": p.Kind, "defaults": defaults, "legacyProfile": p.ID}
+			if p.Family != "" {
+				data["family"] = p.Family
+			}
+			body, _ := json.Marshal(data)
 			return profile, library.Entry{Kind: "models", ID: node.Inputs.Model, Name: profile.Name, Description: profile.Description,
-				Data: data, Uncensored: p.Uncensored}, nil
+				Data: body, Uncensored: p.Uncensored}, nil
 		}
 	}
 	return profile, library.Entry{}, nil

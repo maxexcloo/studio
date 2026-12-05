@@ -24,10 +24,11 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		ID           string             `json:"id"`
 		Card         json.RawMessage    `json:"card"`
 		Capabilities queue.Capabilities `json:"capabilities"`
+		Family       string             `json:"family,omitempty"`
 	}
 	entries := make([]entry, 0, len(models))
 	for _, model := range models {
-		entries = append(entries, entry{model.ID, model.Card, queue.ModelCapabilities(model)})
+		entries = append(entries, entry{model.ID, model.Card, queue.ModelCapabilities(model), model.Family})
 	}
 	send(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
 }

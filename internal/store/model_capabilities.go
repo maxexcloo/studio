@@ -12,10 +12,12 @@ type KnownModel struct {
 	Capabilities json.RawMessage
 	// Kind is the kind a plugin's model entry names, for a model never seen resident.
 	Kind string
+	// Family is the model family a plugin's model entry names, as Radiance's cards name none.
+	Family string
 }
 
 func (s *Store) KnownModels(ctx context.Context) (map[string]KnownModel, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT model,card,coalesce(fallback_kind,'') FROM model_capabilities")
+	rows, err := s.read.QueryContext(ctx, "SELECT model,card,coalesce(fallback_kind,''),coalesce(family,'') FROM model_capabilities")
 	if err != nil {
 		return nil, err
 	}
@@ -25,7 +27,7 @@ func (s *Store) KnownModels(ctx context.Context) (map[string]KnownModel, error) 
 		var model string
 		var card sql.NullString
 		k := KnownModel{}
-		if err := rows.Scan(&model, &card, &k.Kind); err != nil {
+		if err := rows.Scan(&model, &card, &k.Kind, &k.Family); err != nil {
 			return nil, err
 		}
 		if card.Valid {

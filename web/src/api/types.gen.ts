@@ -497,7 +497,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<{ "capabilities": QueueCapabilities; "card": JSONValue; "id": string; }> | null; "object": string; };
+    response: { "data": Array<{ "capabilities": QueueCapabilities; "card": JSONValue; "family"?: string; "id": string; }> | null; "object": string; };
     transport: "json";
   };
   "GET /api/ping": {
@@ -809,7 +809,7 @@ export interface StudioRoutes {
     query: { "model"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: JSONValue;
+    response: { "data": Array<Record<string, JSONValue> | null> | null; "object": string; };
     transport: "json";
   };
   "GET /api/plugins/library/loras/info": {

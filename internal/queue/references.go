@@ -1,10 +1,12 @@
 package queue
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -14,6 +16,48 @@ var ErrReference = errors.New("choose available image references owned by this a
 
 // MaxReferences is how many reference images an image job takes; a video takes one.
 const MaxReferences = 4
+
+// referenceRoles is the one role each kind's references play in a Radiance request: an image job's
+// are edit pictures (images) and a video's is its first frame (input_reference). Legacy's other
+// slot roles, end and style, and a style's strength have nothing to map to: Radiance has no style
+// picture or per-reference strength, and takes a video's last frame (last_frame) and reference
+// media (ref_image_N) only as form file parts, which Studio does not send.
+var referenceRoles = map[string]string{"image": "reference", "video": "start"}
+
+// plainReferences turns references given as {id, role?, strength?} into the bare IDs Studio
+// stores, refusing a role or strength Radiance cannot honour rather than dropping it.
+func plainReferences(kind string, params map[string]json.RawMessage) error {
+	var items []json.RawMessage
+	if raw, ok := params["referenceIds"]; !ok || json.Unmarshal(raw, &items) != nil {
+		return nil
+	}
+	ids := make([]int64, len(items))
+	for i, item := range items {
+		if json.Unmarshal(item, &ids[i]) == nil {
+			continue
+		}
+		var ref struct {
+			ID       int64    `json:"id"`
+			Role     string   `json:"role"`
+			Strength *float64 `json:"strength"`
+		}
+		decoder := json.NewDecoder(bytes.NewReader(item))
+		decoder.DisallowUnknownFields()
+		role, known := referenceRoles[kind]
+		if !known || decoder.Decode(&ref) != nil {
+			return ErrReference
+		}
+		if ref.Role != "" && ref.Role != role {
+			return fmt.Errorf("%w: Radiance takes %s references only in the %q role", ErrInvalidJob, kind, role)
+		}
+		if ref.Strength != nil {
+			return fmt.Errorf("%w: Radiance takes no per-reference strength", ErrInvalidJob)
+		}
+		ids[i] = ref.ID
+	}
+	params["referenceIds"], _ = json.Marshal(ids)
+	return nil
+}
 
 func referenceIDs(kind string, params map[string]json.RawMessage) ([]int64, error) {
 	raw, ok := params["referenceIds"]
