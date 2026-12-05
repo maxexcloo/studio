@@ -66,22 +66,26 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if strings.TrimSpace(text) == "" || len(text) > 16384 {
 		return assistantDraft{}, plugin.ErrToolArguments
 	}
-	if _, err := s.model(ctx, a, input.Model); err != nil {
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return assistantDraft{}, err
+	}
+	if _, err := chatModel(models, input.Model); err != nil {
 		return assistantDraft{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	switch input.Action {
-	case "loras":
-		return s.suggestLoRAs(ctx, a, input)
-	case "ask-change":
-		return s.askChange(ctx, a, input)
-	case "song":
-		capabilities, err := s.generation(ctx, a, input.GenerationModel)
-		if err != nil {
+	case "loras", "ask-change", "song":
+		capabilities, err := generation(models, input.GenerationModel)
+		switch {
+		case err != nil:
 			return assistantDraft{}, err
-		}
-		if !capabilities.Audio {
+		case input.Action == "loras":
+			return s.suggestLoRAs(ctx, a, input)
+		case input.Action == "ask-change":
+			return s.askChange(ctx, input, capabilities)
+		case !capabilities.Audio:
 			return assistantDraft{}, errGeneration
 		}
 	case "fix":
@@ -107,11 +111,7 @@ func (s *service) write(ctx context.Context, model, instruction, text string) (s
 }
 
 // generation returns what Studio can send to a Radiance generation model the account may use.
-func (s *service) generation(ctx context.Context, a store.Account, id string) (queue.Capabilities, error) {
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
-	if err != nil {
-		return queue.Capabilities{}, err
-	}
+func generation(models []radiance.Model, id string) (queue.Capabilities, error) {
 	for _, m := range models {
 		if c := queue.ModelCapabilities(m); m.ID == id && c.Kind != "" {
 			return c, nil
@@ -123,9 +123,6 @@ func (s *service) generation(ctx context.Context, a store.Account, id string) (q
 func (s *service) suggestLoRAs(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
 	if !a.Access.Features["loras"] {
 		return assistantDraft{}, store.ErrForbidden
-	}
-	if _, err := s.generation(ctx, a, input.GenerationModel); err != nil {
-		return assistantDraft{}, err
 	}
 	raw, err := s.Radiance.LoRAs(ctx, input.GenerationModel)
 	if err != nil {
@@ -169,11 +166,7 @@ Candidates: `+string(candidates), input.Prompt)
 	return draft, nil
 }
 
-func (s *service) askChange(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
-	capabilities, err := s.generation(ctx, a, input.GenerationModel)
-	if err != nil {
-		return assistantDraft{}, err
-	}
+func (s *service) askChange(ctx context.Context, input assistantInput, capabilities queue.Capabilities) (assistantDraft, error) {
 	current, _ := json.Marshal(input.Settings)
 	if len(current) > 32768 {
 		return assistantDraft{}, plugin.ErrToolArguments

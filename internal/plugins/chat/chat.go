@@ -77,6 +77,10 @@ func (s *service) model(ctx context.Context, a store.Account, id string) (radian
 	if err != nil {
 		return radiance.Model{}, err
 	}
+	return chatModel(models, id)
+}
+
+func chatModel(models []radiance.Model, id string) (radiance.Model, error) {
 	for _, m := range models {
 		if m.ID == id && m.Capabilities.Chat {
 			return m, nil
