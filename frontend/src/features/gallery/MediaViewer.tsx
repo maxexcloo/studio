@@ -13,7 +13,7 @@ import { MediaDetails } from "./MediaDetails";
 import { metaLine } from "./MediaDetailsRows";
 import { MediaJobStatus } from "./MediaJobStatus";
 import { ViewerActionGroups } from "./MediaViewerActions";
-import { MediaViewerDock } from "./MediaViewerDock";
+import { MediaViewerDock, useViewerShow } from "./MediaViewerDock";
 import { MediaViewerPrompt } from "./MediaViewerPrompt";
 import { ViewerFrame } from "./ViewerFrame";
 import type { PageRetry } from "./ViewerMoveButton";
@@ -102,7 +102,9 @@ export function MediaViewer({
 }) {
   const client = useQueryClient();
   const { profiles } = useProfiles();
-  const pictures = useMemo(() => items.map(mediaPicture), [items]);
+  const show = useViewerShow(item, items);
+  const pictures = useMemo(() => show.items.map(mediaPicture), [show.items]);
+  const results = show.show === "results";
   const picture = pictures.find(({ media }) => media.id === item.id) ?? mediaPicture(item);
   const [shownRun, setShownRun] = useState<{ from: number; job: number }>();
   const showingRun = useRun(shownRun?.from === item.id ? shownRun.job : undefined);
@@ -129,16 +131,14 @@ export function MediaViewer({
     setShownRun(undefined);
     if (next.id !== item.id) (navigate ?? follow)?.(next);
   };
-  const related = item.setId !== "" || item.parentId !== undefined;
-  const index = items.findIndex(({ id }) => id === item.id);
   return (
     <>
       <ViewerFrame
         item={showingRun ? { ...picture, url: undefined } : picture}
         items={pictures}
-        total={total}
+        total={results ? total : undefined}
         navigate={navigate && ((next) => choose(next.media))}
-        pageRetry={pageRetry}
+        pageRetry={results ? pageRetry : undefined}
         close={close}
         onReturnFocus={onReturnFocus && ((shown) => onReturnFocus(shown.media))}
         restoreFocus={restore}
@@ -163,12 +163,8 @@ export function MediaViewer({
         dock={(thumbnails) => (
           <MediaViewerDock
             item={item}
+            show={show}
             shownRun={showingRun ? showingRun.job.id : undefined}
-            nearby={
-              quiet && thumbnails && !related && index >= 0
-                ? items.slice(Math.max(0, index - 4), index + 5)
-                : undefined
-            }
             showThumbnails={thumbnails}
             choose={choose}
             chooseRun={(job: StoreJob) => setShownRun({ from: item.id, job: job.id })}
