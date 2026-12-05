@@ -101,6 +101,8 @@ export function Viewer({
       },
       showHideAnimationType: "zoom",
       tapAction: "toggle-controls",
+      // The prompt dock and its menus sit beside PhotoSwipe's own element, so focus must reach them.
+      trapFocus: false,
       wheelToZoom: true,
       zoom: false,
     });
