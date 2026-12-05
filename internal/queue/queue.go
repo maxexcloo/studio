@@ -28,12 +28,12 @@ type Preview struct {
 }
 
 type Queue struct {
-	ctx       context.Context
-	db        *store.Store
-	files     *media.Files
-	hub       *events.Hub
-	defaults  Defaults
-	providers map[string]Provider
+	ctx         context.Context
+	db          *store.Store
+	files       *media.Files
+	hub         *events.Hub
+	prepareHook Prepare
+	providers   map[string]Provider
 
 	creating sync.Mutex
 	mu       sync.Mutex

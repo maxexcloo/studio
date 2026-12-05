@@ -46,7 +46,7 @@ type Services struct {
 type Contribution struct {
 	Mounts         []Mount
 	Init           func(context.Context) error
-	Defaults       queue.Defaults
+	Prepare        queue.Prepare
 	Routes         []Route
 	Events         []string
 	Observe        map[string]func(int64, any)

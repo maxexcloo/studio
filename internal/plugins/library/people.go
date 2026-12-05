@@ -4,12 +4,16 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -79,4 +83,133 @@ func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Acc
 		}
 	}
 	plugin.JSON(w, 200, map[string][]string{"options": result})
+}
+
+type person struct {
+	name, description string
+	references        []int64
+}
+
+// mentions expands each @-mentioned saved person in the prompt. A model that edits images keeps
+// the person's face from their primary reference, which takes a free reference slot; any other
+// model gets their name and description in words.
+func (l library) mentions(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error {
+	var prompt string
+	if json.Unmarshal(params["prompt"], &prompt) != nil || !strings.Contains(prompt, "@") || !a.Access.Features["characters"] {
+		return nil
+	}
+	saved, err := entries(ctx, l.Store, a.ID, peopleKind, "", "", a, 100)
+	if err != nil {
+		return err
+	}
+	people := []person{}
+	for _, e := range saved {
+		var data struct {
+			ReferenceIDs []int64
+			Description  string
+		}
+		_ = json.Unmarshal(e.Data, &data)
+		description := strings.TrimSpace(e.Description)
+		if description == "" {
+			description = strings.TrimSpace(data.Description)
+		}
+		people = append(people, person{strings.TrimSpace(e.Name), description, data.ReferenceIDs})
+	}
+	// The longest name wins, so "@Ann Lee" isn't read as "@Ann".
+	slices.SortFunc(people, func(x, y person) int { return len(y.name) - len(x.name) })
+	var references []int64
+	if raw, ok := params["referenceIds"]; ok && json.Unmarshal(raw, &references) != nil {
+		return queue.ErrReference
+	}
+	keepsFace := -1
+	var leads []string
+	for _, p := range people {
+		if p.name == "" {
+			continue
+		}
+		token := "@" + p.name
+		var out strings.Builder
+		found := false
+		for i := 0; i < len(prompt); {
+			end := i + len(token)
+			if end > len(prompt) || !strings.EqualFold(prompt[i:end], token) || end < len(prompt) && wordRune(prompt[end:]) {
+				out.WriteByte(prompt[i])
+				i++
+				continue
+			}
+			if !found {
+				found = true
+				if keepsFace < 0 {
+					keepsFace = 0
+					if job.Kind == "image" && len(p.references) > 0 {
+						if edits, err := l.editsImages(ctx, a, job.Model); err != nil {
+							return err
+						} else if edits {
+							keepsFace = 1
+						}
+					}
+				}
+			}
+			out.WriteString(l.mention(p, keepsFace == 1, &references, &leads))
+			i += len(token)
+		}
+		if found {
+			if keepsFace == 1 && len(p.references) > 0 && !slices.Contains(references, p.references[0]) {
+				return fmt.Errorf("%w: there's no reference slot left for %s", queue.ErrReference, p.name)
+			}
+			prompt = out.String()
+		}
+	}
+	if len(leads) > 0 {
+		prompt = strings.Join(leads, " ") + " " + prompt
+	}
+	params["prompt"], _ = json.Marshal(prompt)
+	if len(references) > 0 {
+		params["referenceIds"], _ = json.Marshal(references)
+	}
+	return nil
+}
+
+const maxReferences = 4
+
+// mention returns the words that stand for one mention and records the lead for a kept face.
+func (library) mention(p person, keepsFace bool, references *[]int64, leads *[]string) string {
+	if !keepsFace || len(p.references) == 0 {
+		if p.description == "" {
+			return p.name
+		}
+		return p.name + ", " + p.description
+	}
+	index := slices.Index(*references, p.references[0])
+	if index < 0 {
+		if len(*references) >= maxReferences {
+			return p.name
+		}
+		*references = append(*references, p.references[0])
+		index = len(*references) - 1
+		lead := fmt.Sprintf("The person from reference image %d", index+1)
+		if p.description != "" {
+			lead += ", " + p.description + ","
+		}
+		*leads = append(*leads, lead+" with the same face, hair and build.")
+	}
+	return fmt.Sprintf("the person from reference image %d", index+1)
+}
+
+func wordRune(rest string) bool {
+	r, _ := utf8.DecodeRuneInString(rest)
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'
+}
+
+func (l library) editsImages(ctx context.Context, a store.Account, model string) (bool, error) {
+	models, err := l.Radiance.Catalogue(ctx, l.Store, a)
+	if err != nil {
+		return false, err
+	}
+	for _, m := range models {
+		if m.ID == model {
+			return m.Capabilities.ImageEdit, nil
+		}
+	}
+	return false, nil
 }

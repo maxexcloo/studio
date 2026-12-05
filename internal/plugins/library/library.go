@@ -47,13 +47,15 @@ func (Plugin) Configure(services plugin.Services, settings map[string]any) (plug
 	}
 	l := library{Services: services, adapterPaths: cfg.AdapterPaths, visionModel: cfg.VisionModel}
 	return plugin.Contribution{
-		Migrations: migrations(), Init: l.seed, Defaults: l.defaults, Tools: l.tools(),
-		Events: []string{"item.saved", "item.deleted", "proposal.changed", "adapter.changed"},
+		Migrations: migrations(), Init: l.seed, Prepare: l.prepare, Tools: l.tools(),
+		Events: []string{"item.saved", "item.deleted", "proposal.changed", "adapter.changed", "lora.rated"},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: l.models},
 			{Method: "GET", Path: "/loras", Handler: l.loras},
 			{Method: "POST", Path: "/loras/validate", Handler: l.validateLoras},
 			{Method: "GET", Path: "/loras/info", Handler: l.adapterInfo},
+			{Method: "GET", Path: "/loras/ratings", Handler: l.loraRatings},
+			{Method: "PUT", Path: "/loras/ratings", Handler: l.loraRatings},
 			{Method: "POST", Path: "/loras/previews", Handler: l.previewAdapter},
 			{Method: "POST", Path: "/loras/activation", Handler: l.changeAdapter},
 			{Method: "DELETE", Path: "/loras/activation", Handler: l.changeAdapter},
@@ -61,6 +63,7 @@ func (Plugin) Configure(services plugin.Services, settings map[string]any) (plug
 			{Method: "POST", Path: "/imports/media/{id}/describe", Handler: l.describe},
 			{Method: "POST", Path: "/imports/profiles/{id}/draft", Handler: l.draftProfile},
 			{Method: "POST", Path: "/people/ideas", Handler: l.personIdeas},
+			{Method: "GET", Path: "/styles/{kind}", Handler: l.styles},
 			{Method: "GET", Path: "/items/{kind}", Handler: l.list},
 			{Method: "GET", Path: "/items/{kind}/{id...}", Handler: l.item},
 			{Method: "PUT", Path: "/items/{kind}/{id...}", Handler: l.item},
@@ -115,25 +118,29 @@ type modelData struct {
 	Defaults map[string]json.RawMessage `json:"defaults"`
 }
 
-func (l library) defaults(ctx context.Context, account store.Account, model, kind string) (map[string]json.RawMessage, error) {
-	e, err := get(ctx, l.Store, 0, modelKind, model)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+// prepare fills in the model's defaults beneath the supplied settings, then expands people.
+func (l library) prepare(ctx context.Context, account store.Account, job store.Job, params map[string]json.RawMessage) error {
+	e, err := get(ctx, l.Store, 0, modelKind, job.Model)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
 	}
-	if err != nil {
-		return nil, err
+	if err == nil {
+		if e.Uncensored && !account.Access.Features["uncensoredModels"] {
+			return store.ErrModelAccess
+		}
+		var settings modelData
+		if err := json.Unmarshal(e.Data, &settings); err != nil {
+			return err
+		}
+		if settings.Kind == job.Kind {
+			for key, value := range settings.Defaults {
+				if _, set := params[key]; !set {
+					params[key] = value
+				}
+			}
+		}
 	}
-	if e.Uncensored && !account.Access.Features["uncensoredModels"] {
-		return nil, store.ErrModelAccess
-	}
-	var settings modelData
-	if err := json.Unmarshal(e.Data, &settings); err != nil {
-		return nil, err
-	}
-	if settings.Kind != kind {
-		return nil, nil
-	}
-	return settings.Defaults, nil
+	return l.mentions(ctx, account, job, params)
 }
 
 func (l library) changed(ctx context.Context, event string, e Entry) {
