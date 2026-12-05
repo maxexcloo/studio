@@ -5,7 +5,6 @@ import "net/http"
 func (a API) mountParity(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/sets/{set}/more", a.authenticated(a.moreResults))
 	mux.HandleFunc("GET /api/maintenance", a.authenticated(a.maintenance))
-	mux.HandleFunc("GET /ready", a.ready)
 	mux.HandleFunc("GET /api/ready", a.ready)
 	mux.HandleFunc("GET /api/diagnostics", a.authenticated(a.diagnostics))
 	mux.HandleFunc("GET /api/services/status", a.authenticated(a.servicesStatus))

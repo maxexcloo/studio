@@ -972,14 +972,6 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
-  "GET /ready": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "ready": boolean; };
-    transport: "json";
-  };
   "GET /share/{token}": {
     params: { "token": string; };
     query: Record<string, never>;
