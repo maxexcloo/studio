@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import { expect, test } from "vitest";
 
 import type { MediaItem } from "../../../shared/media";
 import { deckCards, deckPrefetch } from "./deck.ts";
@@ -20,8 +19,8 @@ test("media selection filters Dream before grouping comparisons", () => {
   })) as DreamItem[];
   for (const media of ["image", "video"] as const) {
     const [card] = deckCards(dream, { media });
-    assert.equal(card.kind, "pair");
-    if (card.kind === "pair") assert.ok(card.items.every((item) => item.type === media));
+    expect(card.kind).toBe("pair");
+    if (card.kind === "pair") expect(card.items.every((item) => item.type === media)).toBeTruthy();
   }
 });
 
@@ -50,8 +49,8 @@ test("newest generations lead, ties keep server order and comparisons retain A/B
   b.createdAt = dated("b", 16).createdAt;
   const dream = [dated("old", 1), b, dated("tie-z", 12), a, dated("tie-a", 12), dated("new", 14)];
   const cards = deckCards(dream, { depth: 6 });
-  assert.deepEqual(keys(cards), ["pair", "new", "tie-z", "tie-a", "old"]);
-  assert.deepEqual(cards[0].kind === "pair" && cards[0].items.map((item) => item.id), [
+  expect(keys(cards)).toStrictEqual(["pair", "new", "tie-z", "tie-a", "old"]);
+  expect(cards[0].kind === "pair" && cards[0].items.map((item) => item.id)).toStrictEqual([
     "pair-0",
     "pair-1",
   ]);
@@ -61,8 +60,8 @@ test("arrivals wait behind the active Dream card, then become next", () => {
   const old = dated("old", 1);
   const [current] = deckCards([old]);
   const arrived = [old, dated("new", 16), dated("middle", 15)];
-  assert.deepEqual(keys(deckCards(arrived, { current })), ["old", "new", "middle"]);
-  assert.deepEqual(keys(deckCards(arrived.slice(1))), ["new", "middle"]);
+  expect(keys(deckCards(arrived, { current }))).toStrictEqual(["old", "new", "middle"]);
+  expect(keys(deckCards(arrived.slice(1)))).toStrictEqual(["new", "middle"]);
 });
 
 test("a Dream set takes one card and opens on the first available result", () => {
@@ -73,14 +72,11 @@ test("a Dream set takes one card and opens on the first available result", () =>
   });
   const dream = [result(3, 10), dated("single", 12), result(1, 15), result(2, 14)];
   const [set, single] = deckCards(dream);
-  assert.equal(set.kind, "set");
-  assert.equal(single.key, "single");
+  expect(set.kind).toBe("set");
+  expect(single.key).toBe("single");
   if (set.kind !== "set") return;
-  assert.equal(set.item.id, "result-1");
-  assert.deepEqual(
-    set.items.map((item) => item.id),
-    ["result-1", "result-2", "result-3"],
-  );
+  expect(set.item.id).toBe("result-1");
+  expect(set.items.map((item) => item.id)).toStrictEqual(["result-1", "result-2", "result-3"]);
 });
 
 test("only complete three-way comparisons group, in side order", () => {
@@ -103,26 +99,26 @@ test("only complete three-way comparisons group, in side order", () => {
     },
   }));
   const [card] = deckCards(triple);
-  assert.equal(card.kind, "pair");
-  assert.deepEqual(card.kind === "pair" && card.items.map(({ id }) => id), [
+  expect(card.kind).toBe("pair");
+  expect(card.kind === "pair" && card.items.map(({ id }) => id)).toStrictEqual([
     "test-0",
     "test-1",
     "test-2",
   ]);
-  assert.deepEqual(keys(deckCards(triple.slice(1))), ["test-0", "test-1"]);
+  expect(keys(deckCards(triple.slice(1)))).toStrictEqual(["test-0", "test-1"]);
 });
 
 test("Undo restores the exact comparison ahead of arrivals without repeating or splitting it", () => {
   const original = pair("original", 10);
   const [current] = deckCards(original);
   const arrivals = [dated("new", 16), ...pair("new-pair", 15)];
-  assert.deepEqual(keys(deckCards(arrivals)), ["new", "new-pair"]);
+  expect(keys(deckCards(arrivals))).toStrictEqual(["new", "new-pair"]);
   const restored = deckCards([...original, ...arrivals], { current });
-  assert.strictEqual(restored[0], current);
-  assert.deepEqual(keys(restored), ["original", "new", "new-pair"]);
+  expect(restored[0]).toBe(current);
+  expect(keys(restored)).toStrictEqual(["original", "new", "new-pair"]);
   // An externally removed card and a previous media choice cannot pin the deck.
-  assert.deepEqual(keys(deckCards(arrivals, { current })), ["new", "new-pair"]);
-  assert.deepEqual(deckCards([...original, ...arrivals], { current, media: "video" }), []);
+  expect(keys(deckCards(arrivals, { current }))).toStrictEqual(["new", "new-pair"]);
+  expect(deckCards([...original, ...arrivals], { current, media: "video" })).toStrictEqual([]);
 });
 
 test("the deck loads the next cards' pictures ahead and the next two videos", () => {
@@ -135,7 +131,7 @@ test("the deck loads the next cards' pictures ahead and the next two videos", ()
     key: item.id,
     item,
   }));
-  assert.deepEqual(deckPrefetch(cards), {
+  expect(deckPrefetch(cards)).toStrictEqual({
     images: ["/v1.jpg", "/b.png", "/v2.jpg", "/v3.jpg"],
     videos: ["/v1.mp4", "/v2.mp4"],
   });

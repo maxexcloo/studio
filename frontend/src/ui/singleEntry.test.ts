@@ -1,7 +1,5 @@
-import assert from "node:assert/strict";
-import test from "node:test";
-
 import { UNSAFE_createMemoryHistory } from "react-router";
+import { expect, test } from "vitest";
 
 import { singleEntry } from "./singleEntry.ts";
 
@@ -16,16 +14,16 @@ test("a single-entry history replaces on push and goes back to the exact locatio
   const gallery = history.location;
   history.push("/images/1", { viewer: true });
   history.replace("/images/2", { viewer: true });
-  assert.equal(history.index, 0);
+  expect(history.index).toBe(0);
   history.go(-1);
-  assert.deepEqual(history.location, gallery);
+  expect(history.location).toStrictEqual(gallery);
   history.go(-2);
-  assert.equal(history.location.key, gallery.key);
+  expect(history.location.key).toBe(gallery.key);
   history.go(-1);
-  assert.equal(history.location.pathname, "/images");
-  assert.equal(history.location.state, null);
-  assert.equal(history.index, 0);
-  assert.equal(saved.get("studio-history"), "[]");
+  expect(history.location.pathname).toBe("/images");
+  expect(history.location.state).toBe(null);
+  expect(history.index).toBe(0);
+  expect(saved.get("studio-history")).toBe("[]");
 });
 
 test("a single-entry history keeps the last 50 locations and survives full storage", () => {
@@ -38,9 +36,9 @@ test("a single-entry history keeps the last 50 locations and survives full stora
   });
   for (let index = 1; index <= 60; index++) history.push(`/${index}`);
   history.go(-50);
-  assert.equal(history.location.pathname, "/10");
+  expect(history.location.pathname).toBe("/10");
   history.go(-1);
-  assert.equal(history.location.pathname, "/10");
+  expect(history.location.pathname).toBe("/10");
 });
 
 test("a single-entry history opens after malformed or inaccessible session storage", () => {
@@ -54,10 +52,10 @@ test("a single-entry history opens after malformed or inaccessible session stora
     const history = UNSAFE_createMemoryHistory({ initialEntries: ["/images"], v5Compat: true });
     singleEntry(history, { getItem, setItem: () => {} });
     history.go(-1);
-    assert.equal(history.location.pathname, "/images");
+    expect(history.location.pathname).toBe("/images");
     history.push("/images/1", { viewer: true });
     history.go(-1);
-    assert.equal(history.location.pathname, "/images");
-    assert.equal(history.index, 0);
+    expect(history.location.pathname).toBe("/images");
+    expect(history.index).toBe(0);
   }
 });

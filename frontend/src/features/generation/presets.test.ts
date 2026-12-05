@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import { expect, test } from "vitest";
 
 import type { ComposerInput } from "../../../shared/generation-input";
 import { loadPresetInput } from "../../../shared/generation-presets.ts";
@@ -47,22 +46,19 @@ test("blank-positive drafts confirm when a full preset overwrites any unsaved co
   ];
   for (const change of changes) {
     const current = { ...defaults, ...change };
-    assert.equal(
+    expect(
       presetReplacesUnsaved(current, load(full, current), defaults),
-      true,
       JSON.stringify(change),
-    );
-    assert.equal(
+    ).toBe(true);
+    expect(
       presetReplacesUnsaved(current, load(promptOnly, current), defaults),
-      false,
       "a prompt-only load preserves the changed controls/references",
-    );
+    ).toBe(false);
   }
-  assert.equal(
+  expect(
     presetReplacesUnsaved(defaults, load(full, defaults), defaults),
-    false,
     "an untouched draft needs no confirmation",
-  );
+  ).toBe(false);
 });
 
 test("confirmation follows actual overwritten fields, including omitted full-preset fields", () => {
@@ -79,42 +75,39 @@ test("confirmation follows actual overwritten fields, including omitted full-pre
     input: { seed: "42" } as ComposerInput,
   };
   const otherSeed = { ...sameSeed, input: { seed: "7" } as ComposerInput };
-  assert.equal(presetReplacesUnsaved(current, load(sameSeed, current), defaults), false);
-  assert.equal(presetReplacesUnsaved(current, load(otherSeed, current), defaults), true);
+  expect(presetReplacesUnsaved(current, load(sameSeed, current), defaults)).toBe(false);
+  expect(presetReplacesUnsaved(current, load(otherSeed, current), defaults)).toBe(true);
   const stepsOnly = { ...sameSeed, input: { steps: 30 } as ComposerInput };
-  assert.equal(
+  expect(
     presetReplacesUnsaved(current, load(stepsOnly, current), defaults),
-    false,
     "declaring Settings does not overwrite an absent seed field",
-  );
+  ).toBe(false);
   const sparseFull = { ...full, input: { prompt: "A bird" } as ComposerInput };
-  assert.equal(
+  expect(
     presetReplacesUnsaved(current, load(sparseFull, current), defaults),
-    true,
     "a full preset clears omitted fields through input defaults",
-  );
-  assert.deepEqual(load(promptOnly, current).referenceAssets, current.referenceAssets);
+  ).toBe(true);
+  expect(load(promptOnly, current).referenceAssets).toStrictEqual(current.referenceAssets);
 });
 
 test("saved values are safe to replace, while edits outside a partial saved preset remain unsaved", () => {
   const saved: Preset = { ...full, input: { ...defaults, seed: "42", negative: "haze" } };
-  assert.equal(presetReplacesUnsaved(saved.input, load(full, saved.input), defaults, saved), false);
+  expect(presetReplacesUnsaved(saved.input, load(full, saved.input), defaults, saved)).toBe(false);
   const edited = { ...saved.input, seed: "99" };
-  assert.equal(presetReplacesUnsaved(edited, load(full, edited), defaults, saved), true);
-  assert.equal(presetReplacesUnsaved(edited, load(promptOnly, edited), defaults, saved), false);
+  expect(presetReplacesUnsaved(edited, load(full, edited), defaults, saved)).toBe(true);
+  expect(presetReplacesUnsaved(edited, load(promptOnly, edited), defaults, saved)).toBe(false);
   const partialSaved: Preset = {
     ...promptOnly,
     input: { prompt: "A saved owl" } as ComposerInput,
   };
   const current = { ...defaults, ...partialSaved.input, negative: "haze" };
-  assert.equal(
-    presetReplacesUnsaved(current, load(promptOnly, current), defaults, partialSaved),
+  expect(presetReplacesUnsaved(current, load(promptOnly, current), defaults, partialSaved)).toBe(
     false,
   );
-  assert.equal(presetReplacesUnsaved(current, load(full, current), defaults, partialSaved), true);
+  expect(presetReplacesUnsaved(current, load(full, current), defaults, partialSaved)).toBe(true);
 });
 
 test("display metadata changes do not count as overwritten work", () => {
   const current = { ...defaults, profileName: "Renamed Model", referenceDetails: [] };
-  assert.equal(presetReplacesUnsaved(current, load(full, current), defaults), false);
+  expect(presetReplacesUnsaved(current, load(full, current), defaults)).toBe(false);
 });

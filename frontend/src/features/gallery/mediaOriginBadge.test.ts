@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import { expect, test } from "vitest";
 
 import type { DreamItem } from "../dream/queries";
 import { mediaOriginBadge } from "./mediaOriginBadge.ts";
@@ -11,37 +10,30 @@ test("gallery badges use saved provenance and favour comparisons over their sour
   const badge = (fields: Partial<DreamItem>, inComparison = false) =>
     mediaOriginBadge({ ...item, ...fields }, inComparison)?.label;
 
-  assert.equal(badge({}), undefined);
-  assert.equal(badge({ parentItemId: "source" }), "From Edit or Recreate");
-  assert.equal(badge({ uploaded: true }), "From Upload");
-  assert.equal(
-    badge({ uploaded: true, source: { url: "/original", title: "Original" } }),
+  expect(badge({})).toBeUndefined();
+  expect(badge({ parentItemId: "source" })).toBe("From Edit or Recreate");
+  expect(badge({ uploaded: true })).toBe("From Upload");
+  expect(badge({ uploaded: true, source: { url: "/original", title: "Original" } })).toBe(
     "From Import",
   );
-  assert.equal(badge({ chat: { conversationId: "conversation" } }), "From Chat");
-  assert.equal(
-    badge({ resultSet: { id: "set", index: 0, source: "MCP", title: "A Set" } }),
+  expect(badge({ chat: { conversationId: "conversation" } })).toBe("From Chat");
+  expect(badge({ resultSet: { id: "set", index: 0, source: "MCP", title: "A Set" } })).toBe(
     "From MCP",
   );
-  assert.equal(badge({ dream }), "From Dream");
-  assert.equal(badge({ dream: { ...dream, projectId: "project" } }), "From Project");
-  assert.equal(
-    badge({ dream: { ...dream, arm: "extend" }, type: "video" }),
-    "From Video Extension",
-  );
-  assert.equal(badge({ dream: { ...dream, arm: "recreate" } }), "From Recreate");
-  assert.equal(
-    badge({ dream: { ...dream, arm: "remaster" }, type: "video" }),
+  expect(badge({ dream })).toBe("From Dream");
+  expect(badge({ dream: { ...dream, projectId: "project" } })).toBe("From Project");
+  expect(badge({ dream: { ...dream, arm: "extend" }, type: "video" })).toBe("From Video Extension");
+  expect(badge({ dream: { ...dream, arm: "recreate" } })).toBe("From Recreate");
+  expect(badge({ dream: { ...dream, arm: "remaster" }, type: "video" })).toBe(
     "From Video Remaster",
   );
-  assert.equal(badge({ dream }, true), "In Comparison");
-  assert.equal(
+  expect(badge({ dream }, true)).toBe("In Comparison");
+  expect(
     badge({
       dream: {
         ...dream,
         pair: { id: "pair", side: 0, question: "", axis: "profile", value: 0, label: "" },
       },
     }),
-    "In Comparison",
-  );
+  ).toBe("In Comparison");
 });

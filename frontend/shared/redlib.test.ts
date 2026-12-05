@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import { expect, test } from "vitest";
 
 import {
   isRedlibFeedPath,
@@ -17,61 +16,58 @@ import {
 
 test("a listing opens in its kind's view unless its path chose one", () => {
   const views = { ...redlibDefaultViews, subreddit: { sort: "top", period: "week" } };
-  assert.equal(redlibViewed("/r/pics+aww", views), "/r/pics+aww/top?t=week");
-  assert.equal(redlibViewed("/", views), "/hot");
-  assert.equal(redlibViewed("/r/pics/new", views), "/r/pics/new");
-  assert.equal(
-    redlibViewed("/user/Some-User/submitted", views),
+  expect(redlibViewed("/r/pics+aww", views)).toBe("/r/pics+aww/top?t=week");
+  expect(redlibViewed("/", views)).toBe("/hot");
+  expect(redlibViewed("/r/pics/new", views)).toBe("/r/pics/new");
+  expect(redlibViewed("/user/Some-User/submitted", views)).toBe(
     "/user/Some-User/submitted?sort=new",
   );
-  assert.equal(redlibViewed("/search?q=red+fox", views), "/search?q=red+fox&sort=relevance&t=all");
-  assert.equal(redlibViewed("/comments/abc", views), "/comments/abc");
-  assert.deepEqual(redlibPlace("/r/pics/top?t=month&after=x"), {
+  expect(redlibViewed("/search?q=red+fox", views)).toBe("/search?q=red+fox&sort=relevance&t=all");
+  expect(redlibViewed("/comments/abc", views)).toBe("/comments/abc");
+  expect(redlibPlace("/r/pics/top?t=month&after=x")).toStrictEqual({
     kind: "subreddit",
     base: "/r/pics",
     view: { sort: "top", period: "month" },
     sorted: true,
   });
-  assert.deepEqual(redlibPlace("/top")?.view, { sort: "top", period: "day" });
-  assert.equal(
-    redlibPlace("/r/pics/search?q=cat&restrict_sr=on&sort=new")?.base,
+  expect(redlibPlace("/top")?.view).toStrictEqual({ sort: "top", period: "day" });
+  expect(redlibPlace("/r/pics/search?q=cat&restrict_sr=on&sort=new")?.base).toBe(
     "/r/pics/search?q=cat&restrict_sr=on",
   );
   for (const path of ["/r/pics/comments/abc", "/r/pics/wiki", "/settings", "/search"])
-    assert.equal(redlibPlace(path), undefined);
+    expect(redlibPlace(path)).toBeUndefined();
 });
 
 test("subreddits come from names, r/ paths and Redlib links, sorted without repeats", () => {
-  assert.deepEqual(
+  expect(
     redlibSubreddits("Pics r/aww, https://redlib.example.test/r/EarthPorn+pics/ /r/aww"),
-    ["aww", "earthporn", "pics"],
-  );
-  assert.throws(() => redlibSubreddits("pics r/a"), /Invalid subreddit: a\./);
+  ).toStrictEqual(["aww", "earthporn", "pics"]);
+  expect(() => redlibSubreddits("pics r/a")).toThrow(/Invalid subreddit: a\./);
 });
 
 test("a user's pages name them and their bookmark opens their posts", () => {
   for (const path of ["/u/Some-User", "/user/Some-User/submitted?sort=top", "/user/Some-User#x"])
-    assert.equal(redlibUser(path), "Some-User");
+    expect(redlibUser(path)).toBe("Some-User");
   for (const path of ["/r/pics", "/user/", "/user/[deleted]", "/users/name"])
-    assert.equal(redlibUser(path), undefined);
+    expect(redlibUser(path)).toBeUndefined();
   const feed = redlibUserFeed("Some-User");
-  assert.deepEqual(feed, { name: "u/Some-User", path: "/user/Some-User/submitted" });
-  assert.equal(redlibUser(feed.path), "Some-User");
-  assert.ok(isRedlibFeedPath(feed.path));
-  assert.ok(!isRedlibFeedPath("/user/Some-User"));
+  expect(feed).toStrictEqual({ name: "u/Some-User", path: "/user/Some-User/submitted" });
+  expect(redlibUser(feed.path)).toBe("Some-User");
+  expect(isRedlibFeedPath(feed.path)).toBeTruthy();
+  expect(isRedlibFeedPath("/user/Some-User")).toBeFalsy();
 });
 
 test("a single subreddit's pages name it and its bookmark opens its posts", () => {
   for (const path of ["/r/Pics", "/r/pics/top?t=week", "/r/pics/comments/abc/title"])
-    assert.equal(redlibSubreddit(path), "pics");
+    expect(redlibSubreddit(path)).toBe("pics");
   for (const path of ["/r/pics+aww", "/r/", "/user/pics", "/search?q=pics"])
-    assert.equal(redlibSubreddit(path), undefined);
+    expect(redlibSubreddit(path)).toBeUndefined();
   const feed = redlibSubredditFeed("pics");
-  assert.deepEqual(feed, { name: "r/pics", path: "/r/pics" });
-  assert.ok(isRedlibFeedPath(feed.path));
+  expect(feed).toStrictEqual({ name: "r/pics", path: "/r/pics" });
+  expect(isRedlibFeedPath(feed.path)).toBeTruthy();
 });
 
 test("an emptied feed path has no subreddits", () => {
-  assert.deepEqual(redlibFeedSubreddits(redlibFeedPath([])), []);
-  assert.deepEqual(redlibFeedSubreddits("/r/Pics+aww"), ["pics", "aww"]);
+  expect(redlibFeedSubreddits(redlibFeedPath([]))).toStrictEqual([]);
+  expect(redlibFeedSubreddits("/r/Pics+aww")).toStrictEqual(["pics", "aww"]);
 });
