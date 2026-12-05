@@ -89,28 +89,28 @@
   min-height: 0;
 }
 
-.tile,
-.missing {
+/* The side's tile (the gallery's) fills its cell, square-cornered on the black stage. */
+.variant > :first-child {
   flex: 1;
   min-height: 0;
-}
-
-.tile {
   border-radius: 0;
 }
 
-.tile > button,
-.missing {
+.variant > :first-child > button {
   background: transparent;
 }
 
-.tile > button:focus-visible {
+.variant > :first-child > button:focus-visible {
   outline-offset: -3px;
 }
 
 .missing {
   display: grid;
+  flex: 1;
+  min-height: 0;
   place-items: center;
+  padding: var(--mantine-spacing-sm);
+  text-align: center;
 }
 
 .caption,
@@ -129,10 +129,6 @@
 .activeLabel {
   flex: 1;
   min-width: 0;
-}
-
-.run {
-  overflow-wrap: anywhere;
 }
 
 .winner {
@@ -154,17 +150,9 @@
   scroll-snap-align: start;
 }
 
-.count,
-.sourceLink {
-  white-space: nowrap;
-}
-
 .count {
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
-}
-
-.sourceLink {
-  margin-inline-start: auto;
 }
 
 .filmstrip {

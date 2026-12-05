@@ -91,10 +91,15 @@ export async function generate(
   return { id: job.id, results: done.resultIds ?? [] };
 }
 
-export async function upload(api: APIRequestContext, name: string, colour: number[]) {
+export async function upload(
+  api: APIRequestContext,
+  name: string,
+  colour: number[],
+  [width, height] = [384, 512],
+) {
   const [row] = await json<{ media?: { id: number } }[]>(
     api.post("/api/media/import", {
-      multipart: { file: { buffer: solidPng(384, 512, colour), mimeType: "image/png", name } },
+      multipart: { file: { buffer: solidPng(width, height, colour), mimeType: "image/png", name } },
     }),
   );
   return row!.media!.id;

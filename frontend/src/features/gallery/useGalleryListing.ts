@@ -5,8 +5,8 @@ import { type MediaFilter, queries } from "studio-web";
 import { type GalleryEntry, entriesOf, useGalleryList, useTimeline, useWork } from "./galleryData";
 import { type GalleryChoice, byDate, filterOf, filtered } from "./galleryState";
 
-/** The routes that show a list of their own: Review's unrated, unreviewed items and Comparisons. */
-export type ListRoute = "comparisons" | "review" | undefined;
+/** The route that shows a list of its own: Review's unrated, unreviewed items. */
+export type ListRoute = "review" | undefined;
 
 /** The list filter a route shows over the gallery's choices. */
 function routeFilter(choice: GalleryChoice, route: ListRoute): MediaFilter {
@@ -19,8 +19,6 @@ function routeFilter(choice: GalleryChoice, route: ListRoute): MediaFilter {
       trash: undefined,
       verdict: "neutral",
     };
-  if (route === "comparisons")
-    return { ...filter, comparison: "compared", "exclude-disliked": undefined, kind: "image" };
   return filter;
 }
 

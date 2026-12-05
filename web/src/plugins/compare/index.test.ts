@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { expect, test } from "vitest";
 
-import type { StoreJob } from "../../api/types.gen.ts";
+import type { StoreJob, StoreMedia } from "../../api/types.gen.ts";
 import compare from "./index.ts";
 import { type Comparison, compareKeys } from "./queries.ts";
 
@@ -20,5 +20,17 @@ test("a finished job refreshes only the comparisons that hold it", () => {
   const stale = (key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated;
   expect(stale(compareKeys.comparison(1))).toBe(true);
   expect(stale(compareKeys.list({}))).toBe(true);
+  expect(stale(compareKeys.comparison(2))).toBe(false);
+});
+
+test("deleted media refreshes only the comparisons that show it", () => {
+  const client = new QueryClient();
+  const shows = (id: number, mediaId: number) =>
+    ({ id, variants: [{ mediaIds: [mediaId] }] }) as unknown as Comparison;
+  client.setQueryData(compareKeys.comparison(1), shows(1, 30));
+  client.setQueryData(compareKeys.comparison(2), shows(2, 40));
+  compare.events["media.deleted"]({ id: 30 } as StoreMedia, client);
+  const stale = (key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated;
+  expect(stale(compareKeys.comparison(1))).toBe(true);
   expect(stale(compareKeys.comparison(2))).toBe(false);
 });

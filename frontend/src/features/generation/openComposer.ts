@@ -65,28 +65,39 @@ function reference(value: JSONValue): Reference[] {
     : [];
 }
 
-/**
- * A draft that makes a new version of a gallery item: its model, prompt, settings, LoRAs and
- * references, as Recreate in Composer stages it. `change` adjusts it (Edit in Composer).
- */
-export function itemDraft(item: StoreMedia, change: Partial<Draft> = {}): Draft {
-  const kind: Kind = item.kind === "video" ? "video" : "image";
-  const params = object(item.params);
+/** A run's model, prompt and recorded request as a draft: its settings, LoRAs and references. */
+export function runDraft(
+  kind: Kind,
+  model: string,
+  prompt: string,
+  request: JSONValue,
+  change: Partial<Draft> = {},
+): Draft {
+  const params = object(request);
   const settings = Object.fromEntries(
     settingKeys.flatMap((key) => (params[key] == null ? [] : [[key, params[key]]])),
   );
   if (typeof settings.seconds === "string") settings.seconds = Number(settings.seconds);
   return {
     ...emptyDraft(kind),
-    model: item.model,
-    prompt: item.prompt,
+    model,
+    prompt,
     settings: settings as Draft["settings"],
     loras: (Array.isArray(params.loras) ? params.loras : []).flatMap(lora),
     references: (Array.isArray(params.referenceIds) ? params.referenceIds : []).flatMap(reference),
-    parentId: item.id,
     ...change,
   };
 }
+
+/**
+ * A draft that makes a new version of a gallery item: its model, prompt, settings, LoRAs and
+ * references, as Recreate in Composer stages it. `change` adjusts it (Edit in Composer).
+ */
+export const itemDraft = (item: StoreMedia, change: Partial<Draft> = {}): Draft =>
+  runDraft(item.kind === "video" ? "video" : "image", item.model, item.prompt, item.params, {
+    parentId: item.id,
+    ...change,
+  });
 
 /**
  * Puts a draft in the composer and opens it there; closing it or a successful run returns to

@@ -6,7 +6,6 @@ import {
   isCloudVideoProfile,
   loraRejection,
   pictureSlots,
-  profileBackendLabels,
   profileForRun,
   profileNameParts,
   slotCapacity,
@@ -34,9 +33,6 @@ export function generationCountLimit(profile: Profile | undefined, kind: Compose
 /** Whether a run on `profile` takes a negative prompt. */
 export const usesNegative = (profile?: Profile) =>
   Boolean(profile && profile.capabilities.negativePrompt !== false);
-
-/** A combined profile's backend by name ("Radiance"). */
-export const backendLabel = (id: string) => profileBackendLabels[id] || id;
 
 /** Whether a profile's reference run accepts an image. */
 export function takesReferences(profile: Profile | undefined) {

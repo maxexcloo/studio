@@ -61,6 +61,11 @@
   object-fit: cover;
 }
 
+/* A comparison's side is about its variant, not when it was made. */
+.button[data-fit] .timestamp {
+  display: none;
+}
+
 .button[data-fit] .media {
   position: absolute;
   inset: 0;

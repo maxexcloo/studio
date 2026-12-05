@@ -1,5 +1,6 @@
 import {
   Activity,
+  Archive,
   ArrowDownUp,
   ArrowLeftRight,
   Ban,
@@ -152,6 +153,8 @@ export const icons = {
   animate: Clapperboard,
   /** Appearance: the header's popover of colour scheme, background and motion. */
   appearance: Palette,
+  /** Archiving a record it can be restored from, such as a comparison. */
+  archive: Archive,
   /** Prompt assistance, including suggestions and templates. */
   assistant: WandSparkles,
   /** Playing a video forwards then backwards (Back & Forth). */
