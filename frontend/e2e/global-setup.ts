@@ -1,5 +1,5 @@
-// Starts the fake Radiance and Studio in single-user mode on a temporary data folder, seeds it
-// and hands its address to the tests; the returned function tears it down.
+// Starts the fake Radiance, the stand-in providers and Studio in single-user mode on a temporary
+// data folder, seeds it and hands its address to the tests; the returned function tears it down.
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -11,6 +11,7 @@ import { createInterface } from "node:readline";
 import { request } from "@playwright/test";
 
 import { seed } from "./fixtures";
+import { startUpstream } from "./upstream";
 
 async function freePort() {
   const probe = createServer().listen(0, "127.0.0.1");
@@ -44,6 +45,7 @@ async function started(origin: string, studio: ChildProcess) {
 export default async function globalSetup() {
   // `container.sh` builds both binaries for this checkout.
   const radiance = await startRadiance(process.env.FAKE_RADIANCE_BINARY!);
+  const upstream = await startUpstream();
   const dir = await mkdtemp(join(tmpdir(), "studio-e2e-"));
   // Thumbnails come from ffmpeg; a stand-in that keeps each image as its own thumbnail keeps the
   // run independent of it. Browsers detect the image format, whatever the thumbnail's type.
@@ -61,19 +63,26 @@ auth: { mode: single-user }
 radiance: { url: "${radiance.url}", api-key-env: RADIANCE_API_KEY }
 plugins:
   chat: { enabled: true }
+  civitai: { enabled: true, url: "${upstream.origin}/civitai", api-token-env: PROVIDER_TOKEN }
   compare: { enabled: true }
   dream: { enabled: true, image-daily-limit: 4, image-models: [fixture-image] }
   library: { enabled: true }
+  reddit: { enabled: true, url: "${upstream.origin}/reddit", api-token-env: PROVIDER_TOKEN }
   taste: { enabled: true, embedding-model: fixture-embed }
 `;
   await writeFile(join(dir, "studio.yaml"), config);
   const studio = spawn(process.env.STUDIO_BINARY!, ["--config", join(dir, "studio.yaml")], {
-    env: { PATH: `${dir}${delimiter}${process.env.PATH}`, RADIANCE_API_KEY: "fixture-key" },
+    env: {
+      PATH: `${dir}${delimiter}${process.env.PATH}`,
+      RADIANCE_API_KEY: "fixture-key",
+      PROVIDER_TOKEN: "fixture-token",
+    },
     stdio: ["ignore", "inherit", "inherit"],
   });
   const teardown = async () => {
     studio.kill("SIGTERM");
     radiance.child.kill("SIGTERM");
+    upstream.close();
     await Promise.all(
       [studio, radiance.child].map((child) => child.exitCode ?? once(child, "exit")),
     );

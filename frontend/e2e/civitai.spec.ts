@@ -1,0 +1,120 @@
+import type { Page } from "@playwright/test";
+
+import { expect, test } from "./fixtures";
+import { civitaiMedia } from "./upstream";
+
+/** Civitai's media host, which the stand-in API names, answers in the browser. */
+async function civitaiPictures(page: Page) {
+  await page.context().route(`${civitaiMedia}/**`, (route) =>
+    route.fulfill({
+      contentType: "image/gif",
+      body: Buffer.from("R0lGODlhAQABAAAAACw=", "base64"),
+    }),
+  );
+}
+
+const browser = (page: Page) => page.getByRole("dialog", { name: "Civitai", exact: true });
+
+test("Civitai opens from Import, searches loaded models and opens one by its link", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  await page.goto("/images");
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Civitai…", exact: true }).click();
+  await expect(browser(page).getByRole("button", { name: "Ink Wash" })).toBeVisible();
+  // The browser's page is its link, so the listing survives a reload.
+  await expect(page).toHaveURL(/civitai=%2Fmodels/);
+
+  const search = browser(page).getByRole("textbox", { name: "Search Loaded Results" });
+  if (!(await search.isVisible()))
+    await browser(page).getByRole("button", { name: "Search Loaded Results" }).click();
+  await search.fill("unrelated");
+  await expect(browser(page).getByText("No matches in loaded results.")).toBeVisible();
+  await search.fill("ink");
+  await expect(browser(page).getByRole("button", { name: "Ink Wash" })).toBeVisible();
+  if (await search.isVisible()) await search.fill("");
+
+  await browser(page).getByRole("button", { name: "Ink Wash" }).click();
+  await expect(browser(page).getByRole("heading", { name: "Ink Wash" })).toBeVisible();
+  await expect(browser(page).getByText(/^ink-wash\.safetensors · \d/)).toBeVisible();
+  await expect(browser(page).getByText("inkwash", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(browser(page).getByRole("heading", { name: "Ink Wash" })).toBeVisible();
+  await browser(page).getByRole("button", { name: "Back", exact: true }).click();
+  await expect(browser(page).getByRole("button", { name: "Ink Wash" })).toBeVisible();
+});
+
+test("Civitai's filters narrow the listing by type and rating @shared", async ({ page }) => {
+  await civitaiPictures(page);
+  const asked: URL[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/plugins/civitai/models") asked.push(url);
+  });
+  await page.goto(`/images?${new URLSearchParams({ civitai: "/models" })}`);
+  await browser(page).getByRole("button", { name: "Filter Civitai" }).click();
+  await page.getByRole("group", { name: "Type" }).getByText("LoRAs").click();
+  await expect.poll(() => asked.at(-1)?.searchParams.getAll("kind")).toEqual(["lora"]);
+  await page.getByRole("group", { name: "Rating" }).getByText("PG", { exact: true }).click();
+  await expect.poll(() => asked.at(-1)?.searchParams.get("rating")).toBe("1");
+  await expect(page).toHaveURL(/types%3Dlora/);
+});
+
+test("Civitai adds a model version to Library for administrators @shared", async ({ page }) => {
+  await civitaiPictures(page);
+  await page.goto(`/images?${new URLSearchParams({ civitai: "/models/7" })}`);
+  await browser(page).getByRole("button", { name: "Add to Library", exact: true }).click();
+  await expect(
+    browser(page).getByRole("button", { name: "In Library", exact: true }),
+  ).toBeDisabled();
+});
+
+test("Civitai's videos open in a player and Recreate loads the prompt into the composer", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  await page.goto(`/images?${new URLSearchParams({ civitai: "/videos" })}`);
+  const tile = browser(page).getByRole("button", { name: "Video by painter" });
+  await expect(tile).toBeVisible();
+  // Tiles show a still frame; only the opened video plays.
+  await expect(browser(page).locator("video")).toHaveCount(0);
+  await tile.click();
+  const viewer = page.getByRole("dialog", { name: "Video by painter" });
+  await expect(viewer.locator("video")).toHaveCount(1);
+  await viewer.getByRole("button", { name: "Recreate", exact: true }).click();
+  await expect(browser(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/videos/);
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
+    "a heron in ink wash",
+  );
+});
+
+test("Civitai offers Recreate with AI for an image without a prompt @shared", async ({ page }) => {
+  await civitaiPictures(page);
+  await page.goto(`/images?${new URLSearchParams({ civitai: "/images" })}`);
+  await browser(page).getByRole("button", { name: "Image by painter" }).nth(1).click();
+  const viewer = page.getByRole("dialog", { name: "Image by painter" });
+  await expect(viewer.getByText("Civitai has no prompt for this image.")).toBeVisible();
+  await viewer.getByRole("button", { name: "Recreate with AI", exact: true }).click();
+  // The fixture Studio names no vision model, so describing reports why it can't.
+  await expect(
+    viewer.getByRole("alert").filter({ hasText: "Image descriptions are unavailable" }),
+  ).toBeVisible();
+});
+
+test("Civitai bookmarks a model and opens it from Lists @shared", async ({ page }) => {
+  await civitaiPictures(page);
+  await page.goto(`/images?${new URLSearchParams({ civitai: "/models/7" })}`);
+  const bookmark = browser(page).getByRole("button", { name: "Bookmark Ink Wash", exact: true });
+  if ((await bookmark.getAttribute("aria-pressed")) !== "true") await bookmark.click();
+  await expect(bookmark).toHaveAttribute("aria-pressed", "true");
+  await browser(page).getByRole("button", { name: "Home", exact: true }).click();
+  await browser(page).getByRole("button", { name: "Lists", exact: true }).click();
+  await page.getByRole("button", { name: "Models", exact: true }).click();
+  await page
+    .getByRole("row", { name: "Ink Wash" })
+    .getByRole("button", { name: "Ink Wash", exact: true })
+    .click();
+  await expect(browser(page).getByRole("heading", { name: "Ink Wash" })).toBeVisible();
+});
