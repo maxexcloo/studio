@@ -13,6 +13,26 @@ function instant(value: string | undefined) {
   return /^\d+$/.test(value) ? Number(value) : undefined;
 }
 
+/** Filters and orders only the server can evaluate, such as tags, Similar or a random order. */
+const SERVER_ONLY = [
+  "aspect",
+  "collection",
+  "comparison",
+  "favourite",
+  "lora",
+  "origin",
+  "originals",
+  "review",
+  "similar",
+  "size",
+  "source",
+  "tag",
+  "viewed",
+] as const;
+
+const chronological = (filter: MediaFilter) =>
+  !filter.sort || filter.sort === "newest" || filter.sort === "oldest";
+
 /** Whether the item belongs in a list with this filter, or undefined when only the server knows. */
 export function matches(filter: MediaFilter, item: StoreMedia): boolean | undefined {
   const from = instant(filter.from);
@@ -32,7 +52,12 @@ export function matches(filter: MediaFilter, item: StoreMedia): boolean | undefi
     video === null || (item.kind === "video" ? video : item.setId !== "" || !video),
   ];
   if (checks.includes(false)) return false;
-  const unknown = filter.q?.trim() || from === undefined || until === undefined;
+  const unknown =
+    filter.q?.trim() ||
+    from === undefined ||
+    until === undefined ||
+    SERVER_ONLY.some((key) => filter[key] !== undefined && filter[key] !== "") ||
+    !chronological(filter);
   return unknown || (video !== null && item.kind !== "video" && item.setId !== "")
     ? undefined
     : true;
