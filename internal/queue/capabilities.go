@@ -28,11 +28,11 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 	case m.Capabilities.Image:
 		return Capabilities{Kind: "image"}
 	case m.Capabilities.Video:
-		// References is the composer's one first frame: a keyframe for a model whose card counts
-		// reference images, or input_reference for one whose card says it starts from a picture.
-		// Radiance advertises a soundtrack schedule shift only for a model that makes sound.
-		references := min(m.Capabilities.VideoMaxRefs, 1)
-		if cond := m.Capabilities.VideoImageCond; cond != nil && *cond {
+		// References is the composer's one first frame: a keyframe, or input_reference for a model
+		// whose card says it starts from a picture. Radiance advertises a soundtrack schedule shift
+		// only for a model that makes sound.
+		references := 0
+		if cond := m.Capabilities.VideoImageCond; videoInputsOf(m).keyframes || cond != nil && *cond {
 			references = 1
 		}
 		return Capabilities{Kind: "video", References: references, PromptTokens: m.Capabilities.VideoMaxText,

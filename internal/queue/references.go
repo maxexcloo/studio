@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -98,12 +99,31 @@ func references(kind string, params map[string]json.RawMessage) ([]int64, []stri
 	return ids, roles, nil
 }
 
+// videoInputs is what a video model's card says it reads: keyframes (first_frame and last_frame
+// file parts), reference images (ref_image_N under ref2va) and, unless the card says otherwise, a
+// start picture (input_reference).
+type videoInputs struct {
+	images    int
+	keyframes bool
+	noPicture bool
+}
+
+func videoInputsOf(m radiance.Model) videoInputs {
+	c := m.Capabilities
+	// Cards from before video_keyframes: a model that takes reference images has the encoder that
+	// keyframes need.
+	keyframes := c.VideoMaxRefs > 0
+	if c.VideoKeyframes != nil {
+		keyframes = *c.VideoKeyframes
+	}
+	return videoInputs{images: c.VideoMaxRefs, keyframes: keyframes, noPicture: c.VideoImageCond != nil && !*c.VideoImageCond}
+}
+
 // referenceFields names the Radiance field each reference fills, from its role and the model's
-// card. An image job's references are edit pictures (images). A video model whose card counts
-// reference images reads references only as file parts: a first and last frame (first_frame,
-// last_frame) or reference images (ref_image_N), not both. Any other video model takes one first
-// frame (input_reference). Legacy's style role has nothing to map to.
-func referenceFields(kind string, roles []string, referenceImages int, noPicture bool) ([]string, error) {
+// card. An image job's references are edit pictures (images). A video's start is a first_frame
+// for a keyframe model and otherwise input_reference; its end is a last_frame; its references are
+// ref_image_N. Keyframes and reference images don't mix. Legacy's style role has nothing to map to.
+func referenceFields(kind string, roles []string, video videoInputs) ([]string, error) {
 	fields := make([]string, len(roles))
 	count := map[string]int{}
 	for i, role := range roles {
@@ -111,22 +131,20 @@ func referenceFields(kind string, roles []string, referenceImages int, noPicture
 		switch {
 		case kind == "image" && role == "reference":
 			fields[i] = "images"
-		case kind == "video" && role == "start" && referenceImages == 0 && noPicture:
-			return nil, fmt.Errorf("%w: this model makes video from text only, not from a picture", ErrInvalidJob)
-		case kind == "video" && role == "start" && count[role] == 1 && referenceImages == 0:
-			fields[i] = "input_reference"
-		case kind == "video" && role == "start" && count[role] == 1:
+		case kind == "video" && role == "start" && count[role] == 1 && video.keyframes:
 			fields[i] = "first_frame"
-		case kind == "video" && role == "end" && count[role] == 1 && referenceImages > 0:
+		case kind == "video" && role == "start" && video.noPicture:
+			return nil, fmt.Errorf("%w: this model makes video from text only, not from a picture", ErrInvalidJob)
+		case kind == "video" && role == "start" && count[role] == 1:
+			fields[i] = "input_reference"
+		case kind == "video" && role == "end" && count[role] == 1 && video.keyframes:
 			fields[i] = "last_frame"
-		case kind == "video" && role == "reference" && count[role] <= referenceImages:
+		case kind == "video" && role == "reference" && count[role] <= video.images:
 			fields[i] = "ref_image_" + strconv.Itoa(count[role])
 		case kind == "image":
 			return nil, fmt.Errorf("%w: Radiance takes image references only in the \"reference\" role", ErrInvalidJob)
-		case referenceImages == 0:
-			return nil, fmt.Errorf("%w: this model takes one video reference, in the \"start\" role", ErrInvalidJob)
 		default:
-			return nil, fmt.Errorf("%w: this model takes one \"start\" and one \"end\" video reference, or up to %d in the \"reference\" role", ErrInvalidJob, referenceImages)
+			return nil, fmt.Errorf("%w: this model takes %s", ErrInvalidJob, video.describe())
 		}
 	}
 	if count["reference"] > 0 && count["start"]+count["end"] > 0 {
@@ -135,23 +153,39 @@ func referenceFields(kind string, roles []string, referenceImages int, noPicture
 	return fields, nil
 }
 
-// referenceImages is how many reference images a video model's last resident card takes, or 0
-// for a model Studio has not seen resident, and whether that card says the model cannot start
-// from a picture.
-func (q *Queue) referenceImages(ctx context.Context, kind, model string) (int, bool, error) {
+// describe names the video references a model takes, for a refusal.
+func (v videoInputs) describe() string {
+	var takes []string
+	switch {
+	case v.keyframes:
+		takes = append(takes, "one \"start\" and one \"end\" video reference")
+	case !v.noPicture:
+		takes = append(takes, "one video reference, in the \"start\" role")
+	}
+	if v.images > 0 {
+		takes = append(takes, "up to "+strconv.Itoa(v.images)+" in the \"reference\" role")
+	}
+	if len(takes) == 0 {
+		return "no video references"
+	}
+	return strings.Join(takes, ", or ")
+}
+
+// videoInputsFor reads what a video model's last resident card says it takes; a model Studio has
+// not seen resident takes a start picture only.
+func (q *Queue) videoInputsFor(ctx context.Context, kind, model string) (videoInputs, error) {
 	if kind != "video" {
-		return 0, false, nil
+		return videoInputs{}, nil
 	}
 	known, err := q.db.KnownModels(ctx)
 	if err != nil {
-		return 0, false, err
+		return videoInputs{}, err
 	}
 	var card radiance.Model
 	if raw := known[model].Capabilities; raw != nil {
 		_ = json.Unmarshal(raw, &card.Capabilities)
 	}
-	cond := card.Capabilities.VideoImageCond
-	return card.Capabilities.VideoMaxRefs, cond != nil && !*cond, nil
+	return videoInputsOf(card), nil
 }
 
 // referenceFieldsFor checks a job's references against its model's card and names the field each
@@ -161,11 +195,11 @@ func (q *Queue) referenceFieldsFor(ctx context.Context, kind, model string, para
 	if err != nil || len(ids) == 0 {
 		return nil, nil, err
 	}
-	images, noPicture, err := q.referenceImages(ctx, kind, model)
+	video, err := q.videoInputsFor(ctx, kind, model)
 	if err != nil {
 		return nil, nil, err
 	}
-	fields, err := referenceFields(kind, roles, images, noPicture)
+	fields, err := referenceFields(kind, roles, video)
 	return ids, fields, err
 }
 

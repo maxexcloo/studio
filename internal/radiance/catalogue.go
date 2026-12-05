@@ -23,7 +23,10 @@ type Model struct {
 		VideoMaxRefs int  `json:"video_max_ref_images"`
 		// VideoImageCond says whether a video model starts from a picture (input_reference);
 		// nil while Radiance's card does not say.
-		VideoImageCond  *bool    `json:"video_image_cond"`
+		VideoImageCond *bool `json:"video_image_cond"`
+		// VideoKeyframes says whether a video model reads first_frame and last_frame file parts;
+		// nil while Radiance's card does not say.
+		VideoKeyframes  *bool    `json:"video_keyframes"`
 		VideoMaxText    int      `json:"video_max_text"`
 		VideoSamplers   []string `json:"video_samplers"`
 		VideoAudioShift *float64 `json:"video_audio_shift"`
