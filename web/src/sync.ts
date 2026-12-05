@@ -5,7 +5,7 @@ import { StudioError } from "./api/client.ts";
 import { applyEvent } from "./cache/events.ts";
 import { createBus } from "./events/bus.ts";
 import { openStream } from "./events/stream.ts";
-import { onSessionChange, origin, platformFetch } from "./platform/http";
+import { origin, platformFetch } from "./platform/http";
 import { lifecycle } from "./platform/lifecycle";
 import { createRegistry, type Registry } from "./plugins/registry.ts";
 
@@ -42,11 +42,9 @@ export function startSync(client: QueryClient) {
     receive: bus.emit,
     url: `${origin}/api/events`,
   });
-  const stopRestarts = onSessionChange(stream.restart);
   return {
     bus,
     close() {
-      stopRestarts();
       stream.close();
     },
     registry: () => registry,

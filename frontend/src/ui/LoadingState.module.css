@@ -1,0 +1,4 @@
+.indicator {
+  animation: global(studio-enter) var(--studio-motion-duration) var(--studio-ease-enter)
+    min(150ms, var(--studio-motion-duration)) both;
+}

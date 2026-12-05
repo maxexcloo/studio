@@ -1,9 +1,11 @@
 Studio is licensed under the GNU Affero General Public License v3.0 (see LICENSE).
-Its theme is adapted from the MantineHub theme, used under the MIT licence below,
-whose notice must be kept with copies of that code.
+It includes code from HEISS UI, J-AI Studio and the MantineHub theme, used under
+the MIT licence below, whose notice must be kept with copies of that code.
 
 MIT License
 
+Copyright (c) 2026 Leander de Buhr (HEISS UI)
+Copyright (c) 2026 Jasper (J-AI Studio, the project HEISS UI is based on)
 Copyright (c) 2024 RubixCube Innovations (MantineHub theme)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

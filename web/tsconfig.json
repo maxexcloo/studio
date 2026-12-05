@@ -6,7 +6,6 @@
     "lib": ["DOM", "DOM.Iterable", "ES2024", "WebWorker"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "moduleSuffixes": [".web", ""],
     "noEmit": true,
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
@@ -16,6 +15,5 @@
     "target": "ES2023",
     "types": ["node"]
   },
-  "include": ["scripts", "src", "test", "vitest.config.ts"],
-  "exclude": ["src/**/*.native.d.ts", "src/**/*.native.ts"]
+  "include": ["scripts", "src", "test", "vitest.config.ts"]
 }
