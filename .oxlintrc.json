@@ -1,0 +1,46 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "import", "oxc", "react", "typescript", "unicorn"],
+  "ignorePatterns": ["dist"],
+  "rules": {
+    "eslint/max-lines": [
+      "error",
+      {
+        "max": 300
+      }
+    ],
+    "eslint/no-console": "error",
+    "eslint/no-restricted-globals": [
+      "error",
+      {
+        "name": "setInterval",
+        "message": "No polling: react to events or schedule one-shot work."
+      }
+    ],
+    "eslint/no-restricted-properties": [
+      "error",
+      {
+        "object": "globalThis",
+        "property": "setInterval",
+        "message": "No polling."
+      },
+      {
+        "object": "self",
+        "property": "setInterval",
+        "message": "No polling."
+      },
+      {
+        "object": "window",
+        "property": "setInterval",
+        "message": "No polling."
+      }
+    ],
+    "eslint/no-unused-vars": [
+      "error",
+      {
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_"
+      }
+    ]
+  }
+}

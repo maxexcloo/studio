@@ -1,0 +1,207 @@
+// The four spaces in a native pager (react-native-pager-view) under one shared navigation bar: a
+// segmented control in the centre switches them, Chats leads and Library and Settings trail as
+// pushed pages. The open space adds its search and one menu; selecting adds a bottom toolbar. Over
+// Dream's always-dark stage the bar and status bar turn dark.
+import { Host, Image, Picker } from "@expo/ui/swift-ui";
+import { accessibilityLabel, pickerStyle, tag, tint } from "@expo/ui/swift-ui/modifiers";
+import { router, Stack } from "expo-router";
+import { useTabsWithTriggers } from "expo-router/ui";
+import { StatusBar } from "expo-status-bar";
+import { useEffect, useRef } from "react";
+import { View } from "react-native";
+import PagerView from "react-native-pager-view";
+
+import { colours } from "@/theme";
+
+import { useBar } from "./bars";
+import { useTints } from "./Button";
+import { tap } from "./feedback";
+import { symbols } from "./icons";
+import type { Action, Space, SpacesProps, ToolbarProps } from "./types";
+
+const go = (name: string) => router.navigate(`/${name}`);
+
+/** The open space's choices, filters and actions in one menu, destructive last. */
+function menuActions(bar: ToolbarProps): Action[] {
+  const choices: Action[] =
+    bar.segmented?.options.map((option) => ({
+      icon: option.icon,
+      key: `segment-${option.value}`,
+      onPress: () => bar.segmented?.onChange(option.value),
+      selected: bar.segmented?.value === option.value,
+      title: option.label,
+    })) ?? [];
+  return [...(bar.actions ?? []), ...choices, ...(bar.filter?.actions ?? [])];
+}
+
+function Items({ actions }: { actions: Action[] }) {
+  const safe = actions.filter((action) => !action.destructive);
+  const risky = actions.filter((action) => action.destructive);
+  return [...safe, ...risky].map((action) => (
+    <Stack.Toolbar.MenuAction
+      key={action.key}
+      destructive={action.destructive}
+      icon={action.icon && symbols[action.icon]}
+      isOn={action.selected}
+      onPress={action.onPress}
+    >
+      {action.title}
+    </Stack.Toolbar.MenuAction>
+  ));
+}
+
+function Switcher({ focused, main }: { focused?: string; main: Space[] }) {
+  // VoiceOver reads each symbol segment by its space's name.
+  const tints = useTints();
+  return (
+    <Host matchContents>
+      <Picker
+        modifiers={[pickerStyle("segmented"), tint(tints.accent)]}
+        onSelectionChange={(name: string) => go(name)}
+        selection={focused ?? ""}
+      >
+        {main.map((space) => (
+          <Image
+            key={space.name}
+            modifiers={[tag(space.name), accessibilityLabel(space.title)]}
+            systemName={symbols[space.icon]}
+          />
+        ))}
+      </Picker>
+    </Host>
+  );
+}
+
+export function Spaces({ spaces: all }: SpacesProps) {
+  const spaces = all.filter((space) => space.place === "main");
+  const { descriptors, NavigationContent, state } = useTabsWithTriggers({
+    triggers: spaces.map((space) => ({
+      href: `/${space.name}`,
+      name: space.name,
+      type: "internal",
+    })),
+  });
+  const focused = state.routes[state.index]?.name;
+  const index = Math.max(
+    0,
+    spaces.findIndex((space) => space.name === focused),
+  );
+  const pager = useRef<PagerView>(null);
+  const shown = useRef(index);
+  useEffect(() => {
+    if (shown.current === index) return;
+    shown.current = index;
+    tap();
+    pager.current?.setPage(index);
+  }, [index]);
+
+  const bar = useBar(focused);
+  const actions = bar ? menuActions(bar) : [];
+  const lead = all.filter((space) => space.place === "lead");
+  const trail = all.filter((space) => space.place === "trail");
+  const dream = focused === "dream";
+  const screen = (name: string) => {
+    const route = state.routes.find((each) => each.name === name);
+    return route && descriptors[route.key]?.render();
+  };
+
+  // The bar belongs to the root stack's screen for the spaces, so it sits outside the navigator.
+  return (
+    <>
+      <Stack.Screen
+        options={{
+          headerSearchBarOptions: bar?.search && {
+            hideWhenScrolling: false,
+            onChangeText: (event) => bar.search?.onChange(event.nativeEvent.text),
+            placeholder: bar.search.placeholder,
+            placement: "integratedButton",
+          },
+          headerShown: true,
+          headerBlurEffect: dream ? "systemChromeMaterialDark" : undefined,
+          headerTintColor: dream ? "white" : undefined,
+          headerTitle: () => <Switcher focused={focused} main={spaces} />,
+          title: spaces[index]?.title ?? "",
+        }}
+      />
+      <StatusBar style={dream ? "light" : "auto"} />
+      <Stack.Toolbar placement="left">
+        {lead.map((space) => (
+          <Stack.Toolbar.Button
+            key={space.name}
+            accessibilityLabel={space.title}
+            icon={symbols[space.icon]}
+            onPress={() => router.push(`/${space.name}`)}
+          />
+        ))}
+      </Stack.Toolbar>
+      <Stack.Toolbar placement="right">
+        {bar?.selection ? (
+          <Stack.Toolbar.Button onPress={bar.selection.onCancel} variant="done">
+            Cancel
+          </Stack.Toolbar.Button>
+        ) : actions.length === 1 && !bar?.filter ? (
+          <Stack.Toolbar.Button
+            accessibilityLabel={actions[0]!.title}
+            icon={symbols[actions[0]!.icon ?? "more"]}
+            onPress={actions[0]!.onPress}
+          />
+        ) : (
+          actions.length > 0 && (
+            <Stack.Toolbar.Menu
+              accessibilityLabel={bar?.filter?.label ?? "Options"}
+              icon={symbols[bar?.filter?.icon ?? "more"]}
+            >
+              <Items actions={actions} />
+            </Stack.Toolbar.Menu>
+          )
+        )}
+        {trail.map((space) => (
+          <Stack.Toolbar.Button
+            key={space.name}
+            accessibilityLabel={space.title}
+            icon={symbols[space.icon]}
+            onPress={() => router.push(`/${space.name}`)}
+          />
+        ))}
+      </Stack.Toolbar>
+      {bar?.selection && (
+        <Stack.Toolbar placement="bottom">
+          <Stack.Toolbar.Spacer />
+          <Stack.Toolbar.Button disabled>{`${bar.selection.count} Selected`}</Stack.Toolbar.Button>
+          <Stack.Toolbar.Spacer />
+          {bar.selection.actions.map((action) => (
+            <Stack.Toolbar.Button
+              key={action.key}
+              accessibilityLabel={action.title}
+              disabled={bar.selection?.count === 0}
+              icon={action.icon && symbols[action.icon]}
+              onPress={action.onPress}
+              tintColor={action.destructive ? colours.danger : undefined}
+            />
+          ))}
+        </Stack.Toolbar>
+      )}
+      <NavigationContent>
+        <PagerView
+          ref={pager}
+          initialPage={index}
+          onPageSelected={(event) => {
+            const space = spaces[event.nativeEvent.position];
+            shown.current = event.nativeEvent.position;
+            if (space && space.name !== focused) {
+              tap();
+              go(space.name);
+            }
+          }}
+          style={{ flex: 1 }}
+        >
+          {spaces.map((space) => (
+            <View key={space.name} collapsable={false} style={{ flex: 1 }}>
+              {screen(space.name)}
+            </View>
+          ))}
+        </PagerView>
+      </NavigationContent>
+    </>
+  );
+}

@@ -9,10 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/web"
+	"github.com/maxexcloo/studio/app"
 )
 
-var hashedAsset = regexp.MustCompile(`^assets/.+[-.][a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9]+$`)
+// The web export content-hashes everything under these folders.
+var hashedAsset = regexp.MustCompile(`^(_expo/static|assets)/.+[-.][a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9]+$`)
 
 func serveWeb(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -24,10 +25,10 @@ func serveWeb(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = "index.html"
 	}
-	data, err := fs.ReadFile(web.Files, name)
-	if err != nil && path.Ext(name) == "" && !strings.HasPrefix(name, "assets/") && name != "api" {
+	data, err := fs.ReadFile(app.Files, name)
+	if err != nil && path.Ext(name) == "" && !strings.HasPrefix(name, "assets/") && !strings.HasPrefix(name, "_expo/") && name != "api" {
 		name = "index.html"
-		data, err = fs.ReadFile(web.Files, name)
+		data, err = fs.ReadFile(app.Files, name)
 	}
 	if err != nil {
 		http.NotFound(w, r)

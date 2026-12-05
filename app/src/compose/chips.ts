@@ -1,0 +1,143 @@
+// The composer's chips as menu actions: model, references, LoRAs, size and count. Each list is
+// built from what the chosen model takes, so a chip only offers what will run.
+import type { StoreMedia } from "studio-web/types";
+
+import type { Profile } from "@/data/compose";
+import { thumbPath, titleOf } from "@/data/media";
+import {
+  addReference,
+  type Compose,
+  removeReference,
+  setModel,
+  setSettings,
+  toggleLora,
+  valueOf,
+} from "@/state/compose";
+import type { Action } from "@/ui/types";
+
+import { ASPECTS, EDGES, edgeLabel, edgeOf, parseSize, sizeLabel, sizeOf, aspectOf } from "./size";
+import { uploadReference } from "./upload";
+
+/** Models of the chosen kind, as a pick-one list with each model's status. */
+export const modelActions = (state: Compose, profiles: Profile[], current?: Profile): Action[] =>
+  profiles
+    .filter((profile) => profile.kind === state.kind)
+    .map((profile) => ({
+      detail: profile.status,
+      key: profile.id,
+      onPress: () => setModel(profile),
+      selected: profile.id === current?.id,
+      title: profile.name,
+      tone: profile.tone,
+    }));
+
+/** Aspects at the current long edge, then the long edges, then the model's own size. */
+export function sizeActions(state: Compose, profile: Profile | undefined): Action[] {
+  const size = valueOf(state, profile, "size");
+  const parsed = parseSize(size);
+  const aspect = parsed ? aspectOf(parsed.width, parsed.height) : undefined;
+  const edge = edgeOf(size);
+  return [
+    ...ASPECTS.map((each) => ({
+      key: each,
+      onPress: () => setSettings({ size: sizeOf(each, edge) }),
+      selected: each === aspect,
+      title: each,
+    })),
+    ...EDGES.map((each) => ({
+      detail: "Long Edge",
+      key: String(each),
+      onPress: () => setSettings({ size: sizeOf(aspect ?? "1:1", each) }),
+      selected: parsed !== undefined && each === edge,
+      title: edgeLabel(each),
+    })),
+    {
+      key: "auto",
+      onPress: () => setSettings({ size: undefined }),
+      selected: !state.settings.size,
+      title: profile?.defaults.size
+        ? `Model Default (${sizeLabel(String(profile.defaults.size))})`
+        : "Auto Size",
+    },
+  ];
+}
+
+export const sizeChipLabel = (state: Compose, profile: Profile | undefined) =>
+  sizeLabel(valueOf(state, profile, "size"));
+
+/** "4 Images", "1 Video". */
+export const countLabel = (kind: Compose["kind"], n: number) =>
+  `${n} ${kind === "video" ? "Video" : "Image"}${n === 1 ? "" : "s"}`;
+
+/**
+ * Radiance gap: the card states no result limit (Radiance's max_n is server-wide and unpublished),
+ * so the composer offers legacy's one to four.
+ */
+export const countActions = (state: Compose, profile: Profile | undefined): Action[] =>
+  [1, 2, 3, 4].map((n) => ({
+    key: String(n),
+    onPress: () => setSettings({ n }),
+    selected: (valueOf(state, profile, "n") ?? 1) === n,
+    title: countLabel(state.kind, n),
+  }));
+
+/** Upload, saved references and recent gallery images, then the chosen ones to remove. */
+export function referenceActions(
+  state: Compose,
+  profile: Profile,
+  references: StoreMedia[],
+  gallery: StoreMedia[],
+): Action[] {
+  const chosen = state.settings.referenceIds ?? [];
+  const known = new Map([...gallery, ...references].map((item) => [item.id, item]));
+  const full = chosen.length >= profile.references;
+  const pick =
+    (detail: string) =>
+    (item: StoreMedia): Action => ({
+      detail,
+      icon: "image",
+      key: `${detail}-${item.id}`,
+      onPress: () => addReference(item.id, profile.references),
+      title: titleOf(item),
+    });
+  const offered = (list: StoreMedia[]) =>
+    list.filter((item) => item.kind === "image" && !chosen.includes(item.id)).slice(0, 6);
+  return [
+    ...(full
+      ? []
+      : [
+          {
+            icon: "upload" as const,
+            key: "upload",
+            onPress: () => void uploadReference(profile.references),
+            title: "Upload Image",
+          },
+          ...offered(references).map(pick("Reference")),
+          ...offered(gallery).map(pick("Gallery")),
+        ]),
+    ...chosen.map((id): Action => ({
+      destructive: true,
+      key: `remove-${id}`,
+      onPress: () => removeReference(id),
+      title: `Remove ${known.get(id) ? titleOf(known.get(id)!) : "Reference"}`,
+    })),
+  ];
+}
+
+/** Thumbnails of the chosen references, for the options form. */
+export const referenceItems = (state: Compose, known: StoreMedia[]) =>
+  (state.settings.referenceIds ?? []).map((id) => {
+    const item = known.find((each) => each.id === id);
+    return { id: String(id), thumb: thumbPath({ id }), title: item ? titleOf(item) : "Reference" };
+  });
+
+/** The model's LoRAs, checked when on; choosing one again removes it. */
+export const loraActions = (state: Compose, loras: string[]): Action[] => {
+  const on = (state.settings.loras ?? []).map((lora) => lora.name);
+  return loras.map((name) => ({
+    key: name,
+    onPress: () => toggleLora(name),
+    selected: on.includes(name),
+    title: name,
+  }));
+};

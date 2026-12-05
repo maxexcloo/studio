@@ -7,11 +7,12 @@ node = "latest"
 run = "node web/scripts/browser-sign-in.ts"
 
 [tasks.build]
-run = "npm --prefix web run build && go build -trimpath -o studio ./cmd/studio"
+run = "npm run build -w app && go build -trimpath -o studio ./cmd/studio"
 
 [tasks.check]
 depends = [
   "check:actions",
+  "check:app",
   "check:go",
   "check:mise",
   "check:oxfmt",
@@ -19,6 +20,9 @@ depends = [
   "check:web",
   "check:whitespace",
 ]
+
+[tasks."check:app"]
+run = "npm run check -w app"
 
 [tasks."check:go"]
 run = '''
@@ -44,4 +48,4 @@ npm test
 
 # Setup
 [tasks.setup]
-run = "npm --prefix web ci --no-audit --no-fund"
+run = "npm ci --no-audit --no-fund"

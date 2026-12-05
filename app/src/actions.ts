@@ -1,0 +1,138 @@
+// Actions offered on media wherever it appears: stream, gallery and viewer, in one order. Items in
+// Trash offer Restore and Delete Permanently instead.
+import { useMutation } from "@tanstack/react-query";
+import { api, origin, useRestore, useTrash, useVerdict } from "studio-web";
+
+import { type MediaItem, noun, ratingOf, titleOf } from "@/data/media";
+import { confirm, notify, share, tap } from "@/ui/feedback";
+import type { Action, Rating } from "@/ui/types";
+
+type Bulk = { action: "purge" | "restore" | "trash"; ids: number[] };
+
+export function useMediaActions() {
+  const verdict = useVerdict();
+  const trash = useTrash();
+  const restore = useRestore();
+  // Events from Studio update every cached list, so the answer needs no handling here.
+  const bulk = useMutation({
+    mutationFn: (body: Bulk) => api.request("POST /api/media/bulk", { body }),
+    onError: () => notify("Studio could not change every item", "warning"),
+  });
+
+  /** Rates an item, or clears the rating when it is chosen again. */
+  const rate = (item: MediaItem, value: Rating) => {
+    tap();
+    verdict.mutate({ id: item.id, verdict: ratingOf(item) === value ? "neutral" : value });
+  };
+
+  /** Likes every item not liked yet; liking never clears a rating here. */
+  const like = (items: MediaItem[]) => {
+    tap();
+    for (const item of items)
+      if (ratingOf(item) !== "like") verdict.mutate({ id: item.id, verdict: "like" });
+  };
+
+  /** Moves items to Trash after a confirmation named by the action, such as "Delete 3 Images". */
+  const remove = async (items: MediaItem[], then?: () => void) => {
+    const title = `Delete ${noun(items)}`;
+    const message = `You can restore ${items.length === 1 ? "it" : "them"} from Trash.`;
+    if (!(await confirm({ confirm: "Delete", message, title }))) return;
+    if (items.length === 1)
+      trash.mutate(items[0]!.id, { onError: () => notify("Could not delete", "warning") });
+    else bulk.mutate({ action: "trash", ids: items.map((item) => item.id) });
+    notify(title, "success");
+    then?.();
+  };
+
+  const restoreAll = (items: MediaItem[], then?: () => void) => {
+    if (items.length === 1) restore.mutate(items[0]!.id);
+    else bulk.mutate({ action: "restore", ids: items.map((item) => item.id) });
+    then?.();
+  };
+
+  /** Deletes items from Trash for good, after a confirmation. */
+  const purge = async (items: MediaItem[], then?: () => void) => {
+    const title = `Delete ${noun(items)} Permanently`;
+    const message = "You can’t undo this.";
+    if (!(await confirm({ confirm: "Delete", message, title }))) return;
+    bulk.mutate({ action: "purge", ids: items.map((item) => item.id) });
+    then?.();
+  };
+
+  /** Shares a public link, since the media file itself needs the session. */
+  const shareItem = async (item: MediaItem) => {
+    const params = { id: String(item.id) };
+    const link = await api.request("POST /api/media/{id}/shares", { params }).catch(() => null);
+    if (!link) return notify("Could not create a share link", "warning");
+    await share({
+      title: titleOf(item),
+      url: link.url.startsWith("/") ? origin + link.url : link.url,
+    });
+  };
+
+  const shareAction = (item: MediaItem): Action => ({
+    icon: "share",
+    key: "share",
+    onPress: () => void shareItem(item),
+    title: "Share",
+  });
+
+  const rateAction = (item: MediaItem, value: Rating): Action => {
+    const chosen = ratingOf(item) === value;
+    return {
+      icon: value === "like" ? (chosen ? "liked" : "like") : chosen ? "disliked" : "dislike",
+      key: value,
+      onPress: () => rate(item, value),
+      selected: chosen,
+      title: value === "like" ? "Like" : "Dislike",
+    };
+  };
+
+  const deleteAction = (item: MediaItem, then?: () => void): Action =>
+    item.deletedAt
+      ? {
+          destructive: true,
+          icon: "trash",
+          key: "purge",
+          onPress: () => void purge([item], then),
+          title: "Delete Permanently",
+        }
+      : {
+          destructive: true,
+          icon: "trash",
+          key: "delete",
+          onPress: () => void remove([item], then),
+          title: "Delete",
+        };
+
+  const restoreAction = (item: MediaItem, then?: () => void): Action => ({
+    icon: "undo",
+    key: "restore",
+    onPress: () => restoreAll([item], then),
+    title: "Restore",
+  });
+
+  /** The tile's ⋯, its context menu and the viewer share these, in this order. */
+  const mediaActions = (item: MediaItem, then?: () => void): Action[] =>
+    item.deletedAt
+      ? [restoreAction(item, then), deleteAction(item, then)]
+      : [
+          shareAction(item),
+          rateAction(item, "like"),
+          rateAction(item, "dislike"),
+          deleteAction(item, then),
+        ];
+
+  return {
+    deleteAction,
+    like,
+    mediaActions,
+    purge,
+    rate,
+    rateAction,
+    remove,
+    restoreAction,
+    restoreAll,
+    shareAction,
+  };
+}

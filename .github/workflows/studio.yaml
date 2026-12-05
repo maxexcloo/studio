@@ -65,7 +65,7 @@ jobs:
           persist-credentials: false
       - uses: actions/cache@v6
         with:
-          key: check-${{ hashFiles('go.sum', 'web/package-lock.json') }}
+          key: check-${{ hashFiles('go.sum', 'package-lock.json') }}
           path: |
             ~/.cache/go-build
             ~/.npm
@@ -76,7 +76,7 @@ jobs:
           project-tools: true
           # Renovate requires Node 24.
           tools: actionlint node@24 npm:renovate oxfmt
-      - run: npm --prefix web ci --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: mise run check
 
   image:
@@ -96,7 +96,7 @@ jobs:
           persist-credentials: false
       - uses: actions/cache@v6
         with:
-          key: image-${{ hashFiles('go.sum', 'web/package-lock.json') }}
+          key: image-${{ hashFiles('go.sum', 'package-lock.json') }}
           path: |
             ~/.cache/go-build
             ~/.npm
@@ -110,13 +110,13 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
           mise run setup
-          npm --prefix web run build
+          npm run build -w app
           mkdir -p .studio-ci/data
           CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X 'main.version=$VERSION (${GITHUB_SHA::7})'" -o .studio-ci/studio ./cmd/studio
       - name: Check Server Contract
         env:
           STUDIO_BINARY: ${{ github.workspace }}/.studio-ci/studio
-        run: npm --prefix web run test:server
+        run: npm run test:server -w web
       - uses: docker/setup-buildx-action@v4
       - name: Log In to GHCR
         if: env.PUBLISH == 'true'
@@ -155,7 +155,7 @@ jobs:
           for _ in {1..30}; do
             if curl -fsS http://127.0.0.1:8787/api/ping > /dev/null; then
               # The image serves the built web app, not the placeholder shell.
-              [[ "$(curl -fsS http://127.0.0.1:8787/)" == *'<script type="module"'* ]]
+              [[ "$(curl -fsS http://127.0.0.1:8787/)" == *'/_expo/static/js/web/entry-'* ]]
               exit 0
             fi
             sleep 1

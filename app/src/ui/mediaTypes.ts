@@ -1,0 +1,126 @@
+// Contracts for the media primitives: tiles, grids, Dream's card, sheets, the viewer and the prompt bar.
+import type { Href } from "expo-router";
+import type { ReactNode } from "react";
+import type { StyleProp, ViewStyle } from "react-native";
+
+import type { Action, MenuProps, Rating, SegmentedProps } from "./types";
+
+export type TileMedia = {
+  duration?: string;
+  id: string;
+  kind: "image" | "video";
+  thumb: string;
+  tint?: string;
+  title: string;
+};
+
+/**
+ * One piece of media in a grid or stream, filling the box its parent sizes. The web overlays a time
+ * badge, ⋯ and ratings as legacy did; iOS follows Photos (badges only, actions in the context menu).
+ */
+export type MediaTileProps = {
+  actions: Action[];
+  /** A time, shown top-left on the web. */
+  badge?: string;
+  href?: Href;
+  media?: TileMedia;
+  /** Opens something other than a route, such as a set inside Gallery. */
+  onPress?: () => void;
+  onRate?: (rating: Rating) => void;
+  rating?: Rating;
+  selection?: { onToggle: () => void; selected: boolean };
+  /** Work in progress: a muted wash with its status and progress, or a failed wash with Retry. */
+  status?: { failed?: boolean; label: string; onRetry?: () => void; progress?: number };
+  style?: StyleProp<ViewStyle>;
+  zoom?: string;
+};
+
+export type GridSection<T> = { items: T[]; key: string; title: string };
+
+/** Day-sectioned media: Photos-style square crops on iOS, legacy's rounded tiles on the web. */
+export type MediaGridProps<T> = {
+  columns: number;
+  empty: ReactNode;
+  /** Scrolls with the grid, such as the web's toolbar band. */
+  header?: ReactNode;
+  keyOf: (item: T) => string;
+  onColumnsChange: (columns: number) => void;
+  /** Asks for the next page as the end of the grid nears. */
+  onEndReached?: () => void;
+  renderItem: (item: T) => ReactNode;
+  sections: GridSection<T>[];
+};
+
+/** Throw up or down; arrow keys on desktop. A stamp names the verdict while dragging. */
+export type ThrowCardProps = {
+  children: ReactNode;
+  /** Arrow keys throw the card only while its space is the one shown. */
+  keyboard: boolean;
+  onThrow: (direction: "down" | "up") => void;
+  /** Named on the stage behind the card, which stays put while the card moves. */
+  stamps: { down: string; up: string };
+};
+
+/** A surface that stays dark in both schemes. */
+export type StageProps = { children: ReactNode };
+/** The stage's action bar: a dark capsule on the web, native glass buttons in a row on iOS. */
+export type StageBarProps = { children: ReactNode };
+
+export type SheetProps = {
+  children: ReactNode;
+  onClose: () => void;
+  open: boolean;
+  title: string;
+};
+
+export type ViewerItem = {
+  height: number;
+  id: string;
+  kind: "image" | "video";
+  prompt?: string;
+  src: string;
+  /** Model, steps and size, under the title. */
+  subtitle: string;
+  thumb: string;
+  title: string;
+  width: number;
+};
+
+/** Photos-style: a tap hides the bars, a strip shows the set and Iterate leads the actions. */
+export type ViewerProps = {
+  /** Icon actions after the named ones: share, ratings and delete. */
+  actions: Action[];
+  details: ReactNode;
+  detailsOpen: boolean;
+  index: number;
+  items: ViewerItem[];
+  /** Named iterations, such as Animate and Vary. */
+  iterate: Action[];
+  onClose: () => void;
+  onDetailsOpenChange: (open: boolean) => void;
+  onIndexChange: (index: number) => void;
+  /** Runs the shown prompt again, edited or not. */
+  onPrompt: (prompt: string) => void;
+  onPromptChange: (prompt: string) => void;
+  /** The prompt under the media, which the wand and Iterate also read. */
+  prompt: string;
+  /** The AI menu behind the prompt's wand, as in the composer. */
+  tools?: MenuProps;
+};
+
+export type PromptBarProps = {
+  /** Composer chips: above the bar on iOS, under the prompt on the web. */
+  accessory?: ReactNode;
+  history?: MenuProps;
+  /** Image or video. */
+  mode?: SegmentedProps;
+  onChange: (text: string) => void;
+  onClear?: () => void;
+  onSubmit: (text: string) => void;
+  placeholder: string;
+  /** The web's labelled primary, such as "Generate Images"; iOS shows only the arrow. */
+  submitLabel?: string;
+  /** The AI menu behind the wand. */
+  tools?: MenuProps;
+  value: string;
+};
