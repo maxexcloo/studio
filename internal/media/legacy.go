@@ -46,6 +46,10 @@ func (f *Files) Reference(ctx context.Context, ref store.LegacyRef, record store
 		return 0, fmt.Errorf("%w: %w", ErrThumbnail, err)
 	}
 	err := f.record(ctx, ref, &record)
+	if errors.Is(err, store.ErrLegacyDeleted) {
+		// Studio deleted it during this sync.
+		_ = f.cleanBlob(context.WithoutCancel(ctx), record.Path)
+	}
 	return record.ID, err
 }
 

@@ -299,6 +299,10 @@ func (i *importer) addItem(ctx context.Context, key, value string, item legacyIt
 		i.skip("invalid media reference or file")
 		return nil
 	}
+	if i.known[key].Deleted {
+		i.skipDeleted()
+		return nil
+	}
 	hash := sha256.Sum256([]byte(strconv.FormatInt(owner, 10) + "\x00" + value))
 	p := pendingItem{ref: store.LegacyRef{Key: key, ItemID: item.ID, Hash: hex.EncodeToString(hash[:])}, item: item, name: name,
 		record: item.record(owner, mediaMIME(item.Type, name))}
@@ -428,6 +432,10 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 		i.skip("media thumbnail failed")
 		return 0, false, nil
 	}
+	if errors.Is(err, store.ErrLegacyDeleted) {
+		i.skipDeleted()
+		return 0, false, nil
+	}
 	return n, err == nil, err
 }
 
@@ -495,6 +503,12 @@ func (i *importer) note(reason string) {
 		i.stats.Info = make(map[string]int)
 	}
 	i.stats.Info[reason]++
+}
+
+// skipDeleted passes over a row whose media Studio deleted; it stays deleted until legacy removes the row.
+func (i *importer) skipDeleted() {
+	i.stats.Skipped++
+	i.note("media deleted in Studio Next")
 }
 
 func (i *importer) skip(reason string) {

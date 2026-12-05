@@ -271,10 +271,10 @@ legacy: {source: %q, interval: 1h}
 		t.Fatal("legacy sync did not finish")
 		return legacy.SyncResult{}
 	}
-	gallery := func() []store.Media {
+	gallery := func(filter string) []store.Media {
 		t.Helper()
 		var page struct{ Items []store.Media }
-		if err := json.Unmarshal(call("GET", "/api/media?sort=oldest", 200), &page); err != nil {
+		if err := json.Unmarshal(call("GET", "/api/media?sort=oldest"+filter, 200), &page); err != nil {
 			t.Fatal(err)
 		}
 		return page.Items
@@ -287,7 +287,7 @@ legacy: {source: %q, interval: 1h}
 
 	before := tree(t, from)
 	first := finished(0)
-	items := gallery()
+	items := gallery("")
 	if first.Stats.Media != 2 || len(items) != 2 || ffmpegCalls() != 1 {
 		t.Fatalf("first sync: %+v %+v, %d thumbnails", first.Stats, items, ffmpegCalls())
 	}
@@ -333,7 +333,7 @@ legacy: {source: %q, interval: 1h}
 	}
 	// The removed child takes its Dream history record with it.
 	second := finished(first.FinishedAt)
-	items = gallery()
+	items = gallery("")
 	if len(items) != 2 || items[0].ID != base.ID || items[0].Title != "Updated Artwork" || items[1].Title != "" ||
 		second.Stats.Media != 2 || second.Stats.Removed != 2 || ffmpegCalls() != 2 {
 		t.Fatalf("second sync: %+v %+v, %d thumbnails", second.Stats, items, ffmpegCalls())
@@ -341,8 +341,49 @@ legacy: {source: %q, interval: 1h}
 
 	call("POST", "/api/admin/legacy-sync", 202)
 	third := finished(second.FinishedAt)
-	if again := gallery(); len(again) != 2 || again[0].ID != base.ID || again[1].ID != items[1].ID || ffmpegCalls() != 2 || third.Stats.Removed != 0 {
+	if again := gallery(""); len(again) != 2 || again[0].ID != base.ID || again[1].ID != items[1].ID || ffmpegCalls() != 2 || third.Stats.Removed != 0 {
 		t.Fatalf("unchanged sync: %+v %+v, %d thumbnails", third.Stats, again, ffmpegCalls())
+	}
+
+	// Media trashed or purged in Studio Next stays so while legacy keeps, and changes, its row.
+	trashed := fmt.Sprintf("/api/media/%d", items[1].ID)
+	call("DELETE", path, 204)
+	call("DELETE", path+"/purge", 204)
+	call("DELETE", trashed, 204)
+	readOnly(t, from, false)
+	legacyExec(t, from, `UPDATE studio_gallery SET value=json_set(value,'$.resultMetadata.title','Edited') WHERE key IN ('base','fresh');
+		INSERT INTO studio_gallery VALUES
+		('one','{"id":"one","type":"image","status":"done","url":"/comfy/view?type=media&subfolder=studio&filename=one.png"}'),
+		('two','{"id":"two","type":"image","status":"done","url":"/comfy/view?type=media&subfolder=studio&filename=two.png"}');`)
+	for _, name := range []string{"one.png", "two.png"} {
+		if err := os.WriteFile(filepath.Join(from, "media", "studio", name), original, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	readOnly(t, from, true)
+	call("POST", "/api/admin/legacy-sync", 202)
+	fourth := finished(third.FinishedAt)
+	live, trash := gallery(""), gallery("&trash=true")
+	if len(live) != 2 || len(trash) != 1 || trash[0].ID != items[1].ID || trash[0].Title != "Edited" ||
+		fourth.Stats.Info["media deleted in Studio Next"] != 1 || ffmpegCalls() != 4 {
+		t.Fatalf("sync after deletes: %+v %+v %+v, %d thumbnails", fourth.Stats, live, trash, ffmpegCalls())
+	}
+	call("POST", trashed+"/restore", 200)
+
+	// Once legacy drops a row Studio purged, the row may return as new media.
+	readOnly(t, from, false)
+	legacyExec(t, from, `DELETE FROM studio_gallery WHERE key='base'`)
+	readOnly(t, from, true)
+	call("POST", "/api/admin/legacy-sync", 202)
+	fifth := finished(fourth.FinishedAt)
+	readOnly(t, from, false)
+	legacyExec(t, from, `INSERT INTO studio_gallery VALUES ('base','{"id":"base","type":"image","status":"done","url":"/comfy/view?type=media&subfolder=studio&filename=synthetic.png"}')`)
+	readOnly(t, from, true)
+	before = tree(t, from)
+	call("POST", "/api/admin/legacy-sync", 202)
+	sixth := finished(fifth.FinishedAt)
+	if live := gallery(""); len(live) != 4 || sixth.Stats.Media != 4 || ffmpegCalls() != 5 {
+		t.Fatalf("sync after legacy delete: %+v %+v, %d thumbnails", sixth.Stats, live, ffmpegCalls())
 	}
 	if after := tree(t, from); !maps.Equal(before, after) {
 		t.Fatalf("sync wrote to the legacy folder: %v %v", before, after)

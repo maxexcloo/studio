@@ -4,7 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 )
+
+// ErrLegacyDeleted reports a legacy gallery row whose media was deleted in Studio, which the sync leaves deleted.
+var ErrLegacyDeleted = errors.New("Studio deleted this legacy media")
 
 // LegacyRef identifies a legacy gallery row and the hash of what Studio last imported from it.
 type LegacyRef struct{ Key, ItemID, Hash string }
@@ -12,11 +16,19 @@ type LegacyRef struct{ Key, ItemID, Hash string }
 type LegacyMedia struct {
 	ID         int64
 	Hash, Path string
+	Deleted    bool
 }
 
 func (s *Store) ImportMedia(ctx context.Context, ref LegacyRef, item *Media) (string, error) {
 	var previous string
 	err := s.Write(ctx, func(tx *sql.Tx) error {
+		var deleted bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM legacy_tombstones WHERE legacy_key=?)", ref.Key).Scan(&deleted); err != nil {
+			return err
+		}
+		if deleted {
+			return ErrLegacyDeleted
+		}
 		err := tx.QueryRowContext(ctx, "SELECT path FROM media WHERE legacy_key=?", ref.Key).Scan(&previous)
 		if err != nil && err != sql.ErrNoRows {
 			return err
@@ -45,9 +57,10 @@ func (s *Store) ImportMedia(ctx context.Context, ref LegacyRef, item *Media) (st
 	return previous, err
 }
 
-// LegacyMedia maps each imported legacy gallery key to its media.
+// LegacyMedia maps each imported legacy gallery key to its media, or marks it deleted in Studio.
 func (s *Store) LegacyMedia(ctx context.Context) (map[string]LegacyMedia, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT legacy_key,id,coalesce(legacy_hash,''),path FROM media WHERE legacy_key IS NOT NULL")
+	rows, err := s.read.QueryContext(ctx, `SELECT legacy_key,id,coalesce(legacy_hash,''),path,0 FROM media WHERE legacy_key IS NOT NULL
+		UNION ALL SELECT legacy_key,0,'','',1 FROM legacy_tombstones`)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +69,7 @@ func (s *Store) LegacyMedia(ctx context.Context) (map[string]LegacyMedia, error)
 	for rows.Next() {
 		var key string
 		var m LegacyMedia
-		if err := rows.Scan(&key, &m.ID, &m.Hash, &m.Path); err != nil {
+		if err := rows.Scan(&key, &m.ID, &m.Hash, &m.Path, &m.Deleted); err != nil {
 			return nil, err
 		}
 		out[key] = m
@@ -64,7 +77,7 @@ func (s *Store) LegacyMedia(ctx context.Context) (map[string]LegacyMedia, error)
 	return out, rows.Err()
 }
 
-// RemoveLegacyMedia deletes imported media whose legacy gallery row is gone and queues its files.
+// RemoveLegacyMedia deletes imported media and tombstones whose legacy gallery row is gone and queues its files.
 func (s *Store) RemoveLegacyMedia(ctx context.Context, keep []string) ([]Media, error) {
 	keys, err := json.Marshal(keep)
 	if err != nil {
@@ -72,6 +85,9 @@ func (s *Store) RemoveLegacyMedia(ctx context.Context, keep []string) ([]Media, 
 	}
 	var removed []Media
 	err = s.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM legacy_tombstones WHERE legacy_key NOT IN (SELECT value FROM json_each(?))", string(keys)); err != nil {
+			return err
+		}
 		rows, err := tx.QueryContext(ctx, `DELETE FROM media WHERE legacy_key IS NOT NULL
 			AND legacy_key NOT IN (SELECT value FROM json_each(?)) RETURNING id,account_id,path`, string(keys))
 		if err != nil {
