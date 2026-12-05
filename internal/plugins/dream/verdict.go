@@ -178,6 +178,10 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 	if c.Status != "ready" {
 		return out, errConflict
 	}
+	// While Dream's taste is off, its verdicts stay out of the account's taste.
+	if c.teaches, err = s.teaching(ctx, account, c.teaches); err != nil {
+		return out, err
+	}
 	ids, err := resultIDs(ctx, tx, id, account)
 	if err != nil {
 		return out, err
@@ -275,6 +279,14 @@ func (s *service) decided(account, id int64, action string, outcome decision) {
 	}
 	s.signal(account)
 	s.proposals.signal(account)
+}
+
+func (s *service) teaching(ctx context.Context, account int64, project bool) (bool, error) {
+	if !project {
+		return false, nil
+	}
+	steering, err := taste.SteeringFor(ctx, s.Store, account, "dream")
+	return steering.On, err
 }
 
 func resultIDs(ctx context.Context, tx *sql.Tx, cardID, account int64) ([]int64, error) {
@@ -623,6 +635,9 @@ func (s *service) acceptDiscard(w http.ResponseWriter, r *http.Request, a store.
 			JOIN media x ON x.id=m.media_id WHERE m.media_id=? AND m.choice='pass' AND c.account_id=? AND x.deleted_at IS NULL`, id, a.ID).
 			Scan(&card, &previous, &teaches)
 		if err != nil {
+			return err
+		}
+		if teaches, err = s.teaching(ctx, a.ID, teaches); err != nil {
 			return err
 		}
 		if previous != nil {

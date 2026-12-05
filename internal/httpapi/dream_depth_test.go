@@ -397,3 +397,35 @@ func TestDreamFailsAnUnmakeableCardAlone(t *testing.T) {
 		t.Fatal("an unmakeable card should not stop the account")
 	}
 }
+
+func TestDreamFollowsTasteExclusionsAndSwitch(t *testing.T) {
+	fakeFFmpeg(t)
+	f := depthFixture(t, dreamUpstream(t, ""), 4, nil)
+	liked := likedImage(t, f, 4)
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"exclusions":{"add":["lantern"]}}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":0,"mixExisting":100}`, nil, 200).Body.Close()
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitState(t, f, "quota_reached", "cannot fit")
+	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
+		t.Fatalf("Dream revisited an excluded subject: %+v", cards)
+	}
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"exclusions":{"remove":["lantern"]},"areas":{"dream":{"taste":false}}}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"exploration":"familiar"}`, nil, 200).Body.Close()
+	waitState(t, f, "quota_reached", "cannot fit")
+	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
+		t.Fatalf("with Dream's taste off, a gallery like should not start Dream work: %+v", cards)
+	}
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":{"dream":{"taste":true}}}`, nil, 200).Body.Close()
+	events := stream(t, f, "")
+	request(t, f, "PUT", dreamAPI+"/settings", `{"exploration":"adaptive"}`, nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	cards := depthCards(t, f, "/cards")
+	if len(cards) != 1 || cards[0].Source != "revisit" || cards[0].SourceID == nil || *cards[0].SourceID != liked {
+		t.Fatalf("Dream should revisit the liked image again: %+v", cards)
+	}
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":{"dream":{"taste":false}}}`, nil, 200).Body.Close()
+	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, cards[0].ID), `{"action":"love"}`, nil, 204).Body.Close()
+	if mediaVerdict(t, f, cards[0].Jobs[0].MediaIDs[0]) != "neutral" {
+		t.Fatal("with Dream's taste off, a Super Like should stay out of the taste")
+	}
+}

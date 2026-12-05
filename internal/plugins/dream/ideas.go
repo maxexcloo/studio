@@ -153,6 +153,10 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 	if err != nil {
 		return card{}, err
 	}
+	steering, err := taste.SteeringFor(ctx, s.Store, a.ID, "dream")
+	if err != nil {
+		return card{}, err
+	}
 	var c card
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		current, err := s.readState(ctx, tx, a.ID)
@@ -163,7 +167,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			return errConflict
 		}
 		b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
-			models: models, available: available, prompts: prompts, catalogue: catalogue, shapes: shapes}
+			models: models, available: available, prompts: prompts, catalogue: catalogue, shapes: shapes, steering: steering}
 		if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
 			Scan(&b.count, &b.kindCount); err != nil {
 			return err
@@ -230,8 +234,23 @@ type builder struct {
 	catalogue map[string][]string
 	shapes    map[string]shape
 	scores    map[string]float64
+	steering  taste.Steering
 	count     int
 	kindCount int
+}
+
+// excluded reports whether a prompt names one of the account's Taste exclusions.
+func excluded(prompt string, exclusions []string) bool {
+	lower := strings.ToLower(prompt)
+	return slices.ContainsFunc(exclusions, func(e string) bool { return strings.Contains(lower, strings.ToLower(e)) })
+}
+
+// usable keeps the sources new work may build on: none naming a Taste exclusion and, while
+// Dream's taste is off, only results kept in Dream rather than liked in the gallery.
+func (b builder) usable(bases []base) []base {
+	return slices.DeleteFunc(bases, func(x base) bool {
+		return excluded(x.prompt, b.steering.Exclusions) || (!b.steering.On && !x.dreamKept)
+	})
 }
 
 func (b builder) insert(c *card) error {
@@ -274,6 +293,10 @@ func (b builder) steered() (card, error) {
 		return card{}, nil
 	}
 	if err != nil {
+		return card{}, err
+	}
+	if excluded(prompt, b.steering.Exclusions) {
+		_, err := b.tx.ExecContext(b.ctx, `DELETE FROM dream_steers WHERE account_id=?`, b.account.ID)
 		return card{}, err
 	}
 	if _, err := b.tx.ExecContext(b.ctx, `UPDATE dream_steers SET remaining=remaining-1 WHERE account_id=?`, b.account.ID); err != nil {
@@ -356,8 +379,8 @@ func (b builder) comparison() (card, error) {
 	if b.kind != "image" || b.available < 2 {
 		return card{}, nil
 	}
-	bases, err := kept(b.ctx, b.tx, b.account.ID, "comparison", 10, false)
-	if err != nil {
+	bases, err := kept(b.ctx, b.tx, b.account.ID, "comparison", 20, false)
+	if bases = b.usable(bases); err != nil {
 		return card{}, err
 	}
 	for _, source := range bases {
@@ -425,8 +448,8 @@ func (b builder) series() (card, error) {
 	if b.kind != "image" || b.settings.MixExisting == 0 || b.available < seriesLength || !turn(b.kindCount, share) {
 		return card{}, nil
 	}
-	bases, err := kept(b.ctx, b.tx, b.account.ID, "series", 1, true)
-	if err != nil || len(bases) == 0 {
+	bases, err := kept(b.ctx, b.tx, b.account.ID, "series", 20, true)
+	if bases = b.usable(bases); err != nil || len(bases) == 0 {
 		return card{}, err
 	}
 	source := bases[0]
@@ -463,8 +486,8 @@ func (b builder) existing() (card, error) {
 	if b.kind == "video" {
 		return b.animate()
 	}
-	bases, err := kept(b.ctx, b.tx, b.account.ID, "revisit", 1, true)
-	if err != nil || len(bases) == 0 {
+	bases, err := kept(b.ctx, b.tx, b.account.ID, "revisit", 20, true)
+	if bases = b.usable(bases); err != nil || len(bases) == 0 {
 		return card{}, err
 	}
 	source := bases[0]
@@ -524,6 +547,9 @@ func (b builder) remaster() (card, error) {
 		return card{}, err
 	}
 	for _, clip := range clips {
+		if excluded(clip.prompt, b.steering.Exclusions) {
+			continue
+		}
 		p, err := b.project(clip.projectID)
 		if err != nil {
 			return card{}, err
@@ -555,7 +581,7 @@ func (b builder) remaster() (card, error) {
 // video model its project allows; an image whose project allows none is left.
 func (b builder) animate() (card, error) {
 	bases, err := kept(b.ctx, b.tx, b.account.ID, "animate", 20, true)
-	if err != nil {
+	if bases = b.usable(bases); err != nil {
 		return card{}, err
 	}
 	for _, source := range bases {
@@ -696,7 +722,12 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	if c.Provider == "cloud" {
 		kind = "cloud." + kind
 	}
-	learnt := in.Idea == "taste" || in.Idea == "explore"
+	steering, err := taste.SteeringFor(ctx, s.Store, a.ID, "dream")
+	if err != nil {
+		return nil, "", err
+	}
+	// What comparisons taught steers ideas only while Dream's taste is on.
+	learnt := steering.On && (in.Idea == "taste" || in.Idea == "explore")
 	model := pickModel(models, scores)
 	used := []string{}
 	for i := range c.Members {

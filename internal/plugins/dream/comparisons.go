@@ -39,6 +39,8 @@ type base struct {
 	params     map[string]any
 	projectID  *int64
 	references []int64
+	// dreamKept is true when Dream kept the image, rather than only the gallery liking it.
+	dreamKept bool
 }
 
 func (b base) loras() []lora {
@@ -58,7 +60,8 @@ func kept(ctx context.Context, tx *sql.Tx, account int64, source string, limit i
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.prompt,m.model,m.params,
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL),
-		coalesce((SELECT j.request->'$.referenceIds' FROM jobs j, json_each(j.result_ids) r WHERE j.account_id=?1 AND r.value=m.id),'[]')
+		coalesce((SELECT j.request->'$.referenceIds' FROM jobs j, json_each(j.result_ids) r WHERE j.account_id=?1 AND r.value=m.id),'[]'),
+		EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like'))
 		FROM media m WHERE m.account_id=?1 AND m.kind='image' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.source='generation'
 		AND (m.verdict='like' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like')))
 		AND (?5 OR NOT EXISTS(SELECT 1 FROM jobs j, json_each(j.result_ids) r WHERE j.account_id=?1 AND r.value=m.id AND json_type(j.request,'$.referenceIds') IS NOT NULL))
@@ -73,7 +76,7 @@ func kept(ctx context.Context, tx *sql.Tx, account int64, source string, limit i
 		var b base
 		var params []byte
 		var refs []byte
-		if err := rows.Scan(&b.id, &b.prompt, &b.model, &params, &b.projectID, &refs); err != nil {
+		if err := rows.Scan(&b.id, &b.prompt, &b.model, &params, &b.projectID, &refs, &b.dreamKept); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal(refs, &b.references)
