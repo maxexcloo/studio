@@ -1,9 +1,9 @@
 import type { CaptionProps } from "./types";
 
-export function Caption({ lines, text }: CaptionProps) {
+export function Caption({ lines, text, tone }: CaptionProps) {
   return (
     <p
-      className="text-xs text-muted-foreground"
+      className={tone === "danger" ? "text-xs text-destructive" : "text-xs text-muted-foreground"}
       style={
         lines
           ? {

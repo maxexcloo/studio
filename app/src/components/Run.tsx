@@ -10,6 +10,7 @@ import { aspectRatio, sizeLabel } from "@/compose/size";
 import { thumbPath } from "@/data/media";
 import { colours, columnWidth, type } from "@/theme";
 import { Button } from "@/ui/Button";
+import { Caption } from "@/ui/Caption";
 import { MediaTile } from "@/ui/MediaTile";
 import type { Action, MediaTileProps } from "@/ui/types";
 import { usePhone } from "@/ui/useWide";
@@ -51,12 +52,11 @@ function Stopped({ entry }: { entry: FeedEntry }) {
         <Text numberOfLines={1} style={styles.prompt}>
           {job.prompt || "Untitled Run"}
         </Text>
-        <Text
-          numberOfLines={1}
-          style={[styles.meta, phase === "failed" && { color: colours.danger }]}
-        >
-          {phase === "failed" ? entry.error || "Generation failed" : "Cancelled"}
-        </Text>
+        <Caption
+          lines={1}
+          text={phase === "failed" ? entry.error || "Generation failed" : "Cancelled"}
+          tone={phase === "failed" ? "danger" : undefined}
+        />
       </View>
       {job.retryable && (
         <Button
