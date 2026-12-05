@@ -79,7 +79,7 @@ func (l library) changeAdapter(w http.ResponseWriter, r *http.Request, a store.A
 		upstream(w, err)
 		return
 	}
-	if accounts, err := l.Store.AccessRecipients(ctx, a.ID, ""); err == nil {
+	if accounts, err := l.Store.AccessRecipients(ctx, 0, "*"); err == nil {
 		for _, id := range accounts {
 			l.Publish(id, "adapter.changed", result)
 		}
