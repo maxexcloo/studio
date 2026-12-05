@@ -15,6 +15,8 @@ concurrency:
 
 env:
   IMAGE_NAME: ghcr.io/${{ github.repository }}-next
+  # Radiance's model and LoRA downloader, released only when its inputs change (Release).
+  DOWNLOADER_IMAGE: ghcr.io/${{ github.repository }}-next-downloader
   KUBELAB_REPOSITORY: maxexcloo/kubelab
   # Fork pull requests cannot write packages.
   PUBLISH: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
@@ -27,6 +29,7 @@ jobs:
     outputs:
       tree: ${{ steps.plan.outputs.tree }}
       verified: ${{ steps.plan.outputs.verified }}
+      verified-downloader: ${{ steps.plan.outputs.verified-downloader }}
       version: ${{ steps.plan.outputs.version }}
     permissions:
       contents: read
@@ -51,6 +54,9 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == push ]] &&
             digest="$(docker buildx imagetools inspect "$IMAGE_NAME:tree-$tree" --format '{{.Manifest.Digest}}' 2>/dev/null)"; then
             echo "verified=$IMAGE_NAME@$digest" >> "$GITHUB_OUTPUT"
+            if digest="$(docker buildx imagetools inspect "$DOWNLOADER_IMAGE:tree-$tree" --format '{{.Manifest.Digest}}' 2>/dev/null)"; then
+              echo "verified-downloader=$DOWNLOADER_IMAGE@$digest" >> "$GITHUB_OUTPUT"
+            fi
           fi
 
   check:
@@ -87,6 +93,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       candidate: ${{ steps.candidate.outputs.candidate }}
+      downloader: ${{ steps.candidate.outputs.downloader }}
     permissions:
       contents: read
       packages: write
@@ -161,12 +168,48 @@ jobs:
             sleep 1
           done
           exit 1
-      - name: Record Candidate
+      # Release compares this label with the deployed downloader's to decide whether to release it.
+      - name: Hash Downloader Inputs
+        id: inputs
+        run: echo "hash=$(git rev-parse HEAD:cmd/studio-downloader HEAD:internal/downloader HEAD:go.mod HEAD:Dockerfile | sha256sum | cut -c1-64)" >> "$GITHUB_OUTPUT"
+      - name: Build Downloader Candidate
+        id: downloader
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          labels: |
+            org.opencontainers.image.licenses=AGPL-3.0-only
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            studio.downloader.inputs=${{ steps.inputs.outputs.hash }}
+          load: ${{ env.PUBLISH != 'true' }}
+          platforms: linux/amd64
+          provenance: ${{ env.PUBLISH == 'true' && 'mode=max' || 'false' }}
+          push: ${{ env.PUBLISH == 'true' }}
+          sbom: ${{ env.PUBLISH == 'true' }}
+          tags: ${{ env.DOWNLOADER_IMAGE }}:sha-${{ github.sha }}
+          target: downloader
+      - name: Smoke-Test Downloader Candidate
+        env:
+          IMAGE: ${{ env.DOWNLOADER_IMAGE }}:sha-${{ github.sha }}
+        run: |
+          docker run --cap-drop=ALL --detach --name downloader-smoke --network host --read-only \
+            --security-opt=no-new-privileges --tmpfs /tmp -e K=smoke "$IMAGE" --listen 127.0.0.1:8790 --lora-dir /tmp --model-dir /tmp --key-env K
+          trap 'docker logs downloader-smoke; docker rm --force downloader-smoke' EXIT
+          for _ in {1..30}; do
+            if curl -fsS http://127.0.0.1:8790/health > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Record Candidates
         id: candidate
         if: env.PUBLISH == 'true'
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
-        run: echo "candidate=$IMAGE_NAME@$DIGEST" >> "$GITHUB_OUTPUT"
+          DOWNLOADER_DIGEST: ${{ steps.downloader.outputs.digest }}
+        run: |
+          echo "candidate=$IMAGE_NAME@$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "downloader=$DOWNLOADER_IMAGE@$DOWNLOADER_DIGEST" >> "$GITHUB_OUTPUT"
 
   verified:
     name: Verified
@@ -197,8 +240,11 @@ jobs:
         if: env.PUBLISH == 'true' && github.event_name == 'pull_request'
         env:
           CANDIDATE: ${{ needs.image.outputs.candidate }}
+          DOWNLOADER: ${{ needs.image.outputs.downloader }}
           TREE: ${{ needs.plan.outputs.tree }}
-        run: docker buildx imagetools create --tag "$IMAGE_NAME:tree-$TREE" "$CANDIDATE"
+        run: |
+          docker buildx imagetools create --tag "$IMAGE_NAME:tree-$TREE" "$CANDIDATE"
+          docker buildx imagetools create --tag "$DOWNLOADER_IMAGE:tree-$TREE" "$DOWNLOADER"
 
   # Release applies Verified's rule itself rather than waiting for that job.
   release:
@@ -228,6 +274,7 @@ jobs:
         run: docker buildx imagetools create --tag "$IMAGE_NAME:$VERSION" "$SOURCE"
       - name: Deploy Through Kubelab
         env:
+          DOWNLOADER: ${{ needs.plan.outputs.verified-downloader || needs.image.outputs.downloader }}
           GH_TOKEN: ${{ secrets.KUBELAB_TOKEN }}
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
@@ -247,16 +294,33 @@ jobs:
             exit 0
           fi
           git grep -lz -e "repository: $IMAGE_NAME\$" | xargs -0 -r sed -i "\#repository: $IMAGE_NAME\$#{n;s/tag: .*/tag: $VERSION/;}"
+          # The downloader gets a version only when its inputs changed since the deployed one, so
+          # Radiance's downloader restarts only for that; before kubelab deploys one, every release tags it.
+          title="Deploy Studio Next $VERSION"
+          if [[ -n "$DOWNLOADER" ]]; then
+            inputs() {
+              docker buildx imagetools inspect "$1" --format '{{json .Image}}' |
+                jq -r '(if has("config") then . else .["linux/amd64"] end).config.Labels["studio.downloader.inputs"] // empty'
+            }
+            current="$(git grep -h -A1 -e "repository: $DOWNLOADER_IMAGE\$" | sed -n 's/.*tag: //p' | head -1)"
+            if [[ -z "$current" || "$(inputs "$DOWNLOADER")" != "$(inputs "$DOWNLOADER_IMAGE:$current")" ]]; then
+              docker buildx imagetools create --tag "$DOWNLOADER_IMAGE:$VERSION" "$DOWNLOADER"
+              if [[ -n "$current" ]]; then
+                git grep -lz -e "repository: $DOWNLOADER_IMAGE\$" | xargs -0 -r sed -i "\#repository: $DOWNLOADER_IMAGE\$#{n;s/tag: .*/tag: $VERSION/;}"
+                title+=" and its downloader"
+              fi
+            fi
+          fi
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git config user.name "github-actions[bot]"
           git switch --create studio-next-release --quiet
-          git commit --all --message "Deploy Studio Next $VERSION" --quiet
+          git commit --all --message "$title" --quiet
           git push --force --quiet origin studio-next-release
           pr="$(gh api "repos/$repo/pulls" --method GET -f head="${repo%/*}:studio-next-release" --jq '.[0].number // empty')"
           if [[ -n "$pr" ]]; then
-            gh api "repos/$repo/pulls/$pr" --method PATCH -f title="Deploy Studio Next $VERSION" --silent
+            gh api "repos/$repo/pulls/$pr" --method PATCH -f title="$title" --silent
           else
-            pr="$(gh api "repos/$repo/pulls" -f title="Deploy Studio Next $VERSION" \
+            pr="$(gh api "repos/$repo/pulls" -f title="$title" \
               -f body="Studio's Release workflow verified and published Studio Next $VERSION." \
               -f head=studio-next-release -f base=main --jq .number)"
           fi
