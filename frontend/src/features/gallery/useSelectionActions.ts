@@ -20,6 +20,7 @@ import { type BulkAction, bulkMedia } from "./bulk";
 import { mediaKey, workKey } from "./galleryData";
 import { itemAction, itemActionGroups } from "./itemActions";
 import { showDisliked } from "./rate";
+import { useSelectionUpscale } from "./upscale";
 import type { GallerySelection } from "./useGallerySelection";
 
 /** Studio exports and shares up to this many items at once, and compares up to 26 images. */
@@ -157,11 +158,9 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
     },
   });
   const busy = run.isPending;
-  const animate = useSelectionAnimate(
-    images,
-    (work) => run.mutate(async () => void (await work())),
-    busy,
-  );
+  const queue = (work: () => Promise<unknown>) => run.mutate(async () => void (await work()));
+  const animate = useSelectionAnimate(images, queue, busy);
+  const upscale = useSelectionUpscale(images, queue, busy);
   const canShare = phone && "share" in navigator && items.length > 0;
   const actions: (Action | false)[] = trash
     ? [
@@ -174,6 +173,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
         retryable.length > 0 && itemAction("retry", { disabled: busy, onClick: retry }),
         stoppable.length > 0 && itemAction("stop", { disabled: busy, onClick: stop }),
         animate,
+        upscale,
         images.length > 0 &&
           itemAction("recreate", {
             loading: busy,

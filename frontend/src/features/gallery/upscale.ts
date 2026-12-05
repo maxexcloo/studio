@@ -40,17 +40,15 @@ function useRunningUpscale(item: StoreMedia) {
   );
 }
 
-export function useUpscaleAction(item: StoreMedia, view?: UpscaleView): Action | null {
-  const phone = usePhone();
-  const image = item.kind === "image" && !item.deletedAt;
-  const options = useUpscaleOptions(image);
-  const running = useRunningUpscale(item);
-  const submit = useSubmitJob();
-  const cancel = useCancelJob();
+/**
+ * Upscale's remembered Quality, Size and Model, shared by an item's menu and the selection's;
+ * `request` asks for an image with them.
+ */
+function useUpscaleChoices(enabled: boolean) {
+  const options = useUpscaleOptions(enabled);
   const [engineId, setEngine] = useRemembered("upscale-engine", "");
   const [quality, setQuality] = useRemembered("upscale-quality", "");
   const [target, setTarget] = useRemembered("upscale-target", 0);
-  if (!image) return null;
   const engines = options?.engines ?? [];
   const engine = engines.find((each) => each.id === engineId) ?? engines[0];
   const qualities = engine?.qualities ?? [];
@@ -102,6 +100,61 @@ export function useUpscaleAction(item: StoreMedia, view?: UpscaleView): Action |
         ]
       : []),
   ];
+  return {
+    engine,
+    /** Nothing can upscale without a sidecar, so the whole menu greys out. */
+    unavailable: !engines.length,
+    settings,
+    request: (parentId: number) => ({
+      kind: "upscale",
+      model: engine!.id,
+      parentId,
+      request: { ...(chosenQuality && { quality: chosenQuality }), ...(target && { target }) },
+    }),
+  };
+}
+
+/** The selection's Upscale ▾: its settings, then Upscale queues each image. */
+export function useSelectionUpscale(
+  images: StoreMedia[],
+  run: (work: () => Promise<unknown>) => void,
+  busy: boolean,
+): Action | false {
+  const choices = useUpscaleChoices(images.length > 0);
+  if (!images.length || choices.unavailable) return false;
+  return itemAction("upscale", {
+    loading: busy,
+    menu: [
+      choices.settings,
+      [
+        {
+          id: "run-upscale",
+          label: "Upscale",
+          icon: icons.upscale,
+          disabled: !choices.engine?.ready,
+          onClick: () =>
+            run(() =>
+              Promise.all(
+                images.map((image) =>
+                  api.request("POST /api/jobs", { body: choices.request(image.id) }),
+                ),
+              ),
+            ),
+        },
+      ],
+    ],
+  });
+}
+
+export function useUpscaleAction(item: StoreMedia, view?: UpscaleView): Action | null {
+  const phone = usePhone();
+  const image = item.kind === "image" && !item.deletedAt;
+  const choices = useUpscaleChoices(image);
+  const running = useRunningUpscale(item);
+  const submit = useSubmitJob();
+  const cancel = useCancelJob();
+  if (!image) return null;
+  const { engine, settings } = choices;
   const copy: Action[] =
     view && item.upscaleId
       ? [
@@ -134,20 +187,10 @@ export function useUpscaleAction(item: StoreMedia, view?: UpscaleView): Action |
         label: "Upscale",
         icon: icons.upscale,
         disabled: !engine?.ready || submit.isPending,
-        onClick: () =>
-          submit.mutate({
-            kind: "upscale",
-            model: engine!.id,
-            parentId: item.id,
-            request: {
-              ...(chosenQuality && { quality: chosenQuality }),
-              ...(target && { target }),
-            },
-          }),
+        onClick: () => submit.mutate(choices.request(item.id)),
       };
   return itemAction("upscale", {
-    // Without a sidecar nothing can upscale, so the whole menu greys out.
-    disabled: !engines.length,
+    disabled: choices.unavailable,
     loading: Boolean(running),
     pressed: Boolean(view?.shown && item.upscaleId),
     menu: [settings, copy, [run]].filter((group) => group.length),
