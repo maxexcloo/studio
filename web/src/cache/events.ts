@@ -22,6 +22,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "job.done":
     case "job.failed":
     case "job.fallback":
+    case "job.moved":
     case "job.progress":
     case "job.queued": {
       // Queue counts change when a job changes state (queued, started, finished), not on progress.

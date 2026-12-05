@@ -8,6 +8,7 @@ import { cn } from "cn";
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
+import { questionOpen } from "./feedback";
 import { Menu } from "./Menu";
 import { Segmented } from "./Segmented";
 import { Panel } from "./Sheet";
@@ -37,8 +38,9 @@ export function PromptBar({
   const inside = useRef(false);
   useEffect(() => {
     if (!expanded || phone) return;
+    // A question the dock asked, such as Custom Size, keeps it open while it is answered.
     const outside = () => {
-      if (!inside.current) setExpanded(false);
+      if (!inside.current && !questionOpen()) setExpanded(false);
       inside.current = false;
     };
     document.addEventListener("pointerdown", outside);

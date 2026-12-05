@@ -1,17 +1,16 @@
 // The full composer, loaded after first paint: legacy's prompt dock with the AI wand and send, and
 // on demand its chips (model, references, LoRAs, size and count) and Options, which holds Compare,
 // Presets and the rest.
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { api, useMediaList, useSubmitJob } from "studio-web";
-import type { JSONValue } from "studio-web/types";
 
 import {
   savePreset,
   useAccess,
   useBlocker,
   useEstimate,
-  useLoras,
+  useLoraList,
   usePrompts,
   useReferences,
 } from "@/data/compose";
@@ -20,6 +19,7 @@ import { useCloudUsage, useProfiles } from "@/data/models";
 import {
   clearPrompt,
   jobBodies,
+  keepLoras,
   profileFor,
   setKind,
   setPrompt,
@@ -27,11 +27,11 @@ import {
   valueOf,
 } from "@/state/compose";
 import { referenceSlots } from "@/state/references";
+import { useLastChange } from "@/state/undo";
 import { notify, tap } from "@/ui/feedback";
 import { Menu } from "@/ui/Menu";
 import { OptionsForm } from "@/ui/OptionsForm";
 import { PromptBar } from "@/ui/PromptBar";
-import type { Action } from "@/ui/types";
 
 import { useAssistant } from "./assistant";
 import { countActions, countLabel, modelActions, sizeActions, sizeChipLabel } from "./chips";
@@ -46,6 +46,8 @@ import {
 } from "./ideas";
 import { loraActions } from "./loras";
 import { composerSections } from "./options";
+import { usePresetParts } from "./presets";
+import { recentMenu } from "./recent";
 import { referenceActions, referenceLabel } from "./referenceChip";
 import { uploadFiles } from "./upload";
 
@@ -55,7 +57,16 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
   const profile = profileFor(state, profiles);
   const access = useAccess();
   const cloudUsage = useCloudUsage(access.cloud);
-  const loras = useLoras(profile?.cloud ? undefined : profile?.id);
+  const loraList = useLoraList(profile?.cloud ? undefined : profile?.id);
+  const loras = loraList.ids;
+  const offered = loraList.ready ? loras.join("\n") : undefined;
+  // A model change keeps the chosen LoRAs until the new model's list arrives, then drops the rest.
+  useEffect(() => {
+    if (offered === undefined || !profile) return;
+    const removed = keepLoras(offered ? offered.split("\n") : []);
+    if (removed.length)
+      notify(`${profile.name} doesn't take ${removed.join(", ")}, so removed`, "warning");
+  }, [offered, profile]);
   const catalogue = useLoraCatalogue();
   const ratings = useLoraRatings();
   const references = useReferences();
@@ -67,17 +78,14 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
   const ideas = useSuggestions();
   const tools = [...assistant.tools, ...ideaTools];
   const submit = useSubmitJob();
-  const client = useQueryClient();
-  const clearRecent = useMutation({
-    mutationFn: () => api.request("DELETE /api/prompts"),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ["compose", "prompts"] }),
-  });
   // A comparison's jobs arrive in the feed through their job events.
   const compare = useMutation({
     mutationFn: (body: NonNullable<ReturnType<typeof comparison>>) =>
       api.request("POST /api/plugins/compare/comparisons", { body }),
   });
   const [askText, setAskText] = useState("");
+  const last = useLastChange();
+  const presetParts = usePresetParts();
   const bodies = jobBodies(state, profiles);
   const estimate = useEstimate(bodies[0]);
   const blocker = useBlocker(bodies[0]);
@@ -132,7 +140,7 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
         <Menu
           actions={loraActions(state, profile, loras, catalogue, ratings)}
           icon="lora"
-          label={chosenLoras ? `${chosenLoras} LoRAs` : "LoRAs"}
+          label={chosenLoras === 1 ? "1 LoRA" : chosenLoras ? `${chosenLoras} LoRAs` : "LoRAs"}
           searchable
           variant="chip"
         />
@@ -156,17 +164,20 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
         label="Options"
         sections={composerSections({
           askText,
+          busy: assistant.busy,
           comparisons: access.compare,
           change: access.assistant ? assistant.change : undefined,
           estimate,
+          last,
           profile,
           profiles,
+          presetParts,
           savePreset: access.library
-            ? () =>
+            ? (data) =>
                 void savePreset(
                   `${profile.name} Preset ${profile.presets.length + 1}`,
                   profile.id,
-                  state.settings as Record<string, JSONValue>,
+                  data,
                 ).catch((error: Error) => notify(error.message, "warning"))
             : undefined,
           setAskText,
@@ -177,29 +188,11 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
     </>
   );
 
-  const recent: Action[] = [
-    ...prompts.slice(0, 12).map((record): Action => ({
-      key: `recent-${record.id}`,
-      onPress: () => setPrompt(record.prompt),
-      title: record.prompt,
-    })),
-    ...(prompts.length
-      ? [
-          {
-            destructive: true,
-            icon: "trash" as const,
-            key: "clear",
-            onPress: () => clearRecent.mutate(),
-            title: "Clear Recent",
-          },
-        ]
-      : []),
-  ];
   const runs = bodies.length * n;
   return (
     <PromptBar
       accessory={chips}
-      history={recent.length ? { actions: recent, icon: "history", label: "Recent" } : undefined}
+      history={recentMenu(prompts)}
       mode={{
         label: "Type",
         onChange: (kind) => setKind(kind as typeof state.kind),

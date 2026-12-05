@@ -59,6 +59,9 @@ const store = createStore<Compose>({
 });
 
 export const useCompose = store.useValue;
+/** The whole composer, to put back with `restoreCompose`, such as for Undo. */
+export const snapshotCompose = store.get;
+export const restoreCompose = store.set;
 const update = (change: Partial<Compose>) => store.set({ ...store.get(), ...change });
 
 /** Sets fields; `undefined` returns a field to the model's default. */
@@ -84,10 +87,13 @@ export function profileFor(state: Compose, profiles: Profile[]) {
   );
 }
 
-/** Switches model, keeping the prompt and what the new model also takes. */
+/**
+ * Switches model, keeping the prompt and what the new model also takes. LoRAs stay until the new
+ * model's list arrives; the composer then drops those it doesn't offer (`keepLoras`).
+ */
 export function setModel(profile: Profile) {
   const { settings } = store.get();
-  const { loras: _loras, referenceIds = [], sampler, ...rest } = settings;
+  const { referenceIds = [], sampler, ...rest } = settings;
   update({
     compare: store.get().compare.filter((id) => id !== profile.id),
     kind: profile.kind,
@@ -134,6 +140,19 @@ export function toggleLora(name: string) {
 
 export const setLoras = (loras: Lora[]) => setSettings({ loras });
 
+/** Drops the chosen LoRAs a model doesn't offer and returns their names, keeping any preset. */
+export function keepLoras(offered: string[]) {
+  const { preset, settings } = store.get();
+  const chosen = settings.loras ?? [];
+  const removed = chosen.filter((lora) => !offered.includes(lora.name)).map((lora) => lora.name);
+  if (removed.length)
+    update({
+      preset,
+      settings: { ...settings, loras: chosen.filter((lora) => offered.includes(lora.name)) },
+    });
+  return removed;
+}
+
 export function addReference(id: number, slots: number) {
   const ids = store.get().settings.referenceIds ?? [];
   if (ids.length < slots && !ids.includes(id)) setSettings({ referenceIds: [...ids, id] });
@@ -150,13 +169,25 @@ export const removeReference = (id: number) =>
     referenceIds: (store.get().settings.referenceIds ?? []).filter((each) => each !== id),
   });
 
-/** A Library preset: its model and the fields it sets. */
+/**
+ * A Library preset: its model and the fields it holds. A preset saved with parts sets only those and
+ * keeps the rest; one without replaces every setting, as presets saved before parts did.
+ */
 export function applyPreset(id: string, data: JSONValue) {
-  const { model, ...fields } = (data ?? {}) as Record<string, JSONValue>;
+  const {
+    model,
+    parts,
+    prompt,
+    family: _family,
+    ...fields
+  } = (data ?? {}) as Record<string, JSONValue>;
+  const current = store.get();
+  const partial = Array.isArray(parts);
   update({
-    model: typeof model === "string" ? model : store.get().model,
+    model: typeof model === "string" ? model : current.model,
     preset: id,
-    settings: fields as Partial<Settings>,
+    prompt: typeof prompt === "string" ? prompt : current.prompt,
+    settings: (partial ? { ...current.settings, ...fields } : fields) as Partial<Settings>,
   });
 }
 

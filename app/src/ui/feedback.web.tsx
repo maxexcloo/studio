@@ -11,6 +11,8 @@ export type PromptRequest = PromptOptions & { resolve: (text: string | null) => 
 
 export const pending = createStore<ConfirmRequest | null>(null);
 export const asking = createStore<PromptRequest | null>(null);
+/** Whether a confirmation or text prompt is open; whatever asked for it stays as it was. */
+export const questionOpen = () => pending.get() !== null || asking.get() !== null;
 const used = createStore({ dialogs: false, toasts: false });
 const Dialogs = lazy(() => import("./web/popups").then((module) => ({ default: module.Dialogs })));
 const Toasts = lazy(() => import("./web/popups").then((module) => ({ default: module.Toasts })));

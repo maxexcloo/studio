@@ -2,9 +2,20 @@
 // chosen model takes, so a chip only offers what will run.
 import type { Profile } from "@/data/models";
 import { type Compose, setModel, setSettings, valueOf } from "@/state/compose";
+import { notify, prompt } from "@/ui/feedback";
 import type { Action } from "@/ui/types";
 
-import { ASPECTS, EDGES, edgeLabel, edgeOf, parseSize, sizeLabel, sizeOf, aspectOf } from "./size";
+import {
+  ASPECTS,
+  aspectOf,
+  customSize,
+  EDGES,
+  edgeLabel,
+  edgeOf,
+  parseSize,
+  sizeLabel,
+  sizeOf,
+} from "./size";
 
 /** What a model can do beyond the prompt, such as "Edits · Sound". */
 const abilities = (profile: Profile) =>
@@ -44,6 +55,21 @@ export const modelActions = (
     });
 
 /** Aspects at the current long edge, then the long edges, then the model's own size. */
+/** Asks for a width and height; Studio's check under the prompt says if the model refuses them. */
+async function askCustomSize(current: string | undefined) {
+  const text = await prompt({
+    confirm: "Use",
+    message: "Width × height in pixels, rounded to multiples of 64.",
+    placeholder: "1024 × 1536",
+    title: "Custom Size",
+    ...(current ? { value: current.replace("x", " × ") } : {}),
+  });
+  if (text === null) return;
+  const size = customSize(text);
+  if (size) setSettings({ size });
+  else notify("Enter a width and a height, such as 1024 × 1536", "warning");
+}
+
 export function sizeActions(state: Compose, profile: Profile | undefined): Action[] {
   const size = valueOf(state, profile, "size");
   const parsed = parseSize(size);
@@ -63,6 +89,12 @@ export function sizeActions(state: Compose, profile: Profile | undefined): Actio
       selected: parsed !== undefined && each === edge,
       title: edgeLabel(each),
     })),
+    {
+      detail: parsed ? `${parsed.width} × ${parsed.height}` : undefined,
+      key: "custom",
+      onPress: () => void askCustomSize(size),
+      title: "Custom Size…",
+    },
     {
       key: "auto",
       onPress: () => setSettings({ size: undefined }),
