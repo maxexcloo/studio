@@ -5,8 +5,11 @@ import { expandComposer, expect, finishTyping, isPhone, test, unique } from "./f
 /** A Library section's search: in its toolbar on desktop, behind its button on phones. */
 async function searchSection(page: Page, label: string, query: string) {
   const name = `Search ${label}`;
-  if (isPhone(page)) await page.getByRole("button", { name, exact: true }).click();
-  await page.getByRole("textbox", { name, exact: true }).fill(query);
+  const search = page.getByRole("textbox", { name, exact: true });
+  // Phones open the search from its button, and it stays open once used.
+  if (isPhone(page) && !(await search.isVisible()))
+    await page.getByRole("button", { name, exact: true }).click();
+  await search.fill(query);
 }
 
 test("Library opens on Presets and groups Model Setup, Prompting and Yours @shared", async ({
@@ -46,8 +49,11 @@ test("A preset saved in the composer is listed, renamed and deleted in Library",
   await finishTyping(page);
   await composer.getByRole("button", { name: "Presets", exact: true }).click();
   const presets = page.getByRole("dialog", { name: "Presets", exact: true });
-  await presets.getByLabel("Preset Name", { exact: true }).fill(name);
-  await presets.getByRole("option", { name: `Save as New Preset “${name}”` }).click();
+  const field = presets.getByLabel("Preset Name", { exact: true });
+  await field.fill(name);
+  // A new name's first choice is Save as New Preset.
+  await expect(presets.getByRole("option").first()).toHaveText(`Save as New Preset “${name}”`);
+  await field.press("Enter");
   await expect(presets.getByRole("status")).toHaveText("Saved");
 
   await page.goto("/library#presets");
@@ -80,8 +86,11 @@ test("Edit in Composer loads a Library preset into the draft", async ({ page }) 
   await finishTyping(page);
   await composer.getByRole("button", { name: "Presets", exact: true }).click();
   const presets = page.getByRole("dialog", { name: "Presets", exact: true });
-  await presets.getByLabel("Preset Name", { exact: true }).fill(name);
-  await presets.getByRole("option", { name: `Save as New Preset “${name}”` }).click();
+  const field = presets.getByLabel("Preset Name", { exact: true });
+  await field.fill(name);
+  // A new name's first choice is Save as New Preset.
+  await expect(presets.getByRole("option").first()).toHaveText(`Save as New Preset “${name}”`);
+  await field.press("Enter");
   await expect(presets.getByRole("status")).toHaveText("Saved");
   await page.keyboard.press("Escape");
   await composer.getByRole("button", { name: "Clear", exact: true }).click();

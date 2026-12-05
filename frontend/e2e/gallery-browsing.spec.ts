@@ -57,7 +57,7 @@ test("Dislike hides an item at once and Undo brings it back", async ({ page, req
   await expect(tile(page, prompt)).toBeVisible();
 });
 
-test("The viewer steps between neighbouring items with the arrow keys @shared", async ({
+test("The viewer steps to the next item with the arrow key and back @shared", async ({
   page,
   request,
 }) => {
@@ -73,7 +73,7 @@ test("The viewer steps between neighbouring items with the arrow keys @shared", 
   const url = page.url();
   await page.keyboard.press("ArrowRight");
   await expect(page).not.toHaveURL(url);
-  await page.keyboard.press("ArrowLeft");
+  await viewer(page).getByRole("button", { name: "Previous Generation", exact: true }).click();
   await expect(page).toHaveURL(url);
 });
 

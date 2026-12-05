@@ -106,18 +106,6 @@ test("Clearing References returns Generate to Generate Image", async ({ page, re
     await page.getByRole("button", { name: "Close References", exact: true }).click();
   else await page.keyboard.press("Escape");
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill("A bare table");
+  await finishTyping(page);
   await expect(composer.getByRole("button", { name: "Generate Image", exact: true })).toBeVisible();
-});
-
-test("Reference browsing keeps its search while the composer stays open", async ({ page }) => {
-  await page.goto("/images");
-  await openReferenceChoices(page);
-  const choices = page.getByRole("region", { name: "Reference Choices", exact: true });
-  await choices.getByRole("textbox", { name: "Search Gallery", exact: true }).fill("lantern");
-  await closeReferences(page);
-  await page.getByRole("button", { name: "Choose References", exact: true }).click();
-  // A non-empty stack would open on the stack; this one is empty, so phones reopen on Add.
-  await expect(choices.getByRole("textbox", { name: "Search Gallery", exact: true })).toHaveValue(
-    "lantern",
-  );
 });

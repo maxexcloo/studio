@@ -195,6 +195,11 @@ export async function submitPrompt(page: Page, prompt: string, name = "Generate 
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
   await finishTyping(page);
   await composer.getByRole("button", { name, exact: true }).click();
+  // The composer stays open for the next prompt; closing it uncovers the gallery.
+  if (isPhone(page))
+    await page.getByRole("button", { name: "Close Generate", exact: true }).click();
+  else await page.keyboard.press("Escape");
+  await expect(composer).toBeHidden();
 }
 
 /** A gallery tile's open button, named by its kind and title. */
