@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
@@ -95,11 +94,8 @@ func (a API) workDefaults(w http.ResponseWriter, r *http.Request, session auth.S
 		if !decode(w, r, &work) {
 			return
 		}
-		models := []string{work.ImageModel, work.VideoModel, work.EditModel, work.TextModel}
-		if slices.ContainsFunc(models, func(m string) bool { return len(m) > 256 || strings.TrimSpace(m) != m }) ||
-			!slices.Contains([]string{"local", "cloud"}, work.DreamImageBackend) || !slices.Contains([]string{"local", "cloud"}, work.DreamVideoBackend) ||
-			!slices.Contains([]int{0, 5, 8, 10, 15}, work.VideoSeconds) {
-			problem(w, http.StatusBadRequest, "Choose model IDs, local or cloud for Dream, and a video length of 0, 5, 8, 10 or 15 seconds")
+		if !work.Valid() {
+			problem(w, http.StatusBadRequest, store.ErrWorkDefaults.Error())
 			return
 		}
 		if !adminResult(w, a.DB.SaveSetting(r.Context(), session.Account.ID, "work", work)) {
