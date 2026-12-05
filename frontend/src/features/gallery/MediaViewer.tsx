@@ -5,10 +5,13 @@ import type { StoreJob } from "studio-web/types";
 import type { StoreMedia } from "studio-web/types";
 
 import type { ActionGroups } from "../../ui/ActionBar";
+import { useRemembered } from "../auth/useRemembered";
 import { useProfiles } from "../generation/composer/models";
+import { mediaFile } from "../generation/composer/referenceMedia";
 import { namedItemActions } from "./itemActions";
 import { useMediaActions } from "./MediaActions";
 import { useItemDialogs } from "./MediaActionsDialogs";
+import { MediaComparison } from "./MediaComparison";
 import { MediaDetails } from "./MediaDetails";
 import { metaLine } from "./MediaDetailsRows";
 import { MediaJobStatus } from "./MediaJobStatus";
@@ -105,7 +108,21 @@ export function MediaViewer({
   const show = useViewerShow(item, items);
   const pictures = useMemo(() => show.items.map(mediaPicture), [show.items]);
   const results = show.show === "results";
-  const picture = pictures.find(({ media }) => media.id === item.id) ?? mediaPicture(item);
+  const listed = pictures.find(({ media }) => media.id === item.id) ?? mediaPicture(item);
+  // An upscaled image shows its copy unless Show Upscale is off; Compare Upscale lasts while the
+  // item shows.
+  const [upscaleShown, setUpscaleShown] = useRemembered("upscale-shown", true);
+  const [comparing, setComparing] = useState<number>();
+  const upscale = item.upscaleId;
+  const picture = upscale && upscaleShown ? { ...listed, url: mediaFile(upscale) } : listed;
+  const comparison = upscale !== undefined && comparing === item.id && (
+    <MediaComparison
+      first={{ src: mediaFile(item.id), label: "Original" }}
+      second={{ src: mediaFile(upscale), label: "Upscale" }}
+      width={item.width}
+      height={item.height}
+    />
+  );
   const [shownRun, setShownRun] = useState<{ from: number; job: number }>();
   const showingRun = useRun(shownRun?.from === item.id ? shownRun.job : undefined);
   // A finished run gives way to its first result.
@@ -126,6 +143,12 @@ export function MediaViewer({
       restore.current = false;
     },
     playback: () => playback(item),
+    upscale: {
+      shown: upscaleShown,
+      setShown: setUpscaleShown,
+      comparing: Boolean(comparison),
+      setComparing: (on) => setComparing(on ? item.id : undefined),
+    },
   });
   const choose = (next: StoreMedia) => {
     setShownRun(undefined);
@@ -134,7 +157,7 @@ export function MediaViewer({
   return (
     <>
       <ViewerFrame
-        item={showingRun ? { ...picture, url: undefined } : picture}
+        item={showingRun || comparison ? { ...picture, url: undefined } : picture}
         items={pictures}
         total={results ? total : undefined}
         navigate={navigate && ((next) => choose(next.media))}
@@ -157,7 +180,10 @@ export function MediaViewer({
           />
         }
         detailsLayered={dialogs.opened}
-        status={showingRun && <MediaJobStatus key={showingRun.job.id} entry={showingRun} />}
+        status={
+          comparison ||
+          (showingRun && <MediaJobStatus key={showingRun.job.id} entry={showingRun} />)
+        }
         keys={{ groups, actions: actionKeys }}
         blocked={dialogs.opened}
         dock={(thumbnails) => (

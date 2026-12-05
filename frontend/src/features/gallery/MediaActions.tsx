@@ -8,10 +8,13 @@ import { type ActionOptions, useItemContext } from "./MediaActionsContext";
 import { useEditAction } from "./MediaActionsEdit";
 import { useDiscoverAction, useRating, useReportAction, useShareAction } from "./MediaActionsMore";
 import { useRecreateAction } from "./MediaActionsRecreate";
+import { type UpscaleView, useUpscaleAction } from "./upscale";
 
 export type MediaActionOptions = ActionOptions & {
   /** Offers Title & Notes, which the viewer keeps in Details instead. */
   titleNotes?: boolean;
+  /** The viewer's Show Upscale and Compare Upscale. */
+  upscale?: UpscaleView;
 };
 
 /**
@@ -28,6 +31,7 @@ export function useMediaActions(item: StoreMedia, options: MediaActionOptions): 
   const report = useReportAction(item, context);
   const share = useShareAction(item, context);
   const rating = useRating(item);
+  const upscale = useUpscaleAction(item, options.upscale);
   const remove = itemAction("delete", {
     label: item.deletedAt ? "Delete Permanently" : "Delete",
     onClick: () => dialogs.open({ kind: "delete" }),
@@ -38,6 +42,7 @@ export function useMediaActions(item: StoreMedia, options: MediaActionOptions): 
     animate,
     edit,
     recreate,
+    upscale,
     discover,
     share,
     options.titleNotes &&
