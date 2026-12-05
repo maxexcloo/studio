@@ -48,6 +48,14 @@ func (i *importer) documents(ctx context.Context) error {
 			continue
 		}
 		var preferences struct {
+			Appearance *struct {
+				Background   *store.Theme
+				Colour       *store.Accent
+				ColourScheme *store.ColourScheme
+				Layout       *store.Layout
+				Motion       *store.Motion
+				Rounding     *store.Corners
+			}
 			GalleryWork      *store.GalleryWork
 			LoRAs            *bool
 			TileCaptions     *bool
@@ -83,6 +91,19 @@ func (i *importer) documents(ctx context.Context) error {
 			i.changed("account-preferences", strconv.FormatInt(owner, 10), rowHash(own)) {
 			if _, err := i.db.PatchPreferences(ctx, owner, own); err != nil {
 				return err
+			}
+		}
+		// Appearance has its own hash so mapping it leaves Studio's edits to the other preferences.
+		if legacy := preferences.Appearance; legacy != nil {
+			appearance := store.Appearance{Accent: legacy.Colour, ColourScheme: legacy.ColourScheme, Corners: legacy.Rounding,
+				Layout: legacy.Layout, Motion: legacy.Motion, Theme: legacy.Background}
+			if !appearance.Valid() {
+				i.mismatch("invalid appearance preference")
+			} else if !i.dry && appearance != (store.Appearance{}) &&
+				i.changed("account-appearance", strconv.FormatInt(owner, 10), rowHash(appearance)) {
+				if _, err := i.db.PatchPreferences(ctx, owner, store.Preferences{Appearance: &appearance}); err != nil {
+					return err
+				}
 			}
 		}
 		for _, view := range preferences.GalleryViews {
