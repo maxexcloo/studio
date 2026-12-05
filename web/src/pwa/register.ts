@@ -15,12 +15,16 @@ export function mayReload(now: number, last: number | undefined) {
   return last === undefined || now - last >= RELOAD_SPACING_MS;
 }
 
-function reloadForChunk(event: Event) {
+/**
+ * Call from the app's error boundary. A route chunk that a newer deploy removed fails to load as
+ * an AsyncRequireError; reloading picks up the new build. Returns whether the page reloads.
+ */
+export function reloadForChunk(error: Error) {
   const last = Number(sessionStorage.getItem(RELOADED_AT)) || undefined;
-  if (!mayReload(Date.now(), last)) return;
-  event.preventDefault();
+  if (error.name !== "AsyncRequireError" || !mayReload(Date.now(), last)) return false;
   sessionStorage.setItem(RELOADED_AT, String(Date.now()));
   location.reload();
+  return true;
 }
 
 async function clearAttention(registration: ServiceWorkerRegistration) {
@@ -39,8 +43,8 @@ export const workerRegistration = new Promise<ServiceWorkerRegistration | undefi
 });
 
 export async function registerServiceWorker() {
-  window.addEventListener("vite:preloadError", reloadForChunk);
-  if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return settle(undefined);
+  if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator))
+    return settle(undefined);
   // The first worker to take control is this build's own; any later one is a newer build.
   let controlled = navigator.serviceWorker.controller !== null;
   navigator.serviceWorker.addEventListener("controllerchange", () => {

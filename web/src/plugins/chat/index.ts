@@ -1,0 +1,70 @@
+// Chat's events keep the conversation list, open threads and streaming replies current.
+import type { InfiniteData, QueryClient } from "@tanstack/react-query";
+
+import type { StudioPlugin } from "../define.ts";
+import {
+  chatKeys,
+  type Conversation,
+  type ConversationPage,
+  type Drafts,
+  type Thread,
+} from "./queries.ts";
+
+type List = InfiniteData<ConversationPage, string | undefined>;
+
+/** Drops a conversation from every loaded page, and puts it first when it changed. */
+function relist(client: QueryClient, id: string, changed?: Conversation) {
+  client.setQueryData<List>(chatKeys.conversations, (list) => {
+    if (!list) return list;
+    const pages = list.pages.map((page) => ({
+      ...page,
+      items: (page.items ?? []).filter((each) => each.id !== id),
+    }));
+    if (changed && pages[0])
+      pages[0] = { ...pages[0], items: [changed, ...(pages[0].items ?? [])] };
+    return { ...list, pages };
+  });
+}
+
+function setDraft(client: QueryClient, id: string, draft?: Drafts[string]) {
+  client.setQueryData<Drafts>(chatKeys.drafts, (drafts = {}) => {
+    const { [id]: _, ...rest } = drafts;
+    return draft ? { ...rest, [id]: draft } : rest;
+  });
+}
+
+export default {
+  events: {
+    "chat.conversation.changed": (conversation, client) => {
+      relist(client, conversation.id, conversation);
+      client.setQueryData<Thread>(
+        chatKeys.conversation(conversation.id),
+        (thread) => thread && { ...thread, conversation },
+      );
+    },
+    "chat.conversation.deleted": ({ id }, client) => {
+      relist(client, id);
+      setDraft(client, id);
+      client.removeQueries({ queryKey: chatKeys.conversation(id) });
+    },
+    "chat.delta": ({ conversationId, text, turn }, client) => {
+      const drafts = client.getQueryData<Drafts>(chatKeys.drafts);
+      const previous = drafts?.[conversationId];
+      const before = previous?.turn === turn ? previous.text : "";
+      setDraft(client, conversationId, { text: before + text, turn });
+    },
+    "chat.message": ({ conversationId, message }, client) => {
+      // The saved message replaces the text streamed for it.
+      if (message.role === "assistant") setDraft(client, conversationId);
+      client.setQueryData<Thread>(chatKeys.conversation(conversationId), (thread) => {
+        if (!thread || thread.messages?.some((each) => each.id === message.id)) return thread;
+        return { ...thread, messages: [...(thread.messages ?? []), message] };
+      });
+    },
+    "chat.turn": ({ conversationId, status }, client) => {
+      if (status !== "running") setDraft(client, conversationId);
+    },
+  },
+  id: "chat",
+  title: "Chat",
+} satisfies StudioPlugin;
