@@ -2,10 +2,47 @@ amends "package://github.com/jdx/hk/releases/download/v2.15.0/hk@2.15.0#/Config.
 
 import "package://github.com/jdx/hk/releases/download/v2.15.0/hk@2.15.0#/Builtins.pkl"
 
+// Mise formats its own configuration.
+local unformatted = List("**/package-lock.json", ".mise.toml")
+
+// Fails when the formatter would change a file's staged content.
+local function staged(formatter: String): String = """
+  status=0
+  for file in {{files}}; do
+    staged="$(git show ":$file")"
+    if [ "$(printf '%s\\n' "$staged" | \(formatter))" != "$staged" ]; then
+      echo "$file needs formatting"
+      status=1
+    fi
+  done
+  exit $status
+  """
+
 steps {
   ["gofmt"] = Builtins.go_fmt
   ["oxfmt"] = (Builtins.oxfmt) {
-    // Mise formats its own configuration.
-    exclude = List("**/package-lock.json", ".mise.toml")
+    exclude = unformatted
+  }
+}
+
+hooks {
+  // Git stashes are shared by every worktree, so pre-commit checks the staged content in place
+  // rather than stashing unstaged changes and fixing files.
+  ["pre-commit"] {
+    fix = false
+    stash = "none"
+    steps {
+      ["gofmt"] = new Step {
+        glob = "**/*.go"
+        check = staged("gofmt -s")
+      }
+      ["oxfmt"] = (Builtins.oxfmt) {
+        exclude = unformatted
+        check = staged("oxfmt --stdin-filepath \"$file\"")
+        check_diff = null
+        check_list_files = null
+        fix = null
+      }
+    }
   }
 }
