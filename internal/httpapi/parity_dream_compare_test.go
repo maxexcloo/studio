@@ -16,25 +16,17 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/compare"
 	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 func TestCompareRunVoteAndReuse(t *testing.T) {
 	fakeFFmpeg(t)
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/v1/images/generations":
-			dreamImage(w)
-		case "/v1/embeddings":
-			dreamEmbeddings(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
+	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"compare": compare.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"compare": {Enabled: true},
-		"taste":   {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
+		"taste":   {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}},
 	})
 	me := readJSON[struct {
 		ID             int64
@@ -45,9 +37,9 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	}
 	url := "/api/plugins/compare/comparisons"
 	events := stream(t, f, "")
-	input := `{"title":"Coral Study","prompt":"a coral garden","variants":[
-		{"kind":"image","model":"fixture-image-a","settings":{"seed":7}},
-		{"kind":"image","model":"fixture-image-b","settings":{"seed":8}}]}`
+	input := fmt.Sprintf(`{"title":"Coral Study","prompt":"a coral garden","variants":[
+		{"kind":"image","model":%[1]q,"settings":{"seed":7}},
+		{"kind":"image","model":%[1]q,"settings":{"seed":8}}]}`, radiancefake.ImageModel)
 	type submitted struct {
 		ID     int64
 		JobIDs []int64
@@ -94,7 +86,7 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	if len(template.Variants) != 2 || string(template.Variants[0].Settings["seed"]) != "7" {
 		t.Fatalf("comparison template lost generation options: %+v", template)
 	}
-	appendInput := `{"variants":[{"label":"Detail","kind":"image","model":"fixture-image-a","settings":{"seed":9}}]}`
+	appendInput := fmt.Sprintf(`{"variants":[{"label":"Detail","kind":"image","model":%q,"settings":{"seed":9}}]}`, radiancefake.ImageModel)
 	appended := readJSON[submitted](t, request(t, f, "POST", path+"/variants", appendInput, nil, 202))
 	if appended.ID != started.ID || len(appended.JobIDs) != 1 {
 		t.Fatalf("variant did not join the comparison: %+v", appended)
@@ -119,26 +111,22 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 func TestDreamUsesCloudJobs(t *testing.T) {
 	fakeFFmpeg(t)
 	t.Setenv("STUDIO_TEST_DREAM_CLOUD", "fixture")
+	radiance := httptest.NewServer(radiancefake.New())
+	defer radiance.Close()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/v1/images/generations":
-			var args struct{ Model, Prompt string }
-			if json.NewDecoder(r.Body).Decode(&args) != nil || args.Model != "grok-imagine-image" || args.Prompt == "" || r.Header.Get("Authorization") != "Bearer fixture" {
-				http.Error(w, "bad gateway request", http.StatusBadRequest)
-				return
-			}
-			fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, png)
-		case "/v1/embeddings":
-			dreamEmbeddings(w, r)
-		default:
-			http.NotFound(w, r)
+		var args struct{ Model, Prompt string }
+		if r.URL.Path != "/v1/images/generations" || json.NewDecoder(r.Body).Decode(&args) != nil ||
+			args.Model != "grok-imagine-image" || args.Prompt == "" || r.Header.Get("Authorization") != "Bearer fixture" {
+			http.Error(w, "bad gateway request", http.StatusBadRequest)
+			return
 		}
+		fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, png)
 	}))
 	defer upstream.Close()
-	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+	f := pluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"cloud": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD", "daily-limit": 1}},
 		"dream": {Enabled: true, Settings: map[string]any{"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 2}},
-		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
+		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}},
 	})
 	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
@@ -153,28 +141,12 @@ func TestDreamUsesCloudJobs(t *testing.T) {
 
 func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	fakeFFmpeg(t)
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/v1/models":
-			dreamModels(w)
-		case "/v1/images/generations":
-			var args struct{ Prompt string }
-			if json.NewDecoder(r.Body).Decode(&args) != nil || !strings.Contains(args.Prompt, "a moonlit reef") {
-				http.Error(w, "project brief missing", 400)
-				return
-			}
-			dreamImage(w)
-		case "/v1/embeddings":
-			dreamEmbeddings(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
+	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"compare": compare.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"compare": {Enabled: true},
-		"dream":   {Enabled: true, Settings: map[string]any{"image-models": []string{"fixture-image-a"}, "image-daily-limit": 2}},
-		"taste":   {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
+		"dream":   {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}, "image-daily-limit": 2}},
+		"taste":   {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}},
 	})
 	type inboxItem struct {
 		ID        int64
@@ -206,7 +178,7 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
 	items := dreamCards(t, f)
-	if len(items) != 1 || !strings.Contains(items[0].Reason, "Reef") {
+	if len(items) != 1 || !strings.Contains(items[0].Reason, "Reef") || !strings.Contains(items[0].Prompt, "a moonlit reef") {
 		t.Fatalf("Dream did not schedule project work: %+v", items)
 	}
 	card := fmt.Sprintf("%s/cards/%d", dreamAPI, items[0].ID)
