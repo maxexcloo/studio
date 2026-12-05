@@ -29,6 +29,7 @@ export function PromptBar({
   mode,
   onChange,
   onClear,
+  onLayout,
   onSubmit,
   placeholder,
   tools,
@@ -60,6 +61,7 @@ export function PromptBar({
   return (
     <KeyboardStickyView
       offset={{ opened: below }}
+      onLayout={onLayout}
       style={[styles.dock, { paddingBottom: below + 8 }]}
     >
       {(accessory || mode) && (
