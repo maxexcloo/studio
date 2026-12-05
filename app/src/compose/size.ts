@@ -16,6 +16,19 @@ export function sizeOf(aspect: string, edge: number) {
   return r >= 1 ? `${edge}x${round(edge / r)}` : `${round(edge * r)}x${edge}`;
 }
 
+/**
+ * "1024x1536" from "1024 x 1536", "1024×1536" or "1024*1536", rounded to Radiance's multiples of 64;
+ * undefined when it isn't a width and a height.
+ */
+export function customSize(text: string) {
+  const match = /^\s*(\d{2,5})\s*[x×*]\s*(\d{2,5})\s*$/i.exec(text);
+  if (!match) return undefined;
+  const [width, height] = [Number(match[1]), Number(match[2])].map((each) =>
+    Math.max(64, round(each)),
+  );
+  return `${width}x${height}`;
+}
+
 export function parseSize(size: string | undefined) {
   const [w, h] = (size ?? "").split("x").map(Number);
   return w && h ? { height: h, width: w } : undefined;
