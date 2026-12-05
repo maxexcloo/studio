@@ -1,7 +1,7 @@
 // The composer's server data besides its models (data/models.ts): what the account may use, LoRAs,
 // reference images, recent prompts and the run estimate. Account events refresh each list;
 // nothing refetches on a timer.
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, queries, useStudioEvent } from "studio-web";
 import { libraryQueries } from "studio-web/library";
 import type { JSONValue } from "studio-web/types";
@@ -56,17 +56,32 @@ export function useReferences() {
   );
 }
 
+/** Recent prompts, pinned first, with pin, forget and clear; prompt events refresh the list. */
 export function usePrompts() {
   const client = useQueryClient();
   const refresh = () => void client.invalidateQueries({ queryKey: keys.prompts });
   useStudioEvent("prompt.changed", refresh);
   useStudioEvent("prompt.removed", refresh);
-  return (
+  const list =
     useQuery({
       queryFn: ({ signal }) => api.request("GET /api/prompts", { signal }),
       queryKey: keys.prompts,
-    }).data ?? []
-  );
+    }).data ?? [];
+  const pin = useMutation({
+    mutationFn: ({ id, pinned }: { id: number; pinned: boolean }) =>
+      api.request("PATCH /api/prompts/{id}", { body: { pinned }, params: { id: String(id) } }),
+    onSettled: refresh,
+  });
+  const forget = useMutation({
+    mutationFn: (id: number) =>
+      api.request("DELETE /api/prompts/{id}", { params: { id: String(id) } }),
+    onSettled: refresh,
+  });
+  const clear = useMutation({
+    mutationFn: () => api.request("DELETE /api/prompts"),
+    onSettled: refresh,
+  });
+  return { clear, forget, list, pin };
 }
 
 /** A job as `POST /api/jobs` takes it; cloud models run as `cloud.image` or `cloud.video`. */

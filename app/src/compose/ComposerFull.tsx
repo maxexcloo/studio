@@ -1,7 +1,7 @@
 // The full composer, loaded after first paint: legacy's prompt dock with the AI wand and send, and
 // on demand its chips (model, references, LoRAs, size and count) and Options, which holds Compare,
 // Presets and the rest.
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, useMediaList, useSubmitJob } from "studio-web";
 import type { JSONValue } from "studio-web/types";
@@ -31,7 +31,6 @@ import { notify, tap } from "@/ui/feedback";
 import { Menu } from "@/ui/Menu";
 import { OptionsForm } from "@/ui/OptionsForm";
 import { PromptBar } from "@/ui/PromptBar";
-import type { Action } from "@/ui/types";
 
 import { useAssistant } from "./assistant";
 import { countActions, countLabel, modelActions, sizeActions, sizeChipLabel } from "./chips";
@@ -46,6 +45,7 @@ import {
 } from "./ideas";
 import { loraActions } from "./loras";
 import { composerSections } from "./options";
+import { recentMenu } from "./recent";
 import { referenceActions, referenceLabel } from "./referenceChip";
 import { uploadFiles } from "./upload";
 
@@ -67,11 +67,6 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
   const ideas = useSuggestions();
   const tools = [...assistant.tools, ...ideaTools];
   const submit = useSubmitJob();
-  const client = useQueryClient();
-  const clearRecent = useMutation({
-    mutationFn: () => api.request("DELETE /api/prompts"),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ["compose", "prompts"] }),
-  });
   // A comparison's jobs arrive in the feed through their job events.
   const compare = useMutation({
     mutationFn: (body: NonNullable<ReturnType<typeof comparison>>) =>
@@ -177,29 +172,11 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
     </>
   );
 
-  const recent: Action[] = [
-    ...prompts.slice(0, 12).map((record): Action => ({
-      key: `recent-${record.id}`,
-      onPress: () => setPrompt(record.prompt),
-      title: record.prompt,
-    })),
-    ...(prompts.length
-      ? [
-          {
-            destructive: true,
-            icon: "trash" as const,
-            key: "clear",
-            onPress: () => clearRecent.mutate(),
-            title: "Clear Recent",
-          },
-        ]
-      : []),
-  ];
   const runs = bodies.length * n;
   return (
     <PromptBar
       accessory={chips}
-      history={recent.length ? { actions: recent, icon: "history", label: "Recent" } : undefined}
+      history={recentMenu(prompts)}
       mode={{
         label: "Type",
         onChange: (kind) => setKind(kind as typeof state.kind),
