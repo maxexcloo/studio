@@ -9,18 +9,23 @@ import {
   type Settings,
   valueOf,
 } from "@/state/compose";
+import type { LastChange } from "@/state/undo";
 import type { Field, FormSection } from "@/ui/types";
 
+import { changeFields } from "./changes";
 import { compareFields } from "./compare";
 import { sizeLabel } from "./size";
 
 type Context = {
   askText: string;
+  /** Whether the assistant is working on a request. */
+  busy: boolean;
   /** Whether the Compare plugin runs comparisons along any axis, not only models. */
   comparisons: boolean;
   /** Applies a plain-words change through the assistant; absent when it is off. */
   change?: (text: string) => void;
   estimate?: string;
+  last: LastChange | null;
   profile: Profile;
   profiles: Profile[];
   savePreset?: () => void;
@@ -73,9 +78,11 @@ const choice = (
 export function composerSections(context: Context): FormSection[] {
   const {
     askText,
+    busy,
     change,
     comparisons,
     estimate,
+    last,
     profile,
     profiles,
     savePreset,
@@ -188,41 +195,10 @@ export function composerSections(context: Context): FormSection[] {
     });
   add({ fields: presets, id: "presets", title: "Presets" });
 
-  const changes: Field[] = [];
-  if (change)
-    changes.push(
-      {
-        id: "ask",
-        kind: "text",
-        label: "Ask for a Change",
-        onChange: setAskText,
-        placeholder: "e.g. sharper, lock the seed",
-        value: askText,
-      },
-      {
-        action: {
-          icon: "ai",
-          key: "apply",
-          onPress: () => {
-            if (askText.trim()) change(askText.trim());
-            setAskText("");
-          },
-          title: "Apply Change",
-        },
-        id: "apply",
-        kind: "button",
-      },
-    );
-  changes.push({
-    action: {
-      icon: "retry",
-      key: "reset",
-      onPress: resetSettings,
-      title: "Reset to Model Defaults",
-    },
-    id: "reset",
-    kind: "button",
+  add({
+    fields: changeFields({ askText, busy, change, last, setAskText }),
+    id: "changes",
+    title: "Changes",
   });
-  add({ fields: changes, id: "changes", title: "Changes" });
   return sections;
 }

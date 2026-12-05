@@ -27,6 +27,7 @@ import {
   valueOf,
 } from "@/state/compose";
 import { referenceSlots } from "@/state/references";
+import { useLastChange } from "@/state/undo";
 import { notify, tap } from "@/ui/feedback";
 import { Menu } from "@/ui/Menu";
 import { OptionsForm } from "@/ui/OptionsForm";
@@ -73,6 +74,7 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
       api.request("POST /api/plugins/compare/comparisons", { body }),
   });
   const [askText, setAskText] = useState("");
+  const last = useLastChange();
   const bodies = jobBodies(state, profiles);
   const estimate = useEstimate(bodies[0]);
   const blocker = useBlocker(bodies[0]);
@@ -151,9 +153,11 @@ export default function ComposerFull({ onSubmitted }: { onSubmitted?: () => void
         label="Options"
         sections={composerSections({
           askText,
+          busy: assistant.busy,
           comparisons: access.compare,
           change: access.assistant ? assistant.change : undefined,
           estimate,
+          last,
           profile,
           profiles,
           savePreset: access.library

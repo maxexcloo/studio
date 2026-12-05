@@ -59,6 +59,9 @@ const store = createStore<Compose>({
 });
 
 export const useCompose = store.useValue;
+/** The whole composer, to put back with `restoreCompose`, such as for Undo. */
+export const snapshotCompose = store.get;
+export const restoreCompose = store.set;
 const update = (change: Partial<Compose>) => store.set({ ...store.get(), ...change });
 
 /** Sets fields; `undefined` returns a field to the model's default. */

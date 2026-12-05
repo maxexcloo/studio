@@ -7,8 +7,11 @@ import type { StudioRequest } from "studio-web/types";
 import { useAccess, useLoras } from "@/data/compose";
 import { type Profile, useChatModel } from "@/data/models";
 import { type Compose, setLoras, setPrompt, setSettings } from "@/state/compose";
+import { changeWithUndo } from "@/state/undo";
 import { notify } from "@/ui/feedback";
 import type { Action } from "@/ui/types";
+
+import { describePatch } from "./changes";
 
 type Input = StudioRequest<"POST /api/plugins/chat/assistant">;
 
@@ -89,10 +92,15 @@ export function useAssistant(state: Compose, profile: Profile | undefined) {
       { action: "ask-change", change: text, prompt, settings: state.settings as Input["settings"] },
       {
         onSuccess: (draft) => {
-          const { prompt: written, ...fields } = draft.patch ?? {};
-          if (typeof written === "string") setPrompt(written);
-          setSettings(fields);
-          if (draft.ignored?.length) notify(`Not changed: ${draft.ignored.join(", ")}`, "warning");
+          const patch = draft.patch ?? {};
+          const { prompt: written, ...fields } = patch;
+          const ignored = draft.ignored?.length
+            ? ` · Not changed: ${draft.ignored.join(", ")}`
+            : "";
+          changeWithUndo(`${describePatch(patch)}${ignored}`, () => {
+            if (typeof written === "string") setPrompt(written);
+            setSettings(fields);
+          });
         },
       },
     );
