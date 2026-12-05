@@ -138,6 +138,10 @@ export const idFromName = (name: string) =>
     .replace(/[\s_]+/g, "-")
     .replace(/-+/g, "-");
 
+/** The ID of a new record nobody reads by ID, such as a person: its name's, made unique. */
+export const autoId = (name: string) =>
+  `${idFromName(name) || "record"}-${Date.now().toString(36)}`;
+
 /** `id`, or the first `id-copy`, `id-copy-2`… that `taken` doesn't hold. */
 export function copyId(id: string, taken: Set<string>) {
   let copied = `${id}-copy`;

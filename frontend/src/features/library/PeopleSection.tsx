@@ -45,10 +45,17 @@ function PersonFields({ data, onChange }: FieldsProps) {
 }
 
 /** Suggest Name once the person has an image and the account has the vision assistant. */
-function PersonName({ data, onName }: { data: Data; onName: (name: string) => void }) {
+function PersonName({
+  data,
+  ...props
+}: {
+  data: Data;
+  name: string;
+  onName: (name: string) => void;
+}) {
   const { assistant } = useLibraryAccess();
   const images = personImages(data);
-  return assistant && images.length > 0 ? <NameIdeas images={images} onName={onName} /> : null;
+  return assistant && images.length > 0 ? <NameIdeas images={images} {...props} /> : null;
 }
 
 const spec: KindSpec = {
