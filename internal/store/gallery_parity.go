@@ -1,9 +1,13 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 )
@@ -29,28 +33,161 @@ func markMedia(ctx context.Context, db interface {
 		marks.Favourite, marks.Viewed, time.Now().UnixMilli(), marks.Review, marks.ReviewNote, account, id))
 }
 
-type GalleryDay struct {
-	Day   string `json:"day"`
-	Items int    `json:"items"`
+type GalleryPeriod struct {
+	// Period is a day (2006-01-02), month (2006-01) or year (2006) in the reader's time zone, or undated.
+	Period string `json:"period"`
+	Items  int    `json:"items"`
 }
 
-func (s *Store) Timeline(ctx context.Context, account int64, filter GalleryFilter) ([]GalleryDay, error) {
+var periodLengths = map[string]int{"day": 10, "month": 7, "year": 4}
+
+// ValidPeriod reports whether period groups the timeline.
+func ValidPeriod(period string) bool { return periodLengths[period] != 0 }
+
+// Timeline counts the items a filter keeps per period, in the gallery's date order, undated last.
+// SQLite groups by local date: the zone's offsets over the items' span become one CASE.
+func (s *Store) Timeline(ctx context.Context, account int64, filter GalleryFilter, zone *time.Location, period string) ([]GalleryPeriod, error) {
 	where, args := galleryWhere(account, filter)
-	rows, err := s.read.QueryContext(ctx, `SELECT date(created_at/1000,'unixepoch'),count(*) FROM media WHERE `+
-		strings.Join(where, " AND ")+` GROUP BY 1 ORDER BY 1 DESC LIMIT 1024`, args...)
+	clause := strings.Join(where, " AND ")
+	var first, last sql.NullInt64
+	if err := s.read.QueryRowContext(ctx, "SELECT min(created_at), max(created_at) FROM media WHERE created_at > 0 AND "+clause, args...).
+		Scan(&first, &last); err != nil {
+		return nil, err
+	}
+	offset := "0"
+	if first.Valid {
+		var changes string
+		for at := time.UnixMilli(first.Int64).In(zone); ; {
+			_, seconds := at.Zone()
+			_, end := at.ZoneBounds()
+			if end.IsZero() || end.UnixMilli() > last.Int64 {
+				offset = fmt.Sprint(seconds * 1000)
+				if changes != "" {
+					offset = "CASE" + changes + " ELSE " + offset + " END"
+				}
+				break
+			}
+			changes += fmt.Sprintf(" WHEN created_at < %d THEN %d", end.UnixMilli(), seconds*1000)
+			at = end
+		}
+	}
+	direction := "DESC"
+	if filter.Sort == "oldest" {
+		direction = "ASC"
+	}
+	rows, err := s.read.QueryContext(ctx, fmt.Sprintf(`SELECT CASE WHEN created_at <= 0 THEN 'undated'
+		ELSE substr(date((created_at + %s) / 1000, 'unixepoch'), 1, %d) END AS period, count(*) FROM media WHERE %s
+		GROUP BY 1 ORDER BY period = 'undated', period %s`, offset, periodLengths[period], clause, direction), args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := []GalleryDay{}
+	out := []GalleryPeriod{}
 	for rows.Next() {
-		var day GalleryDay
-		if err := rows.Scan(&day.Day, &day.Items); err != nil {
+		var p GalleryPeriod
+		if err := rows.Scan(&p.Period, &p.Items); err != nil {
 			return nil, err
 		}
-		out = append(out, day)
+		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+type FacetValue struct {
+	Value string `json:"value"`
+	Count int    `json:"count"`
+}
+
+// GalleryFacets lists what the filters can choose among the items a filter keeps, with counts.
+type GalleryFacets struct {
+	Models  []FacetValue `json:"models"`
+	LoRAs   []FacetValue `json:"loras"`
+	Tags    []FacetValue `json:"tags"`
+	Sizes   []FacetValue `json:"sizes"`
+	Aspects []FacetValue `json:"aspects"`
+	Origins []FacetValue `json:"origins"`
+}
+
+func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter) (GalleryFacets, error) {
+	where, args := galleryWhere(account, filter)
+	kept := "WITH kept AS (SELECT id, model, width, height, origin FROM media WHERE " + strings.Join(where, " AND ") + ") "
+	sizes := "CASE WHEN width <= 0 OR height <= 0 THEN ''"
+	for _, band := range GallerySizes {
+		sizes += fmt.Sprintf(" WHEN max(width, height) BETWEEN %d AND %d THEN '%s'", band.Min, band.Max, band.ID)
+	}
+	aspects := "CASE WHEN width <= 0 OR height <= 0 THEN ''"
+	for _, id := range slices.Sorted(maps.Keys(GalleryAspects)) {
+		aspects += " WHEN " + GalleryAspects[id] + " THEN '" + id + "'"
+	}
+	out := GalleryFacets{Models: []FacetValue{}, LoRAs: []FacetValue{}, Tags: []FacetValue{}, Sizes: []FacetValue{}, Aspects: []FacetValue{}, Origins: []FacetValue{}}
+	counts := map[*[]FacetValue]map[string]int{&out.Models: {}, &out.Sizes: {}, &out.Aspects: {}, &out.Origins: {}}
+	scan := func(tx *sql.Tx, query string, row func(*sql.Rows) error) error {
+		rows, err := tx.QueryContext(ctx, kept+query, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			if err := row(rows); err != nil {
+				return err
+			}
+		}
+		return rows.Err()
+	}
+	listed := func(target *[]FacetValue) func(*sql.Rows) error {
+		return func(rows *sql.Rows) error {
+			var v FacetValue
+			err := rows.Scan(&v.Value, &v.Count)
+			*target = append(*target, v)
+			return err
+		}
+	}
+	err := s.Read(ctx, func(tx *sql.Tx) error {
+		// One scan groups the plain columns; LoRAs and tags join their indexed tables.
+		if err := scan(tx, "SELECT model, "+sizes+" END, "+aspects+" END, CASE origin WHEN '' THEN 'other' ELSE origin END, count(*) FROM kept GROUP BY 1, 2, 3, 4",
+			func(rows *sql.Rows) error {
+				var model, size, aspect, origin string
+				var n int
+				if err := rows.Scan(&model, &size, &aspect, &origin, &n); err != nil {
+					return err
+				}
+				for target, value := range map[*[]FacetValue]string{&out.Models: model, &out.Sizes: size, &out.Aspects: aspect, &out.Origins: origin} {
+					if value != "" {
+						counts[target][value] += n
+					}
+				}
+				return nil
+			}); err != nil {
+			return err
+		}
+		if err := scan(tx, "SELECT l.name, count(*) FROM kept JOIN media_loras l ON l.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1", listed(&out.LoRAs)); err != nil {
+			return err
+		}
+		return scan(tx, "SELECT t.tag, count(*) FROM kept JOIN media_tags t ON t.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 200", listed(&out.Tags))
+	})
+	sizeOrder := func(id string) int {
+		return slices.IndexFunc(GallerySizes, func(band struct {
+			ID       string
+			Min, Max int
+		}) bool {
+			return band.ID == id
+		})
+	}
+	for target, values := range counts {
+		for value, n := range values {
+			*target = append(*target, FacetValue{value, n})
+		}
+		slices.SortFunc(*target, func(a, b FacetValue) int {
+			switch target {
+			case &out.Models:
+				return cmp.Or(cmp.Compare(b.Count, a.Count), cmp.Compare(a.Value, b.Value))
+			case &out.Sizes:
+				return cmp.Compare(sizeOrder(a.Value), sizeOrder(b.Value))
+			}
+			return cmp.Compare(a.Value, b.Value)
+		})
+	}
+	return out, err
 }
 
 type Collection struct {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -34,9 +35,13 @@ type Media struct {
 	CreatedAt  int64           `json:"createdAt"`
 	// Bytes is what the original and its thumbnail take, set as media is stored.
 	Bytes int64 `json:"-"`
+	// Origin is chat, dream or empty for anything else.
+	Origin  string   `json:"origin"`
+	Caption string   `json:"caption"`
+	Tags    []string `json:"tags"`
 }
 
-const mediaColumns = "id, account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, deleted_at, title, notes, verdict, hidden, source, favourite, viewed_at, review, review_note"
+const mediaColumns = "id, account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, deleted_at, title, notes, verdict, hidden, source, favourite, viewed_at, review, review_note, origin, caption, tags"
 
 type scanner interface {
 	Scan(...any) error
@@ -44,25 +49,33 @@ type scanner interface {
 
 func scanMedia(row scanner) (Media, error) {
 	var m Media
-	var params string
+	var params, tags string
 	err := row.Scan(&m.ID, &m.AccountID, &m.Kind, &m.Path, &m.Width, &m.Height, &m.Duration,
-		&m.MIME, &m.Prompt, &m.Model, &params, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.Source, &m.Favourite, &m.ViewedAt, &m.Review, &m.ReviewNote)
+		&m.MIME, &m.Prompt, &m.Model, &params, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.Source, &m.Favourite, &m.ViewedAt, &m.Review, &m.ReviewNote,
+		&m.Origin, &m.Caption, &tags)
 	m.Params = json.RawMessage(params)
+	if err == nil {
+		err = json.Unmarshal([]byte(tags), &m.Tags)
+	}
 	return m, err
 }
 
 func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 	m.CreatedAt = time.Now().UnixMilli()
+	if m.Origin == "" && strings.HasPrefix(m.SetID, "dream:") {
+		m.Origin = "dream"
+	}
+	m.Tags = []string{}
 	columns, values := "", ""
 	args := []any{m.AccountID, m.Kind, m.Path, m.Width, m.Height, m.Duration, m.MIME, m.Prompt, m.Model,
-		string(m.Params), m.ParentID, m.SetID, m.CreatedAt, m.Title, m.Notes, m.Hidden, m.Bytes}
+		string(m.Params), m.ParentID, m.SetID, m.CreatedAt, m.Title, m.Notes, m.Hidden, m.Bytes, m.Origin}
 	// An unnamed source takes the column default.
 	if m.Source != "" {
 		columns, values, args = ", source", ", ?", append(args, m.Source)
 	}
 	return tx.QueryRowContext(ctx, `
-		INSERT INTO media (account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, title, notes, hidden, bytes`+columns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0)`+values+`) RETURNING id, verdict, review, source`,
+		INSERT INTO media (account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, title, notes, hidden, bytes, origin`+columns+`)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), ?`+values+`) RETURNING id, verdict, review, source`,
 		args...).Scan(&m.ID, &m.Verdict, &m.Review, &m.Source)
 }
 

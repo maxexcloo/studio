@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"crypto/rand"
 	"database/sql"
 	"errors"
@@ -36,7 +37,26 @@ func galleryOwner(w http.ResponseWriter, r *http.Request, session auth.Session) 
 }
 
 func (a API) timeline(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	filter, err := parseGallery(r.URL.Query())
+	query := r.URL.Query()
+	filter, err := a.parseGallery(query)
+	zone, zoneErr := time.LoadLocation(cmp.Or(query.Get("timeZone"), "UTC"))
+	period := cmp.Or(query.Get("period"), "day")
+	if err != nil || zoneErr != nil || !store.ValidPeriod(period) || !store.ChronologicalSort(filter.Sort) {
+		problem(w, 400, "Choose a gallery filter sorted by date, a time zone and a day, month or year period")
+		return
+	}
+	owner, ok := galleryOwner(w, r, session)
+	if !ok {
+		return
+	}
+	buckets, err := a.DB.Timeline(r.Context(), owner, filter, zone, period)
+	if lookup(w, err) {
+		send(w, 200, buckets)
+	}
+}
+
+func (a API) facets(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	filter, err := a.parseGallery(r.URL.Query())
 	if err != nil {
 		problem(w, 400, "Invalid gallery filter")
 		return
@@ -45,9 +65,38 @@ func (a API) timeline(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	if !ok {
 		return
 	}
-	buckets, err := a.DB.Timeline(r.Context(), owner, filter)
+	facets, err := a.DB.Facets(r.Context(), owner, filter)
 	if lookup(w, err) {
-		send(w, 200, buckets)
+		send(w, 200, facets)
+	}
+}
+
+// descriptions reports or starts the administrator's pass over gallery captions and vectors.
+func (a API) descriptions(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	if session.Account.Role != store.Administrator {
+		problem(w, 403, "Administrator access required")
+		return
+	}
+	if a.Gallery == nil {
+		problem(w, 409, "Gallery descriptions need a vision or embedding model")
+		return
+	}
+	if r.Method == http.MethodPost {
+		var form struct{ Scope string }
+		if !decode(w, r, &form) {
+			return
+		}
+		if form.Scope != "missing" && form.Scope != "outdated" && form.Scope != "all" {
+			problem(w, 400, "Choose a missing, outdated or all pass")
+			return
+		}
+		if err := a.Gallery.Redo(r.Context(), form.Scope); !lookup(w, err) {
+			return
+		}
+	}
+	status, err := a.Gallery.Status(r.Context())
+	if lookup(w, err) {
+		send(w, 200, status)
 	}
 }
 

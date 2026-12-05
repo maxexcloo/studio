@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/legacy"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -28,6 +29,7 @@ type API struct {
 	DB        *store.Store
 	Events    *events.Hub
 	Media     *media.Files
+	Gallery   *gallery.Service
 	Queue     *queue.Queue
 	Radiance  *radiance.Client
 	PublicURL string

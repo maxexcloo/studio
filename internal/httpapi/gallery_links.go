@@ -37,7 +37,7 @@ func (a API) views(w http.ResponseWriter, r *http.Request, session auth.Session)
 			return
 		}
 		form.Name = strings.TrimSpace(form.Name)
-		if form.Name == "" || len(form.Name) > 80 || !filterValid(form.Filters) {
+		if form.Name == "" || len(form.Name) > 80 || !a.filterValid(form.Filters) {
 			problem(w, http.StatusBadRequest, "Provide a view name and valid filters")
 			return
 		}
@@ -57,7 +57,10 @@ func (a API) views(w http.ResponseWriter, r *http.Request, session auth.Session)
 			return
 		}
 		view := store.View{ID: id, Name: form.Name, Filters: raw}
-		if lookup(w, a.DB.PutView(r.Context(), owner, view)) {
+		if err := a.DB.PutView(r.Context(), owner, view); lookup(w, err) {
+			if view.Count, err = a.DB.CountGallery(r.Context(), owner, form.Filters); !lookup(w, err) {
+				return
+			}
 			a.Events.Publish(owner, "gallery.view.saved", view)
 			send(w, status, view)
 		}

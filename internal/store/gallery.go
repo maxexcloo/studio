@@ -1,8 +1,14 @@
 package store
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"math"
 	"strings"
 	"time"
 )
@@ -15,42 +21,172 @@ type GalleryFilter struct {
 	Collection string   `json:"collection,omitempty"`
 	Kind       string   `json:"kind,omitempty"`
 	Models     []string `json:"models,omitempty"`
-	Verdict    string   `json:"verdict,omitempty"`
-	From       *int64   `json:"from,omitempty"`
-	Until      *int64   `json:"until,omitempty"`
-	Set        string   `json:"set,omitempty"`
-	Video      *bool    `json:"hasVideo,omitempty"`
-	Trash      bool     `json:"trash,omitempty"`
-	Search     string   `json:"q,omitempty"`
-	Sort       string   `json:"sort,omitempty"`
+	LoRAs      []string `json:"loras,omitempty"`
+	Tags       []string `json:"tags,omitempty"`
+	Sizes      []string `json:"sizes,omitempty"`
+	Aspects    []string `json:"aspects,omitempty"`
+	Origins    []string `json:"origins,omitempty"`
+	// Comparison is compared or standalone; it needs the Compare plugin's tables.
+	Comparison string `json:"comparison,omitempty"`
+	Originals  bool   `json:"originals,omitempty"`
+	Verdict    string `json:"verdict,omitempty"`
+	From       *int64 `json:"from,omitempty"`
+	Until      *int64 `json:"until,omitempty"`
+	Set        string `json:"set,omitempty"`
+	Video      *bool  `json:"hasVideo,omitempty"`
+	Trash      bool   `json:"trash,omitempty"`
+	Search     string `json:"q,omitempty"`
+	Sort       string `json:"sort,omitempty"`
+	// Seed orders the random and variety sorts.
+	Seed string `json:"seed,omitempty"`
+	// IDs keeps only these items, in this order, such as Similar's ranking.
+	IDs []int64 `json:"-"`
 }
 
+// GallerySizes are long-edge bands: each upper bound is inclusive.
+var GallerySizes = []struct {
+	ID       string
+	Min, Max int
+}{{"up-to-1k", 0, 1024}, {"1k-1.5k", 1025, 1536}, {"1.5k-2k", 1537, 2048}, {"over-2k", 2049, math.MaxInt32}}
+
+// GalleryAspects compare width with height; within 3% of 1:1 is square.
+var GalleryAspects = map[string]string{
+	"landscape": "width*100 > height*103",
+	"portrait":  "height*100 > width*103",
+	"square":    "width > 0 AND height > 0 AND width*100 <= height*103 AND height*100 <= width*103",
+}
+
+var galleryOrigins = map[string]string{"chat": "origin = 'chat'", "dream": "origin = 'dream'", "other": "origin = ''"}
+
+// ChronologicalSort reports whether the sort pages by time, which the timeline and keyset cursors need.
+func ChronologicalSort(sort string) bool { return sort == "" || sort == "newest" || sort == "oldest" }
+
+// GalleryPosition continues a page: by time and ID for chronological sorts, otherwise by offset.
 type GalleryPosition struct {
-	Time int64
-	ID   int64
+	Time   int64
+	ID     int64
+	Offset int
 }
 
 func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter, cursor *GalleryPosition, limit int) ([]Media, error) {
 	where, args := galleryWhere(account, filter)
-	add := func(clause string, values ...any) { where = append(where, clause); args = append(args, values...) }
+	clause := strings.Join(where, " AND ")
+	offset := 0
+	if cursor != nil {
+		offset = cursor.Offset
+	}
+	switch {
+	case len(filter.IDs) > 0:
+		ids, _ := json.Marshal(filter.IDs)
+		return s.galleryRows(ctx, "SELECT "+qualified("media")+" FROM media JOIN json_each(?) rank ON rank.value = media.id WHERE "+clause+
+			" ORDER BY rank.key LIMIT ? OFFSET ?", append(append([]any{string(ids)}, args...), limit, offset)...)
+	case filter.Sort == "liked" || filter.Sort == "disliked":
+		verdict := strings.TrimSuffix(filter.Sort, "d")
+		return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE "+clause+
+			" ORDER BY verdict = ? DESC, created_at DESC, id DESC LIMIT ? OFFSET ?", append(args, verdict, limit, offset)...)
+	case filter.Sort == "random":
+		a, b := shuffle(filter.Seed)
+		return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE "+clause+
+			" ORDER BY "+shuffled+", id LIMIT ? OFFSET ?", append(args, a, b, limit, offset)...)
+	case filter.Sort == "variety":
+		order, err := s.varietyOrder(ctx, account, filter, clause, args)
+		if err != nil || offset >= len(order) {
+			return []Media{}, err
+		}
+		filter.IDs, filter.Sort = order[offset:min(len(order), offset+limit)], ""
+		return s.Gallery(ctx, account, filter, nil, limit)
+	}
 	direction, comparison := " DESC", "<"
 	if filter.Sort == "oldest" {
 		direction, comparison = " ASC", ">"
 	}
-	if cursor != nil {
-		add("(created_at, id) "+comparison+" (?, ?)", cursor.Time, cursor.ID)
+	if cursor != nil && cursor.ID > 0 {
+		clause += " AND (created_at, id) " + comparison + " (?, ?)"
+		args = append(args, cursor.Time, cursor.ID)
 	}
-	args = append(args, limit)
-	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE "+strings.Join(where, " AND ")+
-		" ORDER BY created_at"+direction+", id"+direction+" LIMIT ?", args...)
+	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE "+clause+
+		" ORDER BY created_at"+direction+", id"+direction+" LIMIT ?", append(args, limit)...)
+}
+
+// shuffled permutes IDs by an affine map modulo a prime above 2^32, its multiplier and offset
+// drawn from the seed, so each seed gives a different order.
+const shuffled = "((id * ? + ?) % 4294967311)"
+
+func shuffle(seed string) (int64, int64) {
+	sum := sha256.Sum256([]byte(seed))
+	return 1 + int64(binary.BigEndian.Uint32(sum[:4]))%4294967310, int64(binary.BigEndian.Uint32(sum[4:8]))
+}
+
+// varietyOrder takes one member of each set at a time, then alternates lanes of origin, model
+// and 90-day age. Ordering the whole filtered gallery costs a window pass, so each seed's order
+// is kept (a few recent ones per Store) and pages slice it: a page reflects the gallery as it was
+// when the seed was first read, so new items wait for a new seed and removed ones drop out of
+// their page, leaving it short.
+func (s *Store) varietyOrder(ctx context.Context, account int64, filter GalleryFilter, clause string, args []any) ([]int64, error) {
+	key, _ := json.Marshal(struct {
+		Account int64
+		Filter  GalleryFilter
+	}{account, filter})
+	if order, ok := s.variety.get(string(key)); ok {
+		return order, nil
+	}
+	a, b := shuffle(filter.Seed)
+	rows, err := s.read.QueryContext(ctx, `WITH picked AS (
+			SELECT id, set_id, origin, model, created_at, `+shuffled+` AS shuffle FROM media WHERE `+clause+`
+		), deep AS (
+			SELECT *, row_number() OVER (PARTITION BY CASE set_id WHEN '' THEN 'item:' || id ELSE set_id END ORDER BY shuffle) AS depth FROM picked
+		), laned AS (
+			SELECT *, row_number() OVER (PARTITION BY depth, origin, model, created_at / 7776000000 ORDER BY shuffle) AS position,
+				min(shuffle) OVER (PARTITION BY origin, model, created_at / 7776000000) AS lane FROM deep
+		) SELECT id FROM laned ORDER BY depth, position, lane, id`, append([]any{a, b}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	order := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		order = append(order, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	s.variety.put(string(key), order)
+	return order, nil
+}
+
+func qualified(table string) string {
+	columns := strings.Split(mediaColumns, ", ")
+	for i, column := range columns {
+		columns[i] = table + "." + column
+	}
+	return strings.Join(columns, ", ")
 }
 
 func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
-	where := []string{"account_id = ?", "hidden = 0", "(deleted_at IS NOT NULL) = ?"}
+	where := []string{"media.account_id = ?", "hidden = 0", "(deleted_at IS NOT NULL) = ?"}
 	args := []any{account, filter.Trash}
 	add := func(clause string, values ...any) {
 		where = append(where, clause)
 		args = append(args, values...)
+	}
+	anyOf := func(values []string, clause func(string) string) {
+		if len(values) == 0 {
+			return
+		}
+		parts := make([]string, len(values))
+		for i, value := range values {
+			parts[i] = clause(value)
+		}
+		add("(" + strings.Join(parts, " OR ") + ")")
+	}
+	list := func(values []string) string {
+		raw, _ := json.Marshal(values)
+		args = append(args, string(raw))
+		return "SELECT value FROM json_each(?)"
 	}
 	if filter.Source != "" {
 		add("source=?", filter.Source)
@@ -71,10 +207,34 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		add("kind = ?", filter.Kind)
 	}
 	if len(filter.Models) > 0 {
-		add("model IN (?" + strings.Repeat(",?", len(filter.Models)-1) + ")")
-		for _, model := range filter.Models {
-			args = append(args, model)
+		where = append(where, "model IN ("+list(filter.Models)+")")
+	}
+	if len(filter.LoRAs) > 0 {
+		where = append(where, "EXISTS (SELECT 1 FROM media_loras l WHERE l.media_id = media.id AND l.name IN ("+list(filter.LoRAs)+"))")
+	}
+	if len(filter.Tags) > 0 {
+		where = append(where, "EXISTS (SELECT 1 FROM media_tags t WHERE t.media_id = media.id AND t.tag IN ("+list(filter.Tags)+"))")
+	}
+	anyOf(filter.Sizes, func(id string) string {
+		for _, band := range GallerySizes {
+			if band.ID == id {
+				return fmt.Sprintf("(width > 0 AND height > 0 AND max(width, height) BETWEEN %d AND %d)", band.Min, band.Max)
+			}
 		}
+		return "0"
+	})
+	anyOf(filter.Aspects, func(id string) string { return cmp.Or(GalleryAspects[id], "0") })
+	anyOf(filter.Origins, func(id string) string { return cmp.Or(galleryOrigins[id], "0") })
+	if filter.Comparison != "" {
+		in := "IN"
+		if filter.Comparison == "standalone" {
+			in = "NOT IN"
+		}
+		add(`media.id `+in+` (SELECT r.value FROM comparison_variants v JOIN jobs j ON j.id = v.job_id, json_each(j.result_ids) r
+			WHERE j.account_id = ?)`, account)
+	}
+	if filter.Originals {
+		add("parent_id IS NULL")
 	}
 	if filter.Verdict != "" {
 		add("verdict = ?", filter.Verdict)
@@ -98,10 +258,18 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		for i, word := range words {
 			words[i] = `"` + strings.ReplaceAll(word, `"`, `""`) + `"`
 		}
-		add("id IN (SELECT rowid FROM media_search WHERE media_search MATCH ?)", strings.Join(words, " AND "))
+		add("media.id IN (SELECT rowid FROM media_search WHERE media_search MATCH ?)", strings.Join(words, " AND "))
 	}
 
 	return where, args
+}
+
+// CountGallery counts the items a filter keeps.
+func (s *Store) CountGallery(ctx context.Context, account int64, filter GalleryFilter) (int, error) {
+	where, args := galleryWhere(account, filter)
+	var n int
+	err := s.read.QueryRowContext(ctx, "SELECT count(*) FROM media WHERE "+strings.Join(where, " AND "), args...).Scan(&n)
+	return n, err
 }
 
 func (s *Store) Versions(ctx context.Context, account, item int64) ([]Media, error) {
@@ -137,8 +305,8 @@ func (s *Store) galleryRows(ctx context.Context, query string, args ...any) ([]M
 }
 
 func (s *Store) EditMedia(ctx context.Context, account, id int64, title, notes *string) (Media, error) {
-	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET title = coalesce(?,title), notes = coalesce(?,notes)
-		WHERE account_id = ? AND id = ? RETURNING `+mediaColumns, title, notes, account, id))
+	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET title = coalesce(?1,title), title_auto = title_auto AND ?1 IS NULL, notes = coalesce(?2,notes)
+		WHERE account_id = ?3 AND id = ?4 RETURNING `+mediaColumns, title, notes, account, id))
 }
 
 // A nil verdict undoes the latest change for this item.
@@ -183,6 +351,7 @@ func setVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *str
 
 type GallerySet struct {
 	ID       string `json:"id"`
+	Name     string `json:"name"`
 	Members  int    `json:"members"`
 	HasVideo bool   `json:"hasVideo"`
 	Latest   int64  `json:"latest"`
@@ -190,11 +359,25 @@ type GallerySet struct {
 	Cover int64 `json:"cover,omitempty"`
 }
 
-func (s *Store) Sets(ctx context.Context, account int64, before string, limit int) ([]GallerySet, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT set_id,count(*),max(kind='video'),max(created_at),
-		(SELECT id FROM media AS cover WHERE cover.account_id=media.account_id AND cover.set_id=media.set_id
-			AND cover.hidden=0 AND cover.deleted_at IS NULL ORDER BY created_at DESC,id DESC LIMIT 1) FROM media
-		WHERE account_id=? AND hidden=0 AND deleted_at IS NULL AND set_id>? GROUP BY set_id ORDER BY set_id LIMIT ?`, account, before, limit)
+var setOrders = map[string]string{
+	"": "latest DESC", "newest": "latest DESC", "oldest": "latest ASC", "most": "members DESC, latest DESC",
+	"fewest": "members ASC, latest DESC", "name": "lower(name) ASC", "nameReverse": "lower(name) DESC",
+}
+
+// ValidSetSort reports whether sort orders sets.
+func ValidSetSort(sort string) bool {
+	_, ok := setOrders[sort]
+	return ok
+}
+
+// Sets groups the items a filter keeps by set, in filter.Sort's order.
+func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, offset, limit int) ([]GallerySet, error) {
+	where, args := galleryWhere(account, filter)
+	rows, err := s.read.QueryContext(ctx, `SELECT set_id, coalesce(nullif(max(title), ''), max(prompt)) AS name, count(*) AS members,
+		max(kind = 'video'), max(created_at) AS latest,
+		(SELECT id FROM media AS cover WHERE cover.account_id = media.account_id AND cover.set_id = media.set_id
+			AND cover.hidden = 0 AND cover.deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1) FROM media WHERE set_id <> '' AND `+strings.Join(where, " AND ")+`
+		GROUP BY set_id ORDER BY `+setOrders[filter.Sort]+`, set_id LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +385,7 @@ func (s *Store) Sets(ctx context.Context, account int64, before string, limit in
 	result := []GallerySet{}
 	for rows.Next() {
 		var set GallerySet
-		if err := rows.Scan(&set.ID, &set.Members, &set.HasVideo, &set.Latest, &set.Cover); err != nil {
+		if err := rows.Scan(&set.ID, &set.Name, &set.Members, &set.HasVideo, &set.Latest, &set.Cover); err != nil {
 			return nil, err
 		}
 		result = append(result, set)

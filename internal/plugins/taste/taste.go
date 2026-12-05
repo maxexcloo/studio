@@ -64,7 +64,6 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/explain", Handler: s.explain},
 			{Method: "GET", Path: "/discover", Handler: s.discover},
-			{Method: "GET", Path: "/similar/{id}", Handler: s.discover},
 			{Method: "POST", Path: "/refresh", Handler: s.refresh},
 			{Method: "POST", Path: "/prompts", Handler: s.prompts},
 			{Method: "POST", Path: "/rank", Handler: s.rank},

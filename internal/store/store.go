@@ -15,6 +15,7 @@ var migrations embed.FS
 
 type Store struct {
 	read, write *sql.DB
+	variety     *orders
 }
 
 func Open(ctx context.Context, path string) (*Store, error) {
@@ -43,7 +44,7 @@ func open(ctx context.Context, driver, dsn string) (*Store, error) {
 	}
 	write.SetMaxOpenConns(1)
 	read.SetMaxOpenConns(4)
-	s := &Store{read: read, write: write}
+	s := &Store{read: read, write: write, variety: newOrders(16)}
 	if err := s.migrate(ctx); err != nil {
 		s.Close()
 		return nil, err

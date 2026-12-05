@@ -123,7 +123,7 @@ func TestGalleryParityUploadReviewAndExport(t *testing.T) {
 	if len(items.Items) != 1 || items.Items[0].ID != item.ID {
 		t.Fatalf("filter missed its item: %+v", items)
 	}
-	days := readJSON[[]store.GalleryDay](t, request(t, f, "GET", "/api/gallery/timeline"+filter, "", nil, 200))
+	days := readJSON[[]store.GalleryPeriod](t, request(t, f, "GET", "/api/gallery/timeline"+filter, "", nil, 200))
 	if len(days) != 1 || days[0].Items != 1 {
 		t.Fatalf("timeline ignored filters: %+v", days)
 	}

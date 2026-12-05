@@ -14,10 +14,13 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	// The scratch image has no zoneinfo; the gallery timeline reads the reader's time zone.
+	_ "time/tzdata"
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/legacy"
 	"github.com/maxexcloo/studio/internal/media"
@@ -147,12 +150,16 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if cfg.Shares != nil {
 		shareKey = []byte(cfg.Shares.SigningKey)
 	}
+	described := gallery.New(db, files, client, hub, cfg.Gallery.VisionModel, cfg.Gallery.EmbeddingModel)
 	server := newServer(ctx, cfg.Server.Address(), httpapi.API{
-		Auth: accounts, DB: db, Events: hub, Media: files,
+		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described,
 		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService, Legacy: syncer, Version: version,
 		ShareKey: shareKey,
 	})
 	var tasks sync.WaitGroup
+	if described != nil {
+		tasks.Go(func() { described.Run(ctx) })
+	}
 	tasks.Go(func() { files.Reap(ctx) })
 	tasks.Go(func() { files.Measure(ctx) })
 	tasks.Go(func() { pushService.Run(ctx) })

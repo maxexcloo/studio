@@ -17,6 +17,7 @@ type Config struct {
 	DataDir  string            `yaml:"data-dir"`
 	Auth     Auth              `yaml:"auth"`
 	Radiance Radiance          `yaml:"radiance"`
+	Gallery  Gallery           `yaml:"gallery"`
 	Push     Push              `yaml:"push"`
 	Legacy   *Legacy           `yaml:"legacy"`
 	Shares   *Shares           `yaml:"shares"`
@@ -63,6 +64,12 @@ type Radiance struct {
 	URL       string `yaml:"url"`
 	APIKeyEnv string `yaml:"api-key-env"`
 	APIKey    string `yaml:"-"`
+}
+
+// Gallery names the Radiance models that describe and embed media in the background; each is optional.
+type Gallery struct {
+	VisionModel    string `yaml:"vision-model"`
+	EmbeddingModel string `yaml:"embedding-model"`
 }
 
 type Push struct {
