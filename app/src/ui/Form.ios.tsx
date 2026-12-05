@@ -22,6 +22,7 @@ import {
   VStack,
 } from "@expo/ui/swift-ui";
 import {
+  disabled,
   foregroundStyle,
   keyboardType,
   lineLimit,
@@ -142,7 +143,14 @@ function Row({ field }: { field: Field }) {
         </>
       );
     case "toggle":
-      return <Toggle isOn={field.value} label={field.label} onIsOnChange={field.onChange} />;
+      return (
+        <Toggle
+          isOn={field.value}
+          label={field.label}
+          modifiers={field.disabled ? [disabled(true)] : []}
+          onIsOnChange={field.onChange}
+        />
+      );
     case "text":
       return <LabelledText field={field} />;
     case "menu":
@@ -197,6 +205,21 @@ function Row({ field }: { field: Field }) {
             <Text modifiers={[secondary]}>{field.badge ?? field.value ?? ""}</Text>
           </HStack>
         </LabeledContent>
+      );
+    case "check":
+      return (
+        <Button onPress={() => field.onChange(!field.value)}>
+          <HStack spacing={12}>
+            <VStack alignment="leading" spacing={2}>
+              <Text modifiers={[lineLimit(2)]}>{field.label}</Text>
+              {field.description && (
+                <Text modifiers={[secondary, lineLimit(1)]}>{field.description}</Text>
+              )}
+            </VStack>
+            <Spacer />
+            {field.value && <Symbol systemName="checkmark" />}
+          </HStack>
+        </Button>
       );
     case "link":
       return (

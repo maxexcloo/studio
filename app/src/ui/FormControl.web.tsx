@@ -1,7 +1,7 @@
 // One row of a web form per field kind: legacy's label and muted description on the left with the
 // control on the right, or a full-width control under the label.
 import { cn } from "cn";
-import { ChevronRight, Minus, Plus, X } from "lucide-react";
+import { Check, ChevronRight, Minus, Plus, X } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Icon } from "./Icon";
@@ -155,7 +155,12 @@ export function Control({ field }: { field: Field }) {
     case "toggle":
       return (
         <Row description={field.description} label={field.label}>
-          <Switch aria-label={field.label} checked={field.value} onCheckedChange={field.onChange} />
+          <Switch
+            aria-label={field.label}
+            checked={field.value}
+            disabled={field.disabled}
+            onCheckedChange={field.onChange}
+          />
         </Row>
       );
     case "text":
@@ -188,6 +193,7 @@ export function Control({ field }: { field: Field }) {
       return (
         <Row description={field.description} label={field.label}>
           <Button
+            disabled={field.action.disabled}
             onClick={field.action.onPress}
             size="sm"
             variant={field.action.destructive ? "destructive" : "outline"}
@@ -238,6 +244,23 @@ export function Control({ field }: { field: Field }) {
             {field.badge && <Badge variant="success">{field.badge}</Badge>}
           </span>
         </Row>
+      );
+    case "check":
+      return (
+        <button
+          aria-pressed={field.value}
+          className="-mx-2 flex min-h-12 w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted"
+          onClick={() => field.onChange(!field.value)}
+          type="button"
+        >
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="line-clamp-2 font-medium">{field.label}</span>
+            {field.description && (
+              <span className="truncate text-xs text-muted-foreground">{field.description}</span>
+            )}
+          </span>
+          {field.value && <Check className="size-4 text-primary" />}
+        </button>
       );
     case "link":
       return (

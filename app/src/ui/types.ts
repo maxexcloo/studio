@@ -233,6 +233,8 @@ export type ZoomTargetProps = { children: ReactNode };
 export type ConfirmOptions = {
   /** The trigger's native tag (findNodeHandle), which an iPad sheet points at; centred without. */
   anchor?: number | null;
+  /** The way back when "Cancel" would be ambiguous, such as "Keep Waiting" before "Cancel Runs". */
+  cancel?: string;
   confirm: string;
   message?: string;
   title: string;
