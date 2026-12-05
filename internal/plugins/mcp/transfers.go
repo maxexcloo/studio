@@ -24,16 +24,16 @@ func (s *service) transferLink(p principal, kind, object string, ttl time.Durati
 	return strings.TrimRight(s.PublicURL, "/") + "/mcp/" + kind + "?" + values.Encode()
 }
 
-func (s *service) verifyTransfer(w http.ResponseWriter, r *http.Request, kind string) (int64, string, int64, bool) {
+func (s *service) verifyTransfer(w http.ResponseWriter, r *http.Request, kind, object string) (int64, int64, bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	values := r.URL.Query()
-	token, object, expires, signature := values.Get("token"), values.Get("object"), values.Get("expires"), values.Get("sig")
+	token, expires, signature := values.Get("token"), values.Get("expires"), values.Get("sig")
 	deadline, err := strconv.ParseInt(expires, 10, 64)
 	if err != nil || deadline <= time.Now().Unix() || object == "" || len(object) > 2048 ||
 		!hmac.Equal([]byte(signature), []byte(s.signature(token, object, kind, expires))) {
 		http.NotFound(w, r)
-		return 0, "", 0, false
+		return 0, 0, false
 	}
 	var account int64
 	err = s.Store.Read(r.Context(), func(tx *sql.Tx) error {
@@ -44,13 +44,14 @@ func (s *service) verifyTransfer(w http.ResponseWriter, r *http.Request, kind st
 	}
 	if err != nil {
 		http.NotFound(w, r)
-		return 0, "", 0, false
+		return 0, 0, false
 	}
-	return account, object, deadline, true
+	return account, deadline, true
 }
 
 func (s *service) export(w http.ResponseWriter, r *http.Request) {
-	account, object, _, ok := s.verifyTransfer(w, r, "export")
+	object := r.URL.Query().Get("object")
+	account, _, ok := s.verifyTransfer(w, r, "export", object)
 	if !ok {
 		return
 	}
@@ -85,7 +86,8 @@ func (s *service) uploadLink(ctx context.Context, a store.Account, _ json.RawMes
 }
 
 func (s *service) upload(w http.ResponseWriter, r *http.Request) {
-	account, nonce, deadline, ok := s.verifyTransfer(w, r, "upload")
+	nonce := r.URL.Query().Get("object")
+	account, deadline, ok := s.verifyTransfer(w, r, "upload", nonce)
 	if !ok {
 		return
 	}
