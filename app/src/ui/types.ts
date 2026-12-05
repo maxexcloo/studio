@@ -85,6 +85,8 @@ export type * from "./mediaTypes";
 
 export type Action = {
   destructive?: boolean;
+  /** Shown but not choosable, such as while the request it makes is running. */
+  disabled?: boolean;
   /** Trailing text, such as a model's status. */
   detail?: string;
   icon?: IconName;

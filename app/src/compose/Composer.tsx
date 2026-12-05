@@ -106,7 +106,7 @@ export function Composer({ onSubmitted }: { onSubmitted?: () => void }) {
         <Menu
           actions={ideaActions(ideas)}
           icon="ai"
-          label={`${ideas.length} Ideas`}
+          label={ideas.length === 1 ? "1 Idea" : `${ideas.length} Ideas`}
           variant="chip"
         />
       )}

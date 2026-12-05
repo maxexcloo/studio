@@ -2,11 +2,11 @@
 // choosing one writes their name into the prompt and adds their reference images. Ideas (the
 // assistant's "ideas" action) and Inspiration (Taste's proposals from the account's ratings) come
 // back as a few prompts, which the Ideas chip offers until one is chosen or they are dismissed.
-import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { api } from "studio-web";
-import { libraryQueries } from "studio-web/library";
 
 import { type Profile, useAccess, useChatModel } from "@/data/compose";
+import { useAllEntries } from "@/data/library";
 import { addReference, type Compose, setPrompt } from "@/state/compose";
 import { createStore } from "@/state/store";
 import { notify } from "@/ui/feedback";
@@ -34,18 +34,15 @@ export function splitIdeas(text: string) {
 /** The account's people, while it has Characters and the Library plugin. */
 export function usePeople(): Person[] {
   const { characters } = useAccess();
-  const list = useInfiniteQuery({ ...libraryQueries.items("people"), enabled: characters });
-  return (list.data?.pages ?? []).flatMap((page) =>
-    (page.items ?? []).map((entry) => {
-      const data = (entry.data ?? {}) as { referenceIds?: number[] };
-      return {
-        description: entry.description,
-        id: entry.id,
-        name: entry.name,
-        referenceIds: data.referenceIds ?? [],
-      };
-    }),
-  );
+  return useAllEntries("people", characters).map((entry) => {
+    const data = (entry.data ?? {}) as { referenceIds?: number[] };
+    return {
+      description: entry.description,
+      id: entry.id,
+      name: entry.name,
+      referenceIds: data.referenceIds ?? [],
+    };
+  });
 }
 
 /** Writes the name into the prompt and adds the person's references the model has room for. */
@@ -99,6 +96,7 @@ export function useIdeaTools(state: Compose, profile: Profile | undefined): Acti
       ? [
           {
             icon: "ai" as const,
+            disabled: ideas.isPending,
             key: "ideas",
             onPress: () =>
               state.prompt.trim() ? ideas.mutate() : notify("Write a prompt first", "warning"),
@@ -110,6 +108,7 @@ export function useIdeaTools(state: Compose, profile: Profile | undefined): Acti
       ? [
           {
             icon: "ai" as const,
+            disabled: inspire.isPending,
             key: "inspire",
             onPress: () => inspire.mutate(),
             title: "Inspire Me",
