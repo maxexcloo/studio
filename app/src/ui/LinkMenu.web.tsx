@@ -4,25 +4,18 @@ import { Link } from "expo-router";
 
 import { MenuItems } from "./Menu";
 import type { LinkMenuProps, ZoomTargetProps } from "./types";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "./web/context-menu";
+import { ContextMenu } from "./web/menus";
 
 export function LinkMenu({ actions, children, href, label, style, zoom }: LinkMenuProps) {
   return (
-    <ContextMenu>
-      <ContextMenuTrigger className="contents" data-zoom={zoom}>
-        <Link aria-label={label} href={href} style={style}>
-          {children}
-        </Link>
-      </ContextMenuTrigger>
-      <ContextMenuContent className="w-55">
-        <MenuItems actions={actions} Item={ContextMenuItem} Separator={ContextMenuSeparator} />
-      </ContextMenuContent>
+    <ContextMenu
+      content={(parts) => <MenuItems actions={actions} parts={parts} />}
+      triggerClassName="contents"
+      zoom={zoom}
+    >
+      <Link aria-label={label} href={href} style={style}>
+        {children}
+      </Link>
     </ContextMenu>
   );
 }
