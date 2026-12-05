@@ -13,16 +13,20 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/media"
 )
 
 type source struct {
-	db        *sql.DB
-	root      *os.Root
-	mediaRoot *os.Root
-	scratch   string
+	db   *sql.DB
+	root *os.Root
+	// mediaRoot and importsRoot are the media and imported-images folders, when legacy has them.
+	mediaRoot, importsRoot *os.Root
+	scratch                string
 }
 
 // openSource snapshots the legacy database into a new folder under scratch because the
@@ -84,8 +88,10 @@ func openSource(ctx context.Context, dir, scratch string) (_ *source, err error)
 	if check != "ok" {
 		return nil, fmt.Errorf("legacy SQLite snapshot failed its integrity check: %s", check)
 	}
-	s.mediaRoot, err = root.OpenRoot("media")
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	if s.mediaRoot, err = root.OpenRoot("media"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	if s.importsRoot, err = root.OpenRoot("imported-images"); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 	return s, nil
@@ -206,8 +212,10 @@ func copySnapshotFile(root *os.Root, target, name string) error {
 }
 
 func (s *source) close() {
-	if s.mediaRoot != nil {
-		s.mediaRoot.Close()
+	for _, root := range []*os.Root{s.mediaRoot, s.importsRoot} {
+		if root != nil {
+			root.Close()
+		}
 	}
 	if s.db != nil {
 		s.db.Close()
@@ -232,9 +240,21 @@ func (s *source) accounts(ctx context.Context) (legacyAccounts, error) {
 	return store, err
 }
 
-// mediaName validates a legacy media URL and returns its slash-separated path in the media folder.
-func mediaName(raw string) (string, error) {
-	u, err := url.Parse(raw)
+// importedName matches legacy's importedImageFile: a Civitai import's original lies in the
+// imported-images folder, named by its Civitai ID.
+var importedName = regexp.MustCompile(`^civitai:([1-9][0-9]*)$`)
+
+// mediaName validates a legacy media URL and returns its slash-separated path in the media
+// folder, or for a Civitai import its media.LegacyImports path.
+func (item legacyItem) mediaName() (string, error) {
+	if match := importedName.FindStringSubmatch(item.ID); match != nil && item.URL == "/api/presets/"+match[1]+"/media" {
+		ext := ".png"
+		if item.Type == "video" {
+			ext = ".mp4"
+		}
+		return media.LegacyImports + match[1] + ext, nil
+	}
+	u, err := url.Parse(item.URL)
 	if err != nil || u.IsAbs() || u.Host != "" || u.Path != "/comfy/view" || u.Query().Get("type") != "media" {
 		return "", os.ErrInvalid
 	}
@@ -254,12 +274,16 @@ func mediaName(raw string) (string, error) {
 
 // media opens a legacy original, or with open false only checks it.
 func (s *source) media(name string, open bool) (*os.File, error) {
-	if s.mediaRoot == nil {
+	root := s.mediaRoot
+	if file, ok := strings.CutPrefix(name, media.LegacyImports); ok {
+		root, name = s.importsRoot, file
+	}
+	if root == nil {
 		return nil, os.ErrNotExist
 	}
 	name = filepath.FromSlash(name)
 	if !open {
-		info, err := s.mediaRoot.Stat(name)
+		info, err := root.Stat(name)
 		if err != nil {
 			return nil, err
 		}
@@ -268,7 +292,7 @@ func (s *source) media(name string, open bool) (*os.File, error) {
 		}
 		return nil, nil
 	}
-	file, err := s.mediaRoot.Open(name)
+	file, err := root.Open(name)
 	if err != nil {
 		return nil, err
 	}

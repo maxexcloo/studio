@@ -66,9 +66,7 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := files.UseLegacy(filepath.Join(h.from, "media")); err != nil {
-		t.Fatal(err)
-	}
+	files.UseLegacy(h.from)
 	h.db, h.syncer = db, NewSyncer(h.from, h.to, time.Hour, db, files, events.New())
 	return h
 }
@@ -630,5 +628,43 @@ func TestSyncSkipsUnreadableLibraryRecords(t *testing.T) {
 	}
 	if got := h.next(items); got != "models linked-model, profiles legacy:link-only, profiles legacy:linked, styles legacy:natural, templates legacy:keep, templates legacy:new" {
 		t.Fatalf("Library after unreadable records: %s", got)
+	}
+}
+
+func TestSyncCivitaiImports(t *testing.T) {
+	h := newHarness(t)
+	h.legacy(`INSERT INTO studio_gallery VALUES
+		('c1','{"id":"civitai:123","ownerId":"owner","type":"image","status":"done","url":"/api/presets/123/media"}'),
+		('c2','{"id":"civitai:456","ownerId":"member","type":"video","status":"done","url":"/api/presets/456/media"}'),
+		('c3','{"id":"civitai:7","ownerId":"owner","type":"image","status":"done","url":"/api/presets/8/media"}')`)
+	h.file("imported-images/123.png", "image")
+	h.file("imported-images/456.mp4", "video")
+	h.file("imported-images/8.png", "other")
+
+	// A cutover copies them; a sync references them where they lie.
+	copied, err := Run(t.Context(), h.from, t.TempDir(), false, io.Discard)
+	if err != nil || copied.Media != 10 || copied.Mismatches["invalid media reference or file"] != 1 {
+		t.Fatalf("cutover: %+v %v", copied, err)
+	}
+	if synced := h.sync(); synced.Stats.Media != 10 || synced.Stats.Mismatches["invalid media reference or file"] != 1 {
+		t.Fatalf("sync: %+v", synced.Stats)
+	}
+	for key, want := range map[string]string{"c1": "image", "c2": "video"} {
+		var item store.Media
+		if err := h.db.Read(t.Context(), func(tx *sql.Tx) error {
+			return tx.QueryRowContext(t.Context(), `SELECT path,(SELECT legacy_id FROM accounts WHERE id=account_id) FROM media WHERE legacy_key=?`, key).
+				Scan(&item.Path, &item.Kind)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		file, err := h.syncer.files.Open(item, false)
+		if err != nil {
+			t.Fatalf("%s at %s: %v", key, item.Path, err)
+		}
+		data, _ := io.ReadAll(file)
+		file.Close()
+		if string(data) != want || item.Kind != map[string]string{"c1": "owner", "c2": "member"}[key] {
+			t.Fatalf("%s serves %q to %s", key, data, item.Kind)
+		}
 	}
 }

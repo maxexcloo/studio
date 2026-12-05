@@ -378,7 +378,7 @@ func (i *importer) addItem(ctx context.Context, key, value string, item legacyIt
 		i.skip("unsupported gallery media kind")
 		return nil
 	}
-	name, err := mediaName(item.URL)
+	name, err := item.mediaName()
 	if err != nil {
 		i.skip("invalid media reference or file")
 		return nil

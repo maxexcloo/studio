@@ -116,9 +116,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	var syncer *legacy.Syncer
 	if cfg.Legacy != nil {
-		if err := files.UseLegacy(filepath.Join(cfg.Legacy.Source, "media")); err != nil {
-			return err
-		}
+		files.UseLegacy(cfg.Legacy.Source)
 		syncer = legacy.NewSyncer(cfg.Legacy.Source, cfg.DataDir, cfg.Legacy.Interval, db, files, hub)
 	}
 	authCtx, done := context.WithTimeout(ctx, 15*time.Second)
