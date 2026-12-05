@@ -16,14 +16,14 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/library"
 )
 
-func (i *importer) library(ctx context.Context, hasPresets bool) error {
+func (i *importer) library(ctx context.Context, hasPresets bool) ([]library.Entry, error) {
 	records, err := i.fileEntries()
 	if err != nil {
-		return fmt.Errorf("read legacy Library files: %w", err)
+		return nil, fmt.Errorf("read legacy Library files: %w", err)
 	}
 	more, err := i.people(ctx)
 	if err != nil {
-		return fmt.Errorf("read legacy people: %w", err)
+		return nil, fmt.Errorf("read legacy people: %w", err)
 	}
 	records = append(records, more...)
 	aliases := map[string]string{}
@@ -42,16 +42,32 @@ func (i *importer) library(ctx context.Context, hasPresets bool) error {
 	if hasPresets {
 		more, err = i.presets(ctx, aliases)
 		if err != nil {
-			return fmt.Errorf("read legacy presets: %w", err)
+			return nil, fmt.Errorf("read legacy presets: %w", err)
 		}
 		records = append(records, more...)
+	} else {
+		i.missing("presets", "legacy:")
 	}
 	i.stats.Library = len(records)
 	if i.dry {
-		return nil
+		return records, nil
 	}
-	return library.Import(ctx, i.db, records)
+	var changed []library.Entry
+	for _, e := range records {
+		if i.changed("library", libraryKey(e.Owner, e.Kind, e.ID), rowHash(e.Name, e.Description, string(e.Data), e.Uncensored)) {
+			changed = append(changed, e)
+		}
+	}
+	for start := 0; start < len(changed); start += writeBatch {
+		if err := library.Import(ctx, i.db, changed[start:min(start+writeBatch, len(changed))]); err != nil {
+			return nil, err
+		}
+	}
+	return records, nil
 }
+
+// libraryKey matches the hash key prune derives from library_items.
+func libraryKey(owner int64, kind, id string) string { return fmt.Sprintf("%d:%s:%s", owner, kind, id) }
 
 func (i *importer) people(ctx context.Context) ([]library.Entry, error) {
 	hashed := map[string]string{"": ""}
@@ -165,11 +181,28 @@ func entry(kind, id, fallback string, raw []byte) (library.Entry, error) {
 		Description: fields.Description, Data: raw, Uncensored: fields.Uncensored}, nil
 }
 
+// missing notes a Library source legacy lacks, which leaves Studio's records of it unknown
+// rather than deleted, so prune keeps them.
+func (i *importer) missing(kind, prefix string) {
+	i.unknown = append(i.unknown, [2]string{kind, prefix})
+}
+
+// read passes on the error of reading a Library source, noting the source as missing.
+func (i *importer) read(err error, kind, prefix string) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		i.missing(kind, prefix)
+		return nil
+	}
+	return err
+}
+
 func (i *importer) fileEntries() ([]library.Entry, error) {
 	source := i.source.root.FS()
 	var records []library.Entry
 	folders, err := fs.ReadDir(source, "workflows")
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) {
+		i.missing("profiles", "legacy:")
+	} else if err != nil {
 		return nil, err
 	}
 	drafts := map[string]struct{ AIDrafted bool }{}
@@ -203,7 +236,7 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 		}
 	}
 	more, err := guideEntries(source)
-	if err != nil {
+	if err := i.read(err, "guides", "legacy:"); err != nil {
 		return nil, err
 	}
 	records = append(records, more...)
@@ -213,20 +246,20 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 		{"shared-presets", "presets.json", "presets"},
 	} {
 		more, err := collectionFile(source, collection.kind, collection.path, collection.key)
-		if err != nil {
+		if err := i.read(err, collection.kind, "legacy:"); err != nil {
 			return nil, err
 		}
 		records = append(records, more...)
 	}
 	more, err = instructionEntries(source)
-	return append(records, more...), err
+	if err := i.read(err, "templates", "legacy:instruction:"); err != nil {
+		return nil, err
+	}
+	return append(records, more...), nil
 }
 
 func guideEntries(source fs.FS) ([]library.Entry, error) {
 	body, err := fs.ReadFile(source, "guides/prompting.json")
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
 	if err != nil {
 		return nil, err
 	}
@@ -264,9 +297,6 @@ func guideEntries(source fs.FS) ([]library.Entry, error) {
 
 func collectionFile(source fs.FS, kind, name, key string) ([]library.Entry, error) {
 	raw, err := fs.ReadFile(source, name)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
 	if err != nil {
 		return nil, err
 	}

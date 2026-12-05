@@ -26,6 +26,7 @@ type Files struct {
 	db        *store.Store
 	hub       *events.Hub
 	root      string
+	legacy    *os.Root
 	thumbnail func(context.Context, string, string) error
 	mu        sync.Mutex
 }
@@ -58,6 +59,8 @@ func thumbnail(ctx context.Context, input, output string) error {
 		"-c:v", "libwebp", "-threads", "1", "-f", "webp", output).Run()
 }
 
+var ErrThumbnail = errors.New("Studio could not make a thumbnail")
+
 type staged struct {
 	record      store.Media
 	file, thumb string
@@ -84,7 +87,7 @@ func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (sta
 	item.record.Path = filepath.Join(digest[:2], digest)
 	err = f.thumbnail(ctx, item.file, item.thumb)
 	if err != nil {
-		err = fmt.Errorf("create media thumbnail: %w", err)
+		err = fmt.Errorf("%w: %w", ErrThumbnail, err)
 	}
 	return item, err
 }
@@ -166,12 +169,54 @@ func (f *Files) install(item staged) error {
 	return nil
 }
 
-func (f *Files) Open(record store.Media, thumb bool) (*os.File, error) {
-	path := filepath.Join(f.root, record.Path)
-	if thumb {
-		path += ".webp"
+// LegacyPrefix marks a media path relative to the read-only legacy media folder.
+const LegacyPrefix = "legacy:"
+
+// UseLegacy serves media imported by reference from the legacy media folder dir.
+func (f *Files) UseLegacy(dir string) error {
+	root, err := os.OpenRoot(dir)
+	f.legacy = root
+	return err
+}
+
+func (f *Files) thumbPath(path string) string {
+	if name, ok := strings.CutPrefix(path, LegacyPrefix); ok {
+		if !filepath.IsLocal(name) {
+			return ""
+		}
+		return filepath.Join(f.root, "legacy", filepath.FromSlash(name)+".webp")
 	}
-	return os.Open(path)
+	return filepath.Join(f.root, path+".webp")
+}
+
+func (f *Files) Open(record store.Media, thumb bool) (*os.File, error) {
+	if thumb {
+		return os.Open(f.thumbPath(record.Path))
+	}
+	name, ok := strings.CutPrefix(record.Path, LegacyPrefix)
+	if !ok {
+		return os.Open(filepath.Join(f.root, record.Path))
+	}
+	if f.legacy == nil {
+		return nil, os.ErrNotExist
+	}
+	return f.legacy.Open(filepath.FromSlash(name))
+}
+
+// original names the original file for ffmpeg.
+func (f *Files) original(record store.Media) (string, error) {
+	name, ok := strings.CutPrefix(record.Path, LegacyPrefix)
+	if !ok {
+		return filepath.Join(f.root, record.Path), nil
+	}
+	if f.legacy == nil {
+		return "", os.ErrNotExist
+	}
+	name = filepath.FromSlash(name)
+	if _, err := f.legacy.Stat(name); err != nil {
+		return "", err
+	}
+	return filepath.Join(f.legacy.Name(), name), nil
 }
 
 func (f *Files) removeUnused(ctx context.Context, records []store.Media) {
@@ -188,9 +233,13 @@ func (f *Files) cleanBlob(ctx context.Context, path string) error {
 	if inUse {
 		return f.db.ClearPendingBlob(ctx, path)
 	}
+	names := []string{f.thumbPath(path)}
+	if !strings.HasPrefix(path, LegacyPrefix) {
+		names = append(names, filepath.Join(f.root, path))
+	}
 	var failures []error
-	for _, name := range []string{path, path + ".webp"} {
-		if err := os.Remove(filepath.Join(f.root, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	for _, name := range names {
+		if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
 			failures = append(failures, err)
 		}
 	}

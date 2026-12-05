@@ -1,4 +1,4 @@
-// Package legacy imports a stopped Studio installation or a consistent snapshot.
+// Package legacy imports, and until cutover syncs, a legacy Studio data directory, which it only reads.
 package legacy
 
 import (
@@ -8,11 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
@@ -21,9 +24,22 @@ import (
 )
 
 type Stats struct {
-	Accounts, Groups, Media, Skipped, Verdicts, Views, Lineage, History int
-	Library, GalleryRows, Unfinished                                    int
-	Info, Mismatches                                                    map[string]int
+	Accounts    int `json:"accounts"`
+	Groups      int `json:"groups"`
+	Media       int `json:"media"`
+	Skipped     int `json:"skipped"`
+	Verdicts    int `json:"verdicts"`
+	Views       int `json:"views"`
+	Lineage     int `json:"lineage"`
+	History     int `json:"history"`
+	Library     int `json:"library"`
+	GalleryRows int `json:"galleryRows"`
+	Unfinished  int `json:"unfinished"`
+	Removed     int `json:"removed"`
+	// ThumbnailFailures lists the gallery rows skipped because ffmpeg could not make their thumbnail.
+	ThumbnailFailures []string       `json:"thumbnailFailures,omitempty"`
+	Info              map[string]int `json:"info,omitempty"`
+	Mismatches        map[string]int `json:"mismatches,omitempty"`
 }
 
 func (s Stats) Report(w io.Writer, dry bool) {
@@ -35,6 +51,12 @@ func (s Stats) Report(w io.Writer, dry bool) {
 		label, s.Accounts, s.Groups, s.Media, s.Skipped, s.Verdicts, s.Views, s.Lineage, s.History)
 	if s.Library > 0 {
 		fmt.Fprintf(w, "Library: %d records\n", s.Library)
+	}
+	if s.Removed > 0 {
+		fmt.Fprintf(w, "Removed: %d records no longer in legacy\n", s.Removed)
+	}
+	if len(s.ThumbnailFailures) > 0 {
+		fmt.Fprintf(w, "Thumbnails failed: %s\n", strings.Join(s.ThumbnailFailures, ", "))
 	}
 	fmt.Fprintf(w, "Gallery rows: %d (%d unfinished)\nMismatches: %d\n", s.GalleryRows, s.Unfinished, s.MismatchCount())
 	reportCounts(w, s.Mismatches)
@@ -66,35 +88,109 @@ type lineage struct {
 
 type importer struct {
 	source      *source
-	dry         bool
+	dry, copy   bool
 	db          *store.Store
 	files       *media.Files
 	progress    io.Writer
 	stats       Stats
 	owners      map[string]int64
 	items, jobs map[itemRef]int64
-	keys        map[itemRef]int64
-	lineage     []lineage
-	history     []rawRecord
+	// deleted holds item and job references whose media Studio deleted, so lineage to them is expected.
+	deleted map[itemRef]bool
+	keys    map[itemRef]int64
+	known   map[string]store.LegacyMedia
+	// hashes holds what Studio last applied of each other legacy row, and hashed what this pass applies.
+	hashes, hashed map[hashKey]string
+	// unknown lists Library kinds and ID prefixes whose legacy source is missing.
+	unknown [][2]string
+	// failed holds the rows whose thumbnail failed in earlier passes, by key and hash, and
+	// failures those failing in this one.
+	failed, failures map[string]string
+	seen             []string
+	views            [][2]any
+	lineage          []lineage
+	history          []rawRecord
+	pending          []pendingItem
+	// synced holds the media each account's batch created or changed.
+	synced map[int64][]int64
+	// thumbnailTime and writeTime add up the gallery's thumbnails and media writes.
+	thumbnailTime, writeTime time.Duration
 }
 
+// pendingItem is a gallery row waiting for its thumbnail before Studio records it.
+type pendingItem struct {
+	ref       store.LegacyRef
+	item      legacyItem
+	name      string
+	record    store.Media
+	thumbnail error
+}
+
+// Run imports a stopped legacy installation or a snapshot into the Studio data directory
+// to, copying its media into Studio's storage. With dry, it only reads and reports, and
+// snapshots the database under TMPDIR.
 func Run(ctx context.Context, from, to string, dry bool, progress io.Writer) (Stats, error) {
-	src, err := openSource(ctx, from)
+	if dry {
+		return run(ctx, options{from: from, scratch: os.TempDir(), progress: progress})
+	}
+	if err := differentTarget(from, to); err != nil {
+		return Stats{}, err
+	}
+	scratch, err := snapshotDir(to)
+	if err != nil {
+		return Stats{}, err
+	}
+	db, err := store.Open(ctx, filepath.Join(to, database))
+	if err != nil {
+		return Stats{}, err
+	}
+	defer db.Close()
+	files, err := media.New(filepath.Join(to, "studio"), db, events.New())
+	if err != nil {
+		return Stats{}, err
+	}
+	return run(ctx, options{from: from, scratch: scratch, db: db, files: files, copy: true, progress: progress})
+}
+
+type options struct {
+	from, scratch string
+	db            *store.Store
+	files         *media.Files
+	copy          bool
+	progress      io.Writer
+	// failed carries thumbnail failures from pass to pass, so an unchanged row is not retried.
+	failed map[string]string
+}
+
+func run(ctx context.Context, o options) (_ Stats, err error) {
+	start := time.Now()
+	src, err := openSource(ctx, o.from, o.scratch)
 	if err != nil {
 		return Stats{}, err
 	}
 	defer src.close()
+	snapshot := time.Since(start)
 	accounts, err := src.accounts(ctx)
 	if err != nil {
 		return Stats{}, fmt.Errorf("read legacy accounts: %w", err)
 	}
-	i := importer{source: src, dry: dry, progress: progress, owners: map[string]int64{}, items: map[itemRef]int64{}, jobs: map[itemRef]int64{}, keys: map[itemRef]int64{}}
+	i := importer{source: src, dry: o.db == nil, copy: o.copy, db: o.db, files: o.files, progress: o.progress,
+		owners: map[string]int64{}, items: map[itemRef]int64{}, jobs: map[itemRef]int64{}, keys: map[itemRef]int64{},
+		seen: []string{}, views: [][2]any{}, failed: o.failed, failures: map[string]string{}, synced: map[int64][]int64{}}
+	if o.failed != nil {
+		defer func() {
+			if err == nil {
+				clear(o.failed)
+			}
+			maps.Copy(o.failed, i.failures)
+		}()
+	}
+	// Ownerless gallery rows also make a legacy Studio single-user; the gallery scan finds them.
 	var local bool
-	err = src.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM studio_gallery
-		WHERE CASE WHEN json_valid(value) THEN coalesce(json_extract(value,'$.ownerId'),'')='' ELSE 0 END) OR
-		EXISTS(SELECT 1 FROM studio_documents WHERE name IN ('preferences:','dream:','taste:','characters:'))`).Scan(&local)
+	err = src.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM studio_documents
+		WHERE name IN ('preferences:','dream:','taste:','characters:'))`).Scan(&local)
 	if err != nil {
-		return i.stats, fmt.Errorf("read legacy gallery schema: %w", err)
+		return i.stats, fmt.Errorf("read legacy documents: %w", err)
 	}
 	hasPresets, err := src.hasTable(ctx, "studio_user_presets")
 	if err != nil {
@@ -107,10 +203,6 @@ func Run(ctx context.Context, from, to string, dry bool, progress io.Writer) (St
 	}
 	i.stats.Accounts = len(accounts.Accounts)
 	i.stats.Groups = len(accounts.Profiles)
-	if local {
-		i.stats.Accounts++
-		i.owners[""] = 0
-	}
 	for _, a := range accounts.Accounts {
 		if a.ID == "" {
 			i.mismatch("account missing its legacy ID")
@@ -127,48 +219,69 @@ func Run(ctx context.Context, from, to string, dry bool, progress io.Writer) (St
 		}
 		i.owners[a.ID] = 0
 	}
-	if !dry {
-		if err := differentTarget(src, to); err != nil {
+	if !i.dry {
+		if err := i.loadHashes(ctx); err != nil {
 			return i.stats, err
 		}
-		db, err := store.Open(ctx, filepath.Join(to, "studio.sqlite"))
+		var gone int
+		i.owners, gone, err = i.importAccounts(ctx, accounts)
 		if err != nil {
 			return i.stats, err
 		}
-		defer db.Close()
-		i.db = db
-		i.files, err = media.New(filepath.Join(to, "studio"), db, events.New())
-		if err != nil {
-			return i.stats, err
+		for range gone {
+			i.note("account no longer in legacy")
 		}
-		i.owners, err = importAccounts(ctx, db, accounts, local)
-		if err != nil {
+		if i.known, err = i.db.LegacyMedia(ctx); err != nil {
 			return i.stats, err
 		}
 	}
-	fmt.Fprintf(progress, "Read %d legacy accounts and %d groups\n", i.stats.Accounts, i.stats.Groups)
+	if local {
+		if err := i.addLocal(ctx); err != nil {
+			return i.stats, err
+		}
+	}
+	fmt.Fprintf(i.progress, "Read %d legacy accounts and %d groups\n", i.stats.Accounts, i.stats.Groups)
+	scan := time.Now()
 	if err := i.gallery(ctx); err != nil {
 		return i.stats, fmt.Errorf("read legacy gallery: %w", err)
 	}
 	if err := i.documents(ctx); err != nil {
 		return i.stats, fmt.Errorf("read legacy documents: %w", err)
 	}
+	writes := time.Now()
+	scanTime := writes.Sub(scan) - i.thumbnailTime - i.writeTime
 	if err := i.finish(ctx); err != nil {
 		return i.stats, err
 	}
-	err = i.library(ctx, hasPresets)
-	return i.stats, err
+	records, err := i.library(ctx, hasPresets)
+	if err != nil {
+		return i.stats, err
+	}
+	if !i.dry {
+		if err := i.saveHashes(ctx); err != nil {
+			return i.stats, err
+		}
+	}
+	prune := time.Now()
+	if !i.dry {
+		if err := i.prune(ctx, records); err != nil {
+			return i.stats, err
+		}
+	}
+	slog.Info("Legacy pass timings", "snapshot", snapshot, "scan", scanTime, "thumbnails", i.thumbnailTime,
+		"writes", i.writeTime+prune.Sub(writes), "prune", time.Since(prune))
+	return i.stats, nil
 }
 
-func differentTarget(src *source, to string) error {
+func differentTarget(from, to string) error {
+	legacy, err := os.Stat(filepath.Join(from, database))
+	if err != nil {
+		return fmt.Errorf("read legacy studio.sqlite: %w", err)
+	}
 	if err := os.MkdirAll(to, 0o700); err != nil {
 		return err
 	}
-	legacy, err := src.root.Stat("studio.sqlite")
-	if err != nil {
-		return err
-	}
-	dest, err := os.Stat(filepath.Join(to, "studio.sqlite"))
+	dest, err := os.Stat(filepath.Join(to, database))
 	if err == nil && os.SameFile(legacy, dest) {
 		return errors.New("legacy and Studio Next database must be different files")
 	}
@@ -190,19 +303,28 @@ func (i *importer) gallery(ctx context.Context) error {
 			return err
 		}
 		i.stats.GalleryRows++
+		i.seen = append(i.seen, key)
 		var item legacyItem
 		if err := json.Unmarshal([]byte(value), &item); err != nil {
 			i.skip("invalid gallery record")
 			continue
 		}
-		if err := i.addItem(ctx, key, item); err != nil {
+		if err := i.addItem(ctx, key, value, item); err != nil {
 			return err
 		}
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return i.flush(ctx)
 }
 
-func (i *importer) addItem(ctx context.Context, key string, item legacyItem) error {
+func (i *importer) addItem(ctx context.Context, key, value string, item legacyItem) error {
+	if _, ok := i.owners[""]; !ok && item.OwnerID == "" {
+		if err := i.addLocal(ctx); err != nil {
+			return err
+		}
+	}
 	owner, known := i.owners[item.OwnerID]
 	if len(item.Dream) > 0 && string(item.Dream) != "null" {
 		i.stats.History++
@@ -227,46 +349,98 @@ func (i *importer) addItem(ctx context.Context, key string, item legacyItem) err
 		i.skip("unsupported gallery media kind")
 		return nil
 	}
-	file, err := i.source.media(item.URL)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		i.skip("media file missing")
-		return nil
-	case errors.Is(err, os.ErrPermission):
-		i.skip("media file inaccessible")
-		return nil
-	case errors.Is(err, os.ErrInvalid):
+	name, err := mediaName(item.URL)
+	if err != nil {
 		i.skip("invalid media reference or file")
 		return nil
-	case err != nil:
+	}
+	if i.known[key].Deleted {
+		i.skipDeleted(key, item)
+		return nil
+	}
+	p := pendingItem{ref: store.LegacyRef{Key: key, ItemID: item.ID, Hash: rowHash(owner, value)}, item: item, name: name,
+		record: item.record(owner, mediaMIME(item.Type, name))}
+	if !i.copy {
+		p.record.Path = media.LegacyPrefix + name
+	}
+	i.pending = append(i.pending, p)
+	if len(i.pending) < thumbnailBatch {
+		return nil
+	}
+	return i.flush(ctx)
+}
+
+// thumbnailBatch bounds the gallery rows held in memory while their thumbnails are made.
+const thumbnailBatch = 64
+
+// flush makes the pending rows' missing thumbnails in parallel, then records the rows in gallery order.
+func (i *importer) flush(ctx context.Context) error {
+	start := time.Now()
+	if !i.dry && !i.copy {
+		i.thumbnails(ctx)
+	}
+	written := time.Now()
+	i.thumbnailTime += written.Sub(start)
+	defer func() { i.writeTime += time.Since(written) }()
+	for _, p := range i.pending {
+		if err := i.add(ctx, p); err != nil {
+			return err
+		}
+	}
+	i.pending = i.pending[:0]
+	for account, ids := range i.synced {
+		i.files.Synced(account, ids)
+	}
+	clear(i.synced)
+	return nil
+}
+
+// thumbnails runs ffmpeg, itself single-threaded, on at most half the processors so requests stay fast.
+func (i *importer) thumbnails(ctx context.Context) {
+	jobs := make(chan *pendingItem)
+	var wg sync.WaitGroup
+	for range min(max(runtime.GOMAXPROCS(0)/2, 1), 4) {
+		wg.Go(func() {
+			for p := range jobs {
+				p.thumbnail = i.files.LegacyThumbnail(ctx, p.record)
+			}
+		})
+	}
+	paths := map[string]bool{}
+	for n := range i.pending {
+		p := &i.pending[n]
+		if p.record.MIME == "" || i.current(p.ref) || paths[p.record.Path] {
+			continue
+		}
+		paths[p.record.Path] = true
+		if i.failed[p.ref.Key] == p.ref.Hash {
+			p.thumbnail = media.ErrThumbnail
+			continue
+		}
+		jobs <- p
+	}
+	close(jobs)
+	wg.Wait()
+}
+
+func (i *importer) add(ctx context.Context, p pendingItem) error {
+	item := p.item
+	n, ok, err := i.store(ctx, p)
+	if err != nil || !ok {
 		return err
 	}
-	defer file.Close()
-	ref := itemRef{item.OwnerID, first(item.ID, key)}
+	ref := itemRef{item.OwnerID, first(item.ID, p.ref.Key)}
 	if _, exists := i.items[ref]; exists {
 		i.mismatch("duplicate legacy media ID")
 	}
 	job := itemRef{item.OwnerID, item.JobID}
-	n := int64(i.stats.Media + 1)
-	mime := mediaMIME(item.Type, file.Name())
-	if mime == "" {
-		i.skip("unsupported media file extension")
-		return nil
-	}
-	record := item.record(owner, mime)
-	if !i.dry {
-		n, err = i.files.Import(ctx, key, item.ID, media.Input{Record: record, Body: file})
-		if err != nil {
-			return fmt.Errorf("copy and thumbnail legacy media record %d: %w", i.stats.Media+1, err)
-		}
-	}
 	i.items[ref] = n
-	i.keys[itemRef{item.OwnerID, key}] = n
+	i.keys[itemRef{item.OwnerID, p.ref.Key}] = n
 	if job.item != "" && i.jobs[job] == 0 {
 		i.jobs[job] = n
 	}
 	i.stats.Media++
-	if record.Verdict != "neutral" {
+	if p.record.Verdict != "neutral" {
 		i.stats.Verdicts++
 	}
 	if item.ParentItemID != "" || item.ParentJobID != "" {
@@ -276,6 +450,84 @@ func (i *importer) addItem(ctx context.Context, key string, item legacyItem) err
 		fmt.Fprintf(i.progress, "Processed %d media (%d skipped)\n", i.stats.Media, i.stats.Skipped)
 	}
 	return nil
+}
+
+// store records a gallery row unless Studio already holds this version of it. Imports
+// copy the original into Studio's storage; syncs reference it in the legacy media folder.
+func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error) {
+	ref, record := p.ref, p.record
+	if i.current(ref) {
+		return i.known[ref.Key].ID, true, nil
+	}
+	if record.MIME == "" {
+		i.skip("unsupported media file extension")
+		return 0, false, nil
+	}
+	file, err := i.source.media(p.name, i.copy)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		i.skip("media file missing")
+		return 0, false, nil
+	case errors.Is(err, os.ErrPermission):
+		i.skip("media file inaccessible")
+		return 0, false, nil
+	case errors.Is(err, os.ErrInvalid):
+		i.skip("invalid media reference or file")
+		return 0, false, nil
+	case err != nil:
+		return 0, false, err
+	}
+	if i.dry {
+		return int64(i.stats.Media + 1), true, nil
+	}
+	if i.copy {
+		n, err := i.files.Import(ctx, ref, media.Input{Record: record, Body: file})
+		if errors.Is(err, media.ErrThumbnail) {
+			i.thumbnailFailed(ref)
+			return 0, false, nil
+		}
+		if err != nil {
+			return 0, false, fmt.Errorf("copy and thumbnail legacy media record %d: %w", i.stats.Media+1, err)
+		}
+		i.synced[record.AccountID] = append(i.synced[record.AccountID], n)
+		return n, true, nil
+	}
+	if errors.Is(p.thumbnail, media.ErrThumbnail) {
+		i.thumbnailFailed(ref)
+		return 0, false, nil
+	}
+	if p.thumbnail != nil {
+		return 0, false, p.thumbnail
+	}
+	n, err := i.files.Reference(ctx, ref, record)
+	if errors.Is(err, media.ErrThumbnail) {
+		// The thumbnail went after it was made, or another row's failed; a later pass retries.
+		i.skip("media thumbnail failed")
+		return 0, false, nil
+	}
+	if errors.Is(err, store.ErrLegacyDeleted) {
+		i.skipDeleted(p.ref.Key, p.item)
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	i.synced[record.AccountID] = append(i.synced[record.AccountID], n)
+	return n, true, nil
+}
+
+// current reports whether Studio keeps its media for a gallery row as it is: legacy has not
+// changed the row, or Studio holds its own copy of the original. A sync never repoints a copy
+// at legacy, and an import replaces only a copy an earlier import made of an older row.
+func (i *importer) current(ref store.LegacyRef) bool {
+	old, ok := i.known[ref.Key]
+	if !ok || old.Deleted {
+		return false
+	}
+	if !strings.HasPrefix(old.Path, media.LegacyPrefix) {
+		return !i.copy || old.Hash == "" || old.Hash == ref.Hash
+	}
+	return !i.copy && old.Hash == ref.Hash
 }
 
 func (item legacyItem) record(owner int64, mime string) store.Media {
@@ -338,6 +590,26 @@ func (i *importer) note(reason string) {
 	i.stats.Info[reason]++
 }
 
+// skipDeleted passes over a row whose media Studio deleted; it stays deleted until legacy removes the row.
+func (i *importer) skipDeleted(key string, item legacyItem) {
+	i.stats.Skipped++
+	i.note("media deleted in Studio Next")
+	if i.deleted == nil {
+		i.deleted = map[itemRef]bool{}
+	}
+	i.deleted[itemRef{item.OwnerID, first(item.ID, key)}] = true
+	if item.JobID != "" {
+		i.deleted[itemRef{item.OwnerID, item.JobID}] = true
+	}
+}
+
+// thumbnailFailed skips a row whose thumbnail ffmpeg could not make until legacy changes it.
+func (i *importer) thumbnailFailed(ref store.LegacyRef) {
+	i.skip("media thumbnail failed")
+	i.failures[ref.Key] = ref.Hash
+	i.stats.ThumbnailFailures = append(i.stats.ThumbnailFailures, ref.Key)
+}
+
 func (i *importer) skip(reason string) {
 	i.stats.Skipped++
 	i.mismatch(reason)
@@ -361,6 +633,8 @@ func (i *importer) finish(ctx context.Context) error {
 		}
 		if child != 0 && parent != 0 && child != parent {
 			parents[child] = parent
+		} else if child != 0 && parent == 0 && (i.deleted[link.parent] || i.deleted[itemRef{link.child.owner, link.parentJob}]) {
+			i.note("media lineage to media deleted in Studio Next")
 		} else {
 			i.mismatch("unresolved media lineage")
 		}
@@ -369,34 +643,57 @@ func (i *importer) finish(ctx context.Context) error {
 	if i.dry {
 		return nil
 	}
-	return i.db.Write(ctx, func(tx *sql.Tx) error {
-		for _, child := range i.items {
-			var parent *int64
-			if id, ok := parents[child]; ok {
-				parent = &id
-			}
-			if _, err := tx.ExecContext(ctx, "UPDATE media SET parent_id=? WHERE id=?", parent, child); err != nil {
-				return err
-			}
+	children := slices.Collect(maps.Values(i.items))
+	err := i.writeBatches(ctx, len(children), func(tx *sql.Tx, n int) error {
+		var parent *int64
+		if id, ok := parents[children[n]]; ok {
+			parent = &id
 		}
-		for _, r := range i.history {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO legacy_import_records VALUES (?,?,?,?)
-				ON CONFLICT(source_key) DO UPDATE SET account_id=excluded.account_id,kind=excluded.kind,value=excluded.value`,
-				r.key, r.owner, r.kind, r.value); err != nil {
-				return err
-			}
-		}
-		return nil
+		_, err := tx.ExecContext(ctx, "UPDATE media SET parent_id=?1 WHERE id=?2 AND parent_id IS NOT ?1", parent, children[n])
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return i.writeBatches(ctx, len(i.history), func(tx *sql.Tx, n int) error {
+		r := i.history[n]
+		_, err := tx.ExecContext(ctx, `INSERT INTO legacy_import_records VALUES (?,?,?,?)
+			ON CONFLICT(source_key) DO UPDATE SET account_id=excluded.account_id,kind=excluded.kind,value=excluded.value
+			WHERE (account_id,kind,value) IS NOT (excluded.account_id,excluded.kind,excluded.value)`,
+			r.key, r.owner, r.kind, r.value)
+		return err
 	})
 }
 
+// writeBatch bounds each transaction, so a pass never holds Studio's single SQLite writer for long.
+const writeBatch = 250
+
+// writeBatches runs write for 0 to count-1 in transactions of up to writeBatch.
+func (i *importer) writeBatches(ctx context.Context, count int, write func(*sql.Tx, int) error) error {
+	for start := 0; start < count; start += writeBatch {
+		err := i.db.Write(ctx, func(tx *sql.Tx) error {
+			for n := start; n < min(start+writeBatch, count); n++ {
+				if err := write(tx, n); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// importPreferences sets only the toggles legacy has, keeping Studio's others.
 func (i *importer) importPreferences(ctx context.Context, id int64, off map[string]bool) error {
 	data, err := json.Marshal(off)
 	if err != nil {
 		return err
 	}
 	return i.db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "UPDATE accounts SET feature_off=? WHERE id=?", string(data), id)
+		_, err := tx.ExecContext(ctx, "UPDATE accounts SET feature_off=json_patch(feature_off,?) WHERE id=?", string(data), id)
 		return err
 	})
 }

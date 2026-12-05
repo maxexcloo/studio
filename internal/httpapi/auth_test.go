@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/legacy"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -96,7 +97,8 @@ func oidcStudio(t *testing.T, native ...string) (fixture, *atomic.Pointer[url.UR
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewTLSServer(httpapi.API{Auth: service, DB: db, Queue: queue.New(t.Context(), db, nil, nil, nil), Events: events.New(), PublicURL: "https://studio.example"}.Handler())
+	server := httptest.NewTLSServer(httpapi.API{Auth: service, DB: db, Queue: queue.New(t.Context(), db, nil, nil, nil), Events: events.New(), PublicURL: "https://studio.example",
+		Legacy: legacy.NewSyncer(t.TempDir(), t.TempDir(), time.Hour, db, nil, nil)}.Handler())
 	t.Cleanup(server.Close)
 	client := server.Client()
 	client.Jar, err = cookiejar.New(nil)
@@ -144,6 +146,8 @@ func TestOIDCCookieSession(t *testing.T) {
 	}
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"blocked","request":{}}`, nil, 403).Body.Close()
 	request(t, f, "GET", "/api/admin", "", nil, 403).Body.Close()
+	request(t, f, "GET", "/api/admin/legacy-sync", "", nil, 403).Body.Close()
+	request(t, f, "POST", "/api/admin/legacy-sync", "", nil, 403).Body.Close()
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture","request":{"loras":{"adapter":1},"LoRAs":null}}`, nil, 403).Body.Close()
 	foreign := map[string]string{"Authorization": "Bearer " + session.Value, "Origin": "https://elsewhere.example"}
 	request(t, f, "POST", "/api/auth/logout", "", foreign, 403).Body.Close()

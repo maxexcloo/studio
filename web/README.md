@@ -33,7 +33,19 @@ In the service worker's `push` handler, read the `PushNotification` payload. The
 
 ## Legacy Import
 
-Stop the legacy Studio or restore a snapshot that keeps `studio.sqlite` and its WAL together, then run `studio import-legacy --from <legacy data dir> --dry-run --fail-on-mismatch` to check it without writing. Drop `--dry-run` and add `--config studio.yaml` before `import-legacy` to import into its data directory; reruns update records in place.
+Check a stopped legacy Studio, or a snapshot that keeps `studio.sqlite` and its WAL together, without writing. The check copies the database into `TMPDIR`; an import copies it into the data directory.
+
+```sh
+studio import-legacy --from <legacy data dir> --dry-run --fail-on-mismatch
+```
+
+Import it into the data directory, copying its media into Studio's storage:
+
+```sh
+studio --config studio.yaml import-legacy --from <legacy data dir>
+```
+
+Until cutover, sync a live legacy Studio by mounting its data folder read-only and setting the `legacy` block shown in `config/studio.example.yaml`. `GET /api/admin/legacy-sync` reports the last sync and `POST /api/admin/legacy-sync` starts one. At cutover, stop the legacy Studio, run the import against the mount, then remove the `legacy` block and the mount.
 
 ## Radiance Fixtures
 

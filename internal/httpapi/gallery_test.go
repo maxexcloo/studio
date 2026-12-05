@@ -25,7 +25,7 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 			record.SetID = "another"
 			record.Prompt = "City streets"
 		}
-		id, err := f.files.Import(t.Context(), fmt.Sprint(index), fmt.Sprint(index), media.Input{Record: record, Body: io.NopCloser(strings.NewReader("fixture media"))})
+		id, err := f.files.Import(t.Context(), store.LegacyRef{Key: fmt.Sprint(index), ItemID: fmt.Sprint(index)}, media.Input{Record: record, Body: io.NopCloser(strings.NewReader("fixture media"))})
 		if err != nil {
 			t.Fatal(err)
 		}
