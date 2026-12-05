@@ -228,6 +228,14 @@ export interface StudioRoutes {
     response: StoreAdminState;
     transport: "json";
   };
+  "GET /api/admin/legacy-sync": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: LegacySyncStatus;
+    transport: "json";
+  };
   "GET /api/auth/callback": {
     params: Record<string, never>;
     query: { "code"?: string; "state"?: string; };
@@ -1042,6 +1050,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: StoreGroupInput;
     response: StoreGroup;
+    transport: "json";
+  };
+  "POST /api/admin/legacy-sync": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: LegacySyncStatus;
     transport: "json";
   };
   "POST /api/auth/logout": {
@@ -1911,6 +1927,12 @@ export type HttpapiMediaSelectionInput = { "ids": Array<number> | null; };
 export type HttpapiServiceDiagnostic = { "id": string; "models": number; "state": string; };
 
 export type HttpapiUploadResult = { "error"?: string; "media"?: StoreMedia; "name": string; };
+
+export type LegacyStats = { "accounts": number; "galleryRows": number; "groups": number; "history": number; "info"?: Record<string, number>; "library": number; "lineage": number; "media": number; "mismatches"?: Record<string, number>; "removed": number; "skipped": number; "unfinished": number; "verdicts": number; "views": number; };
+
+export type LegacySyncResult = { "error"?: string; "finishedAt": number; "outcome": string; "startedAt": number; "stats": LegacyStats; };
+
+export type LegacySyncStatus = { "last"?: LegacySyncResult; "running": boolean; "startedAt"?: number; };
 
 export type LibraryEntry = { "data": JSONValue; "description": string; "id": string; "kind": string; "name": string; "uncensored": boolean; "version": number; };
 

@@ -187,3 +187,19 @@ func (a API) adminModelPolicy(w http.ResponseWriter, r *http.Request, session au
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
+
+func (a API) legacySync(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	if session.Account.Role != store.Administrator {
+		adminResult(w, store.ErrForbidden)
+		return
+	}
+	if r.Method == http.MethodPost {
+		if !a.Legacy.Start() {
+			problem(w, http.StatusConflict, "A legacy sync is already running")
+			return
+		}
+		send(w, http.StatusAccepted, a.Legacy.Status())
+		return
+	}
+	send(w, http.StatusOK, a.Legacy.Status())
+}

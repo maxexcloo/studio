@@ -1,4 +1,4 @@
-// Package legacy imports a stopped Studio installation or a consistent snapshot.
+// Package legacy imports, and until cutover syncs, a legacy Studio data directory, which it only reads.
 package legacy
 
 import (

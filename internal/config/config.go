@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -17,7 +18,14 @@ type Config struct {
 	Auth     Auth              `yaml:"auth"`
 	Radiance Radiance          `yaml:"radiance"`
 	Push     Push              `yaml:"push"`
+	Legacy   *Legacy           `yaml:"legacy"`
 	Plugins  map[string]Plugin `yaml:"plugins"`
+}
+
+// Legacy names a read-only legacy Studio data directory to sync from until cutover.
+type Legacy struct {
+	Source   string        `yaml:"source"`
+	Interval time.Duration `yaml:"interval"`
 }
 
 type Server struct {
@@ -124,6 +132,12 @@ func Load(path string) (Config, error) {
 		fields = append(fields, field{"push.apns.team-id", apns.TeamID}, field{"push.apns.key-id", apns.KeyID},
 			field{"push.apns.topic", apns.Topic},
 			field{"push.apns.key-env", apns.KeyEnv})
+	}
+	if legacy := c.Legacy; legacy != nil {
+		if legacy.Interval <= 0 {
+			return c, fmt.Errorf("legacy.interval: expected a duration such as 15m")
+		}
+		fields = append(fields, field{"legacy.source", legacy.Source})
 	}
 	for _, field := range fields {
 		if field.value == "" {

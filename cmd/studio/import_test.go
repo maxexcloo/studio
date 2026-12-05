@@ -3,16 +3,26 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
+	"io"
+	"io/fs"
+	"maps"
+	"net/http"
+	"net/http/cookiejar"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/legacy"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -170,4 +180,225 @@ func legacyFixture(t *testing.T, dir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestLegacySyncServesLiveLegacyData(t *testing.T) {
+	ctx := t.Context()
+	from := t.TempDir()
+	legacyFixture(t, from)
+	legacyExec(t, from, `UPDATE studio_gallery SET value=json_remove(value,'$.ownerId')`)
+	readOnly(t, from, true)
+	bin, gate := t.TempDir(), filepath.Join(t.TempDir(), "open")
+	calls := filepath.Join(bin, "calls")
+	script := "#!/bin/sh\nwhile [ ! -e \"$STUDIO_TEST_GATE\" ]; do sleep 0.01; done\necho >> " + calls + "\nfor path do :; done\nprintf 'test derivative' > \"$path\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("STUDIO_TEST_GATE", gate)
+	t.Setenv("STUDIO_TEST_RADIANCE", "fixture")
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	server := loopbackServer(t)
+	to := filepath.Join(t.TempDir(), "next")
+	configPath := filepath.Join(t.TempDir(), "studio.yaml")
+	if err := os.WriteFile(configPath, fmt.Appendf(nil, `server: {host: %q, port: %d, public-url: %q}
+data-dir: %q
+auth: {mode: single-user}
+radiance: {url: "http://127.0.0.1:1", api-key-env: STUDIO_TEST_RADIANCE}
+legacy: {source: %q, interval: 1h}
+`, server.Host, server.Port, server.PublicURL, to, from), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runCtx, stop := context.WithCancel(ctx)
+	exited := make(chan error, 1)
+	go func() { exited <- serve(runCtx, cfg, store.Open) }()
+	t.Cleanup(func() {
+		stop()
+		if err := <-exited; err != nil {
+			t.Error(err)
+		}
+	})
+	startup, done := context.WithTimeout(ctx, 5*time.Second)
+	err = ready(startup, server.Address())
+	done()
+	if err != nil {
+		t.Fatal(err)
+	}
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Jar: jar, Timeout: 5 * time.Second}
+	call := func(method, path string, status int) []byte {
+		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, method, server.PublicURL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, err := io.ReadAll(res.Body)
+		if err != nil || res.StatusCode != status {
+			t.Fatalf("%s %s: %d %s %v", method, path, res.StatusCode, body, err)
+		}
+		return body
+	}
+	finished := func(after int64) legacy.SyncResult {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for time.Now().Before(deadline) {
+			var status legacy.SyncStatus
+			if err := json.Unmarshal(call("GET", "/api/admin/legacy-sync", 200), &status); err != nil {
+				t.Fatal(err)
+			}
+			if !status.Running && status.Last != nil && status.Last.FinishedAt > after {
+				if status.Last.Outcome != "succeeded" {
+					t.Fatalf("legacy sync failed: %+v", status.Last)
+				}
+				return *status.Last
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatal("legacy sync did not finish")
+		return legacy.SyncResult{}
+	}
+	gallery := func() []store.Media {
+		t.Helper()
+		var page struct{ Items []store.Media }
+		if err := json.Unmarshal(call("GET", "/api/media?sort=oldest", 200), &page); err != nil {
+			t.Fatal(err)
+		}
+		return page.Items
+	}
+	ffmpegCalls := func() int {
+		data, _ := os.ReadFile(calls)
+		return bytes.Count(data, []byte("\n"))
+	}
+	call("GET", "/api/me", 200)
+
+	before := tree(t, from)
+	first := finished(0)
+	items := gallery()
+	if first.Stats.Media != 2 || len(items) != 2 || ffmpegCalls() != 1 {
+		t.Fatalf("first sync: %+v %+v, %d thumbnails", first.Stats, items, ffmpegCalls())
+	}
+	original, err := os.ReadFile(filepath.Join(from, "media", "studio", "synthetic.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := items[0]
+	path := fmt.Sprintf("/api/media/%d", base.ID)
+	if file := call("GET", path+"/file", 200); !bytes.Equal(file, original) {
+		t.Fatal("media was not served from the legacy folder")
+	}
+	if thumb := call("GET", path+"/thumb", 200); string(thumb) != "test derivative" {
+		t.Fatalf("unexpected thumbnail %q", thumb)
+	}
+	var copies []string
+	filepath.WalkDir(filepath.Join(to, "studio"), func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			copies = append(copies, path)
+		}
+		return err
+	})
+	if len(copies) != 1 || !strings.HasSuffix(copies[0], filepath.Join("legacy", "studio", "synthetic.png.webp")) {
+		t.Fatalf("sync copied legacy media: %v", copies)
+	}
+
+	readOnly(t, from, false)
+	legacyExec(t, from, `UPDATE studio_gallery SET value=json_set(value,'$.resultMetadata.title','Updated Artwork') WHERE key='base';
+		DELETE FROM studio_gallery WHERE key='child';
+		INSERT INTO studio_gallery VALUES ('fresh','{"id":"fresh","type":"image","status":"done","url":"/comfy/view?type=media&subfolder=studio&filename=fresh.png","createdAt":"2025-01-03T00:00:00Z"}');`)
+	if err := os.WriteFile(filepath.Join(from, "media", "studio", "fresh.png"), original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	readOnly(t, from, true)
+	before = tree(t, from)
+	if err := os.Remove(gate); err != nil {
+		t.Fatal(err)
+	}
+	call("POST", "/api/admin/legacy-sync", 202)
+	call("POST", "/api/admin/legacy-sync", 409)
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The removed child takes its Dream history record with it.
+	second := finished(first.FinishedAt)
+	items = gallery()
+	if len(items) != 2 || items[0].ID != base.ID || items[0].Title != "Updated Artwork" || items[1].Title != "" ||
+		second.Stats.Media != 2 || second.Stats.Removed != 2 || ffmpegCalls() != 2 {
+		t.Fatalf("second sync: %+v %+v, %d thumbnails", second.Stats, items, ffmpegCalls())
+	}
+
+	call("POST", "/api/admin/legacy-sync", 202)
+	third := finished(second.FinishedAt)
+	if again := gallery(); len(again) != 2 || again[0].ID != base.ID || again[1].ID != items[1].ID || ffmpegCalls() != 2 || third.Stats.Removed != 0 {
+		t.Fatalf("unchanged sync: %+v %+v, %d thumbnails", third.Stats, again, ffmpegCalls())
+	}
+	if after := tree(t, from); !maps.Equal(before, after) {
+		t.Fatalf("sync wrote to the legacy folder: %v %v", before, after)
+	}
+}
+
+func legacyExec(t *testing.T, dir, query string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(dir, "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(t.Context(), query); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// readOnly stands in for the read-only legacy mount.
+func readOnly(t *testing.T, dir string, on bool) {
+	t.Helper()
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		mode := fs.FileMode(0o600)
+		if d.IsDir() {
+			mode = 0o700
+		}
+		if on {
+			mode &^= 0o200
+		}
+		return os.Chmod(path, mode)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !on {
+		return
+	}
+	t.Cleanup(func() { readOnly(t, dir, false) })
+}
+
+func tree(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		files[path] = fmt.Sprintf("%x", sha256.Sum256(data))
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
 }

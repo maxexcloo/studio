@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/legacy"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
@@ -106,6 +107,13 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if err != nil {
 		return err
 	}
+	var syncer *legacy.Syncer
+	if cfg.Legacy != nil {
+		if err := files.UseLegacy(filepath.Join(cfg.Legacy.Source, "media")); err != nil {
+			return err
+		}
+		syncer = legacy.NewSyncer(cfg.Legacy.Source, cfg.DataDir, cfg.Legacy.Interval, db, files, hub)
+	}
 	authCtx, done := context.WithTimeout(ctx, 15*time.Second)
 	defer done()
 	accounts, err := auth.New(authCtx, db, cfg.Auth, cfg.Server.PublicURL)
@@ -133,11 +141,14 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	server := newServer(ctx, cfg.Server.Address(), httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files,
-		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService,
+		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService, Legacy: syncer,
 	})
 	var tasks sync.WaitGroup
 	tasks.Go(func() { files.Reap(ctx) })
 	tasks.Go(func() { pushService.Run(ctx) })
+	if syncer != nil {
+		tasks.Go(func() { syncer.Run(ctx) })
+	}
 	if cfg.Plugins["taste"].Enabled {
 		tasks.Go(func() { watchImports(ctx, cfg.DataDir, hub) })
 	}
