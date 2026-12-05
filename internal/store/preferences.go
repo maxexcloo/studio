@@ -11,20 +11,29 @@ import (
 
 // Preferences are the account's own settings; a patch changes only the fields it sets.
 type Preferences struct {
-	// GalleryWork is which unfinished work the gallery shows (GalleryWorkChoices); unset means none.
-	GalleryWork *string `json:"galleryWork,omitempty"`
+	// GalleryWork is which unfinished work the gallery shows; unset means none.
+	GalleryWork *GalleryWork `json:"galleryWork,omitempty"`
 	// PromptHistory records submitted prompts for Recent; unset means on.
 	PromptHistory *bool `json:"promptHistory,omitempty"`
 	// TileCaptions shows captions on gallery tiles; unset means off.
 	TileCaptions *bool `json:"tileCaptions,omitempty"`
 }
 
-// GalleryWorkChoices are the gallery's Unfinished Work choices: none, work in progress, or queued work too.
-var GalleryWorkChoices = []string{"none", "running", "queued"}
+// GalleryWork is the gallery's Unfinished Work choice: none, work in progress, or queued work too.
+type GalleryWork string
+
+const (
+	GalleryWorkNone    GalleryWork = "none"
+	GalleryWorkRunning GalleryWork = "running"
+	GalleryWorkQueued  GalleryWork = "queued"
+)
+
+// ErrPreferences explains what a preference accepts.
+var ErrPreferences = errors.New("Set galleryWork to none, running or queued")
 
 // Valid reports whether every set preference holds one of its choices.
 func (p Preferences) Valid() bool {
-	return p.GalleryWork == nil || slices.Contains(GalleryWorkChoices, *p.GalleryWork)
+	return p.GalleryWork == nil || slices.Contains([]GalleryWork{GalleryWorkNone, GalleryWorkRunning, GalleryWorkQueued}, *p.GalleryWork)
 }
 
 func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, error) {
@@ -41,6 +50,9 @@ func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, er
 }
 
 func (s *Store) PatchPreferences(ctx context.Context, account int64, patch Preferences) (Preferences, error) {
+	if !patch.Valid() {
+		return Preferences{}, ErrPreferences
+	}
 	raw, err := json.Marshal(patch)
 	if err != nil {
 		return Preferences{}, err
