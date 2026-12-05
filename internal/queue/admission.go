@@ -180,7 +180,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 			return job, err
 		}
 	}
-	if err := q.validateReferences(ctx, a.ID, job.Kind, params); err != nil {
+	if err := q.validateReferences(ctx, a.ID, job, params); err != nil {
 		return job, FieldError{"request.referenceIds", err}
 	}
 	if !a.Access.Features["loras"] {

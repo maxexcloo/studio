@@ -2,15 +2,19 @@ package httpapi_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -18,15 +22,29 @@ import (
 func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	fakeFFmpeg(t)
 	var mu sync.Mutex
+	// sent holds each POST's fields as JSON and, for a multipart form, its file parts' bytes.
 	sent := map[string]map[string]json.RawMessage{}
+	files := map[string]map[string][]byte{}
 	fake := radiancefake.New()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			body, _ := io.ReadAll(r.Body)
-			var fields map[string]json.RawMessage
-			_ = json.Unmarshal(body, &fields)
+			fields, parts := map[string]json.RawMessage{}, map[string][]byte{}
+			if kind, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); kind == "multipart/form-data" {
+				form := multipart.NewReader(bytes.NewReader(body), params["boundary"])
+				for part, err := form.NextPart(); err == nil; part, err = form.NextPart() {
+					data, _ := io.ReadAll(part)
+					if part.FileName() != "" {
+						parts[part.FormName()] = data
+					} else {
+						fields[part.FormName()], _ = json.Marshal(string(data))
+					}
+				}
+			} else {
+				_ = json.Unmarshal(body, &fields)
+			}
 			mu.Lock()
-			sent[r.URL.Path] = fields
+			sent[r.URL.Path], files[r.URL.Path] = fields, parts
 			mu.Unlock()
 			r.Body = io.NopCloser(bytes.NewReader(body))
 		}
@@ -34,56 +52,104 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)
-	face := generated(t, f, "a portrait")
+	// Listing the models records their cards, which say how each takes references.
+	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	pixel, _ := base64.StdEncoding.DecodeString(png)
+	// picture stores a distinct image, the pixel with a marker after its end.
+	picture := func(marker string) (store.Media, []byte) {
+		t.Helper()
+		data := append(append([]byte{}, pixel...), marker...)
+		item, err := f.files.Ingest(t.Context(), marker, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
+			Model: radiancefake.ImageModel, Prompt: marker, Params: json.RawMessage(`{}`)}, Body: io.NopCloser(bytes.NewReader(data))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item, data
+	}
+	face, faceData := picture("face")
+	street, streetData := picture("street")
 	events := stream(t, f, "")
-	run := func(kind, model, role string) {
+	run := func(kind, model string, references ...string) {
 		t.Helper()
 		job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
-			`{"kind":%q,"model":%q,"request":{"prompt":"x","referenceIds":[{"id":%d,"role":%q}]}}`, kind, model, face.ID, role), nil, 202))
+			`{"kind":%q,"model":%q,"request":{"prompt":"x","referenceIds":[%s]}}`, kind, model, strings.Join(references, ",")), nil, 202))
 		until(t, events, func(ev event) bool {
 			if ev.kind == "job.failed" {
 				t.Fatalf("job failed: %s", ev.data)
 			}
 			return ev.kind == "job.done" && strings.Contains(string(ev.data), fmt.Sprintf(`"id":%d,`, job.ID))
 		})
-		if stored := string(requestOf(t, f, job.ID)["referenceIds"]); stored != fmt.Sprintf("[%d]", face.ID) {
-			t.Fatalf("the job stored its references as %s, not bare IDs", stored)
-		}
 	}
-	picture := func(raw json.RawMessage) bool {
+	dataURL := func(raw json.RawMessage) bool {
 		var p struct {
 			URL string `json:"image_url"`
 		}
 		return json.Unmarshal(raw, &p) == nil && strings.HasPrefix(p.URL, "data:image/png;base64,")
 	}
+	reference := func(id int64, role string) string { return fmt.Sprintf(`{"id":%d,"role":%q}`, id, role) }
 
-	run("image", radiancefake.ImageModel, "reference")
+	run("image", radiancefake.ImageModel, reference(face.ID, "reference"))
 	var images []json.RawMessage
 	mu.Lock()
 	_ = json.Unmarshal(sent["/v1/images/edits"]["images"], &images)
 	mu.Unlock()
-	if len(images) != 1 || !picture(images[0]) {
+	if len(images) != 1 || !dataURL(images[0]) {
 		t.Fatalf("an image reference did not reach Radiance's edit pictures: %s", images)
 	}
-	run("video", radiancefake.VideoModel, "start")
+
+	run("video", radiancefake.VideoModel, reference(face.ID, "start"))
 	mu.Lock()
-	first := sent["/v1/videos"]["input_reference"]
+	first, parts := sent["/v1/videos"]["input_reference"], len(files["/v1/videos"])
 	mu.Unlock()
-	if !picture(first) {
-		t.Fatalf("a video's start reference did not reach Radiance's input_reference: %s", first)
+	if !dataURL(first) || parts != 0 {
+		t.Fatalf("a video's start reference did not reach Radiance's JSON input_reference: %s, %d file parts", first, parts)
 	}
 
-	for _, refused := range []struct{ kind, model, reference string }{
+	for _, test := range []struct {
+		references []string
+		want       map[string][]byte
+		task       string
+	}{
+		{[]string{reference(face.ID, "start"), reference(street.ID, "end")}, map[string][]byte{"first_frame": faceData, "last_frame": streetData}, ""},
+		{[]string{reference(street.ID, "end")}, map[string][]byte{"last_frame": streetData}, ""},
+		{[]string{reference(face.ID, "reference"), reference(street.ID, "reference")}, map[string][]byte{"ref_image_1": faceData, "ref_image_2": streetData}, `"ref2va"`},
+	} {
+		run("video", radiancefake.FramesVideoModel, test.references...)
+		mu.Lock()
+		got, fields := files["/v1/videos"], sent["/v1/videos"]
+		mu.Unlock()
+		if len(got) != len(test.want) || fields["input_reference"] != nil || string(fields["task"]) != test.task {
+			t.Fatalf("references %v reached Radiance as file parts %v and fields %v", test.references, got, fields)
+		}
+		for name, data := range test.want {
+			if !bytes.Equal(got[name], data) {
+				t.Fatalf("file part %s carried %q, not %q", name, got[name], data)
+			}
+		}
+	}
+	// A stored job keeps the roles it was given, so a retry sends the same parts.
+	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+		`{"kind":"video","model":%q,"request":{"prompt":"x","referenceIds":[%s]}}`, radiancefake.FramesVideoModel, reference(street.ID, "end")), nil, 202))
+	if stored := requestOf(t, f, job.ID); string(stored["referenceIds"]) != fmt.Sprintf("[%d]", street.ID) || string(stored["referenceRoles"]) != `["end"]` {
+		t.Fatalf("the job stored its references as %s %s", stored["referenceIds"], stored["referenceRoles"])
+	}
+
+	for _, refused := range []struct{ kind, model, references string }{
 		{"image", radiancefake.ImageModel, `{"id":%d,"role":"style"}`},
 		{"image", radiancefake.ImageModel, `{"id":%d,"strength":0.8}`},
 		{"image", radiancefake.ImageModel, `{"id":%d,"weight":0.8}`},
 		{"video", radiancefake.VideoModel, `{"id":%d,"role":"end"}`},
+		{"video", radiancefake.VideoModel, `{"id":%d,"role":"reference"}`},
+		{"video", radiancefake.VideoModel, `%d,{"id":%[1]d,"role":"start"}`},
+		{"video", radiancefake.FramesVideoModel, `{"id":%d,"role":"start"},{"id":%[1]d,"role":"reference"}`},
+		{"video", radiancefake.FramesVideoModel, `{"id":%d,"role":"reference"},{"id":%[1]d,"role":"reference"},{"id":%[1]d,"role":"reference"}`},
+		{"video", radiancefake.FramesVideoModel, `{"id":%d,"role":"style"}`},
 	} {
-		reference := fmt.Sprintf(refused.reference, face.ID)
+		references := fmt.Sprintf(refused.references, face.ID)
 		problem := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
-			`{"kind":%q,"model":%q,"request":{"prompt":"x","referenceIds":[%s]}}`, refused.kind, refused.model, reference), nil, 400))
+			`{"kind":%q,"model":%q,"request":{"prompt":"x","referenceIds":[%s]}}`, refused.kind, refused.model, references), nil, 400))
 		if problem["field"] != "request.referenceIds" {
-			t.Fatalf("%s reference %s was not refused on its field: %v", refused.kind, reference, problem)
+			t.Fatalf("%s references %s were not refused on their field: %v", refused.kind, references, problem)
 		}
 	}
 }
