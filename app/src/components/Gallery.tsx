@@ -9,6 +9,7 @@ import { queries, useMediaList } from "studio-web";
 
 import { useMediaActions } from "@/actions";
 import { FailedTile } from "@/components/FailedTile";
+import { useGalleryActions } from "@/components/galleryActions";
 import {
   dateMenu,
   filterMenu,
@@ -43,7 +44,7 @@ import { Loading } from "@/ui/Loading";
 import { MediaGrid } from "@/ui/MediaGrid";
 import { MediaTile } from "@/ui/MediaTile";
 import { Toolbar } from "@/ui/Toolbar";
-import type { Action, IconName } from "@/ui/types";
+import type { IconName } from "@/ui/types";
 import { useDensity } from "@/ui/useDensity";
 
 const VIEWS: [View, string, IconName][] = [
@@ -157,18 +158,10 @@ export default function Gallery() {
     if (source.hasNextPage && !source.isFetchingNextPage) void source.fetchNextPage();
   };
 
-  const closeSimilar: Action = {
-    icon: "close",
-    key: "close-similar",
-    onPress: () => change({ similar: undefined }),
-    title: "Show All",
-  };
+  const toolbarActions = useGalleryActions(state);
   const toolbar = (
     <Toolbar
-      actions={[
-        ...(state.similar ? [closeSimilar] : []),
-        ...(showSets ? [] : [selection.selectAction]),
-      ]}
+      actions={[...toolbarActions, ...(showSets ? [] : [selection.selectAction])]}
       count={count}
       density={density}
       filter={showSets ? undefined : filterMenu(state)}
