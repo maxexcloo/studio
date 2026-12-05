@@ -18,12 +18,6 @@ type Params = Record<string, JSONValue>;
 const object = (value: JSONValue | undefined): Params =>
   value && typeof value === "object" && !Array.isArray(value) ? value : {};
 
-/** Where a run that left its first model went instead, such as a cloud limit sending it local. */
-const fallbackOf = (params: Params) => {
-  const message = object(params.fallbackFrom).message;
-  return typeof message === "string" ? message : "";
-};
-
 /** "detail-lora 0.8, film-grain" */
 const lorasOf = (params: Params) =>
   (Array.isArray(params.loras) ? params.loras : [])
@@ -70,7 +64,7 @@ export function detailRows(item: MediaItem): [string, string][] {
     ["Tags", (item.tags ?? []).join(", ")],
     ["Made", `${timeLabel(item.createdAt)}, ${dayLabel(item.createdAt)}`],
     ["Model", item.model],
-    ["Fallback", fallbackOf(params)],
+    ["Fallback", item.fallback ?? ""],
     ...timingOf(item),
     ["Dimensions", `${item.width} × ${item.height}`],
     ...SETTINGS.map(([key, label]): [string, string] => [
