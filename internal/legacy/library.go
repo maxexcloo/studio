@@ -16,14 +16,14 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/library"
 )
 
-func (i *importer) library(ctx context.Context, hasPresets bool) error {
+func (i *importer) library(ctx context.Context, hasPresets bool) ([]library.Entry, error) {
 	records, err := i.fileEntries()
 	if err != nil {
-		return fmt.Errorf("read legacy Library files: %w", err)
+		return nil, fmt.Errorf("read legacy Library files: %w", err)
 	}
 	more, err := i.people(ctx)
 	if err != nil {
-		return fmt.Errorf("read legacy people: %w", err)
+		return nil, fmt.Errorf("read legacy people: %w", err)
 	}
 	records = append(records, more...)
 	aliases := map[string]string{}
@@ -42,15 +42,15 @@ func (i *importer) library(ctx context.Context, hasPresets bool) error {
 	if hasPresets {
 		more, err = i.presets(ctx, aliases)
 		if err != nil {
-			return fmt.Errorf("read legacy presets: %w", err)
+			return nil, fmt.Errorf("read legacy presets: %w", err)
 		}
 		records = append(records, more...)
 	}
 	i.stats.Library = len(records)
 	if i.dry {
-		return nil
+		return records, nil
 	}
-	return library.Import(ctx, i.db, records)
+	return records, library.Import(ctx, i.db, records)
 }
 
 func (i *importer) people(ctx context.Context) ([]library.Entry, error) {

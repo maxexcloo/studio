@@ -108,6 +108,7 @@ func (i *importer) documents(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
+			i.views = append(i.views, [2]any{owner, "legacy:" + view.ID})
 			if err := i.db.PutView(ctx, owner, store.View{ID: "legacy:" + view.ID, Name: view.Name, Filters: data}); err != nil {
 				return err
 			}

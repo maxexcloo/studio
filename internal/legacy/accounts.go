@@ -5,12 +5,16 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func importAccounts(ctx context.Context, db *store.Store, data legacyAccounts, local bool) (map[string]int64, error) {
+// importAccounts also counts Studio accounts whose legacy account is gone; it leaves them as they are.
+func importAccounts(ctx context.Context, db *store.Store, data legacyAccounts, local bool) (map[string]int64, int, error) {
 	owners := map[string]int64{}
+	var gone int
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		for id, g := range data.Profiles {
 			if id == "" {
@@ -90,7 +94,12 @@ func importAccounts(ctx context.Context, db *store.Store, data legacyAccounts, l
 			}
 			owners[a.ID] = id
 		}
-		return nil
+		ids, err := json.Marshal(slices.Collect(maps.Keys(owners)))
+		if err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `SELECT count(*) FROM accounts WHERE legacy_id IS NOT NULL AND deleted=0
+			AND legacy_id NOT IN (SELECT value FROM json_each(?))`, string(ids)).Scan(&gone)
 	})
-	return owners, err
+	return owners, gone, err
 }

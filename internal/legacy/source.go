@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -185,26 +186,31 @@ func (s *source) accounts(ctx context.Context) (legacyAccounts, error) {
 	return store, err
 }
 
-func (s *source) media(raw string) (*os.File, error) {
+// mediaName validates a legacy media URL and returns its slash-separated path in the media folder.
+func mediaName(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.IsAbs() || u.Host != "" || u.Path != "/comfy/view" || u.Query().Get("type") != "media" {
-		return nil, os.ErrInvalid
+		return "", os.ErrInvalid
 	}
 	name := u.Query().Get("filename")
 	dir := u.Query().Get("subfolder")
 	if name == "" || name != filepath.Base(name) || strings.ContainsAny(name, "/\\") ||
 		(dir != "" && (!filepath.IsLocal(dir) || filepath.Clean(dir) != dir || strings.Contains(dir, "\\"))) {
-		return nil, os.ErrInvalid
+		return "", os.ErrInvalid
 	}
 	for _, part := range strings.Split(dir, "/") {
 		if strings.HasPrefix(part, ".") {
-			return nil, os.ErrInvalid
+			return "", os.ErrInvalid
 		}
 	}
+	return path.Join(dir, name), nil
+}
+
+func (s *source) media(name string) (*os.File, error) {
 	if s.mediaRoot == nil {
 		return nil, os.ErrNotExist
 	}
-	file, err := s.mediaRoot.Open(filepath.Join(dir, name))
+	file, err := s.mediaRoot.Open(filepath.FromSlash(name))
 	if err != nil {
 		return nil, err
 	}

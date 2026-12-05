@@ -30,7 +30,10 @@ func (f *Files) EditVideo(ctx context.Context, item store.Media, edit string) (s
 	default:
 		return store.Media{}, errors.New("Another video edit is running. Try again when it finishes.")
 	}
-	source := filepath.Join(f.root, item.Path)
+	source, err := f.original(item)
+	if err != nil {
+		return store.Media{}, ErrVideoEdit
+	}
 	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file",
 		"-show_entries", "stream=codec_type,width,height,r_frame_rate:format=duration", "-of", "json", source)
 	result, err := cmd.Output()
