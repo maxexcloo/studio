@@ -1,0 +1,74 @@
+/* A comparison or set's sides as a strip of thumbnails. */
+.thumbs {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  padding: 6px 4px;
+  touch-action: none;
+}
+.thumb {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--mantine-radius-sm);
+  overflow: hidden;
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+  opacity: 0.55;
+  transition:
+    opacity var(--studio-motion-duration) var(--studio-ease-enter),
+    outline-color var(--studio-motion-duration) var(--studio-ease-enter);
+}
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.thumb[aria-selected="true"] {
+  outline-color: var(--mantine-color-text);
+  opacity: 1;
+}
+.thumb[data-picked] {
+  opacity: 1;
+}
+.thumbName {
+  position: absolute;
+  left: 3px;
+  bottom: 3px;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.7);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  color: var(--mantine-color-white);
+}
+.thumbName:empty {
+  display: none;
+}
+.thumbTick,
+.thumbLike {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--mantine-primary-color-filled);
+  color: var(--mantine-primary-color-contrast);
+}
+.thumbLike {
+  right: auto;
+  left: 3px;
+}
+.thumb[data-duration] .thumbLike {
+  top: auto;
+  right: 3px;
+  bottom: 3px;
+  left: auto;
+}

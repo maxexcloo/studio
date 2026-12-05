@@ -1,0 +1,297 @@
+/* One view on a black stage in either scheme: the cards, then the verdict pill. Nothing in it
+   changes size from side to side or card to card. */
+.view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--mantine-color-black);
+  color: var(--mantine-color-text);
+  border-radius: var(--mantine-radius-lg) var(--mantine-radius-lg) 0 0;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.view:focus {
+  outline: none;
+}
+/* Phones run it to the screen's edges, from the toolbar down. */
+:where(:root[data-phone]) .view {
+  margin: calc(-1 * var(--mantine-spacing-sm)) calc(-1 * var(--app-shell-padding, 1rem)) 0;
+  border-radius: 0;
+}
+/* Media alone: everything but the media gives its room to it, over the whole screen. */
+.view[data-bare] {
+  position: fixed;
+  inset: 0;
+  z-index: var(--mantine-z-index-modal);
+  margin: 0;
+  border-radius: 0;
+}
+.row {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.stage {
+  --dream-reveal: 0;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+/* The card fills the view on desktop; phones keep it inset from the screen's sides. */
+:where(:root[data-phone]) .stage {
+  margin-inline: var(--mantine-spacing-xs);
+}
+.view[data-bare] .stage {
+  margin: 0;
+}
+.bareLike {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: max(var(--mantine-spacing-sm), var(--studio-safe-right));
+  inset-block-start: max(var(--mantine-spacing-sm), var(--studio-safe-top));
+  background: var(--studio-glass-raised);
+}
+.card {
+  --dream-left: 0;
+  --dream-right: 0;
+  --dream-up: 0;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-lg);
+  background: var(--mantine-color-black);
+  overflow: hidden;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  will-change: transform;
+}
+.view[data-bare] .card {
+  border: 0;
+  border-radius: 0;
+}
+/* The next card waits hidden behind the top one and comes forward as it leaves. */
+.card[data-depth="1"] {
+  transform: translateY(calc(12px * (1 - var(--dream-reveal))))
+    scale(calc(0.94 + 0.06 * var(--dream-reveal)));
+  opacity: clamp(0, calc(var(--dream-reveal) * 3), 1);
+  filter: brightness(calc(0.55 + 0.45 * var(--dream-reveal)));
+  pointer-events: none;
+}
+.media {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.panes {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 2px;
+}
+.pane {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.card:not([data-solo]) .pane {
+  cursor: pointer;
+}
+/* One side at a time: every side stays mounted, so switching shows it at once and in step. */
+.card[data-solo] .pane {
+  position: absolute;
+  inset: 0;
+}
+.card[data-solo] .pane:not([data-current]) {
+  visibility: hidden;
+}
+.pane::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 3px transparent;
+  transition: box-shadow var(--studio-motion-duration) var(--studio-ease-enter);
+}
+.card:not([data-solo]) .pane[data-picked]::after {
+  box-shadow: inset 0 0 0 3px var(--mantine-primary-color-filled);
+}
+.card[data-keyboard]:not([data-solo]) .pane[data-current]:not([data-picked])::after {
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.7);
+}
+/* Keep the full image over a blurred backdrop. */
+.fit {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.fit > img,
+.fit > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+.fit > video {
+  z-index: 1;
+}
+.fit[data-align-top] > :is(img:not(.backdrop), video) {
+  object-position: center top;
+}
+.fit > .backdrop {
+  object-fit: cover;
+  filter: blur(20px) brightness(0.64);
+  transform: scale(1.15);
+}
+.view[data-bare] .backdrop {
+  display: none;
+}
+/* The title and metadata over the media's top left, clear of a side's Pick. */
+.info {
+  position: absolute;
+  top: var(--mantine-spacing-sm);
+  left: var(--mantine-spacing-sm);
+  z-index: 4;
+  display: flex;
+  max-width: min(40rem, calc(100% - var(--mantine-spacing-sm) - 52px));
+  pointer-events: none;
+}
+/* A side's name sits on its bottom corner, under the title and above a video's progress. */
+.label {
+  position: absolute;
+  bottom: calc(var(--mantine-spacing-lg) + var(--mantine-spacing-xs));
+  left: var(--mantine-spacing-sm);
+  z-index: 2;
+  max-width: calc(100% - 4rem);
+  pointer-events: none;
+}
+.pick {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 4;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+.pickMark {
+  composes: glass from "../../theme/surfaces.module.css";
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 0.55);
+  color: transparent;
+}
+.pick[aria-pressed="true"] > span {
+  border-color: var(--mantine-primary-color-filled);
+  background: var(--mantine-primary-color-filled);
+  color: var(--mantine-primary-color-contrast);
+}
+/* A side's own Like sits under its Pick. */
+.pick[data-like] {
+  top: 48px;
+}
+.pick[data-like] > span {
+  color: var(--mantine-color-white);
+}
+.view[data-bare] :is(.label, .pick, .cap) {
+  display: none;
+}
+/* The answer a swipe will give, fading in with the drag like a stamp. */
+.stamp {
+  position: absolute;
+  z-index: 5;
+  top: 4rem;
+  padding: 4px 12px;
+  border: 4px solid currentColor;
+  border-radius: var(--mantine-radius-md);
+  background: rgb(0 0 0 / 0.25);
+  font-size: 1.875rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.stamp[data-stamp="left"] {
+  right: var(--mantine-spacing-lg);
+  color: var(--mantine-color-red-5);
+  opacity: var(--dream-left);
+  transform: rotate(14deg);
+}
+.stamp[data-stamp="right"] {
+  left: var(--mantine-spacing-lg);
+  color: var(--mantine-color-green-5);
+  opacity: var(--dream-right);
+  transform: rotate(-14deg);
+}
+.stamp[data-stamp="up"] {
+  top: auto;
+  bottom: 15%;
+  left: 50%;
+  color: var(--mantine-primary-color-filled);
+  opacity: var(--dream-up);
+  transform: translateX(-50%) rotate(-6deg);
+}
+:where(:root[data-phone]) .stamp {
+  font-size: var(--mantine-font-size-xl);
+}
+/* The caption row under the media: one line on what the card is and up to two on why Dream made
+   it, then the side switcher and video controls, at one height for every card. */
+.cap {
+  flex: none;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  padding: 0 var(--mantine-spacing-xs) 0 var(--mantine-spacing-sm);
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+.caption {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border-radius: var(--mantine-radius-sm);
+}
+@media (hover: hover) {
+  .caption:hover {
+    background: var(--mantine-color-default-hover);
+  }
+}
+.captionIcon {
+  flex: none;
+  color: var(--mantine-color-dimmed);
+}
+.hint,
+.pickAll {
+  flex: none;
+  white-space: nowrap;
+}
+.card > .media > .videoProgress {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  background-position: center bottom;
+}
+/* Media alone puts it on the bottom of the video's own picture. */
+.view[data-bare] .card > .media > .videoProgress {
+  inset: auto var(--frame-right, 0px) var(--frame-bottom, 0px) var(--frame-left, 0px);
+  width: auto;
+}

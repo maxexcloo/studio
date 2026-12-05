@@ -20,6 +20,7 @@ import { usePhone } from "../../ui/usePhone";
 import { chipProps, iconChipProps } from "../generation/chip";
 import { FilterPanel } from "./FilterPanel";
 import { GalleryImport, droppedFiles, useGalleryUpload } from "./GalleryImport";
+import { GalleryReview } from "./GalleryReview";
 import { filtered } from "./galleryState";
 import { GalleryMediaToolbar } from "./GalleryToolbar";
 import { endOfDay } from "./itemLabels";
@@ -130,9 +131,7 @@ export function GalleryList({
       ? "No matches."
       : transient.trash
         ? "Trash is empty."
-        : route === "review"
-          ? "No unrated items."
-          : `No ${title.toLowerCase()}.`;
+        : `No ${title.toLowerCase()}.`;
   const arrived = useNewResults(entries, listing.scope);
   const jumpTo = (day: { day: string }) => gallery.setTransient({ until: endOfDay(day.day) });
   return (
@@ -204,7 +203,7 @@ export function GalleryList({
                 {...(phone ? iconChipProps : chipProps)}
                 ref={selectButton}
                 selecting={selection.selecting}
-                disabled={!entries.length && !selection.selecting}
+                disabled={route === "review" || (!entries.length && !selection.selecting)}
                 onClick={selection.selecting ? doneSelecting : selection.start}
               />
             </>
@@ -237,6 +236,8 @@ export function GalleryList({
             </Button>
           </Stack>
         </Alert>
+      ) : route === "review" ? (
+        <GalleryReview listing={listing} narrowed={Boolean(choice.query) || narrowed} />
       ) : entries.length ? (
         <div className={classes.results} data-stale={older.isPlaceholderData || undefined}>
           {arrived && (

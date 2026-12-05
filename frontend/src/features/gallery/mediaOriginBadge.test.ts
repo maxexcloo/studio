@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { DreamItem } from "../dream/queries";
+import type { MediaItem as DreamItem } from "../../../shared/media";
 import { mediaOriginBadge } from "./mediaOriginBadge.ts";
 
 const item: DreamItem = { id: "item", type: "image", status: "done", url: "/item.png" };

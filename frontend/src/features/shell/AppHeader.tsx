@@ -19,7 +19,6 @@ import { scrollToTop } from "../../ui/scrollTop";
 import { StudioLogo } from "../../ui/StudioLogo";
 import { usePhone } from "../../ui/usePhone";
 import { usePlugin } from "../auth/AccountGate";
-import { dreamQuery } from "../dream/queries";
 import { type Transient, homeFilter } from "../gallery/galleryState";
 import { useGallerySort } from "../gallery/useGalleryChoice";
 import { galleryKind, galleryRouteView, galleryViewPath } from "../gallery/viewerLink";
@@ -62,7 +61,7 @@ function ModeSwitcher({ mode }: { mode: string }) {
   const prefetch = (kind?: "image" | "video") =>
     void (kind
       ? client.prefetchInfiniteQuery(queries.media(homeFilter(kind, sort, linkedGallery ?? {})))
-      : client.prefetchQuery(dreamQuery));
+      : client.prefetchQuery(dreamQueries.state()));
   return (
     <Group
       ref={setRoot}

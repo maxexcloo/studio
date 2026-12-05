@@ -1,34 +1,27 @@
-import { letter } from "../../../shared/compare.ts";
-import {
-  type DreamPairSide,
-  type DreamPassReason,
-  type PairVerdict,
-  dreamPairSides,
-} from "../../../shared/dream.ts";
-import type { Verdict } from "./choices";
-import type { DeckCard, PairDeckCard } from "./deck.ts";
-import type { SetOverrides } from "./queries";
+import type { DreamFeedbackInput } from "studio-web/types";
+
+import { type PassReason, isMulti, memberName } from "./cards.ts";
+import type { DeckCard } from "./deck.ts";
 
 export type DeckVerdict = "pass" | "like" | "accept";
-type SingleCard = Exclude<DeckCard, PairDeckCard>;
 
-/** A judgement as the server takes it, with the side, picks and side Likes Undo puts back. */
-export type Judgement = (
-  | { card: SingleCard; verdict: Verdict; likedId?: string; overrides?: SetOverrides }
-  | { card: PairDeckCard; verdict: PairVerdict; likedSides?: DreamPairSide[] }
-) & {
-  passReason?: DreamPassReason;
-  superLike?: true;
-  side?: number;
-  picked?: number[];
-  liked?: number[];
+/** Where the top card stood when judged, so Undo or a failure puts it back as it was. */
+export type CardState = { side: number; picked: number[]; liked: number[] };
+
+/**
+ * A judgement: a verdict, or More Like This and Variations, which keep a single result and ask
+ * for more of it.
+ */
+export type Judgement = CardState & {
+  card: DeckCard;
+  action: DeckVerdict | "more" | "variations";
+  reason?: PassReason;
 };
 
-/** A comparison's sides go by letter, a set's members by number. */
-export const memberName = (card: DeckCard, index: number) =>
-  card.kind === "pair" ? letter(index) : String(index + 1);
-
 const sorted = (members: number[]) => [...members].sort((a, b) => a - b);
+
+const name = (card: DeckCard, index: number) =>
+  memberName(card.kind === "pair" ? "pair" : "set", index);
 
 /**
  * The verdicts' names for the card as it stands. Picks narrow Accept and Like to the picked
@@ -41,14 +34,15 @@ export function verdictNames(
   picked: number[],
   liked: number[] = [],
 ): Record<DeckVerdict, string> {
-  if (card.kind !== "pair" && card.kind !== "set")
+  if (!isMulti(card))
     return { pass: card.kind === "library" ? "Dislike" : "Pass", like: "Like", accept: "Accept" };
-  const every = card.items.length === 2 ? "Both" : "All";
+  const count = card.members.length;
+  const every = count === 2 ? "Both" : "All";
   const names = (members: number[]) =>
-    members.length === card.items.length
+    members.length === count
       ? every
       : sorted(members)
-          .map((index) => memberName(card, index))
+          .map((index) => name(card, index))
           .join(" & ");
   return {
     pass: liked.length ? "Pass Rest" : `Pass ${every}`,
@@ -57,77 +51,80 @@ export function verdictNames(
   };
 }
 
+/** What each verdict does to the card as it stands, for its tooltip. */
+export function verdictDescriptions(card: DeckCard, picked: number[], liked: number[]) {
+  const rating = card.kind === "library";
+  const multi = isMulti(card);
+  return {
+    pass: liked.length
+      ? "Keep the Liked & Pass the Rest"
+      : passTakesReason(card)
+        ? "Hold to Add a Reason"
+        : rating
+          ? "Rate Disliked"
+          : "Dislike Every Image",
+    like: rating
+      ? "Rate Liked"
+      : !multi
+        ? "Keep, Like and Teach Dream"
+        : picked.length
+          ? "Keep & Like the Picked, Pass the Rest"
+          : card.kind === "pair"
+            ? "Keep & Like the Side Shown, Pass the Rest"
+            : "Keep the Set & Like the Image Shown",
+    accept: rating
+      ? "Keep Unrated"
+      : !multi
+        ? "Keep Unrated and Teach Dream"
+        : picked.length
+          ? "Keep the Picked & Pass the Rest"
+          : "Keep Every Image Unrated",
+  } satisfies Record<DeckVerdict, string>;
+}
+
 /** Whether Pass on this card can carry a reason (held, or from its menu). */
-export const passTakesReason = (card: DeckCard) => card.kind !== "set" && card.kind !== "library";
+export const passTakesReason = (card: DeckCard) => card.kind === "dream" || card.kind === "pair";
 
 /**
- * What a verdict sends. Pass passes the whole card. Accept keeps the picks and passes the rest, or
- * keeps everything when nothing is picked. Like keeps and rates the picks, passing the rest; with
- * nothing picked it rates the side shown, keeping only that side of a comparison and the whole set.
- * Sides liked on their own stay kept and liked whatever the verdict, so Pass passes only the rest.
+ * What a Dream verdict sends. Pass passes the whole card. Accept keeps the picks and passes the
+ * rest, or keeps everything when nothing is picked. Like keeps and likes the picks, passing the
+ * rest; with nothing picked it likes the side shown, keeping only that side of a comparison and
+ * the whole set. Sides liked on their own stay liked whatever the verdict, so Pass passes only the
+ * rest.
  */
-export function deckJudgement(
-  card: DeckCard,
-  verdict: DeckVerdict,
-  {
-    side = 0,
-    picked = [],
-    liked = [],
-    reason,
-  }: { side?: number; picked?: number[]; liked?: number[]; reason?: DreamPassReason },
-): Judgement {
-  const restore = { side, picked, ...(liked.length && { liked }) };
-  const passReason =
-    verdict === "pass" && passTakesReason(card) && !liked.length ? (reason ?? "skip") : undefined;
-  if (card.kind === "pair") {
-    const all = card.items.map((_, index) => index);
-    const sides = (members: number[]) =>
-      sorted(members)
-        .map((index) => dreamPairSides[index])
-        .join("") as PairVerdict;
-    if (liked.length) {
-      const chosen =
-        verdict === "pass" ? [] : picked.length ? picked : verdict === "like" ? [side] : all;
-      const kept = [...new Set([...chosen, ...liked])];
-      const rated = verdict === "like" ? kept : liked;
-      return {
-        card,
-        verdict: sides(kept),
-        likedSides: sorted(rated).map((index) => dreamPairSides[index]),
-        ...restore,
-      };
-    }
-    if (verdict === "pass") return { card, verdict: "neither", passReason, ...restore };
-    if (verdict === "accept")
-      return {
-        card,
-        verdict: picked.length && picked.length < all.length ? sides(picked) : "both",
-        ...restore,
-      };
-    return { card, verdict: sides(picked.length ? picked : [side]), superLike: true, ...restore };
+export function dreamFeedback({
+  card,
+  action,
+  side,
+  picked,
+  liked,
+  reason,
+}: Judgement): DreamFeedbackInput {
+  if (!isMulti(card)) {
+    if (action === "pass") return { action: "pass", ...(reason && { reason }) };
+    return { action: action === "like" ? "love" : "keep" };
   }
-  if (card.kind === "set") {
-    const likes = (overrides: SetOverrides) => {
-      for (const index of liked) overrides[card.items[index].id] = "like";
-      return Object.keys(overrides).length ? { overrides } : {};
-    };
-    if (verdict === "pass") return { card, verdict: "discard", ...likes({}), ...restore };
-    const rated = picked.length ? sorted(picked)[0] : side;
-    const overrides: SetOverrides = {};
-    if (picked.length)
-      card.items.forEach((item, index) => {
-        if (!picked.includes(index)) overrides[item.id] = "discard";
-        else if (verdict === "like" && index !== rated) overrides[item.id] = "like";
-      });
-    return {
-      card,
-      verdict: verdict === "like" ? "like" : "keep",
-      ...(verdict === "like" && { likedId: card.items[rated].id }),
-      ...likes(overrides),
-      ...restore,
-    };
-  }
-  if (verdict === "pass") return { card, verdict: "discard", passReason, ...restore };
-  if (verdict === "accept") return { card, verdict: "keep", ...restore };
-  return { card, verdict: "like", ...(card.kind === "dream" && { superLike: true }), ...restore };
+  if (action === "pass" && !liked.length)
+    return card.kind === "pair" ? { action: "neither", ...(reason && { reason }) } : { action };
+  const all = card.members.map((_, index) => index);
+  const chosen =
+    action === "pass"
+      ? []
+      : picked.length
+        ? picked
+        : action === "like" && card.kind === "pair"
+          ? [side]
+          : all;
+  const loved = new Set([
+    ...liked,
+    ...(action === "like" ? (picked.length ? picked : [side]) : []),
+  ]);
+  const members = Object.fromEntries(
+    card.members.map((member, index) => [
+      member.id,
+      loved.has(index) ? "like" : chosen.includes(index) ? "keep" : "pass",
+    ]),
+  );
+  if (Object.values(members).every((choice) => choice === "keep")) return { action: "keep" };
+  return { action: "members", members };
 }

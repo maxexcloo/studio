@@ -1,10 +1,10 @@
 import { Alert, Stack, getDefaultZIndex } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate } from "react-router";
+import { api, dreamKeys, dreamQueries } from "studio-web";
+import { dreamViews } from "studio-web/dream";
 
-import type { Project } from "../../../shared/projects";
-import { api } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { compareNames } from "../../ui/DataTable";
 import { EmptyState } from "../../ui/EmptyState";
@@ -12,50 +12,53 @@ import { LoadingState } from "../../ui/LoadingState";
 import { StackedPhoneModal } from "../../ui/StackedPhoneModal";
 import { type SheetTyping, TextEntrySheet } from "../../ui/TextEntrySheet";
 import { usePhone } from "../../ui/usePhone";
-import { modelsQuery } from "../generation/GenerationProvider";
-import type { Verdict } from "./choices";
-import { DreamResultViewer } from "./DreamResultViewer";
+import { modelName as readableModel, useProfiles } from "../generation/composer/models";
 import { ProjectCard } from "./ProjectCard";
-import { ProjectForm, blankProject, useSaveProject } from "./ProjectForm";
+import {
+  type DreamProject,
+  blankProject,
+  inputOf,
+  projectParams,
+  useSaveProject,
+} from "./ProjectFields";
+import { ProjectForm } from "./ProjectForm";
 import { ProjectInbox } from "./ProjectInbox";
 import { ProjectSheet } from "./ProjectSheet";
-import { type DreamItem, dreamQuery, inboxQuery, projectPath, projectsQuery } from "./queries";
-import { useJudge } from "./useJudgements";
 
-/** New Project or Edit for one project, saved by the person. */
+/** New Project, or Edit Project for one project. */
 function ProjectEditor({
   project,
   onClose,
   typing,
 }: {
-  project?: Project;
+  project?: DreamProject;
   onClose: () => void;
   typing?: SheetTyping;
 }) {
   const save = useSaveProject(project?.id);
   return (
     <ProjectForm
-      initial={project ?? blankProject}
+      initial={project ? inputOf(project) : blankProject}
       action={project ? "Save" : "Create"}
       typing={typing}
       pending={save.isPending}
       error={save.error?.message}
-      onSubmit={({ name, brief, constraints, cards, animationTheme }) =>
-        save.mutate({ name, brief, constraints, cards, animationTheme }, { onSuccess: onClose })
-      }
+      onSubmit={(input) => save.mutate(input, { onSuccess: onClose })}
       onClose={project ? onClose : undefined}
     />
   );
 }
 
 /**
- * Project cards show what is new since the last visit. The viewer moves through results in
- * project order, and the Inbox follows the project list.
+ * Dream › Projects: the projects by name, each showing what is new since the last visit, then the
+ * Inbox. `projectId` opens that project's sheet; `creating` opens New Project.
  */
 export function DreamProjects({
+  projectId,
   creating,
   onCloseCreate,
 }: {
+  projectId?: number;
   creating: boolean;
   onCloseCreate: () => void;
 }) {
@@ -63,80 +66,41 @@ export function DreamProjects({
   const phone = usePhone();
   const navigate = useNavigate();
   const location = useLocation();
-  const { projectId } = useParams();
-  const projects = useQuery(projectsQuery);
-  const inbox = useQuery(inboxQuery);
-  const models = useQuery(modelsQuery);
-  const [editing, setEditing] = useState<Project>();
+  const projects = useQuery(dreamViews.projects());
+  const inbox = useQuery(dreamViews.inbox());
+  const since = useQuery(dreamQueries.state()).data?.lastVisit ?? null;
+  const { profiles } = useProfiles();
+  const modelName = (id: string) =>
+    profiles.find((profile) => profile.id === id)?.name ?? readableModel(id);
+  const [editing, setEditing] = useState<DreamProject>();
+  const [deleting, setDeleting] = useState<DreamProject | null>(null);
   const closeEditor = () => (editing ? setEditing(undefined) : onCloseCreate());
   const editorOpened = creating || editing !== undefined;
   const editorTitle = editing ? "Edit Project" : "New Project";
   const editor = (typing?: SheetTyping) =>
     editorOpened && (
       <ProjectEditor
-        key={editing?.id || "new"}
+        key={editing?.id ?? "new"}
         project={editing}
         onClose={closeEditor}
         typing={typing}
       />
     );
-  const [deleting, setDeleting] = useState<Project | null>(null);
-  const dream = useQuery(dreamQuery);
-  const [decided, setDecided] = useState<Set<string>>(() => new Set());
-  const [viewing, setViewing] = useState<string | null>(null);
-  const judge = useJudge(
-    (card) =>
-      card.kind === "dream" &&
-      setDecided((previous) => {
-        const next = new Set(previous);
-        next.delete(card.item.id);
-        return next;
-      }),
-  );
   const closeSheet = () =>
     location.state?.fromProjects ? navigate(-1) : navigate("/dream/projects", { replace: true });
-  const startDeleting = (project: Project) => {
-    deletion.reset();
-    setDeleting(project);
-  };
   const deletion = useMutation({
     meta: { inlineError: true },
-    mutationFn: (project: Project) => api(projectPath(project), { method: "DELETE" }),
+    mutationFn: (project: DreamProject) =>
+      api.request("DELETE /api/plugins/dream/projects/{id}", { params: projectParams(project.id) }),
     onSuccess: (_answer, project) => {
       setDeleting(null);
+      client.setQueryData<{ projects: DreamProject[] | null }>(dreamKeys.projects, (data) =>
+        data?.projects ? { projects: data.projects.filter(({ id }) => id !== project.id) } : data,
+      );
       if (project.id === projectId) closeSheet();
-      return client.invalidateQueries({ queryKey: ["dream"] });
     },
   });
-  const profileLabel = (id: string) =>
-    models.data?.profiles.find((profile) => profile.id === id)?.label || id;
-  const list = [...(projects.data?.projects || [])].sort((a, b) => compareNames(a.name, b.name));
-  // Each project's single results waiting for a verdict, newest first; comparisons stay in the deck.
-  const unseen = (projectId: string) =>
-    (dream.data?.unseen ?? [])
-      .filter(
-        (item) => item.dream?.projectId === projectId && !item.dream.pair && !decided.has(item.id),
-      )
-      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
-  const since = dream.data?.since ?? null;
-  const fresh = (items: DreamItem[]) =>
-    items.filter((item) => !since || String(item.createdAt || "") > since).length;
-  // The viewer flips through every project's waiting results, in the cards' order.
-  const order = list.flatMap((project) => unseen(project.id));
-  const current = viewing ? order.find((item) => item.id === viewing) : undefined;
-  if (viewing && !current) setViewing(null);
-  function act(item: DreamItem, verdict: Verdict) {
-    const judgement = { card: { kind: "dream" as const, key: item.id, item }, verdict };
-    if (verdict === "refine") {
-      if (!judge.isPending) judge.mutate(judgement);
-      return;
-    }
-    const index = order.findIndex((entry) => entry.id === item.id);
-    const next = order[index + 1] || order[index - 1];
-    setDecided((previous) => new Set(previous).add(item.id));
-    if (viewing === item.id) setViewing(next?.id ?? null);
-    judge.mutate(judgement);
-  }
+  const list = [...(projects.data?.projects ?? [])].sort((a, b) => compareNames(a.name, b.name));
   return (
     <>
       {projects.isPending ? (
@@ -148,20 +112,20 @@ export function DreamProjects({
       ) : !list.length && inbox.isPending ? (
         <LoadingState fill label="Loading Suggestions" />
       ) : (
-        <>
+        <Stack gap="lg">
           {list.length > 0 ? (
             <Stack gap="sm">
               {list.map((project) => (
                 <ProjectCard
                   key={project.id}
                   project={project}
-                  stats={projects.data.stats?.[project.id]}
-                  unseen={unseen(project.id)}
-                  fresh={fresh(unseen(project.id))}
-                  profileLabel={profileLabel}
-                  onView={(item) => setViewing(item.id)}
+                  since={since}
+                  modelName={modelName}
                   onEdit={() => setEditing(project)}
-                  onDelete={() => startDeleting(project)}
+                  onDelete={() => {
+                    deletion.reset();
+                    setDeleting(project);
+                  }}
                 />
               ))}
             </Stack>
@@ -171,22 +135,12 @@ export function DreamProjects({
             </EmptyState>
           )}
           <ProjectInbox projects={list} />
-        </>
-      )}
-      {current && (
-        <DreamResultViewer
-          item={current}
-          items={order}
-          navigate={(item) => setViewing(item.id)}
-          close={() => setViewing(null)}
-          act={(choice) => act(current, choice)}
-          pending={judge.isPending}
-        />
+        </Stack>
       )}
       <ProjectSheet
         projectId={projectId}
-        projects={projects.data && list}
-        profileLabel={profileLabel}
+        projects={list}
+        modelName={modelName}
         onEdit={setEditing}
         onClose={closeSheet}
       />
@@ -209,7 +163,7 @@ export function DreamProjects({
         onConfirm={() => deleting && deletion.mutate(deleting)}
         onClose={() => setDeleting(null)}
       >
-        {`Delete ${deleting?.name}? Chats using it keep going without it.`}
+        {`Delete ${deleting?.name}? Its results stay in the gallery.`}
       </ConfirmDialog>
     </>
   );

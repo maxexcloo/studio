@@ -1,80 +1,96 @@
 import { Text } from "@mantine/core";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { type ComponentProps, useRef, useState } from "react";
+import { api } from "studio-web";
 
-import {
-  type ProjectBriefTextField,
-  type ProjectContent,
-  maxProjectBrief,
-} from "../../../shared/projects";
-import { post } from "../../api";
+import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { TextBox } from "../../ui/TextBox";
-import { proposalUndo } from "../generation/AskChange";
 import { changeSummary } from "../generation/changeSummary";
-import { assistantQuery } from "../generation/PromptAssistant";
+import { useAccess } from "../generation/composer/access";
+import { useChatModel } from "../generation/composer/models";
 
-type Context = Pick<ProjectContent, "name" | "brief">;
-
+/**
+ * One brief text box. The Brief itself has an AI tool: Studio's chat model suggests one from the
+ * project's name, or improves what is written, replacing it in place with Undo. A reply to text
+ * that changed meanwhile is dropped.
+ */
 export function ProjectBriefField({
-  field,
-  draft,
+  assisted,
+  name,
+  value,
   onChange,
   ...props
-}: Pick<ComponentProps<typeof TextBox>, "label" | "description" | "inline" | "autosize"> & {
-  field: ProjectBriefTextField;
-  draft: Context;
+}: Pick<
+  ComponentProps<typeof TextBox>,
+  "label" | "description" | "inline" | "autosize" | "maxLength"
+> & {
+  assisted: boolean;
+  name: string;
+  value: string;
   onChange: (value: string) => void;
 }) {
-  const assistant = useQuery(assistantQuery);
-  const value = draft.brief[field] || "";
-  const latest = useRef(draft);
-  latest.current = draft;
+  const access = useAccess();
+  const chat = useChatModel();
+  const latest = useRef({ name, value });
+  latest.current = { name, value };
   const [proposal, setProposal] = useState<{ before: string; after: string }>();
   const shown = proposal?.after === value ? proposal : undefined;
   const summary = shown?.before && changeSummary(shown.before, shown.after);
-  const change = (text: string) => {
-    setProposal(undefined);
-    onChange(text);
-  };
   const write = useMutation({
-    mutationFn: ({ name, brief }: Context) =>
-      post<{ text: string }>("/api/assistant/project-brief", { name, brief, field }),
+    mutationFn: (sent: { name: string; value: string }) =>
+      api.request("POST /api/plugins/chat/assistant", {
+        body: {
+          action: "brief",
+          model: chat ?? "",
+          prompt: [sent.name, sent.value].filter(Boolean).join("\n\n"),
+        },
+      }),
   });
-  // Each brief box offers its own, so the action names its field.
   const label = `${value.trim() ? "Improve" : "Suggest"} ${props.label}`;
-  const writeAction = {
+  const writeAction: Action = {
     id: "write",
     icon: icons.assistant,
     label,
-    disabled: write.isPending,
+    disabled: write.isPending || !(name.trim() || value.trim()),
     onClick: () =>
-      write.mutate(draft, {
+      write.mutate(latest.current, {
         onSuccess: ({ text }, sent) => {
-          if (latest.current.brief !== sent.brief || latest.current.name !== sent.name) return;
-          const before = shown?.before ?? sent.brief[field] ?? "";
-          if (text !== value) {
-            setProposal({ before, after: text });
-            onChange(text);
-          }
+          const now = latest.current;
+          const next = text?.trim();
+          if (!next || now.name !== sent.name || now.value !== sent.value) return;
+          setProposal({ before: shown?.before ?? sent.value, after: next });
+          onChange(next);
         },
       }),
   };
-  const tool = {
-    id: "assistant",
-    icon: icons.assistant,
-    label,
-    heading: false,
-    menu: [...proposalUndo(shown && (() => change(shown.before))), [writeAction]],
-  };
+  const undo: Action[] = shown
+    ? [
+        {
+          id: "undo",
+          icon: icons.undo,
+          label: "Undo",
+          onClick: () => {
+            setProposal(undefined);
+            onChange(shown.before);
+          },
+        },
+      ]
+    : [];
+  // With a proposal to take back, the tool is a menu of Undo and another go.
+  const tool: Action = shown
+    ? { id: "assistant", icon: icons.assistant, label, menu: [undo, [writeAction]] }
+    : writeAction;
   return (
     <TextBox
       {...props}
       minRows={2}
-      maxLength={maxProjectBrief}
       value={value}
-      onChange={change}
-      tools={assistant.data?.available ? [tool] : undefined}
+      onChange={(text) => {
+        setProposal(undefined);
+        onChange(text);
+      }}
+      tools={assisted && access.assistant && chat ? [tool] : undefined}
       busy={write.isPending ? "Writing…" : undefined}
       below={
         shown && (

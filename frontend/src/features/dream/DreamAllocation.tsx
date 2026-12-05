@@ -1,65 +1,56 @@
 import { ActionIcon, Button, Group, Progress, Stack, Text } from "@mantine/core";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import { type DreamState, api } from "studio-web";
 
-import { dreamLimitReached } from "../../../shared/dream";
-import { post } from "../../api";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { icons } from "../../ui/icons";
-import { type Dream, type DreamMedia, dreamQuery, dreamQuota } from "./queries";
+import type { DreamKind } from "./cards";
 
-export function DreamAllocation({ dream }: { dream: Dream }) {
+const labels = { image: "Images", video: "Videos" } as const;
+
+/** Today's share in one line, such as "12/100 images · 0/50 videos today". */
+export function dreamQuota({ effective, image, video }: DreamState) {
+  const shares = [
+    effective.images && `${image.used}/${image.limit} images`,
+    effective.videos && `${video.used}/${video.limit} videos`,
+  ].filter(Boolean);
+  return shares.length ? `${shares.join(" · ")} today` : "";
+}
+
+/**
+ * Once a kind reaches its daily limit, the toolbar offers its allocation: how much of it is used,
+ * and Reset Limit, unless the administrator's ceiling is reached.
+ */
+export function DreamAllocation({ state }: { state: DreamState }) {
   const [opened, setOpened] = useState(false);
-  const client = useQueryClient();
   const reset = useMutation({
-    mutationFn: (kind: DreamMedia) => post<Dream>("/api/dream/reset-limit", { kind }),
-    onSuccess: async (data) => {
-      await client.cancelQueries({ queryKey: dreamQuery.queryKey, exact: true });
-      client.setQueryData(dreamQuery.queryKey, data);
-    },
-    onError: () => void client.invalidateQueries({ queryKey: dreamQuery.queryKey, exact: true }),
+    mutationFn: (kind: DreamKind) =>
+      api.request("POST /api/plugins/dream/reset-limit", { body: { kind } }),
   });
-  const { settings, limits, today, usage = today, admitted } = dream;
-  const allocations = (
-    [
-      {
-        kind: "image",
-        label: "Images",
-        enabled: settings.images,
-        limit: settings.dailyImages,
-        used: usage.images,
-        admitted: admitted?.images,
-        ceiling: limits.dailyImages,
-      },
-      {
-        kind: "video",
-        label: "Videos",
-        enabled: settings.videos,
-        limit: settings.dailyVideos,
-        used: usage.videos,
-        admitted: admitted?.videos,
-        ceiling: limits.dailyVideos,
-      },
-    ] as const
-  )
-    .filter(({ enabled, limit }) => enabled && limit > 0)
-    .map((allocation) => {
-      const { admitted, ceiling, kind } = allocation;
+  const allocations = (["image", "video"] as const)
+    .filter((kind) => state.effective[kind === "image" ? "images" : "videos"])
+    .map((kind) => {
+      const quota = state[kind];
       return {
-        ...allocation,
-        hardCapped: admitted !== undefined && admitted >= ceiling,
-        capped: dreamLimitReached(settings, usage, kind),
+        kind,
+        quota,
+        hardCapped: quota.admitted >= quota.ceiling,
+        capped: quota.limit > 0 && quota.used >= quota.limit,
       };
-    });
-  if (!settings.enabled || !allocations.some(({ capped, hardCapped }) => capped || hardCapped))
+    })
+    .filter(({ quota }) => quota.limit > 0);
+  if (
+    !state.effective.enabled ||
+    !allocations.some(({ capped, hardCapped }) => capped || hardCapped)
+  )
     return null;
-
   return (
     <ChipPopup
       title="Daily Dream Allocation"
       actions={
         <Text size="xs" c="dimmed">
-          {dreamQuota(dream)}
+          {dreamQuota(state)}
         </Text>
       }
       floating
@@ -79,13 +70,13 @@ export function DreamAllocation({ dream }: { dream: Dream }) {
       }
     >
       <Stack gap="sm">
-        {allocations.map(({ kind, label, limit, used, capped, hardCapped }) => (
+        {allocations.map(({ kind, quota, capped, hardCapped }) => (
           <Stack key={kind} gap={4}>
-            <Text size="sm">{label}</Text>
+            <Text size="sm">{labels[kind]}</Text>
             <Progress
               size="xs"
-              value={hardCapped ? 100 : Math.min(100, (used / limit) * 100)}
-              aria-label={`${label} Allocation`}
+              value={hardCapped ? 100 : Math.min(100, (quota.used / quota.limit) * 100)}
+              aria-label={`${labels[kind]} Allocation`}
             />
             {hardCapped && (
               <Text size="xs" c="dimmed">
@@ -98,8 +89,7 @@ export function DreamAllocation({ dream }: { dream: Dream }) {
                   size="compact-sm"
                   variant="default"
                   aria-label={kind === "image" ? "Reset Image Limit" : "Reset Video Limit"}
-                  loading={reset.isPending && reset.variables === kind}
-                  disabled={reset.isPending && reset.variables !== kind}
+                  disabled={reset.isPending}
                   onClick={() => reset.mutate(kind)}
                 >
                   Reset Limit

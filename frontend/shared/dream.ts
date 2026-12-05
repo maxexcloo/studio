@@ -79,20 +79,12 @@ export function dreamLimitReached(
   return settings.enabled && enabled && limit > 0 && used >= limit;
 }
 
-/** How many of the latest judged Dream images a profile, LoRA or caption tag was in, and kept. */
-export type KeepCount = { kept: number; total: number };
-/** `GET /api/dream/keep-rates`: the account's keeps by profile id, LoRA file and caption tag. */
-export type KeepRates = {
-  profiles: Record<string, KeepCount>;
-  loras: Record<string, KeepCount>;
-  tags: Record<string, KeepCount>;
-};
 /** A keep rate shows once this many judged images back it. */
 export const keepRateMinimum = 10;
 /** "Kept 63%", or nothing below `keepRateMinimum` judged images. */
-export const keptLabel = (count?: KeepCount) =>
-  count && count.total >= keepRateMinimum
-    ? `Kept ${Math.round((count.kept / count.total) * 100)}%`
+export const keptLabel = (rate?: { kept: number; decided: number }) =>
+  rate && rate.decided >= keepRateMinimum
+    ? `Kept ${Math.round((rate.kept / rate.decided) * 100)}%`
     : undefined;
 
 export const dreamSeriesLength = 4;
@@ -286,19 +278,6 @@ export interface DreamDigest<Item> {
     projects: string[];
     explore: number;
   };
-}
-
-/** Context a chat gave Studio (MCP), which Dream may draw on as a soft hint. */
-export interface ChatNote {
-  id: string;
-  text: string;
-  at: string;
-  /** The project the chat was attached to. */
-  project?: string;
-  /** The jobs of the results it came with. */
-  results?: string[];
-  /** The character card it came with. */
-  card?: string;
 }
 
 /** A liked result whose prompt a Dream idea saw, which its Details link to. */

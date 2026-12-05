@@ -19,6 +19,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check } from "lucide-react";
 import { type CSSProperties, Suspense, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { dreamKeys } from "studio-web";
 
 import type { MediaItem } from "../../../shared/media";
 import { plural } from "../../../shared/plural";
@@ -31,8 +32,6 @@ import { useFailureBanner } from "../../ui/useFailureBanner";
 import { usePhone } from "../../ui/usePhone";
 import { useSurfaceKeys } from "../../ui/useSurfaceKeys";
 import { useRemembered } from "../auth/useRemembered";
-import { inboxQuery } from "../dream/queries";
-import { resultHeading } from "../dream/resultHeading";
 import { itemAction } from "../gallery/itemActions";
 import { MediaComparison, ViewerFrame } from "../gallery/lazyMedia";
 import type { ComparisonImage } from "../gallery/MediaComparison";
@@ -56,6 +55,7 @@ import {
   comparisonTitle,
   comparisonsQuery,
 } from "./queries";
+import { resultHeading } from "./resultHeading";
 import { useStageComparison } from "./variants";
 
 import viewerClasses from "../gallery/MediaViewer.module.css";
@@ -182,7 +182,7 @@ function ComparisonWorkspace({ id }: { id: string }) {
       client.setQueryData(comparisonQuery(id).queryKey, result);
       if (result.winnerItemId === item.id && item.rating !== "liked") rate(item, "liked");
       if (!proposal) return;
-      void client.invalidateQueries({ queryKey: inboxQuery.queryKey });
+      void client.invalidateQueries({ queryKey: dreamKeys.inbox });
       notifications.show({ message: `Proposed for ${proposal.name}'s brief in Dream Suggestions` });
     },
     onSettled: () =>

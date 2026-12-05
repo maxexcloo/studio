@@ -36,11 +36,9 @@ export default {
         }));
       }
     },
-    "dream.state": (settings, client) =>
-      patch<DreamState>(client, dreamKeys.state, (state) => ({
-        ...state,
-        settings: { ...state.settings, ...settings },
-      })),
+    // An account's settings change sends its whole state; the worker sends its status alone.
+    "dream.state": (change, client) =>
+      patch<DreamState>(client, dreamKeys.state, (state) => ({ ...state, ...change })),
   },
   id: "dream",
   title: "Dream",

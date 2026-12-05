@@ -5,14 +5,20 @@ import { type MediaFilter, queries } from "studio-web";
 import { type GalleryEntry, entriesOf, useGalleryList, useTimeline, useWork } from "./galleryData";
 import { type GalleryChoice, byDate, filterOf, filtered } from "./galleryState";
 
-/** The routes that show a list of their own: Review's unrated items and Comparisons. */
+/** The routes that show a list of their own: Review's unrated, unreviewed items and Comparisons. */
 export type ListRoute = "comparisons" | "review" | undefined;
 
 /** The list filter a route shows over the gallery's choices. */
 function routeFilter(choice: GalleryChoice, route: ListRoute): MediaFilter {
   const filter = filterOf(choice);
   if (route === "review")
-    return { ...filter, source: undefined, trash: undefined, verdict: "neutral" };
+    return {
+      ...filter,
+      review: "pending",
+      source: undefined,
+      trash: undefined,
+      verdict: "neutral",
+    };
   if (route === "comparisons")
     return { ...filter, comparison: "compared", "exclude-disliked": undefined, kind: "image" };
   return filter;
