@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -113,7 +114,17 @@ func TestOIDCCookieSession(t *testing.T) {
 	f, redirect := oidcStudio(t)
 	db := f.db
 	request(t, f, "GET", "/api/me", "", nil, 401).Body.Close()
-	request(t, f, "GET", "/api/auth/callback?code=fixture-code&state=wrong", "", nil, 401).Body.Close()
+	// Browser failures return to the app on Studio's own origin, even when the state names elsewhere.
+	signInResult := func(state, want string) {
+		t.Helper()
+		failed := request(t, f, "GET", "/api/auth/callback?code=fixture-code&state="+url.QueryEscape(state), "", nil, 303)
+		failed.Body.Close()
+		if got := failed.Header.Get("Location"); got != "/?sign-in="+want {
+			t.Fatalf("sign-in result %q, want %s", got, want)
+		}
+	}
+	signInResult("wrong", "failed")
+	signInResult("forged~"+base64.RawURLEncoding.EncodeToString([]byte("https://elsewhere.example")), "failed")
 	login := request(t, f, "GET", "/api/auth/login", "", nil, 303)
 	login.Body.Close()
 	start, err := login.Location()
@@ -159,6 +170,18 @@ func TestOIDCCookieSession(t *testing.T) {
 	request(t, f, "POST", "/api/auth/logout", "", foreign, 204).Body.Close()
 	request(t, f, "GET", "/api/me", "", bearer, 401).Body.Close()
 	request(t, f, "GET", "/api/me", "", map[string]string{"Cookie": session.Name + "=" + session.Value}, 401).Body.Close()
+	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), "UPDATE accounts SET disabled=1 WHERE id=?", member.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.client.Jar, _ = cookiejar.New(nil)
+	login = request(t, f, "GET", "/api/auth/login", "", nil, 303)
+	login.Body.Close()
+	start, _ = login.Location()
+	redirect.Store(start)
+	signInResult(start.Query().Get("state"), "refused")
 }
 
 func TestNativeSignIn(t *testing.T) {

@@ -32,7 +32,7 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.local {
 		if _, err := s.Authenticate(w, r); err != nil {
-			http.Error(w, "Could not start session", http.StatusInternalServerError)
+			signInResult(w, r, "unavailable")
 			return
 		}
 		http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -67,17 +67,18 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 			redirect = string(raw)
 		}
 	}
-	fail := func(status int, code, message string) {
+	// The browser app learns the outcome as failed, refused (no approved account) or unavailable.
+	fail := func(result, code, message string) {
 		if redirect != "" {
 			nativeError(w, r, redirect, code, message)
 		} else {
-			http.Error(w, message, status)
+			signInResult(w, r, result)
 		}
 	}
 	cookie, err := r.Cookie(loginCookie)
 	s.cookie(w, loginCookie, "", -1)
 	if err != nil {
-		fail(http.StatusUnauthorized, "access_denied", denied)
+		fail("failed", "access_denied", denied)
 		return
 	}
 	parts := strings.Split(cookie.Value, ".")
@@ -86,19 +87,19 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 		want = 4
 	}
 	if len(parts) != want || subtle.ConstantTimeCompare([]byte(query.Get("state")), []byte(parts[0])) != 1 || query.Get("code") == "" {
-		fail(http.StatusUnauthorized, "access_denied", denied)
+		fail("failed", "access_denied", denied)
 		return
 	}
 	ctx := oidc.ClientContext(r.Context(), s.client)
 	token, err := s.oauth.Exchange(ctx, query.Get("code"), oauth2.VerifierOption(parts[2]))
 	if err != nil {
-		fail(http.StatusUnauthorized, "access_denied", denied)
+		fail("failed", "access_denied", denied)
 		return
 	}
 	raw, _ := token.Extra("id_token").(string)
 	id, err := s.verifier.Verify(ctx, raw)
 	if err != nil || id.Nonce != parts[1] || id.Subject == "" {
-		fail(http.StatusUnauthorized, "access_denied", denied)
+		fail("failed", "access_denied", denied)
 		return
 	}
 	var claims struct {
@@ -106,7 +107,7 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 		Username string `json:"preferred_username"`
 	}
 	if err := id.Claims(&claims); err != nil {
-		fail(http.StatusUnauthorized, "access_denied", denied)
+		fail("failed", "access_denied", denied)
 		return
 	}
 	name := claims.Name
@@ -118,11 +119,11 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 	}
 	account, err := s.db.SignIn(ctx, s.Identity(id.Subject), name, id.Subject == s.adminSubject)
 	if errors.Is(err, sql.ErrNoRows) {
-		fail(http.StatusForbidden, "access_denied", denied)
+		fail("refused", "access_denied", denied)
 		return
 	}
 	if err != nil && redirect != "" {
-		fail(http.StatusInternalServerError, "server_error", "Could not start session")
+		fail("unavailable", "server_error", "Could not start session")
 		return
 	}
 	if err == nil && redirect != "" {
@@ -138,8 +139,13 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 		_, err = s.start(w, r, account)
 	}
 	if err != nil {
-		http.Error(w, "Could not start session", http.StatusInternalServerError)
+		signInResult(w, r, "unavailable")
 		return
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// signInResult returns the browser to the app on Studio's own origin with how sign-in ended.
+func signInResult(w http.ResponseWriter, r *http.Request, result string) {
+	http.Redirect(w, r, "/?sign-in="+result, http.StatusSeeOther)
 }
