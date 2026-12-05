@@ -236,10 +236,6 @@ func (s *service) step(ctx context.Context, id int64) error {
 	case v.generating > 0 || state.Status == failed:
 		return nil
 	}
-	limit := state.Effective.unseen(v.rules)
-	if limit > 0 && v.ready >= limit {
-		return s.transition(ctx, id, state.Version, waiting, fmt.Sprintf("Dream waits while %d cards are unseen; judge some to continue", limit))
-	}
 	// A pending card whose kind or provider was turned off since is withdrawn.
 	var stale []int64
 	v.pending = slices.DeleteFunc(v.pending, func(c card) bool {
@@ -251,6 +247,10 @@ func (s *service) step(ctx context.Context, id int64) error {
 	})
 	if err := s.withdraw(ctx, id, stale); err != nil {
 		return err
+	}
+	limit := state.Effective.unseen(v.rules)
+	if limit > 0 && v.ready >= limit {
+		return s.transition(ctx, id, state.Version, waiting, fmt.Sprintf("Dream waits while %d cards are unseen; judge some to continue", limit))
 	}
 	if len(v.pending) == 0 && state.Effective.MixNew+state.Effective.MixComparisons+state.Effective.MixExisting == 0 {
 		return s.transition(ctx, id, state.Version, waiting, "All Dream Mix sources are off")

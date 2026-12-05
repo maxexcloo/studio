@@ -115,7 +115,8 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	request(t, f, "POST", fmt.Sprint("/api/jobs/", cancelled[0].ID, "/retry"), "", nil, 409).Body.Close()
 }
 
-// Dream runs where Settings › Where Work Runs says, and moves when an administrator changes it.
+// Dream runs where Settings › Where Work Runs says, and a change there alone moves it, withdrawing
+// cards waiting for the old backend even while Dream waits on unseen cards.
 func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	fakeFFmpeg(t)
 	t.Setenv("STUDIO_TEST_DREAM_CLOUD", "fixture")
@@ -134,27 +135,30 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	f := pluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"cloud": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD", "daily-limit": 1}},
 		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel},
-			"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 3}},
+			"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 2}},
 		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}},
 	})
 	events := stream(t, f, "")
-	request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":1}`, nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"cloud","dreamVideoBackend":"radiance"}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
 	cards := dreamCards(t, f)
-	if len(cards) != 1 || cards[0].Status != "ready" || len(cards[0].Jobs) != 1 || cards[0].Jobs[0].Model != radiancefake.ImageModel {
-		t.Fatalf("Dream did not run on Radiance by default: %+v", cards)
+	if len(cards) != 2 || cards[0].Status != "ready" || len(cards[0].Jobs) != 1 || cards[0].Jobs[0].Model != "grok-imagine-image" ||
+		len(cards[0].Jobs[0].MediaIDs) != 1 || cards[1].Status != "pending" || len(cards[1].Jobs) != 0 {
+		t.Fatalf("Dream did not run on cloud or reflect the cloud quota: %+v", cards)
 	}
 
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"cloud","dreamVideoBackend":"radiance"}`, nil, 200).Body.Close()
-	request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":3}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"pauseAfterUnseen":1}`, nil, 200).Body.Close()
+	waitDream(t, events, "dream.state", "waiting")
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"radiance","dreamVideoBackend":"radiance"}`, nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "withdrawn")
+
+	request(t, f, "PUT", dreamAPI+"/settings", `{"pauseAfterUnseen":60}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
-	waitDream(t, events, "dream.state", "quota_reached")
 	cards = dreamCards(t, f)
-	if len(cards) != 3 || cards[1].Status != "ready" || len(cards[1].Jobs) != 1 || cards[1].Jobs[0].Model != "grok-imagine-image" ||
-		len(cards[1].Jobs[0].MediaIDs) != 1 || cards[2].Status != "pending" || len(cards[2].Jobs) != 0 {
-		t.Fatalf("Dream did not move to cloud or reflect the cloud quota: %+v", cards)
+	if last := cards[len(cards)-1]; last.Status != "ready" || len(last.Jobs) != 1 || last.Jobs[0].Model != radiancefake.ImageModel {
+		t.Fatalf("Dream did not move to Radiance: %+v", cards)
 	}
 }
 
