@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -59,14 +60,20 @@ func (s *service) publishImport(ctx context.Context, kind, id string) {
 	}
 }
 
-func (s *service) annotate(ctx context.Context, account store.Account, models []model) error {
+// annotate marks imports and links on models and keeps only the version images at the rating
+// levels asked for, which never exceed what the account may see.
+func (s *service) annotate(ctx context.Context, account store.Account, models []model, levels int) error {
 	keys := []string{}
 	for i := range models {
 		m := &models[i]
 		m.Source = modelURL(m.ID)
 		keys = append(keys, refID(m.ID, 0))
-		for _, v := range m.Versions {
+		for j := range m.Versions {
+			v := &m.Versions[j]
 			keys = append(keys, refID(m.ID, v.ID))
+			v.Images = slices.DeleteFunc(v.Images, func(image versionImage) bool {
+				return levelBits(strings.Trim(string(image.NSFWLevel), `"`))&levels == 0
+			})
 		}
 	}
 	if s.Enabled("library") {

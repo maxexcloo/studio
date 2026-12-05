@@ -26,7 +26,7 @@ func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
 				http.Error(w, "unexpected model filters "+r.URL.RawQuery, 400)
 				return
 			}
-			io.WriteString(w, `{"items":[{"id":42,"name":"Fixture","type":"LoCon","description":"<p>Gum trees</p>","stats":{"downloadCount":9,"thumbsUpCount":3,"rating":4.5,"ratingCount":2},"allowDerivatives":true,"modelVersions":[{"id":11,"baseModel":"SDXL 1.0","trainedWords":["gum tree"]}]}]}`)
+			io.WriteString(w, `{"items":[{"id":42,"name":"Fixture","type":"LoCon","description":"<p>Gum trees</p>","stats":{"downloadCount":9,"thumbsUpCount":3,"rating":4.5,"ratingCount":2},"allowDerivatives":true,"modelVersions":[{"id":11,"baseModel":"SDXL 1.0","trainedWords":["gum tree"],"images":[{"url":"https://image.civitai.com/pg.png","nsfwLevel":1},{"url":"https://image.civitai.com/r.png","nsfwLevel":4},{"url":"https://image.civitai.com/x.png","nsfwLevel":8}]}]}]}`)
 		case "/images":
 			images.Add(1)
 			if q.Get("browsingLevel") == "31" {
@@ -50,10 +50,14 @@ func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
 			Items []struct {
 				Description string
 				Stats       struct{ DownloadCount int }
-				Versions    []struct{ TrainedWords []string } `json:"modelVersions"`
+				Versions    []struct {
+					TrainedWords []string
+					Images       []struct{ URL string }
+				} `json:"modelVersions"`
 			}
 		}](t, request(t, f, "GET", path, "", nil, 200))
-		if len(list.Items) != 1 || list.Items[0].Stats.DownloadCount != 9 || list.Items[0].Versions[0].TrainedWords[0] != "gum tree" {
+		if len(list.Items) != 1 || list.Items[0].Stats.DownloadCount != 9 || list.Items[0].Versions[0].TrainedWords[0] != "gum tree" ||
+			len(list.Items[0].Versions[0].Images) != 1 || list.Items[0].Versions[0].Images[0].URL != "https://image.civitai.com/pg.png" {
 			t.Fatalf("model detail fields missing: %+v", list)
 		}
 	}

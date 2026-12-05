@@ -207,7 +207,8 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		}
 		query.Add("types", types[kind])
 	}
-	// Civitai filters models by a mature switch only; finer levels apply to their media.
+	// Civitai filters models by a mature switch only, where true includes mature models beside
+	// the rest; finer levels apply to their media and version images.
 	allow := levels&^safeLevels != 0
 	query.Set("nsfw", strconv.FormatBool(allow))
 	var list struct {
@@ -224,7 +225,7 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 			items = append(items, m)
 		}
 	}
-	if err := s.annotate(r.Context(), a, items); err != nil {
+	if err := s.annotate(r.Context(), a, items, levels); err != nil {
 		plugin.Internal(w, err)
 		return
 	}
@@ -286,7 +287,8 @@ func (s *service) enums(w http.ResponseWriter, r *http.Request, _ store.Account)
 func (s *service) detail(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if m, ok := s.load(w, r, a); ok {
 		items := []model{m}
-		if err := s.annotate(r.Context(), a, items); err != nil {
+		levels, _ := ratingLevels("", a)
+		if err := s.annotate(r.Context(), a, items, levels); err != nil {
 			plugin.Internal(w, err)
 			return
 		}
