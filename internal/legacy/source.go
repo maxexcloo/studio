@@ -301,6 +301,7 @@ type legacyItem struct {
 	ID, JobID, OwnerID, Type, Status, URL, Title, Notes, Prompt, Negative, OriginalPrompt string
 	Model, CreatedAt, GalleryAt, Rating, ParentItemID, ParentJobID                        string
 	Width, Height                                                                         int
+	Index                                                                                 *int
 	Uploaded                                                                              bool
 	Source                                                                                struct{ URL string }
 	Chat                                                                                  struct{ ConversationID string }

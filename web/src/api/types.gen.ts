@@ -2457,7 +2457,7 @@ export type HttpapiUploadResult = { "error"?: string; "media"?: StoreMedia; "nam
 
 export type HttpapiUsageSettingInput = { "enabled": boolean; };
 
-export type LegacyStats = { "accounts": number; "galleryRows": number; "groups": number; "history": number; "info"?: Record<string, number>; "library": number; "lineage": number; "media": number; "mismatches"?: Record<string, number>; "removed": number; "skipped": number; "thumbnailFailures"?: Array<string>; "unfinished": number; "verdicts": number; "views": number; };
+export type LegacyStats = { "accounts": number; "galleryRows": number; "groups": number; "history": number; "info"?: Record<string, number>; "library": number; "lineage": number; "media": number; "mismatches"?: Record<string, number>; "removed": number; "shares": number; "skipped": number; "thumbnailFailures"?: Array<string>; "unfinished": number; "verdicts": number; "views": number; };
 
 export type LegacySyncResult = { "error"?: string; "finishedAt": number; "outcome": string; "startedAt": number; "stats": LegacyStats; };
 
