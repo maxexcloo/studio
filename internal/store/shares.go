@@ -2,15 +2,15 @@ package store
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"time"
 )
 
 type Share struct {
 	ID        string `json:"id"`
 	CreatedAt int64  `json:"createdAt"`
+	// Salt, with the server's share key, rebuilds the link's token; older and unsigned links have none.
+	Salt string `json:"-"`
 }
 
 func shareHash(token string) string {
@@ -18,18 +18,15 @@ func shareHash(token string) string {
 	return hex.EncodeToString(h[:])
 }
 
-func (s *Store) CreateShare(ctx context.Context, account, item int64) (Share, string, error) {
-	token := rand.Text() + rand.Text()
-	link := Share{ID: rand.Text(), CreatedAt: time.Now().UnixMilli()}
-	err := s.write.QueryRowContext(ctx, `INSERT INTO media_shares SELECT ?,?,?,?
+func (s *Store) CreateShare(ctx context.Context, account, item int64, link Share, token string) error {
+	return s.write.QueryRowContext(ctx, `INSERT INTO media_shares(id,token_hash,media_id,created_at,salt) SELECT ?,?,?,?,?
 		WHERE EXISTS (SELECT 1 FROM media WHERE account_id=? AND id=? AND deleted_at IS NULL AND hidden=0 AND EXISTS
 		(SELECT 1 FROM accounts WHERE id=media.account_id AND disabled=0 AND deleted=0)) RETURNING id`,
-		link.ID, shareHash(token), item, link.CreatedAt, account, item).Scan(&link.ID)
-	return link, token, err
+		link.ID, shareHash(token), item, link.CreatedAt, link.Salt, account, item).Scan(&link.ID)
 }
 
 func (s *Store) Shares(ctx context.Context, account, item int64) ([]Share, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT id,created_at FROM media_shares
+	rows, err := s.read.QueryContext(ctx, `SELECT id,created_at,salt FROM media_shares
 		WHERE media_id=(SELECT id FROM media WHERE id=? AND account_id=?) ORDER BY created_at DESC,id`, item, account)
 	if err != nil {
 		return nil, err
@@ -38,7 +35,7 @@ func (s *Store) Shares(ctx context.Context, account, item int64) ([]Share, error
 	out := []Share{}
 	for rows.Next() {
 		var link Share
-		if err := rows.Scan(&link.ID, &link.CreatedAt); err != nil {
+		if err := rows.Scan(&link.ID, &link.CreatedAt, &link.Salt); err != nil {
 			return nil, err
 		}
 		out = append(out, link)

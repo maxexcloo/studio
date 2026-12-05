@@ -19,6 +19,7 @@ type Config struct {
 	Radiance Radiance          `yaml:"radiance"`
 	Push     Push              `yaml:"push"`
 	Legacy   *Legacy           `yaml:"legacy"`
+	Shares   *Shares           `yaml:"shares"`
 	Plugins  map[string]Plugin `yaml:"plugins"`
 }
 
@@ -26,6 +27,12 @@ type Config struct {
 type Legacy struct {
 	Source   string        `yaml:"source"`
 	Interval time.Duration `yaml:"interval"`
+}
+
+// Shares names the key that signs share links so their owners can list them again.
+type Shares struct {
+	SigningKeyEnv string `yaml:"signing-key-env"`
+	SigningKey    string `yaml:"-"`
 }
 
 type Server struct {
@@ -139,6 +146,9 @@ func Load(path string) (Config, error) {
 		}
 		fields = append(fields, field{"legacy.source", legacy.Source})
 	}
+	if c.Shares != nil {
+		fields = append(fields, field{"shares.signing-key-env", c.Shares.SigningKeyEnv})
+	}
 	for _, field := range fields {
 		if field.value == "" {
 			return c, fmt.Errorf("%s is required", field.name)
@@ -153,6 +163,12 @@ func Load(path string) (Config, error) {
 	}
 	if apns := c.Push.APNS; err == nil && apns != nil {
 		apns.Key, err = secret(apns.KeyEnv)
+	}
+	if err == nil && c.Shares != nil {
+		c.Shares.SigningKey, err = secret(c.Shares.SigningKeyEnv)
+		if err == nil && len(c.Shares.SigningKey) < 32 {
+			err = fmt.Errorf("%s: expected at least 32 bytes", c.Shares.SigningKeyEnv)
+		}
 	}
 	return c, err
 }

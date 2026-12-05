@@ -1,10 +1,14 @@
 package httpapi
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/store"
@@ -73,16 +77,31 @@ func (a API) shares(w http.ResponseWriter, r *http.Request, session auth.Session
 		}
 		links, err := a.DB.Shares(r.Context(), owner, item)
 		if lookup(w, err) {
-			send(w, http.StatusOK, links)
+			out := make([]struct {
+				store.Share
+				URL string `json:"url,omitempty"`
+			}, len(links))
+			for i, link := range links {
+				out[i].Share = link
+				if link.Salt != "" {
+					out[i].URL = a.shareURL(a.shareToken(link))
+				}
+			}
+			send(w, http.StatusOK, out)
 		}
 	case http.MethodPost:
-		link, token, err := a.DB.CreateShare(r.Context(), owner, item)
-		if lookup(w, err) {
+		link := store.Share{ID: rand.Text(), CreatedAt: time.Now().UnixMilli()}
+		token := rand.Text() + rand.Text()
+		if a.ShareKey != nil {
+			link.Salt = rand.Text()
+			token = a.shareToken(link)
+		}
+		if lookup(w, a.DB.CreateShare(r.Context(), owner, item, link, token)) {
 			a.Events.Publish(owner, "media.share.created", map[string]any{"id": link.ID, "mediaId": item})
 			send(w, http.StatusCreated, struct {
 				store.Share
 				URL string `json:"url"`
-			}{link, "/share/" + token})
+			}{link, a.shareURL(token)})
 		}
 	case http.MethodDelete:
 		key := r.PathValue("share")
@@ -91,6 +110,17 @@ func (a API) shares(w http.ResponseWriter, r *http.Request, session auth.Session
 			w.WriteHeader(http.StatusNoContent)
 		}
 	}
+}
+
+// shareToken derives a signed link's token, so only its hash and salt are stored.
+func (a API) shareToken(link store.Share) string {
+	mac := hmac.New(sha256.New, a.ShareKey)
+	mac.Write([]byte(link.ID + "\x00" + link.Salt))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func (a API) shareURL(token string) string {
+	return strings.TrimRight(a.PublicURL, "/") + "/share/" + token
 }
 
 func (a API) publicShare(w http.ResponseWriter, r *http.Request) {

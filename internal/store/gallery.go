@@ -181,10 +181,14 @@ type GallerySet struct {
 	Members  int    `json:"members"`
 	HasVideo bool   `json:"hasVideo"`
 	Latest   int64  `json:"latest"`
+	// Cover is the newest visible item, the first the set's media list shows.
+	Cover int64 `json:"cover,omitempty"`
 }
 
 func (s *Store) Sets(ctx context.Context, account int64, before string, limit int) ([]GallerySet, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT set_id,count(*),max(kind='video'),max(created_at) FROM media
+	rows, err := s.read.QueryContext(ctx, `SELECT set_id,count(*),max(kind='video'),max(created_at),
+		(SELECT id FROM media AS cover WHERE cover.account_id=media.account_id AND cover.set_id=media.set_id
+			AND cover.hidden=0 AND cover.deleted_at IS NULL ORDER BY created_at DESC,id DESC LIMIT 1) FROM media
 		WHERE account_id=? AND hidden=0 AND deleted_at IS NULL AND set_id>? GROUP BY set_id ORDER BY set_id LIMIT ?`, account, before, limit)
 	if err != nil {
 		return nil, err
@@ -193,7 +197,7 @@ func (s *Store) Sets(ctx context.Context, account int64, before string, limit in
 	result := []GallerySet{}
 	for rows.Next() {
 		var set GallerySet
-		if err := rows.Scan(&set.ID, &set.Members, &set.HasVideo, &set.Latest); err != nil {
+		if err := rows.Scan(&set.ID, &set.Members, &set.HasVideo, &set.Latest, &set.Cover); err != nil {
 			return nil, err
 		}
 		result = append(result, set)

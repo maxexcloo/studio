@@ -203,9 +203,12 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	if len(history) != 1 || !history[0].Pinned {
 		t.Fatal("clearing recent prompts removed a pin")
 	}
-	request(t, f, "PATCH", "/api/preferences", `{"appearance":{"theme":"dark"},"promptHistory":false}`, nil, 200).Body.Close()
-	prefs := readJSON[store.Preferences](t, request(t, f, "PATCH", "/api/preferences", `{"appearance":null}`, nil, 200))
-	if string(prefs["promptHistory"]) != "false" || len(prefs["appearance"]) != 0 {
+	for _, body := range []string{`{"appearance":{"theme":"dark"}}`, `{"promptHistory":"off"}`} {
+		request(t, f, "PATCH", "/api/preferences", body, nil, 400).Body.Close()
+	}
+	request(t, f, "PATCH", "/api/preferences", `{"promptHistory":false}`, nil, 200).Body.Close()
+	prefs := readJSON[store.Preferences](t, request(t, f, "PATCH", "/api/preferences", `{}`, nil, 200))
+	if prefs.PromptHistory == nil || *prefs.PromptHistory {
 		t.Fatalf("preferences did not merge: %+v", prefs)
 	}
 	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"private prompt"}}`, radiancefake.ImageModel), nil, 202).Body.Close()

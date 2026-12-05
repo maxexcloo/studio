@@ -106,11 +106,13 @@ jobs:
         with:
           project-tools: true
       - name: Build Studio
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
           mise run setup
           npm --prefix web run build
           mkdir -p .studio-ci/data
-          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o .studio-ci/studio ./cmd/studio
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X 'main.version=$VERSION (${GITHUB_SHA::7})'" -o .studio-ci/studio ./cmd/studio
       - name: Check Server Contract
         env:
           STUDIO_BINARY: ${{ github.workspace }}/.studio-ci/studio

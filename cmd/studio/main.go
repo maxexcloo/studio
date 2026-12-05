@@ -37,6 +37,9 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// version is set at build time, as "YYYY.M.D.RUN (short SHA)", with -ldflags "-X main.version=...".
+var version = "dev"
+
 var plugins = map[string]plugin.Plugin{
 	"chat": chat.Plugin{}, "civitai": civitai.Plugin{}, "cloud": cloud.Plugin{},
 	"compare": compare.Plugin{}, "dream": dream.Plugin{}, "library": library.Plugin{}, "mcp": mcp.Plugin{}, "reddit": reddit.Plugin{}, "taste": taste.Plugin{},
@@ -139,9 +142,14 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if err := jobs.Resume(); err != nil {
 		return err
 	}
+	var shareKey []byte
+	if cfg.Shares != nil {
+		shareKey = []byte(cfg.Shares.SigningKey)
+	}
 	server := newServer(ctx, cfg.Server.Address(), httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files,
-		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService, Legacy: syncer,
+		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService, Legacy: syncer, Version: version,
+		ShareKey: shareKey,
 	})
 	var tasks sync.WaitGroup
 	tasks.Go(func() { files.Reap(ctx) })

@@ -345,7 +345,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "access": StoreAccess; "enabledPlugins": Array<string> | null; "groupId": string | null; "id": number; "name": string; "role": string; };
+    response: { "access": StoreAccess; "enabledPlugins": Array<string> | null; "groupId": string | null; "id": number; "name": string; "role": string; "version": string; };
     transport: "json";
   };
   "GET /api/media": {
@@ -385,7 +385,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: Array<StoreShare> | null;
+    response: Array<{ "createdAt": number; "id": string; "url"?: string; }> | null;
     transport: "json";
   };
   "GET /api/media/{id}/thumb": {
@@ -825,7 +825,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: Record<string, JSONValue> | null;
+    response: StorePreferences;
     transport: "json";
   };
   "GET /api/prompts": {
@@ -1024,8 +1024,8 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: Record<string, JSONValue> | null;
-    response: Record<string, JSONValue> | null;
+    request: StorePreferencesInput;
+    response: StorePreferences;
     transport: "json";
   };
   "PATCH /api/prompts/{id}": {
@@ -1806,7 +1806,7 @@ export interface StudioEventMap {
   "media.updated": StoreMedia;
   "media.verdict": StoreMedia;
   "model.policy.changed": { "accountId": number; "groupId": string; };
-  "preferences.changed": Record<string, JSONValue> | null;
+  "preferences.changed": StorePreferences;
   "prompt.changed": StorePromptRecord;
   "prompt.removed": { "id"?: string; };
   "queue.cleared": { "cleared": number; };
@@ -1989,7 +1989,7 @@ export type StoreGalleryDay = { "day": string; "items": number; };
 
 export type StoreGalleryFilterInput = { "collection"?: string; "favourite"?: boolean | null; "from"?: number | null; "hasVideo"?: boolean | null; "kind"?: string; "models"?: Array<string> | null; "q"?: string; "review"?: string; "set"?: string; "sort"?: string; "source"?: string; "trash"?: boolean; "until"?: number | null; "verdict"?: string; "viewed"?: boolean | null; };
 
-export type StoreGallerySet = { "hasVideo": boolean; "id": string; "latest": number; "members": number; };
+export type StoreGallerySet = { "cover"?: number; "hasVideo": boolean; "id": string; "latest": number; "members": number; };
 
 export type StoreGroup = { "allModels": boolean; "features": Record<string, boolean> | null; "id": string; "models": Array<string> | null; "name": string; };
 
@@ -2002,6 +2002,10 @@ export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number;
 export type StoreMedia = { "createdAt": number; "deletedAt"?: number; "duration": number; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "source": string; "title": string; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreMediaMarksInput = { "favourite"?: boolean | null; "review"?: string | null; "reviewNote"?: string | null; "viewed"?: boolean | null; };
+
+export type StorePreferences = { "promptHistory"?: boolean; };
+
+export type StorePreferencesInput = { "promptHistory"?: boolean | null; };
 
 export type StorePromptRecord = { "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; };
 
@@ -2016,8 +2020,6 @@ export type StoreQueueState = { "failed": number; "paused": boolean; "queued": n
 export type StoreSchemaVersions = { "plugins": Record<string, number> | null; "store": number; };
 
 export type StoreSessionDevice = { "createdAt": number; "current": boolean; "expiresAt": number; "id": string; };
-
-export type StoreShare = { "createdAt": number; "id": string; };
 
 export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "model": string; "outputs": number; };
 

@@ -56,7 +56,7 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 		t.Fatalf("wrong search result: %+v", search)
 	}
 	sets := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets", "", nil, 200))
-	if len(sets.Items) != 2 || sets.Items[1].Members != 2 || !sets.Items[1].HasVideo {
+	if len(sets.Items) != 2 || sets.Items[1].Members != 2 || !sets.Items[1].HasVideo || sets.Items[0].Cover != ids[2] || sets.Items[1].Cover != ids[1] {
 		t.Fatalf("wrong gallery sets: %+v", sets)
 	}
 	first := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/sets/generation/media?sort=oldest&limit=1", "", nil, 200))
@@ -79,14 +79,26 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 	}
 	request(t, f, "DELETE", "/api/gallery/views/"+view.ID, "", nil, 204).Body.Close()
 	link := readJSON[struct{ ID, URL string }](t, request(t, f, "POST", itemPath+"/shares", "", nil, 201))
+	if err := f.db.CreateShare(t.Context(), 1, ids[0], store.Share{ID: "unsigned", CreatedAt: 1}, "unsigned-token"); err != nil {
+		t.Fatal(err)
+	}
+	listed := readJSON[[]struct{ ID, URL string }](t, request(t, f, "GET", itemPath+"/shares", "", nil, 200))
+	if len(listed) != 2 || listed[0] != link || !strings.HasPrefix(link.URL, "http://localhost/share/") || listed[1].URL != "" {
+		t.Fatalf("share list does not repeat the signed link alone: %+v %+v", listed, link)
+	}
+	request(t, fixture{url: f.url, client: &http.Client{Timeout: f.client.Timeout}}, "GET", "/api/shares/unsigned-token", "", nil, 200).Body.Close()
+	if others, err := f.db.Shares(t.Context(), 2, ids[0]); err != nil || len(others) != 0 {
+		t.Fatalf("another account sees the shares: %+v %v", others, err)
+	}
 	public := fixture{url: f.url, client: &http.Client{Timeout: f.client.Timeout}}
-	response := request(t, public, "GET", link.URL, "", nil, 200)
+	path := strings.TrimPrefix(link.URL, "http://localhost")
+	response := request(t, public, "GET", path, "", nil, 200)
 	page, _ := io.ReadAll(response.Body)
 	response.Body.Close()
 	if !strings.Contains(string(page), "&lt;Artwork&gt;") || strings.Contains(string(page), "Bottlebrush") || response.Header.Get("Cache-Control") != "no-store" {
 		t.Fatal("unexpected public page")
 	}
-	sharePath := strings.Replace(link.URL, "/share/", "/api/shares/", 1)
+	sharePath := strings.Replace(path, "/share/", "/api/shares/", 1)
 	publicMedia := readJSON[map[string]json.RawMessage](t, request(t, public, "GET", sharePath, "", nil, 200))
 	if publicMedia["notes"] != nil || publicMedia["params"] != nil || publicMedia["file"] == nil {
 		t.Fatal("unexpected public metadata")
