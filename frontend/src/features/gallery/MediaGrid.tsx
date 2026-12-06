@@ -12,7 +12,14 @@ import {
   useRef,
 } from "react";
 
-import { type Placeable, firstAt, headingHeight, layOut, useWindowSpan } from "./gridLayout";
+import {
+  type Placeable,
+  firstAt,
+  headingHeight,
+  layOut,
+  lineMinWidth,
+  useWindowSpan,
+} from "./gridLayout";
 import { DateScrubber, type TimelineDay } from "./lazyMedia";
 import { dayHeading } from "./mediaLabels";
 import { useGalleryLayout, useScrollAnchor } from "./useGalleryLayout";
@@ -30,6 +37,8 @@ export interface TileSlot {
   eager: boolean;
   /** Wider than the 512 px thumbnail covers. */
   large: boolean;
+  /** Its entry's line, where the tile is wide enough to show it. */
+  line?: string;
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
 }
 
@@ -38,6 +47,25 @@ const arrows: Record<string, number> = { ArrowLeft: -1, ArrowUp: -1, ArrowRight:
 const overscan = 2;
 /** Where the grid starts in window scroll coordinates. */
 const gridTop = (host: HTMLElement) => host.getBoundingClientRect().top + window.scrollY;
+
+interface GridProps<T extends GridEntry> {
+  entries: T[];
+  /** What the entries answer: new results lay out afresh. */
+  results: string;
+  /** After a date jump, the first entry, which changes as newer pages load above. */
+  leading?: string;
+  measureWindow?: RefObject<(() => void) | null>;
+  /** The tile the viewer closed on, to reveal and focus once. */
+  focusKey: string | null;
+  /** By date: the day index for the scrubber. */
+  timeline?: TimelineDay[];
+  onDate?: (day: TimelineDay) => void;
+  jumpDay?: string;
+  seekPending?: boolean;
+  renderTile: (entry: T, slot: TileSlot) => ReactNode;
+  /** Pointer handlers for the whole grid, such as a phone's hold. */
+  handlers?: Record<string, unknown>;
+}
 
 /**
  * A virtualised masonry of every loaded entry. By date, it heads each day and adds the date
@@ -56,24 +84,7 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
   seekPending,
   renderTile,
   handlers,
-}: {
-  entries: T[];
-  /** What the entries answer: new results lay out afresh. */
-  results: string;
-  /** After a date jump, the first entry, which changes as newer pages load above. */
-  leading?: string;
-  measureWindow?: RefObject<(() => void) | null>;
-  /** The tile the viewer closed on, to reveal and focus once. */
-  focusKey: string | null;
-  /** By date: the day index for the scrubber. */
-  timeline?: TimelineDay[];
-  onDate?: (day: TimelineDay) => void;
-  jumpDay?: string;
-  seekPending?: boolean;
-  renderTile: (entry: T, slot: TileSlot) => ReactNode;
-  /** Pointer handlers for the whole grid, such as a phone's hold. */
-  handlers?: Record<string, unknown>;
-}) {
+}: GridProps<T>) {
   const { columns, host, width, cell, gap, anchor } = useGalleryLayout();
   const gridId = useId();
   const byDay = entries.some((entry) => entry.day);
@@ -240,19 +251,7 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
       )}
     </>
   );
-}) as <T extends GridEntry>(props: {
-  entries: T[];
-  results: string;
-  leading?: string;
-  measureWindow?: RefObject<(() => void) | null>;
-  focusKey: string | null;
-  timeline?: TimelineDay[];
-  onDate?: (day: TimelineDay) => void;
-  jumpDay?: string;
-  seekPending?: boolean;
-  renderTile: (entry: T, slot: TileSlot) => ReactNode;
-  handlers?: Record<string, unknown>;
-}) => ReactNode;
+}) as <T extends GridEntry>(props: GridProps<T>) => ReactNode;
 
 /**
  * One placed tile. Memoised: a scroll changes which tiles are placed, not the tiles themselves, so
@@ -293,6 +292,7 @@ const Cell = memo(function Cell({
         style: { width: "100%", height: "100%" },
         eager,
         large: width * window.devicePixelRatio > 640,
+        line: width >= lineMinWidth ? entry.line : undefined,
         onKeyDown: (event) => onArrow(entry.key, event),
       })}
     </div>
