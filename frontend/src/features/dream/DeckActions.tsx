@@ -2,7 +2,8 @@ import { ActionIcon, Menu } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import type { StoreMedia } from "studio-web/types";
 
-import { type Action, type ActionGroups, OptionsMenu } from "../../ui/ActionBar";
+import { OptionsMenu } from "../../ui/ActionMenu";
+import type { Action, ActionGroups } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { useAnimateAction } from "../gallery/animateMenu";

@@ -1,7 +1,7 @@
 import { Box, Group } from "@mantine/core";
 import { type ComponentProps, type ReactNode, memo } from "react";
 
-import type { Action } from "../../../ui/ActionBar";
+import type { Action } from "../../../ui/actions";
 import { TextBox } from "../../../ui/TextBox";
 import { usePhone } from "../../../ui/usePhone";
 import type { PromptAssist } from "./assistant";

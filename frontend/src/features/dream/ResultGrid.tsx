@@ -11,7 +11,7 @@ import {
 } from "@mantine/core";
 import { useState } from "react";
 
-import type { Action } from "../../ui/ActionBar";
+import type { Action } from "../../ui/actions";
 import { ViewerFrame } from "../gallery/lazyMedia";
 import { mediaThumb } from "../generation/composer/referenceMedia";
 import { choiceLabels } from "./cards";

@@ -14,7 +14,7 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import type { StorePromptRecord } from "studio-web/types";
 
-import type { Action } from "../../../ui/ActionBar";
+import type { Action } from "../../../ui/actions";
 import { ChipPopup } from "../../../ui/ChipPopup";
 import { EmptyState } from "../../../ui/EmptyState";
 import { icons } from "../../../ui/icons";

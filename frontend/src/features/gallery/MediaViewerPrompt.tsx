@@ -1,7 +1,7 @@
 import { Box } from "@mantine/core";
 import type { StoreMedia } from "studio-web/types";
 
-import type { Action } from "../../ui/ActionBar";
+import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { TextBox } from "../../ui/TextBox";
 import { useAccess } from "../generation/composer/access";

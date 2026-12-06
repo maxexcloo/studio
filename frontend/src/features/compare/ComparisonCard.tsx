@@ -2,7 +2,8 @@ import { ActionIcon, AspectRatio, Center, Menu, UnstyledButton } from "@mantine/
 import type { Ref } from "react";
 
 import { menuWidth } from "../../theme";
-import { type ActionGroups, ActionMenuItems, useActionMenuBounds } from "../../ui/ActionBar";
+import { ActionMenuItems, useActionMenuBounds } from "../../ui/ActionMenu";
+import type { ActionGroups } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { CollectionCard } from "../gallery/CollectionCard";

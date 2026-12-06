@@ -3,7 +3,7 @@
 // a new version played back and forth, reversed, slowed or smoothed.
 import type { StoreMedia } from "studio-web/types";
 
-import type { Action } from "../../ui/ActionBar";
+import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { useFlash } from "../../ui/useFlash";
 import { useStyles } from "../generation/composer/assistData";

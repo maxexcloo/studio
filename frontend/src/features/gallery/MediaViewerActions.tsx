@@ -1,9 +1,5 @@
-import {
-  type Action,
-  ActionBarGroups,
-  ActionBarSurface,
-  type ActionGroups,
-} from "../../ui/ActionBar";
+import { ActionBarGroups, ActionBarSurface } from "../../ui/ActionBar";
+import type { Action, ActionGroups } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { usePhone } from "../../ui/usePhone";
 

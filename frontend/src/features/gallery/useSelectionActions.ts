@@ -7,7 +7,7 @@ import { useNavigate } from "react-router";
 import { api, queries } from "studio-web";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
-import type { Action } from "../../ui/ActionBar";
+import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
 import { usePhone } from "../../ui/usePhone";

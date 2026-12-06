@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import type { StoreMedia } from "studio-web/types";
 
 import { menuWidth } from "../../theme";
-import { useActionMenuBounds } from "../../ui/ActionBar";
+import { useActionMenuBounds } from "../../ui/ActionMenu";
 import { icons } from "../../ui/icons";
 import { lazyLoaded } from "../../ui/lazyLoaded";
 import { PopupTooltip } from "../../ui/PopupTooltip";

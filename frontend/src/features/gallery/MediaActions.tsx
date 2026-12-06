@@ -1,6 +1,7 @@
 import type { StoreMedia } from "studio-web/types";
 
-import { type ActionGroups, ActionMenuItems } from "../../ui/ActionBar";
+import { ActionMenuItems } from "../../ui/ActionMenu";
+import type { ActionGroups } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { useAnimateAction } from "./animateMenu";
 import { itemAction, itemActionGroups } from "./itemActions";
