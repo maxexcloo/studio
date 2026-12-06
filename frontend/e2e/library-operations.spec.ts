@@ -109,7 +109,15 @@ test("Files lists the downloader's files and deletes one after confirming @share
 }) => {
   const name = `${unique("qa-file").replace(" ", "-")}.safetensors`;
   let files = [
-    { directory: "models", modified: Date.now(), name, path: `/models/${name}`, size: 2_500_000 },
+    {
+      directory: "models",
+      family: "krea2",
+      modified: Date.now(),
+      name,
+      path: `/models/${name}`,
+      size: 2_500_000,
+      type: "image",
+    },
   ];
   // The e2e Studio runs without the downloader sidecar beside Radiance, so its answers stand in.
   await page.route("**/api/plugins/library/files", (route) =>
@@ -124,6 +132,9 @@ test("Files lists the downloader's files and deletes one after confirming @share
   const actions = page.getByRole("button", { name: `Actions for ${name}`, exact: true });
   await expect(actions).toBeVisible();
   await expect(page.getByText("2.5 MB", { exact: true })).toBeVisible();
+  // Its type and family read as Library › Models names them.
+  await expect(page.getByRole("cell", { name: "Image", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Krea 2", exact: true })).toBeVisible();
   await actions.click();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await page

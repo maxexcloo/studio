@@ -19,6 +19,7 @@ import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { useListFilters } from "../../ui/useListFilters";
+import { familyLabel } from "../generation/composer/models";
 import { AddFileDialog, folders } from "./AddFileDialog";
 
 /** A file beside Radiance, or a download that hasn't become one: queued, running, failed or stopped. */
@@ -28,7 +29,17 @@ type Row = {
   name: string;
   size: number;
   when: number;
+  /** A file's kind (LoRA, or the model's Image, Video or Chat) and family; downloads have neither. */
+  type?: string;
+  family?: string;
   download?: DownloaderDownload;
+};
+
+const typeLabels: Record<string, string> = {
+  chat: "Chat",
+  image: "Image",
+  lora: "LoRA",
+  video: "Video",
 };
 
 const states: Record<string, [label: string, color: string]> = {
@@ -63,6 +74,8 @@ function rowsOf(listing: DownloaderListing): Row[] {
       name: file.name,
       size: file.size,
       when: file.modified,
+      type: file.type && (typeLabels[file.type] ?? file.type),
+      family: file.family && familyLabel(file.family),
     })),
   ];
 }
@@ -102,8 +115,10 @@ export function FilesSection({ heading }: { heading: ReactNode }) {
   });
   const all = listing.data ? rowsOf(listing.data) : [];
   const { rows, toolbar } = useListFilters(all, {
+    Family: (row) => row.family,
     Folder: (row) => folders[row.directory] ?? row.directory,
     Status: (row) => statusOf(row)[0].replace(/ \d+%$/, ""),
+    Type: (row) => row.type,
   });
   const unavailable = listing.error instanceof StudioError && listing.error.status === 503;
   return (
@@ -140,6 +155,18 @@ export function FilesSection({ heading }: { heading: ReactNode }) {
           initialSort={{ key: "name", descending: false }}
           empty="No files."
           columns={[
+            {
+              key: "type",
+              header: "Type",
+              sortValue: (row) => row.type,
+              cell: (row) => row.type,
+            },
+            {
+              key: "family",
+              header: "Family",
+              sortValue: (row) => row.family,
+              cell: (row) => row.family,
+            },
             {
               key: "name",
               header: "Name",
