@@ -200,3 +200,79 @@ func AdapterName(id string) string {
 	}
 	return strings.Join(words, " ")
 }
+
+// LatestVersion is the newest Civitai version of a LoRA's model, as the last update check found it.
+type LatestVersion struct {
+	VersionID int64  `json:"versionId"`
+	Name      string `json:"name"`
+	CheckedAt int64  `json:"checkedAt"`
+}
+
+// CivitaiLora is a LoRA record imported from Civitai, with the version its file came from.
+type CivitaiLora struct {
+	ID                 string
+	ModelID, VersionID int64
+}
+
+// CivitaiLoras lists the LoRA records that name a Civitai model and version.
+func CivitaiLoras(ctx context.Context, db *store.Store) ([]CivitaiLora, error) {
+	var loras []CivitaiLora
+	err := db.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT id,data->>'modelId',data->>'versionId' FROM library_items
+			WHERE owner_id=0 AND kind='loras' AND data->>'modelId'>0 AND data->>'versionId'>0 ORDER BY id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var lora CivitaiLora
+			if err := rows.Scan(&lora.ID, &lora.ModelID, &lora.VersionID); err != nil {
+				return err
+			}
+			loras = append(loras, lora)
+		}
+		return rows.Err()
+	})
+	return loras, err
+}
+
+// RecordLatest keeps what an update check found for a LoRA record.
+func RecordLatest(ctx context.Context, db *store.Store, id string, latest LatestVersion) error {
+	return db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO library_lora_updates VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE
+			SET version_id=excluded.version_id,name=excluded.name,checked_at=excluded.checked_at`,
+			id, latest.VersionID, latest.Name, latest.CheckedAt)
+		return err
+	})
+}
+
+// withLatest adds the last update check's findings to Civitai LoRA records, marking those whose
+// version is older than Civitai's newest.
+func (l library) withLatest(ctx context.Context, items []Entry) error {
+	latest := map[string]LatestVersion{}
+	outdated := map[string]bool{}
+	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT u.id,u.version_id,u.name,u.checked_at,u.version_id<>i.data->>'versionId'
+			FROM library_lora_updates u JOIN library_items i ON i.owner_id=0 AND i.kind='loras' AND i.id=u.id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			var v LatestVersion
+			var newer bool
+			if err := rows.Scan(&id, &v.VersionID, &v.Name, &v.CheckedAt, &newer); err != nil {
+				return err
+			}
+			latest[id], outdated[id] = v, newer
+		}
+		return rows.Err()
+	})
+	for n := range items {
+		if v, ok := latest[items[n].ID]; ok {
+			items[n].Latest, items[n].Outdated = &v, outdated[items[n].ID]
+		}
+	}
+	return err
+}

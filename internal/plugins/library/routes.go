@@ -37,6 +37,9 @@ func (l library) list(w http.ResponseWriter, r *http.Request, a store.Account) {
 		if items, err = l.withInstalled(r.Context(), items, query, after); !respond(w, err) {
 			return
 		}
+		if l.Enabled("civitai") && !respond(w, l.withLatest(r.Context(), items)) {
+			return
+		}
 	}
 	cursor := ""
 	if len(items) > limit {

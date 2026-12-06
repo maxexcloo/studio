@@ -221,6 +221,43 @@ func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 	}
 }
 
+func TestCivitaiUpdateCheckMarksOutdatedLoras(t *testing.T) {
+	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-civitai")
+	var calls atomic.Int64
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		version := func(id int, base string) string {
+			return fmt.Sprintf(`{"id":%d,"name":"v%d","baseModel":"%s","files":[{"name":"fixture_v%d.safetensors","type":"Model"}]}`, id, id, base, id)
+		}
+		switch r.URL.Path {
+		case "/models/42":
+			fmt.Fprintf(w, `{"id":42,"name":"Fixture LoRA","type":"LORA","modelVersions":[%s,%s,%s]}`,
+				version(13, "Flux.1 D"), version(12, "SDXL 1.0"), version(11, "SDXL 1.0"))
+		case "/model-versions/11":
+			fmt.Fprintf(w, `{"modelId":42,"model":{"name":"Fixture LoRA","type":"LORA","nsfw":false},%s`, version(11, "SDXL 1.0")[1:])
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "library": library.Plugin{}},
+		map[string]config.Plugin{"library": {Enabled: true},
+			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-token-env": "STUDIO_TEST_CIVITAI"}}})
+	request(t, f, "POST", "/api/plugins/civitai/model-versions/11/import", "", nil, 201).Body.Close()
+	ev := stream(t, f, "")
+	request(t, f, "POST", "/api/plugins/civitai/updates/check", "", nil, 202).Body.Close()
+	eventOf(t, ev, "civitai.updates.checked")
+	checked := calls.Load()
+
+	list := readJSON[struct{ Items []library.Entry }](t, request(t, f, "GET", "/api/plugins/library/items/loras", "", nil, 200))
+	if len(list.Items) != 1 || list.Items[0].ID != "fixture_v11" || !list.Items[0].Outdated || list.Items[0].Latest.VersionID != 12 {
+		t.Fatalf("LoRA not marked outdated by the SDXL update: %+v", list.Items)
+	}
+	if calls.Load() != checked {
+		t.Fatal("listing LoRAs called Civitai")
+	}
+}
+
 func TestCloudTextCreditsReadOnDemandAndCache(t *testing.T) {
 	t.Setenv("STUDIO_TEST_CLOUD_KEY", "fixture-gateway")
 	t.Setenv("STUDIO_TEST_CREDITS_KEY", "fixture-credit")
