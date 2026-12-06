@@ -12,11 +12,17 @@ import { galleryViewPath } from "../gallery/viewerLink";
 import { CompareHeader, ComparisonActions, ComparisonSummary } from "./CompareHeader";
 import { CompareWorkspace } from "./CompareWorkspace";
 import { type Comparison, archived, titleOf, useCompareActions } from "./comparisons";
+import { DreamComparisonPage } from "./DreamComparisonPage";
 import { useComparisonMenu } from "./useComparisonMenu";
 import { useComparisonSides } from "./useComparisonSides";
 
-/** One comparison, `/compare/:id`; each visit starts afresh at the top. */
+/** A saved comparison, `/compare/:id`, or one of Dream's waiting, `/compare/dream/:id`. */
 export function ComparePage() {
+  return useParams().kind === "dream" ? <DreamComparisonPage /> : <SavedComparison />;
+}
+
+/** A saved comparison; each visit starts afresh at the top. */
+function SavedComparison() {
   const id = Number(useParams().id);
   const { key } = useLocation();
   const client = useQueryClient();

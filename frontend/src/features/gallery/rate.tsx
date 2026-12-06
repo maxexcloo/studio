@@ -11,11 +11,7 @@ import { bulkMedia } from "./bulk";
 
 export type Rating = "dislike" | "like";
 
-/** A brief Undo beside the gallery once something is disliked. */
-export const showDisliked = (count: number, undo: () => void, owner?: HTMLElement | null) =>
-  showUndo(count === 1 ? "Disliked" : `${count} disliked`, undo, owner);
-
-/** A brief banner saying what just happened, with Undo. */
+/** A brief banner saying what just happened ("Disliked"), with Undo. */
 export function showUndo(
   message: string,
   undo: () => void,
@@ -60,7 +56,7 @@ export function useRate() {
         // Undo asks Studio to put back the verdict this replaced.
         onSuccess: () =>
           next === "dislike" &&
-          showDisliked(1, () => verdict.mutate({ id: item.id, verdict: null })),
+          showUndo("Disliked", () => verdict.mutate({ id: item.id, verdict: null })),
       },
     );
   };

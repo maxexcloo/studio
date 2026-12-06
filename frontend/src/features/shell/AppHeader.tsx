@@ -20,7 +20,6 @@ import { scrollToTop } from "../../ui/scrollTop";
 import { StudioLogo } from "../../ui/StudioLogo";
 import { usePhone } from "../../ui/usePhone";
 import { usePlugin } from "../auth/AccountGate";
-import { useWaitingComparisons } from "../compare/waiting";
 import { type Transient, homeFilter } from "../gallery/galleryState";
 import { useGallerySort } from "../gallery/useGalleryChoice";
 import { galleryKind, galleryRouteView, galleryViewPath } from "../gallery/viewerLink";
@@ -35,6 +34,7 @@ const modes = [
   { to: "/images", label: "Images", icon: icons.image },
   { to: "/videos", label: "Videos", icon: icons.video },
 ];
+const none = { comparisons: 0, ready: 0 };
 function ModeSwitcher({ mode }: { mode: string }) {
   const phone = usePhone();
   const location = useLocation();
@@ -48,14 +48,12 @@ function ModeSwitcher({ mode }: { mode: string }) {
   const [selected, setSelected] = useState<HTMLElement | null>(null);
   const chat = usePlugin("chat");
   const dream = usePlugin("dream");
-  // Dream's feed results waiting for a verdict, counted on its tab; Dream's card events keep it current.
-  const unseen =
-    useQuery({
-      ...dreamQueries.count(),
-      enabled: dream,
-      select: (count) => count.image.ready + count.video.ready,
-    }).data || 0;
-  const comparisons = useWaitingComparisons();
+  // Dream's feed results waiting for a verdict, counted on its tab, and its comparisons, counted on
+  // Images, which holds Comparisons; Dream's card events keep them current.
+  const { data: { image, video } = { image: none, video: none } } = useQuery({
+    ...dreamQueries.count(),
+    enabled: dream,
+  });
   const countId = useId();
   const client = useQueryClient();
   const [sort] = useGallerySort();
@@ -80,8 +78,12 @@ function ModeSwitcher({ mode }: { mode: string }) {
         .map((item) => {
           const kind = galleryKind(item.to);
           const active = mode.startsWith(item.to) || (comparing && kind === "image");
-          // Images holds Comparisons, where Dream's comparisons wait.
-          const count = item.to === "/dream" ? unseen : kind === "image" ? comparisons : 0;
+          const count =
+            item.to === "/dream"
+              ? image.ready + video.ready
+              : kind === "image"
+                ? image.comparisons + video.comparisons
+                : 0;
           const countLabel =
             item.to === "/dream" ? `${count} Unseen` : `${plural(count, "Comparison")} Waiting`;
           // The Sets view lists sets, not the gallery's media.
