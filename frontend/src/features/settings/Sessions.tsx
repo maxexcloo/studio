@@ -5,11 +5,12 @@ import { api, settingsKeys, settingsQueries } from "studio-web";
 import type { StoreSessionDevice } from "studio-web/types";
 
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
-import { DataTable, TableRecord } from "../../ui/DataTable";
+import { DataTable } from "../../ui/DataTable";
 import { formatDate, formatDateTime } from "../../ui/dates";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { SettingGroup } from "../../ui/SettingRows";
+import { TableRecord } from "../../ui/TableRecord";
 import { useSave } from "./useSave";
 
 type Session = StoreSessionDevice;

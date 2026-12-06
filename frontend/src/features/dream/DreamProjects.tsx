@@ -5,8 +5,8 @@ import { useLocation, useNavigate } from "react-router";
 import { api, dreamKeys, dreamQueries } from "studio-web";
 import { dreamViews } from "studio-web/dream";
 
+import { compareNames } from "../../ui/compareNames";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
-import { compareNames } from "../../ui/DataTable";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
 import { StackedPhoneModal } from "../../ui/StackedPhoneModal";

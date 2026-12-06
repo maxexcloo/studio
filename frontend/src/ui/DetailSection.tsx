@@ -3,7 +3,7 @@ import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useCopy } from "./clipboard";
-import { compareNames } from "./DataTable";
+import { compareNames } from "./compareNames";
 import { icons } from "./icons";
 
 /** A prompt or caption with its line breaks. */

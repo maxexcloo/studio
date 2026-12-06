@@ -2,9 +2,9 @@ import { Button, Divider, Stack } from "@mantine/core";
 import { Fragment, type ReactNode } from "react";
 import type { StoreFacetValue, StoreGalleryFacets } from "studio-web/types";
 
-import { compareNames } from "../../ui/DataTable";
+import { compareNames } from "../../ui/compareNames";
+import { FilterChoices } from "../../ui/FilterChoices";
 import { icons } from "../../ui/icons";
-import { FilterChoices } from "../../ui/SectionToolbar";
 import { chipProps } from "../generation/chip";
 import { useFacetNames } from "./facetNames";
 import type { FilterChip } from "./FilterChips";

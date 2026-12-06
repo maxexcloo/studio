@@ -5,8 +5,9 @@ import { useState } from "react";
 import { type RedditFeed, type RedditSubredditState, redditQueries } from "studio-web/reddit";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
-import { DataTable, TableRecord } from "../../ui/DataTable";
+import { DataTable } from "../../ui/DataTable";
 import { PhoneModal } from "../../ui/PhoneModal";
+import { TableRecord } from "../../ui/TableRecord";
 import { isSubreddit, subredditsOf } from "./pages";
 
 const flags: Partial<Record<RedditSubredditState, [label: string, colour: string]>> = {

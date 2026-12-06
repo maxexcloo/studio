@@ -8,10 +8,8 @@
   "rules": {
     "react-hooks/exhaustive-deps": "off",
     "react/immutability": "off",
-    "react/preserve-manual-memoization": "off",
     "react/refs": "off",
     "react/set-state-in-effect": "off",
-    "react/static-components": "off",
     "unicorn/no-useless-spread": "off"
   },
   "overrides": [
@@ -29,10 +27,7 @@
         "shared/dream.ts",
         "src/features/generation/Picker.tsx",
         "src/ui/ActionBar.tsx",
-        "src/ui/DataTable.tsx",
-        "src/ui/SectionToolbar.tsx",
-        "src/ui/TextBox.tsx",
-        "src/ui/icons.ts"
+        "src/ui/TextBox.tsx"
       ],
       "rules": {
         "eslint/max-lines": "off"

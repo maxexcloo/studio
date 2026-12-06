@@ -1,140 +1,5 @@
-import {
-  Activity,
-  Archive,
-  ArrowDownUp,
-  ArrowLeftRight,
-  Ban,
-  Blend,
-  BookMarked,
-  BookOpen,
-  Bookmark,
-  BookmarkCheck,
-  BookmarkPlus,
-  Boxes,
-  Brush,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  CircleAlert,
-  CircleCheck,
-  CircleMinus,
-  Clapperboard,
-  ClipboardPaste,
-  Columns2,
-  ContactRound,
-  Contrast,
-  Copy,
-  CopyCheck,
-  CopyPlus,
-  CopyX,
-  Dices,
-  Download,
-  Ellipsis,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  FastForward,
-  FileCog,
-  Files,
-  Fingerprint,
-  Flag,
-  Flame,
-  FolderOpen,
-  FolderPlus,
-  FolderUp,
-  Gauge,
-  Globe,
-  Grid2X2Check,
-  History,
-  Image,
-  ImageDown,
-  ImageOff,
-  ImagePlus,
-  ImageUp,
-  ImageUpscale,
-  Images,
-  Import,
-  Info,
-  KeyRound,
-  Keyboard,
-  Layers,
-  Library,
-  Link,
-  List,
-  ListChecks,
-  ListFilter,
-  ListRestart,
-  ListX,
-  LockKeyhole,
-  LogOut,
-  type LucideIcon,
-  Maximize2,
-  MessageCircle,
-  Minus,
-  Moon,
-  Palette,
-  PanelsTopLeft,
-  Pause,
-  PenLine,
-  Pencil,
-  Pin,
-  Play,
-  Plug,
-  Plus,
-  Puzzle,
-  Redo2,
-  RefreshCw,
-  Repeat,
-  Repeat2,
-  Replace,
-  Rewind,
-  RotateCcw,
-  RotateCw,
-  Route,
-  Rows2,
-  ScanFace,
-  ScanSearch,
-  ScanText,
-  ScrollText,
-  Server,
-  Settings,
-  Share,
-  Shield,
-  ShieldCheck,
-  ShieldUser,
-  Shuffle,
-  SlidersHorizontal,
-  SlidersVertical,
-  Snail,
-  SpellCheck,
-  Square,
-  SquareCheck,
-  SquareDashed,
-  Star,
-  TextCursorInput,
-  TextQuote,
-  ThumbsDown,
-  ThumbsUp,
-  TimerOff,
-  Trash2,
-  Trophy,
-  Undo2,
-  Unlink,
-  Upload,
-  UserCheck,
-  UserPlus,
-  UserRound,
-  UserRoundCheck,
-  UserRoundPlus,
-  UserX,
-  UsersRound,
-  Video,
-  Volume2,
-  VolumeX,
-  WandSparkles,
-  Waves,
-  X,
-} from "lucide-react";
+import * as Lucide from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { createElement, forwardRef } from "react";
 
 const filled = (Icon: LucideIcon): LucideIcon =>
@@ -143,229 +8,229 @@ const filled = (Icon: LucideIcon): LucideIcon =>
 /** One icon per meaning: every action, mode and recurring control takes its icon from here. */
 export const icons = {
   /** Accepting a proposal, such as an import's substitute model. */
-  accept: Check,
-  account: UserRound,
+  accept: Lucide.Check,
+  account: Lucide.UserRound,
   /** Adding something: a new record, such as New Character, or a reference to an empty slot. */
-  add: Plus,
+  add: Lucide.Plus,
   /** Making an account an administrator; Make User takes `account`. */
-  administrator: ShieldUser,
-  animate: Clapperboard,
+  administrator: Lucide.ShieldUser,
+  animate: Lucide.Clapperboard,
   /** Appearance: the header's popover of colour scheme, background and motion. */
-  appearance: Palette,
+  appearance: Lucide.Palette,
   /** Archiving a record it can be restored from, such as a comparison. */
-  archive: Archive,
+  archive: Lucide.Archive,
   /** Prompt assistance, including suggestions and templates. */
-  assistant: WandSparkles,
+  assistant: Lucide.WandSparkles,
   /** Playing a video forwards then backwards (Back & Forth). */
-  backAndForth: ArrowLeftRight,
+  backAndForth: Lucide.ArrowLeftRight,
   /** Measuring a local text model's speed (Settings › Workers). */
-  benchmark: Gauge,
+  benchmark: Lucide.Gauge,
   /** The list of saved bookmarks, such as Browse Civitai's creators and searches. */
-  bookmarks: BookMarked,
+  bookmarks: Lucide.BookMarked,
   /** A subreddit bookmarked as a Redlib feed, or a Civitai search, and bookmarking one. */
-  bookmarkedFeed: BookmarkCheck,
-  bookmarkFeed: BookmarkPlus,
+  bookmarkedFeed: Lucide.BookmarkCheck,
+  bookmarkFeed: Lucide.BookmarkPlus,
   /** A Reddit user or Civitai creator bookmarked, and bookmarking one. */
-  bookmarkedUser: UserRoundCheck,
-  bookmarkUser: UserRoundPlus,
+  bookmarkedUser: Lucide.UserRoundCheck,
+  bookmarkUser: Lucide.UserRoundPlus,
   /** Cancel Waiting: queued work that hasn't started leaves the queue. */
-  cancelWaiting: TimerOff,
+  cancelWaiting: Lucide.TimerOff,
   /** Browsing a site for media to import, such as Redlib. */
-  browse: Globe,
+  browse: Lucide.Globe,
   /** People: Library › People. */
-  character: ContactRound,
+  character: Lucide.ContactRound,
   /** Chat: its mode and Chat About This. */
-  chat: MessageCircle,
-  clear: X,
+  chat: Lucide.MessageCircle,
+  clear: Lucide.X,
   /** Clear Failed: failed generations leave the queue. */
-  clearFailed: ListX,
+  clearFailed: Lucide.ListX,
   /** A hand-picked gallery collection, and adding items to one. */
-  collection: FolderPlus,
+  collection: Lucide.FolderPlus,
   /** Comparing variants: Compare runs and the composer's Compare. */
-  compare: Blend,
+  compare: Lucide.Blend,
   /** Two versions side by side (Compare Upscale). */
-  compareSideBySide: Columns2,
+  compareSideBySide: Lucide.Columns2,
   /** Two versions one above the other (Compare Upscale on phones). */
-  compareStacked: Rows2,
-  copy: Copy,
+  compareStacked: Lucide.Rows2,
+  copy: Lucide.Copy,
   /** Copying an item's settings as text (Copy Details). */
-  copyDetails: ListChecks,
-  copyPrompt: TextQuote,
+  copyDetails: Lucide.ListChecks,
+  copyPrompt: Lucide.TextQuote,
   /** Custom…: asking in one's own words, such as Custom Animation. */
-  custom: PenLine,
-  delete: Trash2,
+  custom: Lucide.PenLine,
+  delete: Lucide.Trash2,
   /** Deleting an account's whole gallery. */
-  deleteGallery: ImageOff,
-  details: Info,
-  disableAccount: UserX,
+  deleteGallery: Lucide.ImageOff,
+  details: Lucide.Info,
+  disableAccount: Lucide.UserX,
   /** Disliking an item hides it from the gallery; again, in its Disliked view, restores it. */
-  dislike: ThumbsDown,
-  download: Download,
-  dream: Moon,
+  dislike: Lucide.ThumbsDown,
+  download: Lucide.Download,
+  dream: Lucide.Moon,
   /** Duplicating a record into a new one, such as a model's Duplicate…. */
-  duplicate: Files,
-  edit: Pencil,
-  enableAccount: UserCheck,
+  duplicate: Lucide.Files,
+  edit: Lucide.Pencil,
+  enableAccount: Lucide.UserCheck,
   /** Add to Exclusions in Settings › Taste: never used anywhere. */
-  exclude: Ban,
+  exclude: Lucide.Ban,
   /** A link that opens another site in a new tab. */
-  external: ExternalLink,
+  external: Lucide.ExternalLink,
   /** Continuing a video from its last frame. */
-  extend: FastForward,
+  extend: Lucide.FastForward,
   /** A failed job or result. */
-  failed: CircleAlert,
+  failed: Lucide.CircleAlert,
   /** Face Detail: refining faces as part of an upscale. */
-  faceDetail: ScanFace,
+  faceDetail: Lucide.ScanFace,
   /** A favourite item, a star kept apart from its rating. */
-  favourite: Star,
+  favourite: Lucide.Star,
   /** Shared model files: checkpoints, diffusion models, text encoders and VAEs. */
-  files: Boxes,
-  filter: ListFilter,
+  files: Lucide.Boxes,
+  filter: Lucide.ListFilter,
   /** Opening the related results together in the gallery. */
-  gallery: Images,
+  gallery: Lucide.Images,
   /** An access group and the grants it holds. */
-  group: Shield,
+  group: Lucide.Shield,
   /** A prompting guide (Library › Guides). */
-  guide: BookOpen,
+  guide: Lucide.BookOpen,
   /** Hiding a revealed secret again, such as the MCP token. */
-  hide: EyeOff,
+  hide: Lucide.EyeOff,
   /** Prompt History: the prompts an account sent before. */
-  history: History,
+  history: Lucide.History,
   /** Image mode and image work, as against video. */
-  image: Image,
+  image: Lucide.Image,
   /** Bringing something in from elsewhere: Library › Imports and the gallery's Import ▾. */
-  import: Import,
+  import: Lucide.Import,
   /** Swapping a mask's painted and unpainted areas. */
-  invert: Contrast,
+  invert: Lucide.Contrast,
   /** Keeping something: Dream's Accept. */
-  keep: CircleCheck,
+  keep: Lucide.CircleCheck,
   /** Keeping every side of a comparison: its Accept or Accept All. */
-  keepAll: CopyCheck,
+  keepAll: Lucide.CopyCheck,
   /** Prefer Less in Settings › Taste: a soft down-weight. */
-  less: CircleMinus,
-  library: Library,
-  like: ThumbsUp,
+  less: Lucide.CircleMinus,
+  library: Lucide.Library,
+  like: Lucide.ThumbsUp,
   /** A pasted web link, such as Import › From URL. */
-  link: Link,
+  link: Lucide.Link,
   /** A record's timestamped lines: a runtime change's steps or a workload's log. */
-  log: ScrollText,
-  loras: Puzzle,
+  log: Lucide.ScrollText,
+  loras: Lucide.Puzzle,
   /** Painting a mask over a reference. */
-  mask: Brush,
+  mask: Lucide.Brush,
   /** MCP clients and the work they send. */
-  mcp: Plug,
-  more: Ellipsis,
+  mcp: Lucide.Plug,
+  more: Lucide.Ellipsis,
   /** Variations following the direction of an item (More Like This). */
-  moreLikeThis: CopyPlus,
-  mute: VolumeX,
+  moreLikeThis: Lucide.CopyPlus,
+  mute: Lucide.VolumeX,
   /** Moving to the next item: the viewer's, a preview's and a comparison's arrows. */
-  next: ChevronRight,
+  next: Lucide.ChevronRight,
   /** A Dream project's pacing: its share of turns, pausing it or varying its results. */
-  pacing: Activity,
+  pacing: Lucide.Activity,
   /** Passing every side of a comparison: its Pass or Pass All. */
-  passAll: CopyX,
+  passAll: Lucide.CopyX,
   /** Setting or resetting a password. */
-  password: KeyRound,
-  paste: ClipboardPaste,
+  password: Lucide.KeyRound,
+  paste: Lucide.ClipboardPaste,
   /** Holding and releasing work: the queue and Dream. */
-  pause: filled(Pause),
+  pause: filled(Lucide.Pause),
   /** Add to Favourites in Settings › Taste. */
-  pin: Pin,
+  pin: Lucide.Pin,
   /** A saved preset: the Presets chip and Library › Presets. */
-  preset: Bookmark,
+  preset: Lucide.Bookmark,
   /** Seeing a choice full screen before choosing it, or media alone without its controls. */
-  preview: Maximize2,
+  preview: Lucide.Maximize2,
   /** Moving to the previous item, as `next`. */
-  previous: ChevronLeft,
+  previous: Lucide.ChevronLeft,
   /** A model (generation profile) and its workflow (Library › Models). */
-  profile: FileCog,
+  profile: Lucide.FileCog,
   /** A Dream project: Dream › Projects and a proposal for a new one. */
-  project: FolderOpen,
+  project: Lucide.FolderOpen,
   /** Editing a prompt and the composer's settings. */
-  prompt: SlidersHorizontal,
-  queue: List,
+  prompt: Lucide.SlidersHorizontal,
+  queue: Lucide.List,
   /** Running an item again (Recreate). */
-  recreate: Repeat2,
-  redo: Redo2,
-  reference: ImagePlus,
+  recreate: Lucide.Repeat2,
+  redo: Lucide.Redo2,
+  reference: Lucide.ImagePlus,
   /** Asking again: checking for updates, refreshing status and suggestions. */
-  refresh: RefreshCw,
+  refresh: Lucide.RefreshCw,
   /** Rejecting a proposal, as against `accept`. */
-  reject: X,
-  rename: TextCursorInput,
-  reorderFixed: LockKeyhole,
+  reject: Lucide.X,
+  rename: Lucide.TextCursorInput,
+  reorderFixed: Lucide.LockKeyhole,
   /** Putting another record in a record's place, such as a reference in its slot. */
-  replace: Replace,
+  replace: Lucide.Replace,
   /** Report Issue…: saying what is wrong with a result so Studio fixes it. */
-  report: Flag,
+  report: Lucide.Flag,
   /** Returning a text to where it started, such as the viewer's prompt. */
-  reset: RotateCcw,
+  reset: Lucide.RotateCcw,
   /** Starting or resuming work, beside Pause or Stop. */
-  resume: filled(Play),
-  retry: RotateCw,
+  resume: filled(Lucide.Play),
+  retry: Lucide.RotateCw,
   /** Playing a video backwards (Reverse). */
-  reverse: Rewind,
+  reverse: Lucide.Rewind,
   /** Showing a written prompt for editing before it runs (Review Prompt). */
-  review: ScanText,
+  review: Lucide.ScanText,
   /** Where work runs: the workers and providers an account's work goes to. */
-  routing: Route,
+  routing: Lucide.Route,
   /** A rule an issue suggests, as Dream's Inbox proposes one. */
-  rule: ShieldCheck,
+  rule: Lucide.ShieldCheck,
   /** Running an item again with its own seed (Run Again, Same Seed). */
-  sameSeed: Repeat,
+  sameSeed: Lucide.Repeat,
   /** Saving a video's frame as an image. */
-  saveFrame: ImageDown,
+  saveFrame: Lucide.ImageDown,
   /** Save Person: images kept as a person to name with @. */
-  savePerson: UserPlus,
+  savePerson: Lucide.UserPlus,
   /** A random seed. */
-  seed: Dices,
-  select: SquareCheck,
-  selectAll: Grid2X2Check,
-  selectNone: SquareDashed,
-  settings: Settings,
-  share: Share,
+  seed: Lucide.Dices,
+  select: Lucide.SquareCheck,
+  selectAll: Lucide.Grid2X2Check,
+  selectNone: Lucide.SquareDashed,
+  settings: Lucide.Settings,
+  share: Lucide.Share,
   /** A surface's keyboard shortcuts. */
-  shortcuts: Keyboard,
+  shortcuts: Lucide.Keyboard,
   /** Revealing something hidden: the MCP token, or the upscale in place of the original. */
-  show: Eye,
-  shuffle: Shuffle,
-  signOut: LogOut,
+  show: Lucide.Eye,
+  shuffle: Lucide.Shuffle,
+  signOut: Lucide.LogOut,
   /** Image discovery and the gallery ranked by likeness to an image (Similar). */
-  similar: ScanSearch,
-  slowMotion: Snail,
-  smoothMotion: Waves,
-  sort: ArrowDownUp,
-  sound: Volume2,
-  stop: filled(Square),
+  similar: Lucide.ScanSearch,
+  slowMotion: Lucide.Snail,
+  smoothMotion: Lucide.Waves,
+  sort: Lucide.ArrowDownUp,
+  sound: Lucide.Volume2,
+  stop: filled(Lucide.Square),
   /** Studio-wide settings an administrator sets (Settings › Studio). */
-  studio: SlidersVertical,
+  studio: Lucide.SlidersVertical,
   /** Taste: what Studio learnt of an account's preferences, and their own. */
-  taste: Fingerprint,
+  taste: Lucide.Fingerprint,
   /** The assistant's templates (Library › Templates). */
-  templates: PanelsTopLeft,
+  templates: Lucide.PanelsTopLeft,
   /** Explicit content: templates and suggestions only accounts allowed uncensored models see. */
-  uncensored: Flame,
-  undo: Undo2,
-  unfinished: ListRestart,
+  uncensored: Lucide.Flame,
+  undo: Lucide.Undo2,
+  unfinished: Lucide.ListRestart,
   /** Removing a link to another account, such as a chat gateway identity. */
-  unlink: Unlink,
-  upload: Upload,
-  uploadFolder: FolderUp,
+  unlink: Lucide.Unlink,
+  upload: Lucide.Upload,
+  uploadFolder: Lucide.FolderUp,
   /** The uploaded images: the gallery's Uploads toggle, apart from the Upload action. */
-  uploads: ImageUp,
-  upscale: ImageUpscale,
+  uploads: Lucide.ImageUp,
+  upscale: Lucide.ImageUpscale,
   /** Accounts as an administrator manages them (Settings › Users). */
-  users: UsersRound,
-  versions: Layers,
+  users: Lucide.UsersRound,
+  versions: Lucide.Layers,
   /** Video mode and video work, as against image. */
-  video: Video,
-  winner: Trophy,
+  video: Lucide.Video,
+  winner: Lucide.Trophy,
   /** GPU workers and services (Settings › Workers). */
-  workers: Server,
+  workers: Lucide.Server,
   /** The writers' instructions and the rules every writer follows (Library › Instructions). */
-  writing: SpellCheck,
+  writing: Lucide.SpellCheck,
   /** Zooming in, or larger gallery tiles. */
-  zoomIn: Plus,
+  zoomIn: Lucide.Plus,
   /** Zooming out, or smaller gallery tiles. */
-  zoomOut: Minus,
+  zoomOut: Lucide.Minus,
 } satisfies Record<string, LucideIcon>;

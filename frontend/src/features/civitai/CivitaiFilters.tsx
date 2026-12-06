@@ -11,9 +11,9 @@ import {
   civitaiSearch,
   maxCivitaiBaseModels,
 } from "../../../shared/civitai";
-import { compareNames } from "../../ui/DataTable";
+import { compareNames } from "../../ui/compareNames";
+import { FilterChoices, FilterPopover } from "../../ui/FilterChoices";
 import { SearchInput } from "../../ui/SearchInput";
-import { FilterChoices, FilterPopover } from "../../ui/SectionToolbar";
 import { useAccount } from "../auth/AccountGate";
 
 /** A text filter that applies once typing pauses or on Enter. */

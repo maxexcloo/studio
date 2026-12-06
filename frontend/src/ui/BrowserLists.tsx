@@ -3,9 +3,10 @@ import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
 
 import { ChipPopup } from "./ChipPopup";
-import { DataTable, TableRecord } from "./DataTable";
+import { DataTable } from "./DataTable";
 import { icons } from "./icons";
 import { ChosenMark } from "./NameWithFlags";
+import { TableRecord } from "./TableRecord";
 
 /** A saved place in a list: a subreddit, a user, a creator or a search. */
 interface BrowserListEntry {
