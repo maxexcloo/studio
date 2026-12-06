@@ -104,7 +104,9 @@ test("Edit in Composer loads a Library preset into the draft", async ({ page }) 
   await expect(reopened.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(prompt);
 });
 
-test("Files lists the downloader's files and deletes one after confirming", async ({ page }) => {
+test("Files lists the downloader's files and deletes one after confirming @shared", async ({
+  page,
+}) => {
   const name = `${unique("qa-file").replace(" ", "-")}.safetensors`;
   let files = [
     { directory: "models", modified: Date.now(), name, path: `/models/${name}`, size: 2_500_000 },
