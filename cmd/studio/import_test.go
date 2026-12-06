@@ -197,7 +197,7 @@ func TestLegacySyncServesLiveLegacyData(t *testing.T) {
 	readOnly(t, from, true)
 	bin, gate := t.TempDir(), filepath.Join(t.TempDir(), "open")
 	calls := filepath.Join(bin, "calls")
-	script := "#!/bin/sh\nwhile [ ! -e \"$STUDIO_TEST_GATE\" ]; do sleep 0.01; done\necho >> " + calls + "\nfor path do :; done\nprintf 'test derivative' > \"$path\"\n"
+	script := "#!/bin/sh\nwhile [ ! -e \"$STUDIO_TEST_GATE\" ]; do sleep 0.01; done\nfor path do :; done\necho \"$path\" >> " + calls + "\nprintf 'test derivative' > \"$path\"\n"
 	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -294,9 +294,10 @@ legacy: {source: %q, interval: 1h}
 		})
 		return slices.CompactFunc(items, func(a, b store.Media) bool { return a.ID == b.ID })
 	}
+	// Display copies are made in the background, so only thumbnails count.
 	ffmpegCalls := func() int {
 		data, _ := os.ReadFile(calls)
-		return bytes.Count(data, []byte("\n"))
+		return bytes.Count(data, []byte("\n")) - bytes.Count(data, []byte(".display.webp\n"))
 	}
 	call("GET", "/api/me", 200)
 

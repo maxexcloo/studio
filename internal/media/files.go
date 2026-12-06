@@ -34,6 +34,14 @@ type Files struct {
 	thumbnail func(context.Context, string, string) error
 	display   func(context.Context, string, string) error
 	mu        sync.Mutex
+	// busy, wake and the fields displayMu guards serve MakeDisplays; making holds the paths
+	// whose display copy is being made, each channel closed once it is.
+	busy      func() bool
+	wake      chan struct{}
+	displayMu sync.Mutex
+	making    map[string]chan struct{}
+	queued    []string
+	requests  int
 }
 
 func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
@@ -51,7 +59,8 @@ func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
 			}
 		}
 	}
-	f := &Files{db: db, hub: hub, root: root, thumbnail: thumbnail, display: display}
+	f := &Files{db: db, hub: hub, root: root, thumbnail: thumbnail, display: display,
+		making: map[string]chan struct{}{}, wake: make(chan struct{}, 1)}
 	return f, nil
 }
 
@@ -155,6 +164,7 @@ func (f *Files) Commit(ctx context.Context, job store.Job, batch *Batch) (store.
 		f.removeUnused(ctx, records)
 		return job, err
 	}
+	f.queueDisplays(records...)
 	for _, m := range records {
 		f.hub.Publish(m.AccountID, "media.created", m)
 	}

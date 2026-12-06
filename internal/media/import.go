@@ -101,6 +101,7 @@ func (f *Files) Ingest(ctx context.Context, key string, input Input) (store.Medi
 		_ = f.cleanBlob(context.WithoutCancel(ctx), item.record.Path)
 		return record, err
 	}
+	f.queueDisplays(record)
 	f.hub.Publish(record.AccountID, "media.created", record)
 	return record, nil
 }

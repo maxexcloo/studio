@@ -226,3 +226,8 @@ func (s *Store) MediaPathInUse(ctx context.Context, path string) (bool, error) {
 	err := s.read.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM media WHERE path = ?)", path).Scan(&exists)
 	return exists, err
 }
+
+// MediaBefore lists stored media with IDs below before, newest first, trashed media aside.
+func (s *Store) MediaBefore(ctx context.Context, before int64, limit int) ([]Media, error) {
+	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE id < ? AND deleted_at IS NULL ORDER BY id DESC LIMIT ?", before, limit)
+}
