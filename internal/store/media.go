@@ -51,6 +51,9 @@ type Media struct {
 	Timing *Timing `json:"timing,omitempty"`
 	// UpscaleID is the hidden upscaled copy of this image that its latest upscale job made.
 	UpscaleID *int64 `json:"upscaleId,omitempty"`
+	// FileName and FileSize describe the original, set only on a single item.
+	FileName string `json:"fileName,omitempty"`
+	FileSize int64  `json:"fileSize,omitempty"`
 }
 
 // Timing is when the job that made a result was queued, reached its provider and finished.

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"image"
 	_ "image/gif"
@@ -52,14 +53,19 @@ func Upload(input io.ReadCloser, owner int64, filename, source string) (Input, e
 			width, height = dims.Width, dims.Height
 		}
 	}
-	title := strings.TrimSpace(strings.ToValidUTF8(path.Base(strings.ReplaceAll(filename, "\\", "/")), ""))
-	if title == "." || title == "/" {
-		title = ""
+	name := strings.TrimSpace(strings.ToValidUTF8(path.Base(strings.ReplaceAll(filename, "\\", "/")), ""))
+	if name == "." || name == "/" {
+		name = ""
 	}
+	title := name
 	if len(title) > store.MaxTitle {
 		title = strings.ToValidUTF8(title[:store.MaxTitle], "")
 	}
-	record := store.Media{AccountID: owner, Kind: kind, MIME: format, Params: []byte("{}"), Title: title,
+	params := []byte("{}")
+	if name != "" {
+		params, _ = json.Marshal(map[string]string{"fileName": name})
+	}
+	record := store.Media{AccountID: owner, Kind: kind, MIME: format, Params: params, Title: title,
 		Width: width, Height: height, Source: source}
 	return Input{Record: record, Body: readCloser{Reader: body, Closer: input}}, nil
 }

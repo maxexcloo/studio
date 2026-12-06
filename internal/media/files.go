@@ -5,11 +5,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -251,6 +253,20 @@ func (f *Files) Open(record store.Media, thumb bool) (*os.File, error) {
 		return os.Open(filepath.Join(f.root, record.Path))
 	}
 	return file, err
+}
+
+// FileName is the name an original arrived with, kept in params.fileName, else legacy's stored file
+// name, else the name Download saves it under.
+func FileName(record store.Media) string {
+	var params struct{ FileName string }
+	if json.Unmarshal(record.Params, &params) == nil && params.FileName != "" {
+		return params.FileName
+	}
+	if legacy, ok := strings.CutPrefix(record.Path, LegacyPrefix); ok {
+		return path.Base(legacy)
+	}
+	_, subtype, _ := strings.Cut(record.MIME, "/")
+	return fmt.Sprintf("studio-%d.%s", record.ID, strings.Replace(cmp.Or(subtype, "bin"), "jpeg", "jpg", 1))
 }
 
 // original names the original file for ffmpeg.
