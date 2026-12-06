@@ -44,3 +44,30 @@ test("Import From URL reports a link Studio can't import", async ({ page }) => {
   await expect(dialog.getByRole("alert")).toBeVisible();
   await expect(dialog).toBeVisible();
 });
+
+test("Uploads stay out of Gallery, whose menu count matches the toolbar @shared", async ({
+  page,
+  request,
+}) => {
+  const word = unique("kept").split(" ")[1]!;
+  const name = `${word}.png`;
+  await upload(request, name, [150, 90, 60]);
+  await page.goto("/images");
+  const search = page.getByRole("textbox", { name: "Search Gallery", exact: true });
+  await search.fill(word);
+  await expect(page.getByText("No matches.", { exact: true })).toBeVisible();
+  await search.fill("");
+  // Other specs add items meanwhile, so the two counts are read together until they agree.
+  await expect(async () => {
+    const toolbar = await page.getByText(/^[\d,]+ Images$/).textContent();
+    await page.getByRole("button", { name: "Gallery View", exact: true }).click();
+    const menu = page.getByRole("menuitem", { name: /^Gallery/ });
+    await expect(menu).toHaveText(/\d/);
+    const counted = (await menu.textContent())?.replace(/\D/g, "");
+    await page.keyboard.press("Escape");
+    expect(counted).toBe(toolbar?.replace(/\D/g, ""));
+  }).toPass();
+  await chooseView(page, "Uploads");
+  await search.fill(word);
+  await expect(tile(page, name)).toBeVisible();
+});
