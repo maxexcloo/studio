@@ -30,8 +30,13 @@ test("A tile's ⋯ opens the same actions as its context menu @shared", async ({
     await open();
     for (const name of actions)
       await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("menu")).toBeHidden();
+    // Escape closes one layer at a time, so a side menu the pointer opened goes first.
+    await expect(async () => {
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menuitem", { name: "Like", exact: true })).toBeHidden({
+        timeout: 500,
+      });
+    }).toPass();
   }
 });
 
