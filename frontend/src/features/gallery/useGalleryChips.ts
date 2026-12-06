@@ -4,7 +4,7 @@ import { queries } from "studio-web";
 import { formatDate } from "../../ui/dates";
 import { useAccount } from "../auth/AccountGate";
 import { useFilterChips } from "./FilterPanel";
-import { useFacets } from "./galleryData";
+import { useFacets, useTimeline } from "./galleryData";
 import type { FilterChip } from "./GalleryFilters";
 import { type Strictness, emptyFilters } from "./galleryState";
 import { itemTitle } from "./itemLabels";
@@ -23,8 +23,16 @@ export function useGalleryChips(
 ) {
   const { choice, setFilters, setStrictness, setTransient } = gallery;
   const { transient } = choice;
-  const compare = Boolean(useAccount().data?.enabledPlugins?.includes("compare"));
+  const plugin = Boolean(useAccount().data?.enabledPlugins?.includes("compare"));
   const facets = useFacets(listing.filter, facetsWanted);
+  // Comparison Status shows only where it would narrow: some items, but not all, are compared.
+  const chosen = Boolean(choice.filters.comparison);
+  const compared = useTimeline(
+    { ...listing.filter, comparison: "compared" },
+    plugin && facetsWanted && !chosen,
+    true,
+  ).total;
+  const compare = plugin && (chosen || (!!compared && compared < (listing.timeline.total ?? 0)));
   const similarId = Number(transient.similar) || 0;
   const source = useQuery({ ...queries.item(similarId), enabled: Boolean(similarId) }).data;
   const collections = useQuery({
