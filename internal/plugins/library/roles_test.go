@@ -31,8 +31,8 @@ func TestOnlyANameOrRoleDecidesWhatALoRADoes(t *testing.T) {
 	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { k, err = ReadLoRAs(ctx, tx); return err }); err != nil {
 		t.Fatal(err)
 	}
-	if k.Of("mira").Role != RoleConcept || k.Of("civitai:1").Role != RoleEnhancer || !k.Of("civitai:1").OnOff {
-		t.Fatalf("a LoRA tagged realistic is no enhancer, one named Realism is: %+v", k)
+	if k.Of("mira").Role != RoleCharacter || k.Of("civitai:1").Role != RoleEnhancer || !k.Of("civitai:1").OnOff {
+		t.Fatalf("a LoRA tagged realistic is no enhancer but Civitai's character tag marks a character, and one named Realism is an enhancer: %+v", k)
 	}
 	if k.Of("civitai:2").Role != RoleStyle || !k.Of("civitai:2").OnOff || k.Of("sdxl_lightning_4step").Role != RoleSpeed {
 		t.Fatalf("a record's role and Compare As On/Off should decide, and a name should say speed: %+v", k)
