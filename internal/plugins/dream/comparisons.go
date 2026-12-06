@@ -6,14 +6,15 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"math"
 	"math/rand/v2"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
+	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -45,10 +46,21 @@ type base struct {
 	dreamKept bool
 }
 
-func (b base) loras() []lora {
+func (b base) loras() []lora { return stackOf(b.params["loras"]) }
+
+// stackOf reads a request's LoRA stack.
+func stackOf(value any) []lora {
 	var out []lora
-	raw, _ := json.Marshal(b.params["loras"])
+	raw, _ := json.Marshal(value)
 	_ = json.Unmarshal(raw, &out)
+	return out
+}
+
+func names(stack []lora) []string {
+	out := make([]string, len(stack))
+	for i, l := range stack {
+		out[i] = l.Name
+	}
 	return out
 }
 
@@ -112,16 +124,18 @@ type axis struct {
 	weight                  float64
 }
 
-// learnt is what past comparisons and the Library tell the planner.
+// learnt is what past comparisons and the Library tell the planner, with each model's family.
 type learnt struct {
 	scores   map[string]float64
 	subjects map[string]subjectRecord
-	onOff    onOff
+	loras    library.LoRAs
+	families map[string]string
 }
 
 // comparisonAxes lists what a comparison from this base can vary, within its project's limits:
-// the model, a LoRA (with or without it, or a mix of two), a LoRA's strength, steps and guidance.
-// A settled subject is left out, and the rest weigh by how often their comparisons showed a
+// the model, a LoRA (with or without it, in place of one doing its job, or added to another), a
+// LoRA's strength, steps and guidance. Each side's LoRAs make sense together, and sides differ in
+// one way only. A settled subject is left out, and the rest weigh by how often their comparisons showed a
 // preference.
 func comparisonAxes(b base, models []string, catalogue map[string][]string, p *project, k learnt) []axis {
 	params := carried(b.params)
@@ -144,8 +158,28 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 		return nil
 	}
 	open := func(subject string) bool { return !k.subjects[subject].settled() }
+	// The base's LoRAs are kept only as far as they make sense together on its model.
+	stack := b.loras()
+	allowed := func(name string) bool { return !c.NoLoRAs && (len(c.LoRAs) == 0 || slices.Contains(c.LoRAs, name)) }
+	stack = slices.DeleteFunc(stack, func(l lora) bool { return !allowed(l.Name) })
+	if fitting := k.loras.Combine(names(stack), b.prompt, k.families[b.model]); len(fitting) < len(stack) {
+		stack = slices.DeleteFunc(stack, func(l lora) bool { return !slices.Contains(fitting, l.Name) })
+		params["loras"] = stack
+	}
 	var out []axis
-	others := slices.DeleteFunc(slices.Clone(models), func(m string) bool { return m == b.model || !open(modelSubject(b.model, m)) })
+	// Another model takes the same LoRAs, so it is compared only where it offers them all.
+	others := slices.DeleteFunc(slices.Clone(models), func(m string) bool {
+		if m == b.model || !open(modelSubject(b.model, m)) {
+			return true
+		}
+		for _, l := range stack {
+			if !slices.Contains(catalogue[m], l.Name) || k.loras.Conflict(nil, l.Name, b.prompt, k.families[m]) != "" {
+				slog.Info("Dream skipped a model comparison", "model", m, "lora", l.Name, "reason", "the model can't take the base's LoRAs")
+				return true
+			}
+		}
+		return false
+	})
 	if len(others) > 0 {
 		x := axis{name: "model", question: "Which model?", subject: modelSubject(b.model, others[0]),
 			sides: []side{same(b.model, b.model, nil), same(others[0], others[0], nil)}}
@@ -155,9 +189,6 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 		}
 		out = append(out, x)
 	}
-	stack := b.loras()
-	allowed := func(name string) bool { return !c.NoLoRAs && (len(c.LoRAs) == 0 || slices.Contains(c.LoRAs, name)) }
-	stack = slices.DeleteFunc(stack, func(l lora) bool { return !allowed(l.Name) })
 	in := func(name string) bool { return slices.ContainsFunc(stack, func(l lora) bool { return l.Name == name }) }
 	trials := slices.Clone(stack)
 	for _, name := range catalogue[b.model] {
@@ -171,11 +202,18 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 		return k.subjects["lora:"+l.Name].priority() / (1 + math.Abs(k.scores["lora:"+l.Name]))
 	}
 	slices.SortStableFunc(trials, func(x, y lora) int { return cmpFloat(rank(y), rank(x)) })
-	// mix is the stack without some LoRAs and with others added or restrengthened.
+	// A LoRA tried on the base must suit its model and prompt; one doing the job of a LoRA in the
+	// stack takes that LoRA's place.
+	trials = slices.DeleteFunc(trials, func(l lora) bool {
+		return !in(l.Name) && k.loras.Conflict(nil, l.Name, b.prompt, k.families[b.model]) != ""
+	})
+	// mix is the stack without some LoRAs and with others added or restrengthened, each in place of
+	// one doing its job.
 	mix := func(remove []string, add ...lora) []lora {
 		out := slices.DeleteFunc(slices.Clone(stack), func(l lora) bool { return slices.Contains(remove, l.Name) })
 		for _, l := range add {
-			out = slices.DeleteFunc(out, func(e lora) bool { return e.Name == l.Name })
+			rival := k.loras.Rival(names(out), l.Name)
+			out = slices.DeleteFunc(out, func(e lora) bool { return e.Name == l.Name || e.Name == rival })
 			out = append(out, l)
 		}
 		return out
@@ -187,18 +225,27 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 			same("With "+first.Name, b.model, map[string]any{"loras": mix(nil, first)}),
 			same("Without "+first.Name, b.model, map[string]any{"loras": mix([]string{first.Name})}),
 		}}
-		// An on/off LoRA is only ever compared with and without it.
-		if len(toggled) > 1 && !k.onOff.has(first.Name) && !k.onOff.has(toggled[1].Name) && rand.IntN(3) != 2 {
+		// One in place of a LoRA doing its job is compared with that LoRA.
+		if rival := k.loras.Rival(names(stack), first.Name); rival != "" {
+			x.sides[1] = same("With "+rival, b.model, nil)
+		}
+		// An on/off LoRA is only ever compared with and without it. Two LoRAs doing one job never
+		// stack, so they are compared one against the other.
+		if len(toggled) > 1 && !k.loras.Of(first.Name).OnOff && !k.loras.Of(toggled[1].Name).OnOff && rand.IntN(3) != 2 {
 			second := toggled[1]
-			third := same("With "+second.Name, b.model, map[string]any{"loras": mix([]string{first.Name}, second)})
-			x = axis{name: "lora", question: "Which LoRA mix?", subject: x.subject, wide: true, third: &third, sides: []side{
-				same("With "+first.Name, b.model, map[string]any{"loras": mix([]string{second.Name}, first)}),
-				same(first.Name+" + "+second.Name, b.model, map[string]any{"loras": mix(nil, first, second)}),
-			}}
+			if k.loras.Rival([]string{first.Name}, second.Name) != "" {
+				x.sides = []side{x.sides[0], same("With "+second.Name, b.model, map[string]any{"loras": mix(nil, second)})}
+			} else {
+				third := same("With "+second.Name, b.model, map[string]any{"loras": mix([]string{first.Name}, second)})
+				x = axis{name: "lora", question: "Which LoRA mix?", subject: x.subject, wide: true, third: &third, sides: []side{
+					same("With "+first.Name, b.model, map[string]any{"loras": mix([]string{second.Name}, first)}),
+					same(first.Name+" + "+second.Name, b.model, map[string]any{"loras": mix(nil, first, second)}),
+				}}
+			}
 		}
 		out = append(out, x)
 	}
-	if i := slices.IndexFunc(trials, func(l lora) bool { return !k.onOff.has(l.Name) && open("strength:"+l.Name) }); i >= 0 {
+	if i := slices.IndexFunc(trials, func(l lora) bool { return !k.loras.Of(l.Name).OnOff && open("strength:"+l.Name) }); i >= 0 {
 		target := trials[i]
 		var changed []float64
 		for _, strength := range strengthLadder {
@@ -248,12 +295,81 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 		}
 		out = append(out, splitThird(x))
 	}
+	for i, x := range out {
+		if len(x.sides) == 2 {
+			out[i] = oneDifference(x, k.loras)
+		}
+	}
 	out = slices.DeleteFunc(out, func(x axis) bool { return len(x.sides) < 2 || !open(x.subject) })
 	for i := range out {
 		x := &out[i]
 		x.weight = cmp.Or(x.weight, axisWeights[x.name]) * k.subjects[x.subject].priority()
 	}
 	return out
+}
+
+// oneDifference keeps a comparison's sides one change apart: a third side further from either
+// side is left out, as is a second side further from the first, and each is logged.
+func oneDifference(x axis, k library.LoRAs) axis {
+	if differences(x.sides[0], x.sides[1], k) > 1 {
+		slog.Info("Dream reshaped a comparison", "subject", x.subject, "left out", x.sides[1].Label,
+			"reason", "it differs from "+x.sides[0].Label+" in more than one way")
+		x.sides = x.sides[:1]
+		if x.third != nil && differences(x.sides[0], *x.third, k) <= 1 {
+			x.sides, x.third = append(x.sides, *x.third), nil
+		}
+	}
+	if x.third != nil && (differences(*x.third, x.sides[0], k) > 1 || len(x.sides) > 1 && differences(*x.third, x.sides[1], k) > 1) {
+		slog.Info("Dream reshaped a comparison", "subject", x.subject, "left out", x.third.Label,
+			"reason", "it differs from another side in more than one way")
+		x.third = nil
+	}
+	return x
+}
+
+// differences counts the changes between two sides: the model, each other setting, each LoRA
+// added, removed or restrengthened, and a LoRA in place of one doing its job counts once.
+func differences(a, b side, k library.LoRAs) int {
+	n := 0
+	if a.Model != b.Model {
+		n++
+	}
+	keys := map[string]bool{}
+	for key := range a.Params {
+		keys[key] = true
+	}
+	for key := range b.Params {
+		keys[key] = true
+	}
+	delete(keys, "loras")
+	for key := range keys {
+		x, _ := json.Marshal(a.Params[key])
+		y, _ := json.Marshal(b.Params[key])
+		if string(x) != string(y) {
+			n++
+		}
+	}
+	from, to := stackOf(a.Params["loras"]), stackOf(b.Params["loras"])
+	var added []string
+	for _, l := range to {
+		i := slices.IndexFunc(from, func(f lora) bool { return f.Name == l.Name })
+		switch {
+		case i < 0:
+			added = append(added, l.Name)
+		case from[i].Weight != l.Weight:
+			n++
+		}
+	}
+	for _, l := range from {
+		if slices.ContainsFunc(to, func(t lora) bool { return t.Name == l.Name }) {
+			continue
+		}
+		n++
+		if rival := k.Rival(added, l.Name); rival != "" {
+			added = slices.DeleteFunc(added, func(name string) bool { return name == rival })
+		}
+	}
+	return n + len(added)
 }
 
 // modelSubject names a comparison of two models, whichever was the base.
@@ -466,6 +582,56 @@ func (s *service) loraCatalogue(ctx context.Context, a store.Account, models []s
 	return out
 }
 
+// readLoRAs reads what the Library knows of LoRAs, which nothing does while it is off.
+func (s *service) readLoRAs(ctx context.Context, tx *sql.Tx) (library.LoRAs, error) {
+	if !s.Enabled("library") {
+		return nil, nil
+	}
+	return library.ReadLoRAs(ctx, tx)
+}
+
+// families names each model's family, which its LoRAs must match.
+func (s *service) families(ctx context.Context) (map[string]string, error) {
+	known, err := s.Store.KnownModels(ctx)
+	out := map[string]string{}
+	for model, k := range known {
+		out[model] = k.Family
+	}
+	return out, err
+}
+
+// fitLoRAs leaves out of a request's LoRAs those that make no sense together for its prompt on
+// its model's family, keeping each entry as it was written.
+func fitLoRAs(params map[string]any, k library.LoRAs, prompt, family string) {
+	raw, _ := json.Marshal(params["loras"])
+	var entries []json.RawMessage
+	if json.Unmarshal(raw, &entries) != nil || len(entries) == 0 {
+		return
+	}
+	named := make([]string, len(entries))
+	for i, entry := range entries {
+		if json.Unmarshal(entry, &named[i]) != nil {
+			var l lora
+			_ = json.Unmarshal(entry, &l)
+			named[i] = l.Name
+		}
+	}
+	kept := k.Combine(named, prompt, family)
+	if len(kept) == len(named) {
+		return
+	}
+	var out []json.RawMessage
+	for i, entry := range entries {
+		if len(out) < len(kept) && named[i] == kept[len(out)] {
+			out = append(out, entry)
+		}
+	}
+	params["loras"] = out
+	if len(out) == 0 {
+		delete(params, "loras")
+	}
+}
+
 // loraShare is how often a learnt idea loads a LoRA the account's comparisons favour, as legacy's
 // share of exploited ideas that load one.
 const loraShare = .4
@@ -560,64 +726,6 @@ func subjectRecords(ctx context.Context, tx *sql.Tx, account int64) (map[string]
 			return nil, err
 		}
 		out[subject] = append(out[subject], preferred)
-	}
-	return out, rows.Err()
-}
-
-// onOff holds the Library's LoRAs and whether each is compared only with and without it.
-type onOff map[string]bool
-
-// has reports whether a LoRA is compared only on or off: as its Library record's Compare As On/Off
-// says, or else when it reads as an enhancer.
-func (o onOff) has(name string) bool {
-	if set, ok := o[name]; ok {
-		return set
-	}
-	return enhancer(name)
-}
-
-// enhancerWords mark a LoRA that subtly improves every image, such as realism, detail, quality,
-// skin and lighting LoRAs, where only whether it is used makes a visible difference.
-var enhancerWords = []string{"detail", "detailed", "detailer", "details", "enhance", "enhancer", "lighting", "photorealism",
-	"photorealistic", "quality", "realism", "realistic", "skin"}
-
-func enhancer(texts ...string) bool {
-	for _, text := range texts {
-		words := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) })
-		if slices.ContainsFunc(words, func(w string) bool { return slices.Contains(enhancerWords, w) }) {
-			return true
-		}
-	}
-	return false
-}
-
-// readOnOff classifies the Library's LoRA records by their Radiance and Library names, unless the
-// record's compareOnOff decides. Tags and triggers are no sign: character LoRAs often carry
-// "realistic" or "detailed" too.
-func readOnOff(ctx context.Context, tx *sql.Tx) (onOff, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id,name,data FROM library_items WHERE owner_id=0 AND kind='loras'`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := onOff{}
-	for rows.Next() {
-		var id, name string
-		var raw []byte
-		if err := rows.Scan(&id, &name, &raw); err != nil {
-			return nil, err
-		}
-		var data struct {
-			CompareOnOff *bool `json:"compareOnOff"`
-		}
-		if err := json.Unmarshal(raw, &data); err != nil {
-			return nil, err
-		}
-		if data.CompareOnOff != nil {
-			out[id] = *data.CompareOnOff
-		} else {
-			out[id] = enhancer(id, name)
-		}
 	}
 	return out, rows.Err()
 }

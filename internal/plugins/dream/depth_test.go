@@ -175,7 +175,7 @@ func TestComparisonAxesKeepToProjectLimits(t *testing.T) {
 		}
 		return out
 	}
-	all := comparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"ink", "glow"}}, nil, learnt{})
+	all := comparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"ink", "glow"}, "b": {"ink"}}, nil, learnt{})
 	if got := strings.Join(names(all), ","); got != "model,lora,strength,steps,cfg" {
 		t.Fatalf("every axis should be offered without limits: %s", got)
 	}

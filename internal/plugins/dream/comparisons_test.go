@@ -1,11 +1,16 @@
 package dream
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/binary"
+	"log/slog"
 	"math"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/plugins/library"
 )
 
 func TestEnhancersAreComparedOnlyOnOrOff(t *testing.T) {
@@ -25,33 +30,40 @@ func TestEnhancersAreComparedOnlyOnOrOff(t *testing.T) {
 			}
 		}
 	}
-	for _, x := range comparisonAxes(source, []string{"a"}, catalogue, nil, learnt{onOff: onOff{"add_detail": false, "ink": true}}) {
+	for _, x := range comparisonAxes(source, []string{"a"}, catalogue, nil, learnt{loras: library.LoRAs{"add_detail": {}, "ink": {OnOff: true}}}) {
 		if x.name == "strength" && x.subject != "strength:add_detail" {
 			t.Fatalf("Compare As On/Off in the Library should decide: %+v", x)
 		}
 	}
 }
 
-func TestOnlyANameMarksAnEnhancer(t *testing.T) {
-	ctx := t.Context()
-	db, _ := dreamStore(t)
-	var o onOff
-	err := db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `CREATE TABLE library_items(id TEXT,name TEXT,data TEXT,owner_id INTEGER,kind TEXT);
-			INSERT INTO library_items VALUES
-			('mira','Mira','{"tags":["realistic","detailed"],"triggers":["realistic skin"],"civitai":{"tags":["realistic","character"]}}',0,'loras'),
-			('civitai:1','Pony Realism Slider','{}',0,'loras')`)
-		if err != nil {
-			return err
+func TestComparisonSidesDifferInOneWay(t *testing.T) {
+	var logs bytes.Buffer
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	source := base{model: "a", params: map[string]any{}}
+	for _, catalogue := range [][]string{{"ink", "glow"}, {"ink_style", "glow_style"}} {
+		for range 50 {
+			for _, x := range comparisonAxes(source, []string{"a"}, map[string][]string{"a": catalogue}, nil, learnt{}) {
+				sides := x.sides
+				if x.third != nil {
+					sides = append(sides, *x.third)
+				}
+				for i, a := range sides {
+					for _, b := range sides[i+1:] {
+						if n := differences(a, b, nil); n != 1 {
+							t.Fatalf("%s and %s should differ in one way, not %d", a.Label, b.Label, n)
+						}
+					}
+				}
+				if len(stackOf(sides[1].Params["loras"])) > 1 && catalogue[0] == "ink_style" {
+					t.Fatalf("two style LoRAs should never stack: %+v", sides)
+				}
+			}
 		}
-		o, err = readOnOff(ctx, tx)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
-	if o.has("mira") || !o.has("civitai:1") {
-		t.Fatalf("a character tagged realistic is no enhancer, a LoRA named Realism is: %v", o)
+	if !strings.Contains(logs.String(), "Dream reshaped a comparison") {
+		t.Errorf("a mix whose third side differs in two ways should be reshaped and logged: %s", logs.String())
 	}
 }
 
