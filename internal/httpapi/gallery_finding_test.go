@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -192,9 +194,9 @@ type described struct {
 	dir     string
 }
 
-func describedStudio(t *testing.T, window radiance.Window) described {
+func describedStudio(t *testing.T, window radiance.Window, radianceHandler http.Handler, vision string) described {
 	t.Helper()
-	upstream := httptest.NewServer(radiancefake.New())
+	upstream := httptest.NewServer(radianceHandler)
 	t.Cleanup(upstream.Close)
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
@@ -216,7 +218,7 @@ func describedStudio(t *testing.T, window radiance.Window) described {
 	client := radiance.New(upstream.URL, "fixture-key")
 	jobs := queue.New(ctx, db, files, hub, queue.RadianceProviders(client, 20*time.Millisecond))
 	background := radiance.NewBackground(client.FleetLoad, window, 6000)
-	service := gallery.New(db, files, client, background, hub, radiancefake.ChatModel, radiancefake.EmbedModel)
+	service := gallery.New(db, files, client, background, hub, vision, radiancefake.EmbedModel)
 	done := make(chan struct{})
 	go func() { service.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done; jobs.Wait() })
@@ -230,7 +232,7 @@ func describedStudio(t *testing.T, window radiance.Window) described {
 
 func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	fakeFFmpeg(t)
-	d := describedStudio(t, radiance.Window{})
+	d := describedStudio(t, radiance.Window{}, radiancefake.New(), radiancefake.ChatModel)
 	f := d.fixture
 	events := stream(t, f, "")
 	now := time.Now().UnixMilli()
@@ -314,7 +316,7 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 func TestGalleryEmbedsWhileCaptionsWaitForTheWindow(t *testing.T) {
 	fakeFFmpeg(t)
 	hour := time.Duration(time.Now().UTC().Hour()) * time.Hour
-	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC})
+	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, radiancefake.New(), radiancefake.ChatModel)
 	f := d.fixture
 	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "", "{}", 64, 64, 1000}, {"image", "Creek", "", "{}", 64, 64, 2000}})
 	for _, id := range items {
@@ -335,6 +337,59 @@ func TestGalleryEmbedsWhileCaptionsWaitForTheWindow(t *testing.T) {
 	}
 	if status.DescriptionStatus.Vectors.Missing != 0 || status.DescriptionStatus.Captions.Missing != 2 {
 		t.Fatalf("vectors waited for captions, or captions ran outside the window: %+v", status)
+	}
+}
+
+// A finished job's results are outlined from their prompt at once with the chat model already
+// open, never the parked vision model, which still describes them in its window.
+func TestFinishedResultsAreOutlinedWithAResidentChatModel(t *testing.T) {
+	fakeFFmpeg(t)
+	fake := radiancefake.New()
+	var mu sync.Mutex
+	var asked []string
+	upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == "GET" && r.URL.Path == "/v1/models":
+			recorded := httptest.NewRecorder()
+			fake.ServeHTTP(recorded, r)
+			var catalogue struct{ Data []json.RawMessage }
+			if err := json.Unmarshal(recorded.Body.Bytes(), &catalogue); err != nil {
+				t.Error(err)
+			}
+			catalogue.Data = append(catalogue.Data, json.RawMessage(`{"id":"fixture-large","state":"parked","capabilities":{"chat":true,"image":true}}`))
+			json.NewEncoder(w).Encode(catalogue)
+			return
+		case r.URL.Path == "/v1/chat/completions":
+			var body struct{ Model string }
+			data, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(data, &body)
+			mu.Lock()
+			asked = append(asked, body.Model)
+			mu.Unlock()
+			r.Body = io.NopCloser(bytes.NewReader(data))
+		}
+		fake.ServeHTTP(w, r)
+	})
+	hour := time.Duration(time.Now().UTC().Hour()) * time.Hour
+	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, upstream, "fixture-large")
+	f := d.fixture
+	events := stream(t, f, "")
+	prompt := `fixture:reply {"title":"Green Vase Beside Open Book","caption":"A green vase beside an open book.","tags":["Vase","book"]}`
+	body, _ := json.Marshal(map[string]any{"kind": "image", "model": radiancefake.ImageModel, "request": map[string]any{"prompt": prompt}})
+	request(t, f, "POST", "/api/jobs", string(body), nil, 202).Body.Close()
+	var item store.Media
+	until(t, events, func(ev event) bool {
+		return ev.kind == "media.updated" && json.Unmarshal(ev.data, &item) == nil && item.Caption != ""
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	if item.Title != "Green Vase Beside Open Book" || item.Caption != "A green vase beside an open book." ||
+		!slices.Equal(item.Tags, []string{"vase", "book"}) || !slices.Equal(asked, []string{radiancefake.ChatModel}) {
+		t.Fatalf("outlined %+v with %v, want the resident chat model once", item, asked)
+	}
+	status := readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200))
+	if status.DescriptionStatus.Captions.Missing == 0 {
+		t.Fatalf("the outline counted as the vision pass's caption: %+v", status)
 	}
 }
 

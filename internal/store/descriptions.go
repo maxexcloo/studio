@@ -58,6 +58,20 @@ func (s *Store) Describe(ctx context.Context, id int64, version string, d Descri
 	return m, err
 }
 
+// Outline gives an item the vision pass has not described yet a title, caption and tags written
+// from its prompt, keeping any it has; the vision pass still describes it. It returns
+// sql.ErrNoRows when there was nothing to fill.
+func (s *Store) Outline(ctx context.Context, id int64, d Description) (Media, error) {
+	tags, err := json.Marshal(d.Tags)
+	if err != nil {
+		return Media{}, err
+	}
+	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET caption = iif(caption = '', ?1, caption),
+		tags = iif(caption = '', ?2, tags), title_auto = iif(title = '', ?3 <> '', title_auto), title = iif(title = '', ?3, title)
+		WHERE id = ?4 AND described = '' AND (caption = '' OR title = '') RETURNING `+mediaColumns,
+		d.Caption, string(tags), d.Title, id))
+}
+
 // SaveVector keeps a unit-length vector for an item.
 func (s *Store) SaveVector(ctx context.Context, item Media, model string, vector []float32) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
