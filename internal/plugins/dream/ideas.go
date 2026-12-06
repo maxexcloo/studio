@@ -149,7 +149,7 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64, bias string) (
 }
 
 func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind string, provider store.Backend, models []string,
-	available int, catalogue map[string][]string, shapes map[string]shape) (card, error) {
+	available int, catalogue map[string][]string, shapes map[string]shape, full func(source string) bool) (card, error) {
 	prompts, err := taste.Inspiration(ctx, s.Store, a.ID, "dream")
 	if err != nil {
 		return card{}, err
@@ -184,8 +184,12 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				return err
 			}
 		}
-		// More Like This, series and remasters take their turns before the mix, as legacy's did.
+		// More Like This, series and remasters take their turns before the mix, as legacy's did, while
+		// the feed has room. A mix category with no room is skipped.
 		for _, first := range []func() (card, error){b.steered, b.series, b.remaster} {
+			if full("") {
+				break
+			}
 			if c, err = first(); err != nil {
 				return err
 			}
@@ -208,6 +212,9 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		}
 		rows.Close()
 		for _, group := range deckOrder(counts, current.Effective) {
+			if full(group) {
+				continue
+			}
 			switch group {
 			case "new":
 				c, err = b.idea()
