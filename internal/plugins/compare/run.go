@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -241,6 +242,11 @@ func insertVariants(ctx context.Context, tx *sql.Tx, out *submission, start int,
 			return err
 		}
 		out.JobIDs = append(out.JobIDs, job.ID)
+		// The comparison asked for the work, and its variants' results are one run.
+		_, err = tx.ExecContext(ctx, "UPDATE jobs SET origin='compare', origin_ref=?1, result_set='compare:'||?1 WHERE id=?2", strconv.FormatInt(out.ID, 10), job.ID)
+		if err != nil {
+			return err
+		}
 	}
 	return nil
 }

@@ -34,7 +34,20 @@ type principal struct {
 	client string
 	// initialize marks the request that opens a session and receives the instructions.
 	initialize bool
+	// conversation and turn are the client's, when it sends them, such as LibreChat's.
+	conversation, turn string
 }
+
+// origin names the work the client asks for: its conversation (else the token) and, with a turn,
+// a run per turn.
+func (p principal) origin() (store.Origin, string) {
+	from := store.Origin{Kind: "mcp", Ref: cmp.Or(p.conversation, p.tokenID), Detail: p.client}
+	if p.conversation == "" || p.turn == "" {
+		return from, ""
+	}
+	return from, "mcp:" + p.conversation + ":" + p.turn
+}
+
 type authKey struct{}
 
 func digest(value string) string {
@@ -117,7 +130,7 @@ func (s *service) authenticate(next http.Handler) http.Handler {
 			plugin.Problem(w, 403, "Invalid MCP origin")
 			return
 		}
-		var p principal
+		p := principal{conversation: r.Header.Get("X-Studio-Conversation-Id"), turn: r.Header.Get("X-Studio-Turn-Id")}
 		var id int64
 		header := strings.Fields(r.Header.Get("Authorization"))
 		if len(header) != 2 || !strings.EqualFold(header[0], "Bearer") || !strings.HasPrefix(header[1], "studio_mcp_") {

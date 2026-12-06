@@ -42,7 +42,8 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 			"taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}}})
 	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
-		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
+		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25",
+		"X-Studio-Conversation-Id": "lc1", "X-Studio-Turn-Id": "m1"}
 	call := func(name string, arguments string) toolReply {
 		t.Helper()
 		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, name, arguments)
@@ -71,7 +72,8 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","models":[%q]}`, radiancefake.ImageModel), &plain)
 	done := readJSONBytes[store.Job](t, eventOf(t, events, "job.done").data)
 	made, err := f.db.Media(t.Context(), 1, done.ResultIDs[0])
-	if err != nil || done.ID != plain.Jobs[0].ID || made.Origin != "mcp" || made.OriginDetail != "LibreChat" {
+	if err != nil || done.ID != plain.Jobs[0].ID || made.Origin != "mcp" || made.OriginDetail != "LibreChat" ||
+		made.OriginRef != "lc1" || made.SetID != "mcp:lc1:m1" {
 		t.Fatalf("tool-made media should have the MCP origin: %+v %v", made, err)
 	}
 
@@ -84,15 +86,15 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("a non-image upload was accepted: %+v", reply)
 	}
 
-	var queued struct{ Jobs []struct{ ID int64 } }
+	var queued struct{ Jobs []struct{ ID, GroupID int64 } }
 	ok("generate", fmt.Sprintf(`{"prompts":["a gum tree","a wattle"],"models":[%q,"%s"],"count":2,"aspect":"16:9",
 		"loras":[{"name":%q,"strength":0.6}],"references":[%d],"seed":5}`,
 		radiancefake.ImageModel, radiancefake.ImageModel+"-b", radiancefake.Adapter, uploaded.Media.ID), &queued)
 	if reply := call("generate", `{"prompt":"x","models":["a"],"tier":"fast"}`); !reply.IsError {
 		t.Fatal("models and a tier together were accepted")
 	}
-	if len(queued.Jobs) != 4 {
-		t.Fatalf("two prompts on two models should queue four jobs: %+v", queued)
+	if len(queued.Jobs) != 4 || queued.Jobs[3].GroupID != queued.Jobs[0].GroupID {
+		t.Fatalf("two prompts on two models should queue four jobs as one run: %+v", queued)
 	}
 	params := requestOf(t, f, queued.Jobs[0].ID)
 	if string(params["size"]) != `"1360x768"` || string(params["n"]) != "2" || string(params["seed"]) != "5" ||

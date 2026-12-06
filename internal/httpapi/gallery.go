@@ -37,7 +37,7 @@ func (a API) filterValid(f store.GalleryFilter) bool {
 func (a API) parseGallery(values url.Values) (store.GalleryFilter, error) {
 	f := store.GalleryFilter{Kind: values.Get("kind"), Models: values["model"], Verdict: values.Get("verdict"),
 		Set: values.Get("set"), Search: values.Get("q"), Sort: values.Get("sort"), Seed: values.Get("seed"),
-		Review: values.Get("review"), Collection: values.Get("collection"),
+		OriginRef: values.Get("origin-ref"), Review: values.Get("review"), Collection: values.Get("collection"),
 		LoRAs: values["lora"], Tags: values["tag"], Sizes: values["size"], Aspects: values["aspect"], Origins: values["origin"],
 		Comparison: values.Get("comparison")}
 	for key, out := range map[string]**int64{"from": &f.From, "until": &f.Until} {
