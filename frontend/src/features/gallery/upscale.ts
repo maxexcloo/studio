@@ -34,6 +34,9 @@ export type UpscaleView = {
 const qualityLabel = (quality: string) => quality[0]!.toUpperCase() + quality.slice(1);
 
 /** What the sidecar offers; it fails while Studio has no sidecar or cannot reach it. */
+/** An upscale's long edge named as the composer names sizes: 2048 px reads 2K. */
+export const sizeLabel = (edge: number) => (edge % 1024 ? `${edge} px` : `${edge / 1024}K`);
+
 export const useUpscaleOptions = (enabled: boolean) =>
   useQuery({
     enabled,
@@ -98,7 +101,7 @@ function useUpscaleChoices(enabled: boolean) {
         value: String(target),
         options: [0, ...(options?.targets ?? [])].map((value) => ({
           value: String(value),
-          label: value ? `${value} px` : "Auto",
+          label: value ? sizeLabel(value) : "Auto",
         })),
         onChange: (value) => setTarget(Number(value)),
       },
