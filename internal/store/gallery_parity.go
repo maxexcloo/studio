@@ -170,7 +170,7 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 	// Tags take longest, so they are counted beside the rest on another connection.
 	tagged := make(chan error, 1)
 	go func() {
-		tagged <- scan(s.read, "SELECT t.tag, count(*) FROM kept JOIN media_tags t ON t.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 200", listed(&out.Tags))
+		tagged <- scan(s.read, "SELECT t.tag, count(*) FROM kept JOIN media_tags t ON t.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1", listed(&out.Tags))
 	}()
 	err := s.Read(ctx, func(tx *sql.Tx) error {
 		// One scan groups the plain columns; LoRAs and tags join their indexed tables.
