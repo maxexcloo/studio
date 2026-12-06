@@ -483,15 +483,17 @@ func (s *service) suggestNext(ctx context.Context, a store.Account, model, instr
 	if err != nil {
 		return nil, err
 	}
-	var parsed struct{ Steps, Motion []nextStep }
+	var parsed struct {
+		Steps  []nextStep
+		Motion []motionIdea
+	}
 	if replyJSON(reply, &parsed) != nil {
 		return nil, errReply
 	}
-	list := parsed.Steps
+	list := steps(parsed.Steps)
 	if motion {
-		list = parsed.Motion
+		list = motionIdeas(parsed.Motion)
 	}
-	list = steps(list)
 	return list[:min(nextStepsCount, len(list))], nil
 }
 
@@ -535,8 +537,12 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion bool) stri
 	add(menuItems + " Write each request as one short sentence of at most 24 words naming the change and its visible result; Studio writes the full prompt when the person chooses one.")
 	format := `{"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}]}`
 	if motion {
-		add(`Under "motion", suggest up to four ideas for what could happen when the image becomes a short video of about 5 to 10 seconds, treating it as the opening frame. Give each one clear physical action and payoff anchored to a specific detail in the frame, starting in the first second, with the last frame showing what changed. Skip ideas carried by idle breathing, swaying, drifting or camera movement alone, and stock beats such as smiling at the camera or touching hair. Never add a new person, outfit or setting, and keep the light, weather and time of day as they are. Its request is one sentence naming who or what moves, how, and what the last frame shows.`)
-		format = `{"motion": [{"label": "<label>", "brief": "<short brief>", "request": "<what happens>"}]}`
+		add(`Under "motion", suggest six ideas for what could happen when the image becomes one continuous shot of about 5 to 10 seconds, treating it as the opening frame. First note its main subject, setting and composition from the details below. Give two ideas of each approach, each anchored to a different specific detail in the frame:
+- "subtle": one small, precise action of the main subject (a hand, the eyes, an object it holds) with a steady camera, ending on a quiet visible result.
+- "expressive": one committed physical action of the main subject with follow-through, ending on a clearly changed pose or object.
+- "camera": one named camera move (push in, pull back, pan, tilt, track, arc or crane) with a reason, while the subject continues what the frame shows, ending on a new framing that reveals or isolates a detail.
+Ideas of one approach differ in action and detail, never just wording. Start each in the first second, with the last frame showing what changed. Skip idle breathing, swaying or drifting, and stock beats such as smiling at the camera or touching hair. Keep one subject acting; never add a new person, outfit or setting, and keep the light, weather and time of day as they are. Its request is one present-tense sentence naming who or what moves, how, and what the last frame shows.`)
+		format = `{"motion": [{"approach": "subtle|expressive|camera", "label": "<label>", "brief": "<short brief>", "request": "<what happens>"}]}`
 	}
 	add("Reply with JSON only: " + format + ".")
 	details := []string{"Model: " + cmp.Or(item.Model, "unknown")}

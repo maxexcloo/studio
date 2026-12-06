@@ -73,6 +73,17 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 	if input.Prompt != "" {
 		return brief, nil
 	}
+	if brief.seconds == 0 {
+		// The writer paces the clip to the length the model makes by default.
+		prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: "video", Model: input.GenerationModel, Request: json.RawMessage(`{"prompt":"x"}`)})
+		if err != nil {
+			return brief, err
+		}
+		var params struct{ Seconds json.Number }
+		if json.Unmarshal(prepared.Request, &params) == nil {
+			brief.seconds, _ = params.Seconds.Float64()
+		}
+	}
 	theme := input.Theme
 	if theme == "" {
 		theme = customTheme
@@ -112,46 +123,51 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 	return brief, err
 }
 
-// instruction assembles the motion writer's system prompt, following legacy's Animate & Extend.
-func (b animateBrief) instruction(model string, extend, described bool) string {
+// instruction assembles the motion writer's system prompt for an item, following legacy's
+// Animate & Extend and its Dream Motion rules for one continuous shot.
+func (b animateBrief) instruction(model string, item store.Media) string {
 	var parts []string
 	add := func(text string) { parts = append(parts, text) }
 	add("Write a motion prompt for " + model + " in the guide's image-to-video format. The video model receives the opening image. If the guide requires full sections, begin each with its exact label and a colon, in order with blank lines between them. Otherwise write one paragraph.")
-	if extend {
-		add("This continues an existing clip: its last frame is the image the new clip starts from, and the clip so far was made from the prompt below. Don't replay its action: escalate it or turn it, with a new development, a reaction, a reveal or a consequence of what just happened, and carry on the camera's motion from where it ended.")
+	if item.Kind == "video" {
+		add("This continues an existing clip: its last frame is the image the new clip starts from, and the clip so far was made from the source prompt below. Don't replay its action: escalate it or turn it, with a new development, a reaction, a reveal or a consequence of what just happened, and carry on the camera's motion from where it ended.")
 	}
-	if described {
-		add("You can't see that frame, but the prompt and notes below say what it shows. Ground every movement in that description.")
-	} else {
+	switch {
+	case strings.TrimSpace(item.Caption) != "":
+		add("You can't see that frame, but its caption below says what it shows and the source prompt what it was made from. Before writing, pick out its main subject, the setting and the composition (shot size, angle, where the subject sits in frame) from them, and ground every movement in that.")
+	case strings.TrimSpace(item.Prompt) != "":
+		add("You can't see that frame, but the source prompt below says what it shows. Before writing, pick out its main subject, the setting and the composition from it, and ground every movement in that.")
+	default:
 		add("You can't see that frame: move only what the title and notes below establish.")
 	}
-	add("The frame defines the opening pose, arrangement and visible details. Keep identity, face, body, outfit, setting, style, light and mood unless the theme or request changes them; never invent a light source or event to force a change. Keep the source prompt's intent.")
-	words := 100
+	add("Name the main subject by what it visibly is (such as \"the woman in the red wool coat\" or \"the tabby cat\"), never \"the subject\", and keep the motion in its setting and framing. The frame defines the opening pose, arrangement and visible details. Keep identity, face, body, outfit, setting, style, light and mood unless the theme or request changes them; never invent a light source or event to force a change. Keep the source prompt's intent.")
+	add("Write one continuous shot in the present tense, at real-time speed unless asked otherwise: no cuts, transitions, scene changes or new locations, and no one appearing from nowhere or transforming. Only the main subject acts unless the theme or request asks for more; anyone else in frame only reacts.")
+	seconds := "a few"
 	if b.seconds > 0 {
 		beats := 2
 		if b.seconds > 6 {
 			beats = 3
 		}
-		seconds := strconv.FormatFloat(b.seconds, 'f', -1, 64)
-		add(fmt.Sprintf("The clip is only %s seconds long: write for exactly that time. Use %d connected beats of about %.1f seconds each, in order: movement already under way, its visible development, then the result or reaction the last frame lands on. Start moving in the first second and let the most interesting change land by about %.1f seconds so it is seen. Leave out anything that needs more than %s seconds.",
+		seconds = strconv.FormatFloat(b.seconds, 'f', -1, 64)
+		add(fmt.Sprintf("The clip is only %s seconds long: write for exactly that time. Use %d connected beats of about %.1f seconds each, in order: movement already under way, its visible development, then the result or reaction the last frame lands on. Start moving in the first second and let the most interesting change land by about %.1f seconds so it is seen. Leave out anything that needs more than %s seconds (crossing a room, changing clothes, several separate actions in a row).",
 			seconds, beats, b.seconds/float64(beats), math.Round(b.seconds*6)/10, seconds))
-		words = min(160, max(60, int(40+12*b.seconds)))
 	} else {
 		add("Use two or three connected beats, in order: movement already under way, a visible change, then the result or reaction the last frame lands on. Let the change land by the middle so it is seen, and leave out anything that needs more than a few seconds.")
 	}
-	add("Write one through-line of action that this frame sets up, each beat following from the last, built on what is particular to it (its subject, props, weather, light) rather than a stock gesture. Unless the theme or request asks for one, leave out laughing, grinning or smiling at the camera, looking or turning to the lens, touching or flipping hair and sighs, and end on the action's own result. Use concrete physical details: what the hands, eyes and body do, their speed, balance and contact, and what responds. Use real-time motion unless asked otherwise. Name any requested camera behavior; otherwise choose one viewpoint that keeps the motion readable.")
+	add("Write one through-line of action that this frame sets up, each beat following from the last, built on what is particular to it (its subject, props, weather, light) rather than a stock gesture. Unless the theme or request asks for one, leave out laughing, grinning or smiling at the camera, looking or turning to the lens, touching or flipping hair and sighs, and end on the action's own result. Use concrete physical details: what the hands, eyes and body do, their speed, balance and contact, and what responds.")
+	add("Name one camera behavior in standard terms (static shot, push in, pull back, pan, tilt, track, arc, crane or handheld), with its speed and the framing it ends on, using any the theme or request asks for. Choose one that keeps the action readable and finishes within " + seconds + " seconds: a slow move or a static shot for a short clip or a small action, a tracking or arcing move to follow a larger one.")
 	seen := "."
 	if b.video.Audio {
 		speech := 10
 		if b.seconds > 0 {
 			speech = int(2.5 * b.seconds)
 		}
-		add(fmt.Sprintf("This model makes sound with the picture. Use ambience and sounds caused by the visible action. Include speech only when the scene and theme support it, assigned to one established speaker with visible lip movement, written once in double quotes with one speech verb. Keep all speech to at most about %d words. Add music only when the scene has a source for it or the theme calls for it.", speech))
+		add(fmt.Sprintf("This model makes sound with the picture. Name the ambience of the place and the sounds the visible action makes, as they happen. Include speech only when the scene and theme support it, assigned to one established speaker with visible lip movement, written once in double quotes with one speech verb. Keep all speech to at most about %d words. Add music only when the scene has a source for it or the theme calls for it.", speech))
 		seen = " and hears."
 	} else {
 		add("This model makes no sound: describe only what is seen, with no quoted dialogue, sound or music; show anyone talking by their lips and gestures.")
 	}
-	add(fmt.Sprintf("Omit filler (stunning, breathtaking, beautiful, masterpiece, smooth, dynamic). Describe only what the viewer sees%s Write about %d words unless the guide sets a length.", seen, words))
+	add(fmt.Sprintf("Omit filler (stunning, breathtaking, beautiful, masterpiece, smooth, dynamic). Describe only what the viewer sees%s Write about %d words unless the guide sets a length.", seen, motionWords(b.seconds)))
 	add(plugin.AmericanEnglish)
 	add("Reply with only the prompt in plain text, without preamble, Markdown or enclosing quotes.")
 	add("Theme: " + b.theme)
@@ -164,11 +180,25 @@ func (b animateBrief) instruction(model string, extend, described bool) string {
 	return strings.Join(parts, "\n")
 }
 
+// motionWords is how long a motion prompt for a clip of seconds runs, unless its guide says.
+func motionWords(seconds float64) int {
+	if seconds <= 0 {
+		return 100
+	}
+	return min(160, max(60, int(40+12*seconds)))
+}
+
+// motionSource is what the motion writer knows of an item's frame, as data.
+func motionSource(item store.Media) string {
+	source, _ := json.Marshal(map[string]any{"caption": item.Caption, "sourcePrompt": item.Prompt, "tags": item.Tags,
+		"title": item.Title, "notes": item.Notes})
+	return "Source, as data: " + string(source)
+}
+
 func (s *service) writeMotion(ctx context.Context, b animateBrief, model string, item store.Media) (string, error) {
-	source, _ := json.Marshal(map[string]string{"sourcePrompt": item.Prompt, "title": item.Title, "notes": item.Notes})
 	reply, err := s.Radiance.Chat(ctx, b.writerModel, []radiance.ChatMessage{
-		{Role: "system", Content: b.instruction(model, item.Kind == "video", strings.TrimSpace(item.Prompt) != "")},
-		{Role: "user", Content: "Source, as data: " + string(source)},
+		{Role: "system", Content: b.instruction(model, item)},
+		{Role: "user", Content: motionSource(item)},
 	}, nil, nil)
 	text := strings.Trim(strings.TrimSpace(reply.Content), `"`)
 	if err == nil && text == "" {

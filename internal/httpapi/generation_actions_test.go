@@ -292,7 +292,7 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 		t.Fatalf("suggestions: %+v", suggested)
 	}
 
-	item := generated(t, f, `fixture:reply {"steps":[{"label":"Add Rain","brief":"Wet bark","request":"Add light rain."}],"motion":[{"label":"Leaves Fall","request":"A leaf drifts down and lands."}]}`)
+	item := generated(t, f, `fixture:reply {"steps":[{"label":"Add Rain","brief":"Wet bark","request":"Add light rain."}],"motion":[{"approach":"subtle","label":"Leaves Fall","request":"A leaf drifts down and lands."}]}`)
 	next := func(extra string, status int) draft {
 		return ask(fmt.Sprintf(`{"action":"next-steps","model":"fixture-chat","mediaId":%d%s}`, item.ID, extra), status)
 	}
