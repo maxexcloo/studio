@@ -6,7 +6,7 @@ import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
 import { useSwipe } from "../../ui/useSwipe";
 import { ZoomImage } from "./lazyMedia";
 import { Neighbour, type useStrip } from "./ViewerMediaStrip";
-import type { Picture } from "./ViewerPicture";
+import { type Picture, shownPicture } from "./ViewerPicture";
 import { ViewerSides } from "./ViewerSides";
 import { ViewerVideo } from "./ViewerVideo";
 
@@ -19,9 +19,7 @@ function useNeighbourPrefetch(items: Picture[], index: number) {
       ? []
       : [1, -1, 2, -2].map((offset) => items[index + offset]).filter((item) => item?.url);
   usePrefetchImages(
-    neighbours
-      .map((item) => (item.type === "video" ? item.thumbnailUrl : item.url))
-      .filter((url) => url !== undefined),
+    neighbours.map(shownPicture).filter((url) => url !== undefined),
     4,
   );
   usePrefetchVideos(
@@ -97,7 +95,7 @@ function ViewerMedia({
     >
       <ZoomImage
         mediaId={item.id}
-        src={item.url}
+        src={item.displayUrl ?? item.url}
         original={item.url}
         alt={item.prompt || "Generated Image"}
         placeholder={item.thumbnailUrl}

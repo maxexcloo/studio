@@ -6,8 +6,8 @@ import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { FilterChoices } from "../../ui/SectionToolbar";
 import { chipProps } from "../generation/chip";
-import { modelName } from "../generation/composer/models";
-import type { FilterChip } from "./GalleryFilters";
+import { useFacetNames } from "./facetNames";
+import type { FilterChip } from "./FilterChips";
 import {
   type DateFilter,
   type Facet,
@@ -65,17 +65,24 @@ const marksChoices = [
   { value: "originals", label: "Originals Only" },
 ];
 
-/** A facet value as people read it: a model's name, a band's or origin's label. */
-const valueLabel = (facet: Facet, value: string) =>
-  facet === "models" ? modelName(value) : (valueLabels[value] ?? value);
+type Namer = ReturnType<typeof useFacetNames>;
 
-function optionsOf(facet: Facet, values: StoreFacetValue[] | null | undefined, chosen: string[]) {
+/** A facet value as people read it: a model's or LoRA's name, a band's or origin's label. */
+const valueLabel = (names: Namer, facet: Facet, value: string) =>
+  facet === "models" || facet === "loras" ? names(facet, value) : (valueLabels[value] ?? value);
+
+function optionsOf(
+  names: Namer,
+  facet: Facet,
+  values: StoreFacetValue[] | null | undefined,
+  chosen: string[],
+) {
   const listed = values ?? [];
   const options: Option[] = [
-    ...listed.map(({ count, value }) => ({ count, label: valueLabel(facet, value), value })),
+    ...listed.map(({ count, value }) => ({ count, label: valueLabel(names, facet, value), value })),
     ...chosen
       .filter((value) => !listed.some((each) => each.value === value))
-      .map((value) => ({ label: valueLabel(facet, value), value })),
+      .map((value) => ({ label: valueLabel(names, facet, value), value })),
   ];
   return facet === "sizes"
     ? options.sort((a, b) => sized.indexOf(a.value) - sized.indexOf(b.value))
@@ -88,6 +95,7 @@ export function useFilterChips(
   onChange: (value: GalleryFilters) => void,
   extra: FilterChip[] = [],
 ): FilterChip[] {
+  const names = useFacetNames(value.loras.length > 0);
   const single = (
     key: "comparison" | "date" | "rating" | "viewed",
     choices: { value: string; label: string; chip?: string }[],
@@ -116,7 +124,7 @@ export function useFilterChips(
     ...facets.flatMap((facet) =>
       value[facet].map((each) => ({
         key: `${facet}:${each}`,
-        label: valueLabel(facet, each),
+        label: valueLabel(names, facet, each),
         remove: () =>
           onChange({ ...value, [facet]: value[facet].filter((other) => other !== each) }),
       })),
@@ -142,6 +150,7 @@ export function FilterPanel({
   /** Comparison Status needs the Compare plugin. */
   compare: boolean;
 }) {
+  const names = useFacetNames(Boolean(facetCounts.data?.loras?.length));
   const single = (
     key: "comparison" | "date" | "rating" | "viewed",
     title: string,
@@ -188,7 +197,7 @@ export function FilterPanel({
       : []),
   ];
   for (const facet of facets) {
-    const options = optionsOf(facet, facetCounts.data?.[facet], value[facet]);
+    const options = optionsOf(names, facet, facetCounts.data?.[facet], value[facet]);
     if (!options.length) continue;
     sections.push({
       key: facetLabels[facet],
