@@ -9,10 +9,10 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/maxexcloo/studio/internal/downloader"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -177,7 +177,7 @@ func (l library) withInstalled(ctx context.Context, items []Entry, query, after 
 		return nil, err
 	}
 	for id := range installed {
-		name := AdapterName(id)
+		name := radiance.ModelName(id)
 		if id > after && (query == "" || strings.Contains(strings.ToLower(name+" "+id), strings.ToLower(query))) {
 			items = append(items, Entry{Kind: "loras", ID: id, Name: name, Data: json.RawMessage("{}"), Installed: new(true)})
 		}
@@ -232,20 +232,6 @@ func ModelLoRAs(ctx context.Context, s plugin.Services, model string) (json.RawM
 		}
 	}
 	return json.Marshal(map[string]any{"object": "list", "data": data})
-}
-
-// AdapterName reads an adapter's file name as words, "canon_krea2" as "Canon KREA2", as the app
-// names a model the Library has no record of.
-func AdapterName(id string) string {
-	words := strings.FieldsFunc(id, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune("-_/:", r) })
-	for n, word := range words {
-		if len(word) <= 5 && strings.ContainsFunc(word, unicode.IsDigit) && strings.ContainsFunc(word, unicode.IsLetter) {
-			words[n] = strings.ToUpper(word)
-		} else {
-			words[n] = strings.ToUpper(word[:1]) + word[1:]
-		}
-	}
-	return strings.Join(words, " ")
 }
 
 // LatestVersion is the newest Civitai version of a LoRA's model, as the last update check found it.

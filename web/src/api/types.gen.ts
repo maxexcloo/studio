@@ -513,7 +513,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<{ "capabilities": QueueCapabilities; "card": JSONValue; "family"?: string; "id": string; }> | null; "object": string; };
+    response: { "data": Array<{ "capabilities": QueueCapabilities; "card": JSONValue; "family"?: string; "familyName"?: string; "id": string; }> | null; "object": string; };
     transport: "json";
   };
   "GET /api/ping": {
@@ -2576,7 +2576,7 @@ export type PushPublicKey = { "publicKey": string; };
 
 export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "subscription": PushBrowserSubscriptionInput; };
 
-export type QueueCapabilities = { "audio"?: boolean; "inpaint"?: boolean; "kind": string; "maxPixels"?: number; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; };
+export type QueueCapabilities = { "audio"?: boolean; "inpaint"?: boolean; "kind": string; "loras"?: boolean; "maxPixels"?: number; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; };
 
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 

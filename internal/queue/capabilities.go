@@ -27,6 +27,8 @@ type Capabilities struct {
 	// card says.
 	MaxPixels    int `json:"maxPixels,omitempty"`
 	SizeMultiple int `json:"sizeMultiple,omitempty"`
+	// LoRAs is a generation model of a Library family, whose LoRAs Studio matches by family.
+	LoRAs bool `json:"loras,omitempty"`
 }
 
 func ModelCapabilities(m radiance.Model) Capabilities {
@@ -34,7 +36,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 	case m.Capabilities.Image:
 		c := m.Capabilities
 		return Capabilities{Kind: "image", References: c.ImageMaxRefs, Inpaint: inpaints(m),
-			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple}
+			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, LoRAs: m.Family != ""}
 	case m.Capabilities.Video:
 		// References is the composer's one first frame: a keyframe, or input_reference for a model
 		// whose card says it starts from a picture. Radiance advertises a soundtrack schedule shift
@@ -44,7 +46,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 			references = 1
 		}
 		return Capabilities{Kind: "video", References: references, PromptTokens: m.Capabilities.VideoMaxText,
-			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil}
+			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil, LoRAs: m.Family != ""}
 	case m.Capabilities.Chat:
 		return Capabilities{Kind: "chat"}
 	case m.Capabilities.Embedding || m.Capabilities.Rerank:
