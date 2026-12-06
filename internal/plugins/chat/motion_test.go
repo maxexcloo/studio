@@ -139,6 +139,7 @@ func TestMotionIdeasKeepDistinctApproachesInTurn(t *testing.T) {
 		idea("expressive", "Brace the Wave", "The keeper braces as a wave breaks and steps back, spray soaking his coat."),
 		idea("camera", "Crane to the Beam", "The camera cranes up past the keeper until the beam fills the frame."),
 		idea("camera", "Beam Sweep", "The beam sweeps across the rocks."),
+		idea("camera", "Hold on the Keeper", "The camera holds static on the keeper as the rain thickens."),
 		idea("dramatic", "Storm", "Lightning strikes the sea."),
 	})
 	var labels []string

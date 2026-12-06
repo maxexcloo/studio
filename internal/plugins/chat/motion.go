@@ -10,18 +10,24 @@ import (
 // interleaves them, so the ideas differ in kind rather than in wording.
 var motionApproaches = []string{"subtle", "expressive", "camera"}
 
-// cameraTerms are the camera moves a motion prompt or camera idea names.
-var cameraTerms = []string{"camera", "push in", "push-in", "pushes in", "pull back", "pulls back", "pull out", "pulls out",
+// cameraMoves are the camera moves a camera idea must name; a held or static camera is subtle.
+var cameraMoves = []string{"push in", "push-in", "pushes in", "pull back", "pulls back", "pull out", "pulls out",
 	"pans", "panning", "tilts up", "tilts down", "tracking", "tracks alongside", "dolly", "dollies", "arcs around",
-	"orbit", "orbits", "crane", "cranes", "zoom", "zooms", "handheld", "locked-off", "static", "close-up", "wide shot"}
+	"orbit", "orbits", "crane", "cranes", "zoom", "zooms"}
 
-// namesCamera reports whether text names a camera move or framing.
-func namesCamera(text string) bool {
+// cameraTerms are the camera behaviours a motion prompt may name: a move or a held framing.
+var cameraTerms = append([]string{"camera", "handheld", "locked-off", "static", "close-up", "wide shot"}, cameraMoves...)
+
+// names reports whether text says one of terms as whole words.
+func names(text string, terms []string) bool {
 	text = " " + strings.Join(words(text), " ") + " "
-	return slices.ContainsFunc(cameraTerms, func(term string) bool {
+	return slices.ContainsFunc(terms, func(term string) bool {
 		return strings.Contains(text, " "+strings.Join(words(term), " ")+" ")
 	})
 }
+
+// namesCamera reports whether text names a camera move or framing.
+func namesCamera(text string) bool { return names(text, cameraTerms) }
 
 // words are text's lowercase words.
 func words(text string) []string {
@@ -77,7 +83,7 @@ func motionIdeas(ideas []motionIdea) []nextStep {
 		step := steps([]nextStep{idea.nextStep})
 		approach := strings.ToLower(strings.TrimSpace(idea.Approach))
 		if len(step) == 0 || !slices.Contains(motionApproaches, approach) ||
-			approach == "camera" && !namesCamera(step[0].Request) ||
+			approach == "camera" && !names(step[0].Request, cameraMoves) ||
 			slices.ContainsFunc(kept, func(other string) bool { return overlap(other, step[0].Request) >= sameIdea }) {
 			continue
 		}
