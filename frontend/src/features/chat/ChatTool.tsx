@@ -1,6 +1,7 @@
 import { Group, Loader, Stack, Text, UnstyledButton } from "@mantine/core";
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { api, queries, useJob } from "studio-web";
+import { chatQueries } from "studio-web/chat";
 import type { StoreMedia } from "studio-web/types";
 
 import { icons } from "../../ui/icons";
@@ -85,6 +86,8 @@ export function ChatTool({
   open: OpenMedia;
 }) {
   const outcome = toolOutcome(result);
+  // A tool chat no longer offers keeps its name, title-cased.
+  const title = useQuery(chatQueries.tools()).data?.[name]?.title ?? toolTitle(name);
   const shown = outcome.media.length > 0 || outcome.jobs.length > 0;
   return (
     <Stack gap={6} className={classes.tool}>
@@ -97,7 +100,7 @@ export function ChatTool({
           <icons.studio size={14} aria-hidden />
         )}
         <Text size="sm" fw={500}>
-          {toolTitle(name)}
+          {title}
         </Text>
         {outcome.error && (
           <Text size="sm" c="red" truncate>

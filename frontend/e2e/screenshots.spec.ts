@@ -37,7 +37,7 @@ const screens: Record<string, Open> = {
     await page.goto(`/images/${seeded.media[0]}`);
     return page.getByRole("group", { name: "Viewer Header" });
   },
-  sets: async (page) => {
+  runs: async (page) => {
     await page.goto("/images/runs");
     return page.getByRole("heading", { name: "Runs", level: 1 });
   },
