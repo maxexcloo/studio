@@ -1,13 +1,17 @@
 import { Badge, Menu } from "@mantine/core";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
+import { api } from "studio-web";
+import { civitaiKeys } from "studio-web/civitai";
 
 import { icons } from "../../ui/icons";
 import { ChosenMark } from "../../ui/NameWithFlags";
 import { ToolbarAction } from "../../ui/SectionToolbar";
+import { useRemembered } from "../auth/useRemembered";
 import { useCivitaiLink } from "../civitai/useCivitaiLink";
 import { useRateLora } from "../generation/composer/loraActions";
 import { useLoraRatings, useModelLoras } from "../generation/composer/loraData";
-import { familyLabel, useProfiles } from "../generation/composer/models";
+import { familyLabel, modelName, useProfiles } from "../generation/composer/models";
 import { type LibraryEntry, dataOf, textOf, useAllEntries, useDrafts, wordsOf } from "./entries";
 import { loraSpec } from "./LoraFields";
 import { LoraTestDialog } from "./LoraTestDialog";
@@ -19,9 +23,16 @@ const ratings = [
   { icon: icons.dislike, label: "Dislike", value: "dislike" },
 ] as const;
 
+const views = [
+  { label: "Installed", value: "installed" },
+  { label: "Available", value: "available" },
+  { label: "Outdated", value: "outdated" },
+];
+
 /**
- * Library › LoRAs: the catalogue of Radiance's adapters, with those the ready image model offers
- * that have no entry yet. Each can be tested, rated and edited.
+ * Library › LoRAs: the catalogue joined with the LoRA files beside Radiance, installed files without
+ * an entry as unsaved rows, and adapters Radiance offers from elsewhere. Installed (the default),
+ * Available and Outdated views; each LoRA can be tested, rated and edited.
  */
 export function LorasSection({ heading }: { heading: ReactNode }) {
   const civitai = useCivitaiLink();
@@ -36,32 +47,59 @@ export function LorasSection({ heading }: { heading: ReactNode }) {
   const ratingOf = useLoraRatings();
   const rate = useRateLora();
   const [testing, setTesting] = useState<LibraryEntry | null>(null);
-  const saved = new Set(catalogue.items.map(({ id }) => id));
+  const [view, setView] = useRemembered("library-lora-view", "installed");
+  const client = useQueryClient();
+  const checking = useQuery({
+    queryKey: civitaiKeys.checking,
+    queryFn: () => false,
+    initialData: false,
+    staleTime: Infinity,
+  }).data;
+  const check = useMutation({
+    mutationFn: () => api.request("POST /api/plugins/civitai/updates/check"),
+    onSuccess: () => client.setQueryData(civitaiKeys.checking, true),
+  });
+  // Installed files without an entry arrive unsaved (version 0), keyed by adapter name.
+  const entries = catalogue.items.filter(({ version }) => version > 0);
+  const saved = new Set(entries.map(({ id }) => id));
+  const listed = new Set(catalogue.items.map(({ id }) => id));
   const available = new Set(offered.ids.map(({ id }) => id));
-  const rows: Row[] = [
-    ...withDrafts(catalogue.items, drafts),
+  const unsaved = (entry: LibraryEntry): Row => ({ entry, saved: false });
+  const all: Row[] = [
+    ...withDrafts(entries, drafts),
+    ...catalogue.items
+      .filter(({ id, version }) => !version && !drafts.some(({ entry }) => entry.id === id))
+      .map(unsaved),
+    // Radiance also offers adapters Studio manages outside the LoRA folder.
     ...offered.ids
-      .filter(({ id }) => !saved.has(id) && !drafts.some(({ entry }) => entry.id === id))
+      .filter(({ id }) => !listed.has(id) && !drafts.some(({ entry }) => entry.id === id))
       .map(({ id }) => ({
         entry: {
           data: {},
           description: "",
           id,
           kind: "loras",
-          name: id,
+          name: modelName(id),
           uncensored: false,
           version: 0,
         },
         saved: false,
       })),
   ];
+  // Radiance also loads adapters from outside the LoRA folder, which count as installed.
+  const installed = (row: Row) => Boolean(row.entry.installed) || available.has(row.entry.id);
+  const rows = all.filter((row) =>
+    view === "outdated"
+      ? row.entry.outdated
+      : view === "available"
+        ? !installed(row)
+        : installed(row),
+  );
   const familyOf = (row: Row) => {
     const data = dataOf(row.entry);
     const family = textOf(data.family) || textOf(data.base);
     return family ? familyLabel(family) : undefined;
   };
-  const statusOf = (row: Row) =>
-    !model ? undefined : available.has(row.entry.id) ? "Available" : "Not Offered";
   const ratingLabel = (row: Row) =>
     ratings.find(({ value }) => value === ratingOf.get(row.entry.id))?.label;
   const records = useRecords(loraSpec, { canEdit: true, duplicate: false, ids: [...saved] });
@@ -74,10 +112,10 @@ export function LorasSection({ heading }: { heading: ReactNode }) {
         rows={rows}
         loading={catalogue.isPending}
         error={catalogue.error}
+        views={{ data: views, value: view, onChange: setView }}
         filters={{
           Family: (row) => familyOf(row) ?? "Unclassified",
           Rating: (row) => ratingLabel(row) ?? "Unrated",
-          Status: (row) => statusOf(row),
         }}
         flags={(row) => (
           <>
@@ -106,22 +144,35 @@ export function LorasSection({ heading }: { heading: ReactNode }) {
             sortValue: ratingLabel,
             cell: (row) => <Secondary>{ratingLabel(row)}</Secondary>,
           },
-          {
-            key: "status",
-            header: "Status",
-            sortValue: statusOf,
-            cell: (row) => <Secondary>{statusOf(row)}</Secondary>,
-          },
+          ...(view === "outdated"
+            ? [
+                {
+                  key: "latest",
+                  header: "Latest Version",
+                  sortValue: (row: Row) => row.entry.latest?.name,
+                  cell: (row: Row) => <Secondary>{row.entry.latest?.name}</Secondary>,
+                },
+              ]
+            : []),
           versionColumn,
         ]}
         actions={
           civitai.available && (
-            <ToolbarAction
-              label="Civitai"
-              icon={icons.browse}
-              variant="default"
-              onClick={() => civitai.open("models", ["lora"])}
-            />
+            <>
+              <ToolbarAction
+                label="Check for Updates"
+                icon={icons.refresh}
+                variant="default"
+                disabled={checking || check.isPending}
+                onClick={() => check.mutate()}
+              />
+              <ToolbarAction
+                label="Civitai"
+                icon={icons.browse}
+                variant="default"
+                onClick={() => civitai.open("models", ["lora"])}
+              />
+            </>
           )
         }
         onOpen={records.open}

@@ -2,6 +2,7 @@
 // Radiance names, LoRAs, references and timing.
 import type { JSONValue, StoreMedia } from "studio-web/types";
 
+import { formatBytes } from "../../ui/bytes";
 import { formatDateTime } from "../../ui/dates";
 import { object, type Profile } from "../generation/composer/models";
 import { durationLabel } from "./ViewerPicture";
@@ -47,12 +48,12 @@ export function referencesOf(params: Params): { id: number; role: string }[] {
   });
 }
 
-/** "4.2 s" or "1 min 5 s" */
+/** "42s" or "1:05" */
 function elapsed(ms: number) {
-  const seconds = Math.max(0, Math.round(ms / 100) / 10);
-  if (seconds < 60) return `${seconds} s`;
-  const whole = Math.round(seconds);
-  return `${Math.floor(whole / 60)} min ${whole % 60} s`;
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  return seconds < 60
+    ? `${seconds}s`
+    : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 /** The model's Library name, else its ID. */
@@ -119,6 +120,8 @@ export const settingRows = (item: StoreMedia): [string, string][] => {
 export const outputRows = (item: StoreMedia): [string, string][] => [
   ["Dimensions", sizeLabel(item)],
   ["Length", item.kind === "video" && item.duration ? durationLabel(item.duration) : ""],
+  ["File", item.fileName ?? ""],
+  ["File Size", formatBytes(item.fileSize)],
   ["Type", item.mime],
   ["Made", formatDateTime(item.createdAt)],
 ];
@@ -127,8 +130,9 @@ export const outputRows = (item: StoreMedia): [string, string][] => [
 export function timingRows({ timing }: StoreMedia): [string, string][] {
   if (!timing) return [];
   return [
-    ["Queue Wait", timing.startedAt ? elapsed(timing.startedAt - timing.queuedAt) : ""],
-    ["Run Time", elapsed(timing.finishedAt - (timing.startedAt ?? timing.queuedAt))],
+    ["Queue", timing.startedAt ? elapsed(timing.startedAt - timing.queuedAt) : ""],
+    ["Active", timing.startedAt ? elapsed(timing.finishedAt - timing.startedAt) : ""],
+    ["Total", elapsed(timing.finishedAt - timing.queuedAt)],
   ];
 }
 

@@ -40,6 +40,11 @@ func TestImportURL(t *testing.T) {
 	if res.StatusCode != 201 || item.Source != "import" || item.Kind != "image" || item.Title != "gum.png" {
 		t.Fatalf("import returned %d: %+v", res.StatusCode, item)
 	}
+	raw, _ := base64.StdEncoding.DecodeString(png)
+	item = readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", item.ID), "", nil, 200))
+	if item.FileName != "gum.png" || item.FileSize != int64(len(raw)) {
+		t.Fatalf("file not described: %q, %d bytes", item.FileName, item.FileSize)
+	}
 }
 
 func TestUploadRejectsMoreThanSixteenFiles(t *testing.T) {

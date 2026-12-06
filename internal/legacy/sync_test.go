@@ -528,8 +528,8 @@ func TestSyncNamesModelsAndKeepsRunDetails(t *testing.T) {
 	if got := h.next(`SELECT filters->>'models' FROM gallery_views WHERE id='legacy:moss'`); got != `["moss","custom:gone"]` {
 		t.Fatalf("view models: %s", got)
 	}
-	run := `SELECT model||' '||(params->>'num_inference_steps')||' '||(params->>'guidance_scale')||' '||(params->>'size')||' '||title FROM media WHERE legacy_key='run'`
-	if got := h.next(run); got != "moss 8 1.5 1024x1024 " {
+	run := `SELECT model||' '||(params->>'num_inference_steps')||' '||(params->>'guidance_scale')||' '||(params->>'size')||' '||(params->>'fileName')||' '||title FROM media WHERE legacy_key='run'`
+	if got := h.next(run); got != "moss 8 1.5 1024x1024 a.png " {
 		t.Fatalf("first sync: %s", got)
 	}
 	// As the previous mapping left it, retitled in Studio since.
@@ -537,7 +537,7 @@ func TestSyncNamesModelsAndKeepsRunDetails(t *testing.T) {
 		UPDATE legacy_hashes SET hash='v2:'||substr(hash,4)`)
 	h.syncer.fingerprint = ""
 	h.sync()
-	if got := h.next(run); got != "moss 8 1.5 1024x1024 Next Title" {
+	if got := h.next(run); got != "moss 8 1.5 1024x1024 a.png Next Title" {
 		t.Fatalf("remapped row: %s", got)
 	}
 	owner, _ := strconv.ParseInt(h.next(`SELECT id FROM accounts WHERE legacy_id='owner'`), 10, 64)

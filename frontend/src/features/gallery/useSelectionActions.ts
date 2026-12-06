@@ -20,7 +20,7 @@ import { type BulkAction, bulkMedia } from "./bulk";
 import { mediaKey, workKey } from "./galleryData";
 import { itemAction, itemActionGroups } from "./itemActions";
 import { shownId } from "./mediaSource";
-import { showDisliked } from "./rate";
+import { showUndo } from "./rate";
 import { useSelectionUpscale, useUpscaleShown } from "./upscale";
 import type { GallerySelection } from "./useGallerySelection";
 import { useSelectionPerson } from "./useSelectionPerson";
@@ -134,7 +134,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
     bulk(all ? "neutral" : rating, () => {
       if (all || rating !== "dislike") return;
       // Undo gives each item back the rating it had.
-      showDisliked(items.length, () => {
+      showUndo(items.length === 1 ? "Disliked" : `${items.length} disliked`, () => {
         for (const verdict of ["like", "neutral"] as const) {
           const back = items.filter((item) => was.get(item.id) === verdict).map((item) => item.id);
           if (back.length) void bulkMedia(verdict, back);

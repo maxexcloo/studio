@@ -8,7 +8,7 @@ import type { Picture } from "../gallery/ViewerPicture";
 import classes from "./CardThumbnails.module.css";
 
 /**
- * A comparison or set's sides as thumbnails: tap one to show it, the shown one again to pick it,
+ * A set's members as thumbnails: tap one to show it, the shown one again to pick it,
  * or scrub across.
  */
 export function CardThumbnails({
@@ -23,7 +23,7 @@ export function CardThumbnails({
   label,
 }: {
   members: Picture[];
-  /** The short mark over each thumbnail: a side's letter or a member's number. */
+  /** The short mark over each thumbnail: a member's number. */
   marks?: string[];
   side: number;
   picked?: number[];
