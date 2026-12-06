@@ -15,19 +15,18 @@ export const passReasonLabels = {
 } satisfies Record<Exclude<PassReason, "skip">, string>;
 export const passReasons = Object.keys(passReasonLabels) as (keyof typeof passReasonLabels)[];
 
-/** The card's media, in order; a set or comparison has several. */
+/** The card's media, in order; a set has several. */
 export const mediaOf = (card: DreamCard) => (card.jobs ?? []).flatMap((job) => job.mediaIds ?? []);
 
 /** The card's title: its set's name, else the prompt's first phrase. */
 export const cardTitle = (card: DreamCard) =>
   inputsOf(card).series || card.prompt.split(/[.,\n]/, 1)[0]?.trim() || "Untitled Dream";
 
-/** A comparison or a set: a card with several results to pick between. */
-export const isMulti = (card: DeckCard) => card.kind === "pair" || card.kind === "set";
+/** A set: a card with several results to pick between. */
+export const isMulti = (card: DeckCard) => card.kind === "set";
 
-/** A comparison's sides go by letter, a set's members by number. */
-export const memberName = (format: string, index: number) =>
-  format === "pair" ? String.fromCharCode(65 + index) : String(index + 1);
+/** A set's members go by number. */
+export const memberName = (index: number) => String(index + 1);
 
 /** Where a card's idea came from, as its caption and Details name it. */
 export const sourceLabels: Record<string, string> = {
@@ -54,7 +53,6 @@ export type CardInputs = {
   prompts?: string[];
   referenceIds?: number[];
   series?: string;
-  sides?: { label: string; model?: string }[];
   sourceMedia?: number;
   steeredBy?: number;
   styles?: string;

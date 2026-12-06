@@ -1,21 +1,19 @@
 import type { StoreMedia } from "studio-web/types";
 
 import { type MediaPicture, mediaPicture, mediaTitle } from "../gallery/ViewerPicture";
-import { type DreamCard, cardTitle, inputsOf, mediaOf, memberName } from "./cards";
+import { type DreamCard, cardTitle, mediaOf } from "./cards";
 
 /**
- * A card on the deck: one Dream result, a comparison (pair) whose sides differ in what their
- * labels name, a set, or a gallery item under Review (library).
+ * A card on the deck: one Dream result, a set (a series, or Love's takes), or a gallery item under
+ * Review (library). Dream's comparisons wait on the Comparisons page instead.
  */
 export type DeckCard = {
   key: string;
-  kind: "dream" | "library" | "pair" | "set";
+  kind: "dream" | "library" | "set";
   /** The Dream card behind it; a gallery item under Review has none. */
   card?: DreamCard;
   members: MediaPicture[];
   title: string;
-  question?: string;
-  labels?: string[];
 };
 
 /** A ready Dream card once every result it holds has loaded. */
@@ -27,16 +25,12 @@ export function dreamDeckCard(
   const media = mediaOf(card).map((id) => items.get(id));
   if (!media.length || media.some((item) => !item)) return undefined;
   const members = (media as StoreMedia[]).map((item) => mediaPicture(item, upscaleShown));
-  const kind = card.format === "pair" ? "pair" : members.length > 1 ? "set" : "dream";
-  const labels = inputsOf(card).sides?.map((side) => side.label);
   return {
     key: `card:${card.id}`,
-    kind,
+    kind: members.length > 1 ? "set" : "dream",
     card,
     members,
     title: cardTitle(card),
-    ...(kind === "pair" && { question: card.question || "Which is better?" }),
-    ...(kind === "pair" && labels?.length === members.length && { labels }),
   };
 }
 
@@ -47,13 +41,9 @@ export const libraryDeckCard = (item: StoreMedia, upscaleShown: boolean): DeckCa
   title: mediaTitle(item),
 });
 
-/** A member's name: a comparison side's letter with the variant it tries, a set member's number. */
-export const sideLabel = (card: DeckCard, index: number) =>
-  `${memberName(card.kind === "pair" ? "pair" : "set", index)}${card.labels ? ` · ${card.labels[index]}` : ""}`;
-
 /**
  * What to load ahead of the deck, the next card first: the pictures of the cards under the top one
- * (a video's still, every side of a comparison or set), the top set's other members, and the next
+ * (a video's still, every member of a set), the top set's other members, and the next
  * two videos.
  */
 export function deckPrefetch([top, ...next]: DeckCard[]) {

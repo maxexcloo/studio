@@ -1,12 +1,23 @@
 // A LoRA's catalogue entry, keyed by its Radiance adapter name: its family, how to prompt with it
 // and the strengths it suits. Civitai imports add their details, kept as data.
-import { NumberInput, SimpleGrid, Stack, Switch } from "@mantine/core";
+import { NumberInput, Select, SimpleGrid, Stack, Switch } from "@mantine/core";
 
 import { NumberField, TextField, WordsField, withValue } from "./fields";
 import type { FieldsProps, KindSpec } from "./RecordEditor";
 
+/** What a LoRA does, as Studio's LoRA roles name it (internal/plugins/library/roles.go). */
+const roles = [
+  { value: "character", label: "Character" },
+  { value: "concept", label: "Concept" },
+  { value: "enhancer", label: "Enhancer" },
+  { value: "pose", label: "Pose" },
+  { value: "speed", label: "Speed" },
+  { value: "style", label: "Style" },
+];
+
 function LoraFields({ data, onChange }: FieldsProps) {
   const field = { data, onChange };
+  const enhancer = data.role === "enhancer";
   const range = Array.isArray(data.strengthRange) ? data.strengthRange : [];
   const bound = (at: 0 | 1, value: number | string) => {
     const next = [0, 1].map((each) =>
@@ -44,6 +55,24 @@ function LoraFields({ data, onChange }: FieldsProps) {
         onChange={(event) =>
           onChange(withValue(data, "hidden", event.currentTarget.checked || undefined))
         }
+      />
+      <Select
+        label="Role"
+        description="The job it does; a stack holds one enhancer, pose, speed or style LoRA."
+        placeholder="From Its Name"
+        clearable
+        data={roles}
+        value={typeof data.role === "string" ? data.role : null}
+        onChange={(value) => onChange(withValue(data, "role", value ?? undefined))}
+      />
+      <Switch
+        label="Compare As On/Off"
+        description="Dream compares it only with and without it, as enhancers are by default."
+        checked={typeof data.compareOnOff === "boolean" ? data.compareOnOff : enhancer}
+        onChange={(event) => {
+          const on = event.currentTarget.checked;
+          onChange(withValue(data, "compareOnOff", on === enhancer ? undefined : on));
+        }}
       />
       <WordsField
         {...field}

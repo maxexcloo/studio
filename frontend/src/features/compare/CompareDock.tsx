@@ -1,5 +1,5 @@
 import { ActionIcon, Button, Tooltip } from "@mantine/core";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import type { StoreMedia } from "studio-web/types";
 
 import { icons } from "../../ui/icons";
@@ -10,8 +10,8 @@ import type { ShownSide } from "./useComparisonSides";
 import classes from "./ComparePage.module.css";
 
 /**
- * The selected side's actions: Details, Open, Recreate in Composer and Pick, which makes it the
- * winner (Winner, pressed, clears it).
+ * The selected side's actions: Details, Open, Recreate in Composer on saved comparisons, any
+ * verdicts, and Pick, which makes it the winner (Winner, pressed, clears it).
  */
 export function CompareDock({
   side,
@@ -19,7 +19,8 @@ export function CompareDock({
   phone,
   details,
   picking,
-  archived,
+  recreate,
+  verdicts,
   detailsButton,
   openButton,
   onDetails,
@@ -31,16 +32,18 @@ export function CompareDock({
   phone: boolean;
   details: boolean;
   picking: boolean;
-  archived: boolean;
+  recreate: boolean;
+  verdicts?: ReactNode;
   detailsButton: RefObject<HTMLButtonElement | null>;
   openButton: RefObject<HTMLButtonElement | null>;
   onDetails: () => void;
   onOpen: (item: StoreMedia) => void;
-  onPick: () => void;
+  /** Without it nothing can be picked, as when archived. */
+  onPick?: () => void;
 }) {
   const stage = useStageDraft();
   const item = side?.item && !side.item.deletedAt ? side.item : undefined;
-  const recreate = itemAction("prompt-composer");
+  const recreateAction = itemAction("prompt-composer");
   const label = side?.label;
   const pickLabel = !label
     ? "Pick as Winner"
@@ -79,17 +82,20 @@ export function CompareDock({
           {phone ? <icons.preview size={18} /> : "Open"}
         </Button>
       </Tooltip>
-      <Button
-        variant="default"
-        size="sm"
-        px={compact}
-        aria-description={label}
-        disabled={!item}
-        onClick={() => item && stage(itemDraft(item))}
-      >
-        {recreate.label}
-      </Button>
-      {!archived && (
+      {recreate && (
+        <Button
+          variant="default"
+          size="sm"
+          px={compact}
+          aria-description={label}
+          disabled={!item}
+          onClick={() => item && stage(itemDraft(item))}
+        >
+          {recreateAction.label}
+        </Button>
+      )}
+      {verdicts}
+      {onPick && (
         <Tooltip label={pickLabel}>
           <Button
             size="sm"

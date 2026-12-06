@@ -11,17 +11,13 @@ import classes from "./Deck.module.css";
 
 /** The card's accessible name: the top one says what it asks, the next one what it is. */
 export const cardLabel = (card: DeckCard, top: boolean) =>
-  card.kind === "pair"
+  card.kind === "set"
     ? top
-      ? card.question!
-      : "Next Comparison"
-    : card.kind === "set"
-      ? top
-        ? card.title
-        : "Next Set"
-      : `${top ? "Current" : "Next"} ${card.kind === "dream" ? "Dream" : card.members[0]!.type === "video" ? "Gallery Video" : "Gallery Image"}`;
+      ? card.title
+      : "Next Set"
+    : `${top ? "Current" : "Next"} ${card.kind === "dream" ? "Dream" : card.members[0]!.type === "video" ? "Gallery Video" : "Gallery Image"}`;
 
-/** How to pick a comparison or set's sides with a pointer and keys, under the desktop card. */
+/** How to pick a set's members with a pointer and keys, under the desktop card. */
 export function DeckHint({
   card,
   picked,

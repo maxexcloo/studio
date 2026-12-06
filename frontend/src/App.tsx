@@ -90,7 +90,8 @@ function Workspace() {
   );
   if (mode.startsWith("/dream") && !dream) return <Navigate to="/images" replace />;
   if (mode.startsWith("/chat") && !chat) return <Navigate to="/images" replace />;
-  if (mode.startsWith("/compare") && !compare) return <Navigate to="/images" replace />;
+  // Comparisons holds the Compare plugin's and Dream's.
+  if (mode.startsWith("/compare") && !compare && !dream) return <Navigate to="/images" replace />;
   return (
     <AppShell
       // The installed app draws under the status bar, so the header grows by its inset.
@@ -119,7 +120,7 @@ function Workspace() {
               }
             />
             <Route
-              path="/compare/:id"
+              path="/compare/:kind?/:id"
               element={
                 <Suspense fallback={<LoadingState fill label="Loading Comparison" />}>
                   <ComparePage />

@@ -372,11 +372,9 @@ function LoraChoices({ value, onChange, picker }: LoraPickerProps) {
   const typeOf = (file: string) => metadata[file]?.type || "";
   const familiesOf = (file: string) => metadata[file]?.families || [];
   const rankLimit = profile?.loraBase?.maxRank;
-  // A LoRA the Library hides isn't offered; a stack that has one keeps it.
+  // A LoRA the Library hides, or a speed LoRA, isn't offered; a stack that has one keeps it.
   const available = (profile?.options?.loras || []).filter(
-    (file) =>
-      !metadata[file]?.hidden &&
-      !["acceleration", "supporting"].includes(metadata[file]?.role || ""),
+    (file) => !metadata[file]?.hidden && metadata[file]?.role !== "speed",
   );
   const ratings = library.data?.library.ratings || {};
   const uses = previews.data?.uses || {};

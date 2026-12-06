@@ -1,14 +1,16 @@
-import { Alert, Button, SimpleGrid, Stack, VisuallyHidden } from "@mantine/core";
+import { Alert, Button, SimpleGrid, Stack, Title, VisuallyHidden } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { dreamQueries } from "studio-web";
 import { type ComparisonFilter, compareQueries } from "studio-web/compare";
 
 import { plural } from "../../../shared/plural";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
 import { FilterChoices } from "../../ui/SectionToolbar";
+import { usePlugin } from "../auth/AccountGate";
 import { useRemembered } from "../auth/useRemembered";
 import { GalleryToolbar } from "../gallery/GalleryToolbar";
 import { MorePages } from "../gallery/MorePages";
@@ -17,6 +19,8 @@ import { useHoldToSelect } from "../gallery/useHoldToSelect";
 import type { CompareState } from "./CompareHeader";
 import { ComparisonCard } from "./ComparisonCard";
 import type { Comparison } from "./comparisons";
+import { waitingComparisons } from "./dreamComparisons";
+import { DreamWaiting } from "./DreamWaiting";
 import { useComparisonMenu } from "./useComparisonMenu";
 
 import toolbarClasses from "../../ui/PageToolbar.module.css";
@@ -35,8 +39,9 @@ const shows = [{ value: "archived", label: "Archived" }];
 let returning: { id: number; top: number } | null = null;
 
 /**
- * The gallery's Comparisons view: a card per comparison, newest first, with search, a rating
- * filter and the archive in the URL. All leaves out disliked comparisons, as the gallery does.
+ * The gallery's Comparisons view: Dream's comparisons waiting for a verdict, then a card per saved
+ * comparison, newest first, with search, a rating filter and the archive in the URL. All leaves
+ * out disliked comparisons, as the gallery does.
  */
 export function ComparisonList({ view }: { view: ReactNode }) {
   const navigate = useNavigate();
@@ -62,7 +67,13 @@ export function ComparisonList({ view }: { view: ReactNode }) {
     ...(sort === "oldest" && { sort }),
     ...(archived && { archived: "true" }),
   };
-  const listing = useInfiniteQuery(compareQueries.list(filter));
+  const compare = usePlugin("compare");
+  const dream = usePlugin("dream");
+  const listing = useInfiniteQuery({ ...compareQueries.list(filter), enabled: compare });
+  const unfiltered = !search && !rating && !archived;
+  const waiting = waitingComparisons(
+    useQuery({ ...dreamQueries.comparisons("image"), enabled: dream && unfiltered }).data,
+  );
   const comparisons = (listing.data?.pages.flatMap((page) => page.comparisons ?? []) ?? []).filter(
     (comparison) => rating || comparison.rating !== "dislike",
   );
@@ -133,9 +144,10 @@ export function ComparisonList({ view }: { view: ReactNode }) {
           }}
         />
       </div>
-      {listing.isPending ? (
+      {unfiltered && <DreamWaiting waiting={waiting} columns={columns} />}
+      {compare && listing.isPending ? (
         <LoadingState fill label="Loading Comparisons" />
-      ) : listing.isError && !listing.data ? (
+      ) : compare && listing.isError && !listing.data ? (
         <Alert color="red" title="Couldn't Load Comparisons">
           <Stack gap="sm" align="flex-start">
             {listing.error.message}
@@ -150,24 +162,36 @@ export function ComparisonList({ view }: { view: ReactNode }) {
           </Stack>
         </Alert>
       ) : comparisons.length ? (
-        <SimpleGrid cols={columns} spacing="sm" style={{ alignItems: "start" }} {...hold.handlers}>
-          {comparisons.map((comparison) => (
-            <ComparisonCard
-              key={comparison.id}
-              comparison={comparison}
-              opener={returning?.id === comparison.id ? opener : undefined}
-              menu={{
-                opened: opened === comparison.id,
-                onOpenedChange: (shown) => setOpened(shown ? comparison.id : null),
-                groups: menu.groups(comparison, () => open(comparison)),
-              }}
-              onOpen={() => {
-                if (!hold.consumeHold(String(comparison.id))) open(comparison);
-              }}
-            />
-          ))}
-        </SimpleGrid>
-      ) : (
+        <>
+          {unfiltered && waiting.length > 0 && (
+            <Title order={2} size="sm" fw={600}>
+              Saved
+            </Title>
+          )}
+          <SimpleGrid
+            cols={columns}
+            spacing="sm"
+            style={{ alignItems: "start" }}
+            {...hold.handlers}
+          >
+            {comparisons.map((comparison) => (
+              <ComparisonCard
+                key={comparison.id}
+                comparison={comparison}
+                opener={returning?.id === comparison.id ? opener : undefined}
+                menu={{
+                  opened: opened === comparison.id,
+                  onOpenedChange: (shown) => setOpened(shown ? comparison.id : null),
+                  groups: menu.groups(comparison, () => open(comparison)),
+                }}
+                onOpen={() => {
+                  if (!hold.consumeHold(String(comparison.id))) open(comparison);
+                }}
+              />
+            ))}
+          </SimpleGrid>
+        </>
+      ) : waiting.length ? null : (
         <EmptyState fill>
           {search
             ? "No matches."

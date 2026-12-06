@@ -8,10 +8,9 @@ import { VideoPlayButton } from "../gallery/VideoPlayButton";
 import type { MediaPicture } from "../gallery/ViewerPicture";
 import { useProfiles } from "../generation/composer/models";
 import { CardPane } from "./CardPane";
-import { inputsOf, memberName, sourceLabels } from "./cards";
-import { isMulti } from "./cards";
+import { inputsOf, isMulti, memberName, sourceLabels } from "./cards";
 import { CardThumbnails } from "./CardThumbnails";
-import { type DeckCard, sideLabel } from "./deck";
+import type { DeckCard } from "./deck";
 import { resultHeading } from "./heading";
 import { dreamShortcuts } from "./shortcuts";
 import type { useDreamCardMotion } from "./useDreamCardMotion";
@@ -50,11 +49,6 @@ function cardReason(card: DeckCard, item: MediaPicture) {
       detail: prompt.toLowerCase() === card.title.toLowerCase() ? "" : prompt,
     };
   const source = sourceLabels[dream.source] ?? "";
-  if (card.kind === "pair")
-    return {
-      headline: card.question!,
-      detail: dream.reason || card.labels?.map((_, index) => sideLabel(card, index)).join(", "),
-    };
   if (card.kind === "set")
     return {
       headline: `Set of ${card.members.length} · ${card.title}`,
@@ -68,8 +62,7 @@ function cardReason(card: DeckCard, item: MediaPicture) {
 
 /**
  * One card: its media, the title and metadata over its top, the stamps a swipe gives, and the
- * caption row under the media saying why it is here. Desktop shows a comparison or set side by
- * side; phones and `solo` show one side at a time, picked on the media or the strip.
+ * caption row under the media saying why it is here. Desktop shows a set side by side; phones and `solo` show one side at a time, picked on the media or the strip.
  */
 export function DreamCard({
   card,
@@ -119,7 +112,7 @@ export function DreamCard({
   const reason = cardReason(card, members[side]!);
   // Docked Details carries the title itself.
   const showInfo = !view.bare && (!details.opened || phone);
-  const marks = members.map((_, index) => memberName(card.kind, index));
+  const marks = members.map((_, index) => memberName(index));
   return (
     <div
       ref={top ? swipe?.ref : undefined}
@@ -145,12 +138,8 @@ export function DreamCard({
               current={index === side}
               solo={solo}
               multi={multi}
-              label={multi ? sideLabel(card, index) : ""}
-              heading={
-                showInfo && index === side
-                  ? resultHeading(member, profiles, card.labels?.[index])
-                  : undefined
-              }
+              label={multi ? memberName(index) : ""}
+              heading={showInfo && index === side ? resultHeading(member, profiles) : undefined}
               picked={view.picked.includes(index)}
               liked={view.liked.includes(index)}
               bare={view.bare}
@@ -213,10 +202,10 @@ export function DreamCard({
             side={side}
             picked={view.picked}
             liked={view.liked}
-            names={marks.map((mark) => (card.kind === "pair" ? `Side ${mark}` : mark))}
+            names={marks}
             setSide={setSide}
             togglePick={togglePick}
-            label={card.kind === "pair" ? "Sides" : "Members"}
+            label="Members"
           />
         )}
         {top && playback?.controls}
