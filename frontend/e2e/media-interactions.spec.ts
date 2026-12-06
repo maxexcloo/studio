@@ -29,3 +29,33 @@ test("A title and notes set in Details rename the item in the gallery", async ({
   await expect(tile(page, title)).toBeVisible();
   await expect(tile(page, prompt)).toHaveCount(0);
 });
+
+test("The viewer opens with the tile's picture already on its stage", async ({ page, request }) => {
+  const prompt = unique("A first-frame lantern");
+  await generate(request, { prompt });
+  await page.goto("/images");
+  await expect(tile(page, prompt)).toBeVisible();
+  // Watches every frame from the click on: the first one with the viewer's stage must hold a picture.
+  const firstFrame = page.evaluate(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const check = () => {
+          const stage = document.querySelector("[data-viewer-stage]");
+          if (!stage) return requestAnimationFrame(check);
+          const picture = stage.querySelector<HTMLElement>("[aria-label='Change Image Zoom']");
+          const image = picture?.querySelector("img");
+          resolve(
+            Boolean(
+              picture?.style.backgroundImage ||
+              (image?.complete && image.naturalWidth) ||
+              stage.querySelector("img[aria-hidden]"),
+            ),
+          );
+        };
+        requestAnimationFrame(check);
+      }),
+  );
+  await tile(page, prompt).click();
+  expect(await firstFrame).toBe(true);
+  await expect(viewer(page)).toBeVisible();
+});
