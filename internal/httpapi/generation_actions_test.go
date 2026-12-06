@@ -292,7 +292,7 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 		t.Fatalf("suggestions: %+v", suggested)
 	}
 
-	item := generated(t, f, `fixture:reply {"steps":[{"label":"Add Rain","brief":"Wet bark","request":"Add light rain."}],"motion":[{"label":"Leaves Fall","request":"A leaf drifts down and lands."}]}`)
+	item := generated(t, f, `fixture:reply {"steps":[{"label":"Add Rain","brief":"Wet bark","request":"Add light rain."}],"motion":[{"approach":"subtle","label":"Leaves Fall","request":"A leaf drifts down and lands."}]}`)
 	next := func(extra string, status int) draft {
 		return ask(fmt.Sprintf(`{"action":"next-steps","model":"fixture-chat","mediaId":%d%s}`, item.ID, extra), status)
 	}
@@ -441,6 +441,11 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 		for i := range 6 {
 			ideas = append(ideas, fmt.Sprintf(`{"label":"Idea %d","request":"Change %d."}`, i, i))
 		}
+		if menu == "motion" {
+			ideas = []string{`{"approach":"subtle","label":"Cup Lifts","request":"Her hand lifts the cup to her lips."}`,
+				`{"approach":"expressive","label":"Leap","request":"The dancer leaps across the wet stage."}`,
+				`{"approach":"camera","label":"Push In","request":"The camera pushes in on the rain-streaked window."}`}
+		}
 		reply, _ := json.Marshal("{\"" + menu + "\":[" + strings.Join(ideas, ",") + "]}")
 		fmt.Fprintf(w, `{"choices":[{"message":{"content":%s}}]}`, reply)
 	})
@@ -448,8 +453,8 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 	if steps, motion := ask("edit", 200); !slices.Equal(steps, four) || motion != nil {
 		t.Fatalf("edit next steps %v, motion %v, want four steps", steps, motion)
 	}
-	if steps, motion := ask("", 200); !slices.Equal(steps, four) || !slices.Equal(motion, four) {
-		t.Fatalf("next steps %v, motion %v, want four of each", steps, motion)
+	if steps, motion := ask("", 200); !slices.Equal(steps, four) || len(motion) != 3 {
+		t.Fatalf("next steps %v, motion %v, want four steps and one motion idea per approach", steps, motion)
 	}
 	mu.Lock()
 	menus := []string{}

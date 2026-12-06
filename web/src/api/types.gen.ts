@@ -2555,7 +2555,7 @@ export type LibraryMergeEntryInput = { "id": string; "version": number; };
 
 export type LibraryProposal = { "accountId": number; "createdAt": number; "entry": LibraryEntry; "id": string; "status": string; "version": number; };
 
-export type LibraryStyle = { "actions"?: Array<string>; "description": string; "group"?: LibraryStyleGroup; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "system"?: boolean; };
+export type LibraryStyle = { "actions"?: Array<string>; "description": string; "group"?: LibraryStyleGroup; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "system"?: boolean; "video"?: string; };
 
 export type LibraryStyleGroup = "Clean Up" | "Lighting & Weather" | "Outfit & Setting" | "Pose & Action" | "Reframe" | "Style";
 

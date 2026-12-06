@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -431,5 +432,43 @@ func TestReviewsBackOffAndProposalsReArm(t *testing.T) {
 	}
 	if at, ok := proposals.waiting[a.ID]; !ok || time.Until(at) < 50*time.Minute {
 		t.Fatalf("a deferred proposal batch should be re-armed on startup: %v", at)
+	}
+}
+
+func TestClipMotionTakesTurnsAsOneShot(t *testing.T) {
+	seen := map[string]bool{}
+	for n := range len(motions) {
+		motion := builder{kindCount: n}.motion()
+		if seen[motion] || !strings.HasPrefix(motion, "One continuous shot") || !strings.Contains(motion, "camera") {
+			t.Fatalf("clip %d motion: %q", n, motion)
+		}
+		seen[motion] = true
+	}
+}
+
+func TestThemedClipsSpeakToTheVideoModel(t *testing.T) {
+	ctx := t.Context()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	b := builder{s: &service{Services: plugin.Services{Store: db}}, ctx: ctx}
+	themes, err := library.Styles(ctx, db, b.account, "animate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, theme := range themes {
+		for _, stored := range []string{theme.ID, theme.Instruction} {
+			if motion, err := b.themeMotion(stored); err != nil || motion != theme.Video || !strings.HasPrefix(motion, "One continuous shot") {
+				t.Fatalf("theme %s motion: %q %v", theme.ID, motion, err)
+			}
+		}
+	}
+	if motion, _ := b.themeMotion("Write something lively."); motion != b.motion() {
+		t.Fatalf("an unknown theme should take the usual turn, not reach the video model: %q", motion)
 	}
 }
