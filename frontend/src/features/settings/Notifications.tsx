@@ -7,6 +7,7 @@ import type { StorePushDevice, StorePushPreferences } from "studio-web/types";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord } from "../../ui/DataTable";
 import { formatDate } from "../../ui/dates";
+import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
@@ -112,7 +113,7 @@ export function Devices() {
         rowKey={(device) => device.id}
         rowName={(device) => device.label}
         loading={devices.isPending && "Loading Notification Devices"}
-        empty="No devices get notifications."
+        empty={<EmptyState inline>No devices get notifications.</EmptyState>}
         initialSort={{ key: "device", descending: false }}
         columns={[
           {

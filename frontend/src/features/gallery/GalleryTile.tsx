@@ -6,7 +6,7 @@ import { icons } from "../../ui/icons";
 import { SharedMedia } from "../../ui/SharedMedia";
 import { useTouch } from "../../ui/usePhone";
 import { galleryReferenceType } from "../generation/composer/referenceInput";
-import { mediaFile, mediaThumb } from "../generation/composer/referenceMedia";
+import { mediaDisplay, mediaFile, mediaThumb } from "../generation/composer/referenceMedia";
 import { durationLabel, itemTitle, originBadge, timestamp } from "./itemLabels";
 import { preloadViewer } from "./lazyMedia";
 import type { TileSlot } from "./MediaGrid";
@@ -70,8 +70,9 @@ export const GalleryTile = memo(function GalleryTile({
   const title = itemTitle(item);
   const shown = useShownId(item);
   const picture = useTilePicture({
-    // Past what the thumbnail covers, an image shows its full file.
-    renditions: slot.large && !video ? [mediaFile(shown), mediaThumb(shown)] : [mediaThumb(shown)],
+    // Past what the thumbnail covers, an image shows its display copy.
+    renditions:
+      slot.large && !video ? [mediaDisplay(shown), mediaThumb(shown)] : [mediaThumb(shown)],
     width: item.width,
     height: item.height,
     eager: slot.eager,

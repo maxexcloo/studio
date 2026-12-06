@@ -7,6 +7,7 @@ import type { StoreSessionDevice } from "studio-web/types";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord } from "../../ui/DataTable";
 import { formatDate, formatDateTime } from "../../ui/dates";
+import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { SettingGroup } from "../../ui/SettingRows";
 import { useSave } from "./useSave";
@@ -32,7 +33,7 @@ export function Sessions() {
         rowKey={(session) => session.id}
         rowName={(session) => `Signed In ${formatDateTime(session.createdAt)}`}
         loading={sessions.isPending && "Loading Sessions"}
-        empty="No sessions."
+        empty={<EmptyState inline>No sessions.</EmptyState>}
         columns={[
           {
             key: "session",

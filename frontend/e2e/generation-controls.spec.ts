@@ -50,7 +50,11 @@ test("The model chip lists Radiance's models for the output", async ({ page }) =
   await page.goto("/images");
   const composer = await expandComposer(page);
   await composer.getByRole("combobox", { name: "Model", exact: true }).click();
-  await expect(page.getByRole("option", { name: /^Fixture Image/ })).toBeVisible();
+  const image = page.getByRole("option", { name: /^Fixture Image/ });
+  // The Ready heading names its state; each row gives its family and what it takes.
+  await expect(page.getByRole("group", { name: "Ready" })).toContainText("Fixture Image");
+  await expect(image).toContainText("SDXL · 4 References · Edit · Inpaint");
+  await expect(image.getByText("Ready", { exact: true })).toHaveCount(0);
   // Video models belong to the Videos composer.
   await expect(page.getByRole("option", { name: /^Fixture Video/ })).toHaveCount(0);
   await page.getByRole("option", { name: /^Fixture Image/ }).click();

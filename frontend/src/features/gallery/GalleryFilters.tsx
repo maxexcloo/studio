@@ -1,7 +1,6 @@
-import { Button, Divider, Group, Scroller, SegmentedControl, Stack } from "@mantine/core";
+import { Button, Divider, Stack } from "@mantine/core";
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { ChevronDown, X } from "lucide-react";
-import { Fragment, type ReactNode, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useMemo } from "react";
 
 import {
   type GalleryDate,
@@ -14,7 +13,6 @@ import { galleryOrigins } from "../../../shared/gallery-origin";
 import type { MediaKind } from "../../../shared/media";
 import { type Profile, loraName, profileNameParts } from "../../../shared/profiles";
 import { api } from "../../api";
-import { ChipPopup } from "../../ui/ChipPopup";
 import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { FilterChoices } from "../../ui/SectionToolbar";
@@ -22,8 +20,7 @@ import { chipProps } from "../generation/chip";
 import { useGenerationActions } from "../generation/GenerationProvider";
 import { loraInfoQuery } from "../generation/LoraPicker";
 import { profileName, shownProfileName } from "../generation/payload";
-
-import classes from "./GalleryFilters.module.css";
+import { type FilterChip } from "./FilterChips";
 
 interface GalleryFilterOption {
   value: string;
@@ -33,18 +30,6 @@ interface GalleryFilterOption {
   count?: number;
   /** Every recorded value the option stands for, when one clean name covers several. */
   keys?: string[];
-}
-/** An active filter's chip; one with a `choice` opens it beside its remove button, to change in place. */
-export interface FilterChip {
-  key: string;
-  label: string;
-  remove: () => void;
-  choice?: {
-    label: string;
-    value: string;
-    options: { value: string; label: string }[];
-    onChange: (value: string) => void;
-  };
 }
 const keysOf = (option: GalleryFilterOption) => option.keys || [option.value];
 
@@ -249,113 +234,6 @@ export function useActiveFilters(
       }));
     }),
   ];
-}
-
-/**
- * Every image list's toolbar shares these parts: the active filters as removable chips with
- * Clear All, and the control that opens Gallery Filters.
- */
-export function FilterChips({
-  chips,
-  onClear,
-  children,
-  wrap = false,
-}: {
-  chips: FilterChip[];
-  onClear?: () => void;
-  children?: ReactNode;
-  wrap?: boolean;
-}) {
-  const contents = (
-    <Group
-      gap={6}
-      wrap={wrap ? "wrap" : "nowrap"}
-      py={4}
-      role="group"
-      aria-label="Active Filters"
-      className={wrap ? classes.wrappedChips : undefined}
-    >
-      {chips.map((chip) =>
-        chip.choice ? (
-          <ChoiceChip key={chip.key} chip={chip} choice={chip.choice} />
-        ) : (
-          <Button
-            key={chip.key}
-            {...chipProps}
-            variant="light"
-            aria-label={`Remove ${chip.label} Filter`}
-            rightSection={<X size={14} />}
-            onClick={chip.remove}
-          >
-            {chip.label}
-          </Button>
-        ),
-      )}
-      {children}
-      {onClear && chips.length > 1 && (
-        <Button {...chipProps} variant="subtle" color="gray" onClick={onClear}>
-          Clear Filters
-        </Button>
-      )}
-    </Group>
-  );
-  return wrap ? (
-    contents
-  ) : (
-    <Scroller className={classes.chips} edgeGradientColor="transparent" controlSize={28}>
-      {contents}
-    </Scroller>
-  );
-}
-
-/** A chip whose popup changes its choice in place; Clear removes it, as its own ✕ does. */
-function ChoiceChip({
-  chip,
-  choice,
-}: {
-  chip: FilterChip;
-  choice: NonNullable<FilterChip["choice"]>;
-}) {
-  const [opened, setOpened] = useState(false);
-  return (
-    <Button.Group>
-      <ChipPopup
-        title={choice.label}
-        floating
-        position="bottom-start"
-        opened={opened}
-        onOpenedChange={setOpened}
-        onClear={chip.remove}
-        target={
-          <Button
-            {...chipProps}
-            variant="light"
-            aria-expanded={opened}
-            rightSection={<ChevronDown size={14} />}
-            onClick={() => setOpened(!opened)}
-          >
-            {chip.label}
-          </Button>
-        }
-      >
-        <SegmentedControl
-          aria-label={choice.label}
-          size="xs"
-          value={choice.value}
-          onChange={choice.onChange}
-          data={choice.options}
-        />
-      </ChipPopup>
-      <Button
-        {...chipProps}
-        variant="light"
-        aria-label={`Remove ${chip.label} Filter`}
-        onClick={chip.remove}
-      >
-        <X size={14} />
-      </Button>
-    </Button.Group>
-  );
 }
 
 /**
