@@ -3,6 +3,12 @@ import { WorkspaceSectionSelect, visibleSections } from "../../ui/WorkspaceSecti
 import { useGroupFeature, useIsAdmin } from "../auth/AccountGate";
 
 export const librarySections = {
+  files: {
+    label: "Files",
+    icon: icons.files,
+    admin: true,
+    group: "Model Setup",
+  },
   loras: {
     label: "LoRAs",
     icon: icons.loras,

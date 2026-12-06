@@ -20,7 +20,7 @@ test("Library opens on Presets and groups Model Setup, Prompting and Yours @shar
   await expect(page.getByRole("region", { name: "Library: Presets", exact: true })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Library Sections", exact: true });
   const group = (name: string) => nav.getByRole("group", { name, exact: true });
-  await expect(group("Model Setup").getByRole("link")).toHaveText(["LoRAs", "Models"]);
+  await expect(group("Model Setup").getByRole("link")).toHaveText(["Files", "LoRAs", "Models"]);
   await expect(group("Prompting").getByRole("link")).toHaveText([
     "Guides",
     "Instructions",
@@ -102,4 +102,30 @@ test("Edit in Composer loads a Library preset into the draft", async ({ page }) 
     .getByRole("region", { name: "Generate", exact: true })
     .or(page.getByRole("dialog", { name: "Generate", exact: true }));
   await expect(reopened.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(prompt);
+});
+
+test("Files lists the downloader's files and deletes one after confirming", async ({ page }) => {
+  const name = `${unique("qa-file").replace(" ", "-")}.safetensors`;
+  let files = [
+    { directory: "models", modified: Date.now(), name, path: `/models/${name}`, size: 2_500_000 },
+  ];
+  // The e2e Studio runs without the downloader sidecar beside Radiance, so its answers stand in.
+  await page.route("**/api/plugins/library/files", (route) =>
+    route.fulfill({ json: { downloads: [], files } }),
+  );
+  await page.route("**/api/plugins/library/files/models/**", (route) => {
+    files = [];
+    return route.fulfill({ json: { directory: "models", name } });
+  });
+  await page.goto("/library#files");
+  const row = page.getByRole("row").filter({ hasText: name });
+  await expect(row).toContainText("2.5 MB");
+  await expect(row).toContainText("Installed");
+  await page.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Delete File" })
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await expect(row).toHaveCount(0);
 });
