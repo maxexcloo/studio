@@ -28,13 +28,20 @@ export function useGalleryListing(choice: GalleryChoice, route: ListRoute, enabl
   const dated = byDate(choice);
   const timeline = useTimeline(filter, enabled && !transient.similar);
   const preferences = useQuery(queries.preferences()).data;
-  // Work shows in the plain gallery; a set shows its queued work too.
+  // Work shows in the plain gallery, unsearched and unfiltered; a set shows its queued work too.
   const plain =
-    !route && !choice.uploads && !transient.trash && !transient.similar && !transient.collection;
+    !route &&
+    !choice.uploads &&
+    !transient.trash &&
+    !transient.similar &&
+    !transient.collection &&
+    !choice.query &&
+    !filtered(choice.filters) &&
+    dated;
   const work = useWork(
     choice.kind,
     transient.set ? "queued" : (preferences?.galleryWork ?? "none"),
-    enabled && plain && !choice.query && !filtered(choice.filters) && dated,
+    enabled && plain,
   );
   const older = list.older;
   const items = list.items;
@@ -45,7 +52,7 @@ export function useGalleryListing(choice: GalleryChoice, route: ListRoute, enabl
         complete: !older.hasNextPage,
         oldest: choice.sort === "oldest",
       }),
-    [items, work, dated, older.hasNextPage, choice.sort],
+    [items, plain, work, dated, older.hasNextPage, choice.sort],
   );
   return {
     entries,
