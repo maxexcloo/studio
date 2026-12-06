@@ -92,6 +92,11 @@ func TestModelFileDownloads(t *testing.T) {
 		t.Fatalf("LoRA not installed: %v", err)
 	}
 	request(t, f, "POST", "/api/plugins/civitai/model-versions/38/install", "", nil, 409).Body.Close()
+	imported := readJSON[struct{ ID string }](t, request(t, f, "POST", "/api/plugins/civitai/model-versions/38/import", "", nil, 201))
+	list := readJSON[struct{ Items []library.Entry }](t, request(t, f, "GET", "/api/plugins/library/items/loras", "", nil, 200))
+	if imported.ID != "fixture" || len(list.Items) != 1 || list.Items[0].ID != "fixture" || list.Items[0].Version != 1 || !*list.Items[0].Installed {
+		t.Fatalf("Civitai import %q not matched to its installed file: %+v", imported.ID, list.Items)
+	}
 	request(t, f, "POST", "/api/plugins/civitai/model-versions/39/install", "", nil, 400).Body.Close()
 
 	link := `{"url":"` + upstream.URL + `/org/repo/resolve/main/other.safetensors","directory":"loras"}`

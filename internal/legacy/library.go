@@ -293,7 +293,11 @@ func (i *importer) loraEntries(source fs.FS) ([]library.Entry, error) {
 			Families, Tags, Triggers                                              []string
 			Hidden, Uncensored                                                    bool
 			Links                                                                 struct{ CivitaiCom, CivitaiRed, HF string }
-			Strength                                                              struct{ Default, Min, Max *float64 }
+			Source                                                                struct {
+				ModelID, VersionID int64
+				Provider           string
+			}
+			Strength struct{ Default, Min, Max *float64 }
 		}
 	}
 	if json.Unmarshal(raw, &doc) != nil {
@@ -321,6 +325,9 @@ func (i *importer) loraEntries(source fs.FS) ([]library.Entry, error) {
 		set("note", lora.Note, lora.Note != "")
 		link := first(lora.Links.CivitaiCom, lora.Links.HF, lora.Links.CivitaiRed)
 		set("source", link, link != "")
+		if lora.Source.Provider == "civitai" && lora.Source.ModelID > 0 {
+			data["modelId"], data["versionId"] = lora.Source.ModelID, lora.Source.VersionID
+		}
 		set("strength", lora.Strength.Default, lora.Strength.Default != nil)
 		set("strengthRange", []*float64{lora.Strength.Min, lora.Strength.Max}, lora.Strength.Min != nil && lora.Strength.Max != nil)
 		set("tags", lora.Tags, len(lora.Tags) > 0)

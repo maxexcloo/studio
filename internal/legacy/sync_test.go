@@ -656,7 +656,7 @@ func TestLegacyLoraCatalogueNamesRadianceAdapters(t *testing.T) {
 	source := fstest.MapFS{"library/catalogue.json": {Data: []byte(`{"version":1,"entries":{
 		"loras/canon_krea2.safetensors":{"folder":"loras","file":"canon_krea2.safetensors","title":"Canon UltraReal",
 			"description":"Film look","families":["krea2"],"triggers":["canon"],"strength":{"default":0.8,"min":0.2,"max":1.2},
-			"links":{"civitaiCom":"https://civitai.com/models/1"}},
+			"links":{"civitaiCom":"https://civitai.com/models/1"},"source":{"provider":"civitai","modelId":1,"versionId":5,"fileId":9}},
 		"loras/plain.safetensors":{"folder":"loras","file":"plain.safetensors","families":["wan21","wan22_14b"]},
 		"checkpoints/base.safetensors":{"folder":"checkpoints","file":"base.safetensors","title":"Base"}}}`)}}
 	entries, err := (&importer{}).loraEntries(source)
@@ -667,7 +667,7 @@ func TestLegacyLoraCatalogueNamesRadianceAdapters(t *testing.T) {
 	for _, e := range entries {
 		got = append(got, fmt.Sprintf("%s %s=%s %q %s", e.Kind, e.ID, e.Name, e.Description, e.Data))
 	}
-	want := []string{`loras canon_krea2=Canon UltraReal "Film look" {"family":"krea2","source":"https://civitai.com/models/1","strength":0.8,"strengthRange":[0.2,1.2],"triggers":["canon"]}`,
+	want := []string{`loras canon_krea2=Canon UltraReal "Film look" {"family":"krea2","modelId":1,"source":"https://civitai.com/models/1","strength":0.8,"strengthRange":[0.2,1.2],"triggers":["canon"],"versionId":5}`,
 		`loras plain=Plain "" {}`}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("legacy LoRA records:\n%s", strings.Join(got, "\n"))

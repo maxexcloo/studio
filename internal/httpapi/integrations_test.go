@@ -175,9 +175,9 @@ func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 				http.Error(w, "missing adapter type", 400)
 				return
 			}
-			io.WriteString(w, `{"items":[{"id":42,"name":"Fixture LoRA","type":"LORA","modelVersions":[{"id":11,"baseModel":"SDXL"}]}]}`)
+			io.WriteString(w, `{"items":[{"id":42,"name":"Fixture LoRA","type":"LORA","modelVersions":[{"id":11,"baseModel":"SDXL","files":[{"name":"fixture_lora.safetensors","type":"Model"}]}]}]}`)
 		case "/civitai/models/42":
-			io.WriteString(w, `{"id":42,"name":"Fixture LoRA","type":"LORA","modelVersions":[{"id":11,"baseModel":"SDXL"}]}`)
+			io.WriteString(w, `{"id":42,"name":"Fixture LoRA","type":"LORA","modelVersions":[{"id":11,"baseModel":"SDXL","files":[{"name":"fixture_lora.safetensors","type":"Model"}]}]}`)
 		case "/civitai/images":
 			io.WriteString(w, `{"items":[{"id":7,"url":"https://fixtures.invalid/a.png","nsfwLevel":1,"meta":{"prompt":"fixture"}}]}`)
 		case "/r/AustralianPlants/new.json", "/user/fixture/submitted.json":
@@ -199,7 +199,7 @@ func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 	request(t, f, "GET", "/api/plugins/civitai/models/42", "", nil, 200).Body.Close()
 	request(t, f, "GET", "/api/plugins/civitai/media?modelId=42", "", nil, 200).Body.Close()
 	request(t, f, "POST", "/api/plugins/civitai/models/42/import", "", nil, 201).Body.Close()
-	libraryItem := readJSON[struct{ Name string }](t, request(t, f, "GET", "/api/plugins/library/items/loras/civitai:42", "", nil, 200))
+	libraryItem := readJSON[struct{ Name string }](t, request(t, f, "GET", "/api/plugins/library/items/loras/fixture_lora", "", nil, 200))
 	if libraryItem.Name != "Fixture LoRA" {
 		t.Fatal("reference not imported")
 	}

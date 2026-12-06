@@ -315,6 +315,10 @@ func (s *service) importReference(w http.ResponseWriter, r *http.Request, a stor
 		return
 	}
 	result, err := s.saveReference(r.Context(), m, 0)
+	if errors.Is(err, errNoFile) {
+		plugin.Problem(w, 404, err.Error())
+		return
+	}
 	if err != nil {
 		plugin.Internal(w, err)
 		return
