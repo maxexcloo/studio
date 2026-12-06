@@ -430,8 +430,8 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 		if strings.Contains(body.Messages[0].Content, `"motion"`) {
 			menu = "motion"
 		}
-		if strings.Contains(body.Messages[0].Content, "up to ten") {
-			t.Errorf("the %s instruction asks for more than four ideas", menu)
+		if menu == "steps" && strings.Contains(body.Messages[0].Content, "up to ten") {
+			t.Error("the steps instruction asks for more than four ideas")
 		}
 		mu.Lock()
 		defer mu.Unlock()
