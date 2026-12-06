@@ -55,16 +55,28 @@ type FleetModel struct {
 	InFlight   int      `json:"in_flight"`
 	Waiting    int      `json:"waiting"`
 	WaitingFor string   `json:"waiting_for"`
+	// TP is how many cards the model spans while resident.
+	TP int `json:"tp"`
+}
+
+// FleetCard is one accelerator in Radiance's fleet and the memory it has free.
+type FleetCard struct {
+	Card      int   `json:"card"`
+	FreeBytes int64 `json:"free_bytes"`
+}
+
+// Fleet is Radiance's fleet as /admin/fleet reports it: its models and its cards.
+type Fleet struct {
+	Models []FleetModel `json:"models"`
+	Cards  []FleetCard  `json:"cards"`
 }
 
 // FleetLoad reads what every model in Radiance's fleet is doing, for every client, from
 // /admin/fleet, which Studio's key reads as an operator.
-func (c *Client) FleetLoad(ctx context.Context) ([]FleetModel, error) {
+func (c *Client) FleetLoad(ctx context.Context) (Fleet, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	var fleet struct {
-		Models []FleetModel `json:"models"`
-	}
+	var fleet Fleet
 	err := c.json(ctx, "GET", "/admin/fleet", nil, &fleet)
-	return fleet.Models, err
+	return fleet, err
 }

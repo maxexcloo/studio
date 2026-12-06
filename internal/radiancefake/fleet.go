@@ -1,6 +1,7 @@
 package radiancefake
 
 import (
+	"cmp"
 	"net/http"
 	"strconv"
 	"sync"
@@ -18,6 +19,17 @@ type Fleet struct {
 	Delay         time.Duration
 	running, peak int
 	served        int
+	embed         string
+	free          int64
+	twoCard       bool
+}
+
+// Room sets the embedding model's state, the memory card 0 has free and whether a two-card model is
+// resident, for background work deciding whether it may load the embedding model.
+func (f *Fleet) Room(embed string, free int64, twoCard bool) {
+	f.mu.Lock()
+	f.embed, f.free, f.twoCard = embed, free, twoCard
+	f.mu.Unlock()
 }
 
 // Busy has /admin/fleet report requests running and waiting beside Studio's own.
@@ -47,20 +59,25 @@ func (f *Fleet) Served() (int, int) {
 func (f *Fleet) status(w http.ResponseWriter, _ *http.Request) {
 	f.mu.Lock()
 	inFlight, waiting := f.inFlight+f.running, f.waiting
+	embed, free, twoCard := cmp.Or(f.embed, "resident"), f.free, f.twoCard
 	f.mu.Unlock()
 	chat := map[string]any{"id": ChatModel, "state": "resident", "in_flight": inFlight, "waiting": waiting}
 	if waiting > 0 {
 		chat["state"], chat["waiting_for"] = "waiting", "accelerator"
 	}
-	respond(w, http.StatusOK, map[string]any{"models": []map[string]any{
+	models := []map[string]any{
 		chat,
 		{"id": ChatModel + ":" + Adapter, "parent": ChatModel, "adapter": true, "state": chat["state"], "in_flight": inFlight, "waiting": waiting},
 		{"id": "fixture-assistant", "state": chat["state"], "in_flight": inFlight, "waiting": waiting},
-		{"id": EmbedModel, "state": "resident", "in_flight": 0, "waiting": 0},
+		{"id": EmbedModel, "state": embed, "in_flight": 0, "waiting": 0},
 		{"id": "fixture-video", "file": "fixture-video-weights-v4.rad", "state": "cold", "in_flight": 0, "waiting": 0},
 		{"id": "fixture-heavy", "state": "failed", "in_flight": 0, "waiting": 0},
 		{"id": "fixture-parked", "state": "parked", "in_flight": 0, "waiting": 0},
-	}})
+	}
+	if twoCard {
+		models = append(models, map[string]any{"id": "fixture-two-card", "state": "resident", "tp": 2, "in_flight": 0, "waiting": 0})
+	}
+	respond(w, http.StatusOK, map[string]any{"models": models, "cards": []map[string]any{{"card": 0, "free_bytes": free}, {"card": 1, "free_bytes": 0}}})
 }
 
 func (f *Fleet) admit(next http.HandlerFunc) http.HandlerFunc {
