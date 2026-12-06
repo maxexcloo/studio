@@ -174,7 +174,7 @@ export function GalleryList({
           view={view}
           query={gallery.query}
           onQueryChange={gallery.setQuery}
-          sort={transient.similar || route === "review" ? undefined : choice.sort}
+          sort={transient.similar ? undefined : choice.sort}
           onSortChange={(sort) => {
             gallery.setSort(sort);
             gallery.setTransient({ similar: undefined, until: undefined });
@@ -193,15 +193,16 @@ export function GalleryList({
               />
             </FacetsOpen>
           }
+          review={route === "review"}
           actions={
             <>
-              {!route && !transient.trash && <GalleryImport upload={upload} />}
+              {!transient.trash && <GalleryImport upload={upload} />}
               <SelectToggle
                 chip
                 {...(phone ? iconChipProps : chipProps)}
                 ref={selectButton}
                 selecting={selection.selecting}
-                disabled={route === "review" || (!entries.length && !selection.selecting)}
+                disabled={!entries.length && !selection.selecting}
                 onClick={selection.selecting ? doneSelecting : selection.start}
               />
             </>
