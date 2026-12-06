@@ -154,13 +154,13 @@ func (l library) models(w http.ResponseWriter, r *http.Request, a store.Account)
 func (l library) modelRecords(ctx context.Context) (map[string]Entry, error) {
 	out := map[string]Entry{}
 	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT "+fields+" FROM library_items WHERE owner_id=0 AND kind=?", modelKind)
+		rows, err := tx.QueryContext(ctx, "SELECT "+saved+" FROM library_items WHERE owner_id=0 AND kind=?", modelKind)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
-			entry, err := scan(rows)
+			entry, err := scanSaved(rows)
 			if err != nil {
 				return err
 			}

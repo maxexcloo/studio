@@ -548,6 +548,42 @@ func TestSyncNamesModelsAndKeepsRunDetails(t *testing.T) {
 	}
 }
 
+func TestSyncNamesEveryModelItsRowsRan(t *testing.T) {
+	h := newHarness(t)
+	radiance := func(id, name, model string) string {
+		return fmt.Sprintf(`{"studio":{"id":%q,"name":%q,"kind":"image"},"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":%q}}}}`, id, name, model)
+	}
+	h.file("workflows/moss.json", radiance("moss", "Moss", "moss"))
+	h.file("workflows/draft.json", strings.Replace(radiance("draft", "Draft", "draft-model"), `"kind"`, `"uncensored":true,"kind"`, 1))
+	h.file("workflows/.studio-meta.json", `{"draft":{"aiDrafted":true}}`)
+	h.file("workflows/comfy.json", `{"studio":{"id":"comfy","name":"Comfy SDXL","kind":"image"},"graph":{"1":{"class_type":"UNETLoader","inputs":{}}}}`)
+	for _, gone := range []struct{ id, name, model string }{{"gone", "Gone · 4 Steps", "gone-model"}, {"mine", "Theirs", "studio-model"}} {
+		text, _ := json.Marshal(radiance(gone.id, gone.name, gone.model))
+		h.file("history/profiles/"+gone.id+"/1.json", fmt.Sprintf(`{"id":%q,"version":1,"at":"2026-01-01T00:00:00.000Z","text":%s}`, gone.id, text))
+	}
+	for key, model := range map[string]string{"draft": "custom:draft", "gone": "custom:gone", "comfy": "custom:comfy", "lost": "custom:lost", "moss": "custom:moss"} {
+		h.item(key, `"model":"`+model+`"`)
+	}
+	h.item("grok", `"model":"grok-imagine-video","settings":{"profileName":"Grok Imagine"}`)
+	h.sync()
+	h.edit(`INSERT INTO library_items VALUES (0,'models','studio-model','Mine','','{"kind":"image"}',0,1)`)
+	h.item("mine", `"model":"custom:mine"`)
+	h.syncer.fingerprint = ""
+	h.sync()
+	if got := h.next(`SELECT group_concat(legacy_key||'='||model,' ') FROM (SELECT * FROM media WHERE legacy_key NOT LIKE 'r%' ORDER BY legacy_key)`); got !=
+		"comfy=custom:comfy draft=draft-model gone=gone-model grok=grok-imagine-video lost=custom:lost mine=studio-model moss=moss" {
+		t.Fatalf("models: %s", got)
+	}
+	if got := h.next(`SELECT group_concat(id||'='||name||' '||(data->>'kind'),', ') FROM (SELECT * FROM library_items WHERE kind='models' ORDER BY id)`); got !=
+		"custom:comfy=Comfy SDXL image, draft-model=Draft image, gone-model=Gone · 4 Steps image, grok-imagine-video=Grok Imagine image, moss=Moss image, studio-model=Mine image" {
+		t.Fatalf("model names: %s", got)
+	}
+	// Name records only name: an uncensored drafted profile restricts nothing through them.
+	if got := h.next(`SELECT uncensored FROM library_items WHERE kind='models' AND id='draft-model'`); got != "0" {
+		t.Fatalf("a name record restricts its model: %s", got)
+	}
+}
+
 func TestSyncBindsModelsToGuides(t *testing.T) {
 	h := newHarness(t)
 	h.file("workflows/a-krea.json", `{"studio":{"id":"a-krea","kind":"image","family":"krea2"},
@@ -903,5 +939,33 @@ func TestSyncImportsGuideVersions(t *testing.T) {
 	h.edit(`UPDATE library_items SET data='{"name":"Krea 2","text":"six"}',version=version+1 WHERE id='legacy:krea2'`)
 	if got := h.next(`SELECT max(version)||' '||count(*) FROM library_item_versions WHERE id='legacy:krea2'`); got != "6 6" {
 		t.Fatalf("later edit: %s", got)
+	}
+}
+
+func TestSyncDatesModelsFromTheirProfiles(t *testing.T) {
+	h := newHarness(t)
+	profile := func(name string, steps int) string {
+		return fmt.Sprintf(`{"studio":{"id":"moss","name":%q,"kind":"image","defaults":{"steps":%d}},
+			"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":"moss"}}}}`, name, steps)
+	}
+	h.file("workflows/moss.json", profile("Moss · 8 Steps", 8))
+	h.file("workflows/flux.json", `{"studio":{"id":"flux","name":"Flux","kind":"image"},
+		"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":"flux"}}}}`)
+	h.file("workflows/.studio-meta.json", `{"flux":{"editedAt":"2026-02-01T00:00:00.000Z"}}`)
+	for n, steps := range []int{4, 8} {
+		text, _ := json.Marshal(profile(fmt.Sprintf("Moss · %d Steps", steps), steps))
+		h.file(fmt.Sprintf("history/profiles/moss/%d.json", n+1), fmt.Sprintf(`{"id":"moss","version":%d,"at":"2026-01-0%dT00:00:00.000Z","text":%s}`, n+1, n+1, text))
+	}
+	day := func(month, n int) string {
+		return strconv.FormatInt(time.Date(2026, time.Month(month), n, 0, 0, 0, 0, time.UTC).UnixMilli(), 10)
+	}
+	versions := `SELECT group_concat(id||' '||version||'='||coalesce(data->>'$.defaults.num_inference_steps','')||'@'||saved_at,', ') FROM
+		(SELECT * FROM library_item_versions WHERE kind='models' ORDER BY id,version)`
+	for range 2 {
+		h.syncer.fingerprint = ""
+		h.sync()
+		if got, want := h.next(versions), "flux 1=@"+day(2, 1)+", moss 1=4@"+day(1, 1)+", moss 2=8@"+day(1, 2); got != want {
+			t.Fatalf("model versions: %s, want %s", got, want)
+		}
 	}
 }

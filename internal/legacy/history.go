@@ -25,15 +25,14 @@ type legacyVersion struct {
 // libraryHistory gives the Library records legacy kept versions of those versions, numbered
 // before Studio's own, once per record.
 func (i *importer) libraryHistory(ctx context.Context) error {
-	versions, err := i.historyEntries(i.source.root.FS())
-	if err != nil || len(versions) == 0 {
-		return err
+	if len(i.versions) == 0 {
+		return nil
 	}
 	if err := library.Migrate(ctx, i.db); err != nil {
 		return err
 	}
 	return i.db.Write(ctx, func(tx *sql.Tx) error {
-		for _, list := range versions {
+		for _, list := range i.versions {
 			if err := prependVersions(ctx, tx, list); err != nil {
 				return err
 			}
@@ -101,21 +100,23 @@ func same(a, b library.Entry) bool {
 }
 
 // historyEntries reads the versions legacy kept of its guides, profiles, instructions and styles,
-// oldest first, by record. A version the same as the one before it, such as an approval, is one
-// version. Legacy's guide bindings map to records of another shape, so their versions stay behind.
-func (i *importer) historyEntries(source fs.FS) (map[string][]legacyVersion, error) {
-	versions := map[string][]legacyVersion{}
-	add := func(e library.Entry, at string) {
+// oldest first, by record, and of the model each profile version ran, by profile ID. A version the
+// same as the one before it, such as an approval, is one version. Legacy's guide bindings map to
+// records of another shape, so their versions stay behind.
+func (i *importer) historyEntries(source fs.FS) (versions, models map[string][]legacyVersion, err error) {
+	versions, models = map[string][]legacyVersion{}, map[string][]legacyVersion{}
+	add := func(to map[string][]legacyVersion, key string, e library.Entry, at int64) {
+		list := to[key]
+		if len(list) == 0 || !same(list[len(list)-1].entry, e) {
+			to[key] = append(list, legacyVersion{e, at})
+		}
+	}
+	parse := func(at, key string) (int64, bool) {
 		t, err := time.Parse(time.RFC3339Nano, at)
-		key := libraryKey(e.Owner, e.Kind, e.ID)
 		if err != nil {
 			i.mismatch("invalid legacy Library version", key)
-			return
 		}
-		list := versions[key]
-		if len(list) == 0 || !same(list[len(list)-1].entry, e) {
-			versions[key] = append(list, legacyVersion{e, t.UnixMilli()})
-		}
+		return t.UnixMilli(), err == nil
 	}
 	for _, kind := range []string{"guides", "profiles", "prompt-instructions"} {
 		dirs, err := fs.ReadDir(source, path.Join("history", kind))
@@ -123,7 +124,7 @@ func (i *importer) historyEntries(source fs.FS) (map[string][]legacyVersion, err
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, dir := range dirs {
 			if !dir.IsDir() || strings.HasPrefix(dir.Name(), "_") || strings.HasPrefix(dir.Name(), ".") {
@@ -131,7 +132,7 @@ func (i *importer) historyEntries(source fs.FS) (map[string][]legacyVersion, err
 			}
 			files, err := numbered(source, path.Join("history", kind, dir.Name()))
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			for _, raw := range files {
 				var v struct {
@@ -139,14 +140,14 @@ func (i *importer) historyEntries(source fs.FS) (map[string][]legacyVersion, err
 					Pack     json.RawMessage
 				}
 				err := json.Unmarshal(raw, &v)
-				var e library.Entry
+				var e, model library.Entry
 				if err == nil {
 					switch kind {
 					case "guides":
 						e, err = entry("guides", legacyID(dir.Name()), dir.Name(), v.Pack)
 						e.Uncensored = true
 					case "profiles":
-						e, _, err = profileEntries(dir.Name()+".json", []byte(v.Text))
+						e, model, err = profileEntries(dir.Name()+".json", []byte(v.Text))
 					default:
 						e = instructionEntry(dir.Name(), v.Text)
 					}
@@ -155,13 +156,19 @@ func (i *importer) historyEntries(source fs.FS) (map[string][]legacyVersion, err
 					i.mismatch("invalid legacy Library version", path.Join("history", kind, dir.Name()))
 					continue
 				}
-				add(e, v.At)
+				key := libraryKey(e.Owner, e.Kind, e.ID)
+				if at, ok := parse(v.At, key); ok {
+					add(versions, key, e, at)
+					if model.ID != "" {
+						add(models, dir.Name(), model, at)
+					}
+				}
 			}
 		}
 	}
 	files, err := numbered(source, "history/prompt-styles")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, raw := range files {
 		var v struct {
@@ -178,10 +185,13 @@ func (i *importer) historyEntries(source fs.FS) (map[string][]legacyVersion, err
 				i.mismatch("invalid legacy Library version", "history/prompt-styles")
 				continue
 			}
-			add(e, v.At)
+			key := libraryKey(e.Owner, e.Kind, e.ID)
+			if at, ok := parse(v.At, key); ok {
+				add(versions, key, e, at)
+			}
 		}
 	}
-	return versions, nil
+	return versions, models, nil
 }
 
 // numbered reads the versions in a legacy history folder, <n>.json, in order.

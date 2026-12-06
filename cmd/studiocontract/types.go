@@ -118,6 +118,7 @@ func (g *generator) goType(t types.Type, request, alias bool) string {
 }
 
 func (g *generator) fields(t *types.Struct, request bool, props map[string]string) {
+	var embedded []*types.Struct
 	for i := 0; i < t.NumFields(); i++ {
 		f := t.Field(i)
 		tag := reflect.StructTag(t.Tag(i)).Get("json")
@@ -126,12 +127,12 @@ func (g *generator) fields(t *types.Struct, request bool, props map[string]strin
 			continue
 		}
 		if f.Embedded() && key == "" {
-			embedded := types.Unalias(f.Type())
-			if p, ok := embedded.(*types.Pointer); ok {
-				embedded = p.Elem()
+			inner := types.Unalias(f.Type())
+			if p, ok := inner.(*types.Pointer); ok {
+				inner = p.Elem()
 			}
-			if s, ok := embedded.Underlying().(*types.Struct); ok {
-				g.fields(s, request, props)
+			if s, ok := inner.Underlying().(*types.Struct); ok {
+				embedded = append(embedded, s)
 				continue
 			}
 		}
@@ -156,6 +157,19 @@ func (g *generator) fields(t *types.Struct, request bool, props map[string]strin
 			fieldType = "string"
 		}
 		props[key] = fieldType
+	}
+	// As in encoding/json, a field hides an embedded struct's field of the same name.
+	for _, s := range embedded {
+		inner := map[string]string{}
+		g.fields(s, request, inner)
+		for key, fieldType := range inner {
+			name := strings.TrimSuffix(key, "?")
+			if _, ok := props[name]; !ok {
+				if _, ok := props[name+"?"]; !ok {
+					props[key] = fieldType
+				}
+			}
+		}
 	}
 }
 
