@@ -24,7 +24,8 @@ const states: Record<string, string> = { failed: "Failed", running: "Running" };
 
 /**
  * A comparison's card: its cover pairs two sides, opening it; the caption names it with its
- * variants and rating, and ⋯ (or right-click, the Menu key or a hold) opens its actions.
+ * variants and rating, and ⋯ (or right-click, the Menu key or a hold) opens its actions. A Dream
+ * comparison waiting for a verdict has no `menu`: its caption names its sides instead.
  */
 export function ComparisonCard({
   comparison,
@@ -34,22 +35,27 @@ export function ComparisonCard({
 }: {
   comparison: Comparison;
   opener?: Ref<HTMLButtonElement>;
-  menu: { opened: boolean; onOpenedChange: (opened: boolean) => void; groups: ActionGroups };
+  menu?: { opened: boolean; onOpenedChange: (opened: boolean) => void; groups: ActionGroups };
   onOpen: () => void;
 }) {
   const title = titleOf(comparison);
   const { cover, companion } = coverOf(comparison);
-  const bounds = useActionMenuBounds(menu.opened);
+  const bounds = useActionMenuBounds(Boolean(menu?.opened));
   const state = states[comparison.status];
   return (
     <CollectionCard
       title={title}
-      details={[[summaryOf(comparison), state].filter(Boolean).join(" · ")]}
-      trailing={<ComparisonRating comparison={comparison} />}
+      details={[
+        menu
+          ? [summaryOf(comparison), state].filter(Boolean).join(" · ")
+          : (comparison.variants ?? []).map((variant) => variant.label).join(" · "),
+      ]}
+      trailing={menu && <ComparisonRating comparison={comparison} />}
       cover={
         <div
           className={classes.cover}
           onContextMenu={(event) => {
+            if (!menu) return;
             event.preventDefault();
             menu.onOpenedChange(true);
           }}
@@ -62,6 +68,7 @@ export function ComparisonCard({
             aria-label={`Open Comparison: ${title}`}
             onClick={onOpen}
             onKeyDown={(event) => {
+              if (!menu) return;
               if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
               event.preventDefault();
               menu.onOpenedChange(true);
@@ -91,31 +98,33 @@ export function ComparisonCard({
               )}
             </AspectRatio>
           </UnstyledButton>
-          <div className={tileClasses.actions} data-opened={menu.opened || undefined}>
-            <Menu
-              {...bounds}
-              opened={menu.opened}
-              onChange={menu.onOpenedChange}
-              position="bottom-end"
-              width={menuWidth}
-            >
-              <PopupTooltip label="Actions">
-                <Menu.Target>
-                  <ActionIcon
-                    className={`${tileClasses.control} ${tileClasses.more} ${classes.more}`}
-                    aria-label={`Actions for ${title}`}
-                    variant="default"
-                    size={28}
-                  >
-                    <icons.more size={16} />
-                  </ActionIcon>
-                </Menu.Target>
-              </PopupTooltip>
-              <Menu.Dropdown>
-                {menu.opened && <ActionMenuItems groups={menu.groups} />}
-              </Menu.Dropdown>
-            </Menu>
-          </div>
+          {menu && (
+            <div className={tileClasses.actions} data-opened={menu.opened || undefined}>
+              <Menu
+                {...bounds}
+                opened={menu.opened}
+                onChange={menu.onOpenedChange}
+                position="bottom-end"
+                width={menuWidth}
+              >
+                <PopupTooltip label="Actions">
+                  <Menu.Target>
+                    <ActionIcon
+                      className={`${tileClasses.control} ${tileClasses.more} ${classes.more}`}
+                      aria-label={`Actions for ${title}`}
+                      variant="default"
+                      size={28}
+                    >
+                      <icons.more size={16} />
+                    </ActionIcon>
+                  </Menu.Target>
+                </PopupTooltip>
+                <Menu.Dropdown>
+                  {menu.opened && <ActionMenuItems groups={menu.groups} />}
+                </Menu.Dropdown>
+              </Menu>
+            </div>
+          )}
         </div>
       }
     />

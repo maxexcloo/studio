@@ -4,6 +4,7 @@ import { type MediaFilter, queries } from "studio-web";
 
 import { ViewMenu } from "../../ui/ViewMenu";
 import { useAccount } from "../auth/AccountGate";
+import { useWaitingComparisons } from "../compare/waiting";
 import type { GalleryChoice, Kind, ShownChoice } from "./galleryState";
 import { useSavedViews } from "./SavedViews";
 import type { GalleryRouteView } from "./viewerLink";
@@ -62,7 +63,10 @@ export function useGalleryViews({
   const counts = useCounts(choice.kind, wanted);
   const saved = useSavedViews(choice, chipLabels);
   const collections = useQuery(queries.collections()).data ?? [];
-  const compare = Boolean(useAccount().data?.enabledPlugins?.includes("compare"));
+  const plugins = useAccount().data?.enabledPlugins;
+  // Comparisons holds the Compare plugin's and Dream's.
+  const comparing = Boolean(plugins?.includes("compare") || plugins?.includes("dream"));
+  const waiting = useWaitingComparisons();
   const { transient } = choice;
   const value: GalleryView =
     route && route !== "chats"
@@ -89,7 +93,15 @@ export function useGalleryViews({
           { value: "trash", label: "Trash", count: counts.trash },
         ],
         [
-          ...(compare ? [{ value: "comparisons" as const, label: "Comparisons" }] : []),
+          ...(comparing
+            ? [
+                {
+                  value: "comparisons" as const,
+                  label: "Comparisons",
+                  ...(waiting && { count: waiting }),
+                },
+              ]
+            : []),
           { value: "review", label: "Review", disabled: selecting, count: counts.review },
           { value: "sets", label: "Sets" },
         ],

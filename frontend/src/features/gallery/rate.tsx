@@ -12,8 +12,12 @@ import { bulkMedia } from "./bulk";
 export type Rating = "dislike" | "like";
 
 /** A brief Undo beside the gallery once something is disliked. */
-export function showDisliked(
-  count: number,
+export const showDisliked = (count: number, undo: () => void, owner?: HTMLElement | null) =>
+  showUndo(count === 1 ? "Disliked" : `${count} disliked`, undo, owner);
+
+/** A brief banner saying what just happened, with Undo. */
+export function showUndo(
+  message: string,
   undo: () => void,
   owner = document.activeElement?.closest<HTMLElement>('[role="dialog"]'),
 ) {
@@ -25,7 +29,7 @@ export function showDisliked(
     withCloseButton: false,
     message: (
       <Group gap="xs" wrap="nowrap">
-        <Text size="sm">{count === 1 ? "Disliked" : `${count} disliked`}</Text>
+        <Text size="sm">{message}</Text>
         <Button
           size="compact-sm"
           variant="subtle"

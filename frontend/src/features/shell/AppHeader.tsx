@@ -12,6 +12,7 @@ import { useId, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { dreamQueries, queries } from "studio-web";
 
+import { plural } from "../../../shared/plural";
 import { useAppearance } from "../../ui/Appearance";
 import { AppearanceMenu } from "../../ui/AppearanceMenu";
 import { icons } from "../../ui/icons";
@@ -19,6 +20,7 @@ import { scrollToTop } from "../../ui/scrollTop";
 import { StudioLogo } from "../../ui/StudioLogo";
 import { usePhone } from "../../ui/usePhone";
 import { usePlugin } from "../auth/AccountGate";
+import { useWaitingComparisons } from "../compare/waiting";
 import { type Transient, homeFilter } from "../gallery/galleryState";
 import { useGallerySort } from "../gallery/useGalleryChoice";
 import { galleryKind, galleryRouteView, galleryViewPath } from "../gallery/viewerLink";
@@ -46,14 +48,15 @@ function ModeSwitcher({ mode }: { mode: string }) {
   const [selected, setSelected] = useState<HTMLElement | null>(null);
   const chat = usePlugin("chat");
   const dream = usePlugin("dream");
-  // Dream's results waiting for a verdict, counted on its tab; Dream's card events keep it current.
+  // Dream's feed results waiting for a verdict, counted on its tab; Dream's card events keep it current.
   const unseen =
     useQuery({
       ...dreamQueries.count(),
       enabled: dream,
       select: (count) => count.image.ready + count.video.ready,
     }).data || 0;
-  const unseenId = useId();
+  const comparisons = useWaitingComparisons();
+  const countId = useId();
   const client = useQueryClient();
   const [sort] = useGallerySort();
   // A mode starts loading as the pointer or focus reaches its tab: Dream's deck, or the gallery
@@ -77,7 +80,10 @@ function ModeSwitcher({ mode }: { mode: string }) {
         .map((item) => {
           const kind = galleryKind(item.to);
           const active = mode.startsWith(item.to) || (comparing && kind === "image");
-          const count = item.to === "/dream" ? unseen : 0;
+          // Images holds Comparisons, where Dream's comparisons wait.
+          const count = item.to === "/dream" ? unseen : kind === "image" ? comparisons : 0;
+          const countLabel =
+            item.to === "/dream" ? `${count} Unseen` : `${plural(count, "Comparison")} Waiting`;
           // The Sets view lists sets, not the gallery's media.
           const warm = active || (kind && browsingSets) ? undefined : () => prefetch(kind);
           return (
@@ -95,9 +101,11 @@ function ModeSwitcher({ mode }: { mode: string }) {
                 offset={4}
                 zIndex={2}
               >
-                {count > 0 && <VisuallyHidden id={unseenId}>{count} Unseen</VisuallyHidden>}
+                {count > 0 && (
+                  <VisuallyHidden id={`${countId}${item.to}`}>{countLabel}</VisuallyHidden>
+                )}
                 <Button
-                  aria-describedby={count ? unseenId : undefined}
+                  aria-describedby={count ? `${countId}${item.to}` : undefined}
                   component={Link}
                   to={kind && browsingSets ? galleryViewPath(kind, "sets") : item.to}
                   replace={Boolean(kind && browsingSets && active)}

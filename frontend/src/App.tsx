@@ -28,6 +28,9 @@ const [LibraryPage] = lazyLoaded(() =>
 const [ComparePage] = lazyLoaded(() =>
   import("./features/compare/ComparePage").then((module) => module.ComparePage),
 );
+const [DreamComparisonPage] = lazyLoaded(() =>
+  import("./features/compare/DreamComparisonPage").then((module) => module.DreamComparisonPage),
+);
 const [DreamPage] = lazyLoaded(() =>
   import("./features/dream/DreamPage").then((module) => module.DreamPage),
 );
@@ -90,7 +93,8 @@ function Workspace() {
   );
   if (mode.startsWith("/dream") && !dream) return <Navigate to="/images" replace />;
   if (mode.startsWith("/chat") && !chat) return <Navigate to="/images" replace />;
-  if (mode.startsWith("/compare") && !compare) return <Navigate to="/images" replace />;
+  if (mode.startsWith("/compare/dream/") ? !dream : mode.startsWith("/compare") && !compare)
+    return <Navigate to="/images" replace />;
   return (
     <AppShell
       // The installed app draws under the status bar, so the header grows by its inset.
@@ -123,6 +127,14 @@ function Workspace() {
               element={
                 <Suspense fallback={<LoadingState fill label="Loading Comparison" />}>
                   <ComparePage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/compare/dream/:id"
+              element={
+                <Suspense fallback={<LoadingState fill label="Loading Comparison" />}>
+                  <DreamComparisonPage />
                 </Suspense>
               }
             />
