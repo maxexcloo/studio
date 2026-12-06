@@ -63,6 +63,8 @@ export type Draft = {
   preset: { id: string; name: string } | null;
   /** The result this run makes a version of (POST /api/jobs `parentId`). */
   parentId?: number;
+  /** What the run does to that result (POST /api/jobs `action`), such as edit or animate. */
+  action?: string;
   /**
    * The mask painted over reference `id` as a PNG data URL, white where an inpainting model
    * repaints. It applies while that picture is the first reference.

@@ -126,6 +126,7 @@ export function useEditAction(item: StoreMedia, context: ItemContext): Action {
       onClick: () =>
         context.stage(
           itemDraft(item, {
+            action: "edit",
             model: editor!.id,
             ...(editor!.id !== item.model && { settings: {}, loras: [] }),
             references: [{ id: item.id, role: "reference" }],

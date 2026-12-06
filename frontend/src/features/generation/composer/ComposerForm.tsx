@@ -35,7 +35,7 @@ function useClear() {
       const before = getDraft();
       const after = {
         ...emptyDraft(before.kind),
-        ...(before.parentId && { parentId: before.parentId }),
+        ...(before.parentId && { parentId: before.parentId, action: before.action }),
       };
       setDraft(after);
       setCleared({ after: getDraft(), before });

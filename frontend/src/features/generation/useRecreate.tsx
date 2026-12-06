@@ -15,6 +15,7 @@ function recipeDraft(kind: Kind, { prompt, negative }: Recipe): Draft {
   return {
     ...draft,
     parentId: undefined,
+    action: undefined,
     prompt,
     settings: negative ? { ...settings, negative_prompt: negative } : settings,
   };

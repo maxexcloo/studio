@@ -62,7 +62,10 @@ export function useRecreateWithAI(item: StoreMedia, context: ItemContext): Actio
       if (written.negative) request.negative_prompt = written.negative;
       if (written.size) request.size = written.size;
       context.stage(
-        runDraft("image", written.model, written.prompt ?? "", request, { parentId: item.id }),
+        runDraft("image", written.model, written.prompt ?? "", request, {
+          action: "recreate",
+          parentId: item.id,
+        }),
       );
     },
   });
