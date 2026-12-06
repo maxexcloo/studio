@@ -74,3 +74,16 @@ test("Count queues several images from one prompt", async ({ page }) => {
   await composer.getByRole("button", { name: "Generate Images", exact: true }).click();
   await expect(tile(page, prompt)).toHaveCount(2);
 });
+
+test("A model's card limits its references and sizes @shared", async ({ page }) => {
+  await page.goto("/images");
+  const composer = await expandComposer(page);
+  await composer.getByRole("combobox", { name: "Model", exact: true }).click();
+  // The fake Radiance's inpainting model takes two references and makes at most 256 × 256.
+  const inpaint = page.getByRole("option", { name: /^Fixture Inpaint/ });
+  await expect(inpaint).toContainText("2 References · Edit · Inpaint · 256 px");
+  await inpaint.click();
+  await composer.getByRole("button", { name: "Aspect", exact: true }).click();
+  const presets = page.getByRole("group", { name: "Aspect Presets" });
+  await expect(presets.getByRole("button", { name: /^1:1/ })).toBeDisabled();
+});
