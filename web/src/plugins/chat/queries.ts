@@ -27,6 +27,7 @@ export const chatKeys = {
   models: ["plugin", "chat", "models"],
   nextSteps: (id: number, mode: string) => ["plugin", "chat", "next-steps", id, mode],
   recreation: (id: number, model: string) => ["plugin", "chat", "recreation", id, model],
+  tools: ["plugin", "chat", "tools"],
 } as const;
 
 export const chatQueries = {
@@ -69,5 +70,12 @@ export const chatQueries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/plugins/chat/models", { signal }),
       queryKey: chatKeys.models,
+    }),
+  /** The tools chat offers, by name, with their titles. */
+  tools: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/plugins/chat/tools", { signal }),
+      queryKey: chatKeys.tools,
+      staleTime: Infinity,
     }),
 };

@@ -569,7 +569,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: Record<string, RadianceToolDefinition> | null;
+    response: Record<string, ChatListedTool> | null;
     transport: "json";
   };
   "GET /api/plugins/civitai/bookmarks": {
@@ -2363,6 +2363,8 @@ export type ChatEditResult = { "jobs": Array<StoreJob> | null; "prompt": string;
 
 export type ChatInspection = { "issue"?: string; "reason"?: string; "status": string; };
 
+export type ChatListedTool = { "description": string; "name": string; "parameters": JSONValue; "title": string; };
+
 export type ChatLoraPick = { "name": string; "reason": string; "strength": number; };
 
 export type ChatMessage = { "content"?: string; "id": number; "role": string; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; };
@@ -2584,8 +2586,6 @@ export type RadianceAdapterAction = { "action": string; "in_flight"?: number; "l
 export type RadianceChatCall = { "function": RadianceChatFunction; "id": string; "type": string; };
 
 export type RadianceChatFunction = { "arguments": string; "name": string; };
-
-export type RadianceToolDefinition = { "description": string; "name": string; "parameters": JSONValue; };
 
 export type RedditAsset = { "height"?: number; "kind": string; "url": string; "width"?: number; };
 
