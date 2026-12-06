@@ -19,7 +19,7 @@ import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { useListFilters } from "../../ui/useListFilters";
-import { familyLabel } from "../generation/composer/models";
+import { useFamilyLabel } from "../generation/composer/models";
 import { AddFileDialog, folders } from "./AddFileDialog";
 
 /** A file beside Radiance, or a download that hasn't become one: queued, running, failed or stopped. */
@@ -75,7 +75,7 @@ function rowsOf(listing: DownloaderListing): Row[] {
       size: file.size,
       when: file.modified,
       type: file.type && (typeLabels[file.type] ?? file.type),
-      family: file.family && familyLabel(file.family),
+      family: file.family,
     })),
   ];
 }
@@ -86,6 +86,8 @@ function rowsOf(listing: DownloaderListing): Row[] {
  */
 export function FilesSection({ heading }: { heading: ReactNode }) {
   const client = useQueryClient();
+  const familyLabel = useFamilyLabel();
+  const familyOf = (row: Row) => row.family && familyLabel(row.family);
   const listing = useQuery(libraryQueries.files());
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
@@ -115,7 +117,7 @@ export function FilesSection({ heading }: { heading: ReactNode }) {
   });
   const all = listing.data ? rowsOf(listing.data) : [];
   const { rows, toolbar } = useListFilters(all, {
-    Family: (row) => row.family,
+    Family: familyOf,
     Folder: (row) => folders[row.directory] ?? row.directory,
     Status: (row) => statusOf(row)[0].replace(/ \d+%$/, ""),
     Type: (row) => row.type,
@@ -164,8 +166,8 @@ export function FilesSection({ heading }: { heading: ReactNode }) {
             {
               key: "family",
               header: "Family",
-              sortValue: (row) => row.family,
-              cell: (row) => row.family,
+              sortValue: familyOf,
+              cell: familyOf,
             },
             {
               key: "name",

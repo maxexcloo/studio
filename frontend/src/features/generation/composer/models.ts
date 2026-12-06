@@ -19,11 +19,18 @@ export type Profile = {
   name: string;
   /** The model family LoRAs are filtered by, from the model's Library record. */
   family?: string;
+  /** The family as Studio names it ("Krea 2"). */
+  familyName?: string;
+  /** Takes LoRAs: its family names the adapters that fit. */
+  loras?: boolean;
+  /** The largest image it makes, as width × height, and the number each side divides by. */
+  maxPixels?: number;
+  sizeMultiple?: number;
   /** Runs on the cloud plugin (`cloud.image`, `cloud.video`): one result, no LoRAs or references. */
   cloud: boolean;
   /** Settings the Library record sets for this model; a request sends them unless changed. */
   defaults: Record<string, JSONValue>;
-  /** Pictures an image request may carry: an editing model takes up to four. */
+  /** Pictures an image request may carry: as many as its card says, else four for an editing model. */
   references: number;
   /** An editing model whose edits repaint only where a mask is painted. */
   inpaint: boolean;
@@ -128,7 +135,7 @@ export function useProfiles() {
     (records.data?.data ?? []).map((row) => [String(object(row.model).id), row] as const),
   );
   const local: Profile[] = (models.data?.data ?? []).flatMap(
-    ({ capabilities, card, family, id }) => {
+    ({ capabilities, card, family, familyName, id }) => {
       const raw = object(card);
       // Adapters (base:adapter cards) are LoRAs, not models.
       if (raw.parent || (capabilities.kind !== "image" && capabilities.kind !== "video")) return [];
@@ -143,7 +150,13 @@ export function useProfiles() {
           cloud: false,
           color,
           defaults: object(data.defaults),
-          ...((family || recordFamily) && { family: family || recordFamily }),
+          ...((family || recordFamily) && {
+            family: family || recordFamily,
+            familyName: familyName || spelt(family || recordFamily!),
+          }),
+          loras: Boolean(capabilities.loras),
+          maxPixels: capabilities.maxPixels,
+          sizeMultiple: capabilities.sizeMultiple,
           frames: video?.frames ?? { end: false, start: false },
           group,
           id,
@@ -152,7 +165,9 @@ export function useProfiles() {
           name: record?.name || modelName(id),
           // Studio's queue sends an editing model up to four pictures.
           references:
-            capabilities.kind === "image" && object(raw.capabilities).image_edit === true ? 4 : 0,
+            capabilities.kind !== "image"
+              ? 0
+              : capabilities.references || (object(raw.capabilities).image_edit === true ? 4 : 0),
           samplers: capabilities.samplers ?? [],
           status,
           videoReferences: video?.videoReferences ?? 0,
@@ -179,18 +194,16 @@ export const takesReferences = (profile: Profile | undefined) =>
     profile && (profile.references > 0 || profile.frames.start || profile.videoReferences > 0),
   );
 
-// Families' published names, which their identifiers can't spell.
-const familyNames: Record<string, string> = {
-  flux3: "FLUX.3 [klein]",
-  krea2: "Krea 2",
-  minimax_h3: "MiniMax H3",
-  moss_image: "MOSS-Image",
-  qwen_image: "Qwen-Image",
-  qwen_image_21: "Qwen-Image 2.1",
-  sdxl: "SDXL",
-  zimage: "Z-Image",
-};
+/** A family identifier spelt out ("qwen_image" reads "Qwen Image") where no model names it. */
+const spelt = (family: string) => modelName(family.replace(/_/g, " "));
 
-/** A family as people read it: a written name stays, an identifier ("qwen_image") is spelt out. */
-export const familyLabel = (family: string) =>
-  familyNames[family] ?? (/[A-Z ]/.test(family) ? family : modelName(family.replace(/_/g, " ")));
+/** Names a family as Radiance's models do ("krea2" reads "Krea 2"), else spells it out. */
+export function useFamilyLabel() {
+  const models = useQuery(queries.models()).data?.data;
+  const names = new Map(
+    (models ?? []).flatMap(({ family, familyName }) =>
+      family && familyName ? [[family, familyName] as const] : [],
+    ),
+  );
+  return (family: string) => names.get(family) ?? spelt(family);
+}

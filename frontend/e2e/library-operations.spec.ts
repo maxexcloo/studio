@@ -111,7 +111,7 @@ test("Files lists the downloader's files and deletes one after confirming @share
   let files = [
     {
       directory: "models",
-      family: "krea2",
+      family: "sdxl",
       modified: Date.now(),
       name,
       path: `/models/${name}`,
@@ -132,9 +132,9 @@ test("Files lists the downloader's files and deletes one after confirming @share
   const actions = page.getByRole("button", { name: `Actions for ${name}`, exact: true });
   await expect(actions).toBeVisible();
   await expect(page.getByText("2.5 MB", { exact: true })).toBeVisible();
-  // Its type and family read as Library › Models names them.
+  // Its family reads as the seeded model names it (sdxl reads SDXL).
   await expect(page.getByRole("cell", { name: "Image", exact: true })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "Krea 2", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "SDXL", exact: true })).toBeVisible();
   await actions.click();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await page

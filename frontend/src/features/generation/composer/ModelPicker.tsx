@@ -4,8 +4,9 @@ import { memo } from "react";
 import { plural } from "../../../../shared/plural";
 import { ChipOption, ChipSelect, type ChipSelectProps } from "../ChipSelect";
 import { useAccess } from "./access";
-import { type Profile, familyLabel, modelGroups, useCloudFallbacks, useCloudUsage } from "./models";
+import { type Profile, modelGroups, useCloudFallbacks, useCloudUsage } from "./models";
 import { selectModel, useComposerProfile } from "./profile";
+import { maxSize } from "./size";
 
 /** A shared name gains the part of the ID that differs, such as "· fp8". */
 export function modelLabel(profile: Profile, profiles: Profile[]) {
@@ -23,15 +24,17 @@ export function modelLabel(profile: Profile, profiles: Profile[]) {
   return `${profile.name} · ${own.slice(start, end).join("-")}`;
 }
 
-/** What sets a model apart: its family, steps, and the references, frames and sound it takes. */
+/** What sets a model apart: its family, steps, what it takes and the largest image it makes. */
 function abilities(profile: Profile, label: string) {
   const steps = Number(profile.defaults.num_inference_steps) || 0;
   return [
-    profile.family && familyLabel(profile.family),
+    profile.familyName,
     steps > 0 && !label.includes(`${steps} Steps`) && plural(steps, "Step"),
     profile.references > 0 && plural(profile.references, "Reference"),
     profile.references > 0 && "Edit",
     profile.inpaint && "Inpaint",
+    profile.loras && "LoRAs",
+    profile.maxPixels && maxSize(profile.maxPixels),
     profile.frames.end ? "Start & End Frames" : profile.frames.start && "Start Frame",
     profile.videoReferences > 0 && plural(profile.videoReferences, "Reference"),
     profile.audio && "Sound",

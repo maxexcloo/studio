@@ -15,7 +15,16 @@ import { ChosenMark } from "../../../ui/NameWithFlags";
 import { chipProps } from "../chip";
 import { setSettings, useDraft, valueOf } from "./draft";
 import { useComposerProfile } from "./profile";
-import { aspects, namedSize, parseSize, resolutions, sizeLabel, sizeOf } from "./size";
+import {
+  aspects,
+  fits,
+  limitSize,
+  namedSize,
+  parseSize,
+  resolutions,
+  sizeLabel,
+  sizeOf,
+} from "./size";
 
 /** The Aspect chip: an aspect at one of the output's resolutions, or a custom width and height. */
 export const SizePicker = memo(function SizePicker() {
@@ -23,7 +32,10 @@ export const SizePicker = memo(function SizePicker() {
   const kind = useDraft((draft) => draft.kind);
   const chosen = useDraft((draft) => draft.settings.size);
   const size = valueOf({ size: chosen }, profile, "size");
-  const named = namedSize(size, kind);
+  // Sizes follow the model's card: its side multiple, and only those within its largest image.
+  const multiple = profile?.sizeMultiple;
+  const maxPixels = profile?.maxPixels;
+  const named = namedSize(size, kind, multiple);
   const opening = named?.resolution ?? (size ? "custom" : resolutions[kind][0]!);
   const [tab, setTab] = useState(opening);
   const [opened, setOpened] = useState(false);
@@ -60,7 +72,7 @@ export const SizePicker = memo(function SizePicker() {
             setOpened(!opened);
           }}
         >
-          {sizeLabel(size, kind)}
+          {sizeLabel(size, kind, multiple)}
         </Button>
       }
     >
@@ -73,6 +85,7 @@ export const SizePicker = memo(function SizePicker() {
           data={[...resolutions[kind], "Custom"].map((label) => ({
             label,
             value: label === "Custom" ? "custom" : label,
+            disabled: label !== "Custom" && !fits(sizeOf("1:1", label, multiple), maxPixels),
           }))}
         />
         {tab === "custom" ? (
@@ -84,7 +97,7 @@ export const SizePicker = memo(function SizePicker() {
                 defaultValue={parsed?.[key] ?? ""}
                 min={64}
                 max={4096}
-                step={16}
+                step={multiple ?? 16}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") event.currentTarget.blur();
                 }}
@@ -92,7 +105,7 @@ export const SizePicker = memo(function SizePicker() {
                   const value = Number(event.currentTarget.value.replace(/\D/g, ""));
                   if (!value) return;
                   const next = { height: 1024, width: 1024, ...parsed, [key]: value };
-                  setSettings({ size: `${next.width}x${next.height}` });
+                  setSettings({ size: limitSize(next.width, next.height, multiple, maxPixels) });
                 }}
               />
             ))}
@@ -100,7 +113,7 @@ export const SizePicker = memo(function SizePicker() {
         ) : (
           <Stack gap={4} role="group" aria-label="Aspect Presets">
             {aspects.map((aspect) => {
-              const at = sizeOf(aspect, tab);
+              const at = sizeOf(aspect, tab, multiple);
               const selected = named?.aspect === aspect && named.resolution === tab;
               return (
                 <Button
@@ -110,6 +123,7 @@ export const SizePicker = memo(function SizePicker() {
                   variant="subtle"
                   color="gray"
                   aria-pressed={selected}
+                  disabled={!fits(at, maxPixels)}
                   rightSection={
                     <Group gap="xs" wrap="nowrap">
                       <Text component="span" size="xs" c="dimmed">
