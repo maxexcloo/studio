@@ -1,6 +1,7 @@
 package dream
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -100,18 +102,28 @@ func carried(params map[string]any) map[string]any {
 	return out
 }
 
-// axis is one setting a comparison can vary, with its sides and an optional third.
+// axis is one setting a comparison can vary, with its sides and an optional third. Subject names
+// what it asks about, so its verdicts can settle it.
 type axis struct {
-	name, question string
-	sides          []side
-	third          *side
-	wide           bool
-	weight         float64
+	name, question, subject string
+	sides                   []side
+	third                   *side
+	wide                    bool
+	weight                  float64
+}
+
+// learnt is what past comparisons and the Library tell the planner.
+type learnt struct {
+	scores   map[string]float64
+	subjects map[string]subjectRecord
+	onOff    onOff
 }
 
 // comparisonAxes lists what a comparison from this base can vary, within its project's limits:
 // the model, a LoRA (with or without it, or a mix of two), a LoRA's strength, steps and guidance.
-func comparisonAxes(b base, models []string, catalogue map[string][]string, p *project, scores map[string]float64) []axis {
+// A settled subject is left out, and the rest weigh by how often their comparisons showed a
+// preference.
+func comparisonAxes(b base, models []string, catalogue map[string][]string, p *project, k learnt) []axis {
 	params := carried(b.params)
 	same := func(label string, model string, change map[string]any) side {
 		out := map[string]any{}
@@ -131,10 +143,12 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 	if !slices.Contains(models, b.model) {
 		return nil
 	}
+	open := func(subject string) bool { return !k.subjects[subject].settled() }
 	var out []axis
-	others := slices.DeleteFunc(slices.Clone(models), func(m string) bool { return m == b.model })
+	others := slices.DeleteFunc(slices.Clone(models), func(m string) bool { return m == b.model || !open(modelSubject(b.model, m)) })
 	if len(others) > 0 {
-		x := axis{name: "model", question: "Which model?", sides: []side{same(b.model, b.model, nil), same(others[0], others[0], nil)}}
+		x := axis{name: "model", question: "Which model?", subject: modelSubject(b.model, others[0]),
+			sides: []side{same(b.model, b.model, nil), same(others[0], others[0], nil)}}
 		if len(others) > 1 {
 			third := same(others[1], others[1], nil)
 			x.third = &third
@@ -151,10 +165,12 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 			trials = append(trials, lora{Name: name, Weight: 1})
 		}
 	}
-	// The least-tried LoRAs go first, so comparisons cover the catalogue.
-	slices.SortStableFunc(trials, func(x, y lora) int {
-		return cmpFloat(math.Abs(scores["lora:"+x.Name]), math.Abs(scores["lora:"+y.Name]))
-	})
+	// LoRAs whose comparisons showed a preference without settling it go first; untried ones count
+	// as showing one, so comparisons cover the catalogue.
+	rank := func(l lora) float64 {
+		return k.subjects["lora:"+l.Name].priority() / (1 + math.Abs(k.scores["lora:"+l.Name]))
+	}
+	slices.SortStableFunc(trials, func(x, y lora) int { return cmpFloat(rank(y), rank(x)) })
 	// mix is the stack without some LoRAs and with others added or restrengthened.
 	mix := func(remove []string, add ...lora) []lora {
 		out := slices.DeleteFunc(slices.Clone(stack), func(l lora) bool { return slices.Contains(remove, l.Name) })
@@ -164,22 +180,26 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 		}
 		return out
 	}
-	if len(trials) > 0 {
-		first := trials[0]
-		x := axis{name: "lora", question: "Which LoRA?", sides: []side{
+	toggled := slices.DeleteFunc(slices.Clone(trials), func(l lora) bool { return !open("lora:" + l.Name) })
+	if len(toggled) > 0 {
+		first := toggled[0]
+		x := axis{name: "lora", question: "Which LoRA?", subject: "lora:" + first.Name, sides: []side{
 			same("With "+first.Name, b.model, map[string]any{"loras": mix(nil, first)}),
 			same("Without "+first.Name, b.model, map[string]any{"loras": mix([]string{first.Name})}),
 		}}
-		if len(trials) > 1 && rand.IntN(3) != 2 {
-			second := trials[1]
+		// An on/off LoRA is only ever compared with and without it.
+		if len(toggled) > 1 && !k.onOff.has(first.Name) && !k.onOff.has(toggled[1].Name) && rand.IntN(3) != 2 {
+			second := toggled[1]
 			third := same("With "+second.Name, b.model, map[string]any{"loras": mix([]string{first.Name}, second)})
-			x = axis{name: "lora", question: "Which LoRA mix?", wide: true, third: &third, sides: []side{
+			x = axis{name: "lora", question: "Which LoRA mix?", subject: x.subject, wide: true, third: &third, sides: []side{
 				same("With "+first.Name, b.model, map[string]any{"loras": mix([]string{second.Name}, first)}),
 				same(first.Name+" + "+second.Name, b.model, map[string]any{"loras": mix(nil, first, second)}),
 			}}
 		}
 		out = append(out, x)
-		target := first
+	}
+	if i := slices.IndexFunc(trials, func(l lora) bool { return !k.onOff.has(l.Name) && open("strength:"+l.Name) }); i >= 0 {
+		target := trials[i]
 		var changed []float64
 		for _, strength := range strengthLadder {
 			if strength != target.Weight {
@@ -193,9 +213,9 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 		}
 		third := at(changed[1])
 		// A strength already compared weighs less, keeping at least a quarter.
-		share := 1 / math.Max(1, math.Min(4, math.Abs(scores["lora:"+target.Name])+1))
-		out = append(out, axis{name: "strength", question: "Which LoRA strength?", wide: true, weight: axisWeights["strength"] * share,
-			sides: []side{at(target.Weight), at(changed[0])}, third: &third})
+		share := 1 / math.Max(1, math.Min(4, math.Abs(k.scores["lora:"+target.Name])+1))
+		out = append(out, axis{name: "strength", question: "Which LoRA strength?", subject: "strength:" + target.Name, wide: true,
+			weight: axisWeights["strength"] * share, sides: []side{at(target.Weight), at(changed[0])}, third: &third})
 	}
 	steps, ok := number(params["num_inference_steps"])
 	if ok && steps > 0 {
@@ -203,7 +223,7 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 		if steps <= 12 {
 			next, other = steps*2, math.Round(steps/2)
 		}
-		x := axis{name: "steps", question: "Which steps?"}
+		x := axis{name: "steps", question: "Which steps?", subject: "steps:" + b.model}
 		for _, n := range []float64{steps, next, other} {
 			n = clampRange(n, c.Ranges["steps"])
 			if n >= 2 && n <= 60 && !slices.ContainsFunc(x.sides, func(s side) bool { return s.Params["num_inference_steps"] == n }) {
@@ -219,7 +239,7 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 		if cfg >= 4 {
 			next, other = round(cfg-2), round(cfg+2)
 		}
-		x := axis{name: "cfg", question: "Which guidance?"}
+		x := axis{name: "cfg", question: "Which guidance?", subject: "cfg:" + b.model}
 		for _, g := range []float64{cfg, next, other} {
 			g = clampRange(g, c.Ranges["cfg"])
 			if g > 1 && !slices.ContainsFunc(x.sides, func(s side) bool { return s.Params["guidance_scale"] == g }) {
@@ -228,7 +248,19 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 		}
 		out = append(out, splitThird(x))
 	}
-	return slices.DeleteFunc(out, func(x axis) bool { return len(x.sides) < 2 })
+	out = slices.DeleteFunc(out, func(x axis) bool { return len(x.sides) < 2 || !open(x.subject) })
+	for i := range out {
+		x := &out[i]
+		x.weight = cmp.Or(x.weight, axisWeights[x.name]) * k.subjects[x.subject].priority()
+	}
+	return out
+}
+
+// modelSubject names a comparison of two models, whichever was the base.
+func modelSubject(a, b string) string {
+	pair := []string{a, b}
+	slices.Sort(pair)
+	return "model:" + strings.Join(pair, "|")
 }
 
 // splitThird moves a third side into an axis' optional third.
@@ -269,20 +301,14 @@ func drawAxis(axes []axis, p personal, available int) (axis, []side) {
 			offered = triples
 		}
 	}
-	weight := func(x axis) float64 {
-		if x.weight > 0 {
-			return x.weight
-		}
-		return axisWeights[x.name]
-	}
 	var total float64
 	for _, x := range offered {
-		total += weight(x)
+		total += x.weight
 	}
 	roll := rand.Float64() * total
 	picked := offered[len(offered)-1]
 	for _, x := range offered {
-		if roll -= weight(x); roll < 0 {
+		if roll -= x.weight; roll < 0 {
 			picked = x
 			break
 		}
@@ -489,4 +515,113 @@ func pickModel(models []string, scores map[string]float64) string {
 		}
 	}
 	return models[len(models)-1]
+}
+
+// settleAfter is how many of a subject's latest comparisons, ending without a preference one after
+// another, settle it: Dream stops comparing it while they are within halfLife.
+const settleAfter = 3
+
+// subjectRecord is how a subject's comparisons ended within halfLife, newest first: true where
+// the sides were judged differently.
+type subjectRecord []bool
+
+func (r subjectRecord) settled() bool {
+	return len(r) >= settleAfter && !slices.Contains(r[:settleAfter], true)
+}
+
+// priority is the share of a subject's comparisons that showed a preference, counting one more
+// that did, so an untried subject has the most.
+func (r subjectRecord) priority() float64 {
+	shown := 1
+	for _, preferred := range r {
+		if preferred {
+			shown++
+		}
+	}
+	return float64(shown) / float64(len(r)+1)
+}
+
+// subjectRecords reads how the account's recent comparisons of each subject ended. Accept All,
+// Love, Pass All and a tie judge every side alike, as does a comparison Dream skipped as too
+// similar; judging one side differently shows a preference.
+func subjectRecords(ctx context.Context, tx *sql.Tx, account int64) (map[string]subjectRecord, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT c.inputs->>'subject',(SELECT count(DISTINCT m.choice) FROM dream_members m WHERE m.card_id=c.id)>1
+		FROM dream_cards c WHERE c.account_id=? AND c.source='comparison' AND c.status='decided' AND c.decided_at>=? AND c.inputs->>'subject'!=''
+		ORDER BY c.decided_at DESC,c.id DESC`, account, time.Now().Add(-halfLife).UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]subjectRecord{}
+	for rows.Next() {
+		var subject string
+		var preferred bool
+		if err := rows.Scan(&subject, &preferred); err != nil {
+			return nil, err
+		}
+		out[subject] = append(out[subject], preferred)
+	}
+	return out, rows.Err()
+}
+
+// onOff holds the Library's LoRAs and whether each is compared only with and without it.
+type onOff map[string]bool
+
+// has reports whether a LoRA is compared only on or off: as its Library record's Compare As On/Off
+// says, or else when it reads as an enhancer.
+func (o onOff) has(name string) bool {
+	if set, ok := o[name]; ok {
+		return set
+	}
+	return enhancer(name)
+}
+
+// enhancerWords mark a LoRA that subtly improves every image, such as realism, detail, quality,
+// skin and lighting LoRAs, where only whether it is used makes a visible difference.
+var enhancerWords = []string{"detail", "detailed", "detailer", "details", "enhance", "enhancer", "lighting", "photorealism",
+	"photorealistic", "quality", "realism", "realistic", "skin"}
+
+func enhancer(texts ...string) bool {
+	for _, text := range texts {
+		words := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) })
+		if slices.ContainsFunc(words, func(w string) bool { return slices.Contains(enhancerWords, w) }) {
+			return true
+		}
+	}
+	return false
+}
+
+// readOnOff classifies the Library's LoRA records by their name, tags (their own and Civitai's)
+// and triggers, unless the record's compareOnOff decides.
+func readOnOff(ctx context.Context, tx *sql.Tx) (onOff, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id,name,data FROM library_items WHERE owner_id=0 AND kind='loras'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := onOff{}
+	for rows.Next() {
+		var id, name string
+		var raw []byte
+		if err := rows.Scan(&id, &name, &raw); err != nil {
+			return nil, err
+		}
+		var data struct {
+			CompareOnOff *bool    `json:"compareOnOff"`
+			Tags         []string `json:"tags"`
+			Triggers     []string `json:"triggers"`
+			Civitai      struct {
+				Tags []string `json:"tags"`
+			} `json:"civitai"`
+		}
+		if err := json.Unmarshal(raw, &data); err != nil {
+			return nil, err
+		}
+		if data.CompareOnOff != nil {
+			out[id] = *data.CompareOnOff
+		} else {
+			out[id] = enhancer(slices.Concat([]string{id, name}, data.Tags, data.Triggers, data.Civitai.Tags)...)
+		}
+	}
+	return out, rows.Err()
 }
