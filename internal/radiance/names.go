@@ -23,6 +23,7 @@ func ModelName(id string) string {
 var familyNames = map[string]string{
 	"flux3":         "FLUX.3 [klein]",
 	"krea2":         "Krea 2",
+	"ltx":           "LTX",
 	"minimax_h3":    "MiniMax H3",
 	"moss_image":    "MOSS-Image",
 	"qwen_image":    "Qwen-Image",

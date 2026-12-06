@@ -132,6 +132,15 @@ func TestColdModelsKeepTheirKindAndFamily(t *testing.T) {
 	if got := kinds(); got != want {
 		t.Fatalf("cold models: %s", got)
 	}
+	// A video model of a family takes LoRAs only once the Library has LoRAs for that family.
+	request(t, f, "PUT", "/api/plugins/library/items/models/library-video", `{"name":"Library Video","data":{"kind":"video","family":"ltx"},"version":1}`, nil, 200).Body.Close()
+	if got := kinds(); !strings.Contains(got, "library-video video 0 false false ltx LTX") {
+		t.Fatalf("a video family without LoRAs: %s", got)
+	}
+	request(t, f, "PUT", "/api/plugins/library/items/loras/grain", `{"name":"Grain","data":{"family":"ltx"}}`, nil, 201).Body.Close()
+	if got := kinds(); !strings.Contains(got, "library-video video 0 false true ltx LTX") {
+		t.Fatalf("a video family with LoRAs: %s", got)
+	}
 }
 
 func TestLoRAsCarryTheirCatalogueFamily(t *testing.T) {
