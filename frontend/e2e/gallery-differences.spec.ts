@@ -24,3 +24,20 @@ test("Related neighbours name what sets each apart under its tile", async ({ pag
     picture!.y + picture!.height - 1,
   );
 });
+
+test("LoRA runs over two prompts that interleave are each named", async ({ page, request }) => {
+  const word = `interleaved${randomUUID().slice(0, 8)}`;
+  const prompts = [`A pale stone jug ${word}`, `A dark stone jug ${word}`];
+  // Each LoRA setting runs both prompts, so the gallery lists the prompts alternately.
+  for (const loras of [[], [{ name: "realistic-snapshot", strength: 0.8 }]])
+    for (const [index, prompt] of prompts.entries())
+      await generate(request, { prompt, seed: index + 1, ...(loras.length && { loras }) });
+  await page.goto(`/images?q=${word}`);
+  const lines = page.locator('[data-gallery-view] button[data-media-id^="m"] + p');
+  await expect(lines).toHaveText([
+    "Realistic Snapshot 0.8",
+    "Realistic Snapshot 0.8",
+    "No LoRA",
+    "No LoRA",
+  ]);
+});

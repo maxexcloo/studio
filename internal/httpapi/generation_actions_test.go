@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/media"
@@ -23,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/compare"
 	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -355,33 +357,135 @@ func TestNextStepsUseAResidentChatModelAndAreSaved(t *testing.T) {
 	}
 }
 
-func TestNextStepsWriteWithACloudAssistantModel(t *testing.T) {
-	fakeFFmpeg(t)
+// cloudNextSteps is a Studio whose assistant model is answered by gateway, and Radiance's chat
+// models; ask asks for an image's next steps in a mode and returns its edit and motion labels.
+func cloudNextSteps(t *testing.T, gateway http.HandlerFunc) (ask func(mode string, status int) (steps, motion []string), local func() []string) {
+	t.Helper()
 	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
 	fake := radiancefake.New()
-	local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var mu sync.Mutex
+	var asked []string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/chat/completions" {
-			t.Error("next steps asked Radiance, not the cloud assistant model")
+			var body struct{ Model string }
+			data, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(data, &body)
+			mu.Lock()
+			asked = append(asked, body.Model)
+			mu.Unlock()
+			r.Body = io.NopCloser(bytes.NewReader(data))
 		}
 		fake.ServeHTTP(w, r)
 	}))
-	t.Cleanup(local.Close)
-	var asked []string
-	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body struct{ Model string }
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		asked = append(asked, r.Method+" "+r.URL.Path+" "+r.Header.Get("Authorization")+" "+body.Model)
-		fmt.Fprint(w, `{"choices":[{"message":{"content":"{\"steps\":[{\"label\":\"Add Rain\",\"request\":\"Add light rain.\"}]}"}}]}`)
-	}))
-	t.Cleanup(gateway.Close)
-	f := pluginStudio(t, local.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
+	t.Cleanup(upstream.Close)
+	cloudServer := httptest.NewServer(gateway)
+	t.Cleanup(cloudServer.Close)
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
 		"chat": {Enabled: true},
 		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 1,
-			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
-	}, func(s *plugin.Services) { s.AssistantModel = "cloud/fixture-text" })
-	item := generated(t, f, "a lantern-lit crossing")
-	steps := readJSON[struct{ Steps []struct{ Label string } }](t, request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/next-steps/%d", item.ID), "", nil, 200))
-	if len(steps.Steps) != 1 || !slices.Equal(asked, []string{"POST /v1/chat/completions Bearer fixture cloud/fixture-text"}) {
-		t.Fatalf("next steps %+v asked the gateway %v, want the cloud model once", steps, asked)
+			"chat": map[string]any{"url": cloudServer.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
+	}, func(s *plugin.Services) {
+		s.Assistant.Model, s.Assistant.Fallback = "cloud/fixture-text", "fixture-large"
+	})
+	item := generated(t, f, `fixture:reply {"steps":[{"label":"Add Fog","request":"Add morning fog."}]}`)
+	labels := func(items []struct{ Label string }) []string {
+		var out []string
+		for _, item := range items {
+			out = append(out, item.Label)
+		}
+		return out
+	}
+	ask = func(mode string, status int) ([]string, []string) {
+		body := fmt.Sprintf(`{"action":"next-steps","model":%q,"mediaId":%d,"mode":%q}`, radiancefake.ChatModel, item.ID, mode)
+		draft := readJSON[struct{ Steps, Motion []struct{ Label string } }](t, request(t, f, "POST", "/api/plugins/chat/assistant", body, nil, status))
+		return labels(draft.Steps), labels(draft.Motion)
+	}
+	return ask, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(asked)
+	}
+}
+
+// Next steps ask a cloud assistant model for a few short ideas per menu, one menu per call, surface
+// its configuration errors, and while it is out write with a resident Radiance chat model without
+// asking it again.
+func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testing.T) {
+	fakeFFmpeg(t)
+	var mu sync.Mutex
+	type asked struct {
+		model, menu string
+		tokens      int
+	}
+	var calls []asked
+	statuses := []int{200, 200, 200, 400, 503}
+	ask, local := cloudNextSteps(t, func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Model     string
+			MaxTokens int `json:"max_tokens"`
+			Messages  []struct{ Content string }
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		menu := "steps"
+		if strings.Contains(body.Messages[0].Content, `"motion"`) {
+			menu = "motion"
+		}
+		if menu == "steps" && strings.Contains(body.Messages[0].Content, "up to ten") {
+			t.Error("the steps instruction asks for more than four ideas")
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		calls = append(calls, asked{body.Model, menu, body.MaxTokens})
+		w.WriteHeader(statuses[len(calls)-1])
+		var ideas []string
+		for i := range 6 {
+			ideas = append(ideas, fmt.Sprintf(`{"label":"Idea %d","request":"Change %d."}`, i, i))
+		}
+		reply, _ := json.Marshal("{\"" + menu + "\":[" + strings.Join(ideas, ",") + "]}")
+		fmt.Fprintf(w, `{"choices":[{"message":{"content":%s}}]}`, reply)
+	})
+	four := []string{"Idea 0", "Idea 1", "Idea 2", "Idea 3"}
+	if steps, motion := ask("edit", 200); !slices.Equal(steps, four) || motion != nil {
+		t.Fatalf("edit next steps %v, motion %v, want four steps", steps, motion)
+	}
+	if steps, motion := ask("", 200); !slices.Equal(steps, four) || !slices.Equal(motion, four) {
+		t.Fatalf("next steps %v, motion %v, want four of each", steps, motion)
+	}
+	mu.Lock()
+	menus := []string{}
+	for _, call := range calls {
+		if call.model != "cloud/fixture-text" || call.tokens < 1 || call.tokens > 1000 {
+			t.Errorf("asked the gateway %+v, want the cloud model with a short reply", call)
+		}
+		menus = append(menus, call.menu)
+	}
+	mu.Unlock()
+	if slices.Sort(menus[1:]); !slices.Equal(menus, []string{"steps", "motion", "steps"}) {
+		t.Fatalf("asked the gateway for %v, want one menu per call", menus)
+	}
+	ask("edit", 500)
+	for range 2 {
+		if steps, _ := ask("edit", 200); !slices.Equal(steps, []string{"Add Fog"}) {
+			t.Fatalf("next steps while the cloud model is out: %v", steps)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(calls) != 5 || !slices.Equal(local(), []string{radiancefake.ChatModel, radiancefake.ChatModel}) {
+		t.Fatalf("asked the gateway %d times and Radiance %v, want 5 and the resident model twice", len(calls), local())
+	}
+}
+
+// A cloud assistant model slower than CloudWait counts as out.
+func TestNextStepsFallBackWhenTheCloudModelIsSlow(t *testing.T) {
+	fakeFFmpeg(t)
+	wait := radiance.CloudWait
+	radiance.CloudWait = 50 * time.Millisecond
+	t.Cleanup(func() { radiance.CloudWait = wait })
+	release := make(chan struct{})
+	ask, local := cloudNextSteps(t, func(http.ResponseWriter, *http.Request) { <-release })
+	t.Cleanup(func() { close(release) })
+	if steps, _ := ask("edit", 200); !slices.Equal(steps, []string{"Add Fog"}) || !slices.Equal(local(), []string{radiancefake.ChatModel}) {
+		t.Fatalf("next steps %v from Radiance %v, want the resident model's", steps, local())
 	}
 }

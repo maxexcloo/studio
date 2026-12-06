@@ -83,7 +83,7 @@ export function DreamDeck({
   const [top, next] = coming;
   if (top && top.key !== current) setCurrent(top.key);
   const deck = useDeckView(top, root, busy);
-  const { side, picked, liked, bare, details } = deck;
+  const { side, picked, liked, bare, details, held } = deck;
   const shown = top?.members[side];
   const decide = (card: DeckCard, decided: boolean) =>
     setDecided((previous) => {
@@ -145,7 +145,7 @@ export function DreamDeck({
   }
   /** Flies the top card out its way, then sends the judgement, which Undo can take back. */
   async function act(action: Judgement["action"], reason?: PassReason) {
-    if (!top || busy.current) return;
+    if (!top || busy.current || held) return;
     busy.current = true;
     try {
       await fly.current?.(
@@ -248,6 +248,7 @@ export function DreamDeck({
                   verdict="like"
                   label={names.like}
                   description={descriptions.like}
+                  disabled={held}
                   onClick={() => void act("like")}
                 />
               </ActionBarSurface>
@@ -272,6 +273,7 @@ export function DreamDeck({
             names={names}
             descriptions={descriptions}
             act={(verdict, reason) => void act(verdict, reason)}
+            held={held}
             undo={undo}
             canUndo={history.length > 0 || liked.length > 0}
             takesReason={passTakesReason(top) && !liked.length}

@@ -50,6 +50,10 @@ radiance:
 # the Cloud plugin's chat gateway. Unset, or while its Radiance model isn't resident, any resident
 # Radiance chat model writes them.
 # assistant-model: cloud/text-model
+# While a cloud assistant model is out (a timeout, rate limit or server error), resident Radiance
+# chat models write for five minutes before Studio tries it again. Next steps a person asks for
+# load this Radiance chat model when none is resident, optional; outlines always wait instead.
+# assistant-fallback-model: text-chat
 
 # Background AI work (gallery captions and embeddings, Taste vectors and Dream reviews) yields to
 # people: one request at a time, only while nothing waits for its model on Radiance, backing off

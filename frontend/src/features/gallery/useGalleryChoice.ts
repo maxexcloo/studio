@@ -20,6 +20,8 @@ export const useGallerySort = () => useRemembered<Sort>("gallery-sort", "newest"
 
 /** Review starts on items not yet viewed, as legacy did. */
 const reviewFilters: GalleryFilters = { ...emptyFilters, viewed: "unviewed" };
+export const useReviewFilters = () =>
+  useRemembered<GalleryFilters>("gallery-review-filters", reviewFilters);
 
 /**
  * The gallery's choices: filters, order and Uploads are remembered per account, Review's filters
@@ -34,7 +36,7 @@ export function useGalleryChoice() {
   const transient = (location.state ?? {}) as Transient;
   const review = galleryRouteView(location.pathname) === "review";
   const galleryFilters = useRemembered<GalleryFilters>("gallery-filters", emptyFilters);
-  const reviewChoices = useRemembered<GalleryFilters>("gallery-review-filters", reviewFilters);
+  const reviewChoices = useReviewFilters();
   const [filters, setFilters] = review ? reviewChoices : galleryFilters;
   const gallerySort = useGallerySort();
   const reviewSort = useRemembered<Sort>("gallery-review-sort", "newest");

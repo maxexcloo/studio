@@ -96,6 +96,24 @@ test("Select Items deletes a selection to Trash", async ({ page, request }) => {
   await expect(tile(page, second)).toBeHidden();
 });
 
+test("The viewer counts every matching item, not only those loaded @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A counted shell");
+  await generate(request, { prompt, n: 3 });
+  // Pages of two, so the gallery has loaded fewer items than match.
+  await page.route(/\/api\/media\?/, (route) => {
+    const url = new URL(route.request().url());
+    url.searchParams.set("limit", "2");
+    return route.continue({ url: url.toString() });
+  });
+  await page.goto("/images");
+  await page.getByRole("textbox", { name: "Search Gallery", exact: true }).fill(prompt);
+  await tile(page, prompt).first().click();
+  await expect(viewer(page).getByText("1 / 3", { exact: true })).toBeVisible();
+});
+
 test("New results at the top of the gallery land in view", async ({ page, request }) => {
   const prompt = unique("An arriving kite");
   await page.goto("/images");
