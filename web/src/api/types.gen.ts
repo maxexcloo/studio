@@ -2511,11 +2511,11 @@ export type LegacySyncResult = { "error"?: string; "finishedAt": number; "outcom
 
 export type LegacySyncStatus = { "last"?: LegacySyncResult; "running": boolean; "startedAt"?: number; };
 
-export type LibraryEntry = { "data": JSONValue; "description": string; "id": string; "kind": string; "name": string; "uncensored": boolean; "version": number; };
+export type LibraryEntry = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "name": string; "uncensored": boolean; "version": number; };
 
-export type LibraryEntryInput = { "data": JSONValue; "description": string; "id": string; "kind": string; "name": string; "uncensored": boolean; "version": number; };
+export type LibraryEntryInput = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean | null; "kind": string; "name": string; "uncensored": boolean; "version": number; };
 
-export type LibraryEntryVersion = { "data": JSONValue; "description": string; "id": string; "kind": string; "name": string; "savedAt": number; "uncensored": boolean; "version": number; };
+export type LibraryEntryVersion = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "name": string; "savedAt": number; "uncensored": boolean; "version": number; };
 
 export type LibraryLoraRating = { "name": string; "rating": string | null; };
 

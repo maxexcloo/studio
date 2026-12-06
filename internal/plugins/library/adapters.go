@@ -1,11 +1,15 @@
 package library
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -130,4 +134,69 @@ func (l library) previewAdapter(w http.ResponseWriter, r *http.Request, a store.
 	if respond(w, err) {
 		plugin.JSON(w, 202, job)
 	}
+}
+
+// withInstalled marks which LoRA records have their file in Radiance's lora-dir and adds the
+// files without a record as unsaved entries (version 0), keeping the page in ID order. Radiance's
+// own list loads the model it names, so the downloader's listing of the folder stands in for it.
+func (l library) withInstalled(ctx context.Context, items []Entry, query, after string) ([]Entry, error) {
+	if l.Downloader == nil {
+		return items, nil
+	}
+	listing, err := l.Downloader.List(ctx)
+	if err != nil {
+		slog.Warn("Studio could not list the installed LoRAs", "error", err)
+		return items, nil
+	}
+	installed := map[string]bool{}
+	for _, file := range listing.Files {
+		if file.Directory == "loras" {
+			installed[strings.TrimSuffix(file.Name, ".safetensors")] = true
+		}
+	}
+	for n := range items {
+		found := installed[items[n].ID]
+		items[n].Installed = &found
+	}
+	// A file whose record the page leaves out (another page, the search, uncensored) stays out.
+	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT id FROM library_items WHERE owner_id=0 AND kind='loras'")
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			delete(installed, id)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	for id := range installed {
+		name := adapterName(id)
+		if id > after && (query == "" || strings.Contains(strings.ToLower(name+" "+id), strings.ToLower(query))) {
+			items = append(items, Entry{Kind: "loras", ID: id, Name: name, Data: json.RawMessage("{}"), Installed: new(true)})
+		}
+	}
+	slices.SortFunc(items, func(a, b Entry) int { return strings.Compare(a.ID, b.ID) })
+	return items, nil
+}
+
+// adapterName reads an adapter's file name as words, "canon_krea2" as "Canon KREA2", as the app
+// names a model the Library has no record of.
+func adapterName(id string) string {
+	words := strings.FieldsFunc(id, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune("-_/:", r) })
+	for n, word := range words {
+		if len(word) <= 5 && strings.ContainsFunc(word, unicode.IsDigit) && strings.ContainsFunc(word, unicode.IsLetter) {
+			words[n] = strings.ToUpper(word)
+		} else {
+			words[n] = strings.ToUpper(word[:1]) + word[1:]
+		}
+	}
+	return strings.Join(words, " ")
 }

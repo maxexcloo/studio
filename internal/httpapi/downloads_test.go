@@ -121,3 +121,37 @@ func TestModelFileDownloads(t *testing.T) {
 	request(t, f, "DELETE", "/api/plugins/library/files/loras/fixture.safetensors", "", nil, 403).Body.Close()
 	request(t, f, "POST", "/api/plugins/civitai/model-versions/38/install", "", nil, 403).Body.Close()
 }
+
+func TestLibraryListsInstalledLoras(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	loras := t.TempDir()
+	for _, name := range []string{"canon_krea2.safetensors", "styled.safetensors"} {
+		if err := os.WriteFile(filepath.Join(loras, name), []byte("weights"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sidecar, err := downloader.New(ctx, downloader.Config{Key: "fixture-key", MaxBytes: 1 << 20,
+		Directories: map[string]string{"loras": loras, "models": t.TempDir()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := httptest.NewServer(sidecar.Handler())
+	t.Cleanup(func() { cancel(); sidecar.Wait(); api.Close() })
+	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"library": library.Plugin{}},
+		map[string]config.Plugin{"library": {Enabled: true}}, func(s *plugin.Services) {
+			s.Downloader = downloader.NewClient(api.URL, "fixture-key")
+		})
+	for id, name := range map[string]string{"styled": "Styled Look", "absent": "Absent"} {
+		request(t, f, "PUT", "/api/plugins/library/items/loras/"+id, `{"name":"`+name+`","description":"About it","data":{}}`, nil, 201).Body.Close()
+	}
+
+	list := readJSON[struct{ Items []library.Entry }](t, request(t, f, "GET", "/api/plugins/library/items/loras", "", nil, 200))
+	got := []string{}
+	for _, e := range list.Items {
+		got = append(got, fmt.Sprintf("%s=%s v%d installed:%v", e.ID, e.Name, e.Version, e.Installed != nil && *e.Installed))
+	}
+	want := []string{"absent=Absent v1 installed:false", "canon_krea2=Canon KREA2 v0 installed:true", "styled=Styled Look v1 installed:true"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("listed %v, want %v", got, want)
+	}
+}

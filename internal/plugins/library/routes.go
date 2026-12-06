@@ -28,9 +28,15 @@ func (l library) list(w http.ResponseWriter, r *http.Request, a store.Account) {
 		}
 		limit = n
 	}
-	items, err := entries(r.Context(), l.Store, owner, kind, r.URL.Query().Get("q"), r.URL.Query().Get("after"), a, limit+1)
+	query, after := r.URL.Query().Get("q"), r.URL.Query().Get("after")
+	items, err := entries(r.Context(), l.Store, owner, kind, query, after, a, limit+1)
 	if !respond(w, err) {
 		return
+	}
+	if kind == "loras" {
+		if items, err = l.withInstalled(r.Context(), items, query, after); !respond(w, err) {
+			return
+		}
 	}
 	cursor := ""
 	if len(items) > limit {
