@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -158,6 +159,10 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 	if err != nil {
 		return card{}, err
 	}
+	families, err := s.families(ctx)
+	if err != nil {
+		return card{}, err
+	}
 	var c card
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		current, err := s.readState(ctx, tx, a)
@@ -168,7 +173,8 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			return errConflict
 		}
 		b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
-			models: models, available: available, prompts: prompts, catalogue: catalogue, shapes: shapes, steering: steering}
+			models: models, available: available, prompts: prompts, catalogue: catalogue, shapes: shapes, steering: steering,
+			learnt: learnt{families: families}}
 		if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
 			Scan(&b.count, &b.kindCount); err != nil {
 			return err
@@ -179,10 +185,8 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		if b.learnt.subjects, err = subjectRecords(ctx, tx, a.ID); err != nil {
 			return err
 		}
-		if s.Enabled("library") {
-			if b.learnt.onOff, err = readOnOff(ctx, tx); err != nil {
-				return err
-			}
+		if b.learnt.loras, err = s.readLoRAs(ctx, tx); err != nil {
+			return err
 		}
 		// More Like This, series and remasters take their turns before the mix, as legacy's did, while
 		// the feed has room. A mix category with no room is skipped.
@@ -703,8 +707,16 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	}
 	var p *project
 	var scores map[string]float64
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+	var loras library.LoRAs
+	families, err := s.families(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
+		if loras, err = s.readLoRAs(ctx, tx); err != nil {
+			return err
+		}
 		if scores, err = axisScores(ctx, tx, a.ID); err != nil || c.ProjectID == nil {
 			return err
 		}
@@ -775,6 +787,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if learnt && c.Kind == "image" {
 			prefer(params, memberModel, scores, catalogue[memberModel], rand.Float64())
 		}
+		fitLoRAs(params, loras, prompt, families[memberModel])
 		params["prompt"], params["seed"] = prompt, memberSeed
 		if c.Kind == "video" && seconds > 0 {
 			params["seconds"] = strconv.Itoa(seconds)
