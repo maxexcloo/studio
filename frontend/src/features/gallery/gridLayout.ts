@@ -6,6 +6,8 @@ export interface Placeable {
   width: number;
   height: number;
   day: string;
+  /** What sets it apart from its neighbours, on a line under its tile. */
+  line?: string;
 }
 
 export interface GridSection {
@@ -27,10 +29,13 @@ export interface GridLayout {
 // A day heading's height, and the space above each day after the first.
 export const headingHeight = 36;
 const sectionSpace = 12;
+// The line under a tile, and the narrowest tile that shows it.
+export const lineHeight = 20;
+export const lineMinWidth = 150;
 
 /**
- * A masonry of `columns` lanes: each tile joins the shortest lane. Entries with a day start below
- * the previous day's longest lane, under its heading.
+ * A masonry of `columns` lanes: each tile joins the shortest lane, with room under it for its line.
+ * Entries with a day start below the previous day's longest lane, under its heading.
  */
 export function layOut(
   entries: Placeable[],
@@ -50,7 +55,7 @@ export function layOut(
     const lane = lanes.indexOf(Math.min(...lanes));
     const height = (cell * (entry.height || 1024)) / (entry.width || 1024);
     layout.tiles.push({ top: lanes[lane], left: lane * (cell + gap), height });
-    lanes[lane] += height + gap;
+    lanes[lane] += height + gap + (entry.line && cell >= lineMinWidth ? lineHeight : 0);
     layout.tallest = Math.max(layout.tallest, height);
   }
   layout.height = layout.tiles.length ? Math.max(...lanes) - gap : 0;

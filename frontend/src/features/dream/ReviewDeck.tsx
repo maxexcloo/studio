@@ -11,6 +11,17 @@ import classes from "./DreamPage.module.css";
 /** Cards under the top one that load ahead; fewer left loads the next page. */
 const ahead = 6;
 
+/**
+ * The listing's items, keeping in place those that have left it since being dealt: showing a card
+ * marks it viewed, which drops it from an Unviewed review before its verdict.
+ */
+function keepDealt(dealt: StoreMedia[], items: StoreMedia[]) {
+  const current = new Map(items.map((item) => [item.id, item]));
+  const kept = dealt.map((item) => current.get(item.id) ?? item);
+  const known = new Set(dealt.map((item) => item.id));
+  return [...kept, ...items.filter((item) => !known.has(item.id))];
+}
+
 type Pages = {
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
@@ -37,12 +48,15 @@ export function ReviewDeck({
   const [decided, setDecided] = useState<Set<string>>(() => new Set());
   const [history, setHistory] = useState<Judgement[]>([]);
   const [upscaleShown] = useUpscaleShown();
+  const [dealt, setDealt] = useState({ items, scope, kept: items });
+  if (dealt.items !== items)
+    setDealt({ items, scope, kept: dealt.scope === scope ? keepDealt(dealt.kept, items) : items });
   const cards = useMemo(
     () =>
-      items
+      dealt.kept
         .map((item) => libraryDeckCard(item, upscaleShown))
         .filter((card) => !decided.has(card.key)),
-    [items, decided, upscaleShown],
+    [dealt.kept, decided, upscaleShown],
   );
   const { fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } = pages;
   useEffect(() => {

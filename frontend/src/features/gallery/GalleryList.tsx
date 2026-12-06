@@ -18,6 +18,7 @@ import { LoadingState } from "../../ui/LoadingState";
 import { SelectToggle } from "../../ui/SelectToggle";
 import { usePhone } from "../../ui/usePhone";
 import { chipProps, iconChipProps } from "../generation/chip";
+import { useDifferences } from "./differences";
 import { FilterPanel } from "./FilterPanel";
 import { GalleryImport, droppedFiles, useGalleryUpload } from "./GalleryImport";
 import { GalleryReview } from "./GalleryReview";
@@ -70,6 +71,7 @@ export function GalleryList({
   const { transient } = choice;
   const { entries, list, timeline } = listing;
   const { older, newer } = list;
+  const shown = useDifferences(entries);
   const selection = useGallerySelection(entries, listing.scope, listing.loadAll);
   useEffect(() => onSelecting(selection.selecting), [selection.selecting]);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -174,7 +176,7 @@ export function GalleryList({
           view={view}
           query={gallery.query}
           onQueryChange={gallery.setQuery}
-          sort={transient.similar || route === "review" ? undefined : choice.sort}
+          sort={transient.similar ? undefined : choice.sort}
           onSortChange={(sort) => {
             gallery.setSort(sort);
             gallery.setTransient({ similar: undefined, until: undefined });
@@ -193,15 +195,16 @@ export function GalleryList({
               />
             </FacetsOpen>
           }
+          review={route === "review"}
           actions={
             <>
-              {!route && !transient.trash && <GalleryImport upload={upload} />}
+              {!transient.trash && <GalleryImport upload={upload} />}
               <SelectToggle
                 chip
                 {...(phone ? iconChipProps : chipProps)}
                 ref={selectButton}
                 selecting={selection.selecting}
-                disabled={route === "review" || (!entries.length && !selection.selecting)}
+                disabled={!entries.length && !selection.selecting}
                 onClick={selection.selecting ? doneSelecting : selection.start}
               />
             </>
@@ -253,7 +256,7 @@ export function GalleryList({
           )}
           {newer && <MorePages above listing={newer} results={listing.scope} paused={viewer} />}
           <MediaGrid
-            entries={entries}
+            entries={shown}
             results={listing.scope}
             leading={entries[0]?.key}
             focusKey={focusKey}
