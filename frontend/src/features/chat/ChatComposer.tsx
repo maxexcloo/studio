@@ -6,11 +6,9 @@ import { TextBox, TextToolsBar } from "../../ui/TextBox";
 import { useKeyboard, useTypingIn } from "../../ui/useKeyboard";
 import { usePhone, useTouch } from "../../ui/usePhone";
 import { ChipOption, ChipSelect } from "../generation/ChipSelect";
-import { textModelName } from "../generation/TextModelSelect";
+import { modelTitle } from "../generation/TextModelSelect";
 
 import classes from "./Chat.module.css";
-
-const modelName = (id: string) => (id.includes("/") ? textModelName(id) : id);
 
 /**
  * The message box, its model and Send. Enter sends and Shift+Enter starts a line where there is a
@@ -87,9 +85,9 @@ export function ChatComposer({
         <Group gap="xs" wrap="nowrap" justify="space-between">
           <ChipSelect
             name="Model"
-            label={model ? modelName(model) : "No Model"}
+            label={model ? modelTitle(model) : "No Model"}
             disabled={modelLocked || models.length === 0}
-            data={models.map((id) => ({ value: id, label: modelName(id) }))}
+            data={models.map((id) => ({ value: id, label: modelTitle(id) }))}
             value={model ?? null}
             renderOption={({ option, checked }) => (
               <ChipOption label={option.label} checked={checked} />
