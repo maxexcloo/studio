@@ -53,8 +53,8 @@ func TestImportLegacyFixture(t *testing.T) {
 	want := `Dry run: 2 accounts, 1 groups, 2 media, 2 skipped, 1 verdicts, 1 saved views, 1 share links, 1 lineage links, 3 history records
 Gallery rows: 4 (0 unfinished)
 Mismatches: 2
-- invalid gallery record: 1
-- media file missing: 1
+- invalid gallery record: 1 (invalid)
+- media file missing: 1 (missing)
 Info:
 - account has no matching group: 1
 - account requires OIDC linking: 1`

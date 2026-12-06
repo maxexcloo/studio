@@ -25,24 +25,27 @@ import (
 )
 
 type Stats struct {
-	Accounts    int `json:"accounts"`
-	Groups      int `json:"groups"`
-	Media       int `json:"media"`
-	Skipped     int `json:"skipped"`
-	Verdicts    int `json:"verdicts"`
-	Views       int `json:"views"`
-	Shares      int `json:"shares"`
-	Lineage     int `json:"lineage"`
-	History     int `json:"history"`
-	Library     int `json:"library"`
-	GalleryRows int `json:"galleryRows"`
-	Unfinished  int `json:"unfinished"`
-	Removed     int `json:"removed"`
-	// ThumbnailFailures lists the gallery rows skipped because ffmpeg could not make their thumbnail.
-	ThumbnailFailures []string       `json:"thumbnailFailures,omitempty"`
-	Info              map[string]int `json:"info,omitempty"`
-	Mismatches        map[string]int `json:"mismatches,omitempty"`
+	Accounts    int            `json:"accounts"`
+	Groups      int            `json:"groups"`
+	Media       int            `json:"media"`
+	Skipped     int            `json:"skipped"`
+	Verdicts    int            `json:"verdicts"`
+	Views       int            `json:"views"`
+	Shares      int            `json:"shares"`
+	Lineage     int            `json:"lineage"`
+	History     int            `json:"history"`
+	Library     int            `json:"library"`
+	GalleryRows int            `json:"galleryRows"`
+	Unfinished  int            `json:"unfinished"`
+	Removed     int            `json:"removed"`
+	Info        map[string]int `json:"info,omitempty"`
+	Mismatches  map[string]int `json:"mismatches,omitempty"`
+	// MismatchKeys names the legacy records of each mismatch, up to maxKeys per reason.
+	MismatchKeys map[string][]string `json:"mismatchKeys,omitempty"`
 }
+
+// maxKeys bounds the legacy keys Stats lists for each mismatch reason.
+const maxKeys = 50
 
 func (s Stats) Report(w io.Writer, dry bool) {
 	label := "Import"
@@ -57,20 +60,21 @@ func (s Stats) Report(w io.Writer, dry bool) {
 	if s.Removed > 0 {
 		fmt.Fprintf(w, "Removed: %d records no longer in legacy\n", s.Removed)
 	}
-	if len(s.ThumbnailFailures) > 0 {
-		fmt.Fprintf(w, "Thumbnails failed: %s\n", strings.Join(s.ThumbnailFailures, ", "))
-	}
 	fmt.Fprintf(w, "Gallery rows: %d (%d unfinished)\nMismatches: %d\n", s.GalleryRows, s.Unfinished, s.MismatchCount())
-	reportCounts(w, s.Mismatches)
+	reportCounts(w, s.Mismatches, s.MismatchKeys)
 	if len(s.Info) > 0 {
 		fmt.Fprintln(w, "Info:")
-		reportCounts(w, s.Info)
+		reportCounts(w, s.Info, nil)
 	}
 }
 
-func reportCounts(w io.Writer, counts map[string]int) {
+func reportCounts(w io.Writer, counts map[string]int, keys map[string][]string) {
 	for _, reason := range slices.Sorted(maps.Keys(counts)) {
-		fmt.Fprintf(w, "- %s: %d\n", reason, counts[reason])
+		fmt.Fprintf(w, "- %s: %d", reason, counts[reason])
+		if len(keys[reason]) > 0 {
+			fmt.Fprintf(w, " (%s)", strings.Join(keys[reason], ", "))
+		}
+		fmt.Fprintln(w)
 	}
 }
 
@@ -100,8 +104,11 @@ type importer struct {
 	outputs     map[outputRef]int64
 	// deleted holds item and job references whose media Studio deleted, so lineage to them is expected.
 	deleted map[itemRef]bool
-	keys    map[itemRef]int64
-	known   map[string]store.LegacyMedia
+	// finished holds the item and job references of legacy's finished images and videos, which
+	// Studio should hold.
+	finished map[itemRef]bool
+	keys     map[itemRef]int64
+	known    map[string]store.LegacyMedia
 	// models maps legacy profile IDs to the Radiance models they ran.
 	models map[string]string
 	// hashes holds what Studio last applied of each other legacy row, and hashed what this pass applies.
@@ -206,7 +213,7 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 	}
 	i := importer{source: src, dry: o.db == nil, copy: o.copy, db: o.db, files: o.files, progress: o.progress,
 		owners: map[string]int64{}, items: map[itemRef]int64{}, jobs: map[itemRef]int64{}, outputs: map[outputRef]int64{},
-		keys: map[itemRef]int64{}, models: map[string]string{}, seen: []string{}, views: [][2]any{}, sets: map[setRef]string{}, links: []string{}, compared: []string{},
+		keys: map[itemRef]int64{}, finished: map[itemRef]bool{}, models: map[string]string{}, seen: []string{}, views: [][2]any{}, sets: map[setRef]string{}, links: []string{}, compared: []string{},
 		failed: o.failed, failures: map[string]string{}, synced: map[int64][]int64{}}
 	if o.failed != nil {
 		defer func() {
@@ -236,11 +243,11 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 	i.stats.Groups = len(accounts.Profiles)
 	for _, a := range accounts.Accounts {
 		if a.ID == "" {
-			i.mismatch("account missing its legacy ID")
+			i.mismatch("account missing its legacy ID", "")
 			continue
 		}
 		if _, exists := i.owners[a.ID]; exists {
-			i.mismatch("duplicate legacy account ID")
+			i.mismatch("duplicate legacy account ID", a.ID)
 		}
 		if a.OIDC.Subject == "" || a.OIDC.Issuer == "" {
 			i.note("account requires OIDC linking")
@@ -366,7 +373,7 @@ func (i *importer) gallery(ctx context.Context) error {
 				kind, _, _ := strings.Cut(field.Value, " ")
 				reason += ": " + field.Field + " is " + kind
 			}
-			i.skip(reason)
+			i.skip(reason, key)
 			continue
 		}
 		if err := i.addItem(ctx, key, value, item); err != nil {
@@ -402,16 +409,20 @@ func (i *importer) addItem(ctx context.Context, key, value string, item legacyIt
 		return nil
 	}
 	if !known {
-		i.skip("media owner missing from accounts")
+		i.skip("media owner missing from accounts", key)
 		return nil
 	}
 	if item.Type != "image" && item.Type != "video" {
-		i.skip("unsupported gallery media kind")
+		i.skip("unsupported gallery media kind", key)
 		return nil
+	}
+	i.finished[itemRef{item.OwnerID, first(item.ID, key)}] = true
+	if item.JobID != "" {
+		i.finished[itemRef{item.OwnerID, item.JobID}] = true
 	}
 	name, err := item.mediaName()
 	if err != nil {
-		i.skip("invalid media reference or file")
+		i.skip("invalid media reference or file", key)
 		return nil
 	}
 	if i.known[key].Deleted {
@@ -550,7 +561,7 @@ func (i *importer) add(ctx context.Context, p pendingItem) error {
 	}
 	ref := itemRef{item.OwnerID, first(item.ID, p.ref.Key)}
 	if _, exists := i.items[ref]; exists {
-		i.mismatch("duplicate legacy media ID")
+		i.mismatch("duplicate legacy media ID", p.ref.Key)
 	}
 	job := itemRef{item.OwnerID, item.JobID}
 	i.items[ref] = n
@@ -587,19 +598,19 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 		return old.ID, true, nil
 	}
 	if record.MIME == "" {
-		i.skip("unsupported media file extension")
+		i.skip("unsupported media file extension", ref.Key)
 		return 0, false, nil
 	}
 	file, err := i.source.media(p.name, i.copy)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		i.skip("media file missing")
+		i.skip("media file missing", ref.Key)
 		return 0, false, nil
 	case errors.Is(err, os.ErrPermission):
-		i.skip("media file inaccessible")
+		i.skip("media file inaccessible", ref.Key)
 		return 0, false, nil
 	case errors.Is(err, os.ErrInvalid):
-		i.skip("invalid media reference or file")
+		i.skip("invalid media reference or file", ref.Key)
 		return 0, false, nil
 	case err != nil:
 		return 0, false, err
@@ -610,7 +621,7 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 	if i.copy {
 		n, err := i.files.Import(ctx, ref, media.Input{Record: record, Body: file})
 		if errors.Is(err, media.ErrThumbnail) {
-			i.thumbnailFailed(ref)
+			i.thumbnailFailed(p)
 			return 0, false, nil
 		}
 		if err != nil {
@@ -621,7 +632,7 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 		return n, true, nil
 	}
 	if errors.Is(p.thumbnail, media.ErrThumbnail) {
-		i.thumbnailFailed(ref)
+		i.thumbnailFailed(p)
 		return 0, false, nil
 	}
 	if p.thumbnail != nil {
@@ -630,7 +641,7 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 	n, err := i.files.Reference(ctx, ref, record)
 	if errors.Is(err, media.ErrThumbnail) {
 		// The thumbnail went after it was made, or another row's failed; a later pass retries.
-		i.skip("media thumbnail failed")
+		i.skip("media thumbnail failed", ref.Key+" ("+p.name+")")
 		return 0, false, nil
 	}
 	if errors.Is(err, store.ErrLegacyDeleted) {
@@ -753,11 +764,16 @@ func (i *importer) model(id string) string {
 	return id
 }
 
-func (i *importer) mismatch(reason string) {
+// mismatch counts a legacy record Studio could not take as legacy has it, naming it by key
+// where it has one.
+func (i *importer) mismatch(reason, key string) {
 	if i.stats.Mismatches == nil {
-		i.stats.Mismatches = make(map[string]int)
+		i.stats.Mismatches, i.stats.MismatchKeys = map[string]int{}, map[string][]string{}
 	}
 	i.stats.Mismatches[reason]++
+	if key != "" && len(i.stats.MismatchKeys[reason]) < maxKeys {
+		i.stats.MismatchKeys[reason] = append(i.stats.MismatchKeys[reason], key)
+	}
 }
 
 func (i *importer) note(reason string) {
@@ -781,15 +797,14 @@ func (i *importer) skipDeleted(key string, item legacyItem) {
 }
 
 // thumbnailFailed skips a row whose thumbnail ffmpeg could not make until legacy changes it.
-func (i *importer) thumbnailFailed(ref store.LegacyRef) {
-	i.skip("media thumbnail failed")
-	i.failures[ref.Key] = ref.Hash
-	i.stats.ThumbnailFailures = append(i.stats.ThumbnailFailures, ref.Key)
+func (i *importer) thumbnailFailed(p pendingItem) {
+	i.skip("media thumbnail failed", p.ref.Key+" ("+p.name+")")
+	i.failures[p.ref.Key] = p.ref.Hash
 }
 
-func (i *importer) skip(reason string) {
+func (i *importer) skip(reason, key string) {
 	i.stats.Skipped++
-	i.mismatch(reason)
+	i.mismatch(reason, key)
 }
 
 func first(values ...string) string {
@@ -813,7 +828,7 @@ func (i *importer) finish(ctx context.Context) error {
 		} else if child != 0 && parent == 0 && (i.deleted[link.parent] || i.deleted[itemRef{link.child.owner, link.parentJob}]) {
 			i.note("media lineage to media deleted in Studio Next")
 		} else {
-			i.mismatch("unresolved media lineage")
+			i.mismatch("unresolved media lineage", link.child.item)
 		}
 	}
 	i.stats.Lineage = len(parents)

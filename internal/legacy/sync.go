@@ -3,8 +3,10 @@ package legacy
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -117,6 +119,9 @@ func (s *Syncer) run(ctx context.Context) {
 		}
 	default:
 		slog.Info("Synced legacy Studio", "media", stats.Media, "removed", stats.Removed, "mismatches", stats.MismatchCount())
+		for _, reason := range slices.Sorted(maps.Keys(stats.Mismatches)) {
+			slog.Warn("Legacy mismatch", "reason", reason, "count", stats.Mismatches[reason], "keys", stats.MismatchKeys[reason])
+		}
 		s.hub.Publish(0, "legacy.imported", nil)
 	}
 	s.mu.Lock()

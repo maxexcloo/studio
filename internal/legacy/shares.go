@@ -50,7 +50,7 @@ func (i *importer) shares(ctx context.Context) error {
 		i.links = append(i.links, id)
 		var link legacyLink
 		if err := json.Unmarshal([]byte(value), &link); err != nil {
-			i.mismatch("invalid result link")
+			i.mismatch("invalid result link", id)
 			continue
 		}
 		if link.All || link.Comparison != "" || link.Gallery != nil || link.Sheet != nil {

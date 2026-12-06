@@ -107,11 +107,11 @@ func (i *importer) historyEntries(source fs.FS) (map[string][]legacyVersion, err
 	versions := map[string][]legacyVersion{}
 	add := func(e library.Entry, at string) {
 		t, err := time.Parse(time.RFC3339Nano, at)
+		key := libraryKey(e.Owner, e.Kind, e.ID)
 		if err != nil {
-			i.mismatch("invalid legacy Library version")
+			i.mismatch("invalid legacy Library version", key)
 			return
 		}
-		key := libraryKey(e.Owner, e.Kind, e.ID)
 		list := versions[key]
 		if len(list) == 0 || !same(list[len(list)-1].entry, e) {
 			versions[key] = append(list, legacyVersion{e, t.UnixMilli()})
@@ -152,7 +152,7 @@ func (i *importer) historyEntries(source fs.FS) (map[string][]legacyVersion, err
 					}
 				}
 				if err != nil {
-					i.mismatch("invalid legacy Library version")
+					i.mismatch("invalid legacy Library version", path.Join("history", kind, dir.Name()))
 					continue
 				}
 				add(e, v.At)
@@ -169,13 +169,13 @@ func (i *importer) historyEntries(source fs.FS) (map[string][]legacyVersion, err
 			Styles []json.RawMessage
 		}
 		if json.Unmarshal(raw, &v) != nil {
-			i.mismatch("invalid legacy Library version")
+			i.mismatch("invalid legacy Library version", "history/prompt-styles")
 			continue
 		}
 		for n, style := range v.Styles {
 			e, err := collectionEntry("styles", n, style)
 			if err != nil {
-				i.mismatch("invalid legacy Library version")
+				i.mismatch("invalid legacy Library version", "history/prompt-styles")
 				continue
 			}
 			add(e, v.At)

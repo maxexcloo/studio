@@ -229,7 +229,7 @@ func TestSyncSafeguards(t *testing.T) {
 	h.file("media/broken.png", "broken")
 	// A cutover copied r0 before the sync began; one from before legacy rows were hashed has no hash.
 	stats, err := Run(t.Context(), h.from, h.to, false, io.Discard)
-	if err != nil || !slices.Equal(stats.ThumbnailFailures, []string{"broken"}) || stats.Media != 8 {
+	if err != nil || !slices.Equal(stats.MismatchKeys["media thumbnail failed"], []string{"broken (broken.png)"}) || stats.Media != 8 {
 		t.Fatalf("cutover with a failing thumbnail: %+v %v", stats, err)
 	}
 	if entries, err := os.ReadDir(filepath.Join(h.to, snapshots)); err != nil || len(entries) != 0 {
@@ -240,7 +240,7 @@ func TestSyncSafeguards(t *testing.T) {
 	runs := h.thumbnailRuns("broken")
 
 	first := h.sync()
-	if first.Stats.Media != 8 || !slices.Equal(first.Stats.ThumbnailFailures, []string{"broken"}) || h.thumbnailRuns("broken") != runs+1 {
+	if first.Stats.Media != 8 || !slices.Equal(first.Stats.MismatchKeys["media thumbnail failed"], []string{"broken (broken.png)"}) || h.thumbnailRuns("broken") != runs+1 {
 		t.Fatalf("first sync: %+v, %d broken thumbnails", first.Stats, h.thumbnailRuns("broken"))
 	}
 	if h.next(`SELECT path FROM media WHERE legacy_key='r0'`) != copied {
@@ -256,7 +256,7 @@ func TestSyncSafeguards(t *testing.T) {
 
 	// Unchanged, the broken row is skipped without ffmpeg; changed, it is tried again.
 	h.row("fresh", "a.png", "")
-	if second := h.sync(); !slices.Equal(second.Stats.ThumbnailFailures, []string{"broken"}) || h.thumbnailRuns("broken") != runs+1 {
+	if second := h.sync(); !slices.Equal(second.Stats.MismatchKeys["media thumbnail failed"], []string{"broken (broken.png)"}) || h.thumbnailRuns("broken") != runs+1 {
 		t.Fatalf("unchanged broken row: %+v, %d broken thumbnails", second.Stats, h.thumbnailRuns("broken"))
 	}
 	h.row("broken", "broken.png", "Retitled")
@@ -353,7 +353,7 @@ func TestSyncResumesAfterShutdown(t *testing.T) {
 			t.Fatalf("resumed sync remade the thumbnail of recorded row b%03d", n)
 		}
 	}
-	if resumed.Stats.Media != 158 || resumed.Stats.Removed != 1 || len(resumed.Stats.ThumbnailFailures) != 0 || h.syncer.fingerprint == synced {
+	if resumed.Stats.Media != 158 || resumed.Stats.Removed != 1 || resumed.Stats.Mismatches["media thumbnail failed"] != 0 || h.syncer.fingerprint == synced {
 		t.Fatalf("resumed sync: %+v", resumed.Stats)
 	}
 	if got := h.next(`SELECT count(*)||' '||count(DISTINCT legacy_key) FROM media WHERE legacy_key LIKE 'b%'`) + " " + h.next(`SELECT count(*) FROM media WHERE legacy_key='gone'`); got != "150 150 0" {
@@ -580,11 +580,24 @@ func TestSyncImportsComparisons(t *testing.T) {
 	h.item("g2", `"jobId":"j2","index":0`)
 	h.item("g3a", `"jobId":"j3","index":0`)
 	h.item("g3b", `"jobId":"j3","index":1`)
+	h.item("failed", `"jobId":"j4","status":"failed"`)
+	h.legacy(`INSERT INTO studio_gallery VALUES ('lost','{"id":"lost","ownerId":"owner","jobId":"j5","type":"image","status":"done",
+		"url":"/comfy/view?type=media&filename=lost.png"}')`)
+	// c3's variants were deleted or failed in legacy, which hides it; c4's second is a finished
+	// result Studio lacks.
 	h.legacy(fmt.Sprintf(`INSERT INTO studio_documents VALUES ('comparisons','[
 		{"id":"c1","ownerId":"owner","createdAt":"2026-11-01T00:00:00Z","title":"Compare","seed":"","jobIds":["j1","j2"],"labels":["Krea","Flux"],"vote":"j2"},
-		{"id":"c2","ownerId":"owner","title":"Red Fox","seed":"1","jobIds":["j1","j3"],"itemIds":["g1","g3b"],"vote":null}]'),
+		{"id":"c2","ownerId":"owner","title":"Red Fox","seed":"1","jobIds":["j1","j3"],"itemIds":["g1","g3b"],"vote":null},
+		{"id":"c3","ownerId":"owner","seed":"","jobIds":["j0","j4"],"vote":null},
+		{"id":"c4","ownerId":"owner","seed":"","jobIds":["j1","j5"],"vote":null}]'),
 		('comparison-ratings:%x','{"c2":"liked"}')`, sha256.Sum256([]byte("owner"))))
-	h.sync()
+	stats := h.sync().Stats
+	mismatches := map[string][]string{"comparison without two imported variants": {"c4"}, "media file missing": {"lost"},
+		"unresolved comparison variant": {"c4: job j5, item "}}
+	if !reflect.DeepEqual(stats.MismatchKeys, mismatches) || stats.MismatchCount() != 3 || stats.Info["comparison variant gone from legacy"] != 2 ||
+		stats.Info["comparison with no variant left"] != 1 {
+		t.Fatalf("comparison mismatches: %+v", stats)
+	}
 	comparisons := `SELECT group_concat(c.legacy_key||' '||c.title||' '||c.rating||' '||coalesce(w.legacy_key,'-')||' '||
 		(SELECT group_concat(v.label||':'||m.legacy_key) FROM comparison_variants v JOIN media m ON m.id=v.media_id WHERE v.comparison_id=c.id),
 		' | ') FROM (SELECT * FROM comparisons ORDER BY legacy_key) c LEFT JOIN media w ON w.id=c.winner_id`

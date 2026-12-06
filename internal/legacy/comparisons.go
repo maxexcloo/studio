@@ -48,7 +48,7 @@ func (i *importer) comparisons(ctx context.Context) error {
 		i.compared = append(i.compared, c.ID)
 		account, ok := i.owners[c.OwnerID]
 		if !ok {
-			i.mismatch("comparison owner missing from accounts")
+			i.mismatch("comparison owner missing from accounts", c.ID)
 			continue
 		}
 		imported := compare.Imported{Key: c.ID, Account: account, Rating: "neutral"}
@@ -64,19 +64,33 @@ func (i *importer) comparisons(ctx context.Context) error {
 		case "disliked":
 			imported.Rating = "dislike"
 		}
+		// Legacy lists a comparison while one of its variants has a result, so a variant legacy
+		// deleted, or whose job failed or never finished, is gone rather than missing.
+		var listed int
 		for n, job := range c.JobIDs {
 			item := ""
 			if n < len(c.ItemIDs) {
 				item = c.ItemIDs[n]
 			}
-			id := i.items[itemRef{c.OwnerID, item}]
+			ref := itemRef{c.OwnerID, item}
+			id := i.items[ref]
 			if item == "" {
-				id = cmp.Or(i.outputs[outputRef{itemRef{c.OwnerID, job}, 0}], i.jobs[itemRef{c.OwnerID, job}])
+				ref = itemRef{c.OwnerID, job}
+				id = cmp.Or(i.outputs[outputRef{ref, 0}], i.jobs[ref])
 			}
 			if id == 0 {
-				i.mismatch("unresolved comparison variant")
+				switch {
+				case i.deleted[ref]:
+					i.note("comparison variant deleted in Studio Next")
+				case !i.finished[ref]:
+					i.note("comparison variant gone from legacy")
+				default:
+					listed++
+					i.mismatch("unresolved comparison variant", c.ID+": job "+job+", item "+item)
+				}
 				continue
 			}
+			listed++
 			label := ""
 			if n < len(c.Labels) {
 				label = c.Labels[n]
@@ -86,8 +100,13 @@ func (i *importer) comparisons(ctx context.Context) error {
 				imported.WinnerID = &id
 			}
 		}
+		if listed == 0 {
+			i.note("comparison with no variant left")
+			continue
+		}
+		// Studio compares at least two media.
 		if len(imported.MediaIDs) < 2 {
-			i.mismatch("comparison without two imported variants")
+			i.mismatch("comparison without two imported variants", c.ID)
 			continue
 		}
 		if !i.dry && i.changed("comparison", c.ID, rowHash(imported)) {
@@ -117,7 +136,7 @@ func (i *importer) comparisonRatings(ctx context.Context) (map[string]map[string
 		owner, ok := owners[strings.TrimPrefix(name, "comparison-ratings:")]
 		var ratings map[string]string
 		if !ok || json.Unmarshal([]byte(value), &ratings) != nil {
-			i.mismatch("invalid comparison ratings")
+			i.mismatch("invalid comparison ratings", name)
 			continue
 		}
 		out[owner] = ratings
