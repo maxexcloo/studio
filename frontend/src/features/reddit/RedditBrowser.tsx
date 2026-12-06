@@ -122,7 +122,6 @@ function Browser({
       ) : (
         <RedditPost post={post} errors={postActions.errors} onPage={follow} />
       )}
-      {postActions.confirm}
     </BrowserFrame>
   );
 }

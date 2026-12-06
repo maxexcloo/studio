@@ -95,3 +95,16 @@ test("Import From URL saves a Reddit post's media", async ({ page }) => {
   await chooseView(page, "Gallery");
   await expect(tile(page, "A heron at dawn").first()).toBeVisible();
 });
+
+test("Recreate with AI imports a single-image post and opens the composer with a written prompt @shared", async ({
+  page,
+}) => {
+  await page.goto(`/images?${new URLSearchParams({ reddit: "/" })}`);
+  await browser(page).getByRole("button", { name: "A heron at dawn" }).click();
+  await browser(page).getByRole("button", { name: "Recreate with AI", exact: true }).click();
+  // The fake Radiance reads the imported image and writes a fixed prompt for it.
+  await expect(browser(page)).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
+    "A small synthetic landscape with a bright foreground, soft daylight",
+  );
+});

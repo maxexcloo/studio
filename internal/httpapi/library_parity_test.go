@@ -131,15 +131,14 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 }
 
 func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {
+	fakeFFmpeg(t)
 	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-token")
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		post := `{"data":{"children":[{"data":{"id":"po12","title":"Gum Tree","author":"fixture","subreddit":"AustralianPlants","url_overridden_by_dest":"http://` + r.Host + `/gum.png"}}],"after":"t3_next"}}`
 		query := r.URL.Query()
 		switch r.URL.Path {
 		case "/v1/models":
-			io.WriteString(w, `{"data":[{"id":"image-fixture","capabilities":{"image_generation":true}},{"id":"vision-fixture","capabilities":{"chat":true,"vision":true}}]}`)
-		case "/v1/chat/completions":
-			chatReply(w, "A gum tree at sunrise.")
+			io.WriteString(w, `{"data":[{"id":"image-fixture","capabilities":{"image_generation":true}}]}`)
 		case "/civitai/images":
 			if query.Get("imageId") == "" && (query.Get("sort") != "Newest" || query.Get("type") != "video" || query.Get("withMeta") != "true") {
 				http.Error(w, "missing media filters", 400)
@@ -171,7 +170,7 @@ func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {
 		map[string]config.Plugin{
 			"library": {Enabled: true},
 			"civitai": {Enabled: true, Settings: map[string]any{"url": provider.URL + "/civitai", "api-token-env": "STUDIO_TEST_CIVITAI"}},
-			"reddit":  {Enabled: true, Settings: map[string]any{"url": provider.URL, "vision-model": "vision-fixture"}},
+			"reddit":  {Enabled: true, Settings: map[string]any{"url": provider.URL}},
 		})
 	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
 	c := "/api/plugins/civitai"
@@ -203,9 +202,10 @@ func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {
 		t.Fatalf("unexpected Reddit search result: %+v", posts)
 	}
 	request(t, f, "GET", r+"/resolve?url=https%3A%2F%2Fredd.it%2Fpo12", "", nil, 200).Body.Close()
-	result := readJSON[struct{ Prompt string }](t, request(t, f, "POST", r+"/posts/po12/recreate", "", nil, 200))
-	if result.Prompt != "A gum tree at sunrise." {
-		t.Fatalf("caption was not returned: %+v", result)
+	// Recreate with AI imports the post's image without a prompt, titled as the post.
+	imported := readJSON[store.Media](t, request(t, f, "POST", r+"/posts/po12/import", `{"index":0}`, nil, 201))
+	if imported.Prompt != "" || imported.Title != "Gum Tree" || imported.Kind != "image" {
+		t.Fatalf("unexpected Reddit import: %+v", imported)
 	}
 	request(t, f, "PUT", r+"/bookmarks/post/po12?list=Plants", "", nil, 204).Body.Close()
 	plants := readJSON[struct{ Items []struct{ ID string } }](t, request(t, f, "GET", r+"/bookmarks?list=Plants", "", nil, 200))
