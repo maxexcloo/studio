@@ -1,33 +1,11 @@
 import { Group, Stack, Text } from "@mantine/core";
-import { type UseQueryResult, queryOptions, useQuery } from "@tanstack/react-query";
+import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { Circle } from "lucide-react";
 import { queries } from "studio-web";
 import type { HttpapiServiceDiagnostic } from "studio-web/types";
 
 import { plural } from "../../../shared/plural";
-import type { ServiceHealth, ServicesStatus } from "../../../shared/services";
-import { api } from "../../api";
 import { EmptyState } from "../../ui/EmptyState";
-
-// Settings › Workers and the composer still read legacy's worker listing through these.
-export const healthColour = (state: ServiceHealth) =>
-  ({ healthy: "green", offline: "red", parked: "gray", unknown: "yellow", waiting: "yellow" })[
-    state
-  ];
-/** A worker's failing or stopped state, else Busy or Idle, then how much waits for it. */
-export const activity = (state: ServiceHealth, running: boolean, queued: number) =>
-  [
-    state !== "healthy"
-      ? { offline: "Offline", parked: "Stopped", unknown: "Unknown", waiting: "Waiting" }[state]
-      : running
-        ? "Busy"
-        : "Idle",
-    queued > 0 && `${queued} Queued`,
-  ].filter((part) => part !== false);
-export const servicesStatusQuery = queryOptions({
-  queryKey: ["services-status"],
-  queryFn: () => api<ServicesStatus>("/api/services/status"),
-});
 
 type Service = HttpapiServiceDiagnostic;
 const kinds = ["images", "videos", "text"];
