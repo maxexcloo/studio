@@ -695,6 +695,9 @@ func (target shape) remasters(source shape, known bool, width, height int) bool 
 }
 
 // shapes reads each model's tier and frame from its defaults.
+// cardActions are what a card's results do to its source.
+var cardActions = map[string]string{"animate": "animate", "remaster": "recreate"}
+
 func (s *service) shapes(ctx context.Context, a store.Account, kind string, models []string) map[string]shape {
 	out := map[string]shape{}
 	for _, model := range models {
@@ -827,7 +830,8 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if err != nil {
 			return nil, "", fmt.Errorf("encode Dream input: %w", err)
 		}
-		job := store.Job{Kind: kind, Model: memberModel, Request: request, ParentID: c.SourceID, StagedSet: stagedSet(c.ID), Origin: "dream"}
+		job := store.Job{Kind: kind, Model: memberModel, Request: request, ParentID: c.SourceID, StagedSet: stagedSet(c.ID), Origin: "dream",
+			Action: cardActions[c.Source]}
 		if p != nil {
 			if job, err = s.constrain(ctx, a, job, *p, i); err != nil {
 				return nil, "", err

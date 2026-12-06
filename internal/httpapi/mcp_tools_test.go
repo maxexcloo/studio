@@ -71,8 +71,8 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","models":[%q]}`, radiancefake.ImageModel), &plain)
 	done := readJSONBytes[store.Job](t, eventOf(t, events, "job.done").data)
 	made, err := f.db.Media(t.Context(), 1, done.ResultIDs[0])
-	if err != nil || done.ID != plain.Jobs[0].ID || made.Origin != "chat" || made.OriginDetail != "LibreChat" {
-		t.Fatalf("tool-made media should have the chat origin: %+v %v", made, err)
+	if err != nil || done.ID != plain.Jobs[0].ID || made.Origin != "mcp" || made.OriginDetail != "LibreChat" {
+		t.Fatalf("tool-made media should have the MCP origin: %+v %v", made, err)
 	}
 
 	var uploaded struct{ Media store.Media }
@@ -116,7 +116,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("gallery report: %+v", acted)
 	}
 	var found struct{ Items []struct{ Media store.Media } }
-	ok("search", `{"verdict":"dislike","source":"upload"}`, &found)
+	ok("search", `{"verdict":"dislike","origins":["upload"]}`, &found)
 	if len(found.Items) != 1 || found.Items[0].Media.ID != uploaded.Media.ID {
 		t.Fatalf("search by verdict: %+v", found)
 	}
@@ -156,8 +156,8 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("the instructions lack the user's taste: %s", instructions)
 	}
 	var chatMade struct{ Items []struct{ Media store.Media } }
-	ok("search", `{"origins":["chat"]}`, &chatMade)
-	if len(chatMade.Items) == 0 || slices.ContainsFunc(chatMade.Items, func(i struct{ Media store.Media }) bool { return i.Media.Origin != "chat" }) {
+	ok("search", `{"origins":["mcp"]}`, &chatMade)
+	if len(chatMade.Items) == 0 || slices.ContainsFunc(chatMade.Items, func(i struct{ Media store.Media }) bool { return i.Media.Origin != "mcp" }) {
 		t.Fatalf("search by origin: %+v", chatMade)
 	}
 	var filtered struct{ Items []any }

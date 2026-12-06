@@ -227,8 +227,11 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 		return job, err
 	}
 	job.AccountID, job.Request = a.ID, body
-	if origin, ok := ctx.Value(originKey{}).(jobOrigin); ok && job.Origin == "" {
-		job.Origin, job.OriginDetail = origin.origin, origin.detail
+	if from, ok := ctx.Value(originKey{}).(store.Origin); ok && job.Origin == "" {
+		job.Origin, job.OriginRef, job.OriginDetail = from.Kind, from.Ref, from.Detail
+	}
+	if job.Kind == "upscale" {
+		job.Action = "upscale"
 	}
 	return job, nil
 }
@@ -254,10 +257,7 @@ func (e FieldError) Unwrap() error { return e.Err }
 
 type originKey struct{}
 
-type jobOrigin struct{ origin, detail string }
-
-// WithOrigin marks the jobs queued under ctx, such as chat for chat and MCP tool calls, and the
-// client that asked, such as the MCP client's name.
-func WithOrigin(ctx context.Context, origin, detail string) context.Context {
-	return context.WithValue(ctx, originKey{}, jobOrigin{origin, detail})
+// WithOrigin marks the jobs queued under ctx with who asked, such as a chat or an MCP client.
+func WithOrigin(ctx context.Context, from store.Origin) context.Context {
+	return context.WithValue(ctx, originKey{}, from)
 }

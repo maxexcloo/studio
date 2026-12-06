@@ -59,22 +59,25 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 		Model    string          `json:"model"`
 		Request  json.RawMessage `json:"request"`
 		ParentID *int64          `json:"parentId"`
+		// Action is what the job does to its parent, such as edit or animate.
+		Action string `json:"action,omitempty"`
 	}
 	decoder.DisallowUnknownFields()
 	err := decoder.Decode(&input)
 	if err == nil {
 		err = decoder.Decode(new(any))
 	}
-	if !errors.Is(err, io.EOF) || strings.TrimSpace(input.Model) == "" || len(input.Request) == 0 || input.Request[0] != '{' {
+	if !errors.Is(err, io.EOF) || strings.TrimSpace(input.Model) == "" || len(input.Request) == 0 || input.Request[0] != '{' ||
+		!slices.Contains(store.Actions, input.Action) || input.Action != "" && input.ParentID == nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			problem(w, http.StatusRequestEntityTooLarge, "Job request exceeds 32 MiB")
 			return store.Job{}, false
 		}
-		problem(w, http.StatusBadRequest, "Provide a job kind, model and request object")
+		problem(w, http.StatusBadRequest, "Provide a job kind, model and request object, and a parent for any action")
 		return store.Job{}, false
 	}
-	return store.Job{Kind: input.Kind, Model: input.Model, Request: input.Request, ParentID: input.ParentID}, true
+	return store.Job{Kind: input.Kind, Model: input.Model, Request: input.Request, ParentID: input.ParentID, Action: input.Action}, true
 }
 
 func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Session) {

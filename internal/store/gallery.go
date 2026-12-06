@@ -14,7 +14,6 @@ import (
 )
 
 type GalleryFilter struct {
-	Source     string   `json:"source,omitempty"`
 	Review     string   `json:"review,omitempty"`
 	Favourite  *bool    `json:"favourite,omitempty"`
 	Viewed     *bool    `json:"viewed,omitempty"`
@@ -57,8 +56,6 @@ var GalleryAspects = map[string]string{
 	"portrait":  "height*100 > width*103",
 	"square":    "width > 0 AND height > 0 AND width*100 <= height*103 AND height*100 <= width*103",
 }
-
-var galleryOrigins = map[string]string{"chat": "origin = 'chat'", "dream": "origin = 'dream'", "other": "origin = ''"}
 
 // ChronologicalSort reports whether the sort pages by time, which the timeline and keyset cursors need.
 func ChronologicalSort(sort string) bool { return sort == "" || sort == "newest" || sort == "oldest" }
@@ -183,11 +180,11 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		return "SELECT value FROM json_each(?)"
 	}
 	switch {
-	case filter.Source != "":
-		add("source=?", filter.Source)
-	// As in legacy, uploads list only under their source, a set, a collection or Trash.
+	case len(filter.Origins) > 0:
+		where = append(where, "origin IN ("+list(filter.Origins)+")")
+	// As in legacy, uploads list only when asked for, or in a set, a collection or Trash.
 	case filter.Set == "" && filter.Collection == "" && !filter.Trash:
-		add("source <> 'upload'")
+		where = append(where, "origin NOT IN ("+list(uploadOrigins)+")")
 	}
 	if filter.Review != "" {
 		add("review=?", filter.Review)
@@ -222,7 +219,6 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		return "0"
 	})
 	anyOf(filter.Aspects, func(id string) string { return cmp.Or(GalleryAspects[id], "0") })
-	anyOf(filter.Origins, func(id string) string { return cmp.Or(galleryOrigins[id], "0") })
 	if filter.Comparison != "" {
 		in := "IN"
 		if filter.Comparison == "standalone" {

@@ -596,7 +596,7 @@ func (s *service) variations(w http.ResponseWriter, r *http.Request, a store.Acc
 	delete(params, "seed")
 	params["n"], _ = json.Marshal(input.Count)
 	body, _ := json.Marshal(params)
-	job, err := s.Queue.Admit(ctx, a, store.Job{Kind: source.Kind, Model: source.Model, Request: body, ParentID: &input.MediaID})
+	job, err := s.Queue.Admit(ctx, a, store.Job{Kind: source.Kind, Model: source.Model, Request: body, ParentID: &input.MediaID, Action: "recreate"})
 	if !replyError(w, err) {
 		return
 	}

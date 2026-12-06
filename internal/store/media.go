@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -11,7 +12,6 @@ import (
 type Media struct {
 	Favourite  bool            `json:"favourite"`
 	ViewedAt   *int64          `json:"viewedAt,omitempty"`
-	Source     string          `json:"source"`
 	Review     string          `json:"review"`
 	ReviewNote string          `json:"reviewNote,omitempty"`
 	Hidden     bool            `json:"hidden,omitempty"`
@@ -39,12 +39,17 @@ type Media struct {
 	Compared bool `json:"compared,omitempty"`
 	// Bytes is what the original and its thumbnail take, set as media is stored.
 	Bytes int64 `json:"-"`
-	// Origin is chat, dream or empty for anything else.
+	// Origin is who asked for the item, one of Origins.
 	Origin string `json:"origin"`
-	// OriginDetail names the client that made chat work, such as LibreChat over MCP.
-	OriginDetail string   `json:"originDetail,omitempty"`
-	Caption      string   `json:"caption"`
-	Tags         []string `json:"tags"`
+	// OriginRef is what within the origin: a chat or MCP conversation (else the MCP token), a Dream
+	// project, a comparison or an imported page's URL.
+	OriginRef string `json:"originRef,omitempty"`
+	// OriginDetail is a name from outside Studio: the MCP client, such as LibreChat, a site or a subreddit.
+	OriginDetail string `json:"originDetail,omitempty"`
+	// Action is what made the item from its parent, one of Actions.
+	Action  string   `json:"action,omitempty"`
+	Caption string   `json:"caption"`
+	Tags    []string `json:"tags"`
 	// Fallback says why a cloud run ran on a local model instead, from params.fallbackFrom.
 	Fallback string `json:"fallback,omitempty"`
 	// Timing is set only on a single item that a job made.
@@ -81,8 +86,8 @@ func (s *Store) MediaTiming(ctx context.Context, account, id int64) (*Timing, er
 // mediaColumns names each column by table, as json_each joins share some names.
 const mediaColumns = `media.id, media.account_id, media.kind, media.path, media.width, media.height, media.duration, media.mime,
 	media.prompt, media.model, media.params, media.parent_id, media.set_id, media.created_at, media.deleted_at, media.title, media.notes,
-	media.verdict, media.hidden, media.source, media.favourite, media.viewed_at, media.review, media.review_note, media.origin,
-	media.caption, media.tags, media.origin_detail, media.upscale_id,
+	media.verdict, media.hidden, media.favourite, media.viewed_at, media.review, media.review_note, media.origin,
+	media.caption, media.tags, media.origin_ref, media.origin_detail, media.action, media.upscale_id,
 	coalesce((SELECT title FROM set_titles WHERE account_id = media.account_id AND set_id = media.set_id), ''),
 	media.id IN (SELECT media_id FROM compared_media)`
 
@@ -94,8 +99,8 @@ func scanMedia(row scanner) (Media, error) {
 	var m Media
 	var params, tags string
 	err := row.Scan(&m.ID, &m.AccountID, &m.Kind, &m.Path, &m.Width, &m.Height, &m.Duration,
-		&m.MIME, &m.Prompt, &m.Model, &params, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.Source, &m.Favourite, &m.ViewedAt, &m.Review, &m.ReviewNote,
-		&m.Origin, &m.Caption, &tags, &m.OriginDetail, &m.UpscaleID, &m.SetTitle, &m.Compared)
+		&m.MIME, &m.Prompt, &m.Model, &params, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.Favourite, &m.ViewedAt, &m.Review, &m.ReviewNote,
+		&m.Origin, &m.Caption, &tags, &m.OriginRef, &m.OriginDetail, &m.Action, &m.UpscaleID, &m.SetTitle, &m.Compared)
 	m.Params = json.RawMessage(params)
 	m.Fallback = fallback(m.Params)
 	if err == nil {
@@ -123,17 +128,13 @@ func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 	m.CreatedAt = time.Now().UnixMilli()
 	m.Fallback = fallback(m.Params)
 	m.Tags = []string{}
-	columns, values := "", ""
-	args := []any{m.AccountID, m.Kind, m.Path, m.Width, m.Height, m.Duration, m.MIME, m.Prompt, m.Model,
-		string(m.Params), m.ParentID, m.SetID, m.CreatedAt, m.Title, m.Notes, m.Hidden, m.Bytes, m.Origin, m.OriginDetail}
-	// An unnamed source takes the column default.
-	if m.Source != "" {
-		columns, values, args = ", source", ", ?", append(args, m.Source)
-	}
+	m.Origin = cmp.Or(m.Origin, OriginComposer)
 	return tx.QueryRowContext(ctx, `
-		INSERT INTO media (account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, title, notes, hidden, bytes, origin, origin_detail`+columns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), ?, ?`+values+`) RETURNING id, verdict, review, source`,
-		args...).Scan(&m.ID, &m.Verdict, &m.Review, &m.Source)
+		INSERT INTO media (account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, title, notes, hidden, bytes,
+			origin, origin_ref, origin_detail, action)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?) RETURNING id, verdict, review`,
+		m.AccountID, m.Kind, m.Path, m.Width, m.Height, m.Duration, m.MIME, m.Prompt, m.Model, string(m.Params), m.ParentID, m.SetID,
+		m.CreatedAt, m.Title, m.Notes, m.Hidden, m.Bytes, m.Origin, m.OriginRef, m.OriginDetail, m.Action).Scan(&m.ID, &m.Verdict, &m.Review)
 }
 
 func (s *Store) Media(ctx context.Context, account, id int64) (Media, error) {

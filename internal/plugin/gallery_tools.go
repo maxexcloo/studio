@@ -22,12 +22,11 @@ func (s Services) galleryTools() map[string]Tool {
 "kind":{"enum":["image","video"],"description":"Only images or videos."},
 "verdict":{"enum":["like","dislike","neutral"],"description":"Only items with this rating."},
 "models":{"type":"array","items":{"type":"string"},"description":"Only items from these models."},
-"source":{"enum":["generation","upload","import","edit","frame"],"description":"Where items came from; uploads list only when asked for."},
 "loras":{"type":"array","items":{"type":"string"},"description":"Only items made with any of these LoRAs."},
 "tags":{"type":"array","items":{"type":"string"},"description":"Only items with any of these tags."},
 "sizes":{"type":"array","items":{"enum":["up-to-1k","1k-1.5k","1.5k-2k","over-2k"]},"description":"Only items whose long edge is in these bands."},
 "aspects":{"type":"array","items":{"enum":["landscape","portrait","square"]},"description":"Only items of these shapes."},
-"origins":{"type":"array","items":{"enum":["chat","dream","other"]},"description":"Only items made in a chat, by Dream, or anywhere else."},
+"origins":{"type":"array","items":{"enum":["composer","chat","mcp","dream","compare","upload","share","import","civitai","reddit"]},"description":"Only items from these origins: Studio's composer, its chat, an MCP client, Dream, Compare, or files uploaded, shared, imported from a URL, Civitai or Reddit. Uploads and shares list only when asked for."},
 "comparison":{"enum":["compared","standalone"],"description":"Only items in a comparison, or only those outside one."},
 "originals":{"type":"boolean","description":"Only originals, not their edits and variations."},
 "review":{"enum":["pending","reviewed","reported"],"description":"Only items in this review state."},
@@ -71,7 +70,6 @@ type searchArgs struct {
 	Kind       string   `json:"kind"`
 	Verdict    string   `json:"verdict"`
 	Models     []string `json:"models"`
-	Source     string   `json:"source"`
 	Review     string   `json:"review"`
 	Favourite  *bool    `json:"favourite"`
 	Viewed     *bool    `json:"viewed"`
@@ -132,7 +130,6 @@ func (s Services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	text(&filter.Search, args.Query)
 	text(&filter.Kind, args.Kind)
 	text(&filter.Verdict, args.Verdict)
-	text(&filter.Source, args.Source)
 	text(&filter.Review, args.Review)
 	text(&filter.Set, args.Set)
 	text(&filter.Collection, args.Collection)

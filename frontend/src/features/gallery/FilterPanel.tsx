@@ -30,13 +30,20 @@ const valueLabels: Record<string, string> = {
   "1.5k-2k": "1.5K–2K",
   "1k-1.5k": "1K–1.5K",
   chat: "Chat",
+  civitai: "Civitai",
+  compare: "Compare",
+  composer: "Composer",
   dream: "Dream",
+  import: "Import",
   landscape: "Landscape",
-  other: "Neither",
+  mcp: "MCP",
   "over-2k": "Over 2K",
   portrait: "Portrait",
+  reddit: "Reddit",
+  share: "Share",
   square: "Square",
   "up-to-1k": "Up to 1K",
+  upload: "Upload",
 };
 /** Sized choices run small to large; the rest sort by name. */
 const sized = ["up-to-1k", "1k-1.5k", "1.5k-2k", "over-2k"];

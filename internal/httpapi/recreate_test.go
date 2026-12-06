@@ -62,7 +62,7 @@ func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
 	library := "/api/plugins/library/items/"
 	request(t, f, "PUT", library+"guides/painterly", `{"name":"Painterly","data":{"instruction":"Lead with the medium."}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", library+"guide-bindings/painterly", fmt.Sprintf(`{"name":"Painterly Binding","data":{"guide":"painterly","model":%q}}`, radiancefake.InpaintModel), nil, 201).Body.Close()
-	upload, err := f.files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Source: "upload", Width: 1200, Height: 800, Params: json.RawMessage(`{}`)},
+	upload, err := f.files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload", Width: 1200, Height: 800, Params: json.RawMessage(`{}`)},
 		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))})
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +155,7 @@ func TestRecreateWithAIReadsImagesWithACloudVisionModel(t *testing.T) {
 	}, func(s *plugin.Services) {
 		s.Assistant.Model, s.Assistant.Vision = "cloud/fixture-text", "cloud/fixture-vision"
 	})
-	upload, err := f.files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Source: "upload", Params: json.RawMessage(`{}`)},
+	upload, err := f.files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload", Params: json.RawMessage(`{}`)},
 		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))})
 	if err != nil {
 		t.Fatal(err)

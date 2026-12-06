@@ -174,7 +174,7 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 	}()
 	err := s.Read(ctx, func(tx *sql.Tx) error {
 		// One scan groups the plain columns; LoRAs and tags join their indexed tables.
-		if err := scan(tx, "SELECT model, "+sizes+" END, "+aspects+" END, CASE origin WHEN '' THEN 'other' ELSE origin END, count(*) FROM kept GROUP BY 1, 2, 3, 4",
+		if err := scan(tx, "SELECT model, "+sizes+" END, "+aspects+" END, origin, count(*) FROM kept GROUP BY 1, 2, 3, 4",
 			func(rows *sql.Rows) error {
 				var model, size, aspect, origin string
 				var n int

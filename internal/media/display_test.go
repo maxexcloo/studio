@@ -52,7 +52,7 @@ func TestDisplayCopy(t *testing.T) {
 	if err := png.Encode(&original, picture); err != nil {
 		t.Fatal(err)
 	}
-	item, err := files.Receive(ctx, io.NopCloser(bytes.NewReader(original.Bytes())), a.ID, "large.png", "upload")
+	item, err := files.Receive(ctx, io.NopCloser(bytes.NewReader(original.Bytes())), a.ID, "large.png", store.Origin{Kind: "upload"})
 	if err != nil {
 		t.Fatal(err)
 	}

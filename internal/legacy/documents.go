@@ -146,7 +146,13 @@ func (i *importer) documents(ctx context.Context) error {
 				}
 			}
 			filter.LoRAs, filter.Tags = old.LoRAs, old.Tags
-			filter.Sizes, filter.Aspects, filter.Origins = old.Sizes, old.Aspects, old.Origins
+			filter.Sizes, filter.Aspects = old.Sizes, old.Aspects
+			// Legacy's chat was LibreChat over MCP, and Neither is Studio's composer.
+			for _, origin := range old.Origins {
+				if origin = map[string]string{"chat": "mcp", "dream": "dream", "other": "composer"}[origin]; origin != "" {
+					filter.Origins = append(filter.Origins, origin)
+				}
+			}
 			filter.Kind = old.Kind
 			if old.Comparison == "compared" || old.Comparison == "standalone" {
 				filter.Comparison = old.Comparison
