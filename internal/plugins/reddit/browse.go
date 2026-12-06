@@ -129,18 +129,3 @@ func (s *service) visiblePost(w http.ResponseWriter, r *http.Request, a store.Ac
 	}
 	return p, true
 }
-
-func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Account) {
-	p, ok := s.visiblePost(w, r, a, r.PathValue("id"))
-	if !ok {
-		return
-	}
-	if len(p.Media) != 1 || p.Media[0].Kind != "image" {
-		plugin.Problem(w, 400, "Choose a Reddit post with one supported image")
-		return
-	}
-	prompt, ok := s.DescribeRemoteImage(w, r, a, s.client, s.hosts, s.visionModel, p.Media[0].URL)
-	if ok {
-		plugin.JSON(w, 200, map[string]string{"prompt": prompt, "source": p.URL})
-	}
-}
