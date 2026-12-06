@@ -591,8 +591,9 @@ func enhancer(texts ...string) bool {
 	return false
 }
 
-// readOnOff classifies the Library's LoRA records by their name, tags (their own and Civitai's)
-// and triggers, unless the record's compareOnOff decides.
+// readOnOff classifies the Library's LoRA records by their Radiance and Library names, unless the
+// record's compareOnOff decides. Tags and triggers are no sign: character LoRAs often carry
+// "realistic" or "detailed" too.
 func readOnOff(ctx context.Context, tx *sql.Tx) (onOff, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id,name,data FROM library_items WHERE owner_id=0 AND kind='loras'`)
 	if err != nil {
@@ -607,12 +608,7 @@ func readOnOff(ctx context.Context, tx *sql.Tx) (onOff, error) {
 			return nil, err
 		}
 		var data struct {
-			CompareOnOff *bool    `json:"compareOnOff"`
-			Tags         []string `json:"tags"`
-			Triggers     []string `json:"triggers"`
-			Civitai      struct {
-				Tags []string `json:"tags"`
-			} `json:"civitai"`
+			CompareOnOff *bool `json:"compareOnOff"`
 		}
 		if err := json.Unmarshal(raw, &data); err != nil {
 			return nil, err
@@ -620,7 +616,7 @@ func readOnOff(ctx context.Context, tx *sql.Tx) (onOff, error) {
 		if data.CompareOnOff != nil {
 			out[id] = *data.CompareOnOff
 		} else {
-			out[id] = enhancer(slices.Concat([]string{id, name}, data.Tags, data.Triggers, data.Civitai.Tags)...)
+			out[id] = enhancer(id, name)
 		}
 	}
 	return out, rows.Err()

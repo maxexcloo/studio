@@ -32,6 +32,29 @@ func TestEnhancersAreComparedOnlyOnOrOff(t *testing.T) {
 	}
 }
 
+func TestOnlyANameMarksAnEnhancer(t *testing.T) {
+	ctx := t.Context()
+	db, _ := dreamStore(t)
+	var o onOff
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `CREATE TABLE library_items(id TEXT,name TEXT,data TEXT,owner_id INTEGER,kind TEXT);
+			INSERT INTO library_items VALUES
+			('mira','Mira','{"tags":["realistic","detailed"],"triggers":["realistic skin"],"civitai":{"tags":["realistic","character"]}}',0,'loras'),
+			('civitai:1','Pony Realism Slider','{}',0,'loras')`)
+		if err != nil {
+			return err
+		}
+		o, err = readOnOff(ctx, tx)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.has("mira") || !o.has("civitai:1") {
+		t.Fatalf("a character tagged realistic is no enhancer, a LoRA named Realism is: %v", o)
+	}
+}
+
 func TestComparisonsWithoutAPreferenceSettleTheirSubject(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamStore(t)
