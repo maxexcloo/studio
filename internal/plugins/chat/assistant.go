@@ -264,9 +264,14 @@ func sameLabel(label string) string {
 }
 
 func (s *service) write(ctx context.Context, model, instruction, text string) (string, error) {
-	reply, err := s.Radiance.Chat(ctx, model, []radiance.ChatMessage{
+	messages := []radiance.ChatMessage{
 		{Role: "system", Content: instruction + "\n" + plugin.AmericanEnglish}, {Role: "user", Content: text},
-	}, nil, nil)
+	}
+	if plugin.CloudModel(model) {
+		reply, err := s.Cloud.Chat(ctx, model, messages)
+		return strings.TrimSpace(reply), err
+	}
+	reply, err := s.Radiance.Chat(ctx, model, messages, nil, nil)
 	return strings.TrimSpace(reply.Content), err
 }
 
@@ -413,13 +418,17 @@ func (s *service) nextSteps(ctx context.Context, a store.Account, input assistan
 	if draft, ok := s.saved.get(key); ok && !fresh {
 		return draft, nil
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
-	if err != nil {
-		return assistantDraft{}, err
-	}
-	model, ok := radiance.ResidentChat(models, input.Model)
-	if !ok {
-		return assistantDraft{}, errNotLoaded
+	// A cloud assistant model is always ready; a Radiance one writes only while resident.
+	model := s.AssistantModel
+	if !plugin.CloudModel(model) {
+		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+		if err != nil {
+			return assistantDraft{}, err
+		}
+		var ok bool
+		if model, ok = radiance.ResidentChat(models, cmp.Or(model, input.Model)); !ok {
+			return assistantDraft{}, errNotLoaded
+		}
 	}
 	steering, err := s.taste(ctx, a.ID, "suggestions")
 	if err != nil {

@@ -45,6 +45,12 @@ radiance:
 #   vision-model: vision-chat
 #   embedding-model: image-embed
 
+# The chat model that writes viewer next steps and outlines finished results from their prompts,
+# optional: a Radiance chat model, used only while it is resident, or a cloud/ model served by
+# the Cloud plugin's chat gateway. Unset, or while its Radiance model isn't resident, any resident
+# Radiance chat model writes them.
+# assistant-model: cloud/text-model
+
 # Background AI work (gallery captions and embeddings, Taste vectors and Dream reviews) yields to
 # people: one request at a time, only while nothing waits for its model on Radiance, backing off
 # while Radiance is busy. Captions and reviews also wait until nothing runs, and for the window
@@ -93,6 +99,11 @@ plugins:
     media-hosts: [imagine-public.x.ai]
     # Run cloud work on a local model when Grok refuses it or the daily limit is used.
     # fallback: { image: example-image, video: example-video }
+    # An OpenAI-compatible gateway serving the cloud/ chat models assistant-model may name, which
+    # Studio sends as written.
+    # chat:
+    #   url: https://text-gateway.example.org
+    #   api-key-env: STUDIO_CLOUD_CHAT_API_KEY
     # Read optional text provider balances for administrators on demand.
     # text-credits:
     #   - kind: deepseek
