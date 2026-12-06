@@ -11,6 +11,7 @@ import { ratingLabel } from "./itemActions";
 import { itemTitle } from "./itemLabels";
 import type { ItemDialogs } from "./MediaActionsDialogs";
 import type { Rating } from "./rate";
+import { useVersionPending, versionPendingReason } from "./versionPending";
 
 import classes from "./MediaTileActions.module.css";
 
@@ -46,6 +47,7 @@ export function MediaTileActions({
   name?: string;
 }) {
   const menuBounds = useActionMenuBounds(opened);
+  const held = useVersionPending(item.id);
   return (
     <Group
       className={classes.actions}
@@ -64,11 +66,13 @@ export function MediaTileActions({
             const Icon = icons[id];
             const label = ratingLabel(id);
             return (
-              <Tooltip key={id} label={label}>
+              <Tooltip key={id} label={held ? versionPendingReason : label}>
                 <ActionIcon
                   className={classes.control}
                   aria-label={`${label} ${name}`}
                   aria-pressed={pressed}
+                  aria-description={held ? versionPendingReason : undefined}
+                  disabled={held}
                   variant="default"
                   size={28}
                   data-touch-target

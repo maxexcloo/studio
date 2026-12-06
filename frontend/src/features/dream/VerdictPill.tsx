@@ -7,6 +7,7 @@ import { menuWidth } from "../../theme";
 import { useActionMenuBounds } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { useHold } from "../../ui/useHold";
+import { versionPendingReason } from "../gallery/versionPending";
 import { type PassReason, passReasonLabels, passReasons } from "./cards";
 import type { DeckCard } from "./deck";
 import { DeckAnimate, DeckReport, sideControl, sideIconSize } from "./DeckActions";
@@ -44,13 +45,17 @@ export function VerdictButton({
   description,
   onClick,
   hold,
+  disabled = false,
 }: {
   verdict: DeckVerdict;
   label: string;
   description: string;
   onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
   hold?: Partial<ReturnType<typeof useHold>>;
+  /** A new version of the result is being made (`useVersionPending`). */
+  disabled?: boolean;
 }) {
+  if (disabled) description = versionPendingReason;
   const { consumeClick: _consume, ...handlers } = hold ?? {};
   return (
     <div className={classes.verdict} data-verdict={verdict}>
@@ -64,6 +69,7 @@ export function VerdictButton({
           aria-label={label}
           aria-description={description}
           aria-keyshortcuts={verdict === "pass" && hold ? "Shift+F10" : undefined}
+          disabled={disabled}
           {...handlers}
           onClick={onClick}
         >
@@ -83,11 +89,13 @@ function PassButton({
   label,
   description,
   act,
+  disabled,
 }: {
   cardKey: string;
   label: string;
   description: string;
   act: (verdict: DeckVerdict, reason?: PassReason) => void;
+  disabled: boolean;
 }) {
   const id = useId();
   const anchor = useRef<HTMLDivElement>(null);
@@ -116,6 +124,7 @@ function PassButton({
           label={label}
           description={description}
           hold={hold}
+          disabled={disabled}
           onClick={(event) => {
             if (!hold.consumeClick(event)) act("pass");
           }}
@@ -151,6 +160,7 @@ export function VerdictPill({
   names,
   descriptions,
   act,
+  held = false,
   undo,
   canUndo,
   takesReason,
@@ -161,6 +171,8 @@ export function VerdictPill({
   names: Record<DeckVerdict, string>;
   descriptions: Record<DeckVerdict, string>;
   act: (verdict: DeckVerdict, reason?: PassReason) => void;
+  /** A new version of the result is being made, so the verdicts wait. */
+  held?: boolean;
   undo: () => void;
   canUndo: boolean;
   /** Whether Pass can carry a reason, held or from its menu. */
@@ -185,12 +197,14 @@ export function VerdictPill({
               label={names.pass}
               description={descriptions.pass}
               act={act}
+              disabled={held}
             />
           ) : (
             <VerdictButton
               verdict="pass"
               label={names.pass}
               description={descriptions.pass}
+              disabled={held}
               onClick={() => act("pass")}
             />
           )}
@@ -198,12 +212,14 @@ export function VerdictPill({
             verdict="like"
             label={names.like}
             description={descriptions.like}
+            disabled={held}
             onClick={() => act("like")}
           />
           <VerdictButton
             verdict="accept"
             label={names.accept}
             description={descriptions.accept}
+            disabled={held}
             onClick={() => act("accept")}
           />
         </div>

@@ -15,6 +15,7 @@ import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
 import { detailText } from "./MediaDetailsRows";
 import { useShownId } from "./upscale";
+import { useVersionPending, versionPendingReason } from "./versionPending";
 import type { GalleryState } from "./viewerLink";
 
 /** Report's preset issues: its menu's choices. */
@@ -50,6 +51,7 @@ function showDisliked(undo: () => void) {
 /** Like and Dislike toggle; a dislike offers Undo, which takes back the latest verdict. */
 export function useRating(item: StoreMedia) {
   const verdict = useVerdict();
+  const held = useVersionPending(item.id) && { disabled: true, description: versionPendingReason };
   const favourite = useFavourite();
   const rate = (value: "like" | "dislike") => {
     const next = item.verdict === value ? "neutral" : value;
@@ -66,10 +68,15 @@ export function useRating(item: StoreMedia) {
       pressed: item.favourite,
       onClick: () => favourite.toggle(item),
     }),
-    like: itemAction("like", { pressed: item.verdict === "like", onClick: () => rate("like") }),
+    like: itemAction("like", {
+      pressed: item.verdict === "like",
+      onClick: () => rate("like"),
+      ...held,
+    }),
     dislike: itemAction("dislike", {
       pressed: item.verdict === "dislike",
       onClick: () => rate("dislike"),
+      ...held,
     }),
   };
 }
