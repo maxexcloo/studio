@@ -21,8 +21,11 @@ import classes from "./MediaTile.module.css";
 
 export type CaptionMode = "hover" | "none" | "pinned";
 
-/** A pointer or focus on a tile loads the viewer and the item's menu, so either opens at once. */
-function preloadOpening() {
+/**
+ * A pointer or focus on a tile loads the viewer and the item's menu, so either opens at once; the
+ * gallery also loads them once idle, for touch, where nothing hovers first.
+ */
+export function preloadOpening() {
   preloadViewer();
   preloadMediaActions();
 }

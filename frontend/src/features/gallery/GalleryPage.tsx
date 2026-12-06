@@ -11,6 +11,7 @@ import { ComposerDock } from "../generation/ComposerDock";
 import type { OpenComposerState } from "../generation/openComposer";
 import { GalleryList } from "./GalleryList";
 import { type Kind, type ShownChoice, type Transient, homeChoice } from "./galleryState";
+import { preloadOpening } from "./GalleryTile";
 import { MediaViewer } from "./lazyMedia";
 import { useGalleryChoice } from "./useGalleryChoice";
 import { type ListRoute, useGalleryListing } from "./useGalleryListing";
@@ -125,6 +126,12 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     onChange: showView,
     ref: viewButton,
   });
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? setTimeout;
+    const cancel = window.cancelIdleCallback ?? clearTimeout;
+    const handle = idle(preloadOpening);
+    return () => cancel(handle);
+  }, []);
   useEffect(() => {
     if (!state.home) return;
     gallery.show(homeChoice(choice.sort));

@@ -2,6 +2,7 @@ import { Modal, VisuallyHidden, getDefaultZIndex } from "@mantine/core";
 import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 
 import { layerAbove } from "../../ui/popupClicks";
+import { useSharesMedia } from "../../ui/SharedMedia";
 import type { Picture } from "./ViewerPicture";
 
 import classes from "./MediaViewer.module.css";
@@ -58,6 +59,7 @@ export function ViewerOutside<T extends Picture>({
   after?: ReactNode;
   children: ReactNode;
 }) {
+  const inPlace = useSharesMedia() && !bare;
   const returnTarget = useRef(document.activeElement as HTMLElement | null);
   const current = useRef({ item, onReturnFocus });
   current.current = { item, onReturnFocus };
@@ -86,11 +88,13 @@ export function ViewerOutside<T extends Picture>({
       title={<VisuallyHidden>{bare ? "Preview" : "Generation"}</VisuallyHidden>}
       zIndex={bare ? getDefaultZIndex("max") : undefined}
       returnFocus={false}
+      withinPortal={!inPlace}
       removeScrollProps={{ allowPinchZoom: true }}
       fullScreen
       variant="viewer"
       classNames={{
         content: classes.content,
+        inner: classes.inner,
         body: classes.body,
         header: classes.header,
         overlay: classes.overlay,

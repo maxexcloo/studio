@@ -16,6 +16,11 @@
   background: transparent !important;
 }
 
+/* Mantine leaves the inner layer's left edge to its portal at the body's; in place it needs its own. */
+.inner {
+  inset-inline: 0;
+}
+
 .overlay {
   composes: mediaBackdrop from "../../theme/layout.module.css";
 }

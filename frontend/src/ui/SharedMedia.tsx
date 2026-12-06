@@ -7,6 +7,12 @@ const OpenMedia = createContext<string | null | undefined>(undefined);
 export const OpenMediaProvider = OpenMedia.Provider;
 
 /**
+ * Whether a viewer shares its media with a list's tiles. It then renders in place rather than
+ * through a portal, which mounts its content a commit later, outside the transition that morphs.
+ */
+export const useSharesMedia = () => use(OpenMedia) !== undefined;
+
+/**
  * Media that morphs between a list's tile and the viewer showing it: the tile holds the name
  * until the viewer claims it in a transition, and gets it back as the viewer closes. Nothing
  * else animates, and Motion Off (reduced motion included) skips it.
