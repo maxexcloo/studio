@@ -10,25 +10,33 @@ import (
 )
 
 // Capabilities is what a job request can set for a Radiance model, read from its model card.
-// The card states no result count, sizes, steps, guidance or video length, nor how many
-// references an image model takes, so those are left out and Radiance checks them when the job
-// runs.
+// The card states no result count, steps, guidance or video length, so those are left out and
+// Radiance checks them when the job runs.
 type Capabilities struct {
 	// Kind is image, video, chat, embedding (rerankers included) or unknown, for a model whose card
 	// Studio has never seen and no Library model names.
-	Kind         string   `json:"kind"`
+	Kind string `json:"kind"`
+	// References is how many pictures a request takes; for an image model, only once its card says.
 	References   int      `json:"references,omitempty"`
 	PromptTokens int      `json:"promptTokens,omitempty"`
 	Samplers     []string `json:"samplers,omitempty"`
 	Audio        bool     `json:"audio,omitempty"`
 	// Inpaint is an image model whose edits take a mask.
 	Inpaint bool `json:"inpaint,omitempty"`
+	// MaxPixels caps an image's width × height and SizeMultiple divides each side, once the
+	// card says.
+	MaxPixels    int `json:"maxPixels,omitempty"`
+	SizeMultiple int `json:"sizeMultiple,omitempty"`
+	// LoRAs is a generation model of a Library family, whose LoRAs Studio matches by family.
+	LoRAs bool `json:"loras,omitempty"`
 }
 
 func ModelCapabilities(m radiance.Model) Capabilities {
 	switch {
 	case m.Capabilities.Image:
-		return Capabilities{Kind: "image", Inpaint: inpaints(m)}
+		c := m.Capabilities
+		return Capabilities{Kind: "image", References: c.ImageMaxRefs, Inpaint: inpaints(m),
+			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, LoRAs: m.Family != ""}
 	case m.Capabilities.Video:
 		// References is the composer's one first frame: a keyframe, or input_reference for a model
 		// whose card says it starts from a picture. Radiance advertises a soundtrack schedule shift
@@ -38,7 +46,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 			references = 1
 		}
 		return Capabilities{Kind: "video", References: references, PromptTokens: m.Capabilities.VideoMaxText,
-			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil}
+			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil, LoRAs: m.Family != ""}
 	case m.Capabilities.Chat:
 		return Capabilities{Kind: "chat"}
 	case m.Capabilities.Embedding || m.Capabilities.Rerank:

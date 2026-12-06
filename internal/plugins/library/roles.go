@@ -218,3 +218,18 @@ func Combination(ctx context.Context, db *store.Store, records bool, names []str
 	}
 	return k.Combine(names, prompt, known[model].Family), nil
 }
+
+// LoRAFamilies are the families the Library's LoRA records are made for, lowercased.
+func LoRAFamilies(ctx context.Context, db *store.Store) (map[string]bool, error) {
+	families := map[string]bool{}
+	err := db.Read(ctx, func(tx *sql.Tx) error {
+		k, err := ReadLoRAs(ctx, tx)
+		for _, l := range k {
+			if l.Family != "" {
+				families[strings.ToLower(l.Family)] = true
+			}
+		}
+		return err
+	})
+	return families, err
+}
