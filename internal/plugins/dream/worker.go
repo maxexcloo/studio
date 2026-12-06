@@ -212,6 +212,9 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if err := s.reconcile(ctx, id); err != nil {
 		return err
 	}
+	if err := s.screen(ctx, id); err != nil {
+		return err
+	}
 	a, err := s.Store.EnabledAccount(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
