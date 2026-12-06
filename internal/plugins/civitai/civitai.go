@@ -1,6 +1,7 @@
 package civitai
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -25,6 +27,7 @@ type service struct {
 	cache       *answers
 	hosts       []string
 	visionModel string
+	checking    atomic.Bool
 }
 
 type model struct {
@@ -113,7 +116,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations,
-		Events:     []string{"imported", "bookmark.changed", "model.linked"},
+		Events:     []string{"imported", "bookmark.changed", "model.linked", "updates.checked"},
+		Tasks:      []func(context.Context){s.checkDaily},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
 			{Method: "GET", Path: "/media", Handler: s.browse},
@@ -125,6 +129,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/model-versions/{id}", Handler: s.versionDetail},
 			{Method: "POST", Path: "/model-versions/{id}/import", Handler: s.importVersion},
 			{Method: "POST", Path: "/model-versions/{id}/install", Handler: s.install},
+			{Method: "POST", Path: "/updates/check", Handler: s.checkNow},
 			{Method: "GET", Path: "/bookmarks", Handler: s.bookmarks},
 			{Method: "PUT", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
 			{Method: "DELETE", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
@@ -315,6 +320,10 @@ func (s *service) importReference(w http.ResponseWriter, r *http.Request, a stor
 		return
 	}
 	result, err := s.saveReference(r.Context(), m, 0)
+	if errors.Is(err, errNoFile) {
+		plugin.Problem(w, 404, err.Error())
+		return
+	}
 	if err != nil {
 		plugin.Internal(w, err)
 		return
