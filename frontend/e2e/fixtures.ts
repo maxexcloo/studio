@@ -110,6 +110,36 @@ export async function upload(
   return row!.media!.id;
 }
 
+/**
+ * Starts a chat titled `title` whose turns each ask the fake chat model to generate one prompt, and
+ * returns its ID once every turn's run has saved.
+ */
+export async function chatRuns(api: APIRequestContext, title: string, prompts: string[]) {
+  const { id } = await json<{ id: string }>(
+    api.post("/api/plugins/chat/conversations", { data: { title, model: "fixture-chat" } }),
+  );
+  for (const prompt of prompts) {
+    const call = JSON.stringify({ prompt, models: ["fixture-image"] });
+    await json(
+      api.post(`/api/plugins/chat/conversations/${id}/messages`, {
+        data: { allowGeneration: true, content: `fixture:tool generate ${call}` },
+      }),
+    );
+    await until(
+      () =>
+        json<{ conversation: { status: string } }>(
+          api.get(`/api/plugins/chat/conversations/${id}`),
+        ),
+      (value) => value.conversation.status !== "running",
+    );
+  }
+  await until(
+    () => json<{ items: unknown[] | null }>(api.get(`/api/sets?origin=chat&origin-ref=${id}`)),
+    (value) => value.items?.length === prompts.length,
+  );
+  return id;
+}
+
 /** Seeds one account's Library, gallery, result set, chat and Dream project, in a fixed order. */
 export async function seed(api: APIRequestContext): Promise<Seeded> {
   for (const [path, data] of [
