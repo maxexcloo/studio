@@ -182,8 +182,12 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		args = append(args, string(raw))
 		return "SELECT value FROM json_each(?)"
 	}
-	if filter.Source != "" {
+	switch {
+	case filter.Source != "":
 		add("source=?", filter.Source)
+	// As in legacy, uploads list only under their source, a set, a collection or Trash.
+	case filter.Set == "" && filter.Collection == "" && !filter.Trash:
+		add("source <> 'upload'")
 	}
 	if filter.Review != "" {
 		add("review=?", filter.Review)
