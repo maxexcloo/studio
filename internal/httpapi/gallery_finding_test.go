@@ -194,7 +194,8 @@ type described struct {
 	dir     string
 }
 
-func describedStudio(t *testing.T, window radiance.Window, radianceHandler http.Handler, vision string) described {
+// describedStudio's assistant model is a cloud one answered by cloud, when that is set.
+func describedStudio(t *testing.T, window radiance.Window, radianceHandler http.Handler, vision string, cloud func(context.Context, string, []radiance.ChatMessage) (string, error)) described {
 	t.Helper()
 	upstream := httptest.NewServer(radianceHandler)
 	t.Cleanup(upstream.Close)
@@ -218,7 +219,11 @@ func describedStudio(t *testing.T, window radiance.Window, radianceHandler http.
 	client := radiance.New(upstream.URL, "fixture-key")
 	jobs := queue.New(ctx, db, files, hub, queue.RadianceProviders(client, 20*time.Millisecond))
 	background := radiance.NewBackground(client.FleetLoad, window, 6000)
-	service := gallery.New(db, files, client, background, hub, vision, radiancefake.EmbedModel)
+	assistant := ""
+	if cloud != nil {
+		assistant = "cloud/fixture-text"
+	}
+	service := gallery.New(db, files, client, background, hub, vision, radiancefake.EmbedModel, assistant, cloud)
 	done := make(chan struct{})
 	go func() { service.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done; jobs.Wait() })
@@ -232,7 +237,7 @@ func describedStudio(t *testing.T, window radiance.Window, radianceHandler http.
 
 func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	fakeFFmpeg(t)
-	d := describedStudio(t, radiance.Window{}, radiancefake.New(), radiancefake.ChatModel)
+	d := describedStudio(t, radiance.Window{}, radiancefake.New(), radiancefake.ChatModel, nil)
 	f := d.fixture
 	events := stream(t, f, "")
 	now := time.Now().UnixMilli()
@@ -316,7 +321,7 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 func TestGalleryEmbedsWhileCaptionsWaitForTheWindow(t *testing.T) {
 	fakeFFmpeg(t)
 	hour := time.Duration(time.Now().UTC().Hour()) * time.Hour
-	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, radiancefake.New(), radiancefake.ChatModel)
+	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, radiancefake.New(), radiancefake.ChatModel, nil)
 	f := d.fixture
 	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "", "{}", 64, 64, 1000}, {"image", "Creek", "", "{}", 64, 64, 2000}})
 	for _, id := range items {
@@ -371,7 +376,7 @@ func TestFinishedResultsAreOutlinedWithAResidentChatModel(t *testing.T) {
 		fake.ServeHTTP(w, r)
 	})
 	hour := time.Duration(time.Now().UTC().Hour()) * time.Hour
-	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, upstream, "fixture-large")
+	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, upstream, "fixture-large", nil)
 	f := d.fixture
 	events := stream(t, f, "")
 	prompt := `fixture:reply {"title":"Green Vase Beside Open Book","caption":"A green vase beside an open book.","tags":["Vase","book"]}`
@@ -520,5 +525,39 @@ func TestGalleryListsUploadsApartAndCountsWhatItLists(t *testing.T) {
 		if got := ids(t, f, "/api/media?"+path); !slices.Equal(got, want) {
 			t.Errorf("%s: got %v, want %v", path, got, want)
 		}
+	}
+}
+
+// A cloud assistant model outlines finished results without Radiance's chat models.
+func TestFinishedResultsAreOutlinedWithACloudAssistantModel(t *testing.T) {
+	fakeFFmpeg(t)
+	fake := radiancefake.New()
+	upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/chat/completions" {
+			t.Error("the outline asked Radiance, not the cloud assistant model")
+		}
+		fake.ServeHTTP(w, r)
+	})
+	var mu sync.Mutex
+	var asked []string
+	cloud := func(_ context.Context, model string, _ []radiance.ChatMessage) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, model)
+		return `{"title":"Green Vase Beside Open Book","caption":"A green vase beside an open book.","tags":["vase"]}`, nil
+	}
+	hour := time.Duration(time.Now().UTC().Hour()) * time.Hour
+	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, upstream, radiancefake.ChatModel, cloud)
+	events := stream(t, d.fixture, "")
+	body, _ := json.Marshal(map[string]any{"kind": "image", "model": radiancefake.ImageModel, "request": map[string]any{"prompt": "a green vase"}})
+	request(t, d.fixture, "POST", "/api/jobs", string(body), nil, 202).Body.Close()
+	var item store.Media
+	until(t, events, func(ev event) bool {
+		return ev.kind == "media.updated" && json.Unmarshal(ev.data, &item) == nil && item.Caption != ""
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	if item.Title != "Green Vase Beside Open Book" || !slices.Equal(asked, []string{"cloud/fixture-text"}) {
+		t.Fatalf("outlined %+v with %v, want the cloud model once", item, asked)
 	}
 }
