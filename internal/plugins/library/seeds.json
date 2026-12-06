@@ -22,7 +22,7 @@
     }
   },
   {
-    "kind": "guides",
+    "kind": "templates",
     "id": "appearance-preferences",
     "name": "Apply Appearance Preferences",
     "data": {
