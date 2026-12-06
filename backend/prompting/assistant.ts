@@ -19,6 +19,7 @@ import { captionCharacters, captionInstructions, captionTags } from "../domain/c
  * Local is available while a workload serves text. Studio's default profile applies on its side,
  * behind account choices, with the running local model and STUDIO_ASSISTANT_CLOUD_MODEL as
  * fallbacks. A local text call makes a shared GPU worker swap out its current image model.
+ * When the cloud model is out, text runs on the running local model for a while (`chat`).
  * For an account with uncensored access, the default cloud model can have an uncensored counterpart.
  * Structured calls turn reasoning off with `reasoning_effort` (`reasoningEfforts`).
  * Settings are read on every call, so a model picked in Settings applies at once.
@@ -182,6 +183,12 @@ const maxCardIdeas = 10;
 const maxRewriteExamples = 3;
 const lookupTtlMs = 10 * 60_000;
 const failedLookupTtlMs = 60_000;
+// How long text stays on the running local model after the cloud model fails, before trying cloud again.
+const cloudRetryMs = 2 * 60_000;
+// Failures that mean the cloud model is out rather than the request being wrong.
+const cloudOutage = (error: unknown) =>
+  error instanceof AssistantError &&
+  /^(?:timeout|unreachable|HTTP (?:429|5\d\d))$/.test(error.reason);
 
 /** One written prompt from a reply: no reasoning, fences, labels or wrapping quotes, whitespace folded. */
 export function cleanPrompt(text: unknown, limit = maxPromptCharacters) {
@@ -510,8 +517,24 @@ export function createAssistant(
     return resolved;
   };
 
+  // While cloud is out, text runs on the running local model (`chat` switches it over).
+  let cloudDownUntil = 0;
+  const isCloud = (model = "") => Boolean(model) && !model.startsWith("local/");
+  /** The running local model that may stand in for `model` while cloud is out, if any. */
+  async function standIn(model?: string, censoredOnly = false) {
+    const local = isCloud(model) ? await localText() : null;
+    return local && local.model !== model && !(censoredOnly && uncensoredText(local.model))
+      ? local.model
+      : null;
+  }
+
+  async function modelFor(task: string, explicit = false, writer?: PromptWriter) {
+    const model = await chosenModel(task, explicit, writer);
+    return (now() < cloudDownUntil && (await standIn(model, writer?.censoredOnly))) || model;
+  }
+
   /** Studio's default text profile where its side runs and it is allowed, else that side's own. */
-  async function modelFor(_task: string, explicit = false, writer?: PromptWriter) {
+  async function chosenModel(_task: string, explicit = false, writer?: PromptWriter) {
     const side = defaultTextSide(environment);
     const local = side === "local" && (await localText());
     const configured = environment[defaultTextProfileKey];
@@ -767,8 +790,40 @@ export function createAssistant(
     };
   }
 
-  /** `request`, logged in one line: the call, the model asked and the one that answered, or why it failed. */
+  /**
+   * `logged`, retried once on the running local model when the cloud model is out and nothing has
+   * streamed yet; text then stays local for `cloudRetryMs`. A retry never swaps a censored model for
+   * an uncensored one; `modelFor` applies the account's own rules once cloud is marked out.
+   */
   async function chat(options: ChatOptions) {
+    let streamed = false;
+    const watch = (callback?: StreamCallback) =>
+      callback &&
+      ((text: string) => {
+        streamed = true;
+        callback(text);
+      });
+    try {
+      return await logged({
+        ...options,
+        onDelta: watch(options.onDelta),
+        onThinking: watch(options.onThinking),
+      });
+    } catch (error) {
+      const local = cloudOutage(error) && (await standIn(options.model));
+      if (!local) throw error;
+      if (now() >= cloudDownUntil)
+        log.warn?.(
+          `Prompt assistant cloud model is out (${failure(error)}); using ${local} for ${cloudRetryMs / 60_000} minutes`,
+        );
+      cloudDownUntil = now() + cloudRetryMs;
+      if (streamed || (uncensoredText(local) && !uncensoredText(options.model || ""))) throw error;
+      return logged({ ...options, model: local });
+    }
+  }
+
+  /** `request`, logged in one line: the call, the model asked and the one that answered, or why it failed. */
+  async function logged(options: ChatOptions) {
     const started = now();
     const what = `Prompt assistant ${options.call} with ${options.model}`;
     let result;

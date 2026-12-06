@@ -463,6 +463,62 @@ test("failures fall back to the original prompt with the reason, and a timeout a
   await assert.rejects(pending, /cancelled/);
 });
 
+test("a cloud outage moves text to the running local model for a while, logged once", async () => {
+  let clock = 0;
+  let cloudUp = false;
+  const warnings: string[] = [];
+  const { fetchImpl, calls } = fakeGateway(({ model }) =>
+    model.startsWith("cloud/") && !cloudUp
+      ? new Response("busy", { status: 503 })
+      : json(`written by ${model}`),
+  );
+  const engine = createAssistant(gateway(), {
+    fetchImpl,
+    now: () => clock,
+    log: { info: quiet.info, warn: capture(warnings) },
+    localText: async () => ({ model: "local/standard", vision: true }),
+  });
+  assert.ok(engine);
+  const rewrite = async () =>
+    (
+      await engine.rewrite({
+        profile,
+        prompt: "a cabin",
+        writer: defaultWriter({ uncensored: false }),
+      })
+    ).prompt;
+  assert.equal(await rewrite(), "written by local/standard");
+  assert.equal(await engine.model("rewrite"), "local/standard");
+  assert.equal(await rewrite(), "written by local/standard");
+  assert.equal(warnings.filter((line) => /cloud model is out/.test(line)).length, 1);
+  assert.match(warnings.at(-1) ?? "", /out \(HTTP 503\); using local\/standard for 2 minutes$/);
+  clock += 3 * 60_000;
+  assert.equal(await engine.model("rewrite"), "cloud/auto");
+  cloudUp = true;
+  assert.equal(await rewrite(), "written by cloud/auto");
+  assert.deepEqual(
+    calls.map((call) => call.body.model),
+    ["cloud/auto", "local/standard", "local/standard", "cloud/auto"],
+  );
+});
+
+test("a cloud outage never swaps a censored request for an uncensored local model", async () => {
+  const engine = createAssistant(gateway(), {
+    fetchImpl: fakeGateway(() => new Response("busy", { status: 429 })).fetchImpl,
+    log: quiet,
+    localText: async () => ({ model: "local/qwen3.8-27b-iq4r", vision: false }),
+  });
+  assert.ok(engine);
+  const result = await engine.rewrite({ profile, prompt: "a cabin" });
+  assert.deepEqual([result.source, "reason" in result && result.reason], ["fallback", "HTTP 429"]);
+  const dream = defaultWriter({ uncensored: false, censoredOnly: true });
+  assert.equal(await engine.model("dream", false, dream), "cloud/auto");
+  assert.equal(
+    await engine.model("rewrite", false, defaultWriter({ uncensored: false })),
+    "local/qwen3.8-27b-iq4r",
+  );
+});
+
 test("references go to a vision model as image parts; a text-only model gets none and says so", async () => {
   const references = [
     { mime: "image/jpeg", data: "AAAA" },
