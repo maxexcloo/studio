@@ -30,7 +30,8 @@ import {
 import { createPortal } from "react-dom";
 
 import { menuWidth } from "../theme";
-import { type Action, type ActionGroups, ActionMenuItems, useActionMenuBounds } from "./ActionBar";
+import { ActionMenuItems, useActionMenuBounds } from "./ActionMenu";
+import type { Action, ActionGroups } from "./actions";
 import { useCopy } from "./clipboard";
 import { icons } from "./icons";
 import { keepFocus } from "./keepFocus";

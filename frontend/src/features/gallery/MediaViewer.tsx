@@ -4,7 +4,7 @@ import { api, type FeedEntry, queries, usePreviews } from "studio-web";
 import type { StoreJob } from "studio-web/types";
 import type { StoreMedia } from "studio-web/types";
 
-import type { ActionGroups } from "../../ui/ActionBar";
+import type { ActionGroups } from "../../ui/actions";
 import { useProfiles } from "../generation/composer/models";
 import { mediaFile } from "../generation/composer/referenceMedia";
 import { namedItemActions } from "./itemActions";

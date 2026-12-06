@@ -54,7 +54,7 @@ type generateArgs struct {
 }
 
 const generateSchema = `"prompt":{"type":"string","description":"A finished prompt."},
-"prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts, each its own run."},
+"prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts, queued together as one run."},
 "kind":{"enum":["image","video"],"description":"What to make; defaults to image."},
 "models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs from models; each runs every prompt. Omit to pick by tier."},
 "tier":{"enum":["turbo","fast","standard","quality"],"description":"Pick a model by speed when no model is named."},

@@ -1,7 +1,7 @@
 import { Alert, Button, Stack, Text, TextInput } from "@mantine/core";
 import { useState } from "react";
 
-import { ActionMenuItems } from "../../ui/ActionBar";
+import { ActionMenuItems } from "../../ui/ActionMenu";
 import { canReadClipboard, readClipboard } from "../../ui/clipboard";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";

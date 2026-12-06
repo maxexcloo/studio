@@ -6,7 +6,7 @@ import { useNavigate } from "react-router";
 import { api, keys, origin, queries, useFavourite, useVerdict } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
-import type { Action } from "../../ui/ActionBar";
+import type { Action } from "../../ui/actions";
 import { copyText } from "../../ui/clipboard";
 import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";

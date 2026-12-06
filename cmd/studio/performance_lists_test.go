@@ -50,7 +50,7 @@ func seedLists(t *testing.T, path string) {
 				json_extract('[[1024,1024],[832,1216],[1216,832],[2048,2048],[1536,1024]]', '$['||((i/4)%5)||']') AS size,
 				?2 - (?1 - i) * 790000 + (i%4) * 1000 AS created FROM n)
 			INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,parent_id,set_id,created_at,deleted_at,
-				title,title_auto,notes,verdict,legacy_key,legacy_item_id,legacy_hash,hidden,source,favourite,viewed_at,review,bytes,origin,caption,tags,described)
+				title,title_auto,notes,verdict,legacy_key,legacy_item_id,legacy_hash,hidden,favourite,viewed_at,review,bytes,origin,caption,tags,described)
 			SELECT a, CASE WHEN g%15=0 THEN 'video' ELSE 'image' END, printf('%d/%08x', a, i), size->>0, size->>1,
 				CASE WHEN g%15=0 THEN 5.0 ELSE 0 END, CASE WHEN g%15=0 THEN 'video/mp4' ELSE 'image/png' END,
 				subject || ', ' || style || CASE WHEN g%97=0 THEN ', with a paper lantern' ELSE '' END ||
@@ -65,9 +65,9 @@ func seedLists(t *testing.T, path string) {
 				CASE WHEN i%10<2 THEN 'like' WHEN i%10=2 THEN 'dislike' ELSE 'neutral' END,
 				CASE WHEN (i/40)%10<3 THEN printf('legacy:%d', i) END, CASE WHEN (i/40)%10<3 THEN printf('item-%d', g) END,
 				CASE WHEN (i/40)%10<3 THEN printf('%016x', i * 2654435761) END, i%101=0,
-				CASE WHEN i%20=0 THEN 'upload' WHEN (i/40)%10<3 THEN 'import' ELSE 'generation' END, i%20=1,
+				i%20=1,
 				CASE WHEN i%5<3 THEN created + 60000 END, CASE WHEN i%7=0 THEN 'reviewed' ELSE 'pending' END, 1500000,
-				CASE WHEN g%20=0 THEN 'chat' WHEN g%10=1 THEN 'dream' ELSE '' END,
+				CASE WHEN i%20=0 THEN 'upload' WHEN (i/40)%10<3 THEN 'import' WHEN g%20=0 THEN 'chat' WHEN g%10=1 THEN 'dream' ELSE 'composer' END,
 				CASE WHEN i%10<9 THEN 'A ' || style || ' of a ' || subject || ', with careful framing and a calm palette.' ELSE '' END,
 				json_array(CASE WHEN g%2=0 THEN 'outdoor' ELSE 'indoor' END, 'colour-' || (i%12), 'subject-' || (g%8), 'mood-' || (i%9), 'detail-' || (i%2300)),
 				CASE WHEN i%10<9 THEN 'fixture' ELSE '' END
@@ -86,7 +86,7 @@ func seedLists(t *testing.T, path string) {
 				CASE WHEN min(id)%40<3 THEN '[]' ELSE json_group_array(id) END,
 				min(created_at)-30000, min(created_at), min(created_at)-20000, CASE WHEN min(id)%40=1 THEN min(created_at)+1000 END,
 				set_id, min(origin)
-				FROM media WHERE set_id<>'' AND source='generation' GROUP BY set_id ORDER BY min(id)`,
+				FROM media WHERE set_id<>'' AND origin NOT IN ('upload','import') GROUP BY set_id ORDER BY min(id)`,
 			`INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,queue_position)
 				SELECT 1, 'image', 'qwen-image', json_object('prompt', 'queued fixture ' || value, 'n', 1), 'queued', ?2, ?2, value
 				FROM json_each('[1,2,3,4,5,6,7,8,9,10,11,12]')`,

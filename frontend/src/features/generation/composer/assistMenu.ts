@@ -3,7 +3,7 @@
 // then further groups.
 import type { LibraryStyle } from "studio-web/types";
 
-import type { Action, ActionGroups } from "../../../ui/ActionBar";
+import type { Action, ActionGroups } from "../../../ui/actions";
 import { icons } from "../../../ui/icons";
 import { recordPick, type SuggestionSurface } from "../../usage/recordUsage";
 

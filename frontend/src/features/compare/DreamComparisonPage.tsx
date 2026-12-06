@@ -5,7 +5,7 @@ import { Navigate, useParams } from "react-router";
 import { dreamQueries } from "studio-web";
 import type { DreamCard, DreamFeedbackInput } from "studio-web/types";
 
-import { ActionMenuItems } from "../../ui/ActionBar";
+import { ActionMenuItems } from "../../ui/ActionMenu";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
