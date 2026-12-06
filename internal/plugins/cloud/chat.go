@@ -29,7 +29,8 @@ func (g chatGateway) chat() (func(context.Context, string, []radiance.ChatMessag
 		return nil, fmt.Errorf("chat.url: %w", err)
 	}
 	return func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
-		request := map[string]any{"model": model, "messages": messages}
+		// Studio asks the cloud only for short structured replies, which need no reasoning first.
+		request := map[string]any{"model": model, "messages": messages, "reasoning_effort": "none"}
 		if tokens := radiance.MaxTokens(ctx); tokens > 0 {
 			request["max_tokens"] = tokens
 		}

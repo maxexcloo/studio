@@ -54,6 +54,7 @@ func (a *Assistant) AskCloud(ctx context.Context, messages []ChatMessage) (reply
 	}
 	asked, cancel := context.WithTimeout(ctx, CloudWait)
 	reply, err = a.CloudChat(asked, a.Model, messages)
+	reply = WithoutThinking(reply)
 	cancel()
 	a.mu.Lock()
 	defer a.mu.Unlock()

@@ -33,10 +33,10 @@ const specificChanges = `First pick out what is particular to this subject and s
 const maxSuggestions = 10
 
 // nextStepsCount caps each next-steps menu near the three the viewer shows, and nextStepsTokens
-// caps its reply: four short ideas in JSON take about 350 tokens.
+// caps its reply with room to spare: four short ideas in JSON take about 350 tokens.
 const (
 	nextStepsCount  = 4
-	nextStepsTokens = 800
+	nextStepsTokens = 1500
 )
 
 var assistantInstructions = map[string]string{
@@ -272,7 +272,7 @@ func sameLabel(label string) string {
 
 func (s *service) write(ctx context.Context, model, instruction, text string) (string, error) {
 	reply, err := s.Radiance.Chat(ctx, model, written(instruction, text), nil, nil)
-	return strings.TrimSpace(reply.Content), err
+	return radiance.WithoutThinking(reply.Content), err
 }
 
 // assistWith writes with the assistant model, or the Radiance model it chooses while that is out,
@@ -575,10 +575,14 @@ func (s *service) guides(ctx context.Context, a store.Account, model, task strin
 	return guides, err
 }
 
-// replyJSON reads a JSON reply, which chat models sometimes fence as Markdown.
+// replyJSON reads the JSON object in a reply, which chat models sometimes fence as Markdown or
+// set in prose.
 func replyJSON(reply string, target any) error {
-	reply = strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(reply, "```json"), "```"), "```")
-	return json.Unmarshal([]byte(strings.TrimSpace(reply)), target)
+	start, end := strings.Index(reply, "{"), strings.LastIndex(reply, "}")
+	if start < 0 || end < start {
+		return errReply
+	}
+	return json.Unmarshal([]byte(reply[start:end+1]), target)
 }
 
 func (s *service) assistant(w http.ResponseWriter, r *http.Request, a store.Account) {

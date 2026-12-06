@@ -414,15 +414,16 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 	fakeFFmpeg(t)
 	var mu sync.Mutex
 	type asked struct {
-		model, menu string
-		tokens      int
+		model, menu, effort string
+		tokens              int
 	}
 	var calls []asked
 	statuses := []int{200, 200, 200, 400, 503}
 	ask, local := cloudNextSteps(t, func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Model     string
-			MaxTokens int `json:"max_tokens"`
+			MaxTokens int    `json:"max_tokens"`
+			Effort    string `json:"reasoning_effort"`
 			Messages  []struct{ Content string }
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
@@ -435,7 +436,7 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 		}
 		mu.Lock()
 		defer mu.Unlock()
-		calls = append(calls, asked{body.Model, menu, body.MaxTokens})
+		calls = append(calls, asked{body.Model, menu, body.Effort, body.MaxTokens})
 		w.WriteHeader(statuses[len(calls)-1])
 		var ideas []string
 		for i := range 6 {
@@ -446,7 +447,7 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 				`{"approach":"expressive","label":"Leap","request":"The dancer leaps across the wet stage."}`,
 				`{"approach":"camera","label":"Push In","request":"The camera pushes in on the rain-streaked window."}`}
 		}
-		reply, _ := json.Marshal("{\"" + menu + "\":[" + strings.Join(ideas, ",") + "]}")
+		reply, _ := json.Marshal("<think>Four {ideas}.</think>```json\n{\"" + menu + "\":[" + strings.Join(ideas, ",") + "]}\n```")
 		fmt.Fprintf(w, `{"choices":[{"message":{"content":%s}}]}`, reply)
 	})
 	four := []string{"Idea 0", "Idea 1", "Idea 2", "Idea 3"}
@@ -459,8 +460,8 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 	mu.Lock()
 	menus := []string{}
 	for _, call := range calls {
-		if call.model != "cloud/fixture-text" || call.tokens < 1 || call.tokens > 1000 {
-			t.Errorf("asked the gateway %+v, want the cloud model with a short reply", call)
+		if call.model != "cloud/fixture-text" || call.effort != "none" || call.tokens < 1 || call.tokens > 2000 {
+			t.Errorf("asked the gateway %+v, want the cloud model with a short reply and no reasoning", call)
 		}
 		menus = append(menus, call.menu)
 	}

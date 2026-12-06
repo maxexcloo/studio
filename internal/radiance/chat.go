@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -94,6 +95,17 @@ func MaxTokens(ctx context.Context) int {
 }
 
 type maxTokensKey struct{}
+
+var (
+	thinkBlock = regexp.MustCompile(`(?is)<think>.*?</think>`)
+	// An orphan </think> closes a block the chat template opened; an unclosed <think> runs to the end.
+	thinkEdge = regexp.MustCompile(`(?is)^.*?</think>|<think>.*$`)
+)
+
+// WithoutThinking is a chat reply without the reasoning a model writes in <think> blocks.
+func WithoutThinking(reply string) string {
+	return strings.TrimSpace(thinkEdge.ReplaceAllString(thinkBlock.ReplaceAllString(reply, ""), ""))
+}
 
 var errSilent = errors.New("Radiance stopped answering")
 
