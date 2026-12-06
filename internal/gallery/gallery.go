@@ -290,9 +290,7 @@ func (s *Service) outline(ctx context.Context, job store.Job) error {
 // busy or the reply was unusable.
 func (s *Service) write(ctx context.Context, account int64, prompt string) (d store.Description, ok bool, err error) {
 	messages := []radiance.ChatMessage{{Role: "system", Content: outlineInstruction}, {Role: "user", Content: truncate(prompt, 1000)}}
-	asked, cancel := context.WithTimeout(ctx, time.Minute)
-	reply, ok, err := s.assistant.AskCloud(asked, messages)
-	cancel()
+	reply, ok, err := s.assistant.AskCloud(ctx, messages)
 	if !ok && err == nil {
 		reply, ok, err = s.resident(ctx, account, messages)
 	}

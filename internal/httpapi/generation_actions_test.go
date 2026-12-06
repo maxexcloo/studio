@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/media"
@@ -23,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/compare"
 	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -471,5 +473,19 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 	defer mu.Unlock()
 	if len(calls) != 5 || !slices.Equal(local(), []string{radiancefake.ChatModel, radiancefake.ChatModel}) {
 		t.Fatalf("asked the gateway %d times and Radiance %v, want 5 and the resident model twice", len(calls), local())
+	}
+}
+
+// A cloud assistant model slower than CloudWait counts as out.
+func TestNextStepsFallBackWhenTheCloudModelIsSlow(t *testing.T) {
+	fakeFFmpeg(t)
+	wait := radiance.CloudWait
+	radiance.CloudWait = 50 * time.Millisecond
+	t.Cleanup(func() { radiance.CloudWait = wait })
+	release := make(chan struct{})
+	ask, local := cloudNextSteps(t, func(http.ResponseWriter, *http.Request) { <-release })
+	t.Cleanup(func() { close(release) })
+	if steps, _ := ask("edit", 200); !slices.Equal(steps, []string{"Add Fog"}) || !slices.Equal(local(), []string{radiancefake.ChatModel}) {
+		t.Fatalf("next steps %v from Radiance %v, want the resident model's", steps, local())
 	}
 }

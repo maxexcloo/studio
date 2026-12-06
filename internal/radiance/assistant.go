@@ -17,6 +17,10 @@ import (
 // that an outage costs one slow ask rather than every ask, short enough to return soon after.
 const cloudRest = 5 * time.Minute
 
+// CloudWait is how long a cloud ask may take before the cloud model counts as out; a person
+// waits on next steps, and Radiance answers sooner.
+var CloudWait = 15 * time.Second
+
 // Assistant chooses the chat model that writes next steps and outlines results: studio.yaml's
 // assistant-model, answered by CloudChat when it names a cloud model, and assistant-fallback-model.
 type Assistant struct {
@@ -35,8 +39,9 @@ type Assistant struct {
 func CloudModel(id string) bool { return strings.HasPrefix(id, "cloud/") }
 
 // AskCloud answers messages with the cloud assistant model. ok is false when there is none or it
-// is out (it timed out, was unreachable, rate limited or failed upstream within cloudRest), and a
-// Radiance model chosen by Local answers instead. Other failures, such as a rejected key, return.
+// is out (it took over CloudWait, was unreachable, rate limited or failed upstream within
+// cloudRest), and a Radiance model chosen by Local answers instead. Other failures, such as a
+// rejected key, return.
 func (a *Assistant) AskCloud(ctx context.Context, messages []ChatMessage) (reply string, ok bool, err error) {
 	if !CloudModel(a.Model) {
 		return "", false, nil
@@ -47,7 +52,9 @@ func (a *Assistant) AskCloud(ctx context.Context, messages []ChatMessage) (reply
 	if resting {
 		return "", false, nil
 	}
-	reply, err = a.CloudChat(ctx, a.Model, messages)
+	asked, cancel := context.WithTimeout(ctx, CloudWait)
+	reply, err = a.CloudChat(asked, a.Model, messages)
+	cancel()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	switch {
