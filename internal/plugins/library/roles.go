@@ -100,6 +100,7 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 			Family       string   `json:"family"`
 			Triggers     []string `json:"triggers"`
 			Civitai      struct {
+				Tags     []string `json:"tags"`
 				Versions []struct {
 					TrainedWords []string `json:"trainedWords"`
 				} `json:"modelVersions"`
@@ -111,6 +112,10 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 		l := LoRA{Role: data.Role, Family: data.Family, names: []string{id, name}, triggers: data.Triggers}
 		if !slices.Contains(roles, l.Role) {
 			l.Role = RoleOf(id, name)
+			// Civitai's character category marks most character LoRAs, whose names rarely say so.
+			if l.Role == RoleConcept && slices.ContainsFunc(data.Civitai.Tags, func(tag string) bool { return strings.EqualFold(tag, "character") }) {
+				l.Role = RoleCharacter
+			}
 		}
 		l.OnOff = l.Role == RoleEnhancer
 		if data.CompareOnOff != nil {
