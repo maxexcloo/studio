@@ -32,6 +32,13 @@ const specificChanges = `First pick out what is particular to this subject and s
 // maxSuggestions caps the ideas and steps a reply offers.
 const maxSuggestions = 10
 
+// nextStepsCount caps each next-steps menu near the three the viewer shows, and nextStepsTokens
+// caps its reply: four short ideas in JSON take about 350 tokens.
+const (
+	nextStepsCount  = 4
+	nextStepsTokens = 800
+)
+
 var assistantInstructions = map[string]string{
 	"rewrite":  "Rewrite the visual generation prompt so the model renders it well. Keep every subject, detail, style, mood, framing and quoted text the person asked for. Never add subjects or objects, or invent clothing, colors or materials they didn't ask for or clearly imply. Match the effort to the input: expand a short prompt, and only tidy a detailed one. Leave out filler and stacked quality tags (masterpiece, best quality, 8k). Omit generation settings such as size and count. Return only the rewritten prompt.",
 	"negative": "Write a negative prompt for the supplied visual generation prompt: a short comma-separated list of unwanted traits (artifacts, defects, styles to avoid), at most 40 words. Never list anything the prompt asks for. Return only the negative prompt.",
@@ -443,29 +450,49 @@ func (s *service) nextSteps(ctx context.Context, a store.Account, input assistan
 	if err != nil {
 		return assistantDraft{}, err
 	}
-	motion := item.Kind == "image" && input.Mode == ""
 	prompt := []rune(strings.TrimSpace(item.Prompt))
 	text := string(prompt[:min(16384, len(prompt))])
 	if text == "" {
 		text = "(none recorded: work from what it shows)"
 	}
-	reply, err := s.assistWith(ctx, a, input.Model, nextStepsInstruction(item, input.Mode, motion)+steering, text)
-	if err != nil {
+	// Each menu's ideas are their own short call, so an image's steps and motion ideas run at once.
+	ctx = radiance.WithMaxTokens(ctx, nextStepsTokens)
+	var draft assistantDraft
+	var motionErr error
+	var wg sync.WaitGroup
+	if item.Kind == "image" && input.Mode == "" {
+		wg.Go(func() {
+			draft.Motion, motionErr = s.suggestNext(ctx, a, input.Model, nextStepsInstruction(item, input.Mode, true)+steering, text, true)
+		})
+	}
+	draft.Steps, err = s.suggestNext(ctx, a, input.Model, nextStepsInstruction(item, input.Mode, false)+steering, text, false)
+	wg.Wait()
+	if err = cmp.Or(err, motionErr); err != nil {
 		return assistantDraft{}, err
-	}
-	var parsed struct{ Steps, Motion []nextStep }
-	if replyJSON(reply, &parsed) != nil {
-		return assistantDraft{}, errReply
-	}
-	draft := assistantDraft{Steps: steps(parsed.Steps)}
-	if motion {
-		draft.Motion = steps(parsed.Motion)
 	}
 	if len(draft.Steps) == 0 {
 		return assistantDraft{}, errReply
 	}
 	s.saved.put(key, draft)
 	return draft, nil
+}
+
+// suggestNext asks the assistant model for one menu's next steps: motion ideas or changes.
+func (s *service) suggestNext(ctx context.Context, a store.Account, model, instruction, text string, motion bool) ([]nextStep, error) {
+	reply, err := s.assistWith(ctx, a, model, instruction, text)
+	if err != nil {
+		return nil, err
+	}
+	var parsed struct{ Steps, Motion []nextStep }
+	if replyJSON(reply, &parsed) != nil {
+		return nil, errReply
+	}
+	list := parsed.Steps
+	if motion {
+		list = parsed.Motion
+	}
+	list = steps(list)
+	return list[:min(nextStepsCount, len(list))], nil
 }
 
 // savedNextSteps answers the viewer's menus for an item with the saved next steps, writing them
@@ -489,10 +516,13 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 func nextStepsInstruction(item store.Media, mode changeAction, motion bool) string {
 	parts := []string{"You suggest changes to a finished " + item.Kind + " a person made in a media studio, drawn from its prompt (the user message) and its details below."}
 	add := func(text string) { parts = append(parts, text) }
-	if item.Kind == "video" {
-		add("Suggest up to ten useful, distinct changes to the clip, from angles such as a different beat, reaction, camera motivation, time or pacing. Anchor each in the clip's subject, props, setting or action, and name the change and its effect. Avoid generic slow motion or camera moves without a purpose. Each changes one part of the clip and preserves its other details.")
-	} else {
-		add("Suggest up to ten useful, distinct changes. Keep the subject's identity. " + specificChanges)
+	switch {
+	case motion:
+		// The motion ideas below are the whole reply.
+	case item.Kind == "video":
+		add("Suggest up to four useful, distinct changes to the clip, from angles such as a different beat, reaction, camera motivation, time or pacing. Anchor each in the clip's subject, props, setting or action, and name the change and its effect. Avoid generic slow motion or camera moves without a purpose. Each changes one part of the clip and preserves its other details.")
+	default:
+		add("Suggest up to four useful, distinct changes. Keep the subject's identity. " + specificChanges)
 		switch mode {
 		case actionEdit:
 			add("Every idea is an edit of this image. Name the part to alter and the visible result. Prioritize changes that preserve the viewpoint, geometry, subject and setting: a targeted correction, a material change, a specific replacement, a purposeful removal or a different local treatment. Leave major reframing, restaging and scene changes to Recreate.")
@@ -505,8 +535,8 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion bool) stri
 	add(menuItems + " Write each request as one short sentence of at most 24 words naming the change and its visible result; Studio writes the full prompt when the person chooses one.")
 	format := `{"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}]}`
 	if motion {
-		add(`Under "motion", also suggest up to ten ideas for what could happen when the image becomes a short video of about 5 to 10 seconds, treating it as the opening frame. Give each one clear physical action and payoff anchored to a specific detail in the frame, starting in the first second, with the last frame showing what changed. Skip ideas carried by idle breathing, swaying, drifting or camera movement alone, and stock beats such as smiling at the camera or touching hair. Never add a new person, outfit or setting, and keep the light, weather and time of day as they are. Its request is one sentence naming who or what moves, how, and what the last frame shows.`)
-		format = `{"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}], "motion": [{"label": "<label>", "brief": "<short brief>", "request": "<what happens>"}]}`
+		add(`Under "motion", suggest up to four ideas for what could happen when the image becomes a short video of about 5 to 10 seconds, treating it as the opening frame. Give each one clear physical action and payoff anchored to a specific detail in the frame, starting in the first second, with the last frame showing what changed. Skip ideas carried by idle breathing, swaying, drifting or camera movement alone, and stock beats such as smiling at the camera or touching hair. Never add a new person, outfit or setting, and keep the light, weather and time of day as they are. Its request is one sentence naming who or what moves, how, and what the last frame shows.`)
+		format = `{"motion": [{"label": "<label>", "brief": "<short brief>", "request": "<what happens>"}]}`
 	}
 	add("Reply with JSON only: " + format + ".")
 	details := []string{"Model: " + cmp.Or(item.Model, "unknown")}

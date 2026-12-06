@@ -2,6 +2,7 @@ package radiance
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -60,7 +61,7 @@ func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage,
 		Tools    []ChatTool `json:"tools,omitempty"`
 		Stream   bool       `json:"stream"`
 		Max      int        `json:"max_completion_tokens"`
-	}{model, wire, tools, true, 4096})
+	}{model, wire, tools, true, cmp.Or(MaxTokens(ctx), 4096)})
 	if err != nil {
 		return ChatMessage{}, err
 	}
@@ -80,6 +81,19 @@ func Loading(ctx context.Context) func(model string) {
 }
 
 type loadingKey struct{}
+
+// WithMaxTokens caps the reply chat calls made with ctx write, on Radiance or the cloud gateway.
+func WithMaxTokens(ctx context.Context, tokens int) context.Context {
+	return context.WithValue(ctx, maxTokensKey{}, tokens)
+}
+
+// MaxTokens returns the cap WithMaxTokens set on ctx, or 0.
+func MaxTokens(ctx context.Context) int {
+	tokens, _ := ctx.Value(maxTokensKey{}).(int)
+	return tokens
+}
+
+type maxTokensKey struct{}
 
 var errSilent = errors.New("Radiance stopped answering")
 
