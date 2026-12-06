@@ -5,7 +5,7 @@ import { icons } from "../../ui/icons";
 import { ToolbarAction } from "../../ui/SectionToolbar";
 import { usePhone } from "../../ui/usePhone";
 import { useCivitaiLink } from "../civitai/useCivitaiLink";
-import { familyLabel, modelName, modelState, object } from "../generation/composer/models";
+import { modelName, modelState, object, useFamilyLabel } from "../generation/composer/models";
 import { DuplicatesDialog, useDuplicates } from "./DuplicatesDialog";
 import { type LibraryEntry, dataOf, textOf, useAllEntries, useDrafts } from "./entries";
 import { useGuideUsers } from "./GuidesSection";
@@ -19,6 +19,7 @@ import { type Row, useRecords, withDrafts } from "./useRecords";
 const kindLabels: Record<string, string> = { chat: "Chat", image: "Image", video: "Video" };
 /** Library › Models: Radiance's models with their Library records, and legacy profiles below. */
 export function ModelsSection({ heading }: { heading: ReactNode }) {
+  const familyLabel = useFamilyLabel();
   const civitai = useCivitaiLink();
   const phone = usePhone();
   const radiance = useLibraryModels();

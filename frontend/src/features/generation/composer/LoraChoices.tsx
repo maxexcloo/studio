@@ -10,7 +10,7 @@ import { PickerGrid, PickerHeader, PickerTile } from "../Picker";
 import { setDraft, useDraft } from "./draft";
 import { fitsFamily, newLora, useRateLora } from "./loraActions";
 import type { LoraInfo } from "./loraData";
-import { familyLabel, modelName } from "./models";
+import { modelName, useFamilyLabel } from "./models";
 
 import classes from "./Loras.module.css";
 
@@ -75,6 +75,7 @@ export function LoraChoices({
   browsing: LoraBrowsing;
   onBrowse: (patch: Partial<LoraBrowsing>) => void;
 }) {
+  const familyLabel = useFamilyLabel();
   const loras = useDraft((draft) => draft.loras);
   const chosen = new Set(loras.map((lora) => lora.name));
   const familyOf = (id: string) =>

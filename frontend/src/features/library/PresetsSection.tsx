@@ -14,7 +14,7 @@ import { TableRecord } from "../../ui/TableRecord";
 import { useListFilters } from "../../ui/useListFilters";
 import { usePhone } from "../../ui/usePhone";
 import { draftFor, emptyDraft, setDraft } from "../generation/composer/draft";
-import { familyLabel } from "../generation/composer/models";
+import { useFamilyLabel } from "../generation/composer/models";
 import {
   type Preset,
   loadPreset,
@@ -38,6 +38,7 @@ const contents = (draft: ReturnType<typeof draftFor>) =>
  * composer, where saving updates it; Rename and Delete act here.
  */
 export function PresetsSection({ heading }: { heading: ReactNode }) {
+  const familyLabel = useFamilyLabel();
   const phone = usePhone();
   const presets = usePresets(true);
   const { remove } = usePresetChanges();
