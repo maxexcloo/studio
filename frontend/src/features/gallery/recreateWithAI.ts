@@ -7,7 +7,7 @@ import { api } from "studio-web";
 import { chatKeys, type Recreation } from "studio-web/chat";
 import type { ChatRecreation, JSONValue, StoreMedia } from "studio-web/types";
 
-import type { Action } from "../../ui/ActionBar";
+import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { defaultProfile, useWork } from "../generation/composer/profile";
 import { runDraft } from "../generation/openComposer";
