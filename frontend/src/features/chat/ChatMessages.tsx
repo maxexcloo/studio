@@ -1,14 +1,31 @@
-import { Alert, Loader, Stack, Text } from "@mantine/core";
-import type { ChatMessage } from "studio-web/types";
+import { Alert, Anchor, Loader, Stack, Text } from "@mantine/core";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
+import { queries } from "studio-web";
+import type { ChatMessage, StoreGallerySet } from "studio-web/types";
 
+import { type GalleryState, galleryPath } from "../gallery/viewerLink";
 import { type OpenMedia, ChatTool } from "./ChatTool";
 import type { Conversation } from "./data";
 
 import classes from "./Chat.module.css";
 
+/** The conversation's runs by turn: each turn's results save as the run `chat:<id>:<turn>`. */
+function useTurnRuns(id: string | undefined) {
+  const listing = useInfiniteQuery({
+    ...queries.sets({ origin: ["chat"], "origin-ref": id }),
+    enabled: Boolean(id),
+  });
+  const runs = new Map<string, StoreGallerySet>();
+  for (const run of listing.data?.pages.flatMap((page) => page.items ?? []) ?? [])
+    runs.set(run.id.replace(`chat:${id}:`, ""), run);
+  return runs;
+}
+
 /**
  * A conversation's messages: the person's as bubbles at the end, replies as text at the start with
- * their tool calls, then the reply streaming in and any failure. Tool replies show inside their call.
+ * their tool calls and, at a turn's end, Show in Gallery, then the reply streaming in and any
+ * failure. Tool replies show inside their call.
  */
 export function ChatMessages({
   conversation,
@@ -29,9 +46,10 @@ export function ChatMessages({
     ),
   );
   const replying = conversation?.status === "running";
+  const runs = useTurnRuns(conversation?.id);
   return (
     <Stack gap="lg" role="log" aria-label="Messages" aria-busy={replying || undefined}>
-      {messages.map((message) => {
+      {messages.map((message, index) => {
         if (message.role === "user")
           return (
             <div key={message.id} className={classes.mine}>
@@ -39,6 +57,9 @@ export function ChatMessages({
             </div>
           );
         if (message.role !== "assistant") return null;
+        // A turn's last reply leads to the results it made.
+        const last = messages.slice(index + 1).every((later) => later.turn !== message.turn);
+        const run = last ? runs.get(message.turn) : undefined;
         return (
           <Stack key={message.id} gap="xs" className={classes.reply}>
             {message.content && <div className={classes.text}>{message.content}</div>}
@@ -50,6 +71,16 @@ export function ChatMessages({
                 open={open}
               />
             ))}
+            {run && (
+              <Anchor
+                component={Link}
+                to={galleryPath(run.hasVideo ? "video" : "image")}
+                state={{ set: run.id } satisfies GalleryState}
+                size="sm"
+              >
+                Show in Gallery ({run.members})
+              </Anchor>
+            )}
           </Stack>
         );
       })}
