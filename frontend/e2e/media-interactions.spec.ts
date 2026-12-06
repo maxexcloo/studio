@@ -1,13 +1,20 @@
 import { expect, generate, openDetails, test, tile, unique, viewer } from "./fixtures";
 
-test("Download saves the shown file", async ({ page, request }) => {
+test("The viewer shows a display copy and Download saves the original", async ({
+  page,
+  request,
+}) => {
   const prompt = unique("A saved compass");
   const [media] = (await generate(request, { prompt })).results;
   await page.goto(`/images/${media}`);
+  await expect(
+    viewer(page).getByRole("button", { name: "Change Image Zoom", exact: true }).locator("img"),
+  ).toHaveAttribute("src", `/api/media/${media}/file?size=display`);
   const download = page.waitForEvent("download");
   await viewer(page).getByRole("button", { name: "Share", exact: true }).click();
   await page.getByRole("menuitem", { name: "Download", exact: true }).click();
   expect((await download).suggestedFilename()).toBe(`studio-${media}.png`);
+  expect((await download).url()).toMatch(new RegExp(`/api/media/${media}/file$`));
 });
 
 test("A title and notes set in Details rename the item in the gallery", async ({
@@ -28,4 +35,34 @@ test("A title and notes set in Details rename the item in the gallery", async ({
   await page.goto("/images");
   await expect(tile(page, title)).toBeVisible();
   await expect(tile(page, prompt)).toHaveCount(0);
+});
+
+test("The viewer opens with the tile's picture already on its stage", async ({ page, request }) => {
+  const prompt = unique("A first-frame lantern");
+  await generate(request, { prompt });
+  await page.goto("/images");
+  await expect(tile(page, prompt)).toBeVisible();
+  // Watches every frame from the click on: the first one with the viewer's stage must hold a picture.
+  const firstFrame = page.evaluate(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const check = () => {
+          const stage = document.querySelector("[data-viewer-stage]");
+          if (!stage) return requestAnimationFrame(check);
+          const picture = stage.querySelector<HTMLElement>("[aria-label='Change Image Zoom']");
+          const image = picture?.querySelector("img");
+          resolve(
+            Boolean(
+              picture?.style.backgroundImage ||
+              (image?.complete && image.naturalWidth) ||
+              stage.querySelector("img[aria-hidden]"),
+            ),
+          );
+        };
+        requestAnimationFrame(check);
+      }),
+  );
+  await tile(page, prompt).click();
+  expect(await firstFrame).toBe(true);
+  await expect(viewer(page)).toBeVisible();
 });

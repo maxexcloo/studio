@@ -3,6 +3,7 @@ package legacy
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -504,7 +505,7 @@ func TestSyncRemapKeepsStudioEdits(t *testing.T) {
 	if got := h.next(`SELECT g.name||' '||v.name FROM account_groups g, gallery_views v WHERE g.id='user'`); got != "Next Users Next View" {
 		t.Fatalf("remap replaced Studio's edits: %s", got)
 	}
-	if got := h.next(`SELECT count(*) FROM media WHERE legacy_hash NOT LIKE 'v2:%'`) + h.next(`SELECT count(*) FROM legacy_hashes WHERE hash NOT LIKE 'v2:%'`); got != "00" {
+	if got := h.next(`SELECT count(*) FROM media WHERE legacy_hash NOT LIKE '`+mapping+`%'`) + h.next(`SELECT count(*) FROM legacy_hashes WHERE hash NOT LIKE '`+mapping+`%'`); got != "00" {
 		t.Fatalf("hashes left on the older mapping: %s", got)
 	}
 
@@ -512,6 +513,117 @@ func TestSyncRemapKeepsStudioEdits(t *testing.T) {
 	h.sync()
 	if got := h.next(`SELECT caption||'|'||described FROM media WHERE legacy_key='redescribed'`); got != `A grey hare.|legacy` {
 		t.Fatalf("changed legacy caption: %s", got)
+	}
+}
+
+func TestSyncNamesModelsAndKeepsRunDetails(t *testing.T) {
+	h := newHarness(t)
+	h.file("workflows/image-moss-fast.json", `{"studio":{"id":"image-moss-fast","name":"Moss · 8 Steps","kind":"image"},
+		"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":"moss"}}}}`)
+	h.item("run", `"model":"custom:image-moss-fast","createdAt":"2026-11-29T08:15:00Z",
+		"settings":{"steps":8,"cfg":1.5,"width":1024,"height":1024,"seed":5},"timing":{"runMs":4000,"queueMs":1000}`)
+	h.legacy(`UPDATE studio_documents SET value='{"galleryViews":[{"id":"moss","name":"Moss","filters":{"model":["custom:image-moss-fast","custom:gone"]}}]}'
+		WHERE name='preferences:owner'`)
+	h.sync()
+	if got := h.next(`SELECT filters->>'models' FROM gallery_views WHERE id='legacy:moss'`); got != `["moss","custom:gone"]` {
+		t.Fatalf("view models: %s", got)
+	}
+	run := `SELECT model||' '||(params->>'num_inference_steps')||' '||(params->>'guidance_scale')||' '||(params->>'size')||' '||title FROM media WHERE legacy_key='run'`
+	if got := h.next(run); got != "moss 8 1.5 1024x1024 " {
+		t.Fatalf("first sync: %s", got)
+	}
+	// As the previous mapping left it, retitled in Studio since.
+	h.edit(`UPDATE media SET legacy_hash='v2:'||substr(legacy_hash,4),model='custom:image-moss-fast',params='{}',title='Next Title';
+		UPDATE legacy_hashes SET hash='v2:'||substr(hash,4)`)
+	h.syncer.fingerprint = ""
+	h.sync()
+	if got := h.next(run); got != "moss 8 1.5 1024x1024 Next Title" {
+		t.Fatalf("remapped row: %s", got)
+	}
+	owner, _ := strconv.ParseInt(h.next(`SELECT id FROM accounts WHERE legacy_id='owner'`), 10, 64)
+	id, _ := strconv.ParseInt(h.next(`SELECT id FROM media WHERE legacy_key='run'`), 10, 64)
+	timing, err := h.db.MediaTiming(t.Context(), owner, id)
+	if err != nil || timing == nil || timing.StartedAt == nil || *timing.StartedAt-timing.QueuedAt != 1000 || timing.FinishedAt-*timing.StartedAt != 4000 {
+		t.Fatalf("timing: %+v %v", timing, err)
+	}
+}
+
+func TestSyncBindsModelsToGuides(t *testing.T) {
+	h := newHarness(t)
+	h.file("workflows/a-krea.json", `{"studio":{"id":"a-krea","kind":"image","family":"krea2"},
+		"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":"krea"}}}}`)
+	h.file("workflows/b-krea-turbo.json", `{"studio":{"id":"b-krea-turbo","kind":"image","family":"krea2"},
+		"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":"krea-turbo"}}}}`)
+	h.file("workflows/c-own.json", `{"studio":{"id":"c-own","kind":"image","family":"krea2"},
+		"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":"own"}}}}`)
+	h.file("workflows/d-unbound.json", `{"studio":{"id":"d-unbound","kind":"video"},
+		"graph":{"1":{"class_type":"RadianceVideoGenerate","inputs":{"model":"unbound"}}}}`)
+	h.file("guides/prompting.json", `{"reviewed_on":"2026-11-01","packs":{"krea2":{"name":"Krea 2"},"other":{"name":"Other"}},
+		"families":{"krea2":{"image":"krea2"}},"profiles":{"custom:c-own":{"pack":"other"}},"negatives":{},"variants":{},"meta":{}}`)
+	h.sync()
+	// As an earlier mapping left legacy's bindings, as a guide.
+	h.edit(`INSERT INTO library_items VALUES (0,'guides','legacy:_bindings','Legacy Guide Bindings','','{}',1,1)`)
+	h.syncer.fingerprint = ""
+	h.sync()
+	bindings := `SELECT group_concat(id||'='||(data->>'guide'),' ') FROM (SELECT * FROM library_items WHERE kind='guide-bindings' AND data->>'model'=id ORDER BY id)`
+	if got := h.next(bindings); got != "krea=legacy:krea2 krea-turbo=legacy:krea2 own=legacy:other" {
+		t.Fatalf("guide bindings: %s", got)
+	}
+	if got := h.next(`SELECT group_concat(id) FROM (SELECT id FROM library_items WHERE kind='guides' ORDER BY id)`); got != "legacy:krea2,legacy:other" {
+		t.Fatalf("guides: %s", got)
+	}
+}
+
+func TestSyncImportsComparisons(t *testing.T) {
+	h := newHarness(t)
+	h.item("g1", `"jobId":"j1","index":0,"title":"Greenhouse"`)
+	h.item("g2", `"jobId":"j2","index":0`)
+	h.item("g3a", `"jobId":"j3","index":0`)
+	h.item("g3b", `"jobId":"j3","index":1`)
+	h.legacy(fmt.Sprintf(`INSERT INTO studio_documents VALUES ('comparisons','[
+		{"id":"c1","ownerId":"owner","createdAt":"2026-11-01T00:00:00Z","title":"Compare","seed":"","jobIds":["j1","j2"],"labels":["Krea","Flux"],"vote":"j2"},
+		{"id":"c2","ownerId":"owner","title":"Red Fox","seed":"1","jobIds":["j1","j3"],"itemIds":["g1","g3b"],"vote":null}]'),
+		('comparison-ratings:%x','{"c2":"liked"}')`, sha256.Sum256([]byte("owner"))))
+	h.sync()
+	comparisons := `SELECT group_concat(c.legacy_key||' '||c.title||' '||c.rating||' '||coalesce(w.legacy_key,'-')||' '||
+		(SELECT group_concat(v.label||':'||m.legacy_key) FROM comparison_variants v JOIN media m ON m.id=v.media_id WHERE v.comparison_id=c.id),
+		' | ') FROM (SELECT * FROM comparisons ORDER BY legacy_key) c LEFT JOIN media w ON w.id=c.winner_id`
+	if got := h.next(comparisons); got != "c1 Greenhouse neutral g2 Krea:g1,Flux:g2 | c2 Red Fox like - :g1,:g3b" {
+		t.Fatalf("comparisons: %s", got)
+	}
+	if got := h.next(`SELECT group_concat(legacy_key) FROM (SELECT legacy_key FROM media WHERE id IN (SELECT media_id FROM compared_media) ORDER BY legacy_key)`); got != "g1,g2,g3b" {
+		t.Fatalf("compared media: %s", got)
+	}
+
+	h.edit(`UPDATE comparisons SET title='Next Title' WHERE legacy_key='c1'`)
+	h.legacy(`UPDATE studio_documents SET value=json_remove(value,'$[1]') WHERE name='comparisons'`)
+	h.sync()
+	if got := h.next(`SELECT group_concat(legacy_key||' '||title) FROM comparisons`); got != "c1 Next Title" {
+		t.Fatalf("after legacy removed one: %s", got)
+	}
+}
+
+func TestSyncImportsUpscales(t *testing.T) {
+	h := newHarness(t)
+	h.file("media/b.png", "upscaled")
+	h.item("big", `"upscaleActive":true,"upscale":{"status":"done","url":"/comfy/view?type=media&filename=b.png","width":4096,"height":4096,
+		"engine":"seedvr2","quality":"high","scale":2}`)
+	h.sync()
+	h.syncer.fingerprint = ""
+	h.sync()
+	upscale := `SELECT u.legacy_key||' '||u.hidden||' '||(u.parent_id=o.id)||' '||u.width||' '||(u.params->>'$.upscale.engine')
+		FROM media o JOIN media u ON u.id=o.upscale_id WHERE o.legacy_key='big'`
+	if got := h.next(upscale); got != "big#upscale 1 1 4096 seedvr2" {
+		t.Fatalf("upscale: %s", got)
+	}
+	if got := h.next(`SELECT count(*) FROM media WHERE legacy_key LIKE 'big%'`); got != "2" {
+		t.Fatalf("media of the upscaled row: %s", got)
+	}
+
+	h.item("big", `"upscale":{"status":"failed"}`)
+	h.sync()
+	if got := h.next(`SELECT coalesce(upscale_id,0)||' '||(SELECT count(*) FROM media WHERE legacy_key='big#upscale') FROM media WHERE legacy_key='big'`); got != "0 0" {
+		t.Fatalf("upscale legacy no longer has: %s", got)
 	}
 }
 

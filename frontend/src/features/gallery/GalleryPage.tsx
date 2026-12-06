@@ -177,10 +177,10 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const listed = itemId ? listing.items.find((item) => item.id === itemId) : undefined;
   const linked = useQuery({ ...queries.item(itemId), enabled: Boolean(itemId && !listed) });
   const shown = listed ?? (itemId ? linked.data : undefined);
-  // The viewer claims the tile's media in a transition after it opens, and gives it back as it
-  // closes, so the two share it; paging shows the next item at once.
+  // The viewer opens in a transition that moves the tile's media into it, and gives it back as it
+  // closes, so its first frame already holds the picture; paging shows the next item at once.
   const opened = useDeferredValue(shown);
-  const viewed = shown ?? opened;
+  const viewed = opened && (shown ?? opened);
   const openItem = useCallback(
     (item: StoreMedia) => {
       setFocusKey(null);
@@ -228,7 +228,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     />
   );
   return (
-    <OpenMediaProvider value={opened && viewed ? String(viewed.id) : null}>
+    <OpenMediaProvider value={viewed ? String(viewed.id) : null}>
       {route === "sets" ? (
         <Suspense fallback={null}>
           <GallerySets

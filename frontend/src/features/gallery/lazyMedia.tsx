@@ -38,3 +38,16 @@ export const [MediaComparison] = lazyLoaded(() =>
 export const [ZoomImage] = lazyLoaded(() =>
   import("./ZoomImage").then((module) => module.ZoomImage),
 );
+
+export type { TimelineDay } from "./DateScrubber";
+
+const [Scrubber] = lazyLoaded(() => import("./DateScrubber").then((module) => module.DateScrubber));
+
+/** The gallery's date scrubber, which follows a moment after the first tiles. */
+export function DateScrubber(props: ComponentProps<typeof Scrubber>) {
+  return (
+    <Suspense fallback={null}>
+      <Scrubber {...props} />
+    </Suspense>
+  );
+}

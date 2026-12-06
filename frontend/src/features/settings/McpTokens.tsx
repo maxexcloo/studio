@@ -8,6 +8,7 @@ import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { CopyButton } from "../../ui/CopyButton";
 import { DataTable, TableRecord } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
+import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { ToolbarAction } from "../../ui/SectionToolbar";
@@ -117,7 +118,7 @@ export function McpTokens() {
         rowKey={(token) => token.id}
         rowName={(token) => token.label}
         loading={tokens.isPending && "Loading MCP Tokens"}
-        empty="No tokens. Each carries your account's access."
+        empty={<EmptyState inline>No tokens. Each carries your account's access.</EmptyState>}
         initialSort={{ key: "token", descending: false }}
         columns={[
           {

@@ -2,7 +2,7 @@ import { Badge } from "@mantine/core";
 import { type CSSProperties, type RefObject, useState } from "react";
 
 import { VideoDurationBadge } from "./VideoDurationBadge";
-import type { Picture } from "./ViewerPicture";
+import { type Picture, shownPicture } from "./ViewerPicture";
 
 import classes from "./MediaViewer.module.css";
 
@@ -87,7 +87,7 @@ export function ViewerSides<T extends Picture>({
             }}
           >
             <img
-              src={item.type === "video" ? item.thumbnailUrl : item.url}
+              src={shownPicture(item)}
               alt={item.prompt || "Generated Image"}
               onLoad={() => onDisplayed?.(item)}
               draggable={false}

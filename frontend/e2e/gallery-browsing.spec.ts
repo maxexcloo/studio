@@ -113,3 +113,21 @@ test("The viewer counts every matching item, not only those loaded @shared", asy
   await tile(page, prompt).first().click();
   await expect(viewer(page).getByText("1 / 3", { exact: true })).toBeVisible();
 });
+
+test("The filter names LoRAs by their catalogue entry @shared", async ({ page, request }) => {
+  const file = `${unique("qa-lora").replace(" ", "-")}.safetensors`;
+  const name = unique("Canon UltraReal");
+  await request.put(`/api/plugins/library/items/loras/${encodeURIComponent(file)}`, {
+    data: { name, data: {} },
+  });
+  // The fake Radiance offers one adapter, so the facet stands in for a result made with this one.
+  await page.route("**/api/gallery/filters*", async (route) => {
+    const facets = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...facets, loras: [{ count: 1, value: file }] } });
+  });
+  await page.goto("/images");
+  await page.getByRole("button", { name: "Gallery Filters", exact: true }).click();
+  const filter = page.getByRole("dialog", { name: "Filter", exact: true });
+  await expect(filter.getByText(name)).toBeVisible();
+  await expect(filter.getByText(file)).toHaveCount(0);
+});
