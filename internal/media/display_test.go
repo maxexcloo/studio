@@ -8,7 +8,6 @@ import (
 	"image/png"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -18,9 +17,6 @@ import (
 )
 
 func TestDisplayCopy(t *testing.T) {
-	if exec.Command("ffmpeg", "-version").Run() != nil {
-		t.Skip("needs ffmpeg")
-	}
 	ctx := t.Context()
 	dir := t.TempDir()
 	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
