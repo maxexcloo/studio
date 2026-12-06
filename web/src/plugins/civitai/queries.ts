@@ -34,6 +34,8 @@ const nextPage = (last: Listing, pages: Listing[]): Cursor | undefined =>
 export const civitaiKeys = {
   all: ["plugin", "civitai"],
   bookmarks: ["plugin", "civitai", "bookmarks"],
+  /** Whether a LoRA update check this device started is still running. */
+  checking: ["plugin", "civitai", "checking"],
   enums: ["plugin", "civitai", "enums"],
   media: (query: CivitaiMediaQuery) => ["plugin", "civitai", "media", query],
   mediaItem: (id: number) => ["plugin", "civitai", "media-item", id],

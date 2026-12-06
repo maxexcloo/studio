@@ -68,6 +68,7 @@ export function RecordSection({
   onOpen,
   menu,
   empty,
+  views,
 }: {
   heading: ReactNode;
   label: string;
@@ -89,6 +90,12 @@ export function RecordSection({
   onOpen: (row: Row) => void;
   menu: (row: Row) => ReactNode;
   empty?: ReactNode;
+  /** A view selector before search, such as LoRAs' Installed, Available and Outdated. */
+  views?: {
+    data: { value: string; label: string }[];
+    value: string;
+    onChange: (value: string) => void;
+  };
 }) {
   const [query, setQuery] = useState("");
   const { rows: filtered, toolbar } = useListFilters(rows, filters);
@@ -113,6 +120,9 @@ export function RecordSection({
       <SectionHeader heading={heading}>
         <SectionToolbar
           label={label}
+          views={views?.data}
+          view={views?.value}
+          onViewChange={views?.onChange}
           query={query}
           onQueryChange={setQuery}
           {...toolbar}
@@ -145,7 +155,8 @@ export function RecordSection({
             ...searchText(row),
           ]}
           initialSort={initialSort}
-          empty={empty ?? `No ${label.toLowerCase()}.`}
+          // Sentence case keeps an acronym: No models., No LoRAs.
+          empty={empty ?? `No ${label.replace(/\b[A-Z][a-z]+\b/g, (word) => word.toLowerCase())}.`}
           columns={[
             ...columns.filter((column) => column.before),
             main,
