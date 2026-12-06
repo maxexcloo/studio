@@ -15,6 +15,7 @@ import {
   emptyFilters,
   facets,
 } from "./galleryState";
+import { originName } from "./origins";
 
 type Option = { value: string; label: string; count?: number };
 
@@ -29,21 +30,11 @@ const facetLabels: Record<Facet, string> = {
 const valueLabels: Record<string, string> = {
   "1.5k-2k": "1.5K–2K",
   "1k-1.5k": "1K–1.5K",
-  chat: "Chat",
-  civitai: "Civitai",
-  compare: "Compare",
-  composer: "Composer",
-  dream: "Dream",
-  import: "Import",
   landscape: "Landscape",
-  mcp: "MCP",
   "over-2k": "Over 2K",
   portrait: "Portrait",
-  reddit: "Reddit",
-  share: "Share",
   square: "Square",
   "up-to-1k": "Up to 1K",
-  upload: "Upload",
 };
 /** Sized choices run small to large; the rest sort by name. */
 const sized = ["up-to-1k", "1k-1.5k", "1.5k-2k", "over-2k"];
@@ -76,7 +67,11 @@ type Namer = ReturnType<typeof useFacetNames>;
 
 /** A facet value as people read it: a model's or LoRA's name, a band's or origin's label. */
 const valueLabel = (names: Namer, facet: Facet, value: string) =>
-  facet === "models" || facet === "loras" ? names(facet, value) : (valueLabels[value] ?? value);
+  facet === "models" || facet === "loras"
+    ? names(facet, value)
+    : facet === "origins"
+      ? originName(value)
+      : (valueLabels[value] ?? value);
 
 function optionsOf(
   names: Namer,
@@ -205,7 +200,9 @@ export function FilterPanel({
   ];
   for (const facet of facets) {
     const options = optionsOf(names, facet, facetCounts.data?.[facet], value[facet]);
-    if (!options.length) continue;
+    // One origin alone wouldn't narrow the list, until it is chosen.
+    const narrows = facet !== "origins" || options.length > 1 || value.origins.length > 0;
+    if (!options.length || !narrows) continue;
     sections.push({
       key: facetLabels[facet],
       node: (
