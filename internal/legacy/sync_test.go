@@ -652,6 +652,28 @@ func TestLegacyChangeStylesTakeTheirGroups(t *testing.T) {
 	}
 }
 
+func TestLegacyLoraCatalogueNamesRadianceAdapters(t *testing.T) {
+	source := fstest.MapFS{"library/catalogue.json": {Data: []byte(`{"version":1,"entries":{
+		"loras/canon_krea2.safetensors":{"folder":"loras","file":"canon_krea2.safetensors","title":"Canon UltraReal",
+			"description":"Film look","families":["krea2"],"triggers":["canon"],"strength":{"default":0.8,"min":0.2,"max":1.2},
+			"links":{"civitaiCom":"https://civitai.com/models/1"},"source":{"provider":"civitai","modelId":1,"versionId":5,"fileId":9}},
+		"loras/plain.safetensors":{"folder":"loras","file":"plain.safetensors","families":["wan21","wan22_14b"]},
+		"checkpoints/base.safetensors":{"folder":"checkpoints","file":"base.safetensors","title":"Base"}}}`)}}
+	entries, err := (&importer{}).loraEntries(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, e := range entries {
+		got = append(got, fmt.Sprintf("%s %s=%s %q %s", e.Kind, e.ID, e.Name, e.Description, e.Data))
+	}
+	want := []string{`loras canon_krea2=Canon UltraReal "Film look" {"family":"krea2","modelId":1,"source":"https://civitai.com/models/1","strength":0.8,"strengthRange":[0.2,1.2],"triggers":["canon"],"versionId":5}`,
+		`loras plain=Plain "" {}`}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("legacy LoRA records:\n%s", strings.Join(got, "\n"))
+	}
+}
+
 func TestSyncImportsResultLinksAsShares(t *testing.T) {
 	h := newHarness(t)
 	h.item("first", `"jobId":"job","index":0`)
@@ -799,7 +821,7 @@ func TestFingerprintCoversOnlyLibraryFiles(t *testing.T) {
 	if current() != start {
 		t.Fatal("fingerprint covers files the pass does not read")
 	}
-	for _, name := range []string{"guides/prompting.json", "history/prompt-instructions/a/1.json", "presets.json", "prompt-styles.json", "templates.json", "workflows/a.json"} {
+	for _, name := range []string{"guides/prompting.json", "history/prompt-instructions/a/1.json", "library/catalogue.json", "presets.json", "prompt-styles.json", "templates.json", "workflows/a.json"} {
 		before := current()
 		h.file(name, "changed")
 		if current() == before {
@@ -837,5 +859,35 @@ func TestSyncRewritesOnlyChangedRowsWithoutThumbnails(t *testing.T) {
 	}
 	if !slices.Equal(changed, []string{"second"}) {
 		t.Fatalf("rewrote %v", changed)
+	}
+}
+
+func TestSyncImportsGuideVersions(t *testing.T) {
+	h := newHarness(t)
+	h.file("guides/prompting.json", `{"packs":{"krea2":{"name":"Krea 2","text":"four"}}}`)
+	h.sync()
+	// A Studio edit made before legacy's versions arrive.
+	h.edit(`UPDATE library_items SET data='{"name":"Krea 2","text":"five"}',version=version+1 WHERE id='legacy:krea2'`)
+	for n, text := range []string{"one", "two", "three", "four"} {
+		h.file(fmt.Sprintf("history/guides/krea2/%d.json", n+1), fmt.Sprintf(`{"packId":"krea2","version":%d,"at":"2026-01-0%dT00:00:00.000Z",
+			"pack":{"name": "Krea 2", "text": %q}}`, n+1, n+1, text))
+	}
+	h.file("history/guides/_bindings/1.json", `{"packId":"_bindings","version":1,"at":"2026-01-01T00:00:00.000Z","bindings":{}}`)
+	versions := `SELECT group_concat(version||'='||(data->>'text')||'@'||saved_at,' ') FROM
+		(SELECT * FROM library_item_versions WHERE id='legacy:krea2' ORDER BY version)`
+	day := func(n int) string {
+		return strconv.FormatInt(time.Date(2026, 1, n, 0, 0, 0, 0, time.UTC).UnixMilli(), 10)
+	}
+	for range 2 {
+		h.syncer.fingerprint = ""
+		h.sync()
+		got := h.next(versions)
+		if want := "1=one@" + day(1) + " 2=two@" + day(2) + " 3=three@" + day(3) + " 4=four@" + day(4) + " 5=five@"; !strings.HasPrefix(got, want) {
+			t.Fatalf("versions: %s", got)
+		}
+	}
+	h.edit(`UPDATE library_items SET data='{"name":"Krea 2","text":"six"}',version=version+1 WHERE id='legacy:krea2'`)
+	if got := h.next(`SELECT max(version)||' '||count(*) FROM library_item_versions WHERE id='legacy:krea2'`); got != "6 6" {
+		t.Fatalf("later edit: %s", got)
 	}
 }

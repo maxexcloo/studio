@@ -26,6 +26,11 @@ type Entry struct {
 	Data        json.RawMessage `json:"data"`
 	Uncensored  bool            `json:"uncensored"`
 	Version     int64           `json:"version"`
+	// Installed says whether a LoRA's file is in Radiance's lora-dir, where Studio can tell.
+	Installed *bool `json:"installed,omitempty"`
+	// Latest is the newest Civitai version of a LoRA's model, and Outdated says the record's is older.
+	Latest   *LatestVersion `json:"latest,omitempty"`
+	Outdated bool           `json:"outdated,omitempty"`
 }
 
 const fields = "owner_id,kind,id,name,description,data,uncensored,version"
