@@ -145,7 +145,8 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}()
 	pace := cfg.Background
 	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
-	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL, AssistantModel: cfg.AssistantModel}
+	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL,
+		Assistant: &radiance.Assistant{Model: cfg.AssistantModel, Fallback: cfg.AssistantFallbackModel}}
 	if d := cfg.Downloader; d != nil {
 		services.Downloader = downloader.NewClient(d.URL, d.Key)
 	}
@@ -154,13 +155,12 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		return err
 	}
 	plugin.AddProviders(providers, enabled)
-	var cloudChat func(context.Context, string, []radiance.ChatMessage) (string, error)
-	if plugin.CloudModel(cfg.AssistantModel) {
+	if radiance.CloudModel(cfg.AssistantModel) {
 		cloud := enabled["cloud"].Cloud
 		if cloud == nil || cloud.Chat == nil {
 			return errors.New("assistant-model: a cloud model needs plugins.cloud.chat")
 		}
-		cloudChat = cloud.Chat
+		services.Assistant.CloudChat = cloud.Chat
 	}
 	if part, ok := enabled["library"]; ok {
 		jobs.SetPrepare(part.Prepare)
@@ -173,7 +173,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if cfg.Shares != nil {
 		shareKey = []byte(cfg.Shares.SigningKey)
 	}
-	described := gallery.New(db, files, client, background, hub, cfg.Gallery.VisionModel, cfg.Gallery.EmbeddingModel, cfg.AssistantModel, cloudChat)
+	described := gallery.New(db, files, client, background, hub, cfg.Gallery.VisionModel, cfg.Gallery.EmbeddingModel, services.Assistant)
 	server := newServer(ctx, cfg.Server.Address(), httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described,
 		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService, Legacy: syncer, Version: version,

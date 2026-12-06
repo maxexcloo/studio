@@ -27,6 +27,9 @@ type Config struct {
 
 	// AssistantModel optionally names the chat model that writes next steps and outlines results.
 	AssistantModel string `yaml:"assistant-model"`
+	// AssistantFallbackModel optionally names the Radiance chat model loaded for next steps a person
+	// asks for while the cloud assistant model is out and no chat model is resident.
+	AssistantFallbackModel string `yaml:"assistant-fallback-model"`
 }
 
 // Legacy names a read-only legacy Studio data directory to sync from until cutover.

@@ -1,0 +1,91 @@
+package radiance
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/remote"
+)
+
+// cloudRest is how long the assistant stays on Radiance after its cloud model is out: long enough
+// that an outage costs one slow ask rather than every ask, short enough to return soon after.
+const cloudRest = 5 * time.Minute
+
+// Assistant chooses the chat model that writes next steps and outlines results: studio.yaml's
+// assistant-model, answered by CloudChat when it names a cloud model, and assistant-fallback-model.
+type Assistant struct {
+	Model    string
+	Fallback string
+	// CloudChat answers a cloud Model through the Cloud plugin's chat gateway.
+	CloudChat func(ctx context.Context, model string, messages []ChatMessage) (string, error)
+
+	mu    sync.Mutex
+	out   bool
+	until time.Time
+}
+
+// CloudModel reports whether a chat model ID names a cloud model ("cloud/…") rather than a
+// Radiance one.
+func CloudModel(id string) bool { return strings.HasPrefix(id, "cloud/") }
+
+// AskCloud answers messages with the cloud assistant model. ok is false when there is none or it
+// is out (it timed out, was unreachable, rate limited or failed upstream within cloudRest), and a
+// Radiance model chosen by Local answers instead. Other failures, such as a rejected key, return.
+func (a *Assistant) AskCloud(ctx context.Context, messages []ChatMessage) (reply string, ok bool, err error) {
+	if !CloudModel(a.Model) {
+		return "", false, nil
+	}
+	a.mu.Lock()
+	resting := time.Now().Before(a.until)
+	a.mu.Unlock()
+	if resting {
+		return "", false, nil
+	}
+	reply, err = a.CloudChat(ctx, a.Model, messages)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	switch {
+	case err == nil:
+		if a.out {
+			a.out = false
+			slog.Info("The cloud assistant model answers again", "model", a.Model)
+		}
+		return reply, true, nil
+	case cloudOut(err):
+		if !a.out {
+			a.out = true
+			slog.Warn("The cloud assistant model is out; Radiance chat models answer for now", "model", a.Model, "error", err)
+		}
+		a.until = time.Now().Add(cloudRest)
+		return "", false, nil
+	}
+	return "", false, err
+}
+
+// Local names the Radiance model to answer with: a resident chat model, assistant-model first
+// when it names one, else preferred. Without one, only work a person waits on loads Fallback.
+func (a *Assistant) Local(models []Model, preferred string, waiting bool) (string, bool) {
+	if !CloudModel(a.Model) {
+		preferred = cmp.Or(a.Model, preferred)
+	}
+	if model, ok := ResidentChat(models, preferred); ok {
+		return model, true
+	}
+	return a.Fallback, waiting && a.Fallback != ""
+}
+
+// cloudOut reports whether a cloud failure is an outage rather than a configuration error.
+func cloudOut(err error) bool {
+	var status *remote.Error
+	if errors.As(err, &status) {
+		return status.Status == 429 || status.Status >= 500
+	}
+	var network net.Error
+	return !errors.Is(err, context.Canceled) && errors.As(err, &network)
+}

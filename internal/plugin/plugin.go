@@ -17,7 +17,6 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/downloader"
@@ -49,10 +48,8 @@ type Services struct {
 	Publish    func(account int64, event string, payload any) error
 	// Library is filled in when the Library plugin loads; its functions stay nil otherwise.
 	Library *Library
-	// AssistantModel is studio.yaml's assistant-model, empty when unset.
-	AssistantModel string
-	// Cloud is filled in when the Cloud plugin loads; Chat stays nil without its chat gateway.
-	Cloud *Cloud
+	// Assistant chooses the chat model that writes next steps.
+	Assistant *radiance.Assistant
 }
 
 // Cloud lets Studio write with the Cloud plugin's chat models.
@@ -60,10 +57,6 @@ type Cloud struct {
 	// Chat answers messages with a cloud chat model through the Cloud plugin's chat gateway.
 	Chat func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error)
 }
-
-// CloudModel reports whether a chat model ID names a cloud model ("cloud/…") rather than a
-// Radiance one.
-func CloudModel(id string) bool { return strings.HasPrefix(id, "cloud/") }
 
 // Library lets core tools read Library records without depending on its tables.
 type Library struct {
@@ -159,7 +152,6 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 	loaded := make(map[string]Contribution)
 	services.PublishCore = hub.Publish
 	services.Library = &Library{}
-	services.Cloud = &Cloud{}
 	services.Enabled = func(id string) bool { return configs[id].Enabled }
 	services.Tools = services.studioTools()
 	for _, id := range slices.Sorted(maps.Keys(configs)) {
@@ -187,9 +179,6 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		declared = part.Events
 		if part.Library != nil {
 			*services.Library = *part.Library
-		}
-		if part.Cloud != nil {
-			*services.Cloud = *part.Cloud
 		}
 		if part.Migrations != nil {
 			if err := services.Store.MigratePlugin(ctx, id, part.Migrations); err != nil {

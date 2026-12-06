@@ -264,15 +264,30 @@ func sameLabel(label string) string {
 }
 
 func (s *service) write(ctx context.Context, model, instruction, text string) (string, error) {
-	messages := []radiance.ChatMessage{
-		{Role: "system", Content: instruction + "\n" + plugin.AmericanEnglish}, {Role: "user", Content: text},
-	}
-	if plugin.CloudModel(model) {
-		reply, err := s.Cloud.Chat(ctx, model, messages)
+	reply, err := s.Radiance.Chat(ctx, model, written(instruction, text), nil, nil)
+	return strings.TrimSpace(reply.Content), err
+}
+
+// assistWith writes with the assistant model, or the Radiance model it chooses while that is out,
+// preferring the person's model.
+func (s *service) assistWith(ctx context.Context, a store.Account, preferred, instruction, text string) (string, error) {
+	reply, ok, err := s.Assistant.AskCloud(ctx, written(instruction, text))
+	if err != nil || ok {
 		return strings.TrimSpace(reply), err
 	}
-	reply, err := s.Radiance.Chat(ctx, model, messages, nil, nil)
-	return strings.TrimSpace(reply.Content), err
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return "", err
+	}
+	model, ok := s.Assistant.Local(models, preferred, true)
+	if !ok {
+		return "", errNotLoaded
+	}
+	return s.write(ctx, model, instruction, text)
+}
+
+func written(instruction, text string) []radiance.ChatMessage {
+	return []radiance.ChatMessage{{Role: "system", Content: instruction + "\n" + plugin.AmericanEnglish}, {Role: "user", Content: text}}
 }
 
 // generation returns what Studio can send to a Radiance generation model the account may use.
@@ -424,18 +439,6 @@ func (s *service) nextSteps(ctx context.Context, a store.Account, input assistan
 	if draft, ok := s.saved.get(key); ok && !fresh {
 		return draft, nil
 	}
-	// A cloud assistant model is always ready; a Radiance one writes only while resident.
-	model := s.AssistantModel
-	if !plugin.CloudModel(model) {
-		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
-		if err != nil {
-			return assistantDraft{}, err
-		}
-		var ok bool
-		if model, ok = radiance.ResidentChat(models, cmp.Or(model, input.Model)); !ok {
-			return assistantDraft{}, errNotLoaded
-		}
-	}
 	steering, err := s.taste(ctx, a.ID, "suggestions")
 	if err != nil {
 		return assistantDraft{}, err
@@ -446,7 +449,7 @@ func (s *service) nextSteps(ctx context.Context, a store.Account, input assistan
 	if text == "" {
 		text = "(none recorded: work from what it shows)"
 	}
-	reply, err := s.write(ctx, model, nextStepsInstruction(item, input.Mode, motion)+steering, text)
+	reply, err := s.assistWith(ctx, a, input.Model, nextStepsInstruction(item, input.Mode, motion)+steering, text)
 	if err != nil {
 		return assistantDraft{}, err
 	}

@@ -41,9 +41,8 @@ type Service struct {
 	hub        *events.Hub
 	vision     string
 	embedding  string
-	// assistant is studio.yaml's assistant-model; cloud answers it when it names a cloud model.
-	assistant string
-	cloud     func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error)
+	// assistant chooses the chat model that outlines finished results.
+	assistant *radiance.Assistant
 	// Version names the caption instructions and model; a pass redoes captions from others.
 	Version string
 	// wakes holds the caption and vector passes' wake channels.
@@ -70,13 +69,13 @@ tags: up to 15 short lowercase tags of one or two words each, for what it shows.
 Leave out weights, model names and generation settings. Use American English spelling.`
 
 // New returns nil when neither model is set: the gallery then has no captions, tags or Similar.
-func New(db *store.Store, files *media.Files, client Radiance, background *radiance.Background, hub *events.Hub, vision, embedding, assistant string,
-	cloud func(context.Context, string, []radiance.ChatMessage) (string, error)) *Service {
+func New(db *store.Store, files *media.Files, client Radiance, background *radiance.Background, hub *events.Hub, vision, embedding string,
+	assistant *radiance.Assistant) *Service {
 	if vision == "" && embedding == "" {
 		return nil
 	}
 	sum := sha256.Sum256([]byte(vision + "\x00" + instruction))
-	s := &Service{db: db, files: files, radiance: client, background: background, hub: hub, vision: vision, embedding: embedding, assistant: assistant, cloud: cloud,
+	s := &Service{db: db, files: files, radiance: client, background: background, hub: hub, vision: vision, embedding: embedding, assistant: assistant,
 		Version: hex.EncodeToString(sum[:6]), wakes: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}, finished: make(chan store.Job, 64), vectors: newVectorCache(4)}
 	// New media wakes the passes, and so does a job ending, since captions wait for an idle queue.
 	for _, event := range []string{"media.created", "media.restored", "legacy.imported", "dream.card", "job.done", "job.failed", "job.cancelled"} {
@@ -251,8 +250,8 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 }
 
 // outline gives a finished job's visible results a title, caption and tags from their prompt with
-// the cloud assistant model or a chat model already open on Radiance, never the vision model.
-// Without one they wait for the vision pass.
+// the assistant model or a chat model already open on Radiance, never the vision model. Without
+// one they wait for the vision pass.
 func (s *Service) outline(ctx context.Context, job store.Job) error {
 	var items []store.Media
 	for _, id := range job.ResultIDs {
@@ -264,31 +263,12 @@ func (s *Service) outline(ctx context.Context, job store.Job) error {
 			items = append(items, item)
 		}
 	}
-	if len(items) == 0 {
-		return nil
-	}
-	// A cloud assistant model is always ready; a Radiance one writes only while resident.
-	model := s.assistant
-	if s.cloud == nil {
-		account, err := s.db.EnabledAccount(ctx, job.AccountID)
-		if err != nil {
-			return err
-		}
-		models, err := s.radiance.Catalogue(ctx, s.db, account)
-		if err != nil {
-			return err
-		}
-		var ok bool
-		if model, ok = radiance.ResidentChat(slices.DeleteFunc(models, func(m radiance.Model) bool { return m.ID == s.vision }), model); !ok {
-			return nil
-		}
-	}
 	outlines := map[string]store.Description{}
 	for _, item := range items {
 		d, ok := outlines[item.Prompt]
 		if !ok {
 			var err error
-			if d, ok, err = s.write(ctx, model, item.Prompt); err != nil || !ok {
+			if d, ok, err = s.write(ctx, job.AccountID, item.Prompt); err != nil || !ok {
 				return err
 			}
 			outlines[item.Prompt] = d
@@ -305,36 +285,49 @@ func (s *Service) outline(ctx context.Context, job store.Job) error {
 	return nil
 }
 
-// write asks model for a title, caption and tags from prompt, on Radiance as Background paces it;
-// ok is false when Radiance was busy or the reply was unusable.
-func (s *Service) write(ctx context.Context, model, prompt string) (d store.Description, ok bool, err error) {
+// write asks the assistant model for a title, caption and tags from prompt, or a resident Radiance
+// model as Background paces it while that is out; ok is false when none was ready, Radiance was
+// busy or the reply was unusable.
+func (s *Service) write(ctx context.Context, account int64, prompt string) (d store.Description, ok bool, err error) {
 	messages := []radiance.ChatMessage{{Role: "system", Content: outlineInstruction}, {Role: "user", Content: truncate(prompt, 1000)}}
-	var reply string
-	ask := func(ctx context.Context) (err error) {
-		ctx, cancel := context.WithTimeout(ctx, time.Minute)
-		defer cancel()
-		if s.cloud != nil {
-			reply, err = s.cloud(ctx, model, messages)
-			return err
-		}
-		var message radiance.ChatMessage
-		message, err = s.radiance.Chat(ctx, model, messages, nil, nil)
-		reply = message.Content
-		return err
-	}
-	if s.cloud != nil {
-		err = ask(ctx)
-	} else {
-		err = s.background.Do(ctx, radiance.Text, model, ask)
+	asked, cancel := context.WithTimeout(ctx, time.Minute)
+	reply, ok, err := s.assistant.AskCloud(asked, messages)
+	cancel()
+	if !ok && err == nil {
+		reply, ok, err = s.resident(ctx, account, messages)
 	}
 	if radiance.Busy(err) || ctx.Err() != nil {
 		return d, false, nil
 	}
-	if err != nil {
+	if err != nil || !ok {
 		return d, false, err
 	}
 	d, ok = parse(reply)
 	return d, ok, nil
+}
+
+// resident answers messages with a chat model already open on Radiance; ok is false without one.
+func (s *Service) resident(ctx context.Context, account int64, messages []radiance.ChatMessage) (reply string, ok bool, err error) {
+	a, err := s.db.EnabledAccount(ctx, account)
+	if err != nil {
+		return "", false, err
+	}
+	models, err := s.radiance.Catalogue(ctx, s.db, a)
+	if err != nil {
+		return "", false, err
+	}
+	model, ok := s.assistant.Local(slices.DeleteFunc(models, func(m radiance.Model) bool { return m.ID == s.vision }), "", false)
+	if !ok {
+		return "", false, nil
+	}
+	err = s.background.Do(ctx, radiance.Text, model, func(ctx context.Context) error {
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		message, err := s.radiance.Chat(ctx, model, messages, nil, nil)
+		reply = message.Content
+		return err
+	})
+	return reply, err == nil, err
 }
 
 func parse(reply string) (store.Description, bool) {

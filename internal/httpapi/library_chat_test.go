@@ -58,13 +58,16 @@ func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin,
 	jobs := queue.New(ctx, db, files, hub, jobsProviders)
 	server := httptest.NewUnstartedServer(nil)
 	origin := "http://" + server.Listener.Addr().String()
-	services := plugin.Services{Store: db, Radiance: client, Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Queue: jobs, Media: files, PublicURL: origin}
+	services := plugin.Services{Store: db, Radiance: client, Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Queue: jobs, Media: files, PublicURL: origin, Assistant: &radiance.Assistant{}}
 	for _, option := range options {
 		option(&services)
 	}
 	enabled, err := plugin.Load(ctx, registered, flags, services, hub)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if cloud := enabled["cloud"].Cloud; cloud != nil {
+		services.Assistant.CloudChat = cloud.Chat
 	}
 	jobs.SetPrepare(enabled["library"].Prepare)
 	jobs.SetExpand(enabled["library"].Expand)
