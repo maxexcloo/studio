@@ -832,6 +832,9 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		}
 		job := store.Job{Kind: kind, Model: memberModel, Request: request, ParentID: c.SourceID, StagedSet: stagedSet(c.ID), Origin: "dream",
 			Action: cardActions[c.Source]}
+		if c.ProjectID != nil {
+			job.OriginRef = strconv.FormatInt(*c.ProjectID, 10)
+		}
 		if p != nil {
 			if job, err = s.constrain(ctx, a, job, *p, i); err != nil {
 				return nil, "", err

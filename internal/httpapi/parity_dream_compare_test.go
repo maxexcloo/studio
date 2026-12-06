@@ -65,6 +65,10 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 		t.Fatalf("incomplete comparison: %+v", got)
 	}
 	winner := got.Variants[1].MediaIDs[0]
+	ref := strconv.FormatInt(started.ID, 10)
+	if made, err := f.db.Media(t.Context(), 1, winner); err != nil || made.Origin != "compare" || made.OriginRef != ref || made.SetID != "compare:"+ref {
+		t.Fatalf("a comparison's result should name it and share its run: %+v %v", made, err)
+	}
 	request(t, f, "PUT", path+"/winner", `{"mediaId":999999}`, nil, 404).Body.Close()
 	request(t, f, "PUT", path+"/winner", fmt.Sprintf(`{"mediaId":%d}`, winner), nil, 204).Body.Close()
 	eventOf(t, events, "taste.changed")
