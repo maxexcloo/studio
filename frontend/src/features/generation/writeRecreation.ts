@@ -75,7 +75,12 @@ export function useWriteRecreation(stage: (draft: Draft) => void) {
       };
       if (written.negative) request.negative_prompt = written.negative;
       if (written.size) request.size = written.size;
-      stage(runDraft("image", written.model, written.prompt ?? "", request, { parentId: id }));
+      stage(
+        runDraft("image", written.model, written.prompt ?? "", request, {
+          action: "recreate",
+          parentId: id,
+        }),
+      );
     },
   });
   return { profile: access.assistant && writer ? profile : undefined, write };

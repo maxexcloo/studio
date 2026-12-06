@@ -123,6 +123,7 @@ export function loadPreset(preset: Preset, target: Draft): Draft {
     loras: has("loras") ? ((data.loras as Lora[] | undefined) ?? []) : base.loras,
     model: has("settings") && typeof data.model === "string" ? data.model : base.model,
     parentId: undefined,
+    action: undefined,
     preset: { id: preset.id, name: preset.name },
     prompt: has("prompt") ? (typeof data.prompt === "string" ? data.prompt : "") : base.prompt,
     references: has("references")

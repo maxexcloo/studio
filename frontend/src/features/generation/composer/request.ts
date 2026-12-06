@@ -86,6 +86,9 @@ export function jobBody(draft: Draft, profile: Profile, words: Map<string, strin
     kind: profile.kind,
     model: profile.id,
     request,
-    ...(draft.parentId && { parentId: draft.parentId }),
+    ...(draft.parentId && {
+      parentId: draft.parentId,
+      ...(draft.action && { action: draft.action }),
+    }),
   };
 }

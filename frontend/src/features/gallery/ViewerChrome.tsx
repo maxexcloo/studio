@@ -25,6 +25,8 @@ export type Heading = {
   at?: number;
   /** Its model, steps, size and length, joined by "·". */
   meta: string;
+  /** Where it came from, leading the metadata (`OriginChip`). */
+  origin?: ReactNode;
   /** A video's length, for the header's badge. */
   duration?: string;
 };
@@ -61,11 +63,13 @@ export function ViewerTitle({
   );
 }
 
-/** Its model, size and length under its title; `full` wraps rather than truncating. */
+/** Its origin, model, size and length under its title; `full` wraps rather than truncating. */
 export function ViewerMetadata({ heading, full }: { heading: Heading; full?: boolean }) {
   return (
-    heading.meta && (
+    (heading.meta || heading.origin) && (
       <Text size="xs" lh={1.25} truncate={!full}>
+        {heading.origin}
+        {heading.origin && heading.meta && " · "}
         {heading.meta}
       </Text>
     )

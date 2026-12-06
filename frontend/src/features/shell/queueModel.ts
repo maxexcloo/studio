@@ -159,6 +159,5 @@ export function settingChips(job: StoreJob) {
     steps && plural(summary.steps!, "Step"),
     summary.seed && `Seed ${summary.seed}`,
     (summary.count ?? 1) > 1 && `${summary.count} Outputs`,
-    job.origin === "chat" && (job.originDetail || "Chat"),
   ].filter(Boolean) as string[];
 }

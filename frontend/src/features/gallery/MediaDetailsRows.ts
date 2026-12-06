@@ -60,6 +60,12 @@ function elapsed(ms: number) {
 export const modelName = (item: StoreMedia, profiles: Profile[]) =>
   profiles.find((profile) => profile.id === item.model)?.name ?? item.model;
 
+/** Details › Model: its name, with Cloud for a model that runs there ("Grok Imagine · Cloud"). */
+export function modelLabel(item: StoreMedia, profiles: Profile[]) {
+  const cloud = profiles.find((profile) => profile.id === item.model)?.cloud;
+  return cloud ? `${modelName(item, profiles)} · Cloud` : modelName(item, profiles);
+}
+
 /** "30 Steps", unless the model's name already says its steps (Turbo 8 Steps). */
 export function stepsLabel(model: string, value: JSONValue | undefined) {
   const steps = Number(value);

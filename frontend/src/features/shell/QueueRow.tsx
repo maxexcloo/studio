@@ -16,6 +16,7 @@ import type { StoreJob } from "studio-web/types";
 import { icons } from "../../ui/icons";
 import { NameWithFlags } from "../../ui/NameWithFlags";
 import { PopupTooltip } from "../../ui/PopupTooltip";
+import { originMarks } from "../gallery/origins";
 import {
   isDream,
   isFailed,
@@ -67,7 +68,7 @@ function JobDetails({ job, reason }: { job: StoreJob; reason: string }) {
   );
 }
 
-/** A job's row: title, status, Radiance's error or fallback, progress and live previews. */
+/** A job's row: title with its origin and action, status, Radiance's error or fallback, progress and live previews. */
 export function QueueRow({
   job,
   place,
@@ -97,6 +98,7 @@ export function QueueRow({
   const stop = useCancelJob();
   const failed = isFailed(job);
   const reason = jobReason(job, held);
+  const marks = originMarks(job);
   const actions: ReactNode[] = [];
   if (failed && soleFailure)
     actions.push(
@@ -191,7 +193,14 @@ export function QueueRow({
                   {(opened && job.prompt?.trim()) || jobTitle(job)}
                 </Text>
               }
-              flags={isDream(job) && <Badge color="gray">Dream</Badge>}
+              flags={
+                marks.length > 0 &&
+                marks.map((mark) => (
+                  <Badge key={mark.label} color="gray" leftSection={<mark.icon size={12} />}>
+                    {mark.label}
+                  </Badge>
+                ))
+              }
             />
             <Text size="xs" c={failed ? "red" : "dimmed"} lineClamp={2}>
               {jobStatus(job, place, held)}
