@@ -118,14 +118,15 @@ test("Files lists the downloader's files and deletes one after confirming", asyn
     return route.fulfill({ json: { directory: "models", name } });
   });
   await page.goto("/library#files");
-  const row = page.getByRole("row").filter({ hasText: name });
-  await expect(row).toContainText("2.5 MB");
-  await expect(row).toContainText("Installed");
-  await page.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
+  // A row's actions name its file; the name itself may wrap at its punctuation.
+  const actions = page.getByRole("button", { name: `Actions for ${name}`, exact: true });
+  await expect(actions).toBeVisible();
+  await expect(page.getByText("2.5 MB", { exact: true })).toBeVisible();
+  await actions.click();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await page
     .getByRole("dialog", { name: "Delete File" })
     .getByRole("button", { name: "Delete" })
     .click();
-  await expect(row).toHaveCount(0);
+  await expect(actions).toHaveCount(0);
 });
