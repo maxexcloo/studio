@@ -52,6 +52,9 @@ const states: Record<string, [status: string, group: string, color: string]> = {
   parked: ["Stopped", "Unavailable", "gray"],
   resident: ["Ready", "Ready", "green"],
 };
+/** A Radiance state's name, picker group and colour; an unknown one reads Offline. */
+export const modelState = (state: unknown) =>
+  states[String(state)] ?? (["Offline", "Unavailable", "red"] as const);
 /** The picker's groups in order. */
 export const modelGroups = ["Ready", "Loading", "Loads on Use", "Cloud", "Unavailable"];
 
@@ -131,7 +134,7 @@ export function useProfiles() {
       if (raw.parent || (capabilities.kind !== "image" && capabilities.kind !== "video")) return [];
       const record = rows.get(id)?.preset;
       const data = object(record?.data);
-      const [status, group, color] = states[String(raw.state)] ?? ["Offline", "Unavailable", "red"];
+      const [status, group, color] = modelState(raw.state);
       const video = capabilities.kind === "video" ? videoInputs(raw) : undefined;
       const recordFamily = typeof data.family === "string" ? data.family : undefined;
       return [

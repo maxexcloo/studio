@@ -5,7 +5,7 @@ import { icons } from "../../ui/icons";
 import { ToolbarAction } from "../../ui/SectionToolbar";
 import { usePhone } from "../../ui/usePhone";
 import { useCivitaiLink } from "../civitai/useCivitaiLink";
-import { familyLabel, modelName, object } from "../generation/composer/models";
+import { familyLabel, modelName, modelState, object } from "../generation/composer/models";
 import { DuplicatesDialog, useDuplicates } from "./DuplicatesDialog";
 import { type LibraryEntry, dataOf, textOf, useAllEntries, useDrafts } from "./entries";
 import { useGuideUsers } from "./GuidesSection";
@@ -17,16 +17,6 @@ import { useLibraryModels } from "./useModelNames";
 import { type Row, useRecords, withDrafts } from "./useRecords";
 
 const kindLabels: Record<string, string> = { chat: "Chat", image: "Image", video: "Video" };
-/** Radiance's model states as Studio names them; a parked model reads Stopped, not failing. */
-const states: Record<string, [string, string?]> = {
-  closing: ["Unloading"],
-  cold: ["Loads on Use"],
-  failed: ["Failed", "red"],
-  loading: ["Loading", "yellow"],
-  parked: ["Stopped"],
-  resident: ["Ready", "green"],
-};
-
 /** Library › Models: Radiance's models with their Library records, and legacy profiles below. */
 export function ModelsSection({ heading }: { heading: ReactNode }) {
   const civitai = useCivitaiLink();
@@ -81,9 +71,9 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
   const guideOf = (row: Row) => guideNames.get(textOf(dataOf(bindingOf(row.entry.id)).guide));
   const statusOf = (row: Row) => {
     const card = cards.get(row.entry.id);
-    return card
-      ? (states[String(card.state)] ?? ["Offline", "red"])
-      : (["Not in Radiance"] as [string, string?]);
+    if (!card) return ["Not in Radiance", "gray"] as const;
+    const [status, , color] = modelState(card.state);
+    return [status, color] as const;
   };
   const kindOf = (row: Row) => kindLabels[textOf(dataOf(row.entry).kind)] ?? "Image";
   const familyOf = (row: Row) => {
@@ -148,7 +138,11 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
             sortValue: (row) => statusOf(row)[0],
             cell: (row) => {
               const [label, color] = statusOf(row);
-              return color ? <Badge color={color}>{label}</Badge> : <Secondary>{label}</Secondary>;
+              return (
+                <Badge color={color} miw="max-content">
+                  {label}
+                </Badge>
+              );
             },
           },
           versionColumn,
