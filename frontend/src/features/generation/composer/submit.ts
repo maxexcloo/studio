@@ -11,6 +11,7 @@ import type { Profile } from "./models";
 import { useComposerProfile } from "./profile";
 import { activeLoras, jobBody, type JobBody } from "./request";
 import { composerMutations, useSettled } from "./settled";
+import { fits, maxSize } from "./size";
 import { placeReferences, referenceSlots, slotCapacity } from "./slots";
 
 export const emptyPromptReason = "Describe what you want to create.";
@@ -103,11 +104,14 @@ export function useSubmitState() {
             ? `This model takes at most ${capacity} reference images. Remove references or choose another model.`
             : unused.length
               ? "Some references don't fit this model's slots. Remove them or choose another model."
-              : enabledLoras.length > maxLoras
-                ? `This model takes at most ${maxLoras} enabled LoRAs. Disable or remove LoRAs, or choose another model.`
-                : unavailable
-                  ? "Some LoRAs aren't available for this model. Disable or remove them, or choose another model."
-                  : comparison?.blockedReason) ||
+              : profile.maxPixels &&
+                  !fits(valueOf(draft.settings, profile, "size"), profile.maxPixels)
+                ? `This model makes images up to ${maxSize(profile.maxPixels)}. Choose a smaller size.`
+                : enabledLoras.length > maxLoras
+                  ? `This model takes at most ${maxLoras} enabled LoRAs. Disable or remove LoRAs, or choose another model.`
+                  : unavailable
+                    ? "Some LoRAs aren't available for this model. Disable or remove them, or choose another model."
+                    : comparison?.blockedReason) ||
     (uploading
       ? "Wait for the reference upload to finish."
       : assisting

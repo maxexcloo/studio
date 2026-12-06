@@ -11,7 +11,7 @@ import { useRemembered } from "../auth/useRemembered";
 import { useCivitaiLink } from "../civitai/useCivitaiLink";
 import { useRateLora } from "../generation/composer/loraActions";
 import { useLoraRatings, useModelLoras } from "../generation/composer/loraData";
-import { familyLabel, modelName, useProfiles } from "../generation/composer/models";
+import { modelName, useProfiles, useFamilyLabel } from "../generation/composer/models";
 import { type LibraryEntry, dataOf, textOf, useAllEntries, useDrafts, wordsOf } from "./entries";
 import { loraSpec } from "./LoraFields";
 import { LoraTestDialog } from "./LoraTestDialog";
@@ -35,6 +35,7 @@ const views = [
  * Available and Outdated views; each LoRA can be tested, rated and edited.
  */
 export function LorasSection({ heading }: { heading: ReactNode }) {
+  const familyLabel = useFamilyLabel();
   const civitai = useCivitaiLink();
   const catalogue = useAllEntries("loras");
   const drafts = useDrafts("loras", true);
