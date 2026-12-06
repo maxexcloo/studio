@@ -128,6 +128,56 @@ func waitState(t *testing.T, f fixture, status, text string) {
 	}
 }
 
+func TestDreamComparisonsHaveTheirOwnUnseenLimit(t *testing.T) {
+	fakeFFmpeg(t)
+	f := depthFixture(t, dreamUpstream(t, ""), 10, nil)
+	likedImage(t, f, 10)
+	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":10,"videoLimit":1,"unseenLimit":1,"hardCeiling":true}`, nil, 200).Body.Close()
+	// The feed is full, and one comparison fits under its own limit of 20.
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		for i := range 20 {
+			source := "comparison"
+			if i == 0 {
+				source = "explore"
+			}
+			if _, err := tx.Exec(`INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source)
+				VALUES (1,'single','image','ready','reef','x',0,?)`, source); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":50,"mixComparisons":50,"mixExisting":0,"comparisonSize":"two"}`, nil, 200).Body.Close()
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitState(t, f, "waiting", "1 cards are unseen")
+	counts := func() (feed, comparisons int) {
+		if err := f.db.Read(t.Context(), func(tx *sql.Tx) error {
+			return tx.QueryRow(`SELECT count(*) FILTER (WHERE source!='comparison'),count(*) FILTER (WHERE source='comparison')
+				FROM dream_cards WHERE status='ready'`).Scan(&feed, &comparisons)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return feed, comparisons
+	}
+	if feed, comparisons := counts(); feed != 1 || comparisons != 20 {
+		t.Fatalf("a full feed should not hold comparisons: %d feed cards, %d comparisons", feed, comparisons)
+	}
+	// With room in the feed, comparisons still stop at their own limit.
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`DELETE FROM dream_cards WHERE source='explore'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":0,"mixComparisons":100}`, nil, 200).Body.Close()
+	waitState(t, f, "waiting", "20 comparisons are unseen")
+	if feed, comparisons := counts(); feed != 0 || comparisons != 20 {
+		t.Fatalf("comparisons should stop at their own limit: %d feed cards, %d comparisons", feed, comparisons)
+	}
+}
+
 func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	fakeFFmpeg(t)
 	f := depthFixture(t, dreamUpstream(t, ""), 2, nil)
