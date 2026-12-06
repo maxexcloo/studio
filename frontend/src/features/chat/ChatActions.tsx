@@ -7,10 +7,11 @@ import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { NameDialog } from "../gallery/NameDialog";
+import type { GalleryState } from "../gallery/viewerLink";
 import { type Conversation, running, useDeleteConversation, useUpdateConversation } from "./data";
 
 /**
- * Rename… and Delete for conversations, from any ⋯ menu: `menu` renders one conversation's menu
+ * Results From This Chat, Rename… and Delete for conversations, from any ⋯ menu: `menu` renders one conversation's menu
  * and `dialogs` the dialogs they open. Neither applies while a reply runs.
  */
 export function useChatActions() {
@@ -34,6 +35,16 @@ export function useChatActions() {
         </Menu.Target>
       </PopupTooltip>
       <Menu.Dropdown>
+        <Menu.Item
+          leftSection={<icons.gallery size={16} />}
+          onClick={() =>
+            void navigate("/images", {
+              state: { thread: { origin: "chat", ref: conversation.id } } satisfies GalleryState,
+            })
+          }
+        >
+          Results From This Chat
+        </Menu.Item>
         <Menu.Item
           leftSection={<icons.rename size={16} />}
           disabled={running(conversation)}
