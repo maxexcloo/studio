@@ -13,10 +13,12 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// kindCount counts the Dream feed's cards and, apart, the comparisons ready to judge.
 type kindCount struct {
-	Ready   int `json:"ready"`
-	Pending int `json:"pending"`
-	Failed  int `json:"failed"`
+	Ready       int `json:"ready"`
+	Pending     int `json:"pending"`
+	Failed      int `json:"failed"`
+	Comparisons int `json:"comparisons"`
 }
 
 type deckCounts struct {
@@ -26,8 +28,8 @@ type deckCounts struct {
 
 func (s *service) deck(ctx context.Context, tx *sql.Tx, account int64) (deckCounts, error) {
 	var counts deckCounts
-	rows, err := tx.QueryContext(ctx, `SELECT kind,
-		sum(status='ready'),sum(status IN ('pending','generating')),sum(status='failed')
+	rows, err := tx.QueryContext(ctx, `SELECT kind,sum(status='ready' AND source!='comparison'),
+		sum(status IN ('pending','generating') AND source!='comparison'),sum(status='failed' AND source!='comparison'),sum(status='ready' AND source='comparison')
 		FROM dream_cards WHERE account_id=? AND status IN ('ready','pending','generating','failed') GROUP BY kind`, account)
 	if err != nil {
 		return counts, err
@@ -36,7 +38,7 @@ func (s *service) deck(ctx context.Context, tx *sql.Tx, account int64) (deckCoun
 	for rows.Next() {
 		var kind string
 		var count kindCount
-		if err := rows.Scan(&kind, &count.Ready, &count.Pending, &count.Failed); err != nil {
+		if err := rows.Scan(&kind, &count.Ready, &count.Pending, &count.Failed, &count.Comparisons); err != nil {
 			return counts, err
 		}
 		if kind == "image" {
