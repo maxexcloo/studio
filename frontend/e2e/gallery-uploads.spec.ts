@@ -49,11 +49,12 @@ test("Uploads stay out of Gallery, whose menu count matches the toolbar @shared"
   page,
   request,
 }) => {
-  const name = `${unique("kept apart")}.png`;
+  const word = unique("kept").split(" ")[1]!;
+  const name = `${word}.png`;
   await upload(request, name, [150, 90, 60]);
   await page.goto("/images");
   const search = page.getByRole("textbox", { name: "Search Gallery", exact: true });
-  await search.fill(name);
+  await search.fill(word);
   await expect(page.getByText("No matches.", { exact: true })).toBeVisible();
   await search.fill("");
   // Other specs add items meanwhile, so the two counts are read together until they agree.
@@ -67,6 +68,6 @@ test("Uploads stay out of Gallery, whose menu count matches the toolbar @shared"
     expect(counted).toBe(toolbar?.replace(/\D/g, ""));
   }).toPass();
   await chooseView(page, "Uploads");
-  await search.fill(name);
+  await search.fill(word);
   await expect(tile(page, name)).toBeVisible();
 });
