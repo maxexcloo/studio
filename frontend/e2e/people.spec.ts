@@ -127,3 +127,19 @@ test("@ lists saved people in the prompt and inserts the one picked", async ({ p
   await expect(people).toBeHidden();
   await expect(prompt).toHaveValue(`@${name} `);
 });
+
+test("Typing @ in the prompt offers saved people and inserts the chosen name @shared", async ({
+  page,
+  request,
+}) => {
+  const name = unique("Mira Okafor");
+  const id = name.toLowerCase().replace(/ /g, "-");
+  await request.put(`/api/plugins/library/items/people/${id}`, { data: { name, data: {} } });
+  await page.goto("/images");
+  const composer = await expandComposer(page);
+  const prompt = composer.getByRole("textbox", { name: "Prompt", exact: true });
+  await prompt.fill("A portrait of @");
+  await prompt.pressSequentially(name.slice(0, 4));
+  await page.getByRole("listbox", { name: "People" }).getByRole("option", { name }).click();
+  await expect(prompt).toHaveValue(`A portrait of @${name} `);
+});
