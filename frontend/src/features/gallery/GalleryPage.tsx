@@ -264,6 +264,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
           quiet
           item={viewed}
           items={listing.items}
+          total={listing.timeline.total ?? undefined}
           navigate={showItem}
           follow={openItem}
           onReturnFocus={(item: StoreMedia) => setFocusKey(`m${item.id}`)}
