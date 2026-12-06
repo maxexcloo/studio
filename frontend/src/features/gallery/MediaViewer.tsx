@@ -17,6 +17,7 @@ import { MediaJobStatus } from "./MediaJobStatus";
 import { ViewerActionGroups } from "./MediaViewerActions";
 import { MediaViewerDock, useViewerShow } from "./MediaViewerDock";
 import { MediaViewerPrompt } from "./MediaViewerPrompt";
+import { usePrefetchNextSteps } from "./nextSteps";
 import { useUpscaleShown } from "./upscale";
 import { ViewerFrame } from "./ViewerFrame";
 import type { PageRetry } from "./ViewerMoveButton";
@@ -139,6 +140,7 @@ export function MediaViewer({
     void client.fetchQuery(queries.item(result)).then((made) => (navigate ?? follow)?.(made));
   }, [showingRun?.phase]);
   useMarkViewed(item);
+  usePrefetchNextSteps(item);
   const restore = useRef(true);
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   // A proposal fills its item's field, keeping what was typed there for Undo.
