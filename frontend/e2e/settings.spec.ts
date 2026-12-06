@@ -15,6 +15,13 @@ async function multiUser(page: Page) {
   });
 }
 
+/** Clicks a switch's track, which covers its unlabelled input. */
+const flip = (page: Page, name: string) =>
+  page
+    .locator("label")
+    .filter({ has: page.getByRole("switch", { name, exact: true }) })
+    .click();
+
 /** Chooses a row's action from its ⋯ menu. */
 async function act(page: Page, name: string, action: string) {
   await page.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
@@ -103,7 +110,7 @@ test("Studio switches follow at once and settle back after a failed save @shared
   const collect = studio.getByRole("switch", { name: "Collect Usage Statistics", exact: true });
   await expect(collect).toBeEnabled();
   const before = await collect.isChecked();
-  await page.locator("label").filter({ has: collect }).click();
+  await flip(page, "Collect Usage Statistics");
   // The switch moves before Studio answers.
   await expect(collect).toBeChecked({ checked: !before });
   release();
@@ -141,7 +148,7 @@ test("Dream Policy saves a number on Enter and a switch at once @shared", async 
     await delay.fill(next);
     await delay.press("Enter");
   });
-  await save(() => page.locator("label").filter({ has: ceiling }).click());
+  await save(() => flip(page, "Enforce Daily Ceilings"));
   await page.reload();
   await expect(delay).toHaveValue(next);
   await expect(ceiling).toBeChecked({ checked: !enforced });
@@ -150,7 +157,7 @@ test("Dream Policy saves a number on Enter and a switch at once @shared", async 
     await delay.fill(minutes);
     await delay.press("Enter");
   });
-  await save(() => page.locator("label").filter({ has: ceiling }).click());
+  await save(() => flip(page, "Enforce Daily Ceilings"));
   await page.reload();
   await expect(delay).toHaveValue(minutes);
   await expect(ceiling).toBeChecked({ checked: enforced });
