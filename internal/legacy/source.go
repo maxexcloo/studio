@@ -128,7 +128,7 @@ func (s *source) snapshot() (bool, error) {
 }
 
 // libraryFiles are the files and folders of legacy's data folder that the Library reads.
-var libraryFiles = []string{"guides", "history/prompt-instructions", "presets.json", "prompt-styles.json", "templates.json", "workflows"}
+var libraryFiles = []string{"guides", "history/prompt-instructions", "library/catalogue.json", "presets.json", "prompt-styles.json", "templates.json", "workflows"}
 
 // fingerprint identifies the state of the legacy database in dir without copying it.
 func fingerprint(dir string) (string, error) {

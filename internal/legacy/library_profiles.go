@@ -173,8 +173,12 @@ func (i *importer) instructionEntries(source fs.FS) ([]library.Entry, error) {
 		if value.Text == "" {
 			continue
 		}
-		raw, _ := json.Marshal(map[string]string{"instruction": value.Text})
-		out = append(out, library.Entry{Kind: "templates", ID: legacyID("instruction:" + id), Name: id, Data: raw, Uncensored: true})
+		out = append(out, instructionEntry(id, value.Text))
 	}
 	return out, nil
+}
+
+func instructionEntry(id, text string) library.Entry {
+	raw, _ := json.Marshal(map[string]string{"instruction": text})
+	return library.Entry{Kind: "templates", ID: legacyID("instruction:" + id), Name: id, Data: raw, Uncensored: true}
 }

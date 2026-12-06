@@ -46,6 +46,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 		// Fallback names the local model per kind that takes cloud work Grok refuses or the
 		// account's daily limit leaves no room for.
 		Fallback map[string]string `yaml:"fallback"`
+		Chat     *chatGateway      `yaml:"chat"`
 	}
 	if err := plugin.Settings(settings, &cfg); err != nil {
 		return plugin.Contribution{}, err
@@ -70,9 +71,15 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			return plugin.Contribution{}, errors.New("fallback names a local image or video model per kind")
 		}
 	}
+	shared := &plugin.Cloud{}
+	if cfg.Chat != nil {
+		if shared.Chat, err = cfg.Chat.chat(); err != nil {
+			return plugin.Contribution{}, err
+		}
+	}
 	c := &cloud{deps.Publish, deps.Store, client, cfg.Limit, cfg.Hosts, cfg.Fallback}
 	migrations, _ := fs.Sub(migration, "migrations")
-	return plugin.Contribution{Migrations: migrations, Events: []string{"quota"},
+	return plugin.Contribution{Migrations: migrations, Events: []string{"quota"}, Cloud: shared,
 		Jobs: map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/fallbacks", Handler: c.fallbacks},
