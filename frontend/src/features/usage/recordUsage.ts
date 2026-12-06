@@ -1,18 +1,16 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { api } from "studio-web";
 
-import type { UsageEvent } from "../../../shared/usage-statistics";
-import { preferencesQuery } from "../settings/accountPreferences";
+/** Where a suggestion was picked, as Settings › Usage Statistics names it. */
+export type SuggestionSurface = "animate" | "composer" | "viewer";
 
-export const collectsUsageStatistics = (client: QueryClient) =>
-  client.getQueryData(preferencesQuery.queryKey)?.collectUsageStatistics === true;
-
-export function recordUsage(client: QueryClient, event: UsageEvent) {
-  if (!collectsUsageStatistics(client)) return;
-  void fetch("/api/usage-statistics", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json", "X-Studio": "1" },
-    keepalive: true,
-    body: JSON.stringify(event),
-  }).catch(() => {});
+/**
+ * Counts a picked suggestion. Studio keeps the count only while an administrator collects usage
+ * statistics, and never records who picked it.
+ */
+export function recordPick(surface: SuggestionSurface) {
+  void api
+    .request("POST /api/usage-events", {
+      body: { action: "suggestion-picked", outcome: "selected", surface, wait: "none" },
+    })
+    .catch(() => {});
 }

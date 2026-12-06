@@ -27,9 +27,6 @@
     {
       "files": [
         "shared/dream.ts",
-        "shared/profiles.ts",
-        "src/features/generation/AskChange.tsx",
-        "src/features/generation/GenerationProvider.tsx",
         "src/features/generation/Picker.tsx",
         "src/ui/ActionBar.tsx",
         "src/ui/DataTable.tsx",
