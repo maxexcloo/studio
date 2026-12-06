@@ -354,6 +354,9 @@ test("The viewer's prompt field runs an edited prompt with the item's settings a
   });
   // Submitting keeps the viewer open on every viewport and shows the new run in the strip.
   await expect(viewer).toBeVisible();
+  // The shown version's verdicts wait for the new one.
+  for (const verdict of ["Like", "Dislike"])
+    await expect(viewer.getByRole("button", { name: verdict, exact: true })).toBeDisabled();
   if (page.viewportSize()!.width >= 768) {
     await showViewerThumbnails(viewer);
     await expect(

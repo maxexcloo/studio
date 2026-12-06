@@ -481,6 +481,8 @@ export function MediaViewer({
     );
   }
   const pending = iteration.variables;
+  // While a run from this strip is queuing or generating, the shown version's verdicts wait for it.
+  const superseded = Boolean(pending) || family.some((entry) => !entry.item);
   function move(direction: -1 | 1) {
     if (deleting || layerAbove(stage.current)) return;
     // Navigation stops at either end rather than wrapping round.
@@ -703,7 +705,8 @@ export function MediaViewer({
         item.url
       ) {
         event.preventDefault();
-        if (!event.repeat) (event.key.toLowerCase() === "f" ? rating.like : rating.dislike)();
+        if (!event.repeat && !superseded)
+          (event.key.toLowerCase() === "f" ? rating.like : rating.dislike)();
       } else if (!actions && !bare && event.key === "Delete") {
         event.preventDefault();
         setDeleting(true);
@@ -961,6 +964,7 @@ export function MediaViewer({
                           promptDrafts={promptDrafts.current}
                           proposals={proposals.current}
                           pending={pending}
+                          superseded={superseded}
                           onCompare={() => {
                             if (!compare && phone && quiet && hasRelatedThumbnails)
                               setChrome("full");
