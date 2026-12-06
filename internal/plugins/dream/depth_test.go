@@ -433,3 +433,14 @@ func TestReviewsBackOffAndProposalsReArm(t *testing.T) {
 		t.Fatalf("a deferred proposal batch should be re-armed on startup: %v", at)
 	}
 }
+
+func TestClipMotionTakesTurnsAsOneShot(t *testing.T) {
+	seen := map[string]bool{}
+	for n := range len(motions) {
+		motion := builder{kindCount: n}.motion()
+		if seen[motion] || !strings.HasPrefix(motion, "One continuous shot") || !strings.Contains(motion, "camera") {
+			t.Fatalf("clip %d motion: %q", n, motion)
+		}
+		seen[motion] = true
+	}
+}

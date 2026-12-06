@@ -71,7 +71,15 @@ var lighting = []string{"soft diffused light", "a warm rim light", "cool reflect
 
 const seriesLength = 4
 
-const defaultMotion = "Use natural motion and a deliberate camera move."
+// motions direct Dream's clips without a theme in the video models' terms, one continuous shot
+// in the present tense, taking turns between a subtle action, an expressive one and a camera move.
+var motions = []string{
+	"One continuous shot in real time: the main subject makes one small, natural movement that follows from its pose, and the camera holds steady.",
+	"One continuous shot in real time: the main subject carries its current action through to a clear finish, and the camera tracks with it.",
+	"One continuous shot in real time: the camera slowly pushes in toward the main subject as it continues what it is doing.",
+}
+
+func (b builder) motion() string { return motions[b.kindCount%len(motions)] }
 
 // category is the deck mix group a card's source belongs to.
 func category(source string) string {
@@ -285,7 +293,7 @@ func (b builder) insert(c *card) error {
 		c.Members = 1
 	}
 	if b.kind == "video" && c.Source != "animate" && c.Source != "remaster" {
-		c.Prompt += " " + defaultMotion
+		c.Prompt += " " + b.motion()
 	}
 	if len(c.Inputs) == 0 {
 		c.Inputs = json.RawMessage("{}")
@@ -609,7 +617,7 @@ func (b builder) animate() (card, error) {
 		if err != nil {
 			return card{}, err
 		}
-		motion := defaultMotion
+		motion := b.motion()
 		if p != nil {
 			if len(p.Constraints.Models) > 0 && !slices.ContainsFunc(b.models, func(m string) bool { return slices.Contains(p.Constraints.Models, m) }) {
 				continue
@@ -619,7 +627,7 @@ func (b builder) animate() (card, error) {
 			}
 		}
 		c := card{Source: "animate", SourceID: &source.id, Reason: "Animating an image you liked",
-			Prompt: trimPrompt(source.prompt) + "\nAnimate this image. " + motion}
+			Prompt: trimPrompt(source.prompt) + "\n" + motion}
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
