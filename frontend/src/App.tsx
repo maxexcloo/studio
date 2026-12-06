@@ -6,7 +6,6 @@ import { AccountGate, usePlugin } from "./features/auth/AccountGate";
 import { useRemembered } from "./features/auth/useRemembered";
 import { GalleryPage } from "./features/gallery/GalleryPage";
 import { viewerPathId } from "./features/gallery/viewerLink";
-import { GenerationProvider } from "./features/generation/GenerationProvider";
 import { SettingsPage, SettingsTitle } from "./features/settings/lazySettings";
 import { AppHeader } from "./features/shell/AppHeader";
 import { useAppearance } from "./ui/Appearance";
@@ -215,11 +214,8 @@ function Workspace() {
 export function App() {
   return (
     <AccountGate>
-      {/* Outside the workspace, which follows the URL, so the drafts don't render with each step. */}
-      <GenerationProvider>
-        <DialogKeyboard />
-        <Workspace />
-      </GenerationProvider>
+      <DialogKeyboard />
+      <Workspace />
     </AccountGate>
   );
 }

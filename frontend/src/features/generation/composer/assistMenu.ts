@@ -5,6 +5,7 @@ import type { LibraryStyle } from "studio-web/types";
 
 import type { Action, ActionGroups } from "../../../ui/actions";
 import { icons } from "../../../ui/icons";
+import { recordPick, type SuggestionSurface } from "../../usage/recordUsage";
 
 type Choices = { options: Action[]; refresh: Action };
 /** A template and the group whose submenu holds it; General holds ungrouped ones. */
@@ -66,6 +67,7 @@ export function choiceActions({
   error,
   onPick,
   onRefresh,
+  surface,
 }: {
   list?: Choice[];
   loading: boolean;
@@ -73,13 +75,17 @@ export function choiceActions({
   /** Gets the suggestion's text and its label. */
   onPick: (text: string, label: string) => void;
   onRefresh: () => void;
+  surface: SuggestionSurface;
 }): Choices {
   const options: Action[] = list?.length
     ? list.map(({ label, brief, text }, index) => ({
         id: `suggestion:${index}`,
         label,
         description: brief,
-        onClick: () => onPick(text, label),
+        onClick: () => {
+          recordPick(surface);
+          onPick(text, label);
+        },
       }))
     : [
         {

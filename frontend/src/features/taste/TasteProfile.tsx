@@ -6,8 +6,8 @@ import { tasteQueries } from "studio-web/taste";
 import type { TasteMarks } from "studio-web/types";
 
 import { shapeName } from "../../../shared/taste";
+import { compareNames } from "../../ui/compareNames";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
-import { compareNames } from "../../ui/DataTable";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { PreviewList } from "../../ui/PreviewList";

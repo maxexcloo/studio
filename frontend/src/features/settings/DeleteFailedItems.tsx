@@ -3,8 +3,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, queries, settingsQueries } from "studio-web";
 
+import { compareNames } from "../../ui/compareNames";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
-import { compareNames } from "../../ui/DataTable";
 import { SettingRow } from "../../ui/SettingRows";
 import { useMultiUser } from "../auth/AccountGate";
 

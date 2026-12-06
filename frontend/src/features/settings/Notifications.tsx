@@ -5,11 +5,12 @@ import { api, keys, queries, useDisablePush, useEnablePush, usePushStatus } from
 import type { StorePushDevice, StorePushPreferences } from "studio-web/types";
 
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
-import { DataTable, TableRecord } from "../../ui/DataTable";
+import { DataTable } from "../../ui/DataTable";
 import { formatDate } from "../../ui/dates";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
+import { TableRecord } from "../../ui/TableRecord";
 import { usePlugin } from "../auth/AccountGate";
 import { useSave } from "./useSave";
 

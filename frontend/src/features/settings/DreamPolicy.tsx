@@ -1,5 +1,5 @@
 import { SegmentedControl, Stack, Switch } from "@mantine/core";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, dreamKeys, dreamQueries } from "studio-web";
 import type { DreamVersionedPolicy } from "studio-web/types";
 
@@ -7,7 +7,6 @@ import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { NumberSetting } from "../../ui/NumberSetting";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
-import { useSave } from "./useSave";
 
 type Policy = DreamVersionedPolicy;
 type Minutes = "imageIdleMinutes" | "imageSwitchMinutes" | "videoIdleMinutes";
@@ -19,19 +18,43 @@ const bounds: Record<Limit, number> = {
   videoLimit: 10_000,
 };
 
+const saving = ["dream-policy-save"];
+
+/**
+ * Saves a change at once, showing it as it is made. Studio saves only over the version it was read
+ * at, so saves queue: each sends what shows, over the version the last save returned. A failure
+ * reads the policy again and reports through the default notification; `dream.quota` refreshes a
+ * newer one.
+ */
+function useSavePolicy() {
+  const client = useQueryClient();
+  const queryKey = dreamKeys.policy;
+  return useMutation({
+    mutationKey: saving,
+    scope: { id: "dream-policy" },
+    mutationFn: (_patch: Partial<Policy>) =>
+      api.request("PUT /api/plugins/dream/policy", {
+        body: client.getQueryData<Policy>(queryKey)!,
+      }),
+    onMutate: async (patch) => {
+      await client.cancelQueries({ queryKey });
+      client.setQueryData<Policy>(queryKey, (shown) => shown && { ...shown, ...patch });
+    },
+    // While later changes wait, they keep showing over the newer version.
+    onSuccess: (saved) =>
+      client.setQueryData<Policy>(queryKey, (shown) =>
+        shown && client.isMutating({ mutationKey: saving }) > 1
+          ? { ...shown, version: saved.version }
+          : saved,
+      ),
+    onError: () => client.invalidateQueries({ queryKey }),
+  });
+}
+
 /** Settings › Dream Policy: what Dream may do for every account. Each value saves at once. */
 export function DreamPolicy() {
-  const client = useQueryClient();
   const policy = useQuery(dreamQueries.policy());
-  // Studio saves only over the version it was read at; `dream.quota` refreshes a newer one.
-  const save = useSave<Policy, Partial<Policy>>({
-    queryKey: dreamKeys.policy,
-    run: () =>
-      api.request("PUT /api/plugins/dream/policy", {
-        body: client.getQueryData<Policy>(dreamKeys.policy)!,
-      }),
-    apply: (data, patch) => ({ ...data, ...patch }),
-  });
+  const save = useSavePolicy();
   const data = policy.data;
   if (!data)
     return policy.error ? (

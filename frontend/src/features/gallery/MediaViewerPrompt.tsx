@@ -4,11 +4,11 @@ import type { StoreMedia } from "studio-web/types";
 import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { TextBox } from "../../ui/TextBox";
-import { ProposalLabel, SendButton } from "../generation/AskChange";
 import { useAccess } from "../generation/composer/access";
 import { useChatModel } from "../generation/composer/models";
 import type { ItemDialogs } from "./MediaActionsDialogs";
 import { useItemWrites } from "./MediaActionsWrites";
+import { ProposalLabel, SendButton } from "./ProposalLabel";
 import { type ChangeAsk, type Proposal, useReviewFirst } from "./viewerReview";
 
 import classes from "./MediaViewer.module.css";
@@ -130,7 +130,9 @@ export function MediaViewerPrompt({
         below={
           proposal && (
             <ProposalLabel
-              proposal={{ ...proposal, action: proposal.mode, request: proposal.label }}
+              mode={proposal.mode}
+              label={proposal.label}
+              prompt={proposal.prompt}
               before={proposal.typed ?? item.prompt}
             />
           )

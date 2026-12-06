@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { cloudQueries } from "studio-web/cloud";
 import type { CloudCreditAmount } from "studio-web/types";
 
-import { compareNames } from "../../ui/DataTable";
+import { compareNames } from "../../ui/compareNames";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 
 const formatAmount = (currency: string, amount: number) =>

@@ -146,6 +146,7 @@ export function usePromptAssist(): PromptAssist {
     loading: choices.loading,
     onPick: empty ? pickIdea : (text: string) => askChange({ change: text }),
     onRefresh: choices.refresh,
+    surface: "composer" as const,
   };
   const ideasOnly = empty && choices.available;
   const promptTool: Action | undefined =
