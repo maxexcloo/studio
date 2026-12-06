@@ -5,18 +5,18 @@ import { api, dreamQueries } from "studio-web";
 import { type TasteTrait, tasteQueries } from "studio-web/taste";
 import type { DreamKeepRate } from "studio-web/types";
 
-import { plural } from "../../../shared/plural";
-import { shapeName } from "../../../shared/taste";
 import { DataTable } from "../../ui/DataTable";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
+import { plural } from "../../ui/plural";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
 import { modelName } from "../generation/composer/models";
 import { type Learnt, LearntValues, MarkItems } from "./LearntValues";
+import { shapeName } from "./shapeName";
 import type { MarkKind } from "./tasteEdit";
 
 /** A keep rate shows once this many judged images back it. */

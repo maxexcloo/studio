@@ -4,10 +4,10 @@ import { type ReactNode, useState } from "react";
 import { queries, settingsKeys, settingsQueries } from "studio-web";
 import type { StoreUsageRecord } from "studio-web/types";
 
-import { plural } from "../../../shared/plural";
 import { compareNames } from "../../ui/compareNames";
 import { DataTable } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
+import { plural } from "../../ui/plural";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { TableRecord } from "../../ui/TableRecord";

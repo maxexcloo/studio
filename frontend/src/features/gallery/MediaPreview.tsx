@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-import type { MediaItem } from "../../../shared/media";
 import { ViewerFrame } from "./lazyMedia";
+import type { Picture } from "./ViewerPicture";
 
 /** An image without a gallery record (a card's), as an item the preview shows, named by `name`. */
 export const pictureItem = (picture: {
@@ -11,7 +11,7 @@ export const pictureItem = (picture: {
   name: string;
   width?: number;
   height?: number;
-}): MediaItem => ({
+}): Picture => ({
   id: picture.id,
   url: picture.url,
   thumbnailUrl: picture.thumbnailUrl,
@@ -19,7 +19,6 @@ export const pictureItem = (picture: {
   height: picture.height,
   prompt: picture.name,
   type: "image",
-  status: "done",
 });
 
 /**
@@ -28,10 +27,10 @@ export const pictureItem = (picture: {
  * renders it.
  */
 export function useMediaPreview() {
-  const [shown, setShown] = useState<{ items: MediaItem[]; id: string } | null>(null);
+  const [shown, setShown] = useState<{ items: Picture[]; id: string } | null>(null);
   const item = shown?.items.find((candidate) => candidate.id === shown.id);
   return {
-    open: (items: MediaItem[], index = 0) => setShown({ items, id: items[index].id }),
+    open: (items: Picture[], index = 0) => setShown({ items, id: items[index].id }),
     opened: Boolean(item),
     element: shown && item && (
       <ViewerFrame

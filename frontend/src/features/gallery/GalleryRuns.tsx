@@ -5,9 +5,9 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { api, queries } from "studio-web";
 import type { StoreGallerySet } from "studio-web/types";
 
-import { plural } from "../../../shared/plural";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
+import { plural } from "../../ui/plural";
 import { useRemembered } from "../auth/useRemembered";
 import { useProfiles } from "../generation/composer/models";
 import type { Kind } from "./galleryState";

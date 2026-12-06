@@ -12,10 +12,10 @@ import { useId, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { dreamQueries, queries } from "studio-web";
 
-import { plural } from "../../../shared/plural";
 import { useAppearance } from "../../ui/Appearance";
 import { AppearanceMenu } from "../../ui/AppearanceMenu";
 import { icons } from "../../ui/icons";
+import { plural } from "../../ui/plural";
 import { scrollToTop } from "../../ui/scrollTop";
 import { StudioLogo } from "../../ui/StudioLogo";
 import { usePhone } from "../../ui/usePhone";

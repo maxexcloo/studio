@@ -2,7 +2,7 @@
 // which ones can move, and the status line each shows.
 import type { StoreJob, StoreQueueState } from "studio-web/types";
 
-import { plural } from "../../../shared/plural.ts";
+import { plural } from "../../ui/plural";
 
 export const isWaiting = (job: StoreJob) => job.status === "queued";
 export const isActive = (job: StoreJob) => job.status === "running" || job.status === "cancelling";

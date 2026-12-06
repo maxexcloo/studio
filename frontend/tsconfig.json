@@ -14,13 +14,5 @@
     "target": "ES2023",
     "types": ["node", "vite/client"]
   },
-  "include": [
-    "e2e",
-    "playwright.config.ts",
-    "scripts",
-    "shared",
-    "src",
-    "vite.config.ts",
-    "vitest.config.ts"
-  ]
+  "include": ["e2e", "playwright.config.ts", "scripts", "src", "vite.config.ts", "vitest.config.ts"]
 }

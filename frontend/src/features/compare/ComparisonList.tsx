@@ -6,10 +6,10 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { dreamQueries } from "studio-web";
 import { type ComparisonFilter, compareQueries } from "studio-web/compare";
 
-import { plural } from "../../../shared/plural";
 import { EmptyState } from "../../ui/EmptyState";
 import { FilterChoices } from "../../ui/FilterChoices";
 import { LoadingState } from "../../ui/LoadingState";
+import { plural } from "../../ui/plural";
 import { usePlugin } from "../auth/AccountGate";
 import { useRemembered } from "../auth/useRemembered";
 import { GalleryToolbar } from "../gallery/GalleryToolbar";

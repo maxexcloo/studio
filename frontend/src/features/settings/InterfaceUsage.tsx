@@ -4,9 +4,9 @@ import { useState } from "react";
 import { api, settingsKeys, settingsQueries } from "studio-web";
 import type { StoreUsageTotal } from "studio-web/types";
 
-import { plural } from "../../../shared/plural";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
+import { plural } from "../../ui/plural";
 import { SectionToolbar } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useListFilters } from "../../ui/useListFilters";

@@ -2,10 +2,10 @@ import { Button, Select, Stack, Text } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import { memo, useState } from "react";
 
-import { plural } from "../../../../shared/plural";
 import { ChipPopup } from "../../../ui/ChipPopup";
 import { EmptyState } from "../../../ui/EmptyState";
 import { icons } from "../../../ui/icons";
+import { plural } from "../../../ui/plural";
 import { useRemembered } from "../../auth/useRemembered";
 import { chipProps } from "../chip";
 import { useAccess } from "./access";

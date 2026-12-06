@@ -4,10 +4,10 @@ import { Suspense, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { queries } from "studio-web";
 
-import { plural } from "../../../shared/plural";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { icons } from "../../ui/icons";
 import { lazyLoaded } from "../../ui/lazyLoaded";
+import { plural } from "../../ui/plural";
 import { useIsAdmin } from "../auth/AccountGate";
 import { ServiceHealthSummary, serviceSummary } from "../runtime/ServiceHealth";
 import { queueEntries } from "./queueModel";

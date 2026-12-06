@@ -3,10 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { dreamViews } from "studio-web/dream";
 import type { DreamDigestRow } from "studio-web/types";
 
-import { plural } from "../../../shared/plural";
 import { DataTable } from "../../ui/DataTable";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
+import { plural } from "../../ui/plural";
 import { SettingGroup } from "../../ui/SettingRows";
 import { passReasonLabels } from "./cards";
 import { ResultGrid } from "./ResultGrid";

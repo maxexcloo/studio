@@ -1,23 +1,4 @@
-import type { MediaItem } from "../../../shared/media";
 import { dateFormat, formatDate } from "../../ui/dates";
-
-export { resultDisplayTitle as mediaTitle } from "../../../shared/result-metadata";
-
-/** The saved clip's playback length, falling back to its generation settings. */
-export function videoDuration(item: Pick<MediaItem, "type" | "playbackDurationMs" | "settings">) {
-  if (item.type !== "video") return "";
-  const settings = item.settings || {};
-  const seconds = [
-    Number(item.playbackDurationMs) / 1000,
-    Number(settings.duration),
-    Number(settings.frames) / Number(settings.fps),
-  ].find((value) => Number.isFinite(value) && value > 0);
-  if (!seconds) return "";
-  const rounded = Math.round(seconds * 10) / 10;
-  if (rounded < 60) return `${rounded} s`;
-  const whole = Math.round(rounded);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-}
 
 const thisYear = dateFormat({
   weekday: "short",

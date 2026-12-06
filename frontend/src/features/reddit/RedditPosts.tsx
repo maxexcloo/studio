@@ -6,7 +6,7 @@ import {
   redditQueries,
 } from "studio-web/reddit";
 
-import { plural } from "../../../shared/plural";
+import { plural } from "../../ui/plural";
 import { type BrowserPicture, BrowserGrid } from "../gallery/BrowserGrid";
 import type { RedditPage } from "./pages";
 

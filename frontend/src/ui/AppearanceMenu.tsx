@@ -11,12 +11,12 @@ import {
 import { Check } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import { titleCase } from "../../shared/titles";
 import { type Appearance, appearanceChoices, themes } from "../theme/tokens";
 import { useAppearance } from "./Appearance";
 import { ChipPopup } from "./ChipPopup";
 import { icons } from "./icons";
 import { SettingGroup, SettingRow } from "./SettingRows";
+import { titleCase } from "./titleCase";
 import { usePhone } from "./usePhone";
 
 type Knob = Exclude<keyof Appearance, "accent">;

@@ -24,8 +24,6 @@ recur across features.
   editor. Derive repeated permission, breakpoint and submission checks once
   rather than repeating them in consumers.
 - No file exceeds 300 lines, and nothing polls.
-- `shared/` keeps the legacy helpers ported screens still use; prefer
-  `studio-web`'s generated types and delete what that leaves unused.
 - Reuse the shared generation editor, item actions, pickers, tables, setting
   rows, text boxes, confirmation, empty/loading states and clipboard helpers.
 - `ui/icons.ts` owns the icons of actions, modes and records by meaning; one
@@ -283,7 +281,7 @@ recur across features.
   versions have separate thumbnail strips in the viewer. Version grouping
   has one owner, `useVersions` in `gallery/MediaViewerDock.tsx`. Viewing and
   upscale comparison share `MediaZoom`. Display, thumbnails, sharing and downloads
-  respect the saved original/upscale choice through `mediaSource`.
+  respect the saved original/upscale choice through `shownId`.
 - Reserve media dimensions, virtualise large galleries, lazy-load images and
   avoid autoplaying tile videos. Only Dream's top card plays its
   videos, in step, with sound on by default and the viewer's explicit mute

@@ -1,7 +1,7 @@
 import { Badge } from "@mantine/core";
 import { memo } from "react";
 
-import { plural } from "../../../../shared/plural";
+import { plural } from "../../../ui/plural";
 import { ChipOption, ChipSelect, type ChipSelectProps } from "../ChipSelect";
 import { useAccess } from "./access";
 import { type Profile, modelGroups, useCloudFallbacks, useCloudUsage } from "./models";

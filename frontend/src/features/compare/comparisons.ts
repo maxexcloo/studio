@@ -10,7 +10,7 @@ import { api } from "studio-web";
 import { type Comparison, type ComparisonPage, compareKeys } from "studio-web/compare";
 import type { CompareVariant, CompareVariantInputInput } from "studio-web/types";
 
-import { plural } from "../../../shared/plural";
+import { plural } from "../../ui/plural";
 import { modelName } from "../generation/composer/models";
 
 export type { Comparison };
