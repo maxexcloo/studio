@@ -114,7 +114,11 @@ export function changesFrom(source: StoreMedia, item: StoreMedia, profiles: Prof
 
 export const settingRows = (item: StoreMedia): [string, string][] => {
   const params = paramsOf(item);
-  return settings.map(([key, label]) => [label, params[key] == null ? "" : String(params[key])]);
+  return settings.map(([key, label]) => {
+    const value = params[key] == null ? "" : String(params[key]);
+    const size = key === "size" && /^(\d+)x(\d+)$/.exec(value);
+    return [label, size ? sizeLabel({ width: Number(size[1]), height: Number(size[2]) }) : value];
+  });
 };
 
 export const outputRows = (item: StoreMedia): [string, string][] => [
@@ -126,7 +130,7 @@ export const outputRows = (item: StoreMedia): [string, string][] => [
   ["Made", formatDateTime(item.createdAt)],
 ];
 
-/** How long the run waited, then ran on its worker. */
+/** How long the run waited, ran on its worker, and took in all, as legacy named them. */
 export function timingRows({ timing }: StoreMedia): [string, string][] {
   if (!timing) return [];
   return [
