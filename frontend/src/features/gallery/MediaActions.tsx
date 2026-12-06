@@ -219,6 +219,8 @@ interface MediaActionOptions {
   onRetried?: (jobId: string) => void;
   onVersionChange?: (id: string, active: boolean) => void;
   retryInStage?: boolean;
+  /** A new version of the item is on its way, so its verdicts wait for it. */
+  superseded?: boolean;
 }
 
 /**
@@ -246,6 +248,7 @@ export function useMediaActions(
     onRetried,
     onVersionChange,
     retryInStage = false,
+    superseded,
   }: MediaActionOptions,
 ): ActionGroups {
   const action = useMediaAction(item, onApplied);
@@ -646,12 +649,14 @@ export function useMediaActions(
     ready &&
       itemAction("like", {
         pressed: item.rating === "liked",
+        disabled: superseded,
         onClick: rating.like,
       }),
     // In the Disliked view, a disliked item's Dislike restores it.
     ready &&
       itemAction("dislike", {
         pressed: item.rating === "disliked",
+        disabled: superseded,
         onClick: rating.dislike,
       }),
     report,

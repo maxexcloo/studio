@@ -49,6 +49,7 @@ interface ItemActionsProps {
   proposals: Map<string, ItemChange<string>>;
   /** The run being queued from this item. */
   pending?: Iteration;
+  superseded?: boolean;
   onApplied: (destination?: "composer" | "route") => void;
   onCompare: () => void;
   onDelete: () => void;
@@ -74,6 +75,7 @@ export function MediaViewerActions({
   promptDrafts,
   proposals,
   pending,
+  superseded,
   onApplied,
   onCompare,
   onDelete,
@@ -101,6 +103,7 @@ export function MediaViewerActions({
     ...handlers,
     onVersionChange,
     retryInStage: !item.url,
+    superseded,
   });
   if (shortcuts) shortcuts.current = groups;
   return (
