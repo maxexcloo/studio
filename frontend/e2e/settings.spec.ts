@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Response } from "@playwright/test";
 
 import { expect, isPhone, test, unique } from "./fixtures";
 
@@ -134,30 +134,29 @@ test("Dream Policy saves a number on Enter and a switch at once @shared", async 
   await expect(delay).not.toHaveValue("");
   const [minutes, enforced] = [await delay.inputValue(), await ceiling.isChecked()];
   const next = String((Number(minutes) + 1) % 120);
-  // Each save goes over the version the last one returned, so each waits for Studio's answer.
-  const save = async (change: () => Promise<void>) => {
-    const answered = page.waitForResponse(
-      (response) =>
+  // Two quick changes queue, so neither waits for the other and both save.
+  const change = async (value: string) => {
+    const answers: number[] = [];
+    const listen = (response: Response) => {
+      if (
         response.url().endsWith("/api/plugins/dream/policy") &&
-        response.request().method() === "PUT",
-    );
-    await change();
-    expect((await answered).ok()).toBe(true);
-  };
-  await save(async () => {
-    await delay.fill(next);
+        response.request().method() === "PUT"
+      )
+        answers.push(response.status());
+    };
+    page.on("response", listen);
+    await delay.fill(value);
     await delay.press("Enter");
-  });
-  await save(() => flip(page, "Enforce Daily Ceilings"));
+    await flip(page, "Enforce Daily Ceilings");
+    await expect.poll(() => answers).toEqual([200, 200]);
+    page.off("response", listen);
+  };
+  await change(next);
   await page.reload();
   await expect(delay).toHaveValue(next);
   await expect(ceiling).toBeChecked({ checked: !enforced });
   // Other specs share this Studio's policy, so it goes back as it was.
-  await save(async () => {
-    await delay.fill(minutes);
-    await delay.press("Enter");
-  });
-  await save(() => flip(page, "Enforce Daily Ceilings"));
+  await change(minutes);
   await page.reload();
   await expect(delay).toHaveValue(minutes);
   await expect(ceiling).toBeChecked({ checked: enforced });
