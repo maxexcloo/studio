@@ -861,3 +861,33 @@ func TestSyncRewritesOnlyChangedRowsWithoutThumbnails(t *testing.T) {
 		t.Fatalf("rewrote %v", changed)
 	}
 }
+
+func TestSyncImportsGuideVersions(t *testing.T) {
+	h := newHarness(t)
+	h.file("guides/prompting.json", `{"packs":{"krea2":{"name":"Krea 2","text":"four"}}}`)
+	h.sync()
+	// A Studio edit made before legacy's versions arrive.
+	h.edit(`UPDATE library_items SET data='{"name":"Krea 2","text":"five"}',version=version+1 WHERE id='legacy:krea2'`)
+	for n, text := range []string{"one", "two", "three", "four"} {
+		h.file(fmt.Sprintf("history/guides/krea2/%d.json", n+1), fmt.Sprintf(`{"packId":"krea2","version":%d,"at":"2026-01-0%dT00:00:00.000Z",
+			"pack":{"name": "Krea 2", "text": %q}}`, n+1, n+1, text))
+	}
+	h.file("history/guides/_bindings/1.json", `{"packId":"_bindings","version":1,"at":"2026-01-01T00:00:00.000Z","bindings":{}}`)
+	versions := `SELECT group_concat(version||'='||(data->>'text')||'@'||saved_at,' ') FROM
+		(SELECT * FROM library_item_versions WHERE id='legacy:krea2' ORDER BY version)`
+	day := func(n int) string {
+		return strconv.FormatInt(time.Date(2026, 1, n, 0, 0, 0, 0, time.UTC).UnixMilli(), 10)
+	}
+	for range 2 {
+		h.syncer.fingerprint = ""
+		h.sync()
+		got := h.next(versions)
+		if want := "1=one@" + day(1) + " 2=two@" + day(2) + " 3=three@" + day(3) + " 4=four@" + day(4) + " 5=five@"; !strings.HasPrefix(got, want) {
+			t.Fatalf("versions: %s", got)
+		}
+	}
+	h.edit(`UPDATE library_items SET data='{"name":"Krea 2","text":"six"}',version=version+1 WHERE id='legacy:krea2'`)
+	if got := h.next(`SELECT max(version)||' '||count(*) FROM library_item_versions WHERE id='legacy:krea2'`); got != "6 6" {
+		t.Fatalf("later edit: %s", got)
+	}
+}
