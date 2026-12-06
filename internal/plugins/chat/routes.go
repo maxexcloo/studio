@@ -60,8 +60,8 @@ func (s *service) conversations(w http.ResponseWriter, r *http.Request, a store.
 	}
 	c.Model = form.Model
 	err := s.Store.Write(r.Context(), func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(r.Context(), "INSERT INTO chat_conversations VALUES (?,?,?,?,?,?,?,?)",
-			c.ID, a.ID, c.Title, c.Model, c.Status, "", "", c.UpdatedAt)
+		_, err := tx.ExecContext(r.Context(), `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto)
+			VALUES (?,?,?,?,?,?,?,?,1)`, c.ID, a.ID, c.Title, c.Model, c.Status, "", "", c.UpdatedAt)
 		return err
 	})
 	if respond(w, err) {
@@ -111,8 +111,8 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 		}
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 			var err error
-			c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET title=?,model=?,updated_at=?
-				WHERE account_id=? AND id=? AND status<>'running' RETURNING `+fields, form.Title, form.Model, time.Now().UnixMilli(), a.ID, id))
+			c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET title_auto=title_auto AND title=?1,title=?1,model=?2,updated_at=?3
+				WHERE account_id=?4 AND id=?5 AND status<>'running' RETURNING `+fields, form.Title, form.Model, time.Now().UnixMilli(), a.ID, id))
 			if err == sql.ErrNoRows {
 				return errRunning
 			}
@@ -138,11 +138,17 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 	}
 }
 
+// listedTool is a tool as the chat model sees it, with the title people read.
+type listedTool struct {
+	radiance.ToolDefinition
+	Title string `json:"title"`
+}
+
 func (s *service) listTools(w http.ResponseWriter, r *http.Request, a store.Account) {
-	out := map[string]radiance.ToolDefinition{}
+	out := map[string]listedTool{}
 	for name, tool := range s.Tools {
 		if allowedTool(name, tool, a, true) {
-			out[name] = radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: tool.Schema(a.Role == store.Administrator)}
+			out[name] = listedTool{radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: tool.Schema(a.Role == store.Administrator)}, tool.Title}
 		}
 	}
 	plugin.JSON(w, 200, out)

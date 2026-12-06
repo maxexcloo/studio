@@ -188,6 +188,8 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 			case last.Role == "tool" && strings.Contains(last.Content, `"jobs":[{"id":`):
 				writeChunk(`{"choices":[{"delta":{"content":"Queued the image."},"finish_reason":null}]}`)
 				writeChunk(`{"choices":[{"delta":{},"finish_reason":"stop"}]}`)
+			case strings.HasPrefix(last.Content, "User: hello\n"):
+				writeChunk(`{"choices":[{"delta":{"content":"\"Friendly Greeting\""},"finish_reason":"stop"}]}`)
 			case last.Content == "rewrite this":
 				writeChunk(`{"choices":[{"delta":{"content":"A clear prompt."},"finish_reason":"stop"}]}`)
 			case last.Content == "make an image":
@@ -252,6 +254,10 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	if !strings.Contains(string(turn.data), `"status":"idle"`) {
 		t.Fatalf("turn failed: %s", turn.data)
 	}
+	// The model titles a new conversation after its first reply, once.
+	until(t, ev, func(e event) bool {
+		return e.kind == "chat.conversation.changed" && strings.Contains(string(e.data), `"title":"Friendly Greeting"`)
+	})
 	request(t, f, "POST", path+"/messages", `{"content":"make an image","allowGeneration":true}`, nil, 202).Body.Close()
 	delta := eventOf(t, ev, "chat.delta")
 	if !strings.Contains(string(delta.data), "Queued the image.") {

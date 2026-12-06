@@ -183,6 +183,9 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 		s.Publish(a.ID, "message", map[string]any{"conversationId": c.ID, "message": m})
 	}
 	s.Publish(a.ID, "turn", map[string]string{"conversationId": c.ID, "turn": c.Turn, "status": status, "error": message})
+	if failure == nil && last != nil {
+		s.title(ctx, a.ID, c, last.Content)
+	}
 }
 
 func allowedTool(name string, tool plugin.Tool, a store.Account, allowGeneration bool) bool {

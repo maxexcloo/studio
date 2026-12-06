@@ -76,7 +76,10 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 	}
 	raw, err := json.Marshal(params)
 	action := "recreate"
-	if r.Reference {
+	switch {
+	case kind == "video" && item.Kind == "image":
+		action = "animate"
+	case r.Reference:
 		action = "edit"
 	}
 	return store.Job{Kind: kind, Model: model, Request: raw, ParentID: &item.ID, Action: action}, err
