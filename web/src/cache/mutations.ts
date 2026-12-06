@@ -99,6 +99,7 @@ export const submitMutation = (client: QueryClient) =>
         id,
         kind: job.kind,
         model: job.model,
+        origin: "composer",
         ...(job.parentId ? { parentId: job.parentId } : {}),
         progress: 0,
         queuePosition: 0,

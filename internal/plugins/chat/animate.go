@@ -343,8 +343,12 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		if err != nil {
 			return result, err
 		}
+		action := "animate"
+		if item.Kind == "video" {
+			action = "extend"
+		}
 		result.Jobs = append(result.Jobs, store.Job{Kind: "video", Model: input.GenerationModel,
-			Request: request, ParentID: &item.ID})
+			Request: request, ParentID: &item.ID, Action: action})
 	}
 	if len(result.Jobs) == 0 {
 		return result, nil

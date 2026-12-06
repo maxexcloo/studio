@@ -118,6 +118,9 @@ function filterParams(filters: GalleryFilters): MediaFilter {
   return filter;
 }
 
+/** The origins Uploads lists; the gallery leaves them out unless asked for them. */
+const uploadOrigins = ["upload", "share"];
+
 /** The list filter; only set keys appear, so equal choices share one cached list. */
 export function filterOf({
   filters,
@@ -129,7 +132,7 @@ export function filterOf({
   uploads,
 }: GalleryChoice) {
   const filter: MediaFilter = { kind, ...filterParams(filters) };
-  if (uploads) filter.source = "upload";
+  if (uploads) filter.origin = uploadOrigins;
   if (transient.trash) filter.trash = "true";
   if (transient.collection) filter.collection = transient.collection;
   if (transient.set) filter.set = transient.set;
@@ -184,12 +187,11 @@ export function storedFilter({ filters, kind, query, sort, uploads }: GalleryCho
     kind,
     loras: list(filters.loras),
     models: list(filters.models),
-    origins: list(filters.origins),
+    origins: uploads ? uploadOrigins : list(filters.origins),
     originals: filters.originals || undefined,
     q: query.trim() || undefined,
     sizes: list(filters.sizes),
     sort: sort === "newest" ? undefined : sort,
-    source: uploads ? "upload" : undefined,
     tags: list(filters.tags),
     verdict: filters.rating || undefined,
     viewed: filters.viewed ? filters.viewed === "viewed" : undefined,
@@ -217,7 +219,7 @@ export function choiceOf(stored: StoreGalleryFilterInput): ShownChoice {
     favourite: stored.favourite === true,
     loras: stored.loras ?? [],
     models: stored.models ?? [],
-    origins: stored.origins ?? [],
+    origins: (stored.origins ?? []).filter((origin) => !uploadOrigins.includes(origin)),
     originals: stored.originals === true,
     rating: ratings.find((rating) => rating === stored.verdict) ?? "",
     sizes: stored.sizes ?? [],
@@ -233,7 +235,7 @@ export function choiceOf(stored: StoreGalleryFilterInput): ShownChoice {
     filters,
     query: stored.q ?? "",
     sort: isSort(stored.sort) ? stored.sort : "newest",
-    uploads: stored.source === "upload",
+    uploads: stored.origins?.includes("upload") === true,
   };
 }
 

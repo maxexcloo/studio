@@ -90,7 +90,7 @@ func (s *service) upload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	input, err := media.Upload(http.MaxBytesReader(w, r.Body, media.MaxUpload), account, "", "upload")
+	input, err := media.Upload(http.MaxBytesReader(w, r.Body, media.MaxUpload), account, "", store.Origin{Kind: "upload"})
 	if err != nil {
 		plugin.Problem(w, 422, "Upload an image or video")
 		return

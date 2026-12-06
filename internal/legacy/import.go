@@ -2,6 +2,7 @@
 package legacy
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -463,7 +465,8 @@ func (i *importer) addItem(ctx context.Context, key, value string, item legacyIt
 	if err == nil && item.Upscale.Status == "done" && !i.known[key+upscaleSuffix].Deleted {
 		// As Studio's own upscales: a hidden copy of the original's run, which the original links to.
 		params, _ := json.Marshal(map[string]any{"upscale": map[string]any{"engine": item.Upscale.Engine, "quality": item.Upscale.Quality, "scale": item.Upscale.Scale}})
-		record := store.Media{AccountID: owner, Kind: item.Type, Source: p.record.Source, Width: item.Upscale.Width, Height: item.Upscale.Height,
+		record := store.Media{AccountID: owner, Kind: item.Type, Origin: p.record.Origin, OriginRef: p.record.OriginRef,
+			OriginDetail: p.record.OriginDetail, Action: "upscale", Width: item.Upscale.Width, Height: item.Upscale.Height,
 			MIME: mediaMIME(item.Type, up), Prompt: p.record.Prompt, Model: p.record.Model, Params: params, CreatedAt: p.record.CreatedAt,
 			Verdict: "neutral", Tags: []string{}}
 		if !i.copy {
@@ -487,10 +490,11 @@ func (i *importer) remap(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE media SET legacy_hash=?1, origin=?2,
+		_, err = tx.ExecContext(ctx, `UPDATE media SET legacy_hash=?1, origin=?2, origin_ref=?9, origin_detail=?10, action=iif(?11<>'', ?11, action),
 			caption=iif(described='' AND ?3<>'', ?3, caption), tags=iif(described='' AND ?3<>'', ?4, tags),
 			described=iif(described='' AND ?3<>'', ?5, described), model=?6, params=?7 WHERE id=?8`,
-			p.ref.Hash, p.record.Origin, p.record.Caption, string(tags), store.LegacyDescribed, p.record.Model, string(p.record.Params), p.record.ID)
+			p.ref.Hash, cmp.Or(p.record.Origin, store.OriginComposer), p.record.Caption, string(tags), store.LegacyDescribed, p.record.Model, string(p.record.Params), p.record.ID,
+			p.record.OriginRef, p.record.OriginDetail, p.record.Action)
 		if err == nil {
 			i.synced[p.record.AccountID] = append(i.synced[p.record.AccountID], p.record.ID)
 		}
@@ -741,18 +745,20 @@ func (item legacyItem) record(owner int64, name string) store.Media {
 	if item.PlaybackDurationMS > 0 {
 		duration = item.PlaybackDurationMS
 	}
-	source := "generation"
-	if item.Uploaded {
-		source = "upload"
-		if item.Source.URL != "" {
-			source = "import"
+	// Legacy's chat was LibreChat over MCP.
+	var from store.Origin
+	switch {
+	case item.Uploaded && item.Source.URL != "":
+		from = store.Origin{Kind: "import", Ref: item.Source.URL}
+		if u, err := url.Parse(item.Source.URL); err == nil {
+			from.Detail = u.Hostname()
 		}
-	}
-	origin := ""
-	if (len(item.Dream) > 0 && string(item.Dream) != "null") || item.ResultSet.Source == "dream" {
-		origin = "dream"
-	} else if item.Chat.ConversationID != "" {
-		origin = "chat"
+	case item.Uploaded:
+		from.Kind = "upload"
+	case (len(item.Dream) > 0 && string(item.Dream) != "null") || item.ResultSet.Source == "dream":
+		from.Kind = "dream"
+	case item.Chat.ConversationID != "":
+		from = store.Origin{Kind: "mcp", Ref: item.Chat.ConversationID, Detail: "LibreChat"}
 	}
 	tags := []string{}
 	for _, tag := range item.Caption.Tags {
@@ -764,8 +770,8 @@ func (item legacyItem) record(owner int64, name string) store.Media {
 	if caption == "" {
 		tags = []string{}
 	}
-	return store.Media{AccountID: owner, Kind: item.Type, Source: source, Width: item.Width, Height: item.Height, Duration: duration / 1000, MIME: mediaMIME(item.Type, name),
-		Prompt: item.Prompt, Model: item.Model, Params: raw, SetID: set, CreatedAt: at, Verdict: verdict, Origin: origin, Caption: caption, Tags: tags,
+	return store.Media{AccountID: owner, Kind: item.Type, Width: item.Width, Height: item.Height, Duration: duration / 1000, MIME: mediaMIME(item.Type, name),
+		Prompt: item.Prompt, Model: item.Model, Params: raw, SetID: set, CreatedAt: at, Verdict: verdict, Origin: from.Kind, OriginRef: from.Ref, OriginDetail: from.Detail, Caption: caption, Tags: tags,
 		Title: first(item.ResultMetadata.Title, item.Title, item.ResultSet.Title), Notes: first(item.ResultMetadata.Notes, item.Notes, item.ResultSet.Context.Notes, item.ResultSet.Caption)}
 }
 

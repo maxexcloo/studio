@@ -76,7 +76,7 @@ func kept(ctx context.Context, tx *sql.Tx, account int64, source string, limit i
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL),
 		coalesce((SELECT j.request->'$.referenceIds' FROM jobs j, json_each(j.result_ids) r WHERE j.account_id=?1 AND r.value=m.id),'[]'),
 		EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like'))
-		FROM media m WHERE m.account_id=?1 AND m.kind='image' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.source='generation'
+		FROM media m WHERE m.account_id=?1 AND m.kind='image' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.origin NOT IN ('upload','share','import','civitai','reddit') AND m.action NOT IN ('frame','video-edit')
 		AND (m.verdict='like' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like')))
 		AND (?5 OR NOT EXISTS(SELECT 1 FROM jobs j, json_each(j.result_ids) r WHERE j.account_id=?1 AND r.value=m.id AND json_type(j.request,'$.referenceIds') IS NOT NULL))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source=?2 AND c.created_at>=?3)

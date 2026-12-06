@@ -10,9 +10,8 @@ export type ListRoute = "review" | undefined;
 
 /** The list filter a route shows over the gallery's choices. */
 export function routeFilter(choice: GalleryChoice, route: ListRoute): MediaFilter {
-  const filter = filterOf(choice);
-  if (route !== "review") return filter;
-  const { source: _source, trash: _trash, ...rest } = filter;
+  if (route !== "review") return filterOf(choice);
+  const { trash: _trash, ...rest } = filterOf({ ...choice, uploads: false });
   return { ...rest, review: "pending", verdict: "neutral" };
 }
 

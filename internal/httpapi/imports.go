@@ -17,7 +17,7 @@ type uploadResult struct {
 	Error string       `json:"error,omitempty"`
 }
 
-func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int64) ([]uploadResult, bool) {
+func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int64, origin string) ([]uploadResult, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4*media.MaxUpload)
 	multi, err := r.MultipartReader()
 	if err != nil {
@@ -43,7 +43,7 @@ func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int6
 			problem(w, 413, "Send at most 16 files at once")
 			return nil, false
 		}
-		item, err := a.Media.Receive(r.Context(), http.MaxBytesReader(w, part, media.MaxUpload), account, filename, "upload")
+		item, err := a.Media.Receive(r.Context(), http.MaxBytesReader(w, part, media.MaxUpload), account, filename, store.Origin{Kind: origin})
 		row := uploadResult{Name: filename}
 		if err != nil {
 			row.Error = "Studio could not import this file"
@@ -60,7 +60,7 @@ func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int6
 }
 
 func (a API) uploadMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	results, ok := a.receiveUploads(w, r, session.Account.ID)
+	results, ok := a.receiveUploads(w, r, session.Account.ID, "upload")
 	if ok {
 		send(w, 201, results)
 	}
@@ -85,7 +85,7 @@ func (a API) importURL(w http.ResponseWriter, r *http.Request, session auth.Sess
 }
 
 func (a API) shareTarget(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	results, ok := a.receiveUploads(w, r, session.Account.ID)
+	results, ok := a.receiveUploads(w, r, session.Account.ID, "share")
 	if !ok {
 		return
 	}

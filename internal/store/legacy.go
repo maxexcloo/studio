@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -46,18 +47,19 @@ func (s *Store) ImportMedia(ctx context.Context, ref LegacyRef, item *Media) (st
 		}
 		// Without a legacy caption, Studio keeps its own description.
 		err = tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at,title,notes,verdict,
-			legacy_key,legacy_item_id,source,legacy_hash,bytes,origin,caption,tags,described)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,nullif(?,''),?,?,nullif(?,0),?,?,?,?) ON CONFLICT(legacy_key) DO UPDATE SET
+			legacy_key,legacy_item_id,legacy_hash,bytes,origin,origin_ref,origin_detail,action,caption,tags,described)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,nullif(?,''),?,nullif(?,0),?,?,?,?,?,?,?) ON CONFLICT(legacy_key) DO UPDATE SET
 			account_id=excluded.account_id,kind=excluded.kind,path=excluded.path,width=excluded.width,height=excluded.height,
 			duration=excluded.duration,mime=excluded.mime,prompt=excluded.prompt,model=excluded.model,params=excluded.params,
-			set_id=excluded.set_id,created_at=excluded.created_at,title=excluded.title,notes=excluded.notes,legacy_item_id=excluded.legacy_item_id,source=excluded.source,
-			legacy_hash=excluded.legacy_hash,bytes=excluded.bytes,origin=excluded.origin,
+			set_id=excluded.set_id,created_at=excluded.created_at,title=excluded.title,notes=excluded.notes,legacy_item_id=excluded.legacy_item_id,
+			legacy_hash=excluded.legacy_hash,bytes=excluded.bytes,origin=excluded.origin,origin_ref=excluded.origin_ref,
+			origin_detail=excluded.origin_detail,action=excluded.action,
 			caption=iif(excluded.caption = '', media.caption, excluded.caption),tags=iif(excluded.caption = '', media.tags, excluded.tags),
 			described=iif(excluded.caption = '', media.described, excluded.described),
 			verdict=CASE WHEN EXISTS(SELECT 1 FROM media_verdicts WHERE media_id=media.id) THEN media.verdict ELSE excluded.verdict END
 			RETURNING id`, item.AccountID, item.Kind, item.Path, item.Width, item.Height, item.Duration, item.MIME, item.Prompt, item.Model,
-			string(item.Params), item.SetID, item.CreatedAt, item.Title, item.Notes, item.Verdict, ref.Key, ref.ItemID, item.Source, ref.Hash, item.Bytes,
-			item.Origin, item.Caption, tags, described).Scan(&item.ID)
+			string(item.Params), item.SetID, item.CreatedAt, item.Title, item.Notes, item.Verdict, ref.Key, ref.ItemID, ref.Hash, item.Bytes,
+			cmp.Or(item.Origin, OriginComposer), item.OriginRef, item.OriginDetail, item.Action, item.Caption, tags, described).Scan(&item.ID)
 		if err != nil {
 			return err
 		}
