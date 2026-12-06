@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import type { JSONValue } from "studio-web/types";
 
-import type { Action, ActionGroups } from "../../ui/ActionBar";
+import type { Action, ActionGroups } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { itemAction } from "../gallery/itemActions";
 import { NameDialog } from "../gallery/NameDialog";

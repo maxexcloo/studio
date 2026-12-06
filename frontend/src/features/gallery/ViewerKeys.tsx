@@ -1,7 +1,7 @@
 import { type RefObject, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { type ActionGroups, findAction, usualAction } from "../../ui/ActionBar";
+import { type ActionGroups, findAction, usualAction } from "../../ui/actions";
 import { type Shortcut, ShortcutsPopover } from "../../ui/Shortcuts";
 import { useSurfaceKeys } from "../../ui/useSurfaceKeys";
 import { sideShortcuts, viewerShortcuts } from "./shortcuts";

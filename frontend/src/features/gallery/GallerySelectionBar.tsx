@@ -2,12 +2,8 @@ import { Button, Divider, Menu, Text } from "@mantine/core";
 import { X } from "lucide-react";
 
 import { menuWidth } from "../../theme";
-import {
-  ActionBarGroups,
-  ActionBarRow,
-  ActionMenuItems,
-  useActionMenuBounds,
-} from "../../ui/ActionBar";
+import { ActionBarGroups, ActionBarRow } from "../../ui/ActionBar";
+import { ActionMenuItems, useActionMenuBounds } from "../../ui/ActionMenu";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { SelectAll } from "../../ui/SelectAll";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";

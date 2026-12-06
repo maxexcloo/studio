@@ -1,4 +1,4 @@
-import type { Action, ActionGroups } from "../../ui/ActionBar";
+import type { Action, ActionGroups } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 
 const definitions = {

@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { type ComponentProps, useRef, useState } from "react";
 import { api } from "studio-web";
 
-import type { Action } from "../../ui/ActionBar";
+import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { TextBox } from "../../ui/TextBox";
 import { changeSummary } from "../generation/changeSummary";
