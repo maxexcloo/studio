@@ -36,7 +36,8 @@ export const LorasChip = memo(function LorasChip() {
   const [adding, setAdding] = usePickerChoices(phone && opened, !loras.length);
   const [sort, setSort] = useRemembered<LoraSort>("lora-sort", "rating");
   const [browsing, setBrowsing] = useState<Omit<LoraBrowsing, "sort">>({ family: null, query: "" });
-  if (!access.loras || (!loras.length && !offered.length)) return null;
+  // While the model's list loads, the chip holds its place greyed out rather than appearing later.
+  if (!access.loras || (!loras.length && !offered.length && !list.isPending)) return null;
   const unavailable = loras.filter((lora) => !offered.includes(lora.name));
   const title = (name: string) => loraTitle(name, catalogue.get(name));
   const trigger = (
@@ -49,6 +50,7 @@ export const LorasChip = memo(function LorasChip() {
           : undefined
       }
       aria-expanded={opened}
+      disabled={!loras.length && !offered.length}
       rightSection={<ChevronDown size={14} />}
       onClick={() => setOpened(!opened)}
     >
