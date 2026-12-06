@@ -20,9 +20,6 @@ export type Judgement = CardState & {
 
 const sorted = (members: number[]) => [...members].sort((a, b) => a - b);
 
-const name = (card: DeckCard, index: number) =>
-  memberName(card.kind === "pair" ? "pair" : "set", index);
-
 /**
  * The verdicts' names for the card as it stands. Picks narrow Accept and Like to the picked
  * members; without picks Accept keeps every member and Like rates the one shown. Once a side is
@@ -39,11 +36,7 @@ export function verdictNames(
   const count = card.members.length;
   const every = count === 2 ? "Both" : "All";
   const names = (members: number[]) =>
-    members.length === count
-      ? every
-      : sorted(members)
-          .map((index) => name(card, index))
-          .join(" & ");
+    members.length === count ? every : sorted(members).map(memberName).join(" & ");
   return {
     pass: liked.length ? "Pass Rest" : `Pass ${every}`,
     like: `Like ${names(picked.length ? picked : [side])}`,
@@ -69,9 +62,7 @@ export function verdictDescriptions(card: DeckCard, picked: number[], liked: num
         ? "Keep, Like and Teach Dream"
         : picked.length
           ? "Keep & Like the Picked, Pass the Rest"
-          : card.kind === "pair"
-            ? "Keep & Like the Side Shown, Pass the Rest"
-            : "Keep the Set & Like the Image Shown",
+          : "Keep the Set & Like the Image Shown",
     accept: rating
       ? "Keep Unrated"
       : !multi
@@ -83,14 +74,13 @@ export function verdictDescriptions(card: DeckCard, picked: number[], liked: num
 }
 
 /** Whether Pass on this card can carry a reason (held, or from its menu). */
-export const passTakesReason = (card: DeckCard) => card.kind === "dream" || card.kind === "pair";
+export const passTakesReason = (card: DeckCard) => card.kind === "dream";
 
 /**
  * What a Dream verdict sends. Pass passes the whole card. Accept keeps the picks and passes the
  * rest, or keeps everything when nothing is picked. Like keeps and likes the picks, passing the
- * rest; with nothing picked it likes the side shown, keeping only that side of a comparison and
- * the whole set. Sides liked on their own stay liked whatever the verdict, so Pass passes only the
- * rest.
+ * rest; with nothing picked it likes the member shown and keeps the whole set. Members liked on
+ * their own stay liked whatever the verdict, so Pass passes only the rest.
  */
 export function dreamFeedback({
   card,
@@ -104,17 +94,9 @@ export function dreamFeedback({
     if (action === "pass") return { action: "pass", ...(reason && { reason }) };
     return { action: action === "like" ? "love" : "keep" };
   }
-  if (action === "pass" && !liked.length)
-    return card.kind === "pair" ? { action: "neither", ...(reason && { reason }) } : { action };
+  if (action === "pass" && !liked.length) return { action };
   const all = card.members.map((_, index) => index);
-  const chosen =
-    action === "pass"
-      ? []
-      : picked.length
-        ? picked
-        : action === "like" && card.kind === "pair"
-          ? [side]
-          : all;
+  const chosen = action === "pass" ? [] : picked.length ? picked : all;
   const loved = new Set([
     ...liked,
     ...(action === "like" ? (picked.length ? picked : [side]) : []),

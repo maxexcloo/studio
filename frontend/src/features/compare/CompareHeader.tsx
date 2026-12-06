@@ -10,7 +10,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { ArrowLeft } from "lucide-react";
-import { type MouseEvent, useState } from "react";
+import { type MouseEvent, type ReactNode, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
 import { menuWidth } from "../../theme";
@@ -19,8 +19,9 @@ import { icons } from "../../ui/icons";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { galleryViewPath } from "../gallery/viewerLink";
 import { ComparisonRating } from "./ComparisonRating";
-import { type Comparison, summaryOf, titleOf } from "./comparisons";
+import { type Comparison, summaryOf } from "./comparisons";
 import type { useComparisonMenu } from "./useComparisonMenu";
+import type { Sides } from "./useComparisonSides";
 
 import classes from "./ComparePage.module.css";
 
@@ -34,19 +35,17 @@ export interface CompareState {
   fromComparison?: string;
 }
 
-/** The comparison's Back, title and summary, layout switch, rating and ⋯ menu. */
+/** A comparison's Back, title and summary, layout switch and actions. */
 export function CompareHeader({
-  comparison,
-  layout,
-  canSplit,
-  onLayout,
-  menu,
+  title,
+  summary,
+  actions,
+  sides,
 }: {
-  comparison: Comparison;
-  layout: Layout;
-  canSplit: boolean;
-  onLayout: (layout: Layout) => void;
-  menu: ReturnType<typeof useComparisonMenu>;
+  title: string;
+  summary: ReactNode;
+  actions?: ReactNode;
+  sides: Sides;
 }) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -61,9 +60,6 @@ export function CompareHeader({
     event.preventDefault();
     void navigate(-1);
   };
-  const [opened, setOpened] = useState(false);
-  const bounds = useActionMenuBounds(opened);
-  const title = titleOf(comparison);
   return (
     <div className={classes.header}>
       <Group gap="xs" wrap="nowrap" miw={0} className={classes.identity}>
@@ -84,21 +80,7 @@ export function CompareHeader({
             {title}
           </Title>
           <Text size="xs" c="dimmed" truncate>
-            {summaryOf(comparison)}
-            {comparison.archivedAt !== undefined && " · Archived"}
-            {comparison.parentId !== undefined && (
-              <>
-                {" · "}
-                <Anchor
-                  component={Link}
-                  to={`/compare/${comparison.parentId}`}
-                  state={{ fromComparison: location.pathname } satisfies CompareState}
-                  inherit
-                >
-                  Source Comparison
-                </Anchor>
-              </>
-            )}
+            {summary}
           </Text>
         </Stack>
       </Group>
@@ -106,41 +88,82 @@ export function CompareHeader({
         className={classes.layoutSwitch}
         aria-label="Compare Layout"
         size="xs"
-        value={layout}
-        onChange={(value) => onLayout(value as Layout)}
+        value={sides.layout}
+        onChange={(value) => sides.changeLayout(value as Layout)}
         data={[
           { value: "side", label: "Side by Side" },
           { value: "scroll", label: "Scroll" },
-          ...(canSplit ? [{ value: "split", label: "Split" }] : []),
+          ...(sides.canSplit ? [{ value: "split", label: "Split" }] : []),
         ]}
       />
       <Group gap={4} justify="flex-end" wrap="nowrap" className={classes.actions}>
-        <ComparisonRating comparison={comparison} />
-        <Menu
-          {...bounds}
-          opened={opened}
-          onChange={setOpened}
-          position="bottom-end"
-          width={menuWidth}
-        >
-          <PopupTooltip label="Comparison Actions">
-            <Menu.Target>
-              <ActionIcon variant="subtle" color="gray" aria-label="Comparison Actions">
-                <icons.more size={18} />
-              </ActionIcon>
-            </Menu.Target>
-          </PopupTooltip>
-          <Menu.Dropdown>
-            {opened && (
-              <ActionMenuItems
-                groups={menu
-                  .groups(comparison)
-                  .filter((group) => group.every(({ id }) => id !== "like" && id !== "dislike"))}
-              />
-            )}
-          </Menu.Dropdown>
-        </Menu>
+        {actions}
       </Group>
     </div>
+  );
+}
+
+/** A saved comparison's summary: its variants, winner, archive and the comparison it came from. */
+export function ComparisonSummary({ comparison }: { comparison: Comparison }) {
+  const location = useLocation();
+  return (
+    <>
+      {summaryOf(comparison)}
+      {comparison.archivedAt !== undefined && " · Archived"}
+      {comparison.parentId !== undefined && (
+        <>
+          {" · "}
+          <Anchor
+            component={Link}
+            to={`/compare/${comparison.parentId}`}
+            state={{ fromComparison: location.pathname } satisfies CompareState}
+            inherit
+          >
+            Source Comparison
+          </Anchor>
+        </>
+      )}
+    </>
+  );
+}
+
+/** A saved comparison's rating and ⋯ menu. */
+export function ComparisonActions({
+  comparison,
+  menu,
+}: {
+  comparison: Comparison;
+  menu: ReturnType<typeof useComparisonMenu>;
+}) {
+  const [opened, setOpened] = useState(false);
+  const bounds = useActionMenuBounds(opened);
+  return (
+    <>
+      <ComparisonRating comparison={comparison} />
+      <Menu
+        {...bounds}
+        opened={opened}
+        onChange={setOpened}
+        position="bottom-end"
+        width={menuWidth}
+      >
+        <PopupTooltip label="Comparison Actions">
+          <Menu.Target>
+            <ActionIcon variant="subtle" color="gray" aria-label="Comparison Actions">
+              <icons.more size={18} />
+            </ActionIcon>
+          </Menu.Target>
+        </PopupTooltip>
+        <Menu.Dropdown>
+          {opened && (
+            <ActionMenuItems
+              groups={menu
+                .groups(comparison)
+                .filter((group) => group.every(({ id }) => id !== "like" && id !== "dislike"))}
+            />
+          )}
+        </Menu.Dropdown>
+      </Menu>
+    </>
   );
 }
