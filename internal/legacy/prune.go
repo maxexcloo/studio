@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugins/compare"
 	"github.com/maxexcloo/studio/internal/plugins/library"
 )
 
@@ -70,6 +71,9 @@ func (i *importer) prune(ctx context.Context, records []library.Entry) error {
 	if err := library.Migrate(ctx, i.db); err != nil {
 		return err
 	}
+	if err := compare.Migrate(ctx, i.db); err != nil {
+		return err
+	}
 	return i.db.Write(ctx, func(tx *sql.Tx) error {
 		for _, q := range []struct {
 			records, kind, table, scope, gone, key string
@@ -85,6 +89,7 @@ func (i *importer) prune(ctx context.Context, records []library.Entry) error {
 				WHERE value->>0=library_items.owner_id AND value->>1=library_items.kind AND value->>2=library_items.id)`,
 				"owner_id||':'||kind||':'||id", []any{entries, i.unknown}},
 			{"share links", "share", "media_shares", "id LIKE 'legacy:%'", "id NOT IN (SELECT value FROM json_each(?1))", "id", []any{i.links}},
+			{"comparisons", "comparison", "comparisons", "legacy_key IS NOT NULL", "legacy_key NOT IN (SELECT value FROM json_each(?1))", "legacy_key", []any{i.compared}},
 		} {
 			args := make([]any, len(q.args))
 			for n, arg := range q.args {

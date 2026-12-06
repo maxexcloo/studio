@@ -60,11 +60,14 @@ type Timing struct {
 	FinishedAt int64  `json:"finishedAt"`
 }
 
-// MediaTiming finds the timing of the job that made a result, or nil for media no job made.
+// MediaTiming finds the timing of the job that made a result, or that a legacy import recorded in
+// its params, or nil for media without either.
 func (s *Store) MediaTiming(ctx context.Context, account, id int64) (*Timing, error) {
 	var t Timing
-	err := s.read.QueryRowContext(ctx, `SELECT j.created_at, j.started_at, j.updated_at FROM jobs j, json_each(j.result_ids) r
-		WHERE j.account_id = ? AND j.status = 'done' AND r.value = ? ORDER BY j.id DESC LIMIT 1`, account, id).
+	err := s.read.QueryRowContext(ctx, `SELECT * FROM (SELECT j.created_at, j.started_at, j.updated_at FROM jobs j, json_each(j.result_ids) r
+		WHERE j.account_id = ?1 AND j.status = 'done' AND r.value = ?2 ORDER BY j.id DESC LIMIT 1)
+		UNION ALL SELECT params->>'$.timing.queuedAt', params->>'$.timing.startedAt', params->>'$.timing.finishedAt' FROM media
+		WHERE account_id = ?1 AND id = ?2 AND params->>'$.timing.finishedAt' IS NOT NULL LIMIT 1`, account, id).
 		Scan(&t.QueuedAt, &t.StartedAt, &t.FinishedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil

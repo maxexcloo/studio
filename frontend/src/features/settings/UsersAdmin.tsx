@@ -22,8 +22,11 @@ import { useSave } from "./useSave";
 
 type Account = StoreAdminAccount;
 
-/** The last 30 days in brief: only what the account made, with its GPU minutes. */
-const recentLine = (owner?: StoreOwnerStats) =>
+/**
+ * The last 30 days in brief: only what the account made, with its GPU minutes. Phones fold it under
+ * the name, away from its heading, so there nothing made says so in full.
+ */
+const recentLine = (owner?: StoreOwnerStats, phone = false) =>
   [
     owner?.recent.images && plural(owner.recent.images, "Image"),
     owner?.recent.videos && plural(owner.recent.videos, "Video"),
@@ -32,7 +35,7 @@ const recentLine = (owner?: StoreOwnerStats) =>
       `${Math.max(1, Math.round(owner.recent.gpuMilliseconds / 60_000)).toLocaleString()} GPU min`,
   ]
     .filter(Boolean)
-    .join(" · ") || "None";
+    .join(" · ") || (phone ? "Nothing in 30 Days" : "None");
 
 /** Settings › Users: every account, its group and storage, and what an administrator may do to it. */
 export function UsersAdmin({ heading }: { heading: ReactNode }) {
@@ -156,19 +159,17 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
             sortValue: (account) => account.name,
             cell: (account) => (
               <Group gap="xs" wrap="nowrap" justify="space-between">
-                <Stack gap={0} miw={0}>
-                  <TableRecord
-                    name={account.name}
-                    flags={
-                      (account.disabled || account.role === "administrator") && (
-                        <Badge color={account.disabled ? "red" : "gray"}>
-                          {account.disabled ? "Disabled" : "Administrator"}
-                        </Badge>
-                      )
-                    }
-                    detail={account.identity}
-                  />
-                </Stack>
+                <TableRecord
+                  name={account.name}
+                  flags={
+                    (account.disabled || account.role === "administrator") && (
+                      <Badge color={account.disabled ? "red" : "gray"}>
+                        {account.disabled ? "Disabled" : "Administrator"}
+                      </Badge>
+                    )
+                  }
+                  detail={account.identity}
+                />
                 {phone && groupCell(account)}
               </Group>
             ),
@@ -188,7 +189,7 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
               (ownerOf(account)?.recent.images ?? 0) + (ownerOf(account)?.recent.videos ?? 0),
             cell: (account) => (
               <Text size="xs" c="dimmed">
-                {recentLine(ownerOf(account))}
+                {recentLine(ownerOf(account), phone)}
               </Text>
             ),
           },
@@ -198,7 +199,7 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
             sortValue: (account) => ownerOf(account)?.bytes,
             cell: (account) => (
               <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
-                {formatBytes(ownerOf(account)?.bytes) || "None"}
+                {formatBytes(ownerOf(account)?.bytes) || (phone ? "No Storage" : "None")}
               </Text>
             ),
           },

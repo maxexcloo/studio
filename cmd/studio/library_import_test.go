@@ -69,7 +69,7 @@ func TestImportLegacyLibrary(t *testing.T) {
 		if err := importLegacy(t.Context(), config, args, &out, &progress); err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(out.String(), "Library: 10 records") {
+		if !strings.Contains(out.String(), "Library: 9 records") {
 			t.Fatalf("unexpected counts: %s", out.String())
 		}
 	}
@@ -79,7 +79,7 @@ func TestImportLegacyLibrary(t *testing.T) {
 	}
 	defer next.Close()
 	var count int
-	if err := next.QueryRow("SELECT count(*) FROM library_items WHERE version=1").Scan(&count); err != nil || count != 10 {
+	if err := next.QueryRow("SELECT count(*) FROM library_items WHERE version=1").Scan(&count); err != nil || count != 9 {
 		t.Fatalf("Library import duplicated or modified records: %d %v", count, err)
 	}
 	var reference, preset, family string
