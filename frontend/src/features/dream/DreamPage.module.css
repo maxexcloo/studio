@@ -116,6 +116,8 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 .card:not([data-solo]) .pane {
   cursor: pointer;
@@ -147,8 +149,9 @@
 .fit {
   position: relative;
   isolation: isolate;
+  flex: 1;
+  min-height: 0;
   width: 100%;
-  height: 100%;
   overflow: hidden;
 }
 .fit > img,
@@ -176,23 +179,24 @@
 .view[data-bare] .backdrop {
   display: none;
 }
-/* The title and metadata over the media's top left, clear of a side's Pick. */
+/* The title and metadata above the media, clear of a side's Pick, at one height for every card
+   so the media stays put between short and long titles. */
 .info {
-  position: absolute;
-  top: var(--mantine-spacing-sm);
-  left: var(--mantine-spacing-sm);
-  z-index: 4;
+  order: -1;
+  flex: none;
+  height: 7.5rem;
+  overflow: hidden;
   display: flex;
-  max-width: min(40rem, calc(100% - var(--mantine-spacing-sm) - 52px));
+  align-items: flex-start;
+  padding: var(--mantine-spacing-xs) 52px var(--mantine-spacing-xs) var(--mantine-spacing-xs);
   pointer-events: none;
 }
-/* A side's name sits on its bottom corner, under the title and above a video's progress. */
+/* A side's name sits under its media. */
 .label {
-  position: absolute;
-  bottom: calc(var(--mantine-spacing-lg) + var(--mantine-spacing-xs));
-  left: var(--mantine-spacing-sm);
-  z-index: 2;
-  max-width: calc(100% - 4rem);
+  order: 1;
+  align-self: flex-start;
+  margin: var(--mantine-spacing-xs);
+  max-width: calc(100% - 2 * var(--mantine-spacing-xs));
   pointer-events: none;
 }
 .pick {
