@@ -14,7 +14,7 @@ import { type DragEvent, useState } from "react";
 import { menuWidth } from "../../../theme";
 import { contextMenuHandlers } from "../../../ui/contextMenu";
 import { icons } from "../../../ui/icons";
-import { dragPicture } from "../Picker";
+import { dragPicture } from "../PickerTile";
 import type { Reference, ReferenceRole } from "./draft";
 import { galleryReferenceType } from "./referenceInput";
 import { mediaThumb, referenceName } from "./referenceMedia";

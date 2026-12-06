@@ -23,7 +23,7 @@
       }
     },
     {
-      "files": ["shared/dream.ts", "src/features/generation/Picker.tsx"],
+      "files": ["shared/dream.ts"],
       "rules": {
         "eslint/max-lines": "off"
       }

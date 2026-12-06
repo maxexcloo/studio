@@ -13,7 +13,9 @@ import { useRemembered } from "../../auth/useRemembered";
 import { useGridRows } from "../../gallery/gridLayout";
 import { pictureItem, useMediaPreview } from "../../gallery/MediaPreview";
 import { MorePages } from "../../gallery/MorePages";
-import { PickerGrid, PickerHeader, PickerTile } from "../Picker";
+import { PickerHeader } from "../Picker";
+import { PickerGrid } from "../PickerGrid";
+import { PickerTile } from "../PickerTile";
 import { galleryReferenceType } from "./referenceInput";
 import { mediaFile, mediaThumb } from "./referenceMedia";
 

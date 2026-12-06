@@ -22,7 +22,7 @@ import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionTo
 import { useListFilters } from "../../ui/useListFilters";
 import { pictureItem, useMediaPreview } from "../gallery/MediaPreview";
 import { mediaFile, mediaThumb } from "../generation/composer/referenceMedia";
-import { PickerGrid } from "../generation/Picker";
+import { PickerGrid } from "../generation/PickerGrid";
 import {
   type Data,
   type LibraryEntry,

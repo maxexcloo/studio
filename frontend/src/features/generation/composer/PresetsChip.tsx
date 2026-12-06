@@ -9,7 +9,7 @@ import { LoadingState } from "../../../ui/LoadingState";
 import { ChosenMark } from "../../../ui/NameWithFlags";
 import { useRemembered } from "../../auth/useRemembered";
 import { iconChipProps } from "../chip";
-import { SavedName, useNaming } from "../Picker";
+import { SavedName, useNaming } from "../SavedName";
 import {
   type Draft,
   draftFor,
