@@ -122,7 +122,7 @@ Use an ordinary Studio account for this shared connection. Every authorised Open
 
 ## Prompt Assistant
 
-The optional prompt assistant accepts an OpenAI-compatible Chat Completions endpoint directly or through Bifrost. Set `STUDIO_ASSISTANT_URL`, `STUDIO_ASSISTANT_KEY` and `STUDIO_ASSISTANT_CLOUD_MODEL` to the endpoint's URL, key and model ID. Set `STUDIO_ASSISTANT_UNCENSORED_CLOUD_MODEL` to an optional counterpart for the default cloud model when an account can use uncensored models. Leave all three unset to run Studio without the assistant. With managed local text workloads, `STUDIO_LOCAL_TEXT_MODEL` supplies their model ID.
+The optional prompt assistant accepts an OpenAI-compatible Chat Completions endpoint directly or through Bifrost. Set `STUDIO_ASSISTANT_URL`, `STUDIO_ASSISTANT_KEY` and `STUDIO_ASSISTANT_CLOUD_MODEL` to the endpoint's URL, key and model ID. Set `STUDIO_ASSISTANT_UNCENSORED_CLOUD_MODEL` to an optional counterpart for the default cloud model when an account can use uncensored models. Leave all three unset to run Studio without the assistant. With managed local text workloads, `STUDIO_LOCAL_TEXT_MODEL` supplies their model ID. When the cloud model times out, is unreachable or answers 429 or 5xx, text moves to a running local text workload for two minutes before Studio tries cloud again.
 
 Set `REFUSELESS_API_KEY` or `DEEPSEEK_API_KEY` to show that provider's available balance in **Settings › Workers › Cloud Credits**. Studio checks balances directly with each provider and sends assistant requests through the configured assistant endpoint.
 
