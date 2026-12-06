@@ -100,6 +100,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
           ...(route ? {} : state),
           similar: undefined,
           set: undefined,
+          thread: undefined,
           until: undefined,
           ...change,
         },

@@ -53,7 +53,7 @@ export function OriginChip({ item }: { item: Item }) {
   );
 }
 
-/** Details › Origin's first row: the origin and thread, then Open Chat, Open Post and the like. */
+/** Details › Origin's first row: the origin and thread, then Continue in Chat, Open Post and the like. */
 export function OriginRow({ item }: { item: Item }) {
   const thread = useOriginThread(item);
   return (
@@ -63,7 +63,7 @@ export function OriginRow({ item }: { item: Item }) {
       </Text>
       {thread.link && (
         <ThreadAnchor link={thread.link} size="sm" style={{ flexShrink: 0 }}>
-          {thread.link.label}
+          {item.origin === "chat" ? "Continue in Chat" : thread.link.label}
         </ThreadAnchor>
       )}
     </Group>

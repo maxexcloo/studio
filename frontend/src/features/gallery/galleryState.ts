@@ -65,6 +65,9 @@ const shuffleSeed = String(Math.floor(Math.random() * 2 ** 31));
 
 export type Strictness = "close" | "loose" | "similar";
 
+/** An origin and the reference within it that names one thread, such as a chat. */
+export type Thread = { origin: string; ref: string };
+
 /** Choices that last only while shown, held in history so Back leaves them. */
 export interface Transient {
   /** Arrived from another mode's tab: the gallery opens without its search and filters. */
@@ -77,6 +80,8 @@ export interface Transient {
   set?: string;
   /** Items like this one. */
   similar?: string;
+  /** One chat's, MCP conversation's, Dream project's or comparison's results. */
+  thread?: Thread;
   trash?: boolean;
   /** The date scrubber's jump: items made before this instant, with newer ones above. */
   until?: number;
@@ -136,6 +141,10 @@ export function filterOf({
   if (transient.trash) filter.trash = "true";
   if (transient.collection) filter.collection = transient.collection;
   if (transient.set) filter.set = transient.set;
+  if (transient.thread) {
+    filter.origin = [transient.thread.origin];
+    filter["origin-ref"] = transient.thread.ref;
+  }
   const search = (transient.q ?? query).trim();
   if (search) filter.q = search;
   if (transient.similar) {
@@ -242,3 +251,8 @@ export function choiceOf(stored: StoreGalleryFilterInput): ShownChoice {
 /** Whether any filter narrows the gallery. */
 export const filtered = (filters: GalleryFilters) =>
   JSON.stringify(filters) !== JSON.stringify(emptyFilters);
+
+/** Whether filters, or Similar, a run, a thread or a collection shown alone, narrow the list. */
+export const narrows = ({ filters, transient }: GalleryChoice) =>
+  filtered(filters) ||
+  Boolean(transient.similar || transient.set || transient.collection || transient.thread);
