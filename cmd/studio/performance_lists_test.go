@@ -69,7 +69,7 @@ func seedLists(t *testing.T, path string) {
 				CASE WHEN i%5<3 THEN created + 60000 END, CASE WHEN i%7=0 THEN 'reviewed' ELSE 'pending' END, 1500000,
 				CASE WHEN g%20=0 THEN 'chat' WHEN g%10=1 THEN 'dream' ELSE '' END,
 				CASE WHEN i%10<9 THEN 'A ' || style || ' of a ' || subject || ', with careful framing and a calm palette.' ELSE '' END,
-				json_array(CASE WHEN g%2=0 THEN 'outdoor' ELSE 'indoor' END, 'colour-' || (i%12), 'subject-' || (g%8), 'mood-' || (i%9), 'detail-' || (i%150)),
+				json_array(CASE WHEN g%2=0 THEN 'outdoor' ELSE 'indoor' END, 'colour-' || (i%12), 'subject-' || (g%8), 'mood-' || (i%9), 'detail-' || (i%2300)),
 				CASE WHEN i%10<9 THEN 'fixture' ELSE '' END
 			FROM s`,
 			`INSERT INTO media_verdicts(media_id,previous,created_at) SELECT id,'neutral',created_at+5000 FROM media WHERE verdict<>'neutral'`,

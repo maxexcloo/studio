@@ -186,6 +186,11 @@ func TestGalleryFindsByEveryLegacyFilterAndSort(t *testing.T) {
 	if counted := facets.Origins[0].Count + facets.Origins[1].Count + facets.Origins[2].Count; counted != 4 {
 		t.Fatalf("facets kept from before a change: %+v", facets.Origins)
 	}
+	exec(t, f, `UPDATE media SET tags = (WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<250)
+		SELECT json_group_array('tag-' || i) FROM n) WHERE id = ?`, items[1])
+	if facets = readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters", "", nil, 200)); len(facets.Tags) < 250 {
+		t.Fatalf("listed %d tags of 250", len(facets.Tags))
+	}
 }
 
 type described struct {
