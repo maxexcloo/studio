@@ -29,7 +29,11 @@ func (g chatGateway) chat() (func(context.Context, string, []radiance.ChatMessag
 		return nil, fmt.Errorf("chat.url: %w", err)
 	}
 	return func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
-		body, err := json.Marshal(map[string]any{"model": model, "messages": messages})
+		request := map[string]any{"model": model, "messages": messages}
+		if tokens := radiance.MaxTokens(ctx); tokens > 0 {
+			request["max_tokens"] = tokens
+		}
+		body, err := json.Marshal(request)
 		if err != nil {
 			return "", err
 		}
