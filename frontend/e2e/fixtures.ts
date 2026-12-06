@@ -116,7 +116,13 @@ export async function upload(
  */
 export async function chatRuns(api: APIRequestContext, title: string, prompts: string[]) {
   const { id } = await json<{ id: string }>(
-    api.post("/api/plugins/chat/conversations", { data: { title, model: "fixture-chat" } }),
+    api.post("/api/plugins/chat/conversations", {
+      data: { title: "New Chat", model: "fixture-chat" },
+    }),
+  );
+  // Renamed, the chat keeps its title rather than taking one from its first reply.
+  await json(
+    api.put(`/api/plugins/chat/conversations/${id}`, { data: { title, model: "fixture-chat" } }),
   );
   for (const prompt of prompts) {
     const call = JSON.stringify({ prompt, models: ["fixture-image"] });
