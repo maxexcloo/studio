@@ -1,5 +1,5 @@
 import { Alert, Anchor, Loader, Stack, Text } from "@mantine/core";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { queries } from "studio-web";
 import type { ChatMessage, StoreGallerySet } from "studio-web/types";
@@ -12,14 +12,13 @@ import classes from "./Chat.module.css";
 
 /** The conversation's runs by turn: each turn's results save as the run `chat:<id>:<turn>`. */
 function useTurnRuns(id: string | undefined) {
-  const listing = useInfiniteQuery({
-    ...queries.sets({ origin: ["chat"], "origin-ref": id }),
+  const all = useQuery({
+    ...queries.allSets({ origin: ["chat"], "origin-ref": id }),
     enabled: Boolean(id),
-  });
-  const runs = new Map<string, StoreGallerySet>();
-  for (const run of listing.data?.pages.flatMap((page) => page.items ?? []) ?? [])
-    runs.set(run.id.replace(`chat:${id}:`, ""), run);
-  return runs;
+  }).data;
+  return new Map<string, StoreGallerySet>(
+    (all ?? []).map((run) => [run.id.replace(`chat:${id}:`, ""), run]),
+  );
 }
 
 /**

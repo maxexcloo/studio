@@ -55,6 +55,23 @@ export const queries = {
       queryFn: ({ signal }) => api.request("GET /api/admin", { signal }),
       queryKey: keys.admin,
     }),
+  /** Every set a filter keeps, read 100 at a time, for counts that mustn't depend on paging. */
+  allSets: (filter: SetFilter) =>
+    queryOptions({
+      queryFn: async ({ signal }) => {
+        const read = (cursor?: string) =>
+          api.request("GET /api/sets", { query: { ...filter, cursor, limit: "100" }, signal });
+        const page = await read();
+        const items = page.items ?? [];
+        for (let cursor = page.nextCursor; cursor;) {
+          const next = await read(cursor);
+          items.push(...(next.items ?? []));
+          cursor = next.nextCursor;
+        }
+        return items;
+      },
+      queryKey: [...keys.sets, "all", filter],
+    }),
   collections: () =>
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/gallery/collections", { signal }),
