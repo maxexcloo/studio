@@ -179,10 +179,15 @@
 .view[data-bare] .backdrop {
   display: none;
 }
-/* The title and metadata above the media, clear of a side's Pick. */
+/* The title and metadata above the media, clear of a side's Pick, at one height for every card
+   so the media stays put between short and long titles. */
 .info {
   order: -1;
+  flex: none;
+  height: 7.5rem;
+  overflow: hidden;
   display: flex;
+  align-items: flex-start;
   padding: var(--mantine-spacing-xs) 52px var(--mantine-spacing-xs) var(--mantine-spacing-xs);
   pointer-events: none;
 }
