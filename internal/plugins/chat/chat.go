@@ -36,7 +36,7 @@ type service struct {
 var errInput = errors.New("invalid Chat input")
 var errModel = errors.New("choose an available Radiance chat model")
 var errRunning = errors.New("a reply is already running in this conversation")
-var errNotLoaded = errors.New("no chat model is loaded on Radiance; suggestions wait for one")
+var errUnavailable = errors.New("not available yet: no chat model can write suggestions without holding up other work")
 
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
 	if len(settings) != 0 {
@@ -45,11 +45,11 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	if deps.Store == nil || deps.Radiance == nil || deps.Queue == nil {
 		return plugin.Contribution{}, errors.New("Chat requires storage, Radiance and the generation queue")
 	}
-	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}}}
+	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}}
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations, Init: s.initial, Tools: s.tools(),
-		Events: []string{"conversation.changed", "conversation.deleted", "message", "delta", "turn"},
+		Events: []string{"conversation.changed", "conversation.deleted", "message", "delta", "turn", "next-steps"},
 		Tasks:  []func(context.Context){s.shutdown},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models},
@@ -119,7 +119,7 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, 504, "The chat model took too long to answer")
 	case errors.Is(err, errRunning):
 		plugin.Problem(w, 409, err.Error())
-	case errors.Is(err, errNotLoaded):
+	case errors.Is(err, errUnavailable):
 		plugin.Problem(w, 503, err.Error())
 	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.Is(err, queue.ErrAdapterAccess):
 		plugin.Problem(w, 403, err.Error())

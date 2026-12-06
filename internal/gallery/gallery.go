@@ -322,7 +322,7 @@ func (s *Service) resident(ctx context.Context, account int64, messages []radian
 		ctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
 		message, err := s.radiance.Chat(ctx, model, messages, nil, nil)
-		reply = message.Content
+		reply = radiance.WithoutThinking(message.Content)
 		return err
 	})
 	return reply, err == nil, err

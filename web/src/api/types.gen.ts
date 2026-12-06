@@ -553,7 +553,7 @@ export interface StudioRoutes {
     query: { "mode"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: ChatAssistantDraft;
+    response: ChatAssistantDraft | { "status": string; };
     transport: "json";
   };
   "GET /api/plugins/chat/tools": {
@@ -2276,6 +2276,7 @@ export interface StudioEventMap {
   "chat.conversation.deleted": { "id": string; };
   "chat.delta": { "conversationId": string; "text": string; "turn": string; };
   "chat.message": { "conversationId": string; "message": ChatMessage; };
+  "chat.next-steps": ChatNextStepsWritten;
   "chat.turn": { "conversationId": string; "error": string; "status": string; "turn": string; };
   "civitai.bookmark.changed": { "action": string; "id": number; "kind": string; };
   "civitai.imported": { "id": string; "kind": string; };
@@ -2378,6 +2379,8 @@ export type ChatMoreInputInput = { "count"?: number; "id": number; "model": stri
 export type ChatMotionDraft = { "error"?: string; "id": number; "prompt"?: string; };
 
 export type ChatNextStep = { "brief"?: string; "label": string; "request": string; };
+
+export type ChatNextStepsWritten = { "error"?: string; "mediaId": number; "mode": string; "motion"?: Array<ChatNextStep>; "steps"?: Array<ChatNextStep>; };
 
 export type ChatPromptIdea = { "brief"?: string; "label": string; "prompt": string; };
 
