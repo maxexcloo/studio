@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -424,7 +425,7 @@ func (i *importer) addItem(ctx context.Context, key, value string, item legacyIt
 		}
 	}
 	p := pendingItem{ref: store.LegacyRef{Key: key, ItemID: item.ID, Hash: rowHash(owner, value)}, item: item, name: name,
-		record: item.record(owner, mediaMIME(item.Type, name))}
+		record: item.record(owner, name)}
 	p.record.Model = i.model(item.Model)
 	if !i.copy {
 		p.record.Path = media.LegacyPrefix + name
@@ -659,7 +660,7 @@ func (i *importer) current(ref store.LegacyRef) bool {
 	return !i.copy && same
 }
 
-func (item legacyItem) record(owner int64, mime string) store.Media {
+func (item legacyItem) record(owner int64, name string) store.Media {
 	verdict := "neutral"
 	if item.Rating == "liked" {
 		verdict = "like"
@@ -678,6 +679,8 @@ func (item legacyItem) record(owner int64, mime string) store.Media {
 	if item.OriginalPrompt != "" {
 		params["originalPrompt"], _ = json.Marshal(item.OriginalPrompt)
 	}
+	// Legacy's Details named the file as it was stored; an import's copy keeps only a digest.
+	params["fileName"], _ = json.Marshal(path.Base(name))
 	// Details and Recreate read a run's settings by their Radiance names.
 	var settings struct{ Steps, CFG, Width, Height float64 }
 	_ = json.Unmarshal(item.Settings, &settings)
@@ -736,7 +739,7 @@ func (item legacyItem) record(owner int64, mime string) store.Media {
 	if caption == "" {
 		tags = []string{}
 	}
-	return store.Media{AccountID: owner, Kind: item.Type, Source: source, Width: item.Width, Height: item.Height, Duration: duration / 1000, MIME: mime,
+	return store.Media{AccountID: owner, Kind: item.Type, Source: source, Width: item.Width, Height: item.Height, Duration: duration / 1000, MIME: mediaMIME(item.Type, name),
 		Prompt: item.Prompt, Model: item.Model, Params: raw, SetID: set, CreatedAt: at, Verdict: verdict, Origin: origin, Caption: caption, Tags: tags,
 		Title: first(item.ResultMetadata.Title, item.Title, item.ResultSet.Title), Notes: first(item.ResultMetadata.Notes, item.Notes, item.ResultSet.Context.Notes, item.ResultSet.Caption)}
 }
