@@ -71,12 +71,14 @@ var lighting = []string{"soft diffused light", "a warm rim light", "cool reflect
 
 const seriesLength = 4
 
-// motions direct Dream's clips without a theme in the video models' terms, one continuous shot
-// in the present tense, taking turns between a subtle action, an expressive one and a camera move.
+// motions direct Dream's clips without a theme in the video models' terms, taking turns between
+// an action beat, a cut sequence, a camera piece, a twist and a line of dialogue.
 var motions = []string{
-	"One continuous shot in real time: the main subject makes one small, natural movement that follows from its pose, and the camera holds steady.",
-	"One continuous shot in real time: the main subject carries its current action through to a clear finish, and the camera tracks with it.",
-	"One continuous shot in real time: the camera slowly pushes in toward the main subject as it continues what it is doing.",
+	"The main subject launches into one bold action with what is around it, a handheld tracking shot running with it; the camera cuts to a low-angle close-up as it lands, with the sounds of effort and impact.",
+	"The main subject begins an action in the opening framing; the camera cuts to an extreme close-up of the hands or object at the heart of it, then to a wide shot as it pays off, with the sounds of each moment.",
+	"The camera arcs around the main subject at slow speed as it continues what it is doing, then cranes up and pulls out to reveal the whole place, the ambience swelling as the shot settles.",
+	"A sudden sound from just out of frame interrupts the moment; the main subject snaps its head toward it, the camera whip pans after its look, then cuts back to a close-up of its reaction.",
+	"If a person is in the frame, they say one short, natural line to someone just out of frame, and the camera cuts to a close-up of the reply and their reaction; otherwise the place answers with a sound and the camera pushes in on what made it.",
 }
 
 func (b builder) motion() string { return motions[b.kindCount%len(motions)] }

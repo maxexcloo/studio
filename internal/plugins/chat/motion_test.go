@@ -1,8 +1,11 @@
 package chat
 
 import (
+	"encoding/json"
+	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -10,24 +13,82 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// motionCase is an image to animate and what its motion prompt must ground in.
+// motionCase is an image to animate with sound, and what its motion prompt must ground in.
 type motionCase struct {
-	name, caption, prompt string
-	seconds               float64
-	audio                 bool
-	// subject lists words naming the main subject; the prompt must use one.
-	subject []string
+	Name    string   `json:"name"`
+	Caption string   `json:"caption"`
+	Prompt  string   `json:"prompt"`
+	Family  string   `json:"family"`
+	Theme   string   `json:"theme"`
+	Seconds float64  `json:"seconds"`
+	People  bool     `json:"people"`
+	Subject []string `json:"subject"`
 }
 
+// singleTakeThemes may carry a clip of any length in one shot; every other theme cuts from 5 seconds.
+var singleTakeThemes = []string{"animate:cinematic", "animate:atmosphere", "animate:reveal"}
+
 var (
-	pastOrFuture = regexp.MustCompile(`\b(was|were|had|did|will|would|going to)\b|\b(he|she|it|they|then)\s+\w+ed\b`)
-	cuts         = regexp.MustCompile(`\b(cut to|cuts to|cutting to|smash cut|jump cut|fade to|fades to|dissolves? to|transition to|next shot|scene changes|meanwhile)\b|\[shot [2-9]\]`)
-	soundCue     = regexp.MustCompile(`\b(sound|sounds|ambience|ambient|hum|hums|hiss|hisses|crackle|crackles|rustle|rustles|clink|clinks|footsteps|chirp|chirps|roar|roars|murmur|murmurs|creak|creaks|thud|thuds|patter|patters|whir|whirs|sizzle|sizzles|music|says|whispers|rumble|rumbles|buzz|buzzes|drip|drips|clatter|clatters|tick|ticks|echo|echoes|whoosh)\b`)
-	filler       = regexp.MustCompile(`\b(stunning|breathtaking|masterpiece|cinematic masterpiece)\b`)
+	h3Shot    = regexp.MustCompile(`\[Shot (\d+)\](?: At (\d\d):(\d\d\.\d{3}),)?`)
+	h3Speech  = regexp.MustCompile(`\(S\d(?:,S\d)*\)[^<]{0,80}says[^<]{0,40}:\s*<d>\[[A-Za-z]+\] ([^<]+)</d>`)
+	quoted    = regexp.MustCompile(`"([^"]+)"|“([^”]+)”`)
+	saysQuote = regexp.MustCompile(`\bsays,?\s*"`)
+	proseCut  = regexp.MustCompile(`\b(cuts? to|cuts back|hard cut)\b`)
+	soundCue  = regexp.MustCompile(`\b(sound|sounds|ambience|ambient|hum|hums|hiss|hisses|crackle|crackles|rustle|rustles|clink|clinks|footsteps|chirp|chirps|roar|roars|murmur|creak|creaks|thud|thuds|patter|patters|drum|drums|howls|whir|sizzle|sizzles|music|rumble|rumbles|buzz|buzzes|drip|drips|clatter|clatters|bark|barks|snap|echo|echoes|whoosh)\b`)
+	filler    = regexp.MustCompile(`\b(stunning|breathtaking|masterpiece|epic|smooth|dynamic)\b`)
+	idle      = regexp.MustCompile(`\b(breathes|breathing|sways|swaying|blinks|smiles at the camera|looks into the lens|into the camera)\b`)
 )
 
-// checkMotion names the checks a motion prompt fails: present tense, one shot, the grounded
-// subject, a camera behavior, a sound cue only for a model with sound, and its word budget.
+// spoken is a motion prompt's spoken lines: H3's <d> lines, or quoted ones in prose.
+func spoken(family, prompt string) []string {
+	var lines []string
+	if family == h3Family {
+		for _, match := range h3Speech.FindAllStringSubmatch(prompt, -1) {
+			lines = append(lines, match[1])
+		}
+		return lines
+	}
+	for _, match := range quoted.FindAllStringSubmatch(prompt, -1) {
+		lines = append(lines, match[1]+match[2])
+	}
+	return lines
+}
+
+// h3Shots checks H3's sections and shot markers, and counts the shots.
+func h3Shots(c motionCase, prompt string, fail func(string, bool)) int {
+	fail("first frame", !strings.HasPrefix(prompt, h3FirstFrame+"\n\n"))
+	description := strings.Index(prompt, "integrated_multimodal_description: [Shot 1]")
+	soundscape := strings.Index(prompt, "\n\noverall_soundscape: ")
+	music := strings.Index(prompt, "\n\nnon_diegetic_music: ")
+	ordered := description >= 0 && soundscape > description && music > soundscape
+	fail("sections", !ordered)
+	if !ordered {
+		return 1
+	}
+	shots := h3Shot.FindAllStringSubmatch(prompt[description:soundscape], -1)
+	last, bad := 0.0, false
+	for i, shot := range shots {
+		number, _ := strconv.Atoi(shot[1])
+		if number != i+1 || (i == 0) != (shot[2] == "") {
+			bad = true
+			continue
+		}
+		if i > 0 {
+			minutes, _ := strconv.ParseFloat(shot[2], 64)
+			at, _ := strconv.ParseFloat(shot[3], 64)
+			at += 60 * minutes
+			bad = bad || at < last+1.5 || at > c.Seconds-1.5
+			last = at
+		}
+	}
+	fail("cut times", bad)
+	fail("soundscape", strings.HasPrefix(prompt[soundscape+len("\n\noverall_soundscape: "):], "N/A"))
+	return len(shots)
+}
+
+// checkMotion names the new rules a motion prompt breaks: grounding, camera language, shot
+// structure for the clip's length, dialogue where the theme and frame call for it, the model's
+// format, sound, and the word budget.
 func checkMotion(c motionCase, prompt string) []string {
 	text := strings.ToLower(prompt)
 	var failed []string
@@ -36,117 +97,177 @@ func checkMotion(c motionCase, prompt string) []string {
 			failed = append(failed, check)
 		}
 	}
-	fail("present tense", pastOrFuture.MatchString(text))
-	fail("one shot", cuts.MatchString(text))
-	fail("grounded", !slices.ContainsFunc(c.subject, func(word string) bool { return strings.Contains(text, word) }))
-	fail("camera", !namesCamera(text))
-	fail("sound", c.audio != soundCue.MatchString(text))
+	h3 := c.Family == h3Family
+	fail("grounded", !slices.ContainsFunc(c.Subject, func(word string) bool { return strings.Contains(text, word) }))
+	fail("camera", !names(text, cameraMoves) && !strings.Contains(text, "static"))
+	shots := 1
+	if h3 {
+		shots = h3Shots(c, prompt, fail)
+	} else {
+		shots += len(proseCut.FindAllString(text, -1))
+	}
+	fail("too many shots", shots > clipShots(c.Seconds))
+	fail("one shot", shots < 2 && c.Seconds >= 5 && !slices.Contains(singleTakeThemes, c.Theme))
+	lines := spoken(c.Family, prompt)
+	fail("no dialogue", len(lines) == 0 && c.People && c.Theme == "animate:dialogue")
+	fail("dialogue without a speaker", len(lines) > 0 && !c.People)
+	fail("dialogue format", h3 && saysQuote.MatchString(prompt))
+	speech := 0
+	for _, line := range lines {
+		speech += len(strings.Fields(line))
+	}
+	fail("too much speech", speech > clipSpeech(c.Seconds)*3/2)
+	fail("sound", !h3 && !soundCue.MatchString(text))
 	fail("filler", filler.MatchString(text))
-	count := len(strings.Fields(prompt))
-	fail("length", count < 25 || count > motionWords(c.seconds)*3/2)
+	fail("idle", idle.MatchString(text))
+	count, budget := len(strings.Fields(prompt)), clipWords(c.Seconds, h3)
+	fail("length", count < budget/3 || count > budget*3/2)
 	return failed
 }
 
-// checkIdeas names the checks a set of motion ideas fails: every approach offered, and no two
-// ideas paraphrasing each other.
-func checkIdeas(ideas []motionIdea) []string {
+// checkIdeas names the rules a set of motion ideas breaks: at least three kinds, each idea doing
+// what its kind promises, dialogue offered when someone could speak, complete directions, and no
+// two ideas paraphrasing each other.
+func checkIdeas(c motionCase, ideas []motionIdea) []string {
 	var failed []string
-	for _, approach := range motionApproaches {
-		if !slices.ContainsFunc(ideas, func(idea motionIdea) bool { return idea.Approach == approach }) {
-			failed = append(failed, "no "+approach)
+	kinds := map[string]bool{}
+	for i, idea := range ideas {
+		approach := strings.ToLower(idea.Approach)
+		if !fitsApproach(approach, idea.Request) {
+			failed = append(failed, "unfit: "+idea.Label)
+			continue
 		}
-	}
-	for i := range ideas {
+		kinds[approach] = true
+		if count := len(strings.Fields(idea.Request)); count < 12 || count > 60 {
+			failed = append(failed, "length: "+idea.Label)
+		}
 		for _, other := range ideas[:i] {
-			if overlap(ideas[i].Request, other.Request) >= sameIdea {
-				failed = append(failed, "paraphrase: "+ideas[i].Label)
+			if overlap(idea.Request, other.Request) >= sameIdea {
+				failed = append(failed, "paraphrase: "+idea.Label)
 			}
 		}
 	}
+	if len(kinds) < 3 {
+		failed = append(failed, "kinds")
+	}
+	if c.People != kinds["dialogue"] {
+		failed = append(failed, "dialogue")
+	}
 	return failed
 }
 
-var lighthouse = motionCase{name: "landscape", seconds: 8, audio: true, subject: []string{"keeper", "man"},
-	prompt: "lighthouse keeper on a rocky headland at dusk, storm clouds, moody", caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern."}
+// motionExample is a recorded before-and-after pair: a prompt written to #2112's one-shot rules
+// and one written to these.
+type motionExample struct {
+	motionCase
+	Before      string   `json:"before"`
+	BeforeFails []string `json:"beforeFails"`
+	After       string   `json:"after"`
+}
 
-func TestCheckMotionScoresSamples(t *testing.T) {
-	silent := lighthouse
-	silent.audio = false
-	for _, sample := range []struct {
-		c      motionCase
-		prompt string
-		failed []string
-	}{
-		{lighthouse, "The keeper in the yellow oilskin stands on the dark rocks as a wave breaks to his left and spray falls back over the stones with a hiss. The camera cranes up slowly from behind his shoulder, past the lantern swinging at his side, until the white lighthouse fills the top of the frame. Its beam sweeps across the wet rocks while the wind roars, and he lifts the lantern toward the sea.", nil},
-		{silent, "The keeper in the yellow oilskin stands on the dark rocks as a wave breaks to his left and white spray falls back over the stones. The camera cranes up slowly from behind his shoulder, past the lantern swinging at his side, until the white lighthouse fills the top of the frame and its beam crosses the rocks as he lifts the lantern toward the sea.", nil},
-		{lighthouse, "The keeper stands still. He raised his lantern and the waves crashed. Cut to the lighthouse beam sweeping over the rocks while the camera pulls back and the wind roars over the stones and the sea below, as the light fades on the horizon.", []string{"present tense", "one shot"}},
-		{lighthouse, "A stunning figure stands on the rocks as the waves break below the lighthouse and spray rises into the dusk air, and the light sweeps over the water while the clouds roll in low and fast over the headland behind.", []string{"grounded", "camera", "sound", "filler"}},
-		{silent, "The keeper lifts the lantern.", []string{"camera", "length"}},
-	} {
-		if failed := checkMotion(sample.c, sample.prompt); !slices.Equal(failed, sample.failed) {
-			t.Errorf("checkMotion(%q) = %v, want %v", sample.prompt[:30], failed, sample.failed)
+func motionExamples(t *testing.T) []motionExample {
+	data, err := os.ReadFile("testdata/motion_examples.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var examples []motionExample
+	if err := json.Unmarshal(data, &examples); err != nil {
+		t.Fatal(err)
+	}
+	return examples
+}
+
+func TestCheckMotionScoresExamples(t *testing.T) {
+	for _, e := range motionExamples(t) {
+		if failed := checkMotion(e.motionCase, e.After); failed != nil {
+			t.Errorf("%s after fails %v", e.Name, failed)
+		}
+		if failed := checkMotion(e.motionCase, e.Before); !slices.Equal(failed, e.BeforeFails) {
+			t.Errorf("%s before fails %v, want %v", e.Name, failed, e.BeforeFails)
 		}
 	}
-	ideas := []motionIdea{
-		{Approach: "subtle", nextStep: nextStep{Label: "Lantern Lift", Request: "The keeper lifts the lantern to his chest and its flame steadies."}},
-		{Approach: "expressive", nextStep: nextStep{Label: "Brace the Wave", Request: "The keeper braces as a wave breaks over the rocks and steps back, spray soaking his coat."}},
+	keeper := motionExamples(t)[1].motionCase
+	before := []motionIdea{
+		{Approach: "subtle", nextStep: nextStep{Label: "Lantern Raised Slowly", Request: "The keeper lifts the lantern to his chest and its flame steadies."}},
+		{Approach: "expressive", nextStep: nextStep{Label: "Stepping Down the Rocks", Request: "The keeper braces as a wave breaks and steps down the rocks, spray soaking his coat."}},
 		{Approach: "camera", nextStep: nextStep{Label: "Crane to the Beam", Request: "The camera cranes up past the keeper until the lighthouse beam fills the frame."}},
 	}
-	if failed := checkIdeas(ideas); failed != nil {
-		t.Errorf("distinct ideas failed %v", failed)
+	if failed := checkIdeas(keeper, before); !slices.Equal(failed, []string{"unfit: Lantern Raised Slowly", "unfit: Stepping Down the Rocks", "kinds", "dialogue"}) {
+		t.Errorf("one-shot ideas fail %v", failed)
 	}
-	ideas[2] = motionIdea{Approach: "subtle", nextStep: nextStep{Label: "Raise the Lantern", Request: "The keeper raises the lantern to his chest and its flame steadies."}}
-	if failed := checkIdeas(ideas); !slices.Equal(failed, []string{"no camera", "paraphrase: Raise the Lantern"}) {
-		t.Errorf("paraphrased ideas failed %v", failed)
+	after := []motionIdea{
+		{Approach: "dialogue", nextStep: nextStep{Label: "Ship on the Horizon", Request: `The keeper spots a light at sea and shouts over the wind, "She's coming in!" Cut to a close-up as a distant horn answers and he grins, lantern raised high.`}},
+		{Approach: "action", nextStep: nextStep{Label: "Rogue Wave", Request: "A wave bursts over the rocks; the keeper staggers, plants a boot and shields the lantern with his body as spray drenches him, tracked in a handheld medium shot."}},
+		{Approach: "camera", nextStep: nextStep{Label: "Orbit to the Beam", Request: "The camera orbits the keeper at slow speed from the sea side, then cranes up past the lantern until the lighthouse beam sweeps through the frame overhead, wind roaring."}},
+		{Approach: "sequence", nextStep: nextStep{Label: "Lantern Signal", Request: "Wide on the keeper at the rocks' edge; cut to an insert of his thumb flicking the lantern's shutter three times; cut to a far wide of the dark sea as one light blinks back."}},
+	}
+	if failed := checkIdeas(keeper, after); failed != nil {
+		t.Errorf("varied ideas fail %v", failed)
+	}
+	if kept := motionIdeas(after); len(kept) != 4 {
+		t.Errorf("kept %d of the varied ideas", len(kept))
 	}
 }
 
-func TestMotionInstructionGroundsPacesAndSoundsOnlyWithAudio(t *testing.T) {
-	item := store.Media{Kind: "image", Caption: lighthouse.caption, Prompt: "lighthouse keeper at dusk"}
-	brief := animateBrief{theme: "Motivated Camera Move.", seconds: 8, video: queue.Capabilities{Kind: "video", Audio: true}}
-	sounding := brief.instruction("H3", item)
-	for _, want := range []string{"its caption below says what it shows", "main subject, the setting and the composition",
-		"one continuous shot in the present tense", "only 8 seconds long", "3 connected beats", "finishes within 8 seconds",
-		"Name one camera behavior", "sounds the visible action makes", "about 136 words"} {
-		if !strings.Contains(sounding, want) {
-			t.Errorf("instruction lacks %q:\n%s", want, sounding)
+func TestMotionInstructionFollowsTheModel(t *testing.T) {
+	item := store.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
+	brief := animateBrief{theme: "Reveal.", seconds: 8, family: h3Family, video: queue.Capabilities{Kind: "video", Audio: true}}
+	h3 := brief.instruction("MiniMax H3", item)
+	for _, want := range []string{"caption, tags and source prompt", "a small scene with intent", "up to 3 shots", "at least two unless",
+		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "<d>[English] Tide's turning.</d>",
+		"about 16 spoken words", "non_diegetic_music:", "about 250 words", "whip pan", "rack focus"} {
+		if !strings.Contains(h3, want) {
+			t.Errorf("H3 instruction lacks %q:\n%s", want, h3)
 		}
 	}
-	brief.video.Audio, brief.seconds = false, 4
-	silent := brief.instruction("LTX", item)
-	if strings.Contains(silent, "makes sound") || !strings.Contains(silent, "makes no sound") || !strings.Contains(silent, "2 connected beats") {
+	if strings.Contains(h3, "continuous shot") || strings.Contains(h3, "For the target video") {
+		t.Errorf("H3 instruction asks for one shot or its first-frame line:\n%s", h3)
+	}
+	brief.family, brief.seconds = "ltx2", 4
+	ltx := brief.instruction("LTX-2.5", item)
+	if !strings.Contains(ltx, "Write one paragraph") || !strings.Contains(ltx, "in double quotes") || !strings.Contains(ltx, "one shot carried by") ||
+		strings.Contains(ltx, "integrated_multimodal_description") {
+		t.Errorf("LTX instruction:\n%s", ltx)
+	}
+	brief.video.Audio = false
+	if silent := brief.instruction("Silent", item); !strings.Contains(silent, "makes no sound") || strings.Contains(silent, "lip-synced") {
 		t.Errorf("silent instruction:\n%s", silent)
 	}
-	if source := motionSource(item); !strings.Contains(source, `"caption":"An older man`) {
-		t.Errorf("source lacks the caption: %s", source)
+	written := animateBrief{family: h3Family}.finish("integrated_multimodal_description: [Shot 1] ...")
+	if !strings.HasPrefix(written, h3FirstFrame+"\n\n") || (animateBrief{family: h3Family}).finish(written) != written {
+		t.Errorf("H3 prompt lacks one first-frame line:\n%s", written)
 	}
 	ideas := nextStepsInstruction(item, "", true)
-	for _, want := range []string{`"approach": "subtle|expressive|camera"`, "one idea of each approach", "What it shows: An older man"} {
+	for _, want := range []string{`"approach": "dialogue|action|camera|twist|sequence|mood"`, "four different kinds", "at most 50 words", "What it shows: An older man"} {
 		if !strings.Contains(ideas, want) {
 			t.Errorf("next steps lack %q:\n%s", want, ideas)
 		}
 	}
+	if strings.Contains(ideas, "at most 24 words") {
+		t.Errorf("motion ideas are cut to change-sized requests:\n%s", ideas)
+	}
 }
 
-func TestMotionIdeasKeepDistinctApproachesInTurn(t *testing.T) {
+func TestMotionIdeasKeepFittingKindsInTurn(t *testing.T) {
 	idea := func(approach, label, request string) motionIdea {
 		return motionIdea{Approach: approach, nextStep: nextStep{Label: label, Request: request}}
 	}
 	kept := motionIdeas([]motionIdea{
-		idea("subtle", "Lantern Lift", "The keeper lifts the lantern to his chest and its flame steadies."),
-		idea("subtle", "Raise the Lantern", "The keeper raises the lantern to his chest and the flame steadies."),
-		idea("subtle", "Collar Up", "The keeper turns up his collar against the spray."),
-		idea("expressive", "Brace the Wave", "The keeper braces as a wave breaks and steps back, spray soaking his coat."),
-		idea("camera", "Crane to the Beam", "The camera cranes up past the keeper until the beam fills the frame."),
+		idea("action", "Rogue Wave", "A wave bursts over the rocks and the keeper staggers, shielding the lantern."),
+		idea("action", "Rogue Waves", "A wave bursts over the rocks and the keeper staggers, shielding his lantern."),
 		idea("camera", "Beam Sweep", "The beam sweeps across the rocks."),
-		idea("camera", "Hold on the Keeper", "The camera holds static on the keeper as the rain thickens."),
-		idea("dramatic", "Storm", "Lightning strikes the sea."),
+		idea("camera", "Orbit the Keeper", "The camera orbits the keeper as the beam sweeps overhead."),
+		idea("dialogue", "Quiet Night", "The keeper mutters to himself about the weather."),
+		idea("dialogue", "Ship Ahoy", `The keeper shouts, "She's coming in!" as a horn answers.`),
+		idea("sequence", "Signal", "Wide on the keeper, then an insert of the lantern shutter."),
+		idea("sequence", "Signal Back", "Wide on the keeper; cut to the lantern shutter flicking; cut to a light blinking at sea."),
+		idea("subtle", "Lantern Lift", "The keeper lifts the lantern."),
 	})
 	var labels []string
 	for _, step := range kept {
 		labels = append(labels, step.Label)
 	}
-	if want := []string{"Lantern Lift", "Brace the Wave", "Crane to the Beam", "Collar Up"}; !slices.Equal(labels, want) {
+	if want := []string{"Ship Ahoy", "Rogue Wave", "Orbit the Keeper", "Signal Back"}; !slices.Equal(labels, want) {
 		t.Errorf("motion ideas = %v, want %v", labels, want)
 	}
 }

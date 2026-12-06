@@ -293,7 +293,7 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 		t.Fatalf("suggestions: %+v", suggested)
 	}
 
-	item := generated(t, f, `fixture:reply {"steps":[{"label":"Add Rain","brief":"Wet bark","request":"Add light rain."}],"motion":[{"approach":"subtle","label":"Leaves Fall","request":"A leaf drifts down and lands."}]}`)
+	item := generated(t, f, `fixture:reply {"steps":[{"label":"Add Rain","brief":"Wet bark","request":"Add light rain."}],"motion":[{"approach":"action","label":"Leaves Fall","request":"A leaf drifts down and lands."}]}`)
 	next := func(extra string, status int) draft {
 		return ask(fmt.Sprintf(`{"action":"next-steps","model":"fixture-chat","mediaId":%d%s}`, item.ID, extra), status)
 	}
@@ -476,8 +476,8 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 			ideas = append(ideas, fmt.Sprintf(`{"label":"Idea %d","request":"Change %d."}`, i, i))
 		}
 		if menu == "motion" {
-			ideas = []string{`{"approach":"subtle","label":"Cup Lifts","request":"Her hand lifts the cup to her lips."}`,
-				`{"approach":"expressive","label":"Leap","request":"The dancer leaps across the wet stage."}`,
+			ideas = []string{`{"approach":"dialogue","label":"Cup Lifts","request":"She lifts the cup and says, \"Too hot.\""}`,
+				`{"approach":"action","label":"Leap","request":"The dancer leaps across the wet stage."}`,
 				`{"approach":"camera","label":"Push In","request":"The camera pushes in on the rain-streaked window."}`}
 		}
 		reply, _ := json.Marshal("<think>Four {ideas}.</think>```json\n{\"" + menu + "\":[" + strings.Join(ideas, ",") + "]}\n```")
