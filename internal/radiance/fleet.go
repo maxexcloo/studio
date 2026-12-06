@@ -47,7 +47,9 @@ func (c *Client) LearnFleet(ctx context.Context, db *store.Store) error {
 type FleetModel struct {
 	ID string `json:"id"`
 	// An adapter repeats its parent's queue and runs under its parent's leases.
-	Adapter    bool   `json:"adapter"`
+	Adapter bool `json:"adapter"`
+	// File is the base name of the model's file, which its ID need not match.
+	File       string `json:"file"`
 	State      string `json:"state"`
 	InFlight   int    `json:"in_flight"`
 	Waiting    int    `json:"waiting"`

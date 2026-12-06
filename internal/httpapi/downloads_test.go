@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
 	"github.com/maxexcloo/studio/internal/plugins/library"
+	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
 func TestModelFileDownloads(t *testing.T) {
@@ -136,8 +137,11 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 		}
 	}
 	models := t.TempDir()
-	if err := os.WriteFile(filepath.Join(models, "fixture-image.rad"), []byte("weights"), 0o600); err != nil {
-		t.Fatal(err)
+	// The fake fleet names fixture-video's file; the others match by their stems.
+	for _, name := range []string{"fixture-image.rad", "fixture-video-frames.rad", "fixture-video-weights-v4.rad"} {
+		if err := os.WriteFile(filepath.Join(models, name), []byte("weights"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	sidecar, err := downloader.New(ctx, downloader.Config{Key: "fixture-key", MaxBytes: 1 << 20,
 		Directories: map[string]string{"loras": loras, "models": models}})
@@ -145,8 +149,9 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 		t.Fatal(err)
 	}
 	api := httptest.NewServer(sidecar.Handler())
-	t.Cleanup(func() { cancel(); sidecar.Wait(); api.Close() })
-	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"library": library.Plugin{}},
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(func() { cancel(); sidecar.Wait(); api.Close(); upstream.Close() })
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"library": library.Plugin{}},
 		map[string]config.Plugin{"library": {Enabled: true}}, func(s *plugin.Services) {
 			s.Downloader = downloader.NewClient(api.URL, "fixture-key")
 		})
@@ -165,12 +170,16 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 	}
 
 	request(t, f, "PUT", "/api/plugins/library/items/models/fixture-image", `{"name":"Fixture Image","data":{"kind":"image","family":"sdxl"}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", "/api/plugins/library/items/models/fixture-video", `{"name":"Fixture Video","data":{"kind":"video","family":"ltx"}}`, nil, 201).Body.Close()
+	// fixture-video-frames has no record, so its type comes from the card Studio last saw.
+	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
 	files := readJSON[downloader.Listing](t, request(t, f, "GET", "/api/plugins/library/files", "", nil, 200))
 	got = nil
 	for _, file := range files.Files {
 		got = append(got, fmt.Sprintf("%s/%s %s %s", file.Directory, file.Name, file.Type, file.Family))
 	}
-	want = []string{"loras/canon_krea2.safetensors lora ", "loras/styled.safetensors lora flux", "models/fixture-image.rad image sdxl"}
+	want = []string{"loras/canon_krea2.safetensors lora ", "loras/styled.safetensors lora flux", "models/fixture-image.rad image sdxl",
+		"models/fixture-video-frames.rad video ", "models/fixture-video-weights-v4.rad video ltx"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("files %q, want %q", got, want)
 	}

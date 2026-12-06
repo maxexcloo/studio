@@ -1,8 +1,10 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -11,12 +13,16 @@ import (
 
 	"github.com/maxexcloo/studio/internal/downloader"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 // files lists the model and LoRA files beside Radiance and the downloads in flight. A LoRA file
-// has type "lora"; a model file the kind its Library record names, matched by the file's stem as
-// LoRAs are; either takes its record's family.
+// has type "lora" and its record's family, matched by the file's stem. A model file is matched to
+// the fleet model that names it, or by its stem while the fleet can't be read, and takes the type
+// and family its Library record names; without a record, its type is the kind of the card Studio
+// last saw, as cards name no family.
 func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !l.Downloads(w, a) {
 		return
@@ -25,6 +31,20 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 	listing, err := l.Downloader.List(ctx)
 	if err != nil {
 		plugin.DownloadFailed(w, err)
+		return
+	}
+	fleet, err := l.Radiance.FleetLoad(ctx)
+	if err != nil {
+		slog.Warn("Studio could not read Radiance's fleet to match model files", "error", err)
+	}
+	byFile := map[string]string{}
+	for _, m := range fleet {
+		if !m.Adapter && m.File != "" {
+			byFile[m.File] = m.ID
+		}
+	}
+	known, err := l.Store.KnownModels(ctx)
+	if !respond(w, err) {
 		return
 	}
 	type record struct{ kind, family string }
@@ -50,11 +70,22 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 		return
 	}
 	for n, file := range listing.Files {
-		r := records[file.Directory+"/"+strings.TrimSuffix(file.Name, path.Ext(file.Name))]
-		listing.Files[n].Type, listing.Files[n].Family = r.kind, r.family
-		if file.Directory == "loras" {
-			listing.Files[n].Type = "lora"
+		id := strings.TrimSuffix(file.Name, path.Ext(file.Name))
+		if file.Directory == modelKind {
+			id = cmp.Or(byFile[file.Name], id)
 		}
+		r := records[file.Directory+"/"+id]
+		if file.Directory == "loras" {
+			r.kind = "lora"
+		} else if card := known[id].Capabilities; r.kind == "" && card != nil {
+			var m radiance.Model
+			if json.Unmarshal(card, &m.Capabilities) == nil {
+				if kind := queue.ModelCapabilities(m).Kind; kind != "unknown" {
+					r.kind = kind
+				}
+			}
+		}
+		listing.Files[n].Type, listing.Files[n].Family = r.kind, r.family
 	}
 	plugin.JSON(w, 200, listing)
 }
