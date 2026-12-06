@@ -116,7 +116,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("gallery report: %+v", acted)
 	}
 	var found struct{ Items []struct{ Media store.Media } }
-	ok("search", `{"verdict":"dislike"}`, &found)
+	ok("search", `{"verdict":"dislike","source":"upload"}`, &found)
 	if len(found.Items) != 1 || found.Items[0].Media.ID != uploaded.Media.ID {
 		t.Fatalf("search by verdict: %+v", found)
 	}
