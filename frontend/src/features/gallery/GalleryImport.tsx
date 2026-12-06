@@ -120,7 +120,7 @@ export function useGalleryUpload(onUploaded: () => void) {
     ]
       .filter(Boolean)
       .join(" ");
-    // The uploads show in the gallery; only what didn't arrive needs saying, with the first reason.
+    // The uploads show under Uploads; only what didn't arrive needs saying, with the first reason.
     if (failed.length) failure(`${summary} ${failed[0]}`);
     else if (skipped) notifications.show({ message: summary });
     if (uploaded) onUploaded();

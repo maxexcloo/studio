@@ -4,8 +4,17 @@ import { type MediaFilter, queries } from "studio-web";
 
 import { ViewMenu } from "../../ui/ViewMenu";
 import { useAccount } from "../auth/AccountGate";
-import type { GalleryChoice, Kind, ShownChoice } from "./galleryState";
+import {
+  type GalleryChoice,
+  type Kind,
+  type ShownChoice,
+  filterOf,
+  homeChoice,
+  summaryFilter,
+} from "./galleryState";
 import { useSavedViews } from "./SavedViews";
+import { useReviewFilters } from "./useGalleryChoice";
+import { routeFilter } from "./useGalleryListing";
 import type { GalleryRouteView } from "./viewerLink";
 
 /** A built-in view, a saved one (`saved:` and its ID) or a collection (`collection:`). */
@@ -19,14 +28,16 @@ export type GalleryView =
 
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-/** How many items each built-in list holds, read once the menu opens. */
+/** How many items each built-in list holds, read once the menu opens, by the lists' own filters. */
 function useCounts(kind: Kind, wanted: boolean) {
+  const [reviewChoices] = useReviewFilters();
+  const home = { ...homeChoice("newest"), kind, strictness: "similar" as const, transient: {} };
   const lists: MediaFilter[] = [
-    { kind },
-    { kind, source: "upload" },
-    { kind, trash: "true" },
-    { kind, verdict: "neutral" },
-  ];
+    filterOf(home),
+    filterOf({ ...home, uploads: true }),
+    filterOf({ ...home, transient: { trash: true } }),
+    routeFilter({ ...home, filters: reviewChoices }, "review"),
+  ].map(summaryFilter);
   const counts = useQueries({
     queries: lists.map((filter) => ({
       ...queries.timeline({ ...filter, period: "month", timeZone }),

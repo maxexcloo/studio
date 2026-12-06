@@ -9,17 +9,11 @@ import { type GalleryChoice, byDate, filterOf, filtered } from "./galleryState";
 export type ListRoute = "review" | undefined;
 
 /** The list filter a route shows over the gallery's choices. */
-function routeFilter(choice: GalleryChoice, route: ListRoute): MediaFilter {
+export function routeFilter(choice: GalleryChoice, route: ListRoute): MediaFilter {
   const filter = filterOf(choice);
-  if (route === "review")
-    return {
-      ...filter,
-      review: "pending",
-      source: undefined,
-      trash: undefined,
-      verdict: "neutral",
-    };
-  return filter;
+  if (route !== "review") return filter;
+  const { source: _source, trash: _trash, ...rest } = filter;
+  return { ...rest, review: "pending", verdict: "neutral" };
 }
 
 /**
@@ -27,9 +21,7 @@ function routeFilter(choice: GalleryChoice, route: ListRoute): MediaFilter {
  * the order runs by date, the day index and the count.
  */
 export function useGalleryListing(choice: GalleryChoice, route: ListRoute, enabled: boolean) {
-  const filter = Object.fromEntries(
-    Object.entries(routeFilter(choice, route)).filter(([, each]) => each !== undefined),
-  ) as MediaFilter;
+  const filter = routeFilter(choice, route);
   const scope = JSON.stringify(filter);
   const { transient } = choice;
   const list = useGalleryList(filter, transient.until, enabled);
