@@ -346,12 +346,12 @@ const halfLife = 60 * 24 * time.Hour
 // axisScores learns from the account's answered comparisons, as legacy's taste scores did: the
 // things that differed between sides gain where the kept sides had them and lose where the passed
 // ones did; keeping every side (or none) moves them together. Dream reads the scores to choose
-// models, LoRAs, strengths, steps and guidance.
+// models, LoRAs, strengths, steps and guidance. A comparison Dream's screen passed teaches nothing.
 func axisScores(ctx context.Context, tx *sql.Tx, account int64) (map[string]float64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT c.inputs,c.decided_at,(SELECT json_group_array(json_object('media',m.media_id,'choice',m.choice))
 		FROM dream_members m WHERE m.card_id=c.id),(SELECT json_group_array(json_object('model',j.model,'request',json(j.request),'media',json(j.result_ids)))
 		FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active)
-		FROM dream_cards c WHERE c.account_id=? AND c.source='comparison' AND c.status='decided' ORDER BY c.id DESC LIMIT 500`, account)
+		FROM dream_cards c WHERE c.account_id=? AND c.source='comparison' AND c.status='decided' AND c.decided_by='you' ORDER BY c.id DESC LIMIT 500`, account)
 	if err != nil {
 		return nil, err
 	}

@@ -77,7 +77,10 @@ func (s *service) screen(ctx context.Context, account int64) error {
 		}
 		var outcome decision
 		err := s.Store.Write(ctx, func(tx *sql.Tx) (err error) {
-			outcome, err = s.decide(ctx, tx, account, id, feedback{Action: "pass", Reason: "similar"})
+			if outcome, err = s.decide(ctx, tx, account, id, feedback{Action: "pass", Reason: "similar"}); err != nil {
+				return err
+			}
+			_, err = tx.ExecContext(ctx, "UPDATE dream_cards SET decided_by='dream' WHERE id=?", id)
 			return err
 		})
 		if err != nil && !errors.Is(err, errConflict) {
