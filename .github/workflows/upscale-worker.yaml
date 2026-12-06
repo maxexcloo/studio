@@ -13,7 +13,6 @@ on:
   push:
     branches: [legacy]
     paths: *upscale
-  workflow_dispatch:
 
 permissions:
   contents: read
