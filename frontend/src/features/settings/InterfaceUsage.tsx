@@ -4,11 +4,13 @@ import { useState } from "react";
 import { api, settingsKeys, settingsQueries } from "studio-web";
 import type { StoreUsageTotal } from "studio-web/types";
 
+import { plural } from "../../../shared/plural";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
 import { SectionToolbar } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useListFilters } from "../../ui/useListFilters";
+import { usePhone } from "../../ui/usePhone";
 
 const labels = {
   action: {
@@ -48,6 +50,7 @@ const label = (row: StoreUsageTotal, field: keyof typeof labels) =>
  */
 export function InterfaceUsage() {
   const client = useQueryClient();
+  const phone = usePhone();
   const usage = useQuery(settingsQueries.usageEvents());
   const [confirming, setConfirming] = useState(false);
   const clear = useMutation({
@@ -99,7 +102,12 @@ export function InterfaceUsage() {
               { key: "surface", header: "Where", cell: (row) => label(row, "surface") },
               { key: "outcome", header: "Outcome", cell: (row) => label(row, "outcome") },
               { key: "wait", header: "Wait", cell: (row) => label(row, "wait") },
-              { key: "count", header: "Count", cell: (row) => row.count.toLocaleString() },
+              {
+                key: "count",
+                header: "Count",
+                // Folded under the action on phones, a bare number needs its noun.
+                cell: (row) => (phone ? plural(row.count, "time") : row.count.toLocaleString()),
+              },
             ]}
           />
         )}
