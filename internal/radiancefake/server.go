@@ -17,7 +17,7 @@ const (
 	ImageModel = "fixture-image"
 	// InpaintModel's card states masked edits and its image limits, as Radiance's cards do; the
 	// other fixtures' cards predate them.
-	InpaintModel = "fixture-image-inpaint"
+	InpaintModel = "fixture-inpaint"
 	// VideoModel starts from a picture, as JSON input_reference, like LTX-2.
 	VideoModel = "fixture-video"
 	// FramesVideoModel reads keyframes and reference images only as file parts, like MiniMax H3.
