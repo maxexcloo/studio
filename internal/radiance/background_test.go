@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -201,5 +202,16 @@ func TestBackgroundWaitsForTheFleet(t *testing.T) {
 	called := false
 	if err := b.Do(waited, Embedding, radiancefake.EmbedModel, func(context.Context) error { called = true; return nil }); !errors.Is(err, context.DeadlineExceeded) || called {
 		t.Fatalf("background work went without the fleet: %v", err)
+	}
+}
+
+func TestBackgroundSaysWhatItWaitsFor(t *testing.T) {
+	for _, other := range []FleetModel{{ID: "big", State: "loading"}, {ID: "big", State: "waiting", Waiting: 1, WaitingFor: "accelerator"}} {
+		b := NewBackground(func(context.Context) (Fleet, error) {
+			return Fleet{Models: []FleetModel{{ID: "small", State: "resident"}, other}}, nil
+		}, Window{}, 60)
+		if _, why := b.check(t.Context(), Embedding, "small"); why != strings.TrimSuffix("big is "+other.State+" for "+other.WaitingFor, " for ") {
+			t.Errorf("waits because %q", why)
+		}
 	}
 }
