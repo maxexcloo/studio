@@ -28,12 +28,16 @@ const written = (data?: NextSteps): data is Exclude<NextSteps, { status: string 
 const nextStepsQuery = (item: StoreMedia, mode: Mode) =>
   queryOptions<NextSteps>({
     queryKey: chatKeys.nextSteps(item.id, narrowed(item, mode) ?? ""),
-    queryFn: ({ signal }) =>
-      api.request("GET /api/plugins/chat/next-steps/{id}", {
+    queryFn: async ({ client, queryKey, signal }) => {
+      const answer = await api.request("GET /api/plugins/chat/next-steps/{id}", {
         params: { id: String(item.id) },
         query: { mode: narrowed(item, mode) },
         signal,
-      }),
+      });
+      // Their event can arrive before the answer that they are being written.
+      const filled = client.getQueryData<NextSteps>(queryKey);
+      return "status" in answer && written(filled) ? filled : answer;
+    },
     // Steps still being written wait for their event; failed ones are asked for again when next
     // wanted.
     staleTime: ({ state }) =>
