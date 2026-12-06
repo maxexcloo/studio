@@ -283,8 +283,8 @@ recur across features.
   back to the media. Use the shared `VideoControls` for play/pause and sound.
 - The gallery defaults to newest first, with a tile per result. Sets and
   versions have separate thumbnail strips in the viewer. Version grouping
-  has one owner in `gallery/versions.ts`. Viewing and upscale
-  comparison share `MediaZoom`. Display, thumbnails, sharing and downloads
+  has one owner, `useVersions` in `gallery/MediaViewerDock.tsx`. Viewing and
+  upscale comparison share `MediaZoom`. Display, thumbnails, sharing and downloads
   respect the saved original/upscale choice through `mediaSource`.
 - Reserve media dimensions, virtualise large galleries, lazy-load images and
   avoid autoplaying tile videos. Only Dream's top card plays its
