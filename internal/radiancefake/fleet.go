@@ -43,7 +43,7 @@ func (f *Fleet) Served() (int, int) {
 }
 
 // status reports rows as Radiance's fleet does: an adapter and a virtual name repeat the chat
-// model's counts, and another client's request waits for room a video model never finds.
+// model's counts.
 func (f *Fleet) status(w http.ResponseWriter, _ *http.Request) {
 	f.mu.Lock()
 	inFlight, waiting := f.inFlight+f.running, f.waiting
@@ -57,7 +57,7 @@ func (f *Fleet) status(w http.ResponseWriter, _ *http.Request) {
 		{"id": ChatModel + ":" + Adapter, "parent": ChatModel, "adapter": true, "state": chat["state"], "in_flight": inFlight, "waiting": waiting},
 		{"id": "fixture-assistant", "state": chat["state"], "in_flight": inFlight, "waiting": waiting},
 		{"id": EmbedModel, "state": "resident", "in_flight": 0, "waiting": 0},
-		{"id": "fixture-video", "file": "fixture-video-weights-v4.rad", "state": "waiting", "waiting_for": "accelerator", "in_flight": 0, "waiting": 1},
+		{"id": "fixture-video", "file": "fixture-video-weights-v4.rad", "state": "cold", "in_flight": 0, "waiting": 0},
 		{"id": "fixture-heavy", "state": "failed", "in_flight": 0, "waiting": 0},
 		{"id": "fixture-parked", "state": "parked", "in_flight": 0, "waiting": 0},
 	}})

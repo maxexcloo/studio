@@ -49,11 +49,12 @@ type FleetModel struct {
 	// An adapter repeats its parent's queue and runs under its parent's leases.
 	Adapter bool `json:"adapter"`
 	// File is the base name of the model's file, which its ID need not match.
-	File       string `json:"file"`
-	State      string `json:"state"`
-	InFlight   int    `json:"in_flight"`
-	Waiting    int    `json:"waiting"`
-	WaitingFor string `json:"waiting_for"`
+	File       string   `json:"file"`
+	Aliases    []string `json:"aliases"`
+	State      string   `json:"state"`
+	InFlight   int      `json:"in_flight"`
+	Waiting    int      `json:"waiting"`
+	WaitingFor string   `json:"waiting_for"`
 }
 
 // FleetLoad reads what every model in Radiance's fleet is doing, for every client, from

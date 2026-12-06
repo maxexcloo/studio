@@ -82,29 +82,36 @@ func TestBackgroundSendsOneRequestAtATime(t *testing.T) {
 	}
 }
 
-func TestBackgroundWaitsOnlyForItsModel(t *testing.T) {
+func TestBackgroundUsesOnlyResidentModelsWhileNothingWaits(t *testing.T) {
 	fleet := &radiancefake.Fleet{}
 	b, client := fastBackground(t, fleet)
-	// Another client's request waits for room a video model never finds; embeddings go anyway.
+	held := func(model string) {
+		t.Helper()
+		waited, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		defer cancel()
+		if err := b.Do(waited, Embedding, model, embed(client)); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("background work went to %s: %v", model, err)
+		}
+	}
 	if err := b.Do(t.Context(), Embedding, radiancefake.EmbedModel, embed(client)); err != nil {
 		t.Fatal(err)
 	}
+	// A parked, cold or missing model would have to load, so no request is sent to it.
+	held("fixture-parked")
+	held("fixture-video")
+	held("fixture-missing")
+	// While another model waits for room, background work leaves the cards to it.
+	fleet.Busy(0, 2)
+	held(radiancefake.EmbedModel)
+	// A request running elsewhere holds vision work but not embeddings.
 	fleet.Busy(1, 0)
 	vision := make(chan error, 1)
 	go func() { vision <- b.Do(t.Context(), Vision, radiancefake.ChatModel, embed(client)) }()
-	// A request running elsewhere holds vision work but not embeddings.
 	if err := b.Do(t.Context(), Embedding, radiancefake.EmbedModel, embed(client)); err != nil {
 		t.Fatal(err)
 	}
-	fleet.Busy(0, 2)
-	waited, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	defer cancel()
-	// Requests waiting for a model hold its own work.
-	if err := b.Do(waited, Embedding, radiancefake.ChatModel, embed(client)); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("joined a model's waiting requests: %v", err)
-	}
 	if served, _ := fleet.Served(); served != 2 {
-		t.Fatalf("vision work ran on a busy fleet: %d served", served)
+		t.Fatalf("background work reached a model that wasn't ready: %d served", served)
 	}
 	fleet.Busy(0, 0)
 	if err := <-vision; err != nil {
@@ -138,7 +145,7 @@ func TestBackgroundBacksOffWhileRadianceIsFull(t *testing.T) {
 	}
 }
 
-func TestBackgroundKeepsWindowAndRateWithoutTheFleet(t *testing.T) {
+func TestBackgroundWaitsForTheFleet(t *testing.T) {
 	b := NewBackground(func(context.Context) ([]FleetModel, error) { return nil, errors.New("403") }, Window{From: time.Hour, To: 2 * time.Hour, Location: time.UTC}, 6)
 	b.now = func() time.Time { return time.Date(2026, 12, 6, 0, 30, 0, 0, time.UTC) }
 	if wait, _ := b.wait(Vision); wait == 0 {
@@ -147,11 +154,11 @@ func TestBackgroundKeepsWindowAndRateWithoutTheFleet(t *testing.T) {
 	if wait, _ := b.wait(Embedding); wait != 0 {
 		t.Fatal("the window should hold only vision work")
 	}
-	if err := b.Do(t.Context(), Embedding, radiancefake.EmbedModel, func(context.Context) error { return nil }); err != nil {
-		t.Fatal(err)
-	}
-	// An unreadable fleet cuts the rate to a quarter: 6 a minute becomes one every 40 seconds.
-	if wait, _ := b.wait(Embedding); wait != 40*time.Second {
-		t.Fatalf("next request in %v", wait)
+	// Without the fleet Studio can't tell a model is resident, so nothing is asked.
+	waited, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	called := false
+	if err := b.Do(waited, Embedding, radiancefake.EmbedModel, func(context.Context) error { called = true; return nil }); !errors.Is(err, context.DeadlineExceeded) || called {
+		t.Fatalf("background work went without the fleet: %v", err)
 	}
 }
