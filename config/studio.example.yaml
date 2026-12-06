@@ -30,8 +30,6 @@ auth:
 radiance:
   url: http://radiance:8000
   api-key-env: RADIANCE_API_KEY
-  # Upscaling runs on the upscale sidecar answering at Radiance's address, with its worker token.
-  # upscale-token-env: STUDIO_UPSCALE_TOKEN
 
 # The downloader sidecar beside Radiance (cmd/studio-downloader) fetches model and LoRA files for
 # administrators in Library and Civitai. Downloads are unavailable without it.

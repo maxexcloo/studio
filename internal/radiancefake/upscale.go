@@ -2,127 +2,162 @@ package radiancefake
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	pngcodec "image/png"
-	"io"
 	"net/http"
-	"regexp"
-	"slices"
-	"strconv"
 	"sync"
 )
 
-// UpscaleToken is the worker token the fixture upscale sidecar takes.
-const UpscaleToken = "fixture-worker-token"
+const (
+	// RestorationModel upscales images only, like Kandinsky ImageSR.
+	RestorationModel = "fixture-imagesr"
+	// VideoRestorationModel also upscales clips, like SeedVR2, and makes at most 2048×2048.
+	VideoRestorationModel = "fixture-seedvr2"
+)
 
-var seedVR2Weights = []string{"seedvr2_ema_3b_fp8_e4m3fn.safetensors", "ema_vae_fp16.safetensors"}
-
-var upscaleJobID = regexp.MustCompile(`^[0-9a-f-]{36}$`)
-
-// upscales serves Studio's upscale sidecar as it runs beside Radiance: one engine per path prefix,
-// one job at a time, finished as soon as it is sent.
-type upscales struct {
-	mu      sync.Mutex
-	engine  string
-	results map[string][]byte
+var restorationCards = []card{
+	{RestorationModel, "model", "resident", map[string]any{"restoration": map[string]any{
+		"media_types": []string{"image/png", "image/jpeg", "image/webp"}, "scales": []int{1, 2, 4}, "max_output_pixels": 16 << 20}}},
+	{VideoRestorationModel, "model", "resident", map[string]any{"restoration": map[string]any{
+		"media_types": []string{"image/png", "image/jpeg", "image/webp", "video/mp4", "video/quicktime"}, "scales": []int{1, 2, 4},
+		"max_output_pixels": 2048 * 2048, "video": map[string]any{"max_frames": 121, "max_output_side": 2048, "size_multiple": 16,
+			"constant_frame_rate": true, "audio": true, "audio_codec": "aac-lc"}}}},
 }
 
-func serveUpscale(mux *http.ServeMux, engine string) {
-	u := &upscales{engine: engine, results: map[string][]byte{}}
-	route := "/" + engine + "/studio/worker/upscale"
-	mux.HandleFunc("GET "+route, u.authorised(u.inventory))
-	mux.HandleFunc("PUT "+route+"/{id}", u.authorised(u.submit))
-	mux.HandleFunc("GET "+route+"/{id}", u.authorised(u.status))
-	mux.HandleFunc("DELETE "+route+"/{id}", u.authorised(u.stop))
+type upscale struct {
+	id            string
+	width, height int
+	polls         int
+	cancelled     bool
 }
 
-func (u *upscales) authorised(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Studio-Worker-Token") != UpscaleToken {
-			http.Error(w, "403: Forbidden", http.StatusForbidden)
-			return
-		}
-		next(w, r)
+// status follows a job's polls: in progress at the first, completed from the second.
+func (u *upscale) status() string {
+	switch {
+	case u.cancelled:
+		return "cancelled"
+	case u.polls >= 2:
+		return "completed"
+	case u.polls == 1:
+		return "in_progress"
 	}
+	return "queued"
 }
 
-func (u *upscales) inventory(w http.ResponseWriter, _ *http.Request) {
-	if u.engine == "seedvr2" {
-		respond(w, http.StatusOK, map[string]any{"engine": u.engine, "weights": seedVR2Weights})
+func (u *upscale) json() map[string]any {
+	progress := map[string]int{"in_progress": 50, "completed": 100}[u.status()]
+	return map[string]any{"id": u.id, "object": "upscale", "status": u.status(), "progress": progress, "width": u.width, "height": u.height}
+}
+
+// upscaleJobs serves /v1/upscales as Radiance does for a restoration model: one job at a time,
+// refusing another with 429, and a size at the source's aspect ratio within four times it.
+type upscaleJobs struct {
+	mu   sync.Mutex
+	jobs map[string]*upscale
+	next int
+}
+
+func (u *upscaleJobs) start(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseMultipartForm(64 << 20); err != nil {
+		problem(w, http.StatusBadRequest, "expected a multipart form")
 		return
 	}
-	respond(w, http.StatusOK, map[string]any{"engine": u.engine, "ready": true})
-}
-
-// submit checks the settings as the sidecar does and makes a blank PNG of the planned size.
-func (u *upscales) submit(w http.ResponseWriter, r *http.Request) {
-	id, query := r.PathValue("id"), r.URL.Query()
-	if !upscaleJobID.MatchString(id) {
-		http.NotFound(w, r)
+	if model := r.FormValue("model"); model != RestorationModel && model != VideoRestorationModel {
+		problem(w, http.StatusNotFound, "no such restoration model")
 		return
 	}
-	settings := map[string]int{}
-	for _, field := range []string{"resolution", "maxResolution", "blocksToSwap", "tileSize", "seed", "target"} {
-		value, err := strconv.Atoi(query.Get(field))
-		if err != nil {
-			http.Error(w, "Invalid upscale settings.", http.StatusBadRequest)
-			return
-		}
-		settings[field] = value
-	}
-	preScale, err := strconv.ParseFloat(query.Get("preScale"), 64)
-	if query.Get("extension") != ".png" || err != nil || preScale <= 0 || preScale > 1 || !query.Has("model") ||
-		u.engine == "seedvr2" && !slices.Contains(seedVR2Weights, query.Get("model")) {
-		http.Error(w, "Invalid upscale settings.", http.StatusBadRequest)
+	file, _, err := r.FormFile("source")
+	if err != nil {
+		problem(w, http.StatusBadRequest, "expected PNG, JPEG or WebP")
 		return
 	}
-	source, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<20))
-	config, format, decodeErr := image.DecodeConfig(bytes.NewReader(source))
-	if err != nil || decodeErr != nil || format != "png" {
-		http.Error(w, "The upscale source is not a PNG.", http.StatusBadRequest)
+	defer file.Close()
+	source, _, err := image.DecodeConfig(file)
+	if err != nil {
+		problem(w, http.StatusBadRequest, "expected PNG, JPEG or WebP")
+		return
+	}
+	var width, height int
+	if _, err := fmt.Sscanf(r.FormValue("size"), "%dx%d", &width, &height); err != nil || width <= 0 || height <= 0 {
+		problem(w, http.StatusBadRequest, "expected WIDTHxHEIGHT within the pixel limit")
+		return
+	}
+	if 2*abs(width*source.Height-height*source.Width) > source.Width+source.Height {
+		problem(w, http.StatusBadRequest, "the target must keep the source's aspect ratio")
+		return
+	}
+	if width > 4*source.Width || height > 4*source.Height {
+		problem(w, http.StatusBadRequest, "the target exceeds four times the source")
 		return
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if _, ok := u.results[id]; ok {
-		w.WriteHeader(http.StatusAccepted)
+	for _, job := range u.jobs {
+		if status := job.status(); status != "completed" && status != "cancelled" {
+			respond(w, http.StatusTooManyRequests, map[string]any{"error": map[string]string{
+				"message": "the restoration model is busy", "type": "server_overloaded"}})
+			return
+		}
+	}
+	u.next++
+	job := &upscale{id: fmt.Sprintf("upscale_%d", u.next), width: width, height: height}
+	u.jobs[job.id] = job
+	respond(w, http.StatusAccepted, job.json())
+}
+
+func (u *upscaleJobs) find(w http.ResponseWriter, r *http.Request) *upscale {
+	job := u.jobs[r.PathValue("id")]
+	if job == nil {
+		problem(w, http.StatusNotFound, "no such upscale")
+	}
+	return job
+}
+
+func (u *upscaleJobs) status(w http.ResponseWriter, r *http.Request) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if job := u.find(w, r); job != nil {
+		job.polls++
+		respond(w, http.StatusOK, job.json())
+	}
+}
+
+func (u *upscaleJobs) content(w http.ResponseWriter, r *http.Request) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	job := u.find(w, r)
+	if job == nil {
 		return
 	}
-	width, height := settings["maxResolution"], settings["resolution"]
-	if config.Width < config.Height {
-		width, height = height, width
+	if job.status() != "completed" {
+		problem(w, http.StatusConflict, "the upscale has no completed content")
+		return
 	}
 	var result bytes.Buffer
-	if err := pngcodec.Encode(&result, image.NewGray(image.Rect(0, 0, width, height))); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if err := pngcodec.Encode(&result, image.NewGray(image.Rect(0, 0, job.width, job.height))); err != nil {
+		problem(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	u.results[id] = result.Bytes()
-	w.WriteHeader(http.StatusAccepted)
+	w.Header().Set("Content-Type", "image/png")
+	_, _ = w.Write(result.Bytes())
 }
 
-func (u *upscales) status(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
+// remove cancels a running job or discards a finished one.
+func (u *upscaleJobs) remove(w http.ResponseWriter, r *http.Request) {
 	u.mu.Lock()
-	result, ok := u.results[id]
-	u.mu.Unlock()
-	switch {
-	case !ok:
-		http.NotFound(w, r)
-	case r.URL.Query().Get("result") != "":
-		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write(result)
-	default:
-		respond(w, http.StatusOK, map[string]string{"status": "done"})
+	defer u.mu.Unlock()
+	job := u.find(w, r)
+	if job == nil {
+		return
 	}
+	if status := job.status(); status == "completed" || status == "cancelled" {
+		delete(u.jobs, job.id)
+		respond(w, http.StatusOK, map[string]any{"id": job.id, "object": "upscale", "deleted": true})
+		return
+	}
+	job.cancelled = true
+	respond(w, http.StatusAccepted, job.json())
 }
 
-// stop discards a finished job; the fixture has no running ones to cancel.
-func (u *upscales) stop(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Query().Get("discard") != "" {
-		u.mu.Lock()
-		delete(u.results, r.PathValue("id"))
-		u.mu.Unlock()
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
+func abs(v int) int { return max(v, -v) }

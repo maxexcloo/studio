@@ -3,106 +3,86 @@ package radiance
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"errors"
 	"io"
+	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"net/url"
-	"strings"
+	"time"
 )
 
-// Upscaler is Studio's upscale sidecar beside Radiance, reached through Radiance's address: one
-// engine per path prefix, such as /seedvr2/studio/worker/upscale, each taking one job at a time.
-type Upscaler struct {
-	client *Client
-	token  string
+// Restoration is what a restoration model's card says /v1/upscales takes; only such a model's
+// card carries it.
+type Restoration struct {
+	Scales          []int `json:"scales"`
+	MaxOutputPixels int   `json:"max_output_pixels"`
 }
 
-func (c *Client) Upscaler(token string) *Upscaler { return &Upscaler{c, token} }
-
-// UpscaleInventory is what an engine has installed: SeedVR2 lists its weights, others say ready.
-type UpscaleInventory struct {
-	Engine  string   `json:"engine"`
-	Ready   bool     `json:"ready"`
-	Weights []string `json:"weights"`
+// Upscale is a /v1/upscales job: queued, in_progress, cancelling, completed, failed or cancelled.
+type Upscale struct {
+	ID       string `json:"id"`
+	Status   string `json:"status"`
+	Progress int    `json:"progress"`
+	Error    string `json:"error"`
 }
 
-type UpscaleStatus struct {
-	Status string `json:"status"`
-	Error  string `json:"error"`
-}
-
-func (u *Upscaler) do(ctx context.Context, method, engine, path string, query url.Values, body []byte) (*http.Response, error) {
-	target := u.client.url + "/" + url.PathEscape(engine) + "/studio/worker/upscale" + path
-	if len(query) > 0 {
-		target += "?" + query.Encode()
-	}
-	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("X-Studio-Worker-Token", u.token)
-	res, err := u.client.http.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		defer res.Body.Close()
-		// The sidecar answers errors in plain text.
-		text, _ := io.ReadAll(io.LimitReader(res.Body, 4<<10))
-		return nil, &HTTPError{Status: res.StatusCode, Message: strings.TrimSpace(string(text))}
-	}
-	return res, nil
-}
-
-func (u *Upscaler) Inventory(ctx context.Context, engine string) (UpscaleInventory, error) {
-	var inventory UpscaleInventory
-	res, err := u.do(ctx, http.MethodGet, engine, "", nil, nil)
-	if err != nil {
-		return inventory, err
-	}
-	defer res.Body.Close()
-	err = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&inventory)
-	return inventory, err
-}
-
-// Start sends a PNG source and its settings; the sidecar answers 409 while it runs another job.
-func (u *Upscaler) Start(ctx context.Context, engine, id string, settings url.Values, png []byte) error {
-	res, err := u.do(ctx, http.MethodPut, engine, "/"+id, settings, png)
+// StartUpscale queues a PNG's upscale to size (WIDTHxHEIGHT, at the source's aspect ratio). The
+// model runs one at a time, so Radiance refuses another with 429 while one runs.
+func (c *Client) StartUpscale(ctx context.Context, model string, png []byte, size string) (Upscale, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	header := textproto.MIMEHeader{}
+	header.Set("Content-Disposition", multipart.FileContentDisposition("source", "source.png"))
+	header.Set("Content-Type", "image/png")
+	part, err := form.CreatePart(header)
 	if err == nil {
-		res.Body.Close()
+		_, err = part.Write(png)
 	}
-	return err
-}
-
-func (u *Upscaler) Status(ctx context.Context, engine, id string) (UpscaleStatus, error) {
-	var status UpscaleStatus
-	res, err := u.do(ctx, http.MethodGet, engine, "/"+id, nil, nil)
-	if err != nil {
-		return status, err
+	for _, field := range [][2]string{{"model", model}, {"size", size}} {
+		if err == nil {
+			err = form.WriteField(field[0], field[1])
+		}
 	}
-	defer res.Body.Close()
-	err = json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&status)
-	return status, err
-}
-
-// Result reads a finished job's PNG.
-func (u *Upscaler) Result(ctx context.Context, engine, id string) (io.ReadCloser, error) {
-	res, err := u.do(ctx, http.MethodGet, engine, "/"+id, url.Values{"result": {"1"}}, nil)
-	if err != nil {
-		return nil, err
-	}
-	return res.Body, nil
-}
-
-// Stop cancels a running job, or with discard deletes a finished one's files.
-func (u *Upscaler) Stop(ctx context.Context, engine, id string, discard bool) error {
-	var query url.Values
-	if discard {
-		query = url.Values{"discard": {"1"}}
-	}
-	res, err := u.do(ctx, http.MethodDelete, engine, "/"+id, query, nil)
 	if err == nil {
-		res.Body.Close()
+		err = form.Close()
 	}
-	return err
+	var u Upscale
+	if err != nil {
+		return u, err
+	}
+	response, err := c.send(ctx, http.MethodPost, "/v1/upscales", form.FormDataContentType(), body.Bytes())
+	return u, decodeBody(response, err, &u)
 }
+
+func (c *Client) Upscale(ctx context.Context, id string) (Upscale, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	var u Upscale
+	err := c.json(ctx, http.MethodGet, upscalePath(id), nil, &u)
+	return u, err
+}
+
+// UpscaleContent reads a completed upscale's PNG.
+func (c *Client) UpscaleContent(ctx context.Context, id string) (io.ReadCloser, error) {
+	return c.request(ctx, http.MethodGet, upscalePath(id)+"/content", nil)
+}
+
+// DeleteUpscale cancels a running upscale or discards a finished one's result.
+func (c *Client) DeleteUpscale(ctx context.Context, id string) error {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	body, err := c.request(ctx, http.MethodDelete, upscalePath(id), nil)
+	var response *HTTPError
+	if errors.As(err, &response) && response.Status == http.StatusNotFound {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return body.Close()
+}
+
+func upscalePath(id string) string { return "/v1/upscales/" + url.PathEscape(id) }
