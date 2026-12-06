@@ -51,10 +51,12 @@ const badges = {
 };
 
 /** Where a finished item came from, when not a plain generation. */
-export function originBadge(item: Pick<StoreMedia, "compared" | "origin" | "parentId" | "source">) {
+export function originBadge(item: Pick<StoreMedia, "action" | "compared" | "origin" | "parentId">) {
   if (item.compared) return badges.compared;
-  if (item.source === "upload") return badges.upload;
-  if (item.source === "import") return badges.import;
-  if (item.origin === "dream" || item.origin === "chat") return badges[item.origin];
-  if (item.source === "edit" || item.source === "frame" || item.parentId) return badges.edit;
+  if (item.origin === "upload" || item.origin === "share") return badges.upload;
+  if (item.origin === "import" || item.origin === "civitai" || item.origin === "reddit")
+    return badges.import;
+  if (item.origin === "dream") return badges.dream;
+  if (item.origin === "chat" || item.origin === "mcp") return badges.chat;
+  if (item.action || item.parentId) return badges.edit;
 }

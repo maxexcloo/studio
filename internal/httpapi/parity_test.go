@@ -37,7 +37,7 @@ func TestImportURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	item := readJSON[store.Media](t, res)
-	if res.StatusCode != 201 || item.Source != "import" || item.Kind != "image" || item.Title != "gum.png" {
+	if res.StatusCode != 201 || item.Origin != "import" || item.OriginRef != "https://media.example/gum.png" || item.OriginDetail != "media.example" || item.Kind != "image" || item.Title != "gum.png" {
 		t.Fatalf("import returned %d: %+v", res.StatusCode, item)
 	}
 	raw, _ := base64.StdEncoding.DecodeString(png)
@@ -113,7 +113,7 @@ func TestGalleryParityUploadReviewAndExport(t *testing.T) {
 		t.Fatalf("file was not imported: %+v", uploaded)
 	}
 	item := *uploaded[0].Media
-	if item.Source != "upload" || item.Kind != "image" || item.Title != "fixture.png" {
+	if item.Origin != "upload" || item.Kind != "image" || item.Title != "fixture.png" {
 		t.Fatalf("unexpected import: %+v", item)
 	}
 	itemPath := fmt.Sprint("/api/media/", item.ID)
@@ -124,7 +124,7 @@ func TestGalleryParityUploadReviewAndExport(t *testing.T) {
 	}
 	c := readJSON[store.Collection](t, request(t, f, "POST", "/api/gallery/collections",
 		fmt.Sprintf(`{"name":"Fixture Collection","mediaIds":[%d]}`, item.ID), nil, 200))
-	filter := "?source=upload&review=reported&collection=" + c.ID + "&favourite=true&viewed=true"
+	filter := "?origin=upload&review=reported&collection=" + c.ID + "&favourite=true&viewed=true"
 	items := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media"+filter, "", nil, 200))
 	if len(items.Items) != 1 || items.Items[0].ID != item.ID {
 		t.Fatalf("filter missed its item: %+v", items)

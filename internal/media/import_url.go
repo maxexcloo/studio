@@ -40,7 +40,7 @@ func (f *Files) ImportURL(ctx context.Context, account int64, raw string) (store
 	if _, params, err := mime.ParseMediaType(res.Header.Get("Content-Disposition")); err == nil && params["filename"] != "" {
 		filename = params["filename"]
 	}
-	item, err := f.Receive(ctx, http.MaxBytesReader(nil, res.Body, MaxUpload), account, filename, "import")
+	item, err := f.Receive(ctx, http.MaxBytesReader(nil, res.Body, MaxUpload), account, filename, store.Origin{Kind: "import", Ref: u.String(), Detail: u.Hostname()})
 	if err != nil {
 		return store.Media{}, ImportError{422, "Studio could not import the media"}
 	}

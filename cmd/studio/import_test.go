@@ -101,7 +101,7 @@ Info:
 	}
 	base, child := items[0], items[1]
 	if child.ParentID == nil || *child.ParentID != base.ID || base.Verdict != "like" || base.Title != "Base Artwork" ||
-		base.Notes != "By the creek" || base.Source != "import" || child.Source != "upload" || base.SetID != child.SetID || base.Path != child.Path ||
+		base.Notes != "By the creek" || base.Origin != "import" || base.OriginRef == "" || child.Origin != "upload" || base.SetID != child.SetID || base.Path != child.Path ||
 		!strings.Contains(string(base.Params), `"seed":42`) {
 		t.Fatalf("unexpected import metadata: %+v %+v", base, child)
 	}
@@ -282,7 +282,7 @@ legacy: {source: %q, interval: 1h}
 	gallery := func(filter string) []store.Media {
 		t.Helper()
 		var items []store.Media
-		for _, source := range []string{"", "&source=upload"} {
+		for _, source := range []string{"", "&origin=upload"} {
 			var page struct{ Items []store.Media }
 			if err := json.Unmarshal(call("GET", "/api/media?sort=oldest"+filter+source, 200), &page); err != nil {
 				t.Fatal(err)

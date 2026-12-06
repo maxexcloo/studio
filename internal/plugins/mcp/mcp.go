@@ -133,7 +133,7 @@ func (s *service) server(admin bool, taste string) *sdk.Server {
 				if !tool.Allowed(p.account) {
 					return toolError(store.ErrForbidden.Error()), nil
 				}
-				value, err := tool.Call(queue.WithOrigin(ctx, "chat", p.client), p.account, request.Params.Arguments)
+				value, err := tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "mcp", Detail: p.client}), p.account, request.Params.Arguments)
 				if err != nil {
 					return toolError(refusal(err)), nil
 				}

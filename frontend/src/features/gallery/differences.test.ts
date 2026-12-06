@@ -119,7 +119,7 @@ const listed = (
     mime: "image/png",
     model: "kromafine-turbo",
     notes: "",
-    origin: "legacy",
+    origin: "composer",
     params: {
       loras: loras.map((lora) => ({ ...lora, enabled: true })),
       num_inference_steps: 8,
@@ -129,7 +129,6 @@ const listed = (
     prompt,
     review: "",
     setId: "legacy:job",
-    source: "generation",
     tags: [],
     title: "",
     verdict: "",
