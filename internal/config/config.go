@@ -24,6 +24,9 @@ type Config struct {
 	Legacy     *Legacy           `yaml:"legacy"`
 	Shares     *Shares           `yaml:"shares"`
 	Plugins    map[string]Plugin `yaml:"plugins"`
+
+	// AssistantModel optionally names the chat model that writes next steps and outlines results.
+	AssistantModel string `yaml:"assistant-model"`
 }
 
 // Legacy names a read-only legacy Studio data directory to sync from until cutover.
