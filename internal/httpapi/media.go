@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -48,22 +49,42 @@ func (a API) purgeMedia(w http.ResponseWriter, r *http.Request, session auth.Ses
 	}
 }
 
-func (a API) file(thumb bool) handler {
-	return func(w http.ResponseWriter, r *http.Request, session auth.Session) {
-		n, ok := id(w, r)
-		if !ok {
-			return
-		}
-		item, err := a.DB.Media(r.Context(), session.Account.ID, n)
-		if !lookup(w, err) {
-			return
-		}
-		a.serveMedia(w, r, item, thumb, false)
+func (a API) file(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	if item, ok := a.ownMedia(w, r, session); ok {
+		a.serveMedia(w, r, item, r.URL.Query().Get("size"), false)
 	}
 }
 
-func (a API) serveMedia(w http.ResponseWriter, r *http.Request, item store.Media, thumb, public bool) {
-	file, err := a.Media.Open(item, thumb)
+func (a API) thumb(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	if item, ok := a.ownMedia(w, r, session); ok {
+		a.serveMedia(w, r, item, "thumb", false)
+	}
+}
+
+func (a API) ownMedia(w http.ResponseWriter, r *http.Request, session auth.Session) (store.Media, bool) {
+	n, ok := id(w, r)
+	if !ok {
+		return store.Media{}, false
+	}
+	item, err := a.DB.Media(r.Context(), session.Account.ID, n)
+	return item, lookup(w, err)
+}
+
+// serveMedia sends an item's original, its "thumb" or its "display" copy.
+func (a API) serveMedia(w http.ResponseWriter, r *http.Request, item store.Media, size string, public bool) {
+	name, mime := filepath.Base(item.Path), item.MIME
+	var file *os.File
+	var err error
+	switch {
+	case size == "thumb":
+		file, err = a.Media.Open(item, true)
+		name, mime = name+".webp", "image/webp"
+	case size == "display" && media.HasDisplay(item):
+		file, err = a.Media.Display(r.Context(), item)
+		name, mime = name+".display.webp", "image/webp"
+	default:
+		file, err = a.Media.Open(item, false)
+	}
 	if errors.Is(err, os.ErrNotExist) {
 		problem(w, http.StatusNotFound, "Media file not found")
 		return
@@ -73,11 +94,6 @@ func (a API) serveMedia(w http.ResponseWriter, r *http.Request, item store.Media
 		return
 	}
 	defer file.Close()
-	name, mime := filepath.Base(item.Path), item.MIME
-	if thumb {
-		name += ".webp"
-		mime = "image/webp"
-	}
 	w.Header().Set("Content-Type", mime)
 	if !public {
 		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")

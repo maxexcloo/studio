@@ -123,10 +123,12 @@ func TestImageWorkflowAndTrash(t *testing.T) {
 	if string(data) != string(want[:8]) || !strings.Contains(file.Header.Get("Cache-Control"), "immutable") || file.Header.Get("Vary") != "Cookie" {
 		t.Fatalf("unexpected ranged response: %x %v", data, file.Header)
 	}
-	thumb := request(t, f, "GET", path+"/thumb", "", nil, 200)
-	thumb.Body.Close()
-	if thumb.Header.Get("Content-Type") != "image/webp" {
-		t.Fatal(thumb.Header)
+	for _, rendition := range []string{"/thumb", "/file?size=display"} {
+		response := request(t, f, "GET", path+rendition, "", nil, 200)
+		response.Body.Close()
+		if response.Header.Get("Content-Type") != "image/webp" {
+			t.Fatal(rendition, response.Header)
+		}
 	}
 	request(t, f, "DELETE", path+"/purge", "", nil, 404).Body.Close()
 	request(t, f, "DELETE", path, "", nil, 204).Body.Close()

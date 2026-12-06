@@ -30,6 +30,7 @@ type Files struct {
 	// legacy is the read-only legacy data folder, or empty.
 	legacy    string
 	thumbnail func(context.Context, string, string) error
+	display   func(context.Context, string, string) error
 	mu        sync.Mutex
 }
 
@@ -48,17 +49,21 @@ func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
 			}
 		}
 	}
-	f := &Files{db: db, hub: hub, root: root}
-	f.thumbnail = thumbnail
+	f := &Files{db: db, hub: hub, root: root, thumbnail: thumbnail, display: display}
 	return f, nil
 }
 
 func thumbnail(ctx context.Context, input, output string) error {
+	return webp(ctx, input, output, 512, 75)
+}
+
+// webp writes a WebP of input's first frame, its long edge at most edge.
+func webp(ctx context.Context, input, output string, edge, quality int) error {
 	return exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-y",
 		"-protocol_whitelist", "file", "-threads", "1", "-i", input,
 		"-map", "0:v:0", "-frames:v", "1", "-filter_threads", "1", "-vf",
-		"scale=w='min(512,iw)':h='min(512,ih)':force_original_aspect_ratio=decrease",
-		"-c:v", "libwebp", "-threads", "1", "-f", "webp", output).Run()
+		fmt.Sprintf("scale=w='min(%d,iw)':h='min(%[1]d,ih)':force_original_aspect_ratio=decrease", edge),
+		"-c:v", "libwebp", "-quality", fmt.Sprint(quality), "-threads", "1", "-f", "webp", output).Run()
 }
 
 var ErrThumbnail = errors.New("Studio could not make a thumbnail")
@@ -220,14 +225,17 @@ func (f *Files) inLegacy(path string, use func(root *os.Root, name string) error
 	return true, use(root, filepath.FromSlash(name))
 }
 
-func (f *Files) thumbPath(path string) string {
+func (f *Files) thumbPath(path string) string { return f.derivedPath(path, ".webp") }
+
+// derivedPath names a file made from an original, kept beside it in Studio's storage.
+func (f *Files) derivedPath(path, suffix string) string {
 	if name, ok := strings.CutPrefix(path, LegacyPrefix); ok {
 		if !filepath.IsLocal(name) {
 			return ""
 		}
-		return filepath.Join(f.root, "legacy", filepath.FromSlash(name)+".webp")
+		return filepath.Join(f.root, "legacy", filepath.FromSlash(name)+suffix)
 	}
-	return filepath.Join(f.root, path+".webp")
+	return filepath.Join(f.root, path+suffix)
 }
 
 func (f *Files) Open(record store.Media, thumb bool) (*os.File, error) {
@@ -273,7 +281,7 @@ func (f *Files) cleanBlob(ctx context.Context, path string) error {
 	if inUse {
 		return f.db.ClearPendingBlob(ctx, path)
 	}
-	names := []string{f.thumbPath(path)}
+	names := []string{f.thumbPath(path), f.derivedPath(path, displaySuffix)}
 	if !strings.HasPrefix(path, LegacyPrefix) {
 		names = append(names, filepath.Join(f.root, path))
 	}

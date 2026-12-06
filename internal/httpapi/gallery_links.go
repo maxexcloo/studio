@@ -135,7 +135,11 @@ func (a API) publicShare(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.PathValue("part") {
 	case "file", "thumb":
-		a.serveMedia(w, r, item, r.PathValue("part") == "thumb", true)
+		size := ""
+		if r.PathValue("part") == "thumb" {
+			size = "thumb"
+		}
+		a.serveMedia(w, r, item, size, true)
 	case "":
 		base := "/api/shares/" + token
 		send(w, http.StatusOK, map[string]any{
