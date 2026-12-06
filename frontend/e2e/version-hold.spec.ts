@@ -28,9 +28,9 @@ test("Like and Dislike wait while a new version of the item is made @shared", as
   await page.keyboard.press("f");
   await expect(like).toHaveAttribute("aria-pressed", "false");
 
-  // Once the version is no longer queued, the next queue change rereads the list.
+  // Once the version is no longer queued, the queue's list no longer holds it.
   held = false;
-  await generate(request, { prompt: unique("A windmill elsewhere") });
+  await page.reload();
   await expect(like).toBeEnabled();
   await like.click();
   await expect(like).toHaveAttribute("aria-pressed", "true");
