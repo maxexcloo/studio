@@ -173,15 +173,20 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 			parts = []string{"```json\n" + `{"title":"Synthetic Landscape","caption":"A small synthetic landscape with a bright foreground.","tags":["Landscape","synthetic","bright foreground"]}` + "\n```"}
 		}
 	}
+	// "fixture:tool" calls search; "fixture:tool <name> <arguments>" calls the named tool.
+	name, arguments := "search", `{"query":"fixture"}`
+	if rest, ok := strings.CutPrefix(content, "fixture:tool "); ok {
+		name, arguments, _ = strings.Cut(rest, " ")
+	}
 	tool := false
-	if last.Role == "user" && content == "fixture:tool" {
+	if last.Role == "user" && strings.HasPrefix(content, "fixture:tool") {
 		for _, definition := range input.Tools {
-			tool = tool || definition.Function.Name == "search"
+			tool = tool || definition.Function.Name == name
 		}
 	}
 	call := map[string]any{
 		"id": "call_fixture", "type": "function",
-		"function": map[string]string{"name": "search", "arguments": `{"query":"fixture"}`},
+		"function": map[string]string{"name": name, "arguments": arguments},
 	}
 	finish := "stop"
 	if tool {
