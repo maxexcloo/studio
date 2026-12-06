@@ -42,6 +42,8 @@ type service struct {
 	// batching holds the accounts whose proposal batch is running, so Suggest Now and the worker
 	// never run one at once.
 	batching sync.Map
+	// screened holds the ready comparisons screen has measured, so each is measured once.
+	screened sync.Map
 }
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
@@ -80,7 +82,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Tools:      s.tools(),
 		Migrations: migrations, Events: []string{"state", "card", "quota", "project", "proposal"}, Tasks: tasks,
 		Observe: map[string]func(int64, any){"job.done": s.jobFinished, "job.failed": s.jobFinished, "job.cancelled": s.jobFinished,
-			"media.marked": s.observeMark, "settings.work": func(account int64, _ any) { s.signal(account) }},
+			"media.marked": s.observeMark, "media.embedded": func(account int64, _ any) { s.signal(account) }, "settings.work": func(account int64, _ any) { s.signal(account) }},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/state", Handler: s.access(s.state)},
 			{Method: "GET", Path: "/count", Handler: s.access(s.cardCounts)},

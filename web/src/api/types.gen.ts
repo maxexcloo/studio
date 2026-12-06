@@ -2291,6 +2291,7 @@ export interface StudioEventMap {
   "mcp.token.changed": McpToken | { "id": string; };
   "media.created": StoreMedia;
   "media.deleted": StoreMedia;
+  "media.embedded": { "ids": Array<number> | null; };
   "media.marked": StoreMedia;
   "media.purged": { "id": number; };
   "media.restored": StoreMedia;
