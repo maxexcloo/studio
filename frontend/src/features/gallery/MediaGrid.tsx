@@ -60,7 +60,7 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
   entries: T[];
   /** What the entries answer: new results lay out afresh. */
   results: string;
-  /** The first entry of the earliest page, which changes when pages load above. */
+  /** After a date jump, the first entry, which changes as newer pages load above. */
   leading?: string;
   measureWindow?: RefObject<(() => void) | null>;
   /** The tile the viewer closed on, to reveal and focus once. */

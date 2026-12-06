@@ -255,7 +255,7 @@ export function GalleryList({
           <MediaGrid
             entries={entries}
             results={listing.scope}
-            leading={entries[0]?.key}
+            leading={newer ? entries[0]?.key : undefined}
             focusKey={focusKey}
             timeline={listing.byDay ? timeline.days : undefined}
             onDate={jumpTo}
