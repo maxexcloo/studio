@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
@@ -32,11 +33,13 @@ const specificChanges = `First pick out what is particular to this subject and s
 // maxSuggestions caps the ideas and steps a reply offers.
 const maxSuggestions = 10
 
-// nextStepsCount caps each next-steps menu near the three the viewer shows, and nextStepsTokens
-// caps its reply with room to spare: four short ideas in JSON take about 350 tokens.
+// nextStepsCount caps each next-steps menu near the three the viewer shows, nextStepsTokens caps
+// its reply with room to spare (four short ideas in JSON take about 350 tokens), and
+// nextStepsBudget bounds writing them in the background.
 const (
 	nextStepsCount  = 4
 	nextStepsTokens = 1500
+	nextStepsBudget = 2 * time.Minute
 )
 
 var assistantInstructions = map[string]string{
@@ -136,7 +139,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		}
 	}
 	if input.Action == "next-steps" {
-		return s.nextSteps(ctx, a, input, true)
+		return s.nextSteps(ctx, a, input)
 	}
 	text := input.Prompt
 	if input.Action == "ask-change" {
@@ -275,22 +278,26 @@ func (s *service) write(ctx context.Context, model, instruction, text string) (s
 	return radiance.WithoutThinking(reply.Content), err
 }
 
-// assistWith writes with the assistant model, or the Radiance model it chooses while that is out,
-// preferring the person's model.
-func (s *service) assistWith(ctx context.Context, a store.Account, preferred, instruction, text string) (string, error) {
-	reply, ok, err := s.Assistant.AskCloud(ctx, written(instruction, text))
-	if err != nil || ok {
-		return strings.TrimSpace(reply), err
-	}
+// localModel is the Radiance model that writes while the cloud assistant model is out, preferring
+// the person's: a resident chat model, or assistant-fallback-model when no request is running
+// that loading it could hold up.
+func (s *service) localModel(ctx context.Context, a store.Account, preferred string) (string, error) {
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return "", err
 	}
+	if model, ok := s.Assistant.Local(models, preferred, false); ok {
+		return model, nil
+	}
 	model, ok := s.Assistant.Local(models, preferred, true)
 	if !ok {
-		return "", errNotLoaded
+		return "", errUnavailable
 	}
-	return s.write(ctx, model, instruction, text)
+	fleet, err := s.Radiance.FleetLoad(ctx)
+	if err != nil || slices.ContainsFunc(fleet, func(m radiance.FleetModel) bool { return !m.Adapter && m.InFlight > 0 }) {
+		return "", errUnavailable
+	}
+	return model, nil
 }
 
 func written(instruction, text string) []radiance.ChatMessage {
@@ -426,26 +433,37 @@ Current settings, as data: `+string(current), input.Change)
 	return draft, nil
 }
 
-// nextSteps suggests changes to a visible gallery item and, for an image without a mode, what
-// animating it could show. It keeps the latest for the viewer's menus, returned unless fresh.
-func (s *service) nextSteps(ctx context.Context, a store.Account, input assistantInput, fresh bool) (assistantDraft, error) {
+// nextStepsItem is the visible gallery item next-steps suggests changes to, and the key its
+// suggestions are kept under.
+func (s *service) nextStepsItem(ctx context.Context, a store.Account, input assistantInput) (store.Media, savedKey, error) {
 	if input.MediaID < 1 || input.Mode != "" && input.Mode != actionEdit && input.Mode != actionRecreate {
-		return assistantDraft{}, plugin.ErrToolArguments
+		return store.Media{}, savedKey{}, plugin.ErrToolArguments
 	}
 	item, err := s.Store.Media(ctx, a.ID, input.MediaID)
 	if err != nil {
-		return assistantDraft{}, err
+		return store.Media{}, savedKey{}, err
 	}
 	if item.DeletedAt != nil || item.Hidden || item.Kind != "image" && item.Kind != "video" {
-		return assistantDraft{}, sql.ErrNoRows
+		return store.Media{}, savedKey{}, sql.ErrNoRows
 	}
 	if item.Kind == "video" && input.Mode != "" {
-		return assistantDraft{}, plugin.ErrToolArguments
+		return store.Media{}, savedKey{}, plugin.ErrToolArguments
 	}
-	key := savedKey{account: a.ID, media: item.ID, mode: input.Mode}
-	if draft, ok := s.saved.get(key); ok && !fresh {
-		return draft, nil
+	return item, savedKey{account: a.ID, media: item.ID, mode: input.Mode}, nil
+}
+
+// nextSteps writes fresh next steps for a gallery item.
+func (s *service) nextSteps(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
+	item, key, err := s.nextStepsItem(ctx, a, input)
+	if err != nil {
+		return assistantDraft{}, err
 	}
+	return s.writeNextSteps(ctx, a, item, key, input.Model)
+}
+
+// writeNextSteps suggests changes to an item and, for an image without a mode, what animating it
+// could show, and keeps them for the viewer's menus.
+func (s *service) writeNextSteps(ctx context.Context, a store.Account, item store.Media, key savedKey, model string) (assistantDraft, error) {
 	steering, err := s.taste(ctx, a.ID, "suggestions")
 	if err != nil {
 		return assistantDraft{}, err
@@ -455,17 +473,19 @@ func (s *service) nextSteps(ctx context.Context, a store.Account, input assistan
 	if text == "" {
 		text = "(none recorded: work from what it shows)"
 	}
-	// Each menu's ideas are their own short call, so an image's steps and motion ideas run at once.
+	// Each menu's ideas are their own short call, so an image's steps and motion ideas run at once,
+	// on one Radiance model when the cloud can't write them.
 	ctx = radiance.WithMaxTokens(ctx, nextStepsTokens)
+	local := sync.OnceValues(func() (string, error) { return s.localModel(ctx, a, model) })
 	var draft assistantDraft
 	var motionErr error
 	var wg sync.WaitGroup
-	if item.Kind == "image" && input.Mode == "" {
+	if item.Kind == "image" && key.mode == "" {
 		wg.Go(func() {
-			draft.Motion, motionErr = s.suggestNext(ctx, a, input.Model, nextStepsInstruction(item, input.Mode, true)+steering, text, true)
+			draft.Motion, motionErr = s.suggestNext(ctx, local, nextStepsInstruction(item, key.mode, true)+steering, text, true)
 		})
 	}
-	draft.Steps, err = s.suggestNext(ctx, a, input.Model, nextStepsInstruction(item, input.Mode, false)+steering, text, false)
+	draft.Steps, err = s.suggestNext(ctx, local, nextStepsInstruction(item, key.mode, false)+steering, text, false)
 	wg.Wait()
 	if err = cmp.Or(err, motionErr); err != nil {
 		return assistantDraft{}, err
@@ -477,12 +497,32 @@ func (s *service) nextSteps(ctx context.Context, a store.Account, input assistan
 	return draft, nil
 }
 
-// suggestNext asks the assistant model for one menu's next steps: motion ideas or changes.
-func (s *service) suggestNext(ctx context.Context, a store.Account, model, instruction, text string, motion bool) ([]nextStep, error) {
-	reply, err := s.assistWith(ctx, a, model, instruction, text)
+// suggestNext asks the assistant model for one menu's next steps: motion ideas or changes. While
+// the cloud model is out, or once when its reply is unusable, local's Radiance model writes them.
+func (s *service) suggestNext(ctx context.Context, local func() (string, error), instruction, text string, motion bool) ([]nextStep, error) {
+	reply, ok, err := s.Assistant.AskCloud(ctx, written(instruction, text))
 	if err != nil {
 		return nil, err
 	}
+	if ok {
+		list, err := menuSteps(reply, motion)
+		if err == nil && len(list) > 0 {
+			return list, nil
+		}
+		slog.Warn("The cloud assistant model's next steps were unusable; a Radiance chat model writes them", "model", s.Assistant.Model)
+	}
+	model, err := local()
+	if err != nil {
+		return nil, err
+	}
+	if reply, err = s.write(ctx, model, instruction, text); err != nil {
+		return nil, err
+	}
+	return menuSteps(reply, motion)
+}
+
+// menuSteps reads one menu's next steps from a reply.
+func menuSteps(reply string, motion bool) ([]nextStep, error) {
 	var parsed struct {
 		Steps  []nextStep
 		Motion []motionIdea
@@ -497,8 +537,9 @@ func (s *service) suggestNext(ctx context.Context, a store.Account, model, instr
 	return list[:min(nextStepsCount, len(list))], nil
 }
 
-// savedNextSteps answers the viewer's menus for an item with the saved next steps, writing them
-// first when there are none, so the viewer can ask ahead as it opens the item.
+// savedNextSteps answers the viewer's menus for an item with its saved next steps. Without them it
+// starts writing them and answers 202 at once, and a "next-steps" event brings them, so the viewer
+// can ask ahead as it opens the item without waiting on the model.
 func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store.Account) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -509,10 +550,56 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 		respond(w, store.ErrForbidden)
 		return
 	}
-	draft, err := s.nextSteps(r.Context(), a, assistantInput{Action: "next-steps", MediaID: id, Mode: changeAction(r.URL.Query().Get("mode"))}, false)
-	if respond(w, err) {
-		plugin.JSON(w, 200, draft)
+	item, key, err := s.nextStepsItem(r.Context(), a, assistantInput{MediaID: id, Mode: changeAction(r.URL.Query().Get("mode"))})
+	if !respond(w, err) {
+		return
 	}
+	if draft, ok := s.saved.get(key); ok {
+		plugin.JSON(w, 200, draft)
+		return
+	}
+	if s.Assistant.CloudOut() {
+		if _, err := s.localModel(r.Context(), a, ""); !respond(w, err) {
+			return
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopping || s.Context.Err() != nil {
+		plugin.Problem(w, 503, "Studio is stopping")
+		return
+	}
+	if s.saved.start(key) {
+		s.wg.Go(func() { s.backgroundNextSteps(a, item, key) })
+	}
+	plugin.JSON(w, 202, map[string]string{"status": "writing"})
+}
+
+// nextStepsWritten is an item's next steps for a mode, or why Studio could not write them.
+type nextStepsWritten struct {
+	MediaID int64        `json:"mediaId"`
+	Mode    changeAction `json:"mode"`
+	Steps   []nextStep   `json:"steps,omitempty"`
+	Motion  []nextStep   `json:"motion,omitempty"`
+	Error   string       `json:"error,omitempty"`
+}
+
+// backgroundNextSteps writes an item's next steps apart from the request that asked for them, and
+// tells the account's viewers.
+func (s *service) backgroundNextSteps(a store.Account, item store.Media, key savedKey) {
+	ctx, cancel := context.WithTimeout(s.Context, nextStepsBudget)
+	defer cancel()
+	draft, err := s.writeNextSteps(ctx, a, item, key, "")
+	s.saved.finish(key)
+	event := nextStepsWritten{MediaID: item.ID, Mode: key.mode, Steps: draft.Steps, Motion: draft.Motion}
+	switch {
+	case errors.Is(err, errUnavailable):
+		event.Error = err.Error()
+	case err != nil:
+		slog.Warn("Studio could not write next steps", "media", item.ID, "error", err)
+		event.Error = "Studio could not write these suggestions"
+	}
+	s.Publish(a.ID, "next-steps", event)
 }
 
 func nextStepsInstruction(item store.Media, mode changeAction, motion bool) string {
@@ -605,10 +692,12 @@ func (s *service) style(ctx context.Context, a store.Account, kind, id string) (
 	return library.FindStyle(ctx, db, a, kind, id)
 }
 
-// savedSteps keeps each account's latest next steps per item and mode for a day.
+// savedSteps keeps each account's latest next steps per item and mode for a day, and which are
+// being written.
 type savedSteps struct {
-	mu    sync.Mutex
-	items map[savedKey]saved
+	mu      sync.Mutex
+	items   map[savedKey]saved
+	writing map[savedKey]bool
 }
 
 type savedKey struct {
@@ -634,4 +723,21 @@ func (c *savedSteps) put(key savedKey, draft assistantDraft) {
 	now := time.Now()
 	maps.DeleteFunc(c.items, func(_ savedKey, entry saved) bool { return now.After(entry.until) })
 	c.items[key] = saved{draft: draft, until: now.Add(24 * time.Hour)}
+}
+
+// start reports whether key's next steps were not being written, and marks them so.
+func (c *savedSteps) start(key savedKey) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.writing[key] {
+		return false
+	}
+	c.writing[key] = true
+	return true
+}
+
+func (c *savedSteps) finish(key savedKey) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.writing, key)
 }

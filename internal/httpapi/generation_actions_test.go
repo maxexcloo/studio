@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -342,7 +343,12 @@ func TestNextStepsUseAResidentChatModelAndAreSaved(t *testing.T) {
 	item := generated(t, f, `fixture:reply {"steps":[{"label":"Add Rain","request":"Add light rain."}]}`)
 	saved := fmt.Sprintf("/api/plugins/chat/next-steps/%d?mode=recreate", item.ID)
 
-	first := readJSON[struct{ Steps []struct{ Label string } }](t, request(t, f, "GET", saved, "", nil, 200))
+	events := stream(t, f, "")
+	request(t, f, "GET", saved, "", nil, 202).Body.Close()
+	var first struct{ Steps []struct{ Label string } }
+	if err := json.Unmarshal(eventOf(t, events, "chat.next-steps").data, &first); err != nil {
+		t.Fatal(err)
+	}
 	again := readJSON[struct{ Steps []struct{ Label string } }](t, request(t, f, "GET", saved, "", nil, 200))
 	if models := calls(); len(first.Steps) != 1 || !slices.Equal(models, []string{radiancefake.ChatModel}) || !reflect.DeepEqual(first, again) {
 		t.Fatalf("next steps %+v then %+v asked %v, want the resident model once", first, again, models)
@@ -357,15 +363,37 @@ func TestNextStepsUseAResidentChatModelAndAreSaved(t *testing.T) {
 	}
 }
 
-// cloudNextSteps is a Studio whose assistant model is answered by gateway, and Radiance's chat
-// models; ask asks for an image's next steps in a mode and returns its edit and motion labels.
-func cloudNextSteps(t *testing.T, gateway http.HandlerFunc) (ask func(mode string, status int) (steps, motion []string), local func() []string) {
+// cloudSteps is a Studio whose assistant model is answered by a gateway, and Radiance's chat
+// models. ask asks for an image's next steps in a mode and returns its edit and motion labels,
+// local lists the models Radiance was asked to chat with, and busy has Radiance report no resident
+// chat model and a request running.
+type cloudSteps struct {
+	f     fixture
+	item  store.Media
+	ask   func(mode string, status int) (steps, motion []string)
+	local func() []string
+	busy  func()
+}
+
+func cloudNextSteps(t *testing.T, gateway http.HandlerFunc) cloudSteps {
 	t.Helper()
 	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
 	fake := radiancefake.New()
 	var mu sync.Mutex
 	var asked []string
+	busy := false
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		running := busy
+		mu.Unlock()
+		switch {
+		case running && r.URL.Path == "/v1/models":
+			fmt.Fprintf(w, `{"data":[{"id":%q,"state":"parked","capabilities":{"chat":true}}]}`, radiancefake.ChatModel)
+			return
+		case running && r.URL.Path == "/admin/fleet":
+			fmt.Fprintf(w, `{"models":[{"id":%q,"state":"resident","in_flight":1,"waiting":0}]}`, radiancefake.ImageModel)
+			return
+		}
 		if r.URL.Path == "/v1/chat/completions" {
 			var body struct{ Model string }
 			data, _ := io.ReadAll(r.Body)
@@ -395,16 +423,21 @@ func cloudNextSteps(t *testing.T, gateway http.HandlerFunc) (ask func(mode strin
 		}
 		return out
 	}
-	ask = func(mode string, status int) ([]string, []string) {
+	ask := func(mode string, status int) ([]string, []string) {
 		body := fmt.Sprintf(`{"action":"next-steps","model":%q,"mediaId":%d,"mode":%q}`, radiancefake.ChatModel, item.ID, mode)
 		draft := readJSON[struct{ Steps, Motion []struct{ Label string } }](t, request(t, f, "POST", "/api/plugins/chat/assistant", body, nil, status))
 		return labels(draft.Steps), labels(draft.Motion)
 	}
-	return ask, func() []string {
+	local := func() []string {
 		mu.Lock()
 		defer mu.Unlock()
 		return slices.Clone(asked)
 	}
+	return cloudSteps{f, item, ask, local, func() {
+		mu.Lock()
+		busy = true
+		mu.Unlock()
+	}}
 }
 
 // Next steps ask a cloud assistant model for a few short ideas per menu, one menu per call, surface
@@ -419,7 +452,7 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 	}
 	var calls []asked
 	statuses := []int{200, 200, 200, 400, 503}
-	ask, local := cloudNextSteps(t, func(w http.ResponseWriter, r *http.Request) {
+	c := cloudNextSteps(t, func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Model     string
 			MaxTokens int    `json:"max_tokens"`
@@ -450,6 +483,7 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 		reply, _ := json.Marshal("<think>Four {ideas}.</think>```json\n{\"" + menu + "\":[" + strings.Join(ideas, ",") + "]}\n```")
 		fmt.Fprintf(w, `{"choices":[{"message":{"content":%s}}]}`, reply)
 	})
+	ask, local := c.ask, c.local
 	four := []string{"Idea 0", "Idea 1", "Idea 2", "Idea 3"}
 	if steps, motion := ask("edit", 200); !slices.Equal(steps, four) || motion != nil {
 		t.Fatalf("edit next steps %v, motion %v, want four steps", steps, motion)
@@ -489,9 +523,69 @@ func TestNextStepsFallBackWhenTheCloudModelIsSlow(t *testing.T) {
 	radiance.CloudWait = 50 * time.Millisecond
 	t.Cleanup(func() { radiance.CloudWait = wait })
 	release := make(chan struct{})
-	ask, local := cloudNextSteps(t, func(http.ResponseWriter, *http.Request) { <-release })
+	c := cloudNextSteps(t, func(http.ResponseWriter, *http.Request) { <-release })
 	t.Cleanup(func() { close(release) })
-	if steps, _ := ask("edit", 200); !slices.Equal(steps, []string{"Add Fog"}) || !slices.Equal(local(), []string{radiancefake.ChatModel}) {
-		t.Fatalf("next steps %v from Radiance %v, want the resident model's", steps, local())
+	if steps, _ := c.ask("edit", 200); !slices.Equal(steps, []string{"Add Fog"}) || !slices.Equal(c.local(), []string{radiancefake.ChatModel}) {
+		t.Fatalf("next steps %v from Radiance %v, want the resident model's", steps, c.local())
+	}
+}
+
+// The viewer's next steps are written once in the background, past the request that asked for
+// them, so a slow cloud model answers rather than Radiance; a reply with reasoning and a fence
+// still reads.
+func TestNextStepsAreWrittenInTheBackground(t *testing.T) {
+	fakeFFmpeg(t)
+	release := make(chan struct{})
+	var asked atomic.Int32
+	c := cloudNextSteps(t, func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		<-release
+		reply, _ := json.Marshal("<think>Maybe {\"steps\": []}?</think>\n```json\n{\"steps\":[{\"label\":\"Add Snow\",\"request\":\"Add falling snow.\"}]}\n```")
+		fmt.Fprintf(w, `{"choices":[{"message":{"content":%s}}]}`, reply)
+	})
+	saved := fmt.Sprintf("/api/plugins/chat/next-steps/%d?mode=edit", c.item.ID)
+	events := stream(t, c.f, "")
+	for range 2 {
+		if pending := readJSON[struct{ Status string }](t, request(t, c.f, "GET", saved, "", nil, 202)); pending.Status != "writing" {
+			t.Fatalf("pending next steps: %+v", pending)
+		}
+	}
+	close(release)
+	var written struct {
+		MediaID int64
+		Mode    string
+		Steps   []struct{ Label string }
+		Error   string
+	}
+	if err := json.Unmarshal(eventOf(t, events, "chat.next-steps").data, &written); err != nil {
+		t.Fatal(err)
+	}
+	if written.MediaID != c.item.ID || written.Mode != "edit" || len(written.Steps) != 1 || written.Steps[0].Label != "Add Snow" || written.Error != "" {
+		t.Fatalf("next steps event: %+v", written)
+	}
+	if again := readJSON[struct{ Steps []struct{ Label string } }](t, request(t, c.f, "GET", saved, "", nil, 200)); !reflect.DeepEqual(again.Steps, written.Steps) {
+		t.Fatalf("saved next steps %+v, want the event's", again)
+	}
+	if n := asked.Load(); n != 1 || len(c.local()) != 0 {
+		t.Fatalf("asked the gateway %d times and Radiance %v, want the gateway once", n, c.local())
+	}
+}
+
+// When the cloud model is out and Radiance has no chat model open and other work running, next
+// steps aren't available yet rather than failing or holding that work up.
+func TestNextStepsAreNotAvailableWhileNothingCanWriteThem(t *testing.T) {
+	fakeFFmpeg(t)
+	c := cloudNextSteps(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) })
+	c.busy()
+	saved := fmt.Sprintf("/api/plugins/chat/next-steps/%d?mode=edit", c.item.ID)
+	events := stream(t, c.f, "")
+	request(t, c.f, "GET", saved, "", nil, 202).Body.Close()
+	var written struct{ Error string }
+	if err := json.Unmarshal(eventOf(t, events, "chat.next-steps").data, &written); err != nil {
+		t.Fatal(err)
+	}
+	problem := readJSON[struct{ Error string }](t, request(t, c.f, "GET", saved, "", nil, 503))
+	if !strings.HasPrefix(written.Error, "not available yet") || problem.Error != written.Error || len(c.local()) != 0 {
+		t.Fatalf("next steps event %+v then %+v after asking Radiance %v, want not available yet", written, problem, c.local())
 	}
 }
