@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { cloudQueries } from "studio-web/cloud";
 import type { CloudCreditAmount } from "studio-web/types";
 
+import { compareNames } from "../../ui/DataTable";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 
 const formatAmount = (currency: string, amount: number) =>
@@ -49,7 +50,7 @@ export function CloudCredits() {
       description: undefined,
       value: undefined,
     })),
-  ].sort((left, right) => left.label.localeCompare(right.label));
+  ].sort((left, right) => compareNames(left.label, right.label));
   if (!rows.length) return null;
   return (
     <SettingGroup title="Cloud Credits">

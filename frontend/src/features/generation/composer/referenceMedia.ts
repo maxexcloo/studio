@@ -4,6 +4,8 @@ import { roleLabels } from "./slots";
 
 export const mediaThumb = (id: number) => `/api/media/${id}/thumb`;
 export const mediaFile = (id: number) => `/api/media/${id}/file`;
+/** An image's display-sized copy, for screens; downloads, shares and edits use the file. */
+export const mediaDisplay = (id: number) => `/api/media/${id}/file?size=display`;
 
 /** "Reference 2" or "Start Frame", by the reference's role and place among that role's. */
 export function referenceName(reference: Reference, references: Reference[]) {

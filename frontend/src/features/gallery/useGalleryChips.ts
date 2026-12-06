@@ -3,9 +3,9 @@ import { queries } from "studio-web";
 
 import { formatDate } from "../../ui/dates";
 import { useAccount } from "../auth/AccountGate";
+import type { FilterChip } from "./FilterChips";
 import { useFilterChips } from "./FilterPanel";
 import { useFacets } from "./galleryData";
-import type { FilterChip } from "./GalleryFilters";
 import { type Strictness, emptyFilters } from "./galleryState";
 import { itemTitle } from "./itemLabels";
 import { similarChipLabels, similarStrictnessOptions } from "./similarStrictness";

@@ -7,6 +7,7 @@ import { useRemembered } from "./features/auth/useRemembered";
 import { GalleryPage } from "./features/gallery/GalleryPage";
 import { viewerPathId } from "./features/gallery/viewerLink";
 import { GenerationProvider } from "./features/generation/GenerationProvider";
+import { SettingsPage, SettingsTitle } from "./features/settings/lazySettings";
 import { AppHeader } from "./features/shell/AppHeader";
 import { useAppearance } from "./ui/Appearance";
 import { lazyLoaded } from "./ui/lazyLoaded";
@@ -38,12 +39,6 @@ const [CivitaiBrowser] = lazyLoaded(() =>
 );
 const [RedditBrowser] = lazyLoaded(() =>
   import("./features/reddit/RedditBrowser").then((module) => module.RedditBrowser),
-);
-const [SettingsPage] = lazyLoaded(() =>
-  import("./features/settings/SettingsPage").then((module) => module.SettingsPage),
-);
-const [SettingsTitle] = lazyLoaded(() =>
-  import("./features/settings/SettingsNavigation").then((module) => module.SettingsTitle),
 );
 const noSections: Partial<Record<"library" | "settings", string>> = {};
 function Workspace() {

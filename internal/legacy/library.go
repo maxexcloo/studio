@@ -16,31 +16,15 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/library"
 )
 
-func (i *importer) library(ctx context.Context, hasPresets bool) ([]library.Entry, error) {
-	records, err := i.fileEntries()
-	if err != nil {
-		return nil, fmt.Errorf("read legacy Library files: %w", err)
-	}
+// library imports the Library records of legacy's files, its people and its presets.
+func (i *importer) library(ctx context.Context, hasPresets bool, files []library.Entry) ([]library.Entry, error) {
 	more, err := i.people(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read legacy people: %w", err)
 	}
-	records = append(records, more...)
-	aliases := map[string]string{}
-	for _, e := range records {
-		if e.Kind != "models" {
-			continue
-		}
-		var model struct {
-			LegacyProfile string `json:"legacyProfile"`
-		}
-		_ = json.Unmarshal(e.Data, &model)
-		if model.LegacyProfile != "" {
-			aliases[model.LegacyProfile] = e.ID
-		}
-	}
+	records := append(files, more...)
 	if hasPresets {
-		more, err = i.presets(ctx, aliases)
+		more, err = i.presets(ctx, i.models)
 		if err != nil {
 			return nil, fmt.Errorf("read legacy presets: %w", err)
 		}
@@ -69,12 +53,19 @@ func (i *importer) library(ctx context.Context, hasPresets bool) ([]library.Entr
 // libraryKey matches the hash key prune derives from library_items.
 func libraryKey(owner int64, kind, id string) string { return fmt.Sprintf("%d:%s:%s", owner, kind, id) }
 
-func (i *importer) people(ctx context.Context) ([]library.Entry, error) {
+// hashedOwners maps the keys of legacy's per-account documents, the SHA-256 of each account's ID
+// or nothing in single-user mode, to the account.
+func (i *importer) hashedOwners() map[string]string {
 	hashed := map[string]string{"": ""}
 	for id := range i.owners {
 		hash := sha256.Sum256([]byte(id))
 		hashed[hex.EncodeToString(hash[:])] = id
 	}
+	return hashed
+}
+
+func (i *importer) people(ctx context.Context) ([]library.Entry, error) {
+	hashed := i.hashedOwners()
 	rows, err := i.source.db.QueryContext(ctx, "SELECT name,value FROM studio_documents WHERE name LIKE 'characters:%' ORDER BY name")
 	if err != nil {
 		return nil, err
@@ -227,6 +218,7 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 	}
 	// A model takes its first profile's settings; any uncensored profile of it restricts it.
 	seen := map[string]int{}
+	var models []library.Entry
 	for _, file := range folders {
 		if file.IsDir() || !strings.HasSuffix(file.Name(), ".json") || strings.HasPrefix(file.Name(), ".") {
 			continue
@@ -242,9 +234,13 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 			continue
 		}
 		records = append(records, profile)
+		if model.ID != "" {
+			i.models[strings.TrimPrefix(profile.ID, "legacy:")] = model.ID
+		}
 		if model.ID == "" || drafts == nil || drafts[strings.TrimPrefix(profile.ID, "legacy:")].AIDrafted {
 			continue
 		}
+		models = append(models, model)
 		if n, ok := seen[model.ID]; ok {
 			records[n].Uncensored = records[n].Uncensored || model.Uncensored
 		} else {
@@ -252,7 +248,7 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 			records = append(records, model)
 		}
 	}
-	more, err := i.guideEntries(source)
+	more, err := i.guideEntries(source, models)
 	if err != nil {
 		return nil, err
 	}
@@ -275,20 +271,29 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 	return append(records, more...), nil
 }
 
-func (i *importer) guideEntries(source fs.FS) ([]library.Entry, error) {
+// guideEntries maps legacy's guide packs to guides, and binds each model to the pack its first bound
+// profile resolves as legacy did: the profile's own binding, else its family's pack for its kind.
+func (i *importer) guideEntries(source fs.FS, models []library.Entry) ([]library.Entry, error) {
 	const name = "guides/prompting.json"
 	body, err := fs.ReadFile(source, name)
 	if err != nil {
 		return nil, i.read(err, "guides", "legacy:")
 	}
-	var doc map[string]json.RawMessage
-	var packs map[string]json.RawMessage
-	if json.Unmarshal(body, &doc) != nil || (len(doc["packs"]) > 0 && json.Unmarshal(doc["packs"], &packs) != nil) {
+	var doc struct {
+		Packs    map[string]json.RawMessage
+		Families map[string]map[string]string
+		Profiles map[string]json.RawMessage
+	}
+	var whole map[string]json.RawMessage
+	if json.Unmarshal(body, &whole) != nil || (len(whole["packs"]) > 0 && json.Unmarshal(whole["packs"], &doc.Packs) != nil) {
 		i.unreadable("file: "+name, "guides", "legacy:")
 		return nil, nil
 	}
+	// A binding of another shape binds nothing.
+	_ = json.Unmarshal(whole["families"], &doc.Families)
+	_ = json.Unmarshal(whole["profiles"], &doc.Profiles)
 	var records []library.Entry
-	for id, raw := range packs {
+	for id, raw := range doc.Packs {
 		e, err := entry("guides", legacyID(id), id, raw)
 		if err != nil {
 			i.unreadable("record: guides", "guides", legacyID(id))
@@ -298,14 +303,19 @@ func (i *importer) guideEntries(source fs.FS) ([]library.Entry, error) {
 		e.Uncensored = true
 		records = append(records, e)
 	}
-	delete(doc, "packs")
-	delete(doc, "meta")
-	if len(doc) > 0 {
-		raw, err := json.Marshal(doc)
-		if err != nil {
-			return nil, err
+	bound := map[string]bool{}
+	for _, model := range models {
+		var profile struct{ Kind, Family, LegacyProfile string }
+		var binding struct{ Pack string }
+		_ = json.Unmarshal(model.Data, &profile)
+		_ = json.Unmarshal(doc.Profiles["custom:"+profile.LegacyProfile], &binding)
+		pack := first(binding.Pack, doc.Families[first(profile.Family, "custom")][profile.Kind])
+		if pack == "" || doc.Packs[pack] == nil || bound[model.ID] {
+			continue
 		}
-		records = append(records, library.Entry{Kind: "guides", ID: "legacy:_bindings", Name: "Legacy Guide Bindings", Data: raw, Uncensored: true})
+		bound[model.ID] = true
+		data, _ := json.Marshal(map[string]string{"guide": legacyID(pack), "model": model.ID})
+		records = append(records, library.Entry{Kind: "guide-bindings", ID: model.ID, Name: model.Name, Data: data, Uncensored: true})
 	}
 	return records, nil
 }

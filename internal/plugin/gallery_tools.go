@@ -22,7 +22,7 @@ func (s Services) galleryTools() map[string]Tool {
 "kind":{"enum":["image","video"],"description":"Only images or videos."},
 "verdict":{"enum":["like","dislike","neutral"],"description":"Only items with this rating."},
 "models":{"type":"array","items":{"type":"string"},"description":"Only items from these models."},
-"source":{"enum":["generation","upload","import","edit","frame"],"description":"Where items came from."},
+"source":{"enum":["generation","upload","import","edit","frame"],"description":"Where items came from; uploads list only when asked for."},
 "loras":{"type":"array","items":{"type":"string"},"description":"Only items made with any of these LoRAs."},
 "tags":{"type":"array","items":{"type":"string"},"description":"Only items with any of these tags."},
 "sizes":{"type":"array","items":{"enum":["up-to-1k","1k-1.5k","1.5k-2k","over-2k"]},"description":"Only items whose long edge is in these bands."},

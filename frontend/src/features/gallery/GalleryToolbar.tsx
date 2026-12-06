@@ -11,7 +11,7 @@ import { SearchInput } from "../../ui/SearchInput";
 import { SortMenu } from "../../ui/SortMenu";
 import { usePhone } from "../../ui/usePhone";
 import { iconChipProps } from "../generation/chip";
-import { type FilterChip, FilterChips } from "./GalleryFilters";
+import { type FilterChip, FilterChips } from "./FilterChips";
 import { type Sort, sortGroups } from "./galleryState";
 import { useGalleryColumns } from "./useGalleryLayout";
 import { ZoomSlider } from "./ZoomSlider";

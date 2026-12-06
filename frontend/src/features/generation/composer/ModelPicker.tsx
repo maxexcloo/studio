@@ -23,11 +23,15 @@ export function modelLabel(profile: Profile, profiles: Profile[]) {
   return `${profile.name} · ${own.slice(start, end).join("-")}`;
 }
 
-/** What sets a model apart: its family and the references, frames and sound it takes. */
-function abilities(profile: Profile) {
+/** What sets a model apart: its family, steps, and the references, frames and sound it takes. */
+function abilities(profile: Profile, label: string) {
+  const steps = Number(profile.defaults.num_inference_steps) || 0;
   return [
     profile.family && familyLabel(profile.family),
-    profile.references > 0 && `${plural(profile.references, "Reference")} · Edit`,
+    steps > 0 && !label.includes(`${steps} Steps`) && plural(steps, "Step"),
+    profile.references > 0 && plural(profile.references, "Reference"),
+    profile.references > 0 && "Edit",
+    profile.inpaint && "Inpaint",
     profile.frames.end ? "Start & End Frames" : profile.frames.start && "Start Frame",
     profile.videoReferences > 0 && plural(profile.videoReferences, "Reference"),
     profile.audio && "Sound",
@@ -89,14 +93,14 @@ export function ModelSelect({
           <ChipOption
             label={option.label}
             description={
-              profile && (profile.cloud ? cloudNote(profile) : abilities(profile)).join(" · ")
+              profile &&
+              (profile.cloud ? cloudNote(profile) : abilities(profile, option.label)).join(" · ")
             }
             checked={checked}
+            // The group heading already names a model's state; a badge marks only one that differs.
             badges={
               shown &&
-              !["Ready", "Cloud"].includes(shown.status) && (
-                <Badge color={shown.color}>{shown.status}</Badge>
-              )
+              shown.status !== profile.group && <Badge color={shown.color}>{shown.status}</Badge>
             }
           />
         );
