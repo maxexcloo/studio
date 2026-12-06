@@ -3,6 +3,7 @@ package legacy
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -26,6 +27,13 @@ func (i *importer) library(ctx context.Context, hasPresets bool, files []library
 		return nil, fmt.Errorf("read legacy people: %w", err)
 	}
 	records := append(files, more...)
+	if !i.dry {
+		more, err = i.modelNames(ctx, files)
+		if err != nil {
+			return nil, fmt.Errorf("name legacy models: %w", err)
+		}
+		records = append(records, more...)
+	}
 	if hasPresets {
 		more, err = i.presets(ctx, i.models)
 		if err != nil {
@@ -51,6 +59,53 @@ func (i *importer) library(ctx context.Context, hasPresets bool, files []library
 		}
 	}
 	return records, nil
+}
+
+type ranModel struct{ kind, profile, name string }
+
+// modelNames gives each model value gallery rows name that has no Library record one, named after
+// the legacy profile that ran it or, when legacy kept none, the profile name the row recorded.
+// Without defaults, it only names the model; a record Studio holds stays as it is.
+func (i *importer) modelNames(ctx context.Context, files []library.Entry) ([]library.Entry, error) {
+	held := map[string]bool{}
+	for _, e := range files {
+		held[e.Kind+":"+e.ID] = true
+	}
+	if err := library.Migrate(ctx, i.db); err != nil {
+		return nil, err
+	}
+	err := i.db.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT id FROM library_items WHERE owner_id=0 AND kind='models'")
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			held["models:"+id] = true
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	var out []library.Entry
+	for _, model := range slices.Sorted(maps.Keys(i.ran)) {
+		r := i.ran[model]
+		profile := i.profiles[r.profile]
+		if name := first(profile.Name, r.name); name != "" && model != "" && !held["models:"+model] {
+			data := map[string]string{"kind": r.kind}
+			if r.profile != "" {
+				data["legacyProfile"] = r.profile
+			}
+			body, _ := json.Marshal(data)
+			out = append(out, library.Entry{Kind: "models", ID: model, Name: name, Description: profile.Description, Data: body, Uncensored: profile.Uncensored})
+		}
+	}
+	return out, nil
 }
 
 // libraryKey matches the hash key prune derives from library_items.
@@ -208,7 +263,7 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 	if err := i.read(err, "profiles", "legacy:"); err != nil {
 		return nil, err
 	}
-	versions, ran, err := i.historyEntries(source)
+	versions, runs, err := i.historyEntries(source)
 	if err != nil {
 		return nil, err
 	}
@@ -246,13 +301,14 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 		}
 		records = append(records, profile)
 		id := strings.TrimPrefix(profile.ID, "legacy:")
+		i.profiles[id] = profile
 		// A profile legacy kept no versions of dates from its last edit.
 		at, err := time.Parse(time.RFC3339Nano, drafts[id].EditedAt)
 		key := libraryKey(profile.Owner, profile.Kind, profile.ID)
 		if err == nil && len(i.versions[key]) == 0 {
 			i.versions[key] = []legacyVersion{{profile, at.UnixMilli()}}
 			if model.ID != "" {
-				ran[id] = []legacyVersion{{model, at.UnixMilli()}}
+				runs[id] = []legacyVersion{{model, at.UnixMilli()}}
 			}
 		}
 		if model.ID != "" {
@@ -268,8 +324,19 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 			seen[model.ID] = len(records)
 			records = append(records, model)
 			// The model's versions are those of the profile that defines it.
-			if len(ran[id]) > 0 {
-				i.versions[libraryKey(model.Owner, model.Kind, model.ID)] = ran[id]
+			if len(runs[id]) > 0 {
+				i.versions[libraryKey(model.Owner, model.Kind, model.ID)] = runs[id]
+			}
+		}
+	}
+	// A profile legacy removed keeps the model and name of the last version it kept.
+	for _, list := range i.versions {
+		last := list[len(list)-1].entry
+		id := strings.TrimPrefix(last.ID, "legacy:")
+		if _, ok := i.profiles[id]; last.Kind == "profiles" && !ok {
+			i.profiles[id] = last
+			if models := runs[id]; len(models) > 0 {
+				i.models[id] = models[len(models)-1].entry.ID
 			}
 		}
 	}

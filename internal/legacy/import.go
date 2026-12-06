@@ -21,6 +21,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -109,8 +110,13 @@ type importer struct {
 	finished map[itemRef]bool
 	keys     map[itemRef]int64
 	known    map[string]store.LegacyMedia
-	// models maps legacy profile IDs to the Radiance models they ran.
-	models map[string]string
+	// models maps legacy profile IDs to the Radiance models they ran, and profiles holds each
+	// profile, as it is or as legacy last kept it.
+	models   map[string]string
+	profiles map[string]library.Entry
+	// ran holds, by each model value gallery rows name, the kind, profile and recorded profile name
+	// of its rows, to name values without a Library record.
+	ran map[string]ranModel
 	// hashes holds what Studio last applied of each other legacy row, and hashed what this pass applies.
 	hashes, hashed map[hashKey]string
 	// unknown lists Library kinds and ID prefixes whose legacy source is missing.
@@ -215,7 +221,7 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 	}
 	i := importer{source: src, dry: o.db == nil, copy: o.copy, db: o.db, files: o.files, progress: o.progress,
 		owners: map[string]int64{}, items: map[itemRef]int64{}, jobs: map[itemRef]int64{}, outputs: map[outputRef]int64{},
-		keys: map[itemRef]int64{}, finished: map[itemRef]bool{}, models: map[string]string{}, seen: []string{}, views: [][2]any{}, sets: map[setRef]string{}, links: []string{}, compared: []string{},
+		keys: map[itemRef]int64{}, finished: map[itemRef]bool{}, models: map[string]string{}, profiles: map[string]library.Entry{}, ran: map[string]ranModel{}, seen: []string{}, views: [][2]any{}, sets: map[setRef]string{}, links: []string{}, compared: []string{},
 		failed: o.failed, failures: map[string]string{}, synced: map[int64][]int64{}}
 	if o.failed != nil {
 		defer func() {
@@ -440,6 +446,12 @@ func (i *importer) addItem(ctx context.Context, key, value string, item legacyIt
 	p := pendingItem{ref: store.LegacyRef{Key: key, ItemID: item.ID, Hash: rowHash(owner, value)}, item: item, name: name,
 		record: item.record(owner, name)}
 	p.record.Model = i.model(item.Model)
+	if r := i.ran[p.record.Model]; r.name == "" {
+		var settings struct{ ProfileName string }
+		_ = json.Unmarshal(item.Settings, &settings)
+		profile, _ := strings.CutPrefix(item.Model, "custom:")
+		i.ran[p.record.Model] = ranModel{first(r.kind, item.Type), first(r.profile, profile), settings.ProfileName}
+	}
 	if !i.copy {
 		p.record.Path = media.LegacyPrefix + name
 	}

@@ -548,6 +548,38 @@ func TestSyncNamesModelsAndKeepsRunDetails(t *testing.T) {
 	}
 }
 
+func TestSyncNamesEveryModelItsRowsRan(t *testing.T) {
+	h := newHarness(t)
+	radiance := func(id, name, model string) string {
+		return fmt.Sprintf(`{"studio":{"id":%q,"name":%q,"kind":"image"},"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":%q}}}}`, id, name, model)
+	}
+	h.file("workflows/moss.json", radiance("moss", "Moss", "moss"))
+	h.file("workflows/draft.json", radiance("draft", "Draft", "draft-model"))
+	h.file("workflows/.studio-meta.json", `{"draft":{"aiDrafted":true}}`)
+	h.file("workflows/comfy.json", `{"studio":{"id":"comfy","name":"Comfy SDXL","kind":"image"},"graph":{"1":{"class_type":"UNETLoader","inputs":{}}}}`)
+	for _, gone := range []struct{ id, name, model string }{{"gone", "Gone · 4 Steps", "gone-model"}, {"mine", "Theirs", "studio-model"}} {
+		text, _ := json.Marshal(radiance(gone.id, gone.name, gone.model))
+		h.file("history/profiles/"+gone.id+"/1.json", fmt.Sprintf(`{"id":%q,"version":1,"at":"2026-01-01T00:00:00.000Z","text":%s}`, gone.id, text))
+	}
+	for key, model := range map[string]string{"draft": "custom:draft", "gone": "custom:gone", "comfy": "custom:comfy", "lost": "custom:lost", "moss": "custom:moss"} {
+		h.item(key, `"model":"`+model+`"`)
+	}
+	h.item("grok", `"model":"grok-imagine-video","settings":{"profileName":"Grok Imagine"}`)
+	h.sync()
+	h.edit(`INSERT INTO library_items VALUES (0,'models','studio-model','Mine','','{"kind":"image"}',0,1)`)
+	h.item("mine", `"model":"custom:mine"`)
+	h.syncer.fingerprint = ""
+	h.sync()
+	if got := h.next(`SELECT group_concat(legacy_key||'='||model,' ') FROM (SELECT * FROM media WHERE legacy_key NOT LIKE 'r%' ORDER BY legacy_key)`); got !=
+		"comfy=custom:comfy draft=draft-model gone=gone-model grok=grok-imagine-video lost=custom:lost mine=studio-model moss=moss" {
+		t.Fatalf("models: %s", got)
+	}
+	if got := h.next(`SELECT group_concat(id||'='||name||' '||(data->>'kind'),', ') FROM (SELECT * FROM library_items WHERE kind='models' ORDER BY id)`); got !=
+		"custom:comfy=Comfy SDXL image, draft-model=Draft image, gone-model=Gone · 4 Steps image, grok-imagine-video=Grok Imagine image, moss=Moss image, studio-model=Mine image" {
+		t.Fatalf("model names: %s", got)
+	}
+}
+
 func TestSyncBindsModelsToGuides(t *testing.T) {
 	h := newHarness(t)
 	h.file("workflows/a-krea.json", `{"studio":{"id":"a-krea","kind":"image","family":"krea2"},
