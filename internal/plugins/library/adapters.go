@@ -178,7 +178,7 @@ func (l library) withInstalled(ctx context.Context, items []Entry, query, after 
 		return nil, err
 	}
 	for id := range installed {
-		name := adapterName(id)
+		name := AdapterName(id)
 		if id > after && (query == "" || strings.Contains(strings.ToLower(name+" "+id), strings.ToLower(query))) {
 			items = append(items, Entry{Kind: "loras", ID: id, Name: name, Data: json.RawMessage("{}"), Installed: new(true)})
 		}
@@ -187,9 +187,9 @@ func (l library) withInstalled(ctx context.Context, items []Entry, query, after 
 	return items, nil
 }
 
-// adapterName reads an adapter's file name as words, "canon_krea2" as "Canon KREA2", as the app
+// AdapterName reads an adapter's file name as words, "canon_krea2" as "Canon KREA2", as the app
 // names a model the Library has no record of.
-func adapterName(id string) string {
+func AdapterName(id string) string {
 	words := strings.FieldsFunc(id, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune("-_/:", r) })
 	for n, word := range words {
 		if len(word) <= 5 && strings.ContainsFunc(word, unicode.IsDigit) && strings.ContainsFunc(word, unicode.IsLetter) {

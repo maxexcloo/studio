@@ -652,6 +652,28 @@ func TestLegacyChangeStylesTakeTheirGroups(t *testing.T) {
 	}
 }
 
+func TestLegacyLoraCatalogueNamesRadianceAdapters(t *testing.T) {
+	source := fstest.MapFS{"library/catalogue.json": {Data: []byte(`{"version":1,"entries":{
+		"loras/canon_krea2.safetensors":{"folder":"loras","file":"canon_krea2.safetensors","title":"Canon UltraReal",
+			"description":"Film look","families":["krea2"],"triggers":["canon"],"strength":{"default":0.8,"min":0.2,"max":1.2},
+			"links":{"civitaiCom":"https://civitai.com/models/1"}},
+		"loras/plain.safetensors":{"folder":"loras","file":"plain.safetensors","families":["wan21","wan22_14b"]},
+		"checkpoints/base.safetensors":{"folder":"checkpoints","file":"base.safetensors","title":"Base"}}}`)}}
+	entries, err := (&importer{}).loraEntries(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, e := range entries {
+		got = append(got, fmt.Sprintf("%s %s=%s %q %s", e.Kind, e.ID, e.Name, e.Description, e.Data))
+	}
+	want := []string{`loras canon_krea2=Canon UltraReal "Film look" {"family":"krea2","source":"https://civitai.com/models/1","strength":0.8,"strengthRange":[0.2,1.2],"triggers":["canon"]}`,
+		`loras plain=Plain "" {}`}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("legacy LoRA records:\n%s", strings.Join(got, "\n"))
+	}
+}
+
 func TestSyncImportsResultLinksAsShares(t *testing.T) {
 	h := newHarness(t)
 	h.item("first", `"jobId":"job","index":0`)
@@ -799,7 +821,7 @@ func TestFingerprintCoversOnlyLibraryFiles(t *testing.T) {
 	if current() != start {
 		t.Fatal("fingerprint covers files the pass does not read")
 	}
-	for _, name := range []string{"guides/prompting.json", "history/prompt-instructions/a/1.json", "presets.json", "prompt-styles.json", "templates.json", "workflows/a.json"} {
+	for _, name := range []string{"guides/prompting.json", "history/prompt-instructions/a/1.json", "library/catalogue.json", "presets.json", "prompt-styles.json", "templates.json", "workflows/a.json"} {
 		before := current()
 		h.file(name, "changed")
 		if current() == before {
