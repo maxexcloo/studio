@@ -1,0 +1,69 @@
+[
+  {
+    "name": "café portrait",
+    "family": "minimax_h3",
+    "seconds": 6,
+    "theme": "animate:living",
+    "people": true,
+    "subject": ["woman"],
+    "caption": "A close-up portrait of a young woman with short black hair and a green knit scarf, sitting by a rain-streaked café window, holding a white ceramic cup in both hands, soft grey daylight from the left.",
+    "before": "The young woman with short black hair and the green knit scarf tilts the white ceramic cup toward her lips, takes a slow sip and lowers the cup onto its saucer with a faint clink, her eyes on the rain-streaked window. A handheld camera with small amplitude drifts toward her hands as she settles back in her chair. Ambient café murmur, rain tapping the glass.",
+    "beforeFails": ["first frame", "sections", "one shot", "length"],
+    "after": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Live-action, cinematic, a close-up of the young woman with short black hair and the green knit scarf shown in <Picture 1>, seated by the rain-streaked café window with the white ceramic cup in both hands, in soft gray daylight from the left. She takes a sip and lowers the cup toward its saucer as the camera trucks left with small amplitude at slow speed, following her hands, and the cup's base catches the saucer's rim and tips. [Shot 2] At 00:03.000, the camera cuts to an insert of the tabletop as her hand snaps out and catches the cup mid-tilt, coffee sloshing up to the brim without spilling. The camera tilts up to her face as she lets out a short laugh, and the young woman with a soft, amused voice (S1) says: <d>[English] Not today.</d>\n\noverall_soundscape: Rain patters on the window over a low café murmur and the hiss of an espresso machine. Porcelain scrapes against porcelain, then a sharp clink as the cup lands upright.\n\nnon_diegetic_music: N/A"
+  },
+  {
+    "name": "lighthouse keeper",
+    "family": "minimax_h3",
+    "seconds": 8,
+    "theme": "animate:cinematic",
+    "people": true,
+    "subject": ["keeper", "man"],
+    "caption": "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.",
+    "before": "The keeper in the yellow oilskin stands on the dark rocks as a wave breaks to his left and spray falls back over the stones with a hiss. The camera cranes up slowly from behind his shoulder, past the lantern swinging at his side, until the white lighthouse fills the top of the frame. Its beam sweeps across the wet rocks while the wind roars, and he lifts the lantern toward the sea.",
+    "beforeFails": ["first frame", "sections", "length"],
+    "after": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Live-action, cinematic, a wide shot of the older man in the yellow oilskin coat shown in <Picture 1>, standing on the dark rocks below the white lighthouse at dusk with the lantern in his hand. The camera arcs around him with large amplitude at slow speed, from the sea side to behind his shoulder, as a wave bursts against the rocks and spray rains down on his coat. He raises the lantern high and swings it twice toward the open water. [Shot 2] At 00:04.500, the camera cuts to a close-up of his weathered face, wet with spray, as a distant ship's horn answers from the dark; the camera pushes in with small amplitude at slow speed, and the old keeper with a gravelly, slow voice (S1) says: <d>[English] There you are.</d> He lowers the lantern and lets out a long breath of relief.\n\noverall_soundscape: Waves crash and hiss over the rocks while a strong wind buffets the coat. The lantern's handle creaks as it swings, and a deep ship's horn sounds once in the distance.\n\nnon_diegetic_music: Low sustained strings at a slow tempo, rising slightly in volume as the horn sounds and fading out at the end."
+  },
+  {
+    "name": "golden retriever",
+    "family": "minimax_h3",
+    "seconds": 5,
+    "theme": "animate:action",
+    "people": false,
+    "subject": ["retriever", "dog"],
+    "caption": "A golden retriever lies on a worn wooden porch in late afternoon sun, a red rubber ball between its front paws, ears relaxed, looking toward the yard; a screen door behind it.",
+    "before": "One continuous shot in real time: the golden retriever on the worn wooden porch lifts its head, nudges the red rubber ball forward with its nose and rests its chin back on its paws as the ball rolls to a stop against the porch rail. The camera holds static at porch level. Warm afternoon ambience, a soft thump of the ball against the wood.",
+    "beforeFails": ["first frame", "sections", "one shot"],
+    "after": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Live-action, a low medium shot of the golden retriever shown in <Picture 1>, lying on the worn wooden porch in late afternoon sun with the red rubber ball between its front paws and the screen door behind. Its ears snap up, it grabs the ball in its jaws and launches off the porch, the camera tracking right at fast speed alongside it as it clears the steps in one bound. [Shot 2] At 00:02.500, the camera cuts to a low-angle shot in the grass of the yard as the dog lands, skids, drops the ball and spins back toward the porch with its tail wagging hard, dust and loose grass flying.\n\noverall_soundscape: Claws scrabble on the boards and the screen door rattles in its frame. Paws thud on the grass, followed by quick panting and one sharp, happy bark.\n\nnon_diegetic_music: N/A"
+  },
+  {
+    "name": "neon umbrella",
+    "family": "ltx2",
+    "seconds": 8,
+    "theme": "animate:twist",
+    "people": true,
+    "subject": ["woman"],
+    "caption": "A rain-soaked Tokyo side street at night, a woman in a red coat under a clear umbrella stands at a crossing, pink and blue neon signs reflecting in puddles, a taxi's tail lights blurred in the background.",
+    "before": "The woman in the red coat stands at the crossing under her clear umbrella as rain streams off its edge and the neon reflections ripple in the puddles at her feet. The camera holds a static medium shot as a taxi passes behind her and its tail lights smear across the wet road. She tilts the umbrella back slightly and looks up at the signs. Rain patters on the umbrella and tires hiss on the wet asphalt.",
+    "beforeFails": ["one shot"],
+    "after": "A medium shot at a rain-soaked Tokyo crossing at night: the woman in the red coat waits under her clear umbrella as pink and blue neon shivers in the puddles and a taxi's tail lights slide past behind her. A gust tears down the street, and her umbrella flips inside out with a loud snap, rain pouring onto her hair. The camera whip pans after the umbrella as it tugs her a step sideways. The view cuts to a close-up of her face, soaked and stunned, and she bursts out laughing; the woman, in a bright, breathless voice, says, \"Of course it does.\" She wrestles the umbrella back the right way and steps off the curb as the signal changes. Rain drums on the pavement, wind howls between the buildings, tires hiss on wet asphalt and the crossing signal chirps."
+  },
+  {
+    "name": "family dinner",
+    "family": "minimax_h3",
+    "seconds": 8,
+    "theme": "animate:dialogue",
+    "people": true,
+    "subject": ["father"],
+    "caption": "A family of four sits around a wooden dinner table in a warm kitchen: a father in a blue shirt carving a roast chicken at the head, a mother pouring water, two children watching; pendant lamp overhead, medium-wide shot.",
+    "before": "The father in the blue shirt draws the carving knife through the roast chicken and lifts a slice onto the serving fork while the two children lean in to watch. He holds it up and says, \"Who wants the first piece?\" The camera holds a static medium-wide shot under the pendant lamp. Cutlery clinks and the kitchen hums.",
+    "beforeFails": [
+      "first frame",
+      "sections",
+      "one shot",
+      "no dialogue",
+      "dialogue format",
+      "length"
+    ],
+    "after": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Live-action, cinematic, a medium-wide shot of the family shown in <Picture 1> around the wooden table under the pendant lamp. The father in the blue shirt slices through the roast chicken and lifts the first slice high on the fork, and the cheerful father with a deep, teasing voice (S1) says: <d>[English] First piece goes to whoever set the table.</d> The camera pushes in with small amplitude at slow speed toward the children. [Shot 2] At 00:04.000, the camera cuts to a close-up of the younger child, who shoots a hand up while the older one freezes mid-reach, and the small girl with a high, quick voice (S2) says: <d>[English] Me! I did the forks!</d> [Shot 3] At 00:06.000, the shot changes to a high-angle shot over the table as the father drops the slice onto her plate and the mother laughs, still pouring water.\n\noverall_soundscape: The knife scrapes the carving board and cutlery clinks on plates. Water pours into a glass, chairs creak, and the mother laughs softly.\n\nnon_diegetic_music: N/A"
+  }
+]

@@ -435,11 +435,11 @@ func TestReviewsBackOffAndProposalsReArm(t *testing.T) {
 	}
 }
 
-func TestClipMotionTakesTurnsAsOneShot(t *testing.T) {
+func TestClipMotionTakesTurnsBetweenKinds(t *testing.T) {
 	seen := map[string]bool{}
 	for n := range len(motions) {
 		motion := builder{kindCount: n}.motion()
-		if seen[motion] || !strings.HasPrefix(motion, "One continuous shot") || !strings.Contains(motion, "camera") {
+		if seen[motion] || !strings.Contains(motion, "camera") {
 			t.Fatalf("clip %d motion: %q", n, motion)
 		}
 		seen[motion] = true
@@ -463,7 +463,7 @@ func TestThemedClipsSpeakToTheVideoModel(t *testing.T) {
 	}
 	for _, theme := range themes {
 		for _, stored := range []string{theme.ID, theme.Instruction} {
-			if motion, err := b.themeMotion(stored); err != nil || motion != theme.Video || !strings.HasPrefix(motion, "One continuous shot") {
+			if motion, err := b.themeMotion(stored); err != nil || motion != theme.Video || motion == "" {
 				t.Fatalf("theme %s motion: %q %v", theme.ID, motion, err)
 			}
 		}

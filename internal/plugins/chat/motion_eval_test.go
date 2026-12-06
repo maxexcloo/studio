@@ -13,37 +13,70 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// evalCases are gallery images to animate, varied in subject, length and sound.
-var evalCases = []struct {
-	motionCase
-	model, theme string
-}{
-	{motionCase{"portrait", "A close-up portrait of a young woman with short black hair and a green knit scarf, sitting by a rain-streaked café window, holding a white ceramic cup in both hands, soft grey daylight from the left.", "portrait of a woman in a green scarf by a rainy cafe window, 85mm, soft light", 6, true, []string{"woman"}}, "MiniMax H3", "animate:living"},
-	lighthouseCase,
-	{motionCase{"dog", "A golden retriever lies on a worn wooden porch in late afternoon sun, a red rubber ball between its front paws, ears relaxed, looking toward the yard; a screen door behind it.", "golden retriever on a porch with a red ball, warm afternoon", 5, true, []string{"retriever", "dog"}}, "FastH3", "animate:action"},
-	{motionCase{"cat", "A grey tabby cat crouches on a sunlit windowsill beside a potted fern, tail curled, staring at a moth on the glass; a white wall and the edge of a curtain fill the left of the frame.", "tabby cat on a windowsill watching a moth", 4, false, []string{"cat", "tabby"}}, "Wan 2.2", "animate:reaction"},
-	{motionCase{"product", "A steel diver's watch with a blue dial rests on a slab of wet black slate, droplets beaded on its sapphire crystal, lit by a hard key light from the upper right against a dark studio backdrop.", "luxury dive watch on wet slate, product photography, dramatic lighting", 5, false, []string{"watch"}}, "Wan 2.2", "animate:cinematic"},
-	{motionCase{"skateboarder", "A teenage skateboarder in a yellow hoodie crouches mid-approach at the top of a concrete ledge in an empty skatepark at golden hour, board angled under his feet, arms out for balance; wide shot from low on the ground.", "skateboarder about to grind a ledge, golden hour, low angle", 5, true, []string{"skateboarder", "skater", "teen"}}, "FastH3", "animate:action"},
-	{motionCase{"night city", "A rain-soaked Tokyo side street at night, a woman in a red coat under a clear umbrella stands at a crossing, pink and blue neon signs reflecting in puddles, a taxi's tail lights blurred in the background.", "woman with a clear umbrella on a neon Tokyo street at night, rain", 8, true, []string{"woman"}}, "MiniMax H3", "animate:atmosphere"},
-	{motionCase{"food", "An overhead shot of a bowl of tonkotsu ramen on a dark wooden counter: a soft-boiled egg, slices of chashu, spring onions and nori, chopsticks resting on the rim, steam rising.", "tonkotsu ramen bowl, overhead, steam, moody food photography", 6, true, []string{"ramen", "bowl", "chopsticks"}}, "FastH3", "animate:living"},
-	{motionCase{"abstract", "Swirls of cobalt blue and orange ink bloom through clear water in a glass tank against a white background, fine tendrils curling at their edges.", "abstract ink in water, blue and orange, macro", 6, false, []string{"ink"}}, "Wan 2.2", "animate:atmosphere"},
-	{motionCase{"family dinner", "A family of four sits around a wooden dinner table in a warm kitchen: a father in a blue shirt carving a roast chicken at the head, a mother pouring water, two children watching; pendant lamp overhead, medium-wide shot.", "family dinner, warm kitchen, father carving a roast", 8, true, []string{"father"}}, "MiniMax H3", "animate:living"},
-	{motionCase{"surfer", "A surfer in a black wetsuit rides along the face of a large blue wave, crouched low with one hand trailing in the water, spray lifting off the lip behind her; telephoto shot from the beach.", "surfer on a big wave, telephoto, spray", 5, true, []string{"surfer"}}, "FastH3", "animate:cinematic"},
-	{motionCase{"heron", "A grey heron stands knee-deep in a misty marsh at dawn, neck coiled, beak pointed at the still water; reeds in the foreground are soft and out of focus.", "heron hunting in a misty marsh at dawn", 6, false, []string{"heron"}}, "Wan 2.2", "animate:reaction"},
-	{motionCase{"vintage car", "A cherry-red 1960s convertible is parked on a gravel shoulder beside a desert highway at sunset, its chrome bumper catching the light, a man in sunglasses leaning against the driver's door.", "vintage red convertible on a desert highway at sunset", 10, true, []string{"convertible", "car", "man"}}, "MiniMax H3", "animate:reveal"},
-	{motionCase{"reading nook", "An elderly man in a cardigan reads a hardback book in a leather armchair beside a window, a table lamp casting warm light, a cup of tea steaming on the side table; medium shot.", "old man reading by a lamp, cosy living room, evening", 6, true, []string{"man"}}, "MiniMax H3", "animate:dialogue"},
-	{motionCase{"cellist", "A cellist in a black dress sits alone on a dim stage under a single spotlight, bow resting on the strings, eyes closed; the empty seats of the hall fade into darkness.", "cellist on a dark stage, spotlight, concert", 8, true, []string{"cellist"}}, "MiniMax H3", "animate:cinematic"},
-	{motionCase{"kite", "A boy in a striped T-shirt runs along a windy beach holding the string of a red diamond kite high in a pale blue sky; dunes and beach grass on the right, wide shot.", "boy flying a red kite on a windy beach", 5, false, []string{"boy"}}, "Wan 2.2", "animate:action"},
-	{motionCase{"bee", "A macro shot of a honeybee on a purple lavender spike, pollen on its legs, wings folded; a blurred field of lavender behind.", "macro honeybee on lavender", 4, true, []string{"bee"}}, "FastH3", "animate:living"},
-	{motionCase{"storm", "A dark thunderstorm rolls over a golden wheat field, a lone oak tree in the middle distance, the wheat bending under wind and a shaft of light breaking through the clouds on the left.", "storm over a wheat field, lone oak, dramatic sky", 8, true, []string{"oak", "wheat", "tree"}}, "MiniMax H3", "animate:atmosphere"},
-	{motionCase{"dancer", "A ballet dancer in a white leotard balances en pointe in an empty rehearsal studio, one arm raised, morning light falling across the wooden floor from tall windows; full-body shot.", "ballet dancer en pointe in a sunlit studio", 6, false, []string{"dancer"}}, "Wan 2.2", "animate:action"},
-	{motionCase{"blacksmith", "A blacksmith in a leather apron holds a glowing orange bar on an anvil with tongs, hammer raised, sparks on the floor; a dark forge with coals glowing in the background.", "blacksmith hammering glowing steel, forge, sparks", 5, true, []string{"blacksmith"}}, "FastH3", "animate:action"},
+// evalCases are gallery images to animate, varied in subject, people, length, theme and model
+// family (H3 and FastH3 share minimax_h3; LTX-2.5 is ltx2).
+var evalCases = []motionCase{
+	{Name: "café portrait", Family: h3Family, Theme: "animate:living", Seconds: 6, People: true, Subject: []string{"woman"},
+		Caption: "A close-up portrait of a young woman with short black hair and a green knit scarf, sitting by a rain-streaked café window, holding a white ceramic cup in both hands, soft grey daylight from the left.",
+		Prompt:  "portrait of a woman in a green scarf by a rainy cafe window, 85mm, soft light"},
+	{Name: "lighthouse keeper", Family: h3Family, Theme: "animate:cinematic", Seconds: 8, People: true, Subject: []string{"keeper", "man"},
+		Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.",
+		Prompt:  "lighthouse keeper on a rocky headland at dusk, storm clouds, moody"},
+	{Name: "golden retriever", Family: h3Family, Theme: "animate:action", Seconds: 5, Subject: []string{"retriever", "dog"},
+		Caption: "A golden retriever lies on a worn wooden porch in late afternoon sun, a red rubber ball between its front paws, ears relaxed, looking toward the yard; a screen door behind it.",
+		Prompt:  "golden retriever on a porch with a red ball, warm afternoon"},
+	{Name: "neon umbrella", Family: "ltx2", Theme: "animate:twist", Seconds: 8, People: true, Subject: []string{"woman"},
+		Caption: "A rain-soaked Tokyo side street at night, a woman in a red coat under a clear umbrella stands at a crossing, pink and blue neon signs reflecting in puddles, a taxi's tail lights blurred in the background.",
+		Prompt:  "woman with a clear umbrella on a neon Tokyo street at night, rain"},
+	{Name: "family dinner", Family: h3Family, Theme: "animate:dialogue", Seconds: 8, People: true, Subject: []string{"father"},
+		Caption: "A family of four sits around a wooden dinner table in a warm kitchen: a father in a blue shirt carving a roast chicken at the head, a mother pouring water, two children watching; pendant lamp overhead, medium-wide shot.",
+		Prompt:  "family dinner, warm kitchen, father carving a roast"},
+	{Name: "skateboarder", Family: h3Family, Theme: "animate:sequence", Seconds: 8, People: true, Subject: []string{"skateboarder", "skater", "teen"},
+		Caption: "A teenage skateboarder in a yellow hoodie crouches mid-approach at the top of a concrete ledge in an empty skatepark at golden hour, board angled under his feet, arms out for balance; wide shot from low on the ground.",
+		Prompt:  "skateboarder about to grind a ledge, golden hour, low angle"},
+	{Name: "barista", Family: h3Family, Theme: "animate:dialogue", Seconds: 6, People: true, Subject: []string{"barista"},
+		Caption: "A barista with a shaved head and tattooed forearms slides a latte with leaf art across a marble counter toward the camera; a chalkboard menu and hanging bulbs behind him, morning light.",
+		Prompt:  "barista serving a latte, cozy coffee shop, morning"},
+	{Name: "ramen", Family: h3Family, Theme: "animate:living", Seconds: 6, Subject: []string{"ramen", "bowl", "chopsticks"},
+		Caption: "An overhead shot of a bowl of tonkotsu ramen on a dark wooden counter: a soft-boiled egg, slices of chashu, spring onions and nori, chopsticks resting on the rim, steam rising.",
+		Prompt:  "tonkotsu ramen bowl, overhead, steam, moody food photography"},
+	{Name: "dive watch", Family: "ltx2", Theme: "animate:cinematic", Seconds: 5, Subject: []string{"watch"},
+		Caption: "A steel diver's watch with a blue dial rests on a slab of wet black slate, droplets beaded on its sapphire crystal, lit by a hard key light from the upper right against a dark studio backdrop.",
+		Prompt:  "luxury dive watch on wet slate, product photography, dramatic lighting"},
+	{Name: "vintage car", Family: h3Family, Theme: "animate:reveal", Seconds: 10, People: true, Subject: []string{"convertible", "car", "man"},
+		Caption: "A cherry-red 1960s convertible is parked on a gravel shoulder beside a desert highway at sunset, its chrome bumper catching the light, a man in sunglasses leaning against the driver's door.",
+		Prompt:  "vintage red convertible on a desert highway at sunset"},
+	{Name: "reading nook", Family: h3Family, Theme: "animate:reaction", Seconds: 6, People: true, Subject: []string{"man"},
+		Caption: "An elderly man in a cardigan reads a hardback book in a leather armchair beside a window, a table lamp casting warm light, a cup of tea steaming on the side table; medium shot.",
+		Prompt:  "old man reading by a lamp, cozy living room, evening"},
+	{Name: "cellist", Family: h3Family, Theme: "animate:atmosphere", Seconds: 8, People: true, Subject: []string{"cellist"},
+		Caption: "A cellist in a black dress sits alone on a dim stage under a single spotlight, bow resting on the strings, eyes closed; the empty seats of the hall fade into darkness.",
+		Prompt:  "cellist on a dark stage, spotlight, concert"},
+	{Name: "kite", Family: "ltx2", Theme: "animate:action", Seconds: 6, People: true, Subject: []string{"boy"},
+		Caption: "A boy in a striped T-shirt runs along a windy beach holding the string of a red diamond kite high in a pale blue sky; dunes and beach grass on the right, wide shot.",
+		Prompt:  "boy flying a red kite on a windy beach"},
+	{Name: "heron", Family: h3Family, Theme: "animate:twist", Seconds: 5, Subject: []string{"heron"},
+		Caption: "A grey heron stands knee-deep in a misty marsh at dawn, neck coiled, beak pointed at the still water; reeds in the foreground are soft and out of focus.",
+		Prompt:  "heron hunting in a misty marsh at dawn"},
+	{Name: "storm", Family: h3Family, Theme: "animate:atmosphere", Seconds: 8, Subject: []string{"oak", "wheat", "tree"},
+		Caption: "A dark thunderstorm rolls over a golden wheat field, a lone oak tree in the middle distance, the wheat bending under wind and a shaft of light breaking through the clouds on the left.",
+		Prompt:  "storm over a wheat field, lone oak, dramatic sky"},
+	{Name: "blacksmith", Family: h3Family, Theme: "animate:sequence", Seconds: 8, People: true, Subject: []string{"blacksmith"},
+		Caption: "A blacksmith in a leather apron holds a glowing orange bar on an anvil with tongs, hammer raised, sparks on the floor; a dark forge with coals glowing in the background.",
+		Prompt:  "blacksmith hammering glowing steel, forge, sparks"},
+	{Name: "anime rooftop", Family: h3Family, Theme: "animate:dialogue", Seconds: 8, People: true, Subject: []string{"girl", "boy"},
+		Caption: "Anime illustration: a girl in a navy school uniform and a boy with messy silver hair sit on a school rooftop at sunset, a chain-link fence behind them, cherry petals drifting, a bento box between them.",
+		Prompt:  "anime, two students on a school rooftop at sunset, cherry blossoms, bento"},
+	{Name: "market vendor", Family: "ltx2", Theme: "animate:dialogue", Seconds: 8, People: true, Subject: []string{"vendor", "woman"},
+		Caption: "A fruit vendor in a straw hat and green apron holds out a split mango to a passer-by at a crowded open-air market stall stacked with papayas and limes; striped awning overhead, midday sun.",
+		Prompt:  "fruit vendor offering a mango at a busy street market, midday"},
+	{Name: "astronaut", Family: h3Family, Theme: "custom", Seconds: 10, People: true, Subject: []string{"astronaut"},
+		Caption: "A 3D render of an astronaut in a white suit standing in a red Martian canyon beside a small rover, visor reflecting the sun, dust drifting at their boots.",
+		Prompt:  "3d render, astronaut on mars beside a rover, red canyon"},
+	{Name: "bee", Family: h3Family, Theme: "animate:reveal", Seconds: 4, Subject: []string{"bee"},
+		Caption: "A macro shot of a honeybee on a purple lavender spike, pollen on its legs, wings folded; a blurred field of lavender behind.",
+		Prompt:  "macro honeybee on lavender"},
 }
-
-var lighthouseCase = struct {
-	motionCase
-	model, theme string
-}{lighthouse, "MiniMax H3", "animate:cinematic"}
 
 // TestMotionEval writes motion prompts and ideas for evalCases with a real chat model and scores
 // them with checkMotion and checkIdeas. It runs only on demand, with STUDIO_EVAL=1, an
@@ -62,34 +95,38 @@ func TestMotionEval(t *testing.T) {
 		}
 		return strings.TrimSpace(reply.Content)
 	}
-	passed, ideasPassed := 0, 0
+	passed, ideasPassed, kinds := 0, 0, map[string]int{}
 	for _, c := range evalCases {
-		style, err := library.FindStyle(ctx, nil, store.Account{}, "animate", c.theme)
-		if err != nil {
-			t.Fatal(err)
+		theme := "Custom: the person's instruction decides what happens.\nInstruction: Something on the horizon catches their eye."
+		if c.Theme != customTheme {
+			style, err := library.FindStyle(ctx, nil, store.Account{}, "animate", c.Theme)
+			if err != nil {
+				t.Fatal(err)
+			}
+			theme = style.Instruction
 		}
-		item := store.Media{Kind: "image", Caption: c.caption, Prompt: c.prompt}
-		brief := animateBrief{theme: style.Instruction, seconds: c.seconds, video: queue.Capabilities{Kind: "video", Audio: c.audio}}
-		prompt := strings.Trim(chat(brief.instruction(c.model, item), motionSource(item)), `"`)
-		failed := checkMotion(c.motionCase, prompt)
+		item := store.Media{Kind: "image", Caption: c.Caption, Prompt: c.Prompt}
+		brief := animateBrief{theme: theme, seconds: c.Seconds, family: c.Family, video: queue.Capabilities{Kind: "video", Audio: true}}
+		prompt := brief.finish(strings.Trim(chat(brief.instruction(c.Name, item), motionSource(item)), `"`))
+		failed := checkMotion(c, prompt)
 		if len(failed) == 0 {
 			passed++
 		}
 		var parsed struct{ Motion []motionIdea }
-		reply := chat(nextStepsInstruction(item, "", true)+"\n"+plugin.AmericanEnglish, c.prompt)
+		reply := chat(nextStepsInstruction(item, "", true)+"\n"+plugin.AmericanEnglish, c.Prompt)
 		if err := replyJSON(reply, &parsed); err != nil || len(parsed.Motion) == 0 {
-			t.Errorf("%s: unreadable ideas %v: %s", c.name, err, reply)
+			t.Errorf("%s: unreadable ideas %v: %s", c.Name, err, reply)
 		}
-		kept := motionIdeas(parsed.Motion)
-		ideasFailed := checkIdeas(parsed.Motion)
+		ideasFailed := checkIdeas(c, parsed.Motion)
 		if len(ideasFailed) == 0 {
 			ideasPassed++
 		}
-		t.Logf("%s (%s, %gs, %s): failed %v\n%s\nideas: %d written, %d kept, failed %v", c.name, c.model, c.seconds, c.theme, failed, prompt,
-			len(parsed.Motion), len(kept), ideasFailed)
+		t.Logf("%s (%s, %gs, %s): failed %v\n%s\nideas: %d written, %d kept, failed %v", c.Name, c.Family, c.Seconds, c.Theme, failed, prompt,
+			len(parsed.Motion), len(motionIdeas(parsed.Motion)), ideasFailed)
 		for _, idea := range parsed.Motion {
+			kinds[idea.Approach]++
 			t.Logf("  [%s] %s: %s", idea.Approach, idea.Label, idea.Request)
 		}
 	}
-	t.Logf("prompts passing every check: %d of %d; idea sets passing: %d of %d", passed, len(evalCases), ideasPassed, len(evalCases))
+	t.Logf("prompts passing every check: %d of %d; idea sets passing: %d of %d; idea kinds: %v", passed, len(evalCases), ideasPassed, len(evalCases), kinds)
 }
