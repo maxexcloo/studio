@@ -16,7 +16,7 @@ import {
   dreamSettingError,
   dreamTimingSettings,
 } from "../../shared/dream.ts";
-import { loraStrengthSpread } from "../../shared/profiles.ts";
+import { loraJob, loraStrengthSpread } from "../../shared/profiles.ts";
 import { temporaryFolder } from "../fixtures/temporary.ts";
 import {
   closeRuntimeDatabase,
@@ -352,6 +352,7 @@ function fixture(t: TestContext, catalogue = profiles) {
     // A LoRA without a published range: 0 to 2, as the Library's default.
     loraStrengths: (_name, current) => loraStrengthSpread({}, current),
     loraName: (name) => state.loraTitles[name] ?? name.replace(/\.safetensors$/, ""),
+    loraJob: (name) => loraJob(name),
     matchVideoLoras: (_profile, prompt, avoid, names) =>
       state.videoLoraMatches(prompt, avoid, names),
     loraDescription: (name) => state.descriptions[name],
@@ -3275,6 +3276,58 @@ test("Dream mostly compares models and LoRAs, rarely steps or guidance, and step
     "Original Wording",
     "New Wording",
   ]);
+});
+
+test("Dream never stacks two realism LoRAs and compares one on against off, not by strength", async (t) => {
+  const realism = { name: "realistic-snapshot.safetensors", strength: 1.5, enabled: true };
+  const skin = { name: "skin-detail.safetensors", strength: 1, enabled: true };
+  const catalogue: DreamProfile[] = [
+    { ...profiles[0], options: { loras: [realism.name, skin.name] } },
+    profiles[1],
+  ];
+  const seen: { question?: string; stacks: string[][] }[] = [];
+  for (let roll = 0; roll < 1_000_000; roll += 50_000) {
+    const { dream, state, store, live, dreamOnce } = fixture(t, catalogue);
+    const session = store.createSession("alice", "Gallery").id;
+    // A liked image that ran both: Dream keeps only the first.
+    const base = store.enqueue(
+      "alice",
+      session,
+      { kind: "image", profileId: "flux", prompt: "a fox in snow", loras: [realism, skin] },
+      "image",
+    );
+    store.save({ ...base, status: "completed" });
+    state.items.push({
+      id: "base",
+      jobId: base.id,
+      ownerId: "alice",
+      type: "image",
+      status: "done",
+      rating: "liked",
+      prompt: "a fox in snow",
+      settings: { profileId: "flux" },
+    });
+    state.loras.alice = { ratings: {} };
+    await dream.save("alice", { enabled: true, dailyImages: 10 });
+    assert.ok(await dreamOnce());
+    state.draws[1_000_000] = [roll];
+    await dream.tick();
+    const sides = live("alice").sort((a, b) => a.dream!.pair!.side - b.dream!.pair!.side);
+    seen.push({
+      question: sides[0]?.dream?.pair?.question,
+      stacks: sides.map((job) =>
+        ((job.input.loras as { name: string }[] | undefined) ?? []).map(({ name }) => name),
+      ),
+    });
+  }
+  for (const { stacks } of seen)
+    for (const stack of stacks)
+      assert.ok(!(stack.includes(realism.name) && stack.includes(skin.name)));
+  const questions = new Set(seen.map(({ question }) => question));
+  assert.ok(!questions.has("Which LoRA Strength?"));
+  assert.ok(!questions.has("Which LoRA Mix?"));
+  const onOff = seen.find(({ question }) => question === "Which LoRA?");
+  assert.deepEqual(onOff?.stacks.sort(), [[], [realism.name]]);
 });
 
 test("A LoRA's strengths compare spread across its range, around the strength it ran at", () => {

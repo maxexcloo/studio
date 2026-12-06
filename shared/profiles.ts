@@ -33,6 +33,26 @@ export function loraTriggerWords(
     : /slider/i.test(`${item.name} ${info?.title || ""}`);
   return slider && words.length === 2 ? [words[Number(item.strength) < 0 ? 1 : 0]] : words;
 }
+/**
+ * A LoRA's coarse job, so two that do the same one are never stacked: a speed adapter, an
+ * enhancer (realism, detail, skin) or a style. Characters, concepts and anything else have none.
+ * Read from its catalogue type and role, else keywords in its file name, title and tags.
+ */
+export function loraJob(
+  name: string,
+  info?: { role?: string; tags?: string[]; title?: string; type?: string },
+) {
+  if (info?.type === "character" || info?.type === "concept") return undefined;
+  const words = [name, info?.title, ...(info?.tags ?? [])].join(" ").toLowerCase();
+  if (
+    info?.role === "acceleration" ||
+    /lightning|turbo|hyper(?!real)|lcm|distill|\d+-?steps?\b/.test(words)
+  )
+    return "speed";
+  if (/realis|detail|skin|enhanc|quality/.test(words)) return "enhancer";
+  if (info?.type === "style" || /\bstyle/.test(words)) return "style";
+  return undefined;
+}
 /** MCP's speed tiers (backend/mcp/tiers.ts `tierOf`) as people read them. */
 export const tierNames: Readonly<Record<string, string>> = Object.freeze({
   turbo: "Super Fast",

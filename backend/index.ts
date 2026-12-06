@@ -14,6 +14,7 @@ import { comparisonMemberIds } from "../shared/compare.ts";
 import {
   isCloudProfile,
   loraDefaultStrength,
+  loraJob,
   loraName,
   loraStrengthRange,
   loraStrengthSpread,
@@ -1234,6 +1235,7 @@ const dream = createDream({
   uncensoredLoras: uncensoredLoraNames,
   // As submit validation (validation.ts) would judge them: another family's LoRA is dropped.
   loraName: (name) => loraName(name, catalogueLoraInfo(name)),
+  loraJob: (name) => loraJob(name, catalogueLoraInfo(name)),
   fitLoras: (profile, loras) =>
     loras.flatMap((lora) => {
       const info = catalogueLoraInfo(lora.name);
