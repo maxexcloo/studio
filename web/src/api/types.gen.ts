@@ -470,7 +470,7 @@ export interface StudioRoutes {
   };
   "GET /api/media/{id}/file": {
     params: { "id": string; };
-    query: Record<string, never>;
+    query: { "size"?: string; };
     headers: { "Range"?: string; };
     request: void;
     response: Blob;
