@@ -253,13 +253,16 @@ export function MenuRows({
                 action.marker && <action.marker size={14} aria-hidden />
               )
             }
-            role={checked === undefined ? undefined : "menuitemcheckbox"}
+            // Menu.Item names its own role, so a choice, a toggle (Like, Favourite) or an on/off
+            // option renders its root to read as a radio or checkbox item.
             renderRoot={
-              selected === undefined
-                ? undefined
-                : (props) => <button {...props} role="menuitemradio" />
+              selected !== undefined
+                ? (props) => <button {...props} role="menuitemradio" />
+                : (checked ?? pressed) !== undefined && !link
+                  ? (props) => <button {...props} role="menuitemcheckbox" />
+                  : undefined
             }
-            aria-checked={selected ?? checked}
+            aria-checked={selected ?? checked ?? pressed}
             {...described(action, describedBy)}
             disabled={disabled}
             closeMenuOnClick={!action.keepOpen}
