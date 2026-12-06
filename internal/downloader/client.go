@@ -61,6 +61,9 @@ type File struct {
 	Path      string `json:"path"`
 	Size      int64  `json:"size"`
 	Modified  int64  `json:"modified"`
+	// Type and Family are what Studio's Library records say of the file; the downloader sets neither.
+	Type   string `json:"type,omitempty"`
+	Family string `json:"family,omitempty"`
 }
 
 type Listing struct {

@@ -135,8 +135,12 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	models := t.TempDir()
+	if err := os.WriteFile(filepath.Join(models, "fixture-image.rad"), []byte("weights"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	sidecar, err := downloader.New(ctx, downloader.Config{Key: "fixture-key", MaxBytes: 1 << 20,
-		Directories: map[string]string{"loras": loras, "models": t.TempDir()}})
+		Directories: map[string]string{"loras": loras, "models": models}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +151,7 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 			s.Downloader = downloader.NewClient(api.URL, "fixture-key")
 		})
 	for id, name := range map[string]string{"styled": "Styled Look", "absent": "Absent"} {
-		request(t, f, "PUT", "/api/plugins/library/items/loras/"+id, `{"name":"`+name+`","description":"About it","data":{}}`, nil, 201).Body.Close()
+		request(t, f, "PUT", "/api/plugins/library/items/loras/"+id, `{"name":"`+name+`","description":"About it","data":{"family":"flux"}}`, nil, 201).Body.Close()
 	}
 
 	list := readJSON[struct{ Items []library.Entry }](t, request(t, f, "GET", "/api/plugins/library/items/loras", "", nil, 200))
@@ -158,5 +162,16 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 	want := []string{"absent=Absent v1 installed:false", "canon_krea2=Canon KREA2 v0 installed:true", "styled=Styled Look v1 installed:true"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("listed %v, want %v", got, want)
+	}
+
+	request(t, f, "PUT", "/api/plugins/library/items/models/fixture-image", `{"name":"Fixture Image","data":{"kind":"image","family":"sdxl"}}`, nil, 201).Body.Close()
+	files := readJSON[downloader.Listing](t, request(t, f, "GET", "/api/plugins/library/files", "", nil, 200))
+	got = nil
+	for _, file := range files.Files {
+		got = append(got, fmt.Sprintf("%s/%s %s %s", file.Directory, file.Name, file.Type, file.Family))
+	}
+	want = []string{"loras/canon_krea2.safetensors lora ", "loras/styled.safetensors lora flux", "models/fixture-image.rad image sdxl"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("files %q, want %q", got, want)
 	}
 }

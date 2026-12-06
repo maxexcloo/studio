@@ -2437,7 +2437,7 @@ export type CompareVariationInput = { "axis": string; "base": CompareVariantInpu
 
 export type DownloaderDownload = { "directory": string; "error"?: string; "finished"?: number; "id": string; "name": string; "path": string; "received": number; "sha256"?: string; "started": number; "state": string; "total"?: number; "url": string; "verified": boolean; };
 
-export type DownloaderFile = { "directory": string; "modified": number; "name": string; "path": string; "size": number; };
+export type DownloaderFile = { "directory": string; "family"?: string; "modified": number; "name": string; "path": string; "size": number; "type"?: string; };
 
 export type DownloaderListing = { "downloads": Array<DownloaderDownload> | null; "files": Array<DownloaderFile> | null; };
 

@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"database/sql"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -13,15 +14,47 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// files lists the model and LoRA files beside Radiance and the downloads in flight.
+// files lists the model and LoRA files beside Radiance and the downloads in flight. A LoRA file
+// has type "lora"; a model file the kind its Library record names, matched by the file's stem as
+// LoRAs are; either takes its record's family.
 func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !l.Downloads(w, a) {
 		return
 	}
-	listing, err := l.Downloader.List(r.Context())
+	ctx := r.Context()
+	listing, err := l.Downloader.List(ctx)
 	if err != nil {
 		plugin.DownloadFailed(w, err)
 		return
+	}
+	type record struct{ kind, family string }
+	records := map[string]record{}
+	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT kind,id,coalesce(data->>'kind',''),coalesce(data->>'family','')
+			FROM library_items WHERE owner_id=0 AND kind IN ('loras',?)`, modelKind)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var directory, id string
+			var r record
+			if err := rows.Scan(&directory, &id, &r.kind, &r.family); err != nil {
+				return err
+			}
+			records[directory+"/"+id] = r
+		}
+		return rows.Err()
+	})
+	if !respond(w, err) {
+		return
+	}
+	for n, file := range listing.Files {
+		r := records[file.Directory+"/"+strings.TrimSuffix(file.Name, path.Ext(file.Name))]
+		listing.Files[n].Type, listing.Files[n].Family = r.kind, r.family
+		if file.Directory == "loras" {
+			listing.Files[n].Type = "lora"
+		}
 	}
 	plugin.JSON(w, 200, listing)
 }
