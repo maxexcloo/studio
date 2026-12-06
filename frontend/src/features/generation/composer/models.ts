@@ -179,6 +179,18 @@ export const takesReferences = (profile: Profile | undefined) =>
     profile && (profile.references > 0 || profile.frames.start || profile.videoReferences > 0),
   );
 
+// Families' published names, which their identifiers can't spell.
+const familyNames: Record<string, string> = {
+  flux3: "FLUX.3 [klein]",
+  krea2: "Krea 2",
+  minimax_h3: "MiniMax H3",
+  moss_image: "MOSS-Image",
+  qwen_image: "Qwen-Image",
+  qwen_image_21: "Qwen-Image 2.1",
+  sdxl: "SDXL",
+  zimage: "Z-Image",
+};
+
 /** A family as people read it: a written name stays, an identifier ("qwen_image") is spelt out. */
 export const familyLabel = (family: string) =>
-  /[A-Z ]/.test(family) ? family : modelName(family.replace(/_/g, " "));
+  familyNames[family] ?? (/[A-Z ]/.test(family) ? family : modelName(family.replace(/_/g, " ")));

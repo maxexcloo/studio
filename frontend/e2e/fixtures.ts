@@ -13,6 +13,8 @@ export interface Seeded {
   /** Every generated and uploaded item, newest first. */
   media: number[];
   project: number;
+  /** The uploaded items, which Gallery leaves to Uploads. */
+  uploads: number[];
   /** The result set of a job that made several images. */
   set: string;
 }
@@ -168,6 +170,7 @@ export async function seed(api: APIRequestContext): Promise<Seeded> {
     media: [...set.results.toReversed(), ...single.results, ...uploads.toReversed()],
     project: project.id,
     set: String(set.id),
+    uploads,
   };
 }
 

@@ -10,6 +10,7 @@ import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount, useMultiUser } from "../auth/AccountGate";
 import { AccountMenuContent } from "../auth/AccountMenu";
+import { preloadSettings } from "../settings/lazySettings";
 
 export function HeaderOptions() {
   const location = useLocation();
@@ -23,7 +24,7 @@ export function HeaderOptions() {
   const name = multi ? data?.name || "Your Account" : "Single-User Development";
   return (
     <>
-      <Menu position="bottom-end" width={menuWidth}>
+      <Menu position="bottom-end" width={menuWidth} onOpen={preloadSettings}>
         <PopupTooltip label="Actions">
           <Menu.Target>
             <ActionIcon aria-label="Actions" variant="subtle" color="gray">

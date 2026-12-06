@@ -10,7 +10,8 @@ const titled = (word: string) => {
   if (/^\d+(\.\d+)?[bm]$/i.test(word)) return word.toUpperCase();
   return brands[word] ?? titleCase(word);
 };
-const modelTitle = (id: string) => id.split("/")[1]?.split("-").map(titled).join(" ") || id;
+/** A model ID's last part as people read it: "gemma-4-31b-heretic" reads "Gemma 4 31B Heretic". */
+export const modelTitle = (id: string) => id.split("/").at(-1)!.split("-").map(titled).join(" ");
 /** A gateway alias by its side and readable model name. */
 export const textModelName = (id: string) => `${titled(id.split("/")[0])} · ${modelTitle(id)}`;
 

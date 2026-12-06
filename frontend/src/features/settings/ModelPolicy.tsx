@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, keys, queries } from "studio-web";
 import type { StoreAdminState } from "studio-web/types";
 
+import { compareNames } from "../../ui/DataTable";
 import { EmptyState } from "../../ui/EmptyState";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useProfiles } from "../generation/composer/models";
@@ -31,7 +32,7 @@ export function ModelPolicy() {
     <SettingGroup title="Uncensored Models">
       {local.length === 0 && <EmptyState inline>No local models.</EmptyState>}
       {[...local]
-        .sort((a, b) => a.name.localeCompare(b.name))
+        .sort((a, b) => compareNames(a.name, b.name))
         .map((profile) => (
           <SettingRow key={profile.id} label={profile.name} description={profile.id}>
             <Switch

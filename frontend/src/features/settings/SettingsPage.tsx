@@ -10,7 +10,10 @@ type Heading = { heading: ReactNode };
 
 // Each section loads as it first opens, so Settings adds little to the page's first load.
 const [About] = lazyLoaded(() => import("./AboutStudio").then((m) => m.AboutStudio));
-const [Account] = lazyLoaded(() => import("./Account").then((m) => m.Account));
+/** Account opens first, so Settings loads it before showing (`preloadSettings`). */
+export const [Account, preloadAccount] = lazyLoaded(() =>
+  import("./Account").then((m) => m.Account),
+);
 const [Dream] = lazyLoaded(() => import("./DreamPreferences").then((m) => m.DreamPreferences));
 const [DreamPolicy] = lazyLoaded(() => import("./DreamPolicy").then((m) => m.DreamPolicy));
 const [Groups] = lazyLoaded<Heading>(() => import("./GroupsAdmin").then((m) => m.GroupsAdmin));

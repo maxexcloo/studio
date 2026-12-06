@@ -3,7 +3,7 @@
 import type { JSONValue } from "studio-web/types";
 
 import type { Picture } from "../gallery/ViewerPicture";
-import { mediaFile, mediaThumb } from "../generation/composer/referenceMedia";
+import { mediaDisplay, mediaFile, mediaThumb } from "../generation/composer/referenceMedia";
 import { type DreamCard, type DreamKind, cardTitle, choiceOf, mediaOf } from "./cards";
 
 /** One result in a view: its media, its verdict and the card it came from. */
@@ -26,6 +26,7 @@ export const resultPicture = (result: Result): Picture & { result: Result } => (
   id: String(result.media),
   type: result.kind,
   url: mediaFile(result.media),
+  displayUrl: result.kind === "image" ? mediaDisplay(result.media) : undefined,
   thumbnailUrl: mediaThumb(result.media),
   prompt: result.card?.prompt ?? result.title,
   result,

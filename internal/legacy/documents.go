@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -138,7 +139,13 @@ func (i *importer) documents(ctx context.Context) error {
 				Kind       string
 			}
 			_ = json.Unmarshal(view.Filters, &old)
-			filter.Models, filter.LoRAs, filter.Tags = old.Models, old.LoRAs, old.Tags
+			// Legacy filtered by the profile a run used, which Studio's media name by its model.
+			for _, model := range old.Models {
+				if model = i.model(model); !slices.Contains(filter.Models, model) {
+					filter.Models = append(filter.Models, model)
+				}
+			}
+			filter.LoRAs, filter.Tags = old.LoRAs, old.Tags
 			filter.Sizes, filter.Aspects, filter.Origins = old.Sizes, old.Aspects, old.Origins
 			filter.Kind = old.Kind
 			if old.Comparison == "compared" || old.Comparison == "standalone" {

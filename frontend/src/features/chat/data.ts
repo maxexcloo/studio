@@ -20,16 +20,20 @@ export function useStreaming(id: string | undefined) {
   return useQuery({ ...chatQueries.drafts(), select: (drafts) => drafts[id ?? ""]?.text }).data;
 }
 
-/** Radiance's chat models by ID. */
+/** Radiance's chat models by ID, without a chat alias of a model already listed. */
 export function useChatModels() {
   return useQuery({
     ...chatQueries.models(),
-    select: (models) =>
-      (models.data ?? []).flatMap((card) =>
-        card && typeof card === "object" && "id" in card && typeof card.id === "string"
-          ? [card.id]
+    select: (models) => {
+      const cards = (models.data ?? []).flatMap((card) =>
+        card && typeof card === "object" && !Array.isArray(card) && typeof card.id === "string"
+          ? [{ id: card.id, parent: card.parent }]
           : [],
-      ),
+      );
+      return cards
+        .filter(({ parent }) => !cards.some(({ id }) => id === parent))
+        .map(({ id }) => id);
+    },
   });
 }
 

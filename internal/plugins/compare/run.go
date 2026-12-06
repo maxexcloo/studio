@@ -83,16 +83,7 @@ func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput
 		if item.Kind != "image" {
 			return submission{}, errInput
 		}
-		settings := map[string]json.RawMessage{}
-		if err := json.Unmarshal(item.Params, &settings); err != nil || settings == nil {
-			settings = map[string]json.RawMessage{}
-		}
-		settings["prompt"], _ = json.Marshal(item.Prompt)
-		request, err := json.Marshal(settings)
-		if err != nil {
-			return submission{}, err
-		}
-		requests[i] = string(request)
+		requests[i] = mediaRequest(item)
 	}
 	out := submission{JobIDs: []int64{}}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -114,6 +105,17 @@ func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput
 		s.changed(a.ID, out.ID, "created")
 	}
 	return out, err
+}
+
+// mediaRequest is what a variant of existing media records as its request: its settings and prompt.
+func mediaRequest(item store.Media) string {
+	settings := map[string]json.RawMessage{}
+	if err := json.Unmarshal(item.Params, &settings); err != nil || settings == nil {
+		settings = map[string]json.RawMessage{}
+	}
+	settings["prompt"], _ = json.Marshal(item.Prompt)
+	request, _ := json.Marshal(settings)
+	return string(request)
 }
 
 func (s *service) create(ctx context.Context, a store.Account, input runInput, parent *int64) (submission, error) {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -17,6 +18,7 @@ import (
 	"net/http/cookiejar"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -93,7 +95,7 @@ Info:
 	if err != nil || account.Role != store.Administrator || account.Name != "Owner" || account.Access.Features["loras"] {
 		t.Fatalf("account mapping: %+v %v", account, err)
 	}
-	items, err := db.Gallery(ctx, account.ID, store.GalleryFilter{Sort: "oldest"}, nil, 10)
+	items, err := db.Gallery(ctx, account.ID, store.GalleryFilter{Sort: "oldest", Set: "legacy:set:collection"}, nil, 10)
 	if err != nil || len(items) != 2 {
 		t.Fatalf("imported items: %v %v", items, err)
 	}
@@ -276,13 +278,21 @@ legacy: {source: %q, interval: 1h}
 		t.Fatal("legacy sync did not finish")
 		return legacy.SyncResult{}
 	}
+	// Uploads list apart from the gallery, so this reads both.
 	gallery := func(filter string) []store.Media {
 		t.Helper()
-		var page struct{ Items []store.Media }
-		if err := json.Unmarshal(call("GET", "/api/media?sort=oldest"+filter, 200), &page); err != nil {
-			t.Fatal(err)
+		var items []store.Media
+		for _, source := range []string{"", "&source=upload"} {
+			var page struct{ Items []store.Media }
+			if err := json.Unmarshal(call("GET", "/api/media?sort=oldest"+filter+source, 200), &page); err != nil {
+				t.Fatal(err)
+			}
+			items = append(items, page.Items...)
 		}
-		return page.Items
+		slices.SortFunc(items, func(a, b store.Media) int {
+			return cmp.Or(cmp.Compare(a.CreatedAt, b.CreatedAt), cmp.Compare(a.ID, b.ID))
+		})
+		return slices.CompactFunc(items, func(a, b store.Media) bool { return a.ID == b.ID })
 	}
 	ffmpegCalls := func() int {
 		data, _ := os.ReadFile(calls)
