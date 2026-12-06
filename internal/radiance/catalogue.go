@@ -21,10 +21,15 @@ type Model struct {
 		Image     bool `json:"image_generation"`
 		ImageEdit bool `json:"image_edit"`
 		// ImageMask says whether an edit model's edits take a mask, which instruction edits don't;
-		// nil while Radiance's card does not say.
-		ImageMask    *bool `json:"image_mask"`
-		Video        bool  `json:"video_generation"`
-		VideoMaxRefs int   `json:"video_max_ref_images"`
+		// nil while Radiance's card does not say, when the image limits below are 0.
+		ImageMask *bool `json:"image_edit_mask"`
+		// ImageMaxRefs is how many pictures an edit takes; ImageMaxPixels and ImageSizeMultiple
+		// bound the size an image model makes.
+		ImageMaxRefs      int  `json:"image_max_ref_images"`
+		ImageMaxPixels    int  `json:"image_max_output_pixels"`
+		ImageSizeMultiple int  `json:"image_size_multiple"`
+		Video             bool `json:"video_generation"`
+		VideoMaxRefs      int  `json:"video_max_ref_images"`
 		// VideoImageCond says whether a video model starts from a picture (input_reference);
 		// nil while Radiance's card does not say.
 		VideoImageCond *bool `json:"video_image_cond"`

@@ -55,18 +55,12 @@ func (q *Queue) validateMask(ctx context.Context, account int64, kind, model str
 	if kind != "image" {
 		return fmt.Errorf("%w: only image edits take a mask", ErrInvalidJob)
 	}
-	known, err := q.db.KnownModels(ctx)
+	card, seen, err := q.knownCard(ctx, model)
 	if err != nil {
 		return err
 	}
-	if card := known[model].Capabilities; card != nil {
-		var m radiance.Model
-		if err := json.Unmarshal(card, &m.Capabilities); err != nil {
-			return err
-		}
-		if !inpaints(m) {
-			return fmt.Errorf("%w: this model can't paint within a mask", ErrInvalidJob)
-		}
+	if seen && !inpaints(card) {
+		return fmt.Errorf("%w: this model can't paint within a mask", ErrInvalidJob)
 	}
 	mask, err := decodeMask(raw)
 	if err != nil {

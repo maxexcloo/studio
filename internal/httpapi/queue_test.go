@@ -120,7 +120,7 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 		Models, Resident, Failed, Queued, Running int
 	}
 	rows := readJSON[[]row](t, request(t, f, "GET", "/api/services/status", "", nil, 200))
-	if rows[0].ID != "images" || rows[0].State != "ready" || rows[0].Resident != 1 || rows[3].State != "disabled" {
+	if rows[0].ID != "images" || rows[0].State != "ready" || rows[0].Resident != 2 || rows[3].State != "disabled" {
 		t.Fatalf("service rows wrong: %+v", rows)
 	}
 }

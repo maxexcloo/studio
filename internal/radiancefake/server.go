@@ -15,6 +15,9 @@ import (
 
 const (
 	ImageModel = "fixture-image"
+	// InpaintModel's card states masked edits and its image limits, as Radiance's cards do; the
+	// other fixtures' cards predate them.
+	InpaintModel = "fixture-image-inpaint"
 	// VideoModel starts from a picture, as JSON input_reference, like LTX-2.
 	VideoModel = "fixture-video"
 	// FramesVideoModel reads keyframes and reference images only as file parts, like MiniMax H3.
@@ -98,6 +101,8 @@ var models = []card{
 	{ChatModel, "model", "resident", map[string]any{"chat": true, "tools": true, "image": true}},
 	{EmbedModel, "model", "resident", map[string]any{"embedding": true}},
 	{ColdModel, "model", "cold", nil},
+	{InpaintModel, "model", "resident", map[string]any{"image_generation": true, "image_edit": true, "image_edit_mask": true,
+		"image_max_ref_images": 2, "image_max_output_pixels": 256 * 256, "image_size_multiple": 16}},
 }
 
 func modelCatalogue(w http.ResponseWriter, r *http.Request, chatLoad *loader) {

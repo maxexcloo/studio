@@ -2,6 +2,7 @@ package queue
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -17,7 +18,7 @@ import (
 
 var ErrReference = errors.New("choose available image references owned by this account")
 
-// MaxReferences is how many reference images an image job takes.
+// MaxReferences is how many reference images an image job takes when its model's card doesn't say.
 const MaxReferences = 4
 
 // defaultRoles is the role a reference plays when the job names none: an image job's are edit
@@ -79,7 +80,7 @@ func references(kind string, params map[string]json.RawMessage) ([]int64, []stri
 		return nil, nil, nil
 	}
 	var ids []int64
-	if json.Unmarshal(raw, &ids) != nil || kind != "image" && kind != "video" || kind == "image" && len(ids) > MaxReferences {
+	if json.Unmarshal(raw, &ids) != nil || kind != "image" && kind != "video" {
 		return nil, nil, ErrReference
 	}
 	for _, id := range ids {
@@ -171,35 +172,35 @@ func (v videoInputs) describe() string {
 	return strings.Join(takes, ", or ")
 }
 
-// videoInputsFor reads what a video model's last resident card says it takes; a model Studio has
-// not seen resident takes a start picture only.
-func (q *Queue) videoInputsFor(ctx context.Context, kind, model string) (videoInputs, error) {
-	if kind != "video" {
-		return videoInputs{}, nil
-	}
+// knownCard reads a model's last resident card, and whether Studio has seen one.
+func (q *Queue) knownCard(ctx context.Context, model string) (radiance.Model, bool, error) {
+	var card radiance.Model
 	known, err := q.db.KnownModels(ctx)
 	if err != nil {
-		return videoInputs{}, err
+		return card, false, err
 	}
-	var card radiance.Model
-	if raw := known[model].Capabilities; raw != nil {
-		_ = json.Unmarshal(raw, &card.Capabilities)
+	raw := known[model].Capabilities
+	if raw == nil {
+		return card, false, nil
 	}
-	return videoInputsOf(card), nil
+	return card, true, json.Unmarshal(raw, &card.Capabilities)
 }
 
 // referenceFieldsFor checks a job's references against its model's card and names the field each
-// fills.
+// fills. A video model Studio has not seen resident takes a start picture only.
 func (q *Queue) referenceFieldsFor(ctx context.Context, kind, model string, params map[string]json.RawMessage) ([]int64, []string, error) {
 	ids, roles, err := references(kind, params)
 	if err != nil || len(ids) == 0 {
 		return nil, nil, err
 	}
-	video, err := q.videoInputsFor(ctx, kind, model)
+	card, _, err := q.knownCard(ctx, model)
 	if err != nil {
 		return nil, nil, err
 	}
-	fields, err := referenceFields(kind, roles, video)
+	if limit := cmp.Or(card.Capabilities.ImageMaxRefs, MaxReferences); kind == "image" && len(ids) > limit {
+		return nil, nil, fmt.Errorf("%w: this model takes up to %d references", ErrInvalidJob, limit)
+	}
+	fields, err := referenceFields(kind, roles, videoInputsOf(card))
 	return ids, fields, err
 }
 

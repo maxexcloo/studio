@@ -59,7 +59,7 @@ func TestMasksInpaintWhereTheModelCan(t *testing.T) {
 	var instruction atomic.Bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" && instruction.Load() {
-			io.WriteString(w, `{"object":"list","data":[{"id":"fixture-image","state":"resident","capabilities":{"image_generation":true,"image_edit":true,"image_mask":false}}]}`)
+			io.WriteString(w, `{"object":"list","data":[{"id":"fixture-image","state":"resident","capabilities":{"image_generation":true,"image_edit":true,"image_edit_mask":false}}]}`)
 			return
 		}
 		fake.ServeHTTP(w, r)
@@ -94,5 +94,51 @@ func TestMasksInpaintWhereTheModelCan(t *testing.T) {
 	}
 	if body := readJSON[map[string]string](t, edit(maskURL(t, 64, 48), fmt.Sprint("[", picture, "]"), 400)); !strings.Contains(body["error"], "can't paint within a mask") {
 		t.Fatalf("refusal: %v", body)
+	}
+}
+
+func TestModelCardLimitsShapeImageJobs(t *testing.T) {
+	fakeFFmpeg(t)
+	fake := radiancefake.New()
+	sizes := make(chan string, 4)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/images/generations" {
+			body, _ := io.ReadAll(r.Body)
+			var sent struct{ Size string }
+			_ = json.Unmarshal(body, &sent)
+			sizes <- sent.Size
+			r.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	// Studio learns the cards' limits as it lists them.
+	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	events := stream(t, f, "")
+	picture := madeImage(t, f, events)
+	<-sizes
+	job := func(model, settings string, status int) *http.Response {
+		t.Helper()
+		return request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"a gum tree",%s}}`, model, settings), nil, status)
+	}
+	three := fmt.Sprintf(`"referenceIds":[%d,%d,%d]`, picture, picture, picture)
+	for _, refused := range []struct{ request, field string }{
+		{three, "request.referenceIds"},
+		{`"size":"512x512"`, "request.size"},
+	} {
+		if body := readJSON[map[string]string](t, job(radiancefake.InpaintModel, refused.request, 400)); body["field"] != refused.field {
+			t.Fatalf("refusal of %s: %v", refused.request, body)
+		}
+	}
+	job(radiancefake.InpaintModel, `"size":"250x250"`, 202).Body.Close()
+	doneResult(t, events)
+	if got := <-sizes; got != "240x240" {
+		t.Fatalf("size sent: %s", got)
+	}
+	job(radiancefake.ImageModel, `"size":"512x512"`, 202).Body.Close()
+	doneResult(t, events)
+	if got := <-sizes; got != "512x512" {
+		t.Fatalf("size sent without limits: %s", got)
 	}
 }
