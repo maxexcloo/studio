@@ -5,7 +5,6 @@ import { api, dreamQueries } from "studio-web";
 import { type TasteTrait, tasteQueries } from "studio-web/taste";
 import type { DreamKeepRate } from "studio-web/types";
 
-import { keepRateMinimum } from "../../../shared/dream";
 import { plural } from "../../../shared/plural";
 import { shapeName } from "../../../shared/taste";
 import { DataTable } from "../../ui/DataTable";
@@ -19,6 +18,9 @@ import { usePlugin } from "../auth/AccountGate";
 import { modelName } from "../generation/composer/models";
 import { type Learnt, LearntValues, MarkItems } from "./LearntValues";
 import type { MarkKind } from "./tasteEdit";
+
+/** A keep rate shows once this many judged images back it. */
+const keepRateMinimum = 10;
 
 const learnt = (traits: TasteTrait[] | null | undefined): Learnt[] =>
   (traits ?? []).map(({ kind, name, score }) => ({

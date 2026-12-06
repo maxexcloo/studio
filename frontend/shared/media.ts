@@ -1,4 +1,3 @@
-import type { DreamInputs, DreamPair } from "./dream.ts";
 import type { Review } from "./projects.ts";
 import type { ResultMetadata } from "./result-metadata.ts";
 import type { UpscaleEngine, UpscaleQuality } from "./upscale.ts";
@@ -108,22 +107,6 @@ export interface MediaItem {
     variation?: string;
     caption?: string;
     source?: string;
-  };
-  dream?: {
-    prompt: string;
-    why: string;
-    brief?: string;
-    at: string;
-    state: "unseen" | "kept" | "discarded" | "draft";
-    decidedAt?: string;
-    /** How Dream made it; a clip animates a still or extends a video. */
-    arm?: string;
-    uncensored?: true;
-    /** One side of a comparison: alike but for what `question` asks about. */
-    pair?: DreamPair;
-    projectId?: string;
-    /** What fed it, where Dream recorded that. */
-    inputs?: DreamInputs;
   };
   /** The result this one was made from, kept from its run (backend/gallery/version-sources.ts `resultSource`). */
   parentItemId?: string;
