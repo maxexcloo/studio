@@ -59,13 +59,23 @@ function elapsed(ms: number) {
 export const modelName = (item: StoreMedia, profiles: Profile[]) =>
   profiles.find((profile) => profile.id === item.model)?.name ?? item.model;
 
+/** "30 Steps", unless the model's name already says its steps (Turbo 8 Steps). */
+export function stepsLabel(model: string, value: JSONValue | undefined) {
+  const steps = Number(value);
+  return steps > 0 && !/\b\d+\s+steps?\b/i.test(model) ? `${steps} Steps` : "";
+}
+
+/** "1024 × 1536" */
+export const sizeLabel = ({ width, height }: Pick<StoreMedia, "height" | "width">) =>
+  width && height ? `${width} × ${height}` : "";
+
 /** "Krea 2 · 30 Steps · 1024 × 1536 · 0:05", under the viewer's title. */
 export function metaLine(item: StoreMedia, profiles: Profile[]) {
-  const steps = Number(paramsOf(item).num_inference_steps);
+  const model = modelName(item, profiles);
   return [
-    modelName(item, profiles),
-    steps > 0 ? `${steps} Steps` : "",
-    item.width && item.height ? `${item.width} × ${item.height}` : "",
+    model,
+    stepsLabel(model, paramsOf(item).num_inference_steps),
+    sizeLabel(item),
     item.kind === "video" && item.duration ? durationLabel(item.duration) : "",
   ]
     .filter(Boolean)
@@ -107,7 +117,7 @@ export const settingRows = (item: StoreMedia): [string, string][] => {
 };
 
 export const outputRows = (item: StoreMedia): [string, string][] => [
-  ["Dimensions", item.width && item.height ? `${item.width} × ${item.height}` : ""],
+  ["Dimensions", sizeLabel(item)],
   ["Length", item.kind === "video" && item.duration ? durationLabel(item.duration) : ""],
   ["Type", item.mime],
   ["Made", formatDateTime(item.createdAt)],

@@ -7,6 +7,7 @@ import { SharedMedia } from "../../ui/SharedMedia";
 import { useTouch } from "../../ui/usePhone";
 import { galleryReferenceType } from "../generation/composer/referenceInput";
 import { mediaDisplay, mediaFile, mediaThumb } from "../generation/composer/referenceMedia";
+import { lineHeight } from "./gridLayout";
 import { durationLabel, itemTitle, originBadge, timestamp } from "./itemLabels";
 import { preloadViewer } from "./lazyMedia";
 import type { TileSlot } from "./MediaGrid";
@@ -180,6 +181,18 @@ export const GalleryTile = memo(function GalleryTile({
           </time>
         </span>
       </UnstyledButton>
+      {slot.line && (
+        <Text
+          className={classes.line}
+          size="xs"
+          c="dimmed"
+          lh={`${lineHeight}px`}
+          truncate
+          title={slot.line}
+        >
+          {slot.line}
+        </Text>
+      )}
       {picture.retry}
       {/* A running upscale takes the actions' place; the tile's menu still opens by hold or right-click. */}
       {upscale && !selecting && <TileUpscale job={upscale} title={title} />}

@@ -303,6 +303,9 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 		return i.stats, err
 	}
 	if !i.dry {
+		if err := i.libraryHistory(ctx); err != nil {
+			return i.stats, fmt.Errorf("import legacy Library versions: %w", err)
+		}
 		if err := i.saveHashes(ctx); err != nil {
 			return i.stats, err
 		}
