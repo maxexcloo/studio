@@ -1,4 +1,5 @@
 [tools]
+ffmpeg = "latest"
 go = "latest"
 node = "latest"
 

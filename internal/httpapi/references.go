@@ -105,7 +105,7 @@ func (a API) referenceFile(w http.ResponseWriter, r *http.Request, session auth.
 	}
 	item, err := a.DB.Reference(r.Context(), session.Account.ID, n)
 	if lookup(w, err) {
-		a.serveMedia(w, r, item, false, false)
+		a.serveMedia(w, r, item, "", false)
 	}
 }
 
