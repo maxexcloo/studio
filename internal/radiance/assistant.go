@@ -23,9 +23,11 @@ var CloudWait = 45 * time.Second
 
 // Assistant chooses the chat model that writes next steps and outlines results: studio.yaml's
 // assistant-model, answered by CloudChat when it names a cloud model, and assistant-fallback-model.
+// Vision, assistant-vision-model, names the chat model that reads images for Recreate with AI.
 type Assistant struct {
 	Model    string
 	Fallback string
+	Vision   string
 	// CloudChat answers a cloud Model through the Cloud plugin's chat gateway.
 	CloudChat func(ctx context.Context, model string, messages []ChatMessage) (string, error)
 
@@ -43,11 +45,24 @@ func CloudModel(id string) bool { return strings.HasPrefix(id, "cloud/") }
 // cloudRest), and a Radiance model chosen by Local answers instead. Other failures, such as a
 // rejected key, return.
 func (a *Assistant) AskCloud(ctx context.Context, messages []ChatMessage) (reply string, ok bool, err error) {
-	if a.CloudOut() {
+	return a.ask(ctx, a.Model, messages)
+}
+
+// AskVision answers messages carrying images with a cloud Vision model, as AskCloud does; ok is
+// false when Vision names no cloud model or the cloud is out.
+func (a *Assistant) AskVision(ctx context.Context, messages []ChatMessage) (reply string, ok bool, err error) {
+	return a.ask(ctx, a.Vision, messages)
+}
+
+func (a *Assistant) ask(ctx context.Context, model string, messages []ChatMessage) (reply string, ok bool, err error) {
+	a.mu.Lock()
+	resting := time.Now().Before(a.until)
+	a.mu.Unlock()
+	if !CloudModel(model) || resting {
 		return "", false, nil
 	}
 	asked, cancel := context.WithTimeout(ctx, CloudWait)
-	reply, err = a.CloudChat(asked, a.Model, messages)
+	reply, err = a.CloudChat(asked, model, messages)
 	reply = WithoutThinking(reply)
 	cancel()
 	a.mu.Lock()
@@ -56,13 +71,13 @@ func (a *Assistant) AskCloud(ctx context.Context, messages []ChatMessage) (reply
 	case err == nil:
 		if a.out {
 			a.out = false
-			slog.Info("The cloud assistant model answers again", "model", a.Model)
+			slog.Info("The cloud assistant model answers again", "model", model)
 		}
 		return reply, true, nil
 	case cloudOut(err):
 		if !a.out {
 			a.out = true
-			slog.Warn("The cloud assistant model is out; Radiance chat models answer for now", "model", a.Model, "error", err)
+			slog.Warn("The cloud assistant model is out; Radiance chat models answer for now", "model", model, "error", err)
 		}
 		a.until = time.Now().Add(cloudRest)
 		return "", false, nil
@@ -88,6 +103,32 @@ func (a *Assistant) Local(models []Model, preferred string, waiting bool) (strin
 		return model, true
 	}
 	return a.Fallback, waiting && a.Fallback != ""
+}
+
+// LocalVision names the Radiance chat model that reads images for a person waiting on it: a
+// resident one, Vision first when it names one, else Vision or Fallback, loaded, where its card
+// says it reads images.
+func (a *Assistant) LocalVision(models []Model) (string, bool) {
+	first := ""
+	for _, m := range models {
+		if m.Capabilities.Chat && m.Capabilities.ImageInput && m.State == "resident" {
+			if m.ID == a.Vision {
+				return m.ID, true
+			}
+			first = cmp.Or(first, m.ID)
+		}
+	}
+	if first != "" {
+		return first, true
+	}
+	for _, id := range []string{a.Vision, a.Fallback} {
+		for _, m := range models {
+			if id != "" && !CloudModel(id) && m.ID == id && m.Capabilities.Chat && m.Capabilities.ImageInput {
+				return id, true
+			}
+		}
+	}
+	return "", false
 }
 
 // cloudOut reports whether a cloud failure is an outage rather than a configuration error.

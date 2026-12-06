@@ -54,6 +54,12 @@ radiance:
 # chat models write for five minutes before Studio tries it again. Next steps a person asks for
 # load this Radiance chat model when none is resident, optional; outlines always wait instead.
 # assistant-fallback-model: text-chat
+# The chat model that reads images for Recreate with AI, which writes a prompt for an item that has
+# none, optional: a cloud/ model that takes images, or a Radiance chat model, which the ask may
+# load. Unset, a resident Radiance chat model that reads images describes them, else
+# assistant-fallback-model loads where it reads images; without either, Studio writes from the
+# item's caption.
+# assistant-vision-model: cloud/vision-model
 
 # Background AI work (gallery captions and embeddings, Taste vectors and Dream reviews) yields to
 # people: one request at a time, only while nothing waits for its model on Radiance, backing off
