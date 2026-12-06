@@ -603,6 +603,30 @@ func TestSyncImportsComparisons(t *testing.T) {
 	}
 }
 
+func TestSyncImportsUpscales(t *testing.T) {
+	h := newHarness(t)
+	h.file("media/b.png", "upscaled")
+	h.item("big", `"upscaleActive":true,"upscale":{"status":"done","url":"/comfy/view?type=media&filename=b.png","width":4096,"height":4096,
+		"engine":"seedvr2","quality":"high","scale":2}`)
+	h.sync()
+	h.syncer.fingerprint = ""
+	h.sync()
+	upscale := `SELECT u.legacy_key||' '||u.hidden||' '||(u.parent_id=o.id)||' '||u.width||' '||(u.params->>'$.upscale.engine')
+		FROM media o JOIN media u ON u.id=o.upscale_id WHERE o.legacy_key='big'`
+	if got := h.next(upscale); got != "big#upscale 1 1 4096 seedvr2" {
+		t.Fatalf("upscale: %s", got)
+	}
+	if got := h.next(`SELECT count(*) FROM media WHERE legacy_key LIKE 'big%'`); got != "2" {
+		t.Fatalf("media of the upscaled row: %s", got)
+	}
+
+	h.item("big", `"upscale":{"status":"failed"}`)
+	h.sync()
+	if got := h.next(`SELECT coalesce(upscale_id,0)||' '||(SELECT count(*) FROM media WHERE legacy_key='big#upscale') FROM media WHERE legacy_key='big'`); got != "0 0" {
+		t.Fatalf("upscale legacy no longer has: %s", got)
+	}
+}
+
 func TestLegacyChangeStylesTakeTheirGroups(t *testing.T) {
 	source := fstest.MapFS{"prompt-styles.json": {Data: []byte(`{"styles":[
 		{"id":"relight","kind":"change","label":"Relight"},

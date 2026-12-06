@@ -121,6 +121,7 @@ type importer struct {
 	lineage  []lineage
 	history  []rawRecord
 	pending  []pendingItem
+	upscales []upscale
 	// remapped holds the rows waiting for fields a newer mapping adds.
 	remapped []pendingItem
 	// synced holds the media each account's batch created or changed.
@@ -143,6 +144,14 @@ type pendingItem struct {
 	name      string
 	record    store.Media
 	thumbnail error
+	// upscaleOf is the gallery key of the row whose upscale this is.
+	upscaleOf string
+}
+
+// upscale links an imported upscale to its original, by their media.
+type upscale struct {
+	original itemRef
+	id       int64
 }
 
 // Run imports a stopped legacy installation or a snapshot into the Studio data directory
@@ -418,6 +427,22 @@ func (i *importer) addItem(ctx context.Context, key, value string, item legacyIt
 		p.record.Path = media.LegacyPrefix + name
 	}
 	i.pending = append(i.pending, p)
+	up, err := legacyItem{ID: item.ID, Type: item.Type, URL: item.Upscale.URL}.mediaName()
+	if err == nil && item.Upscale.Status == "done" {
+		i.seen = append(i.seen, key+upscaleSuffix)
+	}
+	if err == nil && item.Upscale.Status == "done" && !i.known[key+upscaleSuffix].Deleted {
+		// As Studio's own upscales: a hidden copy of the original's run, which the original links to.
+		params, _ := json.Marshal(map[string]any{"upscale": map[string]any{"engine": item.Upscale.Engine, "quality": item.Upscale.Quality, "scale": item.Upscale.Scale}})
+		record := store.Media{AccountID: owner, Kind: item.Type, Source: p.record.Source, Width: item.Upscale.Width, Height: item.Upscale.Height,
+			MIME: mediaMIME(item.Type, up), Prompt: p.record.Prompt, Model: p.record.Model, Params: params, CreatedAt: p.record.CreatedAt,
+			Verdict: "neutral", Tags: []string{}}
+		if !i.copy {
+			record.Path = media.LegacyPrefix + up
+		}
+		i.pending = append(i.pending, pendingItem{ref: store.LegacyRef{Key: key + upscaleSuffix, Hash: p.ref.Hash}, item: item, name: up,
+			record: record, upscaleOf: key})
+	}
 	if len(i.pending) < thumbnailBatch {
 		return nil
 	}
@@ -445,6 +470,9 @@ func (i *importer) remap(ctx context.Context) error {
 	i.remapped = i.remapped[:0]
 	return err
 }
+
+// upscaleSuffix keys a legacy row's upscale, which legacy keeps on the row.
+const upscaleSuffix = "#upscale"
 
 // thumbnailBatch bounds the gallery rows held in memory while their thumbnails are made.
 const thumbnailBatch = 64
@@ -511,6 +539,10 @@ func (i *importer) add(ctx context.Context, p pendingItem) error {
 	n, ok, err := i.store(ctx, p)
 	if err != nil || !ok {
 		return err
+	}
+	if p.upscaleOf != "" {
+		i.upscales = append(i.upscales, upscale{itemRef{item.OwnerID, p.upscaleOf}, n})
+		return nil
 	}
 	ref := itemRef{item.OwnerID, first(item.ID, p.ref.Key)}
 	if _, exists := i.items[ref]; exists {
@@ -808,6 +840,20 @@ func (i *importer) finish(ctx context.Context) error {
 			parent = &id
 		}
 		_, err := tx.ExecContext(ctx, "UPDATE media SET parent_id=?1 WHERE id=?2 AND parent_id IS NOT ?1", parent, children[n])
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	err = i.writeBatches(ctx, len(i.upscales), func(tx *sql.Tx, n int) error {
+		up, original := i.upscales[n].id, i.keys[i.upscales[n].original]
+		if original == 0 {
+			return nil
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE media SET hidden=1, parent_id=?1 WHERE id=?2 AND (hidden=0 OR parent_id IS NOT ?1)", original, up)
+		if err == nil {
+			_, err = tx.ExecContext(ctx, "UPDATE media SET upscale_id=?1 WHERE id=?2 AND upscale_id IS NOT ?1", up, original)
+		}
 		return err
 	})
 	if err != nil {
