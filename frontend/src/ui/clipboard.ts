@@ -1,6 +1,6 @@
 import { notifications } from "@mantine/notifications";
 
-import { failure } from "../api";
+import { failure } from "./notify";
 import { useFlash } from "./useFlash";
 
 /**
