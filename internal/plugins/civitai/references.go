@@ -30,25 +30,69 @@ func refID(model, version int64) string {
 	return "civitai:" + strconv.FormatInt(model, 10)
 }
 
+func isLora(modelType string) bool {
+	return strings.EqualFold(modelType, "lora") || strings.EqualFold(modelType, "locon")
+}
+
+// weights is the version's model file Studio installs: the primary one, else the first.
+func weights(v modelVersion) *modelFile {
+	var file *modelFile
+	for i := range v.Files {
+		if f := &v.Files[i]; f.Type == "Model" && (file == nil || f.Primary && !file.Primary) {
+			file = f
+		}
+	}
+	return file
+}
+
+// loraID keys a LoRA version's Library record by the adapter its install puts in Radiance's
+// lora-dir, the file without .safetensors; it is empty when Civitai lists no file.
+func loraID(v modelVersion) string {
+	if file := weights(v); file != nil {
+		return strings.TrimSuffix(file.Name, ".safetensors")
+	}
+	return ""
+}
+
+// versionKey is the Library record a version's import saves.
+func versionKey(modelType string, model int64, v modelVersion) string {
+	if isLora(modelType) {
+		return loraID(v)
+	}
+	return refID(model, v.ID)
+}
+
 func modelURL(id int64) string {
 	return fmt.Sprintf("https://civitai.com/models/%d", id)
 }
 
+// errNoFile reports a LoRA version without a model file, which has no adapter name to key it by.
+var errNoFile = errors.New("Civitai lists no file for this version")
+
+// saveReference records a model in the Library. A LoRA is keyed by its adapter name and takes
+// the version asked for, or the newest.
 func (s *service) saveReference(ctx context.Context, m model, version int64) (reference, error) {
-	kind := "profiles"
-	if strings.EqualFold(m.Type, "lora") || strings.EqualFold(m.Type, "locon") {
-		kind = "loras"
+	result := reference{ID: refID(m.ID, version), Kind: "profiles"}
+	if isLora(m.Type) {
+		result.Kind = "loras"
+		at := slices.IndexFunc(m.Versions, func(v modelVersion) bool { return version == 0 || v.ID == version })
+		if at < 0 {
+			return result, errNoFile
+		}
+		version, result.ID = m.Versions[at].ID, loraID(m.Versions[at])
+		if result.ID == "" {
+			return result, errNoFile
+		}
 	}
-	source := modelURL(m.ID)
+	result.Source = modelURL(m.ID)
 	if version > 0 {
-		source += "?modelVersionId=" + strconv.FormatInt(version, 10)
+		result.Source += "?modelVersionId=" + strconv.FormatInt(version, 10)
 	}
-	result := reference{ID: refID(m.ID, version), Kind: kind, Source: source}
-	data, err := json.Marshal(map[string]any{"source": source, "civitai": m, "versionId": version})
+	data, err := json.Marshal(map[string]any{"source": result.Source, "civitai": m, "modelId": m.ID, "versionId": version})
 	if err != nil {
 		return result, err
 	}
-	ref := library.Entry{Kind: kind, ID: result.ID, Name: m.Name, Uncensored: m.NSFW, Data: data}
+	ref := library.Entry{Kind: result.Kind, ID: result.ID, Name: m.Name, Uncensored: m.NSFW, Data: data}
 	return result, library.Import(ctx, s.Store, []library.Entry{ref})
 }
 
@@ -70,7 +114,7 @@ func (s *service) annotate(ctx context.Context, account store.Account, models []
 		keys = append(keys, refID(m.ID, 0))
 		for j := range m.Versions {
 			v := &m.Versions[j]
-			keys = append(keys, refID(m.ID, v.ID))
+			keys = append(keys, versionKey(m.Type, m.ID, *v))
 			v.Images = slices.DeleteFunc(v.Images, func(image versionImage) bool {
 				return levelBits(strings.Trim(string(image.NSFWLevel), `"`))&levels == 0
 			})
@@ -86,7 +130,8 @@ func (s *service) annotate(ctx context.Context, account store.Account, models []
 			m.Imported = imported[refID(m.ID, 0)]
 			for j := range m.Versions {
 				v := &m.Versions[j]
-				v.Imported = imported[refID(m.ID, v.ID)]
+				v.Imported = imported[versionKey(m.Type, m.ID, *v)]
+				m.Imported = m.Imported || isLora(m.Type) && v.Imported
 			}
 		}
 	}
@@ -228,7 +273,7 @@ func (s *service) versionDetail(w http.ResponseWriter, r *http.Request, a store.
 		return
 	}
 	if s.Enabled("library") {
-		id := refID(v.ModelID, v.ID)
+		id := versionKey(v.Model.Type, v.ModelID, v.modelVersion)
 		imported, err := library.ImportedReferences(r.Context(), s.Store, []string{id}, a.Access.Features["uncensoredModels"])
 		if err != nil {
 			plugin.Internal(w, err)
@@ -259,6 +304,10 @@ func (s *service) importVersion(w http.ResponseWriter, r *http.Request, a store.
 	m := model{ID: v.ModelID, Name: name, Type: v.Model.Type,
 		NSFW: v.Model.NSFW == nil || *v.Model.NSFW, Versions: []modelVersion{v.modelVersion}}
 	result, err := s.saveReference(r.Context(), m, v.ID)
+	if errors.Is(err, errNoFile) {
+		plugin.Problem(w, 404, err.Error())
+		return
+	}
 	if err != nil {
 		plugin.Internal(w, err)
 		return

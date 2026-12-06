@@ -548,6 +548,14 @@ export interface StudioRoutes {
     response: { "data": Array<JSONValue> | null; };
     transport: "json";
   };
+  "GET /api/plugins/chat/next-steps/{id}": {
+    params: { "id": string; };
+    query: { "mode"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: ChatAssistantDraft;
+    transport: "json";
+  };
   "GET /api/plugins/chat/tools": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1548,6 +1556,14 @@ export interface StudioRoutes {
     response: { "id": number; "model": string; };
     transport: "json";
   };
+  "POST /api/plugins/civitai/updates/check": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "POST /api/plugins/cloud/quota": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2256,6 +2272,7 @@ export interface StudioEventMap {
   "civitai.bookmark.changed": { "action": string; "id": number; "kind": string; };
   "civitai.imported": { "id": string; "kind": string; };
   "civitai.model.linked": { "id": number; };
+  "civitai.updates.checked": Record<string, never>;
   "cloud.quota": CloudQuotaStatus;
   "compare.changed": CompareChange;
   "descriptions.progress": GalleryStatus;
@@ -2511,11 +2528,15 @@ export type LegacySyncResult = { "error"?: string; "finishedAt": number; "outcom
 
 export type LegacySyncStatus = { "last"?: LegacySyncResult; "running": boolean; "startedAt"?: number; };
 
-export type LibraryEntry = { "data": JSONValue; "description": string; "id": string; "kind": string; "name": string; "uncensored": boolean; "version": number; };
+export type LibraryEntry = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "uncensored": boolean; "version": number; };
 
-export type LibraryEntryInput = { "data": JSONValue; "description": string; "id": string; "kind": string; "name": string; "uncensored": boolean; "version": number; };
+export type LibraryEntryInput = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean | null; "kind": string; "latest"?: LibraryLatestVersionInput | null; "name": string; "outdated"?: boolean; "uncensored": boolean; "version": number; };
 
-export type LibraryEntryVersion = { "data": JSONValue; "description": string; "id": string; "kind": string; "name": string; "savedAt": number; "uncensored": boolean; "version": number; };
+export type LibraryEntryVersion = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "savedAt": number; "uncensored": boolean; "version": number; };
+
+export type LibraryLatestVersion = { "checkedAt": number; "name": string; "versionId": number; };
+
+export type LibraryLatestVersionInput = { "checkedAt": number; "name": string; "versionId": number; };
 
 export type LibraryLoraRating = { "name": string; "rating": string | null; };
 

@@ -147,9 +147,9 @@ func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {
 			}
 			io.WriteString(w, `{"items":[{"id":6,"url":"https://fixtures.invalid/hills.mp4","nsfwLevel":1,"type":"video","meta":{"prompt":"A gum tree"}},{"id":7,"url":"https://fixtures.invalid/cloud.mp4","nsfwLevel":1,"type":"video","meta":{"prompt":"A cloud"}},{"id":8,"url":"https://fixtures.invalid/redacted.mp4","nsfwLevel":16,"type":"video","meta":{"prompt":"A gum tree"}}],"metadata":{"nextCursor":"later"}}`)
 		case "/civitai/models/42":
-			io.WriteString(w, `{"id":42,"name":"Fixture","type":"LORA","nsfw":false,"modelVersions":[{"id":38}]}`)
+			io.WriteString(w, `{"id":42,"name":"Fixture","type":"LORA","nsfw":false,"modelVersions":[{"id":38,"files":[{"name":"fixture.safetensors","type":"Model"}]}]}`)
 		case "/civitai/model-versions/38":
-			io.WriteString(w, `{"id":38,"modelId":42,"model":{"name":"Fixture","type":"LORA","nsfw":false}}`)
+			io.WriteString(w, `{"id":38,"modelId":42,"model":{"name":"Fixture","type":"LORA","nsfw":false},"files":[{"name":"fixture.safetensors","type":"Model"}]}`)
 		case "/r/AustralianPlants/search.json":
 			if query.Get("q") != "gum" || query.Get("sort") != "top" || query.Get("t") != "month" || query.Get("restrict_sr") != "on" {
 				http.Error(w, "missing search filters", 400)

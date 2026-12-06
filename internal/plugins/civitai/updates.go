@@ -1,0 +1,102 @@
+package civitai
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/library"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// checkDaily looks for newer versions of the Library's Civitai LoRAs ten minutes after Studio
+// starts and daily after that.
+func (s *service) checkDaily(ctx context.Context) {
+	timer := time.NewTimer(10 * time.Minute)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+		}
+		s.checkUpdates(ctx)
+		timer.Reset(24 * time.Hour)
+	}
+}
+
+// checkNow starts an update check for an administrator; the event says when it is done.
+func (s *service) checkNow(w http.ResponseWriter, r *http.Request, a store.Account) {
+	if a.Role != store.Administrator {
+		plugin.Problem(w, 403, "Administrator access required")
+		return
+	}
+	if !s.Enabled("library") {
+		plugin.Problem(w, 409, "Enable the Library plugin to check for updates")
+		return
+	}
+	go s.checkUpdates(s.Context)
+	w.WriteHeader(202)
+}
+
+func (s *service) checkUpdates(ctx context.Context) {
+	if !s.Enabled("library") || !s.checking.CompareAndSwap(false, true) {
+		return
+	}
+	defer s.checking.Store(false)
+	if err := s.recordUpdates(ctx); err != nil {
+		slog.Warn("Studio could not check Civitai for LoRA updates", "error", err)
+	}
+	if recipients, err := s.Store.AccessRecipients(ctx, 0, "*"); err == nil {
+		for _, account := range recipients {
+			s.Publish(account, "updates.checked", struct{}{})
+		}
+	}
+}
+
+// recordUpdates keeps, for each Civitai LoRA record, the newest version of its model on the
+// installed version's base model.
+func (s *service) recordUpdates(ctx context.Context) error {
+	loras, err := library.CivitaiLoras(ctx, s.Store)
+	if err != nil {
+		return err
+	}
+	models := map[int64]*model{}
+	for _, lora := range loras {
+		m, seen := models[lora.ModelID]
+		if !seen {
+			m = &model{}
+			if err := s.get(ctx, "/models/"+strconv.FormatInt(lora.ModelID, 10), m); err != nil {
+				if errors.Is(err, errBusy) || ctx.Err() != nil {
+					return err
+				}
+				slog.Warn("Studio could not check a Civitai LoRA for updates", "model", lora.ModelID, "error", err)
+				m = nil
+			}
+			models[lora.ModelID] = m
+		}
+		if m == nil {
+			continue
+		}
+		base := ""
+		for _, v := range m.Versions {
+			if v.ID == lora.VersionID {
+				base = v.BaseModel
+			}
+		}
+		for _, v := range m.Versions {
+			if weights(v) != nil && (base == "" || v.BaseModel == base) {
+				latest := library.LatestVersion{VersionID: v.ID, Name: v.Name, CheckedAt: time.Now().UnixMilli()}
+				if err := library.RecordLatest(ctx, s.Store, lora.ID, latest); err != nil {
+					return err
+				}
+				break
+			}
+		}
+	}
+	return nil
+}

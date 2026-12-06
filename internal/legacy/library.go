@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -268,7 +270,76 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 	if err != nil {
 		return nil, err
 	}
+	records = append(records, more...)
+	more, err = i.loraEntries(source)
+	if err != nil {
+		return nil, err
+	}
 	return append(records, more...), nil
+}
+
+// loraEntries reads legacy's LoRA catalogue into records keyed by Radiance's adapter name, the
+// file without .safetensors, so they describe the adapters Radiance serves. They keep no legacy:
+// prefix, so a LoRA legacy drops stays in Studio.
+func (i *importer) loraEntries(source fs.FS) ([]library.Entry, error) {
+	const name = "library/catalogue.json"
+	raw, err := fs.ReadFile(source, name)
+	if err != nil {
+		return nil, i.read(err, "loras", "legacy:")
+	}
+	var doc struct {
+		Entries map[string]struct {
+			BaseModel, Description, File, Folder, Guidance, Negative, Note, Title string
+			Families, Tags, Triggers                                              []string
+			Hidden, Uncensored                                                    bool
+			Links                                                                 struct{ CivitaiCom, CivitaiRed, HF string }
+			Source                                                                struct {
+				ModelID, VersionID int64
+				Provider           string
+			}
+			Strength struct{ Default, Min, Max *float64 }
+		}
+	}
+	if json.Unmarshal(raw, &doc) != nil {
+		i.unreadable("file: "+name, "loras", "legacy:")
+		return nil, nil
+	}
+	var records []library.Entry
+	for _, key := range slices.Sorted(maps.Keys(doc.Entries)) {
+		lora := doc.Entries[key]
+		id, ok := strings.CutSuffix(lora.File, ".safetensors")
+		if lora.Folder != "loras" || !ok {
+			continue
+		}
+		data := map[string]any{}
+		set := func(field string, value any, present bool) {
+			if present {
+				data[field] = value
+			}
+		}
+		set("base", lora.BaseModel, lora.BaseModel != "")
+		set("family", first(lora.Families...), len(lora.Families) == 1)
+		set("guidance", lora.Guidance, lora.Guidance != "")
+		set("hidden", true, lora.Hidden)
+		set("negative", lora.Negative, lora.Negative != "")
+		set("note", lora.Note, lora.Note != "")
+		link := first(lora.Links.CivitaiCom, lora.Links.HF, lora.Links.CivitaiRed)
+		set("source", link, link != "")
+		if lora.Source.Provider == "civitai" && lora.Source.ModelID > 0 {
+			data["modelId"], data["versionId"] = lora.Source.ModelID, lora.Source.VersionID
+		}
+		set("strength", lora.Strength.Default, lora.Strength.Default != nil)
+		set("strengthRange", []*float64{lora.Strength.Min, lora.Strength.Max}, lora.Strength.Min != nil && lora.Strength.Max != nil)
+		set("tags", lora.Tags, len(lora.Tags) > 0)
+		set("triggers", lora.Triggers, len(lora.Triggers) > 0)
+		body, err := json.Marshal(data)
+		if err != nil {
+			return nil, err
+		}
+		records = append(records, library.Entry{Kind: "loras", ID: id, Name: first(lora.Title, library.AdapterName(id)),
+			Description: lora.Description, Data: body, Uncensored: lora.Uncensored})
+	}
+	return records, nil
 }
 
 // guideEntries maps legacy's guide packs to guides, and binds each model to the pack its first bound
@@ -335,27 +406,34 @@ func (i *importer) collectionFile(source fs.FS, kind, name, key string) ([]libra
 	}
 	var out []library.Entry
 	for n, data := range list {
-		var ref struct{ ID, Kind string }
-		if json.Unmarshal(data, &ref) != nil {
-			i.unreadable("record: "+kind, kind, "legacy:")
-			continue
-		}
-		id := first(ref.ID, strconv.Itoa(n+1))
-		prefix := ""
-		if ref.Kind != "" {
-			prefix = ref.Kind + ":"
-		}
-		e, err := entry(kind, legacyID(prefix+id), id, data)
-		if err == nil && kind == "styles" && ref.Kind == "change" {
-			e.Data, err = withChangeGroup(e.Data, changeGroups[id])
-		}
+		e, err := collectionEntry(kind, n, data)
 		if err != nil {
-			i.unreadable("record: "+kind, kind, legacyID(prefix+id))
+			i.unreadable("record: "+kind, kind, first(e.ID, "legacy:"))
 			continue
 		}
 		out = append(out, e)
 	}
 	return out, nil
+}
+
+// collectionEntry maps the nth record of a legacy collection file; an unreadable record keeps
+// its ID when it has one.
+func collectionEntry(kind string, n int, data json.RawMessage) (library.Entry, error) {
+	var ref struct{ ID, Kind string }
+	if err := json.Unmarshal(data, &ref); err != nil {
+		return library.Entry{}, err
+	}
+	id := first(ref.ID, strconv.Itoa(n+1))
+	prefix := ""
+	if ref.Kind != "" {
+		prefix = ref.Kind + ":"
+	}
+	e, err := entry(kind, legacyID(prefix+id), id, data)
+	if err == nil && kind == "styles" && ref.Kind == "change" {
+		e.Data, err = withChangeGroup(e.Data, changeGroups[id])
+	}
+	e.ID = legacyID(prefix + id)
+	return e, err
 }
 
 // changeGroups is legacy's changeTemplateGroups (backend/prompting/assistant-presets.ts): legacy
