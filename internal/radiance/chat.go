@@ -44,7 +44,9 @@ type ToolDefinition struct {
 	Parameters  json.RawMessage `json:"parameters"`
 }
 
-func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
+// Wire is messages as an OpenAI-compatible request sends them: a message with images as content
+// parts, its text first.
+func Wire(messages []ChatMessage) []any {
 	wire := make([]any, len(messages))
 	for i, m := range messages {
 		wire[i] = m
@@ -56,13 +58,17 @@ func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage,
 			wire[i] = map[string]any{"role": m.Role, "content": parts}
 		}
 	}
+	return wire
+}
+
+func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
 	payload, err := json.Marshal(struct {
 		Model    string     `json:"model"`
 		Messages []any      `json:"messages"`
 		Tools    []ChatTool `json:"tools,omitempty"`
 		Stream   bool       `json:"stream"`
 		Max      int        `json:"max_completion_tokens"`
-	}{model, wire, tools, true, cmp.Or(MaxTokens(ctx), 4096)})
+	}{model, Wire(messages), tools, true, cmp.Or(MaxTokens(ctx), 4096)})
 	if err != nil {
 		return ChatMessage{}, err
 	}

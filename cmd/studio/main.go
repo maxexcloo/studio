@@ -147,7 +147,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	pace := cfg.Background
 	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
 	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL,
-		Assistant: &radiance.Assistant{Model: cfg.AssistantModel, Fallback: cfg.AssistantFallbackModel}}
+		Assistant: &radiance.Assistant{Model: cfg.AssistantModel, Fallback: cfg.AssistantFallbackModel, Vision: cfg.AssistantVisionModel}}
 	if d := cfg.Downloader; d != nil {
 		services.Downloader = downloader.NewClient(d.URL, d.Key)
 	}
@@ -156,10 +156,10 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		return err
 	}
 	plugin.AddProviders(providers, enabled)
-	if radiance.CloudModel(cfg.AssistantModel) {
+	if radiance.CloudModel(cfg.AssistantModel) || radiance.CloudModel(cfg.AssistantVisionModel) {
 		cloud := enabled["cloud"].Cloud
 		if cloud == nil || cloud.Chat == nil {
-			return errors.New("assistant-model: a cloud model needs plugins.cloud.chat")
+			return errors.New("assistant-model and assistant-vision-model: a cloud model needs plugins.cloud.chat")
 		}
 		services.Assistant.CloudChat = cloud.Chat
 	}

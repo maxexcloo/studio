@@ -32,3 +32,29 @@ func TestChatWaitsWhileRadianceLoadsTheModel(t *testing.T) {
 		t.Fatalf("a silent load: %v", err)
 	}
 }
+
+// Recreate with AI reads images with a resident chat model that reads them, else loads
+// assistant-vision-model or the fallback only where its card says it reads images.
+func TestLocalVisionChoosesAChatModelThatReadsImages(t *testing.T) {
+	model := func(id, state string, image bool) Model {
+		m := Model{ID: id, State: state}
+		m.Capabilities.Chat, m.Capabilities.ImageInput = true, image
+		return m
+	}
+	text, vision, cold := model("text", "resident", false), model("vision", "resident", true), model("cold-vision", "cold", true)
+	for _, c := range []struct {
+		assistant *Assistant
+		models    []Model
+		want      string
+	}{
+		{&Assistant{}, []Model{text, vision}, "vision"},
+		{&Assistant{Vision: "cold-vision"}, []Model{text, cold}, "cold-vision"},
+		{&Assistant{Fallback: "cold-vision"}, []Model{cold}, "cold-vision"},
+		{&Assistant{Fallback: "text"}, []Model{model("text", "cold", false)}, ""},
+		{&Assistant{Vision: "cloud/vision"}, []Model{text}, ""},
+	} {
+		if got, _ := c.assistant.LocalVision(c.models); got != c.want {
+			t.Errorf("%+v over %v chose %q, want %q", c.assistant, c.models, got, c.want)
+		}
+	}
+}

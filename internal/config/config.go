@@ -30,6 +30,8 @@ type Config struct {
 	// AssistantFallbackModel optionally names the Radiance chat model loaded for next steps a person
 	// asks for while the cloud assistant model is out and no chat model is resident.
 	AssistantFallbackModel string `yaml:"assistant-fallback-model"`
+	// AssistantVisionModel optionally names the chat model that reads images for Recreate with AI.
+	AssistantVisionModel string `yaml:"assistant-vision-model"`
 }
 
 // Legacy names a read-only legacy Studio data directory to sync from until cutover.
