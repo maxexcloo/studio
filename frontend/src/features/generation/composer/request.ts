@@ -67,7 +67,7 @@ export function jobBody(draft: Draft, profile: Profile, words: Map<string, strin
     // Radiance makes one clip a request and reads its length as text.
     if (seconds) request.seconds = String(seconds);
   } else {
-    if (n && n > 1) request.n = n;
+    if (n) request.n = n;
     if (quality) request.quality = quality;
     if (background) request.background = background;
   }
