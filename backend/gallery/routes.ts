@@ -219,6 +219,11 @@ function galleryTile(item: GalleryItem & { number?: number }, compared: boolean)
         profileId: settings.profileId,
         modelName: settings.modelName,
         model: settings.model,
+        // What tells related tiles apart under them.
+        steps: settings.steps,
+        cfg: settings.cfg,
+        seed: settings.seed,
+        loras: settings.loras,
         duration: settings.duration,
         fps: settings.fps,
         frames: settings.frames,

@@ -1,6 +1,7 @@
 import { isComparisonSet } from "../../../../shared/compare";
 import type { MediaItem } from "../../../../shared/media";
 import type { Profile } from "../../../../shared/profiles";
+import { resultDisplayTitle } from "../../../../shared/result-metadata";
 import { dateFormat, formatDate, formatShortDate, formatTime } from "../../ui/dates";
 import { isProfile, profileName, shownProfileName } from "../generation/payload";
 import { enabledLoras } from "./editProfile";
@@ -102,12 +103,16 @@ function variantSettings(
   );
 }
 
-/** Finished neighbours of one kind from the same prompt, chat turn or source. */
+/**
+ * Finished neighbours of one kind with the same title (tiles carry no prompt, but the title is
+ * written from it), batch, chat turn or source.
+ */
 const related = (a: MediaItem, b: MediaItem) =>
   a.type === b.type &&
   a.status === "done" &&
   b.status === "done" &&
-  ((Boolean(a.prompt?.trim()) && a.prompt?.trim() === b.prompt?.trim()) ||
+  ((Boolean(resultDisplayTitle(a)) && resultDisplayTitle(a) === resultDisplayTitle(b)) ||
+    (Boolean(a.jobId) && a.jobId === b.jobId) ||
     (Boolean(a.chat?.turnId) && a.chat?.turnId === b.chat?.turnId) ||
     (Boolean(a.parentItemId) && a.parentItemId === b.parentItemId));
 

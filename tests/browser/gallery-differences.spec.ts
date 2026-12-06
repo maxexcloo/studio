@@ -2,11 +2,12 @@ import { expect, test } from "@playwright/test";
 
 import { fixtures, image, stamp } from "./fixtures";
 
-const result = (id: string, prompt: string, settings: Record<string, unknown>) => ({
+// Gallery tiles carry a title but no prompt.
+const result = (id: string, title: string, settings: Record<string, unknown>) => ({
   id,
   type: "image",
   status: "done",
-  prompt,
+  title,
   url: image,
   thumbnailUrl: image,
   width: 1024,
@@ -14,7 +15,7 @@ const result = (id: string, prompt: string, settings: Record<string, unknown>) =
   createdAt: stamp,
   settings: { seed: 274126, steps: 25, profileName: "Moss Quality", loras: [], ...settings },
 });
-const kettle = "A chipped blue kettle on a workbench";
+const kettle = "Chipped Blue Kettle";
 const detail = (strength: number) => [{ name: "detail.safetensors", enabled: true, strength }];
 
 test("Gallery names what sets each related result apart under its tile", async ({ page }) => {
@@ -27,9 +28,9 @@ test("Gallery names what sets each related result apart under its tile", async (
           result("lora-high", kettle, { loras: detail(0.8) }),
           result("no-lora", kettle, {}),
           result("turbo", kettle, { profileName: "Moss Turbo", steps: 8 }),
-          result("unrelated", "A red bicycle against a brick wall", {}),
-          result("batch-1", "A misty pine forest", { seed: 1 }),
-          result("batch-2", "A misty pine forest", { seed: 2 }),
+          result("unrelated", "Red Bicycle", {}),
+          result("batch-1", "Misty Pine Forest", { seed: 1 }),
+          result("batch-2", "Misty Pine Forest", { seed: 2 }),
         ],
         nextCursor: "",
         hasMore: false,
