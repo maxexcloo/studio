@@ -457,13 +457,11 @@ func (i *importer) guideEntries(source fs.FS, models []library.Entry) ([]library
 	_ = json.Unmarshal(whole["profiles"], &doc.Profiles)
 	var records []library.Entry
 	for id, raw := range doc.Packs {
-		e, err := entry("guides", legacyID(id), id, raw)
+		e, err := guideEntry(id, raw)
 		if err != nil {
 			i.unreadable("record: guides", "guides", legacyID(id))
 			continue
 		}
-		// Legacy guide packs can contain administrator-authored material without flags.
-		e.Uncensored = true
 		records = append(records, e)
 	}
 	bound := map[string]bool{}
@@ -481,6 +479,69 @@ func (i *importer) guideEntries(source fs.FS, models []library.Entry) ([]library
 		records = append(records, library.Entry{Kind: "guide-bindings", ID: model.ID, Name: model.Name, Data: data, Uncensored: true})
 	}
 	return records, nil
+}
+
+// guideEntry maps a legacy guide pack to a guide whose instruction is the pack's guidance as text,
+// as Studio's writers and Library editor read it. Legacy packs can contain administrator-authored
+// material without flags.
+func guideEntry(id string, raw []byte) (library.Entry, error) {
+	e, err := entry("guides", legacyID(id), id, raw)
+	if err != nil {
+		return e, err
+	}
+	var pack struct {
+		Instruction, Text, Summary string
+		DefaultMode                string `json:"default_mode"`
+		Rules, Sampling            []string
+		Modes                      map[string]json.RawMessage
+	}
+	if err := json.Unmarshal(raw, &pack); err != nil {
+		return e, err
+	}
+	var parts []string
+	add := func(heading string, lines ...string) {
+		lines = slices.DeleteFunc(slices.Clone(lines), func(line string) bool { return strings.TrimSpace(line) == "" })
+		if len(lines) == 0 {
+			return
+		}
+		if heading != "" {
+			parts = append(parts, heading+":\n- "+strings.Join(lines, "\n- "))
+			return
+		}
+		parts = append(parts, strings.Join(lines, "\n"))
+	}
+	add("", pack.Instruction, pack.Text, pack.Summary)
+	add("Rules", pack.Rules...)
+	// The default mode leads, then the others by name.
+	keys := slices.Sorted(maps.Keys(pack.Modes))
+	if i := slices.Index(keys, pack.DefaultMode); i > 0 {
+		keys = append([]string{pack.DefaultMode}, slices.Delete(keys, i, i+1)...)
+	}
+	for _, key := range keys {
+		var m struct {
+			Name, Summary, Example string
+			FrameExample           string `json:"frame_example"`
+			ReferenceExample       string `json:"reference_example"`
+			Rules, Pitfalls        []string
+		}
+		if json.Unmarshal(pack.Modes[key], &m) != nil {
+			continue
+		}
+		name := first(m.Name, key)
+		add("", strings.TrimSpace(name+" mode. "+m.Summary))
+		add(name+" rules", m.Rules...)
+		add(name+" pitfalls", m.Pitfalls...)
+		for _, example := range [][2]string{{"Example", m.Example}, {"Example from a pinned frame", m.FrameExample},
+			{"Example with references", m.ReferenceExample}} {
+			if example[1] != "" {
+				parts = append(parts, example[0]+":\n"+example[1])
+			}
+		}
+	}
+	add("Settings", pack.Sampling...)
+	e.Data, _ = json.Marshal(map[string]string{"instruction": strings.Join(parts, "\n\n")})
+	e.Uncensored = true
+	return e, nil
 }
 
 func (i *importer) collectionFile(source fs.FS, kind, name, key string) ([]library.Entry, error) {

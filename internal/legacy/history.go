@@ -144,8 +144,7 @@ func (i *importer) historyEntries(source fs.FS) (versions, models map[string][]l
 				if err == nil {
 					switch kind {
 					case "guides":
-						e, err = entry("guides", legacyID(dir.Name()), dir.Name(), v.Pack)
-						e.Uncensored = true
+						e, err = guideEntry(dir.Name(), v.Pack)
 					case "profiles":
 						e, model, err = profileEntries(dir.Name()+".json", []byte(v.Text))
 					default:

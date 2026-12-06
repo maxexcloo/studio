@@ -912,18 +912,34 @@ func TestSyncRewritesOnlyChangedRowsWithoutThumbnails(t *testing.T) {
 	}
 }
 
+func TestGuidePacksBecomeInstructions(t *testing.T) {
+	e, err := guideEntry("h3", []byte(`{"name":"H3","summary":"Timeline prompts.","rules":["Write in English."],"default_mode":"text",
+		"modes":{"refs":{"name":"References","rules":["Cite each reference."]},
+		"text":{"name":"Text","summary":"From text.","rules":["Use sections."],"pitfalls":["No shot lists."],"example":"[Shot 1] A cat.","frame_example":"[Shot 1] The cat in <Picture 1>."}},
+		"sampling":["24 fps."],"sources":["https://example.com"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Timeline prompts.\n\nRules:\n- Write in English.\n\nText mode. From text.\n\nText rules:\n- Use sections.\n\nText pitfalls:\n- No shot lists." +
+		"\n\nExample:\n[Shot 1] A cat.\n\nExample from a pinned frame:\n[Shot 1] The cat in <Picture 1>.\n\nReferences mode.\n\nReferences rules:\n- Cite each reference.\n\nSettings:\n- 24 fps."
+	var data struct{ Instruction string }
+	if json.Unmarshal(e.Data, &data) != nil || data.Instruction != want || e.Name != "H3" || !e.Uncensored {
+		t.Fatalf("guide %s: %q", e.Name, data.Instruction)
+	}
+}
+
 func TestSyncImportsGuideVersions(t *testing.T) {
 	h := newHarness(t)
 	h.file("guides/prompting.json", `{"packs":{"krea2":{"name":"Krea 2","text":"four"}}}`)
 	h.sync()
 	// A Studio edit made before legacy's versions arrive.
-	h.edit(`UPDATE library_items SET data='{"name":"Krea 2","text":"five"}',version=version+1 WHERE id='legacy:krea2'`)
+	h.edit(`UPDATE library_items SET data='{"instruction":"five"}',version=version+1 WHERE id='legacy:krea2'`)
 	for n, text := range []string{"one", "two", "three", "four"} {
 		h.file(fmt.Sprintf("history/guides/krea2/%d.json", n+1), fmt.Sprintf(`{"packId":"krea2","version":%d,"at":"2026-01-0%dT00:00:00.000Z",
 			"pack":{"name": "Krea 2", "text": %q}}`, n+1, n+1, text))
 	}
 	h.file("history/guides/_bindings/1.json", `{"packId":"_bindings","version":1,"at":"2026-01-01T00:00:00.000Z","bindings":{}}`)
-	versions := `SELECT group_concat(version||'='||(data->>'text')||'@'||saved_at,' ') FROM
+	versions := `SELECT group_concat(version||'='||(data->>'instruction')||'@'||saved_at,' ') FROM
 		(SELECT * FROM library_item_versions WHERE id='legacy:krea2' ORDER BY version)`
 	day := func(n int) string {
 		return strconv.FormatInt(time.Date(2026, 1, n, 0, 0, 0, 0, time.UTC).UnixMilli(), 10)
@@ -936,7 +952,7 @@ func TestSyncImportsGuideVersions(t *testing.T) {
 			t.Fatalf("versions: %s", got)
 		}
 	}
-	h.edit(`UPDATE library_items SET data='{"name":"Krea 2","text":"six"}',version=version+1 WHERE id='legacy:krea2'`)
+	h.edit(`UPDATE library_items SET data='{"instruction":"six"}',version=version+1 WHERE id='legacy:krea2'`)
 	if got := h.next(`SELECT max(version)||' '||count(*) FROM library_item_versions WHERE id='legacy:krea2'`); got != "6 6" {
 		t.Fatalf("later edit: %s", got)
 	}
