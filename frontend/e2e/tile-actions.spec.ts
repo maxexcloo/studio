@@ -11,12 +11,20 @@ test("A tile's context menu likes it without opening the viewer @shared", async 
   const { results } = await generate(request, { prompt });
   await page.goto("/images");
   await tile(page, prompt).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Like", exact: true }).click();
+  // Like, Dislike and Favourite are toggles, each saying whether it is on.
+  const like = page.getByRole("menuitemcheckbox", { name: "Like", exact: true });
+  await expect(like).not.toBeChecked();
+  await like.click();
   await expect(page.getByRole("menu")).toBeHidden();
   await expect(viewer(page)).toBeHidden();
   await expect
     .poll(async () => (await (await request.get(`/api/media/${results[0]}`)).json()).verdict)
     .toBe("like");
+  await tile(page, prompt).click({ button: "right" });
+  await expect(like).toBeChecked();
+  await expect(
+    page.getByRole("menuitemcheckbox", { name: "Dislike", exact: true }),
+  ).not.toBeChecked();
 });
 
 test("A tile's ⋯ opens the same actions as its context menu @shared", async ({ page, request }) => {
@@ -29,11 +37,15 @@ test("A tile's ⋯ opens the same actions as its context menu @shared", async ({
   ]) {
     await open();
     for (const name of actions)
-      await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
+      await expect(
+        page
+          .getByRole("menuitem", { name, exact: true })
+          .or(page.getByRole("menuitemcheckbox", { name, exact: true })),
+      ).toBeVisible();
     // Escape closes one layer at a time, so a side menu the pointer opened goes first.
     await expect(async () => {
       await page.keyboard.press("Escape");
-      await expect(page.getByRole("menuitem", { name: "Like", exact: true })).toBeHidden({
+      await expect(page.getByRole("menuitemcheckbox", { name: "Like", exact: true })).toBeHidden({
         timeout: 500,
       });
     }).toPass();
