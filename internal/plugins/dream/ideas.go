@@ -31,6 +31,7 @@ type inputs struct {
 	Styles     string   `json:"styles,omitempty"`
 	Person     string   `json:"person,omitempty"`
 	Axis       string   `json:"axis,omitempty"`
+	Subject    string   `json:"subject,omitempty"`
 	Sides      []side   `json:"sides,omitempty"`
 	Prompts    []string `json:"prompts,omitempty"`
 	Model      string   `json:"model,omitempty"`
@@ -172,8 +173,16 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			Scan(&b.count, &b.kindCount); err != nil {
 			return err
 		}
-		if b.scores, err = axisScores(ctx, tx, a.ID); err != nil {
+		if b.learnt.scores, err = axisScores(ctx, tx, a.ID); err != nil {
 			return err
+		}
+		if b.learnt.subjects, err = subjectRecords(ctx, tx, a.ID); err != nil {
+			return err
+		}
+		if s.Enabled("library") {
+			if b.learnt.onOff, err = readOnOff(ctx, tx); err != nil {
+				return err
+			}
 		}
 		// More Like This, series and remasters take their turns before the mix, as legacy's did.
 		for _, first := range []func() (card, error){b.steered, b.series, b.remaster} {
@@ -233,7 +242,7 @@ type builder struct {
 	prompts   []string
 	catalogue map[string][]string
 	shapes    map[string]shape
-	scores    map[string]float64
+	learnt    learnt
 	steering  taste.Steering
 	count     int
 	kindCount int
@@ -388,7 +397,7 @@ func (b builder) comparison() (card, error) {
 		if err != nil {
 			return card{}, err
 		}
-		axes := comparisonAxes(source, b.models, b.catalogue, p, b.scores)
+		axes := comparisonAxes(source, b.models, b.catalogue, p, b.learnt)
 		if len(axes) == 0 {
 			continue
 		}
@@ -398,7 +407,7 @@ func (b builder) comparison() (card, error) {
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		return withInputs(c, inputs{Idea: "comparison", Axis: x.name, Sides: sides, SourceID: source.id, Likes: []string{source.prompt}}), nil
+		return withInputs(c, inputs{Idea: "comparison", Axis: x.name, Subject: x.subject, Sides: sides, SourceID: source.id, Likes: []string{source.prompt}}), nil
 	}
 	return card{}, nil
 }
