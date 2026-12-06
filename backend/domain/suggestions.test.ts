@@ -549,6 +549,12 @@ test("Animate saves its own image-grounded motion instructions", async () => {
   assert.ok(sampledAngles);
   assert.doesNotMatch(sampledAngles, /camera move|expression|sound/);
   assert.match(calls[0][0].content, /Skip stock beats/);
+  // The ideas spread across registers rather than paraphrasing one action.
+  assert.match(calls[0][0].content, /Subtle: a small, intimate action.*locked or barely moving/);
+  assert.match(calls[0][0].content, /Expressive: a bigger, committed movement/);
+  assert.match(calls[0][0].content, /Cinematic: an action that one named camera move follows/);
+  assert.match(calls[0][0].content, /brief starts with its register/);
+  assert.match(calls[0][0].content, /distinct sound .* name it in the request/);
   assert.match(calls[0][1].content, /Prompt: A harbour at dawn/);
   assert.match(calls[0][1].content, /What it shows: Fishing boats moored in pale fog/);
   assert.doesNotMatch(calls[0][1].content, /A lighthouse in fog/);

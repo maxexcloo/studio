@@ -138,7 +138,8 @@ export function animateInstructions({
       ? (animateTheme("reaction") ?? animateTheme(writing.theme))
       : animateTheme(writing.theme);
   if (!theme) throw new AssistantError("Choose a known animation theme.", { status: 400 });
-  const words = seconds ? Math.min(160, Math.max(60, Math.round(40 + 12 * seconds))) : 100;
+  // Short enough that the writer spends its words on one action rather than a list of events.
+  const words = seconds ? Math.min(130, Math.max(70, Math.round(30 + 10 * seconds))) : 100;
   // About two and a half spoken words a second, leaving room for the action around them.
   const speech = Math.round(2.5 * (seconds || 6));
   const modifiers = (Array.isArray(writing.modifiers) ? writing.modifiers : [])

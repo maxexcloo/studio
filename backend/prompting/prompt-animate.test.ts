@@ -244,7 +244,7 @@ test("quiet source motion and explicit dialogue keep their own scope within a sh
       system.content,
       /a brief hold can let the result read without adding another event/,
     );
-    assert.match(system.content as string, /choose one viewpoint that keeps the motion readable/);
+    assert.match(system.content as string, /give the camera one behavior and state it once/);
     assert.match(system.content as string, /without making every person speak/);
     assert.match(system.content as string, /Assign each line to one established speaker/);
     assert.match(system.content as string, /shortening it for physical action and pauses/);
@@ -580,4 +580,129 @@ test("A Dream clip's reply ends with its card's title and why, kept out of the p
     },
   );
   assert.deepEqual(clipName("She turns and waves."), { text: "She turns and waves." });
+});
+
+test("the built motion prompt grounds, paces and voices each kind of clip", async () => {
+  const h3 = { id: "radiance:minimax-h3", label: "MiniMax H3", family: "minimax_h3" };
+  const fastH3 = { id: "radiance:fasth3", label: "FastH3", family: "minimax-h3" };
+  const wan = { id: "video:wan", label: "Wan 2.2", family: "wan22" };
+  const source = "A fisherman mending a net on a wooden dock at dawn";
+  type Case = {
+    name: string;
+    profile: Partial<MotionProfile>;
+    writing?: Partial<MotionOptions["writing"]>;
+    clip?: { seconds?: number; fps?: number };
+    caption?: string;
+    has?: RegExp[];
+    lacks?: RegExp[];
+    user?: RegExp[];
+  };
+  const cases: Case[] = [
+    {
+      name: "one continuous present-tense shot",
+      profile: h3,
+      has: [/one continuous shot in the present tense/, /no cuts, scene changes, transitions/],
+    },
+    {
+      name: "one subject carries the action",
+      profile: h3,
+      has: [/carried by one subject/, /Anyone else in frame reacts or holds their place/],
+    },
+    {
+      name: "at most one secondary motion",
+      profile: wan,
+      has: [/move at most one other thing/, /everything else stays as the frame has it/],
+    },
+    {
+      name: "motion plausible for the subject",
+      profile: wan,
+      has: [/an animal with its own gait/, /an object only as a hand, gravity/],
+    },
+    {
+      name: "the opening clause anchors subject, place and shot size",
+      profile: h3,
+      has: [/Anchor the shot in one short opening clause/, /where they are and the shot size/],
+    },
+    {
+      name: "an extension continues rather than re-anchoring",
+      profile: h3,
+      writing: { extend: true },
+      has: [/Don't replay its action/],
+      lacks: [/Anchor the shot/],
+      user: [/The clip so far was made from/],
+    },
+    {
+      name: "a caption grounds a writer that cannot see the frame",
+      profile: h3,
+      caption: "An old man in a blue jumper on a grey dock, net across his knees.",
+      has: [/its description below says what it shows/],
+      user: [/What the frame shows: An old man in a blue jumper/],
+    },
+    {
+      name: "H3 gets ambience and action sound cues",
+      profile: h3,
+      has: [/ambience of this place under the whole clip/, /at the moment it makes them/],
+    },
+    {
+      name: "FastH3 gets the same sound cues",
+      profile: fastH3,
+      clip: { seconds: 12 },
+      has: [/makes sound with the picture/, /Add no sound whose source/],
+    },
+    {
+      name: "a silent model gets no sound cues",
+      profile: wan,
+      has: [/makes no sound/],
+      lacks: [/ambience of this place/],
+    },
+    {
+      name: "a short clip keeps the camera still or one short follow",
+      profile: wan,
+      clip: { seconds: 5, fps: 16 },
+      has: [/under about 5 seconds, a locked camera or one short follow/, /about 80 words/],
+    },
+    {
+      name: "a long clip may carry one slow move",
+      profile: fastH3,
+      clip: { seconds: 12 },
+      has: [/three connected beats/, /one slow move from start to end/, /about 130 words/],
+    },
+    {
+      name: "the camera gets one behavior suited to the action",
+      profile: h3,
+      has: [/give the camera one behavior and state it once/, /locked off or barely moving/],
+    },
+    {
+      name: "a requested camera wins",
+      profile: h3,
+      writing: { theme: "custom", instruction: "Orbit slowly around him." },
+      has: [/Name any requested camera behavior/],
+      user: [/Instruction: Orbit slowly around him\./],
+    },
+    {
+      name: "the reply is checked before it is sent",
+      profile: h3,
+      has: [/Before replying, check: one continuous shot/, /does not establish/],
+    },
+  ];
+  for (const item of cases) {
+    const messages: { content: string }[][] = [];
+    await write({
+      engine: {
+        ...engine,
+        chat: async (request) => {
+          messages.push(request.messages as { content: string }[]);
+          return { text: "A motion prompt." };
+        },
+      },
+      profile: item.profile,
+      writing: { theme: "living", source, ...item.writing },
+      clip: item.clip ?? { seconds: 8 },
+      caption: () => item.caption ?? "",
+    });
+    const [system, user] = messages[0];
+    for (const pattern of item.has ?? []) assert.match(system.content, pattern, item.name);
+    for (const pattern of item.lacks ?? []) assert.doesNotMatch(system.content, pattern, item.name);
+    for (const pattern of item.user ?? []) assert.match(user.content, pattern, item.name);
+  }
 });
