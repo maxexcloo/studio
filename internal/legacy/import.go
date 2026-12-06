@@ -104,8 +104,11 @@ type importer struct {
 	outputs     map[outputRef]int64
 	// deleted holds item and job references whose media Studio deleted, so lineage to them is expected.
 	deleted map[itemRef]bool
-	keys    map[itemRef]int64
-	known   map[string]store.LegacyMedia
+	// finished holds the item and job references of legacy's finished images and videos, which
+	// Studio should hold.
+	finished map[itemRef]bool
+	keys     map[itemRef]int64
+	known    map[string]store.LegacyMedia
 	// models maps legacy profile IDs to the Radiance models they ran.
 	models map[string]string
 	// hashes holds what Studio last applied of each other legacy row, and hashed what this pass applies.
@@ -210,7 +213,7 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 	}
 	i := importer{source: src, dry: o.db == nil, copy: o.copy, db: o.db, files: o.files, progress: o.progress,
 		owners: map[string]int64{}, items: map[itemRef]int64{}, jobs: map[itemRef]int64{}, outputs: map[outputRef]int64{},
-		keys: map[itemRef]int64{}, models: map[string]string{}, seen: []string{}, views: [][2]any{}, sets: map[setRef]string{}, links: []string{}, compared: []string{},
+		keys: map[itemRef]int64{}, finished: map[itemRef]bool{}, models: map[string]string{}, seen: []string{}, views: [][2]any{}, sets: map[setRef]string{}, links: []string{}, compared: []string{},
 		failed: o.failed, failures: map[string]string{}, synced: map[int64][]int64{}}
 	if o.failed != nil {
 		defer func() {
@@ -412,6 +415,10 @@ func (i *importer) addItem(ctx context.Context, key, value string, item legacyIt
 	if item.Type != "image" && item.Type != "video" {
 		i.skip("unsupported gallery media kind", key)
 		return nil
+	}
+	i.finished[itemRef{item.OwnerID, first(item.ID, key)}] = true
+	if item.JobID != "" {
+		i.finished[itemRef{item.OwnerID, item.JobID}] = true
 	}
 	name, err := item.mediaName()
 	if err != nil {

@@ -580,11 +580,24 @@ func TestSyncImportsComparisons(t *testing.T) {
 	h.item("g2", `"jobId":"j2","index":0`)
 	h.item("g3a", `"jobId":"j3","index":0`)
 	h.item("g3b", `"jobId":"j3","index":1`)
+	h.item("failed", `"jobId":"j4","status":"failed"`)
+	h.legacy(`INSERT INTO studio_gallery VALUES ('lost','{"id":"lost","ownerId":"owner","jobId":"j5","type":"image","status":"done",
+		"url":"/comfy/view?type=media&filename=lost.png"}')`)
+	// c3's variants were deleted or failed in legacy, which hides it; c4's second is a finished
+	// result Studio lacks.
 	h.legacy(fmt.Sprintf(`INSERT INTO studio_documents VALUES ('comparisons','[
 		{"id":"c1","ownerId":"owner","createdAt":"2026-11-01T00:00:00Z","title":"Compare","seed":"","jobIds":["j1","j2"],"labels":["Krea","Flux"],"vote":"j2"},
-		{"id":"c2","ownerId":"owner","title":"Red Fox","seed":"1","jobIds":["j1","j3"],"itemIds":["g1","g3b"],"vote":null}]'),
+		{"id":"c2","ownerId":"owner","title":"Red Fox","seed":"1","jobIds":["j1","j3"],"itemIds":["g1","g3b"],"vote":null},
+		{"id":"c3","ownerId":"owner","seed":"","jobIds":["j0","j4"],"vote":null},
+		{"id":"c4","ownerId":"owner","seed":"","jobIds":["j1","j5"],"vote":null}]'),
 		('comparison-ratings:%x','{"c2":"liked"}')`, sha256.Sum256([]byte("owner"))))
-	h.sync()
+	stats := h.sync().Stats
+	mismatches := map[string][]string{"comparison without two imported variants": {"c4"}, "media file missing": {"lost"},
+		"unresolved comparison variant": {"c4: job j5, item "}}
+	if !reflect.DeepEqual(stats.MismatchKeys, mismatches) || stats.MismatchCount() != 3 || stats.Info["comparison variant gone from legacy"] != 2 ||
+		stats.Info["comparison with no variant left"] != 1 {
+		t.Fatalf("comparison mismatches: %+v", stats)
+	}
 	comparisons := `SELECT group_concat(c.legacy_key||' '||c.title||' '||c.rating||' '||coalesce(w.legacy_key,'-')||' '||
 		(SELECT group_concat(v.label||':'||m.legacy_key) FROM comparison_variants v JOIN media m ON m.id=v.media_id WHERE v.comparison_id=c.id),
 		' | ') FROM (SELECT * FROM comparisons ORDER BY legacy_key) c LEFT JOIN media w ON w.id=c.winner_id`
