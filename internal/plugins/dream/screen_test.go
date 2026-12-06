@@ -43,7 +43,7 @@ func TestScreenSkipsNearlyIdenticalComparisons(t *testing.T) {
 		alike = comparisonCard(t, tx, a.ID, "ready", `{}`, 0, [][]float32{angled(0), angled(.01)})
 		distinct = comparisonCard(t, tx, a.ID, "ready", `{}`, 0, [][]float32{angled(0), angled(1)})
 		waiting = comparisonCard(t, tx, a.ID, "ready", `{}`, 0, [][]float32{angled(0), nil})
-		return nil
+		return otherModel(tx, alike)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -68,9 +68,38 @@ func TestScreenSkipsNearlyIdenticalComparisons(t *testing.T) {
 	if got := status(distinct) + "," + status(waiting); got != "ready ,ready " {
 		t.Errorf("distinct sides and sides without vectors should be shown: %s", got)
 	}
+	scores := func() (out map[string]float64) {
+		if err := db.Read(ctx, func(tx *sql.Tx) (err error) { out, err = axisScores(ctx, tx, a.ID); return err }); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if got := scores(); got["model:b"] != 0 {
+		t.Errorf("a comparison the screen passed should teach nothing: %v", got)
+	}
+	err = db.Write(ctx, func(tx *sql.Tx) error {
+		own := comparisonCard(t, tx, a.ID, "ready", `{}`, 0, [][]float32{angled(0), angled(.01)})
+		if err := otherModel(tx, own); err != nil {
+			return err
+		}
+		_, err := s.decide(ctx, tx, a.ID, own, feedback{Action: "pass", Reason: "similar"})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := scores(); got["model:b"] >= 0 {
+		t.Errorf("your own Too Similar should still count: %v", got)
+	}
 	if !strings.Contains(logs.String(), "threshold=0.8") || !strings.Contains(logs.String(), "samples=20") {
 		t.Errorf("the threshold and its samples should be logged: %s", logs.String())
 	}
+}
+
+// otherModel makes a card's last side come from model b.
+func otherModel(tx *sql.Tx, card int64) error {
+	_, err := tx.Exec("UPDATE jobs SET model='b' WHERE id=(SELECT max(job_id) FROM dream_jobs WHERE card_id=?)", card)
+	return err
 }
 
 // angled is a unit vector at an angle from the first axis, so two of them are cos(difference) alike.
