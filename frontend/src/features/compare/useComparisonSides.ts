@@ -1,11 +1,11 @@
 import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
-import { queries, useVerdict } from "studio-web";
+import { queries } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { useRemembered } from "../auth/useRemembered";
 import type { Layout } from "./CompareHeader";
-import { type Comparison, type Side, sidesOf, useCompareActions } from "./comparisons";
+import { type Comparison, type Side, sidesOf } from "./comparisons";
 
 export type ShownSide = Side & { index: number; item?: StoreMedia };
 
@@ -78,24 +78,6 @@ export function useComparisonSides(comparison: Comparison, phone: boolean) {
       setPair([first.key, side.key]);
     setLayout(next);
   };
-  const actions = useCompareActions();
-  const verdict = useVerdict();
-  /** Picks the side as the winner, liking it, or clears it when it already won. */
-  const pick = (index: number) => {
-    const side = sides[index];
-    if (!side?.item || side.item.deletedAt || actions.winner.isPending) return;
-    select(index);
-    const won = comparison.winnerId === side.item.id;
-    const item = side.item;
-    actions.winner.mutate(
-      { id: comparison.id, mediaId: won ? null : item.id },
-      {
-        onSuccess: () => {
-          if (!won && item.verdict !== "like") verdict.mutate({ id: item.id, verdict: "like" });
-        },
-      },
-    );
-  };
   return {
     sides,
     shown,
@@ -111,8 +93,6 @@ export function useComparisonSides(comparison: Comparison, phone: boolean) {
       setPair([pair[0].key, pair[1].key]);
       setSelected(chosen.index);
     },
-    pick,
-    picking: actions.winner.isPending,
   };
 }
 
