@@ -335,27 +335,34 @@ func (i *importer) collectionFile(source fs.FS, kind, name, key string) ([]libra
 	}
 	var out []library.Entry
 	for n, data := range list {
-		var ref struct{ ID, Kind string }
-		if json.Unmarshal(data, &ref) != nil {
-			i.unreadable("record: "+kind, kind, "legacy:")
-			continue
-		}
-		id := first(ref.ID, strconv.Itoa(n+1))
-		prefix := ""
-		if ref.Kind != "" {
-			prefix = ref.Kind + ":"
-		}
-		e, err := entry(kind, legacyID(prefix+id), id, data)
-		if err == nil && kind == "styles" && ref.Kind == "change" {
-			e.Data, err = withChangeGroup(e.Data, changeGroups[id])
-		}
+		e, err := collectionEntry(kind, n, data)
 		if err != nil {
-			i.unreadable("record: "+kind, kind, legacyID(prefix+id))
+			i.unreadable("record: "+kind, kind, first(e.ID, "legacy:"))
 			continue
 		}
 		out = append(out, e)
 	}
 	return out, nil
+}
+
+// collectionEntry maps the nth record of a legacy collection file; an unreadable record keeps
+// its ID when it has one.
+func collectionEntry(kind string, n int, data json.RawMessage) (library.Entry, error) {
+	var ref struct{ ID, Kind string }
+	if err := json.Unmarshal(data, &ref); err != nil {
+		return library.Entry{}, err
+	}
+	id := first(ref.ID, strconv.Itoa(n+1))
+	prefix := ""
+	if ref.Kind != "" {
+		prefix = ref.Kind + ":"
+	}
+	e, err := entry(kind, legacyID(prefix+id), id, data)
+	if err == nil && kind == "styles" && ref.Kind == "change" {
+		e.Data, err = withChangeGroup(e.Data, changeGroups[id])
+	}
+	e.ID = legacyID(prefix + id)
+	return e, err
 }
 
 // changeGroups is legacy's changeTemplateGroups (backend/prompting/assistant-presets.ts): legacy
