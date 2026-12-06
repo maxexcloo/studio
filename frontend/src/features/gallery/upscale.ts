@@ -7,7 +7,7 @@ import { useMemo } from "react";
 import { api, queries, useCancelJob, useSubmitJob } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
-import type { Action } from "../../ui/ActionBar";
+import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { usePhone } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";

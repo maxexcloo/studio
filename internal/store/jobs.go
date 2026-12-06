@@ -199,10 +199,10 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		var parent *int64
 		var from Origin
-		var action, run string
+		var action string
 		var group int64
-		if err := tx.QueryRowContext(ctx, "SELECT parent_id, origin, origin_ref, origin_detail, action, coalesce(group_id, id), result_set FROM jobs WHERE account_id = ? AND id = ?",
-			j.AccountID, j.ID).Scan(&parent, &from.Kind, &from.Ref, &from.Detail, &action, &group, &run); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT parent_id, origin, origin_ref, origin_detail, action, coalesce(group_id, id) FROM jobs WHERE account_id = ? AND id = ?",
+			j.AccountID, j.ID).Scan(&parent, &from.Kind, &from.Ref, &from.Detail, &action, &group); err != nil {
 			return err
 		}
 		// Results keep the prompt as typed, @-mentions and all, not the expanded one Radiance ran.
@@ -227,7 +227,7 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 				results[i].SetID, results[i].Hidden = j.StagedSet, true
 			} else {
 				// A run is what was submitted together, unless the job joins a named one.
-				results[i].SetID = cmp.Or(run, strconv.FormatInt(group, 10))
+				results[i].SetID = cmp.Or(j.ResultSet, strconv.FormatInt(group, 10))
 			}
 			if err := insertMedia(ctx, tx, &results[i]); err != nil {
 				return err

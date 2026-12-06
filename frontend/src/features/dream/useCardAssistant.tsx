@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { Action } from "../../ui/ActionBar";
+import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { CustomDialog } from "../generation/CustomDialog";
 import type { DeckCard } from "./deck";

@@ -1,7 +1,7 @@
 // Recreate with AI in an image's Recreate menu, for an image without a prompt.
 import type { StoreMedia } from "studio-web/types";
 
-import type { Action } from "../../ui/ActionBar";
+import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { useWriteRecreation } from "../generation/writeRecreation";
 import type { ItemContext } from "./MediaActionsContext";
