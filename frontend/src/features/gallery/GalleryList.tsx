@@ -109,13 +109,12 @@ export function GalleryList({
   };
   const narrowed =
     filtered(choice.filters) || Boolean(transient.similar || transient.set || transient.collection);
-  const total = transient.similar ? undefined : timeline.total;
   const count =
-    typeof total !== "number"
+    typeof timeline.total !== "number"
       ? undefined
       : route === "review"
-        ? `${total.toLocaleString()} Left`
-        : plural(total, choice.kind === "video" ? "Video" : "Image");
+        ? `${timeline.total.toLocaleString()} Left`
+        : plural(timeline.total, choice.kind === "video" ? "Video" : "Image");
   const title = route
     ? "Review"
     : transient.trash
