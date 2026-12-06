@@ -184,3 +184,47 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 		t.Fatalf("files %q, want %q", got, want)
 	}
 }
+
+func TestColdModelLorasComeFromTheLoraDir(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	loras := t.TempDir()
+	for _, name := range []string{"flux_look.safetensors", "sdxl_look.safetensors", "unrecorded.safetensors"} {
+		if err := os.WriteFile(filepath.Join(loras, name), []byte("weights"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sidecar, err := downloader.New(ctx, downloader.Config{Key: "fixture-key", MaxBytes: 1 << 20,
+		Directories: map[string]string{"loras": loras, "models": t.TempDir()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := httptest.NewServer(sidecar.Handler())
+	fake := radiancefake.New()
+	var asked []string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/loras" {
+			asked = append(asked, r.URL.Query().Get("model"))
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(func() { cancel(); sidecar.Wait(); api.Close(); upstream.Close() })
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"library": library.Plugin{}},
+		map[string]config.Plugin{"library": {Enabled: true}}, func(s *plugin.Services) {
+			s.Downloader = downloader.NewClient(api.URL, "fixture-key")
+		})
+	request(t, f, "PUT", "/api/plugins/library/items/models/"+radiancefake.ColdModel, `{"name":"Cold","data":{"kind":"image","family":"sdxl"}}`, nil, 201).Body.Close()
+	for id, family := range map[string]string{"flux_look": "flux", "sdxl_look": "sdxl"} {
+		request(t, f, "PUT", "/api/plugins/library/items/loras/"+id, `{"name":"Look","data":{"family":"`+family+`"}}`, nil, 201).Body.Close()
+	}
+	list := func(model string) string {
+		t.Helper()
+		got := readJSON[struct{ Data []struct{ ID string } }](t, request(t, f, "GET", "/api/plugins/library/loras?model="+model, "", nil, 200))
+		return fmt.Sprint(got.Data)
+	}
+	if got := list(radiancefake.ColdModel); got != "[{sdxl_look} {unrecorded}]" || len(asked) != 0 {
+		t.Fatalf("a cold model's LoRAs: %s, asked Radiance for %v", got, asked)
+	}
+	if got := list(radiancefake.ImageModel); got != "[{"+radiancefake.Adapter+"}]" || fmt.Sprint(asked) != "["+radiancefake.ImageModel+"]" {
+		t.Fatalf("a resident model's LoRAs: %s, asked Radiance for %v", got, asked)
+	}
+}

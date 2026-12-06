@@ -177,7 +177,7 @@ func (l library) loras(w http.ResponseWriter, r *http.Request, a store.Account) 
 		return
 	}
 	ctx := r.Context()
-	result, err := l.Radiance.LoRAs(ctx, model)
+	result, err := ModelLoRAs(ctx, l.Services, model)
 	if err != nil {
 		plugin.Upstream(w, err)
 		return

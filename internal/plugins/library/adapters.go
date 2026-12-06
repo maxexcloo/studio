@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/maxexcloo/studio/internal/downloader"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -39,7 +40,7 @@ func (l library) adapterInfo(w http.ResponseWriter, r *http.Request, a store.Acc
 		}
 		detail = &record
 	}
-	raw, err := l.Radiance.LoRAs(ctx, model)
+	raw, err := ModelLoRAs(ctx, l.Services, model)
 	if err != nil {
 		plugin.Upstream(w, err)
 		return
@@ -149,10 +150,8 @@ func (l library) withInstalled(ctx context.Context, items []Entry, query, after 
 		return items, nil
 	}
 	installed := map[string]bool{}
-	for _, file := range listing.Files {
-		if file.Directory == "loras" {
-			installed[strings.TrimSuffix(file.Name, ".safetensors")] = true
-		}
+	for _, id := range loraFiles(listing) {
+		installed[id] = true
 	}
 	for n := range items {
 		found := installed[items[n].ID]
@@ -185,6 +184,54 @@ func (l library) withInstalled(ctx context.Context, items []Entry, query, after 
 	}
 	slices.SortFunc(items, func(a, b Entry) int { return strings.Compare(a.ID, b.ID) })
 	return items, nil
+}
+
+// loraFiles names the files in Radiance's lora-dir as Radiance names their adapters.
+func loraFiles(listing downloader.Listing) []string {
+	var out []string
+	for _, file := range listing.Files {
+		if file.Directory == "loras" {
+			out = append(out, strings.TrimSuffix(file.Name, ".safetensors"))
+		}
+	}
+	return out
+}
+
+// ModelLoRAs lists the adapters a model can use, in Radiance's list shape, without waking it.
+// Radiance's own list loads the model it names, so for a model that isn't resident the
+// downloader's lora-dir listing stands in, less the LoRAs the Library records for another family.
+func ModelLoRAs(ctx context.Context, s plugin.Services, model string) (json.RawMessage, error) {
+	resident, err := s.Radiance.Resident(ctx, model)
+	if err != nil {
+		return nil, err
+	}
+	if resident {
+		return s.Radiance.LoRAs(ctx, model)
+	}
+	data := []map[string]string{}
+	if s.Downloader != nil {
+		listing, err := s.Downloader.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		var k LoRAs
+		if s.Enabled("library") {
+			if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) { k, err = ReadLoRAs(ctx, tx); return err }); err != nil {
+				return nil, err
+			}
+		}
+		known, err := s.Store.KnownModels(ctx)
+		if err != nil {
+			return nil, err
+		}
+		family := known[model].Family
+		for _, id := range loraFiles(listing) {
+			if f := k[id].Family; f == "" || family == "" || strings.EqualFold(f, family) {
+				data = append(data, map[string]string{"id": id, "object": "lora"})
+			}
+		}
+	}
+	return json.Marshal(map[string]any{"object": "list", "data": data})
 }
 
 // AdapterName reads an adapter's file name as words, "canon_krea2" as "Canon KREA2", as the app
