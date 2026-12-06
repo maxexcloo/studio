@@ -162,7 +162,7 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
       ? [
           {
             id: "more-like-set",
-            label: "More Like This Set",
+            label: "More Like This Run",
             icon: icons.moreLikeThis,
             onClick: () => more("set"),
           },

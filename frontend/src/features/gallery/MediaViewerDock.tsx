@@ -39,11 +39,11 @@ function depths(versions: StoreMedia[]) {
 }
 
 type Show = "results" | "set" | "versions";
-const showLabels: Record<Show, string> = { results: "Results", set: "Set", versions: "Versions" };
+const showLabels: Record<Show, string> = { results: "Results", set: "Run", versions: "Versions" };
 
 /**
- * What the viewer's one strip shows and ←/→ step through: the gallery's results, the item's result
- * set or its versions (newest first, as the strip lists them). The choice is remembered; an item
+ * What the viewer's one strip shows and ←/→ step through: the gallery's results, the item's run
+ * or its versions (newest first, as the strip lists them). The choice is remembered; an item
  * without the chosen one falls back to the first it has.
  */
 export function useViewerShow(item: StoreMedia, results: StoreMedia[]) {
@@ -101,7 +101,7 @@ export function MediaViewerDock({
       })),
     },
     set: {
-      label: "Result Set",
+      label: "Run",
       entries: show.items.map((result, place) => ({
         key: `media:${result.id}`,
         media: result,

@@ -38,8 +38,8 @@ const screens: Record<string, Open> = {
     return page.getByRole("group", { name: "Viewer Header" });
   },
   sets: async (page) => {
-    await page.goto("/images/sets");
-    return page.getByRole("heading", { name: "Sets", level: 1 });
+    await page.goto("/images/runs");
+    return page.getByRole("heading", { name: "Runs", level: 1 });
   },
   settings: async (page) => {
     await page.goto("/settings#appearance");

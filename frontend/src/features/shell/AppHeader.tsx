@@ -43,7 +43,7 @@ function ModeSwitcher({ mode }: { mode: string }) {
   const linkedGallery = galleryKind(location.pathname) && set ? { set } : undefined;
   const view = galleryRouteView(location.pathname);
   const comparing = mode.startsWith("/compare/");
-  const browsingSets = view === "sets";
+  const browsingRuns = view === "runs";
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const [selected, setSelected] = useState<HTMLElement | null>(null);
   const chat = usePlugin("chat");
@@ -87,7 +87,7 @@ function ModeSwitcher({ mode }: { mode: string }) {
           const countLabel =
             item.to === "/dream" ? `${count} Unseen` : `${plural(count, "Comparison")} Waiting`;
           // The Sets view lists sets, not the gallery's media.
-          const warm = active || (kind && browsingSets) ? undefined : () => prefetch(kind);
+          const warm = active || (kind && browsingRuns) ? undefined : () => prefetch(kind);
           return (
             <Tooltip key={item.to} label={item.label} disabled={!phone}>
               <Indicator
@@ -109,8 +109,8 @@ function ModeSwitcher({ mode }: { mode: string }) {
                 <Button
                   aria-describedby={count ? `${countId}${item.to}` : undefined}
                   component={Link}
-                  to={kind && browsingSets ? galleryViewPath(kind, "sets") : item.to}
-                  replace={Boolean(kind && browsingSets && active)}
+                  to={kind && browsingRuns ? galleryViewPath(kind, "runs") : item.to}
+                  replace={Boolean(kind && browsingRuns && active)}
                   state={kind ? { ...linkedGallery, home: !active } : undefined}
                   aria-label={item.label}
                   aria-current={active ? "page" : undefined}

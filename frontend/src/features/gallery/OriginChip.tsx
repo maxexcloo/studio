@@ -8,7 +8,7 @@ import { type ThreadLink, useOriginThread } from "./useOriginThread";
 type Item = Pick<StoreMedia, "origin" | "originDetail" | "originRef">;
 
 /** A link to an origin's thread: a Studio page, or the outside page in a new tab. */
-function ThreadAnchor({
+export function ThreadAnchor({
   link,
   children,
   ...props

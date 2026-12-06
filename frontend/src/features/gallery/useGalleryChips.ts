@@ -55,7 +55,7 @@ export function useGalleryChips(
   if (transient.set)
     extra.push({
       key: "set",
-      label: "This Set",
+      label: "This Run",
       remove: () => setTransient({ set: undefined }, true),
     });
   if (transient.collection)
