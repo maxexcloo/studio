@@ -6,7 +6,7 @@ import { notifications } from "@mantine/notifications";
 import { useMutation } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import type { Action } from "../../../ui/ActionBar";
+import type { Action } from "../../../ui/actions";
 import { icons } from "../../../ui/icons";
 import { useRemembered } from "../../auth/useRemembered";
 import { CustomDialog } from "../CustomDialog";

@@ -21,7 +21,7 @@ import {
 } from "../../../shared/suggestions";
 import type { SuggestionUsageSurface } from "../../../shared/usage-statistics";
 import { api } from "../../api";
-import { type Action, type ActionGroups } from "../../ui/ActionBar";
+import type { Action, ActionGroups } from "../../ui/actions";
 import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { keepFocus } from "../../ui/keepFocus";

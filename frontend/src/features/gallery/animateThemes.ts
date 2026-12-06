@@ -1,4 +1,4 @@
-import type { Action } from "../../ui/ActionBar";
+import type { Action } from "../../ui/actions";
 import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import type { AssistantOption } from "../generation/PromptAssistant";

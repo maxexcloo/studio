@@ -12,7 +12,7 @@ import type { MediaItem, ReferenceAsset } from "../../../shared/media";
 import { isCloudProfile, pictureSlots, profileForRun } from "../../../shared/profiles";
 import { profileStartingSize } from "../../../shared/resolution";
 import { api, post } from "../../api";
-import type { Action } from "../../ui/ActionBar";
+import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import {
   defaultProfile,

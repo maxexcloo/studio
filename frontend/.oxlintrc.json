@@ -39,7 +39,6 @@
         "src/features/generation/PresetPicker.tsx",
         "src/features/generation/ReferenceSlots.tsx",
         "src/features/generation/references.ts",
-        "src/ui/ActionBar.tsx",
         "src/ui/DataTable.tsx",
         "src/ui/SectionToolbar.tsx",
         "src/ui/TextBox.tsx",

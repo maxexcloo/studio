@@ -4,7 +4,7 @@ import { type ReactNode, useId, useRef, useState } from "react";
 import type { StoreMedia } from "studio-web/types";
 
 import { menuWidth } from "../../theme";
-import { useActionMenuBounds } from "../../ui/ActionBar";
+import { useActionMenuBounds } from "../../ui/ActionMenu";
 import { icons } from "../../ui/icons";
 import { useHold } from "../../ui/useHold";
 import { versionPendingReason } from "../gallery/versionPending";

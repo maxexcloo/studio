@@ -14,7 +14,7 @@ import { type MouseEvent, type ReactNode, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
 import { menuWidth } from "../../theme";
-import { ActionMenuItems, useActionMenuBounds } from "../../ui/ActionBar";
+import { ActionMenuItems, useActionMenuBounds } from "../../ui/ActionMenu";
 import { icons } from "../../ui/icons";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { galleryViewPath } from "../gallery/viewerLink";

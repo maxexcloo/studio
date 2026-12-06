@@ -2,7 +2,7 @@
 // from the composer as a draft or a comparison.
 import type { StoreMedia } from "studio-web/types";
 
-import type { Action } from "../../ui/ActionBar";
+import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { useRemembered } from "../auth/useRemembered";
 import { useStyles } from "../generation/composer/assistData";
