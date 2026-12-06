@@ -1,6 +1,7 @@
 import { useFocusTrap, useMergedRef } from "@mantine/hooks";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 
+import { useVersionPending } from "../gallery/versionPending";
 import { isMulti } from "./cards";
 import type { DeckCard } from "./deck";
 import { type CardView, restingView } from "./DreamCard";
@@ -48,6 +49,8 @@ export function useDeckView(
     canPickAll,
     bare,
     details,
+    /** A new version of the shown result is being made, so its verdicts wait. */
+    held: useVersionPending(top?.members[side]?.media.id),
     setDetails,
     shortcuts,
     setShortcuts,
