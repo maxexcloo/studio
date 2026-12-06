@@ -56,3 +56,20 @@ test("LoRA search narrows the choices and Remove empties the stack", async ({ pa
   await expect(page.getByRole("button", { name: `Remove ${lora}`, exact: true })).toHaveCount(0);
   if (!isPhone(page)) await closeLoras(page);
 });
+
+test("The LoRAs chip holds its place greyed out while the model's list loads @shared", async ({
+  page,
+}) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/api\/plugins\/library\/loras\?model=/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/images");
+  const composer = await expandComposer(page);
+  const chip = composer.getByRole("button", { name: "Choose LoRAs", exact: true });
+  await expect(chip).toBeDisabled();
+  release();
+  await expect(chip).toBeEnabled();
+});
