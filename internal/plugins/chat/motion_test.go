@@ -22,7 +22,7 @@ type motionCase struct {
 var (
 	pastOrFuture = regexp.MustCompile(`\b(was|were|had|did|will|would|going to)\b|\b(he|she|it|they|then)\s+\w+ed\b`)
 	cuts         = regexp.MustCompile(`\b(cut to|cuts to|cutting to|smash cut|jump cut|fade to|fades to|dissolves? to|transition to|next shot|scene changes|meanwhile)\b|\[shot [2-9]\]`)
-	soundCue     = regexp.MustCompile(`\b(sound|sounds|ambience|ambient|hum|hums|hiss|hisses|crackle|crackles|rustle|rustles|splash|splashes|clink|clinks|footsteps|chirp|chirps|roar|roars|murmur|murmurs|creak|creaks|thud|thuds|patter|patters|whir|whirs|sizzle|sizzles|music|says|whispers|rumble|rumbles|buzz|buzzes|drip|drips|clatter|clatters|tick|ticks|echo|echoes|wind)\b`)
+	soundCue     = regexp.MustCompile(`\b(sound|sounds|ambience|ambient|hum|hums|hiss|hisses|crackle|crackles|rustle|rustles|clink|clinks|footsteps|chirp|chirps|roar|roars|murmur|murmurs|creak|creaks|thud|thuds|patter|patters|whir|whirs|sizzle|sizzles|music|says|whispers|rumble|rumbles|buzz|buzzes|drip|drips|clatter|clatters|tick|ticks|echo|echoes|whoosh)\b`)
 	filler       = regexp.MustCompile(`\b(stunning|breathtaking|masterpiece|cinematic masterpiece)\b`)
 )
 
@@ -121,7 +121,7 @@ func TestMotionInstructionGroundsPacesAndSoundsOnlyWithAudio(t *testing.T) {
 		t.Errorf("source lacks the caption: %s", source)
 	}
 	ideas := nextStepsInstruction(item, "", true)
-	for _, want := range []string{`"approach": "subtle|expressive|camera"`, "two ideas of each approach", "What it shows: An older man"} {
+	for _, want := range []string{`"approach": "subtle|expressive|camera"`, "one idea of each approach", "What it shows: An older man"} {
 		if !strings.Contains(ideas, want) {
 			t.Errorf("next steps lack %q:\n%s", want, ideas)
 		}

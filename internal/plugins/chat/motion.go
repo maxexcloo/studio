@@ -13,7 +13,7 @@ var motionApproaches = []string{"subtle", "expressive", "camera"}
 // cameraTerms are the camera moves a motion prompt or camera idea names.
 var cameraTerms = []string{"camera", "push in", "push-in", "pushes in", "pull back", "pulls back", "pull out", "pulls out",
 	"pans", "panning", "tilts up", "tilts down", "tracking", "tracks alongside", "dolly", "dollies", "arcs around",
-	"orbit", "orbits", "crane", "cranes", "zoom", "zooms", "handheld", "locked-off", "static shot", "close-up", "wide shot"}
+	"orbit", "orbits", "crane", "cranes", "zoom", "zooms", "handheld", "locked-off", "static", "close-up", "wide shot"}
 
 // namesCamera reports whether text names a camera move or framing.
 func namesCamera(text string) bool {
