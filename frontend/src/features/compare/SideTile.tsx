@@ -17,7 +17,8 @@ import classes from "./ComparePage.module.css";
 const noKeys = () => {};
 
 /**
- * One side's tile: its media with the gallery's Like, Dislike and ⋯ menu, its variant's run while
+ * One side's tile: its media, with the gallery's Like, Dislike and ⋯ menu given `actions`, its
+ * variant's run while
  * it has no media yet (progress, or why it failed), or "Unavailable" once its media is gone.
  */
 export function SideTile({
@@ -26,9 +27,7 @@ export function SideTile({
   eager,
   label,
   pressed,
-  menu,
-  dialogs,
-  rate,
+  actions,
   onActivate,
 }: {
   side: Side;
@@ -37,9 +36,12 @@ export function SideTile({
   /** What a click does: "Show <side>" where it selects, else "Open <side>". */
   label: string;
   pressed?: boolean;
-  menu: { opened: boolean; onOpenedChange: (opened: boolean) => void };
-  dialogs: ItemDialogs;
-  rate: (item: StoreMedia, rating: Rating) => void;
+  actions?: {
+    opened: boolean;
+    onOpenedChange: (opened: boolean) => void;
+    dialogs: ItemDialogs;
+    rate: (item: StoreMedia, rating: Rating) => void;
+  };
   onActivate: (event: MouseEvent) => void;
 }) {
   const slot: TileSlot = { style: {}, eager, large: true, onKeyDown: noKeys };
@@ -57,20 +59,22 @@ export function SideTile({
         selected={false}
         onActivate={(_item, event) => onActivate(event)}
         onMenu={() => {
-          menu.onOpenedChange(true);
-          return true;
+          actions?.onOpenedChange(true);
+          return Boolean(actions);
         }}
         onToggle={noKeys}
         actions={
-          <MediaTileActions
-            item={item}
-            opened={menu.opened}
-            onOpenedChange={menu.onOpenedChange}
-            dialogs={dialogs}
-            rate={rate}
-            hideMore={false}
-            name={side.label}
-          />
+          actions && (
+            <MediaTileActions
+              item={item}
+              opened={actions.opened}
+              onOpenedChange={actions.onOpenedChange}
+              dialogs={actions.dialogs}
+              rate={actions.rate}
+              hideMore={false}
+              name={side.label}
+            />
+          )
         }
       />
     );

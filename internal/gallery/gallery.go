@@ -397,12 +397,17 @@ func (s *Service) embed(ctx context.Context, items []store.Media) error {
 	case err != nil:
 		return s.db.RetryLater(ctx, kept[0].ID, "embed")
 	}
+	embedded := map[int64][]int64{}
 	for i, item := range kept {
 		vector := unit(vectors[i])
 		if err := s.db.SaveVector(ctx, item, s.embedding, vector); err != nil {
 			return err
 		}
 		s.vectors.add(item.AccountID, item.ID, vector)
+		embedded[item.AccountID] = append(embedded[item.AccountID], item.ID)
+	}
+	for account, ids := range embedded {
+		s.hub.Publish(account, "media.embedded", map[string][]int64{"ids": ids})
 	}
 	return nil
 }

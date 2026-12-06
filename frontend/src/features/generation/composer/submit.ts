@@ -5,8 +5,9 @@ import { api, keys, submitMutation } from "studio-web";
 
 import { useAccess } from "./access";
 import { type ComparisonBody, comparisonRun } from "./compare";
-import { getDraft, useDraft } from "./draft";
+import { type Draft, getDraft, useDraft, valueOf } from "./draft";
 import { useModelLoras, useTriggerWords } from "./loraData";
+import type { Profile } from "./models";
 import { useComposerProfile } from "./profile";
 import { activeLoras, jobBody, type JobBody } from "./request";
 import { composerMutations, useSettled } from "./settled";
@@ -53,6 +54,16 @@ function useProblems(body: JobBody | undefined) {
     .join(" ");
 }
 
+/** Generate's label: Images where a comparison or the count (chosen, else the model's) makes several. */
+export function submitLabel(draft: Draft, profile: Profile | undefined, comparing: boolean) {
+  if (comparing) return "Generate Images";
+  if (draft.kind === "image" && draft.references.length && !profile?.cloud) return "Edit Image";
+  if (draft.kind === "video") return "Generate Video";
+  return (Number(valueOf(draft.settings, profile, "n")) || 1) > 1
+    ? "Generate Images"
+    : "Generate Image";
+}
+
 /** The one submit label and blocked reason the compact and full composer share. */
 export function useSubmitState() {
   const access = useAccess();
@@ -79,12 +90,7 @@ export function useSubmitState() {
     (profile?.cloud ||
       (!offered.isPending &&
         enabledLoras.some((lora) => !offered.ids.some((each) => each.id === lora.name))));
-  const many = !comparing && draft.kind === "image" && (draft.settings.n ?? 1) > 1;
-  const label = comparing
-    ? "Generate Images"
-    : draft.kind === "image" && draft.references.length && !profile?.cloud
-      ? "Edit Image"
-      : `Generate ${draft.kind === "video" ? "Video" : "Image"}${many ? "s" : ""}`;
+  const label = submitLabel(draft, profile, comparing);
   const blockedReason =
     (placing ? "Wait for the Gallery reference to finish loading." : undefined) ||
     (!profile

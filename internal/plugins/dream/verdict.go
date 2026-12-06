@@ -384,7 +384,7 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 		for _, query := range []string{
 			"UPDATE dream_cards SET status='withdrawn' WHERE parent_card=? AND status!='withdrawn'",
 			"DELETE FROM dream_steers WHERE card_id=?",
-			"UPDATE dream_cards SET status='ready',verdict='',decided_at=NULL,rating_id=NULL,pass_reason='' WHERE id=?",
+			"UPDATE dream_cards SET status='ready',verdict='',decided_at=NULL,rating_id=NULL,pass_reason='',decided_by='you' WHERE id=?",
 		} {
 			if _, err := tx.ExecContext(ctx, query, id); err != nil {
 				return err

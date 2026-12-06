@@ -40,11 +40,12 @@ export function useGalleryList(filter: MediaFilter, until: number | undefined, e
   return { items, newer: until ? newer : undefined, older };
 }
 
-/** The day index for the scrubber and the total count, by local day. */
-export function useTimeline(filter: MediaFilter, enabled: boolean) {
+/** The day index for the scrubber and the total count, by local day; `fresh` reads it on each use. */
+export function useTimeline(filter: MediaFilter, enabled: boolean, fresh = false) {
   const timeline = useQuery({
     ...queries.timeline({ ...summaryFilter(filter), period: "day", timeZone }),
     enabled,
+    ...(fresh && { staleTime: 0 }),
   });
   const periods = timeline.data ?? [];
   const days: TimelineDay[] = periods

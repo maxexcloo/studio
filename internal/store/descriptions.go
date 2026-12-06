@@ -24,9 +24,10 @@ func (s *Store) Undescribed(ctx context.Context) (Media, error) {
 		notRetrying("describe")+" ORDER BY id DESC LIMIT 1", time.Now().UnixMilli()))
 }
 
-// Unembedded lists the newest visible items without a vector.
+// Unembedded lists the newest visible or staged items without a vector: staged results awaiting a
+// verdict are compared by their vectors before they are shown.
 func (s *Store) Unembedded(ctx context.Context, limit int) ([]Media, error) {
-	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE "+visibleMedia+
+	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE (hidden = 0 OR set_id <> '') AND deleted_at IS NULL"+
 		" AND NOT EXISTS (SELECT 1 FROM media_vectors v WHERE v.media_id = media.id)"+notRetrying("embed")+
 		" ORDER BY id DESC LIMIT ?", time.Now().UnixMilli(), limit)
 }
@@ -129,6 +130,30 @@ func (s *Store) Vectors(ctx context.Context, account int64) ([]int64, [][]float3
 		vectors = append(vectors, decodeVector(raw))
 	}
 	return ids, vectors, rows.Err()
+}
+
+// VectorsOf reads the vectors of those of an account's items that have one.
+func (s *Store) VectorsOf(ctx context.Context, account int64, ids []int64) (map[int64][]float32, error) {
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.read.QueryContext(ctx, "SELECT media_id, vector FROM media_vectors WHERE account_id = ? AND media_id IN (SELECT value FROM json_each(?))",
+		account, string(list))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][]float32{}
+	for rows.Next() {
+		var id int64
+		var raw []byte
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, err
+		}
+		out[id] = decodeVector(raw)
+	}
+	return out, rows.Err()
 }
 
 func encodeVector(vector []float32) []byte {

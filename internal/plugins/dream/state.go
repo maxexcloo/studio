@@ -64,6 +64,10 @@ func (p personal) unseen(rules policy) int {
 	return limit
 }
 
+// comparisonUnseen is the number of waiting comparisons at which Dream stops planning more. They
+// wait apart from the feed, so they count apart from the feed's unseen limit.
+const comparisonUnseen = 20
+
 // validUnseen follows legacy: from 1 to the administrator's limit, or only 0 (never wait) when the limit is 0.
 func validUnseen(n int, rules policy) bool {
 	if rules.UnseenLimit == 0 {

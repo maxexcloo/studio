@@ -15,6 +15,7 @@ export const keys = {
   admin: ["admin"],
   collections: ["collections"],
   deployment: ["deployment"],
+  detail: (id: number) => ["item", id, "detail"],
   facets: (filter: FacetFilter) => ["gallery-facets", filter],
   facetLists: ["gallery-facets"],
   failedJobs: ["failed-jobs"],
@@ -63,6 +64,14 @@ export const queries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/settings/deployment", { signal }),
       queryKey: keys.deployment,
+    }),
+  /** An item's original file and timing, which only the item's own read carries. */
+  detail: (id: number) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/media/{id}", { params: { id: String(id) }, signal }),
+      queryKey: keys.detail(id),
+      select: ({ fileName, fileSize, timing }) => ({ fileName, fileSize, timing }),
     }),
   /** How many items in the filter carry each facet value. */
   facets: (filter: FacetFilter) =>

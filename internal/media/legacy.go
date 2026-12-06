@@ -45,7 +45,7 @@ func (f *Files) Reference(ctx context.Context, ref store.LegacyRef, record store
 	if err != nil {
 		return 0, fmt.Errorf("%w: %w", ErrThumbnail, err)
 	}
-	record.Bytes = thumb.Size() + f.originalSize(record)
+	record.Bytes = thumb.Size() + f.OriginalSize(record)
 	err = f.record(ctx, ref, &record)
 	if errors.Is(err, store.ErrLegacyDeleted) {
 		// Studio deleted it during this sync.

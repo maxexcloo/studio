@@ -107,9 +107,6 @@ export function DreamWhy({ card, media }: { card: DreamCard; media?: number }) {
       {inputs.person && <Row label="Person">{inputs.person}</Row>}
       {inputs.likes?.length ? <Row label="Drawn From">{inputs.likes.join(" · ")}</Row> : null}
       {inputs.styles && <Row label="Styles">{inputs.styles}</Row>}
-      {inputs.sides?.length ? (
-        <Row label="Compares">{inputs.sides.map((side) => side.label).join(", ")}</Row>
-      ) : null}
       {model && <Row label="Model">{model}</Row>}
       {score !== undefined && (
         <Row label="Dream’s Review">{[`${score}/10`, note].filter(Boolean).join(" · ")}</Row>
