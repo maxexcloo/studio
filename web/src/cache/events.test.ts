@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { expect, test, vi } from "vitest";
 
 import type { StoreJob, StoreMedia, StudioEvent } from "../api/types.gen.ts";
-import { ids, job, media, pages } from "../fixtures.ts";
+import { gallerySet, ids, job, media, pages } from "../fixtures.ts";
 import { applyEvent } from "./events.ts";
 import { type Previews, upsertJob } from "./jobs.ts";
 import type { Pages } from "./lists.ts";
@@ -62,7 +62,7 @@ test("a titled set renames its items and refreshes the sets", () => {
   const client = seed([{}], pages([[media(9, { setId: "s" }), media(5)]]));
   client.setQueryData(keys.sets, []);
   send(client, {
-    payload: { hasVideo: false, id: "s", latest: 0, members: 1, name: "s", title: "Night" },
+    payload: gallerySet("s", { title: "Night" }),
     type: "set.updated",
   });
   const items = client.getQueryData<Pages<StoreMedia>>(keys.media({}))?.pages[0]?.items;

@@ -25,6 +25,8 @@ type GalleryFilter struct {
 	Sizes      []string `json:"sizes,omitempty"`
 	Aspects    []string `json:"aspects,omitempty"`
 	Origins    []string `json:"origins,omitempty"`
+	// OriginRef keeps one thread within the origins: a conversation, a project, a comparison or a URL.
+	OriginRef string `json:"originRef,omitempty"`
 	// Comparison is compared or standalone; it needs the Compare plugin.
 	Comparison string `json:"comparison,omitempty"`
 	Originals  bool   `json:"originals,omitempty"`
@@ -185,6 +187,9 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	// As in legacy, uploads list only when asked for, or in a set, a collection or Trash.
 	case filter.Set == "" && filter.Collection == "" && !filter.Trash:
 		where = append(where, "origin NOT IN ("+list(uploadOrigins)+")")
+	}
+	if filter.OriginRef != "" {
+		add("origin_ref=?", filter.OriginRef)
 	}
 	if filter.Review != "" {
 		add("review=?", filter.Review)
@@ -347,7 +352,7 @@ func setVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *str
 
 type GallerySet struct {
 	ID string `json:"id"`
-	// Name is the set's title, else its newest title or prompt.
+	// Name is the set's title, else its earliest item's title or prompt.
 	Name string `json:"name"`
 	// Title is the set's own title, when it has one.
 	Title    string `json:"title,omitempty"`
@@ -356,6 +361,11 @@ type GallerySet struct {
 	Latest   int64  `json:"latest"`
 	// Cover is the newest visible item, the first the set's media list shows.
 	Cover int64 `json:"cover,omitempty"`
+	// Origin, OriginRef, OriginDetail and Model are the earliest item's, as on Media.
+	Origin       string `json:"origin"`
+	OriginRef    string `json:"originRef,omitempty"`
+	OriginDetail string `json:"originDetail,omitempty"`
+	Model        string `json:"model"`
 }
 
 var setOrders = map[string]string{
@@ -372,12 +382,32 @@ func ValidSetSort(sort string) bool {
 // Sets groups the items a filter keeps by set, in filter.Sort's order.
 func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, offset, limit int) ([]GallerySet, error) {
 	where, args := galleryWhere(account, filter)
-	own := "(SELECT title FROM set_titles t WHERE t.account_id = media.account_id AND t.set_id = media.set_id)"
-	rows, err := s.read.QueryContext(ctx, `SELECT set_id, coalesce(`+own+`, ''), coalesce(`+own+`, nullif(max(title), ''), max(prompt)) AS name, count(*) AS members,
-		max(kind = 'video'), max(created_at) AS latest,
-		(SELECT id FROM media AS cover WHERE cover.account_id = media.account_id AND cover.set_id = media.set_id
-			AND cover.hidden = 0 AND cover.deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1) FROM media WHERE set_id <> '' AND `+strings.Join(where, " AND ")+`
-		GROUP BY set_id ORDER BY `+setOrders[filter.Sort]+`, set_id LIMIT ? OFFSET ?`, append(args, limit, offset)...)
+	// The earliest visible item names the set and says where it came from. Only the page needs it,
+	// unless the sets are ordered by name.
+	earliest := func(field string) string {
+		return `(SELECT ` + field + ` FROM media AS e WHERE e.account_id = media.account_id AND e.set_id = media.set_id
+			AND e.hidden = 0 AND e.deleted_at IS NULL ORDER BY created_at, id LIMIT 1)`
+	}
+	name := "coalesce(own, nullif(first->>'$[0]', ''), first->>'$[1]')"
+	byName, first := "", earliest("json_array(title, prompt, origin, origin_ref, origin_detail, model)")
+	if filter.Sort == "name" || filter.Sort == "nameReverse" {
+		byName = ", " + first + " AS first"
+	}
+	page := `SELECT set_id, account_id, (SELECT title FROM set_titles t WHERE t.account_id = media.account_id AND t.set_id = media.set_id) AS own,
+		count(*) AS members, max(kind = 'video') AS video, max(created_at) AS latest` + byName + `
+		FROM media WHERE set_id <> '' AND ` + strings.Join(where, " AND ") + ` GROUP BY set_id`
+	if byName != "" {
+		page = `SELECT *, ` + name + ` AS name FROM (` + page + `)`
+	}
+	page += ` ORDER BY ` + setOrders[filter.Sort] + `, set_id LIMIT ? OFFSET ?`
+	if byName == "" {
+		page = `SELECT *, ` + first + ` AS first FROM (` + page + `) AS media`
+	}
+	rows, err := s.read.QueryContext(ctx, `SELECT set_id, coalesce(own, ''), `+name+`, members, video, latest,
+		(SELECT id FROM media AS cover WHERE cover.account_id = sets.account_id AND cover.set_id = sets.set_id
+			AND cover.hidden = 0 AND cover.deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1),
+		coalesce(first->>'$[2]', ''), coalesce(first->>'$[3]', ''), coalesce(first->>'$[4]', ''), coalesce(first->>'$[5]', '')
+		FROM (`+page+`) AS sets ORDER BY `+setOrders[filter.Sort]+`, set_id`, append(args, limit, offset)...)
 	if err != nil {
 		return nil, err
 	}
@@ -385,7 +415,8 @@ func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, o
 	result := []GallerySet{}
 	for rows.Next() {
 		var set GallerySet
-		if err := rows.Scan(&set.ID, &set.Title, &set.Name, &set.Members, &set.HasVideo, &set.Latest, &set.Cover); err != nil {
+		if err := rows.Scan(&set.ID, &set.Title, &set.Name, &set.Members, &set.HasVideo, &set.Latest, &set.Cover,
+			&set.Origin, &set.OriginRef, &set.OriginDetail, &set.Model); err != nil {
 			return nil, err
 		}
 		result = append(result, set)
