@@ -88,7 +88,7 @@ func TestGalleryFindsByEveryLegacyFilterAndSort(t *testing.T) {
 		{"image", "Undated scan", "", `{}`, 0, 0, 0},
 	})
 	exec(t, f, "UPDATE media SET origin = 'dream' WHERE id = ?", items[1])
-	exec(t, f, "UPDATE media SET origin = 'chat', parent_id = ? WHERE id = ?", items[0], items[2])
+	exec(t, f, "UPDATE media SET origin = 'chat', origin_ref = 'c1', parent_id = ? WHERE id = ?", items[0], items[2])
 	exec(t, f, `UPDATE media SET tags = '["coast","night"]', caption = 'Lights over a calm harbour' WHERE id = ?`, items[1])
 	exec(t, f, "UPDATE media SET verdict = 'like' WHERE id IN (?, ?)", items[2], items[3])
 	exec(t, f, "UPDATE media SET verdict = 'dislike' WHERE id = ?", items[0])
@@ -106,6 +106,8 @@ func TestGalleryFindsByEveryLegacyFilterAndSort(t *testing.T) {
 		"aspect=landscape&kind=image":      {items[3], items[1]},
 		"origin=dream&origin=chat":         {items[2], items[1]},
 		"origin=composer":                  {items[3], items[0], items[4]},
+		"origin=chat&origin-ref=c1":        {items[2]},
+		"origin-ref=c2":                    {},
 		"originals=true&set=set-b":         {},
 		"sort=liked":                       {items[3], items[2], items[1], items[0], items[4]},
 		"sort=disliked&limit=1":            {items[0]},
@@ -144,7 +146,8 @@ func TestGalleryFindsByEveryLegacyFilterAndSort(t *testing.T) {
 	}
 
 	sets := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets?sort=most", "", nil, 200))
-	if len(sets.Items) != 2 || sets.Items[0].ID != "set-a" || sets.Items[0].Members != 2 || sets.Items[0].Name != "Harbour lights" {
+	if len(sets.Items) != 2 || sets.Items[0].ID != "set-a" || sets.Items[0].Members != 2 || sets.Items[0].Name != "Gum trees at dusk" ||
+		sets.Items[1].Origin != "chat" || sets.Items[1].OriginRef != "c1" {
 		t.Fatalf("sets by size: %+v", sets)
 	}
 	byName := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets?sort=nameReverse&kind=video", "", nil, 200))

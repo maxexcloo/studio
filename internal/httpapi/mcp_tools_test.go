@@ -84,15 +84,15 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("a non-image upload was accepted: %+v", reply)
 	}
 
-	var queued struct{ Jobs []struct{ ID int64 } }
+	var queued struct{ Jobs []struct{ ID, GroupID int64 } }
 	ok("generate", fmt.Sprintf(`{"prompts":["a gum tree","a wattle"],"models":[%q,"%s"],"count":2,"aspect":"16:9",
 		"loras":[{"name":%q,"strength":0.6}],"references":[%d],"seed":5}`,
 		radiancefake.ImageModel, radiancefake.ImageModel+"-b", radiancefake.Adapter, uploaded.Media.ID), &queued)
 	if reply := call("generate", `{"prompt":"x","models":["a"],"tier":"fast"}`); !reply.IsError {
 		t.Fatal("models and a tier together were accepted")
 	}
-	if len(queued.Jobs) != 4 {
-		t.Fatalf("two prompts on two models should queue four jobs: %+v", queued)
+	if len(queued.Jobs) != 4 || queued.Jobs[3].GroupID != queued.Jobs[0].GroupID {
+		t.Fatalf("two prompts on two models should queue four jobs as one run: %+v", queued)
 	}
 	params := requestOf(t, f, queued.Jobs[0].ID)
 	if string(params["size"]) != `"1360x768"` || string(params["n"]) != "2" || string(params["seed"]) != "5" ||

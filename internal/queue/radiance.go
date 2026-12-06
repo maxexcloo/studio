@@ -193,6 +193,6 @@ func result(job store.Job, request map[string]json.RawMessage, kind, mime, size 
 	return store.Media{
 		AccountID: job.AccountID, Kind: kind, MIME: mime, Width: width, Height: height,
 		Duration: duration, Prompt: prompt, Model: job.Model, Params: data,
-		ParentID: job.ParentID, SetID: strconv.FormatInt(job.ID, 10),
+		ParentID: job.ParentID,
 	}, err
 }
