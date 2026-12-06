@@ -7,6 +7,12 @@
   overflow-y: auto;
 }
 
+/* Shorter links than a menu's, so every section fits beside the modal's body on a laptop screen;
+   touch screens keep their 44 px targets. */
+.nav :global(.mantine-NavLink-root) {
+  padding-block: calc(var(--mantine-spacing-xs) / 2);
+}
+
 .grid {
   display: flex;
   flex-direction: column;
