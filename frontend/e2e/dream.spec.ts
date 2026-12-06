@@ -1,9 +1,9 @@
-import type { Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 
-import { expect, isPhone, test, unique, upload } from "./fixtures";
+import { expect, generate, isPhone, test, unique } from "./fixtures";
 
 // Dream runs paused on the spec Studio, so these serve its deck: two cards over the spec's own
-// uploads, with Dream on for the account.
+// generations, which the deck names by their prompts, with Dream on for the account.
 test.use({ serviceWorkers: "block" });
 
 const card = (id: number, prompt: string, mediaId: number) => ({
@@ -23,6 +23,10 @@ const card = (id: number, prompt: string, mediaId: number) => ({
   source: "project",
   status: "ready",
 });
+
+/** A result of the prompt, which the deck shows under that name. */
+const made = async (request: APIRequestContext, prompt: string) =>
+  (await generate(request, { prompt })).results[0]!;
 
 /** Serves the deck and records each verdict and Undo sent for its cards. */
 async function serveDeck(page: Page, cards: ReturnType<typeof card>[]) {
@@ -50,8 +54,8 @@ test("The Dream deck judges cards with its buttons and keys, and Undo takes one 
 }) => {
   const prompts = [unique("A harbour at dawn"), unique("A jetty at dusk")];
   const cards = [
-    card(9101, prompts[0]!, await upload(request, unique("Dawn") + ".png", [200, 150, 90])),
-    card(9102, prompts[1]!, await upload(request, unique("Dusk") + ".png", [70, 90, 150])),
+    card(9101, prompts[0]!, await made(request, prompts[0]!)),
+    card(9102, prompts[1]!, await made(request, prompts[1]!)),
   ];
   const sent = await serveDeck(page, cards);
   await page.goto("/dream");
@@ -80,8 +84,8 @@ test("The Dream deck judges cards with its buttons and keys, and Undo takes one 
 test("Accept keeps a card and A does the same @shared", async ({ page, request }) => {
   const prompts = [unique("A pier in fog"), unique("A breakwater at noon")];
   const cards = [
-    card(9201, prompts[0]!, await upload(request, unique("Fog") + ".png", [160, 160, 170])),
-    card(9202, prompts[1]!, await upload(request, unique("Noon") + ".png", [230, 200, 120])),
+    card(9201, prompts[0]!, await made(request, prompts[0]!)),
+    card(9202, prompts[1]!, await made(request, prompts[1]!)),
   ];
   const sent = await serveDeck(page, cards);
   await page.goto("/dream");
