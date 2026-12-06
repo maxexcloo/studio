@@ -34,8 +34,10 @@ const nextStepsQuery = (item: StoreMedia, mode: Mode) =>
         query: { mode: narrowed(item, mode) },
         signal,
       }),
-    // Steps still being written, or that failed, are asked for again when next wanted.
-    staleTime: ({ state }) => (written(state.data) ? 10 * 60 * 1000 : 0),
+    // Steps still being written wait for their event; failed ones are asked for again when next
+    // wanted.
+    staleTime: ({ state }) =>
+      written(state.data) ? 10 * 60 * 1000 : state.data && "status" in state.data ? Infinity : 0,
   });
 
 /** Asks for the item's Recreate and Animate suggestions once it has stayed open a moment. */
