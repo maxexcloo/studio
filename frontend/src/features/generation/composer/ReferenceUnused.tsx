@@ -1,7 +1,8 @@
 import { ActionIcon, Stack, Text, Tooltip } from "@mantine/core";
 
 import { icons } from "../../../ui/icons";
-import { PickerGrid, PickerTile } from "../Picker";
+import { PickerGrid } from "../PickerGrid";
+import { PickerTile } from "../PickerTile";
 import type { Reference } from "./draft";
 import { mediaThumb, referenceName } from "./referenceMedia";
 

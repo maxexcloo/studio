@@ -7,7 +7,7 @@ import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
 import { type ReferenceBrowsing, ReferenceChoices } from "../generation/composer/ReferenceChoices";
 import { mediaThumb } from "../generation/composer/referenceMedia";
-import { UploadTile } from "../generation/Picker";
+import { UploadTile } from "../generation/PickerTile";
 
 /** A person keeps up to twelve images (internal/plugins/library/entries.go). */
 export const maxImages = 12;
