@@ -7,7 +7,7 @@ import { icons } from "../../ui/icons";
 import { FilterChoices } from "../../ui/SectionToolbar";
 import { chipProps } from "../generation/chip";
 import { modelName } from "../generation/composer/models";
-import type { FilterChip } from "./GalleryFilters";
+import type { FilterChip } from "./FilterChips";
 import {
   type DateFilter,
   type Facet,
