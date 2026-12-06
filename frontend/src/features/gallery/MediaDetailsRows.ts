@@ -2,6 +2,7 @@
 // Radiance names, LoRAs, references and timing.
 import type { JSONValue, StoreMedia } from "studio-web/types";
 
+import { formatBytes } from "../../ui/bytes";
 import { formatDateTime } from "../../ui/dates";
 import { object, type Profile } from "../generation/composer/models";
 import { durationLabel } from "./ViewerPicture";
@@ -119,6 +120,8 @@ export const settingRows = (item: StoreMedia): [string, string][] => {
 export const outputRows = (item: StoreMedia): [string, string][] => [
   ["Dimensions", sizeLabel(item)],
   ["Length", item.kind === "video" && item.duration ? durationLabel(item.duration) : ""],
+  ["File", item.fileName ?? ""],
+  ["File Size", formatBytes(item.fileSize)],
   ["Type", item.mime],
   ["Made", formatDateTime(item.createdAt)],
 ];

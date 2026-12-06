@@ -90,6 +90,7 @@ export function MediaDetails({
 }) {
   const { profiles } = useProfiles();
   const versions = useQuery(queries.versions(item.id)).data ?? [];
+  const file = useQuery(queries.file(item.id)).data;
   const params = paramsOf(item);
   const loras = lorasOf(params);
   const references = referencesOf(params);
@@ -170,7 +171,7 @@ export function MediaDetails({
         </DetailSection>
       )}
       <DetailTable title="Settings" rows={settingRows(item)} />
-      <DetailTable title="Output" rows={outputRows(item)} />
+      <DetailTable title="Output" rows={outputRows({ ...item, ...file })} />
       <DetailTable title="Timing" rows={timingRows(item)} inOrder />
     </Stack>
   );

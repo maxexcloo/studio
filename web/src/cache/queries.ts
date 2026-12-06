@@ -18,6 +18,7 @@ export const keys = {
   facets: (filter: FacetFilter) => ["gallery-facets", filter],
   facetLists: ["gallery-facets"],
   failedJobs: ["failed-jobs"],
+  file: (id: number) => ["item", id, "file"],
   item: (id: number) => ["item", id],
   job: (id: number) => ["job", id],
   /** A group's first job, which names the group. */
@@ -78,6 +79,14 @@ export const queries = {
       queryFn: ({ pageParam, signal }) =>
         api.request("GET /api/jobs", { query: { cursor: pageParam, status: "failed" }, signal }),
       queryKey: keys.failedJobs,
+    }),
+  /** An item's original file by name and size, which only the item's own read carries. */
+  file: (id: number) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/media/{id}", { params: { id: String(id) }, signal }),
+      queryKey: keys.file(id),
+      select: ({ fileName, fileSize }) => ({ fileName, fileSize }),
     }),
   item: (id: number) =>
     queryOptions({
