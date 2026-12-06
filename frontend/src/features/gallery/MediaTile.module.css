@@ -120,6 +120,12 @@
   opacity: 1;
 }
 
+/* What sets the tile apart from its neighbours, in the room the grid leaves under it. */
+.line {
+  position: absolute;
+  inset: 100% 0 auto;
+}
+
 .caption {
   position: absolute;
   inset: auto 0 0;
