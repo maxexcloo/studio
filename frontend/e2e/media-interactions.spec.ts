@@ -80,3 +80,30 @@ test("The viewer opens with the tile's picture already on its stage", async ({ p
   expect(await firstFrame).toBe(true);
   await expect(viewer(page)).toBeVisible();
 });
+
+test("The tile's picture morphs into the viewer as it opens and back as it closes @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A morphing kite");
+  await generate(request, { prompt });
+  await page.addInitScript(() => {
+    const start = document.startViewTransition.bind(document);
+    (window as unknown as { morphs: number }).morphs = 0;
+    document.startViewTransition = (...args: Parameters<typeof start>) => {
+      (window as unknown as { morphs: number }).morphs++;
+      return start(...args);
+    };
+  });
+  const morphs = () => page.evaluate(() => (window as unknown as { morphs: number }).morphs);
+  // The browser specs reduce motion, which skips the morph.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/images");
+  await tile(page, prompt).click();
+  await expect(viewer(page)).toBeVisible();
+  await expect.poll(morphs).toBeGreaterThan(0);
+  const opened = await morphs();
+  await viewer(page).getByRole("button", { name: "Close Generation", exact: true }).click();
+  await expect(viewer(page)).toBeHidden();
+  await expect.poll(morphs).toBeGreaterThan(opened);
+});

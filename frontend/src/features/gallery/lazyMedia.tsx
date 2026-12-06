@@ -7,7 +7,11 @@ import type { Picture } from "./ViewerPicture";
 const [Viewer, preloadViewer] = lazyLoaded(() =>
   import("./MediaViewer").then((module) => module.MediaViewer),
 );
-export { preloadViewer };
+/**
+ * The viewer with no loading fallback, for a list that opens it in a transition (`SharedMedia`):
+ * the list stays as it is until the viewer has loaded, then the media morphs into it.
+ */
+export { Viewer as TransitionViewer, preloadViewer };
 
 /** The gallery's viewer, loaded as it first opens. */
 export function MediaViewer(props: ComponentProps<typeof Viewer>) {
