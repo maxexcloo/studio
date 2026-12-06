@@ -1,4 +1,5 @@
 import { WorkspaceSections } from "../../ui/WorkspaceSections";
+import { FilesSection } from "./FilesSection";
 import { GuidesSection } from "./GuidesSection";
 import { InstructionsSection } from "./InstructionsSection";
 import { useLibraryNavigation } from "./LibraryNavigation";
@@ -17,6 +18,7 @@ export function LibraryPage() {
       sections={options}
       content={{
         characters: (heading) => <PeopleSection heading={heading} />,
+        files: (heading) => <FilesSection heading={heading} />,
         guides: (heading) => <GuidesSection heading={heading} />,
         instructions: (heading) => <InstructionsSection heading={heading} />,
         loras: (heading) => <LorasSection heading={heading} />,

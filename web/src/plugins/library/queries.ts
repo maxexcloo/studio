@@ -2,19 +2,38 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import { api } from "../../api/client.ts";
 import type {
+  DownloaderDownload,
+  DownloaderListing,
   LibraryEntry,
   LibraryEntryVersion,
   LibraryProposal,
   StudioResponse,
 } from "../../api/types.gen.ts";
 
-export type { LibraryEntry, LibraryEntryVersion, LibraryProposal };
+export type {
+  DownloaderDownload,
+  DownloaderListing,
+  LibraryEntry,
+  LibraryEntryVersion,
+  LibraryProposal,
+};
+
+/** The files listing with `download` in place of the one it updates, or added first. */
+export const withDownload = (
+  listing: DownloaderListing | undefined,
+  download: DownloaderDownload,
+): DownloaderListing | undefined =>
+  listing && {
+    ...listing,
+    downloads: [download, ...(listing.downloads ?? []).filter((each) => each.id !== download.id)],
+  };
 export type LibraryPage = StudioResponse<"GET /api/plugins/library/items/{kind}">;
 
 /** Every Library query sits under one root, which the plugin's events refresh. */
 export const libraryKeys = {
   all: ["plugin", "library"],
   duplicates: (kind: string) => ["plugin", "library", "duplicates", kind],
+  files: ["plugin", "library", "files"],
   item: (kind: string, id: string) => ["plugin", "library", "item", kind, id],
   items: (kind: string) => ["plugin", "library", "items", kind],
   loraRatings: ["plugin", "library", "lora-ratings"],
@@ -31,6 +50,12 @@ export const libraryQueries = {
       queryFn: ({ signal }) =>
         api.request("GET /api/plugins/library/duplicates/{kind}", { params: { kind }, signal }),
       queryKey: libraryKeys.duplicates(kind),
+    }),
+  /** The model and LoRA files beside Radiance and the downloads in flight; administrators only. */
+  files: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/plugins/library/files", { signal }),
+      queryKey: libraryKeys.files,
     }),
   item: (kind: string, id: string) =>
     queryOptions({
