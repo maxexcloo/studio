@@ -118,6 +118,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if cfg.Legacy != nil {
 		files.UseLegacy(cfg.Legacy.Source)
 		syncer = legacy.NewSyncer(cfg.Legacy.Source, cfg.DataDir, cfg.Legacy.Interval, db, files, hub)
+		files.YieldDisplays(func() bool { return syncer.Status().Running })
 	}
 	authCtx, done := context.WithTimeout(ctx, 15*time.Second)
 	defer done()
@@ -185,6 +186,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	tasks.Go(func() { files.Reap(ctx) })
 	tasks.Go(func() { files.Measure(ctx) })
+	tasks.Go(func() { files.MakeDisplays(ctx) })
 	tasks.Go(func() { pushService.Run(ctx) })
 	if syncer != nil {
 		tasks.Go(func() { syncer.Run(ctx) })

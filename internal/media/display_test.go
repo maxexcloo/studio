@@ -9,6 +9,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -84,5 +88,160 @@ func TestDisplayCopy(t *testing.T) {
 	}
 	if _, err := os.Stat(files.derivedPath(item.Path, displaySuffix)); !os.IsNotExist(err) {
 		t.Fatalf("purge kept the display copy: %v", err)
+	}
+}
+
+func TestMakeDisplaysAhead(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a, err := db.Account(ctx, "local", "Studio")
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := func() *Files {
+		files, err := New(filepath.Join(dir, "studio"), db, events.New())
+		if err != nil {
+			t.Fatal(err)
+		}
+		files.thumbnail = func(_ context.Context, _, output string) error {
+			return os.WriteFile(output, []byte("fixture thumb"), 0o600)
+		}
+		return files
+	}
+	save := func(files *Files, kind, mime, body string) store.Media {
+		item, err := files.Ingest(ctx, body, Input{
+			Record: store.Media{AccountID: a.ID, Kind: kind, MIME: mime, Params: []byte("{}")},
+			Body:   io.NopCloser(strings.NewReader(body)),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item
+	}
+	waitFor := func(files *Files, item store.Media) {
+		for start := time.Now(); time.Since(start) < 5*time.Second; time.Sleep(10 * time.Millisecond) {
+			if _, err := os.Stat(files.derivedPath(item.Path, displaySuffix)); err == nil {
+				return
+			}
+		}
+		t.Fatalf("no display copy of %d", item.ID)
+	}
+
+	// Stored before Studio made display copies ahead.
+	before := open()
+	older := save(before, "image", "image/png", "older image")
+	video := save(before, "video", "video/mp4", "video")
+	newer := save(before, "image", "image/png", "newer image")
+
+	files := open()
+	var mu sync.Mutex
+	var made []string
+	running := 0
+	files.display = func(_ context.Context, input, output string) error {
+		mu.Lock()
+		running++
+		if running > 1 {
+			t.Error("display copies made at once")
+		}
+		made = append(made, filepath.Base(input))
+		mu.Unlock()
+		time.Sleep(5 * time.Millisecond)
+		mu.Lock()
+		running--
+		mu.Unlock()
+		return os.WriteFile(output, []byte("fixture display"), 0o600)
+	}
+	worker, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		files.MakeDisplays(worker)
+		close(done)
+	}()
+	defer func() {
+		stop()
+		<-done
+	}()
+	waitFor(files, older)
+	waitFor(files, newer)
+
+	saved := save(files, "image", "image/png", "saved image")
+	waitFor(files, saved)
+	if _, err := os.Stat(files.derivedPath(video.Path, displaySuffix)); !os.IsNotExist(err) {
+		t.Fatalf("video has a display copy: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{filepath.Base(newer.Path), filepath.Base(older.Path), filepath.Base(saved.Path)}
+	if !slices.Equal(made, want) {
+		t.Fatalf("made %v, want %v", made, want)
+	}
+}
+
+func TestDisplayRequestWaitsForCopyBeingMade(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	files, err := New(filepath.Join(dir, "studio"), db, events.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	files.thumbnail = func(_ context.Context, _, output string) error {
+		return os.WriteFile(output, []byte("fixture thumb"), 0o600)
+	}
+	a, err := db.Account(ctx, "local", "Studio")
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := files.Ingest(ctx, "image", Input{
+		Record: store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Params: []byte("{}")},
+		Body:   io.NopCloser(strings.NewReader("image")),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var made atomic.Int32
+	started, release := make(chan struct{}), make(chan struct{})
+	files.display = func(_ context.Context, _, output string) error {
+		if made.Add(1) == 1 {
+			close(started)
+			<-release
+		}
+		return os.WriteFile(output, []byte("fixture display"), 0o600)
+	}
+	background := make(chan error)
+	go func() { background <- files.makeDisplay(ctx, item.Path, false) }()
+	<-started
+
+	requested := make(chan error)
+	go func() {
+		file, err := files.Display(ctx, item)
+		if err == nil {
+			file.Close()
+		}
+		requested <- err
+	}()
+	select {
+	case err := <-requested:
+		t.Fatalf("request returned while the copy was being made: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	if err := <-background; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-requested; err != nil {
+		t.Fatal(err)
+	}
+	if n := made.Load(); n != 1 {
+		t.Fatalf("display copy made %d times, want once", n)
 	}
 }

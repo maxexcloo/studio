@@ -32,6 +32,7 @@ func (f *Files) Import(ctx context.Context, ref store.LegacyRef, input Input) (i
 		_ = f.cleanBlob(context.WithoutCancel(ctx), item.record.Path)
 		return 0, err
 	}
+	f.queueDisplays(item.record)
 	return item.record.ID, nil
 }
 
@@ -50,6 +51,8 @@ func (f *Files) Reference(ctx context.Context, ref store.LegacyRef, record store
 	if errors.Is(err, store.ErrLegacyDeleted) {
 		// Studio deleted it during this sync.
 		_ = f.cleanBlob(context.WithoutCancel(ctx), record.Path)
+	} else if err == nil {
+		f.queueDisplays(record)
 	}
 	return record.ID, err
 }
